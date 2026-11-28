@@ -151,7 +151,7 @@ async function guestLink(request: Request, engine: Engine, database: string) {
   const guest = link?.selected?.guest ? link.selected.person : null
   return link && guest && search.chave
     ? { session: link.session, token: search.chave, guest }
-    : { home: sessionLinkHome(search) ?? '/participar' }
+    : (sessionLinkHome(search) ?? '/participar')
 }
 
 /** Her import, signed by the Session's Dono, and the Session redone when
@@ -186,7 +186,7 @@ export async function guestImportAction(
 ): Promise<Response> {
   if (!fromThisSite(request, origin)) return refused()
   const link = await guestLink(request, engine, database)
-  if ('home' in link) return seeOther(link.home)
+  if (typeof link === 'string') return seeOther(link)
   const { session, token, guest } = link
   const page = guestImportPath(session, token, guest)
   const back = (fields: Record<string, string | number>) =>
