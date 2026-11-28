@@ -305,6 +305,14 @@ export {
   type SeenReaction,
 } from './sessions/seen-gestures.ts'
 export {
+  confirmTonight,
+  sessionTonight,
+  tonightOf,
+  type ConfirmTonight,
+  type ConfirmTonightRequest,
+  type Tonight,
+} from './sessions/tonight.ts'
+export {
   castVotes,
   votedBy,
   latestVotes,
@@ -778,6 +786,7 @@ export {
   type BillboardRequestInput,
   type BillboardResult,
   type BillboardSection,
+  type BillboardTonight,
 } from './billboard/model.ts'
 export {
   RATING_QUEUE_LIMIT,

@@ -16,6 +16,8 @@
 // - A film no longer on the current screen is skipped, with a warning: the
 //   deck was of an older version and another Presente's no redid it.
 // - Votos are no Fato: no Nota, no Declarado, nothing about taste.
+// - Once a Dono confirms tonight's film (Hoje é este, #398), the Votos are
+//   closed: a submission is refused with `votes_closed`.
 // - The same submission carries the Presente's Vi e gostei / Vi e não
 //   gostei (`seen`, `seen-gestures.ts`), which are no Voto: the film leaves
 //   as a Já vi, and her taste is written now (the Session's Dono) or after
@@ -49,6 +51,7 @@ import {
   readOpenSession,
   sessionRelative,
   shownFilms,
+  storedTonight,
   writeSession,
   type ShownFilm,
 } from './file.ts'
@@ -120,6 +123,14 @@ export const storedVotes = (version: YamlMapping): StoredVote[] =>
 /** The Votos of every version of the Session, oldest first. */
 const sessionVotes = (front: YamlMapping): StoredVote[] =>
   sessionVersions(front).flatMap(storedVotes)
+
+/** The Presentes who sent Votos or a Vi e gostei / Vi e não gostei in the
+ * Session, in any version (#398). */
+export const sessionVoters = (front: YamlMapping): ReadonlySet<string> =>
+  new Set([
+    ...sessionVotes(front).map((v) => v.person),
+    ...[...gesturedFilms(front).values()].flat(),
+  ])
 
 /** The films `person` already voted on in the Session, in any version. */
 export const votedBy = (
@@ -226,6 +237,13 @@ const openForVotes = (request: CastVotesRequest) =>
       id,
       'o Voto não vale mais',
     )
+    const confirmed = storedTonight(front)
+    if (confirmed !== null)
+      return yield* engineError(
+        'closed_session',
+        `os Votos da Sessão ${id} fecharam: hoje é ${confirmed.title}`,
+        'votes_closed',
+      )
     const current = currentVersion(front)
     const currentNumber = listOf(front.get('versions')).length + 1
     if (!(request.version >= 1 && request.version <= currentNumber))
@@ -300,7 +318,10 @@ const onTheScreen = (
 }
 
 /** What leaves the current screen and what stays, in its order. */
-const leaving = (front: YamlMapping, screen: ReadonlyArray<ShownFilm>) => {
+export const leaving = (
+  front: YamlMapping,
+  screen: ReadonlyArray<ShownFilm>,
+) => {
   const dropped: Array<ShownFilm & DropCause> = []
   const keep: string[] = []
   // What this version swapped or saw before stays out too: a redo that
