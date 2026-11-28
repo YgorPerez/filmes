@@ -12,6 +12,8 @@ export type TonightFilm = {
   confirmed: boolean
 }
 
+type Ask = string | (() => void)
+
 type Confirm = {
   action: string
   post?: { onSubmit: FormEventHandler<HTMLFormElement>; busy: string | null }
@@ -39,8 +41,9 @@ export function SessionTonight({
   shown: boolean
   /** Where Confirmar posts; null for whoever cannot confirm. */
   confirm?: Confirm | null
-  /** "Sugerir com os Votos de agora"; null for whoever cannot ask. */
-  ask?: string | null
+  /** "Sugerir com os Votos de agora": its address, or what it does where
+   * there is none (MCP Apps); null for whoever cannot ask. */
+  ask?: Ask | null
   /** "Contar como foi"; null where there is none. */
   feedback?: string | null
 }) {
@@ -107,7 +110,7 @@ function Waiting({
   ask,
 }: {
   waiting: readonly string[]
-  ask: string | null
+  ask: Ask | null
 }) {
   return (
     <section
@@ -115,10 +118,19 @@ function Waiting({
       className="flex flex-wrap items-center gap-sm text-ink-2"
     >
       <p>{TONIGHT.waiting(waiting)}</p>
-      {ask && (
+      {typeof ask === 'string' && (
         <a href={ask} className={buttonVariants({ variant: 'option' })}>
           {TONIGHT.ask}
         </a>
+      )}
+      {typeof ask === 'function' && (
+        <button
+          type="button"
+          onClick={ask}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {TONIGHT.ask}
+        </button>
       )}
     </section>
   )

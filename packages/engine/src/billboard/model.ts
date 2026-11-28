@@ -37,9 +37,10 @@
 // marked `again`. The Motivo is the one the Session file kept for each film
 // when the Recomendação was made; a Session from before has no sections.
 //
-// While the Session is open and a Presente has voted, `tonight` carries Hoje
-// é este (#398): the first film of the group order, or the one a Dono
-// confirmed, with its section's title as its Motivo.
+// While the Session is open, `tonight` carries Hoje é este (#398): the first
+// film of the group order from the Votos so far (before any Voto, of the
+// current order), or the one a Dono confirmed, with its section's title as
+// its Motivo.
 //
 // With `shown` (IMDb ids), the Cartaz has only those films of the
 // Recomendação, in that order and numbered from 1: the list the Dono sees.
