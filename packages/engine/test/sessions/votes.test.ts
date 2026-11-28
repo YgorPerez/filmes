@@ -349,6 +349,36 @@ describe('castVotes', () => {
     expect(await fixture.ok(personView('iara'))).toEqual(before)
   })
 
+  test('a Nunca mais is her no and a film Veto on her at once (#400)', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture)
+
+    const out = await vote(fixture, {
+      session: id,
+      person: 'iara',
+      version: 1,
+      votes: [
+        { film: f[0]!, vote: 'yes' },
+        { film: f[2]!, vote: 'yes' },
+      ],
+      never: [f[2]!],
+    })
+
+    expect(out.regenerate).toBe(true)
+    expect(out.dropped).toEqual([
+      expect.objectContaining({ id: f[2], cause: 'swapped' }),
+    ])
+    expect(out.vetoes).toEqual([
+      expect.objectContaining({ person: 'iara', film: f[2], new: true }),
+    ])
+    const { frontmatter } = await fixture.ok(readSession(id))
+    expect(latestVotes(frontmatter, 'iara').get(f[2]!)).toBe('no')
+    const iara = await fixture.ok(personView('iara'))
+    expect(iara.vetoes).toEqual([
+      expect.objectContaining({ text: 'nunca mais', target: f[2] }),
+    ])
+  })
+
   test('a version the Session does not have, or an unknown Session, is invalid usage', async () => {
     const fixture = useFixture()
     const { id, f } = await open(fixture)

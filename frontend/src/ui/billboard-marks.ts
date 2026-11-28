@@ -12,8 +12,9 @@ import {
 } from '@filmes/engine/billboard-text'
 
 /** Why the Trocar is as it is: the Dono pressed it (`owner`, on or off),
- * or a Já vi or 1 to 3 stars turned it on (#326). */
-const SWAP_WHY = ['owner', 'seen', 'stars'] as const
+ * or a Já vi or 1 to 3 stars turned it on (#326), or her Nunca mais
+ * (#400). */
+const SWAP_WHY = ['owner', 'seen', 'stars', 'never'] as const
 
 /** One of `SWAP_WHY`; null when nothing touched the Trocar. */
 export type SwapWhy = (typeof SWAP_WHY)[number] | null
@@ -25,6 +26,8 @@ export type FilmMarks = {
   thoughts: Record<string, string>
   swap: boolean
   swapWhy: SwapWhy
+  /** Her Nunca mais (#400): a Trocar, and a film Veto on her. */
+  never: boolean
   stars: number
   comment: string
 }
@@ -43,6 +46,7 @@ const NO_MARKS: FilmMarks = {
   thoughts: {},
   swap: false,
   swapWhy: null,
+  never: false,
   stars: 0,
   comment: '',
 }
@@ -78,17 +82,20 @@ export function otherMoods(model: Billboard, marks: Marks): string[] | null {
 export const marksOf = (marks: Marks, id: string): FilmMarks =>
   marks.films[id] ?? NO_MARKS
 
-/** What turns the Trocar on by itself: 1 to 3 stars, or, with "Só filmes
- * que ninguém viu" (`unseen`), a Já vi. */
+/** What turns the Trocar on by itself: her Nunca mais, 1 to 3 stars, or,
+ * with "Só filmes que ninguém viu" (`unseen`), a Já vi. */
 const autoSwap = (marks: FilmMarks, unseen: boolean): SwapWhy =>
-  marks.stars >= 1 && marks.stars <= 3
-    ? 'stars'
-    : unseen && marks.seen.length > 0
-      ? 'seen'
-      : null
+  marks.never
+    ? 'never'
+    : marks.stars >= 1 && marks.stars <= 3
+      ? 'stars'
+      : unseen && marks.seen.length > 0
+        ? 'seen'
+        : null
 
 /** The film's marks after a change (#326). Pressing Trocar is the Dono's
- * and stays. Otherwise, when what turns it on by itself changes, the
+ * and stays; taking it off takes her Nunca mais off too, which is a
+ * Trocar (#400). Otherwise, when what turns it on by itself changes, the
  * Trocar follows it: a new reason turns it on, even after the Dono took
  * it off, and losing the reason turns it off; only one she pressed on
  * stays on. */
@@ -97,7 +104,12 @@ export function withSwap(
   after: FilmMarks,
   unseen: boolean,
 ): FilmMarks {
-  if (after.swap !== before.swap) return { ...after, swapWhy: 'owner' }
+  if (after.swap !== before.swap)
+    return {
+      ...after,
+      swapWhy: 'owner',
+      never: after.swap && after.never,
+    }
   const reason = autoSwap(after, unseen)
   if (reason === autoSwap(before, unseen)) return after
   if (after.swapWhy === 'owner' && after.swap) return after
@@ -136,6 +148,7 @@ function billboardState(model: Billboard, marks: Marks): BillboardState {
         thoughts,
         swap: m.swap,
         swapForSeen: m.swap && m.swapWhy === 'seen',
+        never: m.never,
         stars: m.stars,
         comment: m.comment,
       }
@@ -154,7 +167,8 @@ export const hasMarks = (text: string) => text.trim().includes('\n')
 export function markCounts(model: Billboard, marks: Marks) {
   const films = model.films.map((f) => marksOf(marks, f.id))
   return {
-    swap: films.filter((m) => m.swap).length,
+    swap: films.filter((m) => m.swap && !m.never).length,
+    never: films.filter((m) => m.never).length,
     seen: films.filter((m) => m.seen.length > 0).length,
     stars: films.filter((m) => m.stars > 0).length,
     comments: films.filter((m) => m.comment.trim() !== '').length,
@@ -163,8 +177,8 @@ export function markCounts(model: Billboard, marks: Marks) {
   }
 }
 
-/** What was marked, named: the films of each Trocar, Já vi (with who),
- * stars and comment, the acrescentar and the Climas, for the inline card
+/** What was marked, named: the films of each Trocar, Nunca mais, Já vi
+ * (with who), stars and comment, the acrescentar and the Climas, for the inline card
  * (#277). */
 export function markedFilms(model: Billboard, marks: Marks) {
   const name = (slug: string) =>
@@ -174,7 +188,10 @@ export function markedFilms(model: Billboard, marks: Marks) {
     marks: marksOf(marks, film.id),
   }))
   return {
-    swap: films.filter((f) => f.marks.swap).map((f) => f.film.title),
+    swap: films
+      .filter((f) => f.marks.swap && !f.marks.never)
+      .map((f) => f.film.title),
+    never: films.filter((f) => f.marks.never).map((f) => f.film.title),
     seen: films
       .filter((f) => f.marks.seen.length > 0)
       .map((f) => ({ title: f.film.title, people: f.marks.seen.map(name) })),
@@ -232,6 +249,7 @@ function filmFrom(value: unknown, attendees: readonly string[]): FilmMarks {
     thoughts: strings(value.thoughts),
     swap: value.swap === true,
     swapWhy: SWAP_WHY.find((why) => why === value.swapWhy) ?? null,
+    never: value.never === true,
     stars: Number.isInteger(stars) && stars >= 1 && stars <= 5 ? stars : 0,
     comment: typeof value.comment === 'string' ? value.comment : '',
   }

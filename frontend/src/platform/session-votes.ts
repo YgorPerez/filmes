@@ -1,6 +1,7 @@
 // The group swipe on the Link da Sessão (#182). A Presente votes yes or no
 // on each film of the screen, or says she saw it and liked it or not (Vi e
-// gostei / Vi e não gostei, #378), and puts her yes films in her Ordem
+// gostei / Vi e não gostei, #378), or, from a film's sheet, Nunca mais
+// (#400: a no, and a film Veto on her at once), and puts her yes films in her Ordem
 // (#379); the deck's form posts it all (the Ordem as `ordem`, in order) to
 // `/participar/votos`. A "vi" takes the film out like a no, and her taste
 // waits for the Dono's yes (her own goes in at once). A no is a Trocar
@@ -281,6 +282,7 @@ export async function voteAction(
         version: Number(form.get('versao')) || link.version,
         votes,
         seen,
+        never: filmsOf(form, 'nuncamais'),
         ranking: filmsOf(form, 'ordem'),
       }),
     )
