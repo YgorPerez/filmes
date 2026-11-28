@@ -21,7 +21,8 @@
 //   now or of some version, has seen since that version's date (the
 //   Cartaz's Já vi, or a Já visto recorded during the Session), and the
 //   film a Presente gave a Vi e gostei / Vi e não gostei on the swipe,
-//   even while it waits for the Dono's yes (#378).
+//   even while it waits for the Dono's yes (#378). A Já vi, mas reveria
+//   is no Já vi here: the film stays (#401).
 
 import { Effect } from 'effect'
 import { pyStrip } from '../../compat/text.ts'
@@ -34,6 +35,7 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../../data/yaml.ts'
+import { SEEN_AGAINST } from '../../people/rewatch.ts'
 import { engineError } from '../../runtime/EngineError.ts'
 import { text } from '../../sqlite/row.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
@@ -126,7 +128,7 @@ const seenIn = (
       const shown = shownFilms(version).map((f) => f.id)
       if (shown.length === 0) continue
       const rows = yield* db.all(
-        `SELECT DISTINCT filme_id FROM ja_vistos WHERE data >= ? ` +
+        `SELECT DISTINCT filme_id FROM ${SEEN_AGAINST} WHERE data >= ? ` +
           `AND filme_id IN (${shown.map(() => '?').join(', ')}) AND pessoa IN (${people.map(() => '?').join(', ')}) ` +
           'ORDER BY filme_id',
         pyStrValue(version.get('date') ?? null),

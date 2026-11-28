@@ -16,6 +16,10 @@
 //       seen_gestures:
 //       - {person: iara, film: tt9000101, reaction: dislike, date: '2026-11-20'}
 //       - {person: dono, film: tt9000203, reaction: like, date: '2026-11-20', recorded_on: '2026-11-20'}
+//
+// The film sheet's Já vi, mas reveria (`people/rewatch.ts`, #401) waits and
+// is recorded the same way, as `reaction: rewatch`; it is no gesture of the
+// swipe and takes no film out.
 
 import { Effect, Schema } from 'effect'
 import {
@@ -34,6 +38,7 @@ import {
   type Person,
   type Statement,
 } from '../people/Person.ts'
+import { rewatchStatement } from '../people/rewatch.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import { billboardSource } from './facts.ts'
 import { awaitsOwner } from './waiting.ts'
@@ -48,10 +53,19 @@ export interface SeenGesture {
   readonly reaction: SeenReaction
 }
 
+/** What the Session keeps: a gesture, or a Já vi, mas reveria. */
+export type GestureReaction = SeenReaction | 'rewatch'
+
+/** A gesture or a Reveria, as the Session keeps it. */
+export interface StoredSeen {
+  readonly film: string
+  readonly reaction: GestureReaction
+}
+
 const StoredGesture = Schema.Struct({
   person: Schema.String,
   film: Schema.String,
-  reaction: Schema.Literals(['like', 'dislike']),
+  reaction: Schema.Literals(['like', 'dislike', 'rewatch']),
   date: Schema.String,
   recorded_on: Schema.optionalKey(Schema.String),
   discarded_on: Schema.optionalKey(Schema.String),
@@ -71,12 +85,13 @@ const storedGestures = (front: YamlMapping): StoredGesture[] =>
   storedList(front).map(yamlToJson).filter(isStoredGesture)
 
 /** Film → who gestured it in the Session, waiting or not: each one is out
- * of the Session as a Já vi. */
+ * of the Session as a Já vi. A Reveria takes no film out. */
 export const gesturedFilms = (
   front: YamlMapping,
 ): ReadonlyMap<string, ReadonlyArray<string>> => {
   const out = new Map<string, string[]>()
-  for (const { film, person } of storedGestures(front)) {
+  for (const { film, person, reaction } of storedGestures(front)) {
+    if (reaction === 'rewatch') continue
     const people = out.get(film) ?? []
     if (!people.includes(person)) out.set(film, [...people, person])
   }
@@ -89,7 +104,7 @@ export const waitingGestures = (
 ): ReadonlyArray<{
   readonly person: string
   readonly film: string
-  readonly reaction: SeenReaction
+  readonly reaction: GestureReaction
 }> => storedGestures(front).filter(awaitsOwner)
 
 /** Keeps `person`'s gestures in `front`; `recordedOn` for the ones already
@@ -97,7 +112,7 @@ export const waitingGestures = (
 export const addGestures = (
   front: Map<string, YamlValue>,
   person: string,
-  gestures: ReadonlyArray<SeenGesture>,
+  gestures: ReadonlyArray<StoredSeen>,
   today: string,
   recordedOn: string | null,
 ): void => {
@@ -151,6 +166,25 @@ const SAID: Readonly<Record<SeenReaction, string>> = {
   dislike: 'vi e não gostei',
 }
 
+/** The Declarado of a gesture or a Reveria about `film`. */
+const statementOf = (
+  { film, reaction }: StoredSeen,
+  label: string,
+  source: string,
+  today: string,
+): Statement =>
+  reaction === 'rewatch'
+    ? rewatchStatement(film, label, source, today)
+    : {
+        date: today,
+        source,
+        specific: true,
+        text: SAID[reaction],
+        reaction,
+        target: film,
+        label,
+      }
+
 /** Writes the gestures into the Pessoa's file: a Já visto with no Nota,
  * unless the Session's Fonte already has one of the film, and a specific
  * Declarado that replaces the Session's earlier one about the film. */
@@ -158,7 +192,7 @@ export const recordGestures = (
   db: Connection | null,
   input: {
     readonly person: Person
-    readonly gestures: ReadonlyArray<SeenGesture>
+    readonly gestures: ReadonlyArray<StoredSeen>
     readonly session: string
     readonly today: string
   },
@@ -169,7 +203,8 @@ export const recordGestures = (
     if (gestures.length === 0) return person
     const connection = yield* required(db)
     const source = billboardSource(session)
-    for (const { film, reaction } of gestures) {
+    for (const gesture of gestures) {
+      const { film } = gesture
       const label = yield* targetLabel(connection, film)
       const seen = yield* items(person, 'seen')
       if (!seen.some((s) => s.source === source && s.target === film))
@@ -183,16 +218,11 @@ export const recordGestures = (
       for (const s of yield* items(person, 'stated'))
         if (s.source === source && s.target === film)
           person = yield* removeItem(person, 'stated', s)
-      const statement: Statement = {
-        date: today,
-        source,
-        specific: true,
-        text: SAID[reaction],
-        reaction,
-        target: film,
-        label,
-      }
-      person = (yield* addItem(person, 'stated', statement)).person
+      person = (yield* addItem(
+        person,
+        'stated',
+        statementOf(gesture, label, source, today),
+      )).person
     }
     yield* savePersonAndSync(db, person)
     return person

@@ -15,6 +15,45 @@ import { filmSheets, voteAction, voteDeck } from './session-votes'
 
 const ORIGIN = 'https://cinema.example'
 
+/** A Session for the Dono and Iara, opened by Bruno, and its link. */
+async function linkedSession(fixture: ReturnType<typeof useFixture>) {
+  const engine = makeEngine(fixture.vars)
+  const database = join(fixture.root, 'auth.sqlite')
+  const first = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'iara'], count: 3 }),
+    {},
+    { owner: 'bruno' },
+  )
+  const session = first.session.id
+  const url = await issueSessionLink(session, 'bruno', engine, database, ORIGIN)
+  if (!url) throw new Error('Expected a Session link')
+  const link = Object.fromEntries(new URL(url).searchParams)
+  /** Her Votos posted from the link; only the logged-in Dono votes as
+   * the opener (#376). */
+  const post = (presente: string, body: string) =>
+    voteAction(
+      new Request(
+        `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente })}`,
+        {
+          method: 'POST',
+          headers: {
+            origin: ORIGIN,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body,
+        },
+      ),
+      engine,
+      database,
+      ORIGIN,
+      presente === 'bruno' ? 'bruno' : null,
+    )
+  const done = (r: Response) =>
+    new URL(r.headers.get('location') ?? '', ORIGIN).searchParams.get('feito')
+  const ids = first.films.map((f) => f.id)
+  return { engine, database, session, link, ids, post, done }
+}
+
 test('a Presente’s no swaps the film and redoes the Session; her yes stays and leaves her deck', async () => {
   const fixture = useFixture()
   const engine = makeEngine(fixture.vars)
@@ -526,46 +565,10 @@ test('the Dono who opens the deck by her login sees everyone’s Evidence and No
 
 test('a guest’s vi takes the film out and waits for the Dono; the Dono’s lands at once', async () => {
   const fixture = useFixture()
-  const engine = makeEngine(fixture.vars)
-  const database = join(fixture.root, 'auth.sqlite')
+  const { engine, database, session, link, ids, post, done } =
+    await linkedSession(fixture)
+  const [a, b, c] = ids
   try {
-    const first = await fixture.ok(
-      recommendSession({ attendees: ['dono', 'iara'], count: 3 }),
-      {},
-      { owner: 'bruno' },
-    )
-    const session = first.session.id
-    const [a, b, c] = first.films.map((f) => f.id)
-    const url = await issueSessionLink(
-      session,
-      'bruno',
-      engine,
-      database,
-      ORIGIN,
-    )
-    if (!url) throw new Error('Expected a Session link')
-    const link = Object.fromEntries(new URL(url).searchParams)
-    const post = (presente: string, body: string) =>
-      voteAction(
-        new Request(
-          `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente })}`,
-          {
-            method: 'POST',
-            headers: {
-              origin: ORIGIN,
-              'content-type': 'application/x-www-form-urlencoded',
-            },
-            body,
-          },
-        ),
-        engine,
-        database,
-        ORIGIN,
-        // Only the logged-in Dono votes as the opener (#376).
-        presente === 'bruno' ? 'bruno' : null,
-      )
-    const done = (r: Response) =>
-      new URL(r.headers.get('location') ?? '', ORIGIN).searchParams.get('feito')
     const films = async () =>
       (
         await resolveSessionLink(
@@ -596,6 +599,26 @@ test('a guest’s vi takes the film out and waits for the Dono; the Dono’s lan
     expect(bruno.stated).toContainEqual(
       expect.objectContaining({ target: c, reaction: 'like' }),
     )
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('a guest’s Já vi, mas reveria waits for the Dono and the film stays (#401)', async () => {
+  const { engine, session, ids, post, done } = await linkedSession(useFixture())
+  const [a] = ids
+  try {
+    expect(done(await post('iara', `versao=1&sim=${a}&reveria=${a}`))).toBe(
+      'votado',
+    )
+    expect(await pairwiseWaiting(session, engine)).toEqual([
+      expect.objectContaining({
+        person: 'iara',
+        seen: [
+          { film: expect.objectContaining({ id: a }), reaction: 'rewatch' },
+        ],
+      }),
+    ])
   } finally {
     await engine.dispose()
   }
