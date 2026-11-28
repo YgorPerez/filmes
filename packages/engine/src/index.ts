@@ -281,6 +281,14 @@ export {
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
 export {
+  guestImportAuthor,
+  joinSession,
+  redoForGuest,
+  sessionGuests,
+  type GuestRequest,
+  type JoinSessionRequest,
+} from './sessions/guest.ts'
+export {
   editSessionRequest,
   sessionRequestEditDraft,
   type SessionRequestEdit,
@@ -301,9 +309,21 @@ export {
   type WaitingGesture,
 } from './sessions/pairwise.ts'
 export {
+  type GestureReaction,
   type SeenGesture,
   type SeenReaction,
 } from './sessions/seen-gestures.ts'
+export { REWATCH_TEXT } from './people/rewatch.ts'
+export {
+  answerGroupPick,
+  groupPickQuestion,
+  groupPickSource,
+  MAX_GROUP_PICKS,
+  type GroupChoice,
+  type GroupPickAnswer,
+  type GroupPickRequest,
+} from './sessions/group-pick.ts'
+export { readFilmGroups, type FilmGroup } from './sessions/film-groups.ts'
 export {
   confirmTonight,
   sessionTonight,
@@ -427,6 +447,7 @@ export {
   STATEMENT_REACTIONS,
   statementLine,
   type Adjustment,
+  type GroupPick,
   type OpenQuestion,
   type Person,
   type Section,

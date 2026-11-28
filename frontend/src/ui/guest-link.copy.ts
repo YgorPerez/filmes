@@ -1,0 +1,89 @@
+import type { GuestImportRefusal, JoinRefusal } from '#/content/guest-link'
+
+// A guest on the Link da Sessão (#399): "Não estou na lista" and her own
+// Letterboxd or Trakt. She may not know the app: no jargon.
+
+const who = (owner: string | null) => owner ?? 'quem abriu a Sessão'
+
+export const GUEST_JOIN = {
+  open: 'Não estou na lista',
+  name: 'Seu nome',
+  nameHint: 'como o grupo te chama',
+  join: 'Entrar na noite',
+  joining: 'Entrando…',
+  lead: (owner: string | null) =>
+    `Você entra na lista desta noite e o filmes começa a guardar o seu gosto. ${capitalized(who(owner))} pode tirar você da lista depois.`,
+  refusals: {
+    nome: 'Escreva o seu nome.',
+    longo: 'Esse nome é comprido demais: use até 40 letras.',
+    existe:
+      'Já tem alguém com esse nome no filmes. Use outro, com o sobrenome, ou peça pra quem te mandou o link pôr você na lista.',
+    falha: 'Não deu pra entrar agora. Tente de novo daqui a pouco.',
+  } satisfies Record<JoinRefusal, string>,
+} as const
+
+export const GUEST_IMPORT = {
+  title: 'Traga o seu gosto',
+  invite: 'Trazer meu Letterboxd ou Trakt',
+  lead: 'Com o que você já viu e deu nota, o filmes acerta mais pra você hoje e nas próximas. Entra direto, sem esperar ninguém aprovar.',
+  inviteLead:
+    'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes refaz a lista com o seu gosto.',
+  letterboxd: {
+    title: 'Letterboxd',
+    user: 'Seu usuário no Letterboxd',
+    hint: 'traz o seu diário mais recente',
+    send: 'Trazer do Letterboxd',
+  },
+  trakt: {
+    title: 'Trakt',
+    user: 'Seu usuário no Trakt',
+    hint: 'o perfil precisa ser público',
+    send: 'Trazer do Trakt',
+  },
+  file: {
+    title: 'Ou o arquivo exportado',
+    label: 'O .zip que o Letterboxd ou o Trakt te mandou',
+    send: 'Enviar arquivo',
+    wrongType: 'Esse arquivo não é um .zip.',
+    copy: {
+      pick: 'Escolher o .zip',
+      none: 'Nenhum arquivo escolhido',
+      change: 'Trocar arquivo',
+    },
+  },
+  sending: 'Trazendo…',
+  done: (ratings: number, seen: number) => {
+    const parts = [
+      ...(ratings > 0 ? [ratings === 1 ? '1 nota' : `${ratings} notas`] : []),
+      ...(seen > 0
+        ? [seen === 1 ? '1 filme visto' : `${seen} filmes vistos`]
+        : []),
+    ]
+    return parts.length === 0
+      ? 'Pronto, mas nada de novo entrou.'
+      : `Pronto: entraram ${parts.join(' e ')}. A lista da noite foi refeita com o seu gosto.`
+  },
+  repeated: 'Esse arquivo já tinha entrado: nada mudou.',
+  notGuest:
+    'Só quem entrou pelo link nesta noite traz o próprio gosto por aqui.',
+  back: 'Voltar aos filmes',
+  refusals: {
+    arquivo: 'Escolha o .zip que o Letterboxd ou o Trakt te mandou.',
+    grande: 'Esse arquivo é grande demais.',
+    origem: 'Esse arquivo não é do Letterboxd nem do Trakt.',
+    usuario: 'Não achamos esse usuário no Letterboxd.',
+    'trakt-usuario': 'Não achamos esse usuário no Trakt.',
+    'trakt-privado':
+      'Esse perfil do Trakt é privado: deixe-o público ou mande o arquivo.',
+    fonte:
+      'O Letterboxd ou o Trakt não respondeu. Tente de novo daqui a pouco.',
+    'trakt-off': 'O Trakt não está ligado aqui. Mande o arquivo.',
+    pedido: 'Não deu pra entender o pedido. Tente de novo.',
+    falha: 'Não deu pra trazer agora. Tente de novo mais tarde.',
+    indisponivel: 'Não deu pra trazer agora. Tente de novo daqui a pouco.',
+  } satisfies Record<GuestImportRefusal, string>,
+} as const
+
+function capitalized(text: string): string {
+  return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
+}

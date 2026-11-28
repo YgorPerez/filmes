@@ -8,11 +8,13 @@ import {
   isOpen,
   latestRanking,
   latestVotes,
+  groupPickQuestion,
   newSinceVote,
   pairwiseQuestions,
   readPeople,
   readSession,
   sessionDuration,
+  sessionGuests,
   sessionVersions,
   shownFilms,
   tonightOf,
@@ -31,13 +33,15 @@ import { openAuthDatabase } from './auth-database'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
- * Cartaz's; `owner` marks who opened the Session. */
+ * Cartaz's; `owner` marks who opened the Session, `guest` one who joined
+ * by the link (#399), who may bring her own Letterboxd or Trakt. */
 export type LinkPerson = {
   person: string
   name: string
   initial: string
   color: number
   owner: boolean
+  guest?: boolean
 }
 
 /** A film of the current screen, with its public card (null when the
@@ -72,7 +76,8 @@ export type SessionLinkView = {
   /** Her Ordem of her latest submission (#379), films of the screen only;
    * absent when she has none. */
   ranking?: string[]
-  /** How many Perguntas par a par are left for her (0 without one). */
+  /** How many Perguntas par a par are left for her, and 1 for the groups
+   * to pick first (#415); 0 without any. */
   questions: number
   /** Hoje é este (#398), once every Presente voted or a Dono confirmed
    * it: the first film of the group order, with its Motivo as the chosen
@@ -236,16 +241,12 @@ async function screenOf(
       .map((f) => [f.id, f.title ?? f.id]),
   )
   const onScreen = new Set(screen.map((f) => f.id))
-  // The Perguntas par a par are the guests': the opener has none here.
-  const asked = opener
-    ? null
-    : await engine.run(pairwiseQuestions({ session, person }))
   const ranking = (latestRanking(front, person) ?? []).filter((film) =>
     onScreen.has(film),
   )
   return {
     ...(ranking.length > 0 && { ranking }),
-    questions: asked?.exitCode === 0 ? asked.output.pairs.length : 0,
+    questions: opener ? 0 : await questionsLeft(engine, session, person),
     films: screen.map((film) => {
       const card = byId.get(film.id) ?? null
       return {
@@ -289,6 +290,23 @@ async function tonightFor(
   }
 }
 
+/** How many Perguntas par a par are left for a guest, and 1 for the groups
+ * to pick first (#415). The opener has none here. */
+async function questionsLeft(
+  engine: Engine,
+  session: string,
+  person: string,
+): Promise<number> {
+  const [asked, picks] = await Promise.all([
+    engine.run(pairwiseQuestions({ session, person })),
+    engine.run(groupPickQuestion({ session, person })),
+  ])
+  return (
+    (asked.exitCode === 0 ? asked.output.pairs.length : 0) +
+    (picks.exitCode === 0 && picks.output !== null ? 1 : 0)
+  )
+}
+
 /** The shelf label's parts: "até 1h50" and the Climas. */
 function shelfOf(front: YamlMapping): string[] {
   const context = yamlToJson(front.get('context') ?? null) as Record<
@@ -320,6 +338,7 @@ export async function resolveSessionLink(
   if (people.exitCode !== 0) return null
   const names = new Map(people.output.map((p) => [p.slug, p.name]))
   const owner = text(yamlToJson(front.get('owner') ?? null))
+  const guests = new Set(sessionGuests(front))
   const attendees: LinkPerson[] = billboardPeople(
     attendeeSlugs(yamlToJson(front.get('attendees') ?? null)),
     names,
@@ -330,6 +349,7 @@ export async function resolveSessionLink(
     initial,
     color,
     owner: opened,
+    ...(guests.has(slug) && { guest: true }),
   }))
   const selected =
     attendees.find(

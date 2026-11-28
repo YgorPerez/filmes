@@ -14,7 +14,8 @@ export default defineTool({
     'Lê o texto que o Dono mandou do Cartaz (o do botão Copiar pro chat ou Enviar, que começa com `#cartaz <sessao> v<n>`; ' +
     'pode vir com conversa em volta) e grava: cada Já vi vira Já visto da Pessoa e, com nota de 1 a 10, Nota ' +
     '(metade do número); o que cada Pessoa achou (`achou <slug>:`) vira Declarado específico dela sobre o filme, ' +
-    'com reação pela nota; "todos" são os Presentes da versão. Estrelas, comentários e o acrescentar ficam na ' +
+    'com reação pela nota; "todos" são os Presentes da versão. `reveria: <slug>, ...` (Já vi, mas reveria) grava o Já visto sem Nota e o ' +
+    'Declarado "já vi, mas reveria", que tira o peso do Já visto contra o filme: o filme fica na tela, não cai nem pede refazer. Estrelas, comentários e o acrescentar ficam na ' +
     'versão da Sessão e não mexem no gosto; comentário não troca filme, só o Trocar. Texto de versão velha vale pelo filme; ' +
     'o Trocar de um filme que já saiu da tela é ignorado, com aviso. Sessão errada ou texto que não é do Cartaz é erro invalid_usage, e nada é gravado. ' +
     'A linha `clima: <nome>, ...` (ou `clima: nenhum`) traz os Climas que o Dono marcou nos chips do Cartaz; ' +
@@ -23,7 +24,7 @@ export default defineTool({
     'Devolve `regenerate` (verdadeiro se algum filme caiu, por Já vi ou Trocar, se veio acrescentar ou se o Clima mudou), ' +
     '`keep` (IDs que ficam, na ordem da tela), `dropped` ({position, id, title, cause: seen|swapped, people?}), ' +
     '`addition` e `comments` ({position, id, title, comment}) como vieram, `stars`, ' +
-    '`seen` ({person, film, title, rating, new}), `version`, `currentVersion` e `warnings`. ' +
+    '`seen` ({person, film, title, rating, new}), `rewatch` ({person, film, title, new}), `version`, `currentVersion` e `warnings`. ' +
     'Com `regenerate`, refaça com recommend (session, keep, e `moods` quando não for null) e um pedido montado do acrescentar. ' +
     'Passe os textos de `comments` em `refillComments` no refazer desta resposta. O motor aplica Climas, Restrições e Parecido às vagas. ' +
     'O Enviar da tela do Cartaz chama esta ferramenta sozinho; a mensagem que termina com `(pelo Cartaz · v<n>)` ' +

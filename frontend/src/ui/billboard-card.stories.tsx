@@ -37,6 +37,7 @@ const SIX = [BRUNO!, IARA!, ...MORE]
 
 const NO_MARKS: FilmMarks = {
   seen: [],
+  rewatch: [],
   ratings: {},
   thoughts: {},
   swap: false,
