@@ -472,18 +472,34 @@ export const editSessionAttendees = (
         'invalid_usage',
         'informe pelo menos um Presente',
       )
+    return yield* redoWithAttendees(id, front, people)
+  })
+
+/** Redoes open Session `id` (whose frontmatter is `front`) for the group
+ * `people`, keeping every film on the current screen that still passes,
+ * each at its own number. Who may ask is the caller's to check: a Dono
+ * editing the Presentes, or a guest joining by the link (#399). */
+export const redoWithAttendees = (
+  id: string,
+  front: YamlMapping,
+  people: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
     const attendees = yield* (yield* Sqlite).read((db) =>
       resolveAttendees(db, people),
     )
     const request = yield* sessionRedoRequest(id)
-    return yield* editSession(front, {
-      ...request,
-      attendees,
-      ...(request.by !== undefined &&
-        !attendees.includes(request.by) && {
-          rule: 'default' as const,
-          by: undefined,
-        }),
-      keep: shownFilms(currentVersion(front)).map((film) => film.id),
-    })
+    return yield* recommendInSession(
+      {
+        ...request,
+        attendees,
+        ...(request.by !== undefined &&
+          !attendees.includes(request.by) && {
+            rule: 'default' as const,
+            by: undefined,
+          }),
+        keep: shownFilms(currentVersion(front)).map((film) => film.id),
+      },
+      versionNumber(front),
+    )
   })
