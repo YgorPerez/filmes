@@ -370,6 +370,19 @@ export const engineOrder = (
   return isSequence(order) && order.length > 0 ? order.map(pyStrValue) : null
 }
 
+/** The film a Dono confirmed for tonight (Hoje é este, #398), as the
+ * Session keeps it in `tonight`; null before. It closes the Votos. */
+export const storedTonight = (
+  front: YamlMapping,
+): { readonly film: string; readonly title: string } | null => {
+  const tonight = front.get('tonight')
+  if (!isMapping(tonight)) return null
+  return {
+    film: pyStrValue(tonight.get('film') ?? null),
+    title: pyStrValue(tonight.get('title') ?? null),
+  }
+}
+
 /** The films on a version's screen (`onScreen`), as plain values. */
 export const shownFilms = (version: YamlMapping): ReadonlyArray<ShownFilm> =>
   onScreen(version)

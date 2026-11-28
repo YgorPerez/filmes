@@ -848,6 +848,80 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
   })
 })
 
+/** Hoje é este (#398) once everyone voted: the link suggests it, the Dono
+ * confirms it on the Cartaz, and the link's Votos close. */
+async function confirmTonight(
+  page: Page,
+  participant: Page,
+  session: string,
+  first: string,
+  info: TestInfo,
+) {
+  await expect(
+    participant.getByRole('region', { name: 'Hoje é este?' }),
+  ).toContainText(first)
+  await snap(participant, info, 'link-hoje-sugestao')
+
+  await page.goto(`/sessoes/${session}`)
+  await expect(page.getByText(/^1º na ordem do grupo/u)).toBeVisible()
+  await snap(page, info, 'sessao-hoje-sugestao')
+  await page.getByRole('button', { name: 'Confirmar' }).click()
+  // No notice: the Cartaz itself says it, as for a redo.
+  await expect(page.getByRole('heading', { name: 'Hoje é este' })).toBeVisible()
+  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
+  await snap(page, info, 'sessao-hoje-confirmado')
+
+  await participant.reload()
+  await expect(participant.getByText(/Os Votos fecharam/u)).toBeVisible()
+  await expect(
+    participant.getByRole('link', { name: 'Mudar votos', exact: true }),
+  ).toHaveCount(0)
+  await snap(participant, info, 'link-hoje-confirmado')
+}
+
+// Hoje é este (#398): once everyone voted, the Cartaz and the link suggest
+// the group order's first film; before, the Dono asks for it. Confirmar
+// closes the Votos, and "Contar como foi" starts with the film.
+test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos close', async ({
+  page,
+  browser,
+}, info) => {
+  const { person } = guestOf(info)
+  // A group no other test opens (see the Dono's Votar below).
+  const other = info.project.name === 'desktop' ? 'teo' : 'iara'
+  const opened = await openAsBruno({
+    attendees: ['dono', person, other],
+    count: 3,
+  })
+  const session = opened.session.id
+  const films = opened.films.map((film) => film.id)
+  const first = opened.films[0]!.title
+  await castYes(session, other, films, false)
+
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  await expect(page.getByText(/^Esperando os Votos de você e /u)).toBeVisible()
+  await page
+    .getByRole('link', { name: 'Sugerir com os Votos de agora' })
+    .click()
+  const suggestion = page.getByRole('form', { name: 'Hoje é este?' })
+  await expect(suggestion).toBeVisible()
+  await expect(page.getByText(/^Com os Votos de agora: faltam/u)).toBeVisible()
+  await snap(page, info, 'sessao-hoje-com-os-votos-de-agora')
+
+  await castYes(session, person, films, false)
+  await castYes(session, 'bruno', films, false)
+  const href = await sessionLinkFor(page, person)
+  await asParticipant(browser, href, (participant) =>
+    confirmTonight(page, participant, session, first, info),
+  )
+
+  await page.getByRole('link', { name: 'conte como foi' }).click()
+  await expect(
+    page.getByRole('radio', { name: new RegExp(first, 'u') }),
+  ).toBeChecked()
+})
+
 // The Dono's own Votar (#376): from her Cartaz, the group swipe opens as
 // her, by the login, with no name to pick; the address alone does not.
 test('the Dono votes from her Cartaz by the login, and the Cartaz follows', async ({

@@ -49,6 +49,7 @@ import { Route as PessoasPessoaAcaoRouteImport } from './routes/pessoas/$pessoa/
 import { Route as PessoasNovaEnviarRouteImport } from './routes/pessoas/nova/enviar'
 import { Route as SessoesSessaoEditarPresentesRouteImport } from './routes/sessoes/$sessao/editar-presentes'
 import { Route as SessoesSessaoExcluirRouteImport } from './routes/sessoes/$sessao/excluir'
+import { Route as SessoesSessaoHojeRouteImport } from './routes/sessoes/$sessao/hoje'
 import { Route as SessoesSessaoPerguntasRouteImport } from './routes/sessoes/$sessao/perguntas'
 import { Route as SessoesSessaoResponderRouteImport } from './routes/sessoes/$sessao/responder'
 import { Route as SessoesNovaEnviarRouteImport } from './routes/sessoes/nova/enviar'
@@ -262,6 +263,11 @@ const SessoesSessaoExcluirRoute = SessoesSessaoExcluirRouteImport.update({
   path: '/sessoes/$sessao/excluir',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SessoesSessaoHojeRoute = SessoesSessaoHojeRouteImport.update({
+  id: '/sessoes/$sessao/hoje',
+  path: '/sessoes/$sessao/hoje',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessoesSessaoPerguntasRoute = SessoesSessaoPerguntasRouteImport.update({
   id: '/sessoes/$sessao/perguntas',
   path: '/sessoes/$sessao/perguntas',
@@ -346,6 +352,7 @@ export interface FileRoutesByFullPath {
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
+  '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
@@ -395,6 +402,7 @@ export interface FileRoutesByTo {
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
+  '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
@@ -447,6 +455,7 @@ export interface FileRoutesById {
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
+  '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
@@ -499,6 +508,7 @@ export interface FileRouteTypes {
     | '/pessoas/nova/enviar'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
+    | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
@@ -548,6 +558,7 @@ export interface FileRouteTypes {
     | '/pessoas/nova/enviar'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
+    | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
@@ -599,6 +610,7 @@ export interface FileRouteTypes {
     | '/pessoas/nova/enviar'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
+    | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
@@ -641,6 +653,7 @@ export interface RootRouteChildren {
   PessoasNovaEnviarRoute: typeof PessoasNovaEnviarRoute
   SessoesSessaoEditarPresentesRoute: typeof SessoesSessaoEditarPresentesRoute
   SessoesSessaoExcluirRoute: typeof SessoesSessaoExcluirRoute
+  SessoesSessaoHojeRoute: typeof SessoesSessaoHojeRoute
   SessoesSessaoPerguntasRoute: typeof SessoesSessaoPerguntasRoute
   SessoesSessaoResponderRoute: typeof SessoesSessaoResponderRoute
   SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
@@ -931,6 +944,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessoesSessaoExcluirRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessoes/$sessao/hoje': {
+      id: '/sessoes/$sessao/hoje'
+      path: '/sessoes/$sessao/hoje'
+      fullPath: '/sessoes/$sessao/hoje'
+      preLoaderRoute: typeof SessoesSessaoHojeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessoes/$sessao/perguntas': {
       id: '/sessoes/$sessao/perguntas'
       path: '/sessoes/$sessao/perguntas'
@@ -1078,6 +1098,7 @@ const rootRouteChildren: RootRouteChildren = {
   PessoasNovaEnviarRoute: PessoasNovaEnviarRoute,
   SessoesSessaoEditarPresentesRoute: SessoesSessaoEditarPresentesRoute,
   SessoesSessaoExcluirRoute: SessoesSessaoExcluirRoute,
+  SessoesSessaoHojeRoute: SessoesSessaoHojeRoute,
   SessoesSessaoPerguntasRoute: SessoesSessaoPerguntasRoute,
   SessoesSessaoResponderRoute: SessoesSessaoResponderRoute,
   SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,

@@ -584,6 +584,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   duplicate_item: 'indisponivel',
   // Not met on create: changing a Session (map #369).
   not_attending: 'indisponivel',
+  // Not met on create: a Voto after Hoje é este (#398).
+  votes_closed: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it

@@ -284,6 +284,9 @@ export async function voteAction(
         ranking: filmsOf(form, 'ordem'),
       }),
     )
+    // Hoje é este closed the Votos (#398): the link's film list says so.
+    if (cast.exitCode !== 0 && cast.output.error.reason === 'votes_closed')
+      return back()
     if (cast.exitCode !== 0) {
       logEngineError(cast)
       return deck({ erro: failureOf(cast) })

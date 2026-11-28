@@ -58,6 +58,9 @@ export type FeedbackSession = {
   stars: Readonly<Record<string, number>>
   /** The films that left the shelf in a redo. */
   earlier: readonly { id: string; title: string }[]
+  /** The film a Dono confirmed for tonight (Hoje é este, #398): the form
+   * starts with it. */
+  tonight?: string
 }
 
 /** A Presente's satisfaction now: what the next Recomendação of this group
@@ -154,6 +157,7 @@ export function feedbackFromEngine(
             additions: s.additions,
             stars: s.stars,
             earlier: s.earlier,
+            ...(s.tonight !== null && { tonight: s.tonight }),
           })),
       )
     },

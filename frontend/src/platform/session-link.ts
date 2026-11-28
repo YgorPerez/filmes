@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+  billboardModel,
   billboardPeople,
   currentVersion,
   engineOrder,
@@ -14,6 +15,7 @@ import {
   sessionDuration,
   sessionVersions,
   shownFilms,
+  tonightOf,
   yamlToJson,
   type Engine,
   type PublicFilmCard,
@@ -72,6 +74,18 @@ export type SessionLinkView = {
   ranking?: string[]
   /** How many Perguntas par a par are left for her (0 without one). */
   questions: number
+  /** Hoje é este (#398), once every Presente voted or a Dono confirmed
+   * it: the first film of the group order, with its Motivo as the chosen
+   * Presente's sheet has it (the opener's names everyone). */
+  tonight?: LinkTonight
+}
+
+/** Tonight's film on the link. */
+export type LinkTonight = {
+  film: string
+  title: string
+  reason: string | null
+  confirmed: boolean
 }
 
 function signingKey(path: string, issue: boolean): Uint8Array | null {
@@ -249,6 +263,32 @@ async function screenOf(
   }
 }
 
+/** Hoje é este for `person` (#398): none while some Presente has not
+ * voted and no Dono confirmed. */
+async function tonightFor(
+  front: YamlMapping,
+  session: string,
+  { person, owner: opener }: LinkPerson,
+  engine: Engine,
+): Promise<{ tonight?: LinkTonight }> {
+  const tonight = tonightOf(front)
+  if (tonight === null || (!tonight.confirmed && tonight.waiting.length > 0))
+    return {}
+  const made = await engine.run(
+    billboardModel(opener ? { session } : { session, viewers: [person] }),
+    { owner: person },
+  )
+  const model = made.exitCode === 0 ? made.output.tonight : undefined
+  return {
+    tonight: {
+      film: tonight.film,
+      title: model?.title ?? tonight.title,
+      reason: model?.reason ?? null,
+      confirmed: tonight.confirmed,
+    },
+  }
+}
+
 /** The shelf label's parts: "até 1h50" and the Climas. */
 function shelfOf(front: YamlMapping): string[] {
   const context = yamlToJson(front.get('context') ?? null) as Record<
@@ -304,7 +344,10 @@ export async function resolveSessionLink(
     selected,
     shelf: shelfOf(front),
     ...(selected
-      ? await screenOf(front, sessao, selected, engine)
+      ? {
+          ...(await screenOf(front, sessao, selected, engine)),
+          ...(await tonightFor(front, sessao, selected, engine)),
+        }
       : { films: [], left: [], questions: 0 }),
   }
 }
