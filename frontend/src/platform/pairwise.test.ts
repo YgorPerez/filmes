@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   consult,
@@ -10,6 +11,7 @@ import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { pairwisePath } from '#/content/pairwise-address'
 import { sessionLinkSearch } from '#/content/session-link-address'
 import {
+  groupPickAction,
   pairwiseAnswerAction,
   pairwiseDecisionAction,
   pairwisePage,
@@ -72,6 +74,17 @@ test('a Presente answers the pairs one at a time through the Session link', asyn
       b: b.id,
       escolha: b.id,
     }
+    // `null`: a server with no origin configured.
+    const answer = (
+      form: Record<string, string>,
+      origin: string | null = ORIGIN,
+    ) =>
+      pairwiseAnswerAction(
+        post('/participar/perguntas/enviar', form),
+        engine,
+        database,
+        origin ?? undefined,
+      )
     const send = (headers: Record<string, string>) =>
       pairwiseAnswerAction(
         post('/participar/perguntas/enviar', fields, headers),
@@ -99,47 +112,23 @@ test('a Presente answers the pairs one at a time through the Session link', asyn
     expect(second!.pair!.map((f) => f.id)).toEqual(['tt9000702', 'tt9000105'])
 
     // The same pair again is no longer asked.
-    const again = await pairwiseAnswerAction(
-      post('/participar/perguntas/enviar', fields),
-      engine,
-      database,
-      ORIGIN,
-    )
+    const again = await answer(fields)
     expect(again.headers.get('location')).toBe(`${back}&erro=1`)
 
     // A form without the pair keeps nothing.
     const { a: _a, ...withoutPair } = fields
-    const partial = await pairwiseAnswerAction(
-      post('/participar/perguntas/enviar', withoutPair),
-      engine,
-      database,
-      ORIGIN,
-    )
+    const partial = await answer(withoutPair)
     expect(partial.headers.get('location')).toBe(`${back}&erro=1`)
     // A server with no origin configured takes no form.
-    expect(
-      (
-        await pairwiseAnswerAction(
-          post('/participar/perguntas/enviar', fields),
-          engine,
-          database,
-          undefined,
-        )
-      ).status,
-    ).toBe(403)
+    expect((await answer(fields, null)).status).toBe(403)
 
     // A key that does not open the Session writes nothing.
-    const forged = await pairwiseAnswerAction(
-      post('/participar/perguntas/enviar', {
-        ...fields,
-        chave: 'x'.repeat(43),
-        a: 'tt9000702',
-        b: 'tt9000105',
-      }),
-      engine,
-      database,
-      ORIGIN,
-    )
+    const forged = await answer({
+      ...fields,
+      chave: 'x'.repeat(43),
+      a: 'tt9000702',
+      b: 'tt9000105',
+    })
     expect(forged.headers.get('location')).toBe('/participar')
     expect(
       (await pairwisePage(search('teo'), engine, database))?.answered,
@@ -169,6 +158,7 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
       {
         person: 'teo',
         name: 'Teo',
+        groups: [],
         answers: [
           {
             chosen: { id: 'tt9000101', title: 'O Farol de Areia', year: 2012 },
@@ -237,6 +227,70 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
         'location',
       ),
     ).toBe(`${page}?feito=perguntas-descartadas`)
+  } finally {
+    await engine.dispose()
+  }
+})
+
+// Two groups of the fixture's films; the repo's groups are real films,
+// out of the fixture's Catálogo.
+const GROUPS = `[tides]
+name = "Faróis e marés"
+films = ["tt9000101", "tt9000103", "tt9000102"]
+labels = ["litorâneo", "melancólico", "contemplativo"]
+
+[noise]
+name = "Barulho e fronteira"
+films = ["tt9000303", "tt9000401", "tt9000501"]
+labels = ["urbano", "tenso", "seco"]
+`
+
+test('a Presente with few Notas picks groups of films before the pairs (#415)', async () => {
+  const fixture = useFixture()
+  writeFileSync(join(fixture.config, 'film_groups.toml'), GROUPS)
+  const { engine, database, session, link, search } = await linkSession(fixture)
+  try {
+    const first = await pairwisePage(search('teo'), engine, database)
+    expect(first?.groups?.max).toBe(3)
+    expect(first?.groups?.choices.map((g) => g.id)).toEqual(['tides', 'noise'])
+    expect(first?.groups?.choices[0]?.films[0]).toMatchObject({
+      id: 'tt9000101',
+      title: 'O Farol de Areia',
+    })
+
+    const back = pairwisePath(session, link.chave, 'teo')
+    const send = (fields: Record<string, string>) =>
+      groupPickAction(
+        post('/participar/perguntas/grupos', {
+          ...link,
+          presente: 'teo',
+          ...fields,
+        }),
+        engine,
+        database,
+        ORIGIN,
+      )
+    // "Pronto" with nothing marked keeps nothing.
+    expect((await send({ acao: 'escolher' })).headers.get('location')).toBe(
+      `${back}&erro=1`,
+    )
+    const picked = await send({ acao: 'escolher', grupo: 'noise' })
+    expect(picked.status).toBe(303)
+    expect(picked.headers.get('location')).toBe(back)
+
+    // Then the pairs.
+    const next = await pairwisePage(search('teo'), engine, database)
+    expect(next?.groups).toBeUndefined()
+    expect(next?.pair).not.toBeNull()
+    expect(
+      (await pairwiseWaiting(session, engine)).map((w) =>
+        w.groups.map((g) => g.name),
+      ),
+    ).toEqual([['Barulho e fronteira']])
+    // Asked once.
+    expect((await send({ acao: 'nenhum' })).headers.get('location')).toBe(
+      `${back}&erro=1`,
+    )
   } finally {
     await engine.dispose()
   }
