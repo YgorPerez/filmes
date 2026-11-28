@@ -42,13 +42,22 @@ function Choice({ film, busy }: { film: PairFilm; busy: boolean }) {
  * #240). After each answer the focus goes to the question's count, which a
  * screen reader hears; once she is done, to the thanks. `page` is null when
  * the engine could not ask; `failed` says the last answer was not kept. */
-export function PairwiseQuestion({
-  page,
-  link,
-  failed = false,
-  back,
-  owner = null,
-}: {
+export function PairwiseQuestion(props: PairwiseProps) {
+  const groups = props.page?.groups
+  return groups ? (
+    <GroupPickQuestion
+      groups={groups}
+      link={props.link}
+      failed={props.failed}
+      back={props.back}
+      owner={props.owner}
+    />
+  ) : (
+    <PairQuestion {...props} />
+  )
+}
+
+type PairwiseProps = {
   page: PairwisePage | null
   link: PairwiseLink
   failed?: boolean
@@ -56,7 +65,15 @@ export function PairwiseQuestion({
   /** Who opened the Session: she decides whether the answers become
    * taste. */
   owner?: string | null
-}) {
+}
+
+function PairQuestion({
+  page,
+  link,
+  failed = false,
+  back,
+  owner = null,
+}: PairwiseProps) {
   const pair = page?.pair ?? null
   const progress = useRef<HTMLParagraphElement>(null)
   const thanks = useRef<HTMLHeadingElement>(null)
@@ -68,16 +85,6 @@ export function PairwiseQuestion({
     if (pair) progress.current?.focus()
     else thanks.current?.focus()
   }, [answered, pair])
-  if (page?.groups)
-    return (
-      <GroupPickQuestion
-        groups={page.groups}
-        link={link}
-        failed={failed}
-        back={back}
-        owner={owner}
-      />
-    )
   if (page !== null && pair === null) {
     const done = page.answered > 0
     return (
