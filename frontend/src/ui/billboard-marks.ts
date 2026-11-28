@@ -22,6 +22,8 @@ export type SwapWhy = (typeof SWAP_WHY)[number] | null
 /** One film's marks. A Nota is the field's text until it leaves the page. */
 export type FilmMarks = {
   seen: string[]
+  /** Who saw it and would rewatch it (#401); never someone in `seen`. */
+  rewatch: string[]
   ratings: Record<string, string>
   thoughts: Record<string, string>
   swap: boolean
@@ -42,6 +44,7 @@ export type Marks = {
 
 const NO_MARKS: FilmMarks = {
   seen: [],
+  rewatch: [],
   ratings: {},
   thoughts: {},
   swap: false,
@@ -144,6 +147,7 @@ function billboardState(model: Billboard, marks: Marks): BillboardState {
         position: film.position,
         id: film.id,
         seen: m.seen,
+        rewatch: m.rewatch,
         ratings,
         thoughts,
         swap: m.swap,
@@ -170,6 +174,7 @@ export function markCounts(model: Billboard, marks: Marks) {
     swap: films.filter((m) => m.swap && !m.never).length,
     never: films.filter((m) => m.never).length,
     seen: films.filter((m) => m.seen.length > 0).length,
+    rewatch: films.filter((m) => m.rewatch.length > 0).length,
     stars: films.filter((m) => m.stars > 0).length,
     comments: films.filter((m) => m.comment.trim() !== '').length,
     addition: marks.addition.trim() !== '',
@@ -195,6 +200,12 @@ export function markedFilms(model: Billboard, marks: Marks) {
     seen: films
       .filter((f) => f.marks.seen.length > 0)
       .map((f) => ({ title: f.film.title, people: f.marks.seen.map(name) })),
+    rewatch: films
+      .filter((f) => f.marks.rewatch.length > 0)
+      .map((f) => ({
+        title: f.film.title,
+        people: f.marks.rewatch.map(name),
+      })),
     stars: films
       .filter((f) => f.marks.stars > 0)
       .map((f) => ({ title: f.film.title, stars: f.marks.stars })),
@@ -242,9 +253,11 @@ const strings = (value: unknown): Record<string, string> =>
 function filmFrom(value: unknown, attendees: readonly string[]): FilmMarks {
   if (!isRecord(value)) return NO_MARKS
   const seen = new Set(Array.isArray(value.seen) ? value.seen : [])
+  const rewatch = new Set(Array.isArray(value.rewatch) ? value.rewatch : [])
   const stars = Number(value.stars)
   return {
     seen: attendees.filter((slug) => seen.has(slug)),
+    rewatch: attendees.filter((slug) => rewatch.has(slug) && !seen.has(slug)),
     ratings: strings(value.ratings),
     thoughts: strings(value.thoughts),
     swap: value.swap === true,

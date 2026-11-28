@@ -23,6 +23,9 @@
 //   gostei (`seen`, `seen-gestures.ts`), which are no Voto: the film leaves
 //   as a Já vi, and her taste is written now (the Session's Dono) or after
 //   the Dono's yes (a guest). A gesture wins over a Voto on the same film.
+// - And her Já vi, mas reveria (`rewatch`, `people/rewatch.ts`, #401) from
+//   the film sheet: written or waiting like a gesture, but the film stays
+//   and her Voto on it counts. A gesture on the same film wins over it.
 //
 // It regenerates nothing. Like the Cartaz's reply (`answerBillboard`), it
 // returns `regenerate`, `keep` and `dropped`, and whoever asked redoes the
@@ -63,6 +66,7 @@ import {
   gesturedFilms,
   recordGestures,
   type SeenGesture,
+  type StoredSeen,
 } from './seen-gestures.ts'
 
 /** A Presente's answer to one film. */
@@ -84,6 +88,8 @@ export interface CastVotesRequest {
   /** Her Nunca mais (#400): a no, and a film Veto on her. It wins over a
    * Voto on the same film; a gesture wins over it. */
   readonly never?: ReadonlyArray<string>
+  /** The films she saw and would rewatch (#401). */
+  readonly rewatch?: ReadonlyArray<string>
   /** Her Ordem (#379): her yes films, the one she wants most first. Only
    * films she says yes to in this submission count. */
   readonly ranking?: ReadonlyArray<string>
@@ -301,16 +307,25 @@ const onTheScreen = (
   for (const gesture of request.seen ?? [])
     if (onScreen.has(gesture.film)) seen.set(gesture.film, gesture)
     else off('vi', gesture.film)
+  const rewatch = new Map<string, StoredSeen>()
+  for (const film of request.rewatch ?? [])
+    if (!onScreen.has(film)) off('reveria', film)
+    else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
   const never = new Set<string>()
   for (const film of request.never ?? [])
     if (!onScreen.has(film)) off('nunca mais em', film)
-    else if (!seen.has(film)) never.add(film)
+    else if (!seen.has(film) && !rewatch.has(film)) never.add(film)
   const cast = new Map<string, VoteValue>()
   for (const { film, vote } of request.votes)
     if (!onScreen.has(film)) off('voto em', film)
     else if (!seen.has(film) && !never.has(film)) cast.set(film, vote)
   for (const film of never) cast.set(film, 'no')
-  return { cast, seen: [...seen.values()], never: [...never], warnings }
+  return {
+    cast,
+    seen: [...seen.values(), ...rewatch.values()],
+    never: [...never],
+    warnings,
+  }
 }
 
 /** What leaves the current screen and what stays, in its order. */
