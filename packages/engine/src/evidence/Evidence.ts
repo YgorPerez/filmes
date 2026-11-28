@@ -28,13 +28,17 @@ export interface Evidence {
   /** `false`: only moves the order; a film with only this is still "só
    * palpites". */
   readonly countsAsFact: boolean
+  /** `false`: a pull with no line, such as a Tag do modelo's (#390); it
+   * moves the order and never shows. */
+  readonly shown: boolean
 }
 
-/** An Evidence; `seen` is false and `countsAsFact` true unless given. */
+/** An Evidence; `seen` is false and `countsAsFact` and `shown` true unless
+ * given. */
 export const makeEvidence = (
-  fields: Omit<Evidence, 'seen' | 'countsAsFact'> &
-    Partial<Pick<Evidence, 'seen' | 'countsAsFact'>>,
-): Evidence => ({ seen: false, countsAsFact: true, ...fields })
+  fields: Omit<Evidence, 'seen' | 'countsAsFact' | 'shown'> &
+    Partial<Pick<Evidence, 'seen' | 'countsAsFact' | 'shown'>>,
+): Evidence => ({ seen: false, countsAsFact: true, shown: true, ...fields })
 
 /** What an Evidence adds to the order: `base` times the multiplier of its
  * strength, or of `guess` for a guess. */

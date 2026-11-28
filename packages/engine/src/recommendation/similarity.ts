@@ -4,7 +4,10 @@
 // Each source gives the pair (reference, film) a number from 0 to 1:
 //
 // - genome: the reference's most distinctive Tag Genome tags (relevance
-//   above the tag's mean) and how much of each excess the film has too;
+//   above the tag's mean) and how much of each excess the film has too. A
+//   film with no genome reads its Tags do modelo (#390) instead: one at
+//   `[model_tags] min_confidence` counts as relevance `as_relevance`, and
+//   gives no theme, so no line names it;
 // - movielens_tags: cosine of the TF-IDF vectors of tags.csv (log of 1 +
 //   users, times the tag's rarity);
 // - neighbors: the item-item cosine of the reference's neighbour, both /
@@ -130,7 +133,8 @@ const hasSomethingInCommon = (pair: Pair): boolean =>
 const WITH_DATA: ReadonlyArray<readonly [SimilaritySource, string]> = [
   [
     'genome',
-    'SELECT DISTINCT filme_id FROM genoma WHERE filme_id IN (SELECT value FROM json_each(?))',
+    `SELECT DISTINCT filme_id FROM genoma WHERE filme_id IN (SELECT value FROM json_each(?1))
+     UNION SELECT filme_id FROM tags_do_modelo WHERE confianca >= ?2 AND filme_id IN (SELECT value FROM json_each(?1))`,
   ],
   [
     'movielens_tags',
@@ -174,6 +178,7 @@ export const measure = (
   db: Connection,
   reference: string,
   config: Weights['similar'],
+  model: Weights['model_tags'],
   among?: Iterable<string>,
 ): Effect.Effect<Pairs, SqliteError> =>
   Effect.gen(function* () {
@@ -189,7 +194,7 @@ export const measure = (
     // A source the reference has: the film with data in it and nothing in
     // common gets 0.
     const present = new Map<SimilaritySource, boolean>([
-      ['genome', yield* genome(db, reference, config, limit, pairOf)],
+      ['genome', yield* genome(db, reference, config, model, limit, pairOf)],
       ['movielens_tags', yield* tags(db, reference, config, limit, pairOf)],
       ['neighbors', yield* neighbors(db, reference, limit, pairOf)],
       ['people', yield* people(db, reference, limit, pairOf)],
@@ -201,7 +206,11 @@ export const measure = (
       const missing = [...pairs]
         .filter(([, pair]) => !pair.sources.has(source))
         .map(([filmId]) => filmId)
-      for (const row of yield* db.all(sql, jsonList(missing)))
+      const params =
+        source === 'genome'
+          ? [jsonList(missing), model.min_confidence]
+          : [jsonList(missing)]
+      for (const row of yield* db.all(sql, ...params))
         pairs.get(text(row, 'filme_id'))?.sources.set(source, 0)
     }
     yield* genres(db, reference, pairs)
@@ -249,47 +258,63 @@ const valueOf = (values: ReadonlyMap<string, number>, tag: string): number => {
   return value
 }
 
+/** A film's genome rows, or its Tags do modelo as genome rows (#390): the
+ * model's from `min_confidence`, at `as_relevance`, with `modelo` 1. A film
+ * has one or the other, never both. */
+const GENOME_ROWS = `
+    SELECT filme_id, tag, relevancia, fonte, data, 0 AS modelo FROM genoma
+    UNION ALL
+    SELECT filme_id, tag, ?1 AS relevancia, NULL AS fonte, NULL AS data, 1 AS modelo
+      FROM tags_do_modelo WHERE confianca >= ?2`
+
 const genome = (
   db: Connection,
   reference: string,
   config: Weights['similar'],
+  model: Weights['model_tags'],
   limit: Among,
   pairOf: (filmId: string) => Pair,
 ): Effect.Effect<boolean, SqliteError> =>
   Effect.gen(function* () {
-    const ofReference = yield* db.all(
-      'SELECT tag, relevancia FROM genoma WHERE filme_id = ? ORDER BY relevancia DESC, tag LIMIT ?',
+    const own = yield* db.all(
+      `SELECT tag, relevancia FROM (${GENOME_ROWS}) WHERE filme_id = ?3 ORDER BY relevancia DESC, tag LIMIT ?4`,
+      model.as_relevance,
+      model.min_confidence,
       reference,
       config.genome_tags_considered,
     )
-    if (ofReference.length === 0) return false
+    if (own.length === 0) return false
     const mean = yield* byTag(
       db,
       'genoma',
-      ofReference.map((row) => text(row, 'tag')),
+      own.map((row) => text(row, 'tag')),
     )
+    // A model tag the genome lacks has no mean, and stays out.
+    const ofReference = own.filter((row) => mean.has(text(row, 'tag')))
     const excess = new Map(
       ofReference.map((row) => {
         const tag = text(row, 'tag')
         return [tag, num(row, 'relevancia') - valueOf(mean, tag)] as const
       }),
     )
-    const own = new Map(
+    const distinct = new Map(
       [...excess]
         .filter(([, e]) => e > 0)
         .sort((a, b) => compareTuple([-a[1], a[0]], [-b[1], b[0]]))
         .slice(0, config.genome_tags),
     )
-    const total = pySum(own.values())
+    const total = pySum(distinct.values())
     if (!total) return false
     for (const row of yield* db.all(
-      `SELECT filme_id, tag, relevancia, fonte, data FROM genoma WHERE tag IN (SELECT value FROM json_each(?))${limit.sql('filme_id')} ORDER BY filme_id, tag`,
-      jsonList(own.keys()),
+      `SELECT filme_id, tag, relevancia, fonte, data, modelo FROM (${GENOME_ROWS}) WHERE tag IN (SELECT value FROM json_each(?3))${limit.sql('filme_id')} ORDER BY filme_id, tag`,
+      model.as_relevance,
+      model.min_confidence,
+      jsonList(distinct.keys()),
       ...limit.params,
     )) {
       const tag = text(row, 'tag')
       const common = Math.min(
-        valueOf(own, tag),
+        valueOf(distinct, tag),
         Math.max(num(row, 'relevancia') - valueOf(mean, tag), 0),
       )
       const pair = pairOf(text(row, 'filme_id'))
@@ -297,7 +322,8 @@ const genome = (
         'genome',
         (pair.sources.get('genome') ?? 0) + common / total,
       )
-      setTheme(pair, tag, common / total, cited(row))
+      if (num(row, 'modelo') === 0)
+        setTheme(pair, tag, common / total, cited(row))
     }
     return true
   })
@@ -522,9 +548,10 @@ export const similarityTo = (
   reference: string,
   among: ReadonlyArray<string>,
   config: Weights['similar'],
+  model: Weights['model_tags'],
 ): Effect.Effect<ReadonlyMap<string, number>, SqliteError> =>
   Effect.map(
-    measure(db, reference, config, among),
+    measure(db, reference, config, model, among),
     (pairs) =>
       new Map(
         among.map((id) => {

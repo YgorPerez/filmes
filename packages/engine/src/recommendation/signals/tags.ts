@@ -4,7 +4,8 @@
 // Candidate gets at most one Evidence, the strongest it finds. A film with
 // five tags of the same Clima does not get five bonuses. On equal strength,
 // tags.csv before the genome, the genome before the genre, then the larger
-// count or relevance.
+// count or relevance. The Clima also reads the Tags do modelo (#390): a
+// pull with no line, below any line of the same strength.
 
 import { Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../../compat/compare.ts'
@@ -99,6 +100,39 @@ const genomeTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
     }
   })
 
+/** A Tag do modelo (#390) from `[model_tags] min_confidence` pulls as a
+ * genome `as_relevance` would, with no line and no Fato; on equal
+ * strength, any line wins over it. Only films with no genome have one. */
+const modelTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const { min_confidence: minimum, as_relevance: relevance } =
+      query.round.weights.model_tags
+    const strength = genomeStrength(relevance)
+    if (strength === null) return
+    for (const row of yield* query.round.db.all(
+      `SELECT filme_id, tag, confianca FROM tags_do_modelo WHERE tag IN (${marks(tags)}) AND confianca >= ? AND +filme_id IN (SELECT value FROM json_each(?)) ORDER BY filme_id, tag`,
+      ...tags,
+      minimum,
+      query.candidates,
+    ))
+      query.consider(
+        makeEvidence({
+          person: null,
+          filmId: text(row, 'filme_id'),
+          strength,
+          kind: 'review',
+          text: `${query.label}: tag "${text(row, 'tag')}" do modelo`,
+          source: null,
+          date: null,
+          factId: null,
+          base: query.weight,
+          countsAsFact: false,
+          shown: false,
+        }),
+        [-1, num(row, 'confianca'), text(row, 'tag')],
+      )
+  })
+
 const genreLines = (query: TagQuery, genres: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     for (const row of yield* query.round.db.all(
@@ -127,6 +161,7 @@ export const strongest = (
   tags: ReadonlyArray<string>,
   genres: ReadonlyArray<string> = [],
   weight = 1.0,
+  withModelTags = false,
 ): Effect.Effect<ReadonlyArray<Evidence>, SqliteError> =>
   Effect.gen(function* () {
     // Each query asks SQL for the Candidates' rows only, and only for the
@@ -149,5 +184,6 @@ export const strongest = (
     yield* movielensTags(query, tags)
     yield* genomeTags(query, tags)
     if (genres.length > 0) yield* genreLines(query, genres)
+    if (withModelTags) yield* modelTags(query, tags)
     return [...found.values()].map(([, evidence]) => evidence)
   })

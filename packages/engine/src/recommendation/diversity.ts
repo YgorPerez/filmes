@@ -37,7 +37,7 @@ export const diversify = <A extends Scored>(
   ordered: ReadonlyArray<A>,
   chosen: ReadonlyArray<Pick<Scored, 'id'>>,
   places: number,
-  weights: Pick<Weights, 'diversity' | 'similar'>,
+  weights: Pick<Weights, 'diversity' | 'similar' | 'model_tags'>,
 ): Effect.Effect<ReadonlyArray<A>, SqliteError> =>
   Effect.gen(function* () {
     const { lambda, depth, pool: size } = weights.diversity
@@ -54,6 +54,7 @@ export const diversify = <A extends Scored>(
           reference,
           among,
           weights.similar,
+          weights.model_tags,
         ))
           closest.set(id, Math.max(closest.get(id) ?? 0, value))
       })
