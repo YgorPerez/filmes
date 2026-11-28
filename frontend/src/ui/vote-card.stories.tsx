@@ -14,6 +14,7 @@ const top = {
   heading: createRef<HTMLHeadingElement>(),
   open: () => undefined,
   stamp: null,
+  near: 0,
   handlers: {
     onPointerDown: () => undefined,
     onPointerMove: () => undefined,
@@ -54,7 +55,9 @@ export const Poster: Story = {
 }
 
 /** Dragged near the sim line: the SIM sticker on the poster. */
-export const Stamped: Story = { args: { top: { ...top, stamp: 'yes' } } }
+export const Stamped: Story = {
+  args: { top: { ...top, stamp: 'yes', near: 1 } },
+}
 
 /** Without a poster, the title on the cover. */
 export const WithoutPoster: Story = {

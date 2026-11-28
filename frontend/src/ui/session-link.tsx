@@ -458,10 +458,13 @@ function VoteInvite({
   unvoted: number
   voted: number
 }) {
+  // The buttons stick to the screen's foot while the list scrolls by: on
+  // a phone, five films push them out of sight (round 3 of #420). They
+  // are the section's own child, so they stick over the whole list.
   return (
-    <div className="flex flex-col gap-sm">
+    <>
       <VoteRule />
-      <div className="flex flex-wrap items-center gap-md">
+      <div className="sticky bottom-0 z-10 -mx-2xl flex flex-wrap items-center gap-md bg-ground px-2xl pt-sm pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg">
         <a href={vote.deck} className={buttonVariants()}>
           {voted === 0 ? PARTICIPATION.vote : PARTICIPATION.voteNew(unvoted)}
         </a>
@@ -474,7 +477,7 @@ function VoteInvite({
           </a>
         )}
       </div>
-    </div>
+    </>
   )
 }
 

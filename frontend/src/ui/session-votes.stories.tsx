@@ -10,6 +10,7 @@ import {
   GUEST_DECK as DECK,
   OWNER_DECK,
 } from './session-votes.fixture'
+import { VIEW } from './session-link.fixture'
 
 const LINK = { sessao: '2026-11-20-iara', chave: 'k', presente: 'iara' }
 
@@ -21,6 +22,7 @@ const meta = {
     home: '/participar?sessao=2026-11-20-iara&chave=k&presente=iara',
     owner: 'Bruno',
     questions: '/participar/perguntas?sessao=2026-11-20-iara&chave=k',
+    voter: VIEW.selected,
   },
   // The link's page column, as `routes/participar.tsx` lays it out.
   decorators: [
@@ -72,7 +74,10 @@ export const OwnerSheet: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: VOTES.more }))
     const page = within(canvasElement.ownerDocument.body)
-    await expect(page.getByRole('dialog')).toBeVisible()
+    // The sheet over the deck, which is a dialog too.
+    await expect(
+      page.getByRole('dialog', { name: OWNER_DECK.films[0]?.title }),
+    ).toBeVisible()
   },
 }
 
