@@ -1,8 +1,10 @@
 // Sem Já visto [unseen]: only when the Dono asks, the film some Presente
 // has seen is out (`restricoes/sem_ja_visto.py`). Without the request a
-// Já visto removes no film; it only weighs against (#20).
+// Já visto removes no film; it only weighs against (#20). A film the
+// Presente would rewatch stays (#401).
 
 import { Effect } from 'effect'
+import { SEEN_AGAINST } from '../../people/rewatch.ts'
 import { text } from '../../sqlite/row.ts'
 import { pass, type Constraint, type ConstraintModule } from '../constraints.ts'
 
@@ -19,7 +21,7 @@ const unseen: Constraint = {
   evaluate: (context, films) =>
     Effect.gen(function* () {
       const rows = yield* context.db.all(
-        `SELECT filme_id FROM ja_vistos WHERE pessoa IN (${context.attendees.map(() => '?').join(', ')}) ORDER BY filme_id`,
+        `SELECT filme_id FROM ${SEEN_AGAINST} WHERE pessoa IN (${context.attendees.map(() => '?').join(', ')}) ORDER BY filme_id`,
         ...context.attendees,
       )
       const seen = new Set(rows.map((row) => text(row, 'filme_id')))

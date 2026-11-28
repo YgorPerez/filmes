@@ -19,6 +19,8 @@ import { VoteCards, VoteScreen } from './session-votes'
 import { BILLBOARD } from './billboard.copy'
 import { NEW_STICKER } from './kit/sticker'
 import { SHEET } from './film-sheet.copy'
+import { NEVER_AGAIN } from './never-again.copy'
+import { REWATCH } from './billboard-rewatch.copy'
 import {
   GUEST_DECK as DECK,
   GUEST_FILMS as FILMS,
@@ -952,6 +954,63 @@ it('votes from the sheet, closes it with Fechar, and the arrow keys wait while i
   ])
 })
 
+it('Nunca mais in the sheet is her não; the recap says it, and Não leaves it a plain não (#400)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('article'))
+  expect(sheetOf().getByText(NEVER_AGAIN.hint)).toBeTruthy()
+  await user.click(sheetOf().getByRole('button', { name: NEVER_AGAIN.label }))
+  expect(sheets()).toHaveLength(0)
+  await user.keyboard('{ArrowRight}')
+  await user.keyboard('{ArrowRight}')
+
+  expect(
+    screen.getByRole('heading', { name: VOTES.summary(2, 1) }),
+  ).toBeTruthy()
+  expect(screen.getByText(VOTES.leaving(['O Farol de Areia']))).toBeTruthy()
+  expect(screen.getByText(NEVER_AGAIN.label)).toBeTruthy()
+  const row = within(
+    screen.getByRole('group', { name: VOTES.voteOn('O Farol de Areia') }),
+  )
+  expect(
+    row.getByRole('button', { name: VOTES.no }).getAttribute('aria-pressed'),
+  ).toBe('true')
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['nuncamais', 'tt9000101'],
+    ['sim', 'tt9000601'],
+    ['sim', 'tt9000701'],
+  ])
+
+  await user.click(row.getByRole('button', { name: VOTES.no }))
+  expect(screen.queryByText(NEVER_AGAIN.label)).toBeNull()
+  expect(posted()).toContainEqual(['nao', 'tt9000101'])
+})
+
+it('Já vi, mas reveria in the sheet goes with her Voto; a vi on the film wins over it (#401)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  const rewatch = sheetOf().getByRole('button', { name: REWATCH.sheet })
+  await user.click(rewatch)
+  expect(rewatch.getAttribute('aria-pressed')).toBe('true')
+  expect(sheetOf().getByText(REWATCH.sheetOn)).toBeTruthy()
+  await user.click(sheetOf().getByRole('button', { name: VOTES.yes }))
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  await user.click(sheetOf().getByRole('button', { name: REWATCH.sheet }))
+  await user.click(sheetOf().getByRole('button', { name: VOTES.like }))
+
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+    ['reveria', 'tt9000101'],
+  ])
+})
+
 it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts them and says they leave', async () => {
   const user = userEvent.setup()
   render(<VoteCards deck={DECK} action="/participar/votos" />)
@@ -1167,6 +1226,35 @@ it('the film that came in after her Ordem goes in its middle; a não on a standi
     ['sim', 'tt9000701'],
     ['ordem', 'tt9000601'],
     ['ordem', 'tt9000701'],
+  ])
+})
+
+it('Nunca mais from the Ordem’s sheet, on a new sim and on a standing one (#400)', async () => {
+  const user = userEvent.setup()
+  const deck = {
+    version: 3,
+    films: [{ ...FILMS[0]!, mine: 'yes' as const }, FILMS[1]!, FILMS[2]!],
+    left: [],
+    people: IARA_SEES,
+  }
+  render(<VoteCards deck={deck} action="/participar/votos" />)
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
+
+  await user.click(
+    screen.getByRole('button', { name: /^\d\. Pequenos Milagres$/u }),
+  )
+  await user.click(sheetOf().getByRole('button', { name: NEVER_AGAIN.label }))
+  await user.click(
+    screen.getByRole('button', { name: /^\d\. O Farol de Areia$/u }),
+  )
+  await user.click(sheetOf().getByRole('button', { name: NEVER_AGAIN.label }))
+  expect(posted()).toEqual([
+    ['versao', '3'],
+    ['nuncamais', 'tt9000101'],
+    ['nuncamais', 'tt9000601'],
+    ['sim', 'tt9000701'],
   ])
 })
 

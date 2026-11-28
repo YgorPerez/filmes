@@ -30,6 +30,9 @@ Sessão que saiu da lista, da Satisfação e do Histórico de apostas. Só um Do
 **Link da Sessão** [session link, `sessionLink`]:
 O endereço que o Dono da Sessão compartilha com os Presentes. Cada Presente se identifica pelo nome e pode participar enquanto a Sessão estiver aberta, sem login. O link dá acesso aos filmes da versão atual e às interações da Sessão, sem expor o gosto das Pessoas (#180).
 
+**Convidado do link** [guest, `guests`, `joinSession`]:
+Quem entrou na Sessão pelo "Não estou na lista" do Link da Sessão: deu o nome, virou Pessoa no filmes-dados e Presente da Sessão, que é refeita com ela. A Sessão guarda o slug dela em `guests:`. Só ela, enquanto a Sessão está aberta e ela continua entre os Presentes, traz o próprio Letterboxd ou Trakt pelo link, sem o sim do Dono; o Dono pode tirá-la dos Presentes depois (#399).
+
 **Presentes** [attendees, `attendees`]:
 As Pessoas de uma Sessão. Não existe grupo guardado: cada Sessão tem os seus Presentes.
 _Evitar_: grupo, turma
@@ -37,6 +40,10 @@ _Evitar_: grupo, turma
 **Veto** [veto, `Veto`]:
 A recusa permanente de uma Pessoa a um tipo de filme, como "Leo nunca vê terror". Vale em toda Sessão em que ela está entre os Presentes e tira o filme antes de qualquer ordenação. O alvo é um filme, uma entidade (gênero, diretor, ator) ou um grupo de tags com nome, como "comédia boba".
 _Evitar_: filtro, bloqueio
+
+**Nunca mais** [never again, `never`, `NeverAgain`]:
+O Veto de um filme dado num toque, cada um por si: o Dono no Cartaz, cada Presente no Link da Sessão e na ficha do filme. O filme sai da lista como Trocado dela, e o Veto é gravado nela na hora, sem esperar o sim do Dono, porque ela fala por si (#400).
+_Evitar_: bloquear, nunca
 
 **Ajuste** [adjustment, `Adjustment`; elo [link: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`]; nível [level: `none`, `low`, `normal`, `high`]]:
 Quanto um Elo entre filmes (diretor, roteiro, elenco, série, gênero, fotografia, produtor) pesa para uma Pessoa: nada, pouco, normal ou muito. "Pro Lopo ator não importa" é o Ajuste de elenco dele em nada. Vale para o que o motor deduz das Notas dela; o que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
@@ -71,6 +78,10 @@ _Evitar_: clima negativo, anticlima
 **Clima** [mood, `Mood`]:
 O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme.
 _Evitar_: desejo, mood, preferência
+
+**Programa** [preset, `Preset`]:
+Um nome fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") com Climas e Restrições, para uma noite que se repete. Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
+_Evitar_: preset, modelo, atalho
 
 **Contexto** [context, `context`]:
 Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só para a Sessão; o que diz como uma Pessoa é sempre (Veto, Declarado, Relato) é gosto, e só é gravado com um sim do Dono.
@@ -156,9 +167,13 @@ _Evitar_: curtida, like
 Os dois gestos do swipe do grupo para um filme que o Presente já viu: para cima (★, ↑) vi e gostei, para baixo (👎, ↓) vi e não gostei. Vão no mesmo envio dos Votos, mas não são Voto: o filme sai da lista do grupo na hora, como o Já vi do Cartaz, e outro pode entrar no lugar. Viram um Já visto sem Nota e um Declarado específico sem número (gosta ou não gosta) daquele Presente sobre o filme, com a Fonte do Cartaz. Os do Dono da Sessão vão para o arquivo dele na hora; os de um convidado esperam em `seen_gestures` da Sessão o sim do Dono, no mesmo lugar das Perguntas par a par (#378).
 _Evitar_: superlike, já vi do swipe
 
-**Ordem** [ranking, `ranking`, `rankSums`]:
-Os filmes a que um Presente deu sim, na ordem em que ele os quer, montada no fim do swipe arrastando a lista (#379). Começa na ordem do motor, ou na Ordem anterior dele; o filme que entrou depois vai para o meio. Fica no primeiro Voto do último envio dele. A lista da Sessão segue a menor soma das posições entre os Presentes que ordenaram, nos números que os Mantidos já tinham; um filme que um Presente ainda não pôs na Ordem conta como o meio da lista dele. Empate, ou ninguém ordenou: a Regra de escolha. Se a ordem muda, a Ordem por si só regera a Sessão.
+**Ordem** [ranking, `ranking`, `rankSums`, `engineOrder`]:
+Os filmes a que um Presente deu sim, na ordem em que ele os quer, montada no fim do swipe arrastando a lista (#379). Começa na ordem do motor, ou na Ordem anterior dele; o filme que entrou depois vai para o meio. Fica no primeiro Voto do último envio dele. A lista da Sessão segue a menor soma das posições entre os Presentes que ordenaram, nos números que os Mantidos já tinham; um filme que um Presente ainda não pôs na Ordem conta como o meio da lista dele. Empate, ou ninguém ordenou: a Regra de escolha. Se a ordem muda, a Ordem por si só regera a Sessão. Antes de mandar os próprios Votos, o Presente vê no Link da Sessão a ordem do motor (`engine_order` da versão: os Mantidos nos números que teriam sem as Ordens), porque a do grupo revelaria os sins dos outros; depois de mandar, vê a do grupo (#397).
 _Evitar_: ranking, classificação, preferência
+
+**Hoje é este** [tonight, `tonight`, `confirmTonight`]:
+O filme da noite numa Sessão aberta: o primeiro da ordem do grupo, sem o que os Votos e os vi do swipe tiraram, com o Motivo dele (o título da seção do Cartaz). Quando todos os Presentes mandaram os Votos, o Cartaz e o Link da Sessão o sugerem; antes, um Dono entre os Presentes pode pedir a sugestão com os Votos de agora. Um Dono entre os Presentes confirma: a Sessão guarda o filme em `tonight`, os Votos fecham e o "Contar como foi" começa com ele como Filme escolhido. Não é Feedback: a Sessão continua aberta, e o Feedback pode dizer outro filme (#398).
+_Evitar_: escolha do grupo, vencedor
 
 **Saída** [dropped, `dropped`; causa: `seen`, `swapped`, `constraint`, `veto`, `min_rating`, `mood`]:
 Um filme da versão anterior que não está na nova, com a causa. A causa `mood` é de quem caiu porque o Dono pediu outro Clima: o filme continua elegível na Sessão. A causa não é Motivo: Motivo é por que um filme está na Recomendação.
@@ -190,8 +205,12 @@ O que um Presente achou do Filme escolhido, dito junto da Nota ou do Relato dele
 _Evitar_: opinião, review
 
 **Já visto** [seen, `seen`]:
-O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece como Motivo, mas não é Veto: rever um filme continua possível, e só sai se o Dono pedir como Restrição ou se o Já vi foi marcado na Sessão que está sendo refeita.
+O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece como Motivo, mas não é Veto: rever um filme continua possível, e só sai se o Dono pedir como Restrição ou se o Já vi foi marcado na Sessão que está sendo refeita. Com um Já vi, mas reveria da Pessoa sobre o filme, não pesa.
 _Evitar_: assistido, histórico
+
+**Já vi, mas reveria** [rewatch, `rewatch`; `reveria:` no texto do Cartaz]:
+O que um Presente diz de um filme que já viu e veria de novo: no Cartaz, por Presente, e na ficha do filme do swipe. Grava um Já visto sem Nota e um Declarado específico dele sobre o filme, "já vi, mas reveria", sem reação: não soma nada a favor, só tira o peso contra do Já visto. Enquanto esse Declarado existe, os Já vistos dele daquele filme não pesam contra, não tiram o filme com "Só filmes que ninguém viu" e não contam como Já vi na Sessão: o filme fica na lista. Sem Nota, não é fracasso no Histórico de apostas. No swipe vai junto com o Voto dele, e o de um convidado espera o sim do Dono como o Vi e gostei (#401).
+_Evitar_: rever, revisto
 
 ## Evidência
 
@@ -229,6 +248,9 @@ _Evitar_: questionário
 **Pergunta par a par** [pairwise question, `PairwiseQuestion`]:
 "Qual dos dois você gostou mais?", feita a um Presente pelo Link da Sessão: dois filmes que ele ainda não tem como Já visto, escolhidos pela entropia das notas do MovieLens vezes a popularidade (Rashid et al. 2002, #170), porque um filme que muita gente viu e que divide opiniões diz mais sobre quem responde. Escolher um diz que viu os dois; "não vi os dois" pula o par. A resposta fica na Sessão até o Dono gravar ou descartar: gravada, o escolhido vira Nota 3,5 (Força fraca) e o outro, Já visto sem Nota (#181).
 _Evitar_: quiz, duelo, questionário
+
+**Escolha de grupo** [group pick, `GroupPick`; grupo de filmes [film group, `FilmGroup`]]:
+"Qual destes grupos tem mais a sua cara?", feita pelo Link da Sessão, antes das Perguntas par a par, ao Presente que tem menos Notas que o mínimo da Escala. Os grupos ficam em `config/film_groups.toml`: cada um com um nome, 3 filmes e 3 rótulos, feitos uma vez do Tag Genome e revistos à mão. Ele escolhe de 1 a 3 grupos ou nenhum, uma vez por Sessão. A escolha espera na Sessão, com as respostas par a par, até o Dono gravar ou descartar. Gravada, cada grupo vira uma Escolha de grupo no arquivo da Pessoa (`## Escolhas de grupo`), e os 3 filmes dele viram sementes fracas da vizinhança do MovieLens. Não é Nota nem Já visto, e fica fora da Escala, da Calibração e dos Vizinhos de gosto. Os rótulos só mostram o grupo (#405, #415).
 
 **Motivo** [reason, `Reason`]:
 Uma razão para um filme estar na Recomendação.
@@ -304,6 +326,14 @@ _Evitar_: ajuste (é outra coisa), correção de viés
 
 **Erro da Nota prevista** [prediction error, `predictionError`]:
 A média das diferenças absolutas [mean absolute error, `meanAbsoluteError`] entre a Nota prevista calibrada e a Nota da Pessoa, na escala de 1 a 10. A página da Pessoa usa os filmes comparados na Calibração e mostra a média junto do número de filmes, a partir de `[rating_percentile] min_ratings`.
+
+**Compatibilidade** [compatibility, `compatibility`]:
+O quanto duas Pessoas concordam nos filmes a que as duas deram Nota, de 0 a 1: 1 menos a diferença média entre o percentil de cada Nota, cada uma na Escala de quem a deu. Só entra quem divide `[compatibility] min_shared` filmes ou mais. A página da Pessoa a mostra com cada outra Pessoa, com os filmes em que mais concordam e os em que mais discordam. A Nota da Pergunta par a par fica fora. Não é Evidência.
+_Evitar_: afinidade, match
+
+**Análise do gosto** [taste analysis, `tasteAnalysis`]:
+Os gêneros, diretores, atores e décadas a que uma Pessoa dá Nota acima da mediana da Escala dela, cada um com a média, quantos filmes e os filmes e Notas por trás. A página da Pessoa a mostra a partir de `[rating_percentile] min_ratings` Notas; os números de corte e de ordem ficam em `[taste_analysis]`. A Nota da Pergunta par a par fica fora. É um retrato para ela, como o resumo do Meu gosto: não tem Força nem chega a um Motivo.
+_Evitar_: perfil, estatísticas
 
 **Palpite** [guess, `guess`]:
 Um Motivo sem Fato que o sustente.

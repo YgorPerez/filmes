@@ -3,11 +3,13 @@
 //
 // Reads the `ja_vistos` view, the same as the "sem Já visto" Restrição:
 // every Nota of the Pessoa and the `ja_visto` rows (Feedback, watched
-// imports and history). One Evidence per film: the latest record.
+// imports and history), but a film she would rewatch (`people/rewatch.ts`).
+// One Evidence per film: the latest record.
 
 import { Effect } from 'effect'
 import { makeEvidence } from '../../evidence/Evidence.ts'
 import { SEEN_STRENGTH } from '../../evidence/ruler.ts'
+import { SEEN_AGAINST } from '../../people/rewatch.ts'
 import { text } from '../../sqlite/row.ts'
 import { kindOf } from '../../sqlite/vocabulary.ts'
 import type { PluralWording } from '../../evidence/wording.ts'
@@ -23,7 +25,7 @@ export const SEEN_PLURAL: PluralWording = {
 const LATEST = `
 SELECT filme_id, fato_id, tipo, data, fonte FROM (
     SELECT *, row_number() OVER (PARTITION BY filme_id ORDER BY data DESC, fato_id) AS ordem
-    FROM ja_vistos WHERE pessoa = ?
+    FROM ${SEEN_AGAINST} WHERE pessoa = ?
 ) WHERE ordem = 1 ORDER BY filme_id
 `
 

@@ -1,0 +1,189 @@
+import type { FormEventHandler } from 'react'
+import { buttonVariants } from './kit/button-variants'
+import { TONIGHT } from './session-tonight.copy'
+
+/** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
+ * without who is still voting. */
+export type TonightFilm = {
+  film: string
+  title: string
+  /** Its Motivo; null with none. */
+  reason: string | null
+  confirmed: boolean
+}
+
+type Ask = string | (() => void)
+
+type Confirm = {
+  action: string
+  post?: { onSubmit: FormEventHandler<HTMLFormElement>; busy: string | null }
+}
+
+/** Hoje é este (#398), on the Session's page and on the Link da Sessão:
+ * tonight's film, the first of the group order, with its Motivo. Once
+ * everyone voted (or the Dono asked: `shown`), the suggestion, with
+ * Confirmar for a Dono among the Presentes (`confirm`, posted with
+ * `filme`); before, who is still voting and, for the Dono, the way to ask
+ * (`ask`). Confirmed, the film, that the Votos closed and "conte como
+ * foi" (`feedback`). */
+export function SessionTonight({
+  tonight,
+  waiting,
+  shown,
+  confirm = null,
+  ask = null,
+  feedback = null,
+}: {
+  tonight: TonightFilm
+  /** The names of the Presentes who have not voted yet. */
+  waiting: readonly string[]
+  /** The suggestion shows: everyone voted, or the Dono asked. */
+  shown: boolean
+  /** Where Confirmar posts; null for whoever cannot confirm. */
+  confirm?: Confirm | null
+  /** "Sugerir com os Votos de agora": its address, or what it does where
+   * there is none (MCP Apps); null for whoever cannot ask. */
+  ask?: Ask | null
+  /** "Contar como foi"; null where there is none. */
+  feedback?: string | null
+}) {
+  if (!tonight.confirmed && !shown)
+    return <Waiting waiting={waiting} ask={ask} />
+  const heading = tonight.confirmed ? TONIGHT.confirmed : TONIGHT.suggested
+  return (
+    <section
+      aria-labelledby="hoje-e-este"
+      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl"
+    >
+      <h2 id="hoje-e-este" className="text-meta text-ink-2">
+        {heading}
+      </h2>
+      <p className="font-display text-step-title text-balance">
+        {tonight.title}
+      </p>
+      <p className="text-ink-2">
+        {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
+      </p>
+      {tonight.confirmed ? (
+        <Closed feedback={feedback} />
+      ) : (
+        <Suggestion
+          film={tonight.film}
+          waiting={waiting}
+          confirm={confirm}
+          label={heading}
+        />
+      )}
+    </section>
+  )
+}
+
+/** Still to confirm: who is missing, and Confirmar for a Dono. */
+function Suggestion({
+  film,
+  waiting,
+  confirm,
+  label,
+}: {
+  film: string
+  waiting: readonly string[]
+  confirm: Confirm | null
+  label: string
+}) {
+  return (
+    <>
+      {waiting.length > 0 && (
+        <p className="text-ink-2">{TONIGHT.sofar(waiting)}</p>
+      )}
+      {confirm ? (
+        <ConfirmForm confirm={confirm} film={film} label={label} />
+      ) : (
+        <p className="text-ink-2">{TONIGHT.ownerConfirms}</p>
+      )}
+    </>
+  )
+}
+
+/** Before everyone voted: who is missing, and the Dono's ask. */
+function Waiting({
+  waiting,
+  ask,
+}: {
+  waiting: readonly string[]
+  ask: Ask | null
+}) {
+  return (
+    <section
+      aria-label={TONIGHT.suggested}
+      className="flex flex-wrap items-center gap-sm text-ink-2"
+    >
+      <p>{TONIGHT.waiting(waiting)}</p>
+      {typeof ask === 'string' && (
+        <a href={ask} className={buttonVariants({ variant: 'option' })}>
+          {TONIGHT.ask}
+        </a>
+      )}
+      {typeof ask === 'function' && (
+        <button
+          type="button"
+          onClick={ask}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {TONIGHT.ask}
+        </button>
+      )}
+    </section>
+  )
+}
+
+/** Confirmed: the Votos closed, and "conte como foi". */
+function Closed({ feedback }: { feedback: string | null }) {
+  return (
+    <p className="flex flex-wrap items-center gap-xs">
+      {TONIGHT.closed}
+      {feedback && (
+        <>
+          {` ${TONIGHT.after} `}
+          <a href={feedback} className="underline">
+            {TONIGHT.tell}
+          </a>
+          .
+        </>
+      )}
+    </p>
+  )
+}
+
+function ConfirmForm({
+  confirm,
+  film,
+  label,
+}: {
+  confirm: Confirm
+  film: string
+  label: string
+}) {
+  return (
+    <form
+      method="post"
+      action={confirm.action}
+      onSubmit={confirm.post?.onSubmit}
+      aria-label={label}
+      className="flex flex-wrap items-center gap-sm"
+    >
+      <input type="hidden" name="filme" value={film} />
+      <button
+        type="submit"
+        name="hoje"
+        value="sim"
+        disabled={confirm.post != null && confirm.post.busy !== null}
+        className={buttonVariants()}
+      >
+        {TONIGHT.confirm}
+      </button>
+      {confirm.post?.busy === 'hoje' && (
+        <p role="status">{TONIGHT.confirming}</p>
+      )}
+    </form>
+  )
+}

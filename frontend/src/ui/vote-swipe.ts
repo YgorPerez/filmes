@@ -11,9 +11,10 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 // card still gets the sticker of the answer it is near, which is not
 // motion but what the drag will do.
 
-/** What she answers on a card: a Voto, or a Vi e gostei / Vi e não
- * gostei. */
-export type Vote = 'yes' | 'no' | 'like' | 'dislike'
+/** What she answers on a card: a Voto, a Vi e gostei / Vi e não gostei,
+ * or, from the film's sheet, her Nunca mais (#400): a não, and a film
+ * Veto on her, which leaves like one. A drag never gives it. */
+export type Vote = 'yes' | 'no' | 'like' | 'dislike' | 'never'
 
 type Point = { x: number; y: number }
 
@@ -47,7 +48,13 @@ const TURN = 0.06
 
 /** The fly-off: how long, and how far it turns. */
 const EXIT_MS = 280
-const EXIT_TURN = { yes: 24, no: -24, like: -8, dislike: 8 } as const
+const EXIT_TURN = {
+  yes: 24,
+  no: -24,
+  never: -24,
+  like: -8,
+  dislike: 8,
+} as const
 
 /** The way back of a short drag: a spring that overshoots a little. */
 const SPRING = 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)'
@@ -257,6 +264,7 @@ const thrown = (vote: Vote, from: Point) => {
   const to = {
     yes: { x: far, y: from.y },
     no: { x: -far, y: from.y },
+    never: { x: -far, y: from.y },
     like: { x: from.x, y: -far },
     dislike: { x: from.x, y: far },
   }[vote]

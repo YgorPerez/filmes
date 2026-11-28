@@ -38,6 +38,7 @@ function ownPrediction(film: Film, viewer: string | null): string | null {
 const STAMPS = {
   yes: { kind: 'yes', text: VOTES.stampYes },
   no: { kind: 'swap', text: VOTES.stampNo },
+  never: { kind: 'swap', text: VOTES.stampNo },
   like: { kind: 'seen', text: VOTES.stampLike },
   dislike: { kind: 'seen', text: VOTES.stampDislike },
 } as const
@@ -48,6 +49,7 @@ const STAMPS = {
 const STAMP_PLACE: Readonly<Record<Vote, string>> = {
   yes: 'top-2xl left-2xl',
   no: 'top-2xl right-2xl',
+  never: 'top-2xl right-2xl',
   like: 'top-1/3 left-1/2 -translate-x-1/2',
   dislike: 'top-2xl left-1/2 -translate-x-1/2',
 }
