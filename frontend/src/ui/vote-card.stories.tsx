@@ -29,7 +29,10 @@ const meta = {
   // The deck's stage: the card fits its height and width.
   decorators: [
     (Story) => (
-      <div className="grid h-[600px] place-items-center bg-case p-sm [container-type:size]">
+      <div
+        data-theme="dark"
+        className="grid h-[600px] place-items-center bg-case p-sm [container-type:size]"
+      >
         <Story />
       </div>
     ),
@@ -46,9 +49,7 @@ export const Poster: Story = {
     await expect(
       canvas.getByRole('heading', { name: first.title }),
     ).toBeVisible()
-    await expect(
-      canvas.getByRole('button', { name: VOTES.more }),
-    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: VOTES.more })).toBeVisible()
   },
 }
 

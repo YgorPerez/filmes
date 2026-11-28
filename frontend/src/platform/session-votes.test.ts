@@ -580,6 +580,14 @@ test('a guest’s vi takes the film out and waits for the Dono; the Dono’s lan
       'regerada',
     )
     expect(await films()).not.toContain(b)
+    // The end screen names the film her "vi" took out, as her não (#420).
+    const iaras = await resolveSessionLink(
+      sessionLinkSearch({ ...link, presente: 'iara' }),
+      engine,
+      database,
+      null,
+    )
+    expect(iaras?.left).toHaveLength(1)
     expect(await pairwiseWaiting(session, engine)).toEqual([
       expect.objectContaining({
         person: 'iara',

@@ -63,6 +63,12 @@ const PATHS = {
   ),
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
   arrowUp: <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
+  undo: (
+    <>
+      <path d="M9 14.5L4 9.5l5-5" />
+      <path d="M4 9.5h10a5.5 5.5 0 0 1 0 11h-3" />
+    </>
+  ),
   grip: <path d="M5 9h14M5 15h14" />,
   alert: (
     <>

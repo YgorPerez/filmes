@@ -26,6 +26,16 @@ function Ranking({ sending = false }: { sending?: boolean }) {
 
 const meta = {
   component: Ranking,
+  // The link's page column, as `routes/participar.tsx` lays it out.
+  decorators: [
+    (Story) => (
+      <div className="min-h-dvh bg-ground">
+        <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
+          <Story />
+        </main>
+      </div>
+    ),
+  ],
 } satisfies Meta<typeof Ranking>
 
 export default meta

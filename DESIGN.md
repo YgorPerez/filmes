@@ -437,7 +437,7 @@ Neutros frios fazem a tela. Os adesivos e as cores dos Presentes têm um papel c
 - **Amarelo-novo** (sticker-yellow): o adesivo "NOVO" do filme que entrou, o papel com a fala do Dono ao lado da etiqueta da prateleira e a cor de seleção de texto (a 53% de opacidade). Texto em on-sticker.
 - **Rosa-troca** (sticker-pink): só o adesivo "TROCAR". Texto em on-sticker.
 - **Violeta-carimbo** (stamp; dark-stamp no escuro): o passo feito do guia da home (marca, segmento do progresso e pontos do contador), o carimbo APOSTA no Cartaz e as notas do balconista em letra de mão ("Este passo se marca sozinho..."). No escuro vira lilás claro para ler sobre o cartão escuro.
-- **Verde-etiqueta** (sticker-green): só os pontos que separam os itens na etiqueta da prateleira, junto com o laranja e o rosa, como as bolinhas coloridas de uma etiqueta de preço.
+- **Verde-etiqueta** (sticker-green): os pontos que separam os itens na etiqueta da prateleira, junto com o laranja e o rosa, como as bolinhas coloridas de uma etiqueta de preço; e o sim do swipe: o adesivo SIM, o ♥ e o Sim escolhido no resumo (#275, #420).
 
 ### Tertiary
 

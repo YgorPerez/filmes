@@ -22,6 +22,16 @@ const meta = {
     owner: 'Bruno',
     questions: '/participar/perguntas?sessao=2026-11-20-iara&chave=k',
   },
+  // The link's page column, as `routes/participar.tsx` lays it out.
+  decorators: [
+    (Story) => (
+      <div className="min-h-dvh bg-ground">
+        <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
+          <Story />
+        </main>
+      </div>
+    ),
+  ],
 } satisfies Meta<typeof VoteScreen>
 
 export default meta
@@ -82,8 +92,7 @@ export const NewFilm: Story = {
 export const Recap: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    for (const name of [VOTES.yes, VOTES.no, VOTES.yes])
-      await tap(canvas, name)
+    for (const name of [VOTES.yes, VOTES.no, VOTES.yes]) await tap(canvas, name)
     await expect(
       await canvas.findByRole('heading', { name: VOTES.summary(2, 1) }),
     ).toBeVisible()

@@ -295,6 +295,7 @@ export {
   type WaitingGesture,
 } from './sessions/pairwise.ts'
 export {
+  gesturedFilms,
   type SeenGesture,
   type SeenReaction,
 } from './sessions/seen-gestures.ts'
