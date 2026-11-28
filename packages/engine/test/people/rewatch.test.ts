@@ -1,9 +1,9 @@
 // Já vi, mas reveria (#401): on the Cartaz and in the swipe's film sheet, a
 // Presente says she saw the film and would watch it again. It records a Já
 // visto with no Nota plus the Declarado "já vi, mas reveria", which takes
-// the Já visto's weight off that film: the film stays on the list, also
-// with "Só filmes que ninguém viu", and is no failure in the Histórico de
-// apostas.
+// the Já visto's weight off that film and adds nothing in favour: the film
+// stays on the list, also with "Só filmes que ninguém viu", and is no
+// failure in the Histórico de apostas.
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -60,6 +60,7 @@ describe('já vi, mas reveria', () => {
     const fixture = useFixture()
     const { id, f } = await open(fixture)
     const film = f[1]!
+    const before = await brunoOn(fixture, film)
 
     const reply = await answer(
       fixture,
@@ -85,14 +86,15 @@ describe('já vi, mas reveria', () => {
       expect.objectContaining({
         target: film,
         text: REWATCH_TEXT,
-        reaction: 'like',
+        reaction: null,
         specific: true,
       }),
     ])
 
-    // The Já visto weighs nothing against it, and the film passes "Só
+    // The Já visto weighs nothing against it and the Declarado nothing in
+    // favour: her Evidence on the film is what it was. The film passes "Só
     // filmes que ninguém viu".
-    expect(await brunoOn(fixture, film)).not.toContain('já viu')
+    expect(await brunoOn(fixture, film)).toEqual(before)
     expect(await brunoOn(fixture, film, true)).toBeDefined()
     // The Session's redo keeps it among what may stay.
     const redone = await fixture.ok(
