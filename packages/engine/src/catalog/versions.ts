@@ -29,6 +29,8 @@ export const MOVIELENS = 'ml-32m.zip'
 export const GENOME = 'genome_2021.zip'
 /** Optional: its genome fills the films the Tag Genome 2021 lacks (#410). */
 export const ML_LATEST = 'ml-latest.zip'
+/** Optional, made by `pnpm model-tags` and pinned by `update` (#390). */
+export const MODEL_TAGS = 'model-tags.jsonl.gz'
 const GROUPLENS = [MOVIELENS, GENOME]
 
 /** One pinned dump. */
@@ -93,6 +95,7 @@ const checkNames = (names: ReadonlySet<string>): void => {
     IMDB_PRINCIPALS,
     ML_LATEST,
     COMPETITIONS,
+    MODEL_TAGS,
   ])
   if (!subset(required, names))
     throw new Invalid('faltam os dumps do IMDb ou os rótulos do Wikidata')

@@ -489,6 +489,49 @@ test('takes a manifest without the curated lists', async () => {
   expect(await query('SELECT count(*) FROM filmes')).toEqual([[4]])
 })
 
+test('loads the model tags only for films of the Catálogo with no genome (#390)', async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  // tt0108052 has a genome, which wins; tt9999999 is not in the Catálogo;
+  // tt0000009 had no text.
+  expect(
+    await query(
+      'SELECT filme_id, tag, confianca FROM tags_do_modelo ORDER BY filme_id, tag',
+    ),
+  ).toEqual([
+    ['tt0017839', 'dark', 0.8],
+    ['tt0017839', 'grim', 0.55],
+  ])
+})
+
+test('takes a manifest without the model tags', async () => {
+  const query = await rebuilt(usePinnedDumps(without('model-tags.jsonl.gz')))
+
+  expect(await query('SELECT count(*) FROM tags_do_modelo')).toEqual([[0]])
+})
+
+test('refuses a model tags dump out of the format', async () => {
+  const pinned = usePinnedDumps((dumps) =>
+    dumps.map(([name, bytes]) =>
+      name === 'model-tags.jsonl.gz'
+        ? [
+            name,
+            gzipSync(
+              '{"imdb_id":"tt0017839","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"dark":2}}\n',
+            ),
+          ]
+        : [name, bytes],
+    ),
+  )
+
+  const error = errorOf(await pinned.fixture.run(rebuild, pinned.vars))
+
+  expect(error).toEqual({
+    code: 'invalid_catalog',
+    message: 'model-tags.jsonl, linha 1: tag ou confiança inválida',
+  })
+})
+
 test('keeps the Wikidata genre hierarchy', async () => {
   const query = await rebuilt(usePinnedDumps())
 

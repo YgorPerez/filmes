@@ -171,6 +171,17 @@ statement_weight = 1.0
 # demanda (OMDb para a classificação, Does the Dog Die para gatilho).
 on_demand_reach = 50
 
+[model_tags]
+# Tags do modelo (#390, ADR 0009): o tom de um filme sem genoma, que subagentes
+# do Claude Code leram do enredo ou da sinopse. Decisão do Dono de 2026-11-28
+# (#389): a partir de `min_confidence` a tag puxa o Clima e conta na Parecença
+# como uma relevância `as_relevance` do genoma (o modelo é mais conservador que
+# o genoma); só a partir de `min_removal` ela tira o filme (Veto por grupo,
+# "Nada de um Clima").
+min_confidence = 0.5
+as_relevance = 0.6
+min_removal = 0.7
+
 [tag_vetoes]
 # Mínimos para uma tag de config/tag_vetoes.toml tirar o filme de um Veto por grupo.
 # Mais firmes que os do "nada triste": "bobo" é mais subjetivo que "triste".

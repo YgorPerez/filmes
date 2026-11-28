@@ -21,6 +21,13 @@
       "sha256": "66a9e518c747d76b241d9a859b001a2619d3ed1672ceef599eb50daf73a7b4a3",
       "url": "https://files.grouplens.org/datasets/movielens/ml-latest.zip"
     },
+    "model-tags.jsonl.gz": {
+      "bytes": 223158,
+      "date": "2026-11-28",
+      "source": "Claude Code",
+      "sha256": "de7eb744320a247800eae5c02ed7abfdf671d8bf134f469af74b9e9151669f2c",
+      "url": "https://github.com/YgorPerez/filmes/blob/master/config/model-tags.jsonl"
+    },
     "title.basics.tsv.gz": {
       "bytes": 230740328,
       "date": "2026-11-20",
