@@ -29,14 +29,7 @@ import { Effect } from 'effect'
 import type { FilmRef } from '../catalog/search.ts'
 import { DataWriter } from '../data/DataWriter.ts'
 import type { GitError } from '../data/git.ts'
-import {
-  isMapping,
-  isSequence,
-  pyTruthy,
-  yamlToJson,
-  type YamlMapping,
-  type YamlValue,
-} from '../data/yaml.ts'
+import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import { required, savePersonAndSync } from '../people/actions.ts'
 import { hasFewRatings } from '../people/rating-scale.ts'
 import { resolvePerson } from '../people/people.ts'
@@ -56,21 +49,21 @@ import { sessionOwner } from './feedback.ts'
 import { readAttendedSession, readSession, writeSession } from './file.ts'
 import {
   addGroupPicks,
-  discardWaitingGroupPicks,
   groupChoices,
-  markGroupPicks,
+  groupPicks,
   peopleWithGroupPicks,
   waitingGroupPicksOf,
   type GroupChoice,
 } from './group-pick.ts'
 import { authorFor } from './open.ts'
 import {
+  gestureList,
   recordGestures,
   settleGestures,
   waitingGestures,
   type GestureReaction,
 } from './seen-gestures.ts'
-import { awaitsOwner } from './waiting.ts'
+import { waitingList, type WaitingList } from './waiting.ts'
 
 /** The chosen film's Nota: 3,5 of 5, weak on the ruler. */
 export const PAIRWISE_RATING = 3.5
@@ -136,16 +129,18 @@ type Stored = {
   discarded_on?: unknown
 }
 
-const storedAnswers = (front: YamlMapping): YamlValue[] => {
-  const list = front.get('pairwise')
-  return pyTruthy(list) && isSequence(list) ? [...list] : []
-}
-
-const plain = (item: YamlValue): Stored =>
-  isMapping(item) ? (yamlToJson(item) as Stored) : {}
+/** The answers in `pairwise:`. */
+const pairwiseList = waitingList('pairwise', (item) => item as Stored)
 
 const filmsOf = (answer: Stored): string[] =>
   Array.isArray(answer.films) ? answer.films.map(String) : []
+
+/** Every kind of answer that waits for the Dono in a Session. */
+const WAITING: ReadonlyArray<Pick<WaitingList<object>, 'discardAll'>> = [
+  groupPicks,
+  gestureList,
+  pairwiseList,
+]
 
 /** Discard the answers, gestures and groups picked that have not become
  * taste yet. */
@@ -153,18 +148,7 @@ export function discardWaitingAnswers(
   front: Map<string, YamlValue>,
   today: string,
 ) {
-  discardWaitingGroupPicks(front, today)
-  settleGestures(front, 'discard', today)
-  const answers = storedAnswers(front)
-  if (answers.length === 0) return
-  front.set(
-    'pairwise',
-    answers.map((answer) =>
-      isMapping(answer) && awaitsOwner(plain(answer))
-        ? new Map([...answer, ['discarded_on', today]])
-        : answer,
-    ),
-  )
+  for (const list of WAITING) list.discardAll(front, today)
 }
 
 const invalid = (message: string) => engineError('invalid_usage', message)
@@ -233,8 +217,9 @@ const pairsLeft = (
 
 /** Hers in this Session: how many, and every film they asked about. */
 const askedOf = (front: YamlMapping, person: string) => {
-  const hers = storedAnswers(front)
-    .map(plain)
+  const hers = pairwiseList
+    .entries(front)
+    .map(([, a]) => a)
     .filter((a) => a.person === person)
   return { answered: hers.length, films: hers.flatMap(filmsOf) }
 }
@@ -310,16 +295,14 @@ export const answerPairwise = (
             return yield* invalid(
               `o par ${films.join(', ')} não está entre as perguntas de ${person}`,
             )
-          const stored = storedAnswers(front)
-          stored.push(
+          pairwiseList.append(front, [
             new Map<string, YamlValue>([
               ['person', person],
               ['films', [...films]],
               ['choice', choice],
               ['date', today],
             ]),
-          )
-          front.set('pairwise', stored)
+          ])
           yield* writeSession(session, front, body)
           return { answered: askedOf(front, person).answered }
         }),
@@ -338,9 +321,10 @@ export const pairwiseAnswers = (
 > =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(session)
-    const waiting = storedAnswers(frontmatter)
-      .map(plain)
-      .filter((a) => awaitsOwner(a) && typeof a.choice === 'string')
+    const waiting = pairwiseList
+      .waiting(frontmatter)
+      .map(([, a]) => a)
+      .filter((a) => typeof a.choice === 'string')
     const gestures = waitingGestures(frontmatter)
     const people = [
       ...new Set([
@@ -480,10 +464,9 @@ export const decidePairwise = (
           const front = new Map(read.frontmatter)
           let person = yield* resolvePerson(decision.person)
           const slug = person.slug
-          const stored = storedAnswers(front)
-          const mine = stored
-            .map((item, index) => [index, plain(item)] as const)
-            .filter(([, a]) => a.person === slug && awaitsOwner(a))
+          const mine = pairwiseList
+            .waiting(front)
+            .filter(([, a]) => a.person === slug)
           const picks = waitingGroupPicksOf(front, slug)
           let added = 0
           if (record) {
@@ -517,15 +500,13 @@ export const decidePairwise = (
             added += gestures.length
           }
           settleGestures(front, record ? 'record' : 'discard', today, slug)
-          if (mine.length > 0) {
-            for (const [index] of mine)
-              stored[index] = new Map([
-                ...(stored[index] as YamlMapping),
-                [mark, today],
-              ])
-            front.set('pairwise', stored)
-          }
-          markGroupPicks(
+          pairwiseList.settle(
+            front,
+            mine.map(([index]) => index),
+            mark,
+            today,
+          )
+          groupPicks.settle(
             front,
             picks.map(([index]) => index),
             mark,

@@ -331,6 +331,10 @@ A média das diferenças absolutas [mean absolute error, `meanAbsoluteError`] en
 O quanto duas Pessoas concordam nos filmes a que as duas deram Nota, de 0 a 1: 1 menos a diferença média entre o percentil de cada Nota, cada uma na Escala de quem a deu. Só entra quem divide `[compatibility] min_shared` filmes ou mais. A página da Pessoa a mostra com cada outra Pessoa, com os filmes em que mais concordam e os em que mais discordam. A Nota da Pergunta par a par fica fora. Não é Evidência.
 _Evitar_: afinidade, match
 
+**Análise do gosto** [taste analysis, `tasteAnalysis`]:
+Os gêneros, diretores, atores e décadas a que uma Pessoa dá Nota acima da mediana da Escala dela, cada um com a média, quantos filmes e os filmes e Notas por trás. A página da Pessoa a mostra a partir de `[rating_percentile] min_ratings` Notas; os números de corte e de ordem ficam em `[taste_analysis]`. A Nota da Pergunta par a par fica fora. É um retrato para ela, como o resumo do Meu gosto: não tem Força nem chega a um Motivo.
+_Evitar_: perfil, estatísticas
+
 **Palpite** [guess, `guess`]:
 Um Motivo sem Fato que o sustente.
 _Evitar_: chute, inferência

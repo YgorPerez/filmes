@@ -377,6 +377,12 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "minRelevance": 0.7,
         "minUsers": 10,
       },
+      "tasteAnalysis": {
+        "maxFilms": 10,
+        "minFilms": 2,
+        "prior": 2,
+        "top": 5,
+      },
       "tasteNeighbors": {
         "k": 50,
         "minShared": 10,
@@ -794,6 +800,12 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "minRelevance": 0.7,
         "minUsers": 10,
       },
+      "tasteAnalysis": {
+        "maxFilms": 10,
+        "minFilms": 2,
+        "prior": 2,
+        "top": 5,
+      },
       "tasteNeighbors": {
         "k": 50,
         "minShared": 10,
@@ -1208,6 +1220,12 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "tagVetoes": {
         "minRelevance": 0.7,
         "minUsers": 10,
+      },
+      "tasteAnalysis": {
+        "maxFilms": 10,
+        "minFilms": 2,
+        "prior": 2,
+        "top": 5,
       },
       "tasteNeighbors": {
         "k": 50,

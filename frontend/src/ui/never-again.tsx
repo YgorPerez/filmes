@@ -1,6 +1,5 @@
-import { Icon } from './billboard-icons'
 import { buttonVariants } from './kit/button-variants'
-import { MarkText, PRESSED_PILL } from './kit/option'
+import { ActionHint, PressedPill } from './kit/pressed-pill'
 import { NEVER_AGAIN } from './never-again.copy'
 
 // Nunca mais (#400): a film Veto in one tap, each person for herself. The
@@ -22,18 +21,9 @@ export function NeverAgainToggle({
   onChange: (pressed: boolean) => void
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={() => onChange(!pressed)}
-      className={buttonVariants({
-        variant: 'option',
-        className: `gap-sm ${PRESSED_PILL}`,
-      })}
-    >
-      {pressed && <Icon name="check" className="size-4 shrink-0" />}
-      <MarkText>{NEVER_AGAIN.label}</MarkText>
-    </button>
+    <PressedPill pressed={pressed} onChange={onChange}>
+      {NEVER_AGAIN.label}
+    </PressedPill>
   )
 }
 
@@ -41,7 +31,7 @@ export function NeverAgainToggle({
  * dark foot. */
 export function NeverAgainButton({ onPress }: { onPress: () => void }) {
   return (
-    <div className="flex flex-col items-center gap-xs">
+    <ActionHint hint={NEVER_AGAIN.hint}>
       <button
         type="button"
         onClick={onPress}
@@ -49,9 +39,6 @@ export function NeverAgainButton({ onPress }: { onPress: () => void }) {
       >
         {NEVER_AGAIN.label}
       </button>
-      <p className="text-center text-meta text-case-ink-2">
-        {NEVER_AGAIN.hint}
-      </p>
-    </div>
+    </ActionHint>
   )
 }

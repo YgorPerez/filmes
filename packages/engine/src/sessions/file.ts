@@ -282,6 +282,15 @@ export const readOpenSession = (id: string, closed: string) =>
     return { session, front }
   })
 
+/** The Session's Presentes now (slugs): the current version's, which a
+ * redo with new Presentes (#371) or a guest who joined (#399) changes. */
+export const sessionAttendees = (front: YamlMapping): string[] => {
+  const attendees = front.get('attendees')
+  return attendees !== undefined && pyTruthy(attendees) && isSequence(attendees)
+    ? attendees.map((a) => pyStrValue(a))
+    : []
+}
+
 /** An open Session with `person` among its Presentes, as the Link da
  * Sessão's quick taste questions need it (#181, #415): one with Feedback
  * is `closed_session`, a Pessoa not there `invalid_usage`. */
@@ -294,12 +303,7 @@ export const readAttendedSession = (session: string, person: string) =>
         'closed_session',
         `a Sessão ${session} já tem Feedback`,
       )
-    const attendees = frontmatter.get('attendees')
-    const slugs =
-      pyTruthy(attendees) && isSequence(attendees)
-        ? attendees.map((a) => pyStrValue(a))
-        : []
-    if (!slugs.includes(person))
+    if (!sessionAttendees(frontmatter).includes(person))
       return yield* engineError(
         'invalid_usage',
         `${person} não está entre os Presentes da Sessão ${session}`,

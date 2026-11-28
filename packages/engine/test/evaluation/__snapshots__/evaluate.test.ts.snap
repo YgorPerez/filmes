@@ -128,6 +128,12 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
         "minRelevance": 0.7,
         "minUsers": 10,
       },
+      "tasteAnalysis": {
+        "maxFilms": 10,
+        "minFilms": 2,
+        "prior": 2,
+        "top": 5,
+      },
       "tasteNeighbors": {
         "k": 50,
         "minShared": 10,
@@ -570,6 +576,12 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
       "tagVetoes": {
         "minRelevance": 0.7,
         "minUsers": 10,
+      },
+      "tasteAnalysis": {
+        "maxFilms": 10,
+        "minFilms": 2,
+        "prior": 2,
+        "top": 5,
       },
       "tasteNeighbors": {
         "k": 50,
@@ -2306,6 +2318,12 @@ Foram testados 411 conjuntos. A ordem usa a média do Recall@50 entre as amostra
       "tagVetoes": {
         "minRelevance": 0.7,
         "minUsers": 10,
+      },
+      "tasteAnalysis": {
+        "maxFilms": 10,
+        "minFilms": 2,
+        "prior": 2,
+        "top": 5,
       },
       "tasteNeighbors": {
         "k": 50,

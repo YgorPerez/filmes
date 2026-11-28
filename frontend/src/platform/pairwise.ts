@@ -25,7 +25,6 @@ import {
   pairwiseAnswers,
   pairwiseQuestions,
   type Engine,
-  type ErrorOutput,
   type FilmRef,
   type GroupChoice,
   type Outcome,
@@ -36,7 +35,7 @@ import {
   sessionLinkSearch,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { formPoster, seeOther } from './form-post'
 import { cardsById, resolveSessionLink } from './session-link'
 import { fromThisSite } from './same-site'
@@ -59,10 +58,6 @@ export type PairwisePage = {
   total: number
   pair: readonly [PairFilm, PairFilm] | null
   groups?: { max: number; choices: ReadonlyArray<PickGroup> }
-}
-
-function logEngineError({ output }: { output: ErrorOutput }): void {
-  console.error(`engine: ${output.error.code}: ${output.error.message}`)
 }
 
 /** The page for the Presente the link chose, or null without one. */

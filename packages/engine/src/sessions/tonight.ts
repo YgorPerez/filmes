@@ -16,12 +16,7 @@
 import { Effect } from 'effect'
 import { authorOf, DataWriter } from '../data/DataWriter.ts'
 import type { GitError } from '../data/git.ts'
-import {
-  isSequence,
-  pyStrValue,
-  type YamlMapping,
-  type YamlValue,
-} from '../data/yaml.ts'
+import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
@@ -32,6 +27,7 @@ import {
   isOpen,
   readOpenSession,
   readSession,
+  sessionAttendees,
   sessionRelative,
   shownFilms,
   storedTonight,
@@ -56,11 +52,6 @@ export interface Tonight {
 /** The screen's title, or the IMDb id when it has none. */
 const titleOf = (film: ShownFilm): string => film.title ?? film.id
 
-const attendeesOf = (front: YamlMapping): string[] => {
-  const list = currentVersion(front).get('attendees')
-  return isSequence(list) ? list.map((v) => pyStrValue(v)) : []
-}
-
 /** Tonight's film of the Session whose frontmatter is `front`: the
  * confirmed one, else the first film of the group order from the Votos so
  * far, which before any Voto is the first of the current order. Null for a
@@ -68,7 +59,7 @@ const attendeesOf = (front: YamlMapping): string[] => {
 export const tonightOf = (front: YamlMapping): Tonight | null => {
   if (!isOpen(front)) return null
   const voters = sessionVoters(front)
-  const waiting = attendeesOf(front).filter((slug) => !voters.has(slug))
+  const waiting = sessionAttendees(front).filter((slug) => !voters.has(slug))
   const confirmed = storedTonight(front)
   if (confirmed !== null) return { ...confirmed, confirmed: true, waiting }
   const screen = shownFilms(currentVersion(front))
