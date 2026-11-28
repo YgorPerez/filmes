@@ -10,7 +10,10 @@
 // icon package, like `lucide-react`, does not come in.
 // `no-shadow`: DESIGN.md's No Shadow Rule. Depth is tone and a 1px rule,
 // never a blurred or offset shadow, and never a gradient. The only "shadows"
-// are 2px rings with no blur (`ring-2`), which stay allowed.
+// are 2px rings with no blur (`ring-2`), which stay allowed. The one
+// gradient DESIGN.md allows (The Flat Color Rule: the swipe card's bottom,
+// #420) is the `{ gradient: true }` option, turned on for that card's file
+// alone; shadows stay out of it too.
 //
 // pesquisa-relacionamentos' other two rules have no counterpart here:
 // `h1-owner` asks for one piece that draws every page title, and DESIGN.md
@@ -23,10 +26,14 @@ import { definePlugin, defineRule } from 'vite-plus/lint/plugins'
 const ICON_PACKAGES =
   /^(lucide-react|@heroicons\/|react-icons|@tabler\/icons|@phosphor-icons\/|@radix-ui\/react-icons)/
 
-/** A Tailwind shadow or gradient class, with or without a variant in front
+/** A Tailwind shadow class, with or without a variant in front
  * (`hover:shadow-md`). `ring-*` is not here: DESIGN.md's rings are allowed. */
 const SHADOW =
-  /(^|[\s:])(shadow|drop-shadow|inset-shadow|text-shadow)(-[\w./[\]-]+)?(?=\s|$)|(^|[\s:])bg-(linear|radial|conic|gradient)-[\w./[\]-]+(?=\s|$)/
+  /(^|[\s:])(shadow|drop-shadow|inset-shadow|text-shadow)(-[\w./[\]-]+)?(?=\s|$)/
+
+/** A Tailwind gradient class. */
+const GRADIENT_CLASS =
+  /(^|[\s:])bg-(linear|radial|conic|gradient)-[\w./[\]-]+(?=\s|$)/
 
 /** The same, written in a `style`: `box-shadow`, `text-shadow`, a gradient. */
 const SHADOW_STYLE = new Set(['boxShadow', 'textShadow', 'filter'])
@@ -63,11 +70,21 @@ const noShadow = defineRule({
       shadow:
         'DESIGN.md, The No Shadow Rule: separate by tone (floor, surface, surface 2) and a 1px rule, never by a shadow or a gradient. A ring with no blur is `ring-2`.',
     },
-    schema: [],
+    schema: [
+      {
+        type: 'object',
+        properties: { gradient: { type: 'boolean' } },
+        additionalProperties: false,
+      },
+    ],
   },
   create(context) {
+    const options = context.options[0] as { gradient?: boolean } | undefined
+    const gradient = options?.gradient === true
     const has = (text: unknown) =>
-      typeof text === 'string' && (SHADOW.test(text) || GRADIENT.test(text))
+      typeof text === 'string' &&
+      (SHADOW.test(text) ||
+        (!gradient && (GRADIENT_CLASS.test(text) || GRADIENT.test(text))))
     return {
       Literal(node) {
         if (has(node.value)) context.report({ node, messageId: 'shadow' })

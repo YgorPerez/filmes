@@ -187,6 +187,12 @@ export default defineConfig({
         },
       },
       {
+        // The swipe card draws the one gradient DESIGN.md allows, under its
+        // title (The Flat Color Rule, #420); still no shadow.
+        files: ['frontend/src/ui/vote-card.tsx'],
+        rules: { 'cohesion/no-shadow': ['error', { gradient: true }] },
+      },
+      {
         // Screen tests wait the Testing Library way.
         files: ['frontend/src/**/*.test.tsx'],
         rules: { 'screens/no-vi-waitfor-in-screens': 'error' },

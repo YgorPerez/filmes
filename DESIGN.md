@@ -478,7 +478,7 @@ Neutros frios fazem a tela. Os adesivos e as cores dos Presentes têm um papel c
 
 **The Same Objects Rule.** Estojo, etiqueta e adesivos têm a mesma cor no claro e no escuro. Só o chão, as superfícies, a tinta, o fio, o cartão e o carimbo trocam com o tema; a borda do estojo só aparece no escuro.
 
-**The Flat Color Rule.** Cor chapada. Nenhum gradiente, nem na capa: nada vai escrito sobre o pôster além dos adesivos, e nada precisa de faixa escura. A única exceção é o card do swipe, que é o próprio pôster em tela cheia (mapa #375, decisão do Dono de 2026-11-28): embaixo, uma faixa chapada de estojo a 85% leva o título, o ano, a duração, o IMDb, a Nota prevista de quem olha e os botões redondos, e em cima outra, a 75%, leva o passo do baralho e o que faz um não. Faixa chapada, nunca gradiente, e só no card do swipe.
+**The Flat Color Rule.** Cor chapada. Nenhum gradiente, nem na capa: nada vai escrito sobre o pôster além dos adesivos, e nada precisa de faixa escura. A única exceção é o card do swipe, que copia o do Tinder (#420, escolha do Dono de 2026-11-28, que troca as faixas chapadas do #419): o pôster inteiro, sem corte, na largura do baralho, num card de cantos de 14px sobre o preto do estojo, e no pé dele um gradiente do transparente ao estojo leva o título, o ano, a duração, o IMDb, a Nota prevista de quem olha e a seta redonda que abre a ficha. O gradiente vale só ali: a lint (`cohesion/no-shadow`) o deixa só em `ui/vote-card.tsx`.
 
 ## Typography
 
@@ -580,11 +580,15 @@ Plano. Profundidade só por tom (chão, superfície, superfície 2), pelo preto 
 
 Raios pequenos onde o mundo é papel e plástico (etiqueta 2px, capa e adesivo 3px, papel da fala 4px, trilho 6px, estojo 8px), médios onde é app (campo e nota de Já vi 8px, item de navegação 10px, card, guia e menu do avatar 12px, balcão da home, card inline e botão grande 14px) e pílula nos controles de toque (opções, chips, botão principal). Avatares, pontos, adesivo de preço, marca do passo e carimbo são círculos.
 
-Só adesivos e carimbos giram, e nunca mais de 12°: papel da fala -2°, adesivo de preço -8°, "NOVO" 9°, "TROCAR" -9°, "APOSTA" -6°. Card, botão, campo e texto do motor nunca giram.
+Só adesivos e carimbos giram, e nunca mais de 12°: papel da fala -2°, adesivo de preço -8°, "NOVO" 9°, "TROCAR" -9°, "APOSTA" -6°. Card, botão, campo e texto do motor nunca giram; a exceção é o card do swipe, que gira com o arrasto e ao sair (#420).
 
 ## Motion
 
-Quase nada se mexe. Um só momento autoral: ao regerar, ou ao marcar Trocar, o adesivo é colado: entra de 1,15× para 1× com opacidade de 0 a 1 em 160ms, `cubic-bezier(0.16, 1, 0.3, 1)`, já na rotação final. O carimbo da carteirinha entra igual quando um passo fica feito. Desmarcar tira o adesivo sem animação. Em `prefers-reduced-motion`, nada anima.
+Quase nada se mexe. Dois momentos autorais. O primeiro: ao regerar, ou ao marcar Trocar, o adesivo é colado: entra de 1,15× para 1× com opacidade de 0 a 1 em 160ms, `cubic-bezier(0.16, 1, 0.3, 1)`, já na rotação final. O carimbo da carteirinha entra igual quando um passo fica feito. Desmarcar tira o adesivo sem animação.
+
+O segundo é o card do swipe (#420): ele segue o dedo num eixo só, escolhido depois de 12px, girando 0,06° por pixel de lado, e ganha o adesivo do Voto a 40% da linha. Vota quem passa de 35% da largura do card, ou quem solta ainda rápido (0,5px/ms nos últimos 100ms, com 30px ou mais). Um arrasto curto volta de mola, 420ms `cubic-bezier(0.34, 1.56, 0.64, 1)`. O Voto, pelo arrasto, pelos botões ou pelas setas, joga o card para fora da tela na direção dele em 280ms, `cubic-bezier(0.5, 0, 0.75, 0)`, girando (24° de lado, 8° em cima e embaixo), e o próximo, que espera atrás a 94%, cresce até 100% com a curva do adesivo; o Voto conta quando o card sai. Enquanto ele voa, os botões e as setas esperam.
+
+Em `prefers-reduced-motion`, nada anima: o card fica parado e o Voto conta na hora.
 
 ## Components
 
@@ -616,7 +620,7 @@ Os cards ficam sob o título do Motivo deles, na ordem da Recomendação: um tí
 
 ### Adesivos de estado
 
-- **NOVO:** amarelo, Rubik 800 12px maiúsculo, girado 9°, no canto de cima à direita do estojo, 10px para fora. No Cartaz (web e MCP Apps), só no filme que entrou nesta versão; no swipe e na ordenação, no filme que entrou depois do último Voto de quem olha, à direita do título (no swipe, na faixa de baixo do card, a exceção da Flat Color Rule) (#380). O card inline do Claude não leva o adesivo: a linha "entrou:" já diz.
+- **NOVO:** amarelo, Rubik 800 12px maiúsculo, girado 9°, no canto de cima à direita do estojo, 10px para fora. No Cartaz (web e MCP Apps), só no filme que entrou nesta versão; no swipe e na ordenação, no filme que entrou depois do último Voto de quem olha, à direita do título (no swipe, sobre o gradiente do pé do card, a exceção da Flat Color Rule) (#380). O card inline do Claude não leva o adesivo: a linha "entrou:" já diz.
 - **TROCAR:** rosa, Rubik 800 15px maiúsculo, girado -9°, colado no meio da capa (40% da altura). Desmarcar Trocar tira o adesivo.
 - **JÁ VI de alguns:** o mesmo carimbo de contorno do JÁ VI de todos, com o avatar de cada Presente que marcou depois da palavra (#272). Um Já vi nunca deixa a capa sem marca, nem o Já visto que o motor já conhece: quem viu antes da Sessão carimba a capa com VISTO ANTES, o mesmo carimbo, sempre com o avatar de cada um que viu, e a opção dela fica solta, porque ela não marcou nada neste Cartaz; um Já vi marcado aqui troca o carimbo para JÁ VI, com quem marcou e quem o motor já sabia (#272).
 - **APOSTA:** carimbo violeta (stamp; dark-stamp no escuro) num retalho de superfície com contorno de 2px, Rubik 800 12px maiúsculo, girado -6°, no canto de baixo à esquerda da capa, 17px acima do pé do estojo e para fora como o adesivo de preço. Só na Aposta da Recomendação. É carimbo, não adesivo: o palpite do balconista. Fica longe do NOVO, que vai no canto de cima à direita. O título do carimbo diz por quê ("pouca Evidência, mas quem tem gosto parecido deu nota alta").
@@ -813,7 +817,7 @@ Círculo de 24px na cor do Presente, inicial em Rubik 700 11px em on-person. Vaz
 - **Don't** usar a Permanent Marker em botão, rótulo, título de filme, campo, número a conferir, Evidência ou texto corrido.
 - **Don't** fazer grade escura de capas com brilho, como streaming.
 - **Don't** fantasiar a locadora com textura, ruído, fita rasgada, chiado ou papel envelhecido.
-- **Don't** usar sombra com desfoque, sombra deslocada ou gradiente.
+- **Don't** usar sombra com desfoque, sombra deslocada ou gradiente (o pé do card do swipe é a única exceção, The Flat Color Rule).
 - **Don't** girar card, botão, campo ou texto do motor, nem adesivo mais de 12°.
 - **Don't** mostrar Força, Presente, gênero ou estado só por cor.
 - **Don't** esconder um filme marcado: ele fica, com o adesivo, até regerar.

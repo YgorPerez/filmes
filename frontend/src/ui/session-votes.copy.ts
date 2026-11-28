@@ -32,6 +32,8 @@ export const VOTES = {
   },
   /** Opens the film's full sheet (#377). */
   more: 'Mais sobre o filme',
+  /** The "?" in the deck's bar, after her first Voto (#420). */
+  help: 'Como votar',
   /** Her own Nota prevista on the card: "previsto 8,3". */
   imdb: (rating: string) => `IMDb ${rating}`,
   predicted: (text: string) => `previsto ${text}`,

@@ -3,6 +3,7 @@
 // form that posts every Voto at once.
 import {
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
@@ -110,6 +111,153 @@ it('a drag to the left is a no and to the right a yes; a short one is nothing', 
     ['versao', '2'],
     ['nao', 'tt9000101'],
     ['sim', 'tt9000601'],
+  ])
+})
+
+/** A pointer event at `t` ms, the way a finger moves the card. */
+const finger = (
+  type: 'pointerDown' | 'pointerMove' | 'pointerUp',
+  x: number,
+  y: number,
+  t: number,
+) => {
+  const card = screen.getByRole('article')
+  const event = createEvent[type](card, { clientX: x, clientY: y })
+  Object.defineProperty(event, 'timeStamp', { value: t })
+  fireEvent(card, event)
+}
+
+/** The card as wide as on a phone: 400px, so the line is at 140px. */
+const sized = (width = 400) => {
+  const card = screen.getByRole('article')
+  card.getBoundingClientRect = () =>
+    ({ width, height: width * 1.5, x: 0, y: 0 }) as DOMRect
+}
+
+/** A slow drag from (200, 400) by `dx`, `dy`, 200ms between each step,
+ * with the finger still a moment before it lifts. */
+const slowDrag = (dx: number, dy: number, t = 0) => {
+  sized()
+  finger('pointerDown', 200, 400, t)
+  finger('pointerMove', 200 + dx / 2, 400 + dy / 2, t + 200)
+  finger('pointerMove', 200 + dx, 400 + dy, t + 400)
+  finger('pointerUp', 200 + dx, 400 + dy, t + 600)
+}
+
+const onFilm = (title: string) =>
+  expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+
+it('a slow drag casts past 35% of the card’s width; a shorter one springs back (#420)', () => {
+  motion(false)
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  slowDrag(130, 0)
+  onFilm('O Farol de Areia')
+  expect(screen.getByRole('article').style.transform).toBe('')
+  slowDrag(0, -130, 1000)
+  onFilm('O Farol de Areia')
+
+  slowDrag(150, 0, 2000)
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  onFilm('Pequenos Milagres')
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+  ])
+})
+
+it('a flick casts a short drag; the same drag held still before it lifts does not (#420)', () => {
+  motion(true)
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  sized()
+
+  // 50px to the left in 50ms, and the finger lifts still moving.
+  finger('pointerDown', 200, 400, 0)
+  finger('pointerMove', 180, 400, 20)
+  finger('pointerMove', 150, 400, 50)
+  finger('pointerUp', 150, 400, 55)
+  onFilm('Pequenos Milagres')
+
+  // The same 50px, held still for half a second before lifting.
+  finger('pointerDown', 200, 400, 1000)
+  finger('pointerMove', 180, 400, 1020)
+  finger('pointerMove', 150, 400, 1050)
+  finger('pointerUp', 150, 400, 1550)
+  onFilm('Pequenos Milagres')
+
+  // A flick up is a vi e gostei.
+  finger('pointerDown', 200, 400, 2000)
+  finger('pointerMove', 200, 360, 2030)
+  finger('pointerUp', 200, 350, 2040)
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['nao', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+  ])
+})
+
+it('a drag locks to the axis it took in its first 12px (#420)', () => {
+  motion(false)
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  sized()
+
+  // It starts down, then the finger slides far to the right: the card
+  // only goes down, and 30px down is no answer.
+  finger('pointerDown', 200, 400, 0)
+  finger('pointerMove', 202, 414, 100)
+  finger('pointerMove', 400, 430, 300)
+  expect(screen.getByRole('article').style.transform).toBe(
+    'translate(0px, 30px) rotate(0deg)',
+  )
+  finger('pointerUp', 400, 430, 600)
+  onFilm('O Farol de Areia')
+  expect(posted()).toEqual([['versao', '2']])
+})
+
+it('a Voto flies the card off its way and the next one comes from behind; the buttons and keys too (#420)', async () => {
+  motion(false)
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  const card = () => screen.getByRole('article')
+  const offBy = () => {
+    const [x = 0, y = 0] = (
+      /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/u.exec(card().style.transform) ??
+      []
+    )
+      .slice(1)
+      .map(Number)
+    return { x, y }
+  }
+  // The next film waits behind, hidden from a screen reader.
+  const behind = () =>
+    [...document.querySelectorAll('article[aria-hidden="true"]')].map(
+      (a) => a.textContent,
+    )
+  expect(behind().join()).toContain('Pequenos Milagres')
+
+  slowDrag(-200, 0)
+  onFilm('O Farol de Areia')
+  expect(offBy().x).toBeLessThan(-window.innerWidth)
+  fireEvent.transitionEnd(card())
+  onFilm('Pequenos Milagres')
+  expect(behind().join()).toContain('Noite de Estreia')
+
+  await user.click(screen.getByRole('button', { name: VOTES.like }))
+  onFilm('Pequenos Milagres')
+  expect(offBy().y).toBeLessThan(-window.innerHeight)
+  // While it flies, nothing else answers.
+  await user.keyboard('{ArrowRight}')
+  fireEvent.transitionEnd(card())
+  onFilm('Noite de Estreia')
+
+  await user.keyboard('{ArrowRight}')
+  expect(offBy().x).toBeGreaterThan(window.innerWidth)
+  fireEvent.transitionEnd(card())
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['nao', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+    ['sim', 'tt9000701'],
   ])
 })
 
@@ -737,16 +885,19 @@ it('a drag up is vi e gostei and down vi e não gostei, with their stickers', ()
   render(<VoteCards deck={DECK} action="/participar/votos" />)
   const card = () => screen.getByRole('article')
 
+  // Locked to the vertical: the few pixels sideways do not move it.
   fireEvent.pointerDown(card(), { clientX: 200, clientY: 400 })
   fireEvent.pointerMove(card(), { clientX: 210, clientY: 340 })
   expect(screen.getByText(VOTES.stampLike, STAMP)).toBeTruthy()
-  expect(card().style.transform).toBe('translate(10px, -60px) rotate(0.6deg)')
-  fireEvent.pointerUp(card(), { clientX: 210, clientY: 300 })
+  expect(card().style.transform).toBe('translate(0px, -60px) rotate(0deg)')
+  fireEvent.pointerUp(card(), { clientX: 210, clientY: 250 })
+  fireEvent.transitionEnd(card())
 
   fireEvent.pointerDown(card(), { clientX: 200, clientY: 300 })
   fireEvent.pointerMove(card(), { clientX: 200, clientY: 360 })
   expect(screen.getByText(VOTES.stampDislike, STAMP)).toBeTruthy()
-  fireEvent.pointerUp(card(), { clientX: 200, clientY: 400 })
+  fireEvent.pointerUp(card(), { clientX: 200, clientY: 450 })
+  fireEvent.transitionEnd(card())
 
   expect(posted()).toEqual([
     ['versao', '2'],
