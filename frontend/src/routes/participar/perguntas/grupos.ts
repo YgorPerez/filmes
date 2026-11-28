@@ -7,7 +7,7 @@ export const Route = createFileRoute('/participar/perguntas/grupos')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { serveGroupPick } = await import('#/platform/billboard')
+        const { serveGroupPick } = await import('#/platform/pairwise')
         return serveGroupPick(request)
       },
     },

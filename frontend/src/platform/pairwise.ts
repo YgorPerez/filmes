@@ -13,7 +13,8 @@
 // request carries, and takes the Session and the Presente from it, never
 // from the form, and never as the opener (no viewer: her Perguntas are not
 // the link's). The engine checks the pair is one it asks next. The app's
-// engine is wired in `billboard.ts`. Server only.
+// engine is wired in `billboard.ts`, and here for the group pick. Server
+// only.
 
 import {
   answerGroupPick,
@@ -35,9 +36,11 @@ import {
   sessionLinkSearch,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
+import { appEngine } from './engine'
 import { formPoster, seeOther } from './form-post'
 import { cardsById, resolveSessionLink } from './session-link'
 import { fromThisSite } from './same-site'
+import { serverEnv } from './server-env'
 
 /** A film of a pair, with its cover (#275), or null without one. The
  * title stays the Catálogo's, the one the Dono reads the answers by. */
@@ -245,4 +248,10 @@ export async function pairwiseDecisionAction(
   return seeOther(
     `${page}?feito=${record ? 'perguntas-gravadas' : 'perguntas-descartadas'}`,
   )
+}
+
+/** The route of a Presente's group pick (#415), for the app. */
+export const serveGroupPick = (request: Request) => {
+  const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
+  return groupPickAction(request, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
 }
