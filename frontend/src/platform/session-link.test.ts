@@ -1,5 +1,10 @@
 import { join } from 'node:path'
-import { makeEngine, recommendSession, recordFeedback } from '@filmes/engine'
+import {
+  castVotes,
+  makeEngine,
+  recommendSession,
+  recordFeedback,
+} from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkSearch } from '#/content/session-link-address'
@@ -158,6 +163,77 @@ test('a closed Session’s link names the film the night ended with', async () =
     expect(await closedSessionLink(search, engine, database)).toEqual({
       chosen: film.title,
     })
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('before she sends her Votos, a Presente sees the engine’s order, not the group’s (#397)', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine(fixture.vars)
+  const database = join(fixture.root, 'auth.sqlite')
+  const as = { owner: 'bruno' }
+  try {
+    const attendees = ['dono', 'iara', 'quim']
+    const opened = await fixture.ok(
+      recommendSession({ attendees, count: 3 }),
+      {},
+      as,
+    )
+    const session = opened.session.id
+    const [a, b, c] = opened.films.map((f) => f.id) as [string, string, string]
+    const url = await issueSessionLink(
+      session,
+      'bruno',
+      engine,
+      database,
+      'https://cinema.example',
+    )
+    if (!url) throw new Error('Expected a Session link')
+    const link = Object.fromEntries(new URL(url).searchParams)
+    const screen = async (presente: string) =>
+      (
+        await resolveSessionLink(
+          sessionLinkSearch({ ...link, presente }),
+          engine,
+          database,
+          null,
+        )
+      )?.films.map((f) => `${f.position}. ${f.id}`)
+
+    // Iara's Ordem puts c first: the group's order now reveals her yes.
+    const cast = await fixture.ok(
+      castVotes({
+        session,
+        person: 'iara',
+        version: 1,
+        votes: [c, a, b].map((film) => ({ film, vote: 'yes' as const })),
+        ranking: [c, a, b],
+      }),
+      {},
+      as,
+    )
+    await fixture.ok(
+      recommendSession({ session, attendees, keep: [cast.keep.join(',')] }),
+      {},
+      as,
+    )
+
+    expect(await screen('iara')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
+    expect(await screen('quim')).toEqual([`1. ${a}`, `2. ${b}`, `3. ${c}`])
+
+    // Once Quim sends his, he sees the group's order.
+    await fixture.ok(
+      castVotes({
+        session,
+        person: 'quim',
+        version: 2,
+        votes: [{ film: b, vote: 'yes' }],
+      }),
+      {},
+      as,
+    )
+    expect(await screen('quim')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
   } finally {
     await engine.dispose()
   }

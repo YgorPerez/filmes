@@ -51,6 +51,7 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import {
   currentVersion,
+  engineOrder,
   isCautiousBet,
   shownFilms,
   storedBet,
@@ -76,6 +77,10 @@ export interface Regenerate {
   /** Kept film → the sum of its positions in the Presentes' Ordens
    * (#379), when someone ranked and the Votos order the kept films. */
   readonly rankSums?: ReadonlyMap<string, number>
+  /** Kept film → its number in the previous version's engine order
+   * (#397): the order without the Ordens, which the Session link shows a
+   * Presente before she sends her Votos. */
+  readonly enginePositions?: ReadonlyMap<string, number>
   /** The previous version's Presentes. */
   readonly attendees: ReadonlyArray<string>
   /** What the Dono swapped from the previous version. */
@@ -187,12 +192,19 @@ export const prepareRegenerate = (
         front,
         kept.map(([id]) => id),
       )
+  const engine = engineOrder(version)
   return {
     regenerate: {
       previous: screen,
       date: pyStrValue(version.get('date') ?? null),
       positions: new Map(kept),
       ...(sums !== undefined && { rankSums: sums }),
+      enginePositions: new Map(
+        kept.map(([id, position]) => {
+          const at = engine?.indexOf(id) ?? -1
+          return [id, at === -1 ? position : at + 1] as const
+        }),
+      ),
       attendees: Array.isArray(attendees) ? attendees.map(String) : [],
       swapped,
       replacing,
@@ -285,6 +297,30 @@ export const place = <A>(
     ...free.slice(0, open.length).map((item, i) => [open[i], item] as const),
   ].toSorted(([a], [b]) => a - b)
   return inOrder.map(([, item], i) => [i + 1, item] as const)
+}
+
+/** The ids of `place`'s films in the engine's order (#397): each kept film
+ * at its number without the Ordens, the others where `place` put them.
+ * Null when that is the order `place` gives. `regenerate` is the one
+ * `place` used, the bet's number included. */
+export const engineOrderOf = <A>(
+  regenerate: Regenerate,
+  fixed: ReadonlyArray<A>,
+  free: ReadonlyArray<A>,
+  count: number,
+  idOf: (item: A) => string,
+): ReadonlyArray<string> | null => {
+  const engine = regenerate.enginePositions
+  if (engine === undefined) return null
+  const before = {
+    ...regenerate,
+    positions: new Map([...regenerate.positions, ...engine]),
+  }
+  const order = place(before, fixed, free, count, idOf).map(([, item]) =>
+    idOf(item),
+  )
+  const placed = place(regenerate, fixed, free, count, idOf)
+  return order.some((id, i) => id !== idOf(placed[i]![1])) ? order : null
 }
 
 /** Who saw the film since `since`, in the order of `people` (`_viram`). */
