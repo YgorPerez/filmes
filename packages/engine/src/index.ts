@@ -280,6 +280,14 @@ export {
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
 export {
+  guestImportAuthor,
+  joinSession,
+  redoForGuest,
+  sessionGuests,
+  type GuestRequest,
+  type JoinSessionRequest,
+} from './sessions/guest.ts'
+export {
   editSessionRequest,
   sessionRequestEditDraft,
   type SessionRequestEdit,
