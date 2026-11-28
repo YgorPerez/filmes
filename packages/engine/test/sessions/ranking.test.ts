@@ -169,4 +169,22 @@ describe('the Ordem of the group', () => {
     const later = await fixture.ok(readSession(id))
     expect(latestRanking(later.frontmatter, 'iara')).toBeNull()
   })
+
+  test('the version keeps the engine’s order, without the Ordens (#397)', async () => {
+    const fixture = useFixture()
+    const { id, f, owner } = await open(fixture)
+    const [a, b, c, d, e] = f as [string, string, string, string, string]
+    expect(front(fixture, id).engine_order).toBeUndefined()
+
+    const first = await rank(fixture, id, 'iara', 1, [c, a, b, d, e])
+    expect(await redo(fixture, id, first.keep)).toEqual([c, a, b, d, e])
+    expect(front(fixture, id).engine_order).toEqual([a, b, c, d, e])
+
+    // a leaves from the group's 2nd place; without the Ordens it was 1st,
+    // so the new film takes the 1st place there.
+    const out = await rank(fixture, id, owner, 2, [e, d, c, b], [a])
+    const ids = await redo(fixture, id, out.keep)
+    expect(ids).toEqual([c, ids[1], d, e, b])
+    expect(front(fixture, id).engine_order).toEqual([ids[1], b, c, d, e])
+  })
 })
