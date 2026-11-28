@@ -142,6 +142,39 @@ const NOTICES: Partial<Record<string, GuestImportNotice>> = {
   repetido: 'repetido',
 }
 
+/** The guest the post's address names, on a link that still opens; else
+ * where to go instead. */
+async function guestLink(request: Request, engine: Engine, database: string) {
+  const query = new URL(request.url).searchParams
+  const search = sessionLinkSearch(Object.fromEntries(query))
+  const link = await resolveSessionLink(search, engine, database, null)
+  const guest = link?.selected?.guest ? link.selected.person : null
+  return link && guest && search.chave
+    ? { session: link.session, token: search.chave, guest }
+    : { home: sessionLinkHome(search) ?? '/participar' }
+}
+
+/** Her import, signed by the Session's Dono, and the Session redone when
+ * it brought Fatos; null when she is no guest of the open Session. */
+async function importAsGuest(
+  engine: Engine,
+  session: string,
+  guest: string,
+  run: ImportRun,
+) {
+  const author = await engine.run(guestImportAuthor({ session, person: guest }))
+  if (author.exitCode !== 0) {
+    logEngineError(author)
+    return null
+  }
+  const done = await importsFromEngine(engine).run(guest, run, author.output)
+  if (done.exitCode === 0 && done.output.facts > 0) {
+    const redone = await engine.run(redoForGuest({ session, person: guest }))
+    if (redone.exitCode !== 0) logEngineError(redone)
+  }
+  return done
+}
+
 /** `POST /participar/importar/enviar?sessao=…&chave=…&presente=…`: her
  * Letterboxd or Trakt, then the Session redone with it; back to the
  * import page with what happened. Only a guest of the open Session. */
@@ -152,14 +185,10 @@ export async function guestImportAction(
   origin: string | undefined,
 ): Promise<Response> {
   if (!fromThisSite(request, origin)) return refused()
-  const query = new URL(request.url).searchParams
-  const search = sessionLinkSearch(Object.fromEntries(query))
-  const link = await resolveSessionLink(search, engine, database, null)
-  const guest = link?.selected?.guest ? link.selected.person : null
-  if (!link || !guest || !search.chave)
-    return seeOther(sessionLinkHome(search) ?? '/participar')
-  const session = link.session
-  const page = guestImportPath(session, search.chave, guest)
+  const link = await guestLink(request, engine, database)
+  if ('home' in link) return seeOther(link.home)
+  const { session, token, guest } = link
+  const page = guestImportPath(session, token, guest)
   const back = (fields: Record<string, string | number>) =>
     seeOther(
       `${page}&${new URLSearchParams(
@@ -170,18 +199,10 @@ export async function guestImportAction(
     return back({ erro: 'grande' })
   const run = await guestRun(await request.formData())
   if (typeof run === 'string') return back({ erro: run })
-  const author = await engine.run(guestImportAuthor({ session, person: guest }))
-  if (author.exitCode !== 0) {
-    logEngineError(author)
-    return seeOther(sessionLinkPath(session, search.chave, guest))
-  }
-  const done = await importsFromEngine(engine).run(guest, run, author.output)
+  const done = await importAsGuest(engine, session, guest, run)
+  if (done === null) return seeOther(sessionLinkPath(session, token, guest))
   if (done.exitCode !== 0) return back({ erro: importRefusal(done) })
-  const { notice, facts, ratings = 0, seen = 0 } = done.output
-  if (facts > 0) {
-    const redone = await engine.run(redoForGuest({ session, person: guest }))
-    if (redone.exitCode !== 0) logEngineError(redone)
-  }
+  const { notice, ratings = 0, seen = 0 } = done.output
   return back({
     feito: NOTICES[notice] ?? 'novo',
     notas: ratings,

@@ -8,7 +8,7 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture'
 import { zipOf } from '../../../packages/engine/test/imports/zip'
-import { guestImportAction as importPath } from '#/content/guest-link'
+import { guestImportPostPath as importPath } from '#/content/guest-link'
 import {
   sessionLinkPath,
   sessionLinkSearch,

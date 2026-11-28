@@ -157,6 +157,60 @@ function ProfileForm({
   )
 }
 
+/** Either service's exported ZIP. */
+function FileForm({ action, refused }: { action: string; refused?: string }) {
+  const { file } = GUEST_IMPORT
+  return (
+    <PostForm
+      action={action}
+      label={file.title}
+      upload
+      className="flex flex-col gap-sm"
+    >
+      {(busy) => (
+        <>
+          <h2 className="font-display text-step-title-small">{file.title}</h2>
+          <input type="hidden" name="acao" value="arquivo" />
+          <FilePicker
+            name="arquivo"
+            label={file.label}
+            accept=".zip,application/zip"
+            extensions={['.zip']}
+            wrongType={file.wrongType}
+            copy={file.copy}
+            error={refused}
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonVariants({
+              variant: 'option',
+              className: 'self-start',
+            })}
+          >
+            {busy ? GUEST_IMPORT.sending : file.send}
+          </button>
+        </>
+      )}
+    </PostForm>
+  )
+}
+
+/** What the last post brought. */
+function ImportDone({
+  done,
+}: {
+  done: { notice: GuestImportNotice; ratings: number; seen: number }
+}) {
+  return (
+    <Notice>
+      {done.notice === 'repetido'
+        ? GUEST_IMPORT.repeated
+        : GUEST_IMPORT.done(done.ratings, done.seen)}
+    </Notice>
+  )
+}
+
 /** Which form a refusal belongs under. */
 const PLACE: Record<GuestImportRefusal, 'rss' | 'trakt' | 'file' | 'page'> = {
   arquivo: 'file',
@@ -210,13 +264,7 @@ export function GuestImport({
           <p className="max-w-[60ch] text-pretty text-ink-2">
             {GUEST_IMPORT.lead}
           </p>
-          {done && (
-            <Notice>
-              {done.notice === 'repetido'
-                ? GUEST_IMPORT.repeated
-                : GUEST_IMPORT.done(done.ratings, done.seen)}
-            </Notice>
-          )}
+          {done && <ImportDone done={done} />}
           {place === 'page' && <Alert>{said}</Alert>}
           <ProfileForm
             action={action}
@@ -230,40 +278,10 @@ export function GuestImport({
             copy={GUEST_IMPORT.trakt}
             refused={place === 'trakt' ? said : undefined}
           />
-          <PostForm
+          <FileForm
             action={action}
-            label={GUEST_IMPORT.file.title}
-            upload
-            className="flex flex-col gap-sm"
-          >
-            {(busy) => (
-              <>
-                <h2 className="font-display text-step-title-small">
-                  {GUEST_IMPORT.file.title}
-                </h2>
-                <input type="hidden" name="acao" value="arquivo" />
-                <FilePicker
-                  name="arquivo"
-                  label={GUEST_IMPORT.file.label}
-                  accept=".zip,application/zip"
-                  extensions={['.zip']}
-                  wrongType={GUEST_IMPORT.file.wrongType}
-                  copy={GUEST_IMPORT.file.copy}
-                  error={place === 'file' ? said : undefined}
-                />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className={buttonVariants({
-                    variant: 'option',
-                    className: 'self-start',
-                  })}
-                >
-                  {busy ? GUEST_IMPORT.sending : GUEST_IMPORT.file.send}
-                </button>
-              </>
-            )}
-          </PostForm>
+            refused={place === 'file' ? said : undefined}
+          />
         </>
       )}
       <a href={back} className={buttonVariants({ variant: 'link' })}>

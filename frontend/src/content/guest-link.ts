@@ -9,7 +9,7 @@ import { sessionLinkSearch } from './session-link-address'
 export const GUEST_JOIN_ACTION = '/participar/entrar'
 
 /** Why her name did not get her in, on the link's names (`entrada`). */
-export const JOIN_REFUSALS = ['nome', 'longo', 'existe', 'falha'] as const
+const JOIN_REFUSALS = ['nome', 'longo', 'existe', 'falha'] as const
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number]
 
 const isJoinRefusal = (value: unknown): value is JoinRefusal =>
@@ -34,14 +34,14 @@ export const guestImportPath = (
 
 /** Where the import's forms post: the link rides in the address, so the
  * server knows whose page to go back to before it reads the upload. */
-export const guestImportAction = (
+export const guestImportPostPath = (
   session: string,
   token: string,
   person: string,
 ): string => `/participar/importar/enviar?${linkQuery(session, token, person)}`
 
 /** Why an import from the link did not run. */
-export const GUEST_IMPORT_REFUSALS = [
+const GUEST_IMPORT_REFUSALS = [
   // No file, a file too big, or one that is neither Letterboxd's nor Trakt's.
   'arquivo',
   'grande',
@@ -61,7 +61,7 @@ export type GuestImportRefusal = (typeof GUEST_IMPORT_REFUSALS)[number]
 
 /** What an import from the link did: a new file or profile read, or a
  * file that had come in before. */
-export const GUEST_IMPORT_NOTICES = ['novo', 'repetido'] as const
+const GUEST_IMPORT_NOTICES = ['novo', 'repetido'] as const
 export type GuestImportNotice = (typeof GUEST_IMPORT_NOTICES)[number]
 
 const oneOf = <A extends string>(list: readonly A[], value: unknown) =>
@@ -80,5 +80,3 @@ export const guestImportSearch = (search: Record<string, unknown>) => ({
   notas: count(search.notas),
   vistos: count(search.vistos),
 })
-
-export type GuestImportSearch = ReturnType<typeof guestImportSearch>
