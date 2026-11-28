@@ -2,14 +2,14 @@
 // film of a Clima the Dono turned away is out: one of the Clima's Wikidata
 // genres (the `genero` edges, as the Clima's bonus reads them), or one of
 // its tags with the `[tag_vetoes]` minimums (relevance in the Tag Genome or
-// users in MovieLens' tags.csv), the same as a Veto by group. The Clima
+// users in MovieLens' tags.csv, or a Tag do modelo's confidence, #390), the
+// same as a Veto by group. The Clima
 // asked for pulls the order and never removes a film; this one only
 // removes. A name outside `moods.toml` is a warning, as for the Clima, and
 // so is a Clima of popularity (#387), which has nothing to remove by.
 
 import { Effect } from 'effect'
 import { Run } from '../../runtime/Run.ts'
-import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { text } from '../../sqlite/row.ts'
 import {
@@ -20,6 +20,7 @@ import {
 } from '../constraints.ts'
 import type { Candidate } from '../candidates.ts'
 import { readMoods, resolveMoods, type Mood } from '../moods.ts'
+import type { TagMinimums } from '../vetoes.ts'
 
 export interface NoMoodRequest {
   /** The Climas turned away, by name. */
@@ -32,7 +33,7 @@ const marks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
 const marked = (
   db: Connection,
   moods: ReadonlyArray<Mood>,
-  minimums: Weights['tag_vetoes'],
+  minimums: TagMinimums,
   films: ReadonlyMap<string, Candidate>,
 ): Effect.Effect<Set<string>, SqliteError> =>
   Effect.gen(function* () {
@@ -42,11 +43,15 @@ const marked = (
     const queries: Array<[string, ReadonlyArray<string | number>]> = [
       [
         `SELECT filme_id FROM genoma WHERE relevancia >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
-        [minimums.min_relevance, ...tags, within],
+        [minimums.tag_vetoes.min_relevance, ...tags, within],
       ],
       [
         `SELECT filme_id FROM tags_movielens WHERE usuarios >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
-        [minimums.min_users, ...tags, within],
+        [minimums.tag_vetoes.min_users, ...tags, within],
+      ],
+      [
+        `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        [minimums.model_tags.min_removal, ...tags, within],
       ],
       [
         `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND entidade_id IN (${marks(genres)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
@@ -96,7 +101,7 @@ const noMood = (names: ReadonlyArray<string>): Constraint => ({
       const out =
         moods.length === 0
           ? new Set<string>()
-          : yield* marked(context.db, moods, context.weights.tag_vetoes, films)
+          : yield* marked(context.db, moods, context.weights, films)
       return new Map(
         [...films.keys()]
           .filter((id) => !out.has(id))

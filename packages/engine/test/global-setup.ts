@@ -35,9 +35,10 @@ const INPUTS = [
   'config',
 ]
 
-/** Not inputs: bytecode, and `config/local.toml`, which is outside
- * git, holds a machine's real paths and must never reach a test. */
-const SKIPPED = new Set(['__pycache__', 'local.toml'])
+/** Not inputs: bytecode; `config/local.toml`, which is outside git, holds
+ * a machine's real paths and must never reach a test; and the real batch of
+ * Tags do modelo, which only `update` reads (a test writes its own). */
+const SKIPPED = new Set(['__pycache__', 'local.toml', 'model-tags.jsonl'])
 
 const CACHE = join(ROOT, 'node_modules', '.cache', 'filmes-engine-fixture')
 

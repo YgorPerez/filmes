@@ -707,6 +707,15 @@ export {
   type UpdateProgress,
   type UpdateRequest,
 } from './catalog/update.ts'
+export {
+  formatModelTags,
+  MODEL_TAGS_RUBRIC,
+  MODEL_TAGS_SOURCE,
+  modelTagsPlan,
+  parseModelTags,
+  type ModelTagsInput,
+  type ModelTagsRecord,
+} from './catalog/model-tags.ts'
 export { withDatabaseFile } from './sqlite/Sqlite.ts'
 export { reloadData, type DataReload } from './data/reload.ts'
 export {

@@ -118,12 +118,13 @@ const orderBySimilarity = (
   db: Connection,
   references: ReadonlyMap<string, Row>,
   config: Weights['similar'],
+  model: Weights['model_tags'],
   alive: ReadonlyMap<string, Candidate>,
 ) =>
   Effect.gen(function* () {
     const pairs = new Map<string, Map<string, Pair>>()
     for (const id of references.keys())
-      pairs.set(id, yield* measure(db, id, config, alive.keys()))
+      pairs.set(id, yield* measure(db, id, config, model, alive.keys()))
     const values = new Map<string, number>()
     for (const ofReference of pairs.values())
       for (const [filmId, pair] of ofReference)
@@ -169,6 +170,7 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
           db,
           references,
           context.weights.similar,
+          context.weights.model_tags,
           alive,
         )
         const verdicts = new Map<string, Pass>()

@@ -239,7 +239,7 @@ const measureAll = (
   Effect.gen(function* () {
     const count = people.length + sample.length
     const selection = yield* prepareSelection(db, weights)
-    const similarity = listSimilarity(db, weights.similar)
+    const similarity = listSimilarity(db, weights.similar, weights.model_tags)
     const space = withGrid ? gridSpace(weights) : null
     const configs = space && count ? combinations(weights, space) : []
     const total =

@@ -24,7 +24,7 @@ const noSlow: Constraint = {
       const slow = yield* markedByGroup(
         context.db,
         GROUP,
-        context.weights.tag_vetoes,
+        context.weights,
       )
       return new Map(
         [...films.keys()]
