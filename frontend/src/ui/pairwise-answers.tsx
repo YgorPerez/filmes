@@ -1,16 +1,48 @@
 import type { WaitingAnswers } from '@filmes/engine'
 import { buttonVariants } from './kit/button-variants'
 import type { FormEventHandler } from 'react'
+import { GROUP_PICK } from './group-pick.copy'
 import { REWATCH } from './billboard-rewatch.copy'
 import { PAIRWISE } from './pairwise.copy'
 
 const film = (f: { title: string; year: number | null }) =>
   PAIRWISE.film(f.title, f.year)
 
-/** The Session's page: the Perguntas par a par, the swipe's Vi e gostei /
- * Vi e não gostei (#378) and the Já vi, mas reveria (#401) that wait for
- * the Dono, by Presente, each with "gravar" (her yes: they become taste)
- * and "descartar", posted to `/sessoes/<id>/perguntas`. Nothing when none
+/** What one Presente sent: the groups she picked, then her pairs, then
+ * her Vi e gostei / Vi e não gostei and her Já vi, mas reveria. */
+function WaitingList({
+  waiting: { groups, answers, seen },
+}: {
+  waiting: WaitingAnswers
+}) {
+  const { owner } = PAIRWISE
+  return (
+    <ul className="list-disc pl-5">
+      {groups.map((g) => (
+        <li key={g.id}>
+          {GROUP_PICK.chose(g.name, g.films.map((f) => f.title).join(', '))}
+        </li>
+      ))}
+      {answers.map((a) => (
+        <li key={`${a.chosen.id}-${a.other.id}`}>
+          {owner.prefers(film(a.chosen), film(a.other))}
+        </li>
+      ))}
+      {seen.map((g) => (
+        <li key={g.film.id}>
+          {g.reaction === 'rewatch'
+            ? REWATCH.waiting(film(g.film))
+            : owner.saw(film(g.film), g.reaction === 'like')}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The Session's page: the groups picked (#415), the Perguntas par a par,
+ * the swipe's Vi e gostei / Vi e não gostei (#378) and the Já vi, mas
+ * reveria (#401) that wait for the Dono, by Presente, each with "gravar"
+ * (her yes: they become taste) and "descartar", posted to `/sessoes/<id>/perguntas`. Nothing when none
  * waits. */
 export function PairwiseAnswers({
   action,
@@ -32,31 +64,18 @@ export function PairwiseAnswers({
         {owner.title}
       </h2>
       <p className="text-ink-2">{owner.lead}</p>
-      {waiting.map(({ person, name, answers, seen }) => (
+      {waiting.map((hers) => (
         <form
-          key={person}
+          key={hers.person}
           method="post"
           action={action}
           onSubmit={post?.onSubmit}
-          aria-label={name}
+          aria-label={hers.name}
           className="flex flex-col gap-sm"
         >
-          <h3 className="font-display font-bold">{name}</h3>
-          <ul className="list-disc pl-5">
-            {answers.map((a) => (
-              <li key={`${a.chosen.id}-${a.other.id}`}>
-                {owner.prefers(film(a.chosen), film(a.other))}
-              </li>
-            ))}
-            {seen.map((g) => (
-              <li key={g.film.id}>
-                {g.reaction === 'rewatch'
-                  ? REWATCH.waiting(film(g.film))
-                  : owner.saw(film(g.film), g.reaction === 'like')}
-              </li>
-            ))}
-          </ul>
-          <input type="hidden" name="presente" value={person} />
+          <h3 className="font-display font-bold">{hers.name}</h3>
+          <WaitingList waiting={hers} />
+          <input type="hidden" name="presente" value={hers.person} />
           <div className="flex flex-wrap gap-sm">
             <button
               type="submit"
@@ -65,7 +84,7 @@ export function PairwiseAnswers({
               value="gravar"
               className={buttonVariants({ variant: 'option' })}
             >
-              {owner.record(name)}
+              {owner.record(hers.name)}
             </button>
             <button
               type="submit"
