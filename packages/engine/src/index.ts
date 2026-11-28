@@ -297,7 +297,12 @@ export {
   type PairwiseRequest,
   type WaitingAnswer,
   type WaitingAnswers,
+  type WaitingGesture,
 } from './sessions/pairwise.ts'
+export {
+  type SeenGesture,
+  type SeenReaction,
+} from './sessions/seen-gestures.ts'
 export {
   answerGroupPick,
   groupPickQuestion,
@@ -312,7 +317,8 @@ export {
   castVotes,
   votedBy,
   latestVotes,
-  yesVotes,
+  latestRanking,
+  newSinceVote,
   type CastVotes,
   type CastVotesRequest,
   type VoteValue,

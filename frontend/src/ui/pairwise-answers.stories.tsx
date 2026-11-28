@@ -1,5 +1,5 @@
-// The Perguntas par a par and the groups picked (#415) that wait for the
-// Dono, by Presente.
+// The Perguntas par a par, the groups picked (#415) and the swipe's Vi e
+// gostei / Vi e não gostei that wait for the Dono, by Presente.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { PairwiseAnswers } from './pairwise-answers'
@@ -21,12 +21,17 @@ const meta = {
           { chosen: FAROL, other: PONTE },
           { chosen: MILAGRES, other: FAROL },
         ],
+        seen: [],
       },
       {
         person: 'iara',
         name: 'Iara',
         groups: [],
         answers: [{ chosen: PONTE, other: FAROL }],
+        seen: [
+          { film: MILAGRES, reaction: 'like' },
+          { film: FAROL, reaction: 'dislike' },
+        ],
       },
     ],
   },
@@ -60,6 +65,7 @@ export const WithGroups: Story = {
           },
         ],
         answers: [{ chosen: FAROL, other: PONTE }],
+        seen: [],
       },
     ],
   },
