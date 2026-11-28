@@ -29,6 +29,7 @@ const meta = {
         seen: [
           { film: MILAGRES, reaction: 'like' },
           { film: FAROL, reaction: 'dislike' },
+          { film: PONTE, reaction: 'rewatch' },
         ],
       },
     ],

@@ -301,9 +301,11 @@ export {
   type WaitingGesture,
 } from './sessions/pairwise.ts'
 export {
+  type GestureReaction,
   type SeenGesture,
   type SeenReaction,
 } from './sessions/seen-gestures.ts'
+export { REWATCH_TEXT } from './people/rewatch.ts'
 export {
   castVotes,
   votedBy,
