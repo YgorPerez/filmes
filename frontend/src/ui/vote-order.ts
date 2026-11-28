@@ -54,6 +54,19 @@ function yesFilmsOf(
   )
 }
 
+interface OrderInput {
+  deck: VoteDeck
+  /** The deck's films and her Votos on them, in order. */
+  films: readonly Film[]
+  votes: readonly (string | undefined)[]
+  /** Her standing Votos, sent again. */
+  standing: readonly Film[]
+  recap: RefObject<HTMLHeadingElement | null>
+  say: (text: string) => void
+  /** A não, or her Nunca mais, on one of the deck's films (its index). */
+  drop: (index: number, to: Undone) => void
+}
+
 /** Her Ordem: her yes films from her earlier Ordem or the engine's order, as
  * she drags them; whether she is on it; and what the list does. Going
  * back to the recap gives `recap` the focus. */
@@ -65,18 +78,7 @@ export function useOrder({
   recap,
   say,
   drop,
-}: {
-  deck: VoteDeck
-  /** The deck's films and her Votos on them, in order. */
-  films: readonly Film[]
-  votes: readonly (string | undefined)[]
-  /** Her standing Votos, sent again. */
-  standing: readonly Film[]
-  recap: RefObject<HTMLHeadingElement | null>
-  say: (text: string) => void
-  /** A não, or her Nunca mais, on one of the deck's films (its index). */
-  drop: (index: number, to: Undone) => void
-}) {
+}: OrderInput) {
   const [ranking, setRanking] = useState(false)
   const [dragged, setDragged] = useState<string[] | null>(null)
   const [undone, setUndone] = useState<ReadonlyMap<string, Undone>>(new Map())

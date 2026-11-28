@@ -167,33 +167,38 @@ export function VoteRanking({
           people={people}
           onClose={() => setOpen(null)}
         >
-          <div className="sticky bottom-0 flex flex-col gap-xs rounded-panel bg-case py-md">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(null)
-                drop(sheet.id)
-              }}
-              className={buttonVariants({
-                variant: 'option',
-                className: 'self-center',
-              })}
-            >
-              <Icon name="close" className="size-[18px]" />
-              {VOTES.rankNo}
-            </button>
-            <p className="text-center text-meta text-case-ink-2">
-              {VOTES.rule.noDoes}
-            </p>
-            <NeverAgainButton
-              onPress={() => {
-                setOpen(null)
-                drop(sheet.id, 'never')
-              }}
-            />
-          </div>
+          <RankSheetActions
+            drop={(to) => {
+              setOpen(null)
+              drop(sheet.id, to)
+            }}
+          />
         </FilmSheet>
       )}
     </>
+  )
+}
+
+/** The foot of a film's sheet in the Ordem: a Não, which is the swipe's
+ * não, and her Nunca mais (#400). */
+function RankSheetActions({ drop }: { drop: (to: Undone) => void }) {
+  return (
+    <div className="sticky bottom-0 flex flex-col gap-xs rounded-panel bg-case py-md">
+      <button
+        type="button"
+        onClick={() => drop('no')}
+        className={buttonVariants({
+          variant: 'option',
+          className: 'self-center',
+        })}
+      >
+        <Icon name="close" className="size-[18px]" />
+        {VOTES.rankNo}
+      </button>
+      <p className="text-center text-meta text-case-ink-2">
+        {VOTES.rule.noDoes}
+      </p>
+      <NeverAgainButton onPress={() => drop('never')} />
+    </div>
   )
 }
