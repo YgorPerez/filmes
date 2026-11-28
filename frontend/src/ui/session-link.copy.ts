@@ -64,7 +64,7 @@ export const PARTICIPATION = {
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */
   arrived: 'chegou depois · você ainda não votou',
-  left: 'Saiu da noite pelo seu não',
+  left: 'Saiu da noite pelo seu não ou porque você já viu',
   who,
 } as const
 

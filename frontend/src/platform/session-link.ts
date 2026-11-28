@@ -7,6 +7,7 @@ import {
   filmCards,
   isOpen,
   latestRanking,
+  gesturedFilms,
   latestVotes,
   groupPickQuestion,
   newSinceVote,
@@ -72,7 +73,7 @@ export type SessionLinkView = {
   shelf: string[]
   /** The current screen, only once a Presente is chosen. */
   films: LinkFilm[]
-  /** The films her no took out of the Session, by title. */
+  /** The films her não or her "vi" took out of the Session, by title. */
   left: string[]
   /** Her Ordem of her latest submission (#379), films of the screen only;
    * absent when she has none. */
@@ -263,9 +264,18 @@ async function screenOf(
         mine: mine.get(film.id) ?? null,
       }
     }),
-    left: [...mine]
-      .filter(([film, vote]) => vote === 'no' && !onScreen.has(film))
-      .map(([film]) => titles.get(film) ?? film),
+    // Her não, and her Vi e gostei / Vi e não gostei (#378), which take
+    // the film out too (#420).
+    left: [
+      ...new Set([
+        ...[...mine].flatMap(([film, vote]) => (vote === 'no' ? [film] : [])),
+        ...[...gesturedFilms(front)].flatMap(([film, people]) =>
+          people.includes(person) ? [film] : [],
+        ),
+      ]),
+    ]
+      .filter((film) => !onScreen.has(film))
+      .map((film) => titles.get(film) ?? film),
   }
 }
 

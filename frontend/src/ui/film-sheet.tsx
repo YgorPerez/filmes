@@ -37,6 +37,7 @@ export function FilmSheet({
   people,
   onClose,
   children,
+  dark = false,
 }: {
   film: Named
   sheet: Sheet | null
@@ -44,6 +45,8 @@ export function FilmSheet({
   people: readonly BillboardPerson[]
   onClose: () => void
   children?: ReactNode
+  /** Dark in both themes, over the swipe's deck (#420). */
+  dark?: boolean
 }) {
   const heading = useId()
   return (
@@ -55,6 +58,7 @@ export function FilmSheet({
       }}
       aria-labelledby={heading}
       onClose={onClose}
+      data-theme={dark ? 'dark' : undefined}
       className="m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-ground p-0 text-ink backdrop:bg-case/80"
     >
       <div className="mx-auto flex w-full max-w-[640px] flex-col gap-lg px-2xl pt-lg pb-3xl max-[480px]:px-lg">

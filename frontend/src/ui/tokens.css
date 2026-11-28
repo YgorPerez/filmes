@@ -13,7 +13,8 @@
  * Dark: the `dark-*` pairs replace the light ones under
  * `prefers-color-scheme: dark`, unless the page says otherwise in
  * `data-theme` on the root: the MCP Apps view follows the host's theme
- * that way. The case, the shelf label and the stickers stay the same in
+ * that way. An element with `data-theme="dark"` is dark in both themes:
+ * the swipe's deck and the sheet it opens, on the case's black (#420). The case, the shelf label and the stickers stay the same in
  * both themes (The Same Objects Rule). */
 
 @theme static {
@@ -281,7 +282,8 @@
   }
 }
 
-:root {
+:root,
+[data-theme='dark'] {
   @variant theme-dark {
     --color-ground: #0d1220;
     --color-surface: #161c2c;
