@@ -1,0 +1,31 @@
+// Hoje é este (#398): the words of tonight's film on the Cartaz and on the
+// Link da Sessão.
+
+/** "Iara", "Iara e Teo", "Iara, Teo e Rosa". */
+const andNames = (names: readonly string[]) =>
+  names.length <= 1
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
+
+export const TONIGHT = {
+  /** The suggestion, still to confirm. */
+  suggested: 'Hoje é este?',
+  /** A Dono confirmed it. */
+  confirmed: 'Hoje é este',
+  first: '1º na ordem do grupo',
+  /** Who has not sent her Votos yet, with the suggestion of the Votos so
+   * far shown. */
+  sofar: (names: readonly string[]) =>
+    `Com os Votos de agora: ${names.length === 1 ? 'falta' : 'faltam'} ${andNames(names)}.`,
+  /** Who has not sent her Votos yet, before the Dono asks. */
+  waiting: (names: readonly string[]) =>
+    `Esperando os Votos de ${andNames(names)}.`,
+  ask: 'Sugerir com os Votos de agora',
+  confirm: 'Confirmar',
+  confirming: 'Confirmando…',
+  /** Whoever cannot confirm. */
+  ownerConfirms: 'Um Dono entre os Presentes confirma.',
+  closed: 'Os Votos fecharam.',
+  after: 'Depois do filme,',
+  tell: 'conte como foi',
+} as const

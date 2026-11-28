@@ -8,6 +8,7 @@ import { Avatar } from './kit/person'
 import { ShelfLabel } from './kit/shelf-label'
 import { TapeCase } from './kit/tape-case'
 import { PARTICIPATION } from './session-link.copy'
+import { SessionTonight } from './session-tonight'
 import { VOTES } from './session-votes.copy'
 
 // The Presente's side of the Link da Sessão (#180, #275): the first screen
@@ -362,6 +363,9 @@ export function LinkFilms({
       className="flex flex-col gap-lg"
     >
       <LinkFilmsHead view={view} />
+      {view.tonight && (
+        <SessionTonight tonight={view.tonight} waiting={[]} shown />
+      )}
       {films.length === 0 ? (
         <p>{PARTICIPATION.empty}</p>
       ) : (
@@ -372,12 +376,15 @@ export function LinkFilms({
             arrived={unvoted < films.length}
             labelledBy="filmes-da-sessao"
           />
-          <VoteCall
-            view={view}
-            vote={vote}
-            questions={questions}
-            unvoted={unvoted}
-          />
+          {/* Hoje é este closed the Votos (#398). */}
+          {!view.tonight?.confirmed && (
+            <VoteCall
+              view={view}
+              vote={vote}
+              questions={questions}
+              unvoted={unvoted}
+            />
+          )}
         </>
       )}
       {!done && view.questions > 0 && (
