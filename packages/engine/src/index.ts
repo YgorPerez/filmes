@@ -338,6 +338,7 @@ export {
   latestVotes,
   latestRanking,
   newSinceVote,
+  sessionVoters,
   type CastVotes,
   type CastVotesRequest,
   type VoteValue,
