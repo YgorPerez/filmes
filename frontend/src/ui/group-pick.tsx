@@ -60,6 +60,43 @@ function GroupCard({
   )
 }
 
+/** Who answers: the Session, its link's key and the Presente. */
+function LinkFields({ link }: { link: PairwiseLink }) {
+  return (
+    <>
+      <input type="hidden" name="sessao" value={link.session} />
+      <input type="hidden" name="chave" value={link.token} />
+      <input type="hidden" name="presente" value={link.person} />
+    </>
+  )
+}
+
+/** "Pronto" sends the marked groups; "Nenhum tem a minha cara", none. */
+function GroupPickActions({ busy }: { busy: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-sm">
+      <button
+        type="submit"
+        name="acao"
+        value="escolher"
+        disabled={busy}
+        className={buttonVariants()}
+      >
+        {GROUP_PICK.send}
+      </button>
+      <button
+        type="submit"
+        name="acao"
+        value="nenhum"
+        disabled={busy}
+        className={buttonVariants({ variant: 'option' })}
+      >
+        {GROUP_PICK.none}
+      </button>
+    </div>
+  )
+}
+
 /** `/participar/perguntas` before the pairs (#415): "Qual destes grupos tem
  * mais a sua cara?", the groups as cards to mark, 1 to `max` of them, as a
  * plain form to `/participar/perguntas/grupos` (with the JavaScript, by
@@ -96,9 +133,7 @@ export function GroupPickQuestion({
       >
         {(busy) => (
           <>
-            <input type="hidden" name="sessao" value={link.session} />
-            <input type="hidden" name="chave" value={link.token} />
-            <input type="hidden" name="presente" value={link.person} />
+            <LinkFields link={link} />
             <fieldset className="flex flex-col gap-md">
               <legend className="sr-only">{GROUP_PICK.legend}</legend>
               <div className="grid max-w-[880px] gap-md min-[560px]:grid-cols-2">
@@ -118,26 +153,7 @@ export function GroupPickQuestion({
             >
               {GROUP_PICK.picked(picked, max)}
             </p>
-            <div className="flex flex-wrap items-center gap-sm">
-              <button
-                type="submit"
-                name="acao"
-                value="escolher"
-                disabled={busy}
-                className={buttonVariants()}
-              >
-                {GROUP_PICK.send}
-              </button>
-              <button
-                type="submit"
-                name="acao"
-                value="nenhum"
-                disabled={busy}
-                className={buttonVariants({ variant: 'option' })}
-              >
-                {GROUP_PICK.none}
-              </button>
-            </div>
+            <GroupPickActions busy={busy} />
           </>
         )}
       </PostForm>

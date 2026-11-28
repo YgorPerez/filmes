@@ -68,7 +68,7 @@ import {
   recordGestures,
   settleGestures,
   waitingGestures,
-  type SeenReaction,
+  type GestureReaction,
 } from './seen-gestures.ts'
 import { awaitsOwner } from './waiting.ts'
 
@@ -105,10 +105,11 @@ export interface WaitingAnswer {
   readonly other: FilmRef
 }
 
-/** A guest's Vi e gostei / Vi e não gostei that waits (#378). */
+/** A guest's Vi e gostei / Vi e não gostei (#378) or Já vi, mas reveria
+ * (#401) that waits. */
 export interface WaitingGesture {
   readonly film: FilmRef
-  readonly reaction: SeenReaction
+  readonly reaction: GestureReaction
 }
 
 export interface WaitingAnswers {

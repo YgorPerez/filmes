@@ -18,6 +18,7 @@ import { VoteCards, VoteScreen } from './session-votes'
 import { BILLBOARD } from './billboard.copy'
 import { NEW_STICKER } from './kit/sticker'
 import { SHEET } from './film-sheet.copy'
+import { REWATCH } from './billboard-rewatch.copy'
 import {
   GUEST_DECK as DECK,
   GUEST_FILMS as FILMS,
@@ -685,6 +686,29 @@ it('votes from the sheet, closes it with Fechar, and the arrow keys wait while i
   expect(posted()).toEqual([
     ['versao', '2'],
     ['sim', 'tt9000101'],
+  ])
+})
+
+it('Já vi, mas reveria in the sheet goes with her Voto; a vi on the film wins over it (#401)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  const rewatch = sheetOf().getByRole('button', { name: REWATCH.sheet })
+  await user.click(rewatch)
+  expect(rewatch.getAttribute('aria-pressed')).toBe('true')
+  expect(sheetOf().getByText(REWATCH.sheetOn)).toBeTruthy()
+  await user.click(sheetOf().getByRole('button', { name: VOTES.yes }))
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  await user.click(sheetOf().getByRole('button', { name: REWATCH.sheet }))
+  await user.click(sheetOf().getByRole('button', { name: VOTES.like }))
+
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+    ['reveria', 'tt9000101'],
   ])
 })
 

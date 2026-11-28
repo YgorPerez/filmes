@@ -2,13 +2,14 @@ import type { WaitingAnswers } from '@filmes/engine'
 import { buttonVariants } from './kit/button-variants'
 import type { FormEventHandler } from 'react'
 import { GROUP_PICK } from './group-pick.copy'
+import { REWATCH } from './billboard-rewatch.copy'
 import { PAIRWISE } from './pairwise.copy'
 
 const film = (f: { title: string; year: number | null }) =>
   PAIRWISE.film(f.title, f.year)
 
 /** What one Presente sent: the groups she picked, then her pairs, then
- * her Vi e gostei / Vi e não gostei. */
+ * her Vi e gostei / Vi e não gostei and her Já vi, mas reveria. */
 function WaitingList({
   waiting: { groups, answers, seen },
 }: {
@@ -29,17 +30,19 @@ function WaitingList({
       ))}
       {seen.map((g) => (
         <li key={g.film.id}>
-          {owner.saw(film(g.film), g.reaction === 'like')}
+          {g.reaction === 'rewatch'
+            ? REWATCH.waiting(film(g.film))
+            : owner.saw(film(g.film), g.reaction === 'like')}
         </li>
       ))}
     </ul>
   )
 }
 
-/** The Session's page: the groups picked (#415), the Perguntas par a par
- * and the swipe's Vi e gostei / Vi e não gostei (#378) that wait for the
- * Dono, by Presente, each with "gravar" (her yes: they become taste) and
- * "descartar", posted to `/sessoes/<id>/perguntas`. Nothing when none
+/** The Session's page: the groups picked (#415), the Perguntas par a par,
+ * the swipe's Vi e gostei / Vi e não gostei (#378) and the Já vi, mas
+ * reveria (#401) that wait for the Dono, by Presente, each with "gravar"
+ * (her yes: they become taste) and "descartar", posted to `/sessoes/<id>/perguntas`. Nothing when none
  * waits. */
 export function PairwiseAnswers({
   action,

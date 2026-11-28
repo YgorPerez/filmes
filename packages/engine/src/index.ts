@@ -198,6 +198,7 @@ export {
 export { sessionOrder } from './sessions/order.ts'
 export {
   currentVersion,
+  engineOrder,
   filmsInBody,
   fullLine,
   isOpen,
@@ -300,9 +301,11 @@ export {
   type WaitingGesture,
 } from './sessions/pairwise.ts'
 export {
+  type GestureReaction,
   type SeenGesture,
   type SeenReaction,
 } from './sessions/seen-gestures.ts'
+export { REWATCH_TEXT } from './people/rewatch.ts'
 export {
   answerGroupPick,
   groupPickQuestion,
