@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { guestJoinSearch } from '#/content/guest-link'
 import { readSessionLink } from '#/content/session-link'
 import {
   askedLinkPage,
@@ -6,15 +7,16 @@ import {
   sessionLinkHeaders,
   sessionLinkHome,
   sessionLinkPath,
-  sessionLinkSearch,
 } from '#/content/session-link-address'
 import { sessionPath } from '#/content/session-paths'
+import { GuestJoin } from '#/ui/guest-link'
 import { SiteFooter } from '#/ui/kit/site-footer'
 import { LinkHeader, LinkPicker, LinkUnavailable } from '#/ui/session-link'
 import { PARTICIPATION } from '#/ui/session-link.copy'
 
 export const Route = createFileRoute('/participar')({
-  validateSearch: sessionLinkSearch,
+  // `entrada`: why "Não estou na lista" refused her name (#399).
+  validateSearch: guestJoinSearch,
   // `home`: the link's film list for the chosen Presente, where the child
   // pages go back to. `closed`: the link was issued, but its Session has
   // closed since, with the film it ended with.
@@ -66,7 +68,7 @@ export const Route = createFileRoute('/participar')({
 
 function SessionLinkRoute() {
   const { participation, closed, asked } = Route.useRouteContext()
-  const { chave, presente } = Route.useSearch()
+  const { chave, presente, entrada } = Route.useSearch()
   return (
     // `overflow-x-clip`: the card dragged at 390px turns past the edge,
     // and the page must not grow sideways mid-swipe (pass 4 F6).
@@ -84,13 +86,21 @@ function SessionLinkRoute() {
             <Outlet />
           </>
         ) : (
-          <LinkPicker
-            view={participation}
-            hrefFor={(person) =>
-              pickedLinkPath(participation.session, chave, person, asked)
-            }
-            unknown={presente !== undefined}
-          />
+          <>
+            <LinkPicker
+              view={participation}
+              hrefFor={(person) =>
+                pickedLinkPath(participation.session, chave, person, asked)
+              }
+              unknown={presente !== undefined}
+            />
+            <GuestJoin
+              session={participation.session}
+              token={chave}
+              owner={participation.owner}
+              refusal={entrada}
+            />
+          </>
         )}
       </main>
       <SiteFooter width="link" />
