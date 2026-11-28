@@ -293,6 +293,7 @@ export const VERSION_EXTRAS = [
   'votes',
   'bet_marks',
   'shortfall',
+  'engine_order',
 ] as const
 
 /** The version at the top of the frontmatter, shaped as an item of
@@ -357,6 +358,16 @@ export interface ShownFilm {
   readonly position: number
   readonly id: string
   readonly title: string | null
+}
+
+/** The version's films in the engine's order (#397), when the Ordens of
+ * the group swipe moved them: the order a Presente sees on the Session
+ * link before she sends her Votos. Null when it is the screen's. */
+export const engineOrder = (
+  version: YamlMapping,
+): ReadonlyArray<string> | null => {
+  const order = version.get('engine_order')
+  return isSequence(order) && order.length > 0 ? order.map(pyStrValue) : null
 }
 
 /** The films on a version's screen (`onScreen`), as plain values. */
