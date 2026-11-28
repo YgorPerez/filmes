@@ -335,8 +335,16 @@ export const watchlistStrength = (): Strength => 'moderate'
  * comes from the rating itself, not from the strength. */
 export const imdbRatingStrength = (): Strength => 'strong'
 
+/** A film's IMDb votes, for a Clima of popularity, are exact metadata:
+ * the bonus already grows with the votes. */
+export const popularityStrength = (): Strength => 'strong'
+
 /** A Wikidata award or nomination is exact metadata. */
 export const awardStrength = (): Strength => 'strong'
+
+/** A film on a curated list (the Criterion Collection, a festival's main
+ * competition) is exact metadata, as an award (#411). */
+export const curatedListStrength = (): Strength => 'strong'
 
 /** The critics' score OMDb gives (Rotten Tomatoes, Metacritic) is the
  * aggregator's own number: exact metadata. The bonus size comes from the
