@@ -600,3 +600,65 @@ test('a guest’s vi takes the film out and waits for the Dono; the Dono’s lan
     await engine.dispose()
   }
 })
+
+test('a guest’s Nunca mais takes the film out and vetoes it on her at once (#400)', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine(fixture.vars)
+  const database = join(fixture.root, 'auth.sqlite')
+  try {
+    const first = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'], count: 3 }),
+      {},
+      { owner: 'bruno' },
+    )
+    const session = first.session.id
+    const [a, b] = first.films.map((f) => f.id)
+    const url = await issueSessionLink(
+      session,
+      'bruno',
+      engine,
+      database,
+      ORIGIN,
+    )
+    if (!url) throw new Error('Expected a Session link')
+    const link = Object.fromEntries(new URL(url).searchParams)
+    const posted = await voteAction(
+      new Request(
+        `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente: 'iara' })}`,
+        {
+          method: 'POST',
+          headers: {
+            origin: ORIGIN,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body: `versao=1&sim=${a}&nuncamais=${b}`,
+        },
+      ),
+      engine,
+      database,
+      ORIGIN,
+      null,
+    )
+
+    expect(
+      new URL(posted.headers.get('location') ?? '', ORIGIN).searchParams.get(
+        'feito',
+      ),
+    ).toBe('regerada')
+    const films = (
+      await resolveSessionLink(
+        sessionLinkSearch({ ...link, presente: 'bruno' }),
+        engine,
+        database,
+        'bruno',
+      )
+    )?.films.map((f) => f.id)
+    expect(films).not.toContain(b)
+    const iara = await fixture.ok(personView('iara'))
+    expect(iara.vetoes).toEqual([
+      expect.objectContaining({ text: 'nunca mais', target: b }),
+    ])
+  } finally {
+    await engine.dispose()
+  }
+})

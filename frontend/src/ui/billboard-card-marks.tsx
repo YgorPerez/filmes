@@ -7,6 +7,8 @@ import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
+import { NeverAgainToggle } from './never-again'
+import { NEVER_AGAIN } from './never-again.copy'
 
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
 // Estrelas): Trocar and the stars on one line; "Todos" and Já vi per
@@ -15,6 +17,8 @@ import { Avatar } from './kit/person'
 // place, so a card carries no empty field. A Trocar that came on by
 // itself (a Já vi with "Só filmes que ninguém viu", or 1 to 3 stars:
 // `withSwap` in `billboard-marks.ts`) says why under the buttons (#326).
+// Beside Trocar, her Nunca mais (#400, `never-again.tsx`), which turns the
+// Trocar on and says so the same way.
 
 /** An option that stays pressed, with the ✓ before the word, the same
  * width pressed or not (`kit/option.tsx`): pressing never wraps the row. */
@@ -212,15 +216,17 @@ function SwapWhy({
   if (!marks.swap) return null
   const seen = new Set(marks.seen)
   const why =
-    marks.swapWhy === 'stars'
-      ? swapWhy.stars(marks.stars)
-      : marks.swapWhy === 'seen'
-        ? swapWhy.seen(
-            people
-              .filter((p) => seen.has(p.slug))
-              .map((p) => (p.owner ? 'você' : p.name)),
-          )
-        : null
+    marks.swapWhy === 'never'
+      ? NEVER_AGAIN.why
+      : marks.swapWhy === 'stars'
+        ? swapWhy.stars(marks.stars)
+        : marks.swapWhy === 'seen'
+          ? swapWhy.seen(
+              people
+                .filter((p) => seen.has(p.slug))
+                .map((p) => (p.owner ? 'você' : p.name)),
+            )
+          : null
   return why && <p className="text-meta text-ink-2">{why}</p>
 }
 
@@ -275,6 +281,10 @@ export function FilmMarksControls({
         >
           {copy.swap}
         </Toggle>
+        <NeverAgainToggle
+          pressed={marks.never}
+          onChange={(never) => onChange({ ...marks, never })}
+        />
         <Stars
           stars={marks.stars}
           before={film.notes?.stars ?? 0}

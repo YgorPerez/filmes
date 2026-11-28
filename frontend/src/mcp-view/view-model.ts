@@ -93,7 +93,8 @@ type SentReply = Pick<
   | 'comments'
   | 'dropped'
   | 'seen'
->
+> &
+  Partial<Pick<BillboardReply, 'vetoes'>>
 
 /** Who saw a film, and the Notas they gave, each with who gave it. */
 type Seen = {
@@ -176,14 +177,19 @@ const saidComments = (reply: SentReply) =>
     .map((c) => ({ ...c, comment: line(c.comment ?? '') }))
     .filter((c) => c.comment !== '')
 
-/** The Dono's sentence for what she sent: "Troquei Cais 2. Iara já viu
- * Fronteira (nota 8). Refaz a lista mantendo o resto?" */
+/** The Dono's sentence for what she sent: "Troquei Cais 2. Nunca mais pra
+ * mim: Quermesse. Iara já viu Fronteira (nota 8). Refaz a lista mantendo
+ * o resto?" */
 function spoken(reply: SentReply, people: readonly BillboardPerson[]) {
-  const swapped = reply.dropped
-    .filter((d) => d.cause === 'swapped')
-    .map((d) => line(d.title ?? `o filme ${d.position}`))
+  const vetoed = new Set((reply.vetoes ?? []).map((v) => v.film))
+  const title = (d: SentReply['dropped'][number]) =>
+    line(d.title ?? `o filme ${d.position}`)
+  const swapped = reply.dropped.filter((d) => d.cause === 'swapped')
+  const never = swapped.filter((d) => vetoed.has(d.id)).map(title)
+  const others = swapped.filter((d) => !vetoed.has(d.id)).map(title)
   const sentences = [
-    swapped.length > 0 && `Troquei ${andList(swapped)}.`,
+    others.length > 0 && `Troquei ${andList(others)}.`,
+    never.length > 0 && `Nunca mais pra mim: ${andList(never)}.`,
     ...[...seenByTitle(reply.seen, people)].map(([title, seen]) =>
       seenSentence(title, seen),
     ),

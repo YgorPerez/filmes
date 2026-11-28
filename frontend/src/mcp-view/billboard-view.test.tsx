@@ -277,6 +277,33 @@ describe('Enviar', () => {
     )
   })
 
+  it('Nunca mais goes in the text and her words say it (#400)', async () => {
+    const vetoed = {
+      ...REPLY,
+      vetoes: [
+        {
+          person: 'bruno',
+          film: 'tt9000104',
+          title: 'As Horas Lentas',
+          new: true,
+        },
+      ],
+    }
+    const host = fakeHost(json(vetoed))
+    const user = userEvent.setup()
+    render(<BillboardView result={shown} host={host} />)
+    await user.click(card(1).getByRole('button', { name: 'Nunca mais' }))
+    await user.click(screen.getByRole('button', { name: copy.send }))
+
+    expect(host.callTool).toHaveBeenCalledWith('answer_billboard', {
+      session: MODEL.session,
+      text: '#cartaz 2026-11-20-iara v2\n1 tt9000104 · nunca mais\n',
+    })
+    expect(host.sendMessage).toHaveBeenCalledExactlyOnceWith(
+      `Nunca mais pra mim: As Horas Lentas. Refaz a lista mantendo o resto?\n${TAG}`,
+    )
+  })
+
   it('a model context that fails still sends her words', async () => {
     const updateContext = vi.fn<NonNullable<Host['updateContext']>>(() =>
       Promise.reject(new Error('sem contexto')),
