@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { guestImportAction, guestImportSearch } from '#/content/guest-link'
+import { guestImportPostPath, guestImportSearch } from '#/content/guest-link'
 import { GuestImport } from '#/ui/guest-link'
 
 // A guest's own Letterboxd or Trakt on the Link da Sessão (#399). The
@@ -18,7 +18,11 @@ function GuestImportRoute() {
   return (
     <GuestImport
       guest={selected.guest === true}
-      action={guestImportAction(participation.session, chave, selected.person)}
+      action={guestImportPostPath(
+        participation.session,
+        chave,
+        selected.person,
+      )}
       back={home}
       refusal={erro}
       done={feito && { notice: feito, ratings: notas ?? 0, seen: vistos ?? 0 }}

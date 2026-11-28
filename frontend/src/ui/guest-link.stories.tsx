@@ -5,7 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { GuestImport, GuestJoin, GuestTasteInvite } from './guest-link'
 import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
-import { LinkPicker } from './session-link'
+import { LinkFilms, LinkPicker } from './session-link'
 import { VIEW } from './session-link.fixture'
 
 const ACTION = '/participar/importar/enviar?sessao=s&chave=k&presente=marina'
@@ -55,6 +55,25 @@ export const JoinNameTaken: Story = {
 
 export const TasteInvite: Story = {
   render: () => <GuestTasteInvite href="/participar/importar" />,
+}
+
+/** A guest's film list, with the invite after it. */
+export const GuestFilms: Story = {
+  render: () => (
+    <div className="flex flex-col gap-xl">
+      <LinkFilms
+        view={VIEW}
+        vote={{ deck: '/participar/votar', revote: '/participar/votar' }}
+        questions="/participar/perguntas"
+      />
+      <GuestTasteInvite href="/participar/importar" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: GUEST_IMPORT.invite }),
+    ).toBeVisible()
+  },
 }
 
 export const Import: Story = {
