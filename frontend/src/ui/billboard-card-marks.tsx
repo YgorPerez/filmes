@@ -235,6 +235,37 @@ function SwapWhy({
 /** The marks of one film: Trocar and the stars on one line, the reason
  * of a Trocar the Cartaz turned on, then Já vi per Presente with each
  * one's note, and last Comentar, where the comment opens. */
+/** Trocar, her Nunca mais (#400) and the stars, on one line. */
+function SwapRow({
+  film,
+  marks,
+  onChange,
+}: {
+  film: BillboardFilm
+  marks: FilmMarks
+  onChange: (marks: FilmMarks) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-sm">
+      <Toggle
+        pressed={marks.swap}
+        onChange={(swap) => onChange({ ...marks, swap })}
+      >
+        {BILLBOARD.marks.swap}
+      </Toggle>
+      <NeverAgainToggle
+        pressed={marks.never}
+        onChange={(never) => onChange({ ...marks, never })}
+      />
+      <Stars
+        stars={marks.stars}
+        before={film.notes?.stars ?? 0}
+        onChange={(stars) => onChange({ ...marks, stars })}
+      />
+    </div>
+  )
+}
+
 export function FilmMarksControls({
   film,
   people,
@@ -281,23 +312,7 @@ export function FilmMarksControls({
   }
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
-      <div className="flex flex-wrap items-center gap-x-sm">
-        <Toggle
-          pressed={marks.swap}
-          onChange={(swap) => onChange({ ...marks, swap })}
-        >
-          {copy.swap}
-        </Toggle>
-        <NeverAgainToggle
-          pressed={marks.never}
-          onChange={(never) => onChange({ ...marks, never })}
-        />
-        <Stars
-          stars={marks.stars}
-          before={film.notes?.stars ?? 0}
-          onChange={(stars) => onChange({ ...marks, stars })}
-        />
-      </div>
+      <SwapRow film={film} marks={marks} onChange={onChange} />
       <SwapWhy marks={marks} people={people} />
       <div
         role="group"
