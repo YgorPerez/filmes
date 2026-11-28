@@ -20,6 +20,7 @@ import { Icon } from './kit/icon'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { NewSticker, Sticker } from './kit/sticker'
 import { FilmSheet } from './film-sheet'
+import { RewatchToggle } from './film-sheet-rewatch'
 import { LinkFilmList, VotedActions, VoteRule } from './session-link'
 import { PARTICIPATION } from './session-link.copy'
 import { VOTES } from './session-votes.copy'
@@ -35,7 +36,8 @@ import { VoteRanking } from './vote-ranking'
 // gostei (#378). A "vi" takes the film out like a não, and tells what she
 // thought of it. A film that came in after her last Voto has the NOVO
 // sticker (#380). A tap on the card opens its full sheet (`film-sheet.tsx`),
-// where she can answer too. What each gesture does stays over the card.
+// where she can answer too, and say Já vi, mas reveria
+// (`film-sheet-rewatch.tsx`, #401), which goes with her Voto. What each gesture does stays over the card.
 // After the last film, the recap, where a tap changes an answer, and
 // Enviar votos, the screen's one orange button, which posts every answer
 // at once; with two or more yes films, Pôr em ordem leads first to her Ordem
@@ -215,14 +217,15 @@ function useSwipe(cast: (vote: Vote) => void, tap: () => void) {
 }
 
 /** What the form posts: the version, her standing Votos (a standing sim
- * she took out from her Ordem goes as não), the deck's Votos and, from her
- * Ordem, the yes films in order (#379). */
+ * she took out from her Ordem goes as não), the deck's Votos, her Já vi,
+ * mas reveria (#401) and, from her Ordem, the yes films in order (#379). */
 function DeckFields({
   version,
   standing,
   undone,
   films,
   votes,
+  rewatch,
   ranking,
 }: {
   version: number
@@ -230,6 +233,7 @@ function DeckFields({
   undone: ReadonlySet<string>
   films: readonly Film[]
   votes: readonly Vote[]
+  rewatch: ReadonlySet<string>
   ranking: readonly Film[]
 }) {
   return (
@@ -251,6 +255,11 @@ function DeckFields({
           value={films[i]?.id}
         />
       ))}
+      {films
+        .filter((f, i) => rewatch.has(f.id) && !isSeen(votes[i]))
+        .map((f) => (
+          <input key={f.id} type="hidden" name="reveria" value={f.id} />
+        ))}
       {ranking.map((f) => (
         <input key={f.id} type="hidden" name="ordem" value={f.id} />
       ))}
@@ -284,6 +293,8 @@ function CardStep({
   heading,
   cast,
   back,
+  rewatch,
+  onRewatch,
 }: {
   film: Film
   place: number
@@ -292,6 +303,9 @@ function CardStep({
   heading: RefObject<HTMLHeadingElement | null>
   cast: (vote: Vote) => void
   back: (() => void) | null
+  /** She saw it and would rewatch it (#401). */
+  rewatch: boolean
+  onRewatch: (on: boolean) => void
 }) {
   const [sheet, setSheet] = useState(false)
   useArrowKeys(!sheet, cast)
@@ -322,7 +336,8 @@ function CardStep({
           people={people}
           onClose={close}
         >
-          <div className="sticky bottom-0 rounded-panel bg-case py-md">
+          <div className="sticky bottom-0 flex flex-col gap-md rounded-panel bg-case py-md">
+            <RewatchToggle on={rewatch} onChange={onRewatch} />
             <VoteButtons
               cast={(vote) => {
                 setSheet(false)
@@ -378,6 +393,14 @@ export function VoteCards({
     drop: (i) => change(i, 'no'),
   })
   const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
+  const [rewatch, setRewatch] = useState<ReadonlySet<string>>(new Set())
+  const rewatchOn = (id: string, on: boolean) =>
+    setRewatch((before) => {
+      const next = new Set(before)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
   return (
     <>
       {header?.(step)}
@@ -394,6 +417,7 @@ export function VoteCards({
           undone={order.undone}
           films={films}
           votes={votes}
+          rewatch={rewatch}
           ranking={step === 'ranking' ? order.films : []}
         />
         <p role="status" className="sr-only">
@@ -408,6 +432,8 @@ export function VoteCards({
             heading={heading}
             cast={cast}
             back={votes.length > 0 ? back : null}
+            rewatch={rewatch.has(film.id)}
+            onRewatch={(on) => rewatchOn(film.id, on)}
           />
         ) : step === 'ranking' ? (
           <VoteRanking
