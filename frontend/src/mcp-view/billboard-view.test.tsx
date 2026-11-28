@@ -934,100 +934,96 @@ describe('mountView, Mostrar QR (#396)', () => {
   })
 })
 
-describe('Hoje é este over the Cartaz (#398)', () => {
-  const TONIGHT_FILM = {
-    film: 'tt9000105',
-    title: 'Pequenos Milagres',
-    reason: 'Porque você e Iara gostam de Rui Tavares',
-    confirmed: false,
-    waiting: [] as string[],
-  }
-  const withTonight = (more: Partial<typeof TONIGHT_FILM>) =>
-    json({
-      session: MODEL.session,
-      films: 2,
-      billboard: { ...MODEL, tonight: { ...TONIGHT_FILM, ...more } },
-    })
-  const confirmed = json({
-    session: { id: MODEL.session, file: 'sessions/x.md' },
+/** Hoje é este (#398) over the Cartaz. */
+const TONIGHT_FILM = {
+  film: 'tt9000105',
+  title: 'Pequenos Milagres',
+  reason: 'Porque você e Iara gostam de Rui Tavares',
+  confirmed: false,
+  waiting: [] as string[],
+}
+const withTonight = (more: Partial<typeof TONIGHT_FILM>) =>
+  json({
+    session: MODEL.session,
+    films: 2,
+    billboard: { ...MODEL, tonight: { ...TONIGHT_FILM, ...more } },
+  })
+const confirmed = json({
+  session: { id: MODEL.session, file: 'sessions/x.md' },
+  film: TONIGHT_FILM.film,
+  title: TONIGHT_FILM.title,
+})
+
+it('Hoje é este (#398): suggests the group order’s first film with its Motivo, and Confirmar records it and tells the chat', async () => {
+  const host = fakeHost(confirmed)
+  render(<BillboardView result={withTonight({})} host={host} />)
+  const tonight = within(screen.getByRole('region', { name: 'Hoje é este?' }))
+  expect(tonight.getByText('Pequenos Milagres')).toBeTruthy()
+  expect(
+    tonight.getByText(
+      '1º na ordem do grupo · Porque você e Iara gostam de Rui Tavares',
+    ),
+  ).toBeTruthy()
+
+  await userEvent
+    .setup()
+    .click(tonight.getByRole('button', { name: 'Confirmar' }))
+
+  expect(host.callTool).toHaveBeenCalledWith('confirm_tonight', {
+    session: MODEL.session,
     film: TONIGHT_FILM.film,
-    title: TONIGHT_FILM.title,
   })
+  expect(host.sendMessage).toHaveBeenCalledWith(
+    'Hoje é este: Pequenos Milagres.',
+  )
+  expect(screen.getByRole('region', { name: 'Hoje é este' })).toBeTruthy()
+  expect(screen.getByText('Os Votos fecharam.')).toBeTruthy()
+})
 
-  it('suggests the group order’s first film with its Motivo, and Confirmar records it and tells the chat', async () => {
-    const host = fakeHost(confirmed)
-    render(<BillboardView result={withTonight({})} host={host} />)
-    const tonight = within(screen.getByRole('region', { name: 'Hoje é este?' }))
-    expect(tonight.getByText('Pequenos Milagres')).toBeTruthy()
-    expect(
-      tonight.getByText(
-        '1º na ordem do grupo · Porque você e Iara gostam de Rui Tavares',
-      ),
-    ).toBeTruthy()
+it('Hoje é este (#398): before everyone voted, who is missing, and the Dono asks for it', async () => {
+  const host = fakeHost(confirmed)
+  render(
+    <BillboardView
+      result={withTonight({ waiting: ['bruno', 'iara'] })}
+      host={host}
+    />,
+  )
+  expect(screen.getByText('Esperando os Votos de você e Iara.')).toBeTruthy()
+  expect(screen.queryByText('Pequenos Milagres')).toBeNull()
 
-    await userEvent
-      .setup()
-      .click(tonight.getByRole('button', { name: 'Confirmar' }))
-
-    expect(host.callTool).toHaveBeenCalledWith('confirm_tonight', {
-      session: MODEL.session,
-      film: TONIGHT_FILM.film,
-    })
-    expect(host.sendMessage).toHaveBeenCalledWith(
-      'Hoje é este: Pequenos Milagres.',
+  await userEvent
+    .setup()
+    .click(
+      screen.getByRole('button', { name: 'Sugerir com os Votos de agora' }),
     )
-    expect(screen.getByRole('region', { name: 'Hoje é este' })).toBeTruthy()
-    expect(screen.getByText('Os Votos fecharam.')).toBeTruthy()
-  })
 
-  it('before everyone voted, who is missing, and the Dono asks for it', async () => {
-    const host = fakeHost(confirmed)
-    render(
-      <BillboardView
-        result={withTonight({ waiting: ['bruno', 'iara'] })}
-        host={host}
-      />,
-    )
-    expect(screen.getByText('Esperando os Votos de você e Iara.')).toBeTruthy()
-    expect(screen.queryByText('Pequenos Milagres')).toBeNull()
+  expect(screen.getByText('Pequenos Milagres')).toBeTruthy()
+  expect(
+    screen.getByText('Com os Votos de agora: faltam você e Iara.'),
+  ).toBeTruthy()
+})
 
-    await userEvent
-      .setup()
-      .click(
-        screen.getByRole('button', { name: 'Sugerir com os Votos de agora' }),
-      )
+it('Hoje é este (#398): a refused confirmation says so and leaves the suggestion', async () => {
+  const refused = json({ error: { code: 'invalid_usage', message: 'x' } }, true)
+  const host = fakeHost(refused)
+  render(<BillboardView result={withTonight({})} host={host} />)
 
-    expect(screen.getByText('Pequenos Milagres')).toBeTruthy()
-    expect(
-      screen.getByText('Com os Votos de agora: faltam você e Iara.'),
-    ).toBeTruthy()
-  })
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Confirmar' }))
 
-  it('a refused confirmation says so and leaves the suggestion', async () => {
-    const refused = json(
-      { error: { code: 'invalid_usage', message: 'x' } },
-      true,
-    )
-    const host = fakeHost(refused)
-    render(<BillboardView result={withTonight({})} host={host} />)
+  expect(screen.getByText(TONIGHT.failed)).toBeTruthy()
+  expect(host.sendMessage).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+})
 
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Confirmar' }))
-
-    expect(screen.getByText(TONIGHT.failed)).toBeTruthy()
-    expect(host.sendMessage).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
-  })
-
-  it('confirmed: the film and that the Votos closed, with no Confirmar', () => {
-    render(
-      <BillboardView
-        result={withTonight({ confirmed: true })}
-        host={fakeHost(confirmed)}
-      />,
-    )
-    expect(screen.getByRole('region', { name: 'Hoje é este' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
-  })
+it('Hoje é este (#398): confirmed: the film and that the Votos closed, with no Confirmar', () => {
+  render(
+    <BillboardView
+      result={withTonight({ confirmed: true })}
+      host={fakeHost(confirmed)}
+    />,
+  )
+  expect(screen.getByRole('region', { name: 'Hoje é este' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
 })
