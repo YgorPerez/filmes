@@ -7,6 +7,7 @@
 // of each screen.
 
 import {
+  billboardModel,
   castVotes,
   listSessions,
   recommendSession,
@@ -895,7 +896,10 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   })
   const session = opened.session.id
   const films = opened.films.map((film) => film.id)
-  const first = opened.films[0]!.title
+  // As the Cartaz names it: the card's Portuguese title.
+  const first = (
+    await engineRun((engine) => engine.run(billboardModel({ session })))
+  ).films[0]!.title
   await castYes(session, other, films, false)
 
   await loginAsBruno(page)
