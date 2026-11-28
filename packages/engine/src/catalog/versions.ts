@@ -18,7 +18,6 @@ import { pyIsoDate } from '../compat/parse.ts'
 import { pyReprStr } from '../compat/text.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { COMPETITIONS } from './competitions.ts'
-import { MODEL_TAGS } from './model-tags.ts'
 import { GROUPS, OPTIONAL_GROUPS } from './wikidata.ts'
 
 export const IMDB_BASICS = 'title.basics.tsv.gz'
@@ -28,6 +27,8 @@ export const IMDB_PRINCIPALS = 'title.principals.tsv.gz'
 export const LABELS = 'wikidata-rotulos.json.gz'
 export const MOVIELENS = 'ml-32m.zip'
 export const GENOME = 'genome_2021.zip'
+/** Optional, made by `pnpm model-tags` and pinned by `update` (#390). */
+export const MODEL_TAGS = 'model-tags.jsonl.gz'
 const GROUPLENS = [MOVIELENS, GENOME]
 
 /** One pinned dump. */

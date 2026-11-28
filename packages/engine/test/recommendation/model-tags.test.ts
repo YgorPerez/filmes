@@ -24,20 +24,21 @@ import {
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { engineRecommendation, titles } from './support.ts'
 
-/** The fixture rebuilt over a catalog copy with the six films. */
-const withModelTags = async (): Promise<Fixture> => {
-  const fixture = useFixture()
+/** Rebuilds the fixture over a catalog copy with the six films. */
+const addModelTags = async (fixture: Fixture): Promise<void> => {
   const catalog = join(fixture.root, 'catalog')
   cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
   for (const file of ['filmes.csv', 'generos_imdb.csv', 'tags_do_modelo.csv']) {
-    const csv = readFileSync(join(ROOT, 'tests/fixture/model_tags', file), 'utf8')
+    const csv = readFileSync(
+      join(ROOT, 'tests/fixture/model_tags', file),
+      'utf8',
+    )
     appendFileSync(
       join(catalog, file),
       file === 'tags_do_modelo.csv' ? csv : csv.slice(csv.indexOf('\n') + 1),
     )
   }
   await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
-  return fixture
 }
 
 const ask = (
@@ -55,7 +56,8 @@ const allLines = (out: Recommendation) =>
   out.films.flatMap((film) => film.filmLines.map((line) => line.text))
 
 test('a model tag from 0.5 pulls the Clima without a line or a Fato', async () => {
-  const fixture = await withModelTags()
+  const fixture = useFixture()
+  await addModelTags(fixture)
 
   const plain = await ask(fixture)
   const funny = await ask(fixture, { moods: ['pra rir'] })
@@ -83,7 +85,8 @@ test('a model tag from 0.5 pulls the Clima without a line or a Fato', async () =
 })
 
 test('a Veto to a tag group removes by a model tag only from 0.7', async () => {
-  const fixture = await withModelTags()
+  const fixture = useFixture()
+  await addModelTags(fixture)
   await fixture.ok(
     personVeto({
       person: 'teo',
@@ -110,7 +113,8 @@ test('a Veto to a tag group removes by a model tag only from 0.7', async () => {
 })
 
 test('"Nada de um Clima" removes by a model tag only from 0.7', async () => {
-  const fixture = await withModelTags()
+  const fixture = useFixture()
+  await addModelTags(fixture)
 
   const noDark = await ask(fixture, { noMoods: ['sombrio'] })
   const noTense = await ask(fixture, { noMoods: ['tenso'] })
@@ -128,7 +132,8 @@ test('"Nada de um Clima" removes by a model tag only from 0.7', async () => {
 })
 
 test('a model tag from 0.5 counts in the Parecido like the genome, with no theme', async () => {
-  const fixture = await withModelTags()
+  const fixture = useFixture()
+  await addModelTags(fixture)
 
   // Dia de Feira has suspense 0.8 in the genome.
   const fromGenome = await ask(fixture, { similar: ['tt9001101'] })

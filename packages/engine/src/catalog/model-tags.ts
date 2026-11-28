@@ -23,10 +23,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { dumpPath, type Dumps } from './versions.ts'
-
-/** The dump's name in the manifest and the catalog; optional. */
-export const MODEL_TAGS = 'model-tags.jsonl.gz'
+import { dumpPath, MODEL_TAGS, type Dumps } from './versions.ts'
 
 /** The dump's source in the config folder, beside the manifest. */
 export const MODEL_TAGS_SOURCE = 'model-tags.jsonl'
@@ -73,7 +70,11 @@ const recordOf = (value: unknown): ModelTagsRecord | string => {
   if (typeof tags !== 'object' || tags === null || Array.isArray(tags))
     return 'tags inválidas'
   const entries = Object.entries(tags as Record<string, unknown>)
-  if (entries.some(([tag, v]) => tag !== tag.trim().toLowerCase() || !isConfidence(v)))
+  if (
+    entries.some(
+      ([tag, v]) => tag !== tag.trim().toLowerCase() || !isConfidence(v),
+    )
+  )
     return 'tag ou confiança inválida'
   if (input === null && entries.length > 0) return 'tags sem input'
   return {
@@ -87,7 +88,9 @@ const recordOf = (value: unknown): ModelTagsRecord | string => {
 
 /** The records of the dump's text; a line out of the format, or a film
  * twice, throws with the line's number. */
-export const parseModelTags = (text: string): ReadonlyArray<ModelTagsRecord> => {
+export const parseModelTags = (
+  text: string,
+): ReadonlyArray<ModelTagsRecord> => {
   const out: ModelTagsRecord[] = []
   const seen = new Set<string>()
   for (const [index, raw] of text.split('\n').entries()) {
@@ -126,7 +129,7 @@ export const formatModelTags = (
 
 /** The tags a model may give: those of the Climas (`moods.toml`), then
  * those of the tag groups (`tag_vetoes.toml`), each once, in file order. */
-export const modelTagVocabulary: Effect.Effect<
+const modelTagVocabulary: Effect.Effect<
   ReadonlyArray<string>,
   EngineError,
   Environment

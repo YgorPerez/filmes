@@ -32,7 +32,20 @@ Rules:
 ## Output (strict; one JSON object per line, JSON Lines, UTF-8)
 
 ```json
-{"imdb_id":"tt0000000","input":"wikipedia_plot","rubric":"388-v1","tags":{"funny":0.55,"comedy":0.6,"tense":0.5,"thriller":0.45,"dark":0.8,"gritty":0.5,"grim":0.4}}
+{
+  "imdb_id": "tt0000000",
+  "input": "wikipedia_plot",
+  "rubric": "388-v1",
+  "tags": {
+    "funny": 0.55,
+    "comedy": 0.6,
+    "tense": 0.5,
+    "thriller": 0.45,
+    "dark": 0.8,
+    "gritty": 0.5,
+    "grim": 0.4
+  }
+}
 ```
 
 - `imdb_id`: the item's id, as given.

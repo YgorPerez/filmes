@@ -513,7 +513,12 @@ test('refuses a model tags dump out of the format', async () => {
   const pinned = usePinnedDumps((dumps) =>
     dumps.map(([name, bytes]) =>
       name === 'model-tags.jsonl.gz'
-        ? [name, gzipSync('{"imdb_id":"tt0017839","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"dark":2}}\n')]
+        ? [
+            name,
+            gzipSync(
+              '{"imdb_id":"tt0017839","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"dark":2}}\n',
+            ),
+          ]
         : [name, bytes],
     ),
   )
