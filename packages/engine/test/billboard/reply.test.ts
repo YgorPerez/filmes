@@ -389,6 +389,58 @@ describe('cartaz responder: the Trocar the Cartaz marked for a Já vi (#326)', (
   })
 })
 
+describe('cartaz responder: Nunca mais (#400)', () => {
+  test('takes the film off as a Trocar and vetoes it for the Dono who sends it', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture, 'vera')
+
+    const out = JSON.parse(
+      JSON.stringify(
+        await fixture.ok(
+          answerBillboard({
+            session: id,
+            text: `#cartaz ${id} v1\n2 ${f[1]!.id} · nunca mais\n`,
+          }),
+          {},
+          { owner: 'vera' },
+        ),
+      ),
+    ) as BillboardReply
+
+    expect(out.dropped).toEqual([
+      expect.objectContaining({ id: f[1]!.id, cause: 'swapped' }),
+    ])
+    expect(out.vetoes).toEqual([
+      { person: 'vera', film: f[1]!.id, title: f[1]!.title, new: true },
+    ])
+    expect(front(fixture, id)['swapped']).toEqual([f[1]!.id])
+    expect((await view(fixture, 'vera')).vetoes).toEqual([
+      expect.objectContaining({ text: 'nunca mais', target: f[1]!.id }),
+    ])
+    expect((await view(fixture, 'bruno')).vetoes).toEqual([])
+  })
+
+  test('the vetoed film stays out of her next Session', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture, 'iara')
+    await answer(fixture, id, `#cartaz ${id} v1\n1 ${f[0]!.id} · nunca mais\n`)
+
+    const next = await fixture.ok(
+      recommendSession({ attendees: ['dono'], count: 10 }),
+    )
+    expect(next.films.map((film) => film.id)).not.toContain(f[0]!.id)
+  })
+
+  test('the Copiar text writes it in place of the Trocar', () => {
+    const text = billboardText(
+      state('s', 1, ['bruno', 'iara'], '', [
+        { position: 1, id: 'tt1', swap: true, never: true },
+      ]),
+    )
+    expect(text).toBe('#cartaz s v1\n1 tt1 · nunca mais\n')
+  })
+})
+
 describe('cartaz responder (test_cartaz_responder)', () => {
   test('an old version’s text counts by film and ignores the Trocar of what left', async () => {
     const fixture = useFixture()

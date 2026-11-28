@@ -31,6 +31,10 @@
 //   current version, and the film never comes back in the Session (#66).
 //   `trocar: já vi` is the Trocar the Cartaz marked for a Já vi: the same,
 //   but no failure in the Histórico de apostas (#326).
+// - Nunca mais (`nunca mais`, #400): a Trocar, and a film Veto on the Dono
+//   who sends it (the logged-in one), recorded now: she speaks for
+//   herself. Like the Trocar, it counts only for a film still on the
+//   current screen.
 //
 // - Clima (`clima: <name>, ...`, `clima: nenhum`): the Climas the Dono
 //   chose on the Cartaz, resolved by the vocabulary (a name outside it is a
@@ -81,6 +85,7 @@ import {
   type StatementReaction,
 } from '../people/Person.ts'
 import { resolvePerson } from '../people/people.ts'
+import { recordNeverAgain, type NeverAgainVeto } from '../people/never-again.ts'
 import { rewatchStatement } from '../people/rewatch.ts'
 import type { DropCause } from '../recommendation/kept.ts'
 import { resolveMoods, type Mood } from '../recommendation/moods.ts'
@@ -137,6 +142,8 @@ export interface ReadMarks {
   /** The Trocar is `trocar: já vi`: the Cartaz marked it for a Já vi
    * (#326). */
   readonly swapForSeen: boolean
+  /** The Dono's Nunca mais (#400), which is a Trocar too. */
+  readonly never: boolean
   readonly stars: number | null
   readonly comment: string | null
 }
@@ -184,6 +191,7 @@ const readMarks = (
     const thoughts = new Map<string | null, string>()
     let swap = false
     let swapForSeen = false
+    let never = false
     let stars: number | null = null
     let comment: string | null = null
     let rest = marks.replace(LEADING_SEPARATOR, '')
@@ -198,6 +206,7 @@ const readMarks = (
       const value = pyStrip(raw)
       const thought = THOUGHT.exec(name)
       if (part === 'trocar') swap = true
+      else if (part === 'nunca mais') swap = never = true
       else if (name === 'trocar' && value === 'já vi') swap = swapForSeen = true
       else if (name === 'já vi' && value) seen = value
       else if (name === 'reveria' && value) rewatch = value
@@ -219,6 +228,7 @@ const readMarks = (
       thoughts,
       swap,
       swapForSeen,
+      never,
       stars,
       comment,
     }
@@ -334,6 +344,8 @@ export interface BillboardReply {
   readonly comments: ReadonlyArray<FilmNote>
   readonly stars: ReadonlyArray<FilmNote>
   readonly seen: ReadonlyArray<ReplySeen>
+  /** The film Vetos the Dono's Nunca mais recorded (#400). */
+  readonly vetoes: ReadonlyArray<NeverAgainVeto>
   /** Who saw a film and would rewatch it: the film stays (#401). */
   readonly rewatch: ReadonlyArray<ReplyRewatch>
   readonly warnings: ReadonlyArray<string>
@@ -848,6 +860,7 @@ const replyResult = (input: {
   readonly seen: ReadonlyArray<ReplySeen>
   readonly rewatch: ReadonlyArray<ReplyRewatch>
   readonly swap: ReadonlySet<string>
+  readonly vetoes: ReadonlyArray<NeverAgainVeto>
   readonly moods: string[] | null
   readonly warnings: ReadonlyArray<string>
 }): BillboardReply => {
@@ -887,6 +900,7 @@ const replyResult = (input: {
       m.stars === null ? [] : [{ ...note(m), stars: m.stars }],
     ),
     seen,
+    vetoes: input.vetoes,
     rewatch: input.rewatch,
     warnings: input.warnings,
   }
@@ -932,6 +946,8 @@ const recordReply = (input: ReplyInput) =>
     const warnings: string[] = [...(chosen?.warnings ?? [])]
     const moods = changedMoods(current, chosen?.moods)
     const films = filmsOnVersion(read, version, warnings)
+    if (owner === undefined && films.some((m) => m.never))
+      return yield* invalid('nunca mais sem um Dono para o Veto')
 
     const attendees = slugsOf(version.get('attendees'))
     const asked = yield* askedSeen(films, attendees)
@@ -961,6 +977,15 @@ const recordReply = (input: ReplyInput) =>
       ])
       write = true
     }
+    const never = films.filter((m) => m.never && swap.has(m.id))
+    const vetoes =
+      owner === undefined
+        ? []
+        : yield* recordNeverAgain(
+            db,
+            never.map((m) => ({ person: owner, film: m.id })),
+            today,
+          )
     const betMarksChanged = recordBetMarks(
       front,
       betMarksOf(seen, swap, films, owner, today),
@@ -976,6 +1001,7 @@ const recordReply = (input: ReplyInput) =>
       seen,
       rewatch,
       swap,
+      vetoes,
       moods,
       warnings,
     })

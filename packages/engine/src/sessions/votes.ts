@@ -15,7 +15,10 @@
 //   that leaves a tie for the Regra to break.
 // - A film no longer on the current screen is skipped, with a warning: the
 //   deck was of an older version and another Presente's no redid it.
-// - Votos are no Fato: no Nota, no Declarado, nothing about taste.
+// - Votos are no Fato: no Nota, no Declarado, nothing about taste. The
+//   exception is her Nunca mais (`never`, #400): a no that also records a
+//   film Veto on her at once (`never-again.ts`), since she speaks for
+//   herself.
 // - The same submission carries the Presente's Vi e gostei / Vi e não
 //   gostei (`seen`, `seen-gestures.ts`), which are no Voto: the film leaves
 //   as a Já vi, and her taste is written now (the Session's Dono) or after
@@ -57,6 +60,7 @@ import {
 } from './file.ts'
 import { authorFor } from './open.ts'
 import { resolvePerson } from '../people/people.ts'
+import { recordNeverAgain, type NeverAgainVeto } from '../people/never-again.ts'
 import {
   addGestures,
   gesturedFilms,
@@ -81,6 +85,9 @@ export interface CastVotesRequest {
   }>
   /** Her Vi e gostei / Vi e não gostei on films of the screen (#378). */
   readonly seen?: ReadonlyArray<SeenGesture>
+  /** Her Nunca mais (#400): a no, and a film Veto on her. It wins over a
+   * Voto on the same film; a gesture wins over it. */
+  readonly never?: ReadonlyArray<string>
   /** The films she saw and would rewatch (#401). */
   readonly rewatch?: ReadonlyArray<string>
   /** Her Ordem (#379): her yes films, the one she wants most first. Only
@@ -99,6 +106,8 @@ export interface CastVotes {
   /** What left the current screen: each no is `swapped`, each Vi e
    * gostei / Vi e não gostei is `seen`. */
   readonly dropped: ReadonlyArray<ShownFilm & DropCause>
+  /** The film Vetos her Nunca mais recorded (#400). */
+  readonly vetoes: ReadonlyArray<NeverAgainVeto>
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -302,11 +311,21 @@ const onTheScreen = (
   for (const film of request.rewatch ?? [])
     if (!onScreen.has(film)) off('reveria', film)
     else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
+  const never = new Set<string>()
+  for (const film of request.never ?? [])
+    if (!onScreen.has(film)) off('nunca mais em', film)
+    else if (!seen.has(film) && !rewatch.has(film)) never.add(film)
   const cast = new Map<string, VoteValue>()
   for (const { film, vote } of request.votes)
     if (!onScreen.has(film)) off('voto em', film)
-    else if (!seen.has(film)) cast.set(film, vote)
-  return { cast, seen: [...seen.values(), ...rewatch.values()], warnings }
+    else if (!seen.has(film) && !never.has(film)) cast.set(film, vote)
+  for (const film of never) cast.set(film, 'no')
+  return {
+    cast,
+    seen: [...seen.values(), ...rewatch.values()],
+    never: [...never],
+    warnings,
+  }
 }
 
 /** What leaves the current screen and what stays, in its order. */
@@ -340,7 +359,16 @@ const recordVotes = (
       yield* openForVotes(request)
 
     const screen = shownFilms(current)
-    const { cast, seen, warnings } = onTheScreen(request, screen, currentNumber)
+    const { cast, seen, never, warnings } = onTheScreen(
+      request,
+      screen,
+      currentNumber,
+    )
+    const vetoes = yield* recordNeverAgain(
+      db,
+      never.map((film) => ({ person: request.person, film })),
+      today,
+    )
     const byOwner = request.person === owner
     if (byOwner && seen.length > 0)
       yield* recordGestures(db, {
@@ -376,6 +404,7 @@ const recordVotes = (
       regenerate: dropped.length > 0 || reordered,
       keep,
       dropped,
+      vetoes,
       warnings,
     }
     return result

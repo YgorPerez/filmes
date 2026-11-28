@@ -8,6 +8,10 @@ import { VOTES } from './session-votes.copy'
 
 type Film = VoteDeck['films'][number]
 
+/** What a standing sim became from her Ordem's sheet: a não, or her Nunca
+ * mais (#400). */
+export type Undone = 'no' | 'never'
+
 /** Where her Ordem starts: `previous` (her earlier Ordem, or the one she
  * is dragging) with only the films still in `yes`; a sim it lacks goes in
  * the middle, where the group counts a film she has not placed. With no
@@ -40,7 +44,7 @@ function yesFilmsOf(
   films: readonly Film[],
   votes: readonly (string | undefined)[],
   standing: ReadonlySet<string>,
-  undone: ReadonlySet<string>,
+  undone: ReadonlyMap<string, Undone>,
 ): Film[] {
   const cast = new Map(films.map((f, i) => [f.id, votes[i]]))
   return deck.films.filter((f) =>
@@ -48,6 +52,19 @@ function yesFilmsOf(
       ? cast.get(f.id) === 'yes'
       : standing.has(f.id) && f.mine === 'yes' && !undone.has(f.id),
   )
+}
+
+interface OrderInput {
+  deck: VoteDeck
+  /** The deck's films and her Votos on them, in order. */
+  films: readonly Film[]
+  votes: readonly (string | undefined)[]
+  /** Her standing Votos, sent again. */
+  standing: readonly Film[]
+  recap: RefObject<HTMLHeadingElement | null>
+  say: (text: string) => void
+  /** A não, or her Nunca mais, on one of the deck's films (its index). */
+  drop: (index: number, to: Undone) => void
 }
 
 /** Her Ordem: her yes films from her earlier Ordem or the engine's order, as
@@ -61,21 +78,10 @@ export function useOrder({
   recap,
   say,
   drop,
-}: {
-  deck: VoteDeck
-  /** The deck's films and her Votos on them, in order. */
-  films: readonly Film[]
-  votes: readonly (string | undefined)[]
-  /** Her standing Votos, sent again. */
-  standing: readonly Film[]
-  recap: RefObject<HTMLHeadingElement | null>
-  say: (text: string) => void
-  /** A não on one of the deck's films (its index). */
-  drop: (index: number) => void
-}) {
+}: OrderInput) {
   const [ranking, setRanking] = useState(false)
   const [dragged, setDragged] = useState<string[] | null>(null)
-  const [undone, setUndone] = useState<ReadonlySet<string>>(new Set())
+  const [undone, setUndone] = useState<ReadonlyMap<string, Undone>>(new Map())
   const left = useRef(false)
   useEffect(() => {
     if (ranking || !left.current) return
@@ -104,17 +110,18 @@ export function useOrder({
       setDragged(moved(ids, from, to))
       say(VOTES.rankMoved(yesFilms[from]?.title ?? '', to + 1, yesFilms.length))
     },
-    /** A não from the Ordem: the others keep their places, and a standing
-     * sim goes as não. With one sim left, back to the recap. */
-    drop: (id: string) => {
+    /** A não (or her Nunca mais) from the Ordem: the others keep their
+     * places, and a standing sim goes as não (or Nunca mais). With one sim
+     * left, back to the recap. */
+    drop: (id: string, to: Undone = 'no') => {
       const i = films.findIndex((f) => f.id === id)
-      if (i >= 0) drop(i)
+      if (i >= 0) drop(i, to)
       setDragged(ids.filter((other) => other !== id))
-      if (standingIds.has(id)) setUndone((u) => new Set([...u, id]))
+      if (standingIds.has(id)) setUndone((u) => new Map([...u, [id, to]]))
       if (yesFilms.length <= 2) leave()
     },
     reset: () => {
-      setUndone(new Set())
+      setUndone(new Map())
       setDragged(null)
     },
   }
