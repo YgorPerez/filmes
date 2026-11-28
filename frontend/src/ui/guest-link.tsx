@@ -17,6 +17,29 @@ import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
 // names, the invite to bring her taste on her film list, and the page that
 // brings it. Plain forms: they work before the JavaScript.
 
+/** Her name, with why the server refused the last one. */
+function NameField({ refusal }: { refusal?: JoinRefusal }) {
+  const problem = useId()
+  return (
+    <FieldLabel
+      label={GUEST_JOIN.name}
+      hint={GUEST_JOIN.nameHint}
+      error={refusal && { id: problem, text: GUEST_JOIN.refusals[refusal] }}
+    >
+      <input
+        type="text"
+        name="nome"
+        required
+        maxLength={40}
+        autoComplete="given-name"
+        aria-invalid={refusal ? true : undefined}
+        aria-describedby={refusal ? problem : undefined}
+        className={FIELD}
+      />
+    </FieldLabel>
+  )
+}
+
 /** "Não estou na lista", folded under the names: her name, and she joins
  * the night. Open when the server refused the name it got. */
 export function GuestJoin({
@@ -31,7 +54,6 @@ export function GuestJoin({
   owner: string | null
   refusal?: JoinRefusal
 }) {
-  const problem = useId()
   return (
     <details
       open={refusal !== undefined}
@@ -49,24 +71,7 @@ export function GuestJoin({
           <>
             <input type="hidden" name="sessao" value={session} />
             <input type="hidden" name="chave" value={token} />
-            <FieldLabel
-              label={GUEST_JOIN.name}
-              hint={GUEST_JOIN.nameHint}
-              error={
-                refusal && { id: problem, text: GUEST_JOIN.refusals[refusal] }
-              }
-            >
-              <input
-                type="text"
-                name="nome"
-                required
-                maxLength={40}
-                autoComplete="given-name"
-                aria-invalid={refusal ? true : undefined}
-                aria-describedby={refusal ? problem : undefined}
-                className={FIELD}
-              />
-            </FieldLabel>
+            <NameField refusal={refusal} />
             <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
               {GUEST_JOIN.lead(owner)}
             </p>
@@ -196,12 +201,14 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
   )
 }
 
+type ImportDoneProps = {
+  notice: GuestImportNotice
+  ratings: number
+  seen: number
+}
+
 /** What the last post brought. */
-function ImportDone({
-  done,
-}: {
-  done: { notice: GuestImportNotice; ratings: number; seen: number }
-}) {
+function ImportDone({ done }: { done: ImportDoneProps }) {
   return (
     <Notice>
       {done.notice === 'repetido'
@@ -226,6 +233,40 @@ const PLACE: Record<GuestImportRefusal, 'rss' | 'trakt' | 'file' | 'page'> = {
   indisponivel: 'page',
 }
 
+/** The guest's three forms, each with the refusal that belongs to it. */
+function ImportForms({
+  action,
+  refusal,
+  done,
+}: {
+  action: string
+  refusal?: GuestImportRefusal
+  done?: ImportDoneProps
+}) {
+  const place = refusal && PLACE[refusal]
+  const said = refusal && GUEST_IMPORT.refusals[refusal]
+  return (
+    <>
+      <p className="max-w-[60ch] text-pretty text-ink-2">{GUEST_IMPORT.lead}</p>
+      {done && <ImportDone done={done} />}
+      {place === 'page' && <Alert>{said}</Alert>}
+      <ProfileForm
+        action={action}
+        kind="rss"
+        copy={GUEST_IMPORT.letterboxd}
+        refused={place === 'rss' ? said : undefined}
+      />
+      <ProfileForm
+        action={action}
+        kind="trakt"
+        copy={GUEST_IMPORT.trakt}
+        refused={place === 'trakt' ? said : undefined}
+      />
+      <FileForm action={action} refused={place === 'file' ? said : undefined} />
+    </>
+  )
+}
+
 /** `/participar/importar`: a guest brings her Letterboxd (profile name) or
  * Trakt (public profile name), or either's exported ZIP. `done` is what
  * the last post brought; `refusal`, why it did not run. Someone who did
@@ -243,10 +284,8 @@ export function GuestImport({
   /** Her film list. */
   back: string
   refusal?: GuestImportRefusal
-  done?: { notice: GuestImportNotice; ratings: number; seen: number }
+  done?: ImportDoneProps
 }) {
-  const place = refusal && PLACE[refusal]
-  const said = refusal && GUEST_IMPORT.refusals[refusal]
   return (
     <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
       <h1
@@ -260,29 +299,7 @@ export function GuestImport({
           {GUEST_IMPORT.notGuest}
         </p>
       ) : (
-        <>
-          <p className="max-w-[60ch] text-pretty text-ink-2">
-            {GUEST_IMPORT.lead}
-          </p>
-          {done && <ImportDone done={done} />}
-          {place === 'page' && <Alert>{said}</Alert>}
-          <ProfileForm
-            action={action}
-            kind="rss"
-            copy={GUEST_IMPORT.letterboxd}
-            refused={place === 'rss' ? said : undefined}
-          />
-          <ProfileForm
-            action={action}
-            kind="trakt"
-            copy={GUEST_IMPORT.trakt}
-            refused={place === 'trakt' ? said : undefined}
-          />
-          <FileForm
-            action={action}
-            refused={place === 'file' ? said : undefined}
-          />
-        </>
+        <ImportForms action={action} refusal={refusal} done={done} />
       )}
       <a href={back} className={buttonVariants({ variant: 'link' })}>
         {GUEST_IMPORT.back}

@@ -59,15 +59,22 @@ const joinAs = (
     ORIGIN,
   )
 
-test('"Não estou na lista" makes her a Presente and opens the link as her', async () => {
-  const setup = await linkSession(useFixture())
-  const { engine, database, session, link } = setup
-  try {
-    expect(
-      (await joinAs(setup, { nome: 'Marina' }, { origin: 'https://x.example' }))
-        .status,
-    ).toBe(403)
+type Setup = Awaited<ReturnType<typeof linkSession>>
 
+/** A Session with its link, given to `body` and disposed after it. */
+const withLink = (body: (setup: Setup) => Promise<void>) => async () => {
+  const setup = await linkSession(useFixture())
+  try {
+    await body(setup)
+  } finally {
+    await setup.engine.dispose()
+  }
+}
+
+test(
+  '"Não estou na lista" makes her a Presente and opens the link as her',
+  withLink(async (setup) => {
+    const { engine, database, session, link } = setup
     const joined = await joinAs(setup, { nome: 'Marina' })
     expect(joined.status).toBe(303)
     expect(joined.headers.get('location')).toBe(
@@ -86,7 +93,17 @@ test('"Não estou na lista" makes her a Presente and opens the link as her', asy
     })
     expect(view?.version).toBe(2)
     expect(view?.questions).toBeGreaterThan(0)
+  }),
+)
 
+test(
+  'a name the link refuses goes back to the names with why',
+  withLink(async (setup) => {
+    const { session, link } = setup
+    expect(
+      (await joinAs(setup, { nome: 'Marina' }, { origin: 'https://x.example' }))
+        .status,
+    ).toBe(403)
     const names = sessionLinkPath(session, link.chave)
     for (const [nome, refusal] of [
       ['Teo', 'existe'],
@@ -96,16 +113,13 @@ test('"Não estou na lista" makes her a Presente and opens the link as her', asy
       expect((await joinAs(setup, { nome })).headers.get('location')).toBe(
         `${names}&entrada=${refusal}`,
       )
-
     // A key that does not open the Session creates no one.
     const forged = await joinAs(setup, { nome: 'Rita', chave: 'x'.repeat(43) })
     expect(forged.headers.get('location')).toBe(
       sessionLinkPath(session, 'x'.repeat(43)),
     )
-  } finally {
-    await engine.dispose()
-  }
-})
+  }),
+)
 
 const OLGA = join(ROOT, 'tests/fixture/letterboxd/olga')
 
@@ -124,52 +138,53 @@ const upload = (content: Uint8Array, name: string) => {
   return form
 }
 
-test('a guest brings her Letterboxd ZIP from the link, and only a guest', async () => {
-  const setup = await linkSession(useFixture())
-  const { fixture, engine, database, session, link } = setup
-  try {
+const OLGA_ZIP = 'letterboxd-olga-2026-11-20-utc.zip'
+
+/** Olga joined by the link; `send` posts an import as `person`. */
+const asGuest = (body: (setup: Setup, send: Send) => Promise<void>) =>
+  withLink(async (setup) => {
     await joinAs(setup, { nome: 'Olga' })
-    const send = (person: string, body: FormData) =>
-      guestImportAction(
-        post(importPath(session, link.chave, person), body),
-        engine,
-        database,
+    const { session, link, engine, database } = setup
+    const send: Send = async (person, form) =>
+      new URL(
+        (
+          await guestImportAction(
+            post(importPath(session, link.chave, person), form),
+            engine,
+            database,
+            ORIGIN,
+          )
+        ).headers.get('location')!,
         ORIGIN,
       )
-    const page = `/participar/importar?sessao=${session}&chave=${link.chave}&presente=olga`
+    await body(setup, send)
+  })
 
-    // Teo was invited by the Dono: the link imports nothing for him.
-    const teo = await send(
-      'teo',
-      upload(olgaZip(), 'letterboxd-olga-2026-11-20-utc.zip'),
-    )
-    expect(teo.headers.get('location')).toBe(
+type Send = (person: string, form: FormData) => Promise<URL>
+
+test(
+  'the link imports nothing for someone the Dono invited',
+  asGuest(async ({ session, link }, send) => {
+    const teo = await send('teo', upload(olgaZip(), OLGA_ZIP))
+    expect(`${teo.pathname}${teo.search}`).toBe(
       sessionLinkPath(session, link.chave, 'teo'),
     )
-
     const wrong = await send('olga', upload(new Uint8Array([1, 2]), 'a.zip'))
-    expect(wrong.headers.get('location')).toBe(`${page}&erro=origem`)
+    expect(wrong.searchParams.get('erro')).toBe('origem')
+  }),
+)
 
-    const done = await send(
-      'olga',
-      upload(olgaZip(), 'letterboxd-olga-2026-11-20-utc.zip'),
-    )
-    const location = new URL(done.headers.get('location')!, ORIGIN)
-    expect(location.pathname).toBe('/participar/importar')
-    expect(location.searchParams.get('feito')).toBe('novo')
-    expect(Number(location.searchParams.get('notas'))).toBeGreaterThan(0)
-    // The Session was redone with her taste.
+test(
+  'a guest brings her Letterboxd ZIP and the Session is redone with it',
+  asGuest(async ({ fixture, session }, send) => {
+    const done = await send('olga', upload(olgaZip(), OLGA_ZIP))
+    expect(done.pathname).toBe('/participar/importar')
+    expect(done.searchParams.get('presente')).toBe('olga')
+    expect(done.searchParams.get('feito')).toBe('novo')
+    expect(Number(done.searchParams.get('notas'))).toBeGreaterThan(0)
     const front = (await fixture.ok(readSession(session))).frontmatter
     expect((front.get('versions') as unknown[]).length).toBe(2)
-
-    const again = await send(
-      'olga',
-      upload(olgaZip(), 'letterboxd-olga-2026-11-20-utc.zip'),
-    )
-    expect(
-      new URL(again.headers.get('location')!, ORIGIN).searchParams.get('feito'),
-    ).toBe('repetido')
-  } finally {
-    await engine.dispose()
-  }
-})
+    const again = await send('olga', upload(olgaZip(), OLGA_ZIP))
+    expect(again.searchParams.get('feito')).toBe('repetido')
+  }),
+)
