@@ -54,6 +54,10 @@ Quando \`films\` vem vazio, nenhum filme passou: diga qual Restrição tirou mai
 
 Ao apresentar o Cartaz no chat, a linha de cada filme cita a Nota prevista de cada Presente, do \`text\` de \`predictedRatings\` no card do \`billboard\`: "Fronteira (2008) — previsto: Ana 8,3, Bruno 7,1". Os Presentes vão na ordem de \`attendees\`, pelo nome cadastrado, e o Dono como "Você". Presente sem Nota prevista fica fora da lista, e filme sem nenhuma não tem "previsto". Não invente uma que não veio.
 
+## Hoje é este
+
+Quando os Presentes votam pelo Link da Sessão, o \`billboard\` traz \`tonight\`: o primeiro filme da ordem do grupo (\`film\`, \`title\`), o Motivo dele (\`reason\`) e quem ainda não mandou os Votos (\`waiting\`). Com \`waiting\` vazio, sugira ao Dono: "Hoje é este? A Volta do Mar — Porque você e Iara gostam de Rui Tavares". Com alguém faltando, diga quem falta; só sugira com os Votos de agora se o Dono pedir. Com o sim de um Dono entre os Presentes, chame \`confirm_tonight\` com o filme: os Votos fecham e o filme vai como Filme escolhido no "Contar como foi". Não é Feedback: depois do filme, o \`record_feedback\` continua sendo o que fecha a Sessão. Com \`tonight.confirmed\`, o filme já foi confirmado.
+
 ## Pedido que muda
 
 Se o Dono mudar o pedido antes de verem algo (outro tempo, outra Restrição, outro Clima, alguém que chegou, um filme que já viram), chame \`recommend\` de novo com o pedido inteiro e \`session\` igual ao \`session.id\` anterior: a Sessão continua a mesma e guarda a versão anterior. Repita os Climas da versão anterior; Climas diferentes trocam a lista inteira, mesmo com \`keep\`. Para trocar só alguns filmes, passe em \`keep\` os que ficam; eles continuam no mesmo número e as vagas ganham filme novo, com \`new\`. Para "nenhum desses, quero outros", passe em \`swap\` todos os da tela. Sem \`swap\` nem \`keep\`, o refazer devolve a mesma lista. \`dropped\` diz o que saiu e por quê.

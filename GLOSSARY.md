@@ -171,6 +171,10 @@ _Evitar_: superlike, já vi do swipe
 Os filmes a que um Presente deu sim, na ordem em que ele os quer, montada no fim do swipe arrastando a lista (#379). Começa na ordem do motor, ou na Ordem anterior dele; o filme que entrou depois vai para o meio. Fica no primeiro Voto do último envio dele. A lista da Sessão segue a menor soma das posições entre os Presentes que ordenaram, nos números que os Mantidos já tinham; um filme que um Presente ainda não pôs na Ordem conta como o meio da lista dele. Empate, ou ninguém ordenou: a Regra de escolha. Se a ordem muda, a Ordem por si só regera a Sessão. Antes de mandar os próprios Votos, o Presente vê no Link da Sessão a ordem do motor (`engine_order` da versão: os Mantidos nos números que teriam sem as Ordens), porque a do grupo revelaria os sins dos outros; depois de mandar, vê a do grupo (#397).
 _Evitar_: ranking, classificação, preferência
 
+**Hoje é este** [tonight, `tonight`, `confirmTonight`]:
+O filme da noite numa Sessão aberta: o primeiro da ordem do grupo, sem o que os Votos e os vi do swipe tiraram, com o Motivo dele (o título da seção do Cartaz). Quando todos os Presentes mandaram os Votos, o Cartaz e o Link da Sessão o sugerem; antes, um Dono entre os Presentes pode pedir a sugestão com os Votos de agora. Um Dono entre os Presentes confirma: a Sessão guarda o filme em `tonight`, os Votos fecham e o "Contar como foi" começa com ele como Filme escolhido. Não é Feedback: a Sessão continua aberta, e o Feedback pode dizer outro filme (#398).
+_Evitar_: escolha do grupo, vencedor
+
 **Saída** [dropped, `dropped`; causa: `seen`, `swapped`, `constraint`, `veto`, `min_rating`, `mood`]:
 Um filme da versão anterior que não está na nova, com a causa. A causa `mood` é de quem caiu porque o Dono pediu outro Clima: o filme continua elegível na Sessão. A causa não é Motivo: Motivo é por que um filme está na Recomendação.
 

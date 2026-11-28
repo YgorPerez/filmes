@@ -1,0 +1,159 @@
+// Hoje é este [tonight] (#398, map #395): once every Presente has sent her
+// Votos on the Link da Sessão, the Cartaz and the link suggest the first
+// film of the group order, the current screen without what the Votos and
+// the Vi gestures took out. Before that, the Dono may ask for the
+// suggestion from the Votos so far: the same film, computed the same way.
+//
+// A Dono among the Presentes confirms it. That records the film in the
+// Session's `tonight` (the film, its title, who confirmed and when), which
+// closes the Votos (`castVotes` refuses with `votes_closed`) and fills the
+// Filme escolhido of "Contar como foi". It is no Feedback: the Session
+// stays open until the Feedback is recorded, which may still name another
+// film. `tonight` sits outside the versions, so a redo keeps it.
+//
+//     tonight: {film: tt9000101, title: Fronteira, by: bruno, date: '2026-11-20'}
+
+import { Effect } from 'effect'
+import { authorOf, DataWriter } from '../data/DataWriter.ts'
+import type { GitError } from '../data/git.ts'
+import {
+  isSequence,
+  pyStrValue,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import type { SqliteError } from '../sqlite/Sqlite.ts'
+import { attendingOwner } from './attending-owner.ts'
+import {
+  currentVersion,
+  isOpen,
+  readOpenSession,
+  readSession,
+  sessionRelative,
+  shownFilms,
+  storedTonight,
+  writeSession,
+  type ShownFilm,
+} from './file.ts'
+import { leaving, sessionVoters } from './votes.ts'
+
+/** Tonight's film of an open Session: the one a Dono confirmed, or the
+ * suggestion. */
+export interface Tonight {
+  readonly film: string
+  /** As the screen keeps it; its IMDb id when it has none. */
+  readonly title: string
+  /** A Dono confirmed it: the Votos are closed. */
+  readonly confirmed: boolean
+  /** The Presentes (slugs) who have sent no Votos yet, in order. Empty:
+   * everyone voted, and the suggestion shows by itself. */
+  readonly waiting: ReadonlyArray<string>
+}
+
+/** The screen's title, or the IMDb id when it has none. */
+const titleOf = (film: ShownFilm): string => film.title ?? film.id
+
+const attendeesOf = (front: YamlMapping): string[] => {
+  const list = currentVersion(front).get('attendees')
+  return isSequence(list) ? list.map((v) => pyStrValue(v)) : []
+}
+
+/** Tonight's film of the Session whose frontmatter is `front`: the
+ * confirmed one, else the first film of the group order once any Presente
+ * has voted. Null for a closed Session, before any Voto, or with nothing
+ * left on the screen. */
+export const tonightOf = (front: YamlMapping): Tonight | null => {
+  if (!isOpen(front)) return null
+  const voters = sessionVoters(front)
+  const waiting = attendeesOf(front).filter((slug) => !voters.has(slug))
+  const confirmed = storedTonight(front)
+  if (confirmed !== null) return { ...confirmed, confirmed: true, waiting }
+  if (voters.size === 0) return null
+  const screen = shownFilms(currentVersion(front))
+  const first = leaving(front, screen).keep[0]
+  const film = screen.find((f) => f.id === first)
+  if (film === undefined) return null
+  return { film: film.id, title: titleOf(film), confirmed: false, waiting }
+}
+
+/** Tonight's film of a Session, read from its file. */
+export const sessionTonight = (
+  session: string,
+): Effect.Effect<Tonight | null, EngineError, EngineServices> =>
+  Effect.map(readSession(session), ({ frontmatter }) => tonightOf(frontmatter))
+
+export interface ConfirmTonightRequest {
+  /** The Session's id. */
+  readonly session: string
+  /** The film the Dono confirms: an IMDb id of the current screen that no
+   * Voto or Vi took out (the suggestion, as she saw it). */
+  readonly film: string
+}
+
+export interface ConfirmTonight {
+  readonly session: { readonly id: string; readonly file: string }
+  readonly film: string
+  readonly title: string
+}
+
+/** Confirms tonight's film, by a Dono among the Presentes (the logged-in
+ * `Owner`): records it in `tonight` and closes the Votos. Confirming again
+ * replaces the film. One commit, by her. */
+export const confirmTonight = (
+  request: ConfirmTonightRequest,
+): Effect.Effect<
+  ConfirmTonight,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
+  Effect.gen(function* () {
+    const id = request.session
+    const action = 'escolher o filme de hoje para'
+    const owner = yield* attendingOwner(
+      (yield* readSession(id)).frontmatter,
+      action,
+    )
+    const { today } = yield* Run
+    const writer = yield* DataWriter
+    return yield* writer.write(
+      { author: authorOf(owner), message: `confirm tonight ${id}` },
+      () =>
+        Effect.gen(function* () {
+          // Read again under the write: a Voto may have changed the screen.
+          const { session, front } = yield* readOpenSession(
+            id,
+            'o filme de hoje vai no Feedback',
+          )
+          yield* attendingOwner(front, action)
+          const screen = shownFilms(currentVersion(front))
+          const film = screen.find((f) => f.id === request.film)
+          if (
+            film === undefined ||
+            !leaving(front, screen).keep.includes(film.id)
+          )
+            return yield* engineError(
+              'invalid_usage',
+              `${request.film} não está mais na lista da Sessão ${id}`,
+            )
+          front.set(
+            'tonight',
+            new Map<string, YamlValue>([
+              ['film', film.id],
+              ['title', titleOf(film)],
+              ['by', owner.slug],
+              ['date', today],
+            ]),
+          )
+          yield* writeSession(id, front, session.body)
+          const result: ConfirmTonight = {
+            session: { id, file: sessionRelative(id) },
+            film: film.id,
+            title: titleOf(film),
+          }
+          return result
+        }),
+    )
+  })
