@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import type { FilmMarks } from './billboard-marks'
 import { Icon } from './billboard-icons'
+import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
@@ -11,7 +12,8 @@ import { Avatar } from './kit/person'
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
 // Estrelas): Trocar and the stars on one line; "Todos" and Já vi per
 // Presente, each Já vi opening her note (the 1 to 10 scale and what she
-// thought) on the blue card stock; last Comentar, whose field opens in its
+// thought) on the blue card stock; Já vi, mas reveria per Presente
+// (`billboard-rewatch.tsx`, #401); last Comentar, whose field opens in its
 // place, so a card carries no empty field. A Trocar that came on by
 // itself (a Já vi with "Só filmes que ninguém viu", or 1 to 3 stars:
 // `withSwap` in `billboard-marks.ts`) says why under the buttons (#326).
@@ -251,7 +253,11 @@ export function FilmMarksControls({
       compact
       pressed={seen.size === people.length}
       onChange={(on) =>
-        onChange({ ...marks, seen: on ? people.map((p) => p.slug) : [] })
+        onChange(
+          on
+            ? { ...marks, seen: people.map((p) => p.slug), rewatch: [] }
+            : { ...marks, seen: [] },
+        )
       }
     >
       {copy.all}
@@ -264,6 +270,7 @@ export function FilmMarksControls({
     onChange({
       ...marks,
       seen: people.map((p) => p.slug).filter((s) => next.has(s)),
+      rewatch: marks.rewatch.filter((s) => !next.has(s)),
     })
   }
   return (
@@ -326,6 +333,12 @@ export function FilmMarksControls({
             onChange={onChange}
           />
         ))}
+      <RewatchMarks
+        film={film}
+        people={people}
+        marks={marks}
+        onChange={onChange}
+      />
       {!commenting && (
         <button
           type="button"
