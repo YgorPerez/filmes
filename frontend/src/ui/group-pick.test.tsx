@@ -68,7 +68,9 @@ it("lists her groups in the Dono's section, before her pairs", () => {
   render(
     <PairwiseAnswers
       action="/sessoes/s/perguntas"
-      waiting={[{ person: 'teo', name: 'Teo', groups: [tides!], answers: [] }]}
+      waiting={[
+        { person: 'teo', name: 'Teo', groups: [tides!], answers: [], seen: [] },
+      ]}
     />,
   )
   expect(

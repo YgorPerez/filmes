@@ -20,6 +20,10 @@
 // Recorded, the chosen film becomes a Nota of `PAIRWISE_RATING` (weak on the
 // ruler) and the other a Já visto with no Nota; then each answer gets
 // `recorded_on` (or `discarded_on`) and no longer waits.
+//
+// A guest's Vi e gostei / Vi e não gostei of the swipe (#378,
+// `seen-gestures.ts`) waits in the same place and goes with the same
+// decision.
 
 import { Effect } from 'effect'
 import type { FilmRef } from '../catalog/search.ts'
@@ -60,6 +64,13 @@ import {
   type GroupChoice,
 } from './group-pick.ts'
 import { authorFor } from './open.ts'
+import {
+  recordGestures,
+  settleGestures,
+  waitingGestures,
+  type SeenReaction,
+} from './seen-gestures.ts'
+import { awaitsOwner } from './waiting.ts'
 
 /** The chosen film's Nota: 3,5 of 5, weak on the ruler. */
 export const PAIRWISE_RATING = 3.5
@@ -94,12 +105,19 @@ export interface WaitingAnswer {
   readonly other: FilmRef
 }
 
+/** A guest's Vi e gostei / Vi e não gostei that waits (#378). */
+export interface WaitingGesture {
+  readonly film: FilmRef
+  readonly reaction: SeenReaction
+}
+
 export interface WaitingAnswers {
   readonly person: string
   readonly name: string
   /** The groups she picked (#415), before the pairs. */
   readonly groups: ReadonlyArray<GroupChoice>
   readonly answers: ReadonlyArray<WaitingAnswer>
+  readonly seen: ReadonlyArray<WaitingGesture>
 }
 
 export interface PairwiseDecision {
@@ -128,22 +146,20 @@ const plain = (item: YamlValue): Stored =>
 const filmsOf = (answer: Stored): string[] =>
   Array.isArray(answer.films) ? answer.films.map(String) : []
 
-const waits = (answer: Stored) =>
-  answer.recorded_on === undefined && answer.discarded_on === undefined
-
-/** Discard the answers that have not become taste yet, the groups picked
- * too. */
+/** Discard the answers, gestures and groups picked that have not become
+ * taste yet. */
 export function discardWaitingAnswers(
   front: Map<string, YamlValue>,
   today: string,
 ) {
   discardWaitingGroupPicks(front, today)
+  settleGestures(front, 'discard', today)
   const answers = storedAnswers(front)
   if (answers.length === 0) return
   front.set(
     'pairwise',
     answers.map((answer) =>
-      isMapping(answer) && waits(plain(answer))
+      isMapping(answer) && awaitsOwner(plain(answer))
         ? new Map([...answer, ['discarded_on', today]])
         : answer,
     ),
@@ -310,8 +326,8 @@ export const answerPairwise = (
   })
 
 /** What waits for the Dono's yes, by Presente in the order each first
- * answered: the groups she picked, and each answer with a choice, as
- * chosen and other. */
+ * answered, picked or gestured: the groups she picked, each answer with a
+ * choice, as chosen and other, and each Vi e gostei / Vi e não gostei. */
 export const pairwiseAnswers = (
   session: string,
 ): Effect.Effect<
@@ -323,17 +339,24 @@ export const pairwiseAnswers = (
     const { frontmatter } = yield* readSession(session)
     const waiting = storedAnswers(frontmatter)
       .map(plain)
-      .filter((a) => waits(a) && typeof a.choice === 'string')
+      .filter((a) => awaitsOwner(a) && typeof a.choice === 'string')
+    const gestures = waitingGestures(frontmatter)
     const people = [
       ...new Set([
         ...peopleWithGroupPicks(frontmatter),
         ...waiting.map((a) => String(a.person)),
+        ...gestures.map((g) => g.person),
       ]),
     ]
     if (people.length === 0) return []
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
-        const ids = [...new Set(waiting.flatMap(filmsOf))]
+        const ids = [
+          ...new Set([
+            ...waiting.flatMap(filmsOf),
+            ...gestures.map((g) => g.film),
+          ]),
+        ]
         const films = new Map(
           (yield* db.all(FILMS_BY_ID, JSON.stringify(ids))).map((row) => [
             text(row, 'id'),
@@ -360,8 +383,17 @@ export const pairwiseAnswers = (
               const other = filmsOf(answer).find((f) => f !== chosen)!
               return { chosen: films.get(chosen)!, other: films.get(other)! }
             })
-          if (groups.length > 0 || answers.length > 0)
-            out.push({ person, name: names.get(person)!, groups, answers })
+          const seen = gestures
+            .filter((g) => g.person === person)
+            .map(({ film, reaction }) => ({ film: films.get(film)!, reaction }))
+          if (groups.length > 0 || answers.length > 0 || seen.length > 0)
+            out.push({
+              person,
+              name: names.get(person)!,
+              groups,
+              answers,
+              seen,
+            })
         }
         return out
       }),
@@ -417,11 +449,12 @@ const recordAnswers = (
     return { person, added }
   })
 
-/** The Dono's decision on a Presente's waiting answers. Recorded, the
- * chosen films become Notas of `PAIRWISE_RATING` and the others Já vistos
- * with no Nota, skipping a film she already has a Já visto for, and each
- * group she picked an Escolha de grupo (#415); either way the answers stop
- * waiting. One commit. Works on a closed Session too: the answers are
+/** The Dono's decision on a Presente's waiting answers, groups and
+ * gestures. Recorded, the chosen films become Notas of `PAIRWISE_RATING`
+ * and the others Já vistos with no Nota, skipping a film she already has a
+ * Já visto for, each group she picked an Escolha de grupo (#415), and each
+ * Vi e gostei / Vi e não gostei a Já visto and a Declarado; either way they
+ * stop waiting. One commit. Works on a closed Session too: the answers are
  * still there. */
 export const decidePairwise = (
   decision: PairwiseDecision,
@@ -449,7 +482,7 @@ export const decidePairwise = (
           const stored = storedAnswers(front)
           const mine = stored
             .map((item, index) => [index, plain(item)] as const)
-            .filter(([, a]) => a.person === slug && waits(a))
+            .filter(([, a]) => a.person === slug && awaitsOwner(a))
           const picks = waitingGroupPicksOf(front, slug)
           let added = 0
           if (record) {
@@ -470,6 +503,19 @@ export const decidePairwise = (
             if (added > 0) yield* savePersonAndSync(db, person)
           }
           const mark = record ? 'recorded_on' : 'discarded_on'
+          const gestures = waitingGestures(front).filter(
+            (g) => g.person === slug,
+          )
+          if (record && gestures.length > 0) {
+            person = yield* recordGestures(db, {
+              person,
+              gestures,
+              session,
+              today,
+            })
+            added += gestures.length
+          }
+          settleGestures(front, record ? 'record' : 'discard', today, slug)
           if (mine.length > 0) {
             for (const [index] of mine)
               stored[index] = new Map([
@@ -484,7 +530,7 @@ export const decidePairwise = (
             mark,
             today,
           )
-          if (mine.length > 0 || picks.length > 0)
+          if (mine.length > 0 || picks.length > 0 || gestures.length > 0)
             yield* writeSession(session, front, read.body)
           return { person: slug, added }
         }),
