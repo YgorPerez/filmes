@@ -41,6 +41,10 @@ _Evitar_: grupo, turma
 A recusa permanente de uma Pessoa a um tipo de filme, como "Leo nunca vê terror". Vale em toda Sessão em que ela está entre os Presentes e tira o filme antes de qualquer ordenação. O alvo é um filme, uma entidade (gênero, diretor, ator) ou um grupo de tags com nome, como "comédia boba".
 _Evitar_: filtro, bloqueio
 
+**Nunca mais** [never again, `never`, `NeverAgain`]:
+O Veto de um filme dado num toque, cada um por si: o Dono no Cartaz, cada Presente no Link da Sessão e na ficha do filme. O filme sai da lista como Trocado dela, e o Veto é gravado nela na hora, sem esperar o sim do Dono, porque ela fala por si (#400).
+_Evitar_: bloquear, nunca
+
 **Ajuste** [adjustment, `Adjustment`; elo [link: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`]; nível [level: `none`, `low`, `normal`, `high`]]:
 Quanto um Elo entre filmes (diretor, roteiro, elenco, série, gênero, fotografia, produtor) pesa para uma Pessoa: nada, pouco, normal ou muito. "Pro Lopo ator não importa" é o Ajuste de elenco dele em nada. Vale para o que o motor deduz das Notas dela; o que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
 _Evitar_: peso da Pessoa, importância, preferência

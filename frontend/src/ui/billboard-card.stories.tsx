@@ -42,6 +42,7 @@ const NO_MARKS: FilmMarks = {
   thoughts: {},
   swap: false,
   swapWhy: null,
+  never: false,
   stars: 0,
   comment: '',
 }
@@ -90,6 +91,20 @@ export const SwappedByStars: Story = {
     await expect(
       within(canvasElement).getByText('Trocar marcado: 2 estrelas'),
     ).toBeVisible()
+  },
+}
+
+/** The Dono's Nunca mais turned the Trocar on, and the line under the
+ * buttons says why (#400). */
+export const NeverAgain: Story = {
+  args: { marks: { ...NO_MARKS, swap: true, swapWhy: 'never', never: true } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: 'Nunca mais' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByText(/^Trocar marcado: nunca mais/u)).toBeVisible()
   },
 }
 

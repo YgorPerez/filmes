@@ -14,6 +14,7 @@ const NO_MARKS: FilmMarks = {
   thoughts: {},
   swap: false,
   swapWhy: null,
+  never: false,
   stars: 0,
   comment: '',
 }

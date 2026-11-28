@@ -560,6 +560,7 @@ export {
   type VetoInput,
   type VetoResult,
 } from './people/taste.ts'
+export { type NeverAgainVeto } from './people/never-again.ts'
 export {
   personRemove,
   REMOVABLE,

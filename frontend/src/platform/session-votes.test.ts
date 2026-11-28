@@ -604,6 +604,31 @@ test('a guest’s vi takes the film out and waits for the Dono; the Dono’s lan
   }
 })
 
+test('a guest’s Nunca mais takes the film out and vetoes it on her at once (#400)', async () => {
+  const fixture = useFixture()
+  const { engine, database, link, ids, post, done } =
+    await linkedSession(fixture)
+  const [a, b] = ids
+  try {
+    expect(done(await post('iara', `versao=1&sim=${a}&nuncamais=${b}`))).toBe(
+      'regerada',
+    )
+    const shown = await resolveSessionLink(
+      sessionLinkSearch({ ...link, presente: 'bruno' }),
+      engine,
+      database,
+      'bruno',
+    )
+    expect(shown?.films.map((f) => f.id)).not.toContain(b)
+    const iara = await fixture.ok(personView('iara'))
+    expect(iara.vetoes).toEqual([
+      expect.objectContaining({ text: 'nunca mais', target: b }),
+    ])
+  } finally {
+    await engine.dispose()
+  }
+})
+
 test('a guest’s Já vi, mas reveria waits for the Dono and the film stays (#401)', async () => {
   const { engine, session, ids, post, done } = await linkedSession(useFixture())
   const [a] = ids

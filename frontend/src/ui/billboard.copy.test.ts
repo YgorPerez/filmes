@@ -9,6 +9,7 @@ const { reply, view } = BILLBOARD
 
 const NOTHING = {
   swap: [],
+  never: [],
   seen: [],
   stars: [],
   comments: [],
@@ -27,6 +28,7 @@ describe('the Cartaz copy', () => {
     expect(
       reply.marked({
         swap: ['Cais 2'],
+        never: ['Quermesse'],
         seen: [{ title: 'Fronteira', people: ['Iara', 'Bruno'] }],
         stars: [{ title: 'Sal', stars: 4 }],
         comments: ['Cais', 'Sal'],
@@ -35,6 +37,7 @@ describe('the Cartaz copy', () => {
       }),
     ).toEqual([
       'Trocar: Cais 2',
+      'Nunca mais: Quermesse',
       'Já vi: Fronteira (Iara e Bruno)',
       'Estrelas: Sal 4★',
       'Comentário: Cais e Sal',
@@ -48,6 +51,7 @@ describe('the Cartaz copy', () => {
     expect(
       reply.summary({
         swap: 0,
+        never: 0,
         seen: 0,
         stars: 1,
         comments: 2,
