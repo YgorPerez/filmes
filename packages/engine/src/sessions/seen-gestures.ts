@@ -22,13 +22,7 @@
 // swipe and takes no film out.
 
 import { Effect, Schema } from 'effect'
-import {
-  isSequence,
-  pyTruthy,
-  yamlToJson,
-  type YamlMapping,
-  type YamlValue,
-} from '../data/yaml.ts'
+import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import { required, savePersonAndSync } from '../people/actions.ts'
 import { targetLabel } from '../people/facts.ts'
 import {
@@ -41,7 +35,7 @@ import {
 import { rewatchStatement } from '../people/rewatch.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import { billboardSource } from './facts.ts'
-import { awaitsOwner } from './waiting.ts'
+import { waitingList } from './waiting.ts'
 
 /** How the Presente felt about the film she saw: up is `like`, down is
  * `dislike`. */
@@ -73,16 +67,14 @@ const StoredGesture = Schema.Struct({
 type StoredGesture = typeof StoredGesture.Type
 const isStoredGesture = Schema.is(StoredGesture)
 
-const KEY = 'seen_gestures'
-
-const storedList = (front: YamlMapping): YamlValue[] => {
-  const list = front.get(KEY)
-  return pyTruthy(list) && isSequence(list) ? [...list] : []
-}
+/** The gestures and Reverias in `seen_gestures:`. */
+export const gestureList = waitingList('seen_gestures', (item) =>
+  isStoredGesture(item) ? item : undefined,
+)
 
 /** The Session's gestures, oldest first. */
 const storedGestures = (front: YamlMapping): StoredGesture[] =>
-  storedList(front).map(yamlToJson).filter(isStoredGesture)
+  gestureList.entries(front).map(([, g]) => g)
 
 /** Film → who gestured it in the Session, waiting or not: each one is out
  * of the Session as a Já vi. A Reveria takes no film out. */
@@ -105,7 +97,7 @@ export const waitingGestures = (
   readonly person: string
   readonly film: string
   readonly reaction: GestureReaction
-}> => storedGestures(front).filter(awaitsOwner)
+}> => gestureList.waiting(front).map(([, g]) => g)
 
 /** Keeps `person`'s gestures in `front`; `recordedOn` for the ones already
  * in her file. */
@@ -116,10 +108,9 @@ export const addGestures = (
   today: string,
   recordedOn: string | null,
 ): void => {
-  if (gestures.length === 0) return
-  front.set(KEY, [
-    ...storedList(front),
-    ...gestures.map(
+  gestureList.append(
+    front,
+    gestures.map(
       ({ film, reaction }) =>
         new Map<string, YamlValue>([
           ['person', person],
@@ -131,7 +122,7 @@ export const addGestures = (
             : ([['recorded_on', recordedOn]] as const)),
         ]),
     ),
-  ])
+  )
 }
 
 /** Marks the waiting gestures recorded or discarded on `today`: only
@@ -142,21 +133,15 @@ export const settleGestures = (
   today: string,
   person?: string,
 ): void => {
-  const list = storedList(front)
-  if (list.length === 0) return
-  front.set(
-    KEY,
-    list.map((item) => {
-      const g = yamlToJson(item)
-      return isStoredGesture(g) &&
-        awaitsOwner(g) &&
-        (person === undefined || g.person === person)
-        ? new Map([
-            ...(item as YamlMapping),
-            [decision === 'record' ? 'recorded_on' : 'discarded_on', today],
-          ])
-        : item
-    }),
+  gestureList.settle(
+    front,
+    gestureList
+      .waiting(front)
+      .flatMap(([index, g]) =>
+        person === undefined || g.person === person ? [index] : [],
+      ),
+    decision === 'record' ? 'recorded_on' : 'discarded_on',
+    today,
   )
 }
 

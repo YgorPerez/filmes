@@ -25,13 +25,7 @@ import { Effect } from 'effect'
 import type { FilmRef } from '../catalog/search.ts'
 import { DataWriter } from '../data/DataWriter.ts'
 import type { GitError } from '../data/git.ts'
-import {
-  isSequence,
-  pyTruthy,
-  yamlToJson,
-  type YamlMapping,
-  type YamlValue,
-} from '../data/yaml.ts'
+import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import { required } from '../people/actions.ts'
 import { addItem, type Person } from '../people/Person.ts'
 import { hasFewRatings } from '../people/rating-scale.ts'
@@ -45,6 +39,7 @@ import { sessionOwner } from './feedback.ts'
 import { readAttendedSession, writeSession } from './file.ts'
 import { readFilmGroups, type FilmGroup } from './film-groups.ts'
 import { authorFor } from './open.ts'
+import { awaitsOwner, waitingList } from './waiting.ts'
 
 /** The most groups one answer picks. */
 export const MAX_GROUP_PICKS = 3
@@ -80,67 +75,28 @@ type Stored = {
   discarded_on?: string
 }
 
-const KEY = 'group_picks'
-
-const stored = (front: YamlMapping): YamlValue[] => {
-  const list = front.get(KEY)
-  return pyTruthy(list) && isSequence(list) ? [...list] : []
-}
-
-const plain = (item: YamlValue): Stored => yamlToJson(item) as Stored
-
-/** An answer with groups that no decision has taken yet. */
-const waits = (answer: Stored) =>
-  answer.recorded_on === undefined &&
-  answer.discarded_on === undefined &&
-  answer.groups.length > 0
+/** The answers in `group_picks:`. One with no groups ("nenhum") waits for
+ * nothing. */
+export const groupPicks = waitingList(
+  'group_picks',
+  (item) => item as Stored,
+  (answer) => awaitsOwner(answer) && answer.groups.length > 0,
+)
 
 /** The waiting answers of `person`, each with its place in the list. */
 export const waitingGroupPicksOf = (
   front: YamlMapping,
   person: string,
 ): ReadonlyArray<readonly [number, ReadonlyArray<string>]> =>
-  stored(front).flatMap((item, index) => {
-    const answer = plain(item)
-    return answer.person === person && waits(answer)
-      ? [[index, answer.groups] as const]
-      : []
-  })
-
-/** Marks the answers at `indexes` as recorded or discarded on `today`. */
-export const markGroupPicks = (
-  front: Map<string, YamlValue>,
-  indexes: ReadonlyArray<number>,
-  mark: 'recorded_on' | 'discarded_on',
-  today: string,
-) => {
-  if (indexes.length === 0) return
-  const list = stored(front)
-  for (const index of indexes)
-    list[index] = new Map([...(list[index] as YamlMapping), [mark, today]])
-  front.set(KEY, list)
-}
-
-/** Discards every answer that waits (the Session is going away). */
-export const discardWaitingGroupPicks = (
-  front: Map<string, YamlValue>,
-  today: string,
-) =>
-  markGroupPicks(
-    front,
-    stored(front).flatMap((item, index) => (waits(plain(item)) ? [index] : [])),
-    'discarded_on',
-    today,
-  )
+  groupPicks
+    .waiting(front)
+    .flatMap(([index, answer]) =>
+      answer.person === person ? [[index, answer.groups] as const] : [],
+    )
 
 /** The people with waiting answers, in the order each first answered. */
 export const peopleWithGroupPicks = (front: YamlMapping): string[] => [
-  ...new Set(
-    stored(front)
-      .map(plain)
-      .filter(waits)
-      .map((a) => a.person),
-  ),
+  ...new Set(groupPicks.waiting(front).map(([, a]) => a.person)),
 ]
 
 const FILMS_IN_CATALOG = `
@@ -217,7 +173,8 @@ const questionIn = (
 > =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
-    if (stored(front).some((item) => plain(item).person === person)) return null
+    if (groupPicks.entries(front).some(([, a]) => a.person === person))
+      return null
     if (!(yield* hasFewRatings(db, person, weights))) return null
     if (yield* hasOwnPick(db, person)) return null
     const groups = yield* inCatalog(db, yield* readFilmGroups)
@@ -285,15 +242,13 @@ export const answerGroupPick = (
             return yield* invalid(
               `o grupo '${unknown}' não está entre os perguntados`,
             )
-          const list = stored(front)
-          list.push(
+          groupPicks.append(front, [
             new Map<string, YamlValue>([
               ['person', person],
               ['groups', [...groups]],
               ['date', today],
             ]),
-          )
-          front.set(KEY, list)
+          ])
           yield* writeSession(session, front, body)
           return { groups }
         }),

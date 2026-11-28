@@ -29,7 +29,7 @@ import {
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { all } from '#/content/form-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { appNotes, type Notes } from './notes'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import type { Owner } from './owners'
@@ -167,13 +167,6 @@ export function feedbackFromEngine(
     record: (session, form, owner) =>
       run(recordFeedback(requestOf(session, form)), { owner }),
   }
-}
-
-/** An engine error the Dono cannot fix from the page goes to the server log
- * (`docker logs`), so whoever runs the server sees why. */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
 }
 
 /** The open Sessions; null when the engine cannot run here. */

@@ -65,7 +65,7 @@ import {
 import type { CatalogScope } from '#/content/catalog-search'
 import { personPath } from '#/content/paths'
 import { catalogSearch } from './catalog-search'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
@@ -395,13 +395,6 @@ const refusedItem: Outcome<never> = {
       message: 'a pergunta já não está aberta',
     },
   },
-}
-
-/** An engine error the Dono cannot fix from the page goes to the server log
- * (`docker logs`), so whoever runs the server sees why. */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
 }
 
 /** What `/pessoas` lists; null when the engine cannot run here. */
