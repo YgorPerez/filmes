@@ -146,6 +146,7 @@ describe('seen gestures', () => {
       {
         person: 'iara',
         name: 'Iara',
+        groups: [],
         answers: [],
         seen: [
           {

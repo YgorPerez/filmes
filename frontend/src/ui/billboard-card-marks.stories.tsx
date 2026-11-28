@@ -9,6 +9,7 @@ import type { FilmMarks } from './billboard-marks'
 
 const NO_MARKS: FilmMarks = {
   seen: [],
+  rewatch: [],
   ratings: {},
   thoughts: {},
   swap: false,

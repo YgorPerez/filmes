@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { PairFilm, PairwisePage } from '#/platform/pairwise'
+import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './kit/button-variants'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
@@ -34,19 +35,29 @@ function Choice({ film, busy }: { film: PairFilm; busy: boolean }) {
   )
 }
 
-/** `/participar/perguntas`: one pair at a time, as a plain form to
+/** `/participar/perguntas`: the groups to pick first, when she has them
+ * (`GroupPickQuestion`, #415); then one pair at a time, as a plain form to
  * `/participar/perguntas/enviar` (it works before the JavaScript; with it,
  * the answer goes by `fetch` and the next pair comes without a reload,
  * #240). After each answer the focus goes to the question's count, which a
  * screen reader hears; once she is done, to the thanks. `page` is null when
  * the engine could not ask; `failed` says the last answer was not kept. */
-export function PairwiseQuestion({
-  page,
-  link,
-  failed = false,
-  back,
-  owner = null,
-}: {
+export function PairwiseQuestion(props: PairwiseProps) {
+  const groups = props.page?.groups
+  return groups ? (
+    <GroupPickQuestion
+      groups={groups}
+      link={props.link}
+      failed={props.failed}
+      back={props.back}
+      owner={props.owner}
+    />
+  ) : (
+    <PairQuestion {...props} />
+  )
+}
+
+type PairwiseProps = {
   page: PairwisePage | null
   link: PairwiseLink
   failed?: boolean
@@ -54,7 +65,15 @@ export function PairwiseQuestion({
   /** Who opened the Session: she decides whether the answers become
    * taste. */
   owner?: string | null
-}) {
+}
+
+function PairQuestion({
+  page,
+  link,
+  failed = false,
+  back,
+  owner = null,
+}: PairwiseProps) {
   const pair = page?.pair ?? null
   const progress = useRef<HTMLParagraphElement>(null)
   const thanks = useRef<HTMLHeadingElement>(null)

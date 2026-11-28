@@ -7,6 +7,7 @@ import {
   isOpen,
   latestRanking,
   latestVotes,
+  groupPickQuestion,
   newSinceVote,
   pairwiseQuestions,
   readPeople,
@@ -73,7 +74,8 @@ export type SessionLinkView = {
   /** Her Ordem of her latest submission (#379), films of the screen only;
    * absent when she has none. */
   ranking?: string[]
-  /** How many Perguntas par a par are left for her (0 without one). */
+  /** How many Perguntas par a par are left for her, and 1 for the groups
+   * to pick first (#415); 0 without any. */
   questions: number
 }
 
@@ -225,16 +227,12 @@ async function screenOf(
       .map((f) => [f.id, f.title ?? f.id]),
   )
   const onScreen = new Set(screen.map((f) => f.id))
-  // The Perguntas par a par are the guests': the opener has none here.
-  const asked = opener
-    ? null
-    : await engine.run(pairwiseQuestions({ session, person }))
   const ranking = (latestRanking(front, person) ?? []).filter((film) =>
     onScreen.has(film),
   )
   return {
     ...(ranking.length > 0 && { ranking }),
-    questions: asked?.exitCode === 0 ? asked.output.pairs.length : 0,
+    questions: opener ? 0 : await questionsLeft(engine, session, person),
     films: screen.map((film) => {
       const card = byId.get(film.id) ?? null
       return {
@@ -250,6 +248,23 @@ async function screenOf(
       .filter(([film, vote]) => vote === 'no' && !onScreen.has(film))
       .map(([film]) => titles.get(film) ?? film),
   }
+}
+
+/** How many Perguntas par a par are left for a guest, and 1 for the groups
+ * to pick first (#415). The opener has none here. */
+async function questionsLeft(
+  engine: Engine,
+  session: string,
+  person: string,
+): Promise<number> {
+  const [asked, picks] = await Promise.all([
+    engine.run(pairwiseQuestions({ session, person })),
+    engine.run(groupPickQuestion({ session, person })),
+  ])
+  return (
+    (asked.exitCode === 0 ? asked.output.pairs.length : 0) +
+    (picks.exitCode === 0 && picks.output !== null ? 1 : 0)
+  )
 }
 
 /** The shelf label's parts: "até 1h50" and the Climas. */

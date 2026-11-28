@@ -9,7 +9,8 @@
 //     1 tt9000104 · já vi: bruno=8 · estrelas: 4
 //     3 tt9000106 · já vi: todos
 //     4 tt9000107 · já vi: bruno, teo · trocar · comentário: lindo, mas · longo
-//     5 tt9000108 · estrelas: 2
+//     5 tt9000108 · reveria: iara
+//     6 tt9000109 · estrelas: 2
 //
 // - The header is always the first line: `#cartaz <session id> v<n>`, with
 //   `n` the version the Cartaz shows.
@@ -25,6 +26,10 @@
 //     one) is marked and nobody gave a Nota or said what she thought.
 //   - `achou <slug>: <text>`, one per marked Pessoa who said what she
 //     thought, in the Presentes' order. A ` · ` inside it becomes ` - `.
+//   - `reveria: <slug>, <slug>`: each Presente who saw it and would
+//     rewatch it (#401), in the Presentes' order; `reveria: todos` when
+//     every Presente (more than one) is marked. One Pessoa is never in both
+//     Já vi and reveria of a film.
 //   - `trocar`, or `trocar: já vi` when the Cartaz marked it for a Já vi
 //     with "Só filmes que ninguém viu" on: that one is no failure in the
 //     Histórico de apostas (#326).
@@ -42,6 +47,8 @@ export interface BillboardMarks {
   readonly id: string
   /** The Presentes (slugs) who marked Já vi. */
   readonly seen: ReadonlyArray<string>
+  /** The Presentes who saw it and would rewatch it (#401). */
+  readonly rewatch?: ReadonlyArray<string>
   /** Each one's Nota, 1 to 10; a value outside that is left out. */
   readonly ratings?: Readonly<Record<string, number>>
   /** What each one thought of it. */
@@ -102,6 +109,12 @@ export const billboardText = (state: BillboardState): string => {
       )
     for (const p of seen)
       if (thought(p)) parts.push(`achou ${p}: ${thought(p)}`)
+    const rewatch = state.attendees.filter(
+      (p) => film.rewatch?.includes(p) && !seen.includes(p),
+    )
+    if (rewatch.length > 1 && rewatch.length === state.attendees.length)
+      parts.push('reveria: todos')
+    else if (rewatch.length > 0) parts.push(`reveria: ${rewatch.join(', ')}`)
     if (film.swap) parts.push(film.swapForSeen ? 'trocar: já vi' : 'trocar')
     if (film.stars) parts.push(`estrelas: ${film.stars}`)
     const comment = oneLine(film.comment)
