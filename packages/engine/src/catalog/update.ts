@@ -62,6 +62,7 @@ import {
   IMDB_PRINCIPALS,
   IMDB_RATINGS,
   LABELS,
+  ML_LATEST,
   MODEL_TAGS,
   MOVIELENS,
   wikidataName,
@@ -723,6 +724,7 @@ const labels = (run: UpdateRun, progress: Fraction) =>
 const DOWNLOADS = [
   MOVIELENS,
   GENOME,
+  ML_LATEST,
   IMDB_BASICS,
   IMDB_RATINGS,
   IMDB_PRINCIPALS,

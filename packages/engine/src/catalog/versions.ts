@@ -27,6 +27,8 @@ export const IMDB_PRINCIPALS = 'title.principals.tsv.gz'
 export const LABELS = 'wikidata-rotulos.json.gz'
 export const MOVIELENS = 'ml-32m.zip'
 export const GENOME = 'genome_2021.zip'
+/** Optional: its genome fills the films the Tag Genome 2021 lacks (#410). */
+export const ML_LATEST = 'ml-latest.zip'
 /** Optional, made by `pnpm model-tags` and pinned by `update` (#390). */
 export const MODEL_TAGS = 'model-tags.jsonl.gz'
 const GROUPLENS = [MOVIELENS, GENOME]
@@ -91,6 +93,7 @@ const checkNames = (names: ReadonlySet<string>): void => {
   let rest = difference(names, [
     ...required,
     IMDB_PRINCIPALS,
+    ML_LATEST,
     COMPETITIONS,
     MODEL_TAGS,
   ])
