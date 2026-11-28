@@ -90,6 +90,10 @@ export const gesturedFilms = (
   return out
 }
 
+/** Who sent a gesture or a Reveria in the Session, waiting or not. */
+export const gesturers = (front: YamlMapping): ReadonlySet<string> =>
+  new Set(storedGestures(front).map((g) => g.person))
+
 /** The gestures that wait for the Dono's yes, with the Presente. */
 export const waitingGestures = (
   front: YamlMapping,

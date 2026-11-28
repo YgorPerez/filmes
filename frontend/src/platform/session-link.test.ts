@@ -4,6 +4,7 @@ import {
   makeEngine,
   recommendSession,
   recordFeedback,
+  sessionTonight,
 } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
@@ -225,5 +226,46 @@ test(
       AS,
     )
     expect(await screen('quim')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
+  }),
+)
+
+test(
+  'a Presente who sent only a Vi e gostei has voted, and sees the group’s order (#397)',
+  withLink(ATTENDEES, 3, async ({ fixture, session, opened, read }) => {
+    const [a, b, c] = opened.films.map((f) => f.id) as [string, string, string]
+    const screen = async (presente: string) =>
+      (await read({ presente }))?.films.map((f) => f.id)
+    const cast = await fixture.ok(
+      castVotes({
+        session,
+        person: 'iara',
+        version: 1,
+        votes: [c, a, b].map((film) => ({ film, vote: 'yes' as const })),
+        ranking: [c, a, b],
+      }),
+      {},
+      AS,
+    )
+    const keep = [cast.keep.join(',')]
+    await fixture.ok(
+      recommendSession({ session, attendees: ATTENDEES, keep }),
+      {},
+      AS,
+    )
+
+    await fixture.ok(
+      castVotes({
+        session,
+        person: 'quim',
+        version: 2,
+        votes: [],
+        seen: [{ film: b, reaction: 'like' }],
+      }),
+      {},
+      AS,
+    )
+    expect(await screen('quim')).toEqual([c, a, b])
+    const tonight = await fixture.ok(sessionTonight(session), {}, AS)
+    expect(tonight?.waiting).not.toContain('quim')
   }),
 )
