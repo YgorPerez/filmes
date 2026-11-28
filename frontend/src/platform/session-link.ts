@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   billboardPeople,
   currentVersion,
+  engineOrder,
   filmCards,
   isOpen,
   latestRanking,
@@ -16,6 +17,7 @@ import {
   yamlToJson,
   type Engine,
   type PublicFilmCard,
+  type ShownFilm,
   type VoteValue,
   type YamlMapping,
 } from '@filmes/engine'
@@ -181,6 +183,25 @@ export async function cardsById(
   return new Map(cards.exitCode === 0 ? cards.output.map((c) => [c.id, c]) : [])
 }
 
+/** The current version's screen as `person` sees it: in the group's order
+ * once she has sent her Votos, and before that in the engine's (#397),
+ * since the group's would show the others' yes films. Numbered from 1. */
+function screenFor(
+  current: YamlMapping,
+  voted: boolean,
+): ReadonlyArray<ShownFilm> {
+  const screen = shownFilms(current)
+  const order = voted ? null : engineOrder(current)
+  if (order === null) return screen
+  const at = (id: string) => {
+    const i = order.indexOf(id)
+    return i === -1 ? order.length : i
+  }
+  return screen
+    .toSorted((x, y) => at(x.id) - at(y.id) || x.position - y.position)
+    .map((film, i) => ({ ...film, position: i + 1 }))
+}
+
 /** The screen of the current version, with her Votos and the cards. */
 async function screenOf(
   front: YamlMapping,
@@ -188,9 +209,8 @@ async function screenOf(
   { person, owner: opener }: LinkPerson,
   engine: Engine,
 ): Promise<Pick<SessionLinkView, 'films' | 'left' | 'questions' | 'ranking'>> {
-  const current = currentVersion(front)
-  const screen = shownFilms(current)
   const mine = latestVotes(front, person)
+  const screen = screenFor(currentVersion(front), mine.size > 0)
   const fresh = newSinceVote(front, person)
   const byId = await cardsById(
     engine,
