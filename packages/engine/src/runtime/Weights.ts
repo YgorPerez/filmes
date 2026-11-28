@@ -73,6 +73,15 @@ export const Weights = Schema.Struct({
   /** The Compatibilidade between Pessoas (#403): the fewest films both
    * rated for a pair to count, and how many films each side lists. */
   compatibility: Schema.Struct({ min_shared: Count, films: Count }),
+  /** The Análise do gosto (#404): the fewest films an item needs, how many
+   * items of each kind it names and films each item shows, and the films
+   * at her median each item is ranked with. */
+  taste_analysis: Schema.Struct({
+    min_films: Count,
+    top: Count,
+    max_films: Count,
+    prior: Weight,
+  }),
   /** The Aposta (#178): its place (0: none), the lowest mean Nota
    * prevista, 1 to 10, and how many Facts it may have. */
   bet: Schema.Struct({

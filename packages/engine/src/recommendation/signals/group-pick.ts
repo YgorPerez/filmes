@@ -13,10 +13,10 @@
 // of her picks seeds once, by the latest.
 
 import { Effect } from 'effect'
-import { makeEvidence } from '../../evidence/Evidence.ts'
-import { groupPickStrength, neighborStrength } from '../../evidence/ruler.ts'
+import { groupPickStrength } from '../../evidence/ruler.ts'
 import { filmText, groupPickText } from '../../evidence/wording.ts'
-import { num, numOrNull, text } from '../../sqlite/row.ts'
+import { numOrNull, text } from '../../sqlite/row.ts'
+import { neighborEvidence } from './neighbors.ts'
 import { candidatesJson, type Signal } from './Signal.ts'
 
 /** Each pick's films, with their titles, in order. */
@@ -77,23 +77,13 @@ export const groupPick: Signal = {
       )
       return neighbors.flatMap((row) => {
         const seed = seeds.get(text(row, 'semente'))!
-        const base = num(row, 'base')
-        const both = num(row, 'ambos')
-        const strength = neighborStrength(base, both, groupPickStrength())
-        if (strength === null) return []
-        return [
-          makeEvidence({
-            person,
-            filmId: text(row, 'candidato'),
-            text: groupPickText(seed.titles, seed.film, base, both),
-            source: text(row, 'fonte'),
-            date: text(row, 'data'),
-            strength,
-            kind: 'review',
-            factId: text(row, 'fato_id'),
-            base: round.weights.neighbors.weight,
-          }),
-        ]
+        return neighborEvidence(
+          round,
+          person,
+          row,
+          groupPickStrength(),
+          (base, both) => groupPickText(seed.titles, seed.film, base, both),
+        )
       })
     }),
 }

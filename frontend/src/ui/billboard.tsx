@@ -251,10 +251,11 @@ function barPlace(fullscreen: boolean, viewed: boolean): BarPlace {
   return viewed ? 'end' : 'tabs'
 }
 
-/** "Mostrar QR" while the Session is open and the Dono has its link
- * (#396). Its dialog's state lives here, with the marks, so the code stays
- * open when the inline card asks the host for the fullscreen (`expand`). */
-function useQr(
+/** The "Mostrar QR" dialog's node, while the Session is open and the Dono
+ * has its link (#396). Its state lives here, with the marks, so the code
+ * stays open when the inline card asks the host for the fullscreen
+ * (`expand`). */
+function useQrDialog(
   billboard: BillboardModel,
   url: string | null | undefined,
   expand: (() => void) | undefined,
@@ -299,7 +300,7 @@ export function Billboard({
     setMessage,
   })
   const copy = failure === 'copy' ? text : null
-  const qr = useQr(
+  const qr = useQrDialog(
     billboard,
     sessionLink,
     layout === 'inline' ? onExpand : undefined,

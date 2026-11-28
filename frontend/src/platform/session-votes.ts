@@ -43,10 +43,10 @@ import {
   type VoteNotice,
   type VoteRefusal,
 } from '#/content/session-votes-address'
-import { logEngineError } from './engine-log'
 import { failureOf, seeOther } from './form-post'
 import { resolveSessionLink, type SessionLinkView } from './session-link'
 import { fromThisSite } from './same-site'
+import { logEngineError } from './engine'
 
 /** The full sheet of a film (#377), as the Cartaz's card has it: the
  * public facts, and the Evidence and Nota prevista of whoever looks only

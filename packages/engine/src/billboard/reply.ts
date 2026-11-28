@@ -360,6 +360,30 @@ const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> =>
 const slugsOf = (value: YamlValue | undefined): string[] =>
   listOf(value).map((v) => pyStrValue(v))
 
+/** The names of a `já vi:` or `reveria:` list. */
+const markNames = (value: string): string[] =>
+  value
+    .split(',')
+    .map(pyStrip)
+    .filter((p) => p !== '')
+
+/** The Presente a `já vi:` or `reveria:` names, refused when she is not
+ * among the version's Presentes. */
+const markedAttendee = (
+  mark: 'já vi' | 'reveria',
+  name: string,
+  marks: ReadMarks,
+  attendees: ReadonlyArray<string>,
+): Effect.Effect<string, EngineError, Environment> =>
+  Effect.gen(function* () {
+    const { slug } = yield* resolvePerson(name)
+    if (!attendees.includes(slug))
+      return yield* invalid(
+        `${mark}: ${slug} não estava entre os Presentes do cartaz (${marks.position} ${marks.id})`,
+      )
+    return slug
+  })
+
 /** Who saw it: `[slug, rating]` from `já vi: todos` or `já vi: fulano=8,
  * beltrano` (`_quem_viu`). */
 const whoSaw = (
@@ -370,21 +394,13 @@ const whoSaw = (
     const value = marks.seen ?? ''
     if (value === 'todos') return attendees.map((slug) => [slug, null])
     const who: Array<[string, number | null]> = []
-    for (const item of value
-      .split(',')
-      .map(pyStrip)
-      .filter((p) => p !== '')) {
+    for (const item of markNames(value)) {
       const rated = RATED.exec(item)
       const name = rated ? group(rated, 1) : item
       const rating = rated
         ? (yield* readRating(`${group(rated, 2)}/10`)).rating
         : null
-      const { slug } = yield* resolvePerson(name)
-      if (!attendees.includes(slug))
-        return yield* invalid(
-          `já vi: ${slug} não estava entre os Presentes do cartaz (${marks.position} ${marks.id})`,
-        )
-      who.push([slug, rating])
+      who.push([yield* markedAttendee('já vi', name, marks, attendees), rating])
     }
     return who
   })
@@ -677,20 +693,10 @@ const whoRewatches = (
 ): Effect.Effect<string[], EngineError, Environment> =>
   Effect.gen(function* () {
     const value = marks.rewatch ?? ''
-    const names =
-      value === 'todos'
-        ? attendees
-        : value
-            .split(',')
-            .map(pyStrip)
-            .filter((p) => p !== '')
+    const names = value === 'todos' ? attendees : markNames(value)
     const who: string[] = []
     for (const name of names) {
-      const { slug } = yield* resolvePerson(name)
-      if (!attendees.includes(slug))
-        return yield* invalid(
-          `reveria: ${slug} não estava entre os Presentes do cartaz (${marks.position} ${marks.id})`,
-        )
+      const slug = yield* markedAttendee('reveria', name, marks, attendees)
       if (saw.includes(slug))
         return yield* invalid(
           `${slug} está no Já vi e no reveria do filme ${marks.position} ${marks.id}`,
@@ -700,17 +706,16 @@ const whoRewatches = (
     return who
   })
 
+/** A Presente's Já vi, mas reveria of a film. */
+type RewatchMark = { slug: string; film: string }
+
 /** The reveria marks of the films, Pessoa by Pessoa. */
 const askedRewatch = (
   films: ReadonlyArray<ReadMarks>,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<
-  Array<{ slug: string; film: string }>,
-  EngineError,
-  Environment
-> =>
+): Effect.Effect<RewatchMark[], EngineError, Environment> =>
   Effect.gen(function* () {
-    const asked: Array<{ slug: string; film: string }> = []
+    const asked: RewatchMark[] = []
     for (const marks of films) {
       if (!marks.rewatch) continue
       const saw = marks.seen
@@ -729,7 +734,7 @@ const recordRewatch = (
   db: Connection | null,
   id: string,
   today: string,
-  asked: ReadonlyArray<{ slug: string; film: string }>,
+  asked: ReadonlyArray<RewatchMark>,
 ) =>
   Effect.gen(function* () {
     const out: ReplyRewatch[] = []
