@@ -24,6 +24,7 @@ export type ListSimilarity = (
 export const listSimilarity = (
   db: Connection,
   config: Weights['similar'],
+  model: Weights['model_tags'],
 ): ListSimilarity => {
   /** `from → to` similarity, for the pairs measured so far. */
   const known = new Map<string, number>()
@@ -32,7 +33,7 @@ export const listSimilarity = (
   const oneWay = (from: string, others: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       if (others.every((to) => known.has(key(from, to)))) return
-      for (const [to, value] of yield* similarityTo(db, from, others, config))
+      for (const [to, value] of yield* similarityTo(db, from, others, config, model))
         known.set(key(from, to), value)
     })
 

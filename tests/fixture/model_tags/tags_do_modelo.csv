@@ -1,0 +1,16 @@
+filme_id,tag,confianca
+tt9043101,funny,0.8
+tt9043101,comedy,0.7
+tt9043101,silly,0.75
+tt9043101,goofy,0.65
+tt9043102,funny,0.45
+tt9043102,silly,0.6
+tt9043102,suspense,0.45
+tt9043103,dark,0.75
+tt9043103,grim,0.6
+tt9043103,tense,0.55
+tt9043103,suspense,0.7
+tt9043105,funny,0.7
+tt9043105,comedy,0.6
+tt9043106,suspense,0.65
+tt9043106,funny,0.45

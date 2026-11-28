@@ -1,5 +1,6 @@
 // `atualizar` (`catalogo/atualizacao.py`): downloads the IMDb, Wikidata and
-// GroupLens dumps and pins them in the versions manifest. Each dump lands in
+// GroupLens dumps and pins them in the versions manifest, with the Tags do
+// modelo the batch left in the config folder (#390). Each dump lands in
 // a temporary folder inside the catalog, is checked (a ZIP read to its end,
 // the IMDb header, every SPARQL row), and moves to `<catalog>/<sha256>/
 // <name>`. The manifest is replaced only when every dump is there, so a
@@ -16,10 +17,12 @@ import { createHash } from 'node:crypto'
 import {
   closeSync,
   createReadStream,
+  existsSync,
   createWriteStream,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readFileSync,
   readSync,
   renameSync,
   rmSync,
@@ -46,6 +49,12 @@ import {
   WIKIPEDIA_API,
   type Edition,
 } from './competitions.ts'
+import {
+  MODEL_TAGS,
+  MODEL_TAGS_ORIGIN,
+  MODEL_TAGS_SOURCE,
+  parseModelTags,
+} from './model-tags.ts'
 import { GROUPLENS_SOURCES, validateZip } from './review.ts'
 import { gzipBytes } from './text-source.ts'
 import {
@@ -414,6 +423,8 @@ type Fraction = (fraction: number, message: string) => Effect.Effect<void>
  * what each pins, and every Wikidata item seen (for the labels). */
 interface UpdateRun {
   readonly catalog: string
+  /** The config folder, where the Tags do modelo wait to be pinned. */
+  readonly config: string
   readonly folder: string
   readonly recordings: string | undefined
   readonly today: string
@@ -613,6 +624,36 @@ const competitions = (run: UpdateRun) =>
     })
   })
 
+/** Where the Tags do modelo's source is read, for the manifest. */
+const MODEL_TAGS_URL = `https://github.com/YgorPerez/filmes/blob/master/config/${MODEL_TAGS_SOURCE}`
+
+/** The Tags do modelo (#390, ADR 0009): no network makes them. The batch
+ * leaves them in the config folder (or the recordings hold them), and this
+ * pins a gzipped copy, dated by its latest film. Without the file, nothing
+ * is pinned. */
+const modelTags = (run: UpdateRun) =>
+  Effect.gen(function* () {
+    const source =
+      run.recordings === undefined
+        ? join(run.config, MODEL_TAGS_SOURCE)
+        : recording(run, MODEL_TAGS)
+    if (!existsSync(source)) return
+    const text = readFileSync(source, 'utf8')
+    const records = yield* Effect.try({
+      try: () => parseModelTags(text),
+      catch: (error) => failure((error as Error).message),
+    })
+    yield* attempt(() =>
+      compress(Readable.from([Buffer.from(text)]), join(run.folder, MODEL_TAGS)),
+    )
+    const dates = records.map((record) => record.date).sort()
+    yield* keep(run, MODEL_TAGS, {
+      source: MODEL_TAGS_ORIGIN,
+      url: MODEL_TAGS_URL,
+      date: dates.at(-1) ?? run.today,
+    })
+  })
+
 /** Fetches the label batches into `gzip`, two in flight, consumed in order
  * (Python's `pool.map` with two workers); whether any went to the WDQS. */
 const writeLabelBatches = (
@@ -724,6 +765,7 @@ const downloadAll = (
     yield* labels(run, (fraction, message) =>
       progress({ progress: steps - 1 + fraction, total: steps, message }),
     )
+    yield* modelTags(run)
     yield* attempt(async () => writeManifest(versions, run.dumps))
     return run.dumps
   })
@@ -752,6 +794,7 @@ export const update = (
         downloadAll(
           {
             catalog,
+            config: environment.config,
             folder,
             recordings:
               recordings === undefined

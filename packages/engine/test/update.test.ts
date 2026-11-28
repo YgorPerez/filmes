@@ -37,6 +37,7 @@ const ALL_DUMPS = [
   'wikidata-subgeneros.json.gz',
   'wikidata-colecao.json.gz',
   'wikipedia-competicoes.json.gz',
+  'model-tags.jsonl.gz',
 ]
 
 interface Catalog {
@@ -97,8 +98,12 @@ test('pins the dumps by date and hash', async () => {
   expect(new Set(Object.keys(dumps))).toEqual(new Set(ALL_DUMPS))
   for (const [name, dump] of Object.entries(dumps)) {
     expect(dump['date']).toBe(
-      { 'ml-32m.zip': '2023-10-13', 'genome_2021.zip': '2021-12-30' }[name] ??
-        '2026-11-20',
+      {
+        'ml-32m.zip': '2023-10-13',
+        'genome_2021.zip': '2021-12-30',
+        // The model tags: the latest date of its films.
+        'model-tags.jsonl.gz': '2026-11-28',
+      }[name] ?? '2026-11-20',
     )
     const bytes = readFileSync(
       join(catalog.catalog, String(dump['sha256']), name),
@@ -494,7 +499,10 @@ test('downloads every dump and pins the IMDb run date', async () => {
 
   const updated = await catalog.fixture.ok(update({ fetch }), catalog.vars)
 
-  expect(new Set(Object.keys(updated.dumps))).toEqual(new Set(ALL_DUMPS))
+  // No model tags in the config folder: nothing to pin.
+  expect(new Set(Object.keys(updated.dumps))).toEqual(
+    new Set(ALL_DUMPS.filter((name) => name !== 'model-tags.jsonl.gz')),
+  )
   expect(updated.dumps['title.basics.tsv.gz']?.date).toBe('2026-11-19')
   expect(updated.dumps['wikidata-ids.json.gz']).toMatchObject({
     date: '2026-11-20',
@@ -525,6 +533,44 @@ test('downloads every dump and pins the IMDb run date', async () => {
       "SELECT r.en FROM arestas a JOIN rotulos_wikidata r ON r.item = a.entidade_id WHERE a.filme_id = 'tt0108052' AND a.predicado = 'diretor'",
     ),
   ).toEqual([['Steven Spielberg']])
+})
+
+test('pins the model tags of the config folder, which no network gives (#390)', async () => {
+  const catalog = useCatalog('network')
+  const text = readFileSync(join(RECORDED_DUMPS, 'model-tags.jsonl'), 'utf8')
+  writeFileSync(join(catalog.fixture.config, 'model-tags.jsonl'), text)
+
+  const updated = await catalog.fixture.ok(
+    update({ fetch: fakeFetch().fetch }),
+    catalog.vars,
+  )
+
+  const dump = updated.dumps['model-tags.jsonl.gz']!
+  expect(dump).toMatchObject({
+    date: '2026-11-28',
+    source: 'Claude Code',
+    url: 'https://github.com/YgorPerez/filmes/blob/master/config/model-tags.jsonl',
+  })
+  const pinnedFile = join(catalog.catalog, dump.sha256, 'model-tags.jsonl.gz')
+  expect(gunzipSync(readFileSync(pinnedFile)).toString('utf8')).toBe(text)
+})
+
+test('a model tags file out of the format fails the update (#390)', async () => {
+  const catalog = useCatalog('network')
+  writeFileSync(
+    join(catalog.fixture.config, 'model-tags.jsonl'),
+    '{"imdb_id":"x"}\n',
+  )
+
+  const error = errorOf(
+    await catalog.fixture.run(update({ fetch: fakeFetch().fetch }), catalog.vars),
+  )
+
+  expect(error).toEqual({
+    code: 'update_failed',
+    message: 'model-tags.jsonl, linha 1: imdb_id inválido',
+  })
+  expect(existsSync(catalog.manifest)).toBe(false)
 })
 
 test('builds the festival competitions from the edition articles (#411)', async () => {

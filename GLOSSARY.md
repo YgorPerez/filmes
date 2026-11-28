@@ -72,6 +72,10 @@ _Evitar_: clima negativo, anticlima
 O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido) é uma medida do filme, os votos do IMDb.
 _Evitar_: desejo, mood, preferência
 
+**Tags do modelo** [model tags, `model_tags`, `tags_do_modelo`]:
+O tom de um filme que não tem genoma, lido do enredo da Wikipedia ou da sinopse do TMDB por subagentes do Claude Code, com a rubrica do #388. Cada tag traz uma confiança de 0 a 1. Entram no Clima e na Parecença como o genoma e tiram filme só com confiança alta (Veto por grupo, Nada de um Clima). Não são Fato nem Evidência: nenhuma linha do filme as cita. O motor nunca chama um modelo; o arquivo é gerado fora dele.
+_Evitar_: tags da IA, tags geradas
+
 **Contexto** [context, `context`]:
 Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só para a Sessão; o que diz como uma Pessoa é sempre (Veto, Declarado, Relato) é gosto, e só é gravado com um sim do Dono.
 

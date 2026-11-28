@@ -163,13 +163,17 @@ const entityPaths = (
     ] as const
   })
 
+/** The minimums for a tag to remove a film: `[tag_vetoes]`, and
+ * `[model_tags] min_removal` for a Tag do modelo (#390). */
+export type TagMinimums = Pick<Weights, 'tag_vetoes' | 'model_tags'>
+
 /** The films a tag group takes: an IMDb genre of the group and a tag at
- * the minimum of `[tag_vetoes]`. `key` is the group's English key.
+ * the minimums. `key` is the group's English key.
  * `within`, a JSON list of film ids, limits the answer to those films. */
 export const markedByGroup = (
   db: Connection,
   key: string,
-  minimums: Weights['tag_vetoes'],
+  minimums: TagMinimums,
   within?: string,
 ): Effect.Effect<Set<string>, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
@@ -186,15 +190,24 @@ export const markedByGroup = (
       db,
       'filme_id',
       `SELECT filme_id FROM genoma WHERE relevancia >= ? AND tag IN (${marks(tags)})${scope.test}`,
-      [minimums.min_relevance, ...tags, ...scope.params],
+      [minimums.tag_vetoes.min_relevance, ...tags, ...scope.params],
     )
-    for (const film of yield* column(
-      db,
-      'filme_id',
-      `SELECT filme_id FROM tags_movielens WHERE usuarios >= ? AND tag IN (${marks(tags)})${scope.test}`,
-      [minimums.min_users, ...tags, ...scope.params],
-    ))
-      marked.add(film)
+    for (const [sql, minimum] of [
+      [
+        `SELECT filme_id FROM tags_movielens WHERE usuarios >= ? AND tag IN (${marks(tags)})${scope.test}`,
+        minimums.tag_vetoes.min_users,
+      ],
+      [
+        `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)})${scope.test}`,
+        minimums.model_tags.min_removal,
+      ],
+    ] as const)
+      for (const film of yield* column(db, 'filme_id', sql, [
+        minimum,
+        ...tags,
+        ...scope.params,
+      ]))
+        marked.add(film)
     if (group.imdbGenres.length === 0) return marked
     const ofGenre = yield* column(
       db,
@@ -211,7 +224,7 @@ export const applyVetoes = <A>(
   db: Connection,
   attendees: ReadonlyArray<string>,
   candidates: ReadonlyMap<string, A>,
-  minimums: Weights['tag_vetoes'],
+  minimums: TagMinimums,
 ): Effect.Effect<
   {
     readonly remaining: ReadonlyMap<string, A>

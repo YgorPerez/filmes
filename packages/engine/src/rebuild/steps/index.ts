@@ -7,6 +7,7 @@ import { ageRatings } from './age-ratings.ts'
 import { csvTables } from './csv-tables.ts'
 import { filmSeries } from './film-series.ts'
 import { imdb, letterboxd, simkl, trakt } from './imports.ts'
+import { modelTags } from './model-tags.ts'
 import { people } from './people.ts'
 import { realCatalog } from './real-catalog.ts'
 import { sessions } from './sessions.ts'
@@ -18,6 +19,7 @@ import type { Step } from './Step.ts'
 export const STEPS: ReadonlyArray<Step> = [
   people,
   realCatalog,
+  modelTags,
   subgenres,
   csvTables,
   filmSeries,
