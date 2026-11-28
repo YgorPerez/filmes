@@ -39,16 +39,12 @@ import {
   sessionLinkPath,
   sessionLinkSearch,
 } from '#/content/session-link-address'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { failureOf, seeOther } from './form-post'
 import { importsFromEngine } from './imports'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
 import { resolveSessionLink } from './session-link'
-
-function logEngineError({ output }: { output: ErrorOutput }): void {
-  console.error(`engine: ${output.error.code}: ${output.error.message}`)
-}
 
 const refused = () => new Response('Origem recusada', { status: 403 })
 

@@ -122,6 +122,17 @@ pseudo_count = 20
 min_shared = 10
 films = 3
 
+[taste_analysis]
+# Análise do gosto (#404), na página da Pessoa: os gêneros, diretores, atores e
+# décadas a que ela dá Nota acima da mediana dela. Cada um precisa de
+# `min_films` filmes ou mais; saem os `top` de cada tipo, cada um com até
+# `max_films` filmes. Na ordem, cada um soma `prior` filmes na mediana, para dois
+# filmes de 10 não passarem vinte de 9.
+min_films = 2
+top = 5
+max_films = 10
+prior = 2
+
 [bet]
 # A Aposta (#178): a vaga `position` da Recomendação (0 desliga) vai para um
 # Candidato que a Regra deixou de fora, com Nota prevista média de pelo menos

@@ -1,3 +1,5 @@
+import { within } from './form-fields'
+import { IMPORT_REFUSALS, type ImportRefusal } from './import-action'
 import { sessionLinkSearch } from './session-link-address'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" posts her name
@@ -12,8 +14,7 @@ export const GUEST_JOIN_ACTION = '/participar/entrar'
 const JOIN_REFUSALS = ['nome', 'longo', 'existe', 'falha'] as const
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number]
 
-const isJoinRefusal = (value: unknown): value is JoinRefusal =>
-  (JOIN_REFUSALS as readonly unknown[]).includes(value)
+const isJoinRefusal = within(JOIN_REFUSALS)
 
 /** The link's search on its names: the link's, and `entrada` when her
  * name was refused. */
@@ -40,32 +41,32 @@ export const guestImportPostPath = (
   person: string,
 ): string => `/participar/importar/enviar?${linkQuery(session, token, person)}`
 
-/** Why an import from the link did not run. */
-const GUEST_IMPORT_REFUSALS = [
-  // No file, a file too big, or one that is neither Letterboxd's nor Trakt's.
-  'arquivo',
-  'grande',
-  'origem',
-  // No Letterboxd or Trakt profile by that name, or a private Trakt one.
-  'usuario',
-  'trakt-usuario',
-  'trakt-privado',
-  // Letterboxd or Trakt off the air, or Trakt off on this server.
-  'fonte',
-  'trakt-off',
-  'pedido',
-  'falha',
-  'indisponivel',
+/** The import page's refusals the link never gives: she answers for
+ * herself (no RSS consent), reads no RSS, removes no import, and the link
+ * reads Trakt only by a profile name. */
+const NOT_ON_LINK = [
+  'consentimento',
+  'rss',
+  'item',
+  'trakt-sem',
+  'trakt-fonte',
 ] as const
-export type GuestImportRefusal = (typeof GUEST_IMPORT_REFUSALS)[number]
+
+/** Why an import from the link did not run: the import page's refusals,
+ * less those. */
+export type GuestImportRefusal = Exclude<
+  ImportRefusal,
+  (typeof NOT_ON_LINK)[number]
+>
+
+const isGuestImportRefusal = (value: unknown): value is GuestImportRefusal =>
+  within(IMPORT_REFUSALS)(value) && !within(NOT_ON_LINK)(value)
 
 /** What an import from the link did: a new file or profile read, or a
  * file that had come in before. */
 const GUEST_IMPORT_NOTICES = ['novo', 'repetido'] as const
 export type GuestImportNotice = (typeof GUEST_IMPORT_NOTICES)[number]
-
-const oneOf = <A extends string>(list: readonly A[], value: unknown) =>
-  (list as readonly unknown[]).includes(value) ? (value as A) : undefined
+const isGuestImportNotice = within(GUEST_IMPORT_NOTICES)
 
 const count = (value: unknown) => {
   const n = Number(value)
@@ -75,8 +76,8 @@ const count = (value: unknown) => {
 /** The import page's search: the link's, and what the last post did. */
 export const guestImportSearch = (search: Record<string, unknown>) => ({
   ...sessionLinkSearch(search),
-  erro: oneOf(GUEST_IMPORT_REFUSALS, search.erro),
-  feito: oneOf(GUEST_IMPORT_NOTICES, search.feito),
+  erro: isGuestImportRefusal(search.erro) ? search.erro : undefined,
+  feito: isGuestImportNotice(search.feito) ? search.feito : undefined,
   notas: count(search.notas),
   vistos: count(search.vistos),
 })

@@ -1,4 +1,4 @@
-// The taste analysis on the Pessoa page (#404): the genres, directors,
+// The Análise do gosto [taste analysis] on the Pessoa page (#404): the genres, directors,
 // actors and decades she rates above her own median, each with the films
 // and Notas behind it. A picture for her, as Meu gosto's `tasteSummary`:
 // nothing here has a Força nor reaches a Motivo.
@@ -8,19 +8,6 @@ import { genreInPortuguese } from '../catalog/genres.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
-
-/** One film says nothing of a genre, a director or a decade. */
-const MIN_FILMS = 2
-
-/** How many of each the analysis names. */
-const TOP = 5
-
-/** How many films an item shows, her highest Notas first. */
-const MAX_FILMS = 10
-
-/** The films at her median added to each item when ranking: two films of
- * a 10 do not outrank twenty of a 9. */
-const PRIOR = 2
 
 /** The Notas of her Escala (#172): Tipo nota, in force, not pairwise. */
 const RATED = `SELECT filme_id, nota FROM notas_vigentes
@@ -78,7 +65,8 @@ export interface TasteItem {
   readonly mean: number
   /** How many of her films it has. */
   readonly count: number
-  /** Its films, her highest Notas first, at most 10. */
+  /** Its films, her highest Notas first, at most
+   * `[taste_analysis] max_films`. */
   readonly films: ReadonlyArray<TasteFilm>
 }
 
@@ -109,6 +97,7 @@ const above = (
   links: ReadonlyArray<readonly [string, string, string]>,
   films: ReadonlyMap<string, TasteFilm>,
   middle: number,
+  tuning: Weights['taste_analysis'],
 ): ReadonlyArray<TasteItem> => {
   const groups = new Map<string, { label: string; films: TasteFilm[] }>()
   for (const [film, key, label] of links) {
@@ -119,7 +108,7 @@ const above = (
     groups.set(key, group)
   }
   return [...groups]
-    .filter(([, group]) => group.films.length >= MIN_FILMS)
+    .filter(([, group]) => group.films.length >= tuning.min_films)
     .map(([key, group]) => {
       const sum = group.films.reduce((total, f) => total + f.rating, 0)
       const count = group.films.length
@@ -129,16 +118,16 @@ const above = (
           label: group.label,
           mean: sum / count,
           count,
-          films: group.films.toSorted(byRating).slice(0, MAX_FILMS),
+          films: group.films.toSorted(byRating).slice(0, tuning.max_films),
         },
-        excess: (sum - count * middle) / (count + PRIOR),
+        excess: (sum - count * middle) / (count + tuning.prior),
       }
     })
     .filter(({ excess }) => excess > 0)
     .toSorted(
       (a, b) => b.excess - a.excess || a.item.label.localeCompare(b.item.label),
     )
-    .slice(0, TOP)
+    .slice(0, tuning.top)
     .map(({ item }) => item)
 }
 
@@ -155,7 +144,7 @@ const links = (
 export const personTasteAnalysis = (
   db: Connection,
   person: string,
-  weights: Pick<Weights, 'rating_percentile'>,
+  weights: Pick<Weights, 'rating_percentile' | 'taste_analysis'>,
 ): Effect.Effect<TasteAnalysis | null, SqliteError> =>
   Effect.gen(function* () {
     const rows = yield* db.all(FILMS, person)
@@ -186,18 +175,19 @@ export const personTasteAnalysis = (
       const decade = String(Math.floor(f.year / 10) * 10)
       return [[f.filmId, decade, decade] as const]
     })
+    const aboveMedian = (
+      items: ReadonlyArray<readonly [string, string, string]>,
+    ) => above(items, films, middle, weights.taste_analysis)
     return {
       ratings: films.size,
       median: middle,
-      genres: above(
+      genres: aboveMedian(
         links(yield* db.all(GENRES, person), (row) =>
           genreInPortuguese(text(row, 'rotulo')),
         ),
-        films,
-        middle,
       ),
-      directors: above(links(yield* db.all(DIRECTORS, person)), films, middle),
-      actors: above(links(yield* db.all(ACTORS, person)), films, middle),
-      decades: above(decades, films, middle),
+      directors: aboveMedian(links(yield* db.all(DIRECTORS, person))),
+      actors: aboveMedian(links(yield* db.all(ACTORS, person))),
+      decades: aboveMedian(decades),
     }
   })

@@ -1,7 +1,5 @@
 import { REWATCH } from './billboard-rewatch.copy'
-import { buttonVariants } from './kit/button-variants'
-import { Icon } from './kit/icon'
-import { MarkText, PRESSED_PILL } from './kit/option'
+import { ActionHint, PressedPill } from './kit/pressed-pill'
 
 // Já vi, mas reveria in the swipe's film sheet (#401): a pill that stays
 // pressed. It is no answer of the deck: it goes with her Voto on the film,
@@ -16,24 +14,10 @@ export function RewatchToggle({
   onChange: (on: boolean) => void
 }) {
   return (
-    <div className="flex flex-col items-center gap-xs">
-      <button
-        type="button"
-        aria-pressed={on}
-        onClick={() => onChange(!on)}
-        className={buttonVariants({
-          variant: 'option',
-          className: `gap-sm ${PRESSED_PILL}`,
-        })}
-      >
-        {on && <Icon name="check" className="size-4 shrink-0" />}
-        <MarkText>{REWATCH.sheet}</MarkText>
-      </button>
-      {on && (
-        <p className="text-center text-meta text-case-ink-2">
-          {REWATCH.sheetOn}
-        </p>
-      )}
-    </div>
+    <ActionHint hint={on ? REWATCH.sheetOn : null}>
+      <PressedPill pressed={on} onChange={onChange}>
+        {REWATCH.sheet}
+      </PressedPill>
+    </ActionHint>
   )
 }

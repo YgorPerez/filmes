@@ -30,7 +30,7 @@ import { createPerson, readPeople } from '../people/people.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { sessionOwner } from './feedback.ts'
-import { isOpen, readSession, writeSession } from './file.ts'
+import { isOpen, readSession, sessionAttendees, writeSession } from './file.ts'
 import { syncSession } from './database.ts'
 import { authorFor } from './open.ts'
 import { openSessionFront, redoWithAttendees } from './redo.ts'
@@ -53,8 +53,6 @@ const slugsOf = (value: YamlValue | undefined): string[] =>
 /** The Session's guests: the Pessoas who joined by its link. */
 export const sessionGuests = (front: YamlMapping): ReadonlyArray<string> =>
   slugsOf(front.get('guests'))
-
-const attendeesOf = (front: YamlMapping) => slugsOf(front.get('attendees'))
 
 /** The name as the Pessoa will have it; refused when empty or too long. */
 const nameOf = (typed: string) => {
@@ -122,7 +120,7 @@ export const joinSession = (request: JoinSessionRequest) =>
     const again = yield* guestNamed(front, name)
     const person = again?.slug ?? (yield* createGuest(session, name, author))
     const current = yield* openSessionFront(session)
-    const attendees = attendeesOf(current)
+    const attendees = sessionAttendees(current)
     if (attendees.includes(person)) return { person, redone: null }
     const redone = yield* redoWithAttendees(session, current, [
       ...attendees,
@@ -138,7 +136,7 @@ const openGuest = (session: string, person: string) =>
     const front = yield* openSessionFront(session)
     if (
       !sessionGuests(front).includes(person) ||
-      !attendeesOf(front).includes(person)
+      !sessionAttendees(front).includes(person)
     )
       return yield* engineError(
         'invalid_usage',
@@ -167,5 +165,9 @@ export const guestImportAuthor = (request: GuestRequest) =>
 export const redoForGuest = (request: GuestRequest) =>
   Effect.gen(function* () {
     const front = yield* openGuest(request.session, request.person)
-    return yield* redoWithAttendees(request.session, front, attendeesOf(front))
+    return yield* redoWithAttendees(
+      request.session,
+      front,
+      sessionAttendees(front),
+    )
   })
