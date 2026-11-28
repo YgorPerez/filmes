@@ -245,12 +245,9 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
   }
 })
 
-test('a Presente with few Notas picks groups of films before the pairs (#415)', async () => {
-  const fixture = useFixture()
-  // The repo's groups are real films, out of the fixture's Catálogo.
-  writeFileSync(
-    join(fixture.config, 'film_groups.toml'),
-    `[tides]
+// Two groups of the fixture's films; the repo's groups are real films,
+// out of the fixture's Catálogo.
+const GROUPS = `[tides]
 name = "Faróis e marés"
 films = ["tt9000101", "tt9000103", "tt9000102"]
 labels = ["litorâneo", "melancólico", "contemplativo"]
@@ -259,8 +256,11 @@ labels = ["litorâneo", "melancólico", "contemplativo"]
 name = "Barulho e fronteira"
 films = ["tt9000303", "tt9000401", "tt9000501"]
 labels = ["urbano", "tenso", "seco"]
-`,
-  )
+`
+
+test('a Presente with few Notas picks groups of films before the pairs (#415)', async () => {
+  const fixture = useFixture()
+  writeFileSync(join(fixture.config, 'film_groups.toml'), GROUPS)
   const { engine, database, session, link, search } = await linkSession(fixture)
   try {
     const first = await pairwisePage(search('teo'), engine, database)
