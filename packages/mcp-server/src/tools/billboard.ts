@@ -42,7 +42,7 @@ export default defineTool({
     'embaixo, o acrescentar. O texto que volta começa com `#cartaz <sessao> v<n>` e vai para `answer_billboard`. ' +
     'Devolve também `session`, `films` (quantos cards) e `warnings`; com a Sessão aberta e aberta por você, `sessionLink`, o Link para os Presentes, ' +
     'que o Cartaz mostra como QR code em "Mostrar QR" para cada um entrar pelo celular e votar. ' +
-    'Com a Sessão aberta e algum Voto, `billboard.tonight` traz Hoje é este: o primeiro filme da ordem do grupo (`film`, `title`), o Motivo (`reason`), ' +
+    'Com a Sessão aberta, `billboard.tonight` traz Hoje é este: o primeiro filme da ordem do grupo com os Votos de agora (antes de qualquer Voto, o da ordem atual; `film`, `title`), o Motivo (`reason`), ' +
     '`waiting` (quem ainda não votou) e `confirmed` (um Dono já confirmou com `confirm_tonight`). ' +
     'Ao apresentar o Cartaz no chat, a linha de cada filme cita o `text` de `predictedRatings`, na ordem de `attendees`: ' +
     '"Fronteira (2008) — previsto: Ana 8,3, Bruno 7,1", com "Você" para o Dono; Presente sem Nota prevista fica fora da lista, ' +

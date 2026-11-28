@@ -1,7 +1,8 @@
 // Hoje é este (#398): once every Presente has voted, the Cartaz suggests the
 // first film of the group order with its Motivo; before that, only a Dono
-// who asks sees it (`waiting`). A Dono among the Presentes confirms it,
-// which records it in the Session and closes the Votos.
+// who asks sees it (`waiting`), from the Votos so far or, with none, the
+// current order. A Dono among the Presentes confirms it, which records it
+// in the Session and closes the Votos.
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -57,14 +58,22 @@ const redo = (fixture: Fixture, session: string, keep: readonly string[]) =>
   )
 
 describe('Hoje é este', () => {
-  test('no suggestion before any Voto', async () => {
+  test('before any Voto, the suggestion is the current order’s first film', async () => {
     const fixture = useFixture()
-    const { id } = await open(fixture)
+    const { id, f, owner } = await open(fixture)
 
-    expect(await fixture.ok(sessionTonight(id))).toBeNull()
-    expect(
-      (await fixture.ok(billboardModel({ session: id }))).tonight,
-    ).toBeUndefined()
+    const model = await fixture.ok(billboardModel({ session: id }))
+    expect(await fixture.ok(sessionTonight(id))).toEqual({
+      film: f[0],
+      title: model.films[0]!.title,
+      confirmed: false,
+      waiting: [owner, 'iara'],
+    })
+    expect(model.tonight).toMatchObject({
+      film: f[0],
+      confirmed: false,
+      waiting: [owner, 'iara'],
+    })
   })
 
   test('with Votos so far, the first film of the group order waits for the others', async () => {
@@ -207,7 +216,9 @@ describe('Hoje é este', () => {
         error: { code: 'invalid_usage', reason: 'not_attending' },
       })
     }
-    expect(await fixture.ok(sessionTonight(id))).toBeNull()
+    expect(await fixture.ok(sessionTonight(id))).toMatchObject({
+      confirmed: false,
+    })
   })
 
   test('a film a no took out cannot be confirmed', async () => {
