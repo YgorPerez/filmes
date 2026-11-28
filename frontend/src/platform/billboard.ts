@@ -36,7 +36,7 @@ import {
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
 import type { SessionLinkSearch } from '#/content/session-link-address'
 import { ownVotePath } from '#/content/session-votes-address'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Note, type Notes } from './notes'
 import {
@@ -163,13 +163,6 @@ export function billboardsFromEngine(
       }
     },
   }
-}
-
-/** An engine error the Dono cannot fix from the page goes to the server
- * log (`docker logs`). */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
 }
 
 /** What `/sessoes/<id>` shows: the Session, its Cartaz (null when the

@@ -7,7 +7,13 @@
 // never read different folders: filmes-dados is `DATA_REPO_PATH`, and the
 // database is `FILMES_DATABASE`, the version `db:publish` put live.
 
-import { makeEngine, reloadData, type Engine, type Vars } from '@filmes/engine'
+import {
+  makeEngine,
+  reloadData,
+  type Engine,
+  type ErrorOutput,
+  type Vars,
+} from '@filmes/engine'
 import { serverEnv } from './server-env'
 import { traktConnection } from './trakt'
 
@@ -67,3 +73,10 @@ export const engineReady = (): Promise<void> =>
     serverEnv(process.env).FILMES_DATABASE,
     (line) => console.log(line),
   ))
+
+/** Writes an engine error the Dono cannot fix from the page to the server
+ * log (`docker logs`), so whoever runs the server sees why. */
+export function logEngineError(outcome: { output: ErrorOutput }): void {
+  const { code, message } = outcome.output.error
+  console.error(`engine: ${code}: ${message}`)
+}

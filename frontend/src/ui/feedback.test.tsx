@@ -140,6 +140,18 @@ describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
     expect(posted(form)).toEqual({ ok: { film: 'tt9000601', reactions: [] } })
   })
 
+  it('starts on the film a Dono confirmed for tonight, over the stars (#398)', () => {
+    const { form } = show({
+      ...PAGE,
+      stars: { tt9000601: 4 },
+      tonight: 'tt9000101',
+    })
+    expect(
+      (screen.getByLabelText(/O Farol de Areia/) as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(posted(form)).toEqual({ ok: { film: 'tt9000101', reactions: [] } })
+  })
+
   it('starts on the only film left, and offers the ones that left the shelf', async () => {
     const { user, form } = show({
       ...PAGE,

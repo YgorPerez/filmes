@@ -1,0 +1,190 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { makeEngine, readSession, recommendSession } from '@filmes/engine'
+import { expect, test } from 'vite-plus/test'
+import {
+  ROOT,
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture'
+import { zipOf } from '../../../packages/engine/test/imports/zip'
+import { guestImportPostPath as importPath } from '#/content/guest-link'
+import {
+  sessionLinkPath,
+  sessionLinkSearch,
+} from '#/content/session-link-address'
+import { guestImportAction, guestJoinAction } from './guest-link'
+import { issueSessionLink, resolveSessionLink } from './session-link'
+
+const ORIGIN = 'https://cinema.example'
+const SAME = { origin: 'null', 'sec-fetch-site': 'same-origin' }
+
+const post = (
+  path: string,
+  body: FormData | URLSearchParams,
+  headers: Record<string, string> = SAME,
+) => new Request(`${ORIGIN}${path}`, { method: 'POST', headers, body })
+
+async function linkSession(fixture: Fixture) {
+  const engine = makeEngine(fixture.vars)
+  const database = join(fixture.root, 'auth.sqlite')
+  const opened = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'teo'], count: 2 }),
+    {},
+    { owner: 'bruno' },
+  )
+  const session = opened.session.id
+  const url = await issueSessionLink(session, 'bruno', engine, database, ORIGIN)
+  if (!url) throw new Error('Expected a Session link')
+  const link = Object.fromEntries(new URL(url).searchParams) as {
+    sessao: string
+    chave: string
+  }
+  return { fixture, engine, database, session, link }
+}
+
+const joinAs = (
+  setup: Awaited<ReturnType<typeof linkSession>>,
+  fields: Record<string, string>,
+  headers?: Record<string, string>,
+) =>
+  guestJoinAction(
+    post(
+      '/participar/entrar',
+      new URLSearchParams({ ...setup.link, ...fields }),
+      headers,
+    ),
+    setup.engine,
+    setup.database,
+    ORIGIN,
+  )
+
+type Setup = Awaited<ReturnType<typeof linkSession>>
+
+/** A Session with its link, given to `body` and disposed after it. */
+const withLink = (body: (setup: Setup) => Promise<void>) => async () => {
+  const setup = await linkSession(useFixture())
+  try {
+    await body(setup)
+  } finally {
+    await setup.engine.dispose()
+  }
+}
+
+test(
+  '"Não estou na lista" makes her a Presente and opens the link as her',
+  withLink(async (setup) => {
+    const { engine, database, session, link } = setup
+    const joined = await joinAs(setup, { nome: 'Marina' })
+    expect(joined.status).toBe(303)
+    expect(joined.headers.get('location')).toBe(
+      sessionLinkPath(session, link.chave, 'marina'),
+    )
+    const view = await resolveSessionLink(
+      sessionLinkSearch({ ...link, presente: 'marina' }),
+      engine,
+      database,
+      null,
+    )
+    expect(view?.selected).toMatchObject({
+      person: 'marina',
+      name: 'Marina',
+      guest: true,
+    })
+    expect(view?.version).toBe(2)
+    expect(view?.questions).toBeGreaterThan(0)
+  }),
+)
+
+test(
+  'a name the link refuses goes back to the names with why',
+  withLink(async (setup) => {
+    const { session, link } = setup
+    expect(
+      (await joinAs(setup, { nome: 'Marina' }, { origin: 'https://x.example' }))
+        .status,
+    ).toBe(403)
+    const names = sessionLinkPath(session, link.chave)
+    for (const [nome, refusal] of [
+      ['Teo', 'existe'],
+      ['', 'nome'],
+      ['x'.repeat(41), 'longo'],
+    ] as const)
+      expect((await joinAs(setup, { nome })).headers.get('location')).toBe(
+        `${names}&entrada=${refusal}`,
+      )
+    // A key that does not open the Session creates no one.
+    const forged = await joinAs(setup, { nome: 'Rita', chave: 'x'.repeat(43) })
+    expect(forged.headers.get('location')).toBe(
+      sessionLinkPath(session, 'x'.repeat(43)),
+    )
+  }),
+)
+
+const OLGA = join(ROOT, 'tests/fixture/letterboxd/olga')
+
+const olgaZip = () =>
+  zipOf(
+    readdirSync(OLGA)
+      .filter((name) => name.endsWith('.csv'))
+      .sort()
+      .map((name) => [name, readFileSync(join(OLGA, name))] as const),
+  )
+
+const upload = (content: Uint8Array, name: string) => {
+  const form = new FormData()
+  form.set('acao', 'arquivo')
+  form.set('arquivo', new File([Buffer.from(content)], name))
+  return form
+}
+
+const OLGA_ZIP = 'letterboxd-olga-2026-11-20-utc.zip'
+
+/** Olga joined by the link; `send` posts an import as `person`. */
+const asGuest = (body: (setup: Setup, send: Send) => Promise<void>) =>
+  withLink(async (setup) => {
+    await joinAs(setup, { nome: 'Olga' })
+    const { session, link, engine, database } = setup
+    const send: Send = async (person, form) =>
+      new URL(
+        (
+          await guestImportAction(
+            post(importPath(session, link.chave, person), form),
+            engine,
+            database,
+            ORIGIN,
+          )
+        ).headers.get('location')!,
+        ORIGIN,
+      )
+    await body(setup, send)
+  })
+
+type Send = (person: string, form: FormData) => Promise<URL>
+
+test(
+  'the link imports nothing for someone the Dono invited',
+  asGuest(async ({ session, link }, send) => {
+    const teo = await send('teo', upload(olgaZip(), OLGA_ZIP))
+    expect(`${teo.pathname}${teo.search}`).toBe(
+      sessionLinkPath(session, link.chave, 'teo'),
+    )
+    const wrong = await send('olga', upload(new Uint8Array([1, 2]), 'a.zip'))
+    expect(wrong.searchParams.get('erro')).toBe('origem')
+  }),
+)
+
+test(
+  'a guest brings her Letterboxd ZIP and the Session is redone with it',
+  asGuest(async ({ fixture, session }, send) => {
+    const done = await send('olga', upload(olgaZip(), OLGA_ZIP))
+    expect(done.pathname).toBe('/participar/importar')
+    expect(done.searchParams.get('presente')).toBe('olga')
+    expect(done.searchParams.get('feito')).toBe('novo')
+    expect(Number(done.searchParams.get('notas'))).toBeGreaterThan(0)
+    const front = (await fixture.ok(readSession(session))).frontmatter
+    expect((front.get('versions') as unknown[]).length).toBe(2)
+    const again = await send('olga', upload(olgaZip(), OLGA_ZIP))
+    expect(again.searchParams.get('feito')).toBe('repetido')
+  }),
+)

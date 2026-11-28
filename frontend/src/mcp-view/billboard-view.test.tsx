@@ -5,9 +5,17 @@
 // a real frame-like page is `scripts/billboard-view.test.ts`.
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vite-plus/test'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from '../ui/billboard.fixture'
 import { SEND_STATUS } from '../ui/billboard-send.copy'
+import { TONIGHT } from '../ui/session-tonight.copy'
 import { BILLBOARD } from '../ui/billboard.copy'
 import { NEW_STICKER } from '../ui/kit/sticker'
 import { BillboardView, type Host } from './billboard-view'
@@ -267,6 +275,33 @@ describe('Enviar', () => {
     await user.click(screen.getByRole('button', { name: copy.send }))
     expect(host.sendMessage).toHaveBeenLastCalledWith(
       expect.stringMatching(/^Troquei/u),
+    )
+  })
+
+  it('Nunca mais goes in the text and her words say it (#400)', async () => {
+    const vetoed = {
+      ...REPLY,
+      vetoes: [
+        {
+          person: 'bruno',
+          film: 'tt9000104',
+          title: 'As Horas Lentas',
+          new: true,
+        },
+      ],
+    }
+    const host = fakeHost(json(vetoed))
+    const user = userEvent.setup()
+    render(<BillboardView result={shown} host={host} />)
+    await user.click(card(1).getByRole('button', { name: 'Nunca mais' }))
+    await user.click(screen.getByRole('button', { name: copy.send }))
+
+    expect(host.callTool).toHaveBeenCalledWith('answer_billboard', {
+      session: MODEL.session,
+      text: '#cartaz 2026-11-20-iara v2\n1 tt9000104 · nunca mais\n',
+    })
+    expect(host.sendMessage).toHaveBeenCalledExactlyOnceWith(
+      `Nunca mais pra mim: As Horas Lentas. Refaz a lista mantendo o resto?\n${TAG}`,
     )
   })
 
@@ -842,4 +877,153 @@ describe('mountView, Limpar inline', () => {
     expect(within(root).queryByRole('button', { name: copy.send })).toBeNull()
     root.remove()
   })
+})
+
+describe('mountView, Mostrar QR (#396)', () => {
+  const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
+
+  it('shows the Link da Sessão only when the result carries it', () => {
+    render(<BillboardView result={shown} host={fakeHost(json({}))} />)
+    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    cleanup()
+    render(
+      <BillboardView
+        result={json({ session: MODEL.session, billboard: MODEL, sessionLink })}
+        host={fakeHost(json({}))}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Mostrar QR' })).toBeTruthy()
+  })
+
+  it('inline, asks for the fullscreen and keeps the code open in it', async () => {
+    // jsdom has no modal dialog; Chrome opens it in session-qr.stories.tsx.
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute('open', '')
+      },
+    })
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+    })
+    const app = fakeApp({
+      displayMode: 'inline',
+      availableDisplayModes: ['inline', 'fullscreen'],
+    })
+    const root = document.body.appendChild(document.createElement('div'))
+    await act(() =>
+      mountView(app as unknown as ViewApp, root, () => Promise.resolve()),
+    )
+    await act(async () =>
+      app.ontoolresult?.(
+        json({ session: MODEL.session, billboard: MODEL, sessionLink }),
+      ),
+    )
+
+    const user = userEvent.setup()
+    await user.click(within(root).getByRole('button', { name: 'Mostrar QR' }))
+    expect(app.requestDisplayMode).toHaveBeenCalledWith({ mode: 'fullscreen' })
+    await act(async () =>
+      app.onhostcontextchanged?.({ displayMode: 'fullscreen' }),
+    )
+    expect(within(root).getAllByRole('article')).toHaveLength(2)
+    expect(
+      within(root).getByRole('dialog', { name: 'Entrem pelo celular' }),
+    ).toBeTruthy()
+    root.remove()
+  })
+})
+
+/** Hoje é este (#398) over the Cartaz. */
+const TONIGHT_FILM = {
+  film: 'tt9000105',
+  title: 'Pequenos Milagres',
+  reason: 'Porque você e Iara gostam de Rui Tavares',
+  confirmed: false,
+  waiting: [] as string[],
+}
+const withTonight = (more: Partial<typeof TONIGHT_FILM>) =>
+  json({
+    session: MODEL.session,
+    films: 2,
+    billboard: { ...MODEL, tonight: { ...TONIGHT_FILM, ...more } },
+  })
+const confirmed = json({
+  session: { id: MODEL.session, file: 'sessions/x.md' },
+  film: TONIGHT_FILM.film,
+  title: TONIGHT_FILM.title,
+})
+
+it('Hoje é este (#398): suggests the group order’s first film with its Motivo, and Confirmar records it and tells the chat', async () => {
+  const host = fakeHost(confirmed)
+  render(<BillboardView result={withTonight({})} host={host} />)
+  const tonight = within(screen.getByRole('region', { name: 'Hoje é este?' }))
+  expect(tonight.getByText('Pequenos Milagres')).toBeTruthy()
+  expect(
+    tonight.getByText(
+      '1º na ordem do grupo · Porque você e Iara gostam de Rui Tavares',
+    ),
+  ).toBeTruthy()
+
+  await userEvent
+    .setup()
+    .click(tonight.getByRole('button', { name: 'Confirmar' }))
+
+  expect(host.callTool).toHaveBeenCalledWith('confirm_tonight', {
+    session: MODEL.session,
+    film: TONIGHT_FILM.film,
+  })
+  expect(host.sendMessage).toHaveBeenCalledWith(
+    'Hoje é este: Pequenos Milagres.',
+  )
+  expect(screen.getByRole('region', { name: 'Hoje é este' })).toBeTruthy()
+  expect(screen.getByText('Os Votos fecharam.')).toBeTruthy()
+})
+
+it('Hoje é este (#398): before everyone voted, who is missing, and the Dono asks for it', async () => {
+  const host = fakeHost(confirmed)
+  render(
+    <BillboardView
+      result={withTonight({ waiting: ['bruno', 'iara'] })}
+      host={host}
+    />,
+  )
+  expect(screen.getByText('Esperando os Votos de você e Iara.')).toBeTruthy()
+  expect(screen.queryByText('Pequenos Milagres')).toBeNull()
+
+  await userEvent
+    .setup()
+    .click(
+      screen.getByRole('button', { name: 'Sugerir com os Votos de agora' }),
+    )
+
+  expect(screen.getByText('Pequenos Milagres')).toBeTruthy()
+  expect(
+    screen.getByText('Com os Votos de agora: faltam você e Iara.'),
+  ).toBeTruthy()
+})
+
+it('Hoje é este (#398): a refused confirmation says so and leaves the suggestion', async () => {
+  const refused = json({ error: { code: 'invalid_usage', message: 'x' } }, true)
+  const host = fakeHost(refused)
+  render(<BillboardView result={withTonight({})} host={host} />)
+
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Confirmar' }))
+
+  expect(screen.getByText(TONIGHT.failed)).toBeTruthy()
+  expect(host.sendMessage).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+})
+
+it('Hoje é este (#398): confirmed: the film and that the Votos closed, with no Confirmar', () => {
+  render(
+    <BillboardView
+      result={withTonight({ confirmed: true })}
+      host={fakeHost(confirmed)}
+    />,
+  )
+  expect(screen.getByRole('region', { name: 'Hoje é este' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
 })

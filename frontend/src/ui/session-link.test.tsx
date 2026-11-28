@@ -249,3 +249,28 @@ it('a poster that already failed before hydration shows the title too', () => {
     complete.mockRestore()
   }
 })
+
+const TONIGHT_FILM = {
+  film: 'tt9000601',
+  title: 'Pequenos Milagres',
+  reason: 'Porque você gosta de Rui Tavares',
+  confirmed: false,
+}
+
+it('suggests tonight’s film once everyone voted (#398)', () => {
+  const view = { ...VOTED, tonight: TONIGHT_FILM }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.getByRole('heading', { name: 'Hoje é este?' })).toBeTruthy()
+  const reason = '1º na ordem do grupo · Porque você gosta de Rui Tavares'
+  expect(screen.getByText(reason)).toBeTruthy()
+  expect(screen.getByText('Um Dono entre os Presentes confirma.')).toBeTruthy()
+  expect(link(VOTES.revote)).toBeTruthy()
+})
+
+it('closes the Votos once a Dono confirmed tonight’s film (#398)', () => {
+  const view = { ...VOTED, tonight: { ...TONIGHT_FILM, confirmed: true } }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.getByRole('heading', { name: 'Hoje é este' })).toBeTruthy()
+  expect(screen.getByText(/Os Votos fecharam/u)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: VOTES.revote })).toBeNull()
+})

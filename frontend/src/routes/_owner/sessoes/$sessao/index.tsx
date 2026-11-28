@@ -19,6 +19,8 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     nota: isNoteToken(search.nota) ? search.nota : undefined,
     palavra: wordsParam(search.palavra),
     editar: search.editar === 'presentes' ? ('presentes' as const) : undefined,
+    // Hoje é este from the Votos so far (#398).
+    sugestao: search.sugestao === 'sim' ? ('sim' as const) : undefined,
     erroPresentes: isAttendeeEditRefusal(search.erroPresentes)
       ? search.erroPresentes
       : undefined,
@@ -50,7 +52,7 @@ function wordsParam(value: unknown): string[] | undefined {
 }
 
 function SessionRoute() {
-  const { feito, erro, palavra, erroPresentes } = Route.useSearch()
+  const { feito, erro, palavra, erroPresentes, sugestao } = Route.useSearch()
   const { page, editing, people } = Route.useLoaderData()
   if (page && editing)
     return (
@@ -61,6 +63,12 @@ function SessionRoute() {
       />
     )
   return (
-    <SessionScreen page={page} notice={feito} refusal={erro} words={palavra} />
+    <SessionScreen
+      page={page}
+      notice={feito}
+      refusal={erro}
+      words={palavra}
+      suggest={sugestao === 'sim'}
+    />
   )
 }

@@ -1,13 +1,16 @@
 // The group swipe on the Link da Sessão (#182). A Presente votes yes or no
 // on each film of the screen, or says she saw it and liked it or not (Vi e
-// gostei / Vi e não gostei, #378), and puts her yes films in her Ordem
+// gostei / Vi e não gostei, #378), or, from a film's sheet, Nunca mais
+// (#400: a no, and a film Veto on her at once), and puts her yes films in her Ordem
 // (#379); the deck's form posts it all (the Ordem as `ordem`, in order) to
 // `/participar/votos`. A "vi" takes the film out like a no, and her taste
 // waits for the Dono's yes (her own goes in at once). A no is a Trocar
 // from that Presente: the Session is redone with the films that stay
 // (`recommendSession` with `keep`, from the request the current version
 // asked). An Ordem can also redo the Session on its own by changing the
-// order. Votos never touch taste. Server only.
+// order. Votos never touch taste. Her Já vi, mas reveria from the film
+// sheet (`reveria`, #401) waits like a "vi", but the film stays. Server
+// only.
 // Each film of the deck carries its full sheet (#377): the public facts for
 // anyone, and only the chosen Presente's own Evidence and Nota prevista;
 // the Dono who opened the Session sees everyone's.
@@ -40,10 +43,10 @@ import {
   type VoteNotice,
   type VoteRefusal,
 } from '#/content/session-votes-address'
-import { logEngineError } from './engine-log'
 import { failureOf, seeOther } from './form-post'
 import { resolveSessionLink, type SessionLinkView } from './session-link'
 import { fromThisSite } from './same-site'
+import { logEngineError } from './engine'
 
 /** The full sheet of a film (#377), as the Cartaz's card has it: the
  * public facts, and the Evidence and Nota prevista of whoever looks only
@@ -281,9 +284,14 @@ export async function voteAction(
         version: Number(form.get('versao')) || link.version,
         votes,
         seen,
+        never: filmsOf(form, 'nuncamais'),
+        rewatch: filmsOf(form, 'reveria'),
         ranking: filmsOf(form, 'ordem'),
       }),
     )
+    // Hoje é este closed the Votos (#398): the link's film list says so.
+    if (cast.exitCode !== 0 && cast.output.error.reason === 'votes_closed')
+      return back()
     if (cast.exitCode !== 0) {
       logEngineError(cast)
       return deck({ erro: failureOf(cast) })

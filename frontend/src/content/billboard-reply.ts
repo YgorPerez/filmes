@@ -10,7 +10,7 @@ import { within } from './form-fields'
  * `perguntas-gravadas` and `perguntas-descartadas`: the Dono's decision on
  * a Presente's Perguntas par a par (#181); `contada`: the Feedback was
  * recorded and the Sessão closed; `corrigida`: a told Sessão's Feedback
- * was replaced (#344). */
+ * was replaced (#344); `hoje`: a Dono confirmed tonight's film (#398). */
 const SESSION_NOTICES = [
   'aberta',
   'regerada',
@@ -19,6 +19,7 @@ const SESSION_NOTICES = [
   'perguntas-descartadas',
   'contada',
   'corrigida',
+  'hoje',
 ] as const
 export type SessionNotice = (typeof SESSION_NOTICES)[number]
 export const isSessionNotice = within(SESSION_NOTICES)
@@ -31,6 +32,10 @@ const REPLY_REFUSALS = [
   'texto',
   'fechada',
   'regerar',
+  // Hoje é este (#398): the film is no longer on the list, or whoever
+  // confirms is no Dono among the Presentes.
+  'hoje',
+  'hoje-presente',
   'indisponivel',
   // The engine failed in a way waiting does not fix (#258).
   'falha',
