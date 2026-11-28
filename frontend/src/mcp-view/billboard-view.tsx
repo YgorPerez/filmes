@@ -16,6 +16,9 @@
 // Enviar that redoes the list, the fullscreen gives way to the chat, where
 // the new list comes.
 //
+// Over the Cartaz, Hoje é este (#398, `tonight-view.tsx`): tonight's film
+// with its Motivo, which a Dono confirms there.
+//
 // `mountView` (`mount-view.tsx`) connects this view to the host.
 
 import type { Billboard as BillboardModel } from '@filmes/engine'
@@ -25,6 +28,7 @@ import { INLINE_CARD } from '../ui/billboard-frame'
 import { SEND_STATUS } from '../ui/billboard-send.copy'
 import { BILLBOARD } from '../ui/billboard.copy'
 import { Alert } from '../ui/kit/status'
+import { TonightView } from './tonight-view'
 import {
   billboardOf,
   errorCodeOf,
@@ -106,9 +110,11 @@ async function regenerating(host: Host) {
 
 function Cartaz({
   billboard,
+  sessionLink,
   host,
 }: {
   billboard: BillboardModel
+  sessionLink: string | null
   host: Host
 }) {
   const [sent, setSent] = useState(false)
@@ -129,6 +135,7 @@ function Cartaz({
       sent={sent}
       layout={layoutOf(host)}
       onExpand={host.fullscreen}
+      sessionLink={sessionLink}
     />
   )
 }
@@ -189,9 +196,18 @@ export function BillboardView({
           <h1 className="sr-only">
             {view.heading(shown.billboard.request.who)}
           </h1>
+          {shown.billboard.tonight && (
+            <TonightView
+              key={`${shown.billboard.session}:${shown.billboard.version}`}
+              billboard={shown.billboard}
+              tonight={shown.billboard.tonight}
+              host={host}
+            />
+          )}
           <Cartaz
             key={`${shown.billboard.session}:${shown.billboard.version}`}
             billboard={shown.billboard}
+            sessionLink={shown.sessionLink}
             host={host}
           />
         </>

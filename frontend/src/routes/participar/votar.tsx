@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { pairwisePath } from '#/content/pairwise-address'
 import { readVoteDeck } from '#/content/session-link'
 import { voteSearch } from '#/content/session-votes-address'
@@ -16,6 +16,11 @@ export const Route = createFileRoute('/participar/votar')({
     erro,
     fora,
   }),
+  // Hoje é este closed the Votos (#398): the link's film list says so.
+  beforeLoad: ({ context: { participation, home } }) => {
+    if (participation?.tonight?.confirmed && home)
+      throw redirect({ href: home })
+  },
   loader: ({ deps: { sessao, chave, presente, fora } }) =>
     readVoteDeck({ data: { sessao, chave, presente, fora } }),
   component: VoteRoute,

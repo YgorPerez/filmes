@@ -18,10 +18,13 @@ import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { FilmSheet } from './film-sheet'
+import { RewatchToggle } from './film-sheet-rewatch'
 import { LinkFilmList, VotedActions, VoteRule } from './session-link'
 import { PARTICIPATION } from './session-link.copy'
 import { VOTES } from './session-votes.copy'
-import { useOrder } from './vote-order'
+import { NeverAgainButton } from './never-again'
+import { NEVER_AGAIN } from './never-again.copy'
+import { useOrder, type Undone } from './vote-order'
 import { VoteRanking } from './vote-ranking'
 import { VoteCard } from './vote-card'
 import { placed, resting, useSwipe, useThrow, type Vote } from './vote-swipe'
@@ -53,14 +56,18 @@ const FIELD: Readonly<Record<Vote, string>> = {
   no: 'nao',
   like: 'gostei',
   dislike: 'naogostei',
+  never: 'nuncamais',
 }
 
 const isSeen = (vote: Vote | undefined) => vote === 'like' || vote === 'dislike'
 
+/** A não, or her Nunca mais, which is one (#400). */
+const isNo = (vote: Vote | undefined) => vote === 'no' || vote === 'never'
+
 /** How many yes films, nãos and "vi" in `votes`. */
 const tally = (votes: readonly Vote[]) => {
   const yes = votes.filter((v) => v === 'yes').length
-  const no = votes.filter((v) => v === 'no').length
+  const no = votes.filter(isNo).length
   return [yes, no, votes.length - yes - no] as const
 }
 
@@ -124,6 +131,21 @@ function useVotes(films: readonly Film[], kept: readonly Vote[] = []) {
   }
 }
 
+/** The films she saw and would rewatch (#401), from their sheets. */
+function useRewatch() {
+  const [films, setFilms] = useState<ReadonlySet<string>>(new Set())
+  return {
+    films,
+    set: (id: string, on: boolean) =>
+      setFilms((before) => {
+        const next = new Set(before)
+        if (on) next.add(id)
+        else next.delete(id)
+        return next
+      }),
+  }
+}
+
 /** The arrow key of each answer. */
 const KEYS: Readonly<Record<string, Vote>> = {
   ArrowLeft: 'no',
@@ -152,19 +174,26 @@ function useArrowKeys(active: boolean, cast: (vote: Vote) => void) {
 /** What the form posts: the version, her standing Votos (a standing sim
  * she took out from her Ordem goes as não), the deck's Votos and, from her
  * Ordem, the yes films in order (#379). */
+/** The field a standing film posts in: her answer, or what her Ordem
+ * undid it to (a não, or her Nunca mais). */
+const standingField = (f: Film, undone: ReadonlyMap<string, Undone>) =>
+  f.mine && !undone.has(f.id) ? FIELD[f.mine] : FIELD[undone.get(f.id) ?? 'no']
+
 function DeckFields({
   version,
   standing,
   undone,
   films,
   votes,
+  rewatch,
   ranking,
 }: {
   version: number
   standing: readonly Film[]
-  undone: ReadonlySet<string>
+  undone: ReadonlyMap<string, Undone>
   films: readonly Film[]
   votes: readonly Vote[]
+  rewatch: ReadonlySet<string>
   ranking: readonly Film[]
 }) {
   return (
@@ -174,7 +203,7 @@ function DeckFields({
         <input
           key={f.id}
           type="hidden"
-          name={f.mine && !undone.has(f.id) ? FIELD[f.mine] : FIELD.no}
+          name={standingField(f, undone)}
           value={f.id}
         />
       ))}
@@ -186,6 +215,11 @@ function DeckFields({
           value={films[i]?.id}
         />
       ))}
+      {films
+        .filter((f, i) => rewatch.has(f.id) && !isSeen(votes[i]))
+        .map((f) => (
+          <input key={f.id} type="hidden" name="reveria" value={f.id} />
+        ))}
       {ranking.map((f) => (
         <input key={f.id} type="hidden" name="ordem" value={f.id} />
       ))}
@@ -228,6 +262,9 @@ type CardStepProps = {
   /** What a screen reader hears, said inside the deck: the modal dialog
    * makes the page under it inert, its live region too (round 3). */
   said: string
+  /** She saw it and would rewatch it (#401). */
+  rewatch: boolean
+  onRewatch: (on: boolean) => void
 }
 
 /** The deck's own state: the sheet open, Sair asking, her first Voto
@@ -294,6 +331,8 @@ function CardStep({
   voted,
   voter,
   said,
+  rewatch,
+  onRewatch,
 }: CardStepProps) {
   const { sheet, setSheet, quitting, setQuitting, told, help, setHelp } =
     useDeckState()
@@ -369,6 +408,8 @@ function CardStep({
           film={film}
           people={people}
           onClose={close}
+          rewatch={rewatch}
+          onRewatch={onRewatch}
           cast={(vote) => {
             setSheet(false)
             toss.fling(vote)
@@ -468,17 +509,22 @@ function DeckDialog({
   )
 }
 
-/** The card's full sheet over the deck, dark like it, with the four
- * buttons labelled at its foot. */
+/** The card's full sheet over the deck, dark like it; at its foot, her
+ * Já vi, mas reveria (#401), the four buttons labelled and her Nunca mais
+ * (#400). A Voto closes it. */
 function DeckSheet({
   film,
   people,
   onClose,
+  rewatch,
+  onRewatch,
   cast,
 }: {
   film: Film
   people: VoteDeck['people']
   onClose: () => void
+  rewatch: boolean
+  onRewatch: (on: boolean) => void
   cast: (vote: Vote) => void
 }) {
   return (
@@ -493,8 +539,10 @@ function DeckSheet({
       onClose={onClose}
       dark
     >
-      <div className="sticky bottom-0 rounded-panel bg-case py-md">
+      <div className="sticky bottom-0 flex flex-col gap-md rounded-panel bg-case py-md">
+        <RewatchToggle on={rewatch} onChange={onRewatch} />
         <VoteButtons labelled cast={cast} />
+        <NeverAgainButton onPress={() => cast('never')} />
       </div>
     </FilmSheet>
   )
@@ -753,9 +801,10 @@ export function VoteCards({
     standing,
     recap,
     say,
-    drop: (i) => change(i, 'no'),
+    drop: (i, to) => change(i, to),
   })
   const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
+  const rewatch = useRewatch()
   return (
     <>
       {header?.(step)}
@@ -772,6 +821,7 @@ export function VoteCards({
           undone={order.undone}
           films={films}
           votes={votes}
+          rewatch={rewatch.films}
           ranking={step === 'ranking' ? order.films : []}
         />
         {/* While a card is up, the deck says it (`CardStep`). */}
@@ -794,6 +844,8 @@ export function VoteCards({
             voted={votes.length}
             voter={voter}
             said={said}
+            rewatch={rewatch.films.has(film.id)}
+            onRewatch={(on) => rewatch.set(film.id, on)}
           />
         ) : step === 'ranking' ? (
           <VoteRanking
@@ -931,7 +983,7 @@ function VoteRecap({
   // Manter gives the focus back to Recomeçar, which the question replaced.
   const kept = useRef(false)
   const leaving = films
-    .filter((_, i) => votes[i] === 'no' || isSeen(votes[i]))
+    .filter((_, i) => isNo(votes[i]) || isSeen(votes[i]))
     .map((f) => f.title)
   return (
     <>
@@ -1122,30 +1174,57 @@ function RecapRow({
 }) {
   return (
     <li className="flex flex-col gap-xs border-b border-rule py-md last:border-b-0">
-      <span className="min-w-0 font-display">{title}</span>
+      <span className="flex min-w-0 flex-col">
+        <span className="font-display">{title}</span>
+        {vote === 'never' && (
+          <span className="text-meta text-ink-2">{NEVER_AGAIN.label}</span>
+        )}
+      </span>
       <div
         role="group"
         aria-label={VOTES.voteOn(title)}
         className="grid grid-cols-4 gap-2xs rounded-card border-(length:--border-width-stroke) border-rule bg-surface p-1"
       >
-        {CHOICES.map((choice) => {
-          const chosen = choice.vote === vote
-          return (
-            <button
-              key={choice.vote}
-              type="button"
-              aria-pressed={chosen}
-              disabled={sending}
-              onClick={() => onChange(choice.vote)}
-              className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-field border-2 px-2xs py-xs text-center font-display text-label leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-ink-2 hover:text-ink'}`}
-            >
-              <Icon name={choice.icon} className="size-[18px]" />
-              {choice.label}
-            </button>
-          )
-        })}
+        {CHOICES.map((choice) => (
+          <RecapChoice
+            key={choice.vote}
+            choice={choice}
+            chosen={
+              choice.vote === vote || (choice.vote === 'no' && vote === 'never')
+            }
+            sending={sending}
+            onChange={onChange}
+          />
+        ))}
       </div>
     </li>
+  )
+}
+
+/** One way of the recap's switch, its glyph over its word, filled in its
+ * colour when chosen. */
+function RecapChoice({
+  choice,
+  chosen,
+  sending,
+  onChange,
+}: {
+  choice: (typeof CHOICES)[number]
+  chosen: boolean
+  sending: boolean
+  onChange: (to: Vote) => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={chosen}
+      disabled={sending}
+      onClick={() => onChange(choice.vote)}
+      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-field border-2 px-2xs py-xs text-center font-display text-label leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-ink-2 hover:text-ink'}`}
+    >
+      <Icon name={choice.icon} className="size-[18px]" />
+      {choice.label}
+    </button>
   )
 }
 

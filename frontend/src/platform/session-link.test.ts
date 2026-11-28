@@ -1,7 +1,13 @@
 import { join } from 'node:path'
-import { makeEngine, recommendSession, recordFeedback } from '@filmes/engine'
+import {
+  castVotes,
+  makeEngine,
+  recommendSession,
+  recordFeedback,
+  sessionTonight,
+} from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
-import { useFixture } from '../../../packages/engine/test/fixture'
+import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkSearch } from '#/content/session-link-address'
 import {
   closedSessionLink,
@@ -9,43 +15,84 @@ import {
   resolveSessionLink,
 } from './session-link'
 
-test('the public Session link follows the current version until Feedback closes it', async () => {
-  const fixture = useFixture()
+const ORIGIN = 'https://cinema.example'
+const AS = { owner: 'bruno' }
+
+/** Bruno's Session for `attendees`, with its link issued. */
+async function openWithLink(
+  fixture: Fixture,
+  attendees: string[],
+  count: number,
+) {
   const engine = makeEngine(fixture.vars)
   const database = join(fixture.root, 'auth.sqlite')
-  const origin = 'https://cinema.example'
-  try {
-    const first = await fixture.ok(
-      recommendSession({ attendees: ['dono', 'iara'], count: 2 }),
-      {},
-      { owner: 'bruno' },
+  const opened = await fixture.ok(
+    recommendSession({ attendees, count }),
+    {},
+    AS,
+  )
+  const session = opened.session.id
+  const issue = (owner: string, site = ORIGIN) =>
+    issueSessionLink(session, owner, engine, database, site)
+  const url = await issue('bruno')
+  if (!url) throw new Error('Expected a Session link')
+  const search: Record<string, unknown> = Object.fromEntries(
+    new URL(url).searchParams,
+  )
+  const read = (more: Record<string, unknown>, viewer: string | null = null) =>
+    resolveSessionLink(
+      sessionLinkSearch({ ...search, ...more }),
+      engine,
+      database,
+      viewer,
     )
-    const session = first.session.id
-    const issue = (owner: string, site = origin) =>
-      issueSessionLink(session, owner, engine, database, site)
-    const read = (
-      search: Record<string, unknown>,
-      viewer: string | null = null,
-    ) => resolveSessionLink(sessionLinkSearch(search), engine, database, viewer)
+  return {
+    fixture,
+    engine,
+    database,
+    opened,
+    session,
+    url,
+    search,
+    issue,
+    read,
+  }
+}
+
+type Opened = Awaited<ReturnType<typeof openWithLink>>
+
+/** `body` on a fresh Session with its link; the engine disposed after. */
+const withLink =
+  (attendees: string[], count: number, body: (o: Opened) => Promise<void>) =>
+  async () => {
+    const opened = await openWithLink(useFixture(), attendees, count)
+    try {
+      await body(opened)
+    } finally {
+      await opened.engine.dispose()
+    }
+  }
+
+const BRUNO = { person: 'bruno', name: 'Bruno', initial: 'B', color: 1 }
+const QUIM = { person: 'quim', name: 'Quim', initial: 'Q', color: 2 }
+
+test(
+  'the public Session link opens only with its key, at the current version',
+  withLink(['dono', 'iara'], 2, async ({ session, url, issue, read }) => {
     expect(await issue('bruno', '')).toBeNull()
     expect(await issue('vera')).toBeNull()
-    expect(await read({ sessao: session, chave: 'x'.repeat(43) })).toBeNull()
-
-    const url = await issue('bruno')
-    if (!url) throw new Error('Expected a Session link')
     expect(await issue('bruno')).toBe(url)
-    const search = Object.fromEntries(new URL(url).searchParams)
-    expect(await read({ ...search, chave: ['x'] })).toBeNull()
-    expect(await read({ ...search, chave: '!'.repeat(43) })).toBeNull()
-    expect(await read({ ...search, sessao: 'another-session' })).toBeNull()
-    const bruno = { person: 'bruno', name: 'Bruno', initial: 'B', color: 1 }
-    expect(await read(search)).toEqual({
+    expect(await read({ chave: 'x'.repeat(43) })).toBeNull()
+    expect(await read({ chave: ['x'] })).toBeNull()
+    expect(await read({ chave: '!'.repeat(43) })).toBeNull()
+    expect(await read({ sessao: 'another-session' })).toBeNull()
+    expect(await read({})).toEqual({
       session,
       version: 1,
       date: '2026-11-20',
       owner: 'Bruno',
       attendees: [
-        { ...bruno, owner: true },
+        { ...BRUNO, owner: true },
         { person: 'iara', name: 'Iara', initial: 'I', color: 2, owner: false },
       ],
       selected: null,
@@ -54,30 +101,29 @@ test('the public Session link follows the current version until Feedback closes 
       left: [],
       questions: 0,
     })
+  }),
+)
 
+test(
+  'the link follows the Session’s next version, with only the public card',
+  withLink(['dono', 'iara'], 2, async ({ fixture, session, read }) => {
     const second = await fixture.ok(
       recommendSession({ session, attendees: ['dono', 'quim'], count: 1 }),
       {},
-      { owner: 'bruno' },
+      AS,
     )
-    expect(await read({ ...search, presente: 'iara' })).toMatchObject({
+    expect(await read({ presente: 'iara' })).toMatchObject({
       version: 2,
       selected: null,
       films: [],
     })
     const film = second.films[0]!
-    const quim = {
-      person: 'quim',
-      name: 'Quim',
-      initial: 'Q',
-      color: 2,
-      owner: false,
-    }
-    const asQuim = await read({ ...search, presente: 'quim' })
+    const quim = { ...QUIM, owner: false }
+    const asQuim = await read({ presente: 'quim' })
     expect(asQuim).toMatchObject({
       session,
       version: 2,
-      attendees: [{ ...bruno, owner: true }, quim],
+      attendees: [{ ...BRUNO, owner: true }, quim],
       selected: quim,
       films: [
         {
@@ -92,73 +138,134 @@ test('the public Session link follows the current version until Feedback closes 
     })
     // Only the public card: no Evidence, Fato or Nota prevista.
     expect(JSON.stringify(asQuim)).not.toMatch(/evidence|utility|predicted/u)
+  }),
+)
 
+test(
+  'the opener is chosen only by her login, and Feedback closes the link',
+  withLink(['dono', 'quim'], 1, async (o) => {
+    const { fixture, engine, database, session, search, issue, read } = o
+    const film = o.opened.films[0]!
     // The opener is chosen only by her login (#376): the link alone, or
     // another Dono's login, does not open it as her.
-    expect((await read({ ...search, presente: 'bruno' }))?.selected).toBeNull()
-    expect(
-      (await read({ ...search, presente: 'bruno' }, 'vera'))?.selected,
-    ).toBeNull()
-    expect(await read({ ...search, presente: 'bruno' }, 'bruno')).toMatchObject(
-      {
-        selected: { ...bruno, owner: true },
-        films: [{ id: film.id }],
-        questions: 0,
-      },
-    )
+    expect((await read({ presente: 'bruno' }))?.selected).toBeNull()
+    expect((await read({ presente: 'bruno' }, 'vera'))?.selected).toBeNull()
+    expect(await read({ presente: 'bruno' }, 'bruno')).toMatchObject({
+      selected: { ...BRUNO, owner: true },
+      films: [{ id: film.id }],
+      questions: 0,
+    })
 
-    await fixture.ok(
-      recordFeedback({ session, film: null }),
-      {},
-      { owner: 'bruno' },
-    )
+    await fixture.ok(recordFeedback({ session, film: null }), {}, AS)
     expect(await issue('bruno')).toBeNull()
-    expect(await read({ ...search, presente: 'quim' })).toBeNull()
+    expect(await read({ presente: 'quim' })).toBeNull()
     // The closed Session is told apart from a broken link.
-    const closed = (search: Record<string, unknown>) =>
-      closedSessionLink(sessionLinkSearch(search), engine, database)
-    expect(await closed(search)).toEqual({ chosen: null })
-    expect(await closed({ ...search, chave: 'x'.repeat(43) })).toBeNull()
-    expect(await closed({ ...search, sessao: 'another-session' })).toBeNull()
-  } finally {
-    await engine.dispose()
-  }
-})
+    const closed = (more: Record<string, unknown>) =>
+      closedSessionLink(
+        sessionLinkSearch({ ...search, ...more }),
+        engine,
+        database,
+      )
+    expect(await closed({})).toEqual({ chosen: null })
+    expect(await closed({ chave: 'x'.repeat(43) })).toBeNull()
+    expect(await closed({ sessao: 'another-session' })).toBeNull()
+  }),
+)
 
-test('a closed Session’s link names the film the night ended with', async () => {
-  const fixture = useFixture()
-  const engine = makeEngine(fixture.vars)
-  const database = join(fixture.root, 'auth.sqlite')
-  try {
-    const opened = await fixture.ok(
-      recommendSession({ attendees: ['dono', 'iara'], count: 1 }),
-      {},
-      { owner: 'bruno' },
-    )
-    const session = opened.session.id
-    const url = await issueSessionLink(
-      session,
-      'bruno',
-      engine,
-      database,
-      'https://cinema.example',
-    )
-    if (!url) throw new Error('Expected a Session link')
-    const search = sessionLinkSearch(
-      Object.fromEntries(new URL(url).searchParams),
-    )
+test(
+  'a closed Session’s link names the film the night ended with',
+  withLink(['dono', 'iara'], 1, async (o) => {
+    const { fixture, engine, database, session } = o
+    const search = sessionLinkSearch(o.search)
     // Still open: not closed.
     expect(await closedSessionLink(search, engine, database)).toBeNull()
-    const film = opened.films[0]!
-    await fixture.ok(
-      recordFeedback({ session, film: film.id }),
-      {},
-      { owner: 'bruno' },
-    )
+    const film = o.opened.films[0]!
+    await fixture.ok(recordFeedback({ session, film: film.id }), {}, AS)
     expect(await closedSessionLink(search, engine, database)).toEqual({
       chosen: film.title,
     })
-  } finally {
-    await engine.dispose()
-  }
-})
+  }),
+)
+
+const ATTENDEES = ['dono', 'iara', 'quim']
+
+test(
+  'before she sends her Votos, a Presente sees the engine’s order, not the group’s (#397)',
+  withLink(ATTENDEES, 3, async ({ fixture, session, opened, read }) => {
+    const [a, b, c] = opened.films.map((f) => f.id) as [string, string, string]
+    const screen = async (presente: string) =>
+      (await read({ presente }))?.films.map((f) => `${f.position}. ${f.id}`)
+
+    // Iara's Ordem puts c first: the group's order now reveals her yes.
+    const cast = await fixture.ok(
+      castVotes({
+        session,
+        person: 'iara',
+        version: 1,
+        votes: [c, a, b].map((film) => ({ film, vote: 'yes' as const })),
+        ranking: [c, a, b],
+      }),
+      {},
+      AS,
+    )
+    const keep = [cast.keep.join(',')]
+    await fixture.ok(
+      recommendSession({ session, attendees: ATTENDEES, keep }),
+      {},
+      AS,
+    )
+
+    expect(await screen('iara')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
+    expect(await screen('quim')).toEqual([`1. ${a}`, `2. ${b}`, `3. ${c}`])
+
+    // Once Quim sends his, he sees the group's order.
+    const votes = [{ film: b, vote: 'yes' as const }]
+    await fixture.ok(
+      castVotes({ session, person: 'quim', version: 2, votes }),
+      {},
+      AS,
+    )
+    expect(await screen('quim')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
+  }),
+)
+
+test(
+  'a Presente who sent only a Vi e gostei has voted, and sees the group’s order (#397)',
+  withLink(ATTENDEES, 3, async ({ fixture, session, opened, read }) => {
+    const [a, b, c] = opened.films.map((f) => f.id) as [string, string, string]
+    const screen = async (presente: string) =>
+      (await read({ presente }))?.films.map((f) => f.id)
+    const cast = await fixture.ok(
+      castVotes({
+        session,
+        person: 'iara',
+        version: 1,
+        votes: [c, a, b].map((film) => ({ film, vote: 'yes' as const })),
+        ranking: [c, a, b],
+      }),
+      {},
+      AS,
+    )
+    const keep = [cast.keep.join(',')]
+    await fixture.ok(
+      recommendSession({ session, attendees: ATTENDEES, keep }),
+      {},
+      AS,
+    )
+
+    await fixture.ok(
+      castVotes({
+        session,
+        person: 'quim',
+        version: 2,
+        votes: [],
+        seen: [{ film: b, reaction: 'like' }],
+      }),
+      {},
+      AS,
+    )
+    expect(await screen('quim')).toEqual([c, a, b])
+    const tonight = await fixture.ok(sessionTonight(session), {}, AS)
+    expect(tonight?.waiting).not.toContain('quim')
+  }),
+)

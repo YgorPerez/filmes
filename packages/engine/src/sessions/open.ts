@@ -62,6 +62,7 @@ import {
   sessionBody,
   sessionIds,
   sessionRelative,
+  storedTonight,
   writeSession,
 } from './file.ts'
 import { sessionOrder } from './order.ts'
@@ -183,6 +184,9 @@ export const recommendationFields = (
         field,
         toYaml((recommendation as unknown as Record<string, unknown>)[field]),
       ])
+  // The order without the Ordens, for the Session link (#397).
+  if (recommendation.engineOrder !== undefined)
+    fields.push(['engine_order', toYaml(recommendation.engineOrder)])
   return fields
 }
 
@@ -313,6 +317,9 @@ export interface SessionSummary extends OpenSession {
   readonly open: boolean
   /** The chosen film's IMDb id, or null (open, or "não vimos nada"). */
   readonly chosen: string | null
+  /** The film a Dono confirmed for tonight (Hoje é este, #398), or null:
+   * "Contar como foi" starts with it. */
+  readonly tonight: string | null
   readonly moods: ReadonlyArray<string>
   readonly constraints: ReadonlyArray<string>
   /** What the Dono added from the Cartaz, in order (#272). */
@@ -363,6 +370,7 @@ const summary = (id: string, front: YamlMapping): SessionSummary => {
     version: Number(yamlToJson(currentVersion(front).get('version') ?? null)),
     open: isOpen(front),
     chosen: typeof chosen === 'string' ? chosen : null,
+    tonight: storedTonight(front)?.film ?? null,
     moods: Array.isArray(moods) ? moods.map(String) : [],
     constraints: contextLabels(context),
     additions: additionsOf(front),

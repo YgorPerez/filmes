@@ -91,6 +91,7 @@ export const SESSIONS = {
       'perguntas-descartadas': 'Respostas descartadas.',
       contada: 'Feedback gravado e Sessão fechada.',
       corrigida: 'Correção gravada: o que foi contado agora é este.',
+      hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
     } satisfies Record<SessionNotice, string>,
     refusals: {
       nada: 'Nada marcado ainda.',
@@ -101,6 +102,9 @@ export const SESSIONS = {
       fechada: 'Esta Sessão já está fechada.',
       regerar:
         'A resposta ficou gravada, mas não deu para refazer a Recomendação agora. Tente de novo daqui a pouco.',
+      hoje: 'Esse filme saiu da lista. Veja a sugestão de novo.',
+      'hoje-presente':
+        'Só um Dono entre os Presentes confirma o filme de hoje.',
       indisponivel:
         'Não deu para gravar a resposta agora. Tente de novo daqui a pouco.',
       falha:
@@ -166,6 +170,16 @@ export const SESSIONS = {
     byNone: 'ninguém',
     moods: 'Clima',
     moodsLead: 'Puxa a ordem, nunca tira um filme.',
+    /** The Programas' chips (#402). */
+    presets: 'Programas',
+    presetsLead:
+      'Toque num para marcar os Climas e as Restrições dele, sem perder o que já marcou.',
+    /** What a Programa marks, after its chip. */
+    presetSummary: {
+      since: (year: number) => `desde ${year}`,
+      until: (year: number) => `até ${year}`,
+      language: (code: string) => `idioma ${code}`,
+    },
     count: 'Quantos filmes',
     countHint: 'deixe em branco para usar o padrão',
     words: 'Em uma frase',
