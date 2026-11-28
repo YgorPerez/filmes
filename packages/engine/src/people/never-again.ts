@@ -15,7 +15,7 @@ import { resolvePerson } from './people.ts'
 import { addItem, type Person } from './Person.ts'
 
 /** The Veto's text, as she said it. */
-export const NEVER_AGAIN = 'nunca mais'
+const NEVER_AGAIN = 'nunca mais'
 
 /** A film someone said Nunca mais to. */
 export interface NeverAgainAsked {
@@ -65,9 +65,7 @@ export const recordNeverAgain = (
       if (added) changed.add(slug)
       vetoes.push({ person: slug, film, title, new: added })
     }
-    for (const slug of changed) {
-      const person = people.get(slug)
-      if (person !== undefined) yield* savePersonAndSync(db, person)
-    }
+    for (const [slug, person] of people)
+      if (changed.has(slug)) yield* savePersonAndSync(db, person)
     return vetoes
   })
