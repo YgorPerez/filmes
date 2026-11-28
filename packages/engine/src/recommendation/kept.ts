@@ -43,6 +43,7 @@ import { Effect } from 'effect'
 import { thousandsDot } from '../compat/number.ts'
 import { pyStrValue, yamlToJson, type YamlMapping } from '../data/yaml.ts'
 import { ratingText } from '../evidence/wording.ts'
+import { SEEN_AGAINST } from '../people/rewatch.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import type { Weights } from '../runtime/Weights.ts'
@@ -295,7 +296,7 @@ const sawIt = (
 ): Effect.Effect<string[], SqliteError> =>
   Effect.map(
     db.all(
-      `SELECT DISTINCT pessoa FROM ja_vistos WHERE filme_id = ? AND data >= ? AND pessoa IN (${people.map(() => '?').join(', ')})`,
+      `SELECT DISTINCT pessoa FROM ${SEEN_AGAINST} WHERE filme_id = ? AND data >= ? AND pessoa IN (${people.map(() => '?').join(', ')})`,
       filmId,
       since,
       ...people,
