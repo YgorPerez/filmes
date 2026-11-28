@@ -584,6 +584,10 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   duplicate_item: 'indisponivel',
   // Not met on create: changing a Session (map #369).
   not_attending: 'indisponivel',
+  // Not met on create: a guest joining by the Session's link (#399).
+  name_required: 'nome',
+  name_too_long: 'nome',
+  not_guest: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it

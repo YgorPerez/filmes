@@ -13,6 +13,7 @@ import {
   readPeople,
   readSession,
   sessionDuration,
+  sessionGuests,
   sessionVersions,
   shownFilms,
   yamlToJson,
@@ -30,13 +31,15 @@ import { openAuthDatabase } from './auth-database'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
- * Cartaz's; `owner` marks who opened the Session. */
+ * Cartaz's; `owner` marks who opened the Session, `guest` one who joined
+ * by the link (#399), who may bring her own Letterboxd or Trakt. */
 export type LinkPerson = {
   person: string
   name: string
   initial: string
   color: number
   owner: boolean
+  guest?: boolean
 }
 
 /** A film of the current screen, with its public card (null when the
@@ -295,6 +298,7 @@ export async function resolveSessionLink(
   if (people.exitCode !== 0) return null
   const names = new Map(people.output.map((p) => [p.slug, p.name]))
   const owner = text(yamlToJson(front.get('owner') ?? null))
+  const guests = new Set(sessionGuests(front))
   const attendees: LinkPerson[] = billboardPeople(
     attendeeSlugs(yamlToJson(front.get('attendees') ?? null)),
     names,
@@ -305,6 +309,7 @@ export async function resolveSessionLink(
     initial,
     color,
     owner: opened,
+    ...(guests.has(slug) && { guest: true }),
   }))
   const selected =
     attendees.find(
