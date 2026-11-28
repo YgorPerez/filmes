@@ -76,8 +76,8 @@ export async function pairwisePage(
     engine.run(groupPickQuestion(request)),
   ])
   if (asked.exitCode !== 0 || picks.exitCode !== 0) {
-    if (asked.exitCode !== 0) logEngineError(asked)
-    if (picks.exitCode !== 0) logEngineError(picks)
+    for (const failed of [asked, picks])
+      if (failed.exitCode !== 0) logEngineError(failed)
     return null
   }
   const { answered, pairs } = asked.output
@@ -96,17 +96,21 @@ export async function pairwisePage(
     answered,
     total,
     pair: next ? [withCover(next[0]), withCover(next[1])] : null,
-    ...(groups.length > 0 && {
-      groups: {
-        max: MAX_GROUP_PICKS,
-        choices: groups.map((group) => ({
-          ...group,
-          films: group.films.map(withCover),
-        })),
-      },
-    }),
+    ...(groups.length > 0 && { groups: pickGroups(groups, withCover) }),
   }
 }
+
+/** The groups to pick, each film with its cover (#415). */
+const pickGroups = (
+  groups: ReadonlyArray<GroupChoice>,
+  withCover: (film: FilmRef) => PairFilm,
+): NonNullable<PairwisePage['groups']> => ({
+  max: MAX_GROUP_PICKS,
+  choices: groups.map((group) => ({
+    ...group,
+    films: group.films.map(withCover),
+  })),
+})
 
 const field = (form: FormData, name: string) => {
   const value = form.get(name)

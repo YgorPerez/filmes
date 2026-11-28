@@ -85,6 +85,7 @@ import {
   byMinRating,
   byVeto,
   droppedFilms,
+  engineOrderOf,
   isKept,
   isNew,
   keptWarning,
@@ -177,6 +178,9 @@ export interface Recommendation {
   readonly kept?: ReadonlyArray<string>
   /** Only when regenerating: what left the previous version, and why. */
   readonly dropped?: ReadonlyArray<Dropped>
+  /** Only when the Ordens of the group swipe moved the kept films (#397):
+   * the films' ids in the order without them. */
+  readonly engineOrder?: ReadonlyArray<string>
   /** Only when the list came up short and a Restrição was relaxed to fill
    * it (#358): which, and how many of the films came in by it. */
   readonly relaxed?: ReadonlyArray<RelaxedConstraint>
@@ -716,6 +720,8 @@ interface Placement {
   readonly placed: ReadonlyArray<readonly [number, Ordered]>
   readonly betId: string | undefined
   readonly cautiousBet: boolean
+  /** When the Ordens moved the kept films (#397): the order without them. */
+  readonly engineOrder?: ReadonlyArray<string>
 }
 
 interface Bets {
@@ -797,6 +803,18 @@ const placeRegenerated = (
     const regenerate = rankKept(asked, fixed, idOf)
     const others = ordered.filter((item) => !r.kept(item.film.id))
     const places = Math.max(count - fixed.length, 0)
+    // The places, and the order without the Ordens when they moved them.
+    const placing = (
+      at: Regenerate,
+      stay: ReadonlyArray<Ordered>,
+      regular: ReadonlyArray<Ordered>,
+    ) => {
+      const engineOrder = engineOrderOf(at, stay, regular, count, idOf)
+      return {
+        placed: place(at, stay, regular, count, idOf),
+        ...(engineOrder !== null && { engineOrder }),
+      }
+    }
     // A kept bet stays the bet; else a new one, if its place is free.
     const keptBet = fixed.find((item) => item.film.id === regenerate.bet)
     const canBet =
@@ -805,17 +823,17 @@ const placeRegenerated = (
       fixed.every((item) => regenerate.positions.get(item.film.id) !== betAt)
     const regularPlaces = Effect.map(
       regularFill(r, others, fixed, places),
-      (regular) => place(regenerate, fixed, regular, count, idOf),
+      (regular) => placing(regenerate, fixed, regular),
     )
     if (keptBet !== undefined)
       return {
-        placed: yield* regularPlaces,
+        ...(yield* regularPlaces),
         betId: keptBet.film.id,
         cautiousBet: regenerate.cautiousBet ?? false,
       }
     if (!canBet)
       return {
-        placed: yield* regularPlaces,
+        ...(yield* regularPlaces),
         betId: undefined,
         cautiousBet: false,
       }
@@ -832,16 +850,9 @@ const placeRegenerated = (
         ).length,
     )
     return {
-      placed:
-        bet === undefined
-          ? place(regenerate, fixed, regular, count, idOf)
-          : place(
-              withBetAt(regenerate, bet, betAt),
-              [...fixed, bet],
-              regular,
-              count,
-              idOf,
-            ),
+      ...(bet === undefined
+        ? placing(regenerate, fixed, regular)
+        : placing(withBetAt(regenerate, bet, betAt), [...fixed, bet], regular)),
       betId: bet?.film.id,
       cautiousBet: cautious,
     }
@@ -1050,6 +1061,7 @@ const recommendation = (
     readonly removed: ReadonlyMap<string, RemovalCause>
     readonly group: GroupSatisfaction | null
     readonly warningsBefore: number
+    readonly engineOrder: ReadonlyArray<string> | undefined
   },
 ): RankEffect<Recommendation> =>
   Effect.gen(function* () {
@@ -1090,6 +1102,9 @@ const recommendation = (
           new Set(films.map((f) => f.id)),
           done.removed,
         ),
+      }),
+      ...(done.engineOrder !== undefined && {
+        engineOrder: done.engineOrder,
       }),
       ...relaxedIn(r, films),
     }
@@ -1162,7 +1177,13 @@ export const rank = (
     if (options.regenerate !== undefined)
       for (const [filmId, cause] of removed)
         yield* run.warn(keptWarning(options.regenerate, filmId, cause))
-    return yield* recommendation(r, { films, removed, group, warningsBefore })
+    return yield* recommendation(r, {
+      films,
+      removed,
+      group,
+      warningsBefore,
+      engineOrder: placement.engineOrder,
+    })
   })
 
 /** A recommendation request, as an edge (the MCP, the app) gives it. The Restrições it asks for are its
