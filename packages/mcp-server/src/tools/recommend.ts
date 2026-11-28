@@ -13,6 +13,8 @@ export const MOODS = [
   'assustador',
   'ação',
   'sombrio',
+  'conhecido',
+  'desconhecido',
 ]
 
 const person = z
@@ -47,10 +49,10 @@ export default defineTool({
     'Presentes por slug, nome ou apelido; "dono" é o Dono. ' +
     'Restrições opcionais (duração, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, parecido) tiram filmes antes da ordenação; ' +
     '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
-    'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
+    'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
     'e da Satisfação, quando um Presente que saiu das Sessões recentes menos satisfeito fez o filme subir. ' +
-    'Clima, grupo ou sozinho, a nota do IMDb e as premiações puxam a ordem; a nota da crítica só reordena os 50 primeiros. ' +
-    'Prêmios, indicações e a nota da crítica não contam como Fato. ' +
+    'Clima, grupo ou sozinho, a nota do IMDb, as premiações e as listas curadas puxam a ordem; a nota da crítica só reordena os 50 primeiros. ' +
+    'Prêmios, indicações, listas curadas e a nota da crítica não contam como Fato. ' +
     '`satisfaction` traz a Satisfação de cada Presente (0 a 1, média das reações nas últimas Sessões em grupo com alguém de hoje) e `disagreement` a mais alta menos a mais baixa, na Regra padrão em grupo; ' +
     'quem está abaixo da mais alta pesa mais na ordem. ' +
     'Com `similar`, só passam os parecidos com as referências, e cada filme traz a linha "parecido com X: ...", que não é Fato. ' +
@@ -94,7 +96,9 @@ export default defineTool({
         `Climas do pedido, do vocabulário fixo: ${MOODS.join(', ')}. ` +
           'Traduza o pedido livre para esses nomes, um ou mais: "algo leve" é leve; "leve e engraçado" é leve e pra rir; ' +
           '"pra dar risada" é pra rir; "de roer as unhas" é tenso; "pesado, escuro" é sombrio. ' +
-          '"Tipo X, só que mais sombrio" é X em `similar` com sombrio aqui. Fora da lista, o motor devolve um aviso',
+          '"Tipo X, só que mais sombrio" é X em `similar` com sombrio aqui. ' +
+          'conhecido e desconhecido puxam pelos votos do IMDb: "algo famoso" é conhecido; "nada muito conhecido", "pouco conhecido" é desconhecido. ' +
+          'Fora da lista, o motor devolve um aviso',
       ),
     count: z
       .number()
@@ -200,7 +204,8 @@ export default defineTool({
       .optional()
       .describe(
         '"nada de terror", "sem comédia": os Climas do vocabulário de moods a tirar. Sai o filme de um dos ' +
-          'gêneros ou das tags do Clima; o Clima pedido em moods só puxa a ordem, este só tira',
+          'gêneros ou das tags do Clima; o Clima pedido em moods só puxa a ordem, este só tira. ' +
+          'conhecido e desconhecido não tiram filme: "nada famoso" é desconhecido em moods',
       ),
     similar: z
       .array(imdbId)
