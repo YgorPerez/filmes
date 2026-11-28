@@ -74,6 +74,17 @@ test('a Presente answers the pairs one at a time through the Session link', asyn
       b: b.id,
       escolha: b.id,
     }
+    // `null`: a server with no origin configured.
+    const answer = (
+      form: Record<string, string>,
+      origin: string | null = ORIGIN,
+    ) =>
+      pairwiseAnswerAction(
+        post('/participar/perguntas/enviar', form),
+        engine,
+        database,
+        origin ?? undefined,
+      )
     const send = (headers: Record<string, string>) =>
       pairwiseAnswerAction(
         post('/participar/perguntas/enviar', fields, headers),
@@ -101,47 +112,23 @@ test('a Presente answers the pairs one at a time through the Session link', asyn
     expect(second!.pair!.map((f) => f.id)).toEqual(['tt9000702', 'tt9000105'])
 
     // The same pair again is no longer asked.
-    const again = await pairwiseAnswerAction(
-      post('/participar/perguntas/enviar', fields),
-      engine,
-      database,
-      ORIGIN,
-    )
+    const again = await answer(fields)
     expect(again.headers.get('location')).toBe(`${back}&erro=1`)
 
     // A form without the pair keeps nothing.
     const { a: _a, ...withoutPair } = fields
-    const partial = await pairwiseAnswerAction(
-      post('/participar/perguntas/enviar', withoutPair),
-      engine,
-      database,
-      ORIGIN,
-    )
+    const partial = await answer(withoutPair)
     expect(partial.headers.get('location')).toBe(`${back}&erro=1`)
     // A server with no origin configured takes no form.
-    expect(
-      (
-        await pairwiseAnswerAction(
-          post('/participar/perguntas/enviar', fields),
-          engine,
-          database,
-          undefined,
-        )
-      ).status,
-    ).toBe(403)
+    expect((await answer(fields, null)).status).toBe(403)
 
     // A key that does not open the Session writes nothing.
-    const forged = await pairwiseAnswerAction(
-      post('/participar/perguntas/enviar', {
-        ...fields,
-        chave: 'x'.repeat(43),
-        a: 'tt9000702',
-        b: 'tt9000105',
-      }),
-      engine,
-      database,
-      ORIGIN,
-    )
+    const forged = await answer({
+      ...fields,
+      chave: 'x'.repeat(43),
+      a: 'tt9000702',
+      b: 'tt9000105',
+    })
     expect(forged.headers.get('location')).toBe('/participar')
     expect(
       (await pairwisePage(search('teo'), engine, database))?.answered,
