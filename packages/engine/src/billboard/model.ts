@@ -37,6 +37,11 @@
 // marked `again`. The Motivo is the one the Session file kept for each film
 // when the Recomendação was made; a Session from before has no sections.
 //
+// While the Session is open, `tonight` carries Hoje é este (#398): the first
+// film of the group order from the Votos so far (before any Voto, of the
+// current order), or the one a Dono confirmed, with its section's title as
+// its Motivo.
+//
 // With `shown` (IMDb ids), the Cartaz has only those films of the
 // Recomendação, in that order and numbered from 1: the list the Dono sees.
 // `billboard` then records them in `shown` (`sessao.mostrar`).
@@ -111,6 +116,7 @@ import {
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
+import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 
 /** The person colours of the design (`person-1` to `person-6`), by the
  * Presente's order. */
@@ -268,6 +274,24 @@ export interface BillboardNotes {
   readonly comments: ReadonlyArray<string>
 }
 
+/** Hoje é este (#398): tonight's film of an open Session, the one a Dono
+ * confirmed or the suggestion, the first film of the group order. */
+export interface BillboardTonight {
+  readonly film: string
+  /** The Portuguese title when the film has a card, else the screen's. */
+  readonly title: string
+  /** Its Motivo, as the title of its section ("Porque você e Iara gostam
+   * de Rui Tavares", "Aposta"), naming only whoever looks with `viewers`;
+   * null in "Outras escolhas" or in a Session from before #183. */
+  readonly reason: string | null
+  /** A Dono confirmed it: the Votos are closed. */
+  readonly confirmed: boolean
+  /** The Presentes (slugs) who have sent no Votos yet. Empty: everyone
+   * voted, and the suggestion shows by itself; otherwise only a Dono who
+   * asks for it sees it. */
+  readonly waiting: ReadonlyArray<string>
+}
+
 /** A run of neighbouring films with the same Motivo, under its title. */
 export interface BillboardSection {
   /** `bet`: the Aposta; `other`: films with no Motivo for them. */
@@ -307,6 +331,9 @@ export interface Billboard {
   readonly open: boolean
   /** Only when the Session has Feedback and its chosen film has no card. */
   readonly chosen?: BillboardChosen
+  /** Only while the Session is open, once a Presente voted or a Dono
+   * confirmed tonight's film (#398). */
+  readonly tonight?: BillboardTonight
 }
 
 export interface BillboardRequestInput {
@@ -760,7 +787,7 @@ const likedBy = (
 /** The films in sections: a run of neighbours with the same Motivo is one;
  * the Aposta is always its own. */
 const sectionsOf = (
-  films: ReadonlyArray<BillboardFilm>,
+  films: ReadonlyArray<Pick<BillboardFilm, 'id' | 'bet'>>,
   reasons: ReadonlyMap<string, FilmReason | null>,
   people: ReadonlyArray<BillboardPerson>,
   bodies: ReadonlyArray<FilmInBody>,
@@ -799,6 +826,26 @@ const sectionsOf = (
     again: runs.slice(0, i).some((r) => r.key === run.key),
     films: run.films,
   }))
+}
+
+/** Tonight's film (#398) with its Motivo, the title of its section among
+ * `sections`. */
+const tonightCard = (
+  tonight: Tonight | null,
+  cards: ReadonlyArray<Pick<BillboardFilm, 'id' | 'title'>>,
+  sections: ReadonlyArray<BillboardSection>,
+): BillboardTonight | null => {
+  if (tonight === null) return null
+  const section = sections.find((s) => s.films.includes(tonight.film))
+  return {
+    film: tonight.film,
+    title:
+      cards.find((card) => card.id === tonight.film)?.title ?? tonight.title,
+    reason:
+      section === undefined || section.kind === 'other' ? null : section.title,
+    confirmed: tonight.confirmed,
+    waiting: tonight.waiting,
+  }
 }
 
 const onlyShown = (
@@ -1042,6 +1089,19 @@ export const billboardModel = (
           feedback === null || cards.some((c) => c.id === feedback.chosen)
             ? null
             : yield* chosenWithoutCard(db, feedback, listed, attendees)
+        // Tonight's Motivo names only whoever looks, as her sheets do.
+        const tonight = tonightCard(
+          tonightOf(front),
+          cards,
+          withReasons
+            ? sectionsOf(
+                cards,
+                reasons,
+                people.filter((p) => visible.includes(p.slug)),
+                films,
+              )
+            : [],
+        )
         return {
           session: id,
           version: Number(
@@ -1062,6 +1122,7 @@ export const billboardModel = (
           moodChoices: (yield* readMoods).map((m) => m.name),
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
+          ...(tonight !== null && { tonight }),
         }
       }),
     )

@@ -587,6 +587,33 @@ describe('the marks', () => {
   })
 })
 
+describe('Já vi, mas reveria (#401)', () => {
+  const unseen = { ...MODEL, request: { ...MODEL.request, unseen: true } }
+  const open = (n: number) =>
+    userEvent.click(
+      card(n).getByRole('button', { name: 'Já vi, mas reveria…' }),
+    )
+
+  it('goes in the text, takes no Trocar and replaces that Presente’s Já vi', async () => {
+    const user = userEvent.setup()
+    render(<Billboard billboard={unseen} action="/x" />)
+    await user.click(card(1).getByRole('button', { name: 'Iara' }))
+    expect(text()).toContain('1 tt9000104 · já vi: iara · trocar: já vi\n')
+
+    await open(1)
+    await user.click(card(1).getByRole('button', { name: 'Iara reveria' }))
+    expect(text()).toBe(
+      '#cartaz 2026-11-20-iara v2\n1 tt9000104 · reveria: iara\n',
+    )
+    expect(pressed(card(1).getByRole('button', { name: 'Trocar' }))).toBe(false)
+    expect(screen.getByText('1 Reveria')).toBeTruthy()
+
+    await user.click(card(1).getByRole('button', { name: 'Iara' }))
+    expect(text()).toContain('1 tt9000104 · já vi: iara · trocar: já vi\n')
+    expect(text()).not.toContain('reveria')
+  })
+})
+
 describe('the marks, Trocar marked for them', () => {
   const unseen = { ...MODEL, request: { ...MODEL.request, unseen: true } }
   const swap = (n: number) => card(n).getByRole('button', { name: 'Trocar' })
@@ -670,6 +697,38 @@ describe('the marks, Trocar marked for them', () => {
     await user.click(card(1).getByRole('button', { name: '3 de 5' }))
     expect(pressed(swap(1))).toBe(true)
     expect(card(1).getByText('Trocar marcado: Iara já viu')).toBeTruthy()
+  })
+})
+
+describe('the marks, Nunca mais (#400)', () => {
+  const swap = (n: number) => card(n).getByRole('button', { name: 'Trocar' })
+  const never = (n: number) =>
+    card(n).getByRole('button', { name: 'Nunca mais' })
+
+  it('marks the Trocar, says why and goes in the text in its place', async () => {
+    const user = userEvent.setup()
+    render(<Billboard billboard={MODEL} action="/x" />)
+    await user.click(never(2))
+    expect(pressed(never(2))).toBe(true)
+    expect(pressed(swap(2))).toBe(true)
+    expect(card(2).getByText(/^Trocar marcado: nunca mais/)).toBeTruthy()
+    expect(text()).toBe(
+      '#cartaz 2026-11-20-iara v2\n2 tt9000105 · nunca mais\n',
+    )
+    expect(screen.getByText('1 Nunca mais')).toBeTruthy()
+
+    await user.click(never(2))
+    expect(pressed(swap(2))).toBe(false)
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+  })
+
+  it('taking the Trocar off takes the Nunca mais off too', async () => {
+    const user = userEvent.setup()
+    render(<Billboard billboard={MODEL} action="/x" />)
+    await user.click(never(2))
+    await user.click(swap(2))
+    expect(pressed(never(2))).toBe(false)
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
   })
 })
 
@@ -1212,6 +1271,7 @@ describe('parseMarks', () => {
               thoughts: 'x',
               swap: 'sim',
               swapWhy: 'sim',
+              never: 'sim',
               stars: 9,
               comment: 2,
             },
@@ -1228,19 +1288,23 @@ describe('parseMarks', () => {
       films: {
         tt9000104: {
           seen: ['iara'],
+          rewatch: [],
           ratings: { iara: '8' },
           thoughts: {},
           swap: false,
           swapWhy: null,
+          never: false,
           stars: 0,
           comment: '',
         },
         tt9000105: {
           seen: [],
+          rewatch: [],
           ratings: {},
           thoughts: {},
           swap: false,
           swapWhy: null,
+          never: false,
           stars: 0,
           comment: '',
         },

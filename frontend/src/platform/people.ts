@@ -8,6 +8,7 @@ import {
   grantAccess,
   peopleCounts,
   personAdjust,
+  personCompatibility,
   personDelete,
   personEdit,
   personSessions,
@@ -28,6 +29,7 @@ import {
   skipSetupStep,
   tasteSummary,
   type Author,
+  type Compatibility,
   type Engine,
   type ErrorOutput,
   type ErrorReason,
@@ -63,7 +65,7 @@ import {
 import type { CatalogScope } from '#/content/catalog-search'
 import { personPath } from '#/content/paths'
 import { catalogSearch } from './catalog-search'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
@@ -100,6 +102,9 @@ export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
   /** What her Notas say she likes (#273): her genres and directors; null
    * when the engine could not read them (the page does without). */
   likes: TasteSummary | null
+  /** How close each other Pessoa rates the films both rated (#403); null
+   * when the engine could not read it (the page does without). */
+  compatibility: Compatibility | null
 }
 
 /** What the screens and the actions need from the engine. */
@@ -109,6 +114,8 @@ export interface People {
   sessions(person: string): Promise<Outcome<PersonSessions>>
   /** The genres and directors of the films she gave a high Nota. */
   taste(person: string): Promise<Outcome<TasteSummary>>
+  /** Her Compatibilidade with each other Pessoa (#403). */
+  compatibility(person: string): Promise<Outcome<Compatibility>>
   tagGroups(): Promise<Outcome<TagGroupChoice[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
   email(person: string): Promise<Outcome<string | null>>
@@ -162,9 +169,13 @@ export function peopleFromEngine(engine: Engine): People {
           })),
         ),
       ),
-    view: (person) => engine.run(personView(person, { predictionError: true })),
+    view: (person) =>
+      engine.run(
+        personView(person, { predictionError: true, tasteAnalysis: true }),
+      ),
     sessions: (person) => engine.run(personSessions(person)),
     taste: (person) => engine.run(tasteSummary({ person })),
+    compatibility: (person) => engine.run(personCompatibility({ person })),
 
     email: (person) => map(engine.run(resolvePerson(person)), (p) => p.email),
     create: (input, owner) =>
@@ -386,13 +397,6 @@ const refusedItem: Outcome<never> = {
   },
 }
 
-/** An engine error the Dono cannot fix from the page goes to the server log
- * (`docker logs`), so whoever runs the server sees why. */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
-}
-
 /** What `/pessoas` lists; null when the engine cannot run here. */
 export async function peopleList(
   people: People,
@@ -419,10 +423,11 @@ export async function personPage(
     logEngineError(view)
     return null
   }
-  const [groups, sessions, taste] = await Promise.all([
+  const [groups, sessions, taste, compatibility] = await Promise.all([
     people.tagGroups(),
     people.sessions(person),
     people.taste(person),
+    people.compatibility(person),
   ])
   if (groups.exitCode !== 0) {
     logEngineError(groups)
@@ -433,6 +438,7 @@ export async function personPage(
     return null
   }
   if (taste.exitCode !== 0) logEngineError(taste)
+  if (compatibility.exitCode !== 0) logEngineError(compatibility)
   const { imports, warning: _warning, ...page } = view.output
   const viewer = { person: owner.person, name: owner.name, admin: owner.admin }
   const read = {
@@ -442,6 +448,7 @@ export async function personPage(
     sessions: sessions.output,
     imported: imports.length > 0,
     likes: taste.exitCode === 0 ? taste.output : null,
+    compatibility: compatibility.exitCode === 0 ? compatibility.output : null,
   }
   if (!owner.admin) return read
   const access = await accessOf(page.person, people)
@@ -570,6 +577,12 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   duplicate_item: 'indisponivel',
   // Not met on create: changing a Session (map #369).
   not_attending: 'indisponivel',
+  // Not met on create: a Voto after Hoje é este (#398).
+  votes_closed: 'indisponivel',
+  // Not met on create: a guest joining by the Session's link (#399).
+  name_required: 'nome',
+  name_too_long: 'nome',
+  not_guest: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it

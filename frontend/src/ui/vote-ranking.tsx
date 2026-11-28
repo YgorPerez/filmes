@@ -10,14 +10,17 @@ import type { VoteDeck } from '#/platform/session-votes'
 import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import { FilmSheet } from './film-sheet'
+import { NeverAgainButton } from './never-again'
 import { FilmCover } from './session-link'
+import type { Undone } from './vote-order'
 import { VOTES } from './session-votes.copy'
 
 // The Ordem (#379): after the deck, with two or more yes films, she puts her
 // sim films in the order she wants them, the one she wants most first. A
 // list with the tape and a handle on each row: the handle drags the row
 // (pointer) or moves it with ↑ ↓ (keyboard), and a tap on the film opens
-// its full sheet, where a Não is the swipe's não. Enviar votos sends the
+// its full sheet, where a Não is the swipe's não, and Nunca mais is hers
+// (#400). Enviar votos sends the
 // order as it is, so the step can be skipped.
 
 type Film = VoteDeck['films'][number]
@@ -69,8 +72,8 @@ export function VoteRanking({
   people: readonly BillboardPerson[]
   sending: boolean
   move: (from: number, to: number) => void
-  /** A Não from the film's sheet. */
-  drop: (id: string) => void
+  /** A Não, or her Nunca mais (#400), from the film's sheet. */
+  drop: (id: string, to?: Undone) => void
   back: () => void
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -164,27 +167,38 @@ export function VoteRanking({
           people={people}
           onClose={() => setOpen(null)}
         >
-          <div className="sticky bottom-0 flex flex-col gap-xs rounded-panel bg-case py-md">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(null)
-                drop(sheet.id)
-              }}
-              className={buttonVariants({
-                variant: 'option',
-                className: 'self-center',
-              })}
-            >
-              <Icon name="close" className="size-[18px]" />
-              {VOTES.rankNo}
-            </button>
-            <p className="text-center text-meta text-case-ink-2">
-              {VOTES.rule.noDoes}
-            </p>
-          </div>
+          <RankSheetActions
+            drop={(to) => {
+              setOpen(null)
+              drop(sheet.id, to)
+            }}
+          />
         </FilmSheet>
       )}
     </>
+  )
+}
+
+/** The foot of a film's sheet in the Ordem: a Não, which is the swipe's
+ * não, and her Nunca mais (#400). */
+function RankSheetActions({ drop }: { drop: (to: Undone) => void }) {
+  return (
+    <div className="sticky bottom-0 flex flex-col gap-xs rounded-panel bg-case py-md">
+      <button
+        type="button"
+        onClick={() => drop('no')}
+        className={buttonVariants({
+          variant: 'option',
+          className: 'self-center',
+        })}
+      >
+        <Icon name="close" className="size-[18px]" />
+        {VOTES.rankNo}
+      </button>
+      <p className="text-center text-meta text-case-ink-2">
+        {VOTES.rule.noDoes}
+      </p>
+      <NeverAgainButton onPress={() => drop('never')} />
+    </div>
   )
 }

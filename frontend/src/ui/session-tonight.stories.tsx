@@ -1,0 +1,90 @@
+// Hoje é este (#398): tonight's film over the Cartaz and on the Link da
+// Sessão, suggested, waiting for Votos, or confirmed.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { SessionTonight } from './session-tonight'
+
+const meta = {
+  component: SessionTonight,
+  args: {
+    tonight: {
+      film: 'tt9000403',
+      title: 'A Volta do Mar',
+      reason: 'Porque você e Iara gostam de Rui Tavares',
+      confirmed: false,
+    },
+    waiting: [],
+    shown: true,
+    confirm: { action: '/sessoes/2026-11-20-iara/hoje' },
+    ask: '/sessoes/2026-11-20-iara?sugestao=sim',
+    feedback: '/sessoes/2026-11-20-iara/contar',
+  },
+} satisfies Meta<typeof SessionTonight>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Suggested: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('button', { name: 'Confirmar' })).toBeVisible()
+    await expect(page.getByText('A Volta do Mar')).toBeVisible()
+  },
+}
+
+export const Waiting: Story = {
+  args: { waiting: ['Iara', 'Teo'], shown: false },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('link', { name: 'Sugerir com os Votos de agora' }),
+    ).toBeVisible()
+    await expect(page.queryByText('A Volta do Mar')).toBeNull()
+  },
+}
+
+export const SoFar: Story = {
+  args: { waiting: ['Teo'] },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('Com os Votos de agora: falta Teo.'),
+    ).toBeVisible()
+  },
+}
+
+/** A guest on the link: the suggestion, with no Confirmar. */
+export const OnTheLink: Story = {
+  args: {
+    tonight: {
+      film: 'tt9000403',
+      title: 'A Volta do Mar',
+      reason: 'Porque você gosta de Rui Tavares',
+      confirmed: false,
+    },
+    confirm: null,
+    ask: null,
+    feedback: null,
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('Um Dono entre os Presentes confirma.'),
+    ).toBeVisible()
+  },
+}
+
+export const Confirmed: Story = {
+  args: {
+    tonight: {
+      film: 'tt9000403',
+      title: 'A Volta do Mar',
+      reason: 'Porque você e Iara gostam de Rui Tavares',
+      confirmed: true,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'conte como foi' }),
+    ).toBeVisible()
+  },
+}

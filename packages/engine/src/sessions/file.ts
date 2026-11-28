@@ -282,6 +282,35 @@ export const readOpenSession = (id: string, closed: string) =>
     return { session, front }
   })
 
+/** The Session's Presentes now (slugs): the current version's, which a
+ * redo with new Presentes (#371) or a guest who joined (#399) changes. */
+export const sessionAttendees = (front: YamlMapping): string[] => {
+  const attendees = front.get('attendees')
+  return attendees !== undefined && pyTruthy(attendees) && isSequence(attendees)
+    ? attendees.map((a) => pyStrValue(a))
+    : []
+}
+
+/** An open Session with `person` among its Presentes, as the Link da
+ * Sessão's quick taste questions need it (#181, #415): one with Feedback
+ * is `closed_session`, a Pessoa not there `invalid_usage`. */
+export const readAttendedSession = (session: string, person: string) =>
+  Effect.gen(function* () {
+    const file = yield* readSession(session)
+    const { frontmatter } = file
+    if (!isOpen(frontmatter))
+      return yield* engineError(
+        'closed_session',
+        `a Sessão ${session} já tem Feedback`,
+      )
+    if (!sessionAttendees(frontmatter).includes(person))
+      return yield* engineError(
+        'invalid_usage',
+        `${person} não está entre os Presentes da Sessão ${session}`,
+      )
+    return file
+  })
+
 /** The fields of a version, as they sit at the top of the frontmatter
  * (the current one) and in each item of `versions`. */
 export const VERSION_EXTRAS = [
@@ -293,6 +322,7 @@ export const VERSION_EXTRAS = [
   'votes',
   'bet_marks',
   'shortfall',
+  'engine_order',
 ] as const
 
 /** The version at the top of the frontmatter, shaped as an item of
@@ -357,6 +387,29 @@ export interface ShownFilm {
   readonly position: number
   readonly id: string
   readonly title: string | null
+}
+
+/** The version's films in the engine's order (#397), when the Ordens of
+ * the group swipe moved them: the order a Presente sees on the Session
+ * link before she sends her Votos. Null when it is the screen's. */
+export const engineOrder = (
+  version: YamlMapping,
+): ReadonlyArray<string> | null => {
+  const order = version.get('engine_order')
+  return isSequence(order) && order.length > 0 ? order.map(pyStrValue) : null
+}
+
+/** The film a Dono confirmed for tonight (Hoje é este, #398), as the
+ * Session keeps it in `tonight`; null before. It closes the Votos. */
+export const storedTonight = (
+  front: YamlMapping,
+): { readonly film: string; readonly title: string } | null => {
+  const tonight = front.get('tonight')
+  if (!isMapping(tonight)) return null
+  return {
+    film: pyStrValue(tonight.get('film') ?? null),
+    title: pyStrValue(tonight.get('title') ?? null),
+  }
 }
 
 /** The films on a version's screen (`onScreen`), as plain values. */

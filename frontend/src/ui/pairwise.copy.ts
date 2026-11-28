@@ -20,7 +20,7 @@ export const PAIRWISE = {
     year === null ? title : `${title} (${year})`,
   owner: {
     title: 'Respostas pelo link',
-    lead: 'O que os Presentes responderam pelo link. Gravar faz o escolhido de cada par virar Nota fraca da Pessoa, e o outro, Já visto; cada "vi e gostei" ou "vi e não gostei" vira Já visto e o que ela achou.',
+    lead: 'O que os Presentes responderam pelo link. Gravar faz os filmes de cada grupo escolhido puxarem os parecidos, de leve; o escolhido de cada par virar Nota fraca da Pessoa, e o outro, Já visto; cada "vi e gostei" ou "vi e não gostei" vira Já visto e o que ela achou.',
     prefers: (chosen: string, other: string) => `Preferiu ${chosen} a ${other}`,
     saw: (film: string, liked: boolean) =>
       liked ? `Viu e gostou de ${film}` : `Viu e não gostou de ${film}`,

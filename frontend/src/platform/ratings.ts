@@ -23,6 +23,7 @@ import {
 } from '#/content/rating-form'
 import { RATINGS_PATH } from '#/content/paths'
 import { failureOf, formPoster, seeOther } from './form-post'
+import { logEngineError } from './engine'
 
 /** Films the page gets: more than a sitting rates, fewer than a slow page. */
 const QUEUE_SIZE = 100
@@ -73,13 +74,6 @@ export function ratingsFromEngine(engine: Engine): Ratings {
         { owner: owner.person },
       ),
   }
-}
-
-/** An engine error the Dono cannot fix from the page goes to the server log
- * (`docker logs`), so whoever runs the server sees why. */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
 }
 
 /** What the rating screen (`RATINGS_PATH`) shows the logged-in Dono: her Fila de Notas, or null when

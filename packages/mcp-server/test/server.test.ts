@@ -19,6 +19,7 @@ describe('the server', () => {
         'billboard',
         'answer_billboard',
         'verify_answer',
+        'confirm_tonight',
         'record_feedback',
         'edit_attendees',
         'edit_session_request',
