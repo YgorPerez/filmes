@@ -700,6 +700,38 @@ describe('the marks, Trocar marked for them', () => {
   })
 })
 
+describe('the marks, Nunca mais (#400)', () => {
+  const swap = (n: number) => card(n).getByRole('button', { name: 'Trocar' })
+  const never = (n: number) =>
+    card(n).getByRole('button', { name: 'Nunca mais' })
+
+  it('marks the Trocar, says why and goes in the text in its place', async () => {
+    const user = userEvent.setup()
+    render(<Billboard billboard={MODEL} action="/x" />)
+    await user.click(never(2))
+    expect(pressed(never(2))).toBe(true)
+    expect(pressed(swap(2))).toBe(true)
+    expect(card(2).getByText(/^Trocar marcado: nunca mais/)).toBeTruthy()
+    expect(text()).toBe(
+      '#cartaz 2026-11-20-iara v2\n2 tt9000105 · nunca mais\n',
+    )
+    expect(screen.getByText('1 Nunca mais')).toBeTruthy()
+
+    await user.click(never(2))
+    expect(pressed(swap(2))).toBe(false)
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+  })
+
+  it('taking the Trocar off takes the Nunca mais off too', async () => {
+    const user = userEvent.setup()
+    render(<Billboard billboard={MODEL} action="/x" />)
+    await user.click(never(2))
+    await user.click(swap(2))
+    expect(pressed(never(2))).toBe(false)
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+  })
+})
+
 describe('the marks, Climas and Todos', () => {
   it('the Clima chips start at the version’s and ask for another in the text', async () => {
     const user = userEvent.setup()
@@ -1239,6 +1271,7 @@ describe('parseMarks', () => {
               thoughts: 'x',
               swap: 'sim',
               swapWhy: 'sim',
+              never: 'sim',
               stars: 9,
               comment: 2,
             },
@@ -1260,6 +1293,7 @@ describe('parseMarks', () => {
           thoughts: {},
           swap: false,
           swapWhy: null,
+          never: false,
           stars: 0,
           comment: '',
         },
@@ -1270,6 +1304,7 @@ describe('parseMarks', () => {
           thoughts: {},
           swap: false,
           swapWhy: null,
+          never: false,
           stars: 0,
           comment: '',
         },

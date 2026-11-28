@@ -32,7 +32,8 @@
 //     Já vi and reveria of a film.
 //   - `trocar`, or `trocar: já vi` when the Cartaz marked it for a Já vi
 //     with "Só filmes que ninguém viu" on: that one is no failure in the
-//     Histórico de apostas (#326).
+//     Histórico de apostas (#326). `nunca mais` in its place is the Dono's
+//     Nunca mais (#400): a Trocar, and a film Veto on her.
 //   - `estrelas: <1 to 5>`
 //   - `comentário: <text>`, always last: it runs to the end of the line and
 //     may hold ` · `.
@@ -56,6 +57,9 @@ export interface BillboardMarks {
   readonly swap: boolean
   /** The Trocar came on for a Já vi (#326). */
   readonly swapForSeen?: boolean
+  /** The Dono's Nunca mais (#400): the film leaves as a Trocar, and she
+   * never sees it again. */
+  readonly never?: boolean
   /** 1 to 5; 0 is none. */
   readonly stars: number
   readonly comment: string
@@ -115,7 +119,9 @@ export const billboardText = (state: BillboardState): string => {
     if (rewatch.length > 1 && rewatch.length === state.attendees.length)
       parts.push('reveria: todos')
     else if (rewatch.length > 0) parts.push(`reveria: ${rewatch.join(', ')}`)
-    if (film.swap) parts.push(film.swapForSeen ? 'trocar: já vi' : 'trocar')
+    if (film.never) parts.push('nunca mais')
+    else if (film.swap)
+      parts.push(film.swapForSeen ? 'trocar: já vi' : 'trocar')
     if (film.stars) parts.push(`estrelas: ${film.stars}`)
     const comment = oneLine(film.comment)
     if (comment) parts.push(`comentário: ${comment}`)

@@ -24,7 +24,9 @@ import { RewatchToggle } from './film-sheet-rewatch'
 import { LinkFilmList, VotedActions, VoteRule } from './session-link'
 import { PARTICIPATION } from './session-link.copy'
 import { VOTES } from './session-votes.copy'
-import { useOrder } from './vote-order'
+import { NeverAgainButton } from './never-again'
+import { NEVER_AGAIN } from './never-again.copy'
+import { useOrder, type Undone } from './vote-order'
 import { VoteRanking } from './vote-ranking'
 
 // The group swipe's deck (#182, #275, #377): one film at a time over the
@@ -46,9 +48,10 @@ import { VoteRanking } from './vote-ranking'
 // Votos on the screen go again with the new ones: her latest submission is
 // the one that counts.
 
-/** What she answers on a card: a Voto, or a Vi e gostei / Vi e não
- * gostei. */
-type Vote = 'yes' | 'no' | 'like' | 'dislike'
+/** What she answers on a card: a Voto, a Vi e gostei / Vi e não gostei,
+ * or, from the film's sheet, her Nunca mais (#400): a não, and a film
+ * Veto on her. */
+type Vote = 'yes' | 'no' | 'like' | 'dislike' | 'never'
 
 /** The form field each answer posts in. */
 const FIELD: Readonly<Record<Vote, string>> = {
@@ -56,14 +59,21 @@ const FIELD: Readonly<Record<Vote, string>> = {
   no: 'nao',
   like: 'gostei',
   dislike: 'naogostei',
+  never: 'nuncamais',
 }
+
+/** The answers a gesture gives: Nunca mais is a button only (#400). */
+type Gesture = Exclude<Vote, 'never'>
 
 const isSeen = (vote: Vote | undefined) => vote === 'like' || vote === 'dislike'
 
-/** How many yes films, nãos and "vi" in `votes`. */
+/** A não, or her Nunca mais, which is one. */
+const isNo = (vote: Vote | undefined) => vote === 'no' || vote === 'never'
+
+/** How many yes films, nãos (with her Nunca mais) and "vi" in `votes`. */
 const tally = (votes: readonly Vote[]) => {
   const yes = votes.filter((v) => v === 'yes').length
-  const no = votes.filter((v) => v === 'no').length
+  const no = votes.filter(isNo).length
   return [yes, no, votes.length - yes - no] as const
 }
 
@@ -159,7 +169,7 @@ function useArrowKeys(active: boolean, cast: (vote: Vote) => void) {
 
 /** The answer a drag of `dx`, `dy` pixels reaches past `line`, if any:
  * along the axis it moved most. */
-const swiped = (dx: number, dy: number, line = SWIPE): Vote | null => {
+const swiped = (dx: number, dy: number, line = SWIPE): Gesture | null => {
   if (Math.abs(dy) > Math.abs(dx)) {
     if (dy <= -line) return 'like'
     return dy >= line ? 'dislike' : null
@@ -219,6 +229,11 @@ function useSwipe(cast: (vote: Vote) => void, tap: () => void) {
 /** What the form posts: the version, her standing Votos (a standing sim
  * she took out from her Ordem goes as não), the deck's Votos, her Já vi,
  * mas reveria (#401) and, from her Ordem, the yes films in order (#379). */
+/** The field a standing film posts in: her answer, or what her Ordem
+ * undid it to (a não, or her Nunca mais). */
+const standingField = (f: Film, undone: ReadonlyMap<string, Undone>) =>
+  f.mine && !undone.has(f.id) ? FIELD[f.mine] : FIELD[undone.get(f.id) ?? 'no']
+
 function DeckFields({
   version,
   standing,
@@ -230,7 +245,7 @@ function DeckFields({
 }: {
   version: number
   standing: readonly Film[]
-  undone: ReadonlySet<string>
+  undone: ReadonlyMap<string, Undone>
   films: readonly Film[]
   votes: readonly Vote[]
   rewatch: ReadonlySet<string>
@@ -243,7 +258,7 @@ function DeckFields({
         <input
           key={f.id}
           type="hidden"
-          name={f.mine && !undone.has(f.id) ? FIELD[f.mine] : FIELD.no}
+          name={standingField(f, undone)}
           value={f.id}
         />
       ))}
@@ -281,6 +296,43 @@ function deckParts(deck: VoteDeck, revote: boolean) {
         kept: voted.flatMap((f) => (f.mine ? [f.mine] : [])),
       }
     : { films: unvoted, standing: voted, kept: [] }
+}
+
+/** A card's full sheet; at its foot, her Já vi, mas reveria (#401), the
+ * Votos and her Nunca mais (#400). A Voto closes it. */
+function CardSheet({
+  film,
+  people,
+  onClose,
+  rewatch,
+  onRewatch,
+  cast,
+}: {
+  film: Film
+  people: VoteDeck['people']
+  onClose: () => void
+  rewatch: boolean
+  onRewatch: (on: boolean) => void
+  cast: (vote: Vote) => void
+}) {
+  return (
+    <FilmSheet
+      film={{
+        title: film.title,
+        originalTitle: film.card?.originalTitle ?? null,
+        poster: film.card?.poster ?? null,
+      }}
+      sheet={film.sheet}
+      people={people}
+      onClose={onClose}
+    >
+      <div className="sticky bottom-0 flex flex-col gap-md rounded-panel bg-case py-md">
+        <RewatchToggle on={rewatch} onChange={onRewatch} />
+        <VoteButtons cast={cast} />
+        <NeverAgainButton onPress={() => cast('never')} />
+      </div>
+    </FilmSheet>
+  )
 }
 
 /** A card up, and its full sheet when she opens it; the arrow keys vote
@@ -326,26 +378,17 @@ function CardStep({
         open={() => setSheet(true)}
       />
       {sheet && (
-        <FilmSheet
-          film={{
-            title: film.title,
-            originalTitle: film.card?.originalTitle ?? null,
-            poster: film.card?.poster ?? null,
-          }}
-          sheet={film.sheet}
+        <CardSheet
+          film={film}
           people={people}
           onClose={close}
-        >
-          <div className="sticky bottom-0 flex flex-col gap-md rounded-panel bg-case py-md">
-            <RewatchToggle on={rewatch} onChange={onRewatch} />
-            <VoteButtons
-              cast={(vote) => {
-                setSheet(false)
-                cast(vote)
-              }}
-            />
-          </div>
-        </FilmSheet>
+          rewatch={rewatch}
+          onRewatch={onRewatch}
+          cast={(vote) => {
+            setSheet(false)
+            cast(vote)
+          }}
+        />
       )}
     </>
   )
@@ -390,7 +433,7 @@ export function VoteCards({
     standing,
     recap,
     say,
-    drop: (i) => change(i, 'no'),
+    drop: (i, to) => change(i, to),
   })
   const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
   const [rewatch, setRewatch] = useState<ReadonlySet<string>>(new Set())
@@ -723,7 +766,7 @@ function VoteRecap({
   rank: (() => void) | null
 }) {
   const leaving = films
-    .filter((_, i) => votes[i] === 'no' || isSeen(votes[i]))
+    .filter((_, i) => isNo(votes[i]) || isSeen(votes[i]))
     .map((f) => f.title)
   return (
     <>
@@ -815,7 +858,35 @@ const CHOICES = [
 
 /** A film of the recap with her answer as a four-way switch: the chosen
  * one is filled in its colour, and a tap on another changes it. On a
- * phone the switch goes under the title. */
+ * phone the switch goes under the title. Her Nunca mais (#400) is a não,
+ * said under the title; a tap on Não leaves it a plain não. */
+/** One way of the recap's switch, filled in its colour when chosen. */
+function RecapChoice({
+  choice,
+  chosen,
+  sending,
+  onChange,
+}: {
+  choice: (typeof CHOICES)[number]
+  chosen: boolean
+  sending: boolean
+  onChange: (to: Vote) => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={chosen}
+      disabled={sending}
+      onClick={() => onChange(choice.vote)}
+      aria-label={'short' in choice ? choice.label : undefined}
+      className={`inline-flex min-h-touch min-w-[56px] cursor-pointer items-center justify-center gap-xs rounded-pill border-2 px-sm font-display text-control disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-ink-2 hover:text-ink'}`}
+    >
+      <Icon name={choice.icon} className="size-[18px]" />
+      {'short' in choice ? choice.short : choice.label}
+    </button>
+  )
+}
+
 function RecapRow({
   title,
   vote,
@@ -829,29 +900,28 @@ function RecapRow({
 }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-md gap-y-xs border-b border-rule py-sm last:border-b-0">
-      <span className="min-w-0 font-display">{title}</span>
+      <span className="flex min-w-0 flex-col">
+        <span className="font-display">{title}</span>
+        {vote === 'never' && (
+          <span className="text-meta text-ink-2">{NEVER_AGAIN.label}</span>
+        )}
+      </span>
       <div
         role="group"
         aria-label={VOTES.voteOn(title)}
         className="flex shrink-0 rounded-pill border-(length:--border-width-stroke) border-rule bg-surface p-1"
       >
-        {CHOICES.map((choice) => {
-          const chosen = choice.vote === vote
-          return (
-            <button
-              key={choice.vote}
-              type="button"
-              aria-pressed={chosen}
-              disabled={sending}
-              onClick={() => onChange(choice.vote)}
-              aria-label={'short' in choice ? choice.label : undefined}
-              className={`inline-flex min-h-touch min-w-[56px] cursor-pointer items-center justify-center gap-xs rounded-pill border-2 px-sm font-display text-control disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-ink-2 hover:text-ink'}`}
-            >
-              <Icon name={choice.icon} className="size-[18px]" />
-              {'short' in choice ? choice.short : choice.label}
-            </button>
-          )
-        })}
+        {CHOICES.map((choice) => (
+          <RecapChoice
+            key={choice.vote}
+            choice={choice}
+            chosen={
+              choice.vote === vote || (choice.vote === 'no' && vote === 'never')
+            }
+            sending={sending}
+            onChange={onChange}
+          />
+        ))}
       </div>
     </li>
   )
