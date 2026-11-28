@@ -39,6 +39,7 @@ function VoteRoute() {
       home={home}
       owner={participation?.owner ?? null}
       questions={questions}
+      voter={participation?.selected ?? null}
     />
   )
 }

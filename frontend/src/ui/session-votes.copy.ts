@@ -28,7 +28,7 @@ export const VOTES = {
   hint: {
     touch:
       'Arraste o cartão pro lado, pra cima se viu e gostou, pra baixo se viu e não gostou, ou toque nos botões.',
-    keys: 'Arraste o cartão, toque nos botões ou use as setas: ← não, → sim, ↑ vi e gostei, ↓ vi e não gostei.',
+    keys: 'Arraste o cartão, toque nos botões ou use as setas: ←\u00a0não, →\u00a0sim, ↑\u00a0vi e gostei, ↓\u00a0vi e não gostei.',
   },
   /** Opens the film's full sheet (#377). */
   more: 'Mais sobre o filme',
@@ -36,7 +36,8 @@ export const VOTES = {
   help: 'Como votar',
   /** Her own Nota prevista on the card: "previsto 8,3". */
   imdb: (rating: string) => `IMDb ${rating}`,
-  predicted: (text: string) => `pra você ${text}`,
+  /** "previsto pra você", the sheet's "previsto" with whose it is. */
+  predicted: (text: string) => `previsto pra você ${text}`,
   of: (n: number, total: number) => `Filme ${n} de ${total}`,
   /** What a screen reader hears when the card changes. */
   now: (n: number, total: number, title: string) =>
@@ -47,20 +48,25 @@ export const VOTES = {
   /** The "vi" gestures (#378): up and down. */
   like: 'Vi e gostei',
   dislike: 'Vi e não gostei',
-  /** Their short words on a recap row, where the name is the whole
-   * gesture. */
-  recapLiked: 'Vi, gostei',
-  recapDisliked: 'Vi, não gostei',
+  /** On a recap row and on the stickers, the same words as the buttons
+   * (round 4 of #420). */
+  recapLiked: 'Vi e gostei',
+  recapDisliked: 'Vi e não gostei',
   stampNo: 'Não',
   stampYes: 'Sim',
-  stampLike: 'Vi, gostei',
-  stampDislike: 'Vi, não gostei',
+  stampLike: 'Vi e gostei',
+  stampDislike: 'Vi e não gostei',
   /** Undoes the last card's Voto and shows that card again. */
   back: 'Desfazer',
   /** The way out of the deck, to the link's list; her Votos not sent are
    * lost. */
   leave: 'Sair e ver a lista',
   leaveUnsent: 'Sair sem enviar os votos e ver a lista',
+  /** Sair asks first with answers on the screen: they are not sent. */
+  leaveAsk: (n: number) =>
+    `Sair sem enviar? ${n === 1 ? 'Seu voto se perde' : `Seus ${n} votos se perdem`}.`,
+  leaveYes: 'Sair sem enviar',
+  leaveNo: 'Continuar votando',
   summary: (yes: number, no: number, seen = 0) =>
     [
       count(yes, 'sim', 'sins'),
@@ -117,6 +123,9 @@ export const VOTES = {
     regerar: 'Votos contados',
   },
   lineup: 'A lista da noite agora',
+  /** Under it, after sending: whether she is done (round 4 of #420). */
+  after: (done: boolean) =>
+    `${done ? 'Não precisa fazer mais nada. ' : ''}A lista ainda pode mudar com os votos dos outros.`,
   revote: 'Mudar votos',
   list: 'Ver a lista',
   /** Short enough to stay on one line of the pill at 390px, with "1 min"
@@ -127,8 +136,7 @@ export const VOTES = {
   stale: (titles: readonly string[]) =>
     `Já tinha saído da noite antes do seu sim: ${titles.join(', ')}.`,
   notices: {
-    votado:
-      'Pronto, seus votos contaram. A lista muda quando os outros votarem.',
+    votado: 'Pronto, seus votos contaram.',
     atualizada: 'Pronto, seus votos contaram e a lista da noite já mudou.',
     /** The line under the list names what her não took out (pass 5 F3). */
     regerada: 'Pronto, seus votos contaram e a lista da noite foi refeita.',

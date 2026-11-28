@@ -15,6 +15,7 @@ import type { VoteDeck } from '#/platform/session-votes'
 import { buttonVariants } from './kit/button-variants'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { Icon } from './kit/icon'
+import { Avatar } from './kit/person'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { FilmSheet } from './film-sheet'
 import { LinkFilmList, VotedActions, VoteRule } from './session-link'
@@ -103,7 +104,12 @@ function useVotes(films: readonly Film[], kept: readonly Vote[] = []) {
   }
   const change = (i: number, to: Vote) =>
     setVotes((v) => v.map((vote, j) => (j === i ? to : vote)))
-  const restart = () => setVotes([])
+  const restart = () => {
+    moved.current = true
+    const first = films[0]
+    if (first) setSaid(VOTES.now(1, films.length, first.title))
+    setVotes([])
+  }
   return {
     votes,
     said,
@@ -203,6 +209,73 @@ function deckParts(deck: VoteDeck, revote: boolean) {
     : { films: unvoted, standing: voted, kept: [] }
 }
 
+type CardStepProps = {
+  film: Film
+  /** The film behind it, if any. */
+  next: Film | undefined
+  place: number
+  total: number
+  people: VoteDeck['people']
+  heading: RefObject<HTMLHeadingElement | null>
+  cast: (vote: Vote) => void
+  back: (() => void) | null
+  /** The link's film list, the way out of the deck. */
+  exit: string | null
+  /** How many answers are on the screen, which leaving loses. */
+  voted: number
+  /** Who votes, named on top: the phone goes around the sofa. */
+  voter: Voter | null
+  /** What a screen reader hears, said inside the deck: the modal dialog
+   * makes the page under it inert, its live region too (round 3). */
+  said: string
+}
+
+/** The deck's own state: the sheet open, Sair asking, her first Voto
+ * cast (`told`, the rule then hides behind "?"), and "?" open. */
+function useDeckState() {
+  const [sheet, setSheet] = useState(false)
+  const [quitting, setQuitting] = useState(false)
+  const [told, setTold] = useState(false)
+  const [help, setHelp] = useState(false)
+  return {
+    sheet,
+    setSheet,
+    quitting,
+    setQuitting,
+    told: { done: told, set: () => setTold(true) },
+    help,
+    setHelp,
+  }
+}
+
+/** The top card's motion: the drag, the throw, and the arrow keys. A
+ * tap opens the sheet (`open`). Nothing votes while a card flies or
+ * while Sair asks: a Voto would change what it asks about (round 4 of
+ * #420); the keys wait while the sheet is open too. */
+function useDeckMotion({
+  film,
+  cast,
+  open,
+  sheet,
+  quitting,
+}: {
+  film: string
+  cast: (vote: Vote) => void
+  open: () => void
+  sheet: boolean
+  quitting: boolean
+}) {
+  const toss = useThrow(cast)
+  const swipe = useSwipe({
+    card: film,
+    answer: toss.fling,
+    tap: open,
+    enabled: !toss.leaving && !quitting,
+  })
+  useArrowKeys(!sheet && !quitting && !toss.leaving, toss.fling)
+  return { toss, swipe }
+}
+
 /** A card up, the next one behind it, and its full sheet when she opens
  * it, in a modal dialog over the page, dark in both themes (#420). What
  * each gesture does shows until her first Voto, then behind "?". The
@@ -219,36 +292,22 @@ function CardStep({
   back,
   exit,
   voted,
-}: {
-  film: Film
-  /** The film behind it, if any. */
-  next: Film | undefined
-  place: number
-  total: number
-  people: VoteDeck['people']
-  heading: RefObject<HTMLHeadingElement | null>
-  cast: (vote: Vote) => void
-  back: (() => void) | null
-  /** The link's film list, the way out of the deck. */
-  exit: string | null
-  /** Some answer is on the screen, and leaving loses it. */
-  voted: boolean
-}) {
-  const [sheet, setSheet] = useState(false)
-  const [told, setTold] = useState(false)
-  const [help, setHelp] = useState(false)
-  const toss = useThrow((vote) => {
-    setTold(true)
-    setHelp(false)
-    cast(vote)
+  voter,
+  said,
+}: CardStepProps) {
+  const { sheet, setSheet, quitting, setQuitting, told, help, setHelp } =
+    useDeckState()
+  const { toss, swipe } = useDeckMotion({
+    film: film.id,
+    cast: (vote) => {
+      told.set()
+      setHelp(false)
+      cast(vote)
+    },
+    open: () => setSheet(true),
+    sheet,
+    quitting,
   })
-  const swipe = useSwipe({
-    card: film.id,
-    answer: toss.fling,
-    tap: () => setSheet(true),
-    enabled: !toss.leaving,
-  })
-  useArrowKeys(!sheet && !toss.leaving, toss.fling)
   const viewer = people.find((p) => p.owner)?.slug ?? null
   const close = () => {
     setSheet(false)
@@ -256,80 +315,206 @@ function CardStep({
   }
   return (
     <>
-      <dialog
-        ref={(dialog) => {
-          if (!dialog || dialog.open) return
-          if (typeof dialog.showModal === 'function') dialog.showModal()
-          else dialog.open = true
-          heading.current?.focus()
-        }}
-        aria-label={VOTES.title}
-        // Esc closes the sheet over it, never the deck.
-        onCancel={(event) => event.preventDefault()}
-        data-theme="dark"
-        className="m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-case p-0 text-case-ink"
-      >
-        <DeckBar
-          place={place}
-          total={total}
-          back={back && { undo: back, busy: toss.leaving }}
-          exit={exit ? { href: exit, voted } : null}
-          help={told ? { open: help, toggle: () => setHelp(!help) } : null}
+      <DeckDialog heading={heading} said={said}>
+        <DeckTop
+          bar={{
+            place,
+            total,
+            voter,
+            back: back && { undo: back, busy: toss.leaving || quitting },
+            exit: exit
+              ? { href: exit, voted: voted > 0, ask: () => setQuitting(true) }
+              : null,
+            help: told.done
+              ? { open: help, toggle: () => setHelp(!help) }
+              : null,
+          }}
+          leave={
+            quitting && exit
+              ? {
+                  href: exit,
+                  voted,
+                  stay: () => {
+                    setQuitting(false)
+                    heading.current?.focus()
+                  },
+                }
+              : null
+          }
+          rule={!told.done || help}
         />
-        {(!told || help) && <DeckHelp />}
-        <div className="grid min-h-0 flex-1 place-items-center px-sm py-xs [container-type:size]">
-          {next && (
-            <VoteCard
-              key={next.id}
-              film={next}
-              viewer={viewer}
-              behind={{ progress: toss.leaving ? 1 : swipe.progress }}
-            />
-          )}
-          <VoteCard
-            key={film.id}
-            film={film}
-            viewer={viewer}
-            top={{
-              heading,
-              open: () => setSheet(true),
-              stamp: swipe.stamp,
-              handlers: swipe.handlers,
-              style: toss.style ?? {
-                transform: placed(swipe.drag),
-                transition: resting(swipe.held),
-              },
-            }}
-            onTransitionEnd={toss.finish}
+        {/* While Sair asks, the deck waits, and looks it (round 5). */}
+        <DeckStage
+          film={film}
+          next={next}
+          viewer={viewer}
+          heading={heading}
+          swipe={swipe}
+          toss={toss}
+          dim={quitting}
+          open={() => {
+            if (!quitting) setSheet(true)
+          }}
+        />
+        <div className="mx-auto w-full max-w-[640px] px-2xl pt-sm pb-tab-safe">
+          <VoteButtons
+            cast={toss.fling}
+            busy={toss.leaving || quitting}
+            dim={quitting}
           />
         </div>
-        <div className="mx-auto w-full max-w-[640px] px-2xl pt-sm pb-tab-safe">
-          <VoteButtons cast={toss.fling} busy={toss.leaving} />
-        </div>
-      </dialog>
+      </DeckDialog>
       {sheet && (
-        <FilmSheet
-          film={{
-            title: film.title,
-            originalTitle: film.card?.originalTitle ?? null,
-            poster: film.card?.poster ?? null,
-          }}
-          sheet={film.sheet}
+        <DeckSheet
+          film={film}
           people={people}
           onClose={close}
-          dark
-        >
-          <div className="sticky bottom-0 rounded-panel bg-case py-md">
-            <VoteButtons
-              labelled
-              cast={(vote) => {
-                setSheet(false)
-                toss.fling(vote)
-              }}
-            />
-          </div>
-        </FilmSheet>
+          cast={(vote) => {
+            setSheet(false)
+            toss.fling(vote)
+          }}
+        />
       )}
+    </>
+  )
+}
+
+/** Where the cards stand, between the bar and the buttons, which the
+ * card measures (`[container-type:size]`): the top card, dragged or
+ * thrown, and the next one growing behind it. */
+function DeckStage({
+  film,
+  next,
+  viewer,
+  heading,
+  swipe,
+  toss,
+  dim,
+  open,
+}: {
+  film: Film
+  next: Film | undefined
+  viewer: string | null
+  heading: RefObject<HTMLHeadingElement | null>
+  swipe: ReturnType<typeof useSwipe>
+  toss: ReturnType<typeof useThrow>
+  dim: boolean
+  open: () => void
+}) {
+  return (
+    <div
+      className={`grid min-h-0 flex-1 place-items-center px-sm py-xs [container-type:size] ${dim ? 'opacity-50' : ''}`}
+    >
+      {next && (
+        <VoteCard
+          key={next.id}
+          film={next}
+          viewer={viewer}
+          behind={{ progress: toss.leaving ? 1 : swipe.progress }}
+        />
+      )}
+      <VoteCard
+        key={film.id}
+        film={film}
+        viewer={viewer}
+        top={{
+          heading,
+          open,
+          stamp: swipe.stamp,
+          near: swipe.progress,
+          handlers: swipe.handlers,
+          style: toss.style ?? {
+            transform: placed(swipe.drag),
+            transition: resting(swipe.held),
+          },
+        }}
+        onTransitionEnd={toss.finish}
+      />
+    </div>
+  )
+}
+
+/** The deck's modal dialog, open from the start, with the title focused
+ * and its own live region: the dialog makes the page under it inert, its
+ * live region too (round 3 of #420). */
+function DeckDialog({
+  heading,
+  said,
+  children,
+}: {
+  heading: RefObject<HTMLHeadingElement | null>
+  said: string
+  children: ReactNode
+}) {
+  return (
+    <dialog
+      ref={(dialog) => {
+        if (!dialog || dialog.open) return
+        if (typeof dialog.showModal === 'function') dialog.showModal()
+        else dialog.open = true
+        heading.current?.focus()
+      }}
+      aria-label={VOTES.title}
+      // Esc closes the sheet over it, never the deck.
+      onCancel={(event) => event.preventDefault()}
+      data-theme="dark"
+      className="m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-case p-0 text-case-ink"
+    >
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+      {children}
+    </dialog>
+  )
+}
+
+/** The card's full sheet over the deck, dark like it, with the four
+ * buttons labelled at its foot. */
+function DeckSheet({
+  film,
+  people,
+  onClose,
+  cast,
+}: {
+  film: Film
+  people: VoteDeck['people']
+  onClose: () => void
+  cast: (vote: Vote) => void
+}) {
+  return (
+    <FilmSheet
+      film={{
+        title: film.title,
+        originalTitle: film.card?.originalTitle ?? null,
+        poster: film.card?.poster ?? null,
+      }}
+      sheet={film.sheet}
+      people={people}
+      onClose={onClose}
+      dark
+    >
+      <div className="sticky bottom-0 rounded-panel bg-case py-md">
+        <VoteButtons labelled cast={cast} />
+      </div>
+    </FilmSheet>
+  )
+}
+
+/** The deck's top: the bar, and under it Sair's question while it asks,
+ * else what each gesture does when it shows (`rule`). */
+function DeckTop({
+  bar,
+  leave,
+  rule,
+}: {
+  bar: Parameters<typeof DeckBar>[0]
+  leave: Parameters<typeof DeckLeave>[0] | null
+  rule: boolean
+}) {
+  return (
+    <>
+      <DeckBar {...bar} />
+      {leave ? <DeckLeave {...leave} /> : rule && <DeckHelp />}
     </>
   )
 }
@@ -340,47 +525,24 @@ function CardStep({
 function DeckBar({
   place,
   total,
+  voter,
   back,
   exit,
   help,
 }: {
   place: number
   total: number
+  voter: Voter | null
   back: { undo: () => void; busy: boolean } | null
-  exit: { href: string; voted: boolean } | null
+  /** With answers on the screen, leaving asks first (`ask`). */
+  exit: { href: string; voted: boolean; ask: () => void } | null
   help: { open: boolean; toggle: () => void } | null
 }) {
   return (
     <div className="mx-auto flex w-full max-w-[640px] items-center gap-xs px-2xl pt-top-safe">
-      {exit && (
-        <a
-          href={exit.href}
-          aria-label={exit.voted ? VOTES.leaveUnsent : VOTES.leave}
-          className="-ml-sm grid size-touch shrink-0 place-items-center rounded-round text-case-ink"
-        >
-          <Icon name="home" className="size-6" />
-        </a>
-      )}
-      <p className="flex-1 text-meta text-case-ink-2 tabular-nums">
-        {VOTES.of(place, total)}
-      </p>
-      {help && (
-        <button
-          type="button"
-          onClick={help.toggle}
-          aria-expanded={help.open}
-          aria-controls={HELP}
-          aria-label={VOTES.help}
-          className="grid size-touch cursor-pointer place-items-center rounded-round font-display text-control text-case-ink"
-        >
-          <span
-            aria-hidden="true"
-            className="grid size-7 place-items-center rounded-round border-(length:--border-width-stroke) border-case-ink"
-          >
-            ?
-          </span>
-        </button>
-      )}
+      {exit && <DeckExit {...exit} />}
+      <DeckPlace place={place} total={total} voter={voter} />
+      {help && <HelpButton {...help} />}
       {back && (
         <button
           type="button"
@@ -400,7 +562,133 @@ function DeckBar({
   )
 }
 
+/** The way out to the link's list: a link while nothing is lost, else
+ * a button that asks first (round 2 of #420). */
+function DeckExit({
+  href,
+  voted,
+  ask,
+}: {
+  href: string
+  voted: boolean
+  ask: () => void
+}) {
+  const look =
+    '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-round text-case-ink'
+  return voted ? (
+    <button
+      type="button"
+      onClick={ask}
+      aria-label={VOTES.leaveUnsent}
+      className={look}
+    >
+      <Icon name="home" className="size-6" />
+    </button>
+  ) : (
+    <a href={href} aria-label={VOTES.leave} className={look}>
+      <Icon name="home" className="size-6" />
+    </a>
+  )
+}
+
+/** Who votes and where she is: on a phone the bar has room for her
+ * colour and initial only, and the name is still read. */
+function DeckPlace({
+  place,
+  total,
+  voter,
+}: {
+  place: number
+  total: number
+  voter: Voter | null
+}) {
+  return (
+    <p className="flex min-w-0 flex-1 items-center gap-xs text-meta text-case-ink-2 tabular-nums">
+      {voter && (
+        <>
+          <span aria-hidden="true">
+            <Avatar person={voter} />
+          </span>
+          <strong className="truncate font-display text-case-ink max-[480px]:sr-only">
+            {voter.name}
+          </strong>
+          <span aria-hidden="true" className="max-[480px]:hidden">
+            ·
+          </span>
+        </>
+      )}
+      <span className="whitespace-nowrap">{VOTES.of(place, total)}</span>
+    </p>
+  )
+}
+
+/** "?", which shows and hides what each gesture does. */
+function HelpButton({ open, toggle }: { open: boolean; toggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-expanded={open}
+      aria-controls={HELP}
+      aria-label={VOTES.help}
+      className="grid size-touch cursor-pointer place-items-center rounded-round font-display text-control text-case-ink"
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-7 place-items-center rounded-round border-(length:--border-width-stroke) border-case-ink"
+      >
+        ?
+      </span>
+    </button>
+  )
+}
+
 const HELP = 'como-votar'
+
+/** Who votes on the deck: her name, initial and colour. */
+type Voter = { name: string; initial: string; color: number }
+
+/** Sair with answers on the screen: they are not sent yet, so it asks
+ * first, where the rule shows (round 2 of #420). */
+function DeckLeave({
+  href,
+  voted,
+  stay,
+}: {
+  href: string
+  voted: number
+  stay: () => void
+}) {
+  return (
+    <div className="mx-auto w-full max-w-[492px] px-2xl pb-xs">
+      <div
+        role="group"
+        aria-label={VOTES.leaveAsk(voted)}
+        className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg text-ink"
+      >
+        <p
+          ref={(question) => question?.focus()}
+          tabIndex={-1}
+          className="font-display font-bold outline-none"
+        >
+          {VOTES.leaveAsk(voted)}
+        </p>
+        <div className="flex flex-wrap items-center gap-md">
+          <button
+            type="button"
+            onClick={stay}
+            className={buttonVariants({ variant: 'option' })}
+          >
+            {VOTES.leaveNo}
+          </button>
+          <a href={href} className={buttonVariants({ variant: 'link' })}>
+            {VOTES.leaveYes}
+          </a>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 /** What each gesture does and how to make it, as wide as the card. */
 function DeckHelp() {
@@ -418,15 +706,7 @@ function DeckHelp() {
   )
 }
 
-export function VoteCards({
-  deck,
-  revote = false,
-  action,
-  onSubmit,
-  sending = false,
-  header,
-  exit = null,
-}: {
+type VoteCardsProps = {
   deck: VoteDeck
   /** Every film of the screen again, not only the ones she has not voted
    * on. */
@@ -439,7 +719,20 @@ export function VoteCards({
   header?: (step: Step) => ReactNode
   /** The link's film list, the deck's way out. */
   exit?: string | null
-}) {
+  /** Who votes, named on the deck's bar. */
+  voter?: Voter | null
+}
+
+export function VoteCards({
+  deck,
+  revote = false,
+  action,
+  onSubmit,
+  sending = false,
+  header,
+  exit = null,
+  voter = null,
+}: VoteCardsProps) {
   const { films, standing, kept } = deckParts(deck, revote)
   const {
     votes,
@@ -481,9 +774,12 @@ export function VoteCards({
           votes={votes}
           ranking={step === 'ranking' ? order.films : []}
         />
-        <p role="status" className="sr-only">
-          {sending ? VOTES.sending : said}
-        </p>
+        {/* While a card is up, the deck says it (`CardStep`). */}
+        {!film && (
+          <p role="status" className="sr-only">
+            {sending ? VOTES.sending : said}
+          </p>
+        )}
         {film ? (
           <CardStep
             film={film}
@@ -495,7 +791,9 @@ export function VoteCards({
             cast={cast}
             back={votes.length > 0 ? back : null}
             exit={exit}
-            voted={votes.length > 0}
+            voted={votes.length}
+            voter={voter}
+            said={said}
           />
         ) : step === 'ranking' ? (
           <VoteRanking
@@ -565,10 +863,13 @@ const BUTTONS = [
 function VoteButtons({
   cast,
   busy = false,
+  dim = false,
   labelled = false,
 }: {
   cast: (vote: Vote) => void
   busy?: boolean
+  /** Waiting for longer than a card's flight: they look off too. */
+  dim?: boolean
   labelled?: boolean
 }) {
   const live = useHydrated()
@@ -584,7 +885,7 @@ function VoteButtons({
           className="flex w-15 cursor-pointer flex-col items-center gap-xs font-display text-label text-case-ink disabled:cursor-default"
         >
           <span
-            className={`grid place-items-center rounded-round border border-case-ink/15 bg-case-ink/8 ${button.look} ${live ? '' : 'opacity-60'}`}
+            className={`grid place-items-center rounded-round border border-case-ink/15 bg-case-ink/8 ${button.look} ${live && !dim ? '' : 'opacity-60'}`}
           >
             <Icon
               name={button.icon}
@@ -600,6 +901,19 @@ function VoteButtons({
   )
 }
 
+type VoteRecapProps = {
+  films: readonly Film[]
+  votes: readonly Vote[]
+  sending: boolean
+  heading: RefObject<HTMLHeadingElement | null>
+  change: (i: number, to: Vote) => void
+  restart: () => void
+  /** Mudar votos: her earlier Votos are the ones chosen. */
+  revote: boolean
+  /** Leads to her Ordem, with two or more yes films; else the recap sends. */
+  rank: (() => void) | null
+}
+
 /** After the last film: the recap, where each film's switch shows her
  * answer and changes it, and Enviar votos. Recomeçar asks first: it
  * erases every answer. */
@@ -612,19 +926,10 @@ function VoteRecap({
   restart,
   revote,
   rank,
-}: {
-  films: readonly Film[]
-  votes: readonly Vote[]
-  sending: boolean
-  heading: RefObject<HTMLHeadingElement | null>
-  change: (i: number, to: Vote) => void
-  restart: () => void
-  /** Mudar votos: her earlier Votos are the ones chosen. */
-  revote: boolean
-  /** Leads to her Ordem, with two or more yes films; else the recap sends. */
-  rank: (() => void) | null
-}) {
+}: VoteRecapProps) {
   const [asking, setAsking] = useState(false)
+  // Manter gives the focus back to Recomeçar, which the question replaced.
+  const kept = useRef(false)
   const leaving = films
     .filter((_, i) => votes[i] === 'no' || isSeen(votes[i]))
     .map((f) => f.title)
@@ -657,65 +962,117 @@ function VoteRecap({
         <p className="font-display font-bold">{VOTES.leaving(leaving)}</p>
       )}
       {asking ? (
-        <div
-          role="group"
-          aria-label={VOTES.restartAsk(votes.length)}
-          className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg"
-        >
-          <p className="font-display font-bold">
-            {VOTES.restartAsk(votes.length)}
-          </p>
-          <div className="flex flex-wrap items-center gap-md">
-            <button
-              type="button"
-              onClick={() => {
-                setAsking(false)
-                restart()
-              }}
-              className={buttonVariants({ variant: 'option' })}
-            >
-              {VOTES.restartYes}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAsking(false)}
-              className={buttonVariants({ variant: 'link' })}
-            >
-              {VOTES.restartNo}
-            </button>
-          </div>
-        </div>
+        <RestartAsk
+          answers={votes.length}
+          keep={() => {
+            kept.current = true
+            setAsking(false)
+          }}
+          erase={() => {
+            setAsking(false)
+            restart()
+          }}
+        />
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-lg">
-          {rank ? (
-            <button
-              type="button"
-              onClick={rank}
-              className={buttonVariants()}
-              disabled={sending}
-            >
-              {VOTES.rankStart}
-            </button>
-          ) : (
-            <button
-              type="submit"
-              className={buttonVariants()}
-              disabled={sending}
-            >
-              {sending ? VOTES.sending : VOTES.send}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setAsking(true)}
-            disabled={sending}
-            className={buttonVariants({ variant: 'link' })}
-          >
-            {VOTES.restart}
-          </button>
-        </div>
+        <RecapActions
+          sending={sending}
+          rank={rank}
+          ask={() => setAsking(true)}
+          restartRef={(button) => {
+            if (!button || !kept.current) return
+            kept.current = false
+            button.focus()
+          }}
+        />
       )}
     </>
+  )
+}
+
+/** The recap's foot: Pôr em ordem, with two or more yes films, else
+ * Enviar votos; and Recomeçar, which takes the focus back after Manter
+ * (`restartRef`). */
+function RecapActions({
+  sending,
+  rank,
+  ask,
+  restartRef,
+}: {
+  sending: boolean
+  rank: (() => void) | null
+  ask: () => void
+  restartRef: (button: HTMLButtonElement | null) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-lg">
+      {rank ? (
+        <button
+          type="button"
+          onClick={rank}
+          className={buttonVariants()}
+          disabled={sending}
+        >
+          {VOTES.rankStart}
+        </button>
+      ) : (
+        <button type="submit" className={buttonVariants()} disabled={sending}>
+          {sending ? VOTES.sending : VOTES.send}
+        </button>
+      )}
+      <button
+        ref={restartRef}
+        type="button"
+        onClick={ask}
+        disabled={sending}
+        className={buttonVariants({ variant: 'link' })}
+      >
+        {VOTES.restart}
+      </button>
+    </div>
+  )
+}
+
+/** Recomeçar's question, which takes the focus: the safe answer first
+ * and as the button, as Sair's question has it (round 4 of #420). */
+function RestartAsk({
+  answers,
+  keep,
+  erase,
+}: {
+  answers: number
+  keep: () => void
+  erase: () => void
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={VOTES.restartAsk(answers)}
+      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg"
+    >
+      <p
+        ref={(question) => question?.focus()}
+        tabIndex={-1}
+        className="font-display font-bold outline-none"
+      >
+        {VOTES.restartAsk(answers)}
+      </p>
+      <div className="flex flex-wrap items-center gap-md">
+        <button
+          type="button"
+          onClick={keep}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {VOTES.restartNo}
+        </button>
+        <button
+          type="button"
+          onClick={erase}
+          className={buttonVariants({ variant: 'link' })}
+        >
+          {VOTES.restartYes}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -820,6 +1177,10 @@ function VoteResults({
       >
         {VOTES.lineup}
       </h2>
+      {sent && <p className="text-ink-2">{VOTES.after(unvoted === 0)}</p>}
+      {/* With films still to vote on, the way to them comes before the
+          list, in sight on a phone (round 5 of #420). */}
+      {unvoted > 0 && <VoteNewActions unvoted={unvoted} links={links} />}
       <LinkFilmList
         films={deck.films}
         left={deck.left}
@@ -828,33 +1189,42 @@ function VoteResults({
       {sent && deck.stale && deck.stale.length > 0 && (
         <p className="text-meta text-ink-2">{VOTES.stale(deck.stale)}</p>
       )}
-      {unvoted > 0 ? (
-        <div className="flex flex-wrap items-center gap-md">
-          <a href={links.deck} className={buttonVariants()}>
-            {PARTICIPATION.voteNew(unvoted)}
-          </a>
-          <a
-            href={links.revote}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {VOTES.revote}
-          </a>
-          {links.questions && (
-            <a
-              href={links.questions}
-              className={buttonVariants({ variant: 'link' })}
-            >
-              {VOTES.questions}
-            </a>
-          )}
-        </div>
-      ) : deck.films.length > 0 ? (
+      {unvoted === 0 && deck.films.length > 0 && (
         <VotedActions
           owner={owner}
           questions={links.questions}
           revote={links.revote}
         />
-      ) : null}
+      )}
+    </div>
+  )
+}
+
+/** With films still to vote on: the way to them first, then Mudar votos
+ * and the Perguntas. */
+function VoteNewActions({
+  unvoted,
+  links,
+}: {
+  unvoted: number
+  links: VoteLinks
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-md">
+      <a href={links.deck} className={buttonVariants()}>
+        {PARTICIPATION.voteNew(unvoted)}
+      </a>
+      <a href={links.revote} className={buttonVariants({ variant: 'option' })}>
+        {VOTES.revote}
+      </a>
+      {links.questions && (
+        <a
+          href={links.questions}
+          className={buttonVariants({ variant: 'link' })}
+        >
+          {VOTES.questions}
+        </a>
+      )}
     </div>
   )
 }
@@ -945,6 +1315,19 @@ function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
   )
 }
 
+type VoteScreenProps = {
+  deck: VoteDeck | null
+  search: VoteSearch
+  /** The link's film list, or null without a link. */
+  home: string | null
+  /** Who opened the Session, named in what to do after a failure. */
+  owner?: string | null
+  /** The Perguntas par a par's address, when some are left for her. */
+  questions?: string | null
+  /** Who votes, named on the deck. */
+  voter?: Voter | null
+}
+
 /** The swipe's page under the chosen Presente's name: what the last post
  * did, and the deck, or the night's list once she voted on every film or
  * just sent her Votos. */
@@ -954,16 +1337,8 @@ export function VoteScreen({
   home,
   owner = null,
   questions = null,
-}: {
-  deck: VoteDeck | null
-  search: VoteSearch
-  /** The link's film list, or null without a link. */
-  home: string | null
-  /** Who opened the Session, named in what to do after a failure. */
-  owner?: string | null
-  /** The Perguntas par a par's address, when some are left for her. */
-  questions?: string | null
-}) {
+  voter = null,
+}: VoteScreenProps) {
   const { feito, erro, mudar = false } = search
   const { retry: failed, onSubmit, busy, lost } = useVotePost()
   const refusal = failed ? 'indisponivel' : erro
@@ -1004,6 +1379,7 @@ export function VoteScreen({
           sending={busy !== null}
           header={header}
           exit={home}
+          voter={voter}
         />
       )}
       {screen === 'results' && deck && (

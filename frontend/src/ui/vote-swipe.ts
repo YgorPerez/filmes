@@ -7,7 +7,9 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 // springs back. A Voto, from the drag, a button or an arrow key, flies the
 // card off in its direction, turning, while the next card grows from
 // behind; only when it is gone does the Voto count. Under
-// `prefers-reduced-motion` nothing moves and the Voto counts at once.
+// `prefers-reduced-motion` nothing moves and the Voto counts at once; the
+// card still gets the sticker of the answer it is near, which is not
+// motion but what the drag will do.
 
 /** What she answers on a card: a Voto, or a Vi e gostei / Vi e não
  * gostei. */
@@ -55,7 +57,7 @@ const THROW = `transform ${EXIT_MS}ms cubic-bezier(0.5, 0, 0.75, 0)`
 export const GROW = `transform ${EXIT_MS}ms cubic-bezier(0.16, 1, 0.3, 1)`
 
 /** No motion: the visitor asked for it, or there is no window. */
-export const still = () =>
+const still = () =>
   typeof window === 'undefined' ||
   typeof window.matchMedia !== 'function' ||
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -110,6 +112,66 @@ function released(
   return far || flick ? answerOf(axis, d) : null
 }
 
+/** Where the pointer of `event` is. */
+const pointOf = (event: PointerEvent) => ({
+  x: event.clientX,
+  y: event.clientY ?? 0,
+})
+
+/** How far the pointer of `event` is from where `at` started. */
+const rawOf = (event: PointerEvent, at: Gesture) => {
+  const p = pointOf(event)
+  return { x: p.x - at.start.x, y: p.y - at.start.y }
+}
+
+/** The lift of `event` on the gesture `at`: how far it went, and the
+ * answer it reached, if any. */
+function liftOf(event: PointerEvent, at: Gesture) {
+  const raw = rawOf(event, at)
+  if (!at.axis) at.axis = lockOf(raw)
+  const speed = at.axis
+    ? speedOf(at.samples, at.axis, pointOf(event), event.nativeEvent.timeStamp)
+    : 0
+  return { raw, vote: released(raw, at.axis, at.width, speed) }
+}
+
+/** A press on the card: where it started, and the card's width. */
+function startOf(event: PointerEvent): Gesture {
+  const start = pointOf(event)
+  return {
+    start,
+    axis: null,
+    width: event.currentTarget.getBoundingClientRect().width || PHONE,
+    samples: [{ ...start, t: event.nativeEvent.timeStamp }],
+  }
+}
+
+/** A move of the gesture `at`: it locks its axis once far enough, keeps
+ * the sample, and gives where the card goes. Once it is a drag, the
+ * release may land over the bar on top of the card (a swipe up ends
+ * there): the card keeps the pointer until then. A tap keeps no
+ * pointer. */
+function follow(event: PointerEvent, at: Gesture): Point {
+  const raw = rawOf(event, at)
+  if (!at.axis) at.axis = lockOf(raw)
+  if (Math.hypot(raw.x, raw.y) >= TAP)
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  at.samples.push({ ...pointOf(event), t: event.nativeEvent.timeStamp })
+  return along(raw, at.axis)
+}
+
+/** How near the line a card dragged to `drag` is, from 0 to 1, and the
+ * sticker it has by then. */
+function nearness(drag: Point, width: number) {
+  const line = width * LINE
+  const axis = drag.x !== 0 ? 'x' : drag.y !== 0 ? 'y' : null
+  const d = axis ? drag[axis] : 0
+  return {
+    progress: Math.min(1, Math.abs(d) / line),
+    stamp: axis && Math.abs(d) >= line * STAMP_AT ? answerOf(axis, d) : null,
+  }
+}
+
 type Gesture = {
   start: Point
   axis: 'x' | 'y' | null
@@ -139,62 +201,31 @@ export function useSwipe({
   const [held, setHeld] = useState(false)
   const [width, setWidth] = useState(PHONE)
   const gesture = useRef<Gesture | null>(null)
-  const pointOf = (event: PointerEvent) => ({
-    x: event.clientX,
-    y: event.clientY ?? 0,
-  })
-  const rawOf = (event: PointerEvent, at: Gesture) => {
-    const p = pointOf(event)
-    return { x: p.x - at.start.x, y: p.y - at.start.y }
-  }
   const onPointerDown = (event: PointerEvent) => {
     if (!enabled || (event.target as HTMLElement).closest('button')) return
-    const start = pointOf(event)
-    const measured = event.currentTarget.getBoundingClientRect().width || PHONE
-    gesture.current = {
-      start,
-      axis: null,
-      width: measured,
-      samples: [{ ...start, t: event.nativeEvent.timeStamp }],
-    }
-    setWidth(measured)
+    gesture.current = startOf(event)
+    setWidth(gesture.current.width)
     setHeld(true)
   }
   const onPointerMove = (event: PointerEvent) => {
     const at = gesture.current
     if (!at) return
-    const raw = rawOf(event, at)
-    const distance = Math.hypot(raw.x, raw.y)
-    if (!at.axis) at.axis = lockOf(raw)
-    // Once it is a drag, the release may land over the bar on top of the
-    // card (a swipe up ends there): the card keeps the pointer until then.
-    // A tap keeps no pointer.
-    if (distance >= TAP)
-      event.currentTarget.setPointerCapture?.(event.pointerId)
-    at.samples.push({ ...pointOf(event), t: event.nativeEvent.timeStamp })
-    if (!still()) setDrag(along(raw, at.axis))
+    setDrag(follow(event, at))
   }
   const onPointerUp = (event: PointerEvent) => {
     const at = gesture.current
     if (!at) return
     gesture.current = null
     setHeld(false)
-    const raw = rawOf(event, at)
-    if (!at.axis) at.axis = lockOf(raw)
-    const speed = at.axis
-      ? speedOf(
-          at.samples,
-          at.axis,
-          pointOf(event),
-          event.nativeEvent.timeStamp,
-        )
-      : 0
-    const vote = released(raw, at.axis, at.width, speed)
+    const { raw, vote } = liftOf(event, at)
+    // The card is at rest again, even when it answers: the fly-off starts
+    // from `along(...)`, and a card that comes back on Desfazer comes back
+    // straight (round 2 of #420).
+    setDrag(STILL)
     if (vote) {
       answer(vote, along(raw, at.axis))
       return
     }
-    setDrag(STILL)
     if (!at.axis && Math.hypot(raw.x, raw.y) < TAP) tap()
   }
   const onPointerCancel = () => {
@@ -202,25 +233,20 @@ export function useSwipe({
     setHeld(false)
     setDrag(STILL)
   }
-  const line = width * LINE
-  const axis = drag.x !== 0 ? 'x' : drag.y !== 0 ? 'y' : null
-  const d = axis ? drag[axis] : 0
   return {
     drag,
     /** The finger is on the card: it follows with no transition. */
     held,
-    /** How near the line the drag is, from 0 to 1. */
-    progress: Math.min(1, Math.abs(d) / line),
-    stamp: axis && Math.abs(d) >= line * STAMP_AT ? answerOf(axis, d) : null,
+    ...nearness(drag, width),
     reset: () => setDrag(STILL),
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel },
   }
 }
 
 /** Where a card dragged to `drag` sits, turned by how far it went
- * sideways. */
+ * sideways; under reduced motion, where it was. */
 export const placed = (drag: Point) =>
-  drag.x === 0 && drag.y === 0
+  (drag.x === 0 && drag.y === 0) || still()
     ? undefined
     : `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x * TURN}deg)`
 

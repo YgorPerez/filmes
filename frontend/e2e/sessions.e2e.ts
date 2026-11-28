@@ -544,7 +544,7 @@ async function voteYesNoYes(
   participant: Page,
   info: TestInfo,
   name: string,
-  [first, second]: (string | undefined)[],
+  [first, second, third]: (string | undefined)[],
 ) {
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
@@ -553,7 +553,8 @@ async function voteYesNoYes(
 
   // A tap on the full-screen card opens its full sheet (#377). The first
   // tap can land before the deck hydrates, so tap until the sheet opens.
-  const sheet = participant.getByRole('dialog')
+  // The sheet, named by its film; the deck under it is a dialog too.
+  const sheet = participant.getByRole('dialog', { name: first })
   await expect(async () => {
     if ((await sheet.count()) === 0)
       await participant
@@ -578,7 +579,10 @@ async function voteYesNoYes(
     0,
   )
   await participant.getByRole('button', { name: 'Mais sobre o filme' }).click()
-  await sheet.getByRole('button', { name: 'Sim', exact: true }).click()
+  await participant
+    .getByRole('dialog', { name: third })
+    .getByRole('button', { name: 'Sim', exact: true })
+    .click()
   await expect(participant.getByText('2 sins · 1 não')).toBeVisible()
   await snap(participant, info, 'sessao-votos-resumo')
 }
@@ -643,7 +647,7 @@ test('each Presente votes on the films; a no swaps the film and the Session is r
     person,
   )
   await asParticipant(browser, href, async (participant) => {
-    await voteYesNoYes(participant, info, name, [first, second])
+    await voteYesNoYes(participant, info, name, [first, second, third])
     await sendVotesSwapping(participant, info, second)
 
     await page.reload()
@@ -847,7 +851,9 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
     await participant
       .getByRole('button', { name: 'Apagar e recomeçar' })
       .click()
-    await expect(participant.getByText('Filme 1 de 3')).toBeVisible()
+    await expect(
+      participant.getByText('Filme 1 de 3', { exact: true }),
+    ).toBeVisible()
   })
 })
 
