@@ -28,7 +28,7 @@ export const VOTES = {
   hint: {
     touch:
       'Arraste o cartão pro lado, pra cima se viu e gostou, pra baixo se viu e não gostou, ou toque nos botões.',
-    keys: 'Arraste o cartão, toque nos botões ou use as setas ← → ↑ ↓.',
+    keys: 'Arraste o cartão, toque nos botões ou use as setas: ← não, → sim, ↑ vi e gostei, ↓ vi e não gostei.',
   },
   /** Opens the film's full sheet (#377). */
   more: 'Mais sobre o filme',
@@ -36,7 +36,7 @@ export const VOTES = {
   help: 'Como votar',
   /** Her own Nota prevista on the card: "previsto 8,3". */
   imdb: (rating: string) => `IMDb ${rating}`,
-  predicted: (text: string) => `previsto ${text}`,
+  predicted: (text: string) => `pra você ${text}`,
   of: (n: number, total: number) => `Filme ${n} de ${total}`,
   /** What a screen reader hears when the card changes. */
   now: (n: number, total: number, title: string) =>
@@ -49,13 +49,18 @@ export const VOTES = {
   dislike: 'Vi e não gostei',
   /** Their short words on a recap row, where the name is the whole
    * gesture. */
-  recapLiked: 'Gostei',
-  recapDisliked: 'Não gostei',
+  recapLiked: 'Vi, gostei',
+  recapDisliked: 'Vi, não gostei',
   stampNo: 'Não',
   stampYes: 'Sim',
   stampLike: 'Vi, gostei',
   stampDislike: 'Vi, não gostei',
-  back: 'Voltar',
+  /** Undoes the last card's Voto and shows that card again. */
+  back: 'Desfazer',
+  /** The way out of the deck, to the link's list; her Votos not sent are
+   * lost. */
+  leave: 'Sair e ver a lista',
+  leaveUnsent: 'Sair sem enviar os votos e ver a lista',
   summary: (yes: number, no: number, seen = 0) =>
     [
       count(yes, 'sim', 'sins'),
@@ -99,6 +104,11 @@ export const VOTES = {
   rankBack: 'Voltar aos votos',
   sending: 'Enviando votos…',
   restart: 'Recomeçar',
+  /** Recomeçar asks first: it erases every answer on the screen. */
+  restartAsk: (n: number) =>
+    `Apagar ${n === 1 ? 'a resposta' : `as ${n} respostas`} e começar de novo?`,
+  restartYes: 'Apagar e recomeçar',
+  restartNo: 'Manter',
   sent: 'Votos enviados',
   voted: 'Você já votou',
   /** The title over a failure she cannot fix. */
@@ -117,10 +127,11 @@ export const VOTES = {
   stale: (titles: readonly string[]) =>
     `Já tinha saído da noite antes do seu sim: ${titles.join(', ')}.`,
   notices: {
-    votado: 'Votos contados.',
-    atualizada: 'Votos contados. A lista foi atualizada.',
+    votado:
+      'Pronto, seus votos contaram. A lista muda quando os outros votarem.',
+    atualizada: 'Pronto, seus votos contaram e a lista da noite já mudou.',
     /** The line under the list names what her não took out (pass 5 F3). */
-    regerada: 'Votos contados. A lista foi refeita.',
+    regerada: 'Pronto, seus votos contaram e a lista da noite foi refeita.',
   },
   refusals: {
     regerar: (owner: string | null) =>

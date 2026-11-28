@@ -83,6 +83,7 @@ it('shows one film at a time and posts every Voto with the version', async () =>
   expect(posted()).toEqual(votes)
 
   await user.click(screen.getByRole('button', { name: VOTES.restart }))
+  await user.click(screen.getByRole('button', { name: VOTES.restartYes }))
   expect(screen.getByRole('heading', { name: 'O Farol de Areia' })).toBeTruthy()
   expect(posted()).toEqual([['versao', '2']])
 })
@@ -261,6 +262,26 @@ it('a Voto flies the card off its way and the next one comes from behind; the bu
   ])
 })
 
+it('Desfazer waits while a card flies, so it never takes back the one before (#420)', async () => {
+  motion(false)
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  const undo = screen.getByRole<HTMLButtonElement>('button', {
+    name: VOTES.back,
+  })
+  expect(undo.disabled).toBe(true)
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['nao', 'tt9000601'],
+  ])
+})
+
 const LINK = { sessao: '2026-11-20-iara', chave: 'k', presente: 'iara' }
 const HOME = '/participar?sessao=2026-11-20-iara&chave=k&presente=iara'
 
@@ -384,7 +405,7 @@ it('after sending, it says so and offers the films that came in', () => {
   // No "Cada não" after a single não: the line under the list names what
   // left (pass 5 F3).
   expect(screen.getByRole('status').textContent).toBe(
-    'Votos contados. A lista foi refeita.',
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
   expect(screen.queryByRole('form')).toBeNull()
   expect(
@@ -489,6 +510,7 @@ it('mudar opens on the recap with her Votos chosen; Recomeçar asks every film a
     ['nao', 'tt9000601'],
   ])
   await user.click(screen.getByRole('button', { name: VOTES.restart }))
+  await user.click(screen.getByRole('button', { name: VOTES.restartYes }))
   expect(screen.getByText(VOTES.of(1, 2))).toBeTruthy()
   expect(posted()).toEqual([['versao', '3']])
 })
@@ -729,6 +751,7 @@ it('the page title asks Sim ou não over the cards and says Revise on the recap'
     await user.click(screen.getByRole('button', { name }))
   expect(title()).toBe(VOTES.review)
   await user.click(screen.getByRole('button', { name: VOTES.restart }))
+  await user.click(screen.getByRole('button', { name: VOTES.restartYes }))
   expect(title()).toBe(VOTES.title)
 })
 
@@ -760,13 +783,25 @@ it('without a deck, the way back to the link’s list', () => {
 
 // The full-screen card and its full sheet (#377).
 
-const sheetOf = () => within(screen.getByRole('dialog'))
+/** The film sheets open: every dialog but the deck's. */
+const sheets = () =>
+  screen
+    .queryAllByRole('dialog')
+    .filter((d) => d.getAttribute('aria-label') !== VOTES.title)
+const sheetOf = () => {
+  const [sheet] = sheets()
+  if (!sheet) throw new Error('Expected a film sheet')
+  return within(sheet)
+}
+/** The card's facts line, whose facts are each in a span. */
+const facts = (text: string) =>
+  screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === text)
 
 it('a tap on the card opens the full sheet with the public facts and only her own Evidence and Nota prevista', async () => {
   const user = userEvent.setup()
   render(<VoteCards deck={DECK} action="/participar/votos" />)
   // The card: her own Nota prevista beside the IMDb.
-  expect(screen.getByText('2012 · 1h44 · IMDb 7,6 · previsto 7,1')).toBeTruthy()
+  expect(facts('2012 · 1h44 · IMDb 7,6 · pra você 7,1')).toBeTruthy()
 
   await user.click(screen.getByRole('article'))
 
@@ -795,7 +830,7 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
 it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the card, her own', async () => {
   const user = userEvent.setup()
   render(<VoteCards deck={OWNER_DECK} action="/participar/votos" />)
-  expect(screen.getByText('2012 · 1h44 · IMDb 7,6 · previsto 8,3')).toBeTruthy()
+  expect(facts('2012 · 1h44 · IMDb 7,6 · pra você 8,3')).toBeTruthy()
 
   await user.click(screen.getByRole('button', { name: VOTES.more }))
 
@@ -819,14 +854,14 @@ it('votes from the sheet, closes it with Fechar, and the arrow keys wait while i
 
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   await user.keyboard('{ArrowRight}')
-  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(sheets()).toHaveLength(1)
   await user.click(sheetOf().getByRole('button', { name: SHEET.close }))
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(sheets()).toHaveLength(0)
   expect(document.activeElement?.textContent).toBe('O Farol de Areia')
 
   await user.click(screen.getByRole('article'))
   await user.click(sheetOf().getByRole('button', { name: VOTES.yes }))
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(sheets()).toHaveLength(0)
   expect(
     screen.getByRole('heading', { name: 'Pequenos Milagres' }),
   ).toBeTruthy()
@@ -865,7 +900,7 @@ it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts
   )
   expect(
     row
-      .getByRole('button', { name: VOTES.dislike })
+      .getByRole('button', { name: VOTES.recapDisliked })
       .getAttribute('aria-pressed'),
   ).toBe('true')
   await user.click(row.getByRole('button', { name: VOTES.yes }))
@@ -910,7 +945,7 @@ it('without a sheet the card still votes, and the sheet has the titles alone', a
   const user = userEvent.setup()
   const films = DECK.films.map((f) => ({ ...f, sheet: null }))
   render(<VoteCards deck={{ ...DECK, films }} action="/participar/votos" />)
-  expect(screen.getByText('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   expect(sheetOf().queryByRole('list', { name: 'Por que' })).toBeNull()
   expect(sheetOf().queryByRole('link')).toBeNull()
@@ -1000,7 +1035,7 @@ it('a tap on a film opens its sheet; its Não takes the film out like the swipe�
   ).toBeTruthy()
   await user.click(sheetOf().getByRole('button', { name: VOTES.rankNo }))
 
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(sheets()).toHaveLength(0)
   expect(order()).toEqual(['1. O Farol de Areia', '2. Noite de Estreia'])
   expect(posted()).toEqual([
     ['versao', '2'],

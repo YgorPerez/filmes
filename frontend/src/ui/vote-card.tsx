@@ -121,14 +121,14 @@ export function VoteCard({
           {STAMPS[top.stamp].text}
         </Sticker>
       )}
-      <div className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/75 to-case px-2xl pt-18 pb-2xl text-left text-case-ink">
+      <div className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-case-ink">
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
           <div className="flex items-start gap-sm">
             <h2
               id={titleId}
               ref={top?.heading}
               tabIndex={top ? -1 : undefined}
-              className="line-clamp-3 min-w-0 font-display text-page-title text-balance"
+              className="line-clamp-3 min-w-0 font-display text-page-title text-balance outline-none"
             >
               {film.title}
             </h2>
@@ -141,7 +141,12 @@ export function VoteCard({
             </p>
           )}
           <p className="font-body text-meta text-case-ink tabular-nums">
-            {cardFacts(film, viewer).join(' · ')}
+            {cardFacts(film, viewer).map((fact, i) => (
+              <span key={fact} className="whitespace-nowrap">
+                {i > 0 && ' · '}
+                {fact}
+              </span>
+            ))}
           </p>
         </div>
         {top && (

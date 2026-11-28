@@ -611,7 +611,7 @@ async function sendVotesSwapping(
   }
   // One não, so no "Cada não": the list names what left (pass 5 F3).
   await expect(participant.getByRole('status')).toHaveText(
-    'Votos contados. A lista foi refeita.',
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
   await expect(participant.locator('html')).toHaveAttribute(
     'data-vote-page',
@@ -704,7 +704,7 @@ test('a Presente swipes up and down on films she saw; they leave and wait for th
     await snap(participant, info, 'sessao-vi-resumo')
     await participant.getByRole('button', { name: 'Enviar votos' }).click()
     await expect(participant.getByRole('status')).toHaveText(
-      'Votos contados. A lista foi refeita.',
+      'Pronto, seus votos contaram e a lista da noite foi refeita.',
     )
   })
 
@@ -811,7 +811,7 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
     await snap(participant, info, 'sessao-ordem')
     await participant.getByRole('button', { name: 'Enviar votos' }).click()
     await expect(participant.getByRole('status')).toHaveText(
-      'Votos contados. A lista foi atualizada.',
+      'Pronto, seus votos contaram e a lista da noite já mudou.',
     )
 
     // c 1+2, b 3+1, a 2+3.
@@ -844,6 +844,9 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
       )
     await participant.getByRole('button', { name: 'Voltar aos votos' }).click()
     await participant.getByRole('button', { name: 'Recomeçar' }).click()
+    await participant
+      .getByRole('button', { name: 'Apagar e recomeçar' })
+      .click()
     await expect(participant.getByText('Filme 1 de 3')).toBeVisible()
   })
 })
@@ -886,7 +889,7 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   await page.getByRole('button', { name: 'Pôr em ordem' }).click()
   await page.getByRole('button', { name: 'Enviar votos' }).click()
   await expect(page.getByRole('status')).toHaveText(
-    'Votos contados. A lista foi refeita.',
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
 
   // Her no is a Trocar from her, through the same path as a guest's.
