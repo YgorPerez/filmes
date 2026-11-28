@@ -33,7 +33,13 @@ export const listSimilarity = (
   const oneWay = (from: string, others: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       if (others.every((to) => known.has(key(from, to)))) return
-      for (const [to, value] of yield* similarityTo(db, from, others, config, model))
+      for (const [to, value] of yield* similarityTo(
+        db,
+        from,
+        others,
+        config,
+        model,
+      ))
         known.set(key(from, to), value)
     })
 

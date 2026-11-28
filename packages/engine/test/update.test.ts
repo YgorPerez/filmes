@@ -563,7 +563,10 @@ test('a model tags file out of the format fails the update (#390)', async () => 
   )
 
   const error = errorOf(
-    await catalog.fixture.run(update({ fetch: fakeFetch().fetch }), catalog.vars),
+    await catalog.fixture.run(
+      update({ fetch: fakeFetch().fetch }),
+      catalog.vars,
+    ),
   )
 
   expect(error).toEqual({

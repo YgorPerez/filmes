@@ -50,7 +50,6 @@ import {
   type Edition,
 } from './competitions.ts'
 import {
-  MODEL_TAGS,
   MODEL_TAGS_ORIGIN,
   MODEL_TAGS_SOURCE,
   parseModelTags,
@@ -63,6 +62,7 @@ import {
   IMDB_PRINCIPALS,
   IMDB_RATINGS,
   LABELS,
+  MODEL_TAGS,
   MOVIELENS,
   wikidataName,
 } from './versions.ts'
@@ -644,7 +644,10 @@ const modelTags = (run: UpdateRun) =>
       catch: (error) => failure((error as Error).message),
     })
     yield* attempt(() =>
-      compress(Readable.from([Buffer.from(text)]), join(run.folder, MODEL_TAGS)),
+      compress(
+        Readable.from([Buffer.from(text)]),
+        join(run.folder, MODEL_TAGS),
+      ),
     )
     const dates = records.map((record) => record.date).sort()
     yield* keep(run, MODEL_TAGS, {

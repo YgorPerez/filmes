@@ -90,7 +90,10 @@ function network() {
     if (url.host === 'www.wikidata.org') {
       if (busy) {
         busy = false
-        return new Response('', { status: 429, headers: { 'Retry-After': '5' } })
+        return new Response('', {
+          status: 429,
+          headers: { 'Retry-After': '5' },
+        })
       }
       return Response.json({
         entities: {

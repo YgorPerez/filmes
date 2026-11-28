@@ -101,16 +101,16 @@ const PLOT =
 
 /** Plain text from wikitext: no comments, references, templates, files,
  * tables or markup; a link reads as its label. */
-export const plainText = (wikitext: string): string => {
+const plainText = (wikitext: string): string => {
   let text = wikitext
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<ref[^>]*\/>/gi, '')
     .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, '')
-  for (let before = ''; before !== text; ) {
+  for (let before = ''; before !== text;) {
     before = text
     text = text.replace(/\{\{[^{}]*\}\}/g, '').replace(/\{\|[^{}]*?\|\}/g, '')
   }
-  for (let before = ''; before !== text; ) {
+  for (let before = ''; before !== text;) {
     before = text
     text = text.replace(
       /\[\[(?:file|image):[^[\]]*(?:\[\[[^[\]]*\]\][^[\]]*)*\]\]/gi,
@@ -188,15 +188,14 @@ const fetchSitelinks = async (
       sitefilter: 'enwiki',
       format: 'json',
     })) as {
-      entities?: Record<
-        string,
-        { sitelinks?: { enwiki?: { title?: string } } }
-      >
+      entities?: Record<string, { sitelinks?: { enwiki?: { title?: string } } }>
     }
     for (const qid of batch)
       known.set(qid, answer.entities?.[qid]?.sitelinks?.enwiki?.title ?? null)
     save()
-    context.log(`sitelinks ${Math.min(at + BATCH, missing.length)}/${missing.length}`)
+    context.log(
+      `sitelinks ${Math.min(at + BATCH, missing.length)}/${missing.length}`,
+    )
     await context.wait(WAIT_MS)
   }
 }
@@ -310,7 +309,7 @@ const readDump = (config: string): ReadonlyArray<ModelTagsRecord> => {
 }
 
 /** The Candidates with no genome row, minus `leave`, in id order. */
-export const filmsToTag = (
+const filmsToTag = (
   database: string,
   minVotes: number,
   minRating: number,
@@ -350,7 +349,7 @@ export const filmsToTag = (
 }
 
 /** The rubric with the config's vocabulary. */
-export const rubricText = (vocabulary: ReadonlyArray<string>): string =>
+const rubricText = (vocabulary: ReadonlyArray<string>): string =>
   readFileSync(join(import.meta.dirname, 'model-tags-rubric.md'), 'utf8')
     .replace('{{count}}', String(vocabulary.length))
     .replace('{{vocabulary}}', vocabulary.join(', '))
@@ -399,7 +398,9 @@ const fetchInputs = async (
     }
     const plot = wikitext ? plotOf(wikitext) : undefined
     const overview =
-      plot === undefined ? await tmdbOverview(context, cache, film.id) : undefined
+      plot === undefined
+        ? await tmdbOverview(context, cache, film.id)
+        : undefined
     const line: Input =
       plot !== undefined
         ? { ...base, input: 'wikipedia_plot', text: plot }
@@ -408,7 +409,8 @@ const fetchInputs = async (
           : { ...base, input: null }
     appendFileSync(inputsFile, `${JSON.stringify(line)}\n`)
   }
-  for (const film of pending) if (titleOf(film) === undefined) await write(film, null)
+  for (const film of pending)
+    if (titleOf(film) === undefined) await write(film, null)
   const withTitle = pending.filter((film) => titleOf(film) !== undefined)
   for (let at = 0; at < withTitle.length; at += BATCH) {
     let batch = withTitle.slice(at, at + BATCH)
@@ -429,7 +431,9 @@ const fetchInputs = async (
       batch = left
     }
     for (const film of batch) await write(film, null)
-    context.log(`plots ${Math.min(at + BATCH, withTitle.length)}/${withTitle.length}`)
+    context.log(
+      `plots ${Math.min(at + BATCH, withTitle.length)}/${withTitle.length}`,
+    )
   }
 }
 
@@ -451,13 +455,13 @@ const writeChunks = (out: string, size: number): number => {
   return chunks
 }
 
-export interface Prepared {
+interface Prepared {
   readonly films: number
   readonly withText: number
   readonly chunks: number
 }
 
-export const prepare = async (
+const prepare = async (
   context: Context,
   options: {
     readonly out: string
@@ -507,7 +511,7 @@ export const prepare = async (
 
 /** The problems of one chunk's output, against its input and the rubric's
  * strict format; none means it can be merged. */
-export const chunkProblems = (
+const chunkProblems = (
   items: ReadonlyArray<Item>,
   lines: ReadonlyArray<string>,
   vocabulary: ReadonlyArray<string>,
@@ -540,7 +544,10 @@ export const chunkProblems = (
       continue
     }
     for (const [tag, value] of Object.entries(tags)) {
-      if (!known.has(tag)) problems.push(`${where}: tag fora do vocabulário ${JSON.stringify(tag)}`)
+      if (!known.has(tag))
+        problems.push(
+          `${where}: tag fora do vocabulário ${JSON.stringify(tag)}`,
+        )
       if (typeof value !== 'number' || value < MIN_CONFIDENCE || value > 1)
         problems.push(`${where}: confiança inválida ${tag}=${String(value)}`)
     }
@@ -548,7 +555,7 @@ export const chunkProblems = (
   return problems
 }
 
-export interface Merged {
+interface Merged {
   readonly added: number
   readonly withoutText: number
   readonly total: number
@@ -557,7 +564,7 @@ export interface Merged {
 }
 
 /** Adds the checked chunks and the films with no text to the dump. */
-export const merge = (options: {
+const merge = (options: {
   readonly out: string
   readonly config: string
   readonly vocabulary: ReadonlyArray<string>
@@ -571,7 +578,9 @@ export const merge = (options: {
   let added = 0
   const inFolder = join(options.out, 'in')
   const chunks = existsSync(inFolder)
-    ? readdirSync(inFolder).filter((name) => name.endsWith('.json')).sort()
+    ? readdirSync(inFolder)
+        .filter((name) => name.endsWith('.json'))
+        .sort()
     : []
   for (const name of chunks) {
     const output = join(options.out, 'out', name.replace(/\.json$/, '.jsonl'))
