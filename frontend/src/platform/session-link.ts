@@ -16,6 +16,7 @@ import {
   sessionDuration,
   sessionGuests,
   sessionVersions,
+  sessionVoters,
   shownFilms,
   tonightOf,
   yamlToJson,
@@ -203,7 +204,8 @@ export async function cardsById(
 }
 
 /** The current version's screen as `person` sees it: in the group's order
- * once she has sent her Votos, and before that in the engine's (#397),
+ * once she has voted (`sessionVoters`: her Votos form, even with only Vi
+ * gestures), and before that in the engine's (#397),
  * since the group's would show the others' yes films. Numbered from 1. */
 function screenFor(
   current: YamlMapping,
@@ -229,7 +231,10 @@ async function screenOf(
   engine: Engine,
 ): Promise<Pick<SessionLinkView, 'films' | 'left' | 'questions' | 'ranking'>> {
   const mine = latestVotes(front, person)
-  const screen = screenFor(currentVersion(front), mine.size > 0)
+  const screen = screenFor(
+    currentVersion(front),
+    sessionVoters(front).has(person),
+  )
   const fresh = newSinceVote(front, person)
   const byId = await cardsById(
     engine,

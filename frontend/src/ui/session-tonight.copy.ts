@@ -26,6 +26,10 @@ export const TONIGHT = {
   /** Whoever cannot confirm. */
   ownerConfirms: 'Um Dono entre os Presentes confirma.',
   closed: 'Os Votos fecharam.',
+  /** MCP Apps: the chat's message once a Dono confirmed on the Cartaz. */
+  told: (title: string) => `Hoje é este: ${title}.`,
+  /** MCP Apps: the confirmation did not go. */
+  failed: 'Não deu para confirmar. Tente de novo ou diga no chat.',
   after: 'Depois do filme,',
   tell: 'conte como foi',
 } as const

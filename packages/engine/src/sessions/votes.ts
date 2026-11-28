@@ -67,6 +67,7 @@ import { recordNeverAgain, type NeverAgainVeto } from '../people/never-again.ts'
 import {
   addGestures,
   gesturedFilms,
+  gesturers,
   recordGestures,
   type SeenGesture,
   type StoredSeen,
@@ -139,13 +140,12 @@ export const storedVotes = (version: YamlMapping): StoredVote[] =>
 const sessionVotes = (front: YamlMapping): StoredVote[] =>
   sessionVersions(front).flatMap(storedVotes)
 
-/** The Presentes who sent Votos or a Vi e gostei / Vi e não gostei in the
- * Session, in any version (#398). */
+/** The Presentes who have voted: who sent her Votos form in the Session,
+ * in any version, even with only a Vi e gostei, a Vi e não gostei or a
+ * Reveria in it (#397, #398). Hoje é este waits for them, and the Link da
+ * Sessão shows them the group's order. */
 export const sessionVoters = (front: YamlMapping): ReadonlySet<string> =>
-  new Set([
-    ...sessionVotes(front).map((v) => v.person),
-    ...[...gesturedFilms(front).values()].flat(),
-  ])
+  new Set([...sessionVotes(front).map((v) => v.person), ...gesturers(front)])
 
 /** The films `person` already voted on in the Session, in any version. */
 export const votedBy = (

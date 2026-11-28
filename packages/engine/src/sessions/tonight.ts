@@ -62,16 +62,15 @@ const attendeesOf = (front: YamlMapping): string[] => {
 }
 
 /** Tonight's film of the Session whose frontmatter is `front`: the
- * confirmed one, else the first film of the group order once any Presente
- * has voted. Null for a closed Session, before any Voto, or with nothing
- * left on the screen. */
+ * confirmed one, else the first film of the group order from the Votos so
+ * far, which before any Voto is the first of the current order. Null for a
+ * closed Session or with nothing left on the screen. */
 export const tonightOf = (front: YamlMapping): Tonight | null => {
   if (!isOpen(front)) return null
   const voters = sessionVoters(front)
   const waiting = attendeesOf(front).filter((slug) => !voters.has(slug))
   const confirmed = storedTonight(front)
   if (confirmed !== null) return { ...confirmed, confirmed: true, waiting }
-  if (voters.size === 0) return null
   const screen = shownFilms(currentVersion(front))
   const first = leaving(front, screen).keep[0]
   const film = screen.find((f) => f.id === first)

@@ -1,10 +1,13 @@
 // Já vi, mas reveria [rewatch] (#401): the Pessoa saw the film and would
 // watch it again. On the Cartaz (`reveria:` in its text) and in the swipe's
 // film sheet it records a Já visto with no Nota plus a specific Declarado
-// of hers about the film, `já vi, mas reveria`, liking it.
+// of hers about the film, `já vi, mas reveria`, with no reaction
+// (`sobre`): it adds nothing in favour, so no signal reads it as liking the
+// film (decisão do Dono de 2026-11-28). A Pessoa file written before then
+// keeps `gosta de` on that line and still reads; the text alone marks it.
 //
 // While that Declarado stands, her Já vistos of the film weigh nothing
-// against it: the Já visto signal, "Só filmes que ninguém viu" (`unseen`),
+// against it, and the film is neutral for her as far as the Já visto goes: the Já visto signal, "Só filmes que ninguém viu" (`unseen`),
 // the Fora da Sessão Restrição and the Saída's `seen` read `SEEN_AGAINST`
 // in place of `ja_vistos`. Everything else still knows she saw it (Série
 // na ordem, the Watchlist, the Perguntas par a par). The film stays on the
@@ -26,7 +29,7 @@ export const rewatchStatement = (
   source,
   specific: true,
   text: REWATCH_TEXT,
-  reaction: 'like',
+  reaction: null,
   target: film,
   label,
 })
