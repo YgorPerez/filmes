@@ -8,7 +8,9 @@
 // from that Presente: the Session is redone with the films that stay
 // (`recommendSession` with `keep`, from the request the current version
 // asked). An Ordem can also redo the Session on its own by changing the
-// order. Votos never touch taste. Server only.
+// order. Votos never touch taste. Her Já vi, mas reveria from the film
+// sheet (`reveria`, #401) waits like a "vi", but the film stays. Server
+// only.
 // Each film of the deck carries its full sheet (#377): the public facts for
 // anyone, and only the chosen Presente's own Evidence and Nota prevista;
 // the Dono who opened the Session sees everyone's.
@@ -283,6 +285,7 @@ export async function voteAction(
         votes,
         seen,
         never: filmsOf(form, 'nuncamais'),
+        rewatch: filmsOf(form, 'reveria'),
         ranking: filmsOf(form, 'ordem'),
       }),
     )

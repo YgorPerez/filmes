@@ -136,6 +136,7 @@ export const BILLBOARD = {
       swap: readonly string[]
       never: readonly string[]
       seen: readonly { title: string; people: readonly string[] }[]
+      rewatch?: readonly { title: string; people: readonly string[] }[]
       stars: readonly { title: string; stars: number }[]
       comments: readonly string[]
       addition: string
@@ -146,6 +147,8 @@ export const BILLBOARD = {
         m.never.length > 0 && `Nunca mais: ${andList(m.never)}`,
         m.seen.length > 0 &&
           `Já vi: ${m.seen.map((s) => `${s.title} (${andList(s.people)})`).join(', ')}`,
+        m.rewatch?.length &&
+          `Reveria: ${m.rewatch.map((s) => `${s.title} (${andList(s.people)})`).join(', ')}`,
         m.stars.length > 0 &&
           `Estrelas: ${m.stars.map((s) => `${s.title} ${s.stars}★`).join(', ')}`,
         m.comments.length > 0 && `Comentário: ${andList(m.comments)}`,
@@ -191,6 +194,7 @@ export const BILLBOARD = {
       swap: number
       never: number
       seen: number
+      rewatch?: number
       stars: number
       comments: number
       addition: boolean
@@ -201,6 +205,7 @@ export const BILLBOARD = {
           counts.swap > 0 && `${counts.swap} Trocar`,
           counts.never > 0 && `${counts.never} Nunca mais`,
           counts.seen > 0 && `${counts.seen} Já vi`,
+          (counts.rewatch ?? 0) > 0 && `${counts.rewatch} Reveria`,
           counts.stars > 0 &&
             `estrelas em ${plural(counts.stars, 'filme', 'filmes')}`,
           counts.comments > 0 &&

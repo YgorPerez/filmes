@@ -19,6 +19,7 @@ import { BILLBOARD } from './billboard.copy'
 import { NEW_STICKER } from './kit/sticker'
 import { SHEET } from './film-sheet.copy'
 import { NEVER_AGAIN } from './never-again.copy'
+import { REWATCH } from './billboard-rewatch.copy'
 import {
   GUEST_DECK as DECK,
   GUEST_FILMS as FILMS,
@@ -721,6 +722,29 @@ it('Nunca mais in the sheet is her não; the recap says it, and Não leaves it a
   await user.click(row.getByRole('button', { name: VOTES.no }))
   expect(screen.queryByText(NEVER_AGAIN.label)).toBeNull()
   expect(posted()).toContainEqual(['nao', 'tt9000101'])
+})
+
+it('Já vi, mas reveria in the sheet goes with her Voto; a vi on the film wins over it (#401)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  const rewatch = sheetOf().getByRole('button', { name: REWATCH.sheet })
+  await user.click(rewatch)
+  expect(rewatch.getAttribute('aria-pressed')).toBe('true')
+  expect(sheetOf().getByText(REWATCH.sheetOn)).toBeTruthy()
+  await user.click(sheetOf().getByRole('button', { name: VOTES.yes }))
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  await user.click(sheetOf().getByRole('button', { name: REWATCH.sheet }))
+  await user.click(sheetOf().getByRole('button', { name: VOTES.like }))
+
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+    ['reveria', 'tt9000101'],
+  ])
 })
 
 it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts them and says they leave', async () => {
