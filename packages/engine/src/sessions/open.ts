@@ -183,6 +183,9 @@ export const recommendationFields = (
         field,
         toYaml((recommendation as unknown as Record<string, unknown>)[field]),
       ])
+  // The order without the Ordens, for the Session link (#397).
+  if (recommendation.engineOrder !== undefined)
+    fields.push(['engine_order', toYaml(recommendation.engineOrder)])
   return fields
 }
 
