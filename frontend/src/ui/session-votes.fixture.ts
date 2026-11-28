@@ -1,5 +1,9 @@
 import type { BillboardPerson } from '@filmes/engine'
 import type { DeckFilm, FilmSheet, VoteDeck } from '#/platform/session-votes'
+import farol from './fixture-posters/tt9000101.svg?url'
+import milagres from './fixture-posters/tt9000601.svg?url'
+import estreia from './fixture-posters/tt9000701.svg?url'
+import ponte from './fixture-posters/tt9000801.svg?url'
 import { FILMS, VIEW, VOTED } from './session-link.fixture'
 
 // The swipe's deck as the stories and tests see it (#377): the link's
@@ -89,11 +93,21 @@ const SHEETS = new Map(
   ]),
 )
 
+/** Flat posters drawn for the stories (no network there), 2:3, so the
+ * deck shows a whole poster (#420). */
+const POSTERS: Readonly<Record<string, string>> = {
+  tt9000101: farol,
+  tt9000601: milagres,
+  tt9000701: estreia,
+  tt9000801: ponte,
+}
+
 const withSheets = (films: typeof FILMS, who: string | null): DeckFilm[] =>
   films.map((f) => {
     const sheet = SHEETS.get(f.id) ?? null
     return {
       ...f,
+      card: f.card && { ...f.card, poster: POSTERS[f.id] ?? null },
       sheet: sheet && who !== null ? onlyOf(sheet, who) : sheet,
     }
   })

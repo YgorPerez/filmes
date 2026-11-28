@@ -545,7 +545,7 @@ async function voteYesNoYes(
   participant: Page,
   info: TestInfo,
   name: string,
-  [first, second]: (string | undefined)[],
+  [first, second, third]: (string | undefined)[],
 ) {
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
@@ -554,7 +554,8 @@ async function voteYesNoYes(
 
   // A tap on the full-screen card opens its full sheet (#377). The first
   // tap can land before the deck hydrates, so tap until the sheet opens.
-  const sheet = participant.getByRole('dialog')
+  // The sheet, named by its film; the deck under it is a dialog too.
+  const sheet = participant.getByRole('dialog', { name: first })
   await expect(async () => {
     if ((await sheet.count()) === 0)
       await participant
@@ -579,7 +580,10 @@ async function voteYesNoYes(
     0,
   )
   await participant.getByRole('button', { name: 'Mais sobre o filme' }).click()
-  await sheet.getByRole('button', { name: 'Sim', exact: true }).click()
+  await participant
+    .getByRole('dialog', { name: third })
+    .getByRole('button', { name: 'Sim', exact: true })
+    .click()
   await expect(participant.getByText('2 sins · 1 não')).toBeVisible()
   await snap(participant, info, 'sessao-votos-resumo')
 }
@@ -612,7 +616,7 @@ async function sendVotesSwapping(
   }
   // One não, so no "Cada não": the list names what left (pass 5 F3).
   await expect(participant.getByRole('status')).toHaveText(
-    'Votos contados. A lista foi refeita.',
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
   await expect(participant.locator('html')).toHaveAttribute(
     'data-vote-page',
@@ -644,7 +648,7 @@ test('each Presente votes on the films; a no swaps the film and the Session is r
     person,
   )
   await asParticipant(browser, href, async (participant) => {
-    await voteYesNoYes(participant, info, name, [first, second])
+    await voteYesNoYes(participant, info, name, [first, second, third])
     await sendVotesSwapping(participant, info, second)
 
     await page.reload()
@@ -705,7 +709,7 @@ test('a Presente swipes up and down on films she saw; they leave and wait for th
     await snap(participant, info, 'sessao-vi-resumo')
     await participant.getByRole('button', { name: 'Enviar votos' }).click()
     await expect(participant.getByRole('status')).toHaveText(
-      'Votos contados. A lista foi refeita.',
+      'Pronto, seus votos contaram e a lista da noite foi refeita.',
     )
   })
 
@@ -812,7 +816,7 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
     await snap(participant, info, 'sessao-ordem')
     await participant.getByRole('button', { name: 'Enviar votos' }).click()
     await expect(participant.getByRole('status')).toHaveText(
-      'Votos contados. A lista foi atualizada.',
+      'Pronto, seus votos contaram e a lista da noite já mudou.',
     )
 
     // c 1+2, b 3+1, a 2+3.
@@ -845,7 +849,12 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
       )
     await participant.getByRole('button', { name: 'Voltar aos votos' }).click()
     await participant.getByRole('button', { name: 'Recomeçar' }).click()
-    await expect(participant.getByText('Filme 1 de 3')).toBeVisible()
+    await participant
+      .getByRole('button', { name: 'Apagar e recomeçar' })
+      .click()
+    await expect(
+      participant.getByText('Filme 1 de 3', { exact: true }),
+    ).toBeVisible()
   })
 })
 
@@ -964,7 +973,7 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   await page.getByRole('button', { name: 'Pôr em ordem' }).click()
   await page.getByRole('button', { name: 'Enviar votos' }).click()
   await expect(page.getByRole('status')).toHaveText(
-    'Votos contados. A lista foi refeita.',
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
 
   // Her no is a Trocar from her, through the same path as a guest's.

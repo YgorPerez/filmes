@@ -309,6 +309,7 @@ export {
   type WaitingGesture,
 } from './sessions/pairwise.ts'
 export {
+  gesturedFilms,
   type GestureReaction,
   type SeenGesture,
   type SeenReaction,
