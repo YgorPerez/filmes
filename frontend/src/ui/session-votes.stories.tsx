@@ -1,7 +1,7 @@
 // The group swipe: one film at a time, Não or Sim, the recap, her Ordem,
 // and the night's list after the Votos went.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { VoteCards, VoteScreen } from './session-votes'
 import { VOTES } from './session-votes.copy'
 import { NEW_STICKER } from './kit/sticker'
@@ -28,6 +28,14 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** Taps the button named `name` once it is there and on: a card answered
+ * flies off first, and the buttons wait until it is gone (#420). */
+async function tap(canvas: ReturnType<typeof within>, name: string) {
+  const button = await canvas.findByRole('button', { name })
+  await waitFor(() => expect(button).toBeEnabled())
+  await userEvent.click(button)
+}
+
 export const Deck: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -39,9 +47,9 @@ export const Deck: Story = {
         (_, el) => el?.tagName === 'P' && el.textContent === VOTES.ruleText,
       ),
     ).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: VOTES.yes }))
+    await tap(canvas, VOTES.yes)
     await expect(
-      canvas.getByRole('heading', { name: 'Pequenos Milagres' }),
+      await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
     ).toBeVisible()
   },
 }
@@ -75,9 +83,9 @@ export const Recap: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     for (const name of [VOTES.yes, VOTES.no, VOTES.yes])
-      await userEvent.click(canvas.getByRole('button', { name }))
+      await tap(canvas, name)
     await expect(
-      canvas.getByRole('heading', { name: VOTES.summary(2, 1) }),
+      await canvas.findByRole('heading', { name: VOTES.summary(2, 1) }),
     ).toBeVisible()
     await expect(
       canvas.getByRole('heading', { level: 1, name: VOTES.review }),
@@ -105,7 +113,7 @@ export const Ranking: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     for (const name of [VOTES.yes, VOTES.yes, VOTES.yes, VOTES.rankStart])
-      await userEvent.click(canvas.getByRole('button', { name }))
+      await tap(canvas, name)
     await expect(
       canvas.getByRole('heading', { level: 1, name: VOTES.rankPage }),
     ).toBeVisible()

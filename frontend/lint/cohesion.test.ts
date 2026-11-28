@@ -34,6 +34,11 @@ tester.run('cohesion/no-shadow', cohesion.rules['no-shadow'], {
     // A word, not a class.
     '<p>a sombra do estojo</p>',
     '<p style={{ filter: "grayscale(1)" }} />',
+    // The swipe card's bottom, the one gradient DESIGN.md allows (#420).
+    {
+      code: '<div className="bg-linear-to-b from-transparent to-case" />',
+      options: [{ gradient: true }],
+    },
   ],
   invalid: [
     {
@@ -58,6 +63,12 @@ tester.run('cohesion/no-shadow', cohesion.rules['no-shadow'], {
     },
     {
       code: '<img style={{ filter: "drop-shadow(0 1px 2px black)" }} />',
+      errors: [{ messageId: 'shadow' }],
+    },
+    // Where the gradient is allowed, a shadow still is not.
+    {
+      code: '<div className="bg-linear-to-b from-case shadow-md" />',
+      options: [{ gradient: true }],
       errors: [{ messageId: 'shadow' }],
     },
   ],

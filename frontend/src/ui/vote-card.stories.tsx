@@ -1,0 +1,83 @@
+// The swipe's card (#420): the whole poster, and over its bottom the
+// title, the facts and the arrow to the full sheet.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { createRef } from 'react'
+import { expect, within } from 'storybook/test'
+import { VoteCard } from './vote-card'
+import { VOTES } from './session-votes.copy'
+import { GUEST_FILMS as FILMS } from './session-votes.fixture'
+
+const [first, second] = FILMS
+if (!first || !second) throw new Error('Expected the deck’s films')
+
+const top = {
+  heading: createRef<HTMLHeadingElement>(),
+  open: () => undefined,
+  stamp: null,
+  handlers: {
+    onPointerDown: () => undefined,
+    onPointerMove: () => undefined,
+    onPointerUp: () => undefined,
+    onPointerCancel: () => undefined,
+  },
+  style: {},
+}
+
+const meta = {
+  component: VoteCard,
+  args: { film: first, viewer: 'iara', top },
+  // The deck's stage: the card fits its height and width.
+  decorators: [
+    (Story) => (
+      <div className="grid h-[600px] place-items-center bg-case p-sm [container-type:size]">
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof VoteCard>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Poster: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: first.title }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: VOTES.more }),
+    ).toBeVisible()
+  },
+}
+
+/** Dragged near the sim line: the SIM sticker on the poster. */
+export const Stamped: Story = { args: { top: { ...top, stamp: 'yes' } } }
+
+/** Without a poster, the title on the cover. */
+export const WithoutPoster: Story = {
+  args: {
+    film: { ...second, card: second.card && { ...second.card, poster: null } },
+  },
+}
+
+/** A film that came in after her last Voto, with a long title. */
+export const NewAndLong: Story = {
+  args: {
+    film: {
+      ...second,
+      new: true,
+      title: 'Jogos, Trapaças e Dois Canos Fumegantes',
+      card: second.card && {
+        ...second.card,
+        originalTitle: 'Lock, Stock and Two Smoking Barrels',
+      },
+    },
+  },
+}
+
+/** The card behind the top one, waiting smaller. */
+export const Behind: Story = {
+  args: { film: second, top: undefined, behind: { progress: 0 } },
+}
