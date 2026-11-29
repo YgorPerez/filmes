@@ -163,6 +163,17 @@ describe('the cinema.temestudo.cloud vhost, its uploads and files', () => {
     expect(megabytes * 1024 * 1024).toBeGreaterThan(MAX_UPLOAD_BYTES)
   })
 
+  test("waits for a slow Recomendação longer than Nginx's 60 s", () => {
+    const https = servers.find((s) =>
+      named(s.children, 'listen').some((l) => l.args.includes('ssl')),
+    )
+    const location = named(https?.children, 'location')[0]
+    const [timeout] = named(location?.children, 'proxy_read_timeout')
+    expect(Number(timeout?.args[0]?.replace(/s$/, ''))).toBeGreaterThanOrEqual(
+      300,
+    )
+  })
+
   test('the deploy installs every file here, each under a filmes name', () => {
     expect(HOST_CONFIG.map(([name]) => name).sort()).toEqual([
       'filmes.conf',

@@ -5,7 +5,8 @@
 // line comes from the film's IMDb votes (`popularity.ts`, #387). The
 // Evidence has no Pessoa: it adds to the Regra's score, never to anyone's
 // utility. The weight is `[mood]`, and `[popularity]` for the votes. A Tag
-// do modelo (#390) pulls too, with no line.
+// do modelo (#390) pulls too, with no line. A tag backs the Clima only if it
+// is one of the film's own (#439, `tags.ts`).
 
 import { Effect } from 'effect'
 import type { Mood } from '../moods.ts'
@@ -24,7 +25,10 @@ const linesOf = (round: Round, m: Mood) => {
         m.tags,
         m.genres,
         round.weights.mood.weight,
-        true,
+        {
+          genome: round.weights.mood.genome_own_tags,
+          movielens: round.weights.mood.movielens_own_tags,
+        },
       )
     : Effect.sync(() => popularityLines(round, m.name, popularity))
 }
