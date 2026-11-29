@@ -13,7 +13,8 @@
  * Dark: the `dark-*` pairs replace the light ones under
  * `prefers-color-scheme: dark`, unless the page says otherwise in
  * `data-theme` on the root: the MCP Apps view follows the host's theme
- * that way. The case, the shelf label and the stickers stay the same in
+ * that way. An element with `data-theme="dark"` is dark in both themes:
+ * the swipe's deck and the sheet it opens, on the case's black (#420). The case, the shelf label and the stickers stay the same in
  * both themes (The Same Objects Rule). */
 
 @theme static {
@@ -245,6 +246,9 @@
    * leaves under itself for that bar. */
   --spacing-tab-safe: max(14px, env(safe-area-inset-bottom));
   --spacing-tab-clearance: calc(68px + env(safe-area-inset-bottom));
+  /* A full-screen layer's breath under the top safe area (the swipe's
+   * card, #377). */
+  --spacing-top-safe: max(14px, env(safe-area-inset-top));
 
   /* The 1.5px outline of an option, a field, a chip (DESIGN.md: "contorno
    * de 1,5px"), as `border-(length:--border-width-stroke)`: `@shadcn/lint`
@@ -278,7 +282,8 @@
   }
 }
 
-:root {
+:root,
+[data-theme='dark'] {
   @variant theme-dark {
     --color-ground: #0d1220;
     --color-surface: #161c2c;

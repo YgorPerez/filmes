@@ -1,4 +1,5 @@
-// The Perguntas par a par that wait for the Dono, by Presente.
+// The Perguntas par a par, the groups picked (#415) and the swipe's Vi e
+// gostei / Vi e não gostei that wait for the Dono, by Presente.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { PairwiseAnswers } from './pairwise-answers'
@@ -15,15 +16,23 @@ const meta = {
       {
         person: 'teo',
         name: 'Teo',
+        groups: [],
         answers: [
           { chosen: FAROL, other: PONTE },
           { chosen: MILAGRES, other: FAROL },
         ],
+        seen: [],
       },
       {
         person: 'iara',
         name: 'Iara',
+        groups: [],
         answers: [{ chosen: PONTE, other: FAROL }],
+        seen: [
+          { film: MILAGRES, reaction: 'like' },
+          { film: FAROL, reaction: 'dislike' },
+          { film: PONTE, reaction: 'rewatch' },
+        ],
       },
     ],
   },
@@ -37,6 +46,33 @@ export const Waiting: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('form', { name: 'Teo' }),
+    ).toBeVisible()
+  },
+}
+
+/** A new Presente picked a group before the pairs (#415). */
+export const WithGroups: Story = {
+  args: {
+    waiting: [
+      {
+        person: 'teo',
+        name: 'Teo',
+        groups: [
+          {
+            id: 'tides',
+            name: 'Faróis e marés',
+            labels: ['litorâneo', 'melancólico', 'contemplativo'],
+            films: [FAROL, PONTE, MILAGRES],
+          },
+        ],
+        answers: [{ chosen: FAROL, other: PONTE }],
+        seen: [],
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/^Escolheu o grupo Faróis e marés/u),
     ).toBeVisible()
   },
 }

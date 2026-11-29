@@ -15,6 +15,11 @@
 //   Feedback's comment. The reaction comes from the Nota: 7 to 10 likes, 1
 //   to 4 dislikes, none or 5 and 6 no reaction. Pasting again replaces the
 //   Cartaz's Declarado about the film.
+// - Já vi, mas reveria (`reveria: ...`, #401): a Já visto with no Nota and
+//   the Declarado `já vi, mas reveria` (`people/rewatch.ts`), from the same
+//   source; it replaces the Cartaz's Declarado about the film. The film
+//   stays on the screen and asks for no regenerating. A Pessoa in both the
+//   Já vi and the reveria of a film is `invalid_usage`.
 // - Stars, comment and acrescentar: in `replies` of the text's version.
 //   They are no Fato and do not touch taste. A reply equal to one the
 //   version has is not written again.
@@ -26,6 +31,10 @@
 //   current version, and the film never comes back in the Session (#66).
 //   `trocar: já vi` is the Trocar the Cartaz marked for a Já vi: the same,
 //   but no failure in the Histórico de apostas (#326).
+// - Nunca mais (`nunca mais`, #400): a Trocar, and a film Veto on the Dono
+//   who sends it (the logged-in one), recorded now: she speaks for
+//   herself. Like the Trocar, it counts only for a film still on the
+//   current screen.
 //
 // - Clima (`clima: <name>, ...`, `clima: nenhum`): the Climas the Dono
 //   chose on the Cartaz, resolved by the vocabulary (a name outside it is a
@@ -76,6 +85,8 @@ import {
   type StatementReaction,
 } from '../people/Person.ts'
 import { resolvePerson } from '../people/people.ts'
+import { recordNeverAgain, type NeverAgainVeto } from '../people/never-again.ts'
+import { rewatchStatement } from '../people/rewatch.ts'
 import type { DropCause } from '../recommendation/kept.ts'
 import { resolveMoods, type Mood } from '../recommendation/moods.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -124,11 +135,15 @@ export interface ReadMarks {
   readonly position: number
   readonly id: string
   readonly seen: string | null
+  /** `reveria: ...`, as written (#401). */
+  readonly rewatch: string | null
   readonly thoughts: ReadonlyMap<string | null, string>
   readonly swap: boolean
   /** The Trocar is `trocar: já vi`: the Cartaz marked it for a Já vi
    * (#326). */
   readonly swapForSeen: boolean
+  /** The Dono's Nunca mais (#400), which is a Trocar too. */
+  readonly never: boolean
   readonly stars: number | null
   readonly comment: string | null
 }
@@ -172,9 +187,11 @@ const readMarks = (
 ): Effect.Effect<ReadMarks, EngineError> =>
   Effect.gen(function* () {
     let seen: string | null = null
+    let rewatch: string | null = null
     const thoughts = new Map<string | null, string>()
     let swap = false
     let swapForSeen = false
+    let never = false
     let stars: number | null = null
     let comment: string | null = null
     let rest = marks.replace(LEADING_SEPARATOR, '')
@@ -189,8 +206,10 @@ const readMarks = (
       const value = pyStrip(raw)
       const thought = THOUGHT.exec(name)
       if (part === 'trocar') swap = true
+      else if (part === 'nunca mais') swap = never = true
       else if (name === 'trocar' && value === 'já vi') swap = swapForSeen = true
       else if (name === 'já vi' && value) seen = value
+      else if (name === 'reveria' && value) rewatch = value
       else if (thought && value)
         thoughts.set(thought[1] ?? null, pyJoinWords(value))
       else if (name === 'estrelas' && STARS.has(value)) stars = Number(value)
@@ -205,9 +224,11 @@ const readMarks = (
       position,
       id: film,
       seen,
+      rewatch,
       thoughts,
       swap,
       swapForSeen,
+      never,
       stars,
       comment,
     }
@@ -285,6 +306,16 @@ export interface ReplySeen {
   readonly comment?: string
 }
 
+/** A Já vi, mas reveria the reply recorded, or found already recorded
+ * (#401). */
+export interface ReplyRewatch {
+  readonly person: string
+  readonly film: string
+  readonly title: string
+  /** False when the same paste had recorded it before. */
+  readonly new: boolean
+}
+
 /** A film's stars or comment, as the reply came. */
 export interface FilmNote {
   readonly position: number
@@ -313,6 +344,10 @@ export interface BillboardReply {
   readonly comments: ReadonlyArray<FilmNote>
   readonly stars: ReadonlyArray<FilmNote>
   readonly seen: ReadonlyArray<ReplySeen>
+  /** The film Vetos the Dono's Nunca mais recorded (#400). */
+  readonly vetoes: ReadonlyArray<NeverAgainVeto>
+  /** Who saw a film and would rewatch it: the film stays (#401). */
+  readonly rewatch: ReadonlyArray<ReplyRewatch>
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -325,6 +360,30 @@ const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> =>
 const slugsOf = (value: YamlValue | undefined): string[] =>
   listOf(value).map((v) => pyStrValue(v))
 
+/** The names of a `já vi:` or `reveria:` list. */
+const markNames = (value: string): string[] =>
+  value
+    .split(',')
+    .map(pyStrip)
+    .filter((p) => p !== '')
+
+/** The Presente a `já vi:` or `reveria:` names, refused when she is not
+ * among the version's Presentes. */
+const markedAttendee = (
+  mark: 'já vi' | 'reveria',
+  name: string,
+  marks: ReadMarks,
+  attendees: ReadonlyArray<string>,
+): Effect.Effect<string, EngineError, Environment> =>
+  Effect.gen(function* () {
+    const { slug } = yield* resolvePerson(name)
+    if (!attendees.includes(slug))
+      return yield* invalid(
+        `${mark}: ${slug} não estava entre os Presentes do cartaz (${marks.position} ${marks.id})`,
+      )
+    return slug
+  })
+
 /** Who saw it: `[slug, rating]` from `já vi: todos` or `já vi: fulano=8,
  * beltrano` (`_quem_viu`). */
 const whoSaw = (
@@ -335,21 +394,13 @@ const whoSaw = (
     const value = marks.seen ?? ''
     if (value === 'todos') return attendees.map((slug) => [slug, null])
     const who: Array<[string, number | null]> = []
-    for (const item of value
-      .split(',')
-      .map(pyStrip)
-      .filter((p) => p !== '')) {
+    for (const item of markNames(value)) {
       const rated = RATED.exec(item)
       const name = rated ? group(rated, 1) : item
       const rating = rated
         ? (yield* readRating(`${group(rated, 2)}/10`)).rating
         : null
-      const { slug } = yield* resolvePerson(name)
-      if (!attendees.includes(slug))
-        return yield* invalid(
-          `já vi: ${slug} não estava entre os Presentes do cartaz (${marks.position} ${marks.id})`,
-        )
-      who.push([slug, rating])
+      who.push([yield* markedAttendee('já vi', name, marks, attendees), rating])
     }
     return who
   })
@@ -633,6 +684,101 @@ const recordSeen = (
     return seen
   })
 
+/** Who would rewatch it, from `reveria: todos` or `reveria: fulano,
+ * beltrano`; nobody of them in the film's Já vi (#401). */
+const whoRewatches = (
+  marks: ReadMarks,
+  attendees: ReadonlyArray<string>,
+  saw: ReadonlyArray<string>,
+): Effect.Effect<string[], EngineError, Environment> =>
+  Effect.gen(function* () {
+    const value = marks.rewatch ?? ''
+    const names = value === 'todos' ? attendees : markNames(value)
+    const who: string[] = []
+    for (const name of names) {
+      const slug = yield* markedAttendee('reveria', name, marks, attendees)
+      if (saw.includes(slug))
+        return yield* invalid(
+          `${slug} está no Já vi e no reveria do filme ${marks.position} ${marks.id}`,
+        )
+      if (!who.includes(slug)) who.push(slug)
+    }
+    return who
+  })
+
+/** A Presente's Já vi, mas reveria of a film. */
+type RewatchMark = { slug: string; film: string }
+
+/** The reveria marks of the films, Pessoa by Pessoa. */
+const askedRewatch = (
+  films: ReadonlyArray<ReadMarks>,
+  attendees: ReadonlyArray<string>,
+): Effect.Effect<RewatchMark[], EngineError, Environment> =>
+  Effect.gen(function* () {
+    const asked: RewatchMark[] = []
+    for (const marks of films) {
+      if (!marks.rewatch) continue
+      const saw = marks.seen
+        ? (yield* whoSaw(marks, attendees)).map(([slug]) => slug)
+        : []
+      for (const slug of yield* whoRewatches(marks, attendees, saw))
+        asked.push({ slug, film: marks.id })
+    }
+    return asked
+  })
+
+/** Records each Já vi, mas reveria: the Já visto with no Nota, unless the
+ * Cartaz recorded one of the film already, and the Declarado, in place of
+ * the Cartaz's earlier one about the film (#401). */
+const recordRewatch = (
+  db: Connection | null,
+  id: string,
+  today: string,
+  asked: ReadonlyArray<RewatchMark>,
+) =>
+  Effect.gen(function* () {
+    const out: ReplyRewatch[] = []
+    if (asked.length === 0) return out
+    const connection = yield* required(db)
+    const labels = new Map<string, string>()
+    for (const { film } of asked)
+      if (!labels.has(film))
+        labels.set(film, yield* targetLabel(connection, film))
+    const source = billboardSource(id)
+    const toSave = new Map<string, Person>()
+    for (const { slug, film } of asked) {
+      const label = labels.get(film) ?? film
+      let person = toSave.get(slug) ?? (yield* resolvePerson(slug))
+      let changed = false
+      const earlier = (yield* items(person, 'seen')).some(
+        (s) => s.source === source && s.target === film,
+      )
+      if (!earlier) {
+        const added: Seen = {
+          date: today,
+          source,
+          target: film,
+          label,
+          rating: null,
+        }
+        person = (yield* addItem(person, 'seen', added)).person
+        changed = true
+      }
+      const updated = yield* withThought(
+        person,
+        rewatchStatement(film, label, source, today),
+      )
+      if (updated !== null) {
+        person = updated
+        changed = true
+      }
+      if (changed || toSave.has(slug)) toSave.set(slug, person)
+      out.push({ person: slug, film, title: label, new: !earlier })
+    }
+    for (const person of toSave.values()) yield* savePersonAndSync(db, person)
+    return out
+  })
+
 /** Records the stars, comments and acrescentar (`_gravar_resposta`); true
  * when the Session changed. */
 const recordReplyMarks = (
@@ -717,7 +863,9 @@ const replyResult = (input: {
   readonly films: ReadonlyArray<ReadMarks>
   readonly screen: ReadonlyArray<ShownFilm>
   readonly seen: ReadonlyArray<ReplySeen>
+  readonly rewatch: ReadonlyArray<ReplyRewatch>
   readonly swap: ReadonlySet<string>
+  readonly vetoes: ReadonlyArray<NeverAgainVeto>
   readonly moods: string[] | null
   readonly warnings: ReadonlyArray<string>
 }): BillboardReply => {
@@ -757,6 +905,8 @@ const replyResult = (input: {
       m.stars === null ? [] : [{ ...note(m), stars: m.stars }],
     ),
     seen,
+    vetoes: input.vetoes,
+    rewatch: input.rewatch,
     warnings: input.warnings,
   }
 }
@@ -801,9 +951,14 @@ const recordReply = (input: ReplyInput) =>
     const warnings: string[] = [...(chosen?.warnings ?? [])]
     const moods = changedMoods(current, chosen?.moods)
     const films = filmsOnVersion(read, version, warnings)
+    if (owner === undefined && films.some((m) => m.never))
+      return yield* invalid('nunca mais sem um Dono para o Veto')
 
-    const asked = yield* askedSeen(films, slugsOf(version.get('attendees')))
+    const attendees = slugsOf(version.get('attendees'))
+    const asked = yield* askedSeen(films, attendees)
+    const rewatchAsked = yield* askedRewatch(films, attendees)
     const seen = yield* recordSeen(db, id, today, asked)
+    const rewatch = yield* recordRewatch(db, id, today, rewatchAsked)
     const clearedComments = front.delete('refill_comments')
     let write = yield* recordReplyMarks(
       db,
@@ -827,6 +982,15 @@ const recordReply = (input: ReplyInput) =>
       ])
       write = true
     }
+    const never = films.filter((m) => m.never && swap.has(m.id))
+    const vetoes =
+      owner === undefined
+        ? []
+        : yield* recordNeverAgain(
+            db,
+            never.map((m) => ({ person: owner, film: m.id })),
+            today,
+          )
     const betMarksChanged = recordBetMarks(
       front,
       betMarksOf(seen, swap, films, owner, today),
@@ -840,7 +1004,9 @@ const recordReply = (input: ReplyInput) =>
       films,
       screen,
       seen,
+      rewatch,
       swap,
+      vetoes,
       moods,
       warnings,
     })

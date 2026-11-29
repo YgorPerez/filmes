@@ -80,11 +80,29 @@ it('tells a closed Session, with the film it ended with, from a broken link', ()
 })
 
 it('heads her pages with her name and the way back to the names', () => {
-  render(<LinkHeader person={PEOPLE[1]!} notYou="/participar?sessao=s" />)
+  render(
+    <LinkHeader
+      person={PEOPLE[1]!}
+      notYou="/participar?sessao=s"
+      cartaz="/sessoes/s"
+    />,
+  )
   expect(screen.getByText('Iara')).toBeTruthy()
   expect(link(PARTICIPATION.notYou).getAttribute('href')).toBe(
     '/participar?sessao=s',
   )
+})
+
+it('heads the opener’s pages with the way back to her Cartaz (#376)', () => {
+  render(
+    <LinkHeader
+      person={PEOPLE[0]!}
+      notYou="/participar?sessao=s"
+      cartaz="/sessoes/s"
+    />,
+  )
+  expect(link(PARTICIPATION.toCartaz).getAttribute('href')).toBe('/sessoes/s')
+  expect(screen.queryByRole('link', { name: PARTICIPATION.notYou })).toBeNull()
 })
 
 it('before any Voto, lists the films and asks for every Voto', () => {
@@ -230,4 +248,29 @@ it('a poster that already failed before hydration shows the title too', () => {
   } finally {
     complete.mockRestore()
   }
+})
+
+const TONIGHT_FILM = {
+  film: 'tt9000601',
+  title: 'Pequenos Milagres',
+  reason: 'Porque você gosta de Rui Tavares',
+  confirmed: false,
+}
+
+it('suggests tonight’s film once everyone voted (#398)', () => {
+  const view = { ...VOTED, tonight: TONIGHT_FILM }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.getByRole('heading', { name: 'Hoje é este?' })).toBeTruthy()
+  const reason = '1º na ordem do grupo · Porque você gosta de Rui Tavares'
+  expect(screen.getByText(reason)).toBeTruthy()
+  expect(screen.getByText('Um Dono entre os Presentes confirma.')).toBeTruthy()
+  expect(link(VOTES.revote)).toBeTruthy()
+})
+
+it('closes the Votos once a Dono confirmed tonight’s film (#398)', () => {
+  const view = { ...VOTED, tonight: { ...TONIGHT_FILM, confirmed: true } }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.getByRole('heading', { name: 'Hoje é este' })).toBeTruthy()
+  expect(screen.getByText(/Os Votos fecharam/u)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: VOTES.revote })).toBeNull()
 })

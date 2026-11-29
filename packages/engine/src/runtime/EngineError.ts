@@ -62,8 +62,9 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
 
 /** Why, finer than the code, where a screen tells the cases apart: the app
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
- * her access, taking her out, reading her Trakt, editing her items and
- * changing a Session someone was not at have them. */
+ * her access, taking her out, reading her Trakt, editing her items,
+ * changing a Session someone was not at, joining one by its link and a
+ * Voto after Hoje é este have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -101,6 +102,15 @@ const ERROR_REASONS = [
   // Deleting or editing a Session by someone who is no Dono among its
   // Presentes (map #369, `invalid_usage`).
   'not_attending',
+  // A Voto on a Session whose film a Dono already confirmed (Hoje é este,
+  // #398; `closed_session`).
+  'votes_closed',
+  // A guest joining by the Link da Sessão (#399, `invalid_usage`): no
+  // name, a name too long, and an import by someone who is no guest of the
+  // open Session.
+  'name_required',
+  'name_too_long',
+  'not_guest',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

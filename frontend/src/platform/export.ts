@@ -7,13 +7,12 @@
 import {
   exportRatings,
   type Engine,
-  type ErrorOutput,
   type ExportFormat,
   type ExportResult,
   type Outcome,
 } from '@filmes/engine'
 import { currentOwner } from './auth'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 
 /** What the download needs from the engine. */
@@ -26,13 +25,6 @@ export function exporterFromEngine(engine: Engine): Exporter {
   return {
     file: (person, format) => engine.run(exportRatings(person, format)),
   }
-}
-
-/** An engine error the Dono cannot fix from the page goes to the server log
- * (`docker logs`), so whoever runs the server sees why. */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
 }
 
 /** The file's name on the Dono's disk. */

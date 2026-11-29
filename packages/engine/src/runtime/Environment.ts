@@ -65,11 +65,13 @@ export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]
 export type ConfigName =
   | 'awards'
   | 'curated_lists'
+  | 'film_groups'
   | 'moods'
   | 'group_alone'
   | 'sadness'
   | 'tag_vetoes'
   | 'request_reading'
+  | 'presets'
 
 const LocalToml = Schema.Struct({
   paths: Schema.optionalKey(

@@ -377,6 +377,130 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     expect(await navigator.clipboard.readText()).toBe(sessionLink)
     expect(screen.getByRole('status').textContent).toBe('Link copiado')
   })
+
+  it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
+    const voteLink = '/participar/votar?sessao=x&chave=y&presente=bruno'
+    render(<SessionScreen page={{ ...PAGE, voteLink }} />)
+    expect(
+      screen.getByRole('link', { name: SESSIONS.session.vote }),
+    ).toHaveProperty('href', `http://localhost:3000${voteLink}`)
+    cleanup()
+    render(<SessionScreen page={{ ...PAGE, voteLink: null }} />)
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.vote }),
+    ).toBeNull()
+  })
+})
+
+describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
+  const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
+
+  // The dialog itself opens in Chrome: session-qr.stories.tsx (jsdom has
+  // no showModal).
+  it('offers Mostrar QR on the Cartaz of an open Session with its link', () => {
+    render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
+    const form = screen.getByRole('form', { name: BILLBOARD.label })
+    expect(
+      within(form).getByRole('button', { name: 'Mostrar QR' }),
+    ).toBeTruthy()
+  })
+
+  it('has no QR without the link or once the Session is told', () => {
+    render(<SessionScreen page={PAGE} />)
+    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    cleanup()
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          session: { ...OPEN, open: false },
+          billboard: TOLD,
+          sessionLink,
+        }}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+  })
+})
+
+const TONIGHT_FILM = {
+  film: 'tt9000601',
+  title: 'Pequenos Milagres',
+  reason: 'Porque você e Iara gostam de Rui Tavares',
+  confirmed: false,
+  waiting: [] as string[],
+}
+
+/** The Cartaz with Hoje é este (#398); `owner`: Bruno is among the
+ * Presentes. */
+const withTonight = (
+  more: Partial<typeof TONIGHT_FILM>,
+  owner = true,
+): CartazPage => ({
+  ...PAGE,
+  billboard: {
+    ...MODEL,
+    attendees: MODEL.attendees.map((p) =>
+      p.slug === 'bruno' ? { ...p, owner } : p,
+    ),
+    tonight: { ...TONIGHT_FILM, ...more },
+  },
+})
+
+const ASK = 'Sugerir com os Votos de agora'
+
+describe('a Session’s page, Hoje é este (#398)', () => {
+  it('suggests the group order’s first film with its Motivo, and the Dono confirms it', () => {
+    render(<SessionScreen page={withTonight({})} />)
+    const form = screen.getByRole('form', { name: 'Hoje é este?' })
+    expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
+    const film = form.querySelector('input[name=filme]') as HTMLInputElement
+    expect(film.value).toBe('tt9000601')
+    expect(within(form).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+    const reason =
+      '1º na ordem do grupo · Porque você e Iara gostam de Rui Tavares'
+    expect(screen.getByText(reason)).toBeTruthy()
+  })
+
+  it('waits for the others, with the way to ask', () => {
+    render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
+    expect(screen.getByText('Esperando os Votos de Iara.')).toBeTruthy()
+    const title = screen.queryByText('Pequenos Milagres', { selector: 'p' })
+    expect(title).toBeNull()
+    const ask = screen.getByRole('link', { name: ASK })
+    expect(ask.getAttribute('href')).toBe(
+      '/sessoes/2026-11-20-iara?sugestao=sim',
+    )
+  })
+
+  it('suggests from the Votos so far when the Dono asks', () => {
+    const page = withTonight({ waiting: ['iara'] })
+    render(<SessionScreen page={page} suggest />)
+    expect(screen.getByText('Com os Votos de agora: falta Iara.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+  })
+})
+
+describe('a Session’s page, Hoje é este by whom (#398)', () => {
+  it('a Dono not among the Presentes cannot ask', () => {
+    render(<SessionScreen page={withTonight({ waiting: ['iara'] }, false)} />)
+    expect(screen.queryByRole('link', { name: ASK })).toBeNull()
+  })
+
+  it('a Dono not among the Presentes cannot confirm', () => {
+    render(<SessionScreen page={withTonight({}, false)} />)
+    expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
+    const who = screen.getByText('Um Dono entre os Presentes confirma.')
+    expect(who).toBeTruthy()
+  })
+
+  it('once confirmed, the Votos are closed and Contar como foi starts with it', () => {
+    render(<SessionScreen page={withTonight({ confirmed: true })} />)
+    expect(screen.getByRole('heading', { name: 'Hoje é este' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
+    const tell = screen.getByRole('link', { name: 'conte como foi' })
+    expect(tell.getAttribute('href')).toBe('/sessoes/2026-11-20-iara/contar')
+  })
 })
 
 describe('a Session’s page, the Link da Sessão by hand and what the reply left', () => {

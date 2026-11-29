@@ -3,18 +3,24 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import type { FilmMarks } from './billboard-marks'
 import { Icon } from './billboard-icons'
+import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
+import { NeverAgainToggle } from './never-again'
+import { NEVER_AGAIN } from './never-again.copy'
 
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
 // Estrelas): Trocar and the stars on one line; "Todos" and Já vi per
 // Presente, each Já vi opening her note (the 1 to 10 scale and what she
-// thought) on the blue card stock; last Comentar, whose field opens in its
+// thought) on the blue card stock; Já vi, mas reveria per Presente
+// (`billboard-rewatch.tsx`, #401); last Comentar, whose field opens in its
 // place, so a card carries no empty field. A Trocar that came on by
 // itself (a Já vi with "Só filmes que ninguém viu", or 1 to 3 stars:
 // `withSwap` in `billboard-marks.ts`) says why under the buttons (#326).
+// Beside Trocar, her Nunca mais (#400, `never-again.tsx`), which turns the
+// Trocar on and says so the same way.
 
 /** An option that stays pressed, with the ✓ before the word, the same
  * width pressed or not (`kit/option.tsx`): pressing never wraps the row. */
@@ -212,21 +218,54 @@ function SwapWhy({
   if (!marks.swap) return null
   const seen = new Set(marks.seen)
   const why =
-    marks.swapWhy === 'stars'
-      ? swapWhy.stars(marks.stars)
-      : marks.swapWhy === 'seen'
-        ? swapWhy.seen(
-            people
-              .filter((p) => seen.has(p.slug))
-              .map((p) => (p.owner ? 'você' : p.name)),
-          )
-        : null
+    marks.swapWhy === 'never'
+      ? NEVER_AGAIN.why
+      : marks.swapWhy === 'stars'
+        ? swapWhy.stars(marks.stars)
+        : marks.swapWhy === 'seen'
+          ? swapWhy.seen(
+              people
+                .filter((p) => seen.has(p.slug))
+                .map((p) => (p.owner ? 'você' : p.name)),
+            )
+          : null
   return why && <p className="text-meta text-ink-2">{why}</p>
 }
 
 /** The marks of one film: Trocar and the stars on one line, the reason
  * of a Trocar the Cartaz turned on, then Já vi per Presente with each
  * one's note, and last Comentar, where the comment opens. */
+/** Trocar, her Nunca mais (#400) and the stars, on one line. */
+function SwapRow({
+  film,
+  marks,
+  onChange,
+}: {
+  film: BillboardFilm
+  marks: FilmMarks
+  onChange: (marks: FilmMarks) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-sm">
+      <Toggle
+        pressed={marks.swap}
+        onChange={(swap) => onChange({ ...marks, swap })}
+      >
+        {BILLBOARD.marks.swap}
+      </Toggle>
+      <NeverAgainToggle
+        pressed={marks.never}
+        onChange={(never) => onChange({ ...marks, never })}
+      />
+      <Stars
+        stars={marks.stars}
+        before={film.notes?.stars ?? 0}
+        onChange={(stars) => onChange({ ...marks, stars })}
+      />
+    </div>
+  )
+}
+
 export function FilmMarksControls({
   film,
   people,
@@ -251,7 +290,11 @@ export function FilmMarksControls({
       compact
       pressed={seen.size === people.length}
       onChange={(on) =>
-        onChange({ ...marks, seen: on ? people.map((p) => p.slug) : [] })
+        onChange(
+          on
+            ? { ...marks, seen: people.map((p) => p.slug), rewatch: [] }
+            : { ...marks, seen: [] },
+        )
       }
     >
       {copy.all}
@@ -264,23 +307,12 @@ export function FilmMarksControls({
     onChange({
       ...marks,
       seen: people.map((p) => p.slug).filter((s) => next.has(s)),
+      rewatch: marks.rewatch.filter((s) => !next.has(s)),
     })
   }
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
-      <div className="flex flex-wrap items-center gap-x-sm">
-        <Toggle
-          pressed={marks.swap}
-          onChange={(swap) => onChange({ ...marks, swap })}
-        >
-          {copy.swap}
-        </Toggle>
-        <Stars
-          stars={marks.stars}
-          before={film.notes?.stars ?? 0}
-          onChange={(stars) => onChange({ ...marks, stars })}
-        />
-      </div>
+      <SwapRow film={film} marks={marks} onChange={onChange} />
       <SwapWhy marks={marks} people={people} />
       <div
         role="group"
@@ -326,6 +358,12 @@ export function FilmMarksControls({
             onChange={onChange}
           />
         ))}
+      <RewatchMarks
+        film={film}
+        people={people}
+        marks={marks}
+        onChange={onChange}
+      />
       {!commenting && (
         <button
           type="button"

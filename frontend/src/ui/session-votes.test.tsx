@@ -3,6 +3,7 @@
 // form that posts every Voto at once.
 import {
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
@@ -15,14 +16,22 @@ import { votePath, voteSearch } from '#/content/session-votes-address'
 import { PARTICIPATION } from './session-link.copy'
 import { VOTES } from './session-votes.copy'
 import { VoteCards, VoteScreen } from './session-votes'
-import { FILMS } from './session-link.fixture'
+import { BILLBOARD } from './billboard.copy'
+import { NEW_STICKER } from './kit/sticker'
+import { SHEET } from './film-sheet.copy'
+import { NEVER_AGAIN } from './never-again.copy'
+import { REWATCH } from './billboard-rewatch.copy'
+import {
+  GUEST_DECK as DECK,
+  GUEST_FILMS as FILMS,
+  IARA_SEES,
+  OWNER_DECK,
+} from './session-votes.fixture'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-
-const DECK = { version: 2, films: FILMS, left: [] }
 
 const posted = () => {
   const form = document.querySelector('form')
@@ -52,18 +61,31 @@ it('shows one film at a time and posts every Voto with the version', async () =>
     screen.getByRole('heading', { name: VOTES.summary(2, 1) }),
   ).toBeTruthy()
   expect(screen.getByText(VOTES.leaving(['Pequenos Milagres']))).toBeTruthy()
-  expect(screen.getByRole('button', { name: VOTES.send })).toBeTruthy()
+  // Two yes films: the recap leads to her Ordem, which sends (#379).
+  expect(screen.queryByRole('button', { name: VOTES.send })).toBeNull()
   expect(document.querySelector('form')?.getAttribute('action')).toBe(
     '/participar/votos?sessao=s',
   )
-  expect(posted()).toEqual([
+  const votes = [
     ['versao', '2'],
     ['sim', 'tt9000101'],
     ['nao', 'tt9000601'],
     ['sim', 'tt9000701'],
+  ]
+  expect(posted()).toEqual(votes)
+  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
+  expect(screen.getByRole('button', { name: VOTES.send })).toBeTruthy()
+  expect(posted()).toEqual([
+    ...votes,
+    ['ordem', 'tt9000101'],
+    ['ordem', 'tt9000701'],
   ])
+  await user.click(screen.getByRole('button', { name: VOTES.rankBack }))
+  expect(document.activeElement?.textContent).toBe(VOTES.summary(2, 1))
+  expect(posted()).toEqual(votes)
 
   await user.click(screen.getByRole('button', { name: VOTES.restart }))
+  await user.click(screen.getByRole('button', { name: VOTES.restartYes }))
   expect(screen.getByRole('heading', { name: 'O Farol de Areia' })).toBeTruthy()
   expect(posted()).toEqual([['versao', '2']])
 })
@@ -95,6 +117,241 @@ it('a drag to the left is a no and to the right a yes; a short one is nothing', 
   ])
 })
 
+/** A pointer event at `t` ms, the way a finger moves the card. */
+const finger = (
+  type: 'pointerDown' | 'pointerMove' | 'pointerUp',
+  x: number,
+  y: number,
+  t: number,
+) => {
+  const card = screen.getByRole('article')
+  const event = createEvent[type](card, { clientX: x, clientY: y })
+  Object.defineProperty(event, 'timeStamp', { value: t })
+  fireEvent(card, event)
+}
+
+/** The card as wide as on a phone: 400px, so the line is at 140px. */
+const sized = (width = 400) => {
+  const card = screen.getByRole('article')
+  card.getBoundingClientRect = () =>
+    ({ width, height: width * 1.5, x: 0, y: 0 }) as DOMRect
+}
+
+/** A slow drag from (200, 400) by `dx`, `dy`, 200ms between each step,
+ * with the finger still a moment before it lifts. */
+const slowDrag = (dx: number, dy: number, t = 0) => {
+  sized()
+  finger('pointerDown', 200, 400, t)
+  finger('pointerMove', 200 + dx / 2, 400 + dy / 2, t + 200)
+  finger('pointerMove', 200 + dx, 400 + dy, t + 400)
+  finger('pointerUp', 200 + dx, 400 + dy, t + 600)
+}
+
+const onFilm = (title: string) =>
+  expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+
+it('a slow drag casts past 35% of the card’s width; a shorter one springs back (#420)', () => {
+  motion(false)
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  slowDrag(130, 0)
+  onFilm('O Farol de Areia')
+  expect(screen.getByRole('article').style.transform).toBe('')
+  slowDrag(0, -130, 1000)
+  onFilm('O Farol de Areia')
+
+  slowDrag(150, 0, 2000)
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  onFilm('Pequenos Milagres')
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+  ])
+})
+
+it('a flick casts a short drag; the same drag held still before it lifts does not (#420)', () => {
+  motion(true)
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  sized()
+
+  // 50px to the left in 50ms, and the finger lifts still moving.
+  finger('pointerDown', 200, 400, 0)
+  finger('pointerMove', 180, 400, 20)
+  finger('pointerMove', 150, 400, 50)
+  finger('pointerUp', 150, 400, 55)
+  onFilm('Pequenos Milagres')
+
+  // The same 50px, held still for half a second before lifting.
+  finger('pointerDown', 200, 400, 1000)
+  finger('pointerMove', 180, 400, 1020)
+  finger('pointerMove', 150, 400, 1050)
+  finger('pointerUp', 150, 400, 1550)
+  onFilm('Pequenos Milagres')
+
+  // A flick up is a vi e gostei.
+  finger('pointerDown', 200, 400, 2000)
+  finger('pointerMove', 200, 360, 2030)
+  finger('pointerUp', 200, 350, 2040)
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['nao', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+  ])
+})
+
+it('a drag locks to the axis it took in its first 12px (#420)', () => {
+  motion(false)
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  sized()
+
+  // It starts down, then the finger slides far to the right: the card
+  // only goes down, and 30px down is no answer.
+  finger('pointerDown', 200, 400, 0)
+  finger('pointerMove', 202, 414, 100)
+  finger('pointerMove', 400, 430, 300)
+  expect(screen.getByRole('article').style.transform).toBe(
+    'translate(0px, 30px) rotate(0deg)',
+  )
+  finger('pointerUp', 400, 430, 600)
+  onFilm('O Farol de Areia')
+  expect(posted()).toEqual([['versao', '2']])
+})
+
+it('a Voto flies the card off its way and the next one comes from behind; the buttons and keys too (#420)', async () => {
+  motion(false)
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  const card = () => screen.getByRole('article')
+  const offBy = () => {
+    const [x = 0, y = 0] = (
+      /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/u.exec(card().style.transform) ??
+      []
+    )
+      .slice(1)
+      .map(Number)
+    return { x, y }
+  }
+  // The next film waits behind, hidden from a screen reader.
+  const behind = () =>
+    [...document.querySelectorAll('article[aria-hidden="true"]')].map(
+      (a) => a.textContent,
+    )
+  expect(behind().join()).toContain('Pequenos Milagres')
+
+  slowDrag(-200, 0)
+  onFilm('O Farol de Areia')
+  expect(offBy().x).toBeLessThan(-window.innerWidth)
+  fireEvent.transitionEnd(card())
+  onFilm('Pequenos Milagres')
+  expect(behind().join()).toContain('Noite de Estreia')
+
+  await user.click(screen.getByRole('button', { name: VOTES.like }))
+  onFilm('Pequenos Milagres')
+  expect(offBy().y).toBeLessThan(-window.innerHeight)
+  // While it flies, nothing else answers.
+  await user.keyboard('{ArrowRight}')
+  fireEvent.transitionEnd(card())
+  onFilm('Noite de Estreia')
+
+  await user.keyboard('{ArrowRight}')
+  expect(offBy().x).toBeGreaterThan(window.innerWidth)
+  fireEvent.transitionEnd(card())
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['nao', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+    ['sim', 'tt9000701'],
+  ])
+})
+
+it('Desfazer waits while a card flies, so it never takes back the one before (#420)', async () => {
+  motion(false)
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  const undo = screen.getByRole<HTMLButtonElement>('button', {
+    name: VOTES.back,
+  })
+  expect(undo.disabled).toBe(true)
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['nao', 'tt9000601'],
+  ])
+})
+
+it('Desfazer after a dragged Voto brings the card back straight, without its sticker (#420)', async () => {
+  motion(false)
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  slowDrag(150, 0)
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  onFilm('Pequenos Milagres')
+  await user.click(screen.getByRole('button', { name: VOTES.back }))
+  onFilm('O Farol de Areia')
+  expect(screen.getByRole('article').style.transform).toBe('')
+  expect(screen.queryByText(VOTES.stampYes, STAMP)).toBeNull()
+})
+
+/** The deck with its way out, after a sim, with Sair's question open. */
+async function askingToLeave() {
+  motion(true)
+  const user = userEvent.setup()
+  render(
+    <VoteCards
+      deck={DECK}
+      action="/participar/votos"
+      exit="/participar?sessao=s"
+      voter={{ name: 'Iara', initial: 'I', color: 1 }}
+    />,
+  )
+  // Nothing to lose yet: Sair is a plain link.
+  expect(
+    screen.getByRole('link', { name: VOTES.leave }).getAttribute('href'),
+  ).toBe('/participar?sessao=s')
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.leaveUnsent }))
+  return {
+    user,
+    ask: screen.getByRole('group', { name: VOTES.leaveAsk(1) }),
+  }
+}
+
+const off = (name: string) =>
+  screen.getByRole<HTMLButtonElement>('button', { name }).disabled
+
+it('Sair with answers on the screen asks first; Continuar votando stays on the card (#420)', async () => {
+  const { user, ask } = await askingToLeave()
+  expect(screen.getByText('Iara')).toBeTruthy()
+  expect(document.activeElement?.textContent).toBe(VOTES.leaveAsk(1))
+  expect(
+    within(ask)
+      .getByRole('link', { name: VOTES.leaveYes })
+      .getAttribute('href'),
+  ).toBe('/participar?sessao=s')
+  await user.click(within(ask).getByRole('button', { name: VOTES.leaveNo }))
+  expect(screen.queryByRole('group', { name: VOTES.leaveAsk(1) })).toBeNull()
+  expect(document.activeElement?.textContent).toBe('Pequenos Milagres')
+})
+
+it('while Sair asks, nothing votes: keys, buttons, Desfazer and the sheet wait (#420)', async () => {
+  const { user } = await askingToLeave()
+  await user.keyboard('{ArrowRight}')
+  expect(off(VOTES.yes)).toBe(true)
+  expect(off(VOTES.back)).toBe(true)
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+  ])
+})
+
 const LINK = { sessao: '2026-11-20-iara', chave: 'k', presente: 'iara' }
 const HOME = '/participar?sessao=2026-11-20-iara&chave=k&presente=iara'
 
@@ -104,7 +361,7 @@ it('keeps the votes on screen when the server could not record them', async () =
   vi.stubGlobal('fetch', fetchVotes)
   render(<VoteScreen deck={DECK} search={LINK} home={HOME} />)
   const user = userEvent.setup()
-  for (const name of [VOTES.yes, VOTES.no, VOTES.yes]) {
+  for (const name of [VOTES.yes, VOTES.no, VOTES.yes, VOTES.rankStart]) {
     await user.click(screen.getByRole('button', { name }))
   }
   const fields = posted()
@@ -115,7 +372,7 @@ it('keeps the votes on screen when the server could not record them', async () =
   })
   expect(sending.disabled).toBe(true)
   expect(
-    screen.getByRole<HTMLButtonElement>('button', { name: VOTES.restart })
+    screen.getByRole<HTMLButtonElement>('button', { name: VOTES.rankBack })
       .disabled,
   ).toBe(true)
   sending.form?.requestSubmit()
@@ -136,12 +393,22 @@ it('keeps the votes on screen when the server could not record them', async () =
   expect((await screen.findByRole('alert')).textContent).toBe(
     VOTES.refusals.indisponivel(),
   )
-  expect(screen.getByText(VOTES.summary(2, 1))).toBeTruthy()
+  expect(screen.getByText(VOTES.rankTitle)).toBeTruthy()
   expect(posted()).toEqual(fields)
   expect(
     screen.getByRole<HTMLButtonElement>('button', { name: VOTES.send })
       .disabled,
   ).toBe(false)
+})
+
+it('the NOVO sticker on a film that came in after her last Voto only (#380)', async () => {
+  const user = userEvent.setup()
+  const films = [FILMS[0]!, { ...FILMS[1]!, new: true }]
+  render(<VoteScreen deck={{ ...DECK, films }} search={LINK} home={HOME} />)
+  const card = () => screen.getByRole('article', { name: /./u })
+  expect(within(card()).queryByText(NEW_STICKER)).toBeNull()
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  expect(within(card()).getByText(NEW_STICKER)).toBeTruthy()
 })
 
 it('the deck posts the link’s search', () => {
@@ -160,7 +427,7 @@ it('with every film voted on, it shows the night’s list with her Votos', () =>
   ]
   render(
     <VoteScreen
-      deck={{ version: 3, films, left: ['Sal e Ferrugem'] }}
+      deck={{ version: 3, films, left: ['Sal e Ferrugem'], people: IARA_SEES }}
       search={LINK}
       home={HOME}
       questions="/participar/perguntas?x"
@@ -198,7 +465,7 @@ it('after sending, it says so and offers the films that came in', () => {
   ]
   render(
     <VoteScreen
-      deck={{ version: 3, films, left: [] }}
+      deck={{ version: 3, films, left: [], people: IARA_SEES }}
       search={{ ...LINK, feito: 'regerada' }}
       home={HOME}
     />,
@@ -208,7 +475,7 @@ it('after sending, it says so and offers the films that came in', () => {
   // No "Cada não" after a single não: the line under the list names what
   // left (pass 5 F3).
   expect(screen.getByRole('status').textContent).toBe(
-    'Votos contados. A lista foi refeita.',
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
   expect(screen.queryByRole('form')).toBeNull()
   expect(
@@ -221,7 +488,13 @@ it('after sending, it says so and offers the films that came in', () => {
 
 it('after sending from an older deck, names the films her sim missed', () => {
   const films = [{ ...FILMS[0]!, mine: 'yes' as const }]
-  const deck = { version: 3, films, left: [], stale: ['Quermesse'] }
+  const deck = {
+    version: 3,
+    films,
+    left: [],
+    people: IARA_SEES,
+    stale: ['Quermesse'],
+  }
   const { rerender } = render(
     <VoteScreen
       deck={deck}
@@ -264,6 +537,7 @@ it('her standing Votos go again with the new ones; mudar asks every film', async
     version: 3,
     films: [{ ...FILMS[0]!, mine: 'yes' as const }, FILMS[1]!],
     left: [],
+    people: IARA_SEES,
   }
   const { unmount } = render(
     <VoteCards deck={voted} action="/participar/votos" />,
@@ -296,6 +570,7 @@ it('mudar opens on the recap with her Votos chosen; Recomeçar asks every film a
       { ...FILMS[1]!, mine: 'no' as const },
     ],
     left: [],
+    people: IARA_SEES,
   }
   render(<VoteCards deck={voted} revote action="/participar/votos" />)
   expect(screen.getByText(VOTES.kept)).toBeTruthy()
@@ -305,7 +580,16 @@ it('mudar opens on the recap with her Votos chosen; Recomeçar asks every film a
     ['nao', 'tt9000601'],
   ])
   await user.click(screen.getByRole('button', { name: VOTES.restart }))
+  // The question takes the focus; Manter gives it back to Recomeçar.
+  expect(document.activeElement?.textContent).toBe(VOTES.restartAsk(2))
+  await user.click(screen.getByRole('button', { name: VOTES.restartNo }))
+  expect(document.activeElement?.textContent).toBe(VOTES.restart)
+  await user.click(screen.getByRole('button', { name: VOTES.restart }))
+  await user.click(screen.getByRole('button', { name: VOTES.restartYes }))
   expect(screen.getByText(VOTES.of(1, 2))).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe(
+    VOTES.now(1, 2, 'O Farol de Areia'),
+  )
   expect(posted()).toEqual([['versao', '3']])
 })
 
@@ -417,7 +701,7 @@ it('the dragged card follows the finger and shows the Voto it is near', () => {
   fireEvent.pointerDown(card, { clientX: 200 })
   fireEvent.pointerMove(card, { clientX: 250 })
   expect(screen.getByText(VOTES.stampYes, STAMP)).toBeTruthy()
-  expect(card.style.transform).toBe('translateX(50px) rotate(3deg)')
+  expect(card.style.transform).toBe('translate(50px, 0px) rotate(3deg)')
   fireEvent.pointerMove(card, { clientX: 150 })
   expect(screen.getByText(VOTES.stampNo, STAMP)).toBeTruthy()
   fireEvent.pointerMove(card, { clientX: 210 })
@@ -427,7 +711,7 @@ it('the dragged card follows the finger and shows the Voto it is near', () => {
   expect(card.style.transform).toBe('')
 })
 
-it('with reduced motion the card stays put, and a press on a button drags nothing', () => {
+it('with reduced motion the card stays put but shows the Voto it is near, and a press on a button drags nothing', () => {
   motion(true)
   render(<VoteCards deck={DECK} action="/participar/votos" />)
   const card = screen.getByRole('article')
@@ -435,7 +719,7 @@ it('with reduced motion the card stays put, and a press on a button drags nothin
   fireEvent.pointerDown(card, { clientX: 200 })
   fireEvent.pointerMove(card, { clientX: 300 })
   expect(card.style.transform).toBe('')
-  expect(screen.queryByText(VOTES.stampYes, STAMP)).toBeNull()
+  expect(screen.getByText(VOTES.stampYes, STAMP)).toBeTruthy()
   fireEvent.pointerUp(card, { clientX: 300 })
   expect(
     screen.getByRole('heading', { name: 'Pequenos Milagres' }),
@@ -475,7 +759,7 @@ it('a standing não goes again, the original title shows, and the recap turns a 
   ]
   render(
     <VoteCards
-      deck={{ version: 4, films, left: [] }}
+      deck={{ version: 4, films, left: [], people: IARA_SEES }}
       action="/participar/votos"
     />,
   )
@@ -498,7 +782,7 @@ it('every film voted and no Perguntas left: only Mudar votos', () => {
   const films = [{ ...FILMS[0]!, mine: 'yes' as const }]
   render(
     <VoteScreen
-      deck={{ version: 3, films, left: [] }}
+      deck={{ version: 3, films, left: [], people: IARA_SEES }}
       search={LINK}
       home={HOME}
     />,
@@ -515,7 +799,7 @@ it('films still to vote on after sending lead first, the Perguntas after', () =>
   ]
   render(
     <VoteScreen
-      deck={{ version: 3, films, left: [] }}
+      deck={{ version: 3, films, left: [], people: IARA_SEES }}
       search={{ ...LINK, feito: 'votado' }}
       home={HOME}
       questions="/participar/perguntas?x"
@@ -538,13 +822,15 @@ it('the page title asks Sim ou não over the cards and says Revise on the recap'
   expect(screen.getByText(VOTES.hint.touch).className).toContain(
     'pointer-fine:hidden',
   )
-  expect(screen.getByText(VOTES.hint.keys).className).toContain(
-    'pointer-fine:inline',
-  )
+  // The matcher reads the hint's no-break spaces as spaces.
+  expect(
+    screen.getByText(VOTES.hint.keys.replaceAll('\u00a0', ' ')).className,
+  ).toContain('pointer-fine:inline')
   for (const name of [VOTES.yes, VOTES.no, VOTES.yes])
     await user.click(screen.getByRole('button', { name }))
   expect(title()).toBe(VOTES.review)
   await user.click(screen.getByRole('button', { name: VOTES.restart }))
+  await user.click(screen.getByRole('button', { name: VOTES.restartYes }))
   expect(title()).toBe(VOTES.title)
 })
 
@@ -572,4 +858,420 @@ it('without a deck, the way back to the link’s list', () => {
   expect(
     screen.getByRole('link', { name: VOTES.list }).getAttribute('href'),
   ).toBe(HOME)
+})
+
+// The full-screen card and its full sheet (#377).
+
+/** The film sheets open: every dialog but the deck's. */
+const sheets = () =>
+  screen
+    .queryAllByRole('dialog')
+    .filter((d) => d.getAttribute('aria-label') !== VOTES.title)
+const sheetOf = () => {
+  const [sheet] = sheets()
+  if (!sheet) throw new Error('Expected a film sheet')
+  return within(sheet)
+}
+/** A line of the top card's facts, whose facts are each in a span. */
+const facts = (text: string) =>
+  within(screen.getByRole('article')).getByText(
+    (_, el) => el?.tagName === 'P' && el.textContent === text,
+  )
+
+it('a tap on the card opens the full sheet with the public facts and only her own Evidence and Nota prevista', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  // The card: her own Nota prevista beside the IMDb.
+  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts(VOTES.predicted('7,1'))).toBeTruthy()
+
+  await user.click(screen.getByRole('article'))
+
+  const sheet = sheetOf()
+  expect(sheet.getByRole('heading', { name: 'O Farol de Areia' })).toBeTruthy()
+  expect(
+    sheet.getByRole('link', { name: '7,6 IMDb · 12 mil votos' }),
+  ).toHaveProperty('href', 'https://www.imdb.com/title/tt9000101/')
+  expect(sheet.getByRole('link', { name: 'trailer' })).toBeTruthy()
+  expect(sheet.getByText('Vencedor do Oscar de Melhor Fotografia')).toBeTruthy()
+  expect(sheet.getByText('93% no Rotten Tomatoes')).toBeTruthy()
+  expect(
+    sheet.getByText(
+      'Uma faroleira descobre que a ilha onde vive está afundando.',
+    ),
+  ).toBeTruthy()
+  expect(sheet.getByText('Por que você vai gostar')).toBeTruthy()
+  const why = within(sheet.getByRole('list', { name: 'Por que' }))
+  expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'Você: deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
+  ])
+  expect(sheet.getByText(/previsto/u).textContent).toBe('previsto · Você 7,1')
+  expect(sheet.queryByText(/Bruno|Quim|8,3/u)).toBeNull()
+})
+
+it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the card, her own', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={OWNER_DECK} action="/participar/votos" />)
+  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts(VOTES.predicted('8,3'))).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+
+  const sheet = sheetOf()
+  expect(sheet.getByText(BILLBOARD.card.why)).toBeTruthy()
+  const why = within(sheet.getByRole('list', { name: 'Por que' }))
+  expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'Você: dirigido por Helena Prado, como 2 filmes a que deu nota alta',
+    'Iara: deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
+    'Quim: sem fato sobre este filme',
+  ])
+  // Her name carries the hint of how many neighbours back it.
+  expect(sheet.getByText(/previsto/u).textContent).toMatch(
+    /^previsto · Você.+ 8,3 · Iara 7,1$/u,
+  )
+})
+
+it('votes from the sheet, closes it with Fechar, and the arrow keys wait while it is open', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  await user.keyboard('{ArrowRight}')
+  expect(sheets()).toHaveLength(1)
+  await user.click(sheetOf().getByRole('button', { name: SHEET.close }))
+  expect(sheets()).toHaveLength(0)
+  expect(document.activeElement?.textContent).toBe('O Farol de Areia')
+
+  await user.click(screen.getByRole('article'))
+  await user.click(sheetOf().getByRole('button', { name: VOTES.yes }))
+  expect(sheets()).toHaveLength(0)
+  expect(
+    screen.getByRole('heading', { name: 'Pequenos Milagres' }),
+  ).toBeTruthy()
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+  ])
+})
+
+it('Nunca mais in the sheet is her não; the recap says it, and Não leaves it a plain não (#400)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('article'))
+  expect(sheetOf().getByText(NEVER_AGAIN.hint)).toBeTruthy()
+  await user.click(sheetOf().getByRole('button', { name: NEVER_AGAIN.label }))
+  expect(sheets()).toHaveLength(0)
+  await user.keyboard('{ArrowRight}')
+  await user.keyboard('{ArrowRight}')
+
+  expect(
+    screen.getByRole('heading', { name: VOTES.summary(2, 1) }),
+  ).toBeTruthy()
+  expect(screen.getByText(VOTES.leaving(['O Farol de Areia']))).toBeTruthy()
+  expect(screen.getByText(NEVER_AGAIN.label)).toBeTruthy()
+  const row = within(
+    screen.getByRole('group', { name: VOTES.voteOn('O Farol de Areia') }),
+  )
+  expect(
+    row.getByRole('button', { name: VOTES.no }).getAttribute('aria-pressed'),
+  ).toBe('true')
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['nuncamais', 'tt9000101'],
+    ['sim', 'tt9000601'],
+    ['sim', 'tt9000701'],
+  ])
+
+  await user.click(row.getByRole('button', { name: VOTES.no }))
+  expect(screen.queryByText(NEVER_AGAIN.label)).toBeNull()
+  expect(posted()).toContainEqual(['nao', 'tt9000101'])
+})
+
+it('Já vi, mas reveria in the sheet goes with her Voto; a vi on the film wins over it (#401)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  const rewatch = sheetOf().getByRole('button', { name: REWATCH.sheet })
+  await user.click(rewatch)
+  expect(rewatch.getAttribute('aria-pressed')).toBe('true')
+  expect(sheetOf().getByText(REWATCH.sheetOn)).toBeTruthy()
+  await user.click(sheetOf().getByRole('button', { name: VOTES.yes }))
+
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  await user.click(sheetOf().getByRole('button', { name: REWATCH.sheet }))
+  await user.click(sheetOf().getByRole('button', { name: VOTES.like }))
+
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+    ['reveria', 'tt9000101'],
+  ])
+})
+
+it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts them and says they leave', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.like }))
+  expect(screen.getByRole('status').textContent).toBe(
+    VOTES.now(2, 3, 'Pequenos Milagres'),
+  )
+  await user.keyboard('{ArrowDown}')
+  await user.keyboard('{ArrowUp}')
+
+  expect(screen.getByRole('status').textContent).toBe(VOTES.end(0, 0, 3))
+  expect(
+    screen.getByRole('heading', { name: VOTES.summary(0, 0, 3) }),
+  ).toBeTruthy()
+  expect(
+    screen.getByText(
+      VOTES.leaving([
+        'O Farol de Areia',
+        'Pequenos Milagres',
+        'Noite de Estreia',
+      ]),
+    ),
+  ).toBeTruthy()
+  const row = within(
+    screen.getByRole('group', { name: VOTES.voteOn('Pequenos Milagres') }),
+  )
+  expect(
+    row
+      .getByRole('button', { name: VOTES.recapDisliked })
+      .getAttribute('aria-pressed'),
+  ).toBe('true')
+  await user.click(row.getByRole('button', { name: VOTES.yes }))
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['gostei', 'tt9000101'],
+    ['sim', 'tt9000601'],
+    ['gostei', 'tt9000701'],
+  ])
+  expect(
+    screen.getByRole('heading', { name: VOTES.summary(1, 0, 2) }),
+  ).toBeTruthy()
+})
+
+it('a drag up is vi e gostei and down vi e não gostei, with their stickers', () => {
+  motion(false)
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  const card = () => screen.getByRole('article')
+
+  // Locked to the vertical: the few pixels sideways do not move it.
+  fireEvent.pointerDown(card(), { clientX: 200, clientY: 400 })
+  fireEvent.pointerMove(card(), { clientX: 210, clientY: 340 })
+  expect(screen.getByText(VOTES.stampLike, STAMP)).toBeTruthy()
+  expect(card().style.transform).toBe('translate(0px, -60px) rotate(0deg)')
+  fireEvent.pointerUp(card(), { clientX: 210, clientY: 250 })
+  fireEvent.transitionEnd(card())
+
+  fireEvent.pointerDown(card(), { clientX: 200, clientY: 300 })
+  fireEvent.pointerMove(card(), { clientX: 200, clientY: 360 })
+  expect(screen.getByText(VOTES.stampDislike, STAMP)).toBeTruthy()
+  fireEvent.pointerUp(card(), { clientX: 200, clientY: 450 })
+  fireEvent.transitionEnd(card())
+
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['gostei', 'tt9000101'],
+    ['naogostei', 'tt9000601'],
+  ])
+})
+
+it('without a sheet the card still votes, and the sheet has the titles alone', async () => {
+  const user = userEvent.setup()
+  const films = DECK.films.map((f) => ({ ...f, sheet: null }))
+  render(<VoteCards deck={{ ...DECK, films }} action="/participar/votos" />)
+  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  expect(sheetOf().queryByRole('list', { name: 'Por que' })).toBeNull()
+  expect(sheetOf().queryByRole('link')).toBeNull()
+})
+
+// Her Ordem (#379).
+
+const order = () =>
+  within(screen.getByRole('list', { name: VOTES.rankList }))
+    .getAllByRole('listitem')
+    .map((li) => within(li).getByText(/^\d+\.$/u).parentElement?.textContent)
+
+const voteAll = async (user: ReturnType<typeof userEvent.setup>) => {
+  for (const name of [VOTES.yes, VOTES.yes, VOTES.yes, VOTES.rankStart])
+    await user.click(screen.getByRole('button', { name }))
+}
+
+it('her yes films start in the engine’s order; the handle moves a film with ↑ ↓ and says where it went', async () => {
+  const user = userEvent.setup()
+  render(<VoteScreen deck={DECK} search={LINK} home={HOME} />)
+  await voteAll(user)
+
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+    VOTES.rankPage,
+  )
+  expect(document.activeElement?.textContent).toBe(VOTES.rankTitle)
+  expect(order()).toEqual([
+    '1. O Farol de Areia',
+    '2. Pequenos Milagres',
+    '3. Noite de Estreia',
+  ])
+  const handle = screen.getByRole('button', {
+    name: VOTES.rankMove('Noite de Estreia', 3, 3),
+  })
+  handle.focus()
+  await user.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}')
+  expect(order()).toEqual([
+    '1. Noite de Estreia',
+    '2. O Farol de Areia',
+    '3. Pequenos Milagres',
+  ])
+  expect(screen.getAllByRole('status')[0]?.textContent).toBe(
+    VOTES.rankMoved('Noite de Estreia', 1, 3),
+  )
+  await user.keyboard('{ArrowDown}')
+  expect(posted().filter(([name]) => name === 'ordem')).toEqual([
+    ['ordem', 'tt9000101'],
+    ['ordem', 'tt9000701'],
+    ['ordem', 'tt9000601'],
+  ])
+})
+
+it('a drag by the handle moves the film to the row under the pointer', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  await voteAll(user)
+  const rows = within(
+    screen.getByRole('list', { name: VOTES.rankList }),
+  ).getAllByRole('listitem')
+  rows.forEach((row, i) => {
+    row.getBoundingClientRect = () => ({ top: i * 100, height: 100 }) as DOMRect
+  })
+  const handle = screen.getByRole('button', {
+    name: VOTES.rankMove('O Farol de Areia', 1, 3),
+  })
+  fireEvent.pointerDown(handle, { clientY: 50 })
+  fireEvent.pointerMove(handle, { clientY: 60 })
+  expect(order()[0]).toBe('1. O Farol de Areia')
+  fireEvent.pointerMove(handle, { clientY: 260 })
+  fireEvent.pointerUp(handle, { clientY: 260 })
+  fireEvent.pointerMove(handle, { clientY: 10 })
+  expect(order()).toEqual([
+    '1. Pequenos Milagres',
+    '2. Noite de Estreia',
+    '3. O Farol de Areia',
+  ])
+})
+
+it('a tap on a film opens its sheet; its Não takes the film out like the swipe’s não', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  await voteAll(user)
+
+  await user.click(screen.getByRole('button', { name: '2. Pequenos Milagres' }))
+  expect(
+    sheetOf().getByRole('heading', { name: 'Pequenos Milagres' }),
+  ).toBeTruthy()
+  await user.click(sheetOf().getByRole('button', { name: VOTES.rankNo }))
+
+  expect(sheets()).toHaveLength(0)
+  expect(order()).toEqual(['1. O Farol de Areia', '2. Noite de Estreia'])
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['nao', 'tt9000601'],
+    ['sim', 'tt9000701'],
+    ['ordem', 'tt9000101'],
+    ['ordem', 'tt9000701'],
+  ])
+
+  // One sim left: no Ordem, the recap sends.
+  await user.click(screen.getByRole('button', { name: '2. Noite de Estreia' }))
+  await user.click(sheetOf().getByRole('button', { name: VOTES.rankNo }))
+  expect(screen.queryByRole('list', { name: VOTES.rankList })).toBeNull()
+  expect(document.activeElement?.textContent).toBe(VOTES.summary(1, 2))
+  expect(screen.getByRole('button', { name: VOTES.send })).toBeTruthy()
+})
+
+it('the film that came in after her Ordem goes in its middle; a não on a standing sim goes as não', async () => {
+  const user = userEvent.setup()
+  const deck = {
+    version: 3,
+    films: [
+      { ...FILMS[0]!, mine: 'yes' as const },
+      { ...FILMS[1]!, mine: 'yes' as const },
+      FILMS[2]!,
+    ],
+    left: [],
+    people: IARA_SEES,
+    ranking: ['tt9000601', 'tt9000101'],
+  }
+  render(<VoteCards deck={deck} action="/participar/votos" />)
+  expect(screen.getByText(VOTES.of(1, 1))).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
+
+  expect(order()).toEqual([
+    '1. Pequenos Milagres',
+    '2. Noite de Estreia',
+    '3. O Farol de Areia',
+  ])
+  await user.click(screen.getByRole('button', { name: '3. O Farol de Areia' }))
+  await user.click(sheetOf().getByRole('button', { name: VOTES.rankNo }))
+  expect(posted()).toEqual([
+    ['versao', '3'],
+    ['nao', 'tt9000101'],
+    ['sim', 'tt9000601'],
+    ['sim', 'tt9000701'],
+    ['ordem', 'tt9000601'],
+    ['ordem', 'tt9000701'],
+  ])
+})
+
+it('Nunca mais from the Ordem’s sheet, on a new sim and on a standing one (#400)', async () => {
+  const user = userEvent.setup()
+  const deck = {
+    version: 3,
+    films: [{ ...FILMS[0]!, mine: 'yes' as const }, FILMS[1]!, FILMS[2]!],
+    left: [],
+    people: IARA_SEES,
+  }
+  render(<VoteCards deck={deck} action="/participar/votos" />)
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
+
+  await user.click(
+    screen.getByRole('button', { name: /^\d\. Pequenos Milagres$/u }),
+  )
+  await user.click(sheetOf().getByRole('button', { name: NEVER_AGAIN.label }))
+  await user.click(
+    screen.getByRole('button', { name: /^\d\. O Farol de Areia$/u }),
+  )
+  await user.click(sheetOf().getByRole('button', { name: NEVER_AGAIN.label }))
+  expect(posted()).toEqual([
+    ['versao', '3'],
+    ['nuncamais', 'tt9000101'],
+    ['nuncamais', 'tt9000601'],
+    ['sim', 'tt9000701'],
+  ])
+})
+
+it('mudar opens her Ordem as she left it', async () => {
+  const user = userEvent.setup()
+  const deck = {
+    version: 3,
+    films: FILMS.map((f) => ({ ...f, mine: 'yes' as const })),
+    left: [],
+    people: IARA_SEES,
+    ranking: ['tt9000701', 'tt9000101', 'tt9000601'],
+  }
+  render(<VoteCards deck={deck} revote action="/participar/votos" />)
+  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
+  expect(order()).toEqual([
+    '1. Noite de Estreia',
+    '2. O Farol de Areia',
+    '3. Pequenos Milagres',
+  ])
 })

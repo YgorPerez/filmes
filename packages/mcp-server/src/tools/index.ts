@@ -4,6 +4,7 @@
 import type { Tool } from '../tool.ts'
 import answerBillboard from './answer-billboard.ts'
 import billboard from './billboard.ts'
+import confirmTonight from './confirm-tonight.ts'
 import consult from './consult.ts'
 import deleteSession from './delete-session.ts'
 import editAttendees from './edit-attendees.ts'
@@ -25,6 +26,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   billboard,
   answerBillboard,
   verifyAnswer,
+  confirmTonight,
   recordFeedback,
   editAttendees,
   editSessionRequest,

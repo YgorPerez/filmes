@@ -51,7 +51,7 @@ import {
 } from '#/content/import-action'
 import { importsPath, QUEUE_PATH } from '#/content/paths'
 import { queueFrom } from '#/content/queue-search'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { ownerAuthor } from './people'
 import {
@@ -385,13 +385,6 @@ export function importsFromEngine(engine: Engine): Imports {
     run: (person, action, author) => runImport(run, person, action, author),
     decide: (action, author) => runDecision(run, action, author),
   }
-}
-
-/** An engine error the Dono cannot fix from the page goes to the server log
- * (`docker logs`), so whoever runs the server sees why. */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
 }
 
 /** What a page shows, or null (logged) when the engine cannot run here. */

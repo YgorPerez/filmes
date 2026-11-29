@@ -30,8 +30,42 @@ import {
   seedText,
 } from '../../evidence/wording.ts'
 import { num, numOrNull, text, textOrNull } from '../../sqlite/row.ts'
+import type { Strength } from '../../evidence/strength.ts'
+import type { Row } from '../../sqlite/Sqlite.ts'
 import { kindOf } from '../../sqlite/vocabulary.ts'
-import { candidatesJson, scaleOf, type Signal } from './Signal.ts'
+import { candidatesJson, scaleOf, type Round, type Signal } from './Signal.ts'
+
+/** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
+ * `ambos`, `fonte`, `data`) for a seed of strength `seed`, or none when
+ * its base and share say too little. `line` writes it from the base and
+ * the share; `decay` scales the weight. The Escolha de grupo's seeds
+ * (`group-pick.ts`) go through it too. */
+export const neighborEvidence = (
+  round: Round,
+  person: string,
+  row: Row,
+  seed: Strength,
+  line: (base: number, both: number) => string,
+  decay = 1,
+) => {
+  const base = num(row, 'base')
+  const both = num(row, 'ambos')
+  const strength = neighborStrength(base, both, seed)
+  if (strength === null) return []
+  return [
+    makeEvidence({
+      person,
+      filmId: text(row, 'candidato'),
+      text: line(base, both),
+      source: text(row, 'fonte'),
+      date: text(row, 'data'),
+      strength,
+      kind: 'review',
+      factId: text(row, 'fato_id'),
+      base: round.weights.neighbors.weight * decay,
+    }),
+  ]
+}
 
 /** The neighbours of the Pessoa's Notas that are Candidates. The `+`
  * keeps SQLite on the Notas (vizinhos has no index on `vizinho_id`), with
@@ -53,7 +87,6 @@ export const neighbors: Signal = {
       const scale = scaleOf(round, person)
       const rows = yield* round.db.all(NEIGHBORS, person, candidatesJson(round))
       return rows.flatMap((row) => {
-        const candidate = text(row, 'candidato')
         const kind = kindOf(text(row, 'nota_tipo')) as SeedKind
         const [seed, direction] = seedStrength(
           kind,
@@ -67,35 +100,24 @@ export const neighbors: Signal = {
           },
         )
         if (direction < 0) return []
-        const base = num(row, 'base')
-        const both = num(row, 'ambos')
-        const strength = neighborStrength(base, both, seed)
-        if (strength === null) return []
         const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
         const rating = num(row, 'nota')
         const own = ownScaleText(kind, rating, [seed, direction])
-        return [
-          makeEvidence({
-            person,
-            filmId: candidate,
-            text:
-              `${seedText(kind, rating, film)}${own}; ` +
-              neighborhoodText(base, both, belowNeighborhoodCut(kind, rating)),
-            source: text(row, 'fonte'),
-            date: text(row, 'data'),
-            strength,
-            kind: 'review',
-            factId: text(row, 'fato_id'),
-            base:
-              round.weights.neighbors.weight *
-              seedDecay(
-                kind,
-                text(row, 'nota_data'),
-                round.today,
-                round.weights.rating_decay,
-              ),
-          }),
-        ]
+        return neighborEvidence(
+          round,
+          person,
+          row,
+          seed,
+          (base, both) =>
+            `${seedText(kind, rating, film)}${own}; ` +
+            neighborhoodText(base, both, belowNeighborhoodCut(kind, rating)),
+          seedDecay(
+            kind,
+            text(row, 'nota_data'),
+            round.today,
+            round.weights.rating_decay,
+          ),
+        )
       })
     }),
 }

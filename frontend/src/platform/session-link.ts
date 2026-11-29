@@ -1,19 +1,29 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+  billboardModel,
   billboardPeople,
   currentVersion,
+  engineOrder,
   filmCards,
   isOpen,
+  latestRanking,
+  gesturedFilms,
   latestVotes,
+  groupPickQuestion,
+  newSinceVote,
   pairwiseQuestions,
   readPeople,
   readSession,
   sessionDuration,
+  sessionGuests,
   sessionVersions,
+  sessionVoters,
   shownFilms,
+  tonightOf,
   yamlToJson,
   type Engine,
   type PublicFilmCard,
+  type ShownFilm,
   type VoteValue,
   type YamlMapping,
 } from '@filmes/engine'
@@ -25,22 +35,26 @@ import { openAuthDatabase } from './auth-database'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
- * Cartaz's; `owner` marks who opened the Session. */
+ * Cartaz's; `owner` marks who opened the Session, `guest` one who joined
+ * by the link (#399), who may bring her own Letterboxd or Trakt. */
 export type LinkPerson = {
   person: string
   name: string
   initial: string
   color: number
   owner: boolean
+  guest?: boolean
 }
 
 /** A film of the current screen, with its public card (null when the
- * Catálogo no longer has it) and the chosen Presente's standing Voto on
- * it. */
+ * Catálogo no longer has it), the chosen Presente's standing Voto on it
+ * and whether it came in after her last Voto (`new`, the NOVO sticker on
+ * the swipe and the ranking, #380). */
 export type LinkFilm = {
   position: number
   id: string
   title: string
+  new: boolean
   card: PublicFilmCard | null
   mine: VoteValue | null
 }
@@ -59,10 +73,26 @@ export type SessionLinkView = {
   shelf: string[]
   /** The current screen, only once a Presente is chosen. */
   films: LinkFilm[]
-  /** The films her no took out of the Session, by title. */
+  /** The films her não or her "vi" took out of the Session, by title. */
   left: string[]
-  /** How many Perguntas par a par are left for her (0 without one). */
+  /** Her Ordem of her latest submission (#379), films of the screen only;
+   * absent when she has none. */
+  ranking?: string[]
+  /** How many Perguntas par a par are left for her, and 1 for the groups
+   * to pick first (#415); 0 without any. */
   questions: number
+  /** Hoje é este (#398), once every Presente voted or a Dono confirmed
+   * it: the first film of the group order, with its Motivo as the chosen
+   * Presente's sheet has it (the opener's names everyone). */
+  tonight?: LinkTonight
+}
+
+/** Tonight's film on the link. */
+export type LinkTonight = {
+  film: string
+  title: string
+  reason: string | null
+  confirmed: boolean
 }
 
 function signingKey(path: string, issue: boolean): Uint8Array | null {
@@ -92,6 +122,20 @@ async function openSession(engine: Engine, session: string) {
   return result.output.frontmatter
 }
 
+/** The shareable address of `session`, signed: no check of who asks.
+ * The MCP's `billboard` tool checks that itself (#396). */
+export function signedSessionLink(
+  session: string,
+  database: string,
+  origin: string | undefined,
+): string | null {
+  if (!origin) return null
+  const key = signingKey(database, true)
+  return key
+    ? new URL(sessionLinkPath(session, sign(session, key)), origin).href
+    : null
+}
+
 /** The shareable address, issued only to the Dono of an open Session. */
 export async function issueSessionLink(
   session: string,
@@ -103,10 +147,7 @@ export async function issueSessionLink(
   if (!origin) return null
   const front = await openSession(engine, session)
   if (front?.get('owner') !== owner) return null
-  const key = signingKey(database, true)
-  return key
-    ? new URL(sessionLinkPath(session, sign(session, key)), origin).href
-    : null
+  return signedSessionLink(session, database, origin)
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
@@ -163,16 +204,39 @@ export async function cardsById(
   return new Map(cards.exitCode === 0 ? cards.output.map((c) => [c.id, c]) : [])
 }
 
+/** The current version's screen as `person` sees it: in the group's order
+ * once she has voted (`sessionVoters`: her Votos form, even with only Vi
+ * gestures), and before that in the engine's (#397),
+ * since the group's would show the others' yes films. Numbered from 1. */
+function screenFor(
+  current: YamlMapping,
+  voted: boolean,
+): ReadonlyArray<ShownFilm> {
+  const screen = shownFilms(current)
+  const order = voted ? null : engineOrder(current)
+  if (order === null) return screen
+  const at = (id: string) => {
+    const i = order.indexOf(id)
+    return i === -1 ? order.length : i
+  }
+  return screen
+    .toSorted((x, y) => at(x.id) - at(y.id) || x.position - y.position)
+    .map((film, i) => ({ ...film, position: i + 1 }))
+}
+
 /** The screen of the current version, with her Votos and the cards. */
 async function screenOf(
   front: YamlMapping,
   session: string,
-  person: string,
+  { person, owner: opener }: LinkPerson,
   engine: Engine,
-): Promise<Pick<SessionLinkView, 'films' | 'left' | 'questions'>> {
-  const current = currentVersion(front)
-  const screen = shownFilms(current)
+): Promise<Pick<SessionLinkView, 'films' | 'left' | 'questions' | 'ranking'>> {
   const mine = latestVotes(front, person)
+  const screen = screenFor(
+    currentVersion(front),
+    sessionVoters(front).has(person),
+  )
+  const fresh = newSinceVote(front, person)
   const byId = await cardsById(
     engine,
     screen.map((f) => f.id),
@@ -183,23 +247,79 @@ async function screenOf(
       .map((f) => [f.id, f.title ?? f.id]),
   )
   const onScreen = new Set(screen.map((f) => f.id))
-  const asked = await engine.run(pairwiseQuestions({ session, person }))
+  const ranking = (latestRanking(front, person) ?? []).filter((film) =>
+    onScreen.has(film),
+  )
   return {
-    questions: asked.exitCode === 0 ? asked.output.pairs.length : 0,
+    ...(ranking.length > 0 && { ranking }),
+    questions: opener ? 0 : await questionsLeft(engine, session, person),
     films: screen.map((film) => {
       const card = byId.get(film.id) ?? null
       return {
         position: film.position,
         id: film.id,
         title: card?.title ?? film.title ?? film.id,
+        new: fresh.has(film.id),
         card,
         mine: mine.get(film.id) ?? null,
       }
     }),
-    left: [...mine]
-      .filter(([film, vote]) => vote === 'no' && !onScreen.has(film))
-      .map(([film]) => titles.get(film) ?? film),
+    // Her não, and her Vi e gostei / Vi e não gostei (#378), which take
+    // the film out too (#420).
+    left: [
+      ...new Set([
+        ...[...mine].flatMap(([film, vote]) => (vote === 'no' ? [film] : [])),
+        ...[...gesturedFilms(front)].flatMap(([film, people]) =>
+          people.includes(person) ? [film] : [],
+        ),
+      ]),
+    ]
+      .filter((film) => !onScreen.has(film))
+      .map((film) => titles.get(film) ?? film),
   }
+}
+
+/** Hoje é este for `person` (#398): none while some Presente has not
+ * voted and no Dono confirmed. */
+async function tonightFor(
+  front: YamlMapping,
+  session: string,
+  { person, owner: opener }: LinkPerson,
+  engine: Engine,
+): Promise<{ tonight?: LinkTonight }> {
+  const tonight = tonightOf(front)
+  if (tonight === null || (!tonight.confirmed && tonight.waiting.length > 0))
+    return {}
+  const made = await engine.run(
+    billboardModel(opener ? { session } : { session, viewers: [person] }),
+    { owner: person },
+  )
+  const model = made.exitCode === 0 ? made.output.tonight : undefined
+  return {
+    tonight: {
+      film: tonight.film,
+      title: model?.title ?? tonight.title,
+      reason: model?.reason ?? null,
+      confirmed: tonight.confirmed,
+    },
+  }
+}
+
+/** How many Perguntas par a par are left for a guest, and 1 for the groups
+ * to pick first (#415). The opener has none here. */
+async function questionsLeft(
+  engine: Engine,
+  session: string,
+  person: string,
+): Promise<number> {
+  const [asked, picks] = await Promise.all([
+    engine.run(pairwiseQuestions({ session, person })),
+    engine.run(groupPickQuestion({ session, person })),
+  ])
+  return (
+    (asked.exitCode === 0 ? asked.output.pairs.length : 0) +
+    (picks.exitCode === 0 && picks.output !== null ? 1 : 0)
+  )
 }
 
 /** The shelf label's parts: "até 1h50" and the Climas. */
@@ -214,11 +334,15 @@ function shelfOf(front: YamlMapping): string[] {
 }
 
 /** Revalidate the capability and current Presentes before returning any data.
- * The anonymous view receives an explicit projection of the Session. */
+ * The anonymous view receives an explicit projection of the Session.
+ * `viewer` is the logged-in Dono's Pessoa, or null: the opener is chosen
+ * only when she is the one logged in (her Cartaz's Votar, #376), so the
+ * link alone never votes as her. */
 export async function resolveSessionLink(
   search: SessionLinkSearch,
   engine: Engine,
   database: string,
+  viewer: string | null,
 ): Promise<SessionLinkView | null> {
   const sessao = signed(search, database)
   if (sessao === null) return null
@@ -229,6 +353,7 @@ export async function resolveSessionLink(
   if (people.exitCode !== 0) return null
   const names = new Map(people.output.map((p) => [p.slug, p.name]))
   const owner = text(yamlToJson(front.get('owner') ?? null))
+  const guests = new Set(sessionGuests(front))
   const attendees: LinkPerson[] = billboardPeople(
     attendeeSlugs(yamlToJson(front.get('attendees') ?? null)),
     names,
@@ -239,8 +364,12 @@ export async function resolveSessionLink(
     initial,
     color,
     owner: opened,
+    ...(guests.has(slug) && { guest: true }),
   }))
-  const selected = attendees.find((p) => p.person === presente) ?? null
+  const selected =
+    attendees.find(
+      (p) => p.person === presente && (!p.owner || p.person === viewer),
+    ) ?? null
   return {
     session: sessao,
     version: Number(yamlToJson(currentVersion(front).get('version') ?? null)),
@@ -250,7 +379,10 @@ export async function resolveSessionLink(
     selected,
     shelf: shelfOf(front),
     ...(selected
-      ? await screenOf(front, sessao, selected.person, engine)
+      ? {
+          ...(await screenOf(front, sessao, selected, engine)),
+          ...(await tonightFor(front, sessao, selected, engine)),
+        }
       : { films: [], left: [], questions: 0 }),
   }
 }

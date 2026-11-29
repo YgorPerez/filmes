@@ -5,12 +5,29 @@
 //   Presente's latest submission replaces her earlier votes (#205).
 // - A no is a Trocar from that Presente: the film goes in `swapped` of the
 //   current version and never comes back in the Session (#66).
-// - A yes lifts the film: the kept films with more yes in the Session come
-//   first, at the numbers the kept films had. A changed order calls for a
-//   redo even when every film stays (#205).
+// - After the deck, each Presente may send her Ordem (#379): her yes films
+//   in the order she wants them, kept with her latest submission. The
+//   kept films go by the lowest sum of positions over the Presentes who
+//   ranked, at the numbers the kept films had; a film a ranker has not
+//   placed counts as the middle of her list. Ties, or nobody ranked yet:
+//   the Regra de escolha (the redo breaks them). A changed order calls
+//   for a redo even when every film stays (#205), and so does a new Ordem
+//   that leaves a tie for the Regra to break.
 // - A film no longer on the current screen is skipped, with a warning: the
 //   deck was of an older version and another Presente's no redid it.
-// - Votos are no Fato: no Nota, no Declarado, nothing about taste.
+// - Votos are no Fato: no Nota, no Declarado, nothing about taste. The
+//   exception is her Nunca mais (`never`, #400): a no that also records a
+//   film Veto on her at once (`never-again.ts`), since she speaks for
+//   herself.
+// - Once a Dono confirms tonight's film (Hoje é este, #398), the Votos are
+//   closed: a submission is refused with `votes_closed`.
+// - The same submission carries the Presente's Vi e gostei / Vi e não
+//   gostei (`seen`, `seen-gestures.ts`), which are no Voto: the film leaves
+//   as a Já vi, and her taste is written now (the Session's Dono) or after
+//   the Dono's yes (a guest). A gesture wins over a Voto on the same film.
+// - And her Já vi, mas reveria (`rewatch`, `people/rewatch.ts`, #401) from
+//   the film sheet: written or waiting like a gesture, but the film stays
+//   and her Voto on it counts. A gesture on the same film wins over it.
 //
 // It regenerates nothing. Like the Cartaz's reply (`answerBillboard`), it
 // returns `regenerate`, `keep` and `dropped`, and whoever asked redoes the
@@ -32,7 +49,7 @@ import type { DropCause } from '../recommendation/kept.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import type { SqliteError } from '../sqlite/Sqlite.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { sessionOwner } from './feedback.ts'
 import {
   currentVersion,
@@ -40,10 +57,21 @@ import {
   readOpenSession,
   sessionRelative,
   shownFilms,
+  storedTonight,
   writeSession,
   type ShownFilm,
 } from './file.ts'
 import { authorFor } from './open.ts'
+import { resolvePerson } from '../people/people.ts'
+import { recordNeverAgain, type NeverAgainVeto } from '../people/never-again.ts'
+import {
+  addGestures,
+  gesturedFilms,
+  gesturers,
+  recordGestures,
+  type SeenGesture,
+  type StoredSeen,
+} from './seen-gestures.ts'
 
 /** A Presente's answer to one film. */
 export type VoteValue = 'yes' | 'no'
@@ -59,6 +87,16 @@ export interface CastVotesRequest {
     readonly film: string
     readonly vote: VoteValue
   }>
+  /** Her Vi e gostei / Vi e não gostei on films of the screen (#378). */
+  readonly seen?: ReadonlyArray<SeenGesture>
+  /** Her Nunca mais (#400): a no, and a film Veto on her. It wins over a
+   * Voto on the same film; a gesture wins over it. */
+  readonly never?: ReadonlyArray<string>
+  /** The films she saw and would rewatch (#401). */
+  readonly rewatch?: ReadonlyArray<string>
+  /** Her Ordem (#379): her yes films, the one she wants most first. Only
+   * films she says yes to in this submission count. */
+  readonly ranking?: ReadonlyArray<string>
 }
 
 export interface CastVotes {
@@ -69,8 +107,11 @@ export interface CastVotes {
   readonly regenerate: boolean
   /** The ids that stay, in the current screen's order. */
   readonly keep: ReadonlyArray<string>
-  /** What left the current screen: each no is `swapped`. */
+  /** What left the current screen: each no is `swapped`, each Vi e
+   * gostei / Vi e não gostei is `seen`. */
   readonly dropped: ReadonlyArray<ShownFilm & DropCause>
+  /** The film Vetos her Nunca mais recorded (#400). */
+  readonly vetoes: ReadonlyArray<NeverAgainVeto>
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -86,6 +127,8 @@ const StoredVote = Schema.Struct({
   vote: Schema.Literals(['yes', 'no']),
   date: Schema.optionalKey(Schema.String),
   replaces: Schema.optionalKey(Schema.Boolean),
+  /** The Ordem of the submission this Voto opens (#379). */
+  ranking: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 type StoredVote = typeof StoredVote.Type
 const isStoredVote = Schema.is(StoredVote)
@@ -97,6 +140,13 @@ export const storedVotes = (version: YamlMapping): StoredVote[] =>
 const sessionVotes = (front: YamlMapping): StoredVote[] =>
   sessionVersions(front).flatMap(storedVotes)
 
+/** The Presentes who have voted: who sent her Votos form in the Session,
+ * in any version, even with only a Vi e gostei, a Vi e não gostei or a
+ * Reveria in it (#397, #398). Hoje é este waits for them, and the Link da
+ * Sessão shows them the group's order. */
+export const sessionVoters = (front: YamlMapping): ReadonlySet<string> =>
+  new Set([...sessionVotes(front).map((v) => v.person), ...gesturers(front)])
+
 /** The films `person` already voted on in the Session, in any version. */
 export const votedBy = (
   front: YamlMapping,
@@ -107,22 +157,6 @@ export const votedBy = (
       .filter((v) => v.person === person)
       .map((v) => v.film),
   )
-
-/** Film → how many Presentes said yes in their latest submission. Legacy
- * votes were saved by film, with no way to tell submissions apart. */
-export const yesVotes = (front: YamlMapping): ReadonlyMap<string, number> => {
-  const latest = new Map<string, Map<string, VoteValue>>()
-  for (const { person, film, vote, replaces } of sessionVotes(front)) {
-    const votes = (replaces ? undefined : latest.get(person)) ?? new Map()
-    votes.set(film, vote)
-    latest.set(person, votes)
-  }
-  const count = new Map<string, number>()
-  for (const votes of latest.values())
-    for (const [film, vote] of votes)
-      if (vote === 'yes') count.set(film, (count.get(film) ?? 0) + 1)
-  return count
-}
 
 /** `person`'s standing Votos: her latest submission, film by film (#275). */
 export const latestVotes = (
@@ -138,11 +172,76 @@ export const latestVotes = (
   return votes
 }
 
-/** Most yes votes first. Ties keep the given screen order. */
-export const orderByYes = (
+/** The films of the current screen that came in after `person`'s last
+ * Voto in the Session: none shown in or before the version her last
+ * submission went to. Before her first Voto nothing is new to her (#380).
+ * A film that left and came back is not new. */
+export const newSinceVote = (
+  front: YamlMapping,
+  person: string,
+): ReadonlySet<string> => {
+  const versions = sessionVersions(front)
+  const last = versions.findLastIndex((version) =>
+    storedVotes(version).some((v) => v.person === person),
+  )
+  if (last < 0) return new Set()
+  const seen = new Set(
+    versions.slice(0, last + 1).flatMap((v) => shownFilms(v).map((f) => f.id)),
+  )
+  return new Set(
+    shownFilms(currentVersion(front))
+      .map((f) => f.id)
+      .filter((id) => !seen.has(id)),
+  )
+}
+
+/** `person`'s Ordem (#379): the one of her latest submission, or null when
+ * that submission had none. */
+export const latestRanking = (
+  front: YamlMapping,
+  person: string,
+): ReadonlyArray<string> | null => {
+  let ranking: ReadonlyArray<string> | null = null
+  for (const vote of sessionVotes(front))
+    if (vote.person === person && vote.replaces) ranking = vote.ranking ?? null
+  return ranking
+}
+
+/** Film → the sum of its positions over the Presentes who ranked, for
+ * `films` (#379). Each Ordem counts only its films among `films`, from 1;
+ * a film she has not placed counts as the middle of her list. Undefined
+ * when nobody ranked any of them. */
+export const rankSums = (
+  front: YamlMapping,
   films: ReadonlyArray<string>,
-  yes: ReadonlyMap<string, number>,
-): string[] => films.toSorted((a, b) => (yes.get(b) ?? 0) - (yes.get(a) ?? 0))
+): ReadonlyMap<string, number> | undefined => {
+  const people = new Set(sessionVotes(front).map((v) => v.person))
+  const orders = [...people]
+    .map((person) => latestRanking(front, person) ?? [])
+    .map((ranking) => ranking.filter((film) => films.includes(film)))
+    .filter((ranking) => ranking.length > 0)
+  if (orders.length === 0) return undefined
+  return new Map(
+    films.map((film) => [
+      film,
+      orders.reduce((sum, ranking) => {
+        const at = ranking.indexOf(film)
+        return sum + (at === -1 ? (ranking.length + 1) / 2 : at + 1)
+      }, 0),
+    ]),
+  )
+}
+
+/** Lowest sum first. Ties keep the given order. */
+export const orderByRanking = <A>(
+  items: ReadonlyArray<A>,
+  sums: ReadonlyMap<string, number>,
+  idOf: (item: A) => string,
+): A[] =>
+  items.toSorted((a, b) => (sums.get(idOf(a)) ?? 0) - (sums.get(idOf(b)) ?? 0))
+
+const hasTie = (sums: ReadonlyMap<string, number>): boolean =>
+  new Set(sums.values()).size < sums.size
 
 /** Reads the Session the Votos are for: open, with the version asked and
  * `person` among its Presentes. */
@@ -153,6 +252,13 @@ const openForVotes = (request: CastVotesRequest) =>
       id,
       'o Voto não vale mais',
     )
+    const confirmed = storedTonight(front)
+    if (confirmed !== null)
+      return yield* engineError(
+        'closed_session',
+        `os Votos da Sessão ${id} fecharam: hoje é ${confirmed.title}`,
+        'votes_closed',
+      )
     const current = currentVersion(front)
     const currentNumber = listOf(front.get('versions')).length + 1
     if (!(request.version >= 1 && request.version <= currentNumber))
@@ -167,11 +273,13 @@ const openForVotes = (request: CastVotesRequest) =>
     return { session, front, current, currentNumber }
   })
 
-/** Adds the Votos cast to `front`, a no as a Trocado. */
+/** Adds the Votos cast to `front`, a no as a Trocado, and her Ordem on
+ * the submission's first Voto. */
 const addVotes = (
   front: Map<string, YamlValue>,
   person: string,
   cast: ReadonlyMap<string, VoteValue>,
+  ranking: ReadonlyArray<string>,
   today: string,
 ): void => {
   front.set('votes', [
@@ -184,6 +292,9 @@ const addVotes = (
           ['vote', vote],
           ['date', today],
           ...(i === 0 ? ([['replaces', true]] as const) : []),
+          ...(i === 0 && ranking.length > 0
+            ? ([['ranking', [...ranking]]] as const)
+            : []),
         ]),
     ),
   ])
@@ -197,40 +308,116 @@ const addVotes = (
   }
 }
 
-/** Records the Votos inside the write. */
-const recordVotes = (request: CastVotesRequest, today: string) =>
+/** The Votos and gestures of the request on the current screen; the
+ * others are warned about. A gesture wins over a Voto on the same film. */
+const onTheScreen = (
+  request: CastVotesRequest,
+  screen: ReadonlyArray<ShownFilm>,
+  currentNumber: number,
+) => {
+  const onScreen = new Set(screen.map((f) => f.id))
+  const warnings: string[] = []
+  const off = (what: string, film: string) =>
+    warnings.push(
+      `${what} ${film} ignorado: o filme não está mais na tela da versão ${currentNumber}`,
+    )
+  const seen = new Map<string, SeenGesture>()
+  for (const gesture of request.seen ?? [])
+    if (onScreen.has(gesture.film)) seen.set(gesture.film, gesture)
+    else off('vi', gesture.film)
+  const rewatch = new Map<string, StoredSeen>()
+  for (const film of request.rewatch ?? [])
+    if (!onScreen.has(film)) off('reveria', film)
+    else if (!seen.has(film)) rewatch.set(film, { film, reaction: 'rewatch' })
+  const never = new Set<string>()
+  for (const film of request.never ?? [])
+    if (!onScreen.has(film)) off('nunca mais em', film)
+    else if (!seen.has(film) && !rewatch.has(film)) never.add(film)
+  const cast = new Map<string, VoteValue>()
+  for (const { film, vote } of request.votes)
+    if (!onScreen.has(film)) off('voto em', film)
+    else if (!seen.has(film) && !never.has(film)) cast.set(film, vote)
+  for (const film of never) cast.set(film, 'no')
+  return {
+    cast,
+    seen: [...seen.values(), ...rewatch.values()],
+    never: [...never],
+    warnings,
+  }
+}
+
+/** What leaves the current screen and what stays, in its order. */
+export const leaving = (
+  front: YamlMapping,
+  screen: ReadonlyArray<ShownFilm>,
+) => {
+  const dropped: Array<ShownFilm & DropCause> = []
+  const keep: string[] = []
+  // What this version swapped or saw before stays out too: a redo that
+  // failed after an earlier no is done now.
+  const out = new Set(listOf(front.get('swapped')).map(pyStrValue))
+  const gestured = gesturedFilms(front)
+  for (const film of screen) {
+    const people = gestured.get(film.id)
+    if (people !== undefined) dropped.push({ ...film, cause: 'seen', people })
+    else if (out.has(film.id)) dropped.push({ ...film, cause: 'swapped' })
+    else keep.push(film.id)
+  }
+  return { dropped, keep }
+}
+
+/** Records the Votos and gestures inside the write. `owner` is the
+ * Session's Dono, whose gestures go into her file now. */
+const recordVotes = (
+  db: Connection | null,
+  request: CastVotesRequest,
+  today: string,
+  owner: string | undefined,
+) =>
   Effect.gen(function* () {
     const id = request.session
     const { session, front, current, currentNumber } =
       yield* openForVotes(request)
 
     const screen = shownFilms(current)
-    const onScreen = new Set(screen.map((f) => f.id))
-    const warnings: string[] = []
-    const cast = new Map<string, VoteValue>()
-    for (const { film, vote } of request.votes)
-      if (onScreen.has(film)) cast.set(film, vote)
-      else
-        warnings.push(
-          `voto em ${film} ignorado: o filme não está mais na tela da versão ${currentNumber}`,
-        )
-
-    if (cast.size > 0) {
-      addVotes(front, request.person, cast, today)
-      yield* writeSession(id, front, session.body)
-    }
-
-    const dropped: Array<ShownFilm & DropCause> = []
-    const keep: string[] = []
-    // What this version swapped before stays out too: a redo that
-    // failed after an earlier no is done now.
-    const out = new Set(listOf(front.get('swapped')).map(pyStrValue))
-    for (const film of screen)
-      if (out.has(film.id)) dropped.push({ ...film, cause: 'swapped' })
-      else keep.push(film.id)
-    const reordered = orderByYes(keep, yesVotes(front)).some(
-      (id, i) => id !== keep[i],
+    const { cast, seen, never, warnings } = onTheScreen(
+      request,
+      screen,
+      currentNumber,
     )
+    const vetoes = yield* recordNeverAgain(
+      db,
+      never.map((film) => ({ person: request.person, film })),
+      today,
+    )
+    const byOwner = request.person === owner
+    if (byOwner && seen.length > 0)
+      yield* recordGestures(db, {
+        person: yield* resolvePerson(request.person),
+        gestures: seen,
+        session: id,
+        today,
+      })
+    addGestures(front, request.person, seen, today, byOwner ? today : null)
+    const ranking = [
+      ...new Set(
+        (request.ranking ?? []).filter((film) => cast.get(film) === 'yes'),
+      ),
+    ]
+    const before = latestRanking(front, request.person) ?? []
+    if (cast.size > 0) addVotes(front, request.person, cast, ranking, today)
+    if (cast.size > 0 || seen.length > 0)
+      yield* writeSession(id, front, session.body)
+
+    const { dropped, keep } = leaving(front, screen)
+    const sums = rankSums(front, keep)
+    const reordered =
+      sums !== undefined &&
+      (orderByRanking(keep, sums, (film) => film).some(
+        (film, i) => film !== keep[i],
+      ) ||
+        // Only the redo knows the Regra that breaks a tie.
+        (hasTie(sums) && cast.size > 0 && ranking.join() !== before.join()))
     const result: CastVotes = {
       session: { id, file: sessionRelative(id) },
       version: request.version,
@@ -238,6 +425,7 @@ const recordVotes = (request: CastVotesRequest, today: string) =>
       regenerate: dropped.length > 0 || reordered,
       keep,
       dropped,
+      vetoes,
       warnings,
     }
     return result
@@ -256,9 +444,10 @@ export const castVotes = (
     const id = request.session
     const { today } = yield* Run
     const writer = yield* DataWriter
-    const author = yield* authorFor(yield* sessionOwner(id))
+    const owner = yield* sessionOwner(id)
+    const author = yield* authorFor(owner)
     return yield* writer.writeFiles(
       { author, message: `vote session ${id}` },
-      () => recordVotes(request, today),
+      (db) => recordVotes(db, request, today, owner),
     )
   })

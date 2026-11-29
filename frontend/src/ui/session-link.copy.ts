@@ -43,6 +43,8 @@ export const PARTICIPATION = {
   unknownPerson: 'Esse nome não está nesta Sessão. Toque no seu nome abaixo.',
   as: 'Você entrou como',
   notYou: 'Não é você?',
+  /** The opener's way back, in place of "Não é você?" (#376). */
+  toCartaz: 'Voltar ao Cartaz',
   films: 'Filmes da Sessão',
   lead: (n: number) =>
     n === 1
@@ -62,8 +64,18 @@ export const PARTICIPATION = {
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */
   arrived: 'chegou depois · você ainda não votou',
-  left: 'Saiu da noite pelo seu não',
+  left: 'Saiu da noite pelo seu não ou porque você já viu',
   who,
+} as const
+
+/** "Mostrar QR" on the Cartaz (#396): the Dono's words, the code's page
+ * read by the room. */
+export const SESSION_QR = {
+  show: 'Mostrar QR',
+  title: 'Entrem pelo celular',
+  lead: 'Aponte a câmera para o código: cada um toca no seu nome e vota nos filmes.',
+  image: 'QR code do link para os Presentes',
+  close: 'Fechar',
 } as const
 
 /** "Bruno, Iara e Quim". */
