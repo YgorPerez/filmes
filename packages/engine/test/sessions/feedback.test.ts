@@ -323,7 +323,7 @@ describe('feedback', () => {
           strength: 'strong',
           kind,
           factId: seen[0]?.factId,
-          contribution: -1,
+          contribution: -3,
         },
       ])
       expect(film(after).utility[person]).toBeLessThan(
@@ -580,7 +580,9 @@ describe('feedback', () => {
       fixture,
       "INSERT INTO filmes (id, titulo, ano, duracao_min, votos) VALUES ('tt9999998', 'Vento Norte', 1990, 90, 10)",
     )
-    const id = await open(fixture, { attendees: ['dono'] })
+    // Vento Norte (2020) is 5th for the Dono: a Session of 3 does not show
+    // it, so the title alone names neither.
+    const id = await open(fixture, { attendees: ['dono'], count: 3 })
 
     const { output } = await fixture.run(
       recordFeedback({ session: id, film: 'vento norte' }),

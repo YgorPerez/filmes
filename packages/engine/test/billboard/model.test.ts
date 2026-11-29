@@ -1018,7 +1018,8 @@ describe('the Cartaz model, what the Dono gave each film (#272)', () => {
 describe('the Cartaz model, what weighs against the film (#272)', () => {
   test('a Já visto is a line against the film, and the case knows who saw it', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
+    // A Já visto weighs 3 (#440): Bruno's seen films come after the fifth.
+    const session = await recommend(fixture, { attendees: ['dono'], count: 50 })
 
     const model = await fixture.ok(
       billboardModel({ session: session.session.id }),
@@ -1091,7 +1092,11 @@ describe('the Cartaz model, a relayed Feedback (#277)', () => {
         ratings: ['dono=4', 'iara=5'],
       }),
     )
-    const next = await recommend(fixture, { attendees: ['dono', 'iara'] })
+    // The rated film, now a Já visto of both, comes after the fifth (#440).
+    const next = await recommend(fixture, {
+      attendees: ['dono', 'iara'],
+      count: 50,
+    })
     const out = await fixture.ok(billboard({ session: next.session.id }))
 
     const sources = out.billboard.films.flatMap((f) =>

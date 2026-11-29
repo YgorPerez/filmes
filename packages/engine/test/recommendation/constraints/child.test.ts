@@ -228,13 +228,13 @@ describe("OMDb's Rated, for a film with no local rating", () => {
   })
 
   test('only the films that would reach the top ask OMDb', async () => {
-    // With a child of 10, Vento Norte is 6th in the order; with a reach of
-    // 3 it is not asked and is out.
+    // With a child of 10, Vento Norte is 2nd in the order (6th while the
+    // Já visto weighed 1, #440); with a reach of 1 it is not asked and is out.
     const fixture = useFixture()
     const weights = weightsWith(
       fixture,
       'on_demand_reach = 50',
-      'on_demand_reach = 3',
+      'on_demand_reach = 1',
     )
 
     expect(

@@ -22,6 +22,10 @@ const ask = (
 ): Promise<Recommendation> =>
   engineRecommendation(fixture, { attendees: ['dono'], ...constraints }, vars)
 
+/** Every Candidate of the Dono: the films below his Já vistos too. */
+const askAll = (fixture: Fixture, vars = {}): Promise<Recommendation> =>
+  engineRecommendation(fixture, { attendees: ['dono'], count: 100 }, vars)
+
 describe('the card header', () => {
   test('each film has its IMDb link', async () => {
     expect(film(await ask(useFixture()), 'As Horas Lentas').imdbUrl).toBe(
@@ -51,7 +55,7 @@ describe('the card header', () => {
   })
 
   test('a film with no poster, or one the TMDB does not find, has none and no warning', async () => {
-    const out = await ask(useFixture(), TMDB)
+    const out = await askAll(useFixture(), TMDB)
 
     expect(film(out, 'Sal e Ferrugem').poster).toBeNull() // found, no poster
     expect(film(out, 'Cidade de Vidro').poster).toBeNull() // not found
@@ -111,7 +115,7 @@ describe('the card header', () => {
   })
 
   test('a film with no overview, or one the TMDB does not find, has the fields null', async () => {
-    const out = await ask(useFixture(), TMDB)
+    const out = await askAll(useFixture(), TMDB)
 
     const opening = film(out, 'Noite de Estreia') // found, empty overview
     expect([opening.titlePt, opening.synopsis]).toEqual([
