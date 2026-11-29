@@ -11,6 +11,11 @@ import { Schema } from 'effect'
 const Weight = Schema.Finite
 const Count = Schema.Int
 
+/** How many of each film's own tags the rebuild keeps in
+ * `posicoes_das_tags`: the most `[mood] genome_own_tags` and
+ * `movielens_own_tags` can ask for (#439). */
+export const OWN_TAG_POSITIONS = 50
+
 export const Weights = Schema.Struct({
   strength: Schema.Struct({
     multiplier: Schema.Struct({
@@ -101,7 +106,17 @@ export const Weights = Schema.Struct({
   /** The Perguntas par a par (#181): how many pairs each Presente is
    * asked in a Session. */
   pairwise: Schema.Struct({ pairs: Count }),
-  mood: Schema.Struct({ weight: Weight }),
+  /** The Clima (#179): the bonus, and how far among the film's own tags
+   * (#439) a tag of the Clima may be to back it. */
+  mood: Schema.Struct({
+    weight: Weight,
+    genome_own_tags: Count.check(
+      Schema.isBetween({ minimum: 1, maximum: OWN_TAG_POSITIONS }),
+    ),
+    movielens_own_tags: Count.check(
+      Schema.isBetween({ minimum: 1, maximum: OWN_TAG_POSITIONS }),
+    ),
+  }),
   /** The Climas conhecido and desconhecido (#387): the bonus at the
    * extremes and the votes of the log scale's ends. */
   popularity: Schema.Struct({

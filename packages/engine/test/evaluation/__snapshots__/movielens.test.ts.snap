@@ -308,7 +308,9 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "minRemoval": 0.7,
       },
       "mood": {
-        "weight": 0.1,
+        "genomeOwnTags": 30,
+        "movielensOwnTags": 10,
+        "weight": 0.3,
       },
       "neighbors": {
         "weight": 1,
@@ -744,7 +746,9 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "minRemoval": 0.7,
       },
       "mood": {
-        "weight": 0.1,
+        "genomeOwnTags": 30,
+        "movielensOwnTags": 10,
+        "weight": 0.3,
       },
       "neighbors": {
         "weight": 1,
@@ -1178,7 +1182,9 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "minRemoval": 0.7,
       },
       "mood": {
-        "weight": 0.1,
+        "genomeOwnTags": 30,
+        "movielensOwnTags": 10,
+        "weight": 0.3,
       },
       "neighbors": {
         "weight": 1,

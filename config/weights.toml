@@ -165,8 +165,15 @@ pairs = 10
 
 [mood]
 # Bônus de cada Clima pedido que o filme sustenta, somado à pontuação da Regra
-# de escolha (que vai de 0 a 1), vezes o multiplicador da Força.
-weight = 0.1
+# de escolha (que vai de 0 a 1), vezes o multiplicador da Força. Era 0,1, que
+# não tirava um drama de utilidade 0,98 do lugar (#439).
+weight = 0.3
+# Uma tag do Clima só sustenta o filme se for uma das mais próprias dele (#439):
+# no genoma, entre as `genome_own_tags` de maior relevância acima da média da
+# tag; no MovieLens, entre as `movielens_own_tags` com mais usuários. Sem isso,
+# quase todo filme muito votado tem 0,6 em "love story". No máximo 50.
+genome_own_tags = 30
+movielens_own_tags = 10
 
 [popularity]
 # Bônus dos Climas conhecido e desconhecido pelos votos do IMDb (#386), na
