@@ -13,6 +13,11 @@
 //
 // Each film removed counts in the first path that took it, in this order:
 // direct, subgenres, IMDb genre.
+//
+// A Veto to a genre the request's Climas ask for ("nunca vê romance" with
+// the Clima romântico) is contradicted by the request: it stays in the
+// Pessoa's file but removes nothing in this recommendation, and the caller
+// warns about it (decision of the Dono of 2026-11-29, #436).
 
 import { Effect, Schema } from 'effect'
 import { WIKIDATA_GENRE } from '../catalog/genres.ts'
@@ -218,33 +223,53 @@ export const markedByGroup = (
     return new Set([...marked].filter((film) => ofGenre.has(film)))
   })
 
-/** The Candidates left after the Presentes' Vetos, and the Vetos that
- * removed something. */
+/** A Veto the request contradicts, which removed nothing. */
+export interface LiftedVeto {
+  readonly person: string
+  readonly text: string
+  readonly target: string
+}
+
+/** The Candidates left after the Presentes' Vetos, the Vetos that removed
+ * something, and the ones `lifted` (the genres of the Climas asked for)
+ * kept from acting. */
 export const applyVetoes = <A>(
   db: Connection,
   attendees: ReadonlyArray<string>,
   candidates: ReadonlyMap<string, A>,
   minimums: TagMinimums,
+  lifted: ReadonlySet<string> = new Set(),
 ): Effect.Effect<
   {
     readonly remaining: ReadonlyMap<string, A>
     readonly acted: ReadonlyArray<VetoReport>
+    readonly lifted: ReadonlyArray<LiftedVeto>
   },
   EngineError | SqliteError,
   Environment
 > =>
   Effect.gen(function* () {
-    if (attendees.length === 0) return { remaining: candidates, acted: [] }
+    if (attendees.length === 0)
+      return { remaining: candidates, acted: [], lifted: [] }
     const vetoes = yield* db.all(
       `SELECT pessoa, texto, alvo, rotulo FROM vetos WHERE pessoa IN (${marks(attendees)}) ORDER BY pessoa, data, fato_id`,
       ...attendees,
     )
     const remaining = new Map(candidates)
     const acted: VetoReport[] = []
+    const liftedVetoes: LiftedVeto[] = []
     // Only the Candidates can be removed, so SQL looks at no other film.
     const within = JSON.stringify([...candidates.keys()])
     for (const veto of vetoes) {
       const target = targetOf(text(veto, 'alvo'))
+      if (lifted.has(target)) {
+        liftedVetoes.push({
+          person: text(veto, 'pessoa'),
+          text: text(veto, 'texto'),
+          target,
+        })
+        continue
+      }
       const paths: Paths = isTagGroup(target)
         ? [['tags', yield* markedByGroup(db, target, minimums, within)]]
         : yield* entityPaths(db, target, scopeOf(within))
@@ -268,5 +293,5 @@ export const applyVetoes = <A>(
           byPath,
         })
     }
-    return { remaining, acted }
+    return { remaining, acted, lifted: liftedVetoes }
   })
