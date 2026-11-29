@@ -140,8 +140,9 @@ describe('the Restrições seam', () => {
       series_order: { mode: 'previous', removed: 2 },
     })
     // `[constraints] on_demand_reach` is 50: the films past it are decided
-    // without asking.
-    expect(asked).toHaveLength(50)
+    // without asking. A film within reach asks twice here, all at once and
+    // then in order, where a real source answers from its cache.
+    expect(new Set(asked).size).toBe(50)
     expect(out.films.length).toBeLessThan(100)
     expect(out.warnings).toContain(`só ${out.films.length} de 100`)
   })

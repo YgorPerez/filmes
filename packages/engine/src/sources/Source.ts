@@ -40,6 +40,9 @@ import { SourceCache, type CachedAnswer } from './SourceCache.ts'
 
 /** Seconds per HTTP request. */
 const TIMEOUT = '10 seconds'
+/** How many films ask a source at once. The answers are the same in any
+ * order; the Recomendação only stops waiting for them one by one (#438). */
+export const ON_DEMAND_CONCURRENCY = 8
 /** Tries for a transient failure. */
 const TRIES = 3
 /** The pause before the second try; it doubles for each one after. */
@@ -283,8 +286,14 @@ export const makeObtain: Effect.Effect<
       const cached = yield* cache.read(profile.folder, key, run.today)
       if (cached !== undefined || (yield* run.isSourceDisabled(profile.id)))
         return cached
+      // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail
+      // warns, and the others that were already waiting say nothing.
       const disable = (warning: string) =>
-        Effect.andThen(run.disableSource(profile.id), run.warn(warning))
+        Effect.gen(function* () {
+          if (yield* run.isSourceDisabled(profile.id)) return
+          yield* run.disableSource(profile.id)
+          yield* run.warn(warning)
+        })
 
       const apiKey = sourceKeys[profile.keyVariable]
       if (apiKey === undefined) {

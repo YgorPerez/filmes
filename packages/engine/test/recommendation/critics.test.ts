@@ -2,12 +2,12 @@
 // OMDb answer of a film in the top `[constraints] on_demand_reach`, show as
 // film lines and add a bonus that reorders only within that top.
 
-import { appendFileSync, cpSync, readFileSync } from 'node:fs'
+import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import { billboardModel, rebuild, recommendSession } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
-import { RECORDED } from '../sources/support.ts'
+import { RECORDED, RECORDINGS } from '../sources/support.ts'
 import { engineRecommendation, film, titles, weightsWith } from './support.ts'
 
 // Only the three films of `tests/fixture/critics` are from 2025: by votes,
@@ -96,6 +96,27 @@ describe("the critics' score", () => {
       { text: '93% no Rotten Tomatoes', contribution: 0 },
       { text: 'nota 81 no Metacritic', contribution: 0 },
     ])
+  })
+
+  test('an OMDb that fails for every film asked at once warns once', async () => {
+    const fixture = useFixture()
+    await addCriticsFilms(fixture)
+    const recordings = join(fixture.root, 'recordings')
+    cpSync(RECORDINGS, recordings, { recursive: true })
+    for (const id of ['tt9028201', 'tt9028202', 'tt9028203'])
+      writeFileSync(
+        join(recordings, 'omdb', `${id}.falha.json`),
+        JSON.stringify({ motivo: 'HTTP 503' }),
+      )
+
+    const out = await engineRecommendation(fixture, request, {
+      ...RECORDED,
+      FILMES_GRAVACOES: recordings,
+    })
+
+    expect(titles(out)).toEqual(['Meia-Luz', 'Os Telhados', 'Rua Larga'])
+    expect(criticsOf(film(out, 'Rua Larga'))).toEqual([])
+    expect(out.warnings.filter((w) => w.startsWith('OMDb'))).toHaveLength(1)
   })
 
   test('without the OMDb key there is no score and no warning', async () => {
