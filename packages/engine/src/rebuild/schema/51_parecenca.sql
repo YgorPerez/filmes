@@ -12,6 +12,18 @@ CREATE TABLE tags_no_catalogo (
     PRIMARY KEY (fonte, tag)
 ) WITHOUT ROWID;
 
+-- As tags mais próprias de cada filme, para o Clima (#439): no genoma, pela
+-- relevância menos a média da tag (`tags_no_catalogo`), como a Parecença; nas
+-- tags do MovieLens, pelos usuários. `posicao` é 1 mais quantas tags do filme
+-- ficam acima dela (o empate divide a posição). Só até a 50ª.
+CREATE TABLE posicoes_das_tags (
+    fonte    TEXT NOT NULL CHECK (fonte IN ('genoma', 'tags_movielens')),
+    filme_id TEXT NOT NULL,
+    tag      TEXT NOT NULL,
+    posicao  INTEGER NOT NULL CHECK (posicao BETWEEN 1 AND 50),
+    PRIMARY KEY (fonte, filme_id, tag)
+) WITHOUT ROWID;
+
 -- A norma do vetor TF-IDF das tags do MovieLens de cada filme:
 -- raiz da soma de (ln(1 + usuários) × raridade)².
 CREATE TABLE normas_tags_movielens (
