@@ -516,3 +516,169 @@ describe('the Dono gate', () => {
     )
   })
 })
+
+const DEVICE = 'urn:ietf:params:oauth:grant-type:device_code'
+
+/** A device-only client, and a device code it asked for. */
+async function deviceStart(server: Server) {
+  const registered = await server.register({
+    client_name: 'Claude Code',
+    grant_types: [DEVICE, 'refresh_token'],
+  })
+  expect(registered.status).toBe(201)
+  const clientId = (await json(registered)).client_id!
+  const started = await json(
+    await server.post('/oauth/device_authorization', {
+      client_id: clientId,
+      scope: 'mcp',
+    }),
+  )
+  return { clientId, ...started } as Record<string, string>
+}
+
+/** The poll of the client. */
+const poll = (server: Server, clientId: string, deviceCode: string) =>
+  server.post('/oauth/token', {
+    grant_type: DEVICE,
+    device_code: deviceCode,
+    client_id: clientId,
+  })
+
+/** The Dono's button on the page, then Google, then the page `resume`
+ * answers. */
+async function deviceLogin(server: Server, userCode: string) {
+  const start = await server.send('/oauth/device', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      origin: ORIGIN,
+    },
+    body: new URLSearchParams({ user_code: userCode }),
+  })
+  expect(start!.status).toBe(303)
+  const state = location(start).searchParams.get('state')
+  const cookie = start!.headers.get('set-cookie')!.split(';')[0]!
+  const result = await server.google.finish(
+    new Request(`${ORIGIN}/auth/callback?state=${state}&code=g`, {
+      headers: { cookie },
+    }),
+  )
+  if (!result.ok) throw new Error(result.reason)
+  return server.oauth.resume(result.email, result.payload, 'clear')
+}
+
+describe('the device flow', () => {
+  it('lets a Dono on another device connect a client that takes no redirect', async () => {
+    const server = new Server()
+    expect(server.oauth.metadata()).toMatchObject({
+      device_authorization_endpoint: `${ORIGIN}/oauth/device_authorization`,
+      grant_types_supported: expect.arrayContaining([DEVICE]),
+    })
+    const device = await deviceStart(server)
+    expect(device.user_code).toMatch(/^[B-Z]{4}-[B-Z]{4}$/)
+    expect(device.verification_uri).toBe(`${ORIGIN}/oauth/device`)
+    expect(device).toMatchObject({ expires_in: 600, interval: 5 })
+
+    expect(
+      await error(await poll(server, device.clientId!, device.device_code!)),
+    ).toBe('authorization_pending')
+
+    // The link opens the page with the code to confirm, typed any way.
+    const typed = device.user_code!.toLowerCase().replace('-', ' ')
+    const page = await server.send(
+      `/oauth/device?${new URLSearchParams({ user_code: typed })}`,
+    )
+    expect(page!.status).toBe(200)
+    const html = await page!.text()
+    expect(html).toContain('Claude Code')
+    expect(html).toContain(device.user_code)
+
+    const done = await deviceLogin(server, device.user_code!)
+    expect(done.status).toBe(200)
+    expect(await done.text()).toContain('como bruno')
+    expect(done.headers.get('set-cookie')).toBe('clear')
+
+    server.clock += 5_000
+    const tokens = await json(
+      await poll(server, device.clientId!, device.device_code!),
+    )
+    expect(tokens.token_type).toBe('Bearer')
+    const auth = await server.oauth.verifyAccessToken(tokens.access_token!)
+    expect(auth.extra?.owner).toMatchObject({ person: 'bruno' })
+    // Spent: the code gives one grant, and the page no longer knows it.
+    expect(
+      await error(await poll(server, device.clientId!, device.device_code!)),
+    ).toBe('invalid_grant')
+    expect(
+      (await server.send(`/oauth/device?user_code=${device.user_code}`))!
+        .status,
+    ).toBe(400)
+  })
+
+  it('asks a client that polls too often to slow down', async () => {
+    const server = new Server()
+    const device = await deviceStart(server)
+    await poll(server, device.clientId!, device.device_code!)
+    server.clock += 1_000
+    expect(
+      await error(await poll(server, device.clientId!, device.device_code!)),
+    ).toBe('slow_down')
+  })
+
+  it('refuses a Google account that is not a Dono, and the client learns it', async () => {
+    const server = new Server()
+    server.email = 'iara@example.org'
+    const device = await deviceStart(server)
+    const page = await deviceLogin(server, device.user_code!)
+    expect(page.status).toBe(403)
+    expect(
+      await error(await poll(server, device.clientId!, device.device_code!)),
+    ).toBe('access_denied')
+  })
+
+  it('expires after ten minutes', async () => {
+    const server = new Server()
+    const device = await deviceStart(server)
+    server.clock += 10 * 60_000
+    expect(
+      (await server.send(`/oauth/device?user_code=${device.user_code}`))!
+        .status,
+    ).toBe(400)
+    expect(
+      await error(await poll(server, device.clientId!, device.device_code!)),
+    ).toBe('expired_token')
+  })
+
+  it('refuses an unknown client, another client polling, and a form from another site', async () => {
+    const server = new Server()
+    const unknown = await server.post('/oauth/device_authorization', {
+      client_id: 'nobody',
+    })
+    expect(unknown!.status).toBe(401)
+    const device = await deviceStart(server)
+    const other = await server.clientId()
+    expect(await error(await poll(server, other, device.device_code!))).toBe(
+      'invalid_grant',
+    )
+    const foreign = await server.send('/oauth/device', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'https://evil.example',
+      },
+      body: new URLSearchParams({ user_code: device.user_code! }),
+    })
+    expect(foreign!.status).toBe(403)
+    const blank = await server.send('/oauth/device')
+    expect(blank!.status).toBe(200)
+    expect(await blank!.text()).toContain('Digite o código')
+  })
+
+  it('still needs a redirect from a client that is not device-only', async () => {
+    const server = new Server()
+    const refused = await server.register({
+      grant_types: ['authorization_code', DEVICE],
+    })
+    expect(await error(refused)).toBe('invalid_redirect_uri')
+  })
+})
