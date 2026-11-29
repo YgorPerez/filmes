@@ -676,11 +676,16 @@ export class OAuthServer {
   }
 
   /** The button of the page: the Google login, after which `resume` lets
-   * the device in. Only a form of this site counts. */
+   * the device in. Only a form of this site counts: the browser's
+   * `Sec-Fetch-Site` says so when it sends one, else the `Origin`. */
   private async deviceLogin(request: Request) {
+    const site = request.headers.get('sec-fetch-site')
     const origin = request.headers.get('origin')
-    if (origin !== null && origin !== this.options.origin)
-      return plain(403, 'Pedido de outro site.')
+    const ours =
+      site !== null
+        ? site === 'same-origin'
+        : origin === null || origin === this.options.origin
+    if (!ours) return plain(403, 'Pedido de outro site.')
     const form = await this.form(request)
     if (form instanceof Response) return form
     const device = this.waitingDevice(single(form, 'user_code'))
@@ -939,7 +944,7 @@ function devicePage(title: string, body: string, status = 200) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <title>${escapeHtml(title)} · filmes</title>
 <style>
 /* System colors, not the app's theme: this page is outside the app and
