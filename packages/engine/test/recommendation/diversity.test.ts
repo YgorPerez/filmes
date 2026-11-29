@@ -30,12 +30,14 @@ const diverse = (
   more: ReadonlyArray<readonly [string, string]> = [],
 ): Vars => weightsWith(fixture, 'lambda = 1.0', 'lambda = 0.8', more)
 
+// Cidade de Vidro, which Bruno has seen, is out of the five since the Já
+// visto weighs 3 (#440).
 const BY_RULE = [
   'As Horas Lentas',
   'Sal e Ferrugem',
   'Noite de Estreia',
-  'Cidade de Vidro',
   'A Volta do Mar',
+  'Vento Norte',
 ]
 
 describe('diversity in the final order', () => {
@@ -83,8 +85,8 @@ describe('diversity in the final order', () => {
       'As Horas Lentas',
       'Noite de Estreia',
       'Sal e Ferrugem',
-      'Cidade de Vidro',
       'A Volta do Mar',
+      'Vento Norte',
     ])
   })
 })
