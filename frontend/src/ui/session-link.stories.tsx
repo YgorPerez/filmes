@@ -21,6 +21,16 @@ const QUESTIONS = '/participar/perguntas?sessao=s&chave=k&presente=iara'
 const meta = {
   component: LinkFilms,
   args: { view: VIEW, vote: VOTE, questions: QUESTIONS },
+  // The link's page column, as `routes/participar.tsx` lays it out.
+  decorators: [
+    (Story) => (
+      <div className="min-h-dvh bg-ground">
+        <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
+          <Story />
+        </main>
+      </div>
+    ),
+  ],
 } satisfies Meta<typeof LinkFilms>
 
 export default meta
@@ -81,7 +91,11 @@ export const UnknownName: Story = {
 
 export const Header: Story = {
   render: () => (
-    <LinkHeader person={PEOPLE[1]!} notYou="/participar?sessao=s&chave=k" />
+    <LinkHeader
+      person={PEOPLE[1]!}
+      notYou="/participar?sessao=s&chave=k"
+      cartaz="/sessoes/s"
+    />
   ),
 }
 

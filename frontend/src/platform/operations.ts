@@ -21,7 +21,6 @@ import {
   type ConsultValue,
   type Engine,
   type ErrorCode,
-  type ErrorOutput,
   type Evaluation,
   type EvaluationProgress,
   type Measures,
@@ -34,7 +33,7 @@ import {
   parseOperation,
   type OperationsRefusal,
 } from '#/content/operations-form'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 
 /** What Operações needs of the logged-in Dono (`platform/owners.ts`'s
@@ -179,13 +178,6 @@ export function operationsFromEngine(engine: Engine): Operations {
     evaluate: (grid, listen) =>
       engine.run(evaluate({ grid, onProgress: progressTo(listen) })),
   }
-}
-
-/** An engine error the admin cannot fix from the page goes to the server
- * log (`docker logs`). */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
 }
 
 const number = (value: unknown): number | null =>

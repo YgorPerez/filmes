@@ -1,0 +1,217 @@
+import type { CSSProperties, RefObject } from 'react'
+import { Fragment, useId } from 'react'
+import type { VoteDeck } from '#/platform/session-votes'
+import { Icon } from './kit/icon'
+import { NewSticker, Sticker } from './kit/sticker'
+import { PosterCover } from './kit/tape-case'
+import { VOTES } from './session-votes.copy'
+import { GROW, type useSwipe, type Vote } from './vote-swipe'
+
+// One film's card on the swipe's deck (#420, the Dono's choice of
+// 2026-11-28: Tinder's card): the whole poster at the deck's width, with
+// rounded corners and no crop, and over its bottom, on a gradient into the
+// case's black, the title, the facts and the round arrow to the full
+// sheet. That gradient is the one DESIGN.md allows (The Flat Color Rule),
+// and this file the only one the lint lets draw it.
+
+type Film = VoteDeck['films'][number]
+
+/** "2012 · 1h44 · IMDb 7,6": the year, the runtime and the IMDb
+ * rating. */
+function cardFacts(film: Film): string[] {
+  const { card } = film
+  return [
+    ...(card?.year ? [String(card.year)] : []),
+    ...(card?.duration ? [card.duration] : []),
+    ...(card?.imdbRating ? [VOTES.imdb(card.imdbRating)] : []),
+  ]
+}
+
+/** "previsto pra você 8,3": her own Nota prevista, if the engine has one. */
+function ownPrediction(film: Film, viewer: string | null): string | null {
+  const own = film.sheet?.predictedRatings.find((p) => p.person === viewer)
+  return own ? VOTES.predicted(own.text) : null
+}
+
+/** The sticker a card dragged near each line gets: SIM green, NÃO the
+ * pink of TROCAR (a não is one), and the two "vi" the JÁ VI one. */
+const STAMPS = {
+  yes: { kind: 'yes', text: VOTES.stampYes },
+  no: { kind: 'swap', text: VOTES.stampNo },
+  never: { kind: 'swap', text: VOTES.stampNo },
+  like: { kind: 'seen', text: VOTES.stampLike },
+  dislike: { kind: 'seen', text: VOTES.stampDislike },
+} as const
+
+/** Where each sticker goes on the poster: SIM on the left, as the card
+ * leaves to the right, NÃO on the right, the two "vi" in the middle,
+ * away from the edge the card leaves by. */
+const STAMP_PLACE: Readonly<Record<Vote, string>> = {
+  yes: 'top-2xl left-2xl',
+  no: 'top-2xl right-2xl',
+  never: 'top-2xl right-2xl',
+  like: 'top-1/3 left-1/2 -translate-x-1/2',
+  dislike: 'top-2xl left-1/2 -translate-x-1/2',
+}
+
+/** The card's width: the whole poster (2:3) in the space between the bar
+ * and the buttons, at most 460px. */
+const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
+
+/** The card's place: the top one where the drag or the throw puts it,
+ * the one behind smaller, growing as the top one goes. */
+const cardStyle = (
+  top: Top | undefined,
+  behind: { progress: number } | undefined,
+): CSSProperties =>
+  top
+    ? { ...top.style, width: CARD_WIDTH }
+    : {
+        width: CARD_WIDTH,
+        transform: `scale(${0.94 + 0.06 * (behind?.progress ?? 0)})`,
+        transition: GROW,
+      }
+
+/** The top card's parts: its heading, the way to the sheet, its sticker
+ * and the drag. */
+export type Top = {
+  heading: RefObject<HTMLHeadingElement | null>
+  open: () => void
+  stamp: Vote | null
+  /** How near the line the drag is, from 0 to 1: the sticker is faint
+   * when it shows and whole at the line, where the drag answers. */
+  near: number
+  handlers: ReturnType<typeof useSwipe>['handlers']
+  style: CSSProperties
+}
+
+/** One film's card: the whole poster, and over its bottom the title, the
+ * facts and the way to its full sheet. The `top` card is the one she
+ * drags and taps; the one `behind` it waits smaller, hidden from a screen
+ * reader, and grows as the top one goes (`progress`). */
+export function VoteCard({
+  film,
+  viewer,
+  top,
+  behind,
+  onTransitionEnd,
+}: {
+  film: Film
+  /** Whoever looks, whose Nota prevista the card shows. */
+  viewer: string | null
+  top?: Top
+  behind?: { progress: number }
+  onTransitionEnd?: () => void
+}) {
+  const titleId = useId()
+  const style = cardStyle(top, behind)
+  const poster = film.card?.poster?.replace('/w342/', '/w780/') ?? null
+  return (
+    <article
+      aria-labelledby={top ? titleId : undefined}
+      aria-hidden={top ? undefined : true}
+      inert={!top}
+      {...top?.handlers}
+      // A mouse drag on the poster would drag the image away instead.
+      onDragStart={(event) => event.preventDefault()}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget) onTransitionEnd?.()
+      }}
+      style={style}
+      className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-panel bg-surface-2 text-center font-display text-page-title text-balance text-ink-2 select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
+    >
+      <PosterCover
+        src={poster}
+        title={film.title}
+        alt=""
+        fallback={
+          <span aria-hidden="true" className="mb-[40%] px-2xl">
+            {film.title}
+          </span>
+        }
+      />
+      {top?.stamp && <Stamp vote={top.stamp} near={top.near} />}
+      <div className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-case-ink">
+        <CardText
+          film={film}
+          titleId={titleId}
+          heading={top?.heading}
+          prediction={ownPrediction(film, viewer)}
+        />
+        {top && (
+          <button
+            type="button"
+            onClick={top.open}
+            aria-label={VOTES.more}
+            className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink"
+          >
+            <Icon name="arrowUp" className="size-6" />
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
+
+/** The card's words over the poster's foot: NOVO, the title, the original
+ * title, the public facts and her own Nota prevista. */
+function CardText({
+  film,
+  titleId,
+  heading,
+  prediction,
+}: {
+  film: Film
+  titleId: string
+  /** The top card's title, which takes the focus. */
+  heading: RefObject<HTMLHeadingElement | null> | undefined
+  prediction: string | null
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-2xs">
+      {/* A film that came in after her last Voto (#380), over the
+          title, which keeps the column's whole width for its three
+          lines (round 3 of #420). */}
+      {film.new && <NewSticker className="mb-2xs self-start" />}
+      <h2
+        id={titleId}
+        ref={heading}
+        tabIndex={heading ? -1 : undefined}
+        className="line-clamp-3 min-w-0 font-display text-page-title text-balance outline-none"
+      >
+        {film.title}
+      </h2>
+      {film.card?.originalTitle && (
+        <p className="truncate font-body text-meta text-case-ink-2">
+          {film.card.originalTitle}
+        </p>
+      )}
+      {/* The public facts, then her own Nota prevista on its line:
+          the facts line stays short and never wraps into a dot
+          (rounds 2 to 5 of #420). Each fact stays whole. */}
+      <p className="font-body text-meta text-case-ink tabular-nums">
+        {cardFacts(film).map((fact, i) => (
+          <Fragment key={fact}>
+            {i > 0 && ' · '}
+            <span className="whitespace-nowrap">{fact}</span>
+          </Fragment>
+        ))}
+      </p>
+      {prediction && (
+        <p className="font-body text-meta text-case-ink tabular-nums">
+          {prediction}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** The sticker of the Voto the drag is near, faint where it shows and
+ * whole at the line. */
+function Stamp({ vote, near }: { vote: Vote; near: number }) {
+  return (
+    <span className={`absolute ${STAMP_PLACE[vote]}`} style={{ opacity: near }}>
+      <Sticker kind={STAMPS[vote].kind}>{STAMPS[vote].text}</Sticker>
+    </span>
+  )
+}

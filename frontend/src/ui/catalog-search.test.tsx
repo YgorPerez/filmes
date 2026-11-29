@@ -81,6 +81,7 @@ it('puts the film lookup in the same form as the request', () => {
         people: [{ person: 'bruno', name: 'Bruno', owner: true }],
         moods: [],
         noMoods: [],
+        presets: [],
       }}
       search={null}
       similar="tt1"

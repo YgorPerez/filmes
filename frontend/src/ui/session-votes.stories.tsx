@@ -1,13 +1,16 @@
-// The group swipe: one film at a time, Não or Sim, the recap, and the
-// night's list after the Votos went.
+// The group swipe: one film at a time, Não or Sim, the recap, her Ordem,
+// and the night's list after the Votos went.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { VoteCards, VoteScreen } from './session-votes'
 import { VOTES } from './session-votes.copy'
-import { VIEW, VOTED } from './session-link.fixture'
-
-const DECK = { version: VIEW.version, films: VIEW.films, left: [] }
-const AFTER = { version: VOTED.version, films: VOTED.films, left: VOTED.left }
+import { NEW_STICKER } from './kit/sticker'
+import {
+  GUEST_AFTER as AFTER,
+  GUEST_DECK as DECK,
+  OWNER_DECK,
+} from './session-votes.fixture'
+import { VIEW } from './session-link.fixture'
 
 const LINK = { sessao: '2026-11-20-iara', chave: 'k', presente: 'iara' }
 
@@ -19,12 +22,31 @@ const meta = {
     home: '/participar?sessao=2026-11-20-iara&chave=k&presente=iara',
     owner: 'Bruno',
     questions: '/participar/perguntas?sessao=2026-11-20-iara&chave=k',
+    voter: VIEW.selected,
   },
+  // The link's page column, as `routes/participar.tsx` lays it out.
+  decorators: [
+    (Story) => (
+      <div className="min-h-dvh bg-ground">
+        <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
+          <Story />
+        </main>
+      </div>
+    ),
+  ],
 } satisfies Meta<typeof VoteScreen>
 
 export default meta
 
 type Story = StoryObj<typeof meta>
+
+/** Taps the button named `name` once it is there and on: a card answered
+ * flies off first, and the buttons wait until it is gone (#420). */
+async function tap(canvas: ReturnType<typeof within>, name: string) {
+  const button = await canvas.findByRole('button', { name })
+  await waitFor(() => expect(button).toBeEnabled())
+  await userEvent.click(button)
+}
 
 export const Deck: Story = {
   play: async ({ canvasElement }) => {
@@ -37,20 +59,47 @@ export const Deck: Story = {
         (_, el) => el?.tagName === 'P' && el.textContent === VOTES.ruleText,
       ),
     ).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: VOTES.yes }))
+    await tap(canvas, VOTES.yes)
     await expect(
-      canvas.getByRole('heading', { name: 'Pequenos Milagres' }),
+      await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
     ).toBeVisible()
+  },
+}
+
+/** The Dono's deck: her own Nota prevista on the card, and everyone's
+ * lines on the sheet (#377). */
+export const OwnerSheet: Story = {
+  args: { deck: OWNER_DECK },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: VOTES.more }))
+    const page = within(canvasElement.ownerDocument.body)
+    // The sheet over the deck, which is a dialog too.
+    await expect(
+      page.getByRole('dialog', { name: OWNER_DECK.films[0]?.title }),
+    ).toBeVisible()
+  },
+}
+
+/** Back after her Votos: the film that came in since has NOVO (#380). */
+export const NewFilm: Story = {
+  args: { deck: AFTER },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: 'Ponte Aérea' }),
+    ).toBeVisible()
+    // Not `toBeVisible`: the sticker comes in from transparent.
+    await expect(canvas.getByText(NEW_STICKER)).toBeInTheDocument()
   },
 }
 
 export const Recap: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    for (const name of [VOTES.yes, VOTES.no, VOTES.yes])
-      await userEvent.click(canvas.getByRole('button', { name }))
+    for (const name of [VOTES.yes, VOTES.no, VOTES.yes]) await tap(canvas, name)
     await expect(
-      canvas.getByRole('heading', { name: VOTES.summary(2, 1) }),
+      await canvas.findByRole('heading', { name: VOTES.summary(2, 1) }),
     ).toBeVisible()
     await expect(
       canvas.getByRole('heading', { level: 1, name: VOTES.review }),
@@ -70,6 +119,28 @@ export const Recap: Story = {
     await expect(
       canvas.getByRole('heading', { name: VOTES.summary(3, 0) }),
     ).toBeVisible()
+  },
+}
+
+/** Her Ordem (#379): three yes films, the handle moves the last one up. */
+export const Ranking: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const name of [VOTES.yes, VOTES.yes, VOTES.yes, VOTES.rankStart])
+      await tap(canvas, name)
+    await expect(
+      canvas.getByRole('heading', { level: 1, name: VOTES.rankPage }),
+    ).toBeVisible()
+    canvas
+      .getByRole('button', { name: VOTES.rankMove('Noite de Estreia', 3, 3) })
+      .focus()
+    await userEvent.keyboard('{ArrowUp}')
+    await expect(
+      canvas.getByRole('button', {
+        name: VOTES.rankMove('Noite de Estreia', 2, 3),
+      }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: VOTES.send })).toBeVisible()
   },
 }
 

@@ -115,6 +115,11 @@ export {
 } from './recommendation/header.ts'
 export { readMoods, resolveMoods, type Mood } from './recommendation/moods.ts'
 export {
+  readPresets,
+  type Preset,
+  type PresetFields,
+} from './recommendation/presets.ts'
+export {
   mergeReadFields,
   readRequest,
   REQUEST_READING_MAX_LENGTH,
@@ -193,6 +198,7 @@ export {
 export { sessionOrder } from './sessions/order.ts'
 export {
   currentVersion,
+  engineOrder,
   filmsInBody,
   fullLine,
   isOpen,
@@ -275,6 +281,14 @@ export {
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
 export {
+  guestImportAuthor,
+  joinSession,
+  redoForGuest,
+  sessionGuests,
+  type GuestRequest,
+  type JoinSessionRequest,
+} from './sessions/guest.ts'
+export {
   editSessionRequest,
   sessionRequestEditDraft,
   type SessionRequestEdit,
@@ -292,12 +306,40 @@ export {
   type PairwiseRequest,
   type WaitingAnswer,
   type WaitingAnswers,
+  type WaitingGesture,
 } from './sessions/pairwise.ts'
+export {
+  gesturedFilms,
+  type GestureReaction,
+  type SeenGesture,
+  type SeenReaction,
+} from './sessions/seen-gestures.ts'
+export { REWATCH_TEXT } from './people/rewatch.ts'
+export {
+  answerGroupPick,
+  groupPickQuestion,
+  groupPickSource,
+  MAX_GROUP_PICKS,
+  type GroupChoice,
+  type GroupPickAnswer,
+  type GroupPickRequest,
+} from './sessions/group-pick.ts'
+export { readFilmGroups, type FilmGroup } from './sessions/film-groups.ts'
+export {
+  confirmTonight,
+  sessionTonight,
+  tonightOf,
+  type ConfirmTonight,
+  type ConfirmTonightRequest,
+  type Tonight,
+} from './sessions/tonight.ts'
 export {
   castVotes,
   votedBy,
   latestVotes,
-  yesVotes,
+  latestRanking,
+  newSinceVote,
+  sessionVoters,
   type CastVotes,
   type CastVotesRequest,
   type VoteValue,
@@ -407,6 +449,7 @@ export {
   STATEMENT_REACTIONS,
   statementLine,
   type Adjustment,
+  type GroupPick,
   type OpenQuestion,
   type Person,
   type Section,
@@ -520,6 +563,7 @@ export {
   type VetoInput,
   type VetoResult,
 } from './people/taste.ts'
+export { type NeverAgainVeto } from './people/never-again.ts'
 export {
   personRemove,
   REMOVABLE,
@@ -776,6 +820,7 @@ export {
   type BillboardRequestInput,
   type BillboardResult,
   type BillboardSection,
+  type BillboardTonight,
 } from './billboard/model.ts'
 export {
   RATING_QUEUE_LIMIT,
@@ -797,3 +842,15 @@ export {
   type TasteSummary,
   type TasteSummaryRequest,
 } from './people/taste-summary.ts'
+export {
+  personCompatibility,
+  type Compatibility,
+  type CompatibilityFilm,
+  type CompatibilityRequest,
+  type PairCompatibility,
+} from './people/compatibility.ts'
+export type {
+  TasteAnalysis,
+  TasteFilm,
+  TasteItem,
+} from './people/taste-analysis.ts'

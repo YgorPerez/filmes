@@ -29,7 +29,7 @@ import {
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { all } from '#/content/form-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { appNotes, type Notes } from './notes'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import type { Owner } from './owners'
@@ -58,6 +58,9 @@ export type FeedbackSession = {
   stars: Readonly<Record<string, number>>
   /** The films that left the shelf in a redo. */
   earlier: readonly { id: string; title: string }[]
+  /** The film a Dono confirmed for tonight (Hoje é este, #398): the form
+   * starts with it. */
+  tonight?: string
 }
 
 /** A Presente's satisfaction now: what the next Recomendação of this group
@@ -154,6 +157,7 @@ export function feedbackFromEngine(
             additions: s.additions,
             stars: s.stars,
             earlier: s.earlier,
+            ...(s.tonight !== null && { tonight: s.tonight }),
           })),
       )
     },
@@ -163,13 +167,6 @@ export function feedbackFromEngine(
     record: (session, form, owner) =>
       run(recordFeedback(requestOf(session, form)), { owner }),
   }
-}
-
-/** An engine error the Dono cannot fix from the page goes to the server log
- * (`docker logs`), so whoever runs the server sees why. */
-function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
 }
 
 /** The open Sessions; null when the engine cannot run here. */

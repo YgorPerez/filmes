@@ -32,6 +32,7 @@ import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { SessionDelete } from './session-delete'
 import { ShareSessionLink } from './session-link-share'
+import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
 
 /** "Contar como foi": the Session's Feedback form. */
@@ -219,17 +220,20 @@ export function SessionList({
  * is `'unknown'` when there is no Session by that id, null when the engine
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
- * not take. No Voltar: the Sessões tab is the way back (#272). */
+ * not take; `suggest`, that the Dono asked for Hoje é este from the Votos
+ * so far (#398). No Voltar: the Sessões tab is the way back (#272). */
 export function SessionScreen({
   page,
   notice,
   refusal,
   words,
+  suggest = false,
 }: {
   page: CartazPage | 'unknown' | null
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
+  suggest?: boolean
 }) {
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl pt-xl pb-3xl">
@@ -244,6 +248,7 @@ export function SessionScreen({
           notice={notice}
           refusal={refusal}
           words={words}
+          suggest={suggest}
         />
       )}
     </main>
@@ -270,8 +275,9 @@ function UnknownSession() {
   )
 }
 
-/** The page's head in one line (#272): the day, who was there, and the
- * ⋯ menu with the Link para os Presentes and "Contar como foi". */
+/** The page's head in one line (#272): the day, who was there, the
+ * Dono's Votar (#376: the group swipe, as her) and the ⋯ menu with the
+ * Link para os Presentes and "Contar como foi". */
 function SessionHead({ page }: { page: CartazPage }) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
@@ -287,7 +293,17 @@ function SessionHead({ page }: { page: CartazPage }) {
           <span className="min-w-0 truncate">{names(s.attendees)}</span>
         </p>
       </div>
-      {menu && <SessionMenu page={page} />}
+      <div className="flex shrink-0 items-center gap-sm">
+        {page.voteLink && (
+          <a
+            href={page.voteLink}
+            className={buttonVariants({ variant: 'option' })}
+          >
+            {SESSIONS.session.vote}
+          </a>
+        )}
+        {menu && <SessionMenu page={page} />}
+      </div>
     </header>
   )
 }
@@ -718,10 +734,12 @@ function SessionBillboard({
   post,
   sent,
   unread,
+  sessionLink,
 }: {
   id: string
   open: boolean
   shelf: CartazPage['billboard']
+  sessionLink: CartazPage['sessionLink']
   post: {
     onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
     busy: string | null
@@ -743,6 +761,7 @@ function SessionBillboard({
       unread={unread}
       // Closed, the label is above the tape given back (#346).
       request={open}
+      sessionLink={sessionLink}
       after={
         open && (
           <p className="flex flex-wrap items-center gap-sm text-ink-2">
@@ -754,16 +773,53 @@ function SessionBillboard({
   )
 }
 
+/** Hoje é este (#398) over the Cartaz: Confirmar and the ask only for a
+ * Dono among the Presentes (the one who looks, "Você"). */
+function Tonight({
+  id,
+  billboard,
+  tonight,
+  suggest,
+  post,
+}: {
+  id: string
+  billboard: NonNullable<CartazPage['billboard']>
+  tonight: NonNullable<NonNullable<CartazPage['billboard']>['tonight']>
+  suggest: boolean
+  post: {
+    onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
+    busy: string | null
+  }
+}) {
+  const attends = billboard.attendees.some((person) => person.owner)
+  const missing = new Set(tonight.waiting)
+  const waiting = billboard.attendees
+    .filter((person) => missing.has(person.slug))
+    .map((person) => (person.owner ? 'você' : person.name))
+  return (
+    <SessionTonight
+      tonight={tonight}
+      waiting={waiting}
+      shown={waiting.length === 0 || (attends && suggest)}
+      confirm={attends ? { action: `${sessionPath(id)}/hoje`, post } : null}
+      ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
+      feedback={feedbackPath(id)}
+    />
+  )
+}
+
 function SessionView({
   page,
   notice,
   refusal,
   words,
+  suggest,
 }: {
   page: CartazPage
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
+  suggest: boolean
 }) {
   const s = page.session
   const billboard = page.billboard
@@ -795,6 +851,15 @@ function SessionView({
         waiting={page.pairwise ?? []}
         post={{ onSubmit, busy }}
       />
+      {s.open && billboard?.tonight && (
+        <Tonight
+          id={s.id}
+          billboard={billboard}
+          tonight={billboard.tonight}
+          suggest={suggest}
+          post={{ onSubmit, busy }}
+        />
+      )}
       {closed && <TapeReturned page={page} />}
       <ClosedShelf closed={closed} chosen={Boolean(s.chosen)} shelf={shelf}>
         <SessionBillboard
@@ -807,6 +872,7 @@ function SessionView({
             sentReplies === 0 && (notice === 'regerada' || notice === 'anotada')
           }
           unread={unreadOf(asking, editing, unreadWords, setEditing)}
+          sessionLink={page.sessionLink}
         />
       </ClosedShelf>
     </>

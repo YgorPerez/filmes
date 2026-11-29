@@ -304,7 +304,7 @@ function SendBar({ busy, correcting }: { busy: boolean; correcting: boolean }) {
 
 /** The film radio marked first: "não vimos nada" when the corrected
  * Session told it (#344), a film of the list, `outro`, or with none asked,
- * the one the Cartaz points to (#272). */
+ * the one the Cartaz points to (#272, #398). */
 function firstChoice(
   page: FeedbackPage,
   film: string | undefined,
@@ -323,9 +323,12 @@ const shelfOf = (page: FeedbackPage) => [
   ...page.earlier,
 ]
 
-/** The film the Cartaz points to (#272): the one with the most stars (the
- * first of a tie), else the only one on the shelf. */
+/** The film the Cartaz points to: the one a Dono confirmed for tonight
+ * (Hoje é este, #398), else the one with the most stars (the first of a
+ * tie, #272), else the only one on the shelf. */
 function likelyFilm(page: FeedbackPage): string | undefined {
+  if (shelfOf(page).some((item) => item.id === page.tonight))
+    return page.tonight
   const starred = shelfOf(page)
     .filter((item) => (page.stars[item.id] ?? 0) > 0)
     .toSorted((a, b) => (page.stars[b.id] ?? 0) - (page.stars[a.id] ?? 0))
