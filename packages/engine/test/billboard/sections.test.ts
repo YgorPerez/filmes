@@ -233,8 +233,10 @@ describe('the Cartaz by Motivo', () => {
   })
 
   test('order and size stay: a Motivo that comes back after another opens a section again', async () => {
+    // Eleven films: O Farol de Areia comes back last (#440 moved Bruno's
+    // Já vistos, Helena Prado's among them, out of the first five).
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
+    const session = await recommend(fixture, { attendees: ['dono'], count: 11 })
 
     const model = await fixture.ok(
       billboardModel({ session: session.session.id }),
@@ -243,8 +245,14 @@ describe('the Cartaz by Motivo', () => {
     expect(sections(model)).toEqual([
       ['Porque você gosta de Helena Prado', false, [1, 2]],
       ['Porque você gosta de Otávio Lins', false, [3]],
-      ['Porque você gosta de Helena Prado', true, [4]],
+      ['Porque você gosta de Rui Tavares', false, [4]],
       ['Aposta', false, [5]],
+      ['Porque você gosta de Marta Quintal', false, [6]],
+      ['Porque você gostou de O Farol de Areia (2012)', false, [7]],
+      ['Porque você gosta de Trilogia da Fronteira', false, [8]],
+      ['Porque você gosta de Ana Ruiz', false, [9]],
+      ['Porque você gostou de Fronteira (2008)', false, [10]],
+      ['Porque você gostou de O Farol de Areia (2012)', true, [11]],
     ])
     expect(model.sections.flatMap((s) => s.films)).toEqual(
       model.films.map((f) => f.id),
@@ -256,12 +264,12 @@ describe('the Cartaz by Motivo', () => {
   test('the shown films are grouped in the order the Dono sees them', async () => {
     const fixture = useFixture()
     const session = await recommend(fixture, { attendees: ['dono'] })
-    const [first, , third, fourth] = session.films
+    const [first, second, third] = session.films
 
     const model = await fixture.ok(
       billboardModel({
         session: session.session.id,
-        shown: [fourth!.id, first!.id, third!.id],
+        shown: [second!.id, first!.id, third!.id],
       }),
     )
 
