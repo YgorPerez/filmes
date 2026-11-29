@@ -42,6 +42,7 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import type { Candidate } from './candidates.ts'
 
 /** The Restrições by name, in the order of their Python modules
@@ -300,6 +301,28 @@ const countDrop = (
   }
 }
 
+/** Asks the sources of the films' pending Restrições at once, so that
+ * `passesOnDemand`, one film at a time and in order, finds the answers in
+ * the cache. The verdicts are thrown away: only `passesOnDemand` counts. */
+const warmOnDemand = (
+  context: ConstraintContext,
+  state: SetState,
+  films: ReadonlyArray<Candidate>,
+): ConstraintEffect<void> =>
+  Effect.forEach(
+    films,
+    (film) =>
+      Effect.forEach(
+        state.pending.get(film.id) ?? [],
+        (constraint) =>
+          constraint.resolve === undefined
+            ? Effect.void
+            : Effect.asVoid(constraint.resolve(context, film, true)),
+        { discard: true },
+      ),
+    { concurrency: ON_DEMAND_CONCURRENCY, discard: true },
+  )
+
 const passesOnDemandIn =
   (context: ConstraintContext, state: SetState) =>
   (film: Candidate, consult: boolean): ConstraintEffect<boolean> =>
@@ -495,8 +518,19 @@ export const makeConstraintSet = (
     approve: (ordered, count, reach, filmOf) =>
       Effect.gen(function* () {
         const approved: (typeof ordered)[number][] = []
+        let warmed = 0
         for (const [position, item] of ordered.entries()) {
           if (approved.length === count) break
+          // The next films the list still needs are all asked whatever
+          // they answer, so they ask the source at once (#438).
+          if (position >= warmed && position < reach) {
+            warmed = Math.min(position + count - approved.length, reach)
+            yield* warmOnDemand(
+              context,
+              state,
+              ordered.slice(position, warmed).map(filmOf),
+            )
+          }
           if (yield* passesOnDemand(filmOf(item), position < reach))
             approved.push(item)
         }

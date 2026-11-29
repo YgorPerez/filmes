@@ -46,6 +46,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { readBetRecord } from '../sessions/bet-record.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { resolveAttendees } from './attendees.ts'
@@ -567,8 +568,14 @@ const withCritics = (
     const reach = r.weights.constraints.on_demand_reach
     const lines = new Map(ofFilm)
     const bonus = new Map<string, number>()
-    for (const { id } of ordered.slice(0, reach)) {
-      const found = yield* criticsLines(id, weight)
+    const asked = ordered.slice(0, reach)
+    const answers = yield* Effect.forEach(
+      asked,
+      ({ id }) => criticsLines(id, weight),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )
+    for (const [index, { id }] of asked.entries()) {
+      const found = answers[index]!
       if (found.length === 0) continue
       lines.set(id, [...(ofFilm.get(id) ?? []), ...found])
       bonus.set(id, pySum(found.map((e) => contribution(e, r.weights))))
