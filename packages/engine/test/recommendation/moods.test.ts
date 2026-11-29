@@ -15,6 +15,7 @@ import {
   engineRecommendation,
   film,
   titles,
+  weightsWith,
   withoutPosterWarning,
 } from './support.ts'
 
@@ -45,7 +46,7 @@ describe('the Clima', () => {
       strength: 'strong',
       kind: 'review',
       factId: line?.factId,
-      contribution: 0.1,
+      contribution: 0.3,
     })
     const ids = await fixture.ok(
       consult(
@@ -159,6 +160,47 @@ describe('the Clima', () => {
       ],
     ])
     expect(lines(out, 'Outro Dia Qualquer')).toEqual([])
+  })
+
+  test("a tag backs the Clima only among the film's own tags (#439)", async () => {
+    // Bolo de Fubá has "feel-good" further above its genome mean than
+    // "suspense": with one own tag, "suspense" no longer makes it tenso.
+    // Dia de Feira's only genome tag is "suspense", and it stays.
+    const fixture = useFixture()
+    const out = await engineRecommendation(
+      fixture,
+      { attendees: ['dono'], count: 50, moods: ['tenso'] },
+      weightsWith(fixture, 'genome_own_tags = 30', 'genome_own_tags = 1'),
+    )
+
+    expect(lines(out, 'Bolo de Fubá')).toEqual([])
+    expect(lines(out, 'Dia de Feira')).toEqual([
+      [
+        'Clima tenso: relevância 0,80 da tag "suspense" para o filme no Tag Genome',
+        'moderate',
+        'review',
+      ],
+    ])
+  })
+
+  test("a MovieLens tag backs the Clima only among the film's most tagged (#439)", async () => {
+    // Dia de Feira: 14 users gave "feel-good", 12 "funny". With one own
+    // tag, "funny" no longer backs pra rir, and the comedy genre does.
+    const fixture = useFixture()
+    const out = await engineRecommendation(
+      fixture,
+      { attendees: ['dono'], count: 50, moods: ['leve', 'pra rir'] },
+      weightsWith(fixture, 'movielens_own_tags = 10', 'movielens_own_tags = 1'),
+    )
+
+    expect(lines(out, 'Dia de Feira')).toEqual([
+      [
+        'Clima leve: 14 usuários do MovieLens marcaram o filme com a tag "feel-good"',
+        'strong',
+        'review',
+      ],
+      ['Clima pra rir: do gênero comédia cinematográfica', 'weak', 'metadata'],
+    ])
   })
 
   test("the Clima's genre is weak metadata", async () => {
