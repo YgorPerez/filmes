@@ -42,7 +42,7 @@ import {
   type SessionRequestRefusal,
 } from '#/content/session-request'
 import { appEngine, logEngineError } from './engine'
-import { appEdits, type SessionEdits } from './session-edit'
+import { appEdits, moodChoices, type SessionEdits } from './session-edit'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Notes } from './notes'
@@ -76,10 +76,13 @@ export type SessionItem = {
 export type SessionPreset = Preset
 
 /** What the form offers: every Pessoa (the logged-in Dono first, and
- * checked), the Climas and the Programas. */
+ * checked), the Climas, the Climas "Nada de" can turn away (all but those
+ * of popularity, which have nothing to remove by, #387) and the
+ * Programas. */
 export type RequestOptions = {
   people: SessionPerson[]
   moods: string[]
+  noMoods: string[]
   presets: readonly SessionPreset[]
 }
 
@@ -170,7 +173,7 @@ export function sessionsFromEngine(
       if (presets.exitCode !== 0) return presets
       return ok({
         people: known.output,
-        moods: moods.output.map((m) => m.name),
+        ...moodChoices(moods.output),
         presets: presets.output,
       })
     },

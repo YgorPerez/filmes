@@ -2,13 +2,14 @@
 // film of a Clima the Dono turned away is out: one of the Clima's Wikidata
 // genres (the `genero` edges, as the Clima's bonus reads them), or one of
 // its tags with the `[tag_vetoes]` minimums (relevance in the Tag Genome or
-// users in MovieLens' tags.csv), the same as a Veto by group. The Clima
+// users in MovieLens' tags.csv, or a Tag do modelo's confidence, #390), the
+// same as a Veto by group. The Clima
 // asked for pulls the order and never removes a film; this one only
-// removes. A name outside `moods.toml` is a warning, as for the Clima.
+// removes. A name outside `moods.toml` is a warning, as for the Clima, and
+// so is a Clima of popularity (#387), which has nothing to remove by.
 
 import { Effect } from 'effect'
 import { Run } from '../../runtime/Run.ts'
-import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { text } from '../../sqlite/row.ts'
 import {
@@ -18,7 +19,8 @@ import {
   type ConstraintModule,
 } from '../constraints.ts'
 import type { Candidate } from '../candidates.ts'
-import { resolveMoods, type Mood } from '../moods.ts'
+import { readMoods, resolveMoods, type Mood } from '../moods.ts'
+import type { TagMinimums } from '../vetoes.ts'
 
 export interface NoMoodRequest {
   /** The Climas turned away, by name. */
@@ -31,7 +33,7 @@ const marks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
 const marked = (
   db: Connection,
   moods: ReadonlyArray<Mood>,
-  minimums: Weights['tag_vetoes'],
+  minimums: TagMinimums,
   films: ReadonlyMap<string, Candidate>,
 ): Effect.Effect<Set<string>, SqliteError> =>
   Effect.gen(function* () {
@@ -41,11 +43,15 @@ const marked = (
     const queries: Array<[string, ReadonlyArray<string | number>]> = [
       [
         `SELECT filme_id FROM genoma WHERE relevancia >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
-        [minimums.min_relevance, ...tags, within],
+        [minimums.tag_vetoes.min_relevance, ...tags, within],
       ],
       [
         `SELECT filme_id FROM tags_movielens WHERE usuarios >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
-        [minimums.min_users, ...tags, within],
+        [minimums.tag_vetoes.min_users, ...tags, within],
+      ],
+      [
+        `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        [minimums.model_tags.min_removal, ...tags, within],
       ],
       [
         `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND entidade_id IN (${marks(genres)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
@@ -59,6 +65,21 @@ const marked = (
     return out
   })
 
+/** A Clima of popularity has no tags or genres to remove by (#387): it
+ * stays out of the Restrição, and the warning names its opposite. */
+const popularityWarning = (
+  mood: Mood,
+  vocabulary: ReadonlyArray<Mood>,
+): string => {
+  const opposite = vocabulary.find(
+    (m) => m.popularity !== null && m.popularity !== mood.popularity,
+  )
+  return (
+    `o Clima '${mood.name}' só puxa a ordem e não tira filme` +
+    (opposite ? `; peça o Clima ${opposite.name}.` : '.')
+  )
+}
+
 /** "nada assustador", "nada leve nem tenso". */
 const labelOf = (names: ReadonlyArray<string>): string =>
   `nada ${names.join(' nem ')}`
@@ -70,13 +91,17 @@ const noMood = (names: ReadonlyArray<string>): Constraint => ({
   result: () => ({}),
   evaluate: (context, films) =>
     Effect.gen(function* () {
-      const { moods, warnings } = yield* resolveMoods(names)
+      const resolved = yield* resolveMoods(names)
       const run = yield* Run
-      for (const warning of warnings) yield* run.warn(warning)
+      for (const warning of resolved.warnings) yield* run.warn(warning)
+      const vocabulary = yield* readMoods
+      for (const mood of resolved.moods.filter((m) => m.popularity !== null))
+        yield* run.warn(popularityWarning(mood, vocabulary))
+      const moods = resolved.moods.filter((m) => m.popularity === null)
       const out =
         moods.length === 0
           ? new Set<string>()
-          : yield* marked(context.db, moods, context.weights.tag_vetoes, films)
+          : yield* marked(context.db, moods, context.weights, films)
       return new Map(
         [...films.keys()]
           .filter((id) => !out.has(id))

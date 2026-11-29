@@ -32,6 +32,13 @@ export const TRAKT_ATTRIBUTION: Attribution = {
   text: 'filmes uses Trakt but is not endorsed or certified by Trakt',
 }
 
+/** What MovieLens' Usage License asks: the citation of Harper & Konstan
+ * and no implied endorsement. */
+const movielensNotice = (datasets: string) =>
+  `${datasets}, do GroupLens Research, da Universidade de Minnesota ` +
+  '(F. Maxwell Harper e Joseph A. Konstan, 2015, https://doi.org/10.1145/2827872). ' +
+  'O GroupLens não endossa o filmes.'
+
 /** Source → the text it requires, in the order they come out. */
 const TEXTS: ReadonlyArray<Attribution> = [
   {
@@ -46,8 +53,20 @@ const TEXTS: ReadonlyArray<Attribution> = [
       '(https://grouplens.org/datasets/movielens/tag-genome-2021/), sob licença CC BY-NC 3.0 ' +
       '(https://creativecommons.org/licenses/by-nc/3.0/)',
   },
+  // The genome that fills the films the Tag Genome 2021 lacks (#410).
+  {
+    source: 'MovieLens ml-latest',
+    text: movielensNotice('MovieLens ml-latest'),
+  },
   TRAKT_ATTRIBUTION,
   TMDB_ATTRIBUTION,
+  {
+    source: 'Wikipedia',
+    text:
+      'Competições de Cannes, Berlim e Veneza das páginas da Wikipedia em inglês ' +
+      '(https://en.wikipedia.org), sob licença CC BY-SA 4.0 ' +
+      '(https://creativecommons.org/licenses/by-sa/4.0/)',
+  },
 ]
 
 /** The sources on the credits page, in the order it shows them. */
@@ -55,6 +74,7 @@ export type CreditSource =
   | 'IMDb'
   | 'TMDB'
   | 'Wikidata'
+  | 'Wikipedia'
   | 'MovieLens'
   | 'Tag Genome'
   | 'OMDb'
@@ -99,12 +119,14 @@ export const CREDITS: ReadonlyArray<Credit> = [
     notice: 'Dados do Wikidata, em domínio público (CC0).',
   },
   {
+    source: 'Wikipedia',
+    url: 'https://en.wikipedia.org',
+    notice: textOf('Wikipedia'),
+  },
+  {
     source: 'MovieLens',
     url: 'https://grouplens.org/datasets/movielens/',
-    notice:
-      'MovieLens ml-32m, do GroupLens Research, da Universidade de Minnesota ' +
-      '(F. Maxwell Harper e Joseph A. Konstan, 2015, https://doi.org/10.1145/2827872). ' +
-      'O GroupLens não endossa o filmes.',
+    notice: movielensNotice('MovieLens ml-32m e ml-latest'),
   },
   {
     source: 'Tag Genome',

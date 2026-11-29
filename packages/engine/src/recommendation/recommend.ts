@@ -305,12 +305,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
 
     // Every Presente's Vetos hold, whatever the Regra.
     const eligible = selection?.films ?? (yield* chooseCandidates(db, weights))
-    const vetoes = yield* applyVetoes(
-      db,
-      attendees,
-      eligible,
-      weights.tag_vetoes,
-    )
+    const vetoes = yield* applyVetoes(db, attendees, eligible, weights)
     const moods = yield* resolveMoods(options.moods ?? [])
     for (const warning of moods.warnings) yield* run.warn(warning)
     const refill = options.refillMoods?.length
@@ -368,7 +363,7 @@ const keptRemovals = (r: Ranking): RankEffect<Map<string, RemovalCause>> =>
       else if (!vetoes.remaining.has(filmId))
         removed.set(
           filmId,
-          yield* byVeto(db, r.options.attendees, film, weights.tag_vetoes),
+          yield* byVeto(db, r.options.attendees, film, weights),
         )
       else if (!round.candidates.has(filmId)) {
         const by = asked.removedBy.get(filmId)
@@ -945,10 +940,12 @@ const filmLinesOf = (
   const { group, betId } = finish
   // Film signals: the strongest first; on a tie, the order of the
   // Climas asked for.
-  const signalLines = [...(finish.ofFilm.get(film.id) ?? [])].sort(
-    (a, b) =>
-      Math.abs(contribution(b, weights)) - Math.abs(contribution(a, weights)),
-  )
+  const signalLines = (finish.ofFilm.get(film.id) ?? [])
+    .filter((e) => e.shown)
+    .sort(
+      (a, b) =>
+        Math.abs(contribution(b, weights)) - Math.abs(contribution(a, weights)),
+    )
   const satisfactionLines =
     group === null || film.id === betId
       ? []

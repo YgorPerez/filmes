@@ -17,6 +17,7 @@ import { Effect } from 'effect'
 import { pyIsoDate } from '../compat/parse.ts'
 import { pyReprStr } from '../compat/text.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { COMPETITIONS } from './competitions.ts'
 import { GROUPS, OPTIONAL_GROUPS } from './wikidata.ts'
 
 export const IMDB_BASICS = 'title.basics.tsv.gz'
@@ -26,6 +27,10 @@ export const IMDB_PRINCIPALS = 'title.principals.tsv.gz'
 export const LABELS = 'wikidata-rotulos.json.gz'
 export const MOVIELENS = 'ml-32m.zip'
 export const GENOME = 'genome_2021.zip'
+/** Optional: its genome fills the films the Tag Genome 2021 lacks (#410). */
+export const ML_LATEST = 'ml-latest.zip'
+/** Optional, made by `pnpm model-tags` and pinned by `update` (#390). */
+export const MODEL_TAGS = 'model-tags.jsonl.gz'
 const GROUPLENS = [MOVIELENS, GENOME]
 
 /** One pinned dump. */
@@ -85,7 +90,13 @@ const checkNames = (names: ReadonlySet<string>): void => {
       throw new Invalid('faltam dumps da GroupLens')
     for (const name of GROUPLENS) required.add(name)
   }
-  let rest = difference(names, [...required, IMDB_PRINCIPALS])
+  let rest = difference(names, [
+    ...required,
+    IMDB_PRINCIPALS,
+    ML_LATEST,
+    COMPETITIONS,
+    MODEL_TAGS,
+  ])
   if (!subset(required, names))
     throw new Invalid('faltam os dumps do IMDb ou os rótulos do Wikidata')
   for (const [group, properties] of GROUPS) {

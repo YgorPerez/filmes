@@ -34,6 +34,7 @@ const sha256 = (bytes: Buffer) =>
 const SOURCES: Record<string, readonly [string, string]> = {
   'ml-32m.zip': ['MovieLens ml-32m', '2023-10-13'],
   'genome_2021.zip': ['Tag Genome 2021', '2021-12-30'],
+  'ml-latest.zip': ['MovieLens ml-latest', '2023-07-20'],
 }
 
 /** The dump's bytes from a recording: gzip for TSV and JSON, as is for a
@@ -456,6 +457,81 @@ test('without the series dump keeps every series edge', async () => {
   ])
 })
 
+test('loads the Criterion Collection and the festival competitions as edges (#411)', async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  // Hand-made answers: The Matrix with a Criterion id and spine and in a
+  // Berlin competition, Schindler's List in a Cannes one, and items of no
+  // film of the catalog.
+  expect(
+    await query(
+      "SELECT a.filme_id, a.predicado, a.entidade_id, a.fonte FROM arestas a WHERE a.predicado IN ('colecao', 'competicao') ORDER BY a.filme_id, a.predicado",
+    ),
+  ).toEqual([
+    ['tt0108052', 'competicao', 'Q42369', 'Wikipedia'],
+    ['tt0133093', 'colecao', 'Q1204187', 'Wikidata'],
+    ['tt0133093', 'competicao', 'Q130871', 'Wikipedia'],
+  ])
+})
+
+test('takes a manifest without the curated lists', async () => {
+  const query = await rebuilt(
+    usePinnedDumps(
+      without('wikidata-colecao.json.gz', 'wikipedia-competicoes.json.gz'),
+    ),
+  )
+
+  expect(
+    await query(
+      "SELECT count(*) FROM arestas WHERE predicado IN ('colecao', 'competicao')",
+    ),
+  ).toEqual([[0]])
+  expect(await query('SELECT count(*) FROM filmes')).toEqual([[4]])
+})
+
+test('loads the model tags only for films of the Catálogo with no genome (#390)', async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  // tt0108052 has a genome, which wins; tt9999999 is not in the Catálogo;
+  // tt0000009 had no text.
+  expect(
+    await query(
+      'SELECT filme_id, tag, confianca FROM tags_do_modelo ORDER BY filme_id, tag',
+    ),
+  ).toEqual([
+    ['tt0017839', 'dark', 0.8],
+    ['tt0017839', 'grim', 0.55],
+  ])
+})
+
+test('takes a manifest without the model tags', async () => {
+  const query = await rebuilt(usePinnedDumps(without('model-tags.jsonl.gz')))
+
+  expect(await query('SELECT count(*) FROM tags_do_modelo')).toEqual([[0]])
+})
+
+test('refuses a model tags dump out of the format', async () => {
+  const pinned = usePinnedDumps((dumps) =>
+    dumps.map(([name, bytes]) =>
+      name === 'model-tags.jsonl.gz'
+        ? [
+            name,
+            gzipSync(
+              '{"imdb_id":"tt0017839","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"dark":2}}\n',
+            ),
+          ]
+        : [name, bytes],
+    ),
+  )
+
+  const error = errorOf(await pinned.fixture.run(rebuild, pinned.vars))
+
+  expect(error).toEqual({
+    code: 'invalid_catalog',
+    message: 'model-tags.jsonl, linha 1: tag ou confiança inválida',
+  })
+})
+
 test('keeps the Wikidata genre hierarchy', async () => {
   const query = await rebuilt(usePinnedDumps())
 
@@ -678,7 +754,7 @@ test("ties the genome to the IMDb and keeps the score's precision", async () => 
   expect(
     await rows(
       pinned,
-      'SELECT filme_id, tag, relevancia, fonte, data FROM genoma ORDER BY filme_id',
+      "SELECT filme_id, tag, relevancia, fonte, data FROM genoma WHERE fonte = 'Tag Genome 2021' ORDER BY filme_id",
     ),
   ).toEqual([
     ['tt0108052', 'funny', 0.599999999999999, 'Tag Genome 2021', '2021-12-30'],
@@ -696,6 +772,62 @@ test("ties the genome to the IMDb and keeps the score's precision", async () => 
         credit.source === 'Tag Genome' && credit.text.includes('CC BY-NC 3.0'),
     ),
   ).toBe(true)
+})
+
+test("ml-latest's genome fills only the films the Tag Genome 2021 lacks", async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  // tt0133093 keeps its 2021 relevance (ml-latest says 0.5) and gets no
+  // "scary", a tag the 2021 genome lacks; tt0114709 has no 2021 row, so it
+  // takes ml-latest's highest of its two movieIds.
+  expect(
+    await query(
+      'SELECT filme_id, tag, relevancia, fonte, data FROM genoma ORDER BY filme_id, tag',
+    ),
+  ).toEqual([
+    ['tt0108052', 'funny', 0.599999999999999, 'Tag Genome 2021', '2021-12-30'],
+    [
+      'tt0114709',
+      'funny',
+      0.7250000000000001,
+      'MovieLens ml-latest',
+      '2023-07-20',
+    ],
+    ['tt0133093', 'funny', 0.876543210987654, 'Tag Genome 2021', '2021-12-30'],
+  ])
+})
+
+test('a Clima line from the ml-latest genome cites MovieLens ml-latest', async () => {
+  const recorded = (file: string) =>
+    readFileSync(join(RECORDED, 'catalogo', file), 'utf8')
+  // Toy Story, in ml-latest's genome only, becomes a Candidate.
+  const pinned = usePinnedDumps((dumps) =>
+    replacing(
+      'title.basics.tsv.gz',
+      gzipSync(
+        `${recorded('title.basics.tsv')}tt0114709\tmovie\tToy Story\tToy Story\t0\t1995\t\\N\t81\tAnimation,Comedy\n`,
+      ),
+    )(
+      replacing(
+        'title.ratings.tsv.gz',
+        gzipSync(`${recorded('title.ratings.tsv')}tt0114709\t8.3\t1100000\n`),
+      )(dumps),
+    ),
+  )
+  await pinned.fixture.ok(rebuild, pinned.vars)
+
+  const output = await pinned.fixture.ok(
+    recommend({ attendees: ['dono'], moods: ['pra rir'] }),
+    pinned.vars,
+  )
+
+  expect(output.attributions).toContainEqual({
+    source: 'MovieLens ml-latest',
+    text:
+      'MovieLens ml-latest, do GroupLens Research, da Universidade de Minnesota ' +
+      '(F. Maxwell Harper e Joseph A. Konstan, 2015, https://doi.org/10.1145/2827872). ' +
+      'O GroupLens não endossa o filmes.',
+  })
 })
 
 test('a catalog of dumps needs the manifest', async () => {
