@@ -305,9 +305,27 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
 
     // Every Presente's Vetos hold, whatever the Regra.
     const eligible = selection?.films ?? (yield* chooseCandidates(db, weights))
-    const vetoes = yield* applyVetoes(db, attendees, eligible, weights)
     const moods = yield* resolveMoods(options.moods ?? [])
     for (const warning of moods.warnings) yield* run.warn(warning)
+    const vetoes = yield* applyVetoes(
+      db,
+      attendees,
+      eligible,
+      weights,
+      new Set(moods.moods.flatMap((mood) => mood.genres)),
+    )
+    if (vetoes.lifted.length > 0) {
+      const names = yield* personNames(
+        db,
+        new Map(vetoes.lifted.map((v) => [v.person, 0])),
+      )
+      for (const veto of vetoes.lifted) {
+        const mood = moods.moods.find((m) => m.genres.includes(veto.target))
+        yield* run.warn(
+          `${names.get(veto.person) ?? veto.person} tem o Veto "${veto.text}", mas o pedido é ${mood?.name ?? ''}: o Veto não vale nesta Recomendação`,
+        )
+      }
+    }
     const refill = options.refillMoods?.length
       ? (yield* resolveMoods(options.refillMoods)).moods
       : []
