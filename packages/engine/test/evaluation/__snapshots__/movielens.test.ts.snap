@@ -61,7 +61,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
           },
           "people": {},
         },
-        "coverageTop5": 0.8176,
+        "coverageTop5": 0.6788,
         "filmsTop5": 5000,
         "heldOut4Plus": 264,
         "people": 1000,
@@ -72,8 +72,8 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         },
         "recall50": 0,
         "retrieved": 0,
-        "similarityTop5": 0.23452738772156173,
-        "withEvidence": 4088,
+        "similarityTop5": 0.1604078014094849,
+        "withEvidence": 3394,
       },
       "people": {
         "calibration": {
@@ -363,7 +363,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "window": 5,
       },
       "seen": {
-        "weight": 1,
+        "weight": 3,
       },
       "similar": {
         "candidates": 50,
@@ -496,7 +496,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
           },
           "people": {},
         },
-        "coverageTop5": 1,
+        "coverageTop5": 0.9,
         "filmsTop5": 10,
         "heldOut4Plus": 1,
         "people": 2,
@@ -507,8 +507,8 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         },
         "recall50": 1,
         "retrieved": 1,
-        "similarityTop5": 0.35,
-        "withEvidence": 10,
+        "similarityTop5": 0.2583333333333333,
+        "withEvidence": 9,
       },
       "people": {
         "calibration": {
@@ -799,7 +799,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "window": 5,
       },
       "seen": {
-        "weight": 1,
+        "weight": 3,
       },
       "similar": {
         "candidates": 50,
@@ -1233,7 +1233,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "window": 5,
       },
       "seen": {
-        "weight": 1,
+        "weight": 3,
       },
       "similar": {
         "candidates": 50,
