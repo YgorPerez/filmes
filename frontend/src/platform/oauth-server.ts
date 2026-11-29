@@ -10,13 +10,18 @@
 //                           the web login's Google flow and its Dono gate
 //   POST /oauth/token       code exchange and refresh with rotation
 //   POST /oauth/revoke      RFC 7009: ends the grant of a token
+//   POST /oauth/device_authorization   the device flow (RFC 8628, #433):
+//                           a short code for a client that cannot take a
+//                           redirect (an agent on another machine)
+//   GET  /oauth/device      the page where a Dono types or confirms that
+//   POST /oauth/device      code and goes through the same Google login
 //
 // Every code and token is random, given to the client once and stored only
 // by its hash (`auth.sqlite`). A grant keeps the email, not the Pessoa: the
 // Dono gate runs again on each refresh and each MCP request, so a Pessoa who
 // stops being Dono loses the connector at once. Nothing here logs a value.
 
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import {
   OAuthError,
@@ -52,6 +57,14 @@ const REFRESH_MS = 90 * 24 * 60 * 60_000
 /** A client nobody finished connecting with goes after a day. */
 const IDLE_CLIENT_MS = 24 * 60 * 60_000
 const MAX_BODY_BYTES = 16 * 1024
+/** RFC 8628: how long a device code waits for the Dono, and how often the
+ * client may ask. */
+const DEVICE_MS = 10 * 60_000
+const DEVICE_INTERVAL_SECONDS = 5
+const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
+/** Consonants only (RFC 8628 §6.1): no word, no 0/O or 1/I to misread. */
+const USER_CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'
+const GRANTS = ['authorization_code', 'refresh_token', DEVICE_GRANT]
 const MAX_REDIRECTS = 10
 
 /** Where claude.ai (web, Desktop, mobile, Cowork) sends the code back (#75).
@@ -65,6 +78,20 @@ const CHATGPT_CALLBACK = 'https://chatgpt.com/connector_platform_oauth_redirect'
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 const random = () => randomBytes(32).toString('base64url')
+
+/** Eight letters, shown as `BCDF-GHJK`: 20^8, about 2^34 codes, for ten
+ * minutes. */
+function userCode() {
+  const letters = Array.from(
+    { length: 8 },
+    () => USER_CODE_LETTERS[randomInt(USER_CODE_LETTERS.length)],
+  )
+  return `${letters.slice(0, 4).join('')}-${letters.slice(4).join('')}`
+}
+
+/** What the Dono typed, as stored: upper case, without dash or spaces. */
+const typedCode = (code: string | null | undefined) =>
+  (code ?? '').toUpperCase().replace(/[^A-Z]/g, '')
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
 const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/
 
@@ -184,10 +211,16 @@ function clientMetadata(text: string | null) {
   if (typeof body !== 'object' || body === null || Array.isArray(body))
     return invalid('The body is not an object.')
   const metadata = body as Row
-  const uris = metadata.redirect_uris
+  const grants = metadata.grant_types
+  // A client of the device flow takes no redirect, so it may name none.
+  const deviceOnly =
+    Array.isArray(grants) &&
+    grants.includes(DEVICE_GRANT) &&
+    !grants.includes('authorization_code')
+  const uris = metadata.redirect_uris ?? (deviceOnly ? [] : undefined)
   if (
     !Array.isArray(uris) ||
-    uris.length === 0 ||
+    (uris.length === 0 && !deviceOnly) ||
     uris.length > MAX_REDIRECTS ||
     !uris.every((uri) => typeof uri === 'string' && allowedRedirect(uri))
   )
@@ -195,18 +228,25 @@ function clientMetadata(text: string | null) {
       'invalid_redirect_uri',
       'Only the supported host callbacks and loopback redirects are allowed.',
     )
-  const grants = metadata.grant_types
   const grantsOk =
     grants === undefined ||
     (Array.isArray(grants) &&
-      grants.every((g) => g === 'authorization_code' || g === 'refresh_token'))
+      grants.every((g) => typeof g === 'string' && GRANTS.includes(g)))
   if (!grantsOk)
-    return invalid('Only authorization_code and refresh_token are supported.')
+    return invalid(
+      'Only authorization_code, refresh_token and device_code are supported.',
+    )
   const name =
     typeof metadata.client_name === 'string'
       ? metadata.client_name.slice(0, 200)
       : ''
-  return { uris: uris as string[], name }
+  return {
+    uris: uris as string[],
+    name,
+    grants: Array.isArray(grants)
+      ? GRANTS.filter((g) => grants.includes(g))
+      : ['authorization_code', 'refresh_token'],
+  }
 }
 
 export class OAuthServer {
@@ -228,9 +268,10 @@ export class OAuthServer {
       token_endpoint: `${origin}/oauth/token`,
       registration_endpoint: `${origin}/oauth/register`,
       revocation_endpoint: `${origin}/oauth/revoke`,
+      device_authorization_endpoint: `${origin}/oauth/device_authorization`,
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
-      grant_types_supported: ['authorization_code', 'refresh_token'],
+      grant_types_supported: GRANTS,
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
       revocation_endpoint_auth_methods_supported: ['none'],
@@ -250,6 +291,11 @@ export class OAuthServer {
       this.authorize(new URL(request.url).searchParams),
     'POST /oauth/token': (request) => this.token(request),
     'POST /oauth/revoke': (request) => this.revoke(request),
+    'POST /oauth/device_authorization': (request) =>
+      this.deviceAuthorization(request),
+    'GET /oauth/device': (request) =>
+      this.devicePage(new URL(request.url).searchParams.get('user_code')),
+    'POST /oauth/device': (request) => this.deviceLogin(request),
   }
 
   /** The answer for a path of this server, or null for any other. */
@@ -285,7 +331,7 @@ export class OAuthServer {
   private async register(request: Request) {
     const metadata = clientMetadata(await readBody(request))
     if (metadata instanceof Response) return metadata
-    const { uris, name } = metadata
+    const { uris, name, grants } = metadata
     const clientId = random()
     const now = this.options.now()
     this.db((db) => {
@@ -308,8 +354,8 @@ export class OAuthServer {
         client_id_issued_at: Math.floor(now / 1000),
         client_name: name || undefined,
         redirect_uris: uris,
-        grant_types: ['authorization_code', 'refresh_token'],
-        response_types: ['code'],
+        grant_types: grants,
+        response_types: uris.length > 0 ? ['code'] : [],
         token_endpoint_auth_method: 'none',
       },
       201,
@@ -324,6 +370,15 @@ export class OAuthServer {
         .get(clientId),
     )
     return row ? (JSON.parse(String(row.redirect_uris)) as string[]) : null
+  }
+
+  private clientName(clientId: string) {
+    const row = this.db((db) =>
+      db
+        .prepare('SELECT name FROM oauth_clients WHERE client_id = ?')
+        .get(clientId),
+    )
+    return row ? String(row.name) : null
   }
 
   /** The scopes asked for, or null if one is unknown. Every token gets
@@ -421,7 +476,10 @@ export class OAuthServer {
   /** The Google callback of an `/oauth/authorize`: the Dono gate, then our
    * own code to the client. `clear` forgets the Google attempt. */
   resume(email: string, payload: string, clear: string): Response {
-    const pending = JSON.parse(payload) as Pending
+    const parsed = JSON.parse(payload) as Pending | { device: string }
+    if ('device' in parsed)
+      return this.approveDevice(email, parsed.device, clear)
+    const pending = parsed
     const owner = this.options.owners.ownerByEmail(email)
     if (!owner)
       return this.toClient(
@@ -470,9 +528,10 @@ export class OAuthServer {
     const grantType = single(form, 'grant_type')
     if (grantType === 'authorization_code') return this.exchange(form)
     if (grantType === 'refresh_token') return this.refresh(form)
+    if (grantType === DEVICE_GRANT) return this.deviceToken(form)
     return oauthError(
       'unsupported_grant_type',
-      'Only authorization_code and refresh_token.',
+      'Only authorization_code, refresh_token and device_code.',
     )
   }
 
@@ -504,6 +563,12 @@ export class OAuthServer {
     if (!this.sameResource(single(form, 'resource')))
       return oauthError('invalid_target', 'Unknown resource.')
     if (!this.options.owners.ownerByEmail(String(row.email))) return dead()
+    return this.grant(clientId, row)
+  }
+
+  /** A new grant of the client for the email, scope and resource of `row`
+   * (a code or a device code), with its first tokens. */
+  private grant(clientId: string, row: Row) {
     const grantId = random()
     return this.db((db) => {
       db.prepare('INSERT INTO oauth_grants VALUES (?, ?, ?, ?, ?, ?)').run(
@@ -516,6 +581,193 @@ export class OAuthServer {
       )
       return this.issue(db, grantId, String(row.scope))
     })
+  }
+
+  /** RFC 8628 §3.1–3.2: a device code for the client to poll with and a
+   * user code for the Dono, with the page that takes it. */
+  private async deviceAuthorization(request: Request) {
+    const form = await this.form(request)
+    if (form instanceof Response) return form
+    const clientId = single(form, 'client_id')
+    if (!clientId || !this.client(clientId))
+      return oauthError('invalid_client', 'Unknown client.', 401)
+    const scope = this.scope(single(form, 'scope'))
+    if (scope === null) return oauthError('invalid_scope', 'Unknown scope.')
+    if (!this.sameResource(single(form, 'resource')))
+      return oauthError('invalid_target', 'Unknown resource.')
+    const deviceCode = random()
+    const code = userCode()
+    const now = this.options.now()
+    this.db((db) => {
+      db.prepare('DELETE FROM oauth_device_codes WHERE expires_at <= ?').run(
+        now,
+      )
+      db.prepare(
+        `INSERT INTO oauth_device_codes
+          (device_hash, user_hash, client_id, scope, resource, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(
+        hash(deviceCode),
+        hash(typedCode(code)),
+        clientId,
+        scope,
+        this.resource,
+        now + DEVICE_MS,
+      )
+    })
+    const page = `${this.options.origin}/oauth/device`
+    return json({
+      device_code: deviceCode,
+      user_code: code,
+      verification_uri: page,
+      verification_uri_complete: `${page}?${new URLSearchParams({ user_code: code })}`,
+      expires_in: DEVICE_MS / 1000,
+      interval: DEVICE_INTERVAL_SECONDS,
+    })
+  }
+
+  /** The device code a Dono typed, while it still waits for one. */
+  private waitingDevice(code: string | null | undefined) {
+    const typed = typedCode(code)
+    if (typed.length !== 8) return null
+    const row = this.db((db) =>
+      db
+        .prepare(
+          `SELECT client_id FROM oauth_device_codes WHERE user_hash = ?
+            AND email IS NULL AND denied = 0 AND expires_at > ?`,
+        )
+        .get(hash(typed), this.options.now()),
+    )
+    return row
+      ? {
+          key: hash(typed),
+          shown: `${typed.slice(0, 4)}-${typed.slice(4)}`,
+          client: this.clientName(String(row.client_id)) || 'Um aplicativo',
+        }
+      : null
+  }
+
+  /** The page of `verification_uri`: the code to type, or, once known, what
+   * asks for the connection and the button that logs in to allow it. */
+  private devicePage(code: string | null, unknown = false) {
+    const device = code === null ? null : this.waitingDevice(code)
+    if (!device)
+      return devicePage(
+        'Conectar um aplicativo ao filmes',
+        `${code !== null || unknown ? '<p role="alert">Esse código não existe ou já expirou. Peça um novo ao aplicativo.</p>' : ''}
+        <p>Digite o código que o aplicativo mostrou.</p>
+        <form method="get" action="/oauth/device">
+          <label>Código <input name="user_code" autocomplete="one-time-code" autocapitalize="characters" required></label>
+          <button>Continuar</button>
+        </form>`,
+        code !== null || unknown ? 400 : 200,
+      )
+    return devicePage(
+      'Conectar um aplicativo ao filmes',
+      `<p><strong>${escapeHtml(device.client)}</strong> quer usar o filmes em seu nome: ver e gravar Sessões e o gosto das Pessoas.</p>
+      <p>Confira se o código é o mesmo que o aplicativo mostra:</p>
+      <p class="code">${device.shown}</p>
+      <form method="post" action="/oauth/device">
+        <input type="hidden" name="user_code" value="${device.shown}">
+        <button>Entrar com o Google e conectar</button>
+      </form>
+      <p>Se você não pediu isso, feche esta página.</p>`,
+    )
+  }
+
+  /** The button of the page: the Google login, after which `resume` lets
+   * the device in. Only a form of this site counts. */
+  private async deviceLogin(request: Request) {
+    const origin = request.headers.get('origin')
+    if (origin !== null && origin !== this.options.origin)
+      return plain(403, 'Pedido de outro site.')
+    const form = await this.form(request)
+    if (form instanceof Response) return form
+    const device = this.waitingDevice(single(form, 'user_code'))
+    if (!device) return this.devicePage(null, true)
+    return this.options.google.start(
+      'mcp',
+      JSON.stringify({ device: device.key }),
+    )
+  }
+
+  /** The Google callback of a device login: the Dono gate, then the device
+   * code is hers, for the client's next poll. */
+  private approveDevice(email: string, key: string, clear: string) {
+    // A refused email is not kept: the row only says it was refused.
+    const owner = this.options.owners.ownerByEmail(email)
+    const now = this.options.now()
+    const changed = this.db(
+      (db) =>
+        db
+          .prepare(
+            `UPDATE oauth_device_codes SET email = ?, denied = ?
+              WHERE user_hash = ? AND email IS NULL AND denied = 0 AND expires_at > ?`,
+          )
+          .run(owner?.email ?? null, owner ? 0 : 1, key, now).changes,
+    )
+    const page = !changed
+      ? devicePage(
+          'O código expirou',
+          '<p>Peça um novo código ao aplicativo e tente de novo.</p>',
+          400,
+        )
+      : owner
+        ? devicePage(
+            'Pronto, conectado',
+            `<p>O aplicativo agora usa o filmes como ${escapeHtml(owner.person)}. Pode fechar esta página e voltar a ele.</p>`,
+          )
+        : devicePage(
+            'Esta conta não é Dono',
+            '<p>Esta conta do Google não é Dono do filmes, então o aplicativo não foi conectado.</p>',
+            403,
+          )
+    page.headers.append('set-cookie', clear)
+    return page
+  }
+
+  /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono logs in;
+   * then the device code is spent and the grant made, once. */
+  private deviceToken(form: URLSearchParams) {
+    const code = single(form, 'device_code')
+    const clientId = single(form, 'client_id')
+    if (!code || !clientId)
+      return oauthError(
+        'invalid_request',
+        'device_code and client_id are required.',
+      )
+    const now = this.options.now()
+    const row = this.db((db) => {
+      const found = db
+        .prepare('SELECT * FROM oauth_device_codes WHERE device_hash = ?')
+        .get(hash(code))
+      if (!found || found.client_id !== clientId) return null
+      const done =
+        found.email !== null ||
+        Number(found.denied) === 1 ||
+        Number(found.expires_at) <= now
+      if (done)
+        db.prepare('DELETE FROM oauth_device_codes WHERE device_hash = ?').run(
+          hash(code),
+        )
+      else
+        db.prepare(
+          'UPDATE oauth_device_codes SET polled_at = ? WHERE device_hash = ?',
+        ).run(now, hash(code))
+      return found
+    })
+    if (!row) return oauthError('invalid_grant', 'The device code is invalid.')
+    if (Number(row.expires_at) <= now)
+      return oauthError('expired_token', 'The device code expired.')
+    if (Number(row.denied) === 1)
+      return oauthError('access_denied', 'The Google account is not a Dono.')
+    if (row.email === null)
+      return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
+        ? oauthError('slow_down', 'Poll less often.')
+        : oauthError('authorization_pending', 'The Dono has not logged in yet.')
+    if (!this.options.owners.ownerByEmail(String(row.email)))
+      return oauthError('access_denied', 'The Google account is not a Dono.')
+    return this.grant(clientId, row)
   }
 
   /** New access and refresh tokens for the grant, in one answer. */
@@ -668,3 +920,54 @@ export const ownerOf = (authInfo: AuthInfo | undefined): string | null =>
 /** Whether that Dono has `admin: true` (read with her on every request). */
 export const adminOf = (authInfo: AuthInfo | undefined): boolean =>
   (authInfo?.extra?.owner as Owner | undefined)?.admin === true
+
+const escapeHtml = (text: string) =>
+  text.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        char
+      ]!,
+  )
+
+/** A small page of its own, outside the app: the device flow is reached
+ * from any phone, logged in or not, and needs no script. */
+function devicePage(title: string, body: string, status = 200) {
+  return new Response(
+    `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>${escapeHtml(title)} · filmes</title>
+<style>
+/* System colors, not the app's theme: this page is outside the app and
+   follows the phone's light or dark mode by itself. */
+:root { color-scheme: light dark; }
+body { margin: 0; padding: 32px 16px; background: Canvas; color: CanvasText;
+  font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 26rem; margin: 0 auto; }
+h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+.code { font: 600 1.8rem/1 ui-monospace, monospace; letter-spacing: .12em; }
+label { display: block; margin-bottom: .75rem; }
+input { display: block; width: 100%; box-sizing: border-box; margin-top: .25rem; padding: .6rem;
+  font: 600 1.3rem ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; }
+button { width: 100%; padding: .8rem; border: 0; border-radius: 8px; background: AccentColor;
+  color: AccentColorText; font: inherit; font-weight: 600; }
+</style>
+</head>
+<body><main><h1>${escapeHtml(title)}</h1>${body}</main></body>
+</html>`,
+    {
+      status,
+      headers: {
+        'cache-control': 'no-store',
+        'content-type': 'text/html; charset=utf-8',
+        'content-security-policy':
+          "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'",
+        'x-frame-options': 'DENY',
+      },
+    },
+  )
+}
