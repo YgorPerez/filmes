@@ -669,6 +669,23 @@ describe('the device flow', () => {
       body: new URLSearchParams({ user_code: device.user_code! }),
     })
     expect(foreign!.status).toBe(403)
+    // A browser that says where the form came from is believed over an
+    // `Origin` it sent as null.
+    const post = (headers: Record<string, string>) =>
+      server.send('/oauth/device', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          ...headers,
+        },
+        body: new URLSearchParams({ user_code: device.user_code! }),
+      })
+    expect(
+      (await post({ origin: 'null', 'sec-fetch-site': 'same-origin' }))!.status,
+    ).toBe(303)
+    expect(
+      (await post({ origin: ORIGIN, 'sec-fetch-site': 'cross-site' }))!.status,
+    ).toBe(403)
     const blank = await server.send('/oauth/device')
     expect(blank!.status).toBe(200)
     expect(await blank!.text()).toContain('Digite o código')
