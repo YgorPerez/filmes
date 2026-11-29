@@ -166,6 +166,15 @@ pairs = 10
 # de escolha (que vai de 0 a 1), vezes o multiplicador da Força.
 weight = 0.1
 
+[popularity]
+# Bônus dos Climas conhecido e desconhecido pelos votos do IMDb (#386), na
+# escala log de votes_low a votes_high, com o meio em 31.623 votos: o
+# conhecido sobe do meio para cima, o desconhecido do meio para baixo, e o
+# filme no meio não ganha nada. No extremo, o bônus é o de uma tag forte.
+weight = 0.1
+votes_low = 1000        # o mínimo de Candidato ([catalog] min_votes)
+votes_high = 1000000     # acima de votes_low
+
 [group]
 # Bônus do filme com tag de grupo numa Sessão em grupo, ou de sozinho numa
 # Sessão sozinha, somado à pontuação da Regra, vezes o multiplicador da Força.
@@ -182,6 +191,17 @@ statement_weight = 1.0
 # demanda (OMDb para a classificação, Does the Dog Die para gatilho).
 on_demand_reach = 50
 
+[model_tags]
+# Tags do modelo (#390, ADR 0009): o tom de um filme sem genoma, que subagentes
+# do Claude Code leram do enredo ou da sinopse. Decisão do Dono de 2026-11-28
+# (#389): a partir de `min_confidence` a tag puxa o Clima e conta na Parecença
+# como uma relevância `as_relevance` do genoma (o modelo é mais conservador que
+# o genoma); só a partir de `min_removal` ela tira o filme (Veto por grupo,
+# "Nada de um Clima").
+min_confidence = 0.5
+as_relevance = 0.6
+min_removal = 0.7
+
 [tag_vetoes]
 # Mínimos para uma tag de config/tag_vetoes.toml tirar o filme de um Veto por grupo.
 # Mais firmes que os do "nada triste": "bobo" é mais subjetivo que "triste".
@@ -190,6 +210,12 @@ min_users = 10
 
 # Bônus por filme com pelo menos um prêmio ou indicação de config/awards.toml.
 [awards]
+weight = 0.1
+
+# Bônus por filme em pelo menos uma lista de config/curated_lists.toml (a
+# Criterion Collection, a competição de Cannes, Berlim ou Veneza), à parte do
+# de [awards]. 0,1 de partida, como o dos prêmios, até o `evaluate` (#411).
+[curated_lists]
 weight = 0.1
 
 # Bônus da nota da crítica (Rotten Tomatoes e Metacritic, da resposta do OMDb),

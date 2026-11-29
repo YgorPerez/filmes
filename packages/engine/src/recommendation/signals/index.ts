@@ -6,6 +6,7 @@
 import { awards } from './awards.ts'
 import { mood } from './mood.ts'
 import { content } from './content.ts'
+import { curatedLists } from './curated-lists.ts'
 import { group } from './group.ts'
 import { groupPick } from './group-pick.ts'
 import { imdbRating } from './imdb-rating.ts'
@@ -22,6 +23,7 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   stated,
   group,
   seen,
+  curatedLists,
   imdbRating,
   awards,
   neighbors,

@@ -72,12 +72,16 @@ A Restrição, ligada por padrão, que tira a continuação de uma série de fil
 _Evitar_: sequência, franquia, saga
 
 **Nada de um Clima** [no mood, `no_mood`, `noMoods`]:
-A Restrição que tira os filmes de um Clima que o Dono não quer hoje ("nada de terror", "sem comédia"): um dos gêneros do Clima ou uma das tags dele com o mínimo do Veto por grupo. O Clima puxa a ordem; esta só tira.
+A Restrição que tira os filmes de um Clima que o Dono não quer hoje ("nada de terror", "sem comédia"): um dos gêneros do Clima ou uma das tags dele com o mínimo do Veto por grupo. O Clima puxa a ordem; esta só tira. Um Clima de popularidade não entra: "nada muito conhecido" é o Clima desconhecido.
 _Evitar_: clima negativo, anticlima
 
 **Clima** [mood, `Mood`]:
-O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme.
+O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido; `popularity`) é uma medida do filme, os votos do IMDb.
 _Evitar_: desejo, mood, preferência
+
+**Tags do modelo** [model tags, `model_tags`, `tags_do_modelo`]:
+O tom de um filme que não tem genoma, lido do enredo da Wikipedia ou da sinopse do TMDB por subagentes do Claude Code, com a rubrica do #388. Cada tag traz uma confiança de 0 a 1. Entram no Clima e na Parecença como o genoma e tiram filme só com confiança alta (Veto por grupo, Nada de um Clima). Não são Fato nem Evidência: nenhuma linha do filme as cita. O motor nunca chama um modelo; o arquivo é gerado fora dele.
+_Evitar_: tags da IA, tags geradas
 
 **Programa** [preset, `Preset`]:
 Um nome fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") com Climas e Restrições, para uma noite que se repete. Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
@@ -277,6 +281,10 @@ _Evitar_: aresta (é a linha do banco), relação
 
 **Prêmio ou indicação** [award or nomination, `awards`]:
 Uma distinção do Wikidata da lista de `config/awards.toml`. Cada distinção aparece como linha do filme no Cartaz. A Regra soma o bônus uma vez por filme, e a distinção não conta como Fato da Recomendação.
+
+**Lista curada** [curated list, `curated_lists`]:
+Uma lista de filmes escolhidos por alguém de fora, da lista de `config/curated_lists.toml`: a Criterion Collection (do Wikidata, aresta `colecao`) e a competição principal de Cannes, Berlim e Veneza (das páginas de cada edição na Wikipedia em inglês, aresta `competicao`). Cada lista aparece como linha do filme no Cartaz ("na Criterion Collection"). A Regra soma o bônus uma vez por filme, à parte do bônus dos Prêmios, e a lista não conta como Fato.
+_Evitar_: seleção, coleção (para o conjunto das listas)
 
 **Nota da crítica** [critics' score, `critics`]:
 O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.

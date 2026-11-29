@@ -188,6 +188,28 @@ describe('the Cartaz shows, the header and the trailer', () => {
     )
   })
 
+  it('a synopsis in English says so to the screen reader; one in Portuguese takes the page language', () => {
+    const [horas, sal] = MODEL.films
+    const english = 'On opening night, the power goes out in a theater.'
+    render(
+      <Billboard
+        billboard={{
+          ...MODEL,
+          films: [
+            horas!,
+            { ...sal!, synopsis: english, synopsisLanguage: 'en' },
+          ],
+        }}
+      />,
+    )
+    expect(card(2).getByText(english).getAttribute('lang')).toBe('en')
+    expect(
+      card(1)
+        .getByText(/relojoeira/)
+        .hasAttribute('lang'),
+    ).toBe(false)
+  })
+
   it('the trailer: a link to YouTube in a new tab, only when the film has one', () => {
     render(<Billboard billboard={MODEL} />)
     const trailer = card(1).getByRole('link', { name: 'trailer' })
@@ -380,7 +402,7 @@ describe('the Cartaz shows, a Reação from outside', () => {
 })
 
 describe('the Cartaz shows, what was marked and the awards', () => {
-  it('what the Dono marked before, the awards, a cautious Aposta, and a film whose why is its section', () => {
+  it('what the Dono marked before, the awards and curated lists, a cautious Aposta, and a film whose why is its section', () => {
     const [hours, salt] = MODEL.films
     render(
       <Billboard
@@ -391,6 +413,7 @@ describe('the Cartaz shows, what was marked and the awards', () => {
             {
               ...hours!,
               awards: ['Oscar de melhor filme'],
+              curatedLists: ['na Criterion Collection'],
               notes: { stars: 3, comments: ['lindo'] },
             },
             {
@@ -405,6 +428,7 @@ describe('the Cartaz shows, what was marked and the awards', () => {
       />,
     )
     expect(card(1).getByText('Oscar de melhor filme')).toBeTruthy()
+    expect(card(1).getByText('na Criterion Collection')).toBeTruthy()
     expect(card(1).getByRole('img', { name: '3 de 5 estrelas' })).toBeTruthy()
     expect(card(1).getByText('3 de 5')).toBeTruthy()
     expect(card(1).getByText(BILLBOARD.card.whyClosed)).toBeTruthy()

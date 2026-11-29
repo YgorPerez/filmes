@@ -63,7 +63,7 @@ import type { Candidate } from './candidates.ts'
 import type { Constraint, DropDetail } from './constraints.ts'
 import { constraintLabel } from './constraints/index.ts'
 import type { UnseenBefore } from './constraints/series-order.ts'
-import { applyVetoes } from './vetoes.ts'
+import { applyVetoes, type TagMinimums } from './vetoes.ts'
 
 /** What a refazer carries into the ranking (Python's `Regerar`). */
 export interface Regenerate {
@@ -248,7 +248,7 @@ export const byVeto = (
   db: Connection,
   attendees: ReadonlyArray<string>,
   film: Candidate,
-  minimums: Weights['tag_vetoes'],
+  minimums: TagMinimums,
 ): Effect.Effect<RemovalCause, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const { acted } = yield* applyVetoes(

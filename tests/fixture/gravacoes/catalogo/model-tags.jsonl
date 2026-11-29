@@ -1,0 +1,4 @@
+{"imdb_id":"tt0000009","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
+{"imdb_id":"tt0017839","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"dark":0.8,"grim":0.55}}
+{"imdb_id":"tt0108052","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"sad":0.9}}
+{"imdb_id":"tt9999999","input":"tmdb_overview","rubric":"388-v1","date":"2026-11-28","tags":{"funny":0.7}}

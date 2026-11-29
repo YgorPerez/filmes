@@ -1,5 +1,6 @@
 // `atualizar` (`catalogo/atualizacao.py`): downloads the IMDb, Wikidata and
-// GroupLens dumps and pins them in the versions manifest. Each dump lands in
+// GroupLens dumps and pins them in the versions manifest, with the Tags do
+// modelo the batch left in the config folder (#390). Each dump lands in
 // a temporary folder inside the catalog, is checked (a ZIP read to its end,
 // the IMDb header, every SPARQL row), and moves to `<catalog>/<sha256>/
 // <name>`. The manifest is replaced only when every dump is there, so a
@@ -16,10 +17,12 @@ import { createHash } from 'node:crypto'
 import {
   closeSync,
   createReadStream,
+  existsSync,
   createWriteStream,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readFileSync,
   readSync,
   renameSync,
   rmSync,
@@ -36,6 +39,21 @@ import { isInside, REPOSITORY } from '../rebuild/rebuild.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
+import {
+  buildCompetitions,
+  COMPETITIONS,
+  EDITIONS_QUERY,
+  FESTIVALS,
+  parseCompetitions,
+  WIKIPEDIA,
+  WIKIPEDIA_API,
+  type Edition,
+} from './competitions.ts'
+import {
+  MODEL_TAGS_ORIGIN,
+  MODEL_TAGS_SOURCE,
+  parseModelTags,
+} from './model-tags.ts'
 import { GROUPLENS_SOURCES, validateZip } from './review.ts'
 import { gzipBytes } from './text-source.ts'
 import {
@@ -44,6 +62,8 @@ import {
   IMDB_PRINCIPALS,
   IMDB_RATINGS,
   LABELS,
+  ML_LATEST,
+  MODEL_TAGS,
   MOVIELENS,
   wikidataName,
 } from './versions.ts'
@@ -51,6 +71,7 @@ import {
   GROUPS,
   groupQuery,
   labelsQuery,
+  LIST_EDGES,
   QLEVER,
   qid,
   sparqlBindings,
@@ -403,6 +424,8 @@ type Fraction = (fraction: number, message: string) => Effect.Effect<void>
  * what each pins, and every Wikidata item seen (for the labels). */
 interface UpdateRun {
   readonly catalog: string
+  /** The config folder, where the Tags do modelo wait to be pinned. */
+  readonly config: string
   readonly folder: string
   readonly recordings: string | undefined
   readonly today: string
@@ -540,6 +563,101 @@ const wikidata = (
     )
   })
 
+/** The rows of the editions query, from QLever or else the WDQS. */
+const editionRows = (run: UpdateRun) => {
+  const ask = (url: string) =>
+    Effect.gen(function* () {
+      const opened = yield* open(run.fetch, url, EDITIONS_QUERY)
+      return yield* attempt(async () => {
+        const rows: Binding[] = []
+        for await (const chunk of sparqlBindings(opened.bytes))
+          rows.push(...chunk)
+        return rows
+      })
+    })
+  return ask(QLEVER).pipe(Effect.catchTag('UpdateFailure', () => ask(WDQS)))
+}
+
+/** One MediaWiki API answer, as JSON. */
+const wikipediaApi =
+  (run: UpdateRun) => (params: Readonly<Record<string, string>>) =>
+    Effect.gen(function* () {
+      const opened = yield* open(
+        run.fetch,
+        `${WIKIPEDIA_API}?${new URLSearchParams(params).toString()}`,
+      )
+      return yield* attempt(async () => {
+        const chunks: Buffer[] = []
+        for await (const chunk of opened.bytes) chunks.push(chunk)
+        return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+      })
+    })
+
+/** The festival competitions (#411): the editions' articles read from the
+ * English Wikipedia, or the recording of the dump. */
+const competitions = (run: UpdateRun) =>
+  Effect.gen(function* () {
+    const file = join(run.folder, COMPETITIONS)
+    let editions: ReadonlyArray<Edition>
+    if (run.recordings === undefined) {
+      editions = yield* buildCompetitions(
+        yield* editionRows(run),
+        wikipediaApi(run),
+      )
+      const text = `${JSON.stringify({ editions }, null, 2)}\n`
+      yield* attempt(() => compress(Readable.from([Buffer.from(text)]), file))
+    } else {
+      yield* attempt(() =>
+        compress(fileBytes(recording(run, COMPETITIONS)), file),
+      )
+      editions = yield* attempt(async () => {
+        const chunks: Buffer[] = []
+        for await (const chunk of gzipBytes(file)) chunks.push(chunk)
+        return parseCompetitions(Buffer.concat(chunks).toString('utf8'))
+      })
+    }
+    for (const festival of FESTIVALS) run.items.add(festival)
+    for (const edition of editions) run.items.add(edition.edition)
+    yield* keep(run, COMPETITIONS, {
+      source: WIKIPEDIA,
+      url: WIKIPEDIA_API,
+      date: run.today,
+    })
+  })
+
+/** Where the Tags do modelo's source is read, for the manifest. */
+const MODEL_TAGS_URL = `https://github.com/YgorPerez/filmes/blob/master/config/${MODEL_TAGS_SOURCE}`
+
+/** The Tags do modelo (#390, ADR 0009): no network makes them. The batch
+ * leaves them in the config folder (or the recordings hold them), and this
+ * pins a gzipped copy, dated by its latest film. Without the file, nothing
+ * is pinned. */
+const modelTags = (run: UpdateRun) =>
+  Effect.gen(function* () {
+    const source =
+      run.recordings === undefined
+        ? join(run.config, MODEL_TAGS_SOURCE)
+        : recording(run, MODEL_TAGS)
+    if (!existsSync(source)) return
+    const text = readFileSync(source, 'utf8')
+    const records = yield* Effect.try({
+      try: () => parseModelTags(text),
+      catch: (error) => failure((error as Error).message),
+    })
+    yield* attempt(() =>
+      compress(
+        Readable.from([Buffer.from(text)]),
+        join(run.folder, MODEL_TAGS),
+      ),
+    )
+    const dates = records.map((record) => record.date).sort()
+    yield* keep(run, MODEL_TAGS, {
+      source: MODEL_TAGS_ORIGIN,
+      url: MODEL_TAGS_URL,
+      date: dates.at(-1) ?? run.today,
+    })
+  })
+
 /** Fetches the label batches into `gzip`, two in flight, consumed in order
  * (Python's `pool.map` with two workers); whether any went to the WDQS. */
 const writeLabelBatches = (
@@ -606,6 +724,7 @@ const labels = (run: UpdateRun, progress: Fraction) =>
 const DOWNLOADS = [
   MOVIELENS,
   GENOME,
+  ML_LATEST,
   IMDB_BASICS,
   IMDB_RATINGS,
   IMDB_PRINCIPALS,
@@ -618,7 +737,7 @@ const downloadAll = (
   progress: (event: UpdateProgress) => Effect.Effect<void>,
 ) =>
   Effect.gen(function* () {
-    const steps = DOWNLOADS.length + GROUPS.length + 1
+    const steps = DOWNLOADS.length + GROUPS.length + 2
     for (const [position, name] of DOWNLOADS.entries()) {
       yield* progress({
         progress: position,
@@ -639,9 +758,19 @@ const downloadAll = (
         }),
       )
     }
+    // The Criterion edge points at the collection's item, which no row
+    // names (#411): its label comes with the others.
+    for (const [, target] of LIST_EDGES.values()) run.items.add(target)
+    yield* progress({
+      progress: steps - 2,
+      total: steps,
+      message: 'Lendo as competições na Wikipedia',
+    })
+    yield* competitions(run)
     yield* labels(run, (fraction, message) =>
       progress({ progress: steps - 1 + fraction, total: steps, message }),
     )
+    yield* modelTags(run)
     yield* attempt(async () => writeManifest(versions, run.dumps))
     return run.dumps
   })
@@ -663,13 +792,14 @@ export const update = (
     const recordings = environment.paths.recordings
     const progress = request.onProgress ?? (() => Effect.void)
     mkdirSync(catalog, { recursive: true })
-    const steps = DOWNLOADS.length + GROUPS.length + 1
+    const steps = DOWNLOADS.length + GROUPS.length + 2
     const dumps = yield* Effect.acquireUseRelease(
       Effect.sync(() => mkdtempSync(join(catalog, 'tmp'))),
       (folder) =>
         downloadAll(
           {
             catalog,
+            config: environment.config,
             folder,
             recordings:
               recordings === undefined

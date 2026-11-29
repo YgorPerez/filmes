@@ -21,11 +21,7 @@ const noSlow: Constraint = {
   result: () => ({}),
   evaluate: (context, films) =>
     Effect.gen(function* () {
-      const slow = yield* markedByGroup(
-        context.db,
-        GROUP,
-        context.weights.tag_vetoes,
-      )
+      const slow = yield* markedByGroup(context.db, GROUP, context.weights)
       return new Map(
         [...films.keys()]
           .filter((id) => !slow.has(id))

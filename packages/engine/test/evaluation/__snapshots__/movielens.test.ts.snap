@@ -288,6 +288,9 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "critics": {
         "weight": 0.1,
       },
+      "curatedLists": {
+        "weight": 0.1,
+      },
       "diversity": {
         "depth": 10,
         "lambda": 1,
@@ -298,6 +301,11 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       },
       "imdbRating": {
         "weight": 0.3,
+      },
+      "modelTags": {
+        "asRelevance": 0.6,
+        "minConfidence": 0.5,
+        "minRemoval": 0.7,
       },
       "mood": {
         "weight": 0.1,
@@ -326,6 +334,11 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       },
       "people": {
         "statementWeight": 1,
+      },
+      "popularity": {
+        "votesHigh": 1000000,
+        "votesLow": 1000,
+        "weight": 0.1,
       },
       "predictionCalibration": {
         "pseudoCount": 20,
@@ -711,6 +724,9 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "critics": {
         "weight": 0.1,
       },
+      "curatedLists": {
+        "weight": 0.1,
+      },
       "diversity": {
         "depth": 10,
         "lambda": 1,
@@ -721,6 +737,11 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       },
       "imdbRating": {
         "weight": 0.3,
+      },
+      "modelTags": {
+        "asRelevance": 0.6,
+        "minConfidence": 0.5,
+        "minRemoval": 0.7,
       },
       "mood": {
         "weight": 0.1,
@@ -749,6 +770,11 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       },
       "people": {
         "statementWeight": 1,
+      },
+      "popularity": {
+        "votesHigh": 1000000,
+        "votesLow": 1000,
+        "weight": 0.1,
       },
       "predictionCalibration": {
         "pseudoCount": 20,
@@ -1132,6 +1158,9 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "critics": {
         "weight": 0.1,
       },
+      "curatedLists": {
+        "weight": 0.1,
+      },
       "diversity": {
         "depth": 10,
         "lambda": 1,
@@ -1142,6 +1171,11 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       },
       "imdbRating": {
         "weight": 0.3,
+      },
+      "modelTags": {
+        "asRelevance": 0.6,
+        "minConfidence": 0.5,
+        "minRemoval": 0.7,
       },
       "mood": {
         "weight": 0.1,
@@ -1170,6 +1204,11 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       },
       "people": {
         "statementWeight": 1,
+      },
+      "popularity": {
+        "votesHigh": 1000000,
+        "votesLow": 1000,
+        "weight": 0.1,
       },
       "predictionCalibration": {
         "pseudoCount": 20,

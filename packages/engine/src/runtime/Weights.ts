@@ -102,12 +102,30 @@ export const Weights = Schema.Struct({
    * asked in a Session. */
   pairwise: Schema.Struct({ pairs: Count }),
   mood: Schema.Struct({ weight: Weight }),
+  /** The Climas conhecido and desconhecido (#387): the bonus at the
+   * extremes and the votes of the log scale's ends. */
+  popularity: Schema.Struct({
+    weight: Weight,
+    votes_low: Count.check(Schema.isGreaterThan(0)),
+    votes_high: Count,
+  }),
   group: Schema.Struct({ weight: Weight }),
   people: Schema.Struct({ statement_weight: Weight }),
   constraints: Schema.Struct({ on_demand_reach: Count }),
   tag_vetoes: Schema.Struct({ min_relevance: Weight, min_users: Count }),
+  /** The Tags do modelo (#390): the confidence that counts for the Clima
+   * and the Parecido, the genome relevance it counts as, and the one that
+   * removes a film. */
+  model_tags: Schema.Struct({
+    min_confidence: Weight,
+    as_relevance: Weight,
+    min_removal: Weight,
+  }),
   imdb_rating: Schema.Struct({ weight: Weight }),
   awards: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  curated_lists: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
   critics: Schema.Struct({
