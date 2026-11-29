@@ -46,6 +46,15 @@ const migrations: readonly string[] = [
   CREATE TABLE trakt_attempts (person TEXT PRIMARY KEY, state_hash TEXT NOT NULL,
     session_hash TEXT NOT NULL REFERENCES web_sessions(token_hash) ON DELETE CASCADE,
     verifier TEXT NOT NULL, expires_at INTEGER NOT NULL, claimed INTEGER NOT NULL DEFAULT 0) STRICT;`,
+  // The MCP connector's device flow (#433, RFC 8628). Both codes are stored
+  // by their hash; `email` is set when a Dono approves on the page, and the
+  // row goes when the client trades it or it expires.
+  `CREATE TABLE oauth_device_codes (device_hash TEXT PRIMARY KEY,
+    user_hash TEXT NOT NULL UNIQUE,
+    client_id TEXT NOT NULL REFERENCES oauth_clients ON DELETE CASCADE,
+    scope TEXT NOT NULL, resource TEXT NOT NULL, email TEXT,
+    denied INTEGER NOT NULL DEFAULT 0, polled_at INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL) STRICT;`,
 ]
 
 export const tokenHash = (token: string) =>
