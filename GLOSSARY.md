@@ -76,7 +76,7 @@ A Restrição que tira os filmes de um Clima que o Dono não quer hoje ("nada de
 _Evitar_: clima negativo, anticlima
 
 **Clima** [mood, `Mood`]:
-O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido) é uma medida do filme, os votos do IMDb.
+O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido; `popularity`) é uma medida do filme, os votos do IMDb.
 _Evitar_: desejo, mood, preferência
 
 **Tags do modelo** [model tags, `model_tags`, `tags_do_modelo`]:

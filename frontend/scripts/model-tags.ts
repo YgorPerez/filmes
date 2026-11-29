@@ -1,7 +1,8 @@
 // `pnpm model-tags`: the batch of the Tags do modelo (#390, ADR 0009) on
 // servidor-azul. No model runs here and no API key reaches a model: the
-// tags come from Claude Code subagents (the `model-tags` skill), between
-// the two steps of this script.
+// tags come from Claude Code subagents that read the plots with the rubric
+// in `model-tags-rubric.md` (ADR 0009), between the two steps of this
+// script.
 //
 //   pnpm model-tags prepare --out <folder> [--skip <file>] [--chunk 60] [--retry-missing]
 //   pnpm model-tags merge --out <folder>
@@ -164,9 +165,9 @@ const getJson = async (
     })
     if (response.ok) return response.json()
     if (attempt >= TRIES || ![429, 502, 503, 504].includes(response.status))
-      throw new Error(`HTTP ${response.status} em ${url}`)
+      throw new Error(`HTTP ${response.status} from ${url}`)
     const after = Number(response.headers.get('Retry-After') ?? 0) * 1000
-    context.log(`HTTP ${response.status}; esperando`)
+    context.log(`HTTP ${response.status}; waiting`)
     await context.wait(Math.max(BACKOFF_MS, after) * attempt)
   }
 }
@@ -708,7 +709,7 @@ export async function runModelTags({
       return Object.keys(merged.invalid).length > 0 ? 1 : 0
     }
     if (plan.database === undefined) {
-      print('Usage: defina FILMES_BANCO ou [paths] database em local.toml')
+      print('Usage: set FILMES_BANCO or [paths] database in local.toml')
       return 2
     }
     const prepared = await prepare(

@@ -34,13 +34,13 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
     **/golden/             vetores de ouro (*.jsonl.gz) do Python, gravados uma vez
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz (MCP Apps e web)
-  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-build.ts, db-rebuild.ts, catalog-update.ts, check-live.ts, prepare-vps.sh, deploy-wizard.sh; ADR 0006)
+  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-build.ts, db-rebuild.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh; ADR 0006)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), e folders.ts, que confere esta árvore no `pnpm check`
   nginx/                   vhost, TLS, formato de log sem query e rotação que o deploy instala na VPS
   Dockerfile               a imagem: só o .output do build
   .storybook/              o Storybook: uma história por peça de src/ui/ (<nome>.stories.tsx ao lado dela; ADR 0008)
   lint/                    stories.ts, no pnpm check: peça de src/ui/ sem história falha
-config/                    pesos e vocabulários fixos (*.toml) e o manifesto dos dumps (catalog-versions.json), com as chaves em inglês (ADR 0002), lidos como estão
+config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json) e as Tags do modelo (model-tags.jsonl, ADR 0009), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/
 scripts/                   gancho de push (verify-push.ts, affected.ts, install-hooks.ts)
 ```
@@ -99,6 +99,7 @@ O motor não tem linha de comando: quem o chama é o app (`pnpm dev`, `pnpm buil
 
 ```sh
 pnpm catalog:update                  # baixa e fixa os dumps (FILMES_CATALOGO) no manifesto do config/
+pnpm model-tags prepare|merge --out <pasta>  # o lote das Tags do modelo, com subagentes do Claude Code entre os dois passos (ADR 0009)
 pnpm db:publish --build --dry-run    # monta o SQLite com o `rebuild` a partir do filmes-dados e mostra o plano
 pnpm db:publish --build              # monta e publica na VPS (ADR 0006)
 ```
