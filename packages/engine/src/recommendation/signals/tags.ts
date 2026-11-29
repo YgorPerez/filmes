@@ -5,7 +5,10 @@
 // five tags of the same Clima does not get five bonuses. On equal strength,
 // tags.csv before the genome, the genome before the genre, then the larger
 // count or relevance. The Clima also reads the Tags do modelo (#390): a
-// pull with no line, below any line of the same strength.
+// pull with no line, below any line of the same strength. For the Clima, a
+// tag backs the film only if it is one of the film's own (#439): among its
+// `[mood] genome_own_tags` by relevance above the tag's mean, or its
+// `movielens_own_tags` by users (`posicoes_das_tags`, from the rebuild).
 
 import { Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../../compat/compare.ts'
@@ -35,7 +38,26 @@ interface TagQuery {
   /** The Candidates' ids, as `candidatesJson`. */
   readonly candidates: string
   readonly consider: (evidence: Evidence, tieBreak: PyOrderable[]) => void
+  /** For the Clima: how far among the film's own tags a tag may be. */
+  readonly own?: OwnTags
 }
+
+/** How far among a film's own tags a tag may be to back a Clima (#439). */
+export interface OwnTags {
+  readonly genome: number
+  readonly movielens: number
+}
+
+/** The SQL that keeps a row of `alias` only within the film's first
+ * `limit` own tags of `source`; empty without a limit. */
+const ownTagFilter = (
+  alias: string,
+  source: 'genoma' | 'tags_movielens',
+  limit: number | undefined,
+) =>
+  limit === undefined
+    ? ''
+    : ` AND EXISTS (SELECT 1 FROM posicoes_das_tags p WHERE p.fonte = '${source}' AND p.filme_id = ${alias}.filme_id AND p.tag = ${alias}.tag AND p.posicao <= ${limit})`
 
 /** A film line of a tag (or genre) row, with its Fact's source, date and
  * id. */
@@ -57,7 +79,7 @@ const tagLine = (
 const movielensTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     for (const row of yield* query.round.db.all(
-      `SELECT * FROM tags_movielens WHERE tag IN (${marks(tags)}) AND usuarios >= ? AND +filme_id IN (SELECT value FROM json_each(?)) ORDER BY filme_id, tag`,
+      `SELECT * FROM tags_movielens t WHERE tag IN (${marks(tags)}) AND usuarios >= ? AND +filme_id IN (SELECT value FROM json_each(?))${ownTagFilter('t', 'tags_movielens', query.own?.movielens)} ORDER BY filme_id, tag`,
       ...tags,
       MOVIELENS_TAG_MIN_USERS,
       query.candidates,
@@ -79,7 +101,7 @@ const movielensTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
 const genomeTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     for (const row of yield* query.round.db.all(
-      `SELECT * FROM genoma WHERE tag IN (${marks(tags)}) AND relevancia >= ? AND +filme_id IN (SELECT value FROM json_each(?)) ORDER BY filme_id, tag`,
+      `SELECT * FROM genoma g WHERE tag IN (${marks(tags)}) AND relevancia >= ? AND +filme_id IN (SELECT value FROM json_each(?))${ownTagFilter('g', 'genoma', query.own?.genome)} ORDER BY filme_id, tag`,
       ...tags,
       GENOME_MIN_RELEVANCE,
       query.candidates,
@@ -161,7 +183,8 @@ export const strongest = (
   tags: ReadonlyArray<string>,
   genres: ReadonlyArray<string> = [],
   weight = 1.0,
-  withModelTags = false,
+  /** The Clima's: the Tags do modelo and the film's own tags (#439). */
+  mood?: OwnTags,
 ): Effect.Effect<ReadonlyArray<Evidence>, SqliteError> =>
   Effect.gen(function* () {
     // Each query asks SQL for the Candidates' rows only, and only for the
@@ -174,6 +197,7 @@ export const strongest = (
       label,
       weight,
       candidates: candidatesJson(round),
+      ...(mood !== undefined && { own: mood }),
       consider: (evidence, tieBreak) => {
         const key = [STRENGTHS.indexOf(evidence.strength), ...tieBreak]
         const current = found.get(evidence.filmId)
@@ -184,6 +208,6 @@ export const strongest = (
     yield* movielensTags(query, tags)
     yield* genomeTags(query, tags)
     if (genres.length > 0) yield* genreLines(query, genres)
-    if (withModelTags) yield* modelTags(query, tags)
+    if (mood !== undefined) yield* modelTags(query, tags)
     return [...found.values()].map(([, evidence]) => evidence)
   })

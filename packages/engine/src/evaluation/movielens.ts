@@ -346,8 +346,8 @@ const sampleTags = (
  * users, and a TEMP view of the taste neighbours' MovieLens ratings
  * without them either (#174): a sampled user would otherwise be his own
  * closest neighbour, held-out films included. Runs after the offline views, since the seeds come from
- * the TEMP `notas_vigentes`. The similarity's tag rarities and norms are
- * computed again over those tags (#171: the top 5's similarity reads
+ * the TEMP `notas_vigentes`. The similarity's tag rarities and norms, and
+ * the films' own tags for the Clima (#439), are computed again over those tags (#171: the top 5's similarity reads
  * them), with the rebuild's own step, into TEMP tables. */
 export const prepareSample = (
   db: Connection,
@@ -382,6 +382,7 @@ export const prepareSample = (
     yield* db.exec(`
       CREATE TEMP TABLE tags_no_catalogo AS SELECT * FROM main.tags_no_catalogo WHERE 0;
       CREATE TEMP TABLE normas_tags_movielens AS SELECT * FROM main.normas_tags_movielens WHERE 0;
+      CREATE TEMP TABLE posicoes_das_tags AS SELECT * FROM main.posicoes_das_tags WHERE 0;
     `)
     yield* similarity.load(db)
   })

@@ -997,7 +997,8 @@ describe('the similar in the Session (test_parecido_na_sessao)', () => {
 
 describe('the Clima in the Session (#179)', () => {
   // Iara alone, 10 films: with "leve" the films 1101 to 1110 with its tags
-  // go up, and five of the first screen leave.
+  // go up, and seven of the first screen leave (five before the Clima
+  // weighed 0.3, #439).
   test('a new Clima redoes the whole list and ignores keep, with a warning', async () => {
     const fixture = useFixture()
     const iara = { attendees: ['iara'] }
@@ -1018,7 +1019,7 @@ describe('the Clima in the Session (#179)', () => {
     ).toEqual([
       `--manter ${screen[0]}: ignorado, o Clima novo troca a lista inteira`,
     ])
-    expect(second.dropped?.length).toBe(5)
+    expect(second.dropped?.length).toBe(7)
     expect(new Set(second.dropped?.map((s) => s.cause))).toEqual(
       new Set(['mood']),
     )
