@@ -62,15 +62,16 @@ export const moodTable = (
     return table
   })
 
-/** A negation at `i` and then a Clima in its clause, with only words that
- * join the others between them: the Clima and where its words end. */
-export const negatedMood = (
+/** One of `starts` at `i` and then a Clima in its clause, with only words
+ * that join the others between them: the Clima and where its words end. */
+export const moodAfter = (
   words: Words,
   i: number,
   table: ReadonlyArray<readonly [Phrase, string]>,
   context: ReadingContext,
+  starts: ReadonlyArray<Phrase>,
 ): { readonly mood: string; readonly end: number } | undefined => {
-  const negation = words.longest(i, context.negations)
+  const negation = words.longest(i, starts)
   if (negation === 0) return undefined
   let at = i + negation
   while (
@@ -84,6 +85,14 @@ export const negatedMood = (
   if (best === undefined || !words.span(i, at + best.length)) return undefined
   return { mood: best.value, end: at + best.length }
 }
+
+/** A negation at `i` and then a Clima in its clause ("nada de terror"). */
+export const negatedMood = (
+  words: Words,
+  i: number,
+  table: ReadonlyArray<readonly [Phrase, string]>,
+  context: ReadingContext,
+) => moodAfter(words, i, table, context, context.negations)
 
 /** Each Clima of popularity and the one of the other popularity. */
 export const popularityOpposites: Effect.Effect<

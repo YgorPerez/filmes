@@ -232,6 +232,7 @@ const detailsAsked = (asked: Asked) =>
   ].some((value) => value !== undefined) ||
   Boolean(asked.unseen || asked.noSlow || asked.noSad) ||
   (asked.noMoods?.length ?? 0) > 0 ||
+  (asked.onlyMoods?.length ?? 0) > 0 ||
   (asked.triggers?.length ?? 0) > 0 ||
   (asked.rule !== undefined && asked.rule !== 'default') ||
   (asked.seriesOrder !== undefined &&
@@ -256,6 +257,7 @@ function limitsOf(data: FormData): string[] {
   const { night } = SESSIONS.form
   const filled = (name: string) => fieldText(data, name).trim() !== ''
   const noMoods = data.getAll('sem-climas').map(String)
+  const onlyMoods = data.getAll('so-climas').map(String)
   const child = fieldText(data, 'crianca')
   const more = [
     filled('desde') || filled('ate'),
@@ -263,6 +265,7 @@ function limitsOf(data: FormData): string[] {
     listed(data, 'gatilhos').length > 0,
   ].filter(Boolean).length
   return [
+    onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
     noMoods.length > 0 ? night.noMoods(noMoods) : null,
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-tristeza') ? night.noSad : null,
@@ -778,29 +781,36 @@ export function Moods({
   )
 }
 
-/** "Nada de" (#346): the Climas as chips, the same names as above, to
- * recognize rather than type; a Clima of popularity is not among them
- * (#387). */
-function NoMoods({ moods, asked }: { moods: readonly string[]; asked: Asked }) {
-  const { form } = SESSIONS
-  const chosen = new Set(asked.noMoods)
+/** "Só de" (#444) and "Nada de" (#346): the Climas as chips, the same
+ * names as above, to recognize rather than type; a Clima of popularity is
+ * not among them (#387). */
+function MoodChips({
+  name,
+  label,
+  hint,
+  moods,
+  chosen,
+}: {
+  name: string
+  label: string
+  hint: string
+  moods: readonly string[]
+  chosen: readonly string[] | undefined
+}) {
+  const checked = new Set(chosen)
   return (
-    <div
-      role="group"
-      aria-labelledby="sem-climas"
-      className="flex flex-col gap-xs"
-    >
-      <span id="sem-climas" className="font-display text-field-label">
-        {form.noMoods}
+    <div role="group" aria-labelledby={name} className="flex flex-col gap-xs">
+      <span id={name} className="font-display text-field-label">
+        {label}
       </span>
-      <span className="text-meta text-ink-2">{form.noMoodsHint}</span>
+      <span className="text-meta text-ink-2">{hint}</span>
       <div className={pills}>
         {moods.map((mood) => (
           <Option
             key={mood}
-            name="sem-climas"
+            name={name}
             value={mood}
-            defaultChecked={chosen.has(mood)}
+            defaultChecked={checked.has(mood)}
           >
             {mood}
           </Option>
@@ -815,7 +825,7 @@ export function Constraints({
   noMoods,
 }: {
   asked: Asked
-  /** The Climas "Nada de" can turn away. */
+  /** The Climas "Só de" and "Nada de" can name. */
   noMoods: readonly string[]
 }) {
   const { form } = SESSIONS
@@ -839,7 +849,20 @@ export function Constraints({
           {form.noSad}
         </Option>
       </div>
-      <NoMoods moods={noMoods} asked={asked} />
+      <MoodChips
+        name="so-climas"
+        label={form.onlyMoods}
+        hint={form.onlyMoodsHint}
+        moods={noMoods}
+        chosen={asked.onlyMoods}
+      />
+      <MoodChips
+        name="sem-climas"
+        label={form.noMoods}
+        hint={form.noMoodsHint}
+        moods={noMoods}
+        chosen={asked.noMoods}
+      />
       <div className={grid}>
         <SelectField
           name="crianca"

@@ -16,6 +16,9 @@ export interface Mood {
   readonly tags: ReadonlyArray<string>
   /** Wikidata genre QIDs, as the `genero` edges. */
   readonly genres: ReadonlyArray<string>
+  /** IMDb genres, as `generos_imdb`: what "só de" this Clima keeps
+   * (`only_mood`, #444). */
+  readonly imdbGenres: ReadonlyArray<string>
   /** A Clima of the film's popularity (#387): it pulls by the IMDb votes,
    * up for `known`, down for `unknown`, and has no tags or genres. */
   readonly popularity: Popularity | null
@@ -29,6 +32,7 @@ const MoodsToml = Schema.Record(
   Schema.Struct({
     tags: Schema.optionalKey(Schema.Array(Schema.String)),
     genres: Schema.optionalKey(Schema.Array(Schema.String)),
+    imdb_genres: Schema.optionalKey(Schema.Array(Schema.String)),
     popularity: Schema.optionalKey(Popularity),
   }),
 )
@@ -44,6 +48,7 @@ export const readMoods: Effect.Effect<
     name,
     tags: (mood.tags ?? []).map((tag) => tag.toLowerCase()),
     genres: mood.genres ?? [],
+    imdbGenres: mood.imdb_genres ?? [],
     popularity: mood.popularity ?? null,
   }))
 })

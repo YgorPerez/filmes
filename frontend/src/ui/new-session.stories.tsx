@@ -85,7 +85,8 @@ export const ReadDraft: Story = {
         attendees: ['iara'],
         rule: 'by',
         by: 'iara',
-        moods: ['leve'],
+        moods: ['leve', 'pra rir'],
+        onlyMoods: ['pra rir'],
         count: 3,
         maxDuration: 120,
         since: 1990,
@@ -99,7 +100,7 @@ export const ReadDraft: Story = {
         noSad: true,
       },
       reading: {
-        understood: ['Presente: Iara', 'Clima: leve'],
+        understood: ['Presente: Iara', 'Clima: leve', 'só pra rir'],
         notUnderstood: ['pipoca', 'traz o vinho'],
         ambiguities: [
           {

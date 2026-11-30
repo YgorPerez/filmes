@@ -207,6 +207,15 @@ export default defineTool({
           'gêneros ou das tags do Clima; o Clima pedido em moods só puxa a ordem, este só tira. ' +
           'conhecido e desconhecido não tiram filme: "nada famoso" é desconhecido em moods',
       ),
+    onlyMoods: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"só terror", "só comédia", "quero terror mesmo": os únicos Climas do vocabulário de moods. Fica só o ' +
+          'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
+          'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
+      ),
     similar: z
       .array(imdbId)
       .min(1)

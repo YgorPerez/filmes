@@ -28,6 +28,7 @@ const ASKED: RecommendSessionRequest = {
   noSlow: true,
   noSad: true,
   noMoods: ['tenso'],
+  onlyMoods: ['pra rir'],
   similar: ['tt9000104'],
 }
 
@@ -59,6 +60,7 @@ describe('sessionRedoRequest', () => {
       noSlow: true,
       noSad: true,
       noMoods: ['tenso'],
+      onlyMoods: ['pra rir'],
     })
     // Redone with it, the Session keeps every Restrição it had.
     const redone = await fixture.ok(recommendSession(request))
