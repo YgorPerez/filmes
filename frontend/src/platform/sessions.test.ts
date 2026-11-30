@@ -180,6 +180,25 @@ describe('parseSessionRequest, the Nada de chips (#346)', () => {
   })
 })
 
+describe('parseSessionRequest, the Só de chips (#444)', () => {
+  it('takes each Clima checked under Só de, and it pulls the order too', () => {
+    expect(
+      parse([
+        ['climas', 'sombrio'],
+        ['so-climas', 'assustador'],
+        ['so-climas', 'sombrio'],
+      ]),
+    ).toEqual({
+      ok: {
+        attendees: ['bruno', 'iara'],
+        rule: 'default',
+        moods: ['sombrio', 'assustador'],
+        onlyMoods: ['assustador', 'sombrio'],
+      },
+    })
+  })
+})
+
 describe('parseSessionRequest, on what is missing or wrong', () => {
   it('leaves out what was not asked', () => {
     expect(
