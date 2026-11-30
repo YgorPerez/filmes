@@ -60,6 +60,7 @@ export type SessionRequestForm = {
   noSlow?: boolean
   noSad?: boolean
   noMoods?: string[]
+  onlyMoods?: string[]
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
 }
 
@@ -137,6 +138,11 @@ const chips = (form: FormData, name: string): string[] | undefined => {
   return items.length > 0 ? [...new Set(items)] : undefined
 }
 
+/** The Climas asked for: the "Só de" ones pull the order too (#444). */
+const moodsOf = (form: FormData): string[] => [
+  ...new Set([...all(form, 'climas'), ...(chips(form, 'so-climas') ?? [])]),
+]
+
 const checked = (form: FormData, name: string) =>
   form.get(name) === 'sim' || undefined
 
@@ -188,7 +194,7 @@ const present = <T extends object>(value: T): T =>
  * the Regra. */
 const contextOf = (form: FormData): SessionRequestEditForm =>
   present({
-    moods: all(form, 'climas'),
+    moods: moodsOf(form),
     count: integer(form, 'quantos', [1, 50], 'quantos'),
     request: field(form, 'pedido'),
     maxDuration: integer(form, 'duracao', [1, 1000], 'duracao'),
@@ -201,6 +207,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     noSlow: checked(form, 'sem-lento'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
+    onlyMoods: chips(form, 'so-climas'),
     seriesOrder: seriesOrder(form),
   })
 
@@ -259,7 +266,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     attendees: all(form, 'presentes'),
     rule: RULE_CHOICES[oneOf(ruleChoices, field(form, 'regra')) ?? 'padrao'],
     by: field(form, 'de'),
-    moods: all(form, 'climas'),
+    moods: moodsOf(form),
     count: loose(() => integer(form, 'quantos', [1, 50], 'quantos')),
     request: field(form, 'pedido'),
     maxDuration: loose(() => integer(form, 'duracao', [1, 1000], 'duracao')),
@@ -273,6 +280,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     noSlow: checked(form, 'sem-lento'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
+    onlyMoods: chips(form, 'so-climas'),
     seriesOrder: seriesOrder(form),
   })
 }

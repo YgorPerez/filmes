@@ -217,6 +217,20 @@ describe('recommend', () => {
     assert.ok(!titles(output).includes('Dia de Feira'))
   })
 
+  test('onlyMoods keeps only the film of the Clima IMDb genres', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      onlyMoods: ['pra rir'],
+    })
+
+    assert.ok(output.constraints.only_mood.removed >= 2)
+    assert.ok(titles(output).includes('Piada Pronta'))
+    assert.ok(!titles(output).includes('Dia de Feira'))
+  })
+
   test('a child with no age means rating L', async () => {
     const { ok } = await connect(useFixture())
 

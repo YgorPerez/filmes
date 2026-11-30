@@ -47,6 +47,7 @@ test("the Restrições' order is the Python modules', in English, then the ones 
       (name) => (names.CONSTRAINTS as Record<string, string>)[name],
     ),
     'no_mood',
+    'only_mood',
     'series_order',
   ])
 })

@@ -59,6 +59,7 @@ export const CONSTRAINT_ORDER = [
   'no_slow', // sem_lento
   'no_sad', // sem_tristeza
   'no_mood', // nada de um Clima (#272, after Python left)
+  'only_mood', // só de um Clima (#444)
   'series_order', // serie_na_ordem (#165, after Python left)
 ] as const
 export type ConstraintName = (typeof CONSTRAINT_ORDER)[number]

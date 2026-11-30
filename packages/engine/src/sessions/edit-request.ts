@@ -40,6 +40,7 @@ export type SessionRequestEdit = Pick<
   | 'noSlow'
   | 'noSad'
   | 'noMoods'
+  | 'onlyMoods'
   | 'seriesOrder'
 > & {
   readonly moods: ReadonlyArray<string>
@@ -62,6 +63,7 @@ const EDIT_FIELDS = [
   'noSlow',
   'noSad',
   'noMoods',
+  'onlyMoods',
 ] as const satisfies ReadonlyArray<keyof SessionRequestEdit>
 
 /** What the edit form starts with: the current version's request and

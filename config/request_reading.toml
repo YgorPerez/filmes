@@ -45,6 +45,12 @@ doze = 12
 [negation]
 words = ["nada", "nada de", "sem", "não"]
 
+# Uma destas e o Clima logo depois dela na mesma oração ("só terror", "só
+# filme de comédia") é a Restrição "só de um Clima", que tira os filmes de
+# fora dele (#444); o Clima também puxa a ordem.
+[only]
+words = ["só", "somente", "apenas"]
+
 [attendees]
 # Quem diz uma destas é o Dono logado.
 me = ["eu", "comigo"]

@@ -1,0 +1,128 @@
+// Só de um Clima [only_mood]: "só terror", "só comédia" (#444). Only the
+// film of one of the Climas asked for this way stays. A Clima with IMDb
+// genres (`imdb_genres` in moods.toml) keeps the film with one of them, and
+// nothing else: its tags are left out, because "creepy" and "suspense" back
+// many a thriller (Seven, The Silence of the Lambs), and its Wikidata genres
+// too, which call Seven a horror film. A Clima with no IMDb genre keeps the
+// film one of its tags backs as one of the film's own, as the Clima's bonus
+// reads it (#439). The Clima asked for pulls the order and never removes a
+// film; this one only removes. A name outside `moods.toml` is a warning, as
+// for the Clima, and so is a Clima of popularity (#387), which has nothing
+// to keep by.
+
+import { Effect } from 'effect'
+import {
+  GENOME_MIN_RELEVANCE,
+  MOVIELENS_TAG_MIN_USERS,
+} from '../../evidence/ruler.ts'
+import { Run } from '../../runtime/Run.ts'
+import type { Weights } from '../../runtime/Weights.ts'
+import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
+import { text } from '../../sqlite/row.ts'
+import type { Candidate } from '../candidates.ts'
+import {
+  filmsJson,
+  pass,
+  type Constraint,
+  type ConstraintModule,
+} from '../constraints.ts'
+import { resolveMoods, type Mood } from '../moods.ts'
+
+export interface OnlyMoodRequest {
+  /** The only Climas the films may be of, by name. */
+  readonly onlyMoods?: ReadonlyArray<string>
+}
+
+const marks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
+
+/** The films among `films` of one of the Climas. */
+const kept = (
+  db: Connection,
+  moods: ReadonlyArray<Mood>,
+  weights: Weights,
+  films: ReadonlyMap<string, Candidate>,
+): Effect.Effect<Set<string>, SqliteError> =>
+  Effect.gen(function* () {
+    const within = filmsJson(films)
+    const genres = [...new Set(moods.flatMap((mood) => mood.imdbGenres))]
+    const tags = [
+      ...new Set(
+        moods
+          .filter((mood) => mood.imdbGenres.length === 0)
+          .flatMap((mood) => mood.tags),
+      ),
+    ]
+    const own = (alias: string, source: string, limit: number) =>
+      `EXISTS (SELECT 1 FROM posicoes_das_tags p WHERE p.fonte = '${source}' AND p.filme_id = ${alias}.filme_id AND p.tag = ${alias}.tag AND p.posicao <= ${limit})`
+    const queries: Array<[string, ReadonlyArray<string | number>]> = []
+    if (genres.length > 0)
+      queries.push([
+        `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(genres)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        [...genres, within],
+      ])
+    if (tags.length > 0)
+      queries.push(
+        [
+          `SELECT filme_id FROM genoma g WHERE relevancia >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?)) AND ${own('g', 'genoma', weights.mood.genome_own_tags)}`,
+          [GENOME_MIN_RELEVANCE, ...tags, within],
+        ],
+        [
+          `SELECT filme_id FROM tags_movielens t WHERE usuarios >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?)) AND ${own('t', 'tags_movielens', weights.mood.movielens_own_tags)}`,
+          [MOVIELENS_TAG_MIN_USERS, ...tags, within],
+        ],
+        [
+          `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+          [weights.model_tags.min_removal, ...tags, within],
+        ],
+      )
+    const out = new Set<string>()
+    for (const [sql, params] of queries)
+      for (const row of yield* db.all(sql, ...params))
+        out.add(text(row, 'filme_id'))
+    return out
+  })
+
+/** "só assustador", "só pra rir ou romântico". */
+const labelOf = (names: ReadonlyArray<string>): string =>
+  `só ${names.join(' ou ')}`
+
+const onlyMood = (names: ReadonlyArray<string>): Constraint => ({
+  name: 'only_mood',
+  toJson: () => ({ moods: [...names] }),
+  stored: () => ({ name: 'only_mood', moods: [...names] }),
+  result: () => ({}),
+  evaluate: (context, films) =>
+    Effect.gen(function* () {
+      const resolved = yield* resolveMoods(names)
+      const run = yield* Run
+      for (const warning of resolved.warnings) yield* run.warn(warning)
+      for (const mood of resolved.moods.filter((m) => m.popularity !== null))
+        yield* run.warn(
+          `o Clima '${mood.name}' só puxa a ordem e não tira filme.`,
+        )
+      const moods = resolved.moods.filter((m) => m.popularity === null)
+      if (moods.length === 0)
+        return new Map([...films.keys()].map((id) => [id, pass()]))
+      const keep = yield* kept(context.db, moods, context.weights, films)
+      return new Map(
+        [...films.keys()]
+          .filter((id) => keep.has(id))
+          .map((id) => [id, pass()]),
+      )
+    }),
+})
+
+export const onlyMoodModule: ConstraintModule<OnlyMoodRequest> = {
+  name: 'only_mood',
+  read: (request) =>
+    Effect.succeed(
+      request.onlyMoods && request.onlyMoods.length > 0
+        ? onlyMood([...new Set(request.onlyMoods)])
+        : undefined,
+    ),
+  label: (stored) =>
+    labelOf(Array.isArray(stored['moods']) ? stored['moods'].map(String) : []),
+}
+
+/** How the Leitura do pedido labels the Climas it read as the only ones. */
+export const onlyMoodLabel = labelOf

@@ -12,6 +12,11 @@
 # IMDb (#386), "known" quem tem muitos e "unknown" quem tem poucos, com os
 # limites de [popularity] em config/weights.toml.
 #
+# `imdb_genres` são os gêneros do IMDb de que a Restrição "só de um Clima"
+# (`only_mood`, #444) não tira o filme: "só terror" deixa só o Horror. As tags
+# ficam de fora dela, porque "creepy" e "suspense" estão em muito thriller. Um
+# Clima sem `imdb_genres` deixa o filme pela Tag própria dele (#439).
+#
 # Os nomes aparecem como chips no Cartaz, na ordem do arquivo.
 #
 # As tags estão em minúsculas, como nas tabelas tags_movielens e genoma. Todas
@@ -29,16 +34,19 @@ genres = ["Q157443", "Q860626", "Q1361932"]
 tags = ["funny", "hilarious", "comedy", "very funny", "witty", "silly", "goofy", "silly fun", "dumb but funny"]
 # comédia cinematográfica, comédia romântica, comédia de ação, filme de humor negro
 genres = ["Q157443", "Q860626", "Q2678111", "Q5778924"]
+imdb_genres = ["Comedy"]
 
 [tenso]
 tags = ["tense", "suspense", "suspenseful", "intense", "thriller"]
 # filme de suspense, thriller psicológico
 genres = ["Q2484376", "Q590103"]
+imdb_genres = ["Thriller"]
 
 ["romântico"]
 tags = ["romantic", "romance", "love story", "good romantic comedies"]
 # romance, comédia romântica
 genres = ["Q1054574", "Q860626"]
+imdb_genres = ["Romance"]
 
 ["pra chorar"]
 tags = ["tearjerker", "sad", "emotional", "touching", "moving", "bittersweet"]
@@ -52,11 +60,13 @@ genres = []
 tags = ["scary", "creepy", "horror", "frightening"]
 # filme de terror, slasher
 genres = ["Q200092", "Q853630"]
+imdb_genres = ["Horror"]
 
 ["ação"]
 tags = ["action", "action packed", "fast paced", "adventure"]
 # filme de ação, filme de aventura, comédia de ação
 genres = ["Q188473", "Q319221", "Q2678111"]
+imdb_genres = ["Action", "Adventure"]
 
 [sombrio]
 tags = ["dark", "bleak", "gritty", "grim", "disturbing"]
