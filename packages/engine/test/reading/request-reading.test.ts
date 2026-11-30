@@ -442,6 +442,29 @@ describe('the whole sentence', () => {
     })
   })
 
+  test('"só" right before a Clima is the only Clima, and it pulls too', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'só filme de terror, nada lento')
+
+    expect(reading.request).toEqual({
+      onlyMoods: ['assustador'],
+      moods: ['assustador'],
+      noSlow: true,
+    })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['só filme de terror', 'só assustador'],
+      ['nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'apenas comédia')).toEqual({
+      onlyMoods: ['pra rir'],
+      moods: ['pra rir'],
+    })
+    expect(await fields(fixture, 'só conhecido')).toEqual({
+      moods: ['conhecido'],
+    })
+  })
+
   test('a Clima of popularity turned away is its opposite', async () => {
     const fixture = useFixture()
 

@@ -75,6 +75,9 @@ const fromStored = (
     case 'no_mood':
       request.noMoods = (stored['moods'] as unknown[]).map(String)
       break
+    case 'only_mood':
+      request.onlyMoods = (stored['moods'] as unknown[]).map(String)
+      break
   }
 }
 

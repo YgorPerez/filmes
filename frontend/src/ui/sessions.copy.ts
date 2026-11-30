@@ -194,6 +194,7 @@ export const SESSIONS = {
     /** The bar's Restrições, as the Cartaz's label says them (#272). */
     night: {
       noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
+      onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
       noSlow: 'nada lento',
       noSad: 'nada triste',
       unseen: 'nada repetido',
@@ -249,6 +250,10 @@ export const SESSIONS = {
     noMoods: 'Nada de',
     /** Over the Climas' chips under “nada de” (#346). */
     noMoodsHint: 'tira os filmes dos Climas marcados',
+    /** The only Climas (#444): “só terror”. */
+    onlyMoods: 'Só de',
+    /** Over the Climas' chips under “só de” (#444). */
+    onlyMoodsHint: 'deixa só os filmes do gênero dos Climas marcados',
     seriesOrder: 'Série na ordem',
     seriesOrderLead:
       'Na opção padrão, a continuação só entra se todo mundo viu o filme anterior. Vale para séries de filmes, não para franquias como Marvel ou Star Wars.',
