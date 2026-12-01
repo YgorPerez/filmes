@@ -51,6 +51,9 @@ export interface FilmMatch extends FilmRef {
   readonly rating: number | null
   /** The directors' labels, in name order. */
   readonly directors: ReadonlyArray<string>
+  /** Its title is the whole query, folded, or the query is its id: a list
+   * that mixes kinds puts the exact ones first (#447). */
+  readonly exact: boolean
 }
 
 export interface EntityMatch {
@@ -63,6 +66,10 @@ export interface EntityMatch {
   readonly filmCount: number
   /** Its two films with the most votes. */
   readonly knownFor: ReadonlyArray<FilmRef>
+  /** Its label, or the IMDb genre's name that found it ("Terror" for
+   * "filme de terror"), is the whole query, folded, or the query is its id:
+   * so a genre is not lost under films of the same name (#447). */
+  readonly exact: boolean
 }
 
 export interface CatalogSearch {
@@ -119,11 +126,11 @@ const searchFilms = (
     const key = searchKey(matched ? String(matched[1]) : trimmed)
     const rows = FILM_ID.test(trimmed)
       ? yield* db.all(
-          'SELECT id, titulo, ano, votos, nota_imdb FROM filmes WHERE id = ?',
+          'SELECT id, titulo, ano, votos, nota_imdb, 1 AS exato FROM filmes WHERE id = ?',
           trimmed,
         )
       : yield* db.all(
-          `SELECT id, titulo, ano, votos, nota_imdb FROM (
+          `SELECT id, titulo, ano, votos, nota_imdb, k = ?1 AS exato FROM (
              SELECT *, search_key(titulo) AS k FROM filmes
              WHERE instr(search_key(titulo), ?1) > 0
                AND (?2 IS NULL OR ano = ?2))
@@ -139,6 +146,7 @@ const searchFilms = (
           votes: num(row, 'votos'),
           rating: numOrNull(row, 'nota_imdb'),
           directors,
+          exact: num(row, 'exato') === 1,
         })),
       ),
     )
@@ -170,7 +178,7 @@ const searchEntities = (
         AND a.predicado IN (SELECT value FROM json_each(?2))`
     const rows = ENTITY_ID.test(trimmed)
       ? yield* db.all(
-          `SELECT e.id, e.rotulo, (${linked}) AS n FROM entidades e
+          `SELECT e.id, e.rotulo, (${linked}) AS n, 1 AS exato FROM entidades e
            WHERE e.id = ?1 AND (${linked}) > 0`,
           trimmed,
           predicates,
@@ -178,7 +186,7 @@ const searchEntities = (
       : yield* db.all(
           // A label that has the query ranks by itself; an entity only an
           // IMDb genre's name finds, by that name.
-          `SELECT id, rotulo, n FROM (
+          `SELECT id, rotulo, n, k = ?1 AS exato FROM (
              SELECT e.id, e.rotulo, (${linked}) AS n,
                CASE WHEN instr(search_key(e.rotulo), ?1) > 0
                  THEN search_key(e.rotulo)
@@ -219,6 +227,7 @@ const searchEntities = (
           ),
           filmCount: num(row, 'n'),
           knownFor: known.map(filmRef),
+          exact: num(row, 'exato') === 1,
         }
       }),
     )

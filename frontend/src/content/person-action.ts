@@ -229,7 +229,8 @@ export const isAccessAction = (action: PersonAction) =>
  * the post (#268): `required`, empty; `id`, not a tt… or Q…; `film`, not a
  * tt…; `rating`, off the scale; `target`, a Veto with neither an id nor a
  * tag group; `both`, a Veto with both; `reaction`, a reaction with no
- * target to react to. */
+ * target to react to; `unpicked`, a name typed in the target's search and
+ * no result picked (#447). */
 export type FieldProblem = {
   field: string
   problem:
@@ -240,6 +241,7 @@ export type FieldProblem = {
     | 'target'
     | 'reaction'
     | 'both'
+    | 'unpicked'
 }
 
 const statementProblem = (form: FormData): FieldProblem | null => {
@@ -299,7 +301,25 @@ const PROBLEMS: Partial<
  * same form as `pedido`. */
 export function formProblem(form: FormData): FieldProblem | null {
   const kind = oneOf(PERSON_ACTIONS, field(form, 'acao'))
-  return kind ? (PROBLEMS[kind]?.(form) ?? null) : null
+  if (!kind) return null
+  return unpicked(form) ?? PROBLEMS[kind]?.(form) ?? null
+}
+
+/** The name of the target's search field (`TargetField`), which the form
+ * posts only with the JavaScript: what was typed, not a target. */
+export const searchFieldOf = (name: string) => `${name}_busca`
+
+/** A name typed in a target's search with no result picked (#447): it is
+ * not a target, and a Veto or a Declarado without one would go wrong. A
+ * Veto's tag group takes the target's place. */
+const unpicked = (form: FormData): FieldProblem | null => {
+  const typed = (name: string) =>
+    field(form, searchFieldOf(name)) !== undefined &&
+    field(form, name) === undefined
+  if (typed('filme')) return { field: 'filme', problem: 'unpicked' }
+  if (typed('alvo') && field(form, 'grupo') === undefined)
+    return { field: 'alvo', problem: 'unpicked' }
+  return null
 }
 
 /** The form's action, or null when a field is missing or not one the page
@@ -364,6 +384,7 @@ const PROBLEM_KINDS = [
   'target',
   'reaction',
   'both',
+  'unpicked',
 ] as const
 
 /** A field problem as `?campo=` carries it: `alvo:target`. */

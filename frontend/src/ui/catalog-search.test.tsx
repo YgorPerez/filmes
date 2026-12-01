@@ -23,6 +23,7 @@ const FOUND: SearchAnswer = {
         votes: 40000,
         rating: 7.2,
         directors: ['Rui Tavares'],
+        exact: false,
       },
       {
         id: 'tt9001903',
@@ -31,6 +32,7 @@ const FOUND: SearchAnswer = {
         votes: 8000,
         rating: null,
         directors: [],
+        exact: false,
       },
     ],
     people: [
@@ -40,6 +42,7 @@ const FOUND: SearchAnswer = {
         links: ['director', 'cast'],
         filmCount: 2,
         knownFor: [{ id: 'tt9000601', title: 'Pequenos Milagres', year: 2019 }],
+        exact: false,
       },
     ],
     genres: [],
@@ -50,6 +53,7 @@ const FOUND: SearchAnswer = {
         links: ['series'],
         filmCount: 1,
         knownFor: [{ id: 'tt9000401', title: 'Fronteira', year: 2008 }],
+        exact: false,
       },
     ],
   },
