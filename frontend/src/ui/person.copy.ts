@@ -498,6 +498,10 @@ export const PERSON = {
       return 'Escolha um só: o alvo ou o grupo. O Veto vale para um deles.'
     if (problem === 'reaction')
       return 'Uma reação precisa de um alvo: diga sobre o quê.'
+    if (problem === 'unpicked')
+      return field === 'filme'
+        ? 'Toque num resultado da busca para escolher o filme.'
+        : 'Toque num resultado da busca para escolher o alvo.'
     return REQUIRED[field] ?? 'Falta preencher este campo.'
   },
 } as const

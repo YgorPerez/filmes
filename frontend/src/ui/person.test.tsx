@@ -28,36 +28,43 @@ import { ANALYSIS } from './person-taste-analysis.fixture'
 afterEach(cleanup)
 
 // The Catálogo the targets' search finds (#273): a genre and a film,
-// whatever is typed.
+// whatever is typed; "Terror", the genre's whole name, after five films
+// called Terror, as the engine answers it (#447).
 vi.mock('./kit/film-search', () => {
-  const answer = (query: string) =>
-    Promise.resolve({
+  const film = (id: string, title: string, year: number, exact: boolean) => ({
+    id,
+    title,
+    year,
+    votes: 32000,
+    rating: null,
+    directors: ['Rui Tavares'],
+    exact,
+  })
+  const genre = (id: string, label: string, exact: boolean) => ({
+    id,
+    label,
+    links: ['genre'],
+    filmCount: 3,
+    knownFor: [],
+    exact,
+  })
+  const answer = (query: string) => {
+    const homonyms = query === 'Terror'
+    const films = homonyms
+      ? [1978, 2026, 2016, 1980, 2001].map((year, i) =>
+          film(`tt90447${String(i)}`, 'Terror', year, true),
+        )
+      : [film('tt9000401', 'Fronteira', 2008, false)]
+    const genres = [
+      homonyms
+        ? genre('Q200092', 'filme de terror', true)
+        : genre('Q9001801', 'Terror', false),
+    ]
+    return Promise.resolve({
       query,
-      found: {
-        query,
-        films: [
-          {
-            id: 'tt9000401',
-            title: 'Fronteira',
-            year: 2008,
-            votes: 32000,
-            rating: null,
-            directors: ['Rui Tavares'],
-          },
-        ],
-        people: [],
-        genres: [
-          {
-            id: 'Q9001801',
-            label: 'Terror',
-            links: ['genre'],
-            filmCount: 3,
-            knownFor: [],
-          },
-        ],
-        series: [],
-      },
+      found: { query, films, people: [], genres, series: [] },
     })
+  }
   return { searchFilms: answer, searchCatalog: answer }
 })
 
@@ -206,6 +213,58 @@ async function open(region: HTMLElement, summary: string) {
   await user.click(within(region).getByText(summary))
   return { user, form: within(region).getByRole('form', { name: summary }) }
 }
+
+describe('the target search (#447)', () => {
+  beforeEach(() => {
+    show()
+  })
+
+  it('puts the genre whose name is the whole query above five films of that name (#447)', async () => {
+    const { user, form } = await open(
+      section(PERSON.vetoes.title),
+      PERSON.vetoes.add,
+    )
+    const fields = within(form)
+    await user.type(
+      fields.getByRole('searchbox', { name: /^Diga o quê/ }),
+      'Terror',
+    )
+
+    const results = await fields.findByRole('list', {
+      name: CATALOG_SEARCH.results('Terror'),
+    })
+    const options = within(results).getAllByRole('button')
+    expect(options).toHaveLength(5)
+    expect(options[0]?.getAttribute('aria-label')).toBe(
+      CATALOG_SEARCH.pickLabel('filme de terror · gênero'),
+    )
+  })
+
+  it('says to pick a result when a name was typed and none picked (#447)', async () => {
+    const { user, form } = await open(
+      section(PERSON.vetoes.title),
+      PERSON.vetoes.add,
+    )
+    const fields = within(form)
+    await user.type(
+      fields.getByLabelText(PERSON.vetoes.text, { exact: false }),
+      'nunca vê terror',
+    )
+    const target = fields.getByRole('searchbox', { name: /^Diga o quê/ })
+    await user.type(target, 'Terror')
+    await fields.findByRole('list', { name: CATALOG_SEARCH.results('Terror') })
+
+    await user.click(fields.getByRole('button', { name: PERSON.save }))
+
+    expect(target.getAttribute('aria-invalid')).toBe('true')
+    const said = document.getElementById(
+      target.getAttribute('aria-describedby') ?? '',
+    )
+    expect(said?.textContent).toBe(
+      'Toque num resultado da busca para escolher o alvo.',
+    )
+  })
+})
 
 describe('PersonScreen forms', () => {
   beforeEach(() => {

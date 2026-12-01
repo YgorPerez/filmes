@@ -48,6 +48,7 @@ vi.mock('./kit/film-search', () => {
             links: ['genre'],
             filmCount: 3,
             knownFor: [],
+            exact: false,
           },
         ],
         series: [],

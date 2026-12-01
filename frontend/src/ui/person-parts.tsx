@@ -13,6 +13,7 @@ import {
 } from 'react'
 import {
   formProblem,
+  searchFieldOf,
   isPersonRefusal,
   type FieldProblem,
 } from '#/content/person-action'
@@ -1061,6 +1062,9 @@ function TargetSearch({
         <FieldLabel label={label} hint={hint} error={error}>
           <input
             {...aria}
+            // What was typed posts apart from the target: with no result
+            // picked, the form says to pick one (#447).
+            name={searchFieldOf(name)}
             data-field={name}
             type="search"
             value={search.query}
@@ -1092,13 +1096,21 @@ function TargetSearch({
 const TARGET_RESULTS = 5
 
 /** A result as an option: `name` is what its button says to a screen
- * reader ("Usar Terror · gênero"). */
-type TargetOption = Target & { name: string; title: string; meta: string }
+ * reader ("Usar Terror · gênero"); `rank` puts the exact ones first. */
+type TargetOption = Target & {
+  name: string
+  title: string
+  meta: string
+  rank: number
+}
 
 /** The search's answer as the options of the target's field (#273): each
  * result is one row, the whole row the button that picks it (44px or
- * more), with what it is in meta and no ID. Films first; a Já visto
- * offers only films. */
+ * more), with what it is in meta and no ID. A name that is the whole
+ * query comes first, an entity's before a film's: "Terror" the genre
+ * would be lost under five films called Terror otherwise (#447). Then the
+ * films, then the people, genres and series. A Já visto offers only
+ * films. */
 function TargetResults({
   answer,
   scope,
@@ -1120,6 +1132,7 @@ function TargetResults({
       meta: [PERSON.filmKind, film.directors.join(', '), votes(film.votes)]
         .filter((part) => part !== '')
         .join(' · '),
+      rank: film.exact ? 1 : 2,
     })),
     ...(scope === 'films' ? [] : [...people, ...genres, ...series]).map(
       (entity) => ({
@@ -1128,9 +1141,12 @@ function TargetResults({
         name: entityText(entity),
         title: entity.label,
         meta: entity.links.map((link) => links[link]).join(', '),
+        rank: entity.exact ? 0 : 2,
       }),
     ),
-  ].slice(0, TARGET_RESULTS)
+  ]
+    .toSorted((a, b) => a.rank - b.rank)
+    .slice(0, TARGET_RESULTS)
   return (
     <div className="flex flex-col gap-xs">
       <p className="text-meta text-ink-2" role="status">

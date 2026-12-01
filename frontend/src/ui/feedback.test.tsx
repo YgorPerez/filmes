@@ -411,6 +411,7 @@ describe('the Catálogo search', () => {
             votes: 50000,
             rating: null,
             directors: [],
+            exact: false,
           },
         ],
         people: [],

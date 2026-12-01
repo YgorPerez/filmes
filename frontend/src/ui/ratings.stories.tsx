@@ -67,6 +67,7 @@ const SEARCH: SearchAnswer = {
         votes: 40000,
         rating: 7.2,
         directors: ['Rui Tavares'],
+        exact: false,
       },
     ],
     people: [],
