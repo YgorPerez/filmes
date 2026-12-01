@@ -47,6 +47,7 @@ test('the whole title comes before one that starts with it, and the series too',
         { id: 'tt9000401', title: 'Fronteira', year: 2008 },
         { id: 'tt9001903', title: 'Fronteira II', year: 2012 },
       ],
+      exact: false,
     },
   ])
 })
@@ -112,6 +113,7 @@ test('two people with the same name come apart by their films', async () => {
         { id: 'tt9000601', title: 'Pequenos Milagres', year: 2019 },
         { id: 'tt9000602', title: 'Casa Cheia', year: 2021 },
       ],
+      exact: true,
     },
     {
       id: 'Q9006701',
@@ -122,6 +124,7 @@ test('two people with the same name come apart by their films', async () => {
         { id: 'tt9006720', title: 'Ponto de Partida', year: 2015 },
         { id: 'tt9006722', title: 'Mesma Diretora', year: 2017 },
       ],
+      exact: true,
     },
   ])
 })
@@ -160,6 +163,46 @@ test('a genre by the IMDb name Meu gosto says, as its Wikidata entity (#347)', a
     crime.genres.map((g) => [g.id, g.label, g.links, g.filmCount]),
   ).toEqual([['Q959790', 'filme policial', ['genre'], 1]])
   expect(drama.genres).toEqual([])
+})
+
+test('a match whose name is the whole query is exact, the IMDb genre name too (#447)', async () => {
+  const fixture = useFixture()
+  // A list that mixes kinds puts the exact ones first, so "Terror" the
+  // genre is not lost under the films called Terror.
+
+  const fronteira = await fixture.ok(searchCatalog({ query: 'Fronteira' }))
+  const year = await fixture.ok(
+    searchCatalog({ query: 'Fronteira (2012)', kinds: ['film'] }),
+  )
+  // "filme policial" is found by the IMDb genre's name, Crime: that name
+  // is the whole query; a part of it is not.
+  const crime = await fixture.ok(
+    searchCatalog({ query: 'CRIME', kinds: ['genre'] }),
+  )
+  const part = await fixture.ok(
+    searchCatalog({ query: 'crim', kinds: ['genre'] }),
+  )
+  const id = await fixture.ok(searchCatalog({ query: 'Q959790' }))
+
+  expect(fronteira.films.map((f) => [f.title, f.exact])).toEqual([
+    ['Fronteira', true],
+    ['Fronteira II', false],
+  ])
+  expect(fronteira.series.map((s) => [s.label, s.exact])).toEqual([
+    ['Trilogia da Fronteira', false],
+  ])
+  expect(year.films.map((f) => [f.title, f.exact])).toEqual([
+    ['Fronteira II', false],
+  ])
+  expect(crime.genres.map((g) => [g.label, g.exact])).toEqual([
+    ['filme policial', true],
+  ])
+  expect(part.genres.map((g) => [g.label, g.exact])).toEqual([
+    ['filme policial', false],
+  ])
+  expect(id.genres.map((g) => [g.label, g.exact])).toEqual([
+    ['filme policial', true],
+  ])
 })
 
 test('an IMDb or Wikidata id finds that film or entity', async () => {

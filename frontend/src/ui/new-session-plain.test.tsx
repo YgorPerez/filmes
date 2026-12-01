@@ -28,6 +28,7 @@ const SEARCH = {
         votes: 32000,
         rating: null,
         directors: ['Helena Prado'],
+        exact: false,
       },
     ],
     people: [],

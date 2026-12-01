@@ -26,6 +26,7 @@ describe('search_catalog', () => {
         votes: 32000,
         rating: null,
         directors: ['Helena Prado'],
+        exact: true,
       },
     ])
   })

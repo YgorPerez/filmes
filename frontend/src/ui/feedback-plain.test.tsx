@@ -35,6 +35,7 @@ const SEARCH = {
         votes: 50000,
         rating: null,
         directors: [],
+        exact: false,
       },
     ],
     people: [],
