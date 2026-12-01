@@ -250,28 +250,31 @@ describe('the Nova Sessão form, its start', () => {
   })
 })
 
+/** The Catálogo search for "mare": one film. */
+const MARE = {
+  query: 'mare',
+  found: {
+    query: 'mare',
+    films: [
+      {
+        id: 'tt9000102',
+        title: 'Maré Baixa',
+        year: 2015,
+        votes: 32000,
+        rating: null,
+        directors: ['Helena Prado'],
+        exact: false,
+      },
+    ],
+    people: [],
+    genres: [],
+    series: [],
+  },
+}
+
 describe('the Catálogo search', () => {
   it('adds the film the Catálogo search found to “parecido com”, in place', async () => {
-    const search = {
-      query: 'mare',
-      found: {
-        query: 'mare',
-        films: [
-          {
-            id: 'tt9000102',
-            title: 'Maré Baixa',
-            year: 2015,
-            votes: 32000,
-            rating: null,
-            directors: ['Helena Prado'],
-          },
-        ],
-        people: [],
-        genres: [],
-        series: [],
-      },
-    }
-    render(<NewSession options={OPTIONS} search={search} similar="tt9000101" />)
+    render(<NewSession options={OPTIONS} search={MARE} similar="tt9000101" />)
     const form = screen.getByRole('form', {
       name: SESSIONS.form.label,
     }) as HTMLFormElement

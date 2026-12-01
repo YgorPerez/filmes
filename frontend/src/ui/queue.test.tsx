@@ -243,6 +243,7 @@ describe('QueueScreen, the Catálogo search', () => {
                   votes: 3000,
                   rating: 7.1,
                   directors: ['Ana Reis'],
+                  exact: false,
                 },
               ],
               people: [],

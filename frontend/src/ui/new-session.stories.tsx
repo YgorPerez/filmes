@@ -65,6 +65,7 @@ export const WithSearch: Story = {
             votes: 32000,
             rating: null,
             directors: ['Helena Prado'],
+            exact: false,
           },
         ],
         people: [],
