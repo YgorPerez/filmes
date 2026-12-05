@@ -16,7 +16,6 @@ export const HIGH_RATING = 4.0
 export const STATED_YEARS = 2
 export const SEEN_STRENGTH: Strength = 'strong'
 export const MIN_NEIGHBOR_BASE = 30
-export const MIN_NEIGHBOR_PERCENT = 25
 
 /** One level down; weak stays weak. */
 export const weaken = (strength: Strength): Strength =>
@@ -261,28 +260,55 @@ export const adjustedStrength = (
   return level === 'low' ? weaken(strength) : strength
 }
 
+/** How many MovieLens raters a film has, and how many gave it 4+ (its base
+ * rate, `altas_movielens`, #519). */
+export interface HighShare {
+  readonly rated: number
+  readonly high: number
+}
+
 /** Item-item neighbourhood review: of `base` people who gave 4+ to the seed
- * film, `both` also gave 4+ to the Candidate.
+ * film, `both` also gave 4+ to the Candidate, whose own base rate is
+ * `candidate` (#519).
  *
- * Strong with a base of 500+ and 60% or more, moderate with 100+ and 40%,
- * weak with 30+ and 25%; below that, no Evidence. Never above `ceiling`,
- * the seed's strength. The share is compared in integers. */
+ * The Força reads the lift, the share both / base over the Candidate's
+ * base rate: a film nearly everyone loves has a high share from any seed.
+ * Strong with a base of 500+ and a lift of `lifts.strong`, moderate with
+ * 100+ and `lifts.moderate`, weak with 30+ and `lifts.weak`; below that,
+ * or without the Candidate's base rate, no Evidence. Never above
+ * `ceiling`, the seed's strength. The lift is compared in integers. */
 export const neighborStrength = (
   base: number,
   both: number,
+  candidate: HighShare | null,
+  lifts: NeighborLifts,
   ceiling: Strength,
 ): Strength | null => {
+  if (candidate === null || both <= 0) return null
   const steps: ReadonlyArray<readonly [Strength, number, number]> = [
-    ['strong', 500, 60],
-    ['moderate', 100, 40],
-    ['weak', MIN_NEIGHBOR_BASE, MIN_NEIGHBOR_PERCENT],
+    ['strong', 500, lifts.strong],
+    ['moderate', 100, lifts.moderate],
+    ['weak', MIN_NEIGHBOR_BASE, lifts.weak],
   ]
-  for (const [strength, minBase, percent] of steps) {
-    if (base >= minBase && 100 * both >= percent * base) {
+  for (const [strength, minBase, lift] of steps) {
+    // (both / base) / (high / rated) >= lift, in integers: the cuts
+    // have two decimals at most.
+    if (
+      base >= minBase &&
+      100 * both * candidate.rated >=
+        Math.round(100 * lift) * base * candidate.high
+    ) {
       return weaker(strength, ceiling)
     }
   }
   return null
+}
+
+/** The lift cuts of `[neighbors]` in `weights.toml` (#519). */
+export interface NeighborLifts {
+  readonly strong: number
+  readonly moderate: number
+  readonly weak: number
 }
 
 /** A MovieLens `tags.csv` review: strong with 10+ distinct users, moderate

@@ -60,7 +60,12 @@ export const Weights = Schema.Struct({
   recommendation: Schema.Struct({ size: Count }),
   seen: Schema.Struct({ weight: Weight }),
   satisfaction: Schema.Struct({ factor: Weight, window: Count }),
-  neighbors: Schema.Struct({ weight: Weight }),
+  neighbors: Schema.Struct({
+    weight: Weight,
+    lift_strong: Weight,
+    lift_moderate: Weight,
+    lift_weak: Weight,
+  }),
   /** The taste neighbours (#174): how many, how many films each must share
    * with the Pessoa, the Evidence's weight, and the band around her median
    * where they say nothing. */
