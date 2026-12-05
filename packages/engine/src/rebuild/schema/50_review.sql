@@ -21,6 +21,16 @@ CREATE TABLE vizinhos (
     CHECK (vizinho_id <> filme_id)
 );
 
+-- A taxa de base de cada filme no MovieLens (#519): de <avaliacoes> pessoas que
+-- deram nota a ele, <altas> deram 4 ou mais. A força da vizinhança lê o lift,
+-- a proporção de `vizinhos` dividida por altas / avaliacoes do vizinho: um
+-- filme que quase todo mundo ama não ganha Evidência só por isso. Não é Fato.
+CREATE TABLE altas_movielens (
+    filme_id   TEXT PRIMARY KEY,
+    avaliacoes INTEGER NOT NULL CHECK (avaliacoes > 0),
+    altas      INTEGER NOT NULL CHECK (altas BETWEEN 0 AND avaliacoes)
+) WITHOUT ROWID;
+
 -- tags.csv do MovieLens, agregado: quantos usuários distintos deram a tag ao filme.
 CREATE TABLE tags_movielens (
     fato_id  TEXT PRIMARY KEY,

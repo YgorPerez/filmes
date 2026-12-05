@@ -100,6 +100,8 @@ Vizinhança item-item (`vizinhos.csv`, `test_vizinhanca.py`):
 | Porto Seguro (1006) | Cidade de Vidro (600, 240) | 40% exatos: já é moderada |
 | Canal Fundo (1007) | Cidade de Vidro (600, 150) | 25% exatos: já é fraca |
 
+A taxa de base de cada Candidato (`altas_movielens.csv`, #519) é escolhida para cada linha acima manter a Força de antes, agora lida pelo lift: 30% para A Casa das Marés e Luz de Inverno, 25% para Segunda Chamada, Ruído Branco, Porto Seguro e os `tt90067NN`, 22% para O Mapa Rasgado e os `tt90011NN`, 20% para Canal Fundo. Sala de Espera (51901) é semente de Arrasa-Quarteirão (51911) e Sessão da Meia-Noite (51912), os dois com 240 de 600 (40%): o primeiro tem taxa de base de 40% (lift 1, sem Evidência), o segundo de 16% (lift 2,5, forte). Os três têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`.
+
 Num dump real, a base é a mesma em todas as linhas de uma semente. Aqui não: O Farol de Areia tem 3.104, 50 e 25. O motor lê a base de cada linha, então isso não muda nada, e as linhas antigas ficam como estão.
 
 Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). Todos são vizinhos de O Farol de Areia por (50, 15), o que dá Evidência fraca igual ao Bruno e à Iara: no gosto, empatam, e só o bônus e os votos os separam.

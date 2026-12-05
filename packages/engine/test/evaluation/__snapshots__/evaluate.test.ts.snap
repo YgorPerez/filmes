@@ -64,6 +64,9 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
         "weight": 0.3,
       },
       "neighbors": {
+        "liftModerate": 1.5,
+        "liftStrong": 2,
+        "liftWeak": 1.2,
         "weight": 1,
       },
       "noSad": {
@@ -162,6 +165,7 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
     },
     {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
+      "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
       "arestas.csv": "80556e11b62d8a1df30d1f92265b972cae6393bcca16b47b5383036a2118cb59",
       "atores_imdb.csv": "9cd70976800f6e8fb605c5630a0465614807c43afe88cb1569298b063d9f0e32",
       "classificacoes.csv": "c3a70b77d1c21b31571296783da337367fb2a67cad3c945ab6310f7671b451aa",
@@ -169,7 +173,7 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
       "entidades.csv": "3c5ba7f92a9706e1cee2dc219904cc3a9dca99b01aa1442b496b5981e426f98a",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
-      "filmes.csv": "a21fd97794ea796cc0928c85bc017807d8d5a07a5a20166cb6ac2a64176e61be",
+      "filmes.csv": "aa8daf146a7e20f0adcdd5ebe03e2b7ce5fdc6f42ee607b439e27c40299257e8",
       "fonte_gosto_movielens.csv": "bd0e4d5aac3969eb131926c4a3fe9dc12b220d13543832caee9c72717cac4a9a",
       "generos_imdb.csv": "ca9cb82915808484dcd3881bd375601d7daeb8d4e28c79cebf10e672ca5389e3",
       "genoma.csv": "bf9e335eaec86c9fbe2d5ca1d55cf4a75f1a865c83f48750d359f07ac4169ed1",
@@ -181,7 +185,7 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
       "tags_movielens.csv": "042f7e39bbe46a29d5b5d03c7268bdd254554475b0bf902b4340d6eef72d75c2",
-      "vizinhos.csv": "40b71928cc268a6957391390d3be7194c5c17e812fe85973ba02f96803911d5d",
+      "vizinhos.csv": "d29c6ba45fb7ebe0b017acb5a846d279c1e7a6aa50ae0d57899cc43d5140e186",
     },
   ],
   "prose": "# Avaliação de 2026-11-20
@@ -443,6 +447,7 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
     "priority": "offline",
     "versions": {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
+      "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
       "arestas.csv": "80556e11b62d8a1df30d1f92265b972cae6393bcca16b47b5383036a2118cb59",
       "atores_imdb.csv": "9cd70976800f6e8fb605c5630a0465614807c43afe88cb1569298b063d9f0e32",
       "classificacoes.csv": "c3a70b77d1c21b31571296783da337367fb2a67cad3c945ab6310f7671b451aa",
@@ -450,7 +455,7 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
       "entidades.csv": "3c5ba7f92a9706e1cee2dc219904cc3a9dca99b01aa1442b496b5981e426f98a",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
-      "filmes.csv": "a21fd97794ea796cc0928c85bc017807d8d5a07a5a20166cb6ac2a64176e61be",
+      "filmes.csv": "aa8daf146a7e20f0adcdd5ebe03e2b7ce5fdc6f42ee607b439e27c40299257e8",
       "fonte_gosto_movielens.csv": "bd0e4d5aac3969eb131926c4a3fe9dc12b220d13543832caee9c72717cac4a9a",
       "generos_imdb.csv": "ca9cb82915808484dcd3881bd375601d7daeb8d4e28c79cebf10e672ca5389e3",
       "genoma.csv": "bf9e335eaec86c9fbe2d5ca1d55cf4a75f1a865c83f48750d359f07ac4169ed1",
@@ -462,7 +467,7 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
       "tags_movielens.csv": "042f7e39bbe46a29d5b5d03c7268bdd254554475b0bf902b4340d6eef72d75c2",
-      "vizinhos.csv": "40b71928cc268a6957391390d3be7194c5c17e812fe85973ba02f96803911d5d",
+      "vizinhos.csv": "d29c6ba45fb7ebe0b017acb5a846d279c1e7a6aa50ae0d57899cc43d5140e186",
     },
     "warnings": [
       "A amostra offline do MovieLens exige ml-32m/ratings.csv e ml-32m/links.csv no Catálogo.",
@@ -528,6 +533,9 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
         "weight": 0.3,
       },
       "neighbors": {
+        "liftModerate": 1.5,
+        "liftStrong": 2,
+        "liftWeak": 1.2,
         "weight": 1,
       },
       "noSad": {
@@ -2200,6 +2208,7 @@ Foram testados 411 conjuntos. A ordem usa a média do Recall@50 entre as amostra
     "priority": "offline",
     "versions": {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
+      "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
       "arestas.csv": "80556e11b62d8a1df30d1f92265b972cae6393bcca16b47b5383036a2118cb59",
       "atores_imdb.csv": "9cd70976800f6e8fb605c5630a0465614807c43afe88cb1569298b063d9f0e32",
       "classificacoes.csv": "c3a70b77d1c21b31571296783da337367fb2a67cad3c945ab6310f7671b451aa",
@@ -2207,7 +2216,7 @@ Foram testados 411 conjuntos. A ordem usa a média do Recall@50 entre as amostra
       "entidades.csv": "3c5ba7f92a9706e1cee2dc219904cc3a9dca99b01aa1442b496b5981e426f98a",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
-      "filmes.csv": "a21fd97794ea796cc0928c85bc017807d8d5a07a5a20166cb6ac2a64176e61be",
+      "filmes.csv": "aa8daf146a7e20f0adcdd5ebe03e2b7ce5fdc6f42ee607b439e27c40299257e8",
       "fonte_gosto_movielens.csv": "bd0e4d5aac3969eb131926c4a3fe9dc12b220d13543832caee9c72717cac4a9a",
       "generos_imdb.csv": "ca9cb82915808484dcd3881bd375601d7daeb8d4e28c79cebf10e672ca5389e3",
       "genoma.csv": "bf9e335eaec86c9fbe2d5ca1d55cf4a75f1a865c83f48750d359f07ac4169ed1",
@@ -2219,7 +2228,7 @@ Foram testados 411 conjuntos. A ordem usa a média do Recall@50 entre as amostra
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
       "tags_movielens.csv": "042f7e39bbe46a29d5b5d03c7268bdd254554475b0bf902b4340d6eef72d75c2",
-      "vizinhos.csv": "40b71928cc268a6957391390d3be7194c5c17e812fe85973ba02f96803911d5d",
+      "vizinhos.csv": "d29c6ba45fb7ebe0b017acb5a846d279c1e7a6aa50ae0d57899cc43d5140e186",
     },
     "warnings": [
       "A amostra offline do MovieLens exige ml-32m/ratings.csv e ml-32m/links.csv no Catálogo.",
@@ -2285,6 +2294,9 @@ Foram testados 411 conjuntos. A ordem usa a média do Recall@50 entre as amostra
         "weight": 0.3,
       },
       "neighbors": {
+        "liftModerate": 1.5,
+        "liftStrong": 2,
+        "liftWeak": 1.2,
         "weight": 1,
       },
       "noSad": {
