@@ -7,6 +7,7 @@ import type { Effect } from 'effect'
 import { pythonError } from '../../compat/python-error.ts'
 import type { Evidence } from '../../evidence/Evidence.ts'
 import type { RatingScale } from '../../evidence/ruler.ts'
+import type { DataStore } from '../../data/DataStore.ts'
 import type { Environment } from '../../runtime/Environment.ts'
 import type { EngineError } from '../../runtime/EngineError.ts'
 import type { Weights } from '../../runtime/Weights.ts'
@@ -32,6 +33,8 @@ export interface Round {
   /** Each Presente's Escala, read once for the round: every signal reads
    * her Notas on the same scale. */
   readonly scales: ReadonlyMap<string, RatingScale>
+  /** The Session being redone, which the Trocado recente leaves out. */
+  readonly session?: string
 }
 
 /** The Escala of a Presente of the round. */
@@ -44,7 +47,7 @@ export const scaleOf = (round: Round, person: string): RatingScale => {
 export type SignalEffect = Effect.Effect<
   ReadonlyArray<Evidence>,
   EngineError | SqliteError,
-  Environment
+  Environment | DataStore
 >
 
 export interface Signal {

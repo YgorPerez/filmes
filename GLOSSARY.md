@@ -167,6 +167,10 @@ _Evitar_: parser, interpretação
 Um filme que o Dono tirou da tela de uma versão: o Trocar do Cartaz, o não de um Presente no Voto e, ao refazer, o que ele mandou trocar e o que não ficou como Mantido. Fica fora da Sessão até o fim.
 _Evitar_: descartado, rejeitado
 
+**Trocado recente** [recent swap, `recentSwaps`, `[recent_swaps]`]:
+Um filme Trocado por escolha noutra Sessão recente com algum Presente de hoje. Desce na ordem da Regra, com a linha "trocado em 2 Sessões recentes", e não vira Aposta; nunca sai da lista e não é Fato (#522).
+_Evitar_: rejeitado antes
+
 **Falta** [shortfall, `shortfall`; `asked`, `found`, `similar`, `relaxed`]:
 O que a versão da Sessão guarda quando passaram menos filmes do que o pedido: quantos foram pedidos, quantos vieram, os títulos do Parecido cujos filmes acabaram e o que o motor afrouxou para encher a lista (#358). O Cartaz a diz numa faixa no topo ("Acabaram os parecidos com Home Alone; entraram 3 de antes de 1990"), e o `recommend` do MCP a devolve. Lista cheia sem nada afrouxado não tem Falta (#357, mapa #355).
 _Evitar_: aviso, erro

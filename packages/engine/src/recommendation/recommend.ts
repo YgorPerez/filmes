@@ -56,6 +56,7 @@ import {
   cautiousBetLine,
   drawBets,
   hasLittleEvidence,
+  swappedRecently,
   type BetCandidate,
   type BetOdds,
 } from './bet.ts'
@@ -221,6 +222,8 @@ interface Ordered extends Scored {
   readonly film: Candidate
   readonly utilities: ReadonlyMap<string, number | null>
   readonly evidence: ReadonlyArray<Evidence>
+  /** Trocado in a recent Session (#522): never the Aposta. */
+  readonly swappedRecently: boolean
 }
 
 /** How many bands a tier of relaxed films holds (#358). */
@@ -355,6 +358,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       moods: moods.moods,
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
       scales,
+      ...(options.session !== undefined && { session: options.session }),
     }
     return {
       db,
@@ -524,6 +528,7 @@ const orderFilms = (
       film,
       utilities,
       evidence,
+      swappedRecently: swappedRecently(filmSignals),
     })
     if (adjustment.size > 0) {
       const raw = ruleKey(rule, utilities)
@@ -629,8 +634,13 @@ const betCandidates = (
   Effect.gen(function* () {
     const betOdds = new Map<string, BetCandidate>()
     if (betAt > 0 && r.options.count >= betAt)
-      for (const { film, tier, utilities, evidence } of ordered) {
-        if (tier > 0 || !hasLittleEvidence(evidence, utilities, r.weights))
+      for (const item of ordered) {
+        const { film, tier, utilities, evidence } = item
+        if (
+          tier > 0 ||
+          item.swappedRecently ||
+          !hasLittleEvidence(evidence, utilities, r.weights)
+        )
           continue
         const odds = new Map<string, BetOdds>()
         for (const p of r.options.attendees) {
