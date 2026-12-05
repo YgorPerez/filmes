@@ -21,6 +21,7 @@ import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
 import { CsvLineError, csvColumns } from './csv.ts'
 import { split, type MeasuredPerson, type TrainingRating } from './people.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 export const SEED = 27
 export const SAMPLE_SIZE = 1000
@@ -354,7 +355,7 @@ export const prepareSample = (
   folder: string,
   sample: Sample,
   progress: Progress,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     yield* db.exec(
       'CREATE TEMP TABLE usuarios_sorteados (usuario INTEGER PRIMARY KEY)',
