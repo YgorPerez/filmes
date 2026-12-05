@@ -42,6 +42,19 @@ export {
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
+export {
+  BROWSE_LIMIT,
+  BROWSE_LIMIT_MAX,
+  BROWSE_SORTS,
+  browseCatalog,
+  browseOptions,
+  type BrowseFilm,
+  type BrowseOption,
+  type BrowseOptions,
+  type BrowsePage,
+  type BrowseRequest,
+  type BrowseSort,
+} from './catalog/browse.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   filmCard,
