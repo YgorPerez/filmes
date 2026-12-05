@@ -61,6 +61,42 @@ const knownOf = ({ ratings, vetoes }: PersonEntry) => {
   return parts.length > 0 || ratings === null ? parts : [PEOPLE.unknown]
 }
 
+/** A Pessoa on the list: a link to her page, with how much the filmes
+ * knows of her. */
+function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
+  const { person, name, owner } = entry
+  const aliases = aliasesOf(entry.aliases, mine)
+  return (
+    <li>
+      <a
+        href={personPath(person, mine)}
+        className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
+      >
+        <span
+          aria-hidden="true"
+          className="w-2 shrink-0 border-r border-case-edge bg-case"
+        />
+        <span className="flex min-w-0 flex-1 flex-col justify-center gap-2xs py-sm pl-xl">
+          <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
+            <span className="font-display text-row-title">{name}</span>
+            {owner && <OwnerTag />}
+          </span>
+          <Meta
+            parts={[
+              mine ? PEOPLE.myTaste : null,
+              aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
+              ...knownOf(entry),
+            ]}
+          />
+        </span>
+        <span className="flex items-center px-xl">
+          <RowArrow />
+        </span>
+      </a>
+    </li>
+  )
+}
+
 /** `/pessoas`: every Pessoa of filmes-dados, each a link to her page with
  * how much the filmes knows of her; the logged-in Dono (`self`) first, to
  * Meu gosto. `people` is null when the engine cannot run on this server.
@@ -98,45 +134,61 @@ export function PeopleList({
         <p className="text-ink-2">{PEOPLE.empty}</p>
       ) : (
         <ul className="flex flex-col gap-xs" aria-label={PEOPLE.title}>
-          {selfFirst(people, self).map((entry) => {
-            const { person, name, owner } = entry
-            const aliases = aliasesOf(entry.aliases, person === self)
-            return (
-              <li key={person}>
-                <a
-                  href={personPath(person, person === self)}
-                  className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="w-2 shrink-0 border-r border-case-edge bg-case"
-                  />
-                  <span className="flex min-w-0 flex-1 flex-col justify-center gap-2xs py-sm pl-xl">
-                    <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-                      <span className="font-display text-row-title">
-                        {name}
-                      </span>
-                      {owner && <OwnerTag />}
-                    </span>
-                    <Meta
-                      parts={[
-                        person === self ? PEOPLE.myTaste : null,
-                        aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
-                        ...knownOf(entry),
-                      ]}
-                    />
-                  </span>
-                  <span className="flex items-center px-xl">
-                    <RowArrow />
-                  </span>
-                </a>
-              </li>
-            )
-          })}
+          {selfFirst(people, self).map((entry) => (
+            <PersonRow
+              key={entry.person}
+              entry={entry}
+              mine={entry.person === self}
+            />
+          ))}
         </ul>
       )}
       {people && <CreateForm state={create} admin={admin} />}
     </main>
+  )
+}
+
+/** The post by `fetch`. A refusal about one field is said under it, the
+ * field marked and focused; typing takes the mark away (#347). */
+function useCreatePost(refusal: CreateState['refusal']) {
+  const { refused, refusals, alert, onAnswer } = useRefusalInPlace(
+    refusal,
+    refusalOn(isPersonCreateRefusal),
+  )
+  const post = useFetchForm(onAnswer)
+  const field = refused === undefined ? undefined : FIELD_OF[refused]
+  const [clearedAt, setClearedAt] = useState<number | null>(null)
+  const focused = useRef<HTMLInputElement>(null)
+  // Again at each refusal by `fetch`, even of the same field.
+  const focusAt = field === undefined ? null : refusals
+  useEffect(() => {
+    if (focusAt !== null) focused.current?.focus()
+  }, [focusAt])
+  const fieldProps = (name: 'nome' | 'email') => ({
+    refusal:
+      clearedAt !== refusals && refused !== undefined && field === name
+        ? PEOPLE.create.refusals[refused]
+        : undefined,
+    onInput: () => setClearedAt(refusals),
+    inputRef: field === name ? focused : undefined,
+  })
+  return { refused, field, alert, fieldProps, ...post }
+}
+
+/** "É Dono", in the kit's 20px box, as the import page's consent
+ * (#273). */
+function OwnerBox({ checked }: { checked: boolean | undefined }) {
+  return (
+    <label className="flex min-h-touch cursor-pointer items-center gap-md">
+      <input
+        type="checkbox"
+        name="dono"
+        value="sim"
+        defaultChecked={checked}
+        className="size-5 shrink-0 accent-ink"
+      />
+      <span className="font-semibold">{PEOPLE.create.owner}</span>
+    </label>
   )
 }
 
@@ -147,29 +199,8 @@ export function PeopleList({
 function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
   const { create } = PEOPLE
   const typed = state?.typed ?? {}
-  const { refused, refusals, alert, onAnswer } = useRefusalInPlace(
-    state?.refusal,
-    refusalOn(isPersonCreateRefusal),
-  )
-  const { onSubmit, busy, failed } = useFetchForm(onAnswer)
-  // A refusal about one field is said under it, the field marked and
-  // focused; typing takes the mark away (#347).
-  const field = refused === undefined ? undefined : FIELD_OF[refused]
-  const [clearedAt, setClearedAt] = useState<number | null>(null)
-  const focused = useRef<HTMLInputElement>(null)
-  // Again at each refusal by `fetch`, even of the same field.
-  const focusAt = field === undefined ? null : refusals
-  useEffect(() => {
-    if (focusAt !== null) focused.current?.focus()
-  }, [focusAt])
-  const refusalOf = (name: 'nome' | 'email') =>
-    clearedAt !== refusals && refused !== undefined && field === name
-      ? create.refusals[refused]
-      : undefined
-  const fieldProps = (name: 'nome' | 'email') => ({
-    refusal: refusalOf(name),
-    onInput: () => setClearedAt(refusals),
-  })
+  const { refused, field, alert, onSubmit, busy, failed, fieldProps } =
+    useCreatePost(state?.refusal)
   return (
     <Disclosure summary={create.title} open={state?.refusal !== undefined}>
       <form
@@ -191,7 +222,6 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
           required
           defaultValue={typed.name}
           {...fieldProps('nome')}
-          inputRef={field === 'nome' ? focused : undefined}
         />
         <TextField
           name="apelidos"
@@ -199,17 +229,7 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
           hint={create.aliasesHint}
           defaultValue={typed.aliases}
         />
-        {/* The kit's 20px box, as the import page's consent (#273). */}
-        <label className="flex min-h-touch cursor-pointer items-center gap-md">
-          <input
-            type="checkbox"
-            name="dono"
-            value="sim"
-            defaultChecked={typed.owner}
-            className="size-5 shrink-0 accent-ink"
-          />
-          <span className="font-semibold">{create.owner}</span>
-        </label>
+        <OwnerBox checked={typed.owner} />
         {/* A Dono's e-mail, only once "É Dono" is marked: CSS, so it
             works before the JavaScript (#273). */}
         <div className="hidden flex-col gap-xl group-has-checked/new:flex">
@@ -220,7 +240,6 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
             hint={create.emailHint}
             defaultValue={typed.email}
             {...fieldProps('email')}
-            inputRef={field === 'email' ? focused : undefined}
           />
           {admin && <p className="text-meta text-ink-2">{create.testUsers}</p>}
         </div>
