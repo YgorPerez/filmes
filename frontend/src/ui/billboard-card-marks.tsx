@@ -381,6 +381,7 @@ export function FilmMarksControls({
   marks,
   onChange,
 }: MarksProps) {
+  const seen = new Set(marks.seen)
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
       <SwapRow film={film} marks={marks} onChange={onChange} />
@@ -392,7 +393,7 @@ export function FilmMarksControls({
         onChange={onChange}
       />
       {people
-        .filter((p) => marks.seen.includes(p.slug))
+        .filter((p) => seen.has(p.slug))
         .map((p) => (
           <SeenNote
             key={p.slug}
