@@ -24,7 +24,6 @@ const FilmRow = Schema.Struct({
 
 /** What a Título [title] is: a film or a Série de TV [show]. */
 export type TitleKind = typeof FilmRow.Type.kind
-export const TITLE_KINDS: ReadonlyArray<TitleKind> = ['film', 'show']
 
 export interface Candidate {
   /** The IMDb tconst. */
