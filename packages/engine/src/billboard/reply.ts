@@ -60,7 +60,7 @@ import {
   pySplitlines,
   pyStrip,
 } from '../compat/text.ts'
-import { DataWriter } from '../data/DataWriter.ts'
+import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { readRating } from '../data/rating.ts'
 import {
@@ -374,7 +374,7 @@ const markedAttendee = (
   name: string,
   marks: ReadMarks,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<string, EngineError, Environment> =>
+): Effect.Effect<string, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(name)
     if (!attendees.includes(slug))
@@ -389,7 +389,11 @@ const markedAttendee = (
 const whoSaw = (
   marks: ReadMarks,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<Array<[string, number | null]>, EngineError, Environment> =>
+): Effect.Effect<
+  Array<[string, number | null]>,
+  EngineError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const value = marks.seen ?? ''
     if (value === 'todos') return attendees.map((slug) => [slug, null])
@@ -411,7 +415,7 @@ const thoughtOf = (
   marks: ReadMarks,
   slug: string,
   who: ReadonlyArray<string>,
-): Effect.Effect<string | null, EngineError, Environment> =>
+): Effect.Effect<string | null, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const [name, text] of marks.thoughts) {
       const owner =
@@ -541,7 +545,7 @@ interface OpenedVersion {
 const openVersion = (
   id: string,
   read: ReadReply,
-): Effect.Effect<OpenedVersion, EngineError, Environment> =>
+): Effect.Effect<OpenedVersion, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const { session, front } = yield* readOpenSession(
       id,
@@ -574,7 +578,7 @@ interface AskedSeen {
 const askedSeen = (
   films: ReadonlyArray<ReadMarks>,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<AskedSeen[], EngineError, Environment> =>
+): Effect.Effect<AskedSeen[], EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const asked: AskedSeen[] = []
     for (const marks of films) {
@@ -690,7 +694,7 @@ const whoRewatches = (
   marks: ReadMarks,
   attendees: ReadonlyArray<string>,
   saw: ReadonlyArray<string>,
-): Effect.Effect<string[], EngineError, Environment> =>
+): Effect.Effect<string[], EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const value = marks.rewatch ?? ''
     const names = value === 'todos' ? attendees : markNames(value)
@@ -713,7 +717,7 @@ type RewatchMark = { slug: string; film: string }
 const askedRewatch = (
   films: ReadonlyArray<ReadMarks>,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<RewatchMark[], EngineError, Environment> =>
+): Effect.Effect<RewatchMark[], EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const asked: RewatchMark[] = []
     for (const marks of films) {
@@ -1028,10 +1032,10 @@ export const answerBillboard = (
       )
     const chosen = read.moods === null ? null : yield* resolveMoods(read.moods)
     const { today } = yield* Run
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const owner = yield* sessionOwner(id)
     const author = yield* authorFor(owner)
-    return yield* writer.writeFiles(
+    return yield* writer.transactionFiles(
       { author, message: `answer billboard ${id}` },
       (db) => recordReply({ db, id, read, chosen, today, owner }),
     )

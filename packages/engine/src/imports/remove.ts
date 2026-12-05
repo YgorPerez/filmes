@@ -4,11 +4,9 @@
 // alone. The Fatos go by reloading the Pessoa's imports that are left, so a
 // Fato another import also has stays, with that import's Fonte. The queue's
 // decisions (imports/letterboxd.md) stay: they hold for every Pessoa.
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { pyReprStr } from '../compat/text.ts'
-import { DataWriter, type Author } from '../data/DataWriter.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
   isMapping,
@@ -116,11 +114,10 @@ const dropImport = (
     readonly person: Person
     readonly record: YamlMapping
     readonly file: string
-    readonly root: string
   },
 ) =>
   Effect.gen(function* () {
-    const { person, record, file, root } = removal
+    const { person, record, file } = removal
     yield* requireImportTables(db)
     const before = yield* countFacts(db, person.slug)
     yield* savePerson(person)
@@ -129,7 +126,7 @@ const dropImport = (
     yield* reloadPersonImdb(db, person)
     yield* reloadPersonSimkl(db, person)
     const after = yield* countFacts(db, person.slug)
-    yield* Effect.sync(() => rmSync(join(root, file), { force: true }))
+    yield* (yield* DataStore).remove(file)
     return {
       person: person.slug,
       removed: yamlToJson(record),
@@ -149,7 +146,7 @@ export const removeImport = (
 ): Effect.Effect<
   ImportRemoval,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataWriter
+  Environment | Sqlite | Run | DataStore
 > =>
   Effect.gen(function* () {
     const match = yield* findImport(input)
@@ -159,13 +156,12 @@ export const removeImport = (
       ...match.person,
       imports: match.person.imports.filter((_, at) => at !== index),
     }
-    const root = yield* (yield* Environment).path('data')
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       {
         author: input.author,
         message: `remove import ${person.slug}: ${file}`,
       },
-      (db) => dropImport(db, { person, record, file, root }),
+      (db) => dropImport(db, { person, record, file }),
     )
   })
