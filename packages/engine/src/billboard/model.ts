@@ -50,7 +50,7 @@
 import { Effect } from 'effect'
 import { pyFixed, pyRepr, pyRound } from '../compat/number.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
-import { DataWriter } from '../data/DataWriter.ts'
+import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
   isMapping,
@@ -1153,9 +1153,9 @@ export const showFilms = (
   EngineServices | Run
 > =>
   Effect.gen(function* () {
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const author = yield* authorFor(yield* sessionOwner(id))
-    yield* writer.write({ author, message: `show billboard ${id}` }, () =>
+    yield* writer.transaction({ author, message: `show billboard ${id}` }, () =>
       Effect.gen(function* () {
         const { frontmatter, body } = yield* readSession(id)
         if (!isOpen(frontmatter)) return
