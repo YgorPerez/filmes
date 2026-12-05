@@ -24,6 +24,7 @@ import {
   type TraktFactCounts,
 } from './trakt.ts'
 import { tvTimeFactCounts, tvTimeLeftOut } from './tvtime.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** An import recorded in the Pessoa's file. */
 export interface ImportRecord {
@@ -120,7 +121,7 @@ export const personImports = (
 ): Effect.Effect<
   PersonImports,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(name)

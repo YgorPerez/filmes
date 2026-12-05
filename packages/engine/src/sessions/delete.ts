@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { authorOf, DataWriter } from '../data/DataWriter.ts'
+import { authorOf, DataStore } from '../data/DataStore.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { readPeople } from '../people/people.ts'
 import { items, removeItem } from '../people/Person.ts'
@@ -80,8 +80,8 @@ export const deleteSession = ({ session: id, mode }: DeleteSessionRequest) =>
   Effect.gen(function* () {
     const { owner } = yield* deletableSession(id)
     const { today } = yield* Run
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       { author: authorOf(owner), message: `delete session ${id}` },
       (db) =>
         Effect.gen(function* () {
