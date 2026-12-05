@@ -3,7 +3,9 @@
 // - the fixture's filmes-dados and the repo's `config/`, copied as they are
 //   (English keys, ADR 0002);
 // - the derived database, built from them by the engine's own `rebuild`
-//   over `tests/fixture/catalogo` (#105).
+//   over `tests/fixture/catalogo` (#105);
+// - `users.sqlite`, the same filmes-dados written through the sqlite
+//   `DataStore` (#465), for the `sqlite` project of the suites.
 //
 // The result is cached in `node_modules/.cache/filmes-engine-fixture/<hash>`,
 // where the hash covers everything that could change it: the fixture, the
@@ -22,8 +24,9 @@ import {
   rmSync,
   statSync,
 } from 'node:fs'
-import { basename, join, relative } from 'node:path'
-import { makeEngine, rebuild } from '../src/index.ts'
+import { basename, join, relative, sep } from 'node:path'
+import { Effect } from 'effect'
+import { DataStore, ENGINE_AUTHOR, makeEngine, rebuild } from '../src/index.ts'
 import { FIXTURE_ENV, FIXTURE_TODAY, ROOT } from './paths.ts'
 
 /** What the fixture is built from, relative to the repo root. */
@@ -87,6 +90,45 @@ async function buildDatabase(work: string, database: string): Promise<void> {
   }
 }
 
+/** Every document of `data` into `usersDb`, through the sqlite store, in
+ * one transaction. */
+async function buildUsers(work: string, usersDb: string): Promise<void> {
+  const data = join(work, 'data')
+  const engine = makeEngine({
+    FILMES_CONFIG: join(work, 'config'),
+    FILMES_BANCO: join(work, 'filmes.sqlite'),
+    FILMES_HOJE: FIXTURE_TODAY,
+    FILMES_LOCAL: join(work, 'no-local.toml'),
+    FILMES_DATA_STORE: 'sqlite',
+    FILMES_USERS_DB: usersDb,
+  })
+  try {
+    const load = Effect.gen(function* () {
+      const store = yield* DataStore
+      yield* store.transactionFiles(
+        { author: ENGINE_AUTHOR, message: 'the fixture' },
+        () =>
+          Effect.forEach(
+            files(data),
+            (file) =>
+              store.write(
+                relative(data, file).split(sep).join('/'),
+                readFileSync(file),
+              ),
+            { discard: true },
+          ),
+      )
+    })
+    const outcome = await engine.run(load)
+    if (outcome.exitCode !== 0)
+      throw new Error(
+        `the engine could not load the fixture into users.sqlite: ${JSON.stringify(outcome.output)}`,
+      )
+  } finally {
+    await engine.dispose()
+  }
+}
+
 async function build(target: string): Promise<void> {
   mkdirSync(CACHE, { recursive: true })
   const work = mkdtempSync(join(CACHE, '.build-'))
@@ -99,6 +141,7 @@ async function build(target: string): Promise<void> {
       filter: (path) => !SKIPPED.has(basename(path)),
     })
     await buildDatabase(work, join(work, 'filmes.sqlite'))
+    await buildUsers(work, join(work, 'users.sqlite'))
     renameSync(work, target)
   } catch (error) {
     rmSync(work, { recursive: true, force: true })
