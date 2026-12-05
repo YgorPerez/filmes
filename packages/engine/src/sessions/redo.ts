@@ -44,6 +44,7 @@ import {
 } from '../recommendation/constraints/out-of-session.ts'
 import { prepareRegenerate, type Regenerate } from '../recommendation/kept.ts'
 import { resolveMoods } from '../recommendation/moods.ts'
+import { resolvePanel, type Panel } from '../recommendation/panel.ts'
 import {
   rankRequest,
   requestCount,
@@ -137,6 +138,29 @@ const otherMoods = (
     const before = new Set(idsOf(stored))
     const names = (yield* resolveMoods(asked ?? [])).moods.map((m) => m.name)
     return names.length !== before.size || names.some((n) => !before.has(n))
+  })
+
+/** The Painel's steps the current version kept (#481), off the default. */
+const storedPanel = (front: YamlMapping): Panel => {
+  const context = front.get('context')
+  const panel = isMapping(context) ? context.get('panel') : undefined
+  return panel !== undefined && pyTruthy(panel) && isMapping(panel)
+    ? (yamlToJson(panel) as Panel)
+    : {}
+}
+
+/** Whether `asked` is another Painel than the current version's: the steps
+ * off the default, slider by slider. */
+const otherPanel = (
+  front: YamlMapping,
+  asked: Panel | undefined,
+): Effect.Effect<boolean, EngineError, Environment> =>
+  Effect.gen(function* () {
+    const before: Readonly<Record<string, unknown>> = storedPanel(front)
+    const { steps } = yield* resolvePanel(asked)
+    const now: Readonly<Record<string, unknown>> = steps
+    const names = new Set([...Object.keys(before), ...Object.keys(now)])
+    return [...names].some((name) => before[name] !== now[name])
   })
 
 /** The frontmatter after the refazer: the version that leaves goes to the
@@ -274,11 +298,14 @@ const prepareRedo = (
       storedIn(front),
     )[0]
     const newMood = yield* otherMoods(front, asking.moods)
-    if ((replacing !== undefined || newMood) && keep.length > 0) {
+    const newPanel = yield* otherPanel(front, asking.panel)
+    if ((replacing !== undefined || newMood || newPanel) && keep.length > 0) {
       const why =
-        replacing === undefined
-          ? 'o Clima novo'
-          : (constraintLabel(replacing.stored()) ?? '')
+        replacing !== undefined
+          ? (constraintLabel(replacing.stored()) ?? '')
+          : newMood
+            ? 'o Clima novo'
+            : 'o Painel novo'
       warnings.push(
         `--manter ${keep.join(',')}: ignorado, ${why} troca a lista inteira`,
       )
@@ -298,6 +325,7 @@ const prepareRedo = (
       swapped,
       replacing,
       newMood,
+      newPanel,
       // An edit of the Session keeps each Mantido at its own number.
       preservePositions: start.expectedVersion !== undefined,
     })
@@ -345,6 +373,8 @@ const sessionRequest = (
         ...request,
         request: request.request ?? storedRequest(front),
         count: request.count ?? sizeOf(front),
+        // A refazer without a Painel keeps the version's (#481).
+        panel: request.panel ?? storedPanel(front),
       },
       storedIn(front),
     )
@@ -420,6 +450,7 @@ const recommendInSession = (
       asking.request || null,
       recommendation.moods,
       asked,
+      recommendation.panel,
     )
     const ref =
       session !== undefined && regenerate !== undefined

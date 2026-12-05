@@ -1,0 +1,26 @@
+# O Painel (#481, mapa #455): réguas de 5 passos que empurram a ordem, como
+# o DJ do Wave. Cada régua só mexe na pontuação da Regra (ou num botão da
+# ordem); quem tira filme continua sendo só Restrição e Veto. No passo
+# padrão, a régua ordena como se não existisse.
+#
+# Uma tabela por régua, com o nome em código dela (o arquivo
+# packages/engine/src/recommendation/panel/<nome>.ts diz o que o número faz):
+#   label    o nome na tela, com as duas pontas
+#   default  o passo padrão, de 1 a 5
+#   steps    os 5 passos, da ponta da esquerda à da direita: o rótulo e o
+#            número que o motor usa
+# O app e o MCP leem daqui (panelSliders), nunca escrevem um rótulo à mão.
+
+# Bônus de [popularity] em config/weights.toml: o número positivo multiplica
+# o do Clima conhecido, o negativo o do desconhecido. Os Climas conhecido e
+# desconhecido são os passos 2 e 4.
+[popularity]
+label = "Conhecido ↔ Desconhecido"
+default = 3
+steps = [
+  { label = "bem conhecido", value = 2 },
+  { label = "conhecido", value = 1 },
+  { label = "tanto faz", value = 0 },
+  { label = "desconhecido", value = -1 },
+  { label = "bem desconhecido", value = -2 },
+]
