@@ -19,6 +19,7 @@ import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { readPeople, resolvePerson } from './people.ts'
 import { readRatingScale } from './rating-scale.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 export interface CompatibilityRequest {
   /** Slug, name or alias; "dono" is the Dono. */
@@ -144,7 +145,7 @@ export const personCompatibility = (
 ): Effect.Effect<
   Compatibility,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)

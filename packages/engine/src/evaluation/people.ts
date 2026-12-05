@@ -3,6 +3,7 @@
 
 import { Effect } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
+import { DataStore } from '../data/DataStore.ts'
 import { HIGH_RATING } from '../evidence/ruler.ts'
 import { personLetterboxdRows } from '../imports/letterboxd.ts'
 import { rowDay, rowKey } from '../imports/letterboxd-export.ts'
@@ -89,11 +90,10 @@ const diaries = (
 ): Effect.Effect<
   Map<string, Map<string, string>>,
   EngineError | SqliteError,
-  Environment
+  Environment | DataStore
 > =>
   Effect.gen(function* () {
-    const env = yield* Environment
-    const hasData = yield* env.path('data').pipe(
+    const hasData = yield* (yield* DataStore).locate('').pipe(
       Effect.as(true),
       Effect.catchIf(
         (error) => error.code === 'missing_config',
@@ -147,7 +147,11 @@ const diaries = (
 export const measuredPeople = (
   db: Connection,
   today: string,
-): Effect.Effect<MeasuredPerson[], EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  MeasuredPerson[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const byDiary = yield* diaries(db, today)
     const history = new Map<string, Map<string, string>>()

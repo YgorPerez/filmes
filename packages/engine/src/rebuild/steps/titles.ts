@@ -1,0 +1,71 @@
+// `22_titulos` (#466): every known title of a film in `titulos`, and the
+// Brazilian one in `filmes.titulo_br`. It runs after the catalog (real or
+// the fixture's CSVs), so a source a catalog step already put in `titulos`
+// (a fixture row, a later dump) counts too. A new source of Brazilian
+// titles is a place in `BR_TITLE_SOURCES`.
+
+import { Effect } from 'effect'
+import type { Step } from './Step.ts'
+
+/** The Fonte of IMDb's primaryTitle (`filmes.titulo`). */
+const IMDB_TITLE = 'IMDb'
+/** The Fonte of IMDb's originalTitle (`filmes.titulo_original`). */
+const IMDB_ORIGINAL_TITLE = 'IMDb original'
+/** The Fonte of the Wikidata `pt` label, often Portugal's title. */
+const WIKIDATA_PT_TITLE = 'Wikidata pt'
+
+/** The sources of the Brazilian title, best first (map #451): TMDB pt-BR,
+ * IMDb `title.akas` region BR, the Wikidata `pt-br` label, then the `pt`
+ * one. Within a source, the first row it wrote wins. */
+const BR_TITLE_SOURCES: ReadonlyArray<string> = [
+  'TMDB pt-BR',
+  'IMDb BR',
+  'Wikidata pt-br',
+  WIKIDATA_PT_TITLE,
+]
+
+export const titles: Step = {
+  name: '22_titulos',
+  load: (db) =>
+    Effect.gen(function* () {
+      // A catalog without IMDb's original title (the fixture's) has the
+      // primary one as original.
+      yield* db.run(
+        'UPDATE filmes SET titulo_original = titulo WHERE titulo_original IS NULL',
+      )
+      yield* db.run(
+        `INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte)
+         SELECT id, titulo, ? FROM filmes ORDER BY id`,
+        IMDB_TITLE,
+      )
+      yield* db.run(
+        `INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte)
+         SELECT id, titulo_original, ? FROM filmes ORDER BY id`,
+        IMDB_ORIGINAL_TITLE,
+      )
+      yield* db.run(
+        `INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte)
+         SELECT f.id, r.pt, ? FROM metadados_wikidata m
+         JOIN filmes f ON f.id = m.valor
+         JOIN rotulos_wikidata r ON r.item = m.item
+         WHERE m.propriedade = 'P345' AND r.pt IS NOT NULL AND trim(r.pt) <> ''
+         ORDER BY f.id, m.item`,
+        WIKIDATA_PT_TITLE,
+      )
+      yield* db.run(
+        'UPDATE titulos SET chave = search_key(titulo) WHERE chave IS NULL',
+      )
+      const priority = BR_TITLE_SOURCES.map((_, i) => `WHEN ? THEN ${i}`).join(
+        ' ',
+      )
+      yield* db.run(
+        `UPDATE filmes SET titulo_br = (
+           SELECT t.titulo FROM titulos t
+           WHERE t.filme_id = filmes.id AND t.fonte IN (${BR_TITLE_SOURCES.map(() => '?').join(', ')})
+           ORDER BY CASE t.fonte ${priority} END, t.rowid
+           LIMIT 1)`,
+        ...BR_TITLE_SOURCES,
+        ...BR_TITLE_SOURCES,
+      )
+    }),
+}

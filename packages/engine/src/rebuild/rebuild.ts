@@ -32,6 +32,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { applySchema } from './schema.ts'
 import { STEPS } from './steps/index.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** The code repository, which a database built from the real catalog must
  * stay out of (Python's `RAIZ`). */
@@ -85,7 +86,7 @@ const removeCompanions = (target: string) =>
 export const rebuild: Effect.Effect<
   Rebuilt,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > = Effect.gen(function* () {
   const environment = yield* Environment
   const target = yield* environment.path('database')

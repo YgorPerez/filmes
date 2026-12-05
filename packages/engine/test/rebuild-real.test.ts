@@ -16,7 +16,13 @@ import {
 import { join } from 'node:path'
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib'
 import { expect, test } from 'vite-plus/test'
-import { consult, rebuild, recommend, type Outcome } from '../src/index.ts'
+import {
+  consult,
+  filmCard,
+  rebuild,
+  recommend,
+  type Outcome,
+} from '../src/index.ts'
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
 
 const RECORDED = join(ROOT, 'tests/fixture/gravacoes')
@@ -622,6 +628,27 @@ test('a recommendation from the real catalog gives the IMDb credit', async () =>
     source: 'IMDb',
     text: 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.',
   })
+})
+
+test('the original title comes from title.basics and the Brazilian one from the Wikidata pt label', async () => {
+  const pinned = usePinnedDumps()
+  await rebuilt(pinned)
+  const titlesOf = async (film: string) => {
+    const card = await pinned.fixture.ok(filmCard({ film }), pinned.vars)
+    return [card.title, card.originalTitle, card.brTitle]
+  }
+
+  expect(await titlesOf('tt0017839')).toEqual(['Two Days', 'Dva dnya', null])
+  expect(await titlesOf('tt0108052')).toEqual([
+    "Schindler's List",
+    "Schindler's List",
+    'A Lista de Schindler',
+  ])
+  expect(await titlesOf('tt0133093')).toEqual([
+    'The Matrix',
+    'The Matrix',
+    null,
+  ])
 })
 
 test('the genres of a recommendation come from title.basics', async () => {
