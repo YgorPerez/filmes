@@ -10,28 +10,17 @@ import { Icon } from './icon'
 // it. `error` is the server's refusal of the last post, shown in the same
 // place.
 
-export function FilePicker({
-  name,
-  label,
-  accept,
+/** The file picked, and what is wrong with it: a file of another kind, or
+ * the server's refusal of the last post. */
+function usePicked({
   extensions,
   wrongType,
-  copy,
   error,
 }: {
-  name: string
-  label: string
-  /** The input's `accept`. */
-  accept: string
-  /** The endings a right file has, lower case: `.zip`. */
   extensions: readonly string[]
-  /** What the field says of a file of another kind. */
   wrongType: string
-  copy: { pick: string; none: string; change: string }
-  /** The server's refusal of this field's last post. */
-  error?: string
+  error: string | undefined
 }) {
-  const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const [wrong, setWrong] = useState(false)
@@ -54,11 +43,60 @@ export function FilePicker({
       form.removeEventListener('submit', submit)
     }
   }, [])
+  const pick = (field: HTMLInputElement) => {
+    const file = field.files?.[0]
+    const bad =
+      file !== undefined &&
+      !extensions.some((end) => file.name.toLowerCase().endsWith(end))
+    setChosen(file?.name ?? null)
+    setWrong(bad)
+    setDismissed(error)
+    field.setCustomValidity(bad ? wrongType : '')
+  }
   const problem = wrong
     ? wrongType
     : error !== undefined && error !== dismissed
       ? error
       : undefined
+  return { input, chosen, pick, problem }
+}
+
+function Problem({ id, children }: { id: string; children: string }) {
+  return (
+    <p id={id} role="alert" className="flex items-start gap-2xs text-meta text-ink">
+      <Icon name="alert" className="mt-px size-4 shrink-0" />
+      {children}
+    </p>
+  )
+}
+
+export function FilePicker({
+  name,
+  label,
+  accept,
+  extensions,
+  wrongType,
+  copy,
+  error,
+}: {
+  name: string
+  label: string
+  /** The input's `accept`. */
+  accept: string
+  /** The endings a right file has, lower case: `.zip`. */
+  extensions: readonly string[]
+  /** What the field says of a file of another kind. */
+  wrongType: string
+  copy: { pick: string; none: string; change: string }
+  /** The server's refusal of this field's last post. */
+  error?: string
+}) {
+  const id = useId()
+  const { input, chosen, pick, problem } = usePicked({
+    extensions,
+    wrongType,
+    error,
+  })
   const problemId = `${id}-problema`
   return (
     <div className="flex flex-col gap-xs">
@@ -91,28 +129,10 @@ export function FilePicker({
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? problemId : undefined}
           className="sr-only"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0]
-            const bad =
-              file !== undefined &&
-              !extensions.some((end) => file.name.toLowerCase().endsWith(end))
-            setChosen(file?.name ?? null)
-            setWrong(bad)
-            setDismissed(error)
-            event.currentTarget.setCustomValidity(bad ? wrongType : '')
-          }}
+          onChange={(event) => pick(event.currentTarget)}
         />
       </label>
-      {problem && (
-        <p
-          id={problemId}
-          role="alert"
-          className="flex items-start gap-2xs text-meta text-ink"
-        >
-          <Icon name="alert" className="mt-px size-4 shrink-0" />
-          {problem}
-        </p>
-      )}
+      {problem && <Problem id={problemId}>{problem}</Problem>}
     </div>
   )
 }

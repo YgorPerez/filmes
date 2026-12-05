@@ -308,40 +308,7 @@ export function RemoveForm({
   mayAsk?: () => boolean
 }) {
   const live = useHydrated()
-  const [asking, setAsking] = useState(false)
-  const toggle = (value: boolean) => {
-    setAsking(value)
-    onAsking?.(value)
-  }
-  const confirm = useRef<HTMLButtonElement>(null)
-  const ask = useRef<HTMLButtonElement>(null)
-  const [asked, setAsked] = useState(false)
-  useEffect(() => {
-    if (asking) confirm.current?.focus()
-    else if (asked) ask.current?.focus()
-  }, [asking, asked])
-  // Another form's post lets the question go (#347): the page comes back
-  // with what that form did, not with this confirm still open.
-  const letAskingGo = useEffectEvent(() => onAsking?.(false))
-  useEffect(() => {
-    if (!asking) return
-    const letGo = (event: SubmitEvent) => {
-      // Its own post went: what it is doing stays on screen.
-      if (
-        event.target instanceof Node &&
-        confirm.current !== null &&
-        event.target.contains(confirm.current)
-      ) {
-        document.removeEventListener('submit', letGo, true)
-        return
-      }
-      setAsked(false)
-      setAsking(false)
-      letAskingGo()
-    }
-    document.addEventListener('submit', letGo, true)
-    return () => document.removeEventListener('submit', letGo, true)
-  }, [asking])
+  const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (
     <ActionForm
       slug={slug}
@@ -386,16 +353,57 @@ export function RemoveForm({
         <Button
           type="button"
           variant="link"
-          onClick={() => {
-            toggle(false)
-            setAsked(true)
-          }}
+          onClick={keep}
         >
           {PERSON.removeKeep}
         </Button>
       )}
     </ActionForm>
   )
+}
+
+/** Remover's question: the confirm takes the focus while it asks, and
+ * Manter gives it back to Remover. */
+function useRemoveAsking(onAsking: ((asking: boolean) => void) | undefined) {
+  const [asking, setAsking] = useState(false)
+  const toggle = (value: boolean) => {
+    setAsking(value)
+    onAsking?.(value)
+  }
+  const confirm = useRef<HTMLButtonElement>(null)
+  const ask = useRef<HTMLButtonElement>(null)
+  const [asked, setAsked] = useState(false)
+  useEffect(() => {
+    if (asking) confirm.current?.focus()
+    else if (asked) ask.current?.focus()
+  }, [asking, asked])
+  // Another form's post lets the question go (#347): the page comes back
+  // with what that form did, not with this confirm still open.
+  const letAskingGo = useEffectEvent(() => onAsking?.(false))
+  useEffect(() => {
+    if (!asking) return
+    const letGo = (event: SubmitEvent) => {
+      // Its own post went: what it is doing stays on screen.
+      if (
+        event.target instanceof Node &&
+        confirm.current !== null &&
+        event.target.contains(confirm.current)
+      ) {
+        document.removeEventListener('submit', letGo, true)
+        return
+      }
+      setAsked(false)
+      setAsking(false)
+      letAskingGo()
+    }
+    document.addEventListener('submit', letGo, true)
+    return () => document.removeEventListener('submit', letGo, true)
+  }, [asking])
+  const keep = () => {
+    toggle(false)
+    setAsked(true)
+  }
+  return { asking, toggle, confirm, ask, keep }
 }
 
 /** A form that opens on demand, as a `<details>`: no JavaScript needed. */

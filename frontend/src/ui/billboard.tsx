@@ -275,6 +275,16 @@ function useQrDialog(
   )
 }
 
+function barMarks(billboard: BillboardModel, marks: Marks) {
+  return {
+    summary: BILLBOARD.reply.summary({
+      ...markCounts(billboard, marks),
+      mood: false,
+    }),
+    moods: otherMoods(billboard, marks),
+  }
+}
+
 export function Billboard({
   billboard,
   action,
@@ -329,11 +339,7 @@ export function Billboard({
   // apart, in bold.
   const bar = replying && (
     <ReplyBar
-      summary={BILLBOARD.reply.summary({
-        ...markCounts(billboard, marks),
-        mood: false,
-      })}
-      moods={otherMoods(billboard, marks)}
+      {...barMarks(billboard, marks)}
       message={message}
       onSend={onSendClick}
       place={barPlace(fullscreen, onSend !== undefined)}
@@ -360,37 +366,82 @@ export function Billboard({
     </FullscreenBody>
   ) : (
     <div className="flex flex-col gap-2xl">
-      {onSend ? (
-        <ViewTop billboard={billboard} shelf={shelf} qr={qr} />
-      ) : (
-        <PageTop
-          billboard={billboard}
-          shelf={shelf}
-          after={after}
-          request={request}
-          qr={qr}
-        />
-      )}
+      <BillboardTop
+        billboard={billboard}
+        shelf={shelf}
+        qr={qr}
+        view={onSend !== undefined}
+        after={after}
+        request={request}
+      />
       {bar}
     </div>
   )
 
   if (!replying) return body
   return (
+    <ReplyForm
+      action={action}
+      onSubmit={submit}
+      text={text}
+      addition={marks.addition}
+      busy={post?.busy}
+    >
+      {body}
+    </ReplyForm>
+  )
+}
+
+/** The top of the page (the web) or of the MCP Apps view. */
+function BillboardTop({
+  view,
+  after,
+  request,
+  ...top
+}: {
+  billboard: BillboardModel
+  shelf: ReactNode
+  qr: ReactNode
+  view: boolean
+  after: ReactNode
+  request: boolean
+}) {
+  if (view) return <ViewTop {...top} />
+  return <PageTop {...top} after={after} request={request} />
+}
+
+/** The answer as a form: the text and the acrescentar go hidden, and the
+ * page's post disables it while busy. */
+function ReplyForm({
+  action,
+  onSubmit,
+  text,
+  addition,
+  busy,
+  children,
+}: {
+  action: string | undefined
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  text: string
+  addition: string
+  busy: boolean | undefined
+  children: ReactNode
+}) {
+  return (
     <form
       method="post"
       action={action}
-      onSubmit={submit}
+      onSubmit={onSubmit}
       aria-label={BILLBOARD.label}
     >
       <input type="hidden" name="texto" value={text} />
-      <input type="hidden" name="acrescentar" value={marks.addition} />
-      {post ? (
-        <fieldset className="min-w-0" disabled={post.busy}>
-          {body}
-        </fieldset>
+      <input type="hidden" name="acrescentar" value={addition} />
+      {busy === undefined ? (
+        children
       ) : (
-        body
+        <fieldset className="min-w-0" disabled={busy}>
+          {children}
+        </fieldset>
       )}
     </form>
   )

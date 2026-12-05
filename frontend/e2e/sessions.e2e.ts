@@ -421,9 +421,7 @@ async function asSharedGuest(
     person,
   )
   const guest = { name, titles: opened.films.map((film) => film.title) }
-  await asParticipant(browser, href, (participant) =>
-    steps(participant, guest),
-  )
+  await asParticipant(browser, href, (participant) => steps(participant, guest))
   return guest
 }
 
@@ -882,7 +880,9 @@ async function changeVotesKeepsOrder(
   info: TestInfo,
   order: readonly Film[],
 ) {
-  await participant.getByRole('link', { name: 'Mudar votos', exact: true }).click()
+  await participant
+    .getByRole('link', { name: 'Mudar votos', exact: true })
+    .click()
   await expect(participant).toHaveURL(/[?&]mudar=true(?:&|$)/u)
   await expect(
     participant.getByRole('heading', { level: 1, name: 'Revise seus votos' }),
@@ -896,7 +896,9 @@ async function changeVotesKeepsOrder(
   await participant.getByRole('button', { name: 'Voltar aos votos' }).click()
   await participant.getByRole('button', { name: 'Recomeçar' }).click()
   await participant.getByRole('button', { name: 'Apagar e recomeçar' }).click()
-  await expect(participant.getByText('Filme 1 de 3', { exact: true })).toBeVisible()
+  await expect(
+    participant.getByText('Filme 1 de 3', { exact: true }),
+  ).toBeVisible()
 }
 
 /** Hoje é este (#398) once everyone voted: the link suggests it, the Dono
