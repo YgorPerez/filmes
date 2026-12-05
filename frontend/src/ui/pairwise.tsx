@@ -5,7 +5,7 @@ import { buttonVariants } from './kit/button-variants'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { PAIRWISE } from './pairwise.copy'
-import { FilmCover } from './session-link'
+import { FilmCover } from './kit/film-cover'
 
 /** The link's address, carried by the answer's form. */
 export type PairwiseLink = { session: string; token: string; person: string }
