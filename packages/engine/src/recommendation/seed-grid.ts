@@ -215,7 +215,10 @@ const mostSimilar = (
 class Tiles {
   readonly list: SeedTile[] = []
   readonly ids = new Set<string>()
-  constructor(readonly pool: Pool) {}
+  readonly pool: Pool
+  constructor(pool: Pool) {
+    this.pool = pool
+  }
   get full(): boolean {
     return this.list.length >= SEED_GRID_SIZE
   }
