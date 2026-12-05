@@ -10,6 +10,7 @@
 
 import { Effect } from 'effect'
 import type { Mood } from '../moods.ts'
+import { popularityEnd } from '../panel/popularity.ts'
 import { popularityLines } from './popularity.ts'
 import type { Round, Signal } from './Signal.ts'
 import { strongest } from './tags.ts'
@@ -38,8 +39,11 @@ export const mood: Signal = {
   forFilm: (round) => {
     const refill = round.refillMoods
     const requested = new Set(round.moods.map((m) => m.name))
+    // A Clima of popularity gives way to the Painel's slider pulling to
+    // the same end (#481): the larger bonus counts, not the sum.
+    const end = popularityEnd(round.panel.get('popularity') ?? 0)
     const moods = [
-      ...round.moods,
+      ...round.moods.filter((m) => end === null || m.popularity !== end),
       ...(refill?.moods.filter((m) => !requested.has(m.name)) ?? []),
     ]
     return Effect.map(

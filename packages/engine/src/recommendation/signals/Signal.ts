@@ -13,6 +13,7 @@ import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import type { Candidate } from '../candidates.ts'
 import type { Mood } from '../moods.ts'
+import type { SliderName } from '../panel/index.ts'
 
 /** What the signals get (Python's `Rodada`). */
 export interface Round {
@@ -25,6 +26,9 @@ export interface Round {
   readonly attendees: ReadonlyArray<string>
   /** The Climas asked for, in the order asked. */
   readonly moods: ReadonlyArray<Mood>
+  /** Each slider of the Painel and the number of its step (#481), the
+   * default one when the request left it out. */
+  readonly panel: ReadonlyMap<SliderName, number>
   readonly refillMoods?: {
     readonly moods: ReadonlyArray<Mood>
     readonly kept: (filmId: string) => boolean
