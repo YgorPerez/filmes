@@ -178,7 +178,7 @@ describe('avaliar', () => {
       // Lentas (7.4).
       appendFileSync(
         join(catalog, 'filmes.csv'),
-        `tt927${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0\n`,
+        `tt927${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0,film,\n`,
       )
     const ml = join(catalog, 'ml-32m')
     mkdirSync(ml)
@@ -229,7 +229,7 @@ describe('avaliar', () => {
     for (let i = 0; i < 55; i++)
       appendFileSync(
         join(catalog, 'filmes.csv'),
-        `tt928${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0\n`,
+        `tt928${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0,film,\n`,
       )
     await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
 

@@ -99,7 +99,18 @@ _Evitar_: preset, modelo, atalho
 Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só para a Sessão; o que diz como uma Pessoa é sempre (Veto, Declarado, Relato) é gosto, e só é gravado com um sim do Dono.
 
 **Catálogo** [catalog, `Catalog`]:
-Todos os filmes que o sistema conhece.
+Todos os Títulos que o sistema conhece, e os Episódios das Séries de TV.
+
+**Título** [title, `kind`: `film`, `show`]:
+Um filme ou uma Série de TV do Catálogo. O código antigo diz filme (a tabela `filmes` guarda os dois, com a coluna `kind`); o código novo que serve aos dois diz título (#507).
+_Evitar_: obra, item
+
+**Série de TV** [show, `kind = 'show'`]:
+Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial e curta de TV ficam fora (#507).
+_Evitar_: seriado (no código), programa
+
+**Episódio** [episode, `Episode`]:
+Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
 
 **Candidato** [candidate, `Candidate`]:
 Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.

@@ -52,6 +52,53 @@ test('the whole title comes before one that starts with it, and the series too',
   ])
 })
 
+test('a Série de TV by its title, with its years and seasons, apart from films (#507)', async () => {
+  const fixture = useFixture()
+
+  const shows = await fixture.ok(
+    searchCatalog({ query: 'vila serena', kinds: ['show'] }),
+  )
+  const films = await fixture.ok(
+    searchCatalog({ query: 'vila serena', kinds: ['film'] }),
+  )
+
+  expect(shows.shows).toEqual([
+    {
+      id: 'tt9050701',
+      title: 'Vila Serena',
+      year: 2019,
+      endYear: 2022,
+      seasons: 3,
+      votes: 52000,
+      rating: 8.4,
+      exact: true,
+    },
+  ])
+  expect(shows).toMatchObject({ films: [], series: [] })
+  expect(films.films).toEqual([])
+  expect(films.shows).toEqual([])
+})
+
+test('a show still running has no end year, and its id finds it (#507)', async () => {
+  const fixture = useFixture()
+
+  const result = await fixture.ok(searchCatalog({ query: 'tt9050703' }))
+
+  expect(result.films).toEqual([])
+  expect(result.shows).toEqual([
+    {
+      id: 'tt9050703',
+      title: 'Estação Norte',
+      year: 2015,
+      endYear: null,
+      seasons: 2,
+      votes: 9000,
+      rating: 7.6,
+      exact: true,
+    },
+  ])
+})
+
 test('a word that starts with the query comes before one that has it inside', async () => {
   const fixture = useFixture()
 

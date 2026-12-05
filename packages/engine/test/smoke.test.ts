@@ -19,7 +19,7 @@ test('reads films from the fixture database', async () => {
           films: db.all(
             'SELECT id, titulo, ano FROM filmes ORDER BY id LIMIT 3',
           ),
-          count: db.get('SELECT count(*) AS n FROM filmes'),
+          count: db.get("SELECT count(*) AS n FROM filmes WHERE kind = 'film'"),
         }),
       )
     }),
