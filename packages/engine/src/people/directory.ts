@@ -8,9 +8,9 @@
 // Feedback or an import read back by a rebuild would name a Pessoa that is
 // gone. A Dono keeps her file too: her access comes off first.
 
-import { existsSync, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { Effect } from 'effect'
+import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -23,7 +23,7 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from './actions.ts'
-import { peopleFolder, readPeople, resolvePerson } from './people.ts'
+import { personFile, readPeople, resolvePerson } from './people.ts'
 
 /** How much the filmes knows of one Pessoa, for the list's rows. */
 export interface PersonCounts {
@@ -36,7 +36,11 @@ export interface PersonCounts {
 /** The database when it exists, else null: the counts read it only then. */
 const readIfBuilt = <A>(
   use: (db: Connection) => Effect.Effect<A, SqliteError>,
-): Effect.Effect<A | null, EngineError | SqliteError, Environment | Sqlite> =>
+): Effect.Effect<
+  A | null,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
   Effect.gen(function* () {
     const path = yield* (yield* Environment).path('database')
     if (!(yield* Effect.sync(() => existsSync(path)))) return null
@@ -47,7 +51,7 @@ const readIfBuilt = <A>(
 export const peopleCounts: Effect.Effect<
   ReadonlyArray<PersonCounts>,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > = Effect.gen(function* () {
   const people = yield* readPeople
   const ratings = yield* readIfBuilt((db) =>
@@ -105,7 +109,7 @@ export const personSessions = (
 ): Effect.Effect<
   PersonSessions,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > =>
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(name)
@@ -222,8 +226,9 @@ export const personDelete = (
           `${person.slug} está numa Sessão`,
           'in_session',
         )
-      const folder = yield* peopleFolder
-      yield* Effect.sync(() => unlinkSync(join(folder, `${person.slug}.md`)))
+      const store = yield* DataStore
+      yield* store.ready
+      yield* store.remove(personFile(person.slug))
       if (db !== null)
         yield* Effect.forEach(
           [

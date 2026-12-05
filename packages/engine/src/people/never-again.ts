@@ -13,6 +13,7 @@ import { required, savePersonAndSync } from './actions.ts'
 import { targetLabel } from './facts.ts'
 import { resolvePerson } from './people.ts'
 import { addItem, type Person } from './Person.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** The Veto's text, as she said it. */
 const NEVER_AGAIN = 'nunca mais'
@@ -40,7 +41,11 @@ export const recordNeverAgain = (
   db: Connection | null,
   asked: ReadonlyArray<NeverAgainAsked>,
   today: string,
-): Effect.Effect<NeverAgainVeto[], EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  NeverAgainVeto[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     if (asked.length === 0) return []
     const connection = yield* required(db)
