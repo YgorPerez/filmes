@@ -1,0 +1,300 @@
+// Grade de sementes [seedGrid] (#498, map #455): the tiles of "filmes como
+// o de hoje", which the Dono picks as the Parecido's references.
+//
+// The grid starts from the Presentes' films they like most: their Notas by
+// percentile on each one's scale and their watchlist (a film on it counts
+// as a Nota at the `moderate` cut), taking turns between the Presentes.
+// Each seed is followed by its most similar Candidato (the Parecença) that
+// no Presente has seen. The rest, up to 24, are the most-voted Candidatos:
+// all of the grid when no Presente has a Nota (the cold start). Only
+// Candidatos, after the Presentes' Vetos, ever show. Picking a tile opens
+// the 3 most similar Candidatos the grid does not show yet (`expandSeed`).
+// Nothing reads the clock: the same data gives the same grid.
+
+import { Effect } from 'effect'
+import { compareTuple } from '../compat/compare.ts'
+import { ratingPercentile } from '../evidence/ruler.ts'
+import { readRatingScale } from '../people/rating-scale.ts'
+import { Environment } from '../runtime/Environment.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { Weights } from '../runtime/Weights.ts'
+import { num, text } from '../sqlite/row.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { resolveAttendees } from './attendees.ts'
+import { chooseCandidates, type Candidate } from './candidates.ts'
+import { measure, pairValue } from './similarity.ts'
+import { applyVetoes } from './vetoes.ts'
+
+/** How many tiles the grid opens with. */
+export const SEED_GRID_SIZE = 24
+/** How many picks become the Parecido's references. */
+export const SEED_PICKS_MAX = 5
+/** How many tiles a picked tile opens. */
+export const SEED_EXPANSION = 3
+
+/** Why a tile is in the grid. */
+export type SeedTileOrigin =
+  | 'picked'
+  | 'rating'
+  | 'watchlist'
+  | 'similar'
+  | 'popular'
+
+export interface SeedTile {
+  readonly id: string
+  readonly title: string
+  readonly year: number | null
+  readonly origin: SeedTileOrigin
+  /** No Presente has seen it ("novo pra vocês"). */
+  readonly newToThem: boolean
+  /** The tile it is similar to, for `similar`. */
+  readonly seedOf?: string
+}
+
+export interface SeedGrid {
+  readonly tiles: ReadonlyArray<SeedTile>
+  readonly maxPicks: number
+}
+
+export interface SeedGridRequest {
+  /** By name, nickname or slug, as in `recommend`. */
+  readonly attendees: ReadonlyArray<string>
+  /** The tiles already picked, which lead the grid (at most 5). */
+  readonly picked?: ReadonlyArray<string>
+}
+
+export interface ExpandSeedRequest {
+  readonly attendees: ReadonlyArray<string>
+  /** The picked tile. */
+  readonly filmId: string
+  /** Every film the grid shows now. */
+  readonly shown: ReadonlyArray<string>
+}
+
+type GridEffect<A> = Effect.Effect<
+  A,
+  EngineError | SqliteError,
+  Environment | Sqlite
+>
+
+/** What both operations read: the Candidatos left by the Vetos and what
+ * the Presentes have seen. */
+interface Pool {
+  readonly db: Connection
+  readonly weights: Weights
+  readonly attendees: ReadonlyArray<string>
+  readonly candidates: ReadonlyMap<string, Candidate>
+  readonly seen: ReadonlySet<string>
+}
+
+const SEEN =
+  'SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa IN (SELECT value FROM json_each(?))'
+
+const openPool = (
+  db: Connection,
+  names: ReadonlyArray<string>,
+): GridEffect<Pool> =>
+  Effect.gen(function* () {
+    const { weights } = yield* Environment
+    const attendees = yield* resolveAttendees(db, names)
+    const eligible = yield* chooseCandidates(db, weights)
+    const { remaining } = yield* applyVetoes(db, attendees, eligible, weights)
+    const seen = yield* db.all(SEEN, JSON.stringify(attendees))
+    return {
+      db,
+      weights,
+      attendees,
+      candidates: remaining,
+      seen: new Set(seen.map((row) => text(row, 'filme_id'))),
+    }
+  })
+
+const withPool = <A>(
+  names: ReadonlyArray<string>,
+  use: (pool: Pool) => GridEffect<A>,
+): GridEffect<A> =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    return yield* sqlite.read((db) => Effect.flatMap(openPool(db, names), use))
+  })
+
+const tileOf = (
+  pool: Pool,
+  film: Candidate,
+  origin: SeedTileOrigin,
+  seedOf?: string,
+): SeedTile => ({
+  id: film.id,
+  title: film.title,
+  year: film.year,
+  origin,
+  newToThem: !pool.seen.has(film.id),
+  ...(seedOf !== undefined && { seedOf }),
+})
+
+/** A seed of one Presente: a film and how much she likes it. */
+interface Seed {
+  readonly id: string
+  readonly origin: 'rating' | 'watchlist'
+  readonly percentile: number
+  readonly date: string
+}
+
+const RATINGS = `SELECT filme_id, nota, data FROM notas_vigentes
+  WHERE pessoa = ? AND tipo = 'nota' AND NOT par_a_par`
+
+const WATCHLIST = `SELECT filme_id, max(data) AS data FROM watchlist w WHERE pessoa = ?
+  AND NOT EXISTS (SELECT 1 FROM ja_vistos j WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id)
+  GROUP BY filme_id`
+
+/** Her seeds, the most liked first; on a tie, the latest, then by id. */
+const seedsOf = (pool: Pool, person: string): GridEffect<ReadonlyArray<Seed>> =>
+  Effect.gen(function* () {
+    const { db, weights } = pool
+    const scale = yield* readRatingScale(db, person, weights)
+    const rated = (yield* db.all(RATINGS, person)).map((row): Seed => ({
+      id: text(row, 'filme_id'),
+      origin: 'rating',
+      percentile: ratingPercentile(scale, num(row, 'nota')),
+      date: text(row, 'data'),
+    }))
+    const listed = (yield* db.all(WATCHLIST, person)).map((row): Seed => ({
+      id: text(row, 'filme_id'),
+      origin: 'watchlist',
+      percentile: weights.rating_percentile.moderate,
+      date: text(row, 'data'),
+    }))
+    return [...rated, ...listed]
+      .filter((seed) => pool.candidates.has(seed.id))
+      .sort(
+        (a, b) =>
+          b.percentile - a.percentile ||
+          compareTuple([b.date], [a.date]) ||
+          compareTuple([a.id], [b.id]),
+      )
+  })
+
+/** The Presentes' seeds, taking turns, each film once. */
+const allSeeds = (pool: Pool): GridEffect<ReadonlyArray<Seed>> =>
+  Effect.gen(function* () {
+    const lists: Array<ReadonlyArray<Seed>> = []
+    for (const person of pool.attendees)
+      lists.push(yield* seedsOf(pool, person))
+    const longest = Math.max(0, ...lists.map((list) => list.length))
+    const seeds = new Map<string, Seed>()
+    for (let i = 0; i < longest; i++)
+      for (const list of lists) {
+        const seed = list[i]
+        if (seed !== undefined && !seeds.has(seed.id)) seeds.set(seed.id, seed)
+      }
+    return [...seeds.values()]
+  })
+
+/** The Candidatos of `among` most similar to `reference`, the most similar
+ * first; on a tie, by id. Only films with something in common. */
+const mostSimilar = (
+  pool: Pool,
+  reference: string,
+  among: ReadonlyArray<string>,
+  count: number,
+): GridEffect<ReadonlyArray<Candidate>> =>
+  Effect.gen(function* () {
+    const { similar, model_tags } = pool.weights
+    const pairs = yield* measure(pool.db, reference, similar, model_tags, among)
+    return [...pairs]
+      .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
+      .sort((a, b) => compareTuple([-a[1], a[0]], [-b[1], b[0]]))
+      .slice(0, count)
+      .flatMap(([id]) => {
+        const film = pool.candidates.get(id)
+        return film === undefined ? [] : [film]
+      })
+  })
+
+/** The tiles under construction, each film once. */
+class Tiles {
+  readonly list: SeedTile[] = []
+  readonly ids = new Set<string>()
+  constructor(readonly pool: Pool) {}
+  get full(): boolean {
+    return this.list.length >= SEED_GRID_SIZE
+  }
+  add(id: string, origin: SeedTileOrigin, seedOf?: string): boolean {
+    const film = this.pool.candidates.get(id)
+    if (film === undefined || this.ids.has(id) || this.full) return false
+    this.list.push(tileOf(this.pool, film, origin, seedOf))
+    this.ids.add(id)
+    return true
+  }
+  /** The Candidatos no Presente has seen and the grid does not show. */
+  unseen(): ReadonlyArray<string> {
+    return [...this.pool.candidates.keys()].filter(
+      (id) => !this.ids.has(id) && !this.pool.seen.has(id),
+    )
+  }
+}
+
+const addSeed = (tiles: Tiles, seed: Seed): GridEffect<void> =>
+  Effect.gen(function* () {
+    if (!tiles.add(seed.id, seed.origin)) return
+    const [next] = yield* mostSimilar(tiles.pool, seed.id, tiles.unseen(), 1)
+    if (next !== undefined) tiles.add(next.id, 'similar', seed.id)
+  })
+
+const addPopular = (tiles: Tiles): void => {
+  const popular = [...tiles.pool.candidates.values()].sort((a, b) =>
+    compareTuple([-a.votes, a.id], [-b.votes, b.id]),
+  )
+  for (const film of popular) {
+    if (tiles.full) return
+    tiles.add(film.id, 'popular')
+  }
+}
+
+const checkPicked = (
+  picked: ReadonlyArray<string>,
+): Effect.Effect<void, EngineError> =>
+  picked.length > SEED_PICKS_MAX
+    ? engineError(
+        'invalid_usage',
+        `a Grade de sementes aceita até ${SEED_PICKS_MAX} filmes escolhidos`,
+      )
+    : Effect.void
+
+/** The grid for the Presentes, with the picked tiles first. */
+export const seedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
+  Effect.gen(function* () {
+    const picked = request.picked ?? []
+    yield* checkPicked(picked)
+    return yield* withPool(request.attendees, (pool) =>
+      Effect.gen(function* () {
+        const tiles = new Tiles(pool)
+        for (const id of picked) tiles.add(id, 'picked')
+        for (const seed of yield* allSeeds(pool)) {
+          if (tiles.full) break
+          yield* addSeed(tiles, seed)
+        }
+        addPopular(tiles)
+        return { tiles: tiles.list, maxPicks: SEED_PICKS_MAX }
+      }),
+    )
+  })
+
+/** The 3 Candidatos most similar to a picked tile that the grid does not
+ * show, to go right after it. */
+export const expandSeed = (
+  request: ExpandSeedRequest,
+): GridEffect<ReadonlyArray<SeedTile>> =>
+  withPool(request.attendees, (pool) =>
+    Effect.gen(function* () {
+      const shown = new Set([...request.shown, request.filmId])
+      const among = [...pool.candidates.keys()].filter((id) => !shown.has(id))
+      const films = yield* mostSimilar(
+        pool,
+        request.filmId,
+        among,
+        SEED_EXPANSION,
+      )
+      return films.map((film) => tileOf(pool, film, 'similar', request.filmId))
+    }),
+  )
