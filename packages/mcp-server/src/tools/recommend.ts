@@ -1,4 +1,9 @@
-import { recommendSession, SERIES_ORDER_MODES } from '@filmes/engine'
+import {
+  recommendSession,
+  SERIES_ORDER_MODES,
+  withWatchProviders,
+} from '@filmes/engine'
+import { Effect } from 'effect'
 import { z } from 'zod'
 import { defineTool, imdbId, sessionId } from '../tool.ts'
 
@@ -35,7 +40,7 @@ export default defineTool({
     'Cada filme em `films` traz `utility` (por Presente, 0 a 1, ou null quando não há Fato) e `evidence` agrupada por Presente ' +
     '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
     'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
-    '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
+    '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy` e `link`; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
     'e `coverage` ({withFact, attendees, withoutFact: slugs}). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
     '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation}): ' +
     '`value` é a calibrada pelas Notas da própria Pessoa, a que o Cartaz mostra; `raw` é a dos vizinhos antes da Calibração. ' +
@@ -242,13 +247,16 @@ export default defineTool({
       ),
   }),
   run: ({ child, childAge, request, ...rest }) =>
-    recommendSession({
-      ...rest,
-      request: request ?? null,
-      ...(childAge !== undefined
-        ? { child: childAge }
-        : child
-          ? { child: 0 }
-          : {}),
+    Effect.gen(function* () {
+      const recommendation = yield* recommendSession({
+        ...rest,
+        request: request ?? null,
+        ...(childAge !== undefined
+          ? { child: childAge }
+          : child
+            ? { child: 0 }
+            : {}),
+      })
+      return yield* withWatchProviders(recommendation)
     }),
 })
