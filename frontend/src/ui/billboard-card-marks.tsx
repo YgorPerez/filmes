@@ -266,40 +266,21 @@ function SwapRow({
   )
 }
 
-export function FilmMarksControls({
-  film,
-  people,
-  marks,
-  onChange,
-}: {
+type MarksProps = {
   film: BillboardFilm
   people: readonly BillboardPerson[]
   marks: FilmMarks
   onChange: (marks: FilmMarks) => void
-}) {
+}
+
+/** The Já vi of each Presente, with Todos. Many Presentes make a long row
+ * of Já vi: it opens from one option, and stays open once someone is
+ * marked (#277). */
+function SeenGroup({ film, people, marks, onChange }: MarksProps) {
   const { marks: copy } = BILLBOARD
-  const [opened, setOpened] = useState(false)
-  const commenting = opened || marks.comment !== ''
   const seen = new Set(marks.seen)
-  // Many Presentes make a long row of Já vi: it opens from one option,
-  // and stays open once someone is marked (#277).
   const [unfolded, setUnfolded] = useState(false)
   const folded = people.length > copy.seenFolded && !unfolded && seen.size === 0
-  const everyone = (
-    <Toggle
-      compact
-      pressed={seen.size === people.length}
-      onChange={(on) =>
-        onChange(
-          on
-            ? { ...marks, seen: people.map((p) => p.slug), rewatch: [] }
-            : { ...marks, seen: [] },
-        )
-      }
-    >
-      {copy.all}
-    </Toggle>
-  )
   const mark = (slug: string, on: boolean) => {
     const next = new Set(seen)
     if (on) next.add(slug)
@@ -311,44 +292,107 @@ export function FilmMarksControls({
     })
   }
   return (
+    <div
+      role="group"
+      aria-label={copy.seenGroup(film.position)}
+      className="flex flex-wrap items-center gap-x-xs gap-y-sm"
+    >
+      {/* One shape for any number of Presentes: the label, Todos, then
+       * each name; a long row wraps after a name, never Todos (#272). */}
+      {folded ? (
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => setUnfolded(true)}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {copy.seenMore}
+        </button>
+      ) : (
+        <>
+          <span className={`${label} mr-2xs`}>{copy.seen}</span>
+          {people.length > 1 && (
+            <SeenEveryone people={people} marks={marks} onChange={onChange} />
+          )}
+          {people.map((p) => (
+            <Toggle
+              key={p.slug}
+              compact
+              pressed={seen.has(p.slug)}
+              onChange={(on) => mark(p.slug, on)}
+            >
+              {p.label}
+            </Toggle>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}
+
+function SeenEveryone({ people, marks, onChange }: Omit<MarksProps, 'film'>) {
+  return (
+    <Toggle
+      compact
+      pressed={marks.seen.length === people.length}
+      onChange={(on) =>
+        onChange(
+          on
+            ? { ...marks, seen: people.map((p) => p.slug), rewatch: [] }
+            : { ...marks, seen: [] },
+        )
+      }
+    >
+      {BILLBOARD.marks.all}
+    </Toggle>
+  )
+}
+
+/** The comment, behind a link until it is opened or has text. */
+function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
+  const [opened, setOpened] = useState(false)
+  if (!opened && marks.comment === '')
+    return (
+      <button
+        type="button"
+        aria-expanded={false}
+        onClick={() => setOpened(true)}
+        className={buttonVariants({
+          variant: 'link',
+          className: 'self-start',
+        })}
+      >
+        {BILLBOARD.marks.openComment}
+      </button>
+    )
+  return (
+    <Comment
+      position={film.position}
+      comment={marks.comment}
+      opened={opened}
+      onChange={(comment) => onChange({ ...marks, comment })}
+    />
+  )
+}
+
+export function FilmMarksControls({
+  film,
+  people,
+  marks,
+  onChange,
+}: MarksProps) {
+  return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
       <SwapRow film={film} marks={marks} onChange={onChange} />
       <SwapWhy marks={marks} people={people} />
-      <div
-        role="group"
-        aria-label={copy.seenGroup(film.position)}
-        className="flex flex-wrap items-center gap-x-xs gap-y-sm"
-      >
-        {/* One shape for any number of Presentes: the label, Todos, then
-         * each name; a long row wraps after a name, never Todos (#272). */}
-        {folded ? (
-          <button
-            type="button"
-            aria-expanded={false}
-            onClick={() => setUnfolded(true)}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {copy.seenMore}
-          </button>
-        ) : (
-          <>
-            <span className={`${label} mr-2xs`}>{copy.seen}</span>
-            {people.length > 1 && everyone}
-            {people.map((p) => (
-              <Toggle
-                key={p.slug}
-                compact
-                pressed={seen.has(p.slug)}
-                onChange={(on) => mark(p.slug, on)}
-              >
-                {p.label}
-              </Toggle>
-            ))}
-          </>
-        )}
-      </div>
+      <SeenGroup
+        film={film}
+        people={people}
+        marks={marks}
+        onChange={onChange}
+      />
       {people
-        .filter((p) => seen.has(p.slug))
+        .filter((p) => marks.seen.includes(p.slug))
         .map((p) => (
           <SeenNote
             key={p.slug}
@@ -364,27 +408,7 @@ export function FilmMarksControls({
         marks={marks}
         onChange={onChange}
       />
-      {!commenting && (
-        <button
-          type="button"
-          aria-expanded={false}
-          onClick={() => setOpened(true)}
-          className={buttonVariants({
-            variant: 'link',
-            className: 'self-start',
-          })}
-        >
-          {copy.openComment}
-        </button>
-      )}
-      {commenting && (
-        <Comment
-          position={film.position}
-          comment={marks.comment}
-          opened={opened}
-          onChange={(comment) => onChange({ ...marks, comment })}
-        />
-      )}
+      <CommentField film={film} marks={marks} onChange={onChange} />
     </div>
   )
 }
