@@ -848,6 +848,11 @@ export {
   type RatingQueueRequest,
 } from './people/rating.ts'
 export {
+  ratingProgress,
+  type RatingProgress,
+  type RatingProgressRequest,
+} from './people/rating-progress.ts'
+export {
   tasteSummary,
   type TasteSummary,
   type TasteSummaryRequest,

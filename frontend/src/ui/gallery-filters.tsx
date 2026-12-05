@@ -230,11 +230,22 @@ export function GalleryFilters({
   options,
   search,
   onSearch,
+  path = GALLERY_PATH,
+  keep = {},
+  marks = true,
 }: {
   options: GalleryView['options']
   search: GallerySearch
   onSearch?: (next: GallerySearch) => void
+  /** Where the form goes: the rating mode's own page (#569). */
+  path?: string
+  /** Fields the form carries as they are (the rating mode's `pessoa`). */
+  keep?: Readonly<Record<string, string>>
+  /** "Já vi?" and "Na minha lista": the rating mode has neither. */
+  marks?: boolean
 }) {
+  const kept = new URLSearchParams(keep).toString()
+  const cleared = kept === '' ? path : `${path}?${kept}`
   const [generation, emitted] = useFormGeneration(search)
   const apply = (form: HTMLFormElement) => {
     const next = searchOf(form)
@@ -258,14 +269,17 @@ export function GalleryFilters({
         role="search"
         aria-label={GALLERY.filters}
         method="get"
-        action={GALLERY_PATH}
+        action={path}
         onSubmit={submit}
         onChange={onSearch && ((event) => apply(event.currentTarget))}
         className="flex flex-col gap-lg px-2xl pt-lg pb-tab-safe min-[900px]:p-0"
       >
         <SheetHead />
+        {Object.entries(keep).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
         <SelectFields options={options} search={search} />
-        <MarkFields search={search} />
+        {marks && <MarkFields search={search} />}
         <div className="flex flex-wrap items-center gap-md">
           <button
             type="submit"
@@ -275,7 +289,7 @@ export function GalleryFilters({
           </button>
           {filtersOn(search) > 0 && (
             <a
-              href={GALLERY_PATH}
+              href={cleared}
               className={buttonVariants({ variant: 'link' })}
             >
               {GALLERY.clear}

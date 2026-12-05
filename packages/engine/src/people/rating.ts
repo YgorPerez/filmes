@@ -228,8 +228,12 @@ export interface GivenRating {
 export interface PersonRateInput extends WrittenBy {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
-  /** At least one; a film given twice keeps the last. */
+  /** A film given twice keeps the last. */
   readonly ratings: ReadonlyArray<GivenRating>
+  /** Films she has seen and gives no Nota ("Vi, sem nota", #569): each a
+   * Já visto without one. A film also in `ratings` keeps its Nota. One of
+   * the two lists has a film at least. */
+  readonly seen?: ReadonlyArray<string>
 }
 
 export interface PersonRateResult {
@@ -238,21 +242,35 @@ export interface PersonRateResult {
   readonly added: number
 }
 
+const filmId = (film: string) =>
+  film.startsWith('tt')
+    ? Effect.succeed(film)
+    : invalidUsage(`não é um ID de filme (tt...): ${film}`)
+
+/** Each film's Nota, 0,5 to 5, or null for a film seen without one. */
+const ratingsOf = (input: PersonRateInput) =>
+  Effect.gen(function* () {
+    const ratings = new Map<string, number | null>()
+    for (const film of input.seen ?? []) ratings.set(yield* filmId(film), null)
+    for (const { film, rating } of input.ratings)
+      ratings.set(
+        yield* filmId(film),
+        (yield* readRating(`${rating}/10`)).rating,
+      )
+    if (ratings.size === 0)
+      return yield* invalidUsage('nenhuma nota para gravar')
+    return ratings
+  })
+
 /** Records the Notas the Pessoa gave on the rating screen, each a Já visto
- * with its Nota of 1 to 10, in one commit. A Nota off the scale or a film
- * out of the Catálogo refuses them all. */
+ * with its Nota of 1 to 10, and the films she saw without one, in one
+ * commit. A Nota off the scale or a film out of the Catálogo refuses them
+ * all. */
 export const personRate = (
   input: PersonRateInput,
 ): Effect.Effect<PersonRateResult, PersonWriteError, PersonServices> =>
   Effect.gen(function* () {
-    if (input.ratings.length === 0)
-      return yield* invalidUsage('nenhuma nota para gravar')
-    const ratings = new Map<string, number>()
-    for (const { film, rating } of input.ratings) {
-      if (!film.startsWith('tt'))
-        return yield* invalidUsage(`não é um ID de filme (tt...): ${film}`)
-      ratings.set(film, (yield* readRating(`${rating}/10`)).rating)
-    }
+    const ratings = yield* ratingsOf(input)
     return yield* writePerson(
       input,
       `pessoa notas ${input.person}: ${ratings.size}`,
