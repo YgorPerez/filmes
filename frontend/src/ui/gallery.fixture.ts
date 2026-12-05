@@ -1,0 +1,80 @@
+// The Galeria the stories show (#556): fixture films, four with a poster.
+import type { GalleryView } from '#/platform/gallery'
+import farol from './fixture-posters/tt9000101.svg?url'
+import milagres from './fixture-posters/tt9000601.svg?url'
+import estreia from './fixture-posters/tt9000701.svg?url'
+import ponte from './fixture-posters/tt9000801.svg?url'
+
+const TITLES = [
+  'Maré Baixa',
+  'Cidade de Vidro',
+  'As Horas Lentas',
+  'Sal & Ferrugem',
+  'Vento Norte',
+  'Quermesse',
+  'Cais 2',
+  'Fronteira',
+  'Escrever Cartas',
+  'Um título bem comprido que não cabe em duas linhas da capa',
+  'Casa Cheia',
+  'Rio Abaixo',
+]
+
+export const GALLERY_OPTIONS: GalleryView['options'] = {
+  genres: [
+    { id: 'Drama', label: 'Drama', films: 52 },
+    { id: 'Comedy', label: 'Comédia', films: 21 },
+    { id: 'Horror', label: 'Terror', films: 9 },
+  ],
+  countries: [
+    { id: 'Q155', label: 'Brasil', films: 40 },
+    { id: 'Q142', label: 'França', films: 12 },
+  ],
+  languages: [
+    { id: 'Q5146', label: 'português', films: 38 },
+    { id: 'Q150', label: 'francês', films: 11 },
+  ],
+}
+
+export const GALLERY_PAGE: GalleryView = {
+  films: [
+    {
+      id: 'tt9000601',
+      title: 'Pequenos Milagres',
+      year: 2019,
+      rating: '7,9',
+      poster: milagres,
+    },
+    {
+      id: 'tt9000701',
+      title: 'Noite de Estreia',
+      year: 2022,
+      rating: '7,1',
+      poster: estreia,
+    },
+    {
+      id: 'tt9000101',
+      title: 'O Farol de Areia',
+      year: 2012,
+      rating: null,
+      poster: farol,
+    },
+    {
+      id: 'tt9000801',
+      title: 'A Ponte',
+      year: 2016,
+      rating: '8,2',
+      poster: ponte,
+    },
+    ...TITLES.map((title, i) => ({
+      id: `tt90009${String(i).padStart(2, '0')}`,
+      title,
+      year: 1990 + i * 3,
+      rating: i % 3 === 0 ? null : `${7 + (i % 3) / 10}`.replace('.', ','),
+      poster: null,
+    })),
+  ],
+  total: 1234,
+  more: true,
+  options: GALLERY_OPTIONS,
+}

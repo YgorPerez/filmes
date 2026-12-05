@@ -10,7 +10,7 @@
 import { Effect } from 'effect'
 import { resolvePerson } from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
+import type { DataStore } from '../data/DataStore.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { genreInPortuguese, imdbGenresOf } from './genres.ts'
@@ -191,7 +191,7 @@ function filtersOf(
  * `unknown_person` on a name of no one. */
 export const browseCatalog = (
   request: BrowseRequest,
-): Effect.Effect<BrowsePage, EngineError | SqliteError, Sqlite | Environment> =>
+): Effect.Effect<BrowsePage, EngineError | SqliteError, Sqlite | DataStore> =>
   Effect.gen(function* () {
     const sort = request.sort ?? 'votes'
     if (!BROWSE_SORTS.includes(sort))
