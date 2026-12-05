@@ -151,6 +151,13 @@ export const Weights = Schema.Struct({
   critics: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
+  /** Trocado recente (#522): the window in days, the score lost per
+   * Session and how many Sessions count. */
+  recent_swaps: Schema.Struct({
+    days: Count,
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    max_sessions: Count,
+  }),
   no_sad: Schema.Struct({
     min_users_sad: Count,
     min_users_heavy_theme: Count,
