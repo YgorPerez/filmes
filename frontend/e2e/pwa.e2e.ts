@@ -30,6 +30,25 @@ test('every page links a valid manifest and its icons', async ({ page }) => {
   )
 })
 
+test('Chrome finds nothing that keeps the app from being installed', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/entrar')
+  await page.evaluate(async () => navigator.serviceWorker.ready)
+  const devtools = await context.newCDPSession(page)
+  const { installabilityErrors } = await devtools.send(
+    'Page.getInstallabilityErrors',
+  )
+  // Every Playwright context is incognito, where Chrome installs nothing;
+  // anything else (the manifest, an icon, the worker) is the app's.
+  expect(
+    installabilityErrors.filter(({ errorId }) => errorId !== 'in-incognito'),
+  ).toEqual([])
+  const { errors } = await devtools.send('Page.getAppManifest')
+  expect(errors).toEqual([])
+})
+
 test('without network, a navigation shows the offline page', async ({
   page,
   context,
