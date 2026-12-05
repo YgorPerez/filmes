@@ -1,0 +1,156 @@
+// The film page (#472): everything the Catálogo knows of one film, and,
+// for whoever looks, her own Fatos on it and why she would like it.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'vite-plus/test'
+import { filmPage, personState, personVeto, type Vars } from '../src/index.ts'
+import { ROOT, useFixture, type Fixture } from './fixture.ts'
+
+/** Taste neighbours the small fixture can give: 3 of them, 5 films in
+ * common, as in the bet's tests. */
+const fewNeighbours = (fixture: Fixture): Vars => {
+  const weights = readFileSync(join(ROOT, 'config/weights.toml'), 'utf8')
+  const from = 'k = 50\nmin_shared = 10'
+  if (!weights.includes(from)) throw new Error(`weights.toml has no ${from}`)
+  const file = join(fixture.root, 'weights-test.toml')
+  writeFileSync(file, weights.replace(from, 'k = 3\nmin_shared = 5'))
+  return { FILMES_PESOS: file }
+}
+
+test('the film’s Catálogo data: titles, credits, genres and IMDb', async () => {
+  const fixture = useFixture()
+
+  const page = await fixture.ok(filmPage({ id: 'tt9000101' }))
+
+  expect(page).toMatchObject({
+    id: 'tt9000101',
+    title: 'O Farol de Areia',
+    originalTitle: null,
+    year: 2012,
+    runtime: 112,
+    duration: '1h52',
+    votes: 45000,
+    imdbUrl: 'https://www.imdb.com/title/tt9000101/',
+    directors: [{ id: 'Q9000001', name: 'Helena Prado' }],
+    writers: [{ id: 'Q9001901', name: 'Ana Ruiz' }],
+    cast: [],
+    series: [],
+    viewer: null,
+  })
+})
+
+test('an id out of the Catálogo is unknown_target', async () => {
+  const fixture = useFixture()
+
+  const outcome = await fixture.run(filmPage({ id: 'tt0000000' }))
+
+  expect(outcome).toEqual({
+    exitCode: 1,
+    output: {
+      error: {
+        code: 'unknown_target',
+        message: 'tt0000000 não está no Catálogo',
+      },
+    },
+  })
+})
+
+test('the viewer’s Nota, Já visto and Evidence on a film she rated', async () => {
+  const fixture = useFixture()
+
+  const page = await fixture.ok(filmPage({ id: 'tt9000101', viewer: 'bruno' }))
+
+  expect(page.viewer).toMatchObject({
+    person: 'bruno',
+    rating: {
+      value: 10,
+      text: '10',
+      date: '2025-06-01',
+      source: 'Letterboxd do Bruno',
+    },
+    seen: { date: '2025-06-01', source: 'Letterboxd do Bruno' },
+    watchlist: null,
+    vetoes: [],
+    statements: [],
+  })
+  expect(page.viewer?.lines.slice(0, 2)).toEqual([
+    {
+      strength: 'strong',
+      text: 'já viu',
+      source: 'Letterboxd do Bruno',
+      against: true,
+    },
+    {
+      strength: 'strong',
+      text: 'deu 9 de 10 a Maré Baixa (2015), também de Helena Prado',
+      source: 'Letterboxd do Bruno',
+      against: false,
+    },
+  ])
+})
+
+test('a film the viewer never rated: no Nota, and her Nota prevista', async () => {
+  const fixture = useFixture()
+
+  const page = await fixture.ok(
+    filmPage({ id: 'tt9000601', viewer: 'bruno' }),
+    fewNeighbours(fixture),
+  )
+
+  expect(page.title).toBe('Pequenos Milagres')
+  expect(page.viewer).toMatchObject({ rating: null, seen: null })
+  expect(page.viewer?.predicted).toMatchObject({ text: '8,8' })
+  expect(page.viewer?.predicted?.value).toBeCloseTo(8.84, 2)
+  expect(page.viewer?.lines.length).toBeGreaterThan(0)
+})
+
+test('the top-billed cast and the series in release order', async () => {
+  const fixture = useFixture()
+
+  const flight = await fixture.ok(filmPage({ id: 'tt9001902' }))
+  const pier = await fixture.ok(filmPage({ id: 'tt9016502' }))
+
+  expect(flight.cast).toEqual([{ id: 'Q9001902', name: 'Rita Lobo' }])
+  expect(pier.series).toEqual([
+    {
+      id: 'Q9016501',
+      name: 'Trilogia do Cais',
+      films: [
+        { id: 'tt9016501', title: 'Cais', year: 2010, current: false },
+        { id: 'tt9016502', title: 'Cais 2', year: 2012, current: true },
+        { id: 'tt9016503', title: 'Cais 3', year: 2014, current: false },
+        { id: 'tt9016504', title: 'Cais: Origens', year: 2016, current: false },
+      ],
+    },
+  ])
+})
+
+test('the viewer’s Veto on one of the film’s entities and her Declarado on it', async () => {
+  const fixture = useFixture()
+  await fixture.ok(
+    personVeto({
+      person: 'bruno',
+      text: 'nunca vê terror',
+      target: 'Q9001801',
+    }),
+  )
+  await fixture.ok(
+    personState({
+      person: 'bruno',
+      text: 'odiei o final',
+      target: 'tt9001801',
+      reaction: 'dislike',
+      source: 'conversa',
+      date: '2026-11-02',
+    }),
+  )
+
+  const page = await fixture.ok(filmPage({ id: 'tt9001801', viewer: 'bruno' }))
+
+  expect(page.viewer?.vetoes).toEqual([
+    { text: 'nunca vê terror', target: 'Terror' },
+  ])
+  expect(page.viewer?.statements).toEqual([
+    { text: 'odiei o final', date: '2026-11-02', source: 'conversa' },
+  ])
+})
