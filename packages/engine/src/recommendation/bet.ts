@@ -17,6 +17,7 @@ import { guessStrength } from '../evidence/ruler.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { BetRecord } from '../sessions/bet-record.ts'
 import { NEUTRAL_UTILITY } from './rule.ts'
+import { RECENT_SWAPS_TABLE } from './signals/recent-swaps.ts'
 import { TASTE_NEIGHBORS_TABLE } from './signals/taste-neighbors.ts'
 
 export const CAUTIOUS_BET_REASON =
@@ -195,3 +196,8 @@ export const hasLittleEvidence = (
   )
   return facts.length <= weights.bet.max_facts
 }
+
+/** The Aposta skips a film Trocado in a recent Session (#522): its film
+ * lines carry the Trocado recente. */
+export const swappedRecently = (filmLines: ReadonlyArray<Evidence>): boolean =>
+  filmLines.some((e) => e.factId?.startsWith(`${RECENT_SWAPS_TABLE}:`))
