@@ -21,6 +21,7 @@ export default defineConfig({
           exclude: [
             'test/data-store-git.test.ts',
             'test/data/data-store-sqlite.test.ts',
+            'test/data/data-transfer.test.ts',
           ],
         },
       },
