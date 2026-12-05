@@ -15,7 +15,7 @@
 
 import { Effect } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
-import { DataWriter } from '../data/DataWriter.ts'
+import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { syncAttendeesTrakt } from '../imports/trakt-sync.ts'
 import {
@@ -90,7 +90,7 @@ const STALE_EDIT = 'a Sessão mudou; tente de novo'
  * has Feedback (`conferir_aberta`). */
 export const openSessionFront = (
   id: string,
-): Effect.Effect<YamlMapping, EngineError, Environment> =>
+): Effect.Effect<YamlMapping, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(id)
     if (!isOpen(frontmatter))
@@ -207,10 +207,10 @@ export const redoSession = (
 > =>
   Effect.gen(function* () {
     const { today } = yield* Run
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const owner = yield* sessionOwner(id)
     const author = yield* authorFor(owner)
-    return yield* writer.write(
+    return yield* writer.transaction(
       { author, message: `redo session ${id}` },
       (db) =>
         Effect.gen(function* () {

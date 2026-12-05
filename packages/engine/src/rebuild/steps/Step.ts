@@ -3,6 +3,7 @@
 // transaction.
 
 import type { Effect } from 'effect'
+import type { DataStore } from '../../data/DataStore.ts'
 import type { EngineError } from '../../runtime/EngineError.ts'
 import type { Environment } from '../../runtime/Environment.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
@@ -12,5 +13,5 @@ export interface Step {
   readonly name: string
   readonly load: (
     db: Connection,
-  ) => Effect.Effect<void, EngineError | SqliteError, Environment>
+  ) => Effect.Effect<void, EngineError | SqliteError, Environment | DataStore>
 }

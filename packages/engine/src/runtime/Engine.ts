@@ -6,7 +6,7 @@
 // Nothing above `packages/engine` writes Effect code to call it.
 
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
-import { DataWriter } from '../data/DataWriter.ts'
+import { DataStore } from '../data/DataStore.ts'
 import { DoesTheDogDie } from '../sources/DoesTheDogDie.ts'
 import { Omdb } from '../sources/Omdb.ts'
 import { Transport } from '../sources/Source.ts'
@@ -25,7 +25,7 @@ export type EngineServices =
   | Environment
   | Today
   | Sqlite
-  | DataWriter
+  | DataStore
   | SourceCache
   | Omdb
   | DoesTheDogDie
@@ -43,14 +43,14 @@ const sourcesLayer = Layer.mergeAll(
   Layer.provideMerge(SourceCache.layer),
 )
 
-/** The process-wide services, from the environment variables. The writer
+/** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). */
 export const engineLayer = (
   vars: Vars,
 ): Layer.Layer<EngineServices, EngineError> =>
   Layer.mergeAll(
     Today.layer,
-    DataWriter.layer.pipe(Layer.provideMerge(Sqlite.layer)),
+    DataStore.git.pipe(Layer.provideMerge(Sqlite.layer)),
     sourcesLayer,
   ).pipe(Layer.provideMerge(Environment.layerFrom(vars)))
 
