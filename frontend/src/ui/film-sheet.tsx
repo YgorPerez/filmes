@@ -11,7 +11,7 @@ import {
 import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
-import { FilmCover } from './session-link'
+import { FilmCover } from './kit/film-cover'
 import { SHEET } from './film-sheet.copy'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
