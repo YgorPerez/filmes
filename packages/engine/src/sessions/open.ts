@@ -2,7 +2,7 @@
 // (`sessao/__init__.py` `abrir` and `abertas`, `comandos/recomendar.py`).
 //
 // Opening writes `sessions/<id>.md` with no Feedback yet, syncs its rows in
-// the same transaction, and commits it to filmes-dados (`DataWriter`),
+// the same transaction, and commits it to filmes-dados (`DataStore`),
 // signed by the request's Dono. The id is the date and the Presentes other
 // than the Dono (the Dono alone when there is no one else).
 
@@ -12,16 +12,15 @@ import {
   starsOf,
   type EarlierFilm,
 } from './history.ts'
-import { join } from 'node:path'
 import { Clock, Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../compat/compare.ts'
 import { pyFloat, pyInt } from '../compat/fact-id.ts'
 import {
   authorOf,
-  DataWriter,
+  DataStore,
   ENGINE_AUTHOR,
   type Author,
-} from '../data/DataWriter.ts'
+} from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
   isMapping,
@@ -32,7 +31,7 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import { peopleFolder, readPerson } from '../people/people.ts'
+import { readPersonBySlug } from '../people/people.ts'
 import type {
   Constraint,
   StoredConstraint,
@@ -244,9 +243,7 @@ export const authorFor = (
 ): Effect.Effect<Author, never, EngineServices> =>
   owner === undefined
     ? Effect.succeed(ENGINE_AUTHOR)
-    : Effect.flatMap(peopleFolder, (folder) =>
-        readPerson(join(folder, `${owner}.md`)),
-      ).pipe(
+    : readPersonBySlug(owner).pipe(
         Effect.map(authorOf),
         Effect.orElseSucceed(() => ENGINE_AUTHOR),
       )
@@ -264,9 +261,9 @@ export const openSession = (
   Effect.gen(function* () {
     const { today } = yield* Run
     const owners = yield* (yield* Sqlite).read(requestOwners)
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const attendees = recommendation.attendees
-    return yield* writer.write(
+    return yield* writer.transaction(
       {
         author: yield* authorFor(owners[0]),
         message: `open session ${today} (${attendees.join(', ')})`,

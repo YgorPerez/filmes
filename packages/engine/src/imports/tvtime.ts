@@ -14,7 +14,7 @@ import { attempt } from './attempt.ts'
 import { inCatalog, leftOutFilm, type LeftOutFilm } from './film-ids.ts'
 import { basename } from 'node:path'
 import { Effect } from 'effect'
-import { DataWriter, type Author } from '../data/DataWriter.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
@@ -45,7 +45,7 @@ import { tasteChange, tasteSnapshot, type TasteChange } from './taste-change.ts'
 /** The rows of every backup the Pessoa has stored, in record order. */
 const personTvTimeRows = (
   person: Person,
-): Effect.Effect<LetterboxdRow[], EngineError, Environment> =>
+): Effect.Effect<LetterboxdRow[], EngineError, Environment | DataStore> =>
   Effect.map(
     storedImports(person, TVTIME_KIND, (path, content) =>
       attempt(() => readTvTimeBackup(basename(path), content)),
@@ -80,7 +80,11 @@ const outsideCatalog = (
 export const tvTimeLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const rows = yield* personTvTimeRows(person)
     const years = new Map(rows.map((row) => [row.imdb, row.year]))
@@ -131,14 +135,14 @@ export const importTvTime = (
 ): Effect.Effect<
   TvTimeImport,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | Tmdb | DataWriter
+  Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
     const zip = tvTimeZip(input.original, input.content)
     const rows = yield* attempt(() => readTvTimeBackup(input.original, zip))
     const kept = yield* attempt(() => keptTvTimeBackup(input.original, zip))
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       {
         author: input.author,
         message: `import ${TVTIME_KIND} ${input.person}: ${input.original}`,
