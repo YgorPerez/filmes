@@ -121,6 +121,8 @@ Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). To
 
 Outro Dia Qualquer tem mais votos. Sua tag e seu escore ficam abaixo dos pisos, então ele fica à frente dos demais quando empatam sem bônus.
 
+Filmes `tt90530NN`, para o Clima com gênero do IMDb nas tags (#530): Trincheira Fria (53001, Drama e War) e Cerco Noturno (53002, Thriller) têm "tense" 0,95 no genoma, e só o segundo é tenso; Labirinto de Espelhos (53003, Action e Sci-Fi) tem "twist ending" 0,95 e "mindfuck" 0,92, fora do pra pensar; O Peso do Silêncio (53004, Drama) tem "philosophical" 0,9, que o sustenta. Os quatro têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
+
 O gênero comédia usa o QID real (`Q157443`), porque o vocabulário de Climas (`config/climas.toml`) aponta para QIDs reais. Tags e QIDs da fixture têm de existir nos vocabulários de `config/`; trocar uma tag de lá pode quebrar `test_clima.py`.
 
 ### Restrições

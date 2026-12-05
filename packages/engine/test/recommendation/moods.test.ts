@@ -337,3 +337,42 @@ describe('group or alone', () => {
     )
   })
 })
+
+// Films 53001 to 53004 have 900 votes, so they are Candidates only when the
+// test lowers `min_votes` (see the fixture's LEIAME, #530).
+describe('the Clima gated by IMDb genre (#530)', () => {
+  const askLow = (fixture: Fixture, moods: string[]) =>
+    engineRecommendation(
+      fixture,
+      { attendees: ['dono'], count: 100, moods },
+      weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'),
+    )
+
+  test('a war film with "tense" gets no tenso bonus; a Thriller does', async () => {
+    const out = await askLow(useFixture(), ['tenso'])
+
+    expect(lines(out, 'Trincheira Fria')).toEqual([])
+    expect(lines(out, 'Cerco Noturno')).toEqual([
+      [
+        'Clima tenso: relevância 0,95 da tag "tense" para o filme no Tag Genome',
+        'moderate',
+        'review',
+      ],
+    ])
+    // A film with no IMDb genre loaded keeps its tags.
+    expect(lines(out, 'Dia de Feira')).toHaveLength(1)
+  })
+
+  test('a twist film gets no pra pensar bonus; a philosophical one does', async () => {
+    const out = await askLow(useFixture(), ['pra pensar'])
+
+    expect(lines(out, 'Labirinto de Espelhos')).toEqual([])
+    expect(lines(out, 'O Peso do Silêncio')).toEqual([
+      [
+        'Clima pra pensar: relevância 0,90 da tag "philosophical" para o filme no Tag Genome',
+        'moderate',
+        'review',
+      ],
+    ])
+  })
+})
