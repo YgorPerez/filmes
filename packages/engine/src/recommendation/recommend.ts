@@ -97,6 +97,7 @@ import {
   type Regenerate,
 } from './kept.ts'
 import { resolveMoods } from './moods.ts'
+import { resolveTags } from './tag-vocabulary.ts'
 import {
   DEFAULT_RULE,
   ruleKey,
@@ -197,6 +198,8 @@ export interface RankOptions {
   readonly moods?: ReadonlyArray<string>
   /** Climas from Cartaz comments, for open places only. */
   readonly refillMoods?: ReadonlyArray<string>
+  /** The tags that pull the order (`tags`, #587). */
+  readonly tags?: ReadonlyArray<string>
   /** The Candidates prepared once for many rounds (`avaliar`). */
   readonly selection?: CandidateSelection
   /** A refazer of a Session (Python's `regerar`): the kept films stay at
@@ -327,6 +330,8 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
         )
       }
     }
+    const tags = yield* resolveTags(db, options.tags ?? [])
+    for (const warning of tags.warnings) yield* run.warn(warning)
     const refill = options.refillMoods?.length
       ? (yield* resolveMoods(options.refillMoods)).moods
       : []
@@ -354,6 +359,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       attendees,
       moods: moods.moods,
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
+      tags: tags.tags,
       scales,
     }
     return {
@@ -1319,6 +1325,7 @@ export const rankRequest = (
           rule,
           constraints: asked,
           moods: request.moods ?? [],
+          ...(request.tags !== undefined && { tags: request.tags }),
           ...(request.refillMoods !== undefined && {
             refillMoods: request.refillMoods,
           }),

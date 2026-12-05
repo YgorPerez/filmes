@@ -18,6 +18,8 @@ const fields = recommend.input.pick({
   noSlow: true,
   noMoods: true,
   onlyMoods: true,
+  tags: true,
+  onlyTags: true,
   similar: true,
   seriesOrder: true,
 })

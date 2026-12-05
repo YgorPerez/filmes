@@ -115,6 +115,15 @@ export {
 } from './recommendation/header.ts'
 export { readMoods, resolveMoods, type Mood } from './recommendation/moods.ts'
 export {
+  searchTags,
+  TAG_SEARCH_LIMIT,
+  TAG_SEARCH_LIMIT_MAX,
+  type TagMatch,
+  type TagSearch,
+  type TagSearchRequest,
+  type TagSource,
+} from './recommendation/tag-vocabulary.ts'
+export {
   readPresets,
   type Preset,
   type PresetFields,

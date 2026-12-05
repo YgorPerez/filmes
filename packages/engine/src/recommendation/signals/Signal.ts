@@ -13,6 +13,7 @@ import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import type { Candidate } from '../candidates.ts'
 import type { Mood } from '../moods.ts'
+import type { Tag } from '../tag-vocabulary.ts'
 
 /** What the signals get (Python's `Rodada`). */
 export interface Round {
@@ -29,6 +30,8 @@ export interface Round {
     readonly moods: ReadonlyArray<Mood>
     readonly kept: (filmId: string) => boolean
   }
+  /** The tags asked for (`tags`, #587), in the order asked. */
+  readonly tags: ReadonlyArray<Tag>
   /** Each Presente's Escala, read once for the round: every signal reads
    * her Notas on the same scale. */
   readonly scales: ReadonlyMap<string, RatingScale>
