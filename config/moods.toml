@@ -17,6 +17,11 @@
 # ficam de fora dela, porque "creepy" e "suspense" estão em muito thriller. Um
 # Clima sem `imdb_genres` deixa o filme pela Tag própria dele (#439).
 #
+# `tag_genres` são os gêneros do IMDb sem os quais as tags do Clima não
+# sustentam o filme (#530): "tense" está em Dunkirk e Apollo 13, que não são
+# suspense. O gênero do Wikidata não passa por esse filtro, e um filme sem
+# gênero do IMDb carregado fica com as tags.
+#
 # Os nomes aparecem como chips no Cartaz, na ordem do arquivo.
 #
 # As tags estão em minúsculas, como nas tabelas tags_movielens e genoma. Todas
@@ -40,7 +45,8 @@ imdb_genres = ["Comedy"]
 tags = ["tense", "suspense", "suspenseful", "intense", "thriller"]
 # filme de suspense, thriller psicológico
 genres = ["Q2484376", "Q590103"]
-imdb_genres = ["Thriller"]
+imdb_genres = ["Thriller", "Mystery"]
+tag_genres = ["Thriller", "Mystery", "Crime", "Horror"]
 
 ["romântico"]
 tags = ["romantic", "romance", "love story", "good romantic comedies"]
@@ -53,7 +59,11 @@ tags = ["tearjerker", "sad", "emotional", "touching", "moving", "bittersweet"]
 genres = []
 
 ["pra pensar"]
-tags = ["thought-provoking", "philosophical", "mindfuck"]
+# Só as tags de reflexão (#530): "thought-provoking", "mindfuck", "twist
+# ending" e "complicated" estão em Inception, Um Sonho de Liberdade e Troia.
+# "psychological", "surreal" e "bleak" ficaram de fora: trazem Jogos Mortais,
+# O Máskara e Batman.
+tags = ["philosophical", "existentialism", "introspective", "meditative", "reflective"]
 genres = []
 
 [assustador]

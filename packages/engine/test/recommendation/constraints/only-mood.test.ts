@@ -14,7 +14,7 @@ import {
   storedConstraints,
 } from '../../../src/index.ts'
 import { useFixture, type Fixture } from '../../fixture.ts'
-import { engineRecommendation, titles } from '../support.ts'
+import { engineRecommendation, titles, weightsWith } from '../support.ts'
 
 const all = (fixture: Fixture, onlyMoods?: string[]) =>
   engineRecommendation(fixture, {
@@ -36,6 +36,20 @@ test('keeps only the films of one of the Clima IMDb genres', async () => {
   expect(after).toEqual(expect.arrayContaining(COMEDIES))
   expect(after).not.toContain('Dia de Feira') // funny, but no IMDb Comedy
   expect(after).not.toContain('Maré Baixa')
+})
+
+test('"só tenso" keeps the Thriller and leaves the tense war film out (#530)', async () => {
+  const fixture = useFixture()
+  const after = titles(
+    await engineRecommendation(
+      fixture,
+      { attendees: ['dono'], count: 200, onlyMoods: ['tenso'] },
+      weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'),
+    ),
+  )
+
+  expect(after).toContain('Cerco Noturno')
+  expect(after).not.toContain('Trincheira Fria')
 })
 
 test('a Clima with no IMDb genre keeps the film by its own tag', async () => {
