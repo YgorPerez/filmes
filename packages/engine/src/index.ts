@@ -759,6 +759,8 @@ export {
 } from './catalog/model-tags.ts'
 export { withDatabaseFile } from './sqlite/Sqlite.ts'
 export { reloadData, type DataReload } from './data/reload.ts'
+export { importData, type DataImported } from './data/import.ts'
+export { exportData, type DataExported } from './data/export.ts'
 export {
   evaluate,
   evaluationsFolder,
