@@ -16,7 +16,8 @@
 //     feedback: null                      # {recorded_on, reactions} once given
 //
 // Later tickets add `shown`, `kept`, `dropped`, `replies`, `swapped`, `votes`,
-// `redone_on` and `versions` (the earlier versions, oldest first); the
+// `redone_on`, `versions` (the earlier versions, oldest first) and
+// `reminded` (`{slug: date}`, who got a Lembrete, #580); the
 // current version is the top of the frontmatter, numbered
 // `len(versions) + 1`.
 //
