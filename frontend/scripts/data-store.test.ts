@@ -48,9 +48,11 @@ describe('data-store', () => {
       await runDataStore({ argv: ['export', usersDb, out], env, print }),
     ).toBe(0)
 
-    const [imported, exported] = printed.map((text) => JSON.parse(text))
-    expect(imported.files).toBe(exported.files)
-    expect(exported).toMatchObject({ written: imported.files, removed: 0 })
+    const [imported, exported] = printed.map(
+      (text) => JSON.parse(text) as { files: number },
+    )
+    expect(imported?.files).toBe(exported?.files)
+    expect(exported).toMatchObject({ written: imported?.files, removed: 0 })
     const someone = git(fixture.data, 'ls-files').split('\n')[0] ?? ''
     expect(readFileSync(join(out, someone))).toEqual(
       readFileSync(join(fixture.data, someone)),

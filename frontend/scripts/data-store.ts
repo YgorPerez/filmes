@@ -14,7 +14,7 @@
 // Runs on plain `node`, which reads TypeScript by itself.
 
 import { join, resolve } from 'node:path'
-import { exportData, importData, makeEngine } from '@filmes/engine'
+import { exportData, importData, makeEngine, type Engine } from '@filmes/engine'
 import { REPO } from './db-build.ts'
 
 const USAGE = [
@@ -28,9 +28,15 @@ const parse = (argv: readonly string[]) => {
   if (first === undefined || second === undefined || rest.length > 0)
     return null
   if (command === 'import')
-    return { usersDb: second, operation: importData(resolve(first)) }
+    return {
+      usersDb: second,
+      run: (engine: Engine) => engine.run(importData(resolve(first))),
+    }
   if (command === 'export')
-    return { usersDb: first, operation: exportData(resolve(second)) }
+    return {
+      usersDb: first,
+      run: (engine: Engine) => engine.run(exportData(resolve(second))),
+    }
   return null
 }
 
@@ -62,7 +68,7 @@ export async function runDataStore({
     FILMES_BANCO: `${usersDb}.no-database`,
   })
   try {
-    const outcome = await engine.run(parsed.operation)
+    const outcome = await parsed.run(engine)
     print(JSON.stringify(outcome.output))
     return outcome.exitCode
   } finally {
