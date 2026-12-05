@@ -6,7 +6,7 @@
 import { Effect } from 'effect'
 import { pyInt } from '../compat/fact-id.ts'
 import { pyStrip } from '../compat/text.ts'
-import { DataWriter, type Author } from '../data/DataWriter.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { yamlToJson, type YamlValue } from '../data/yaml.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -312,12 +312,12 @@ const decide = (
 ): Effect.Effect<
   QueueDecision,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | Tmdb | DataWriter
+  Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const action = decided.film === undefined ? 'discard' : 'confirm'
-    return yield* writer.write(
+    return yield* writer.transaction(
       { author, message: `letterboxd queue ${action} ${id}` },
       (db) => recordDecision(db, id, decided),
     )
@@ -349,11 +349,11 @@ export const reopenQueueItem = (input: {
 }): Effect.Effect<
   { readonly id: string; readonly name: string; readonly year: number | null },
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | Tmdb | DataWriter
+  Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       { author: input.author, message: `letterboxd queue reopen ${input.id}` },
       (db) =>
         Effect.gen(function* () {
