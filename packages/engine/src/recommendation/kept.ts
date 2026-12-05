@@ -19,6 +19,7 @@
 //     {position, id, title, cause: 'veto', person: slug, text: 'the Veto as said'}
 //     {position, id, title, cause: 'min_rating', label: 'nota 6,5 no IMDb, abaixo de 7'}
 //     {position, id, title, cause: 'mood'}
+//     {position, id, title, cause: 'panel'}
 //
 // `position` is the film's number in the previous version. `seen` holds when
 // some Presente, of now or of the previous version, has a Já visto of the
@@ -35,6 +36,7 @@
 // Another Clima (#179) also replaces the whole list: whoever leaves without
 // being a Já vi nor swapped by the Dono has the `mood` cause. It stays
 // eligible: the Clima only pulls the order, and the film fell below the cut.
+// Another Painel (#481) too, with the `panel` cause.
 //
 // The film that comes back from the previous version does not get the "novo"
 // mark, kept or not.
@@ -90,6 +92,9 @@ export interface Regenerate {
   /** The request asks for other Climas than the previous version's, which
    * also replaces the whole list. */
   readonly newMood: boolean
+  /** The request asks for another Painel than the previous version's
+   * (#481), which also replaces the whole list. */
+  readonly newPanel: boolean
   /** Film → who gave it a Vi e gostei / Vi e não gostei in the Session
    * (#378), waiting or not: a Já vi as the Cartaz's. */
   readonly gestured: ReadonlyMap<string, ReadonlyArray<string>>
@@ -104,6 +109,7 @@ export type DropCause =
   | { readonly cause: 'seen'; readonly people: ReadonlyArray<string> }
   | { readonly cause: 'swapped' }
   | { readonly cause: 'mood' }
+  | { readonly cause: 'panel' }
   | RemovalCause
 
 /** Why a kept film was removed: a Restrição, a Veto or the minimum rating. */
@@ -154,6 +160,7 @@ export const rankKept = <A>(
 /** How a refazer regenerates: `keep`, the films asked to stay; `swapped`,
  * what the Dono swapped from the screen; `replacing`, the new Restrição
  * that replaces the whole list; `newMood`, whether the Climas changed;
+ * `newPanel`, whether the Painel changed;
  * `preservePositions`, whether each Mantido stays at its own number (an
  * edit of the Session) instead of the Votos ordering them. */
 export interface RegenerateOptions {
@@ -161,6 +168,7 @@ export interface RegenerateOptions {
   readonly swapped: ReadonlySet<string>
   readonly replacing: Constraint | undefined
   readonly newMood: boolean
+  readonly newPanel: boolean
   readonly preservePositions: boolean
 }
 
@@ -168,7 +176,14 @@ export interface RegenerateOptions {
  * and the warnings of the kept films that were not on it (`preparar`). */
 export const prepareRegenerate = (
   front: YamlMapping,
-  { keep, swapped, replacing, newMood, preservePositions }: RegenerateOptions,
+  {
+    keep,
+    swapped,
+    replacing,
+    newMood,
+    newPanel,
+    preservePositions,
+  }: RegenerateOptions,
 ): { readonly regenerate: Regenerate; readonly warnings: string[] } => {
   const version = currentVersion(front)
   const screen = shownFilms(version)
@@ -209,6 +224,7 @@ export const prepareRegenerate = (
       swapped,
       replacing,
       newMood,
+      newPanel,
       gestured: gesturedFilms(front),
       ...(bet !== undefined && bet !== null && { bet: pyStrValue(bet) }),
       ...(isCautiousBet(stored) && { cautiousBet: true }),
@@ -380,6 +396,8 @@ export const droppedFilms = (
         list.push({ ...base, ...byConstraint(regenerate.replacing) })
       else if (regenerate.newMood && !regenerate.swapped.has(film.id))
         list.push({ ...base, cause: 'mood' })
+      else if (regenerate.newPanel && !regenerate.swapped.has(film.id))
+        list.push({ ...base, cause: 'panel' })
       else list.push({ ...base, cause: 'swapped' })
     }
     return list

@@ -124,6 +124,14 @@ export {
   type TagSource,
 } from './recommendation/tag-vocabulary.ts'
 export {
+  panelSliders,
+  type Panel,
+  type PanelSlider,
+  type PanelStep,
+  type PanelStepNumber,
+  type SliderName,
+} from './recommendation/panel.ts'
+export {
   readPresets,
   type Preset,
   type PresetFields,

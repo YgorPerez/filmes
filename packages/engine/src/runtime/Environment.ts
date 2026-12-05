@@ -73,6 +73,7 @@ export type ConfigName =
   | 'request_reading'
   | 'presets'
   | 'tag_labels'
+  | 'panel'
 
 const LocalToml = Schema.Struct({
   paths: Schema.optionalKey(

@@ -11,6 +11,7 @@ import { group } from './group.ts'
 import { groupPick } from './group-pick.ts'
 import { imdbRating } from './imdb-rating.ts'
 import { neighbors } from './neighbors.ts'
+import { panel } from './panel.ts'
 import { seen } from './seen.ts'
 import type { Signal } from './Signal.ts'
 import { stated } from './stated.ts'
@@ -32,4 +33,5 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   watchlist,
   groupPick,
   tag,
+  panel,
 ]
