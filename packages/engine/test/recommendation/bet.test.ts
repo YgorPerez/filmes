@@ -409,7 +409,7 @@ test.each(['erase', 'keep_taste'] as const)(
   async (mode) => {
     const fixture = useFixture()
     const vars = betWeights(fixture, [
-      'min_success_rate = 0.25',
+      'min_success_rate = 0.3',
       'min_success_rate = 1.0',
     ])
     const id = 'failed-bet'
@@ -479,7 +479,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.5'],
     )
     const id = 'rated-bet'
@@ -536,7 +536,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.5'],
     )
     const id = 'swap-history'
@@ -584,7 +584,7 @@ describe('the bet record', () => {
       const fixture = useFixture()
       const vars = betWeights(
         fixture,
-        ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+        ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
         ['min_predicted = 7.0', 'min_predicted = 8.0'],
         ['max_predicted_increase = 2.0', 'max_predicted_increase = 10.0'],
       )
@@ -628,7 +628,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.0'],
       ['max_predicted_increase = 2.0', 'max_predicted_increase = 10.0'],
       // Read the pairwise 3.5 as against, so it visibly changes the draw.
@@ -679,7 +679,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.0'],
       ['max_predicted_increase = 2.0', 'max_predicted_increase = 10.0'],
     )
@@ -715,7 +715,7 @@ describe('the bet record', () => {
   test('a good record lowers the minimum predicted rating down to its configured floor', async () => {
     const fixture = useFixture()
     const settings = [
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 9.0'],
     ] as const
     const draw = (vars: Vars) => bruno(fixture, vars, { seed: 'next-session' })
@@ -747,7 +747,7 @@ describe('the bet record', () => {
   test('the engine explains a cautious bet in the recommendation, Session and Cartaz', async () => {
     const fixture = useFixture()
     const vars = betWeights(fixture, [
-      'min_success_rate = 0.25',
+      'min_success_rate = 0.3',
       'min_success_rate = 0.0',
     ])
     pastBet(
@@ -782,7 +782,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.5'],
     )
     pastBet(
@@ -825,7 +825,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.5'],
     )
     const id = 'swapped-bet'
@@ -866,5 +866,74 @@ swapped: [${PEQUENOS_MILAGRES}]
 
     expect(bets(out)).toEqual([])
     expect(ids(out)).not.toContain(PEQUENOS_MILAGRES)
+  })
+})
+
+describe('the group decision (#525)', () => {
+  /** `count` past Sessions where `person` said no to their Aposta. */
+  const misses = (fixture: Fixture, person: string, count: number) => {
+    for (let i = 1; i <= count; i++)
+      pastBet(
+        fixture,
+        `miss-${person}-${i}`,
+        `votes: [{person: ${person}, film: ${HISTORY_FILM}, vote: 'no', date: 2026-11-19}]`,
+      )
+  }
+  /** `count` past Sessions where everyone liked their Aposta. */
+  const hits = (fixture: Fixture, count: number) => {
+    for (let i = 1; i <= count; i++)
+      pastBet(
+        fixture,
+        `hit-${i}`,
+        `chosen: ${HISTORY_FILM}
+feedback:
+  recorded_on: 2026-11-20
+  reactions: [{person: bruno, kind: report, reaction: liked}, {person: iara, kind: report, reaction: liked}]`,
+      )
+  }
+  const group = (fixture: Fixture, vars: Vars, seed: string) =>
+    engineRecommendation(fixture, { attendees: ['bruno', 'iara'], seed }, vars)
+  const seeds = Array.from({ length: 8 }, (_, i) => `group-${i}`)
+
+  test('a Presente with no history does not hold up a failing one', async () => {
+    const fixture = useFixture()
+    const vars = betWeights(fixture)
+    for (const seed of seeds)
+      expect(bets(await group(fixture, vars, seed))).toEqual([
+        [5, PEQUENOS_MILAGRES],
+      ])
+    misses(fixture, 'bruno', 8)
+    for (const seed of seeds) {
+      expect(bets(await group(fixture, vars, seed))).toEqual([])
+      expect(bets(await bruno(fixture, vars, { seed }))).toEqual([])
+    }
+  })
+
+  test('two Presentes with good history get the Aposta', async () => {
+    const fixture = useFixture()
+    const vars = betWeights(fixture)
+    hits(fixture, 6)
+    for (const seed of seeds)
+      expect(bets(await group(fixture, vars, seed))).toEqual([
+        [5, PEQUENOS_MILAGRES],
+      ])
+  })
+
+  test('five failures and no hit stop it, whatever the success rate', async () => {
+    const fixture = useFixture()
+    const vars = betWeights(fixture, [
+      'min_success_rate = 0.3',
+      'min_success_rate = 0.0',
+    ])
+    misses(fixture, 'bruno', 4)
+    expect(bets(await group(fixture, vars, 'next'))).toEqual([
+      [5, PEQUENOS_MILAGRES],
+    ])
+    misses(fixture, 'bruno', 5)
+    expect(bets(await group(fixture, vars, 'next'))).toEqual([])
+    hits(fixture, 1)
+    expect(bets(await group(fixture, vars, 'next'))).toEqual([
+      [5, PEQUENOS_MILAGRES],
+    ])
   })
 })
