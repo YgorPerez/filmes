@@ -12,7 +12,7 @@ import { attempt } from './attempt.ts'
 import { basename } from 'node:path'
 import { Effect } from 'effect'
 import { factId, pyFloat } from '../compat/fact-id.ts'
-import { DataWriter, type Author } from '../data/DataWriter.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { readPeople, resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
@@ -32,7 +32,7 @@ const IMDB_KIND = 'imdb'
 /** The rows of every CSV the Pessoa has stored, in record order. */
 const personImdbRows = (
   person: Person,
-): Effect.Effect<ImdbRatingRow[], EngineError, Environment> =>
+): Effect.Effect<ImdbRatingRow[], EngineError, Environment | DataStore> =>
   Effect.map(
     storedImports(person, IMDB_KIND, (path, content) =>
       attempt(() => readImdbRatings(basename(path), content)),
@@ -98,7 +98,7 @@ const loadPerson = (
 /** Redoes every Pessoa's IMDb Fatos: the rebuild. */
 export const loadImdb = (
   db: Connection,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const person of yield* readPeople) {
       const rows = yield* personImdbRows(person)
@@ -111,7 +111,7 @@ export const loadImdb = (
 export const reloadImdb: Effect.Effect<
   void,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > = Effect.flatMap(Sqlite, (sqlite) =>
   sqlite.write((db) =>
     Effect.gen(function* () {
@@ -125,7 +125,7 @@ export const reloadImdb: Effect.Effect<
 export const reloadPersonImdb = (
   db: Connection,
   person: Person,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.flatMap(personImdbRows(person), (rows) =>
     Effect.asVoid(loadPerson(db, person, rows)),
   )
@@ -135,7 +135,11 @@ export const reloadPersonImdb = (
 export const imdbLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const outside = new Map<string, LeftOutFilm>()
     for (const row of yield* personImdbRows(person))
@@ -190,14 +194,14 @@ export const importImdb = (
 ): Effect.Effect<
   ImdbImport,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataWriter
+  Environment | Sqlite | Run | DataStore
 > =>
   Effect.gen(function* () {
     const rows = yield* attempt(() =>
       readImdbRatings(input.original, input.content),
     )
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       {
         author: input.author,
         message: `import imdb ${input.person}: ${input.original}`,

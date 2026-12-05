@@ -17,9 +17,8 @@
 // as read (its keys in order, the queue's `source`, `kind` and `input`
 // too) and written back as it was.
 
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
+import { DataStore } from '../data/DataStore.ts'
 import { readMarkdown, writeMarkdown } from '../data/markdown.ts'
 import {
   isMapping,
@@ -29,7 +28,6 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import { Environment } from '../runtime/Environment.ts'
 
 export const RESOLUTIONS_PATH = 'imports/letterboxd.md'
 
@@ -59,18 +57,15 @@ export const textField = (
   return value === undefined || value === null ? null : pyStrValue(value)
 }
 
-const resolutionsFile = Effect.map(Environment, (env) => env.path('data'))
-
 /** Every entry, by id (`decisoes.ler`). */
 export const readResolutions: Effect.Effect<
   Resolutions,
   EngineError,
-  Environment
+  DataStore
 > = Effect.gen(function* () {
-  const root = yield* yield* resolutionsFile
-  const path = join(root, RESOLUTIONS_PATH)
-  if (!(yield* Effect.sync(() => existsSync(path)))) return new Map()
-  const { frontmatter } = yield* readMarkdown(path)
+  if ((yield* (yield* DataStore).read(RESOLUTIONS_PATH)) === null)
+    return new Map()
+  const { frontmatter } = yield* readMarkdown(RESOLUTIONS_PATH)
   const films: YamlValue =
     (isMapping(frontmatter) && frontmatter.get('films')) || []
   const resolutions: Resolutions = new Map()
@@ -86,15 +81,10 @@ const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 /** Writes every entry, by id (`decisoes.salvar`). */
 export const saveResolutions = (
   resolutions: Resolutions,
-): Effect.Effect<void, EngineError, Environment> =>
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.gen(function* () {
-    const root = yield* yield* resolutionsFile
     const films = [...resolutions.keys()]
       .sort(byCodePoint)
       .map((id) => resolutions.get(id) ?? null)
-    yield* writeMarkdown(
-      join(root, RESOLUTIONS_PATH),
-      new Map([['films', films]]),
-      BODY,
-    )
+    yield* writeMarkdown(RESOLUTIONS_PATH, new Map([['films', films]]), BODY)
   })
