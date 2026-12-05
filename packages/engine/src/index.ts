@@ -50,6 +50,17 @@ export {
 } from './catalog/film-card.ts'
 export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
 export {
+  filmPage,
+  type FilmPage,
+  type FilmPageLine,
+  type FilmPageRequest,
+  type FilmPageViewer,
+  type FilmPerson,
+  type FilmSeries,
+  type SeriesFilm,
+  type ViewerFact,
+} from './catalog/film-page.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
