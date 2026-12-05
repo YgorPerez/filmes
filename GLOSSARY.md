@@ -107,6 +107,10 @@ _Evitar_: preset, modelo, atalho
 As réguas de 5 passos do pedido, como as do DJ do Wave (mapa #455): Conhecido ↔ Desconhecido e as que vierem. Cada régua [slider, `SliderName`] de `config/panel.toml` dá o rótulo e o número de cada passo e o passo padrão; o número só empurra a ordem, nunca tira filme. A versão da Sessão guarda em `context.panel` só os passos fora do padrão (#481).
 _Evitar_: DJ, filtros, sliders
 
+**Grade de sementes** [seed grid, `seedGrid`, `SeedTile`, `expandSeed`]:
+Os até 24 filmes de "filmes como o de hoje" que o Dono escolhe para virar as referências do Parecido, até 5 (mapa #455). Vêm das Notas de percentil mais alto e da Watchlist dos Presentes, cada um seguido do filme de maior Parecença que nenhum Presente viu ("novo pra vocês", `newToThem`); o resto, e tudo quando ninguém tem Nota, são os Candidatos mais votados. Escolher um filme abre os 3 mais parecidos que a grade ainda não mostra. Só Candidatos, com os Vetos dos Presentes (#498).
+_Evitar_: grid, sementes do DJ
+
 **Contexto** [context, `context`]:
 Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só para a Sessão; o que diz como uma Pessoa é sempre (Veto, Declarado, Relato) é gosto, e só é gravado com um sim do Dono.
 
