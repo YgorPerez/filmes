@@ -46,6 +46,8 @@ describe('GalleryRatingScreen', () => {
       screen.getByText('8 de 20 para a régua ler o gosto dela'),
     ).toBeTruthy()
     expect(screen.getByText('0 notas')).toBeTruthy()
+    // The phone's button that opens the filters.
+    expect(screen.getByRole('button', { name: 'Filtros' })).toBeTruthy()
     expect(pronto()).toHaveProperty('disabled', true)
   })
 

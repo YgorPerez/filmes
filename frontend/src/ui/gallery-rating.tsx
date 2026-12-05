@@ -13,9 +13,10 @@ import {
   unseenSearch,
   type RatingModeSearch,
 } from '#/content/gallery-rating'
-import type { GallerySearch } from '#/content/gallery-search'
+import { filtersOn, type GallerySearch } from '#/content/gallery-search'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
+import { openStorage } from './billboard-marks'
 import { GalleryFilters } from './gallery-filters'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
@@ -36,16 +37,6 @@ import { RatingStrip } from './rating-strip'
 type Film = GalleryView['films'][number]
 
 const hiddenKey = (person: string) => `filmes-galeria-nao-vi:${person}`
-
-/** The browser's storage, or null where it is off (a private window, a
- * frame without it): the page works without it. */
-function storage(): Storage | null {
-  try {
-    return window.localStorage
-  } catch {
-    return null
-  }
-}
 
 function parseHidden(text: string): string[] {
   try {
@@ -72,12 +63,12 @@ const subscribe = (changed: () => void) => {
 function useHidden(person: string) {
   const text = useSyncExternalStore(
     subscribe,
-    () => storage()?.getItem(hiddenKey(person)) ?? '[]',
+    () => openStorage()?.getItem(hiddenKey(person)) ?? '[]',
     () => '[]',
   )
   const hide = (film: string) => {
     const next = [...parseHidden(text).filter((id) => id !== film), film]
-    storage()?.setItem(hiddenKey(person), JSON.stringify(next))
+    openStorage()?.setItem(hiddenKey(person), JSON.stringify(next))
     for (const changed of listeners) changed()
   }
   return [new Set(parseHidden(text)), hide] as const
@@ -254,16 +245,29 @@ function Grid({
   )
 }
 
-/** Whose taste, and how far her Notas are from the ruler's minimum. */
-function Whose({ view }: { view: Page }) {
+/** Whose taste, how far her Notas are from the ruler's minimum, and on
+ * the phone the button that opens the filters' sheet. */
+function Whose({ view, on }: { view: Page; on: number }) {
   return (
-    <div className="flex flex-col gap-2xs">
-      <p className="font-display text-row-title">
-        {GALLERY_RATING.as(view.name, view.self)}
-      </p>
-      <p className="text-ink-2 tabular-nums">
-        {GALLERY_RATING.progress(view.rated, view.needed, view.self)}
-      </p>
+    <div className="flex items-end justify-between gap-md">
+      <div className="flex flex-col gap-2xs">
+        <p className="font-display text-row-title">
+          {GALLERY_RATING.as(view.name, view.self)}
+        </p>
+        <p className="text-ink-2 tabular-nums">
+          {GALLERY_RATING.progress(view.rated, view.needed, view.self)}
+        </p>
+      </div>
+      <button
+        type="button"
+        popoverTarget="filtros"
+        className={buttonVariants({
+          variant: 'option',
+          className: 'min-[900px]:hidden',
+        })}
+      >
+        {GALLERY.filtersOn(on)}
+      </button>
     </div>
   )
 }
@@ -364,7 +368,7 @@ function RatingPage({
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
-      <Whose view={view} />
+      <Whose view={view} on={filtersOn(filters)} />
       <Answer search={search} />
       <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
         <GalleryFilters
