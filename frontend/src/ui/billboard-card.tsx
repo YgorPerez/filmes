@@ -201,6 +201,10 @@ function Header({
           {film.synopsis}
         </p>
       )}
+      {film.show && (
+        // A Série de TV (#512): its seasons and its episodes' runtime.
+        <p className="text-meta text-ink-2">{film.show}</p>
+      )}
       <div className="flex flex-wrap items-center gap-x-xs">
         {film.chips.map((chip) => (
           <Chip key={chip}>{chip}</Chip>

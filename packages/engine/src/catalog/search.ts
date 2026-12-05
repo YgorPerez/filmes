@@ -10,6 +10,7 @@
 // a name that starts with the query, then a word that does, then anywhere;
 // among equals, the film with more IMDb votes, the entity with more films.
 
+import { showSeasons } from './shows.ts'
 import { Effect } from 'effect'
 import type { Link } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -194,22 +195,16 @@ const searchShows = (
   Effect.gen(function* () {
     const rows = yield* searchTitles(db, query, 'show', limit)
     return yield* Effect.forEach(rows, (row) =>
-      db
-        .get(
-          `SELECT count(DISTINCT temporada) AS n FROM episodios
-           WHERE serie_id = ? AND temporada > 0`,
-          text(row, 'id'),
-        )
-        .pipe(
-          Effect.map((seasons): ShowMatch => ({
-            ...filmRef(row),
-            endYear: numOrNull(row, 'ano_fim'),
-            seasons: seasons === undefined ? 0 : num(seasons, 'n'),
-            votes: num(row, 'votos'),
-            rating: numOrNull(row, 'nota_imdb'),
-            exact: num(row, 'exato') === 1,
-          })),
-        ),
+      showSeasons(db, text(row, 'id')).pipe(
+        Effect.map((seasons): ShowMatch => ({
+          ...filmRef(row),
+          endYear: numOrNull(row, 'ano_fim'),
+          seasons,
+          votes: num(row, 'votos'),
+          rating: numOrNull(row, 'nota_imdb'),
+          exact: num(row, 'exato') === 1,
+        })),
+      ),
     )
   })
 

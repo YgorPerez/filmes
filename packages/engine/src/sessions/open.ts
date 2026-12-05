@@ -40,6 +40,7 @@ import {
   askedConstraintLabel,
   storedConstraints,
 } from '../recommendation/constraints/index.ts'
+import type { TitleKind } from '../recommendation/candidates.ts'
 import { filmReason } from '../recommendation/reason.ts'
 import type {
   Recommendation,
@@ -107,11 +108,13 @@ const toYaml = (value: unknown): YamlValue => {
 }
 
 /** The request's context, as the Session keeps it (`_contexto`): the
- * request, the duration, the accepted Climas and the other Restrições. */
+ * request, the duration, the accepted Climas and the other Restrições, and
+ * `kind: show` on a Session of Séries de TV (#512; films write none). */
 export const sessionContext = (
   request: string | null,
   moods: ReadonlyArray<string>,
   constraints: ReadonlyArray<Constraint>,
+  kind: TitleKind = 'film',
 ): YamlValue => {
   const duration = constraints.find((c) => c.name === 'duration')
   const maxDuration = duration?.toJson()['maxMinutes'] ?? null
@@ -120,8 +123,13 @@ export const sessionContext = (
     max_duration: maxDuration,
     moods,
     constraints: storedConstraints(constraints),
+    ...(kind === 'show' && { kind }),
   })
 }
+
+/** The kind a Session's context keeps: films unless it says `show`. */
+export const storedKind = (context: YamlValue | undefined): TitleKind =>
+  isMapping(context) && context.get('kind') === 'show' ? 'show' : 'film'
 
 /** The frontmatter fields that change when the Recomendação is redone
  * (`_campos_da_recomendacao`). Each film keeps its Motivo [reason] (#183),

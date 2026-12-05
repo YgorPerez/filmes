@@ -368,7 +368,7 @@ Filmes `tt90284NN`, com entidades `Q90284NN`, para o caminho de conteúdo por fo
 
 ### Séries de TV (#507)
 
-Em `filmes.csv`, a coluna `kind` separa o filme (`film`) da Série de TV (`show`), e `ano_fim` dá o último ano de uma Série de TV (vazio enquanto passa). Um CSV que acrescenta filmes a uma cópia do Catálogo traz as mesmas colunas. `episodios.csv` dá os Episódios de cada uma. Nenhuma tem diretor, aresta ou Nota, e nenhuma é Candidato até o #512.
+Em `filmes.csv`, a coluna `kind` separa o filme (`film`) da Série de TV (`show`), e `ano_fim` dá o último ano de uma Série de TV (vazio enquanto passa). Um CSV que acrescenta filmes a uma cópia do Catálogo traz as mesmas colunas. `episodios.csv` dá os Episódios de cada uma. Nenhuma tem diretor, aresta ou Nota; são os Candidatos da Recomendação de séries (#512). Estação Norte não tem duração no IMDb: a dela é a mediana dos Episódios (30 min).
 
 | Série de TV | Anos | Votos e nota | Episódios |
 |---|---|---|---|

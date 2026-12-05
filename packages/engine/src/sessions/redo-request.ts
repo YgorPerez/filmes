@@ -26,7 +26,7 @@ import type { RuleName } from '../recommendation/rule.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { readSession } from './file.ts'
-import type { RecommendSessionRequest } from './open.ts'
+import { storedKind, type RecommendSessionRequest } from './open.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
@@ -109,6 +109,7 @@ export const sessionRedoRequest = (
     if (typeof words === 'string') request.request = words
     const max = numberOr(json(get(context, 'max_duration')))
     if (max !== undefined) request.maxDuration = max
+    if (storedKind(context) === 'show') request.kind = 'show'
     const stored = json(get(context, 'constraints'))
     for (const item of Array.isArray(stored) ? stored : [])
       fromStored(request, item as StoredConstraint & Record<string, unknown>)
