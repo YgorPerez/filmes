@@ -868,3 +868,15 @@ export type {
   TasteFilm,
   TasteItem,
 } from './people/taste-analysis.ts'
+export {
+  expandSeed,
+  SEED_EXPANSION,
+  SEED_GRID_SIZE,
+  SEED_PICKS_MAX,
+  seedGrid,
+  type ExpandSeedRequest,
+  type SeedGrid,
+  type SeedGridRequest,
+  type SeedTileOrigin,
+  type SeedTile,
+} from './recommendation/seed-grid.ts'
