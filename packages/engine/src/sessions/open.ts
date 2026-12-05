@@ -40,6 +40,7 @@ import {
   askedConstraintLabel,
   storedConstraints,
 } from '../recommendation/constraints/index.ts'
+import type { Panel } from '../recommendation/panel.ts'
 import { filmReason } from '../recommendation/reason.ts'
 import type {
   Recommendation,
@@ -107,11 +108,13 @@ const toYaml = (value: unknown): YamlValue => {
 }
 
 /** The request's context, as the Session keeps it (`_contexto`): the
- * request, the duration, the accepted Climas and the other Restrições. */
+ * request, the duration, the accepted Climas, the other Restrições and the
+ * Painel's steps off the default. */
 export const sessionContext = (
   request: string | null,
   moods: ReadonlyArray<string>,
   constraints: ReadonlyArray<Constraint>,
+  panel?: Panel,
 ): YamlValue => {
   const duration = constraints.find((c) => c.name === 'duration')
   const maxDuration = duration?.toJson()['maxMinutes'] ?? null
@@ -120,6 +123,9 @@ export const sessionContext = (
     max_duration: maxDuration,
     moods,
     constraints: storedConstraints(constraints),
+    // Only the steps off the default (#481), and nothing when all are.
+    panel:
+      panel !== undefined && Object.keys(panel).length > 0 ? panel : undefined,
   })
 }
 

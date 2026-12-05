@@ -98,6 +98,7 @@ import {
 } from './kept.ts'
 import { resolveMoods } from './moods.ts'
 import { resolveTags } from './tag-vocabulary.ts'
+import { resolvePanel, type Panel } from './panel.ts'
 import {
   DEFAULT_RULE,
   ruleKey,
@@ -170,6 +171,8 @@ export interface Recommendation {
   readonly disagreement: number | null
   readonly vetoes: ReadonlyArray<VetoReport>
   readonly moods: ReadonlyArray<string>
+  /** The Painel's steps off the default (#481); absent when all are. */
+  readonly panel?: Panel
   readonly films: ReadonlyArray<RecommendedFilm>
   readonly constraints: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
@@ -200,6 +203,8 @@ export interface RankOptions {
   readonly refillMoods?: ReadonlyArray<string>
   /** The tags that pull the order (`tags`, #587). */
   readonly tags?: ReadonlyArray<string>
+  /** A step per slider of the Painel (#481), the rest at the default. */
+  readonly panel?: Panel
   /** The Candidates prepared once for many rounds (`avaliar`). */
   readonly selection?: CandidateSelection
   /** A refazer of a Session (Python's `regerar`): the kept films stay at
@@ -290,6 +295,8 @@ interface Ranking {
   readonly run: Run['Service']
   readonly options: RankOptions
   readonly rule: Rule
+  /** The Painel's steps off the default. */
+  readonly panel: Panel
   /** Before the Vetos. */
   readonly eligible: ReadonlyMap<string, Candidate>
   readonly vetoes: {
@@ -311,6 +318,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
     const eligible = selection?.films ?? (yield* chooseCandidates(db, weights))
     const moods = yield* resolveMoods(options.moods ?? [])
     for (const warning of moods.warnings) yield* run.warn(warning)
+    const panel = yield* resolvePanel(options.panel)
     const vetoes = yield* applyVetoes(
       db,
       attendees,
@@ -358,6 +366,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       ),
       attendees,
       moods: moods.moods,
+      panel: panel.values,
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
       tags: tags.tags,
       scales,
@@ -368,6 +377,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       run,
       options,
       rule: options.rule ?? DEFAULT_RULE,
+      panel: panel.steps,
       eligible,
       vetoes,
       asked,
@@ -1110,6 +1120,7 @@ const recommendation = (
           : pyRound(group.disagreement, 4),
       vetoes: r.vetoes.acted,
       moods: r.round.moods.map((m) => m.name),
+      ...(Object.keys(r.panel).length > 0 && { panel: r.panel }),
       films,
       constraints: r.asked.toJson(),
       warnings: (yield* r.run.warnings).slice(done.warningsBefore),
@@ -1227,6 +1238,9 @@ export interface RecommendRequest extends ConstraintRequest {
   /** With the `by` rule, the Pessoa whose taste orders. */
   readonly by?: string
   readonly moods?: ReadonlyArray<string>
+  /** A step (1 to 5) per slider of the Painel (#481); a slider left out
+   * is at its default step. */
+  readonly panel?: Panel
   /** Restrições already built, after the ones the fields ask for. */
   readonly constraints?: ReadonlyArray<Constraint>
   /** The Aposta's draws (#178); a Session gives its id. Without it, no
@@ -1326,6 +1340,7 @@ export const rankRequest = (
           constraints: asked,
           moods: request.moods ?? [],
           ...(request.tags !== undefined && { tags: request.tags }),
+          ...(request.panel !== undefined && { panel: request.panel }),
           ...(request.refillMoods !== undefined && {
             refillMoods: request.refillMoods,
           }),
