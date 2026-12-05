@@ -23,7 +23,7 @@
 
 import { Effect } from 'effect'
 import type { FilmRef } from '../catalog/search.ts'
-import { DataWriter } from '../data/DataWriter.ts'
+import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import { required } from '../people/actions.ts'
@@ -188,7 +188,7 @@ export const groupPickQuestion = (
 ): Effect.Effect<
   ReadonlyArray<GroupChoice> | null,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readAttendedSession(
@@ -220,9 +220,9 @@ export const answerGroupPick = (
     if (groups.length > MAX_GROUP_PICKS)
       return yield* invalid(`escolha até ${MAX_GROUP_PICKS} grupos`)
     const { today } = yield* Run
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const author = yield* authorFor(yield* sessionOwner(session))
-    return yield* writer.writeFiles(
+    return yield* writer.transactionFiles(
       { author, message: `group pick ${session} ${person}` },
       (db) =>
         Effect.gen(function* () {

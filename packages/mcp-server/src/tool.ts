@@ -2,15 +2,13 @@
 // `export default defineTool({...})`, listed in `tools/index.ts`. A tool is
 // only data and an engine operation; the server (`server.ts`) runs it.
 
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import {
   authorOf,
   ENGINE_AUTHOR,
   engineError,
   Owner,
-  peopleFolder,
-  readPerson,
+  readPersonBySlug,
   resolvePerson,
   type Author,
   type EngineServices,
@@ -89,11 +87,7 @@ export const requestOwner: Effect.Effect<
   unknown,
   EngineServices | Run
 > = Effect.flatMap(Owner, (owner) =>
-  owner === null
-    ? resolvePerson('dono')
-    : Effect.flatMap(peopleFolder, (folder) =>
-        readPerson(join(folder, `${owner}.md`)),
-      ),
+  owner === null ? resolvePerson('dono') : readPersonBySlug(owner),
 )
 
 /** Runs `effect` as the request's Dono: the stdio server, which has no

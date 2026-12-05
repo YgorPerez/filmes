@@ -26,6 +26,7 @@ import {
   sessionIds,
 } from './file.ts'
 import type { RuleName } from '../recommendation/rule.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** A Regra's name as `sessoes.regra` keeps it. */
 export const DB_RULES: Readonly<Record<RuleName, string>> = {
@@ -218,7 +219,7 @@ export const loadSessions = (
 ): Effect.Effect<
   ReadonlyArray<string>,
   EngineError | SqliteError,
-  Environment
+  Environment | DataStore
 > =>
   Effect.gen(function* () {
     const erased = new Set(yield* erasedSessionIds)
@@ -237,5 +238,5 @@ export const loadSessions = (
 export const reloadSessions: Effect.Effect<
   ReadonlyArray<string>,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadSessions))

@@ -1,6 +1,6 @@
 // The `pessoa` actions (`filmes/comandos/pessoa.py`): create a Pessoa, show
 // what is known of her, and record a Declarado, a Relato or a Já visto. A
-// write goes through `DataWriter`: her file, the sync of her rows in the
+// write goes through `DataStore`: her file, the sync of her rows in the
 // database and one commit to filmes-dados, under the write lock, so two
 // requests on the same Pessoa never lose each other's change (#76 §6.3).
 // She is read again inside the lock. Without a database the file is written
@@ -12,7 +12,7 @@
 
 import { existsSync } from 'node:fs'
 import { Effect } from 'effect'
-import { DataWriter, ENGINE_AUTHOR, type Author } from '../data/DataWriter.ts'
+import { DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { pyIsoDate } from '../compat/parse.ts'
 import { pyJoinWords, pyReprStr } from '../compat/text.ts'
@@ -68,7 +68,7 @@ import {
 } from './Person.ts'
 
 /** What a `pessoa` action needs. */
-export type PersonServices = Environment | Sqlite | Run | DataWriter
+export type PersonServices = Environment | Sqlite | Run | DataStore
 
 /** How a `pessoa` write can fail. */
 export type PersonWriteError = EngineError | SqliteError | GitError
@@ -249,16 +249,19 @@ export const seenJson = (slug: string, seen: Seen): SeenJson => ({
 
 // --- the write step ----------------------------------------------------------
 
-/** Runs a Pessoa write through `DataWriter`: one commit with `message`,
+/** Runs a Pessoa write through `DataStore`: one commit with `message`,
  * the database's write connection, or null when there is no database
  * file. */
 export const writePerson = <A, E, R>(
   by: WrittenBy,
   message: string,
   use: (db: Connection | null) => Effect.Effect<A, E, R>,
-): Effect.Effect<A, E | PersonWriteError, R | DataWriter> =>
-  Effect.flatMap(DataWriter, (writer) =>
-    writer.writeFiles({ author: by.author ?? ENGINE_AUTHOR, message }, use),
+): Effect.Effect<A, E | PersonWriteError, R | DataStore> =>
+  Effect.flatMap(DataStore, (writer) =>
+    writer.transactionFiles(
+      { author: by.author ?? ENGINE_AUTHOR, message },
+      use,
+    ),
   )
 
 /** The database for a Catalog lookup; without one, `missing_database`. */
@@ -276,7 +279,7 @@ export const required = (
 export const savePersonAndSync = (
   db: Connection | null,
   person: Person,
-): Effect.Effect<void, EngineError, Environment> =>
+): Effect.Effect<void, EngineError, Environment | DataStore> =>
   Effect.andThen(savePerson(person), () =>
     db === null ? Effect.void : syncPerson(db, person),
   )
@@ -389,7 +392,7 @@ export const personView = (
 ): Effect.Effect<
   PersonView,
   EngineError | SqliteError,
-  Environment | Sqlite | Run
+  Environment | Sqlite | Run | DataStore
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(name)
