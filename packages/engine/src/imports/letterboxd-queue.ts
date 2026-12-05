@@ -18,7 +18,7 @@ import {
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { TMDB_ATTRIBUTION, Tmdb, type FilmDetails } from '../sources/Tmdb.ts'
+import { TMDB_ATTRIBUTION, Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
 import {
   ensureLetterboxdTables,
   loadLetterboxd,
@@ -102,7 +102,7 @@ export const viewQueue: Effect.Effect<
 /** A candidate with what tells it from its twins (#274). */
 export interface DetailedCandidate extends QueueCandidate {
   /** Null when TMDB did not answer. */
-  readonly details: FilmDetails | null
+  readonly details: TmdbMovie | null
 }
 
 export interface DetailedQueueItem extends QueueItem {

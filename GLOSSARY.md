@@ -101,6 +101,9 @@ Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só
 **Catálogo** [catalog, `Catalog`]:
 Todos os filmes que o sistema conhece.
 
+**Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
+O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
+
 **Candidato** [candidate, `Candidate`]:
 Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.
 

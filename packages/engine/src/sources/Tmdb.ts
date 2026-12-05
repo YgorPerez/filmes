@@ -161,7 +161,7 @@ const runtimeOf = (answer: CachedAnswer | undefined) => {
 /** What tells two films of the same title apart (#274): the directors,
  * the runtime, the production countries (ISO 3166-1), the original
  * language (ISO 639-1) and the pt-BR synopsis, when TMDB has one. */
-export interface FilmDetails {
+export interface TmdbMovie {
   readonly directors: ReadonlyArray<string>
   readonly runtime: number | null
   readonly countries: ReadonlyArray<string>
@@ -169,7 +169,7 @@ export interface FilmDetails {
   readonly overviewPt: string | null
 }
 
-const detailsOf = (answer: CachedAnswer | undefined): FilmDetails | null => {
+const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
   const body = answer?.body
   if (!truthy(body)) return null
   const minutes = field(body, 'runtime')
@@ -268,7 +268,7 @@ export class Tmdb extends Context.Service<
      * synopsis of a TMDB film; null with no answer. */
     readonly details: (
       tmdbId: string | number,
-    ) => Effect.Effect<FilmDetails | null, SourceError, Run>
+    ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
     /** Whether the search went off in this request (the import tells "no
      * answer" from "not found" by it). */
     readonly searchDisabled: Effect.Effect<boolean, never, Run>
