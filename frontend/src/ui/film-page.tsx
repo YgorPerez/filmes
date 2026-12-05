@@ -6,7 +6,7 @@ import { shortDate } from './dates'
 import { FILM_PAGE } from './film-page.copy'
 import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
-import { FilmCover } from './session-link'
+import { FilmCover } from './kit/film-cover'
 
 // The film page (#472), `/filme/<id>`: the poster, the titles, the chips
 // and the IMDb as the film sheet has them, the synopsis whole, the credits
@@ -32,23 +32,7 @@ function FilmBody({ page }: { page: FilmPage }) {
   return (
     <div className="grid gap-2xl min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-xl">
-        <div className="grid grid-cols-[112px_1fr] gap-xl min-[560px]:grid-cols-[180px_1fr]">
-          <FilmCover
-            poster={page.poster}
-            title={page.title}
-            eager
-            className="w-full self-start"
-          />
-          <div className="flex min-w-0 flex-col gap-sm">
-            <h1 className="font-display text-page-title text-balance">
-              {page.title}
-            </h1>
-            {page.originalTitle && (
-              <p className="text-meta text-ink-2">{page.originalTitle}</p>
-            )}
-            <FilmChips page={page} />
-          </div>
-        </div>
+        <FilmHeader page={page} />
         {page.synopsis && (
           <p
             lang={page.synopsisLanguage === 'en' ? 'en' : undefined}
@@ -59,78 +43,118 @@ function FilmBody({ page }: { page: FilmPage }) {
         )}
         <Credits page={page} />
         {page.series.map((series) => (
-          <section key={series.id} className="flex flex-col gap-xs">
-            <h2 className="font-display text-label text-ink-2 uppercase">
-              {FILM_PAGE.series(series.name)}
-            </h2>
-            <ol className="flex list-decimal flex-col gap-2xs pl-xl">
-              {series.films.map((film) => (
-                <li key={film.id}>
-                  {film.current ? (
-                    <span aria-current="page" className="font-semibold">
-                      {film.title}
-                      {film.year && ` (${film.year})`}
-                    </span>
-                  ) : (
-                    <a href={`/filme/${film.id}`} className="underline">
-                      {film.title}
-                      {film.year && ` (${film.year})`}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </section>
+          <SeriesList key={series.id} series={series} />
         ))}
-        {(page.awards.length > 0 || page.curatedLists.length > 0) && (
-          <section className="flex flex-col gap-xs">
-            <h2 className="font-display text-label text-ink-2 uppercase">
-              {FILM_PAGE.distinctions}
-            </h2>
-            <ul className="text-meta text-ink-2">
-              {[...page.awards, ...page.curatedLists].map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <Distinctions lines={[...page.awards, ...page.curatedLists]} />
       </div>
       {page.viewer && <ViewerPart viewer={page.viewer} />}
     </div>
   )
 }
 
+/** The poster beside the titles and the chips. */
+function FilmHeader({ page }: { page: FilmPage }) {
+  return (
+    <div className="grid grid-cols-[112px_1fr] gap-xl min-[560px]:grid-cols-[180px_1fr]">
+      <FilmCover
+        poster={page.poster}
+        title={page.title}
+        eager
+        className="w-full self-start"
+      />
+      <div className="flex min-w-0 flex-col gap-sm">
+        <h1 className="font-display text-page-title text-balance">
+          {page.title}
+        </h1>
+        {page.originalTitle && (
+          <p className="text-meta text-ink-2">{page.originalTitle}</p>
+        )}
+        <FilmChips page={page} />
+      </div>
+    </div>
+  )
+}
+
+/** A series of films in release order, this one marked as the current. */
+function SeriesList({ series }: { series: FilmPage['series'][number] }) {
+  return (
+    <section className="flex flex-col gap-xs">
+      <h2 className="font-display text-label text-ink-2 uppercase">
+        {FILM_PAGE.series(series.name)}
+      </h2>
+      <ol className="flex list-decimal flex-col gap-2xs pl-xl">
+        {series.films.map((film) => {
+          const label = `${film.title}${film.year ? ` (${film.year})` : ''}`
+          return (
+            <li key={film.id}>
+              {film.current ? (
+                <span aria-current="page" className="font-semibold">
+                  {label}
+                </span>
+              ) : (
+                <a href={`/filme/${film.id}`} className="underline">
+                  {label}
+                </a>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
+/** Awards and curated lists, or nothing when the film has none. */
+function Distinctions({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return null
+  return (
+    <section className="flex flex-col gap-xs">
+      <h2 className="font-display text-label text-ink-2 uppercase">
+        {FILM_PAGE.distinctions}
+      </h2>
+      <ul className="text-meta text-ink-2">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** Year, duration and genres as chips (a genre is plain text), then the
  * IMDb with its votes and the trailer, as links. */
 function FilmChips({ page }: { page: FilmPage }) {
+  const chips = [
+    ...(page.year ? [String(page.year)] : []),
+    ...(page.duration ? [page.duration] : []),
+    ...page.genres,
+  ]
   return (
     <div className="flex flex-wrap items-center gap-x-xs">
-      {page.year && <Chip>{String(page.year)}</Chip>}
-      {page.duration && <Chip>{page.duration}</Chip>}
-      {page.genres.map((genre) => (
-        <Chip key={genre}>{genre}</Chip>
+      {chips.map((chip) => (
+        <Chip key={chip}>{chip}</Chip>
       ))}
-      <a
-        href={page.imdbUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={LINK_CHIP}
-      >
-        <span className={LINK_CHIP_FACE}>
-          {BILLBOARD.card.imdb(page.imdbRatingText, page.votesText)}
-        </span>
-      </a>
+      <LinkChip href={page.imdbUrl}>
+        {BILLBOARD.card.imdb(page.imdbRatingText, page.votesText)}
+      </LinkChip>
       {page.trailer && (
-        <a
-          href={page.trailer}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={LINK_CHIP}
-        >
-          <span className={LINK_CHIP_FACE}>{BILLBOARD.card.trailer}</span>
-        </a>
+        <LinkChip href={page.trailer}>{BILLBOARD.card.trailer}</LinkChip>
       )}
     </div>
+  )
+}
+
+/** A chip that opens an outside page in a new tab. */
+function LinkChip({ href, children }: { href: string; children: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={LINK_CHIP}
+    >
+      <span className={LINK_CHIP_FACE}>{children}</span>
+    </a>
   )
 }
 
@@ -151,14 +175,7 @@ function Credits({ page }: { page: FilmPage }) {
             {label}
           </dt>
           <dd>
-            {people.map((person, index) => (
-              <span key={person.id}>
-                {index > 0 && ', '}
-                <a href={`/nome/${person.id}`} className="underline">
-                  {person.name}
-                </a>
-              </span>
-            ))}
+            <PeopleLinks people={people} />
           </dd>
         </div>
       ))}
@@ -166,19 +183,22 @@ function Credits({ page }: { page: FilmPage }) {
   )
 }
 
+/** Names separated by commas, each a link to `/nome/<QID>`. */
+function PeopleLinks({ people }: { people: readonly FilmPerson[] }) {
+  return people.map((person, index) => (
+    <span key={person.id}>
+      {index > 0 && ', '}
+      <a href={`/nome/${person.id}`} className="underline">
+        {person.name}
+      </a>
+    </span>
+  ))
+}
+
 /** The Dono's own part: her Fatos on the film, then her Nota prevista and
  * "Por que". */
 function ViewerPart({ viewer }: { viewer: FilmPageViewer }) {
-  const facts = [
-    ...(viewer.rating
-      ? [FILM_PAGE.rating(viewer.rating.text, shortDate(viewer.rating.date))]
-      : viewer.seen
-        ? [FILM_PAGE.seen(shortDate(viewer.seen.date))]
-        : []),
-    ...(viewer.watchlist ? [FILM_PAGE.watchlist(viewer.watchlist.source)] : []),
-    ...viewer.vetoes.map((v) => FILM_PAGE.veto(v.text, v.target)),
-    ...viewer.statements.map((s) => FILM_PAGE.statement(s.text)),
-  ]
+  const facts = viewerFacts(viewer)
   return (
     <section
       aria-label={FILM_PAGE.you}
@@ -196,25 +216,47 @@ function ViewerPart({ viewer }: { viewer: FilmPageViewer }) {
           {FILM_PAGE.predicted(viewer.predicted.text, viewer.predicted.raters)}
         </p>
       )}
-      <div className="flex flex-col gap-sm">
-        <h2 className="font-display text-label text-ink-2 uppercase">
-          {FILM_PAGE.why}
-        </h2>
-        {viewer.lines.length === 0 ? (
-          <p className="text-evidence text-ink-2">{FILM_PAGE.withoutFact}</p>
-        ) : (
-          <ul aria-label={FILM_PAGE.why} className="flex flex-col gap-2.25">
-            {viewer.lines.map((line) => (
-              <EvidenceLine
-                key={`${line.text}:${line.source ?? ''}`}
-                line={{ ...line, people: [] }}
-                people={new Map()}
-              />
-            ))}
-          </ul>
-        )}
-      </div>
+      <WhyLines lines={viewer.lines} />
     </section>
+  )
+}
+
+/** Her Nota (or Já visto), watchlist, Vetos and Declarados, as lines. */
+function viewerFacts(viewer: FilmPageViewer): string[] {
+  const seen = viewer.rating
+    ? [FILM_PAGE.rating(viewer.rating.text, shortDate(viewer.rating.date))]
+    : viewer.seen
+      ? [FILM_PAGE.seen(shortDate(viewer.seen.date))]
+      : []
+  return [
+    ...seen,
+    ...(viewer.watchlist ? [FILM_PAGE.watchlist(viewer.watchlist.source)] : []),
+    ...viewer.vetoes.map((v) => FILM_PAGE.veto(v.text, v.target)),
+    ...viewer.statements.map((s) => FILM_PAGE.statement(s.text)),
+  ]
+}
+
+/** "Por que": every Evidência line, or "sem fato". */
+function WhyLines({ lines }: { lines: FilmPageViewer['lines'] }) {
+  return (
+    <div className="flex flex-col gap-sm">
+      <h2 className="font-display text-label text-ink-2 uppercase">
+        {FILM_PAGE.why}
+      </h2>
+      {lines.length === 0 ? (
+        <p className="text-evidence text-ink-2">{FILM_PAGE.withoutFact}</p>
+      ) : (
+        <ul aria-label={FILM_PAGE.why} className="flex flex-col gap-2.25">
+          {lines.map((line) => (
+            <EvidenceLine
+              key={`${line.text}:${line.source ?? ''}`}
+              line={{ ...line, people: [] }}
+              people={new Map()}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
