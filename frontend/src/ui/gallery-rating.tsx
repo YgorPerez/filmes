@@ -195,23 +195,19 @@ type Page = Extract<RatingModeView, { kind: 'page' }>
 function useDraft(onPending?: (count: number) => void) {
   const [draft, setDraft] = useState<PendingDraft>({})
   const [open, setOpen] = useState<Film | null>(null)
-  const [sending, setSending] = useState(false)
   const sent = useRef(false)
-  const count = Object.keys(draft).length
-  useEffect(() => onPending?.(sending ? 0 : count), [onPending, count, sending])
-  useLeaveGuard(count > 0, sent)
+  useLeaveGuard(Object.keys(draft).length > 0, sent)
   const mark = (film: string, value: number | 'seen' | null) => {
-    setDraft((now) => {
-      const next = { ...now }
-      if (value === null) delete next[film]
-      else next[film] = value
-      return next
-    })
+    const next = { ...draft }
+    if (value === null) delete next[film]
+    else next[film] = value
+    setDraft(next)
+    onPending?.(Object.keys(next).length)
     setOpen(null)
   }
   const send = () => {
     sent.current = true
-    setSending(true)
+    onPending?.(0)
   }
   return { draft, open, setOpen, mark, send }
 }
