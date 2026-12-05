@@ -49,9 +49,9 @@ const withKinderNeighbours = async (fixture: Fixture): Promise<Vars> => {
     appendFileSync(join(catalog, `${table}.csv`), lines.join('\n') + '\n')
   add('filmes', [
     ...[...herFilms, ...theirLowFilms].map(
-      (id, i) => `${id},Filme da Vera ${i + 1},2010,100,500,`,
+      (id, i) => `${id},Filme da Vera ${i + 1},2010,100,500,,film,`,
     ),
-    `${PROVA},A Prova,2018,105,60000,`,
+    `${PROVA},A Prova,2018,105,60000,,film,`,
   ])
   add(
     'notas',

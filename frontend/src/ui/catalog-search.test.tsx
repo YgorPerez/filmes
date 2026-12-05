@@ -46,6 +46,7 @@ const FOUND: SearchAnswer = {
       },
     ],
     genres: [],
+    shows: [],
     series: [
       {
         id: 'Q9001903',
@@ -133,7 +134,14 @@ it('shows each kind with its IDs, and "Usar" only on films', () => {
 it('says when nothing matched, and why there is no answer', () => {
   const empty: SearchAnswer = {
     query: 'zzz',
-    found: { query: 'zzz', films: [], people: [], genres: [], series: [] },
+    found: {
+      query: 'zzz',
+      films: [],
+      people: [],
+      genres: [],
+      shows: [],
+      series: [],
+    },
   }
   showFeedback(empty)
   expect(screen.getByRole('status').textContent).toBe(CATALOG_SEARCH.none)

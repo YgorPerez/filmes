@@ -72,6 +72,7 @@ const SEARCH: SearchAnswer = {
     ],
     people: [],
     genres: [],
+    shows: [],
     series: [],
   },
 }

@@ -416,6 +416,7 @@ describe('the Catálogo search', () => {
         ],
         people: [],
         genres: [],
+        shows: [],
         series: [],
       },
     }

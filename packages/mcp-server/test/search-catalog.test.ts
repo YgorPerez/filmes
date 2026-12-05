@@ -53,6 +53,34 @@ describe('search_catalog', () => {
     assert.ok(JSON.stringify(view).includes(helena.id))
   })
 
+  test('finds a Série de TV as a show, which a film search does not return (#507)', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const shows = await c.ok('search_catalog', {
+      query: 'Vale Calado',
+      kinds: ['show'],
+    })
+    const films = await c.ok('search_catalog', {
+      query: 'Vale Calado',
+      kinds: ['film'],
+    })
+
+    assert.deepEqual(shows.shows, [
+      {
+        id: 'tt9050702',
+        title: 'O Vale Calado',
+        year: 2023,
+        endYear: 2023,
+        seasons: 1,
+        votes: 18000,
+        rating: 8.1,
+        exact: false,
+      },
+    ])
+    assert.deepEqual(films.films, [])
+    assert.deepEqual(films.shows, [])
+  })
+
   test('a query too short is the engine coded refusal; a bad limit, the schema', async () => {
     const c = await connect(useFixture(), 'bruno')
 
