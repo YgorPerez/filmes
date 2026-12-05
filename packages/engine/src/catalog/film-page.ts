@@ -18,6 +18,7 @@ import type { Strength } from '../evidence/strength.ts'
 import { compareTuple } from '../compat/compare.ts'
 import { pyRound } from '../compat/number.ts'
 import { imdbRatingLabel, votesText } from '../billboard/model.ts'
+import { searchKey } from './search-key.ts'
 import { formatRating } from '../data/rating.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
@@ -34,7 +35,7 @@ import { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
-import { num, numOrNull, text } from '../sqlite/row.ts'
+import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 
 export interface FilmPageRequest {
@@ -115,9 +116,10 @@ export interface FilmPageViewer {
 
 export interface FilmPage {
   readonly id: string
-  /** The Portuguese title, else the Catálogo's. */
+  /** The Brazilian title (`titulo_br`), else TMDB's pt-BR title, else
+   * the original. */
   readonly title: string
-  /** The Catálogo's title when the Portuguese one differs. */
+  /** The original title when its search key differs from `title`'s. */
   readonly originalTitle: string | null
   readonly year: number | null
   /** In minutes. */
@@ -235,6 +237,25 @@ const series = (
     }
     return [...out.values()]
   })
+
+/** The chosen Brazilian title and the original (#466). */
+const titlesOf = (
+  db: Connection,
+  id: string,
+): Effect.Effect<{ br: string | null; original: string }, SqliteError> =>
+  Effect.map(
+    db.get(
+      'SELECT titulo, titulo_original, titulo_br FROM filmes WHERE id = ?',
+      id,
+    ),
+    (row) => ({
+      br: row === undefined ? null : textOrNull(row, 'titulo_br'),
+      original:
+        row === undefined
+          ? ''
+          : (textOrNull(row, 'titulo_original') ?? text(row, 'titulo')),
+    }),
+  )
 
 const strongestFirst = (weights: Weights) => (a: Evidence, b: Evidence) =>
   compareTuple(
@@ -383,6 +404,10 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
             `${request.id} não está no Catálogo`,
           )
         const header = yield* filmHeader(db, film)
+        const names = yield* titlesOf(db, film.id)
+        // The map's display rule (#451): the chosen Brazilian title, else
+        // TMDB's, else the original.
+        const title = names.br ?? (header.titlePt || names.original)
         const trailer = yield* tmdb.trailer(film.id)
         const synopsis = yield* tmdb.synopsis(film.id)
         const round = yield* roundOf(
@@ -403,9 +428,11 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
           trailer !== null
         return {
           id: film.id,
-          title: header.titlePt || film.title,
+          title,
           originalTitle:
-            header.titlePt && header.titlePt !== film.title ? film.title : null,
+            searchKey(names.original) === searchKey(title)
+              ? null
+              : names.original,
           year: film.year,
           runtime: film.runtimeMinutes,
           duration: film.runtimeMinutes
