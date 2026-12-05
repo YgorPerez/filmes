@@ -115,6 +115,14 @@ export {
 } from './recommendation/header.ts'
 export { readMoods, resolveMoods, type Mood } from './recommendation/moods.ts'
 export {
+  panelSliders,
+  type Panel,
+  type PanelSlider,
+  type PanelStep,
+  type PanelStepNumber,
+  type SliderName,
+} from './recommendation/panel.ts'
+export {
   readPresets,
   type Preset,
   type PresetFields,
