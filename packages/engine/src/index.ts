@@ -50,6 +50,16 @@ export {
 } from './catalog/film-card.ts'
 export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
 export {
+  filmDetails,
+  type CastMember,
+  type ClassIndRating,
+  type DetailEntity,
+  type FilmCrew,
+  type FilmDetails,
+  type FilmDetailsRequest,
+  type FilmTag,
+} from './catalog/film-details.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
@@ -547,8 +557,8 @@ export {
   TMDB_NAME,
   Tmdb,
   type Card,
-  type FilmDetails,
   type Synopsis,
+  type TmdbMovie,
 } from './sources/Tmdb.ts'
 export {
   personAdjust,

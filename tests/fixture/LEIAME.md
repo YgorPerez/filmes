@@ -56,6 +56,8 @@ Caminho de conteúdo por outros predicados (`test_caminho_conteudo.py`). Cada fi
 
 Créditos do IMDb (`elenco_principal_imdb.csv`, `atores_imdb.csv`): os 3 primeiros atores de Voo Noturno e de Escala em Lisboa. Rita Lobo (`nm9001902`) é o segundo crédito de Voo Noturno, e a Evidência fica só com o teto do elo (moderada); em Escala em Lisboa os três primeiros são outros, e ela vale no máximo fraca. Também Coxia (`tt9005504`), com Duda Alves (`nm9005501`) no primeiro crédito, para o teto do elenco no metadado agregado (#55). Os demais filmes não têm créditos, e a régua deles não muda.
 
+Ficha técnica (#558): Ficha Completa (`tt9055801`) tem uma entidade `Q90558NN` em cada predicado que a Ficha mostra (diretor, roteiro, fotografia, produtor, música, país, estúdio, distribuidora e quatro de elenco), dois idiomas originais, ClassInd 14 e MPA R. `rotulos_wikidata.csv` dá à fotógrafa um rótulo em português e ao produtor só o inglês e o `mul`, para a ordem dos rótulos. No IMDb, o segundo crédito (`nm9055899`) não tem item no Wikidata e fica fora do elenco. Ficha Vazia (`tt9055802`) não tem nada além do título. Os dois têm 500 votos e nunca são Candidatos.
+
 Notas de outras Pessoas, para os testes de grupo (`test_grupo.py`):
 
 | Pessoa | Notas | Para que serve |
