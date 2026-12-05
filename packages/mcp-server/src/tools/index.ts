@@ -18,6 +18,7 @@ import person from './person.ts'
 import recommend from './recommend.ts'
 import recordFeedback from './record-feedback.ts'
 import searchCatalog from './search-catalog.ts'
+import searchTags from './search-tags.ts'
 import verifyAnswer from './verify-answer.ts'
 
 export const TOOLS: ReadonlyArray<Tool> = [
@@ -32,6 +33,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   editSessionRequest,
   deleteSession,
   searchCatalog,
+  searchTags,
   person,
   importTool,
   importQueue,

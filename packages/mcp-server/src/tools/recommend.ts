@@ -216,6 +216,25 @@ export default defineTool({
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
       ),
+    tags: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"tipo enemies to lovers", "com a tag heist", "um road movie": tags ou subgêneros que puxam a ordem, ' +
+          'pelo nome em inglês ou pelo rótulo em português que `search_tags` devolve. Cada tag que sustenta o filme ' +
+          '(Tag própria no Tag Genome ou no MovieLens, gênero do Wikidata ou do IMDb) soma um bônus como o do Clima ' +
+          'e põe a linha "tag: X"; não tira filme e não conta como Fato. Fora do vocabulário, o motor avisa',
+      ),
+    onlyTags: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"só heist", "só enemies to lovers": as únicas tags. Fica só o filme que uma delas sustenta, ' +
+          'pelas mesmas regras de `tags`. Nunca afrouxa; se faltar filme, `shortfall.tags` diz qual acabou. ' +
+          'Ponha a mesma tag em tags para ela também puxar a ordem',
+      ),
     similar: z
       .array(imdbId)
       .min(1)
