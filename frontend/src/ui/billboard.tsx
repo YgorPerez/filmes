@@ -285,69 +285,107 @@ function barMarks(billboard: BillboardModel, marks: Marks) {
   }
 }
 
-export function Billboard({
+/** The marks, the text they make and its sending, and the QR. */
+function useBillboard({
   billboard,
-  action,
-  post,
-  onSend,
   sent = false,
-  layout = 'page',
-  onExpand,
-  unread,
-  after,
-  request = true,
+  onSend,
+  post,
   sessionLink,
+  layout,
+  onExpand,
 }: Props) {
   const { message, setMessage, marks, change, canKeep } = useReplyMarks(
     billboard,
     sent,
   )
   const text = replyText(billboard, marks)
-  const { submit, onSendClick, isSent, failure } = useSend({
-    text,
-    onSend,
-    post,
-    setMessage,
-  })
-  const copy = failure === 'copy' ? text : null
+  const sending = useSend({ text, onSend, post, setMessage })
   const qr = useQrDialog(
     billboard,
     sessionLink,
     layout === 'inline' ? onExpand : undefined,
   )
+  const copy = sending.failure === 'copy' ? text : null
+  return {
+    message,
+    setMessage,
+    marks,
+    change,
+    canKeep,
+    text,
+    copy,
+    qr,
+    ...sending,
+  }
+}
 
+type Reply = ReturnType<typeof useBillboard>
+
+export function Billboard(props: Props) {
+  const { billboard, layout = 'page', onExpand } = props
+  const reply = useBillboard(props)
+  const { marks } = reply
   if (layout === 'inline' && onExpand)
     return (
       <InlineBillboard
         billboard={billboard}
         marked={BILLBOARD.reply.marked(markedFilms(billboard, marks))}
         tags={rowTags(billboard, marks)}
-        sent={isSent}
-        message={message}
-        copy={copy}
-        onMessage={setMessage}
+        sent={reply.isSent}
+        message={reply.message}
+        copy={reply.copy}
+        onMessage={reply.setMessage}
         onExpand={onExpand}
-        onSend={onSendClick}
-        onClear={() => change(emptyMarks())}
-        qr={qr}
+        onSend={reply.onSendClick}
+        onClear={() => reply.change(emptyMarks())}
+        qr={reply.qr}
       />
     )
-
   const replying = billboard.open && billboard.films.length > 0
+  const body = <BillboardBody {...props} reply={reply} replying={replying} />
+  if (!replying) return body
+  return (
+    <ReplyForm
+      action={props.action}
+      onSubmit={reply.submit}
+      text={reply.text}
+      addition={marks.addition}
+      busy={props.post?.busy}
+    >
+      {body}
+    </ReplyForm>
+  )
+}
+
+/** The page, the fullscreen or the MCP Apps view: the shelf, and the bar
+ * while the Dono can answer. */
+function BillboardBody({
+  billboard,
+  onSend,
+  post,
+  layout = 'page',
+  unread,
+  after,
+  request = true,
+  reply,
+  replying,
+}: Props & { reply: Reply; replying: boolean }) {
   const fullscreen = layout === 'fullscreen'
+  const { marks, qr } = reply
   // What was marked, in a sentence ("1 Trocar e 1 Já vi"); the Clima
   // apart, in bold.
   const bar = replying && (
     <ReplyBar
       {...barMarks(billboard, marks)}
-      message={message}
-      onSend={onSendClick}
+      message={reply.message}
+      onSend={reply.onSendClick}
       place={barPlace(fullscreen, onSend !== undefined)}
       sending={post?.sending}
-      sent={isSent}
-      retry={failure === 'retry'}
-      copy={copy}
-      onMessage={setMessage}
+      sent={reply.isSent}
+      retry={reply.failure === 'retry'}
+      copy={reply.copy}
+      onMessage={reply.setMessage}
       unread={unread}
     />
   )
@@ -355,16 +393,18 @@ export function Billboard({
     <Shelf
       billboard={billboard}
       marks={marks}
-      change={change}
-      canKeep={canKeep}
+      change={reply.change}
+      canKeep={reply.canKeep}
       viewed={onSend !== undefined}
     />
   )
-  const body = fullscreen ? (
-    <FullscreenBody billboard={billboard} bar={bar} qr={qr}>
-      {shelf}
-    </FullscreenBody>
-  ) : (
+  if (fullscreen)
+    return (
+      <FullscreenBody billboard={billboard} bar={bar} qr={qr}>
+        {shelf}
+      </FullscreenBody>
+    )
+  return (
     <div className="flex flex-col gap-2xl">
       <BillboardTop
         billboard={billboard}
@@ -376,19 +416,6 @@ export function Billboard({
       />
       {bar}
     </div>
-  )
-
-  if (!replying) return body
-  return (
-    <ReplyForm
-      action={action}
-      onSubmit={submit}
-      text={text}
-      addition={marks.addition}
-      busy={post?.busy}
-    >
-      {body}
-    </ReplyForm>
   )
 }
 
@@ -605,20 +632,52 @@ const withoutShared = (
         withoutFact: film.withoutFact.filter((slug) => !without.has(slug)),
       }
 
-/** A card per film, under the section of its Motivo when there are
- * sections. */
-function Cards({
-  billboard,
-  marks,
-  change,
-  reactionsOnTop,
-}: {
+/** A film's marks changed: Trocar follows a Já vi with `unseen`. */
+const filmChange =
+  (
+    billboard: BillboardModel,
+    marks: Marks,
+    change: (next: Marks) => void,
+    film: Film,
+  ) =>
+  (next: FilmMarks) =>
+    change({
+      ...marks,
+      films: {
+        ...marks.films,
+        [film.id]: withSwap(
+          marksOf(marks, film.id),
+          next,
+          billboard.request.unseen,
+        ),
+      },
+    })
+
+/** The lines a section's films share, said once above them, and its
+ * Motivo's reason: the shared lines that do not weigh against. */
+function sectionLines(films: readonly Film[]) {
+  const shared = sharedLines(films)
+  const without = sharedWithoutFact(films)
+  return {
+    shared,
+    without,
+    own: new Set(shared.map(lineKey)),
+    none: new Set(without),
+    reason: shared.filter((line) => !line.against),
+  }
+}
+
+type CardsProps = {
   billboard: BillboardModel
   marks: Marks
   change: (next: Marks) => void
   /** The head says the chosen film's lines (#351). */
   reactionsOnTop: boolean
-}) {
+}
+
+/** A card per film, under the section of its Motivo when there are
+ * sections. */
+function Cards({ billboard, marks, change, reactionsOnTop }: CardsProps) {
   const grouped = billboard.sections.length > 0
   const card = (film: Film) => (
     <BillboardCard
@@ -630,20 +689,7 @@ function Cards({
       reactionsOnTop={reactionsOnTop}
       marks={billboard.open ? marksOf(marks, film.id) : undefined}
       onChange={
-        billboard.open
-          ? (next: FilmMarks) =>
-              change({
-                ...marks,
-                films: {
-                  ...marks.films,
-                  [film.id]: withSwap(
-                    marksOf(marks, film.id),
-                    next,
-                    billboard.request.unseen,
-                  ),
-                },
-              })
-          : undefined
+        billboard.open ? filmChange(billboard, marks, change, film) : undefined
       }
     />
   )
@@ -656,11 +702,7 @@ function Cards({
     <>
       {billboard.sections.map((section) => {
         const films = section.films.flatMap((id) => byId.get(id) ?? [])
-        const shared = sharedLines(films)
-        const without = sharedWithoutFact(films)
-        const own = new Set(shared.map(lineKey))
-        const none = new Set(without)
-        const reason = shared.filter((line) => !line.against)
+        const { shared, without, own, none, reason } = sectionLines(films)
         if (reason.length > 0 && !reasons.has(section.title))
           reasons.set(section.title, reason)
         return (
