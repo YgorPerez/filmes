@@ -45,7 +45,11 @@ const removeEmptyFolders = (root: string, relative = ''): boolean => {
     withFileTypes: true,
   })) {
     const path = relative === '' ? entry.name : `${relative}/${entry.name}`
-    if (entry.isDirectory() && path !== '.git' && removeEmptyFolders(root, path))
+    if (
+      entry.isDirectory() &&
+      path !== '.git' &&
+      removeEmptyFolders(root, path)
+    )
       rmdirSync(join(root, path))
     else empty = false
   }
