@@ -1,4 +1,4 @@
-// `git` as a child process, for `DataWriter`. Every call runs in one
+// `git` as a child process, for `DataStore`. Every call runs in one
 // repository (filmes-dados), with hooks off, the messages in English and no
 // prompt, and none of the caller's `GIT_*` variables: a `GIT_DIR` or a
 // `GIT_INDEX_FILE` leaking from a hook that runs the tests would point git

@@ -2,7 +2,7 @@
 // Dono, who logs in to the app and the MCP with it. An admin gives it to a
 // Pessoa that exists and takes it away; her taste stays either way. The app
 // looks the Dono up on every request (`owners.ts`), so the write itself is
-// what lets her in or keeps her out. One commit each, through `DataWriter`,
+// what lets her in or keeps her out. One commit each, through `DataStore`,
 // as every other Pessoa write (ADR 0005).
 
 import { Effect } from 'effect'

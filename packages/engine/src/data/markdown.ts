@@ -3,10 +3,9 @@
 // opening "---" line and the next "\n---"; the body is the rest, with its
 // leading blank lines dropped.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
 import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { DataStore } from './DataStore.ts'
 import {
   parseYaml,
   pyTruthy,
@@ -22,12 +21,9 @@ export interface Markdown {
   readonly body: string
 }
 
-const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-
-/** Python's `read_text(encoding="utf-8")`: strict UTF-8, the BOM kept, and
- * "\r\n" and "\r" read as "\n". */
-const readText = (path: string): string =>
-  utf8.decode(readFileSync(path)).replace(/\r\n?/g, '\n')
+/** Python's `read_text(encoding="utf-8")` after the strict decode: the
+ * BOM kept, and "\r\n" and "\r" read as "\n". */
+const newlines = (text: string): string => text.replace(/\r\n?/g, '\n')
 
 /** Frontmatter and body of a text, as `markdown.ler` splits them. `path`
  * only names the file in the errors. */
@@ -64,26 +60,35 @@ export const parseMarkdown = (
     })
   })
 
-/** `markdown.ler`: the file's frontmatter and body. */
+/** `markdown.ler`: the frontmatter and body of the document at `path`
+ * (relative to filmes-dados), which must be there; the errors name its
+ * file. */
 export const readMarkdown = (
   path: string,
-): Effect.Effect<Markdown, EngineError> =>
-  Effect.flatMap(
-    Effect.sync(() => readText(path)),
-    (text) => parseMarkdown(path, text),
-  )
+): Effect.Effect<Markdown, EngineError, DataStore> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const file = yield* store.locate(path)
+    const text = yield* store.read(path)
+    if (text === null)
+      return yield* engineError(
+        'invalid_data',
+        `${file}: arquivo não encontrado`,
+      )
+    return yield* parseMarkdown(file, newlines(text))
+  })
 
 /** The text `markdown.escrever` writes. */
 export const formatMarkdown = (frontmatter: YamlValue, body = ''): string =>
   `---\n${stringifyYaml(frontmatter)}---\n${body}`
 
-/** `markdown.escrever`: writes the file, creating its folder. */
+/** `markdown.escrever`: writes the document at `path` (relative to
+ * filmes-dados). */
 export const writeMarkdown = (
   path: string,
   frontmatter: YamlValue,
   body = '',
-): Effect.Effect<void> =>
-  Effect.sync(() => {
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, formatMarkdown(frontmatter, body), 'utf8')
-  })
+): Effect.Effect<void, EngineError, DataStore> =>
+  Effect.flatMap(DataStore, (store) =>
+    store.write(path, formatMarkdown(frontmatter, body)),
+  )

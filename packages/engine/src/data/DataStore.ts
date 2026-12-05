@@ -1,24 +1,38 @@
-// Every write to filmes-dados goes through here (ADR 0005): the Markdown
-// file(s), the derived database's sync and one git commit, all under one
-// lock, then a push that may fail and wait.
+// Everything that reads or writes filmes-dados goes through here: the
+// documents of the user data, keyed by their path relative to filmes-dados
+// (`people/<slug>.md`, `sessions/<id>.md`, `imports/<slug>/<file>`), and the
+// transaction that writes them (ADR 0005). The codecs (`people/people.ts`,
+// `sessions/file.ts`, `imports/stored.ts`...) turn a document into a Pessoa,
+// a Session or an import file; a new kind of user data is a new codec under
+// a new path prefix, nothing else.
 //
-//     const writer = yield* DataWriter
-//     yield* writer.write({ author, message: 'veto bruno: terror' }, (db) =>
+//     const store = yield* DataStore
+//     const text = yield* store.read('people/bruno.md')    // null if none
+//     const paths = yield* store.list('sessions')          // 'sessions/x.md'...
+//     yield* store.transaction({ author, message: 'veto bruno: terror' }, (db) =>
 //       Effect.gen(function* () {
-//         yield* savePerson(person)       // the Markdown
-//         yield* db.run('INSERT ...')     // the database, same transaction
+//         yield* store.write('people/bruno.md', text)     // or bytes
+//         yield* db.run('INSERT ...')                     // same transaction
 //       }),
 //     )
 //
+// `read` gives the text (strict UTF-8), `readBytes` the bytes of an import
+// file, `remove` deletes (a missing one is fine), `locate` names where a
+// document is for an error message, and `ready` fails with `missing_data`
+// when filmes-dados is not there. A path that leaves filmes-dados is
+// `invalid_usage`; without `FILMES_DADOS` every call is `missing_config`.
+// Only `src/data/` touches the data folder (a test guards it).
+//
+// This is the git store: filmes-dados as a folder (`folder.ts`), committed.
 // The lock is `Sqlite.write`'s: one write at a time per process, database
-// writes included. Inside it, in order: the work tree must start clean (what
-// is left of a write that never committed, e.g. a process killed halfway, is
-// set aside in `git stash`, never deleted); the use writes the files and the
-// database; `git add -A` and one commit, authored and committed by the
-// Pessoa who asked; then SQLite's COMMIT. A use or a commit that fails
-// restores the work tree to HEAD (only that write's changes are there) and
-// the database rolls back. A commit is never undone: once it exists the
-// write counts, pushed or not.
+// writes included. Inside a transaction, in order: the work tree must start
+// clean (what is left of a write that never committed, e.g. a process killed
+// halfway, is set aside in `git stash`, never deleted); the use writes the
+// documents and the database; `git add -A` and one commit, authored and
+// committed by the Pessoa who asked; then SQLite's COMMIT. A use or a commit
+// that fails restores the work tree to HEAD (only that write's changes are
+// there) and the database rolls back. A commit is never undone: once it
+// exists the write counts, pushed or not.
 //
 // The push runs outside the lock, in a background fiber: kicked by each
 // write and once when the engine starts, retried with a growing wait while
@@ -27,11 +41,11 @@
 //
 // filmes-dados is committed to only when it is the top of its own git
 // repository. Otherwise (the test fixture, a copy of it, the Python
-// developer's `tests/fixture/dados` inside this repository) the writer only
-// takes the lock: no commit, no push. With `FILMES_DATA_REMOTE` set, a data
-// folder that is not a repository is an error.
+// developer's `tests/fixture/dados` inside this repository) a transaction
+// only takes the lock: no commit, no push. With `FILMES_DATA_REMOTE` set, a
+// data folder that is not a repository is an error.
 
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import {
   Clock,
   Context,
@@ -44,8 +58,9 @@ import {
 } from 'effect'
 import type { Person } from '../people/Person.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Environment, type EnvironmentShape } from '../runtime/Environment.ts'
+import { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { folderDocuments } from './folder.ts'
 import { git, GitError, runGit } from './git.ts'
 
 /** Who a commit is by: the logged-in Pessoa, from her frontmatter. */
@@ -133,19 +148,12 @@ const shellQuote = (word: string): string =>
 
 /** The data folder, and whether it is the top of its own repository. */
 const openRepoIn = (
-  env: EnvironmentShape,
+  documents: ReturnType<typeof folderDocuments>,
   remote: string | undefined,
 ): Effect.Effect<Repo, EngineError> =>
   Effect.gen(function* () {
-    const root = yield* env.path('data')
-    const isDir = yield* Effect.sync(
-      () => existsSync(root) && statSync(root).isDirectory(),
-    )
-    if (!isDir)
-      return yield* engineError(
-        'missing_data',
-        `repo de dados não encontrado em ${root}`,
-      )
+    yield* documents.ready
+    const root = yield* documents.locate('')
     const top = yield* runGit(root, ['rev-parse', '--show-toplevel']).pipe(
       Effect.orElseSucceed(() => undefined),
     )
@@ -277,7 +285,7 @@ const sshEnv = (keyPath: string | undefined): Record<string, string> =>
         ].join(' '),
       }
 
-/** What the push side of the writer shares. */
+/** What the push side of the store shares. */
 interface Pushing {
   readonly openRepo: Effect.Effect<Repo, EngineError>
   readonly remote: string | undefined
@@ -412,39 +420,66 @@ const committed = <A, E, R>(
     )
   })
 
-export class DataWriter extends Context.Service<
-  DataWriter,
-  {
-    /** Runs `use` under the write lock, then commits what it changed in
-     * filmes-dados, and queues the push. */
-    readonly write: <A, E, R>(
-      options: WriteOptions,
-      use: (db: Connection) => Effect.Effect<A, E, R>,
-    ) => Effect.Effect<A, E | EngineError | SqliteError | GitError, R>
-    /** As `write`, for files the derived database only mirrors (a
-     * Pessoa): without a database file, `use` gets null and only the files
-     * are written and committed, as Python's `sincronizar` skips a missing
-     * database. */
-    readonly writeFiles: <A, E, R>(
-      options: WriteOptions,
-      use: (db: Connection | null) => Effect.Effect<A, E, R>,
-    ) => Effect.Effect<A, E | EngineError | SqliteError | GitError, R>
-    /** Pushes what is queued, now, after any push already running. A
-     * failure is recorded in the status, not returned. */
-    readonly push: Effect.Effect<PushStatus>
-    /** The queue as it is. */
-    readonly status: Effect.Effect<PushStatus>
-  }
->()('@filmes/engine/data/DataWriter') {
-  static readonly layer: Layer.Layer<DataWriter, never, Environment | Sqlite> =
+/** What `DataStore` gives; see the header. */
+export interface DataStoreShape {
+  /** The document's text, or null when there is none. */
+  readonly read: (path: string) => Effect.Effect<string | null, EngineError>
+  /** The document's bytes (an import file), or null when there is none. */
+  readonly readBytes: (
+    path: string,
+  ) => Effect.Effect<Uint8Array | null, EngineError>
+  /** Every document under the prefix (a folder), by its path, in code
+   * point order; none when the folder is empty or missing. */
+  readonly list: (
+    prefix: string,
+  ) => Effect.Effect<ReadonlyArray<string>, EngineError>
+  /** Writes the document whole, text or bytes; a reader never sees half
+   * of it. Inside a `transaction`, so it is committed. */
+  readonly write: (
+    path: string,
+    content: string | Uint8Array,
+  ) => Effect.Effect<void, EngineError>
+  /** Deletes the document; one that is not there is fine. */
+  readonly remove: (path: string) => Effect.Effect<void, EngineError>
+  /** Where the document is, for an error message. */
+  readonly locate: (path: string) => Effect.Effect<string, EngineError>
+  /** Fails with `missing_data` when filmes-dados is not there. */
+  readonly ready: Effect.Effect<void, EngineError>
+  /** Runs `use` under the write lock, then commits what it changed in
+   * filmes-dados, and queues the push. */
+  readonly transaction: <A, E, R>(
+    options: WriteOptions,
+    use: (db: Connection) => Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | EngineError | SqliteError | GitError, R>
+  /** As `transaction`, for documents the derived database only mirrors (a
+   * Pessoa): without a database file, `use` gets null and only the
+   * documents are written and committed, as Python's `sincronizar` skips a
+   * missing database. */
+  readonly transactionFiles: <A, E, R>(
+    options: WriteOptions,
+    use: (db: Connection | null) => Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | EngineError | SqliteError | GitError, R>
+  /** Pushes what is queued, now, after any push already running. A
+   * failure is recorded in the status, not returned. */
+  readonly push: Effect.Effect<PushStatus>
+  /** The queue as it is. */
+  readonly status: Effect.Effect<PushStatus>
+}
+
+export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
+  '@filmes/engine/data/DataStore',
+) {
+  /** filmes-dados as a folder, committed to git when it is a repository. */
+  static readonly git: Layer.Layer<DataStore, never, Environment | Sqlite> =
     Layer.effect(
-      DataWriter,
+      DataStore,
       Effect.gen(function* () {
         const env = yield* Environment
         const sqlite = yield* Sqlite
+        const documents = folderDocuments(env)
         const remote = env.dataRemote
         const pushing: Pushing = {
-          openRepo: openRepoIn(env, remote),
+          openRepo: openRepoIn(documents, remote),
           remote,
           keyPath:
             env.dataKey === undefined ? undefined : Redacted.value(env.dataKey),
@@ -461,12 +496,13 @@ export class DataWriter extends Context.Service<
           yield* kick
         }
 
-        return DataWriter.of({
-          write: (options, use) =>
+        return DataStore.of({
+          ...documents,
+          transaction: (options, use) =>
             sqlite
               .write((db) => committed(pushing.openRepo, options, use(db)))
               .pipe(Effect.tap(() => kick)),
-          writeFiles: (options, use) =>
+          transactionFiles: (options, use) =>
             Effect.gen(function* () {
               const database = yield* env.path('database')
               if (yield* Effect.sync(() => existsSync(database)))
@@ -486,14 +522,14 @@ export class DataWriter extends Context.Service<
 
 /** The push queue now, for an edge that shows it (the admin's Operações
  * screen and banner). */
-export const pushStatus: Effect.Effect<PushStatus, never, DataWriter> =
+export const pushStatus: Effect.Effect<PushStatus, never, DataStore> =
   Effect.gen(function* () {
-    return yield* (yield* DataWriter).status
+    return yield* (yield* DataStore).status
   })
 
 /** A push attempt now, after any one already running ("tentar de novo"). */
-export const pushNow: Effect.Effect<PushStatus, never, DataWriter> = Effect.gen(
+export const pushNow: Effect.Effect<PushStatus, never, DataStore> = Effect.gen(
   function* () {
-    return yield* (yield* DataWriter).push
+    return yield* (yield* DataStore).push
   },
 )
