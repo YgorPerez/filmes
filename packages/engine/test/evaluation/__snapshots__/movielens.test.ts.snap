@@ -361,6 +361,11 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "weak": 0.4,
         "weakAgainst": 0.2,
       },
+      "recentSwaps": {
+        "days": 60,
+        "maxSessions": 3,
+        "weight": 0.15,
+      },
       "recommendation": {
         "size": 5,
       },
@@ -803,6 +808,11 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "weak": 0.4,
         "weakAgainst": 0.2,
       },
+      "recentSwaps": {
+        "days": 60,
+        "maxSessions": 3,
+        "weight": 0.15,
+      },
       "recommendation": {
         "size": 5,
       },
@@ -1242,6 +1252,11 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "strong": 0.9,
         "weak": 0.4,
         "weakAgainst": 0.2,
+      },
+      "recentSwaps": {
+        "days": 60,
+        "maxSessions": 3,
+        "weight": 0.15,
       },
       "recommendation": {
         "size": 5,
