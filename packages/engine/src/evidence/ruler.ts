@@ -382,6 +382,11 @@ export const curatedListStrength = (): Strength => 'strong'
  * score, not from the strength. */
 export const criticsStrength = (): Strength => 'strong'
 
+/** A film Trocado in recent Sessions (#522): what the Sessions recorded,
+ * exact. The penalty's size comes from how many Sessions, not from the
+ * strength. */
+export const recentSwapStrength = (): Strength => 'strong'
+
 /** The "parecido com X" line of a similar request: the project's reading
  * of tags and neighbours, weak. Not a Fact, and adds to nothing. */
 export const similarStrength = (): Strength => 'weak'
