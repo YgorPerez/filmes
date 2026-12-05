@@ -679,7 +679,7 @@ function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
 }
 
 /** Films or Séries de TV (#512): the whole list is one kind. */
-export function Kind({ asked }: { asked: Asked }) {
+function Kind({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   const chosen: KindChoice =
     asked.kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE
