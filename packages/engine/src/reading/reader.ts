@@ -12,6 +12,7 @@ import { phrasesOf, type Phrase, type Words } from './words.ts'
 /** The kinds of field a sentence is read into, one reader each. */
 export type ReadField =
   | 'attendees'
+  | 'kind'
   | 'moods'
   | 'maxDuration'
   | 'child'
@@ -33,6 +34,7 @@ export type ReadFields = Partial<
   Pick<
     RecommendRequest,
     | 'attendees'
+    | 'kind'
     | 'moods'
     | 'count'
     | 'rule'

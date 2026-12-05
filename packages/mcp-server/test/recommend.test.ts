@@ -18,6 +18,26 @@ type Film = {
 const titles = (output: { films: Film[] }) => output.films.map((f) => f.title)
 
 describe('recommend', () => {
+  test('kind show recommends only Séries de TV, and the Sessão keeps the kind (#512)', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      kind: 'show',
+      maxDuration: 50,
+    })
+    const redone = await ok('recommend', {
+      attendees: ['dono'],
+      session: output.session.id,
+      swap: ['tt9050701'],
+      maxDuration: 50,
+    })
+
+    assert.equal(output.kind, 'show')
+    assert.deepEqual(titles(output).sort(), ['Estação Norte', 'Vila Serena'])
+    assert.deepEqual(titles(redone), ['Estação Norte'])
+  })
+
   test('gives the Dono top 5 with Evidence grouped by Presente', async () => {
     const { ok } = await connect(useFixture())
 

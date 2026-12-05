@@ -1,10 +1,12 @@
-// Candidatos [candidates]: the Catálogo's films with enough IMDb votes and a
-// high enough IMDb rating (never a Série de TV) (`recomendacao/candidatos.py`). Vetos and
-// Restrições remove films from here, before any ordering.
+// Candidatos [candidates]: the Catálogo's titles of one kind (films, or
+// Séries de TV since #512) with enough IMDb votes and a high enough IMDb
+// rating (`recomendacao/candidatos.py`). Vetos and Restrições remove films
+// from here, before any ordering.
 
 import { Effect, Schema } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
 import type { Weights } from '../runtime/Weights.ts'
+import { num, text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
 /** A row of `filmes`, the derived database's Portuguese columns. */
@@ -17,47 +19,97 @@ const FilmRow = Schema.Struct({
   nota_imdb: Schema.NullOr(Schema.Finite),
   data_imdb: Schema.NullOr(Schema.String),
   data_votos_imdb: Schema.NullOr(Schema.String),
+  kind: Schema.Literals(['film', 'show']),
 })
+
+/** What a Título [title] is: a film or a Série de TV [show]. */
+export type TitleKind = typeof FilmRow.Type.kind
 
 export interface Candidate {
   /** The IMDb tconst. */
   readonly id: string
   readonly title: string
   readonly year: number | null
+  /** A show's is its episodes' (#512): the IMDb runtime of the show, else
+   * the median of its episodes'. */
   readonly runtimeMinutes: number | null
   /** IMDb numVotes. */
   readonly votes: number
   readonly imdbRating: number | null
   readonly imdbDate: string | null
   readonly imdbVotesDate: string | null
+  readonly kind: TitleKind
 }
 
 const decodeFilms = Schema.decodeUnknownEffect(Schema.Array(FilmRow))
 const decodeFilm = Schema.decodeUnknownEffect(FilmRow)
 
-/** The Candidates, by id in id order. A film with no IMDb rating is not cut
- * by the rating; in the real Catálogo every film has one. */
+/** The Candidates of one kind (films when absent; a list never mixes
+ * them, #512), by id in id order. A title with no IMDb rating is not cut by
+ * the rating; in the real Catálogo every one has one. */
 export const chooseCandidates = (
   db: Connection,
   weights: Pick<Weights, 'catalog'>,
+  kind: TitleKind = 'film',
 ): Effect.Effect<ReadonlyMap<string, Candidate>, SqliteError> =>
-  db
-    .all(
-      // Until a Recomendação takes a kind (#512), only films.
-      `SELECT * FROM filmes WHERE kind = 'film' AND votos >= ?
-       AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id`,
-      weights.catalog.min_votes,
-      weights.catalog.min_imdb_rating,
-    )
-    .pipe(
-      Effect.flatMap((rows) => Effect.orDie(decodeFilms(rows))),
-      Effect.map(
-        (rows) =>
-          new Map(
-            rows.map((row): [string, Candidate] => [row.id, toCandidate(row)]),
-          ),
+  Effect.gen(function* () {
+    const rows = yield* Effect.orDie(
+      decodeFilms(
+        yield* db.all(
+          `SELECT * FROM filmes WHERE kind = ? AND votos >= ?
+           AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id`,
+          kind,
+          weights.catalog.min_votes,
+          weights.catalog.min_imdb_rating,
+        ),
       ),
     )
+    return new Map(
+      (yield* withEpisodeRuntimes(db, rows)).map((row): [string, Candidate] => [
+        row.id,
+        toCandidate(row),
+      ]),
+    )
+  })
+
+/** `rows`, each Série de TV the IMDb gives no runtime for with the median
+ * of its episodes' runtimes (#512), when they have one. */
+const withEpisodeRuntimes = (
+  db: Connection,
+  rows: ReadonlyArray<typeof FilmRow.Type>,
+): Effect.Effect<ReadonlyArray<typeof FilmRow.Type>, SqliteError> =>
+  Effect.gen(function* () {
+    const without = rows.filter(
+      (row) => row.kind === 'show' && row.duracao_min === null,
+    )
+    if (without.length === 0) return rows
+    const byShow = new Map<string, number[]>()
+    for (const row of yield* db.all(
+      `SELECT serie_id, duracao_min FROM episodios
+       WHERE duracao_min IS NOT NULL
+         AND serie_id IN (SELECT value FROM json_each(?))
+       ORDER BY serie_id, duracao_min`,
+      JSON.stringify(without.map((row) => row.id)),
+    )) {
+      const show = text(row, 'serie_id')
+      byShow.set(show, [...(byShow.get(show) ?? []), num(row, 'duracao_min')])
+    }
+    return rows.map((row) => {
+      const minutes = byShow.get(row.id)
+      return minutes === undefined || row.duracao_min !== null
+        ? row
+        : { ...row, duracao_min: median(minutes) }
+    })
+  })
+
+/** The middle of sorted `values`, the mean of the two middle ones rounded
+ * when their count is even. */
+const median = (values: ReadonlyArray<number>): number => {
+  const middle = Math.floor(values.length / 2)
+  return values.length % 2 === 1
+    ? (values[middle] ?? 0)
+    : Math.round(((values[middle - 1] ?? 0) + (values[middle] ?? 0)) / 2)
+}
 
 const toCandidate = (row: typeof FilmRow.Type): Candidate => ({
   id: row.id,
@@ -68,6 +120,7 @@ const toCandidate = (row: typeof FilmRow.Type): Candidate => ({
   imdbRating: row.nota_imdb,
   imdbDate: row.data_imdb,
   imdbVotesDate: row.data_votos_imdb,
+  kind: row.kind,
 })
 
 /** A film of the Catálogo by id, Candidate or not; undefined when it is
@@ -79,7 +132,10 @@ export const catalogFilm = (
   Effect.gen(function* () {
     const row = yield* db.get('SELECT * FROM filmes WHERE id = ?', id)
     if (row === undefined) return undefined
-    return toCandidate(yield* Effect.orDie(decodeFilm(row)))
+    const [film] = yield* withEpisodeRuntimes(db, [
+      yield* Effect.orDie(decodeFilm(row)),
+    ])
+    return film === undefined ? undefined : toCandidate(film)
   })
 
 /** The Candidates and their ids from the most voted, reused across the

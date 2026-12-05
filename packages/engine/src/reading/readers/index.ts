@@ -9,6 +9,7 @@ import { byReader } from './by.ts'
 import { childReader } from './child.ts'
 import { countReader } from './count.ts'
 import { durationReader } from './duration.ts'
+import { kindReader } from './kind.ts'
 import { languageReader } from './language.ts'
 import { moodsReader } from './moods.ts'
 import { noMoodsReader } from './no-moods.ts'
@@ -23,6 +24,7 @@ import { yearReader } from './year.ts'
 export const READERS: ReadonlyArray<Reader> = [
   attendeesReader,
   byReader,
+  kindReader,
   moodsReader,
   durationReader,
   childReader,
