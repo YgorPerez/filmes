@@ -840,3 +840,31 @@ bet_marks: [{person: bruno, film: ${HISTORY_FILM}, kind: swapped, rating: null, 
     expect(bets(await draw())).toEqual([])
   })
 })
+
+describe('Trocado recente (#522)', () => {
+  test('a film Trocado in a recent Session with the Presente is no bet', async () => {
+    const fixture = useFixture()
+    const vars = betWeights(fixture)
+    const draw = () => bruno(fixture, vars, { seed: 'next-session' })
+    expect(bets(await draw())).toEqual([[5, PEQUENOS_MILAGRES]])
+
+    const folder = join(fixture.data, 'sessions')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(
+      join(folder, 'swapped-before.md'),
+      `---
+date: 2026-11-01
+owner: bruno
+attendees: [bruno]
+rule: {name: default}
+recommendation: [{position: 1, id: tt9000101}, {position: 2, id: ${PEQUENOS_MILAGRES}}]
+swapped: [${PEQUENOS_MILAGRES}]
+---
+`,
+    )
+    const out = await draw()
+
+    expect(bets(out)).toEqual([])
+    expect(ids(out)).not.toContain(PEQUENOS_MILAGRES)
+  })
+})
