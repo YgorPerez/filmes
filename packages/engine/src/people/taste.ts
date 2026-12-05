@@ -35,6 +35,7 @@ import {
   type Veto,
 } from './Person.ts'
 import type { Level, Link } from '../evidence/strength.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** The tag group's label; a key that is not a group is `unknown_target`
  * (`_rotulo_do_grupo`). The message names the English file and keys the
@@ -252,7 +253,7 @@ export interface QuestionsResult {
  * perguntas`). */
 export const personQuestions = (
   name: string,
-): Effect.Effect<QuestionsResult, EngineError, Environment> =>
+): Effect.Effect<QuestionsResult, EngineError, Environment | DataStore> =>
   Effect.map(resolvePerson(name), (person) => ({
     person: person.slug,
     openQuestions: person.openQuestions.map((q) =>

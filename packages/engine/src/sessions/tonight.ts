@@ -14,7 +14,7 @@
 //     tonight: {film: tt9000101, title: Fronteira, by: bruno, date: '2026-11-20'}
 
 import { Effect } from 'effect'
-import { authorOf, DataWriter } from '../data/DataWriter.ts'
+import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -107,8 +107,8 @@ export const confirmTonight = (
       action,
     )
     const { today } = yield* Run
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       { author: authorOf(owner), message: `confirm tonight ${id}` },
       () =>
         Effect.gen(function* () {
