@@ -42,6 +42,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
     const name = text(read(data, 'name'))
     return name && `Importar para ${name}`
   },
+  '/_owner/filme/$id': (data) => text(read(data, 'page', 'title')),
   '/_owner/meu-gosto/': 'Meu gosto',
   '/_owner/meu-gosto/notas': 'Dar notas',
   '/_owner/meu-gosto/importar': 'Importar',
