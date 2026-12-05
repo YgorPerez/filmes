@@ -51,6 +51,11 @@ words = ["nada", "nada de", "sem", "não"]
 [only]
 words = ["só", "somente", "apenas"]
 
+[tags]
+# Antes de uma tag ou subgênero do vocabulário de tags (#587): "tipo heist",
+# "com a tag enemies to lovers". "Só" com a tag vem de [only].
+words = ["tipo", "com a tag", "com tag", "da tag", "com o tema"]
+
 [attendees]
 # Quem diz uma destas é o Dono logado.
 me = ["eu", "comigo"]

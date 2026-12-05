@@ -248,7 +248,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
-      "tags_movielens.csv": "042f7e39bbe46a29d5b5d03c7268bdd254554475b0bf902b4340d6eef72d75c2",
+      "tags_movielens.csv": "f4329eadf8c5a665b1d2d1e31a4d76d2fbd9ce890e7112f23fdd8ce926b984d6",
       "vizinhos.csv": "40b71928cc268a6957391390d3be7194c5c17e812fe85973ba02f96803911d5d",
     },
     "warnings": [],
@@ -684,7 +684,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
-      "tags_movielens.csv": "042f7e39bbe46a29d5b5d03c7268bdd254554475b0bf902b4340d6eef72d75c2",
+      "tags_movielens.csv": "f4329eadf8c5a665b1d2d1e31a4d76d2fbd9ce890e7112f23fdd8ce926b984d6",
       "vizinhos.csv": "40b71928cc268a6957391390d3be7194c5c17e812fe85973ba02f96803911d5d",
     },
     "warnings": [
@@ -1120,7 +1120,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
-      "tags_movielens.csv": "042f7e39bbe46a29d5b5d03c7268bdd254554475b0bf902b4340d6eef72d75c2",
+      "tags_movielens.csv": "f4329eadf8c5a665b1d2d1e31a4d76d2fbd9ce890e7112f23fdd8ce926b984d6",
       "vizinhos.csv": "40b71928cc268a6957391390d3be7194c5c17e812fe85973ba02f96803911d5d",
     },
     "warnings": [
