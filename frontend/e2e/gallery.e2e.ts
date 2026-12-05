@@ -5,7 +5,16 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { type Page } from '@playwright/test'
-import { expect, loginAsBruno, snap, tab, test } from './support'
+import {
+  addPerson,
+  expect,
+  loginAsBruno,
+  notice,
+  section,
+  snap,
+  tab,
+  test,
+} from './support'
 
 const posters = (page: Page) =>
   page.getByRole('list', { name: 'Filmes' }).getByRole('listitem')
@@ -70,6 +79,56 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
 
   await posters(page).first().getByRole('link').click()
   await expect(page).toHaveURL(/\/filme\/tt\d+$/)
+})
+
+// The rating mode (#569): Bruno rates for a Pessoa of this test alone, who
+// has no Nota (each project has its own, as they share the server): five
+// Notas and one "Vi, sem nota", written by one Pronto, show on her page.
+test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto', async ({
+  page,
+}, info) => {
+  const name = `Alex ${info.project.name}`
+  const slug = `alex-${info.project.name}`
+  await addPerson(name)
+  await loginAsBruno(page)
+  await page.goto(`/galeria/avaliar?pessoa=${slug}`)
+
+  await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
+  await expect(
+    page.getByText('0 de 20 para a régua ler o gosto dela'),
+  ).toBeVisible()
+  const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  const titles: string[] = []
+  // Tapped before the page hydrates, a poster does nothing: tap again.
+  for (const [i, key] of ['8', '7', '9', '0', '5'].entries()) {
+    const label = (await buttons.nth(i).getAttribute('aria-label')) ?? ''
+    titles.push(label.replace(/ \(\d{4}\)$/, ''))
+    await expect(async () => {
+      await buttons.nth(i).click()
+      await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+        timeout: 1000,
+      })
+    }).toPass()
+    await page.keyboard.press(key)
+  }
+  const seen = ((await buttons.nth(5).getAttribute('aria-label')) ?? '')
+    .replace(/ \(\d{4}\)$/, '')
+  await buttons.nth(5).click()
+  await page.getByRole('button', { name: 'Vi, sem nota' }).click()
+  await expect(page.getByText('5 notas · 1 vista sem nota')).toBeVisible()
+  await snap(page, info, 'galeria-avaliar')
+
+  await page.getByRole('button', { name: 'Pronto' }).click()
+  await expect(notice(page)).toHaveText('6 filmes gravados.')
+  await expect(
+    page.getByText('5 de 20 para a régua ler o gosto dela'),
+  ).toBeVisible()
+
+  await page.goto(`/pessoas/${slug}`)
+  await section(page, 'Notas').getByText('Ver as 5 Notas').click()
+  for (const title of titles)
+    await expect(section(page, 'Notas').getByText(title)).toBeVisible()
+  await expect(section(page, 'Já vistos').getByText(seen)).toBeVisible()
 })
 
 test.describe('without JavaScript', () => {

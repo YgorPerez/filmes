@@ -1,0 +1,111 @@
+// The Galeria's rating mode (#569, map #452): the Galeria of the films a
+// Pessoa has not seen, most voted first, where the logged-in Dono rates
+// for herself or for a Pessoa with no account (a guest, a kid). Its query
+// is the Galeria's filters, whose taste (`pessoa`, the Dono's own when
+// absent) and what Pronto came back with (`feito`, `erro`). Pronto posts
+// the draft to `RATING_MODE_SEND` with the page's query in the address:
+// `nota.<tt…>` for a Nota of 1 to 10, `visto.<tt…>` for "Vi, sem nota".
+// Client-safe.
+
+import { within } from './form-fields'
+import {
+  galleryHref,
+  gallerySearch,
+  type GallerySearch,
+} from './gallery-search'
+import { writtenCount, type GivenRating } from './rating-form'
+
+export const RATING_MODE_PATH = '/galeria/avaliar'
+export const RATING_MODE_SEND = '/galeria/avaliar/enviar'
+
+const REFUSALS = [
+  // The draft holds what the page never sends, or nothing.
+  'pedido',
+  // A film is not in the Catálogo.
+  'alvo',
+  // `pessoa` is another Dono: she rates for herself.
+  'dono',
+  // `pessoa` names no one.
+  'pessoa',
+  'indisponivel',
+  'falha',
+] as const
+export type RatingModeRefusal = (typeof REFUSALS)[number]
+const isRefusal = within(REFUSALS)
+
+/** The query: the Galeria's filters but "Já vi?", which is always "não". */
+export type RatingModeSearch = Omit<GallerySearch, 'visto'> & {
+  /** The slug of whose taste; the Dono's own when absent. */
+  readonly pessoa?: string
+  /** How many films Pronto wrote. */
+  readonly feito?: number
+  readonly erro?: RatingModeRefusal
+}
+
+const slug = (value: unknown) =>
+  typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value)
+    ? value
+    : undefined
+
+/** The rating mode's query from the address; what is not one is dropped. */
+export function ratingModeSearch(
+  search: Record<string, unknown>,
+): RatingModeSearch {
+  const { visto: _seen, ...filters } = gallerySearch(search)
+  const read = {
+    ...filters,
+    pessoa: slug(search.pessoa),
+    feito: writtenCount(search.feito),
+    erro: isRefusal(search.erro) ? search.erro : undefined,
+  }
+  return Object.fromEntries(
+    Object.entries(read).filter(([, value]) => value !== undefined),
+  ) as RatingModeSearch
+}
+
+/** The query `browseCatalog` reads: the filters, and "não vi". */
+export const unseenSearch = ({
+  pessoa: _p,
+  feito: _f,
+  erro: _e,
+  ...filters
+}: RatingModeSearch): GallerySearch => ({ ...filters, visto: 'nao' })
+
+/** The address of the rating mode (or of `path`, Pronto's) for `search`. */
+export function ratingModeHref(
+  search: RatingModeSearch,
+  path: string = RATING_MODE_PATH,
+): string {
+  const { visto: _seen, ...filters } = unseenSearch(search)
+  const query = new URLSearchParams(galleryHref(filters).split('?')[1] ?? '')
+  for (const key of ['pessoa', 'feito', 'erro'] as const) {
+    const value = search[key]
+    if (value !== undefined) query.set(key, String(value))
+  }
+  const text = query.toString()
+  return text === '' ? path : `${path}?${text}`
+}
+
+/** The field of a film seen without a Nota: `visto.<tt…>`. */
+export const seenField = (film: string) => `visto.${film}`
+
+const FIELD = /^(nota|visto)\.(tt\d+)$/
+const RATING = /^(?:[1-9]|10)$/
+
+/** What Pronto posts: the Notas and the films seen without one, or null
+ * when there is nothing or a field holds what the page never sends. */
+export function parseRatingMode(
+  form: FormData,
+): { ratings: GivenRating[]; seen: string[] } | null {
+  const ratings: GivenRating[] = []
+  const seen: string[] = []
+  for (const [name, value] of form) {
+    const [, kind, film] = FIELD.exec(name) ?? []
+    const text = typeof value === 'string' ? value.trim() : ''
+    if (kind === 'visto' && film !== undefined) seen.push(film)
+    else if (kind === 'nota' && film !== undefined && RATING.test(text))
+      ratings.push({ film, rating: Number(text) })
+    else return null
+  }
+  return ratings.length + seen.length === 0 ? null : { ratings, seen }
+}

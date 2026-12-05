@@ -1,0 +1,140 @@
+// The Galeria's rating mode (#569, map #452): whose taste the logged-in
+// Dono rates (herself, or a Pessoa who is no Dono: a guest, a kid; another
+// Dono rates for herself), the films that Pessoa has not seen, and Pronto,
+// which writes the Notas and the films seen without one to her file in one
+// commit (`personRate`). Server only.
+
+import {
+  personRate,
+  ratingProgress,
+  type Engine,
+  type Outcome,
+  type RatingProgress,
+} from '@filmes/engine'
+import {
+  RATING_MODE_PATH,
+  parseRatingMode,
+  ratingModeHref,
+  ratingModeSearch,
+  unseenSearch,
+  type RatingModeRefusal,
+  type RatingModeSearch,
+} from '#/content/gallery-rating'
+import { appEngine, logEngineError } from './engine'
+import { appPoster, failureOf, formPoster, seeOther } from './form-post'
+import { galleryPage, type GalleryView } from './gallery'
+import type { Owner } from './owners'
+
+export type RatingModeView =
+  | {
+      readonly kind: 'page'
+      readonly person: string
+      readonly name: string
+      /** She rates for herself. */
+      readonly self: boolean
+      readonly rated: number
+      readonly needed: number
+      /** Null when the engine cannot run here. */
+      readonly gallery: GalleryView | null
+    }
+  | { readonly kind: 'refused'; readonly reason: 'dono' | 'pessoa' }
+  | { readonly kind: 'unavailable' }
+
+type Whose =
+  | { readonly kind: 'ok'; readonly progress: RatingProgress }
+  | { readonly kind: 'refused'; readonly reason: RatingModeRefusal }
+
+/** Whose taste `pessoa` names, if the Dono `viewer` may rate for her. */
+async function whose(
+  engine: Engine,
+  viewer: Owner,
+  pessoa: string | undefined,
+): Promise<Whose> {
+  const outcome: Outcome<RatingProgress> = await engine.run(
+    ratingProgress({ person: pessoa ?? viewer.person }),
+    { owner: viewer.person },
+  )
+  if (outcome.exitCode !== 0) {
+    if (outcome.output.error.code === 'unknown_person')
+      return { kind: 'refused', reason: 'pessoa' }
+    logEngineError(outcome)
+    return { kind: 'refused', reason: failureOf(outcome) }
+  }
+  const progress = outcome.output
+  return progress.owner && progress.person !== viewer.person
+    ? { kind: 'refused', reason: 'dono' }
+    : { kind: 'ok', progress }
+}
+
+/** The rating mode `search` asks for, as the Dono `viewer` sees it. */
+export async function ratingModePage(
+  engine: Engine,
+  viewer: Owner,
+  search: RatingModeSearch,
+): Promise<RatingModeView> {
+  const found = await whose(engine, viewer, search.pessoa)
+  if (found.kind === 'refused')
+    return found.reason === 'dono' || found.reason === 'pessoa'
+      ? { kind: 'refused', reason: found.reason }
+      : { kind: 'unavailable' }
+  const { progress } = found
+  return {
+    kind: 'page',
+    person: progress.person,
+    name: progress.name,
+    self: progress.person === viewer.person,
+    rated: progress.rated,
+    needed: progress.needed,
+    gallery: await galleryPage(
+      engine,
+      viewer.person,
+      unseenSearch(search),
+      progress.person,
+    ),
+  }
+}
+
+/** `POST /galeria/avaliar/enviar?<the page's query>`: writes the draft to
+ * the Pessoa of `pessoa`, signed by the logged-in Dono, and goes back to
+ * the page saying how many (`feito`) or why not (`erro`). */
+export async function rateModeAction(
+  request: Request,
+  owner: Owner | null,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Response> {
+  const poster = formPoster(request, owner, origin)
+  if (poster instanceof Response) return poster
+  const search = ratingModeSearch(
+    Object.fromEntries(new URL(request.url).searchParams),
+  )
+  const back = (answer: Pick<RatingModeSearch, 'feito' | 'erro'>) =>
+    seeOther(ratingModeHref({ ...search, ...answer }, RATING_MODE_PATH))
+  const draft = parseRatingMode(await request.formData())
+  if (draft === null) return back({ erro: 'pedido' })
+  const found = await whose(engine, poster, search.pessoa)
+  if (found.kind === 'refused') return back({ erro: found.reason })
+  const outcome = await engine.run(
+    personRate({
+      person: found.progress.person,
+      ...draft,
+      author: { name: poster.name, email: poster.email },
+    }),
+    { owner: poster.person },
+  )
+  if (outcome.exitCode === 0) return back({ feito: outcome.output.added })
+  if (outcome.output.error.code === 'unknown_target')
+    return back({ erro: 'alvo' })
+  logEngineError(outcome)
+  return back({ erro: failureOf(outcome) })
+}
+
+/** The rating mode for the app, as the logged-in Dono sees it. */
+export const appRatingMode = (viewer: Owner, search: RatingModeSearch) =>
+  ratingModePage(appEngine(), viewer, search)
+
+/** Pronto for the app, as the logged-in Dono. */
+export const serveRateMode = (request: Request) => {
+  const { owner, origin } = appPoster(request)
+  return rateModeAction(request, owner, appEngine(), origin)
+}
