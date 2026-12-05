@@ -107,6 +107,7 @@ export const Weights = Schema.Struct({
       Schema.isBetween({ minimum: 0, maximum: 1 }),
     ),
     max_predicted_increase: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    stop_failures: Count,
   }),
   /** The Perguntas par a par (#181): how many pairs each Presente is
    * asked in a Session. */

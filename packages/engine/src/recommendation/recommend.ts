@@ -726,7 +726,6 @@ const withBet = (
     if (seed === undefined || candidates.length === 0 || places < 1)
       return yield* noBet
     const policy = betPolicy(
-      seed,
       r.options.attendees,
       yield* readBetRecord(r.round, r.options.session),
       r.weights.bet,
