@@ -8,6 +8,7 @@
 //   is based on suicide (Q10737), Linha Cruzada has football as theme.
 // - Grief (#58): Casa Vazia "grief", Último Verão "tragic loss" and Aliança
 //   Partida "death of wife", each with only that tag, by 2 users.
+// - Canal Fundo "sad ending" by 3 users, its only tag (#449).
 // What the Session stores and the Cartaz's top line are the stored form and
 // the label (the Session and the Cartaz are ported apart).
 
@@ -42,6 +43,13 @@ test('a sad tag by 3 or more users removes the film', async () => {
 
   expect(out).not.toContain('Pequenos Milagres')
   expect(out).toContain('Casa Cheia') // "sad" by only 2 users
+})
+
+test('"sad ending" by 3 users counts as a sad tag', async () => {
+  const fixture = useFixture()
+  expect(titles(await all(fixture, false))).toContain('Canal Fundo')
+
+  expect(titles(await all(fixture))).not.toContain('Canal Fundo')
 })
 
 test('a sad tag in the Tag Genome at relevance 0.6 removes the film', async () => {
@@ -92,11 +100,12 @@ test('the answer counts the removed films by signal', async () => {
       'Casa Vazia',
       'Último Verão',
       'Aliança Partida',
+      'Canal Fundo',
     ]),
   )
   expect(out.constraints['no_sad']).toEqual({
-    bySignal: { sad: 2, heavy_theme: 6 },
-    removed: 8,
+    bySignal: { sad: 3, heavy_theme: 6 },
+    removed: 9,
   })
 })
 
