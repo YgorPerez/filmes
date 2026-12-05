@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -15,7 +16,6 @@ import {
 import type { GallerySearch } from '#/content/gallery-search'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
-import { openStorage } from './billboard-marks'
 import { GalleryFilters } from './gallery-filters'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
@@ -37,11 +37,19 @@ type Film = GalleryView['films'][number]
 
 const hiddenKey = (person: string) => `filmes-galeria-nao-vi:${person}`
 
-function readHidden(person: string): string[] {
+/** The browser's storage, or null where it is off (a private window, a
+ * frame without it): the page works without it. */
+function storage(): Storage | null {
   try {
-    const value: unknown = JSON.parse(
-      openStorage()?.getItem(hiddenKey(person)) ?? '[]',
-    )
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+function parseHidden(text: string): string[] {
+  try {
+    const value: unknown = JSON.parse(text)
     return Array.isArray(value)
       ? value.filter((id): id is string => typeof id === 'string')
       : []
@@ -50,16 +58,29 @@ function readHidden(person: string): string[] {
   }
 }
 
-/** The films "Não vi" took out for `person`, read once the page is on. */
-function useHidden(person: string) {
-  const [hidden, setHidden] = useState<readonly string[]>([])
-  useEffect(() => setHidden(readHidden(person)), [person])
-  const hide = (film: string) => {
-    const next = [...readHidden(person).filter((id) => id !== film), film]
-    openStorage()?.setItem(hiddenKey(person), JSON.stringify(next))
-    setHidden(next)
+/** Whoever reads the hidden films hears of a "Não vi". */
+const listeners = new Set<() => void>()
+const subscribe = (changed: () => void) => {
+  listeners.add(changed)
+  return () => {
+    listeners.delete(changed)
   }
-  return [new Set(hidden), hide] as const
+}
+
+/** The films "Não vi" took out for `person`: none before the page is on,
+ * nor without storage. */
+function useHidden(person: string) {
+  const text = useSyncExternalStore(
+    subscribe,
+    () => storage()?.getItem(hiddenKey(person)) ?? '[]',
+    () => '[]',
+  )
+  const hide = (film: string) => {
+    const next = [...parseHidden(text).filter((id) => id !== film), film]
+    storage()?.setItem(hiddenKey(person), JSON.stringify(next))
+    for (const changed of listeners) changed()
+  }
+  return [new Set(parseHidden(text)), hide] as const
 }
 
 /** The browser asks before a page with a draft goes away, but not for
@@ -93,9 +114,7 @@ function Poster({
         type="button"
         aria-expanded={open}
         aria-label={
-          mark === undefined
-            ? name
-            : `${name}, ${GALLERY_RATING.marked(mark)}`
+          mark === undefined ? name : `${name}, ${GALLERY_RATING.marked(mark)}`
         }
         onClick={onOpen}
         className="group flex cursor-pointer flex-col gap-xs rounded-case text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
@@ -116,9 +135,7 @@ function Poster({
         <span className="line-clamp-2 font-display text-meta-strong text-ink">
           {film.title}
         </span>
-        <span className="text-meta text-ink-2 tabular-nums">
-          {film.year}
-        </span>
+        <span className="text-meta text-ink-2 tabular-nums">{film.year}</span>
       </button>
     </li>
   )
@@ -145,7 +162,10 @@ function GoLink({
           go()
         })
       }
-      className={buttonVariants({ variant: 'option', className: 'self-center' })}
+      className={buttonVariants({
+        variant: 'option',
+        className: 'self-center',
+      })}
     >
       {children}
     </a>
@@ -191,8 +211,10 @@ function useDraft(onPending?: (count: number) => void) {
   useLeaveGuard(count > 0, sent)
   const mark = (film: string, value: number | 'seen' | null) => {
     setDraft((now) => {
-      const { [film]: _old, ...rest } = now
-      return value === null ? rest : { ...rest, [film]: value }
+      const next = { ...now }
+      if (value === null) delete next[film]
+      else next[film] = value
+      return next
     })
     setOpen(null)
   }
@@ -232,6 +254,90 @@ function Grid({
   )
 }
 
+/** Whose taste, and how far her Notas are from the ruler's minimum. */
+function Whose({ view }: { view: Page }) {
+  return (
+    <div className="flex flex-col gap-2xs">
+      <p className="font-display text-row-title">
+        {GALLERY_RATING.as(view.name, view.self)}
+      </p>
+      <p className="text-ink-2 tabular-nums">
+        {GALLERY_RATING.progress(view.rated, view.needed, view.self)}
+      </p>
+    </div>
+  )
+}
+
+/** The page's query split: whose taste (`keep`) and the filters. */
+function queryOf(search: RatingModeSearch) {
+  const keep: Record<string, string> =
+    search.pessoa === undefined ? {} : { pessoa: search.pessoa }
+  const { visto: _seen, ...filters } = unseenSearch(search)
+  return { keep, filters }
+}
+
+/** The strip of the open film and the pending count, at the foot. */
+function Foot({
+  state,
+  action,
+  hide,
+}: {
+  state: ReturnType<typeof useDraft>
+  action: string
+  hide: (film: string) => void
+}) {
+  const { draft, open, setOpen, mark, send } = state
+  return (
+    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+      {open && (
+        <RatingStrip
+          key={open.id}
+          title={open.title}
+          value={draft[open.id]}
+          onRate={(n) => mark(open.id, n)}
+          onSeen={() => mark(open.id, 'seen')}
+          onSkip={() => {
+            mark(open.id, null)
+            hide(open.id)
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      <RatingPending draft={draft} action={action} onSend={send} />
+    </div>
+  )
+}
+
+/** The grid of the films not hidden, and "Mais filmes". */
+function Films({
+  films,
+  state,
+  more,
+}: {
+  films: readonly Film[]
+  state: ReturnType<typeof useDraft>
+  more: ReactNode
+}) {
+  return (
+    <section
+      aria-label={GALLERY.films}
+      className="flex min-w-0 flex-col gap-xl"
+    >
+      {films.length === 0 ? (
+        <p className="font-display text-row-title">{GALLERY_RATING.empty}</p>
+      ) : (
+        <Grid
+          films={films}
+          draft={state.draft}
+          open={state.open}
+          onOpen={state.setOpen}
+        />
+      )}
+      {more}
+    </section>
+  )
+}
+
 function RatingPage({
   view,
   gallery,
@@ -245,12 +351,9 @@ function RatingPage({
   onSearch?: (next: RatingModeSearch, hash?: string) => void
   onPending?: (count: number) => void
 }) {
-  const { draft, open, setOpen, mark, send } = useDraft(onPending)
+  const state = useDraft(onPending)
   const [hidden, hide] = useHidden(view.person)
-  const films = gallery.films.filter((film) => !hidden.has(film.id))
-  const keep: Record<string, string> =
-    search.pessoa === undefined ? {} : { pessoa: search.pessoa }
-  const { visto: _seen, ...filters } = unseenSearch(search)
+  const { keep, filters } = queryOf(search)
   const go =
     onSearch &&
     ((next: GallerySearch) => {
@@ -261,14 +364,7 @@ function RatingPage({
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
-      <div className="flex flex-col gap-2xs">
-        <p className="font-display text-row-title">
-          {GALLERY_RATING.as(view.name, view.self)}
-        </p>
-        <p className="text-ink-2 tabular-nums">
-          {GALLERY_RATING.progress(view.rated, view.needed, view.self)}
-        </p>
-      </div>
+      <Whose view={view} />
       <Answer search={search} />
       <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
         <GalleryFilters
@@ -279,47 +375,26 @@ function RatingPage({
           keep={keep}
           marks={false}
         />
-        <section
-          aria-label={GALLERY.films}
-          className="flex min-w-0 flex-col gap-xl"
-        >
-          {films.length === 0 ? (
-            <p className="font-display text-row-title">
-              {GALLERY_RATING.empty}
-            </p>
-          ) : (
-            <Grid films={films} draft={draft} open={open} onOpen={setOpen} />
-          )}
-          {gallery.more && (
-            <GoLink
-              href={ratingModeHref(nextPage)}
-              go={go && (() => go(nextPage))}
-            >
-              {GALLERY.more}
-            </GoLink>
-          )}
-        </section>
-      </div>
-      <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
-        {open && (
-          <RatingStrip
-            title={open.title}
-            value={draft[open.id]}
-            onRate={(n) => mark(open.id, n)}
-            onSeen={() => mark(open.id, 'seen')}
-            onSkip={() => {
-              mark(open.id, null)
-              hide(open.id)
-            }}
-            onClose={() => setOpen(null)}
-          />
-        )}
-        <RatingPending
-          draft={draft}
-          action={ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)}
-          onSend={send}
+        <Films
+          films={gallery.films.filter((film) => !hidden.has(film.id))}
+          state={state}
+          more={
+            gallery.more && (
+              <GoLink
+                href={ratingModeHref(nextPage)}
+                go={go && (() => go(nextPage))}
+              >
+                {GALLERY.more}
+              </GoLink>
+            )
+          }
         />
       </div>
+      <Foot
+        state={state}
+        action={ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)}
+        hide={hide}
+      />
     </main>
   )
 }

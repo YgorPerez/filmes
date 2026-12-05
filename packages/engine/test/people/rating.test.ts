@@ -155,7 +155,7 @@ describe('the Notas of the rating screen', () => {
   })
 })
 
-describe('the Galeria\'s rating mode (#569)', () => {
+describe("the Galeria's rating mode (#569)", () => {
   test('writes the Notas and the films seen without one in one commit', async () => {
     const fixture = useFixture()
     repository(fixture)
@@ -210,9 +210,9 @@ describe('the Galeria\'s rating mode (#569)', () => {
     expect(await fixture.ok(ratingProgress({ person: 'teo' }))).toMatchObject({
       rated: 2,
     })
-    expect(await fixture.ok(ratingProgress({ person: 'vera' }))).toMatchObject(
-      { owner: true },
-    )
+    expect(await fixture.ok(ratingProgress({ person: 'vera' }))).toMatchObject({
+      owner: true,
+    })
   })
 
   test('takes films seen without a Nota alone', async () => {

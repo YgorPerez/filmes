@@ -204,6 +204,28 @@ function SheetHead() {
   )
 }
 
+/** "Aplicar filtros", and "Tirar os filtros" to `cleared` when any is on. */
+function FormFoot({ cleared }: { cleared: string | null }) {
+  return (
+    <div className="flex flex-wrap items-center gap-md">
+      <button type="submit" className={buttonVariants({ variant: 'commit' })}>
+        {GALLERY.apply}
+      </button>
+      {cleared !== null && (
+        <a href={cleared} className={buttonVariants({ variant: 'link' })}>
+          {GALLERY.clear}
+        </a>
+      )}
+    </div>
+  )
+}
+
+/** The fields the form carries as they are. */
+const Kept = ({ keep }: { keep: Readonly<Record<string, string>> }) =>
+  Object.entries(keep).map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ))
+
 /** The key of the form: it starts over only when the address changes from
  * outside it ("Tirar os filtros", the back button). A change the form made
  * keeps the controls, the focus where it was and the phone's sheet open. */
@@ -275,27 +297,10 @@ export function GalleryFilters({
         className="flex flex-col gap-lg px-2xl pt-lg pb-tab-safe min-[900px]:p-0"
       >
         <SheetHead />
-        {Object.entries(keep).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
+        <Kept keep={keep} />
         <SelectFields options={options} search={search} />
         {marks && <MarkFields search={search} />}
-        <div className="flex flex-wrap items-center gap-md">
-          <button
-            type="submit"
-            className={buttonVariants({ variant: 'commit' })}
-          >
-            {GALLERY.apply}
-          </button>
-          {filtersOn(search) > 0 && (
-            <a
-              href={cleared}
-              className={buttonVariants({ variant: 'link' })}
-            >
-              {GALLERY.clear}
-            </a>
-          )}
-        </div>
+        <FormFoot cleared={filtersOn(search) > 0 ? cleared : null} />
       </form>
     </div>
   )

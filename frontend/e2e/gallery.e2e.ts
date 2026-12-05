@@ -111,8 +111,9 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
     }).toPass()
     await page.keyboard.press(key)
   }
-  const seen = ((await buttons.nth(5).getAttribute('aria-label')) ?? '')
-    .replace(/ \(\d{4}\)$/, '')
+  const seen = (
+    (await buttons.nth(5).getAttribute('aria-label')) ?? ''
+  ).replace(/ \(\d{4}\)$/, '')
   await buttons.nth(5).click()
   await page.getByRole('button', { name: 'Vi, sem nota' }).click()
   await expect(page.getByText('5 notas · 1 vista sem nota')).toBeVisible()

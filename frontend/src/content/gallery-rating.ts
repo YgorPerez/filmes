@@ -7,7 +7,6 @@
 // `nota.<tt…>` for a Nota of 1 to 10, `visto.<tt…>` for "Vi, sem nota".
 // Client-safe.
 
-import { within } from './form-fields'
 import {
   galleryHref,
   gallerySearch,
@@ -31,7 +30,8 @@ const REFUSALS = [
   'falha',
 ] as const
 export type RatingModeRefusal = (typeof REFUSALS)[number]
-const isRefusal = within(REFUSALS)
+const isRefusal = (value: unknown): value is RatingModeRefusal =>
+  (REFUSALS as readonly unknown[]).includes(value)
 
 /** The query: the Galeria's filters but "Já vi?", which is always "não". */
 export type RatingModeSearch = Omit<GallerySearch, 'visto'> & {

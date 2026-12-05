@@ -44,7 +44,10 @@ export function RatingPending({
           />
         ),
       )}
-      <p aria-live="polite" className="font-display text-row-title tabular-nums">
+      <p
+        aria-live="polite"
+        className="font-display text-row-title tabular-nums"
+      >
         {GALLERY_RATING.pending(entries.length - seen, seen)}
       </p>
       <button

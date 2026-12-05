@@ -7,14 +7,12 @@ import { join } from 'node:path'
 import { makeEngine, type Engine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import type { Owner } from './owners'
-import { rateModeAction, ratingModePage } from './gallery-rating'
+import { rateModeAction, ratingModePage, type Viewer } from './gallery-rating'
 
-const BRUNO: Owner = {
+const BRUNO: Viewer = {
   person: 'bruno',
   name: 'Bruno',
   email: 'bruno@example.org',
-  admin: true,
 }
 
 const ORIGIN = 'http://localhost'
@@ -63,7 +61,8 @@ describe('ratingModePage', () => {
         needed: 20,
       })
       // Bruno gave a Nota to O Farol de Areia; Teo has seen nothing.
-      const ids = page?.kind === 'page' ? page.gallery!.films.map((f) => f.id) : []
+      const ids =
+        page?.kind === 'page' ? page.gallery!.films.map((f) => f.id) : []
       expect(ids).toContain('tt9000101')
       expect(page?.kind === 'page' && page.gallery!.total).toBe(94)
     })
@@ -75,7 +74,8 @@ describe('ratingModePage', () => {
       const page = await ratingModePage(engine, BRUNO, { paginas: 4 })
 
       expect(page).toMatchObject({ kind: 'page', person: 'bruno' })
-      const ids = page?.kind === 'page' ? page.gallery!.films.map((f) => f.id) : []
+      const ids =
+        page?.kind === 'page' ? page.gallery!.films.map((f) => f.id) : []
       expect(ids).not.toContain('tt9000101')
     })
   })
@@ -83,9 +83,10 @@ describe('ratingModePage', () => {
   it('refuses another Dono and a name of no one', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (engine) => {
-      expect(
-        await ratingModePage(engine, BRUNO, { pessoa: 'vera' }),
-      ).toEqual({ kind: 'refused', reason: 'dono' })
+      expect(await ratingModePage(engine, BRUNO, { pessoa: 'vera' })).toEqual({
+        kind: 'refused',
+        reason: 'dono',
+      })
       expect(
         await ratingModePage(engine, BRUNO, { pessoa: 'ninguem' }),
       ).toEqual({ kind: 'refused', reason: 'pessoa' })
@@ -100,7 +101,16 @@ describe('Pronto in the rating mode', () => {
       execFileSync('git', args, { cwd: fixture.data, encoding: 'utf8' })
     git('init', '--quiet', '-b', 'master')
     git('add', '--all')
-    git('-c', 'user.name=Setup', '-c', 'user.email=s@example.org', 'commit', '--quiet', '-m', 'initial')
+    git(
+      '-c',
+      'user.name=Setup',
+      '-c',
+      'user.email=s@example.org',
+      'commit',
+      '--quiet',
+      '-m',
+      'initial',
+    )
 
     const response = await withEngine(fixture.vars, (engine) =>
       rateModeAction(
@@ -126,7 +136,9 @@ describe('Pronto in the rating mode', () => {
     const file = readFileSync(join(fixture.data, 'people', 'teo.md'), 'utf8')
     expect(file).toContain('A Última Estação')
   })
+})
 
+describe('Pronto in the rating mode, refused', () => {
   it('refuses another Dono, an empty Pronto, and anyone not logged in', async () => {
     const fixture = useFixture()
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
