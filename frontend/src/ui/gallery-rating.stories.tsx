@@ -71,9 +71,7 @@ export const TwelvePending: Story = {
     }
     await userEvent.click(posters(canvasElement)[11]!)
     await userEvent.click(page.getByRole('button', { name: 'Vi, sem nota' }))
-    await expect(
-      page.getByText('11 notas · 1 vista sem nota'),
-    ).toBeVisible()
+    await expect(page.getByText('11 notas · 1 vista sem nota')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeEnabled()
   },
 }
@@ -97,5 +95,8 @@ export const AfterPronto: Story = {
 
 /** Another Dono: she rates for herself. */
 export const OtherDono: Story = {
-  args: { view: { kind: 'refused', reason: 'dono' }, search: { pessoa: 'vera' } },
+  args: {
+    view: { kind: 'refused', reason: 'dono' },
+    search: { pessoa: 'vera' },
+  },
 }

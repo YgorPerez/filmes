@@ -23,7 +23,14 @@ import {
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { galleryPage, type GalleryView } from './gallery'
-import type { Owner } from './owners'
+
+/** The logged-in Dono who rates: her Pessoa, and her name and e-mail for
+ * the commit. */
+export type Viewer = {
+  readonly person: string
+  readonly name: string
+  readonly email: string
+}
 
 export type RatingModeView =
   | {
@@ -47,7 +54,7 @@ type Whose =
 /** Whose taste `pessoa` names, if the Dono `viewer` may rate for her. */
 async function whose(
   engine: Engine,
-  viewer: Owner,
+  viewer: Viewer,
   pessoa: string | undefined,
 ): Promise<Whose> {
   const outcome: Outcome<RatingProgress> = await engine.run(
@@ -69,7 +76,7 @@ async function whose(
 /** The rating mode `search` asks for, as the Dono `viewer` sees it. */
 export async function ratingModePage(
   engine: Engine,
-  viewer: Owner,
+  viewer: Viewer,
   search: RatingModeSearch,
 ): Promise<RatingModeView> {
   const found = await whose(engine, viewer, search.pessoa)
@@ -99,7 +106,7 @@ export async function ratingModePage(
  * the page saying how many (`feito`) or why not (`erro`). */
 export async function rateModeAction(
   request: Request,
-  owner: Owner | null,
+  owner: Viewer | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Response> {
@@ -130,7 +137,7 @@ export async function rateModeAction(
 }
 
 /** The rating mode for the app, as the logged-in Dono sees it. */
-export const appRatingMode = (viewer: Owner, search: RatingModeSearch) =>
+export const appRatingMode = (viewer: Viewer, search: RatingModeSearch) =>
   ratingModePage(appEngine(), viewer, search)
 
 /** Pronto for the app, as the logged-in Dono. */

@@ -33,6 +33,51 @@ function useKeys(onRate: (n: number) => void, onClose: () => void) {
   }, [onRate, onClose])
 }
 
+/** The film's title and Fechar. */
+function Head({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-md">
+      <p className="line-clamp-1 font-display text-meta-strong">{title}</p>
+      <button
+        type="button"
+        onClick={onClose}
+        className={buttonVariants({ variant: 'link' })}
+      >
+        {GALLERY_RATING.close}
+      </button>
+    </div>
+  )
+}
+
+/** The ten Notas, the one in the draft pressed. */
+function Digits({
+  value,
+  onRate,
+}: {
+  value?: number | 'seen'
+  onRate: (rating: number) => void
+}) {
+  return (
+    <div className="grid grid-cols-5 gap-xs min-[560px]:grid-cols-10">
+      {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+        <button
+          key={n}
+          type="button"
+          aria-label={GALLERY_RATING.ratingOf(n)}
+          aria-pressed={value === n}
+          onClick={() => onRate(n)}
+          className={buttonVariants({
+            variant: 'option',
+            className: 'px-0 tabular-nums',
+          })}
+        >
+          {n}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function RatingStrip({
   title,
   value,
@@ -52,7 +97,9 @@ export function RatingStrip({
 }) {
   const group = useRef<HTMLDivElement>(null)
   useKeys(onRate, onClose)
-  useEffect(() => group.current?.focus(), [title])
+  // The parent gives each film a strip of its own (`key`): it takes the
+  // focus as it opens.
+  useEffect(() => group.current?.focus(), [])
   return (
     <div
       ref={group}
@@ -61,33 +108,8 @@ export function RatingStrip({
       aria-label={GALLERY_RATING.strip(title)}
       className="flex flex-col gap-sm outline-none"
     >
-      <div className="flex items-center justify-between gap-md">
-        <p className="line-clamp-1 font-display text-meta-strong">{title}</p>
-        <button
-          type="button"
-          onClick={onClose}
-          className={buttonVariants({ variant: 'link' })}
-        >
-          {GALLERY_RATING.close}
-        </button>
-      </div>
-      <div className="grid grid-cols-5 gap-xs min-[560px]:grid-cols-10">
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <button
-            key={n}
-            type="button"
-            aria-label={GALLERY_RATING.ratingOf(n)}
-            aria-pressed={value === n}
-            onClick={() => onRate(n)}
-            className={buttonVariants({
-              variant: 'option',
-              className: 'px-0 tabular-nums',
-            })}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
+      <Head title={title} onClose={onClose} />
+      <Digits value={value} onRate={onRate} />
       <div className="flex flex-wrap gap-xs">
         <button
           type="button"

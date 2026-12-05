@@ -58,7 +58,9 @@ describe('GalleryRatingScreen', () => {
     )
 
     await userEvent.click(poster('Pequenos Milagres (2019)'))
-    await userEvent.click(within(strip()).getByRole('button', { name: 'Nota 8' }))
+    await userEvent.click(
+      within(strip()).getByRole('button', { name: 'Nota 8' }),
+    )
     await userEvent.click(poster('Noite de Estreia (2022)'))
     await userEvent.keyboard('0')
     await userEvent.click(poster('A Ponte (2016)'))
@@ -80,22 +82,30 @@ describe('GalleryRatingScreen', () => {
       seen: ['tt9000801'],
     })
   })
+})
 
+describe('GalleryRatingScreen: “Não vi” and leaving', () => {
   it('hides a “Não vi” film for that Pessoa in this browser, and Esc closes the strip', async () => {
     const { unmount } = render(
       <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo' }} />,
     )
 
     await userEvent.click(poster('Pequenos Milagres (2019)'))
-    await userEvent.click(within(strip()).getByRole('button', { name: 'Não vi' }))
-    expect(screen.queryByRole('button', { name: /^Pequenos Milagres/ })).toBeNull()
+    await userEvent.click(
+      within(strip()).getByRole('button', { name: 'Não vi' }),
+    )
+    expect(
+      screen.queryByRole('button', { name: /^Pequenos Milagres/ }),
+    ).toBeNull()
     await userEvent.click(poster('A Ponte (2016)'))
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('group', { name: /^Nota de / })).toBeNull()
     unmount()
 
     render(<GalleryRatingScreen view={TEO} search={{ pessoa: 'teo' }} />)
-    expect(screen.queryByRole('button', { name: /^Pequenos Milagres/ })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: /^Pequenos Milagres/ }),
+    ).toBeNull()
     cleanup()
     render(
       <GalleryRatingScreen
@@ -133,7 +143,9 @@ describe('GalleryRatingScreen', () => {
     expect(leave()).toBe(false)
     expect(onPending).toHaveBeenLastCalledWith(0)
   })
+})
 
+describe('GalleryRatingScreen: answers and refusals', () => {
   it('says what Pronto came back with', () => {
     const { rerender } = render(
       <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo', feito: 6 }} />,
@@ -141,7 +153,10 @@ describe('GalleryRatingScreen', () => {
     expect(screen.getByRole('status').textContent).toBe('6 filmes gravados.')
 
     rerender(
-      <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo', erro: 'alvo' }} />,
+      <GalleryRatingScreen
+        view={TEO}
+        search={{ pessoa: 'teo', erro: 'alvo' }}
+      />,
     )
     expect(screen.getByRole('status').textContent).toBe(
       'Um dos filmes não está no Catálogo. Nada foi gravado.',
@@ -157,9 +172,7 @@ describe('GalleryRatingScreen', () => {
     )
 
     expect(screen.getByText('Avaliando o seu gosto')).toBeTruthy()
-    expect(
-      screen.getByText('23 notas: a régua já lê o seu gosto'),
-    ).toBeTruthy()
+    expect(screen.getByText('23 notas: a régua já lê o seu gosto')).toBeTruthy()
     const form = screen.getByRole('search', { name: 'Filtros', hidden: true })
     expect(form.getAttribute('action')).toBe('/galeria/avaliar')
     expect(
@@ -181,9 +194,7 @@ describe('GalleryRatingScreen', () => {
       screen.getByText('Esta Pessoa é Dona: ela mesma avalia os filmes dela.'),
     ).toBeTruthy()
 
-    rerender(
-      <GalleryRatingScreen view={{ kind: 'unavailable' }} search={{}} />,
-    )
+    rerender(<GalleryRatingScreen view={{ kind: 'unavailable' }} search={{}} />)
     expect(screen.getByText('Não deu para abrir os filmes agora.')).toBeTruthy()
   })
 })
