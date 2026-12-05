@@ -27,7 +27,7 @@
 
 import { Effect } from 'effect'
 import type { FilmRef } from '../catalog/search.ts'
-import { DataWriter } from '../data/DataWriter.ts'
+import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import { required, savePersonAndSync } from '../people/actions.ts'
@@ -249,7 +249,7 @@ export const pairwiseQuestions = (
 ): Effect.Effect<
   PairwiseQuestions,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const { frontmatter } = yield* sessionFor(request)
@@ -273,9 +273,9 @@ export const answerPairwise = (
     if (choice !== null && !films.includes(choice))
       return yield* invalid('a escolha precisa ser um dos dois filmes do par')
     const { today } = yield* Run
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const author = yield* authorFor(yield* sessionOwner(session))
-    return yield* writer.writeFiles(
+    return yield* writer.transactionFiles(
       { author, message: `pairwise ${session} ${person}` },
       (db) =>
         Effect.gen(function* () {
@@ -317,7 +317,7 @@ export const pairwiseAnswers = (
 ): Effect.Effect<
   ReadonlyArray<WaitingAnswers>,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(session)
@@ -451,9 +451,9 @@ export const decidePairwise = (
   Effect.gen(function* () {
     const { session, record } = decision
     const { today } = yield* Run
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const author = yield* authorFor(yield* sessionOwner(session))
-    return yield* writer.writeFiles(
+    return yield* writer.transactionFiles(
       {
         author,
         message: `pairwise ${record ? 'record' : 'discard'} ${session} ${decision.person}`,

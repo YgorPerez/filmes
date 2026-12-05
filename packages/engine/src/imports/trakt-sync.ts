@@ -10,10 +10,8 @@
 // It runs from the import page ("Sincronizar agora", or a username) and when
 // a new Session opens, for each Presente with a connection or a username
 // (`syncAttendeesTrakt`).
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect, Option, Result } from 'effect'
-import { DataWriter, type Author } from '../data/DataWriter.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { isMapping, pyStrValue } from '../data/yaml.ts'
 import { resolvePerson, savePerson } from '../people/people.ts'
@@ -106,7 +104,7 @@ const tokenOf = (connection: TraktConnection, person: string) =>
 /** The Pessoa without her snapshots older than `kept`, their files gone. */
 const dropOlderSnapshots = (person: Person, kept: string) =>
   Effect.gen(function* () {
-    const root = yield* (yield* Environment).path('data')
+    const store = yield* DataStore
     const old = person.imports
       .filter(isMapping)
       .filter(
@@ -122,12 +120,8 @@ const dropOlderSnapshots = (person: Person, kept: string) =>
       ),
     }
     yield* savePerson(updated)
-    yield* Effect.sync(() => {
-      for (const record of old)
-        rmSync(join(root, pyStrValue(record.get('file') ?? null)), {
-          force: true,
-        })
-    })
+    for (const record of old)
+      yield* store.remove(pyStrValue(record.get('file') ?? null))
     return updated
   })
 
@@ -183,8 +177,8 @@ const readTrakt = (
         'trakt_private',
       )
     const content = Buffer.from(`${JSON.stringify({ user, ...lists })}\n`)
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       { author: input.author, message: `sync trakt ${person.slug}: ${user}` },
       (db) =>
         Effect.gen(function* () {
@@ -231,7 +225,7 @@ export const syncTrakt = (
 ): Effect.Effect<
   TraktSync,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataWriter | Transport
+  Environment | Sqlite | Run | DataStore | Transport
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
@@ -276,7 +270,7 @@ export const syncAttendeesTrakt = (
 ): Effect.Effect<
   string[],
   never,
-  Environment | Sqlite | Run | DataWriter | Transport
+  Environment | Sqlite | Run | DataStore | Transport
 > =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
