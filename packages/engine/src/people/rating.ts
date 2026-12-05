@@ -28,6 +28,7 @@ import {
 import { targetLabel } from './facts.ts'
 import { resolvePerson } from './people.ts'
 import { addItem, type Person } from './Person.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** Films in the Fila when the request names no limit, and the most it may. */
 export const RATING_QUEUE_LIMIT = 50
@@ -123,7 +124,7 @@ export const ratingQueue = (
 ): Effect.Effect<
   RatingQueue,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const limit = request.limit ?? RATING_QUEUE_LIMIT
@@ -195,7 +196,7 @@ export const personRatingsOf = (
 ): Effect.Effect<
   Readonly<Record<string, number>>,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)

@@ -3,21 +3,12 @@
 // Pessoa's `imports:` with the day, the original name and the hash.
 
 import { createHash } from 'node:crypto'
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { basename, dirname, join } from 'node:path'
 import { Effect } from 'effect'
+import { DataStore } from '../data/DataStore.ts'
 import { isMapping, pyStrValue, type YamlMapping } from '../data/yaml.ts'
 import { savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
 
 /** The Pessoa's import records of a kind. */
@@ -34,20 +25,23 @@ export const storedImports = <A>(
   person: Person,
   kind: string,
   read: (path: string, content: Buffer) => Effect.Effect<A, EngineError>,
-): Effect.Effect<A[], EngineError, Environment> =>
+): Effect.Effect<A[], EngineError, DataStore> =>
   Effect.gen(function* () {
-    const root = yield* (yield* Environment).path('data')
+    const store = yield* DataStore
     const results: A[] = []
     for (const record of recordsOf(person, kind)) {
       const file = pyStrValue(record.get('file') ?? null)
-      const path = join(root, file)
-      if (!(yield* Effect.sync(() => existsSync(path))))
+      const content = yield* store.readBytes(file)
+      if (content === null)
         return yield* engineError(
           'invalid_data',
           `people/${person.slug}.md registra o import ${file}, que não está no repo de dados`,
         )
       results.push(
-        yield* read(path, yield* Effect.sync(() => readFileSync(path))),
+        yield* read(
+          yield* store.locate(file),
+          Buffer.from(content.buffer, content.byteOffset, content.byteLength),
+        ),
       )
     }
     return results
@@ -69,7 +63,7 @@ export const storeImport = (
   original: string,
   content: Uint8Array,
   extension: string,
-): Effect.Effect<Stored, EngineError, Environment | Run> =>
+): Effect.Effect<Stored, EngineError, DataStore | Run> =>
   Effect.gen(function* () {
     const sha = createHash('sha256').update(content).digest('hex')
     const same = recordsOf(person, kind).find(
@@ -78,18 +72,7 @@ export const storeImport = (
     if (same !== undefined)
       return { person, file: pyStrValue(same.get('file') ?? null), new: false }
     const file = `imports/${person.slug}/${kind}-${sha}.${extension}`
-    const root = yield* (yield* Environment).path('data')
-    const target = join(root, file)
-    yield* Effect.sync(() => {
-      mkdirSync(dirname(target), { recursive: true })
-      const temporary = `${target}.${process.pid}.tmp`
-      try {
-        writeFileSync(temporary, content)
-        renameSync(temporary, target)
-      } finally {
-        rmSync(temporary, { force: true })
-      }
-    })
+    yield* (yield* DataStore).write(file, content)
     const { today } = yield* Run
     const record: YamlMapping = new Map<string, string>([
       ['kind', kind],
@@ -102,25 +85,3 @@ export const storeImport = (
     yield* savePerson(updated)
     return { person: updated, file, new: true }
   })
-
-/** A file someone sends to an import. */
-export interface Upload {
-  /** Its name, without the folder. */
-  readonly original: string
-  readonly content: Buffer
-}
-
-/** Reads a file to import from a path (the CLI's `--letterboxd <zip>`);
- * a missing one is `missing_file`. Online, the upload's bytes come
- * instead. */
-export const readUpload = (path: string): Effect.Effect<Upload, EngineError> =>
-  Effect.suspend(() =>
-    existsSync(path)
-      ? Effect.sync(() => ({
-          original: basename(path),
-          content: readFileSync(path),
-        }))
-      : Effect.fail(
-          engineError('missing_file', `arquivo não encontrado: ${path}`),
-        ),
-  )

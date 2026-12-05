@@ -224,7 +224,6 @@ export {
   sessionIds,
   sessionPath,
   sessionRelative,
-  sessionsFolder,
   SESSIONS_FOLDER,
   sessionVersions,
   shownFilms,
@@ -411,14 +410,15 @@ export {
 export {
   ALERT_AFTER_FAILURES,
   authorOf,
-  DataWriter,
+  DataStore,
   ENGINE_AUTHOR,
   pushNow,
   pushStatus,
   type Author,
+  type DataStoreShape,
   type PushStatus,
   type WriteOptions,
-} from './data/DataWriter.ts'
+} from './data/DataStore.ts'
 export { GitError } from './data/git.ts'
 export {
   formatMarkdown,
@@ -478,7 +478,9 @@ export {
   decodePerson,
   decodePersonSync,
   encodePerson,
-  peopleFolder,
+  PEOPLE_FOLDER,
+  personFile,
+  readPersonBySlug,
   readPeople,
   readPerson,
   resolvePerson,
@@ -686,13 +688,8 @@ export {
   type TvTimeImportInput,
   type TvTimeOutside,
 } from './imports/tvtime.ts'
-export {
-  readUpload,
-  storedImports,
-  storeImport,
-  type Stored,
-  type Upload,
-} from './imports/stored.ts'
+export { storedImports, storeImport, type Stored } from './imports/stored.ts'
+export { readUpload, type Upload } from './imports/upload.ts'
 export { CsvDictReader, CsvError, type CsvRow } from './imports/csv.ts'
 export { Zip, ZipError } from './imports/zip.ts'
 export {

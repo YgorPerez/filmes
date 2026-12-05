@@ -31,19 +31,13 @@
 //        - Filme
 //          - Evidência: ... · Fonte: IMDb · Força: forte · Tipo: metadado
 
-import {
-  existsSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import { Effect, Schema } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
 import { pyInt } from '../compat/fact-id.ts'
 import { pySplitlines } from '../compat/text.ts'
-import { readMarkdown, writeMarkdown } from '../data/markdown.ts'
+import { DataStore } from '../data/DataStore.ts'
+import { formatMarkdown, readMarkdown } from '../data/markdown.ts'
 import {
   isMapping,
   isSequence,
@@ -57,7 +51,6 @@ import {
 import type { EvidenceJson } from '../evidence/Evidence.ts'
 import type { Kind, Strength } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Environment } from '../runtime/Environment.ts'
 
 /** The Sessions' folder inside filmes-dados. */
 export const SESSIONS_FOLDER = 'sessions'
@@ -66,39 +59,29 @@ export const SESSIONS_FOLDER = 'sessions'
 export const sessionRelative = (id: string): string =>
   `${SESSIONS_FOLDER}/${id}.md`
 
-/** The Sessions' folder of this request's filmes-dados. */
-export const sessionsFolder: Effect.Effect<string, EngineError, Environment> =
-  Effect.map(
-    Effect.flatMap(Environment, (env) => env.path('data')),
-    (data) => join(data, SESSIONS_FOLDER),
-  )
-
-/** The file of a Session id; an id that is a path is `invalid_usage`. */
-export const sessionPath = (
-  id: string,
-): Effect.Effect<string, EngineError, Environment> =>
+/** The document of a Session id, relative to filmes-dados; an id that is
+ * a path is `invalid_usage`. */
+export const sessionPath = (id: string): Effect.Effect<string, EngineError> =>
   Effect.gen(function* () {
     if (!id || basename(id) !== id || id === '.' || id === '..')
       return yield* engineError(
         'invalid_usage',
         'passe o ID da Sessão sem o caminho do arquivo',
       )
-    return join(yield* sessionsFolder, `${id}.md`)
+    return sessionRelative(id)
   })
 
 const ERASED_SUFFIX = '.deleted'
 
 const idsWithSuffix = (suffix: string) =>
-  Effect.flatMap(sessionsFolder, (folder) =>
-    Effect.sync(() =>
-      existsSync(folder)
-        ? readdirSync(folder)
-            .filter((name) => name.endsWith(suffix))
-            .map((name) => name.slice(0, -suffix.length))
-            .sort((a, b) => compareTuple([a], [b]))
-        : [],
-    ),
-  )
+  Effect.gen(function* () {
+    const prefix = `${SESSIONS_FOLDER}/`
+    return (yield* (yield* DataStore).list(SESSIONS_FOLDER))
+      .map((path) => path.slice(prefix.length))
+      .filter((name) => !name.includes('/') && name.endsWith(suffix))
+      .map((name) => name.slice(0, -suffix.length))
+      .sort((a, b) => compareTuple([a], [b]))
+  })
 
 /** Session Markdown files, including files kept to rebuild their Fatos. */
 export const sessionIds = idsWithSuffix('.md')
@@ -113,16 +96,9 @@ const erasedPath = (file: string) =>
 export const eraseSessionFile = (id: string) =>
   Effect.gen(function* () {
     const file = yield* sessionPath(id)
-    yield* Effect.sync(() => {
-      const erased = erasedPath(file)
-      writeFileSync(erased, '', { flag: 'wx' })
-      try {
-        rmSync(file)
-      } catch (error) {
-        rmSync(erased)
-        throw error
-      }
-    })
+    const store = yield* DataStore
+    yield* store.write(erasedPath(file), '')
+    yield* store.remove(file)
   })
 
 export const isDeleted = (front: YamlMapping): boolean =>
@@ -148,17 +124,19 @@ const PROTOTYPE_LINE = /^(\d+)\. (.+) \((tt\d+)\)$/gmu
  * `rule`. The prototype's rule and body-only list are read as today's. */
 export const readSessionFile = (
   id: string,
-): Effect.Effect<SessionFile, EngineError, Environment> =>
+): Effect.Effect<SessionFile, EngineError, DataStore> =>
   Effect.gen(function* () {
-    const file = yield* sessionPath(id)
-    if (yield* Effect.sync(() => existsSync(erasedPath(file))))
+    const store = yield* DataStore
+    const path = yield* sessionPath(id)
+    if ((yield* store.read(erasedPath(path))) !== null)
       return yield* deletedSession()
-    if (!(yield* Effect.sync(() => existsSync(file))))
+    if ((yield* store.read(path)) === null)
       return yield* engineError(
         'unknown_session',
-        `não há Sessão '${id}' em ${yield* sessionsFolder}`,
+        `não há Sessão '${id}' em ${yield* store.locate(SESSIONS_FOLDER)}`,
       )
-    const { frontmatter, body } = yield* readMarkdown(file)
+    const file = yield* store.locate(path)
+    const { frontmatter, body } = yield* readMarkdown(path)
     const front = new Map(isMapping(frontmatter) ? frontmatter : [])
     // Python's field names, as its message has them (#86).
     for (const [key, name] of [
@@ -248,13 +226,12 @@ export const writeSession = (
   id: string,
   frontmatter: YamlMapping,
   body: string,
-): Effect.Effect<void, EngineError, Environment> =>
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.gen(function* () {
     const file = yield* sessionPath(id)
-    const temporary = `${file}.${process.pid}.tmp`
-    yield* writeMarkdown(temporary, dated(frontmatter), body).pipe(
-      Effect.andThen(Effect.sync(() => renameSync(temporary, file))),
-      Effect.ensuring(Effect.sync(() => rmSync(temporary, { force: true }))),
+    yield* (yield* DataStore).write(
+      file,
+      formatMarkdown(dated(frontmatter), body),
     )
   })
 
@@ -430,16 +407,16 @@ export const shownFilms = (version: YamlMapping): ReadonlyArray<ShownFilm> =>
 export const newSessionId = (
   date: string,
   parts: ReadonlyArray<string>,
-): Effect.Effect<string, EngineError, Environment> =>
+): Effect.Effect<string, EngineError, DataStore> =>
   Effect.gen(function* () {
+    const store = yield* DataStore
     const base = `${date}-${parts.join('-')}`
     for (let n = 1; ; n++) {
       const id = n === 1 ? base : `${base}-${n}`
       const file = yield* sessionPath(id)
       if (
-        !(yield* Effect.sync(
-          () => existsSync(file) || existsSync(erasedPath(file)),
-        ))
+        (yield* store.read(file)) === null &&
+        (yield* store.read(erasedPath(file))) === null
       )
         return id
     }

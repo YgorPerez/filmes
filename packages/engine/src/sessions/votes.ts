@@ -35,7 +35,7 @@
 
 import { Effect, Schema } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
-import { DataWriter } from '../data/DataWriter.ts'
+import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
   isSequence,
@@ -443,10 +443,10 @@ export const castVotes = (
   Effect.gen(function* () {
     const id = request.session
     const { today } = yield* Run
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const owner = yield* sessionOwner(id)
     const author = yield* authorFor(owner)
-    return yield* writer.writeFiles(
+    return yield* writer.transactionFiles(
       { author, message: `vote session ${id}` },
       (db) => recordVotes(db, request, today, owner),
     )

@@ -22,7 +22,7 @@ import { pyFloat } from '../compat/fact-id.ts'
 import { pythonError } from '../compat/python-error.ts'
 import { casefold, pyJoinWords, pyStrip } from '../compat/text.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/whitespace.ts'
-import { DataWriter } from '../data/DataWriter.ts'
+import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { readRating } from '../data/rating.ts'
 import {
@@ -680,12 +680,12 @@ export const recordFeedback = (
   Effect.gen(function* () {
     const { today } = yield* Run
     const id = request.session
-    const writer = yield* DataWriter
+    const writer = yield* DataStore
     const author = yield* authorFor(yield* sessionOwner(id))
     // What Trakt already has from this Session: a correction sends only
     // what changed (#344).
     const sent = request.correct === true ? yield* traktSent(id) : null
-    const result = yield* writer.write(
+    const result = yield* writer.transaction(
       {
         author,
         message: sent === null ? `feedback ${id}` : `feedback ${id} corrigido`,
@@ -703,7 +703,7 @@ export const dropComment = (
   db: Connection,
   id: string,
   person: string,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     const { frontmatter, body } = yield* readSession(id)
     const front = new Map(frontmatter)
