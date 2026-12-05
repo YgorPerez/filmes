@@ -14,6 +14,7 @@ import { sessions } from './sessions.ts'
 import { similarity } from './similarity.ts'
 import { subgenres } from './subgenres.ts'
 import { tasteScales } from './taste-scales.ts'
+import { titles } from './titles.ts'
 import type { Step } from './Step.ts'
 
 export const STEPS: ReadonlyArray<Step> = [
@@ -23,6 +24,7 @@ export const STEPS: ReadonlyArray<Step> = [
   subgenres,
   csvTables,
   filmSeries,
+  titles,
   letterboxd,
   trakt,
   imdb,
