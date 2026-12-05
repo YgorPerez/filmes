@@ -225,6 +225,7 @@ linhas. As tags de O Farol de Areia aparecem tanto no diário quanto na review.
 | Casa Vazia (5801) | tags.csv "grief", 2 usuários | sai |
 | Último Verão (5802) | tags.csv "tragic loss", 2 usuários | sai |
 | Aliança Partida (5803) | tags.csv "death of wife", 2 usuários | sai |
+| Canal Fundo (1007) | tags.csv "sad ending", 3 usuários (#449) | sai |
 
 Os filmes `tt90058NN` (#58) não têm diretor nem Nota, e ficam entre os só com palpites. Cada um tem só uma das tags de luto de `[tema_pesado]`.
 
