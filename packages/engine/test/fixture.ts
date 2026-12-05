@@ -46,7 +46,7 @@ export { FIXTURE_TODAY, ROOT }
 
 /** The store this run of the suite is on (`FILMES_ENGINE_TEST_STORE`, set
  * by the project in `vite.config.ts`). */
-export const TEST_STORE: 'git' | 'sqlite' =
+const TEST_STORE: 'git' | 'sqlite' =
   process.env['FILMES_ENGINE_TEST_STORE'] === 'sqlite' ? 'sqlite' : 'git'
 
 /** For `test.skipIf`: a test about filmes-dados as a folder or a git
