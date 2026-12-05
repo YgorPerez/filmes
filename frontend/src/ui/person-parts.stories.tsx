@@ -59,6 +59,7 @@ const FOUND: SearchAnswer = {
       },
     ],
     genres: [],
+    shows: [],
     series: [
       {
         id: 'Q9001903',
@@ -193,7 +194,14 @@ export const SearchNothing: Story = {
       scope="films"
       answer={{
         query: 'zzz',
-        found: { query: 'zzz', films: [], people: [], genres: [], series: [] },
+        found: {
+          query: 'zzz',
+          films: [],
+          people: [],
+          genres: [],
+          shows: [],
+          series: [],
+        },
       }}
     />
   ),

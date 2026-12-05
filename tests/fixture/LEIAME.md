@@ -365,3 +365,13 @@ Filmes `tt90284NN`, com entidades `Q90284NN`, para o caminho de conteúdo por fo
 | Contraluz (9028403, 2013) | fotografia e produtor | a semente |
 | Luz Rasante (9028401) | fotografia, Íris Penha (Q9028401) | Contraluz (9028403) |
 | Bilheteria (9028402) | produtor, Nestor Gil (Q9028402) | Contraluz (9028403) |
+
+### Séries de TV (#507)
+
+Em `filmes.csv`, a coluna `kind` separa o filme (`film`) da Série de TV (`show`), e `ano_fim` dá o último ano de uma Série de TV (vazio enquanto passa). Um CSV que acrescenta filmes a uma cópia do Catálogo traz as mesmas colunas. `episodios.csv` dá os Episódios de cada uma. Nenhuma tem diretor, aresta ou Nota, e nenhuma é Candidato até o #512.
+
+| Série de TV | Anos | Votos e nota | Episódios |
+|---|---|---|---|
+| Vila Serena (tt9050701) | 2019–2022 | 52.000, 8,4 | 3 temporadas (5 episódios) e um especial na temporada 0 (`tt9050711`–`16`) |
+| O Vale Calado (tt9050702) | 2023 | 18.000, 8,1 | minissérie, 3 episódios (`21`–`23`) |
+| Estação Norte (tt9050703) | 2015– | 9.000, 7,6 | 2 temporadas, ainda passando (`31`–`33`) |

@@ -17,8 +17,10 @@ export default defineTool({
   session: true,
   description:
     'Busca no Catálogo pelo nome, sem ligar para acento nem maiúscula, e devolve os IDs que as outras ferramentas ' +
-    'pedem: `films` ({id tt..., title, year, votes, rating, directors, exact}), `people` (diretor, roteirista, ator), ' +
-    '`genres` e `series` ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
+    'pedem: `films` ({id tt..., title, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
+    '({id tt..., title, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
+    '`people` (diretor, roteirista, ator), ' +
+    '`genres` e `series`, as séries de filmes ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
     '`exact` diz que o nome inteiro é a busca (num gênero, o nome dele no IMDb também vale: "Terror"). O nome inteiro ' +
     'vem antes, depois o começo do nome, depois o começo de uma palavra; entre iguais, o mais votado. "Título (ano)" ' +
     'filtra pelo ano; um tt... ou Q... acha esse ID. Serve a qualquer Pessoa: o tt... vai no `similar` da ' +
@@ -34,7 +36,9 @@ export default defineTool({
     kinds: z
       .array(z.enum(SEARCH_KINDS))
       .optional()
-      .describe('film, person, genre, series; sem isto, todos'),
+      .describe(
+        'film, show (Série de TV), person, genre, series (série de filmes); sem isto, todos',
+      ),
     limit: z
       .number()
       .int()

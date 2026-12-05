@@ -1,5 +1,6 @@
 // Catálogo search: a name, as the Dono types it, to the IDs the other
-// operations take (#128). Films come with their year and directors, an
+// operations take (#128). Films come with their year and directors, a
+// Série de TV with its years and seasons (#507), an
 // entity (a person, a genre, a series) with its links and the films it is
 // best known for, so two "Lia Moura" can be told apart. Read-only, and open
 // to any Dono: `consult` is the admin's.
@@ -23,8 +24,16 @@ import { LINK_PREDICATE } from '../sqlite/vocabulary.ts'
 import { genreInPortuguese, WIKIDATA_GENRE } from './genres.ts'
 import { searchKey } from './search-key.ts'
 
-export const SEARCH_KINDS = ['film', 'person', 'genre', 'series'] as const
+export const SEARCH_KINDS = [
+  'film',
+  'show',
+  'person',
+  'genre',
+  'series',
+] as const
 export type SearchKind = (typeof SEARCH_KINDS)[number]
+/** The kinds a Wikidata entity answers. */
+type EntityKind = Exclude<SearchKind, 'film' | 'show'>
 
 /** Matches per kind when the request names no limit, and the most it may. */
 export const SEARCH_LIMIT = 8
@@ -56,6 +65,18 @@ export interface FilmMatch extends FilmRef {
   readonly exact: boolean
 }
 
+/** A Série de TV [show]: an IMDb `tvSeries` or `tvMiniSeries`. */
+export interface ShowMatch extends FilmRef {
+  /** The last year; null while it runs. */
+  readonly endYear: number | null
+  /** Its seasons with episodes, the specials (season 0) left out. */
+  readonly seasons: number
+  readonly votes: number
+  readonly rating: number | null
+  /** Its title is the whole query, folded, or the query is its id. */
+  readonly exact: boolean
+}
+
 export interface EntityMatch {
   readonly id: string
   readonly label: string
@@ -75,12 +96,13 @@ export interface EntityMatch {
 export interface CatalogSearch {
   readonly query: string
   readonly films: ReadonlyArray<FilmMatch>
+  readonly shows: ReadonlyArray<ShowMatch>
   readonly people: ReadonlyArray<EntityMatch>
   readonly genres: ReadonlyArray<EntityMatch>
   readonly series: ReadonlyArray<EntityMatch>
 }
 
-const ENTITY_LINKS: Readonly<Record<Exclude<SearchKind, 'film'>, Link[]>> = {
+const ENTITY_LINKS: Readonly<Record<EntityKind, Link[]>> = {
   person: ['director', 'writer', 'cast'],
   genre: ['genre'],
   series: ['series'],
@@ -114,31 +136,43 @@ const directorsOf = (db: Connection, film: string) =>
     )
     .pipe(Effect.map((rows) => rows.map((row) => text(row, 'rotulo'))))
 
+/** The `filmes` rows of one kind of Título that match the query. */
+const searchTitles = (
+  db: Connection,
+  query: string,
+  kind: 'film' | 'show',
+  limit: number,
+): Effect.Effect<ReadonlyArray<Row>, SqliteError> => {
+  const trimmed = query.trim()
+  const matched = WITH_YEAR.exec(trimmed)
+  const year = matched ? Number(matched[2]) : null
+  const key = searchKey(matched ? String(matched[1]) : trimmed)
+  return FILM_ID.test(trimmed)
+    ? db.all(
+        'SELECT *, 1 AS exato FROM filmes WHERE id = ? AND kind = ?',
+        trimmed,
+        kind,
+      )
+    : db.all(
+        `SELECT *, k = ?1 AS exato FROM (
+           SELECT *, search_key(titulo) AS k FROM filmes
+           WHERE kind = ?4 AND instr(search_key(titulo), ?1) > 0
+             AND (?2 IS NULL OR ano = ?2))
+         ORDER BY ${RANK}, votos DESC, id LIMIT ?3`,
+        key,
+        year,
+        limit,
+        kind,
+      )
+}
+
 const searchFilms = (
   db: Connection,
   query: string,
   limit: number,
 ): Effect.Effect<FilmMatch[], SqliteError> =>
   Effect.gen(function* () {
-    const trimmed = query.trim()
-    const matched = WITH_YEAR.exec(trimmed)
-    const year = matched ? Number(matched[2]) : null
-    const key = searchKey(matched ? String(matched[1]) : trimmed)
-    const rows = FILM_ID.test(trimmed)
-      ? yield* db.all(
-          'SELECT id, titulo, ano, votos, nota_imdb, 1 AS exato FROM filmes WHERE id = ?',
-          trimmed,
-        )
-      : yield* db.all(
-          `SELECT id, titulo, ano, votos, nota_imdb, k = ?1 AS exato FROM (
-             SELECT *, search_key(titulo) AS k FROM filmes
-             WHERE instr(search_key(titulo), ?1) > 0
-               AND (?2 IS NULL OR ano = ?2))
-           ORDER BY ${RANK}, votos DESC, id LIMIT ?3`,
-          key,
-          year,
-          limit,
-        )
+    const rows = yield* searchTitles(db, query, 'film', limit)
     return yield* Effect.forEach(rows, (row) =>
       directorsOf(db, text(row, 'id')).pipe(
         Effect.map((directors): FilmMatch => ({
@@ -149,6 +183,33 @@ const searchFilms = (
           exact: num(row, 'exato') === 1,
         })),
       ),
+    )
+  })
+
+const searchShows = (
+  db: Connection,
+  query: string,
+  limit: number,
+): Effect.Effect<ShowMatch[], SqliteError> =>
+  Effect.gen(function* () {
+    const rows = yield* searchTitles(db, query, 'show', limit)
+    return yield* Effect.forEach(rows, (row) =>
+      db
+        .get(
+          `SELECT count(DISTINCT temporada) AS n FROM episodios
+           WHERE serie_id = ? AND temporada > 0`,
+          text(row, 'id'),
+        )
+        .pipe(
+          Effect.map((seasons): ShowMatch => ({
+            ...filmRef(row),
+            endYear: numOrNull(row, 'ano_fim'),
+            seasons: seasons === undefined ? 0 : num(seasons, 'n'),
+            votes: num(row, 'votos'),
+            rating: numOrNull(row, 'nota_imdb'),
+            exact: num(row, 'exato') === 1,
+          })),
+        ),
     )
   })
 
@@ -165,7 +226,7 @@ const imdbGenreAliases = (key: string): ReadonlyArray<[string, string]> =>
 const searchEntities = (
   db: Connection,
   query: string,
-  kind: Exclude<SearchKind, 'film'>,
+  kind: EntityKind,
   limit: number,
 ): Effect.Effect<EntityMatch[], SqliteError> =>
   Effect.gen(function* () {
@@ -259,13 +320,14 @@ export const searchCatalog = (
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
-        const entities = (kind: Exclude<SearchKind, 'film'>) =>
+        const entities = (kind: EntityKind) =>
           kinds.has(kind)
             ? searchEntities(db, query, kind, limit)
             : Effect.succeed([])
         return {
           query,
           films: kinds.has('film') ? yield* searchFilms(db, query, limit) : [],
+          shows: kinds.has('show') ? yield* searchShows(db, query, limit) : [],
           people: yield* entities('person'),
           genres: yield* entities('genre'),
           series: yield* entities('series'),

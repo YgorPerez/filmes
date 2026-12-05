@@ -40,6 +40,7 @@ const SEARCH = {
     ],
     people: [],
     genres: [],
+    shows: [],
     series: [],
   },
 }

@@ -60,6 +60,7 @@ import {
   GENOME,
   IMDB_BASICS,
   IMDB_PRINCIPALS,
+  IMDB_EPISODES,
   IMDB_RATINGS,
   LABELS,
   ML_LATEST,
@@ -728,6 +729,7 @@ const DOWNLOADS = [
   IMDB_BASICS,
   IMDB_RATINGS,
   IMDB_PRINCIPALS,
+  IMDB_EPISODES,
 ]
 
 /** Every download of one run, in Python's order, then the manifest. */

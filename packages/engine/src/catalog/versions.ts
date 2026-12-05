@@ -24,6 +24,8 @@ export const IMDB_BASICS = 'title.basics.tsv.gz'
 export const IMDB_RATINGS = 'title.ratings.tsv.gz'
 /** Optional: a manifest from before #35 does not have it. */
 export const IMDB_PRINCIPALS = 'title.principals.tsv.gz'
+/** Optional: a manifest from before #507 does not have it. */
+export const IMDB_EPISODES = 'title.episode.tsv.gz'
 export const LABELS = 'wikidata-rotulos.json.gz'
 export const MOVIELENS = 'ml-32m.zip'
 export const GENOME = 'genome_2021.zip'
@@ -93,6 +95,7 @@ const checkNames = (names: ReadonlySet<string>): void => {
   let rest = difference(names, [
     ...required,
     IMDB_PRINCIPALS,
+    IMDB_EPISODES,
     ML_LATEST,
     COMPETITIONS,
     MODEL_TAGS,

@@ -1,5 +1,5 @@
 // Candidatos [candidates]: the Catálogo's films with enough IMDb votes and a
-// high enough IMDb rating (`recomendacao/candidatos.py`). Vetos and
+// high enough IMDb rating (never a Série de TV) (`recomendacao/candidatos.py`). Vetos and
 // Restrições remove films from here, before any ordering.
 
 import { Effect, Schema } from 'effect'
@@ -43,7 +43,9 @@ export const chooseCandidates = (
 ): Effect.Effect<ReadonlyMap<string, Candidate>, SqliteError> =>
   db
     .all(
-      'SELECT * FROM filmes WHERE votos >= ? AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id',
+      // Until a Recomendação takes a kind (#512), only films.
+      `SELECT * FROM filmes WHERE kind = 'film' AND votos >= ?
+       AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id`,
       weights.catalog.min_votes,
       weights.catalog.min_imdb_rating,
     )

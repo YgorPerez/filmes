@@ -19,7 +19,9 @@ const selection = Effect.gen(function* () {
   return yield* sqlite.read((db) =>
     Effect.all({
       selection: prepareSelection(db, weights),
-      all: db.all('SELECT id, votos, nota_imdb FROM filmes ORDER BY id'),
+      all: db.all(
+        "SELECT id, votos, nota_imdb FROM filmes WHERE kind = 'film' ORDER BY id",
+      ),
     }),
   )
 })
@@ -45,6 +47,15 @@ describe('Candidates', () => {
         )
         .map((row) => row['id']),
     )
+  })
+
+  test('a Série de TV is never a Candidate, even over the IMDb floor (#507)', async () => {
+    const fixture = useFixture()
+    const { selection: chosen } = await fixture.ok(selection)
+
+    // Vila Serena: 52,000 votes and 8.4 on the IMDb.
+    expect([...chosen.films.keys()]).not.toContain('tt9050701')
+    expect(chosen.popular).not.toContain('tt9050701')
   })
 
   test('a Candidate is the film row, in English', async () => {
