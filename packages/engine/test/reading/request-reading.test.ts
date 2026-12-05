@@ -465,6 +465,31 @@ describe('the whole sentence', () => {
     })
   })
 
+  test('a tag of the vocabulary after "tipo", "com a tag" or "só" (#587)', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'tipo enemies to lovers, nada lento')
+    expect(reading.request).toEqual({
+      tags: ['enemies to lovers'],
+      noSlow: true,
+    })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['tipo enemies to lovers', 'tag enemies to lovers'],
+      ['nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'com a tag Feel Good Movie')).toEqual({
+      tags: ['feel good movie'],
+    })
+    expect(await fields(fixture, 'só enemies to lovers')).toEqual({
+      onlyTags: ['enemies to lovers'],
+      tags: ['enemies to lovers'],
+    })
+    expect(await fields(fixture, 'só terror')).toEqual({
+      onlyMoods: ['assustador'],
+      moods: ['assustador'],
+    })
+  })
+
   test('a Clima of popularity turned away is its opposite', async () => {
     const fixture = useFixture()
 
