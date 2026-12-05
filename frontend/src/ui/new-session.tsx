@@ -1,7 +1,10 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import {
+  DEFAULT_KIND_CHOICE,
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
+  KIND_CHOICES,
+  type KindChoice,
   MAX_CHILD_AGE,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
@@ -320,6 +323,7 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
         : SESSIONS.form.together(people.length)
   return [
     who,
+    data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,
     durationOf(Number(data.get('duracao'))),
     ...data.getAll('climas').map(String),
     ...limitsOf(data),
@@ -485,6 +489,7 @@ function NewSessionForm({
         owner={options.people.find((p) => p.owner)?.name}
       />
       <AttendeeOptions people={options.people} selected={asked.attendees} />
+      <Kind asked={asked} />
       <Presets presets={options.presets} busy={busy} />
       <Moods moods={options.moods} asked={asked} />
       <Section id="duracao" title={form.time}>
@@ -669,6 +674,30 @@ function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
         ]}
         defaultValue={asked.by ?? ''}
       />
+    </Section>
+  )
+}
+
+/** Films or Séries de TV (#512): the whole list is one kind. */
+export function Kind({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  const chosen: KindChoice =
+    asked.kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE
+  return (
+    <Section id="tipo" title={form.kind}>
+      <div className={pills} role="radiogroup" aria-labelledby="tipo">
+        {(Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => (
+          <Option
+            key={value}
+            type="radio"
+            name="tipo"
+            value={value}
+            defaultChecked={value === chosen}
+          >
+            {form.kinds[value]}
+          </Option>
+        ))}
+      </div>
     </Section>
   )
 }

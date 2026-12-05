@@ -4,7 +4,8 @@
 // with a Presente without a Fato, and six Presentes on a phone; the
 // trailer link, and a film without one; a synopsis only in English; a film the Dono saw before, whose
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
-// it on a phone's case, and four Presentes.
+// it on a phone's case, and four Presentes; a Série de TV, with its
+// seasons and its episodes' runtime (#512).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
@@ -399,5 +400,27 @@ export const FourPresentes: Story = {
     // Todos on the label's line, before the names.
     await expect(a.top).toBeLessThanOrEqual(b.top)
     await expect(a.top === b.top ? a.left < b.left : true).toBe(true)
+  },
+}
+
+/** A Série de TV (#512): its seasons and its episodes' runtime above the
+ * chips, which keep the year and the genres. */
+export const Show: Story = {
+  args: {
+    film: {
+      ...FILM,
+      title: 'Vila Serena',
+      originalTitle: null,
+      chips: ['2019', 'Drama'],
+      show: 'série · 3 temporadas · episódios de ~45 min',
+    },
+  },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        'série · 3 temporadas · episódios de ~45 min',
+      ),
+    ).toBeVisible()
   },
 }

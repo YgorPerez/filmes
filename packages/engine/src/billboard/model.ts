@@ -72,6 +72,7 @@ import { HIGH_RATINGS_PLURAL } from '../recommendation/signals/content.ts'
 import { SEEN_PLURAL } from '../recommendation/signals/seen.ts'
 import { WATCHLIST_PLURALS } from '../recommendation/signals/watchlist.ts'
 import { CAUTIOUS_BET_REASON } from '../recommendation/bet.ts'
+import { showLine, showSeasons } from '../catalog/shows.ts'
 import { catalogFilm } from '../recommendation/candidates.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { askedConstraintLabel } from '../recommendation/constraints/index.ts'
@@ -239,8 +240,12 @@ export interface BillboardFilm {
   readonly imdbRatingText: string | null
   /** "2 mil", "1,2 mi", "870". */
   readonly votesText: string
-  /** The chips: year, duration and genres in Portuguese. */
+  /** The chips: year, duration and genres in Portuguese; a show's
+   * runtime is in `show` instead. */
   readonly chips: ReadonlyArray<string>
+  /** Only on a Série de TV (#512): "série · 3 temporadas · episódios de
+   * ~45 min". */
+  readonly show?: string
   /** The major awards and nominations saved with the version. */
   readonly awards?: ReadonlyArray<string>
   /** The curated lists saved with the version: "na Criterion Collection",
@@ -934,9 +939,12 @@ const filmCard = (
       .filter(([, evidence]) => evidence.some(isSeen))
       .map(([person]) => person)
     const title = header.titlePt || row.title
+    const isShow = row.kind === 'show'
     const chips = [
       ...(row.year ? [String(row.year)] : []),
-      ...(row.runtimeMinutes ? [sessionDuration(row.runtimeMinutes)] : []),
+      ...(row.runtimeMinutes && !isShow
+        ? [sessionDuration(row.runtimeMinutes)]
+        : []),
       ...header.genres,
     ]
     const card: BillboardFilm = {
@@ -959,6 +967,9 @@ const filmCard = (
         header.imdbRating === null ? null : imdbRatingLabel(header.imdbRating),
       votesText: votesText(header.imdbVotes),
       chips,
+      ...(isShow && {
+        show: showLine(yield* showSeasons(db, row.id), row.runtimeMinutes),
+      }),
       ...(awards.length > 0 && { awards }),
       ...(curatedLists.length > 0 && { curatedLists }),
       ...(critics.length > 0 && { critics }),

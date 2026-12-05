@@ -165,6 +165,9 @@ export const SESSIONS = {
       media: 'Média dos Presentes',
       de: 'O gosto de uma Pessoa',
     },
+    /** Films or Séries de TV (#512). */
+    kind: 'Filme ou série?',
+    kinds: { filme: 'Filme', serie: 'Série' },
     by: 'De quem',
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
@@ -193,6 +196,8 @@ export const SESSIONS = {
       `vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
     /** The bar's Restrições, as the Cartaz's label says them (#272). */
     night: {
+      /** A Session of Séries de TV (#512). */
+      show: 'série',
       noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
       onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
       noSlow: 'nada lento',

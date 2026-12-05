@@ -75,6 +75,7 @@ import {
   openSession,
   recommendationFields,
   sessionContext,
+  storedKind,
   type RecommendSessionRequest,
   type SessionRecommendation,
   type SessionRef,
@@ -340,11 +341,21 @@ const sessionRequest = (
         warnings: [],
       }
     const front = yield* openSessionFront(session)
+    const kind = storedKind(front.get('context'))
+    if (request.kind !== undefined && request.kind !== kind)
+      return yield* engineError(
+        'invalid_usage',
+        kind === 'show'
+          ? 'esta Sessão é de séries: para filmes, abra outra Sessão'
+          : 'esta Sessão é de filmes: para séries, abra outra Sessão',
+      )
     const asking = inheritConstraints(
       {
         ...request,
         request: request.request ?? storedRequest(front),
         count: request.count ?? sizeOf(front),
+        // A refazer keeps the list's kind (#512).
+        kind,
       },
       storedIn(front),
     )
@@ -420,6 +431,7 @@ const recommendInSession = (
       asking.request || null,
       recommendation.moods,
       asked,
+      asking.kind,
     )
     const ref =
       session !== undefined && regenerate !== undefined
