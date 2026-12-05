@@ -20,6 +20,7 @@ import {
 } from './actions.ts'
 import { resolvePerson } from './people.ts'
 import { SETUP_STEPS, type Person, type SetupStep } from './Person.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** Meu gosto is done with this many Notas in force. */
 export const SETUP_RATINGS = 10
@@ -68,7 +69,11 @@ const ratingCount = (
 /** Where the Pessoa stands in the setup guide. */
 export const setupGuide = (
   input: SetupGuideInput,
-): Effect.Effect<SetupGuide, EngineError | SqliteError, Environment | Sqlite> =>
+): Effect.Effect<
+  SetupGuide,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const imported = person.imports.length > 0

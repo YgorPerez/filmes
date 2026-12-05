@@ -1,4 +1,4 @@
-// DataWriter over a scratch filmes-dados: the fixture's data made a git
+// DataStore over a scratch filmes-dados: the fixture's data made a git
 // repository with a bare remote beside it, both in the test's folder. No
 // network: the remote is a local path, and the ssh test puts a fake `ssh`
 // first on PATH.
@@ -20,7 +20,7 @@ import {
   addItem,
   ALERT_AFTER_FAILURES,
   authorOf,
-  DataWriter,
+  DataStore,
   engineError,
   makeEngine,
   personCreate,
@@ -99,8 +99,8 @@ const write = <A, E, R>(
   use: (db: Connection) => Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
-    const writer = yield* DataWriter
-    return yield* writer.write(options, use)
+    const writer = yield* DataStore
+    return yield* writer.transaction(options, use)
   })
 
 const scratchRows = Effect.gen(function* () {

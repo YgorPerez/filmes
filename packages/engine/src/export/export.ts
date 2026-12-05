@@ -15,6 +15,7 @@ import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { imdbFile } from './imdb.ts'
 import { letterboxdFile } from './letterboxd.ts'
 import type { ExportFile, FileWriter } from './file.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 export const EXPORT_FORMATS = ['imdb', 'letterboxd'] as const
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
@@ -38,7 +39,7 @@ export const exportRatings = (
 ): Effect.Effect<
   ExportResult,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > =>
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(person)

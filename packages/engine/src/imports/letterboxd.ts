@@ -31,7 +31,7 @@ import { basename } from 'node:path'
 import { Effect } from 'effect'
 import { factId, pyFloat, pyInt, type PyValue } from '../compat/fact-id.ts'
 import { casefold, isalnum, letterboxdSlug } from '../compat/text.ts'
-import { DataWriter, type Author } from '../data/DataWriter.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { isPyFloat, isPyInt, pyTruthy, type YamlValue } from '../data/yaml.ts'
 import { readPeople, resolvePerson } from '../people/people.ts'
@@ -492,7 +492,7 @@ export const recordTmdbAnswers = (
 ): Effect.Effect<
   { readonly resolutions: Resolutions; readonly usedTmdb: boolean },
   SourceError,
-  Services | Tmdb
+  Services | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
     const resolutions = yield* readResolutions
@@ -561,7 +561,7 @@ const tmdbIdOf = (rows: readonly LetterboxdRow[]): string | null =>
  * one (`withLatestWatchlist`), and the latest backup's. */
 export const personLetterboxdRows = (
   person: Person,
-): Effect.Effect<LetterboxdRow[], EngineError, Environment> =>
+): Effect.Effect<LetterboxdRow[], EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const zips = yield* storedImports(
       person,
@@ -743,7 +743,7 @@ const loadNamedFilms = (
 export const loadLetterboxd = (
   db: Connection,
   resolutions?: Resolutions,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
       for (const kind of FACT_KINDS)
@@ -760,7 +760,7 @@ export const loadLetterboxd = (
 export const reloadLetterboxd: Effect.Effect<
   void,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > = Effect.flatMap(Sqlite, (sqlite) => sqlite.write((db) => loadLetterboxd(db)))
 
 // --- the report ---------------------------------------------------------------
@@ -944,11 +944,11 @@ const importRows = (
 ): Effect.Effect<
   LetterboxdImport,
   EngineError | SqliteError | GitError,
-  Services | Tmdb | DataWriter
+  Services | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       {
         author,
         message: `import ${original.kind} ${person}: ${original.name}`,
@@ -1004,7 +1004,7 @@ export const importLetterboxd = (
 ): Effect.Effect<
   LetterboxdImport,
   EngineError | SqliteError | GitError,
-  Services | Tmdb | DataWriter
+  Services | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
     const rows = yield* attempt(() =>
@@ -1039,7 +1039,7 @@ export const importLetterboxdRss = (
 ): Effect.Effect<
   LetterboxdImport,
   EngineError | SqliteError | GitError,
-  Services | Tmdb | DataWriter
+  Services | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
     const content = yield* fetchLetterboxdRss(input.user)
@@ -1162,11 +1162,11 @@ export const reprocessLetterboxd = (input: {
 }): Effect.Effect<
   LetterboxdReprocess,
   EngineError | SqliteError | GitError,
-  Services | Tmdb | DataWriter
+  Services | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       {
         author: input.author,
         message: `reprocess letterboxd queue${input.person === undefined ? '' : ` ${input.person}`}`,
