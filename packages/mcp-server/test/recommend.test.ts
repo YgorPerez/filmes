@@ -184,8 +184,8 @@ describe('recommend', () => {
     })
 
     assert.deepEqual(output.constraints.no_sad, {
-      bySignal: { sad: 2, heavy_theme: 6 },
-      removed: 8,
+      bySignal: { sad: 3, heavy_theme: 6 },
+      removed: 9,
     })
     assert.ok(titles(output).includes('Casa Cheia'))
     assert.ok(!titles(output).includes('Pequenos Milagres'))
