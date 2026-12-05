@@ -10,6 +10,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { resolvePerson } from './people.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** A Nota from 4 of 5 (8 of 10) on counts as liked. */
 const LIKED = 4
@@ -39,7 +40,7 @@ export const tasteSummary = (
 ): Effect.Effect<
   TasteSummary,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)

@@ -17,7 +17,7 @@
 //     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
 //     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
 //                        sources' API keys (environment only, never local.toml)
-//     FILMES_DATA_REMOTE   where `DataWriter` pushes filmes-dados (a git URL)
+//     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
 //                          key itself is never read here)
 //

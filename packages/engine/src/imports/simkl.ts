@@ -14,7 +14,7 @@ import { attempt } from './attempt.ts'
 import { basename } from 'node:path'
 import { Effect } from 'effect'
 import { factId, pyFloat } from '../compat/fact-id.ts'
-import { DataWriter, type Author } from '../data/DataWriter.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
   isMapping,
@@ -88,7 +88,7 @@ const answersOf = (record: YamlMapping): [string, string][] => {
  * the TMDB answers their records keep. */
 const personSimklBackups = (
   person: Person,
-): Effect.Effect<PersonBackups, EngineError, Environment> =>
+): Effect.Effect<PersonBackups, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const records = simklRecords(person)
     const backups = yield* storedImports(person, SIMKL_KIND, (path, content) =>
@@ -199,7 +199,11 @@ const resolveSimklRows = (db: Connection, { rows, answers }: PersonBackups) =>
 export const simklLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const { unresolved } = yield* resolveSimklRows(
       db,
@@ -237,7 +241,7 @@ const loadPerson = (
 /** Redoes every Pessoa's Simkl Fatos: the rebuild. */
 export const loadSimkl = (
   db: Connection,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const person of yield* readPeople) {
       const backups = yield* personSimklBackups(person)
@@ -250,7 +254,7 @@ export const loadSimkl = (
 export const reloadSimkl: Effect.Effect<
   void,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > = Effect.flatMap(Sqlite, (sqlite) =>
   sqlite.write((db) =>
     Effect.gen(function* () {
@@ -266,7 +270,7 @@ export const reloadSimkl: Effect.Effect<
 export const reloadPersonSimkl = (
   db: Connection,
   person: Person,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.flatMap(personSimklBackups(person), (backups) =>
     Effect.asVoid(loadPerson(db, person, backups)),
   )
@@ -303,7 +307,11 @@ const recordTmdbAnswers = (
   person: Person,
   file: string,
   rows: readonly SimklRow[],
-): Effect.Effect<Person, EngineError | SqliteError, Environment | Run | Tmdb> =>
+): Effect.Effect<
+  Person,
+  EngineError | SqliteError,
+  Environment | Run | Tmdb | DataStore
+> =>
   Effect.gen(function* () {
     const record = simklRecords(person).find(
       (r) => pyStrValue(r.get('file') ?? null) === file,
@@ -364,15 +372,15 @@ export const importSimkl = (
 ): Effect.Effect<
   SimklImport,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | Tmdb | DataWriter
+  Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
     // Read first: a file that does not read is refused before it is kept.
     const rows = yield* attempt(() =>
       readSimklBackup(input.original, input.content),
     )
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       {
         author: input.author,
         message: `import simkl ${input.person}: ${input.original}`,

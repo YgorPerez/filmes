@@ -27,6 +27,7 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { readSession } from './file.ts'
 import type { RecommendSessionRequest } from './open.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
@@ -85,7 +86,11 @@ const fromStored = (
  * `keep` and `swap` are the caller's. */
 export const sessionRedoRequest = (
   id: string,
-): Effect.Effect<RecommendSessionRequest, EngineError, Environment> =>
+): Effect.Effect<
+  RecommendSessionRequest,
+  EngineError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const { frontmatter: front } = yield* readSession(id)
     const context = front.get('context')
