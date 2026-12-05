@@ -32,7 +32,9 @@ const byCodePoint = (a: string, b: string): number => {
 
 /** A document's path, checked: relative, inside filmes-dados, with "/".
  * The empty path is filmes-dados itself. */
-const documentPath = (path: string): Effect.Effect<string, EngineError> =>
+export const documentPath = (
+  path: string,
+): Effect.Effect<string, EngineError> =>
   Effect.suspend(() => {
     const clean = path === '' ? '' : posix.normalize(path)
     if (
