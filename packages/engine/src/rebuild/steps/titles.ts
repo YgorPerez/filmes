@@ -8,16 +8,16 @@ import { Effect } from 'effect'
 import type { Step } from './Step.ts'
 
 /** The Fonte of IMDb's primaryTitle (`filmes.titulo`). */
-export const IMDB_TITLE = 'IMDb'
+const IMDB_TITLE = 'IMDb'
 /** The Fonte of IMDb's originalTitle (`filmes.titulo_original`). */
-export const IMDB_ORIGINAL_TITLE = 'IMDb original'
+const IMDB_ORIGINAL_TITLE = 'IMDb original'
 /** The Fonte of the Wikidata `pt` label, often Portugal's title. */
-export const WIKIDATA_PT_TITLE = 'Wikidata pt'
+const WIKIDATA_PT_TITLE = 'Wikidata pt'
 
 /** The sources of the Brazilian title, best first (map #451): TMDB pt-BR,
  * IMDb `title.akas` region BR, the Wikidata `pt-br` label, then the `pt`
  * one. Within a source, the first row it wrote wins. */
-export const BR_TITLE_SOURCES: ReadonlyArray<string> = [
+const BR_TITLE_SOURCES: ReadonlyArray<string> = [
   'TMDB pt-BR',
   'IMDb BR',
   'Wikidata pt-br',
