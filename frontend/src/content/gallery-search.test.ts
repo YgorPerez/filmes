@@ -1,0 +1,118 @@
+// The Galeria's address (#556): every filter lives in the query, so a
+// filtered Galeria is a link; what the query says becomes the engine's
+// request, and the links of the page rebuild the query.
+import { describe, expect, it } from 'vite-plus/test'
+import {
+  browseRequestOf,
+  filtersOn,
+  galleryHref,
+  gallerySearch,
+  MAX_PAGES,
+} from './gallery-search'
+
+describe('gallerySearch', () => {
+  it('reads every filter, as the URL or the router hands it', () => {
+    expect(
+      gallerySearch({
+        genero: 'Drama',
+        decada: '1990',
+        pais: 'Q155',
+        idioma: 'Q5146',
+        nota: 7.5,
+        votos: '10000',
+        visto: 'nao',
+        lista: 'sim',
+        ordem: 'titulo',
+        paginas: 3,
+      }),
+    ).toEqual({
+      genero: 'Drama',
+      decada: 1990,
+      pais: 'Q155',
+      idioma: 'Q5146',
+      nota: 7.5,
+      votos: 10000,
+      visto: 'nao',
+      lista: 'sim',
+      ordem: 'titulo',
+      paginas: 3,
+    })
+  })
+
+  it('drops what is not a filter value, so a broken link is the plain Galeria', () => {
+    expect(
+      gallerySearch({
+        genero: '',
+        decada: '1995',
+        pais: 'Brasil',
+        idioma: 'Q1; drop',
+        nota: '11',
+        votos: '-3',
+        visto: 'talvez',
+        lista: 'nao',
+        ordem: 'acaso',
+        paginas: '0',
+      }),
+    ).toEqual({})
+    expect(gallerySearch({ paginas: 500 })).toEqual({ paginas: MAX_PAGES })
+    // The default order and the first page say nothing.
+    expect(gallerySearch({ ordem: 'votos', paginas: '1' })).toEqual({})
+  })
+})
+
+describe('browseRequestOf', () => {
+  it('turns the query into the engine’s filters for the Pessoa who looks', () => {
+    expect(
+      browseRequestOf(
+        {
+          genero: 'Comedy',
+          decada: 1990,
+          pais: 'Q155',
+          idioma: 'Q5146',
+          nota: 7,
+          votos: 1000,
+          visto: 'nao',
+          lista: 'sim',
+          ordem: 'ano',
+        },
+        'bruno',
+      ),
+    ).toEqual({
+      genres: ['Comedy'],
+      since: 1990,
+      until: 1999,
+      country: 'Q155',
+      language: 'Q5146',
+      minRating: 7,
+      minVotes: 1000,
+      person: 'bruno',
+      seen: 'unseen',
+      onWatchlist: true,
+      sort: 'year',
+    })
+    expect(browseRequestOf({}, 'bruno')).toEqual({ sort: 'votes' })
+    expect(browseRequestOf({ visto: 'sim', ordem: 'nota' }, 'iara')).toEqual({
+      person: 'iara',
+      seen: 'seen',
+      sort: 'rating',
+    })
+  })
+})
+
+describe('galleryHref', () => {
+  it('writes the query back in a fixed order, the plain Galeria with none', () => {
+    expect(galleryHref({})).toBe('/galeria')
+    expect(
+      galleryHref({ visto: 'nao', genero: 'Drama', paginas: 2, nota: 7.5 }),
+    ).toBe('/galeria?genero=Drama&nota=7.5&visto=nao&paginas=2')
+  })
+})
+
+describe('filtersOn', () => {
+  it('counts the filters, not the order nor the page', () => {
+    expect(filtersOn({})).toBe(0)
+    expect(
+      filtersOn({ genero: 'Drama', visto: 'nao', ordem: 'ano', paginas: 3 }),
+    ).toBe(2)
+  })
+})

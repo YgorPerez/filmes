@@ -1,0 +1,67 @@
+// The Galeria (#556): the grid of tapes, the count, "Mais filmes", and the
+// filters, a sheet on the phone and a column from 900px.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
+import { GalleryScreen } from './gallery'
+import { GALLERY_PAGE } from './gallery.fixture'
+
+const meta = {
+  component: GalleryScreen,
+  args: { gallery: GALLERY_PAGE, search: {} },
+} satisfies Meta<typeof GalleryScreen>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+const isPhone = () => window.innerWidth < 900
+
+export const FirstPage: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('1.234 filmes')).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Mais filmes' })).toBeVisible()
+  },
+}
+
+/** No film passes the filters: the way back to the whole Galeria. */
+export const Empty: Story = {
+  args: {
+    gallery: { ...GALLERY_PAGE, films: [], total: 0, more: false },
+    search: { genero: 'Horror', nota: 8.5 },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByText('Nenhum filme com esses filtros.'),
+    ).toBeVisible()
+    await expect(page.getByText('0 filmes')).toBeVisible()
+  },
+}
+
+/** The filters open, with two on: on the phone the sheet, from 900px the
+ * column, always there. */
+export const FiltersOpen: Story = {
+  args: { search: { genero: 'Drama', visto: 'nao', ordem: 'nota' } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    if (isPhone())
+      await userEvent.click(page.getByRole('button', { name: 'Filtros · 2' }))
+    const form = within(document.body).getByRole('search', { name: 'Filtros' })
+    await expect(form).toBeVisible()
+    await expect(within(form).getByLabelText('Gênero')).toHaveValue('Drama')
+  },
+}
+
+/** The engine cannot run here. */
+export const Unavailable: Story = {
+  args: { gallery: null },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('A Galeria não abriu agora.'),
+    ).toBeVisible()
+  },
+}
