@@ -14,7 +14,7 @@ export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
     const { currentOwner } = await import('#/platform/auth')
     setResponseHeader('Cache-Control', 'private, no-store')
-    return next({ context: { owner: currentOwner(getRequest()) } })
+    return next({ context: { owner: await currentOwner(getRequest()) } })
   },
 )
 

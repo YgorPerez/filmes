@@ -689,14 +689,14 @@ export const appPersonPage = (person: string, owner: Owner) =>
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const servePersonAction = (request: Request, person: string) => {
-  const { owner, origin } = appPoster(request)
+export const servePersonAction = async (request: Request, person: string) => {
+  const { owner, origin } = await appPoster(request)
   return personAction(request, person, owner, appPeople(), origin)
 }
 
 /** The create route for the app. */
-export const servePersonCreate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const servePersonCreate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return personCreateAction(request, owner, appPeople(), origin)
 }
 
