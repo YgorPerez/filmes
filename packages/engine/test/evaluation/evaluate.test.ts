@@ -189,19 +189,22 @@ describe('avaliar', () => {
           .map((i) => `${i},90010${String(i).padStart(2, '0')},${i}\n`)
           .join(''),
     )
-    // The 30 users outside the sample only gave 4+ to films 1 and 3. Film
-    // 2 enters the top 50 if the held-out ratings leak into the
-    // neighbours.
-    const users = Array.from({ length: 1030 }, (_, i) => i + 1)
+    // Of the 60 users outside the sample, 30 gave 4+ to films 1 and 3, and
+    // 30 gave both a 2: film 3's base rate is half, so its lift from film 1
+    // is 2 (#519). Film 2 enters the top 50 if the held-out ratings leak
+    // into the neighbours.
+    const users = Array.from({ length: 1060 }, (_, i) => i + 1)
     const drawn = new Set(new PyRandom(27).sample(users, 1000))
     const lines = ['userId,movieId,rating,timestamp']
+    let outside = 0
     for (const user of users) {
-      lines.push(`${user},1,5,1700000000`)
+      const low = !drawn.has(user) && outside++ % 2 === 1
+      lines.push(`${user},1,${low ? 2 : 5},1700000000`)
       if (drawn.has(user)) {
         for (const film of [4, 5, 6]) lines.push(`${user},${film},2,1700000000`)
         lines.push(`${user},2,5,1700000001`)
       }
-      lines.push(`${user},3,5,1700000002`)
+      lines.push(`${user},3,${low ? 2 : 5},1700000002`)
     }
     writeFileSync(join(ml, 'ratings.csv'), lines.join('\n') + '\n')
     await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })

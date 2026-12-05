@@ -734,6 +734,33 @@ test("measures how each film's MovieLens ratings spread", async () => {
   ])
 })
 
+test("counts each film's MovieLens base rate of 4 or more", async () => {
+  const movielens = zip({
+    'ml-32m/links.csv':
+      'movieId,imdbId,tmdbId\n1,0000001,\n2,0000002,\n3,0000003,\n',
+    // Film 1: a 5, a 4, a 3.5 and a 2 (2 of 4 are 4+). Film 2: one 4.5.
+    // Film 3 is not in the ratings.
+    'ml-32m/ratings.csv':
+      'userId,movieId,rating,timestamp\n1,1,5.0,1\n2,1,4.0,1\n3,1,3.5,1\n4,1,2.0,1\n1,2,4.5,1\n',
+    'ml-32m/tags.csv': 'userId,movieId,tag,timestamp\n',
+  })
+  const query = await rebuilt(
+    usePinnedDumps((dumps) => [
+      ...without('ml-32m.zip')(dumps),
+      ['ml-32m.zip', movielens],
+    ]),
+  )
+
+  expect(
+    await query(
+      'SELECT filme_id, avaliacoes, altas FROM altas_movielens ORDER BY filme_id',
+    ),
+  ).toEqual([
+    ['tt0000001', 4, 2],
+    ['tt0000002', 1, 1],
+  ])
+})
+
 test('aggregates the normalized tags by distinct user', async () => {
   const query = await rebuilt(usePinnedDumps())
 
