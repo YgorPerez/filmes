@@ -2,8 +2,8 @@
 // the header once she chose, and the link that no longer opens.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { FilmCover } from './kit/film-cover'
 import {
-  FilmCover,
   LinkFilms,
   LinkHeader,
   LinkPicker,
