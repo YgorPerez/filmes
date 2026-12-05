@@ -8,7 +8,7 @@
 // varies only by decade). When nothing varies, the most voted goes next.
 
 import { Effect } from 'effect'
-import { genreInPortuguese } from '../catalog/genres.ts'
+import { imdbGenresOf } from '../catalog/genres.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import { readRating } from '../data/rating.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -116,28 +116,6 @@ const directorsOf = (
     },
   )
 
-const genresOf = (
-  db: Connection,
-  ids: readonly string[],
-): Effect.Effect<Map<string, string[]>, SqliteError> =>
-  Effect.map(
-    db.all(
-      `SELECT filme_id, genero FROM generos_imdb WHERE filme_id IN (${ids.map(() => '?').join(', ')}) ORDER BY filme_id, ordem`,
-      ...ids,
-    ),
-    (rows) => {
-      const genres = new Map<string, string[]>()
-      for (const row of rows) {
-        const id = text(row, 'filme_id')
-        genres.set(id, [
-          ...(genres.get(id) ?? []),
-          genreInPortuguese(text(row, 'genero')),
-        ])
-      }
-      return genres
-    },
-  )
-
 /** The Pessoa's Fila de Notas. Fails `invalid_usage` on a limit out of
  * range, `unknown_person` on a name of no one. */
 export const ratingQueue = (
@@ -184,7 +162,7 @@ export const ratingQueue = (
         )
         const ids = order.map((f) => f.id)
         const none = new Map<string, string[]>()
-        const genres = ids.length === 0 ? none : yield* genresOf(db, ids)
+        const genres = ids.length === 0 ? none : yield* imdbGenresOf(db, ids)
         const directors = ids.length === 0 ? none : yield* directorsOf(db, ids)
         return {
           person: person.slug,
