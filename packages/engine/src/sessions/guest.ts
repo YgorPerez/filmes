@@ -16,8 +16,8 @@
 // failed halfway).
 
 import { Effect } from 'effect'
-import type { Author } from '../data/DataWriter.ts'
-import { DataWriter } from '../data/DataWriter.ts'
+import type { Author } from '../data/DataStore.ts'
+import { DataStore } from '../data/DataStore.ts'
 import {
   isSequence,
   pyStrValue,
@@ -87,8 +87,8 @@ const guestNamed = (front: YamlMapping, name: string) =>
 /** Creates the Pessoa and adds her to the Session's `guests:`, in one
  * commit by the Session's Dono. */
 const createGuest = (session: string, name: string, author: Author) =>
-  Effect.flatMap(DataWriter, (writer) =>
-    writer.write(
+  Effect.flatMap(DataStore, (writer) =>
+    writer.transaction(
       { author, message: `guest ${name} joins session ${session}` },
       (db) =>
         Effect.gen(function* () {
