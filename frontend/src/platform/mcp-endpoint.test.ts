@@ -80,7 +80,7 @@ class Connector {
         'auth.sqlite',
       ),
       owners: {
-        ownerByEmail: (email) =>
+        ownerByEmail: async (email) =>
           this.donos.has(email)
             ? {
                 person: email.split('@')[0]!,
@@ -401,7 +401,7 @@ describe('without the Google login', () => {
         mkdtempSync(join(tmpdir(), 'mcp-off-')),
         'auth.sqlite',
       ),
-      owners: { ownerByEmail: () => null },
+      owners: { ownerByEmail: async () => null },
     })
     const send = (path: string, init?: RequestInit) =>
       mcpRequest(new Request(`${ORIGIN}${path}`, init), auth, {} as never)

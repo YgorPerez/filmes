@@ -14,6 +14,7 @@ import {
   type ErrorOutput,
   type Vars,
 } from '@filmes/engine'
+import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 import { traktConnection } from './trakt'
 
@@ -33,7 +34,7 @@ let engine: Engine | undefined
  * crash: every run answers with that error. */
 export const appEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
-    trakt: traktConnection(process.env),
+    trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
   }))
 
 /** Reloads filmes-dados into the live database (#104): the database

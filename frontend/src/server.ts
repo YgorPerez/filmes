@@ -4,7 +4,7 @@ import { handleAuthRequest } from '#/platform/auth'
 import { engineReady } from '#/platform/engine'
 import { fontRequest } from '#/platform/fonts'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
-import { handleTraktRequest } from '#/platform/trakt'
+import { handleTraktRequest } from '#/platform/trakt-page'
 import { withRequestLog } from '#/platform/request-log'
 
 // Filmes-dados reloaded into the live database as the server starts
