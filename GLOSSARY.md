@@ -113,7 +113,7 @@ _Evitar_: seriado (no código), programa
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
 
 **Candidato** [candidate, `Candidate`]:
-Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.
+Um Título do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação. Uma Recomendação só tem Candidatos de um `kind`: filmes, ou Séries de TV quando o pedido é de série (#512).
 
 **Regra de escolha** [choice rule, `rule`: `default`, `average`, `by`]:
 Como uma Sessão junta o gosto dos Presentes para ordenar os Candidatos. Cada Sessão pode usar uma; a padrão é média sem miséria com justiça entre sessões.

@@ -120,6 +120,27 @@ export const ReadDraft: Story = {
   },
 }
 
+/** "Ler" read "uma série" (#512): the toggle comes back on Série. */
+export const Show: Story = {
+  args: {
+    draft: {
+      fields: { attendees: ['bruno'], kind: 'show', moods: ['leve'] },
+      reading: {
+        understood: ['Série de TV', 'Clima: leve'],
+        notUnderstood: [],
+        ambiguities: [],
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('radio', {
+        name: SESSIONS.form.kinds.serie,
+      }),
+    ).toBeChecked()
+  },
+}
+
 export const Refused: Story = { args: { refusal: 'presentes' } }
 
 export const Unavailable: Story = { args: { options: null } }

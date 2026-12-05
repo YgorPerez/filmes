@@ -10,8 +10,9 @@
 // (minutes), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
 // `sem-lento`, `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
-// Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
-// `todos` | `tanto-faz`, the Série na ordem, #165).
+// Climas turned away, #272, #346; a value may be a comma list), `serie` (`anterior` |
+// `todos` | `tanto-faz`, the Série na ordem, #165) and, on a new Session
+// only, `tipo` (`filme` | `serie`, films or Séries de TV, #512).
 
 import { all, field, oneOf, within } from './form-fields'
 
@@ -36,6 +37,12 @@ export const DEFAULT_SERIES_ORDER_CHOICE: SeriesOrderChoice = 'anterior'
 const seriesOrderChoices = Object.keys(
   SERIES_ORDER_CHOICES,
 ) as SeriesOrderChoice[]
+
+/** What the Session recommends, by its value in the form (#512): films
+ * or Séries de TV, never both. `filme` is the default. */
+export const KIND_CHOICES = { filme: 'film', serie: 'show' } as const
+export type KindChoice = keyof typeof KIND_CHOICES
+export const DEFAULT_KIND_CHOICE: KindChoice = 'filme'
 
 /** The oldest child the Restrição takes (the engine's `MAX_CHILD_AGE`). */
 export const MAX_CHILD_AGE = 17
@@ -62,6 +69,8 @@ export type SessionRequestForm = {
   noMoods?: string[]
   onlyMoods?: string[]
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
+  /** Only for Séries de TV: films need no field. */
+  kind?: 'show'
 }
 
 /** Why not, in `?erro=`. */
@@ -184,6 +193,10 @@ function seriesOrder(form: FormData) {
     : SERIES_ORDER_CHOICES[choice]
 }
 
+/** `show` when the form asks for Séries de TV; nothing for films. */
+const kindOf = (form: FormData) =>
+  field(form, 'tipo') === 'serie' ? ('show' as const) : undefined
+
 /** Drops the absent fields, so the request holds only what was asked. */
 const present = <T extends object>(value: T): T =>
   Object.fromEntries(
@@ -212,7 +225,11 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
   })
 
 function read(form: FormData): SessionRequestForm {
-  return { ...attendeesAndRule(form), ...contextOf(form) }
+  return present({
+    ...attendeesAndRule(form),
+    ...contextOf(form),
+    kind: kindOf(form),
+  })
 }
 
 /** The form as the engine's request, or why the page refuses it. The
@@ -233,7 +250,7 @@ export function parseSessionRequest(
  * `SessionRequestEdit`). */
 export type SessionRequestEditForm = Omit<
   SessionRequestForm,
-  'attendees' | 'rule' | 'by'
+  'attendees' | 'rule' | 'by' | 'kind'
 >
 
 /** The edit form as the engine's edit, or why the page refuses it. */
@@ -282,5 +299,6 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
     seriesOrder: seriesOrder(form),
+    kind: kindOf(form),
   })
 }

@@ -63,9 +63,12 @@ function Changes({ billboard }: { billboard: BillboardModel }) {
 }
 
 /** Year and duration: the chips before the genres, the ones that are
- * numbers. */
-const factsOf = (chips: readonly string[]) =>
-  chips.filter((chip) => /^\d/u.test(chip)).join(' · ')
+ * numbers; a Série de TV says so after its year (#512). */
+const factsOf = (film: BillboardModel['films'][number]) =>
+  [
+    ...film.chips.filter((chip) => /^\d/u.test(chip)),
+    ...(film.show ? ['série'] : []),
+  ].join(' · ')
 
 /** The films, four facts each, a line per film, with its tags. */
 function InlineFilms({
@@ -105,7 +108,7 @@ function InlineFilms({
             ))}
           </span>
           <span className="text-meta text-ink-2 tabular-nums">
-            {factsOf(film.chips)}
+            {factsOf(film)}
           </span>
         </li>
       ))}

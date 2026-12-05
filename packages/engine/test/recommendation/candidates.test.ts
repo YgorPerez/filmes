@@ -71,6 +71,7 @@ describe('Candidates', () => {
       imdbRating: 7.4,
       imdbDate: null,
       imdbVotesDate: null,
+      kind: 'film',
     })
   })
 
