@@ -242,6 +242,15 @@ weight = 0.1
 [critics]
 weight = 0.1
 
+# Trocado recente (#522): o filme Trocado por escolha (Trocar, Nunca mais, Voto
+# não; não o `trocar: já vi` nem o "Outras opções" com a tela toda) noutra
+# Sessão dos últimos `days` dias com algum Presente de hoje perde `weight` da
+# pontuação da Regra por Sessão, até `max_sessions` Sessões. Nunca tira o filme.
+[recent_swaps]
+days = 60
+weight = 0.15
+max_sessions = 3
+
 [imdb_rating]
 # Bônus do filme pela nota do IMDb, somado à pontuação da Regra como o do Clima:
 # peso × (nota − mínima) / (10 − mínima), com a mínima de [catalogo]. Nota 7 ganha 0.
