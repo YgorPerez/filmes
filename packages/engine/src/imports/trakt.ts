@@ -10,7 +10,7 @@ import { attempt } from './attempt.ts'
 import { basename } from 'node:path'
 import { Effect } from 'effect'
 import { factId, pyFloat } from '../compat/fact-id.ts'
-import { DataWriter, type Author } from '../data/DataWriter.ts'
+import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { readPeople, resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
@@ -79,7 +79,7 @@ const readExport = (
  * watchlist only from the latest of them with one. */
 export const personTraktRows = (
   person: Person,
-): Effect.Effect<TraktRow[], EngineError, Environment> =>
+): Effect.Effect<TraktRow[], EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const exports = yield* storedImports(person, TRAKT_KIND, (path, content) =>
       readExport(basename(path), content),
@@ -181,7 +181,11 @@ const resolveTraktRows = (db: Connection, rows: readonly TraktRow[]) =>
 export const traktLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const { unresolved } = yield* resolveTraktRows(
       db,
@@ -221,7 +225,7 @@ export const loadPersonTrakt = (
 /** Redoes every Pessoa's Trakt Fatos (`carregar`): the rebuild. */
 export const loadTrakt = (
   db: Connection,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const person of yield* readPeople) {
       const rows = yield* personTraktRows(person)
@@ -236,7 +240,7 @@ export const loadTrakt = (
 export const reloadTrakt: Effect.Effect<
   void,
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > = Effect.flatMap(Sqlite, (sqlite) =>
   sqlite.write((db) =>
     Effect.gen(function* () {
@@ -252,7 +256,7 @@ export const reloadTrakt: Effect.Effect<
 export const reloadPersonTrakt = (
   db: Connection,
   person: Person,
-): Effect.Effect<void, EngineError | SqliteError, Environment> =>
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.flatMap(personTraktRows(person), (rows) =>
     Effect.asVoid(loadPersonTrakt(db, person, rows)),
   )
@@ -312,13 +316,13 @@ export const importTrakt = (
 ): Effect.Effect<
   TraktImport,
   EngineError | SqliteError | GitError,
-  Environment | Sqlite | Run | DataWriter
+  Environment | Sqlite | Run | DataStore
 > =>
   Effect.gen(function* () {
     // Read first: a file that does not read is refused before it is kept.
     yield* readExport(input.original, input.content)
-    const writer = yield* DataWriter
-    return yield* writer.write(
+    const writer = yield* DataStore
+    return yield* writer.transaction(
       {
         author: input.author,
         message: `import trakt ${input.person}: ${input.original}`,

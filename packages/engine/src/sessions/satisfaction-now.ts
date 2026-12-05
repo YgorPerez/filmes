@@ -16,6 +16,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { ownerOf } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 export interface PersonSatisfactionNow {
   readonly person: string
@@ -42,7 +43,7 @@ export const satisfactionNow = (
 ): Effect.Effect<
   SatisfactionNow,
   EngineError | SqliteError,
-  Environment | Sqlite | Run
+  Environment | Sqlite | Run | DataStore
 > =>
   Effect.gen(function* () {
     if (attendees.length < 2)

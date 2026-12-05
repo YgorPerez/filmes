@@ -29,6 +29,7 @@ import {
   type Veto,
 } from './Person.ts'
 import type { Environment } from '../runtime/Environment.ts'
+import type { DataStore } from '../data/DataStore.ts'
 
 /** An Ajuste's elo, as the database keeps it. */
 export const DB_LINKS: Readonly<Record<Link, string>> = {
@@ -437,7 +438,7 @@ const outdated = (error: SqliteError) =>
 export const syncPerson = (
   db: Connection,
   person: Person,
-): Effect.Effect<void, EngineError> =>
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.gen(function* () {
     yield* createMissingTables(db)
     yield* deleteRows(db, person.slug)
@@ -453,7 +454,7 @@ export const syncPerson = (
 export const reloadPeople: Effect.Effect<
   readonly string[],
   EngineError | SqliteError,
-  Environment | Sqlite
+  Environment | Sqlite | DataStore
 > = Effect.gen(function* () {
   const sqlite = yield* Sqlite
   return yield* sqlite.write((db) =>

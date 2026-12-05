@@ -6,12 +6,12 @@
 // something else in an English file: the link and level hints list the
 // English values, and a body line names `people/<slug>.md`.
 
-import { existsSync, readdirSync, statSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, relative, sep } from 'node:path'
 import { Effect } from 'effect'
 import { pyInt } from '../compat/fact-id.ts'
 import { isIsoDate } from '../compat/parse.ts'
 import { casefold, personSlug, pyStrip } from '../compat/text.ts'
+import { DataStore } from '../data/DataStore.ts'
 import { parseMarkdown, readMarkdown, writeMarkdown } from '../data/markdown.ts'
 import {
   isMapping,
@@ -25,7 +25,6 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import {
   LEVELS,
@@ -42,22 +41,12 @@ import {
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
-/** The `people/` folder of filmes-dados; a missing filmes-dados is
- * `missing_data`. */
-export const peopleFolder: Effect.Effect<string, EngineError, Environment> =
-  Effect.gen(function* () {
-    const env = yield* Environment
-    const root = yield* env.path('data')
-    const isDir = yield* Effect.sync(
-      () => existsSync(root) && statSync(root).isDirectory(),
-    )
-    if (!isDir)
-      return yield* engineError(
-        'missing_data',
-        `repo de dados não encontrado em ${root}`,
-      )
-    return join(root, 'people')
-  })
+/** The Pessoas' folder inside filmes-dados. */
+export const PEOPLE_FOLDER = 'people'
+
+/** `people/<slug>.md`: where a Pessoa is, relative to filmes-dados. */
+export const personFile = (slug: string): string =>
+  `${PEOPLE_FOLDER}/${slug}.md`
 
 /** Code point order, as Python sorts str and paths. */
 const byCodePoint = (a: string, b: string): number => {
@@ -316,10 +305,29 @@ export const decodePerson = (
 export const decodePersonSync = (file: string, text: string): Person =>
   Effect.runSync(decodePerson(file, text))
 
-/** A Pessoa's file, read. */
-export const readPerson = (file: string): Effect.Effect<Person, EngineError> =>
-  Effect.flatMap(readMarkdown(file), ({ frontmatter, body }) =>
-    decodeParts(file, frontmatter, body),
+/** A Pessoa's file, read: `people/<slug>.md`, or that file's absolute
+ * path inside filmes-dados. */
+export const readPerson = (
+  file: string,
+): Effect.Effect<Person, EngineError, DataStore> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const path = isAbsolute(file)
+      ? relative(yield* store.locate(''), file)
+          .split(sep)
+          .join('/')
+      : file
+    const { frontmatter, body } = yield* readMarkdown(path)
+    return yield* decodeParts(yield* store.locate(path), frontmatter, body)
+  })
+
+/** The Pessoa of a slug, from her file; a missing filmes-dados is
+ * `missing_data`. */
+export const readPersonBySlug = (
+  slug: string,
+): Effect.Effect<Person, EngineError, DataStore> =>
+  Effect.flatMap(DataStore, (store) =>
+    Effect.andThen(store.ready, readPerson(personFile(slug))),
   )
 
 /** The frontmatter `pessoas.salvar` writes, in its order. */
@@ -383,17 +391,18 @@ export const encodePerson = (person: Person): YamlMapping => {
 export const readPeople: Effect.Effect<
   readonly Person[],
   EngineError,
-  Environment
+  DataStore
 > = Effect.gen(function* () {
-  const folder = yield* peopleFolder
-  const files = yield* Effect.sync(() =>
-    existsSync(folder)
-      ? readdirSync(folder)
-          .filter((name) => name.endsWith('.md'))
-          .sort(byCodePoint)
-      : [],
-  )
-  return yield* Effect.forEach(files, (name) => readPerson(join(folder, name)))
+  const store = yield* DataStore
+  yield* store.ready
+  const prefix = `${PEOPLE_FOLDER}/`
+  const files = (yield* store.list(PEOPLE_FOLDER))
+    .filter(
+      (path) =>
+        path.endsWith('.md') && !path.slice(prefix.length).includes('/'),
+    )
+    .sort(byCodePoint)
+  return yield* Effect.forEach(files, readPerson)
 })
 
 /** The Pessoa by slug, name or alias, ignoring case (`pessoas.resolver`).
@@ -401,7 +410,7 @@ export const readPeople: Effect.Effect<
  * login (the CLI, the oracle), the first Dono by slug, as `ownerOf`. */
 export const resolvePerson = (
   name: string,
-): Effect.Effect<Person, EngineError, Environment> =>
+): Effect.Effect<Person, EngineError, DataStore> =>
   Effect.gen(function* () {
     const wanted = casefold(pyStrip(name))
     const people = yield* readPeople
@@ -451,7 +460,7 @@ export interface NewPerson {
 export const ownerEmail = (
   typed: string | undefined,
   self?: string,
-): Effect.Effect<string, EngineError, Environment> =>
+): Effect.Effect<string, EngineError, DataStore> =>
   Effect.gen(function* () {
     const email = typed?.trim().toLowerCase() || null
     if (email === null)
@@ -482,7 +491,7 @@ export const ownerEmail = (
  * has one. */
 const newOwnerEmail = (
   input: NewPerson,
-): Effect.Effect<string | null, EngineError, Environment> =>
+): Effect.Effect<string | null, EngineError, DataStore> =>
   input.owner
     ? ownerEmail(input.email)
     : input.email?.trim()
@@ -500,7 +509,7 @@ const newOwnerEmail = (
  * that name would no longer know whom it means. */
 const nameFree = (
   names: readonly string[],
-): Effect.Effect<void, EngineError, Environment> =>
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.gen(function* () {
     const people = yield* readPeople
     for (const name of names.map(pyStrip)) {
@@ -521,7 +530,7 @@ const nameFree = (
 /** Creates the Pessoa's file (`pessoas.criar`). */
 export const createPerson = (
   input: NewPerson,
-): Effect.Effect<Person, EngineError, Environment> =>
+): Effect.Effect<Person, EngineError, DataStore> =>
   Effect.gen(function* () {
     const slug = input.slug || personSlug(input.name)
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
@@ -536,8 +545,9 @@ export const createPerson = (
         "'dono' é reservado para achar o Dono",
         'reserved_name',
       )
-    const folder = yield* peopleFolder
-    if (yield* Effect.sync(() => existsSync(join(folder, `${slug}.md`))))
+    const store = yield* DataStore
+    yield* store.ready
+    if ((yield* store.read(personFile(slug))) !== null)
       return yield* engineError(
         'person_exists',
         `já existe uma Pessoa com o slug '${slug}'`,
@@ -566,11 +576,10 @@ export const createPerson = (
 /** Writes the Pessoa's file (`pessoas.salvar`). */
 export const savePerson = (
   person: Person,
-): Effect.Effect<void, EngineError, Environment> =>
-  Effect.flatMap(peopleFolder, (folder) =>
-    writeMarkdown(
-      join(folder, `${person.slug}.md`),
-      encodePerson(person),
-      person.body,
+): Effect.Effect<void, EngineError, DataStore> =>
+  Effect.flatMap(DataStore, (store) =>
+    Effect.andThen(
+      store.ready,
+      writeMarkdown(personFile(person.slug), encodePerson(person), person.body),
     ),
   )
