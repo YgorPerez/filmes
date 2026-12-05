@@ -63,7 +63,11 @@ function usePicked({
 
 function Problem({ id, children }: { id: string; children: string }) {
   return (
-    <p id={id} role="alert" className="flex items-start gap-2xs text-meta text-ink">
+    <p
+      id={id}
+      role="alert"
+      className="flex items-start gap-2xs text-meta text-ink"
+    >
       <Icon name="alert" className="mt-px size-4 shrink-0" />
       {children}
     </p>

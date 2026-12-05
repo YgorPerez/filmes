@@ -11,7 +11,7 @@ import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import { FilmSheet } from './film-sheet'
 import { NeverAgainButton } from './never-again'
-import { FilmCover } from './session-link'
+import { FilmCover } from './kit/film-cover'
 import type { Undone } from './vote-order'
 import { VOTES } from './session-votes.copy'
 

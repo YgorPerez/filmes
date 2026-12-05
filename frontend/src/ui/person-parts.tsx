@@ -350,11 +350,7 @@ export function RemoveForm({
         </Submit>
       )}
       {live && asking && (
-        <Button
-          type="button"
-          variant="link"
-          onClick={keep}
-        >
+        <Button type="button" variant="link" onClick={keep}>
           {PERSON.removeKeep}
         </Button>
       )}
