@@ -1,6 +1,10 @@
 // The IMDb genres in Portuguese and in Wikidata, by fixed table
 // (`catalogo/generos.py`). The keys are the 28 genres `title.basics` uses.
 
+import { Effect } from 'effect'
+import { text } from '../sqlite/row.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+
 const PORTUGUESE: Readonly<Record<string, string>> = {
   Action: 'Ação',
   Adult: 'Adulto',
@@ -63,3 +67,26 @@ export const WIKIDATA_GENRE: ReadonlyMap<string, string> = new Map([
  * wrote it, so it does not vanish from the card. */
 export const genreInPortuguese = (genre: string): string =>
   PORTUGUESE[genre] ?? genre
+
+/** Each film's IMDb genres, in Portuguese, in the IMDb's order. */
+export const imdbGenresOf = (
+  db: Connection,
+  ids: readonly string[],
+): Effect.Effect<Map<string, string[]>, SqliteError> =>
+  Effect.map(
+    db.all(
+      `SELECT filme_id, genero FROM generos_imdb WHERE filme_id IN (${ids.map(() => '?').join(', ')}) ORDER BY filme_id, ordem`,
+      ...ids,
+    ),
+    (rows) => {
+      const genres = new Map<string, string[]>()
+      for (const row of rows) {
+        const id = text(row, 'filme_id')
+        genres.set(id, [
+          ...(genres.get(id) ?? []),
+          genreInPortuguese(text(row, 'genero')),
+        ])
+      }
+      return genres
+    },
+  )
