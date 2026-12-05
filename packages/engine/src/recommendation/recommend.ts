@@ -97,6 +97,7 @@ import {
   type Regenerate,
 } from './kept.ts'
 import { resolveMoods } from './moods.ts'
+import { resolveTags } from './tag-vocabulary.ts'
 import { resolvePanel, type Panel } from './panel.ts'
 import {
   DEFAULT_RULE,
@@ -200,6 +201,8 @@ export interface RankOptions {
   readonly moods?: ReadonlyArray<string>
   /** Climas from Cartaz comments, for open places only. */
   readonly refillMoods?: ReadonlyArray<string>
+  /** The tags that pull the order (`tags`, #587). */
+  readonly tags?: ReadonlyArray<string>
   /** A step per slider of the Painel (#481), the rest at the default. */
   readonly panel?: Panel
   /** The Candidates prepared once for many rounds (`avaliar`). */
@@ -335,6 +338,8 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
         )
       }
     }
+    const tags = yield* resolveTags(db, options.tags ?? [])
+    for (const warning of tags.warnings) yield* run.warn(warning)
     const refill = options.refillMoods?.length
       ? (yield* resolveMoods(options.refillMoods)).moods
       : []
@@ -363,6 +368,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       moods: moods.moods,
       panel: panel.values,
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
+      tags: tags.tags,
       scales,
     }
     return {
@@ -1333,6 +1339,7 @@ export const rankRequest = (
           rule,
           constraints: asked,
           moods: request.moods ?? [],
+          ...(request.tags !== undefined && { tags: request.tags }),
           ...(request.panel !== undefined && { panel: request.panel }),
           ...(request.refillMoods !== undefined && {
             refillMoods: request.refillMoods,
