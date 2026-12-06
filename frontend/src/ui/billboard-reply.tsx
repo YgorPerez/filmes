@@ -255,22 +255,61 @@ const BAR: Record<BarPlace, string> = {
   end: 'bottom-0 rounded-panel border',
 }
 
-/** The bar with what was marked, the status line and Enviar. It sticks
- * to the bottom while the Cartaz is on screen, so Enviar is a thumb away
- * from any film. */
-export function ReplyBar({
+type Unread = { words: readonly string[]; onEdit: () => void }
+
+/** The acrescentar's words the reading did not take: send it as it is,
+ * or edit it (#272). */
+function Unread({ unread, column }: { unread: Unread; column: string }) {
+  return (
+    <div role="alert" className={`flex flex-col gap-sm py-2xs ${column}`}>
+      <p className="text-meta text-pretty text-ink">
+        {reply.unread(unread.words)}
+      </p>
+      <div className="flex flex-wrap justify-end gap-sm">
+        <button
+          type="button"
+          onClick={unread.onEdit}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {reply.edit}
+        </button>
+        <button
+          type="submit"
+          name="confirmar"
+          value="sim"
+          className={buttonVariants()}
+        >
+          {reply.sendAnyway}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** What was marked, and the Climas chosen in bold. */
+function Marked({
   summary,
-  moods = null,
-  message,
-  onSend,
-  place,
-  sending,
-  sent,
-  retry,
-  copy,
-  onMessage,
-  unread,
+  moods,
 }: {
+  summary: string
+  moods: readonly string[] | null
+}) {
+  return (
+    <p className="min-w-0 text-meta text-ink-2">
+      {summary || (moods === null ? reply.hint : '')}
+      {moods !== null && (
+        <>
+          {summary !== '' && ' · '}
+          <strong className="font-bold text-ink">
+            {reply.moodsChosen(moods)}
+          </strong>
+        </>
+      )}
+    </p>
+  )
+}
+
+type ReplyBarProps = {
   summary: string
   /** The Climas the Dono chose, when they are not the version's: in bold,
    * since they redo the whole list (#277). */
@@ -286,8 +325,25 @@ export function ReplyBar({
   onMessage?: (message: string) => void
   /** The acrescentar's words the reading did not take: the bar asks
    * whether to send it as it is (#272). */
-  unread?: { words: readonly string[]; onEdit: () => void }
-}) {
+  unread?: Unread
+}
+
+/** The bar with what was marked, the status line and Enviar. It sticks
+ * to the bottom while the Cartaz is on screen, so Enviar is a thumb away
+ * from any film. */
+export function ReplyBar({
+  summary,
+  moods = null,
+  message,
+  onSend,
+  place,
+  sending,
+  sent,
+  retry,
+  copy,
+  onMessage,
+  unread,
+}: ReplyBarProps) {
   // In Claude's fullscreen the bar spans the frame and its content keeps
   // the Cartaz's column (#277).
   const column = place === 'foot' ? 'mx-auto w-full max-w-[688px]' : ''
@@ -297,41 +353,10 @@ export function ReplyBar({
       className={`sticky z-10 flex flex-col gap-2xs border-rule bg-surface px-lg py-sm ${BAR[place]}`}
     >
       {unread ? (
-        <div role="alert" className={`flex flex-col gap-sm py-2xs ${column}`}>
-          <p className="text-meta text-pretty text-ink">
-            {reply.unread(unread.words)}
-          </p>
-          <div className="flex flex-wrap justify-end gap-sm">
-            <button
-              type="button"
-              onClick={unread.onEdit}
-              className={buttonVariants({ variant: 'option' })}
-            >
-              {reply.edit}
-            </button>
-            <button
-              type="submit"
-              name="confirmar"
-              value="sim"
-              className={buttonVariants()}
-            >
-              {reply.sendAnyway}
-            </button>
-          </div>
-        </div>
+        <Unread unread={unread} column={column} />
       ) : (
         <div className={`flex items-center justify-between gap-md ${column}`}>
-          <p className="min-w-0 text-meta text-ink-2">
-            {summary || (moods === null ? reply.hint : '')}
-            {moods !== null && (
-              <>
-                {summary !== '' && ' · '}
-                <strong className="font-bold text-ink">
-                  {reply.moodsChosen(moods)}
-                </strong>
-              </>
-            )}
-          </p>
+          <Marked summary={summary} moods={moods} />
           <SendButton
             onSend={onSend}
             sending={sending}

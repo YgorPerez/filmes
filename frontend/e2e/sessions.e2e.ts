@@ -403,6 +403,41 @@ async function brunoSharesWith(page: Page, path: string, person: string) {
   return sessionLinkFor(page, person)
 }
 
+/** Bruno opens a Session of 3 films with this project's Presente and
+ * shares her link; `steps` run as her, with her name and the titles. */
+async function asSharedGuest(
+  { page, browser }: { page: Page; browser: Browser },
+  info: TestInfo,
+  steps: (
+    participant: Page,
+    guest: { name: string; titles: string[] },
+  ) => Promise<void>,
+) {
+  const { person, name } = guestOf(info)
+  const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
+  const href = await brunoSharesWith(
+    page,
+    `/sessoes/${opened.session.id}`,
+    person,
+  )
+  const guest = { name, titles: opened.films.map((film) => film.title) }
+  await asParticipant(browser, href, (participant) => steps(participant, guest))
+  return guest
+}
+
+/** The Cartaz after the second of three films was swapped: the other two
+ * stay. */
+async function expectSwapped(
+  page: Page,
+  [first, second, third]: readonly (string | undefined)[],
+) {
+  const onCartaz = (title?: string) =>
+    page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+  await expect(onCartaz(second)).toHaveCount(0)
+  await expect(onCartaz(first)).toHaveCount(1)
+  await expect(onCartaz(third)).toHaveCount(1)
+}
+
 // The Perguntas par a par (#181): through the link, a Presente says which of
 // two films she liked more; the answers wait on the Session's page until
 // the Dono records them.
@@ -639,26 +674,16 @@ test('each Presente votes on the films; a no swaps the film and the Session is r
   page,
   browser,
 }, info) => {
-  const { person, name } = guestOf(info)
-  const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
-  const [first, second, third] = opened.films.map((film) => film.title)
-  const href = await brunoSharesWith(
-    page,
-    `/sessoes/${opened.session.id}`,
-    person,
-  )
-  await asParticipant(browser, href, async (participant) => {
+  await asSharedGuest({ page, browser }, info, async (participant, guest) => {
+    const { name, titles } = guest
+    const [first, second, third] = titles
     await voteYesNoYes(participant, info, name, [first, second, third])
     await sendVotesSwapping(participant, info, second)
 
     await page.reload()
     await page.getByText('por quê', { exact: true }).click()
     await expect(page.getByText(/Saiu da prateleira/u)).toBeVisible()
-    const onCartaz = (title?: string) =>
-      page.getByRole('heading', { level: 3 }).filter({ hasText: title })
-    await expect(onCartaz(second)).toHaveCount(0)
-    await expect(onCartaz(first)).toHaveCount(1)
-    await expect(onCartaz(third)).toHaveCount(1)
+    await expectSwapped(page, [first, second, third])
     await snap(page, info, 'sessao-cartaz-depois-dos-votos')
   })
 })
@@ -676,42 +701,50 @@ async function dragCard(participant: Page, dy: number) {
   await participant.mouse.up()
 }
 
+/** Swipes the first two films up and down (seen, liked and not), says
+ * yes to the third and sends. */
+async function swipeTwoSeen(
+  participant: Page,
+  info: TestInfo,
+  [first, second, third]: readonly string[],
+) {
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  const card = (title?: string) =>
+    participant.getByRole('heading', { name: title })
+  await expect(card(first)).toBeVisible()
+  // Before the deck hydrates a drag does nothing: drag again until the
+  // card answers.
+  await expect(async () => {
+    if (await card(first).isVisible()) await dragCard(participant, -200)
+    await expect(card(second)).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await dragCard(participant, 200)
+  await expect(card(third)).toBeVisible()
+  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await expect(
+    participant.getByText('1 sim · nenhum não · 2 já vistos'),
+  ).toBeVisible()
+  await expect(
+    participant.getByText(`Vai sair da noite: ${first}, ${second}.`),
+  ).toBeVisible()
+  await snap(participant, info, 'sessao-vi-resumo')
+  await participant.getByRole('button', { name: 'Enviar votos' }).click()
+  await expect(participant.getByRole('status')).toHaveText(
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
+  )
+}
+
 test('a Presente swipes up and down on films she saw; they leave and wait for the Dono (#378)', async ({
   page,
   browser,
 }, info) => {
-  const { person, name } = guestOf(info)
-  const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
-  const [first, second, third] = opened.films.map((film) => film.title)
-  const path = `/sessoes/${opened.session.id}`
-  const href = await brunoSharesWith(page, path, person)
-
-  await asParticipant(browser, href, async (participant) => {
-    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
-    const card = (title?: string) =>
-      participant.getByRole('heading', { name: title })
-    await expect(card(first)).toBeVisible()
-    // Before the deck hydrates a drag does nothing: drag again until the
-    // card answers.
-    await expect(async () => {
-      if (await card(first).isVisible()) await dragCard(participant, -200)
-      await expect(card(second)).toBeVisible({ timeout: 1000 })
-    }).toPass()
-    await dragCard(participant, 200)
-    await expect(card(third)).toBeVisible()
-    await participant.getByRole('button', { name: 'Sim', exact: true }).click()
-    await expect(
-      participant.getByText('1 sim · nenhum não · 2 já vistos'),
-    ).toBeVisible()
-    await expect(
-      participant.getByText(`Vai sair da noite: ${first}, ${second}.`),
-    ).toBeVisible()
-    await snap(participant, info, 'sessao-vi-resumo')
-    await participant.getByRole('button', { name: 'Enviar votos' }).click()
-    await expect(participant.getByRole('status')).toHaveText(
-      'Pronto, seus votos contaram e a lista da noite foi refeita.',
-    )
-  })
+  const guest = await asSharedGuest(
+    { page, browser },
+    info,
+    (participant, { titles }) => swipeTwoSeen(participant, info, titles),
+  )
+  const { name } = guest
+  const [first, second, third] = guest.titles
 
   await page.reload()
   const onCartaz = (title?: string) =>
@@ -760,6 +793,16 @@ const ordered = (participant: Page) =>
     .getByRole('listitem')
     .allInnerTexts()
 
+/** Waits until the Ordem lists `films` in that order. */
+type Film = { readonly title: string }
+
+const expectOrdered = (participant: Page, films: readonly Film[]) =>
+  expect
+    .poll(() => ordered(participant))
+    .toEqual(
+      films.map((f, i) => expect.stringContaining(`${i + 1}. ${f.title}`)),
+    )
+
 test('two Presentes rank their yes films and the Cartaz follows the lowest sum of positions', async ({
   page,
   browser,
@@ -786,33 +829,7 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
   const href = await sessionLinkFor(page, person)
 
   await asParticipant(browser, href, async (participant) => {
-    await participant
-      .getByRole('link', { name: 'Votar nos 2 que chegaram' })
-      .click()
-    await firstYes(participant, 2)
-    await participant.getByRole('button', { name: 'Sim', exact: true }).click()
-    await expect(participant.getByText('2 sins · nenhum não')).toBeVisible()
-    await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
-    await expect(
-      participant.getByRole('heading', { name: 'Qual você quer mais?' }),
-    ).toBeVisible()
-    expect(await ordered(participant)).toEqual(
-      [a, b, c].map((f, i) => expect.stringContaining(`${i + 1}. ${f.title}`)),
-    )
-    // She ranks b, c, a: the first film goes down twice.
-    await participant
-      .getByRole('button', { name: new RegExp(`^Mover ${a.title}`, 'u') })
-      .press('ArrowDown')
-    await participant
-      .getByRole('button', { name: new RegExp(`^Mover ${a.title}`, 'u') })
-      .press('ArrowDown')
-    await expect
-      .poll(() => ordered(participant))
-      .toEqual(
-        [b, c, a].map((f, i) =>
-          expect.stringContaining(`${i + 1}. ${f.title}`),
-        ),
-      )
+    await rankFirstLast(participant, [a, b, c])
     await snap(participant, info, 'sessao-ordem')
     await participant.getByRole('button', { name: 'Enviar votos' }).click()
     await expect(participant.getByRole('status')).toHaveText(
@@ -825,38 +842,64 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
     await expect(titles).toContainText([c.title, b.title, a.title])
     await snap(page, info, 'sessao-cartaz-pela-ordem')
 
-    // Mudar votos opens again over every film (pass 4 F1): the router
-    // writes `mudar` back, and the page must keep it. Her Votos come back
-    // chosen, on the recap (#340), and her Ordem as she left it (#379).
-    await participant
-      .getByRole('link', { name: 'Mudar votos', exact: true })
-      .click()
-    await expect(participant).toHaveURL(/[?&]mudar=true(?:&|$)/u)
-    await expect(
-      participant.getByRole('heading', { level: 1, name: 'Revise seus votos' }),
-    ).toBeVisible()
-    await expect(
-      participant.getByText(/Seus votos de antes estão marcados/u),
-    ).toBeVisible()
-    await snap(participant, info, 'sessao-mudar-votos')
-    await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
-    await expect
-      .poll(() => ordered(participant))
-      .toEqual(
-        [b, c, a].map((f, i) =>
-          expect.stringContaining(`${i + 1}. ${f.title}`),
-        ),
-      )
-    await participant.getByRole('button', { name: 'Voltar aos votos' }).click()
-    await participant.getByRole('button', { name: 'Recomeçar' }).click()
-    await participant
-      .getByRole('button', { name: 'Apagar e recomeçar' })
-      .click()
-    await expect(
-      participant.getByText('Filme 1 de 3', { exact: true }),
-    ).toBeVisible()
+    await changeVotesKeepsOrder(participant, info, [b, c, a])
   })
 })
+
+/** Says yes to the 2 films that came in and ranks `a, b, c` as `b, c,
+ * a`: the first film goes down twice. */
+async function rankFirstLast(
+  participant: Page,
+  [a, b, c]: readonly [Film, Film, Film],
+) {
+  await participant
+    .getByRole('link', { name: 'Votar nos 2 que chegaram' })
+    .click()
+  await firstYes(participant, 2)
+  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await expect(participant.getByText('2 sins · nenhum não')).toBeVisible()
+  await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
+  await expect(
+    participant.getByRole('heading', { name: 'Qual você quer mais?' }),
+  ).toBeVisible()
+  await expectOrdered(participant, [a, b, c])
+  const move = participant.getByRole('button', {
+    name: new RegExp(`^Mover ${a.title}`, 'u'),
+  })
+  await move.press('ArrowDown')
+  await move.press('ArrowDown')
+  await expectOrdered(participant, [b, c, a])
+}
+
+/** Mudar votos opens again over every film (pass 4 F1): the router writes
+ * `mudar` back, and the page must keep it. Her Votos come back chosen, on
+ * the recap (#340), and her Ordem as she left it (#379); Recomeçar clears
+ * them. */
+async function changeVotesKeepsOrder(
+  participant: Page,
+  info: TestInfo,
+  order: readonly Film[],
+) {
+  await participant
+    .getByRole('link', { name: 'Mudar votos', exact: true })
+    .click()
+  await expect(participant).toHaveURL(/[?&]mudar=true(?:&|$)/u)
+  await expect(
+    participant.getByRole('heading', { level: 1, name: 'Revise seus votos' }),
+  ).toBeVisible()
+  await expect(
+    participant.getByText(/Seus votos de antes estão marcados/u),
+  ).toBeVisible()
+  await snap(participant, info, 'sessao-mudar-votos')
+  await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
+  await expectOrdered(participant, order)
+  await participant.getByRole('button', { name: 'Voltar aos votos' }).click()
+  await participant.getByRole('button', { name: 'Recomeçar' }).click()
+  await participant.getByRole('button', { name: 'Apagar e recomeçar' }).click()
+  await expect(
+    participant.getByText('Filme 1 de 3', { exact: true }),
+  ).toBeVisible()
+}
 
 /** Hoje é este (#398) once everyone voted: the link suggests it, the Dono
  * confirms it on the Cartaz, and the link's Votos close. */
@@ -979,11 +1022,7 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   // Her no is a Trocar from her, through the same path as a guest's.
   await page.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
   await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
-  const onCartaz = (title?: string) =>
-    page.getByRole('heading', { level: 3 }).filter({ hasText: title })
-  await expect(onCartaz(second)).toHaveCount(0)
-  await expect(onCartaz(first)).toHaveCount(1)
-  await expect(onCartaz(third)).toHaveCount(1)
+  await expectSwapped(page, [first, second, third])
   await snap(page, info, 'sessao-cartaz-depois-do-voto-do-dono')
 
   // The same address, logged out: no swipe as her, only the names.
