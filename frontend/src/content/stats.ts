@@ -26,7 +26,10 @@ export const kindSearch = (value: unknown) => {
   return word === null ? undefined : word
 }
 
-function statsAddress(value: unknown): { person: string; year: number | null } {
+export function statsAddress(value: unknown): {
+  person: string
+  year: number | null
+} {
   const { person, year } = (value ?? {}) as Record<string, unknown>
   return { person: pathSlug(person), year: searchYear(year) }
 }
@@ -44,7 +47,7 @@ export const readStatsPage = createServerFn({ method: 'GET' })
   })
 
 /** The two slugs of `/pessoas/<a>/comparar/<b>`. */
-function pairOfSlugs(value: unknown): { a: string; b: string } {
+export function pairOfSlugs(value: unknown): { a: string; b: string } {
   const { a, b } = (value ?? {}) as { a?: unknown; b?: unknown }
   return { a: pathSlug(a), b: pathSlug(b) }
 }
