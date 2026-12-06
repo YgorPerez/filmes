@@ -224,6 +224,20 @@ export interface LiftedVeto {
   readonly target: string
 }
 
+/** The Candidates a Veto's paths remove, each counted on the first path
+ * that reaches it. */
+const removedBy = (paths: Paths, candidates: ReadonlyMap<string, unknown>) => {
+  const byPath: Partial<Record<VetoPath, number>> = {}
+  const removed = new Set<string>()
+  for (const [path, films] of paths) {
+    const added = [...films].filter(
+      (film) => candidates.has(film) && !removed.has(film),
+    )
+    byPath[path] = added.length
+    for (const film of added) removed.add(film)
+  }
+  return { byPath, removed }
+}
 /** The Candidates left after the Presentes' Vetos, the Vetos that removed
  * something, and the ones `lifted` (the genres of the Climas asked for)
  * kept from acting. */
@@ -278,15 +292,7 @@ export const applyVetoes = <A>(
       const paths: Paths = isTagGroup(target)
         ? [['tags', new Set(tagged.keys())]]
         : yield* entityPaths(db, target, scopeOf(within))
-      const byPath: Partial<Record<VetoPath, number>> = {}
-      const removed = new Set<string>()
-      for (const [path, films] of paths) {
-        const added = [...films].filter(
-          (film) => candidates.has(film) && !removed.has(film),
-        )
-        byPath[path] = added.length
-        for (const film of added) removed.add(film)
-      }
+      const { byPath, removed } = removedBy(paths, candidates)
       for (const film of removed) {
         remaining.delete(film)
         const tag = tagged.get(film)

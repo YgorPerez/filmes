@@ -72,17 +72,7 @@ export function SessionTonight({
       <h2 id="hoje-e-este" className="text-meta text-ink-2">
         {heading}
       </h2>
-      <div className="flex items-center gap-sm">
-        <FilmTitle
-          as="p"
-          title={tonight.title}
-          titleClassName="font-display text-step-title text-balance"
-        />
-        {details?.ageRating && <AgeRating rating={details.ageRating} />}
-      </div>
-      <p className="text-ink-2">
-        {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
-      </p>
+      <TonightTitle tonight={tonight} ageRating={details?.ageRating} />
       <WatchProvidersBlock providers={tonight.watchProviders} />
       {details && <FilmDetails details={details} density="compact" />}
       {tonight.confirmed ? (
@@ -96,6 +86,31 @@ export function SessionTonight({
         />
       )}
     </section>
+  )
+}
+
+/** The film's title with its ClassInd seal, and why it comes first. */
+function TonightTitle({
+  tonight,
+  ageRating,
+}: {
+  tonight: TonightFilm
+  ageRating: Details['ageRating'] | undefined
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-sm">
+        <FilmTitle
+          as="p"
+          title={tonight.title}
+          titleClassName="font-display text-step-title text-balance"
+        />
+        {ageRating && <AgeRating rating={ageRating} />}
+      </div>
+      <p className="text-ink-2">
+        {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
+      </p>
+    </>
   )
 }
 
