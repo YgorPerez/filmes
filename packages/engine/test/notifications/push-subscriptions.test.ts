@@ -2,8 +2,6 @@
 // of a Pessoa, in `push/<slug>.json` on the DataStore. An endpoint belongs
 // to one Pessoa at a time.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   deviceLabel,
@@ -38,9 +36,7 @@ describe('Inscrição de aviso', () => {
       { ...phone, created_on: '2026-11-20', kinds: null },
     ])
     expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([])
-    const file = JSON.parse(
-      readFileSync(join(fixture.data, 'push/iara.json'), 'utf8'),
-    )
+    const file = JSON.parse(fixture.docs.read('push/iara.json'))
     expect(file).toEqual([
       {
         endpoint: phone.endpoint,
@@ -77,7 +73,7 @@ describe('Inscrição de aviso', () => {
     expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([
       { ...phone, created_on: '2026-11-20', kinds: null },
     ])
-    expect(existsSync(join(fixture.data, 'push/iara.json'))).toBe(false)
+    expect(fixture.docs.exists('push/iara.json')).toBe(false)
   })
 
   test('unsubscribing takes only her endpoint', async () => {
@@ -136,8 +132,7 @@ describe('Inscrição de aviso', () => {
 
   test('a file that is not a list of them is invalid_data', async () => {
     const fixture = useFixture()
-    mkdirSync(join(fixture.data, 'push'))
-    writeFileSync(join(fixture.data, 'push/iara.json'), '[{"endpoint": 1}]')
+    fixture.docs.write('push/iara.json', '[{"endpoint": 1}]')
 
     expect((await fixture.run(pushSubscriptions('iara'))).output).toMatchObject(
       { error: { code: 'invalid_data' } },
