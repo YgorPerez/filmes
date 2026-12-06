@@ -4,6 +4,7 @@ import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
 import { buttonVariants } from './kit/button-variants'
 import { TONIGHT } from './session-tonight.copy'
+import { FilmTitle } from './kit/film-title'
 
 /** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
  * without who is still voting. */
@@ -67,10 +68,14 @@ export function SessionTonight({
       <h2 id="hoje-e-este" className="text-meta text-ink-2">
         {heading}
       </h2>
-      <p className="flex items-center gap-sm font-display text-step-title text-balance">
-        {tonight.title}
+      <div className="flex items-center gap-sm">
+        <FilmTitle
+          as="p"
+          title={tonight.title}
+          titleClassName="font-display text-step-title text-balance"
+        />
         {details?.ageRating && <AgeRating rating={details.ageRating} />}
-      </p>
+      </div>
       <p className="text-ink-2">
         {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
       </p>
