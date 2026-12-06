@@ -8,17 +8,17 @@ import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num } from '../../sqlite/row.ts'
 import { asJson, type FilmSet } from '../film-set.ts'
 import { statsFilm, type RankingTuning, type StatsFilm } from '../ranking.ts'
-import { SCALE_RATINGS } from './ratings.ts'
+import { scaleRatings } from './ratings.ts'
 
 export interface WatchedFilm extends StatsFilm {
   readonly viewings: number
 }
 
-const MOST_WATCHED = `
+const MOST_WATCHED = (set: FilmSet) => `
 SELECT j.value AS filme_id, ${displayTitleSql('f')} AS titulo, f.ano, r.nota, 1 + count(*) AS vezes
 FROM json_each(?3) j
 LEFT JOIN filmes f ON f.id = j.value
-LEFT JOIN (${SCALE_RATINGS}) r ON r.filme_id = j.value
+LEFT JOIN (${scaleRatings(set)}) r ON r.filme_id = j.value
 WHERE j.value IN (SELECT value FROM json_each(?2))
 GROUP BY j.value
 ORDER BY vezes DESC, coalesce(${displayTitleSql('f')}, j.value)
@@ -32,7 +32,7 @@ export const mostWatchedFilms = (
 ): Effect.Effect<ReadonlyArray<WatchedFilm>, SqliteError> =>
   Effect.map(
     db.all(
-      MOST_WATCHED,
+      MOST_WATCHED(set),
       set.person,
       asJson(set.films),
       asJson(set.repeats),

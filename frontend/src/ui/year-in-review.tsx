@@ -4,6 +4,7 @@ import type {
   StatsFilm,
   StatsItem,
   YearInReview,
+  YearStory,
 } from '@filmes/engine'
 import { statsPath } from '#/content/paths'
 import type { YearInReviewPage } from '#/platform/year-in-review'
@@ -20,9 +21,14 @@ import { YEAR_IN_REVIEW } from './year-in-review.copy'
 // `/pessoas/<slug>/retrospectiva/<ano>`: her year as a story read top to
 // bottom in one narrow column, the poster as its image (DESIGN.md, Fita):
 // the numbers, the first film, the milestones, her top 5, who appeared
-// most, the year in numbers, her Sessions, and the last film.
+// most, the year in numbers, her Sessions, and the last film. Her Perfil
+// (#627) tells the same story without her Sessions.
 
 type Covers = YearInReviewPage['covers']
+
+/** Her story, with her Sessions on her own page only. */
+export type ShownReview = YearStory &
+  Partial<Pick<YearInReview, 'sessions' | 'favouriteChoice'>>
 
 export function YearInReviewScreen({
   slug,
@@ -49,13 +55,20 @@ export function YearInReviewScreen({
       ) : page.review.totals.viewings === 0 ? (
         <p className="text-ink-2">{YEAR_IN_REVIEW.empty(own, name, year)}</p>
       ) : (
-        <Story review={page.review} covers={page.covers} />
+        <YearStoryView review={page.review} covers={page.covers} />
       )}
     </ImportsFrame>
   )
 }
 
-function Story({ review, covers }: { review: YearInReview; covers: Covers }) {
+/** The story, read top to bottom. */
+export function YearStoryView({
+  review,
+  covers,
+}: {
+  review: ShownReview
+  covers: Covers
+}) {
   const copy = YEAR_IN_REVIEW
   return (
     <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2xl">
@@ -84,11 +97,13 @@ function Story({ review, covers }: { review: YearInReview; covers: Covers }) {
       {review.top.length > 0 && <Top top={review.top} covers={covers} />}
       <People director={review.director} actor={review.actor} />
       <Numbers review={review} />
-      <Sessions
-        count={review.sessions}
-        choice={review.favouriteChoice}
-        covers={covers}
-      />
+      {review.sessions !== undefined && (
+        <Sessions
+          count={review.sessions}
+          choice={review.favouriteChoice ?? null}
+          covers={covers}
+        />
+      )}
       {review.last && (
         <Chapter id="ultimo" title={copy.last}>
           <Poster film={review.last} covers={covers} />
@@ -244,7 +259,7 @@ function People({
   )
 }
 
-function Numbers({ review }: { review: YearInReview }) {
+function Numbers({ review }: { review: YearStory }) {
   const copy = YEAR_IN_REVIEW.numbers
   const { repeats, released, streak, year } = review
   return (
