@@ -285,6 +285,43 @@ function useDeckState() {
   }
 }
 
+/** The deck's bar, Sair's question and whether the rule shows. */
+function deckTop({
+  back,
+  exit,
+  voted,
+  heading,
+  busy,
+  state: { quitting, setQuitting, told, help, setHelp },
+  ...bar
+}: Pick<
+  CardStepProps,
+  'place' | 'total' | 'voter' | 'back' | 'exit' | 'voted' | 'heading'
+> & { busy: boolean; state: ReturnType<typeof useDeckState> }) {
+  return {
+    bar: {
+      ...bar,
+      back: back && { undo: back, busy },
+      exit: exit
+        ? { href: exit, voted: voted > 0, ask: () => setQuitting(true) }
+        : null,
+      help: told.done ? { open: help, toggle: () => setHelp(!help) } : null,
+    },
+    leave:
+      quitting && exit
+        ? {
+            href: exit,
+            voted,
+            stay: () => {
+              setQuitting(false)
+              heading.current?.focus()
+            },
+          }
+        : null,
+    rule: !told.done || help,
+  }
+}
+
 /** The top card's motion: the drag, the throw, and the arrow keys. A
  * tap opens the sheet (`open`). Nothing votes while a card flies or
  * while Sair asks: a Voto would change what it asks about (round 4 of
@@ -318,25 +355,12 @@ function useDeckMotion({
  * each gesture does shows until her first Voto, then behind "?". The
  * arrow keys vote while the sheet is closed and no card flies; so does
  * Desfazer wait, or it would undo the card before the one flying. */
-function CardStep({
-  film,
-  next,
-  place,
-  total,
-  people,
-  heading,
-  cast,
-  back,
-  exit,
-  voted,
-  voter,
-  said,
-  rewatch,
-  onRewatch,
-}: CardStepProps) {
-  const { sheet, setSheet, quitting, setQuitting, told, help, setHelp } =
-    useDeckState()
-  const { toss, swipe } = useDeckMotion({
+/** The deck's state and the top card's motion: a Voto tells the rule
+ * once and closes "?". */
+function useCardStep(film: Film, cast: (vote: Vote) => void) {
+  const state = useDeckState()
+  const { sheet, setSheet, quitting, told, setHelp } = state
+  const motion = useDeckMotion({
     film: film.id,
     cast: (vote) => {
       told.set()
@@ -347,67 +371,58 @@ function CardStep({
     sheet,
     quitting,
   })
-  const viewer = people.find((p) => p.owner)?.slug ?? null
-  const close = () => {
-    setSheet(false)
-    heading.current?.focus()
-  }
+  return { state, ...motion }
+}
+
+function CardStep({
+  film,
+  next,
+  people,
+  heading,
+  cast,
+  said,
+  rewatch,
+  onRewatch,
+  ...top
+}: CardStepProps) {
+  const { state, toss, swipe } = useCardStep(film, cast)
+  const { sheet, setSheet, quitting } = state
   return (
     <>
       <DeckDialog heading={heading} said={said}>
         <DeckTop
-          bar={{
-            place,
-            total,
-            voter,
-            back: back && { undo: back, busy: toss.leaving || quitting },
-            exit: exit
-              ? { href: exit, voted: voted > 0, ask: () => setQuitting(true) }
-              : null,
-            help: told.done
-              ? { open: help, toggle: () => setHelp(!help) }
-              : null,
-          }}
-          leave={
-            quitting && exit
-              ? {
-                  href: exit,
-                  voted,
-                  stay: () => {
-                    setQuitting(false)
-                    heading.current?.focus()
-                  },
-                }
-              : null
-          }
-          rule={!told.done || help}
+          {...deckTop({
+            ...top,
+            heading,
+            busy: toss.leaving || quitting,
+            state,
+          })}
         />
         {/* While Sair asks, the deck waits, and looks it (round 5). */}
         <DeckStage
           film={film}
           next={next}
-          viewer={viewer}
+          viewer={people.find((p) => p.owner)?.slug ?? null}
           heading={heading}
           swipe={swipe}
           toss={toss}
           dim={quitting}
-          open={() => {
-            if (!quitting) setSheet(true)
-          }}
+          open={() => !quitting && setSheet(true)}
         />
-        <div className="mx-auto w-full max-w-[640px] px-2xl pt-sm pb-tab-safe">
-          <VoteButtons
-            cast={toss.fling}
-            busy={toss.leaving || quitting}
-            dim={quitting}
-          />
-        </div>
+        <DeckButtons
+          cast={toss.fling}
+          busy={toss.leaving}
+          quitting={quitting}
+        />
       </DeckDialog>
       {sheet && (
         <DeckSheet
           film={film}
           people={people}
-          onClose={close}
+          onClose={() => {
+            setSheet(false)
+            heading.current?.focus()
+          }}
           rewatch={rewatch}
           onRewatch={onRewatch}
           cast={(vote) => {
@@ -417,6 +432,23 @@ function CardStep({
         />
       )}
     </>
+  )
+}
+
+/** The round buttons, under the stage. */
+function DeckButtons({
+  cast,
+  busy,
+  quitting,
+}: {
+  cast: (vote: Vote) => void
+  busy: boolean
+  quitting: boolean
+}) {
+  return (
+    <div className="mx-auto w-full max-w-[640px] px-2xl pt-sm pb-tab-safe">
+      <VoteButtons cast={cast} busy={busy || quitting} dim={quitting} />
+    </div>
   )
 }
 
@@ -771,29 +803,12 @@ type VoteCardsProps = {
   voter?: Voter | null
 }
 
-export function VoteCards({
-  deck,
-  revote = false,
-  action,
-  onSubmit,
-  sending = false,
-  header,
-  exit = null,
-  voter = null,
-}: VoteCardsProps) {
+/** The deck's state: her votes, her Ordem, her reveria and the step she
+ * is on. */
+function useDeck(deck: VoteDeck, revote: boolean) {
   const { films, standing, kept } = deckParts(deck, revote)
-  const {
-    votes,
-    said,
-    say,
-    film,
-    heading,
-    recap,
-    cast,
-    back,
-    change,
-    restart,
-  } = useVotes(films, kept)
+  const voting = useVotes(films, kept)
+  const { votes, say, film, recap, change } = voting
   const order = useOrder({
     deck,
     films,
@@ -805,6 +820,24 @@ export function VoteCards({
   })
   const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
   const rewatch = useRewatch()
+  return { films, standing, voting, order, step, rewatch }
+}
+
+export function VoteCards({
+  deck,
+  revote = false,
+  action,
+  onSubmit,
+  sending = false,
+  header,
+  exit = null,
+  voter = null,
+}: VoteCardsProps) {
+  const { films, standing, voting, order, step, rewatch } = useDeck(
+    deck,
+    revote,
+  )
+  const { votes, film } = voting
   return (
     <>
       {header?.(step)}
@@ -824,54 +857,119 @@ export function VoteCards({
           rewatch={rewatch.films}
           ranking={step === 'ranking' ? order.films : []}
         />
-        {/* While a card is up, the deck says it (`CardStep`). */}
-        {!film && (
-          <p role="status" className="sr-only">
-            {sending ? VOTES.sending : said}
-          </p>
-        )}
         {film ? (
-          <CardStep
+          <DeckCard
             film={film}
-            next={films[votes.length + 1]}
-            place={votes.length + 1}
-            total={films.length}
+            films={films}
             people={deck.people}
-            heading={heading}
-            cast={cast}
-            back={votes.length > 0 ? back : null}
+            voting={voting}
             exit={exit}
-            voted={votes.length}
             voter={voter}
-            said={said}
-            rewatch={rewatch.films.has(film.id)}
-            onRewatch={(on) => rewatch.set(film.id, on)}
-          />
-        ) : step === 'ranking' ? (
-          <VoteRanking
-            films={order.films}
-            people={deck.people}
-            sending={sending}
-            move={order.move}
-            drop={order.drop}
-            back={order.leave}
+            rewatch={rewatch}
           />
         ) : (
-          <VoteRecap
+          <AfterCards
+            ranking={step === 'ranking'}
+            people={deck.people}
             films={films}
-            votes={votes}
+            voting={voting}
             sending={sending}
-            heading={recap}
-            change={change}
-            restart={() => {
-              order.reset()
-              restart()
-            }}
             revote={revote}
-            rank={order.start}
+            order={order}
           />
         )}
       </form>
+    </>
+  )
+}
+
+/** The card she is on, with what comes next under it. */
+function DeckCard({
+  film,
+  films,
+  people,
+  voting,
+  exit,
+  voter,
+  rewatch,
+}: {
+  film: Film
+  films: readonly Film[]
+  people: VoteDeck['people']
+  voting: ReturnType<typeof useVotes>
+  exit: string | null
+  voter: Voter | null
+  rewatch: ReturnType<typeof useRewatch>
+}) {
+  const { votes, heading, cast, back, said } = voting
+  return (
+    <CardStep
+      film={film}
+      next={films[votes.length + 1]}
+      place={votes.length + 1}
+      total={films.length}
+      people={people}
+      heading={heading}
+      cast={cast}
+      back={votes.length > 0 ? back : null}
+      exit={exit}
+      voted={votes.length}
+      voter={voter}
+      said={said}
+      rewatch={rewatch.films.has(film.id)}
+      onRewatch={(on) => rewatch.set(film.id, on)}
+    />
+  )
+}
+
+/** Once the cards are done: her Ordem, or the recap of her votes. */
+function AfterCards({
+  ranking,
+  people,
+  films,
+  voting,
+  sending,
+  revote,
+  order,
+}: {
+  ranking: boolean
+  people: VoteDeck['people']
+  films: readonly Film[]
+  voting: ReturnType<typeof useVotes>
+  sending: boolean
+  revote: boolean
+  order: ReturnType<typeof useOrder>
+}) {
+  return (
+    <>
+      {/* While a card is up, the deck says it (`CardStep`). */}
+      <p role="status" className="sr-only">
+        {sending ? VOTES.sending : voting.said}
+      </p>
+      {ranking ? (
+        <VoteRanking
+          films={order.films}
+          people={people}
+          sending={sending}
+          move={order.move}
+          drop={order.drop}
+          back={order.leave}
+        />
+      ) : (
+        <VoteRecap
+          films={films}
+          votes={voting.votes}
+          sending={sending}
+          heading={voting.recap}
+          change={voting.change}
+          restart={() => {
+            order.reset()
+            voting.restart()
+          }}
+          revote={revote}
+          rank={order.start}
+        />
+      )}
     </>
   )
 }

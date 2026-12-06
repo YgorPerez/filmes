@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { weekdayDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
@@ -6,7 +5,7 @@ import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './kit/shelf-label'
-import { TapeCase } from './kit/tape-case'
+import { FilmCover } from './kit/film-cover'
 import { PARTICIPATION } from './session-link.copy'
 import { SessionTonight } from './session-tonight'
 import { VOTES } from './session-votes.copy'
@@ -18,59 +17,6 @@ import { VOTES } from './session-votes.copy'
 // Nota prevista reaches it.
 
 type Film = SessionLinkView['films'][number]
-
-/** The first letter or digit of a title, for a tape too small for it. */
-const initialOf = (title: string) =>
-  /[\p{L}\p{N}]/u.exec(title)?.[0]?.toLocaleUpperCase('pt-BR') ?? ''
-
-/** A film's tape: the poster or, without one (or when it fails to load),
- * the title on the cover (the Cartaz's rule; a `small` tape, too narrow
- * for it, gets the title's initial). The poster is decorative: the title
- * is always written beside it. */
-export function FilmCover({
-  poster,
-  title,
-  eager = false,
-  small = false,
-  className = '',
-}: {
-  poster: string | null
-  title: string
-  eager?: boolean
-  small?: boolean
-  className?: string
-}) {
-  const [broken, setBroken] = useState(false)
-  const image = useRef<HTMLImageElement>(null)
-  // A poster that failed before hydration fired no onError React saw.
-  useEffect(() => {
-    const img = image.current
-    if (img?.complete && img.naturalWidth === 0) setBroken(true)
-  }, [])
-  return (
-    <TapeCase
-      className={className}
-      cover={
-        poster && !broken ? (
-          <img
-            ref={image}
-            src={poster}
-            alt=""
-            loading={eager ? 'eager' : 'lazy'}
-            onError={() => setBroken(true)}
-            className="absolute inset-0 size-full object-cover"
-          />
-        ) : small ? (
-          <span aria-hidden="true" className="text-title">
-            {initialOf(title)}
-          </span>
-        ) : (
-          <span aria-hidden="true">{title}</span>
-        )
-      }
-    />
-  )
-}
 
 /** "2021 · 1h44 · Drama": the chips of a film's card. */
 function FilmFacts({ film }: { film: Film }) {
