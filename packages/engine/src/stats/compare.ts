@@ -22,7 +22,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { filmSet } from './film-set.ts'
+import { filmSet, NOT_SHOW } from './film-set.ts'
 import type { StatsRanking } from './ranking.ts'
 import { directors } from './sections/crew.ts'
 import { decades, type StatsDecade } from './sections/decades.ts'
@@ -66,7 +66,7 @@ export interface CompareStats {
   readonly disagreements: ReadonlyArray<CompatibilityFilm>
 }
 
-const BOTH_SEEN = `SELECT filme_id FROM ja_vistos WHERE pessoa = ?1
+const BOTH_SEEN = `SELECT filme_id FROM ja_vistos WHERE pessoa = ?1 AND ${NOT_SHOW}
   INTERSECT SELECT filme_id FROM ja_vistos WHERE pessoa = ?2`
 
 const side = (

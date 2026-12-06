@@ -1,0 +1,30 @@
+[
+  {
+    "rated_at": "2025-03-01T23:00:00.000Z",
+    "rating": 7,
+    "type": "episode",
+    "episode": {"season": 1, "number": 1, "title": "Chegada", "ids": {"trakt": 611, "imdb": "tt9050711"}},
+    "show": {"title": "Vila Serena", "year": 2019, "ids": {"trakt": 61, "imdb": "tt9050701"}}
+  },
+  {
+    "rated_at": "2025-04-01T23:00:00.000Z",
+    "rating": 8,
+    "type": "episode",
+    "episode": {"season": 1, "number": 1, "title": "Parte Um", "ids": {"trakt": 631, "imdb": "tt9050721"}},
+    "show": {"title": "O Vale Calado", "year": 2023, "ids": {"trakt": 63, "imdb": "tt9050702"}}
+  },
+  {
+    "rated_at": "2025-04-02T23:00:00.000Z",
+    "rating": 6,
+    "type": "episode",
+    "episode": {"season": 1, "number": 2, "title": "Parte Dois", "ids": {"trakt": 632, "imdb": "tt9050722"}},
+    "show": {"title": "O Vale Calado", "year": 2023, "ids": {"trakt": 63, "imdb": "tt9050702"}}
+  },
+  {
+    "rated_at": "2025-04-03T23:00:00.000Z",
+    "rating": 10,
+    "type": "episode",
+    "episode": {"season": 1, "number": 3, "title": "Parte Três", "ids": {"trakt": 633, "imdb": null}},
+    "show": {"title": "O Vale Calado", "year": 2023, "ids": {"trakt": 63, "imdb": "tt9050702"}}
+  }
+]

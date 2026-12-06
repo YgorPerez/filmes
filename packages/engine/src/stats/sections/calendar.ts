@@ -7,7 +7,7 @@
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num } from '../../sqlite/row.ts'
-import { asJson, type FilmSet, type Viewing } from '../film-set.ts'
+import { asJson, NOT_SHOW, type FilmSet, type Viewing } from '../film-set.ts'
 import { followsWeek, isoWeek, mondayOf, weekday } from '../weeks.ts'
 
 export interface StatsMonth {
@@ -65,7 +65,7 @@ FROM json_each(?1) j JOIN filmes f ON f.id = j.value
 `
 
 const YEARS = `SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) AS ano
-  FROM assistidas WHERE pessoa = ?1 ORDER BY ano`
+  FROM assistidas WHERE pessoa = ?1 AND ${NOT_SHOW} ORDER BY ano`
 
 const tally = <K>(keys: ReadonlyArray<K>): Map<K, number> => {
   const counts = new Map<K, number>()

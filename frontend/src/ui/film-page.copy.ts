@@ -4,6 +4,10 @@ export const FILM_PAGE = {
   distinctions: 'Prêmios e listas',
   critics: 'Crítica',
   you: 'Você e este filme',
+  youShow: 'Você e esta série',
+  /** A show's span (#529): "2015–2022", "2015–" while it runs. */
+  years: (from: number, to: number | null) => `${from}–${to ?? ''}`,
+  episodeLength: (duration: string) => `episódios de ~${duration}`,
   rating: (value: string, date: string) => `Sua nota: ${value} de 10 · ${date}`,
   seen: (date: string) => `Você já viu · ${date}`,
   watchlist: (source: string) => `Na sua lista para ver · ${source}`,

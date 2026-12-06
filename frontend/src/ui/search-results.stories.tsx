@@ -33,7 +33,14 @@ export const Nothing: Story = {
   args: {
     answer: {
       query: 'zzz',
-      found: { query: 'zzz', films: [], people: [], genres: [], series: [] },
+      found: {
+        query: 'zzz',
+        films: [],
+        people: [],
+        genres: [],
+        series: [],
+        shows: [],
+      },
     },
   },
 }

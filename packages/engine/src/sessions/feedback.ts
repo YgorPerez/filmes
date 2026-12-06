@@ -52,12 +52,25 @@ import { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { numOrNull, text, textOrNull } from '../sqlite/row.ts'
-import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type Connection,
+  type Row,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
 import { ownersOf, syncSession } from './database.ts'
 import { comments, reactions, sessionSeen, type ReportLevel } from './facts.ts'
 import { isOpen, readSession, sessionRelative, writeSession } from './file.ts'
 import { authorFor } from './open.ts'
 import { syncTraktFeedback, traktSent } from './trakt.ts'
+import {
+  isShow,
+  writeNightEpisodes,
+  type NightEpisodes,
+} from './show-episodes.ts'
+import { advanceHouseholds } from '../households/episodes.ts'
+import type { EpisodeJson } from '../episodes/actions.ts'
+import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
 export interface FeedbackRequest {
@@ -78,6 +91,10 @@ export interface FeedbackRequest {
   readonly correct?: boolean
   /** Replaces the Presentes when correcting a told Session (#371). */
   readonly attendees?: ReadonlyArray<string>
+  /** With a Série de TV chosen, the episode (tt...) they stopped at; the
+   * night marks from the one after the furthest all Presentes share. Without
+   * it, that one only (#523). */
+  readonly upTo?: string
 }
 
 export interface ChosenFilm {
@@ -107,6 +124,8 @@ export interface FeedbackResult {
   readonly facts: ReadonlyArray<FeedbackFact>
   /** The Presentes with no reaction (only with a chosen film). */
   readonly withoutReaction: ReadonlyArray<string>
+  /** With a Série de TV chosen, the episodes the night marked (#523). */
+  readonly episodes?: ReadonlyArray<EpisodeJson>
   readonly warnings?: ReadonlyArray<string>
 }
 
@@ -455,7 +474,7 @@ const writtenFacts = (
   front: YamlMapping,
   owners: ReadonlySet<string>,
   chosen: Film,
-  today: string,
+  { today, show }: { readonly today: string; readonly show: boolean },
 ) =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
@@ -488,7 +507,9 @@ const writtenFacts = (
         kind: r.kind,
         factId: r.factId,
       })
-    lines.push(...ownerFactLines(id, front, owners, name, today))
+    // A show's Já visto is its episodes' (#523).
+    const own = ownerFactLines(id, front, owners, name, today)
+    lines.push(...(show ? own.filter((l) => l.text !== 'já viu') : own))
     return lines
   })
 
@@ -505,6 +526,12 @@ export const sessionOwner = (id: string) =>
     return pyTruthy(field) ? pyStrValue(field ?? null) : undefined
   })
 
+/** The Session's Presentes. */
+const attendeesOf = (front: YamlMapping): string[] => {
+  const attendees = front.get('attendees')
+  return (isSequence(attendees) ? attendees : []).map((p) => pyStrValue(p))
+}
+
 /** The reactions the Feedback records, read from the request, with the
  * Session's Donos and Presentes. */
 const feedbackReactions = (
@@ -519,11 +546,7 @@ const feedbackReactions = (
     const speaker = yield* Owner
     if (speaker !== null) front.set('owner', speaker)
     const owners = yield* ownersOf(db, front)
-    const attendees = (
-      isSequence(front.get('attendees'))
-        ? (front.get('attendees') as YamlValue[])
-        : []
-    ).map((p) => pyStrValue(p))
+    const attendees = attendeesOf(front)
     const list = yield* readReactions(
       db,
       attendees,
@@ -615,6 +638,36 @@ const toldOn = (front: YamlMapping): YamlValue => {
   return isMapping(feedback) ? (feedback.get('recorded_on') ?? null) : null
 }
 
+/** The night of a Série de TV chosen: the episode they stopped at and
+ * each Nota as the rating of that episode, 1 to 10 (#523). */
+const nightOf = (
+  db: Connection,
+  id: string,
+  front: YamlMapping,
+  chosen: Film | null,
+  upTo: string | undefined,
+) =>
+  Effect.gen(function* () {
+    if (chosen === null || !(yield* isShow(db, chosen.id))) {
+      if (upTo !== undefined)
+        return yield* engineError(
+          'invalid_usage',
+          'o episódio só vale quando o escolhido é uma Série de TV',
+        )
+      return null
+    }
+    const ratings = new Map<string, number>()
+    for (const r of yield* reactions(id, front))
+      if (r.rating !== null)
+        ratings.set(r.person, Math.max(1, Math.round(r.rating * 2)))
+    const night: NightEpisodes = {
+      show: { id: chosen.id, title: chosen.title ?? chosen.id },
+      upTo,
+      ratings,
+    }
+    return night
+  })
+
 /** Writes the Feedback inside the write. */
 const writeFeedback = (
   db: Connection,
@@ -632,6 +685,7 @@ const writeFeedback = (
       )
     if (told) yield* mayCorrect(id, frontmatter)
     const front = new Map(frontmatter)
+    const before = attendeesOf(front)
     if (request.attendees !== undefined) {
       if (!told || (yield* Owner) === null || request.attendees.length === 0)
         return yield* engineError(
@@ -667,6 +721,30 @@ const writeFeedback = (
         ['reactions', list],
       ]),
     )
+    const show = yield* nightOf(db, id, front, chosen, request.upTo)
+    const { marked, due } =
+      show === null && !told
+        ? { marked: [], due: new Map<string, EpisodesDue>() }
+        : yield* writeNightEpisodes(db, {
+            id,
+            people: before,
+            attendees,
+            night: show,
+            date: pyStrValue(night ?? today),
+          })
+    if (show !== null || told)
+      yield* advanceHouseholds({
+        id,
+        attendees,
+        show: show?.show.id ?? null,
+        marked,
+        date: pyStrValue(night ?? today),
+      })
+    const last = marked.at(-1)
+    if (last !== undefined) {
+      const feedback = front.get('feedback') as Map<string, YamlValue>
+      feedback.set('up_to', last.episode)
+    }
     yield* syncSession(db, id, front)
     yield* writeSession(id, front, body)
 
@@ -677,11 +755,33 @@ const writeFeedback = (
       facts:
         chosen === null
           ? []
-          : yield* writtenFacts(db, id, front, owners, chosen, today),
+          : yield* writtenFacts(db, id, front, owners, chosen, {
+              today,
+              show: show !== null,
+            }),
       withoutReaction:
         chosen === null ? [] : attendees.filter((p) => !withReaction.has(p)),
+      ...(show !== null && { episodes: marked }),
     }
-    return result
+    return { result, due }
+  })
+
+/** Sends the night's episodes to each Presente's Trakt (#523, the rules of
+ * #533); returns the warnings. */
+const sendNightEpisodes = (due: ReadonlyMap<string, EpisodesDue>) =>
+  Effect.gen(function* () {
+    const warnings: string[] = []
+    const sqlite = yield* Sqlite
+    for (const [slug, episodes] of due) {
+      if (episodes.history.length === 0 && episodes.ratings.length === 0)
+        continue
+      const row = yield* sqlite.read((db) =>
+        db.get('SELECT nome FROM pessoas WHERE slug = ?', slug),
+      )
+      const name = row === undefined ? slug : text(row, 'nome')
+      warnings.push(...(yield* sendEpisodesToTrakt({ slug, name }, episodes)))
+    }
+    return warnings
   })
 
 /** Writes the Feedback of a Session and closes it (`feedback.registrar`):
@@ -701,14 +801,17 @@ export const recordFeedback = (
     // What Trakt already has from this Session: a correction sends only
     // what changed (#344).
     const sent = request.correct === true ? yield* traktSent(id) : null
-    const result = yield* writer.transaction(
+    const { result, due } = yield* writer.transaction(
       {
         author,
         message: sent === null ? `feedback ${id}` : `feedback ${id} corrigido`,
       },
       (db) => writeFeedback(db, request, today),
     )
-    const warnings = yield* syncTraktFeedback(id, sent)
+    const warnings = [
+      ...(yield* syncTraktFeedback(id, sent)),
+      ...(yield* sendNightEpisodes(due)),
+    ]
     return warnings.length > 0 ? { ...result, warnings } : result
   })
 

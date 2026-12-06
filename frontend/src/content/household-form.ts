@@ -23,6 +23,15 @@ export const householdPath = (slug: string) =>
 export const householdActionPath = (slug: string) =>
   `${householdPath(slug)}/acao`
 
+/** Where the Progresso da Casa's forms post (#526): "Vimos", the marking
+ * sheet and the undo. */
+export const householdShowsPath = (slug: string) =>
+  `${householdPath(slug)}/series`
+
+/** Where the Casa's Continuar assistindo is on its page (#526): a marking
+ * comes back there. */
+export const HOUSEHOLD_SHOWS_ANCHOR = 'continuar-assistindo'
+
 /** The new Casa as the form says it, with the engine's names. */
 export type NewHouseholdForm = { name: string; members: string[] }
 

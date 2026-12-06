@@ -49,6 +49,19 @@ describe('seedTiles', () => {
     })
   })
 
+  it('gives Séries de TV with kind show (#531)', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (run) => {
+      const answer = await seedTiles(run, { attendees: ['teo'], kind: 'show' })
+      if (!('tiles' in answer)) throw new Error('refused')
+      expect(answer.tiles.map((t) => t.title)).toEqual([
+        'Vila Serena',
+        'O Vale Calado',
+        'Estação Norte',
+      ])
+    })
+  })
+
   it('refuses a Presente the engine does not know', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (run) => {
@@ -84,6 +97,20 @@ describe('the server functions’ input', () => {
       attendees: ['bruno', 'iara'],
       picked: [],
     })
+    expect(
+      seedGridParams({ attendees: ['bruno'], kind: 'show' }),
+    ).toMatchObject({ kind: 'show' })
+    expect(
+      seedExpansionParams({
+        attendees: ['bruno'],
+        filmId: 'tt9050701',
+        shown: [],
+        kind: 'show',
+      }),
+    ).toMatchObject({ kind: 'show' })
+    expect(() =>
+      seedGridParams({ attendees: ['bruno'], kind: 'episode' }),
+    ).toThrow('bad kind')
     expect(
       seedExpansionParams({
         attendees: ['bruno'],

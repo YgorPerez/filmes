@@ -219,14 +219,16 @@ describe('the Força ruler', () => {
       string,
       string
     >
-    // The links born after Python left are weak at most (the Dono's
-    // decision on #283).
+    // The cinematographer and the producer, born after Python left, are weak
+    // at most (the Dono's decision on #283).
     expect(LINK_CEILING).toEqual({
       ...Object.fromEntries(
         Object.entries(ceiling).map(([pt, s]) => [link(pt), strength(s)]),
       ),
       cinematography: 'weak',
       producer: 'weak',
+      // A Série de TV's creator is strong at most, like the director (#509).
+      creator: 'strong',
     })
   })
 })

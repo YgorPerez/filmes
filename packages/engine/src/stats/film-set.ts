@@ -34,14 +34,20 @@ export interface FilmSet {
   readonly viewings: ReadonlyArray<Viewing>
 }
 
+/** Leaves out the Séries de TV (#507): the Estatísticas count films; a
+ * Nota of a show is a Já visto too. Their own stats are #629's. */
+export const NOT_SHOW = `filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')`
+
 const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
-  ORDER BY filme_id`
+  AND ${NOT_SHOW} ORDER BY filme_id`
 
 const REPEATS = `SELECT filme_id FROM assistidas WHERE pessoa = ?1 AND reprise
+  AND ${NOT_SHOW}
   ORDER BY data, filme_id`
 
 const VIEWINGS = `SELECT filme_id, data, reprise FROM assistidas
   WHERE pessoa = ?1 AND (?2 IS NULL OR substr(data, 1, 4) = ?2)
+  AND ${NOT_SHOW}
   ORDER BY data, filme_id`
 
 const allViewings = (

@@ -90,6 +90,41 @@ describe('the Nova Sessão form', () => {
 })
 
 describe('the Nova Sessão form, what it posts', () => {
+  it('asks for Séries de TV with the Série toggle (#512)', async () => {
+    const { user, form } = show()
+    const kinds = screen.getByRole('radiogroup', { name: copy.kind })
+    expect(
+      within(kinds).getByRole<HTMLInputElement>('radio', {
+        name: copy.kinds.filme,
+      }).checked,
+    ).toBe(true)
+
+    await user.click(
+      within(kinds).getByRole('radio', { name: copy.kinds.serie }),
+    )
+
+    expect(posted(form)).toEqual({
+      ok: { attendees: ['bruno'], rule: 'default', moods: [], kind: 'show' },
+    })
+  })
+
+  it('comes back from "Ler" with the Série toggle on', () => {
+    render(
+      <NewSession
+        options={OPTIONS}
+        draft={{
+          fields: { attendees: ['bruno'], kind: 'show' },
+          reading: null,
+        }}
+      />,
+    )
+
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: copy.kinds.serie })
+        .checked,
+    ).toBe(true)
+  })
+
   it('posts the Presentes, the Regra, the Climas and every Restrição', async () => {
     const { user, form } = show()
     await user.click(screen.getByRole('checkbox', { name: 'Iara' }))
@@ -449,6 +484,7 @@ const MARE = {
     ],
     people: [],
     genres: [],
+    shows: [],
     series: [],
   },
 }

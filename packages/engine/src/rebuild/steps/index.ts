@@ -5,6 +5,7 @@
 
 import { ageRatings } from './age-ratings.ts'
 import { csvTables } from './csv-tables.ts'
+import { episodes } from './episodes.ts'
 import { diary } from './diary.ts'
 import { filmLists } from './film-lists.ts'
 import { filmSeries } from './film-series.ts'
@@ -19,10 +20,10 @@ import { sessions } from './sessions.ts'
 import { similarity } from './similarity.ts'
 import { subgenres } from './subgenres.ts'
 import { tasteScales } from './taste-scales.ts'
+import { titleKeys } from './title-keys.ts'
 import { titles } from './titles.ts'
 import { tmdbExtras } from './tmdb-extras.ts'
 import { tmdbTitles } from './tmdb-titles.ts'
-import { titleKeys } from './title-keys.ts'
 import type { Step } from './Step.ts'
 
 export const STEPS: ReadonlyArray<Step> = [
@@ -44,6 +45,7 @@ export const STEPS: ReadonlyArray<Step> = [
   imdb,
   simkl,
   sessions,
+  episodes,
   ageRatings,
   similarity,
   tasteScales,

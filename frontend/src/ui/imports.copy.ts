@@ -27,6 +27,12 @@ type Gave = {
   repeated?: number
   watchlist?: number
   outside?: number
+  /** Trakt's and TV Time's Séries de TV and episodes (#514, #517), apart
+   * from the films. */
+  shows?: number
+  episodes?: number
+  /** A list of her Trakt shows did not answer the read (#515). */
+  showsMissing?: boolean
   /** Netflix: series episodes left out (#644). */
   series?: number
 }
@@ -92,6 +98,30 @@ const left = (outside = 0) =>
   outside === 0
     ? ''
     : ` ${count(outside, 'filme ficou', 'filmes ficaram')} de fora: ${NOT_IN_CATALOG}.`
+
+/** " Séries de TV: entraram 2 séries e 5 episódios.", when any came. */
+const tv = ({ shows = 0, episodes = 0 }: Gave) => {
+  const parts = [
+    shows > 0 && count(shows, 'série', 'séries'),
+    episodes > 0 && count(episodes, 'episódio', 'episódios'),
+  ].filter((part) => part !== false)
+  return parts.length === 0 ? '' : ` Séries de TV: entraram ${andList(parts)}.`
+}
+
+const tvCame = ({ shows = 0, episodes = 0 }: Gave) => shows + episodes > 0
+
+/** The head of a Trakt read: what came of the films. */
+const synced = (done: Gave) =>
+  done.facts > 0
+    ? `${entered('Trakt lido', done)}.`
+    : tvCame(done)
+      ? 'Trakt lido: nenhum filme novo.'
+      : 'Trakt lido: nada novo desde a última vez.'
+
+const showsMissing = (done: Gave) =>
+  done.showsMissing === true
+    ? ' As séries não vieram desta vez: ficou o que já estava.'
+    : ''
 
 /** The Netflix history's series episodes, left out (#644). */
 const seriesLeft = (series = 0) =>
@@ -168,7 +198,7 @@ export const PERSON_IMPORTS = {
       `${entered('O ZIP do Letterboxd entrou', done)}.`,
     rss: (done: Gave) => `${entered('Perfil do Letterboxd lido', done)}.`,
     trakt: (done: Gave) =>
-      `${entered('O ZIP do Trakt entrou', done)}.${left(done.outside)}`,
+      `${entered('O ZIP do Trakt entrou', done)}.${left(done.outside)}${tv(done)}`,
     imdb: (done: Gave) =>
       `${entered('O CSV do IMDb entrou', done)}.${left(done.outside)}`,
     simkl: (done: Gave) =>
@@ -181,11 +211,9 @@ export const PERSON_IMPORTS = {
       `${entered('O CSV entrou', done)}.${left(done.outside)}`,
     repetido: () => 'Esse arquivo já tinha entrado antes: nada mudou.',
     sincronizado: (done: Gave) =>
-      done.facts === 0
-        ? `Trakt lido: nada novo desde a última vez.${left(done.outside)}`
-        : `${entered('Trakt lido', done)}.${left(done.outside)}`,
+      `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
     reconectar: (done: Gave) =>
-      `O Trakt recusou a conexão, então o perfil público foi lido: ${done.facts === 0 ? 'nada novo desde a última vez' : gave(done)}.${left(done.outside)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
+      `O Trakt recusou a conexão, então o perfil público foi lido: ${done.facts === 0 ? (tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez') : gave(done)}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
     removido: (done: Gave) =>
       done.facts === 0
         ? 'Import tirado. Nada saiu do gosto: outro import trazia o mesmo.'
@@ -384,7 +412,7 @@ export const PERSON_IMPORTS = {
         href: null,
         steps: [
           'O TV Time fechou em julho de 2026: vale o backup que você guardou.',
-          'O gdpr-data.zip que o TV Time mandou, ou o tv-time-export.zip do TV Time Liberator.',
+          'O gdpr-data.zip que o TV Time mandou, o export do próprio app (os tvtime-*.csv ou .json, no ZIP ou um por vez) ou o tv-time-export.zip do TV Time Liberator.',
           'Envie o ZIP aqui, sem abrir.',
         ],
       },

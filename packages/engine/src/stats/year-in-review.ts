@@ -12,7 +12,7 @@ import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { num } from '../sqlite/row.ts'
-import { asJson, filmSet, type FilmSet } from './film-set.ts'
+import { asJson, filmSet, NOT_SHOW, type FilmSet } from './film-set.ts'
 import {
   groupStats,
   type ChosenReaction,
@@ -91,7 +91,7 @@ export const offered = (year: number, today: string): boolean =>
   `${year}` < today.slice(0, 4) || today >= `${year}${OPENS_ON}`
 
 const YEARS = `SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) AS ano
-  FROM assistidas WHERE pessoa = ?1 ORDER BY ano DESC`
+  FROM assistidas WHERE pessoa = ?1 AND ${NOT_SHOW} ORDER BY ano DESC`
 
 /** The years of her Retrospectivas on offer, the latest first: every year
  * she has an Assistida in, the current one from December 1st. */

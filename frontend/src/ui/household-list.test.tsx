@@ -117,6 +117,7 @@ describe('HouseholdListPanel', () => {
               people: [],
               genres: [],
               series: [],
+              shows: [],
             },
           },
         }}

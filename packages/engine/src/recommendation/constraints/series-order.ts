@@ -11,6 +11,8 @@
 //   date, or the same year when one of them is known only to the year:
 //   nothing leaves by mistake.
 // - The film only leaves; the one before it is not pushed in.
+// - A Série de TV is no film of a series: the rule does not apply to it
+//   (#512).
 //
 // Three modes (`seriesOrder`): `previous` (the default) asks for the film
 // right before it (when several share that date, any of them does); `all`
@@ -200,7 +202,10 @@ const evaluateSeriesOrder = (
       [...films.keys()].map((id): [string, Verdict] => [id, PASSED]),
     )
     if (mode === 'off') return everyone
-    const series = yield* readSeries(db, films)
+    const series = yield* readSeries(
+      db,
+      new Map([...films].filter(([, film]) => film.kind === 'film')),
+    )
     if (series.size === 0) return everyone
     const members = [...series.values()].flat()
     const seen = new Set(

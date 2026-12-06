@@ -38,6 +38,7 @@ type Link =
   | 'genre'
   | 'cinematography'
   | 'producer'
+  | 'creator'
 type Level = 'none' | 'low' | 'normal' | 'high'
 
 /** A Declarado or a Relato as the form says it. */
@@ -77,6 +78,7 @@ export const LINKS = [
   'genre',
   'cinematography',
   'producer',
+  'creator',
 ] as const
 export const LEVELS = ['none', 'low', 'normal', 'high'] as const
 const REMOVABLE = ['stated', 'report', 'veto', 'seen'] as const

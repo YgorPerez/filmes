@@ -440,6 +440,37 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
     expect(file).toMatch(new RegExp(String.raw`similar[\s\S]*${id}`, 'u'))
 })
 
+// The Séries de TV in the Painel (#531): with "Série" checked, the Grade
+// de sementes is of shows; Vila Serena picked, the Session is of shows only.
+test('with “Série”, the Grade de sementes and the Session are of shows (#531)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page.getByRole('radio', { name: 'Série' }).check()
+  const grid = page.getByRole('list', { name: 'Séries como a de hoje' })
+  const vila = grid.getByRole('button', { name: /^Vila Serena/u })
+  await vila.click()
+  await expect(vila).toHaveAttribute('aria-pressed', 'true')
+  await expect(grid.getByRole('button', { name: /^O Farol/u })).toHaveCount(0)
+  await snap(page, info, 'sessoes-nova-series')
+  await ask(page)
+  // The fixture has three shows: the Falta comes as a notice (`nota`).
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/?]*\?feito=aberta(&nota=[\w-]+)?$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  expect(file).toMatch(/\bkind: show\b/u)
+  const ids = [...file.matchAll(/\bid: (tt\d+)/gu)].map((m) => m[1])
+  expect(ids.length).toBeGreaterThan(0)
+  for (const id of ids) expect(id).toMatch(/^tt90507\d\d$/u)
+})
+
 /** Each project's Presente of its own, slug and name. */
 const guestOf = (info: TestInfo) =>
   info.project.name === 'desktop'

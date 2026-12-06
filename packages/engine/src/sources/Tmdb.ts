@@ -6,7 +6,7 @@
 // (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
 // `api_key`, or the v4 read token, sent in the header).
 //
-// Twelve requests, each one cache entry and one recording file:
+// Fourteen requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -32,6 +32,24 @@
 //                                  with the same id (`WatchProviders.ts`)
 //     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
 //                                  the streaming services of Brazil a Casa picks from (#494)
+//
+// A Série de TV [show] (#510) has the same /find, which answers it in
+// `tv_results` instead of `movie_results`; its trailer and English synopsis
+// come from /tv/<id> under their own keys (a TMDB tv id and a movie id may
+// be the same number), and so does its age rating:
+//
+//     videos-tv-<id>               GET /tv/<id>/videos?language=pt-BR&include_video_language=pt,en
+//     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
+//     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
+//
+// A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's
+// P4835 does not place it, the import asks the same SEARCH profile:
+//
+//     find-tvdb-<id>               GET /find/<id>?external_source=tvdb_id, for the TMDB tv id
+//     externos-tv-<id>             GET /tv/<id>/external_ids, for the show's imdb_id
+//
+// Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs
+// anyway gives the same id.
 //
 // The search takes the title as the export gave it; the hash tells apart
 // titles with the same slug. The import and the card are two profiles of the
@@ -248,10 +266,27 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
   }
 }
 
-/** The TMDB id of the film a /find answered. */
-const foundId = (answer: CachedAnswer | undefined) => {
+/** What a /find answered: a film's entry, else a show's. */
+interface Found {
+  /** The path's prefix of its endpoints. */
+  readonly path: '/movie' | '/tv'
+  /** The prefix of its keys besides the /find's. */
+  readonly prefix: '' | 'tv-'
+  readonly entry: unknown
+}
+
+const foundOf = (answer: CachedAnswer | undefined): Found | undefined => {
   const [film] = list(field(answer?.body, 'movie_results'))
-  const id = field(film, 'id')
+  if (film !== undefined) return { path: '/movie', prefix: '', entry: film }
+  const [show] = list(field(answer?.body, 'tv_results'))
+  return show === undefined
+    ? undefined
+    : { path: '/tv', prefix: 'tv-', entry: show }
+}
+
+/** The TMDB id of what a /find answered. */
+const idOf = (found: Found | undefined) => {
+  const id = field(found?.entry, 'id')
   return Number.isSafeInteger(id) ? String(id) : undefined
 }
 
@@ -303,13 +338,40 @@ const titlesOf = (answer: CachedAnswer | undefined): FoundTitles | null => {
 }
 
 const cardOf = (answer: CachedAnswer | undefined): Card => {
-  const [film] = list(field(answer?.body, 'movie_results'))
-  const title = field(film, 'title')
+  const found = foundOf(answer)
+  const entry = found?.entry
+  const title = field(entry, found?.path === '/tv' ? 'name' : 'title')
   return {
-    poster: posterUrl(field(film, 'poster_path')),
+    poster: posterUrl(field(entry, 'poster_path')),
     titlePt: truthy(title) ? String(title) : null,
-    overview: overviewOf(film),
+    overview: overviewOf(entry),
   }
+}
+
+/** A show's age rating as TMDB gives it, for one country. */
+interface TmdbAgeRating {
+  /** ISO 3166-1: BR or US. */
+  readonly country: 'BR' | 'US'
+  /** "16", "TV-14". */
+  readonly label: string
+  /** The day it was fetched. */
+  readonly date: string
+  readonly factId: string
+}
+
+/** The BR rating of a /tv/<id>/content_ratings answer, else the US one. */
+const contentRatingOf = (
+  answer: CachedAnswer | undefined,
+  factId: string,
+): TmdbAgeRating | undefined => {
+  const ratings = list(field(answer?.body, 'results'))
+  for (const country of ['BR', 'US'] as const) {
+    const rated = ratings.find((r) => field(r, 'iso_3166_1') === country)
+    const label = pyStrip(text(field(rated, 'rating')))
+    if (label !== '')
+      return { country, label, date: answer?.fetchedOn ?? '', factId }
+  }
+  return undefined
 }
 
 /** One actor of TMDB's cast. */
@@ -427,6 +489,12 @@ export class Tmdb extends Context.Service<
     readonly imdbId: (
       tmdbId: string | number,
     ) => Effect.Effect<string | undefined, SourceError, Run>
+    /** A Série de TV's tconst from its TheTVDB id (#517), digits only: the
+     * /find's first show, then its external ids; `undefined` with no
+     * answer. */
+    readonly showImdbId: (
+      tvdbId: string,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
     /** A list of TMDB's films in Brazil, every page, in pt-BR; `undefined`
      * when TMDB is out. */
     readonly releases: (
@@ -460,6 +528,11 @@ export class Tmdb extends Context.Service<
     readonly trailer: (
       tconst: string,
     ) => Effect.Effect<string | null, SourceError, Run>
+    /** A show's content rating, BR first, then US; `undefined` for a
+     * film, with no answer or with neither. */
+    readonly contentRating: (
+      tconst: string,
+    ) => Effect.Effect<TmdbAgeRating | undefined, SourceError, Run>
     /** The pt-BR overview of the card's lookup, else the English one of
      * the film it gave; `null` with no answer or no overview. */
     readonly synopsis: (
@@ -515,6 +588,19 @@ export class Tmdb extends Context.Service<
             return results(yield* cache.peek(SEARCH.folder, key, today))
           }),
         imdbId: imdbIdWith(ask, SEARCH),
+        showImdbId: (tvdbId) =>
+          Effect.gen(function* () {
+            const found = foundOf(
+              yield* ask(SEARCH, `find-tvdb-${tvdbId}`, `/find/${tvdbId}`, {
+                external_source: 'tvdb_id',
+              }),
+            )
+            const id = found?.path === '/tv' ? idOf(found) : undefined
+            if (id === undefined) return undefined
+            return imdbIdOf(
+              yield* ask(SEARCH, `externos-tv-${id}`, `/tv/${id}/external_ids`),
+            )
+          }),
         releases: (which) =>
           Effect.map(
             ask(
@@ -554,38 +640,55 @@ export class Tmdb extends Context.Service<
         titles: (tconst) => Effect.map(find(tconst), titlesOf),
         trailer: (tconst) =>
           Effect.gen(function* () {
-            const id = foundId(yield* find(tconst))
-            if (id === undefined) return null
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found === undefined || id === undefined) return null
             return trailerOf(
-              yield* ask(POSTERS, `videos-${id}`, `/movie/${id}/videos`, {
-                language: 'pt-BR',
-                include_video_language: 'pt,en',
-              }),
+              yield* ask(
+                POSTERS,
+                `videos-${found.prefix}${id}`,
+                `${found.path}/${id}/videos`,
+                { language: 'pt-BR', include_video_language: 'pt,en' },
+              ),
+            )
+          }),
+        contentRating: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined) return undefined
+            const key = `classificacao-tv-${id}`
+            return contentRatingOf(
+              yield* ask(POSTERS, key, `/tv/${id}/content_ratings`),
+              `${POSTERS.folder}:${key}`,
             )
           }),
         synopsis: (tconst) =>
           Effect.gen(function* () {
-            const found = yield* find(tconst)
-            const [film] = list(field(found?.body, 'movie_results'))
-            const pt = overviewOf(film)
+            const found = foundOf(yield* find(tconst))
+            const pt = overviewOf(found?.entry)
             if (pt !== null) return { text: pt, language: 'pt' as const }
-            const id = foundId(found)
-            if (id === undefined) return null
+            const id = idOf(found)
+            if (found === undefined || id === undefined) return null
             const en = overviewOf(
-              (yield* ask(POSTERS, `sinopse-${id}-en-US`, `/movie/${id}`, {
-                language: 'en-US',
-              }))?.body,
+              (yield* ask(
+                POSTERS,
+                `sinopse-${found.prefix}${id}-en-US`,
+                `${found.path}/${id}`,
+                { language: 'en-US' },
+              ))?.body,
             )
             return en === null ? null : { text: en, language: 'en' as const }
           }),
         watchProviders: (tconst) =>
           Effect.gen(function* () {
-            const id = foundId(yield* find(tconst))
-            if (id === undefined) return null
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found === undefined || id === undefined) return null
             const answer = yield* ask(
               PROVIDERS,
-              `provedores-${id}-BR`,
-              `/movie/${id}/watch/providers`,
+              `provedores-${found.prefix}${id}-BR`,
+              `${found.path}/${id}/watch/providers`,
             )
             return answer === undefined ? null : watchProvidersOf(answer.body)
           }),
@@ -599,8 +702,9 @@ export class Tmdb extends Context.Service<
         ),
         extras: (tconst) =>
           Effect.gen(function* () {
-            const id = foundId(yield* find(tconst))
-            if (id === undefined) return null
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return null
             return extrasOf(
               yield* ask(POSTERS, `extras-${id}`, `/movie/${id}`, {
                 language: 'pt-BR',

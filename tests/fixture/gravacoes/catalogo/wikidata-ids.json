@@ -123,12 +123,40 @@
                     "type": "literal",
                     "value": "tt0133093"
                 }
+            },
+            {
+                "item": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q208048"
+                },
+                "p": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/prop/direct/P345"
+                },
+                "valor": {
+                    "type": "literal",
+                    "value": "tt0185906"
+                }
+            },
+            {
+                "item": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q23572"
+                },
+                "p": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/prop/direct/P345"
+                },
+                "valor": {
+                    "type": "literal",
+                    "value": "tt0944947"
+                }
             }
         ]
     },
     "meta": {
         "query-time-ms": 44,
-        "result-size-total": 8,
+        "result-size-total": 10,
         "warnings": []
     }
 }

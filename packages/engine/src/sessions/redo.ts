@@ -79,6 +79,7 @@ import {
   recommendationFields,
   requestOwners,
   sessionContext,
+  storedKind,
   type RecommendSessionRequest,
   type SessionRecommendation,
   type SessionRef,
@@ -435,6 +436,14 @@ const sessionRequest = (
         warnings: [],
       }
     const front = yield* openSessionFront(session)
+    const kind = storedKind(front.get('context'))
+    if (request.kind !== undefined && request.kind !== kind)
+      return yield* engineError(
+        'invalid_usage',
+        kind === 'show'
+          ? 'esta Sessão é de séries: para filmes, abra outra Sessão'
+          : 'esta Sessão é de filmes: para séries, abra outra Sessão',
+      )
     const nominations = yield* nominationsOf(front, request.nominate, today)
     const back = newOnScreen(front, request.bringBack)
     const size = request.count ?? sizeOf(front)
@@ -444,6 +453,8 @@ const sessionRequest = (
         request: request.request ?? storedRequest(front),
         ...householdOf(front),
         count: size === undefined ? size : size + back.length,
+        // A refazer keeps the list's kind (#512).
+        kind,
         ...(back.length > 0 && {
           exceptions: [...(request.exceptions ?? []), ...back],
         }),
@@ -614,6 +625,7 @@ const recommendInSession = (
       asking.request || null,
       recommendation.moods,
       asked,
+      asking.kind,
       recommendation.panel,
     )
     // The version keeps only the Recomendação's own warnings (#550).

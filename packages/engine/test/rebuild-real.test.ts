@@ -263,7 +263,9 @@ test('loads only feature films with 100 votes', async () => {
   const query = await rebuilt(usePinnedDumps())
 
   expect(
-    await query('SELECT id, duracao_min, votos FROM filmes ORDER BY id'),
+    await query(
+      "SELECT id, duracao_min, votos FROM filmes WHERE kind = 'film' ORDER BY id",
+    ),
   ).toEqual([
     ['tt0000009', 45, 241],
     ['tt0017839', 60, 100],
@@ -273,6 +275,38 @@ test('loads only feature films with 100 votes', async () => {
   expect(await query('SELECT filme_id, fonte, data FROM adultos')).toEqual([
     ['tt0065442', 'IMDb', '2026-11-20'],
   ])
+})
+
+test('loads TV series and miniseries as shows, with their episodes (#507)', async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  expect(
+    await query(
+      "SELECT id, titulo, ano, ano_fim, duracao_min FROM filmes WHERE kind = 'show' ORDER BY id",
+    ),
+  ).toEqual([
+    ['tt0185906', 'Band of Brothers', 2001, 2001, 594],
+    ['tt0944947', 'Game of Thrones', 2011, 2019, 60],
+  ])
+  expect(
+    await query(
+      'SELECT id, serie_id, temporada, numero, titulo, ano, duracao_min FROM episodios ORDER BY id',
+    ),
+  ).toEqual([
+    ['tt1245472', 'tt0185906', 1, 1, 'Currahee', 2001, 73],
+    ['tt1480055', 'tt0944947', 1, 1, 'Winter Is Coming', 2011, 62],
+    ['tt1668746', 'tt0944947', 1, 2, 'The Kingsroad', 2011, 56],
+    ['tt1972101', 'tt0944947', 0, 1, 'Season 1 Recap', 2012, null],
+  ])
+})
+
+test('takes a manifest without the IMDb episodes (#507)', async () => {
+  const query = await rebuilt(usePinnedDumps(without('title.episode.tsv.gz')))
+
+  expect(
+    await query("SELECT count(*) FROM filmes WHERE kind = 'show'"),
+  ).toEqual([[2]])
+  expect(await query('SELECT count(*) FROM episodios')).toEqual([[0]])
 })
 
 test('ties the IMDb to the graph and converts the age ratings', async () => {
@@ -361,7 +395,9 @@ test('takes a manifest without the IMDb credits', async () => {
   expect(await query('SELECT count(*) FROM elenco_principal_imdb')).toEqual([
     [0],
   ])
-  expect(await query('SELECT count(*) FROM filmes')).toEqual([[4]])
+  expect(
+    await query("SELECT count(*) FROM filmes WHERE kind = 'film'"),
+  ).toEqual([[4]])
 })
 
 test('keeps only the series that is a film series', async () => {
@@ -580,7 +616,35 @@ test('takes a manifest without the curated lists', async () => {
       "SELECT count(*) FROM arestas WHERE predicado IN ('colecao', 'competicao')",
     ),
   ).toEqual([[0]])
-  expect(await query('SELECT count(*) FROM filmes')).toEqual([[4]])
+  expect(
+    await query("SELECT count(*) FROM filmes WHERE kind = 'film'"),
+  ).toEqual([[4]])
+})
+
+test("ties a TV series to its creators, an edge like a film's (#509)", async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  // Game of Thrones by David Benioff and D. B. Weiss, Band of Brothers by
+  // Tom Hanks, as Wikidata's P170 has them.
+  expect(
+    await query(
+      "SELECT filme_id, entidade_id, fonte FROM arestas WHERE predicado = 'criador' ORDER BY filme_id, entidade_id",
+    ),
+  ).toEqual([
+    ['tt0185906', 'Q2263', 'Wikidata'],
+    ['tt0944947', 'Q1151388', 'Wikidata'],
+    ['tt0944947', 'Q503997', 'Wikidata'],
+  ])
+})
+
+test('takes a manifest without the creators (#509)', async () => {
+  const query = await rebuilt(
+    usePinnedDumps(without('wikidata-criador.json.gz')),
+  )
+
+  expect(
+    await query("SELECT count(*) FROM arestas WHERE predicado = 'criador'"),
+  ).toEqual([[0]])
 })
 
 test('loads the model tags only for films of the Catálogo with no genome (#390)', async () => {
@@ -644,7 +708,9 @@ test('takes a manifest without the genre hierarchy', async () => {
   )
 
   expect(await query('SELECT count(*) FROM subclasses_wikidata')).toEqual([[0]])
-  expect(await query('SELECT count(*) FROM filmes')).toEqual([[4]])
+  expect(
+    await query("SELECT count(*) FROM filmes WHERE kind = 'film'"),
+  ).toEqual([[4]])
 })
 
 test('refuses a dump other than the pinned one and keeps the database', async () => {
@@ -676,7 +742,7 @@ test('reads the ids from one dump per property', async () => {
     const ids = JSON.parse(
       readFileSync(join(RECORDED, 'catalogo/wikidata-ids.json'), 'utf8'),
     ) as { results: { bindings: Array<{ p: { value: string } }> } }
-    const split = ['P345', 'P4947', 'P6127', 'P4983', 'P577'].map(
+    const split = ['P345', 'P4947', 'P6127', 'P4983', 'P577', 'P4835'].map(
       (property) =>
         [
           `wikidata-ids-${property}.json.gz`,

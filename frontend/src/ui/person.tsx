@@ -28,6 +28,9 @@ import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import type { PushSettingsView } from '#/platform/push'
 import type { PersonPage } from '#/platform/people'
+import type { ShowDone } from '#/content/show-progress'
+import type { ShowsView } from '#/platform/show-progress'
+import { ShowProgress } from './show-progress'
 import type { TasteSummary } from '@filmes/engine'
 import { Icon } from './kit/icon'
 import { OwnerTag } from './kit/owner-tag'
@@ -184,6 +187,11 @@ type PersonScreenProps = {
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
   saved?: string
+  /** Her shows in progress and finished (#520); null when the engine
+   * cannot say. */
+  shows?: ShowsView | null
+  /** What the last marking of an episode did. */
+  showDone?: ShowDone
   /** On Meu gosto, her own Programas (#635). */
   programs?: ReactNode
   /** Her Stremio ficha (#698). */
@@ -225,6 +233,8 @@ export function PersonScreen({
   push,
   editing,
   saved,
+  shows = null,
+  showDone,
   programs,
   stremio,
   banner,
@@ -262,6 +272,16 @@ export function PersonScreen({
                   trakt={trakt}
                   pending={pending}
                   taste={taste}
+                  shows={
+                    shows && (
+                      <ShowProgress
+                        shows={shows}
+                        where="pessoa"
+                        done={showDone}
+                        finished
+                      />
+                    )
+                  }
                   programs={programs}
                   stremio={stremio}
                   profile={profile}
@@ -286,6 +306,8 @@ type PersonColumnsProps = {
   trakt: TraktState
   pending: number
   taste: TasteSummary | null
+  /** Continuar assistindo (#520). */
+  shows: ReactNode
   programs?: ReactNode
   stremio?: ReactNode
   profile?: ReactNode
@@ -309,6 +331,7 @@ function PersonColumns({
   trakt,
   pending,
   taste,
+  shows,
   programs,
   stremio,
   profile,
@@ -347,6 +370,7 @@ function PersonColumns({
             taste={taste}
             favorites={favorites}
             notes={notes}
+            shows={shows}
             programs={programs}
             stremio={stremio}
             profile={profile}
@@ -361,6 +385,7 @@ function PersonColumns({
               {stremio}
             </div>
             <div className={column}>
+              {shows}
               <SessionsWith page={page} />
               {notes}
             </div>
@@ -399,6 +424,7 @@ function OwnColumns({
   taste,
   favorites,
   notes,
+  shows,
   programs,
   stremio,
   profile,
@@ -412,6 +438,7 @@ function OwnColumns({
   taste: TasteSummary | null
   favorites: ReactNode
   notes: ReactNode
+  shows: ReactNode
   programs?: ReactNode
   stremio?: ReactNode
   profile?: ReactNode
@@ -424,6 +451,7 @@ function OwnColumns({
       <div className={column}>
         <Glance page={page} start={start} pending={pending} taste={taste} />
         {favorites}
+        {shows}
         {notes}
       </div>
       <div className={column}>

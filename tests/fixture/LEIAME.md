@@ -173,7 +173,7 @@ Respostas das fontes sob demanda como a API devolve, em `<fonte>/<tconst>.json`.
 
 - `omdb/`: Vento Norte PG, Noite de Estreia PG-13, Inverno em Lisboa Not Rated, Jardim Suspenso G. Ponte Aérea não tem arquivo.
 - `ddd/`: o tema "a dog dies" tem 12 sim e 2 não em As Horas Lentas, 3 e 2 em A Volta do Mar (os dois saem), 1 e 14 em Sal e Ferrugem, 2 e 0 em Cidade de Vidro (poucos votos), 3 e 3 em Noite de Estreia (empate). O Farol de Areia só tem "there are jump scares"; Maré Baixa não tem arquivo.
-- `tmdb/find-<tconst>-pt-BR.json`: respostas do `/find` com `language=pt-BR`, de onde saem capa, título em português e sinopse. `find-tt0133093-pt-BR.json` (Matrix) foi gravada do TMDB em 2026-11-21; as outras copiam o formato dela. As Horas Lentas tem pôster e sinopse de duas frases; Sal e Ferrugem vem sem pôster, com o título "Sal & Ferrugem" e um "Dr." na primeira frase; Noite de Estreia vem sem pôster e com o overview vazio; os demais não têm arquivo. `tmdb/provedores-<id>-BR.json` são as respostas de `/movie/<id>/watch/providers` (#478), no formato do TMDB: As Horas Lentas tem no Brasil assinatura (Claro video e Netflix, fora da ordem de `display_priority`), grátis, aluguel (um sem logo) e compra, e um Hulu nos EUA; Sal e Ferrugem só tem os EUA; Noite de Estreia não tem arquivo, e sai sem nada no Brasil. Os outros arquivos de `tmdb/` são do import do Letterboxd, descrito abaixo.
+- `tmdb/find-<tconst>-pt-BR.json`: respostas do `/find` com `language=pt-BR`, de onde saem capa, título em português e sinopse. `find-tt0133093-pt-BR.json` (Matrix) foi gravada do TMDB em 2026-11-21; as outras copiam o formato dela. As Horas Lentas tem pôster e sinopse de duas frases; Sal e Ferrugem vem sem pôster, com o título "Sal & Ferrugem" e um "Dr." na primeira frase; Noite de Estreia vem sem pôster e com o overview vazio; os demais não têm arquivo. `tmdb/provedores-<id>-BR.json` são as respostas de `/movie/<id>/watch/providers` (#478), no formato do TMDB: As Horas Lentas tem no Brasil assinatura (Claro video e Netflix, fora da ordem de `display_priority`), grátis, aluguel (um sem logo) e compra, e um Hulu nos EUA; Sal e Ferrugem só tem os EUA; Noite de Estreia não tem arquivo, e sai sem nada no Brasil. `tmdb/provedores-tv-<id>-BR.json` é a de `/tv/<id>/watch/providers` (#531): a série Vila Serena está no Globoplay. Os outros arquivos de `tmdb/` são do import do Letterboxd, descrito abaixo.
 
 - `catalogo/`: trechos dos TSVs do IMDb e das respostas SPARQL JSON do QLever, coletados em 2026-11-20. Exercitam o corte de 100 votos, a exclusão de adultos, a ponte de IDs, o elenco, os créditos do `title.principals` (Schindler's List, Matrix e Miss Jerry) e o P345 de dois atores, os idiomas e os rótulos reais de classificação. `atualizar` lê essas gravações em vez de acessar a rede. O P179 de Matrix (The Matrix series, `Q1210827`) e a linha dela em `wikidata-series.json` são reais, de 2026-11-21; a variável `raiz` dessa linha (Q24856) entrou no #165, com o que a consulta nova responde para uma série que é instância direta de série de filmes. As datas P577 de Schindler's List em `wikidata-ids.json` têm um 1993-01-01, a data só com ano do Wikidata. O P179 de Schindler's List para a lista da BBC (`Q26705935`) é inventado: a lista existe, mas o filme não está nela. Serve para a aresta que a reconstrução tira.
 
@@ -188,6 +188,7 @@ As chaves do frontmatter estão em inglês (ADR 0002), como no filmes-dados; o c
 - `people/vera.md`: a segunda Dona (`owner: true`, `email: vera@example.org`), sem Nota, para os testes com dois Donos (#131): cada uma entra no login, e sem login "dono" é o primeiro Dono por slug, o Bruno.
 - `people/quim.md`: Pessoa para os testes de Satisfação; tem uma pergunta aberta sobre a Helena Prado (Q9000001), para os testes de perguntas abertas (#62).
 - `people/rosa.md`: Pessoa do teste do teto do elenco no metadado agregado (#55).
+- `episodes/vera.md`: o histórico de episódios da Vera (#513): T1E1 e T1E2 de Estação Norte (tt9050703), um com nota e outro sem data; o Progresso dela aponta para T2E1.
 - `households/casa-do-bruno.md`: a Casa do Bruno (#485), com o Bruno, a Iara e o Teo, criada pelo Bruno em 2026-11-01. A Vera, Dona fora dela, não a vê: serve para o isolamento entre Donos.
 - Não há `sessions/`: os testes criam as Sessões com `recomendar` e `feedback`, ou escrevem o arquivo direto quando precisam de várias datas (veja `satisfaction.test.ts`).
 
@@ -251,6 +252,14 @@ Os filmes `tt90058NN` (#58) não têm diretor nem Nota, e ficam entre os só com
 
 "sad" e "tearjerker" estão no Clima "pra chorar"; nenhum teste pede esse Clima. As tags de "sozinho" (bleak, depressing) ficaram de fora de propósito, para não mudar quem é filme só com palpites.
 
+## Export do Trakt
+
+`trakt/` tem os JSONs do Raw Export do Trakt do Teo; os testes montam o ZIP. `ratings-movies.json` e `watched-history-1.json` são os filmes (#101); o episódio de A Longa Série do histórico não tem IMDb nem está no Catálogo.
+
+As Séries de TV (#514) vêm de `ratings-shows.json` (Vila Serena com 9; Série Perdida, fora do Catálogo), `ratings-episodes.json` (T1E1 de Vila Serena com 7 e os três episódios de O Vale Calado com 8, 6 e 10, o último sem IMDb: a mediana dá a Nota derivada 8), `watched-history-2.json` (T1E1 de Vila Serena visto duas vezes, T1E2 sem IMDb, achado pela temporada e pelo número, e T1E1 de O Vale Calado) e `watchlist-shows.json` (Estação Norte). `watched-shows.json` é o resumo, que só vale sem histórico.
+
+A leitura pela API (#515) responde de `gravacoes/trakt/`: o perfil `teo_trakt` tem as mesmas séries e episódios (`history-episodes-1` é o `watched-history-2.json`), o `teo_sem_episodios` é o mesmo perfil com o histórico de episódios fora do ar (HTTP 503) e a conta conectada (`me`) não tem série nenhuma.
+
 ## CSV de avaliações do IMDb
 
 `imdb/vera.csv` está no formato do "Your Ratings" > Export do IMDb, com as colunas que `exportRatings` escreve (#285). A Vera não tem Nota na fixture; os testes importam o CSV para ela ou para uma Pessoa criada no teste.
@@ -280,7 +289,7 @@ Os filmes `tt90058NN` (#58) não têm diretor nem Nota, e ficam entre os só com
 
 ## Backups do TV Time
 
-`tvtime/` tem os dois backups do TV Time (#300), com nomes e colunas dos reais (pesquisa #288). Os testes montam o ZIP: `gdpr-data/` vai dentro da pasta `gdpr-data/`, como no export real; `liberator/` vai na raiz. Os testes importam para a Vera.
+`tvtime/` tem os três backups do TV Time (#300, #796), com nomes e colunas dos reais (pesquisa #288). Os testes montam o ZIP: `gdpr-data/` vai dentro da pasta `gdpr-data/`, como no export real; `liberator/` vai na raiz. Os testes importam para a Vera.
 
 `gdpr-data/` é o export GDPR, sem ID de filme. Os filmes são as linhas `movie` de `tracking-prod-records.csv` e se resolvem pelo slug em inglês de `alpha_range_key` e pelo ano de `release_date`:
 
@@ -290,15 +299,26 @@ Os filmes `tt90058NN` (#58) não têm diretor nem Nota, e ficam entre os só com
 - Vento Norte (2020) fica na fila com os dois candidatos do TMDB, a mesma entrada da Olga.
 - Filme Perdido tem `release_date` 0001-01-01 e fica na fila sem ano.
 - Jardim Suspenso é `towatch`: vai para a watchlist.
-- "Cais, Episódio 1" é um episódio e fica de fora.
-- Iscas, que o import nunca lê nem guarda: `emotions-live-votes.csv` (mesmo cabeçalho das notas, daria "wow" ao Farol), `access_token.csv` e `auth-prod-login.csv` (credenciais) e `tracking-prod-records-v2.csv` (episódios). Cada uma tem um texto `*-NAO-LER` que o teste procura na cópia guardada.
+- "Cais, Episódio 1" é um episódio do formato antigo, sem ID de série, e fica de fora.
+- Iscas, que o import nunca lê nem guarda: `emotions-live-votes.csv` (mesmo cabeçalho das notas, daria "wow" ao Farol), `access_token.csv` e `auth-prod-login.csv` (credenciais). Cada uma tem um texto `*-NAO-LER` que o teste procura na cópia guardada.
+
+`tracking-prod-records-v2.csv` tem as Séries de TV (#517), com o cabeçalho real (pesquisa #508): a série pelo ID do TheTVDB (`s_id`), o episódio por `s_no`, `ep_no` e `ep_id`. O `key` e o `uuid` levam `CONTA-NAO-LER`, que a cópia guardada não pode ter, nem `user_id` nem a linha `tracking-stats`. As notas de episódio estão em `ratings-live-votes.csv`, pelo `episode_id`.
+
+- Vila Serena (TheTVDB 390701) e Estação Norte (390703) se acham pelo P4835 de `catalogo/metadados_wikidata.csv`; O Vale Calado (390702), pelo `/find` do TMDB gravado (`find-tvdb-390702`, `externos-tv-9502`); Série Perdida (399999) não se acha e fica no relatório.
+- Vila Serena: T1E1 em 2021-02-04 ("ok", 6) e revisto em 2023, T1E2 ("great", 8), T2E1 só com `season_number` e `episode_number`, do formato antigo ("wow", 10), o especial T0E1 e um T4E1 que não está em `episodios`. Sem Nota da série, a mediana 8 vira a Nota derivada.
+- Estação Norte: T1E1 com "great", mas a Vera já tem essa linha com nota 7 dada à mão, que fica; T2E1 a termina. Seguida e arquivada, não vai para a watchlist.
+- O Vale Calado é `is_for_later`: vai para a watchlist em 2024-02-10.
+
+`liberator/shows.json` tem as mesmas séries: Vila Serena com `id.imdb` (T1E1 com 8; T1E2 sem `watched_at`, que fica "sem data", com 6), Estação Norte só pelo P4835 (T2E1 com 10), O Vale Calado `not_started_yet` (watchlist pelo `created_at`) e Série Perdida, que não se acha. O `uuid` leva `CONTA-NAO-LER`.
 
 `liberator/` é o export do TV Time Liberator: `movies.json` traz o tconst em `id.imdb` e a nota de 1 a 10.
 
 - O Último Bonde com 8 e Rio Abaixo com 10 viram Notas 4 e 5. Pequenos Milagres não tem `watched_at`: o Já visto fica com a data de `created_at`.
 - Jardim Suspenso tem `is_watched: false`: vai para a watchlist.
 - Filme Perdido tem `imdb: "-1"` e fica na fila, sem ano. Fora do Catálogo (`tt9099999`) não está no Catálogo e sai no relatório.
-- `shows.json` e `lists.json` são iscas: o import guarda só o `movies.json`.
+- `lists.json` é isca: o import guarda só o `movies.json` e o `shows.json`.
+
+`app-export/` é o export do próprio app do TV Time (#796), com as colunas e a ordem dos exports reais das fixtures do Trakt (pesquisa #508): `tvtime-movies.csv`, `tvtime-series.csv` e `tvtime-series-episodes.csv`, com os mesmos filmes, séries e episódios do `liberator/`, sem nota nenhuma (o export do app não tem). O `uuid` e o `series_uuid` levam `CONTA-NAO-LER`, que a cópia guardada não pode ter. Os testes montam o ZIP com os CSVs numa pasta `export/`, e o JSON do app a partir do `liberator/`, sem as notas.
 
 ## RSS do Letterboxd
 
@@ -392,6 +412,18 @@ Filmes `tt90284NN`, com entidades `Q90284NN`, para o caminho de conteúdo por fo
 | Contraluz (9028403, 2013) | fotografia e produtor | a semente |
 | Luz Rasante (9028401) | fotografia, Íris Penha (Q9028401) | Contraluz (9028403) |
 | Bilheteria (9028402) | produtor, Nestor Gil (Q9028402) | Contraluz (9028403) |
+
+### Séries de TV (#507)
+
+Em `filmes.csv`, a coluna `kind` separa o filme (`film`) da Série de TV (`show`), e `ano_fim` dá o último ano de uma Série de TV (vazio enquanto passa). Um CSV que acrescenta filmes a uma cópia do Catálogo traz as mesmas colunas. `episodios.csv` dá os Episódios de cada uma. Nenhuma tem diretor nem Nota (as arestas vêm abaixo); são os Candidatos da Recomendação de séries (#512). Estação Norte não tem duração no IMDb: a dela é a mediana dos Episódios (30 min).
+
+Arestas das Séries de TV (#509): O Vale Calado tem Ana Ruiz no roteiro e Rita Lobo no elenco, como O Farol de Areia e Ponte Aérea, que o Bruno avaliou; Rita Lobo fica fora dos 3 primeiros créditos do IMDb dela (`nm9003501`–`03`). Leo Matos (`Q9050901`, `criador`) criou Vila Serena e Estação Norte. Nina Teles (`Q9050902`) está no elenco de Vila Serena e de Pequenos Milagres (601), que ninguém avaliou.
+
+| Série de TV | Anos | Votos e nota | Episódios |
+|---|---|---|---|
+| Vila Serena (tt9050701) | 2019–2022 | 52.000, 8,4 | 3 temporadas (5 episódios) e um especial na temporada 0 (`tt9050711`–`16`) |
+| O Vale Calado (tt9050702) | 2023 | 18.000, 8,1 | minissérie, 3 episódios (`21`–`23`) |
+| Estação Norte (tt9050703) | 2015– | 9.000, 7,6 | 2 temporadas, ainda passando (`31`–`33`) |
 
 `netflix/NetflixViewingHistory.csv` é o "Atividade de visualização" da Netflix (#644), como uma conta brasileira o baixa: `Title,Date`, título em português, data dia/mês/ano. O Farol de Areia duas vezes e "Mare baixa" (Maré Baixa, sem acento) resolvem pelo título; Reprise tem dois filmes e vai para a fila; os dois episódios de Ruas Vazias são série e ficam de fora. Os testes importam para a Vera.
 
