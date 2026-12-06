@@ -57,84 +57,83 @@ const post = (
   })
 }
 
-describe('the follow button', () => {
-  it('follows and unfollows a Perfil, and says so on the way back', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await signUp(fixture, 'beto', 'Beto')
-    await withEngine(fixture, async (engine) => {
-      expect(await followState(engine, 'beto', ana.owner)).toEqual({
-        following: false,
-      })
+// the follow button:
+it('follows and unfollows a Perfil, and says so on the way back', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await signUp(fixture, 'beto', 'Beto')
+  await withEngine(fixture, async (engine) => {
+    expect(await followState(engine, 'beto', ana.owner)).toEqual({
+      following: false,
+    })
 
-      const followed = await followAction(
-        post('beto', { acao: 'seguir' }),
-        ana.owner,
-        engine,
-        ORIGIN,
-        'beto',
-      )
-      expect(followed.status).toBe(303)
-      expect(followed.headers.get('Location')).toBe('/u/beto?seguir=seguindo')
-      expect(await followState(engine, 'beto', ana.owner)).toEqual({
-        following: true,
-      })
+    const followed = await followAction(
+      post('beto', { acao: 'seguir' }),
+      ana.owner,
+      engine,
+      ORIGIN,
+      'beto',
+    )
+    expect(followed.status).toBe(303)
+    expect(followed.headers.get('Location')).toBe('/u/beto?seguir=seguindo')
+    expect(await followState(engine, 'beto', ana.owner)).toEqual({
+      following: true,
+    })
 
-      const left = await followAction(
-        post('beto', { acao: 'deixar' }),
-        ana.owner,
-        engine,
-        ORIGIN,
-        'beto',
-      )
-      expect(left.headers.get('Location')).toBe('/u/beto?seguir=deixou')
-      expect(await followState(engine, 'beto', ana.owner)).toEqual({
-        following: false,
-      })
+    const left = await followAction(
+      post('beto', { acao: 'deixar' }),
+      ana.owner,
+      engine,
+      ORIGIN,
+      'beto',
+    )
+    expect(left.headers.get('Location')).toBe('/u/beto?seguir=deixou')
+    expect(await followState(engine, 'beto', ana.owner)).toEqual({
+      following: false,
     })
   })
+})
 
-  it('is not there for a visitor nor on her own Perfil', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await withEngine(fixture, async (engine) => {
-      expect(await followState(engine, 'ana', null)).toBeNull()
-      expect(await followState(engine, 'ana', ana.owner)).toBeNull()
-    })
+it('is not there for a visitor nor on her own Perfil', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await withEngine(fixture, async (engine) => {
+    expect(await followState(engine, 'ana', null)).toBeNull()
+    expect(await followState(engine, 'ana', ana.owner)).toBeNull()
   })
+})
 
-  it('sends a visitor to log in, refuses another site, and fails on what the engine refuses', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await withEngine(fixture, async (engine) => {
-      const anonymous = await followAction(
-        post('ana', { acao: 'seguir' }),
-        null,
+it('sends a visitor to log in, refuses another site, and fails on what the engine refuses', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await withEngine(fixture, async (engine) => {
+    const anonymous = await followAction(
+      post('ana', { acao: 'seguir' }),
+      null,
+      engine,
+      ORIGIN,
+      'ana',
+    )
+    expect(anonymous.headers.get('Location')).toBe('/entrar')
+    const foreign = await followAction(
+      post('ana', { acao: 'seguir' }, 'https://outro.example'),
+      ana.owner,
+      engine,
+      ORIGIN,
+      'ana',
+    )
+    expect(foreign.status).toBe(403)
+    // Her own Perfil, and a word the form never sends.
+    for (const fields of [{ acao: 'seguir' }, { acao: 'talvez' }]) {
+      const refused = await followAction(
+        post('ana', fields),
+        ana.owner,
         engine,
         ORIGIN,
         'ana',
       )
-      expect(anonymous.headers.get('Location')).toBe('/entrar')
-      const foreign = await followAction(
-        post('ana', { acao: 'seguir' }, 'https://outro.example'),
-        ana.owner,
-        engine,
-        ORIGIN,
-        'ana',
-      )
-      expect(foreign.status).toBe(403)
-      // Her own Perfil, and a word the form never sends.
-      for (const fields of [{ acao: 'seguir' }, { acao: 'talvez' }]) {
-        const refused = await followAction(
-          post('ana', fields),
-          ana.owner,
-          engine,
-          ORIGIN,
-          'ana',
-        )
-        expect(refused.headers.get('Location')).toBe('/u/ana?seguir=falha')
-      }
-    })
+      expect(refused.headers.get('Location')).toBe('/u/ana?seguir=falha')
+    }
   })
 })
 

@@ -136,165 +136,162 @@ describe('ListShelf and MyListsScreen', () => {
   })
 })
 
-describe('FilmListEditor', () => {
-  it('moves a film by its arrows, keeping the focus on it, and posts the order', async () => {
-    const user = userEvent.setup()
-    const { container } = render(<FilmListEditor list={LIST} search={null} />)
-    await user.click(
-      screen.getByRole('button', { name: 'Descer O Farol de Areia (2012)' }),
-    )
-    expect(posted(container)).toEqual([
-      ['tt9000102', ''],
-      ['tt9000101', 'O mar.'],
-      ['tt9000103', ''],
-    ])
-    expect(document.activeElement?.getAttribute('aria-label')).toBe(
-      'Descer O Farol de Areia (2012)',
-    )
-    // At the end, the focus goes to the arrow that still moves it.
-    await user.keyboard('{Enter}')
-    expect(document.activeElement?.getAttribute('aria-label')).toBe(
-      'Subir O Farol de Areia (2012)',
-    )
-    expect(posted(container).map(([film]) => film)).toEqual([
-      'tt9000102',
-      'tt9000103',
-      'tt9000101',
-    ])
-    expect(
-      screen.getByText(/O Farol de Areia \(2012\) no 3º lugar de 3/),
-    ).toBeTruthy()
-    expect(screen.getByText('Há mudanças não salvas.')).toBeTruthy()
-    await user.click(
-      screen.getByRole('button', { name: 'Subir Maré Baixa (2015)' }),
-    )
-    expect(posted(container)[0]?.[0]).toBe('tt9000102')
-  })
+// FilmListEditor:
+it('moves a film by its arrows, keeping the focus on it, and posts the order', async () => {
+  const user = userEvent.setup()
+  const { container } = render(<FilmListEditor list={LIST} search={null} />)
+  await user.click(
+    screen.getByRole('button', { name: 'Descer O Farol de Areia (2012)' }),
+  )
+  expect(posted(container)).toEqual([
+    ['tt9000102', ''],
+    ['tt9000101', 'O mar.'],
+    ['tt9000103', ''],
+  ])
+  expect(document.activeElement?.getAttribute('aria-label')).toBe(
+    'Descer O Farol de Areia (2012)',
+  )
+  // At the end, the focus goes to the arrow that still moves it.
+  await user.keyboard('{Enter}')
+  expect(document.activeElement?.getAttribute('aria-label')).toBe(
+    'Subir O Farol de Areia (2012)',
+  )
+  expect(posted(container).map(([film]) => film)).toEqual([
+    'tt9000102',
+    'tt9000103',
+    'tt9000101',
+  ])
+  expect(
+    screen.getByText(/O Farol de Areia \(2012\) no 3º lugar de 3/),
+  ).toBeTruthy()
+  expect(screen.getByText('Há mudanças não salvas.')).toBeTruthy()
+  await user.click(
+    screen.getByRole('button', { name: 'Subir Maré Baixa (2015)' }),
+  )
+  expect(posted(container)[0]?.[0]).toBe('tt9000102')
+})
 
-  it('takes a film out, edits a note and numbers only a numbered Lista', async () => {
-    const user = userEvent.setup()
-    const { container } = render(<FilmListEditor list={LIST} search={null} />)
-    expect(screen.getByText('1º')).toBeTruthy()
-    await user.click(screen.getByRole('checkbox', { name: 'Numerada' }))
-    expect(screen.queryByText('1º')).toBeNull()
-    await user.click(
-      screen.getByRole('button', { name: 'Tirar Maré Baixa (2015)' }),
-    )
-    expect(document.activeElement?.getAttribute('aria-label')).toBe(
-      'Tirar Quermesse',
-    )
-    await user.type(
-      screen.getByRole('textbox', { name: 'Nota sobre Quermesse' }),
-      'Festa.',
-    )
-    expect(posted(container)).toEqual([
-      ['tt9000101', 'O mar.'],
-      ['tt9000103', 'Festa.'],
-    ])
-    const form = new FormData(
-      container.querySelector<HTMLFormElement>('form[action="/lista/salvar"]')!,
-    )
-    expect([form.get('numerada'), form.get('visibilidade')]).toEqual([
-      null,
-      'publica',
-    ])
-  })
+it('takes a film out, edits a note and numbers only a numbered Lista', async () => {
+  const user = userEvent.setup()
+  const { container } = render(<FilmListEditor list={LIST} search={null} />)
+  expect(screen.getByText('1º')).toBeTruthy()
+  await user.click(screen.getByRole('checkbox', { name: 'Numerada' }))
+  expect(screen.queryByText('1º')).toBeNull()
+  await user.click(
+    screen.getByRole('button', { name: 'Tirar Maré Baixa (2015)' }),
+  )
+  expect(document.activeElement?.getAttribute('aria-label')).toBe(
+    'Tirar Quermesse',
+  )
+  await user.type(
+    screen.getByRole('textbox', { name: 'Nota sobre Quermesse' }),
+    'Festa.',
+  )
+  expect(posted(container)).toEqual([
+    ['tt9000101', 'O mar.'],
+    ['tt9000103', 'Festa.'],
+  ])
+  const form = new FormData(
+    container.querySelector<HTMLFormElement>('form[action="/lista/salvar"]')!,
+  )
+  expect([form.get('numerada'), form.get('visibilidade')]).toEqual([
+    null,
+    'publica',
+  ])
+})
 
-  it('takes the focus to the search when the last film goes', async () => {
-    const user = userEvent.setup()
-    render(
-      <FilmListEditor
-        list={{ ...LIST, items: LIST.items.slice(0, 1) }}
-        search={null}
-      />,
-    )
-    await user.click(
-      screen.getByRole('button', { name: 'Tirar O Farol de Areia (2012)' }),
-    )
-    expect(screen.getByText(/Nenhum filme ainda/)).toBeTruthy()
-    expect(document.activeElement?.getAttribute('name')).toBe('buscar')
-  })
+it('takes the focus to the search when the last film goes', async () => {
+  const user = userEvent.setup()
+  render(
+    <FilmListEditor
+      list={{ ...LIST, items: LIST.items.slice(0, 1) }}
+      search={null}
+    />,
+  )
+  await user.click(
+    screen.getByRole('button', { name: 'Tirar O Farol de Areia (2012)' }),
+  )
+  expect(screen.getByText(/Nenhum filme ainda/)).toBeTruthy()
+  expect(document.activeElement?.getAttribute('name')).toBe('buscar')
+})
 
-  it('puts a film of the search at the end, once', async () => {
-    const user = userEvent.setup()
-    const { container } = render(
-      <FilmListEditor
-        list={{ ...LIST, items: [] }}
-        search={{
+it('puts a film of the search at the end, once', async () => {
+  const user = userEvent.setup()
+  const { container } = render(
+    <FilmListEditor
+      list={{ ...LIST, items: [] }}
+      search={{
+        query: 'farol',
+        found: {
           query: 'farol',
-          found: {
-            query: 'farol',
-            films: [
-              {
-                id: 'tt9000101',
-                title: 'O Farol de Areia',
-                year: 2012,
-                votes: 1000,
-                rating: null,
-                directors: [],
-                brTitle: null,
-                originalTitle: null,
-                exact: false,
-              },
-            ],
-            people: [],
-            genres: [],
-            series: [],
-          },
-        }}
-        done="salva"
-      />,
-    )
-    expect(screen.getAllByRole('status')[0]?.textContent).toBe('Lista salva.')
-    const pick = screen.getByRole('button', {
-      name: /^Pôr O Farol de Areia/,
-    })
-    await user.click(pick)
-    await user.click(pick)
-    expect(posted(container)).toEqual([['tt9000101', '']])
-    expect(screen.getByText(/já está na Lista/)).toBeTruthy()
+          films: [
+            {
+              id: 'tt9000101',
+              title: 'O Farol de Areia',
+              year: 2012,
+              votes: 1000,
+              rating: null,
+              directors: [],
+              brTitle: null,
+              originalTitle: null,
+              exact: false,
+            },
+          ],
+          people: [],
+          genres: [],
+          series: [],
+        },
+      }}
+      done="salva"
+    />,
+  )
+  expect(screen.getAllByRole('status')[0]?.textContent).toBe('Lista salva.')
+  const pick = screen.getByRole('button', {
+    name: /^Pôr O Farol de Areia/,
   })
+  await user.click(pick)
+  await user.click(pick)
+  expect(posted(container)).toEqual([['tt9000101', '']])
+  expect(screen.getByText(/já está na Lista/)).toBeTruthy()
+})
 
-  it('drops a dragged film where it lands', () => {
-    const { container } = render(<FilmListEditor list={LIST} search={null} />)
-    const grips = container.querySelectorAll('[draggable=true]')
-    const rows = container.querySelectorAll('ol > li')
-    const dataTransfer = {
-      setData: () => {},
-      effectAllowed: '',
-      dropEffect: '',
-    }
-    fireEvent.dragStart(grips[2]!, { dataTransfer })
-    fireEvent.dragOver(rows[0]!, { dataTransfer })
-    fireEvent.drop(rows[0]!, { dataTransfer })
-    expect(posted(container).map(([film]) => film)).toEqual([
-      'tt9000103',
-      'tt9000101',
-      'tt9000102',
-    ])
-    // A drop on its own place changes nothing.
-    fireEvent.dragStart(grips[0]!, { dataTransfer })
-    fireEvent.dragEnd(grips[0]!, { dataTransfer })
-    fireEvent.drop(rows[1]!, { dataTransfer })
-    expect(posted(container).map(([film]) => film)[0]).toBe('tt9000103')
-  })
+it('drops a dragged film where it lands', () => {
+  const { container } = render(<FilmListEditor list={LIST} search={null} />)
+  const grips = container.querySelectorAll('[draggable=true]')
+  const rows = container.querySelectorAll('ol > li')
+  const dataTransfer = {
+    setData: () => {},
+    effectAllowed: '',
+    dropEffect: '',
+  }
+  fireEvent.dragStart(grips[2]!, { dataTransfer })
+  fireEvent.dragOver(rows[0]!, { dataTransfer })
+  fireEvent.drop(rows[0]!, { dataTransfer })
+  expect(posted(container).map(([film]) => film)).toEqual([
+    'tt9000103',
+    'tt9000101',
+    'tt9000102',
+  ])
+  // A drop on its own place changes nothing.
+  fireEvent.dragStart(grips[0]!, { dataTransfer })
+  fireEvent.dragEnd(grips[0]!, { dataTransfer })
+  fireEvent.drop(rows[1]!, { dataTransfer })
+  expect(posted(container).map(([film]) => film)[0]).toBe('tt9000103')
+})
 
-  it('says a refusal, and deletes in a second step', () => {
-    render(<FilmListEditor list={LIST} search={null} refusal="filme" />)
-    expect(screen.getByRole('alert').textContent).toContain(
-      'não está no Catálogo',
-    )
-    const remove = screen.getByRole('button', {
-      name: 'Excluir de vez',
-      hidden: true,
-    })
-    expect(remove.closest('form')?.getAttribute('action')).toBe(
-      '/lista/excluir',
-    )
-    expect(
-      screen
-        .getByRole('link', { name: 'Ver como os outros veem' })
-        .getAttribute('href'),
-    ).toBe('/u/ana/lista/far%C3%B3is-1')
+it('says a refusal, and deletes in a second step', () => {
+  render(<FilmListEditor list={LIST} search={null} refusal="filme" />)
+  expect(screen.getByRole('alert').textContent).toContain(
+    'não está no Catálogo',
+  )
+  const remove = screen.getByRole('button', {
+    name: 'Excluir de vez',
+    hidden: true,
   })
+  expect(remove.closest('form')?.getAttribute('action')).toBe('/lista/excluir')
+  expect(
+    screen
+      .getByRole('link', { name: 'Ver como os outros veem' })
+      .getAttribute('href'),
+  ).toBe('/u/ana/lista/far%C3%B3is-1')
 })

@@ -258,79 +258,77 @@ describe('the Nova Sessão form, the Série and refusals', () => {
 const slider = () =>
   screen.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' })
 
-describe('the Nova Sessão form, its Painel', () => {
-  it('posts the step the Dono moved a slider to', () => {
-    const { form } = show()
-    fireEvent.change(slider(), { target: { value: '4' } })
-    expect(posted(form)).toEqual({
-      ok: {
-        attendees: ['bruno'],
-        rule: 'default',
-        moods: [],
-        panel: { popularity: 4 },
-      },
-    })
+// the Nova Sessão form, its Painel:
+it('posts the step the Dono moved a slider to', () => {
+  const { form } = show()
+  fireEvent.change(slider(), { target: { value: '4' } })
+  expect(posted(form)).toEqual({
+    ok: {
+      attendees: ['bruno'],
+      rule: 'default',
+      moods: [],
+      panel: { popularity: 4 },
+    },
   })
+})
 
-  it('reads each step by its label, the default marked', () => {
-    show()
-    expect(slider().getAttribute('aria-valuetext')).toBe('Tanto faz')
-    fireEvent.change(slider(), { target: { value: '5' } })
-    expect(slider().getAttribute('aria-valuetext')).toBe('Bem desconhecido')
-  })
+it('reads each step by its label, the default marked', () => {
+  show()
+  expect(slider().getAttribute('aria-valuetext')).toBe('Tanto faz')
+  fireEvent.change(slider(), { target: { value: '5' } })
+  expect(slider().getAttribute('aria-valuetext')).toBe('Bem desconhecido')
+})
 
-  it('sums up the steps off the default and the Climas above Recomendar', async () => {
-    const { user } = show()
-    const line = () =>
-      screen.getByRole('link', { name: /^Painel:/u }).textContent
-    expect(line()).toBe(DJ_PANEL.allDefault)
-    fireEvent.change(slider(), { target: { value: '4' } })
-    await user.click(
-      within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
-        'checkbox',
-        { name: 'leve' },
-      ),
-    )
-    expect(line()).toBe('Desconhecido · leve')
-  })
+it('sums up the steps off the default and the Climas above Recomendar', async () => {
+  const { user } = show()
+  const line = () => screen.getByRole('link', { name: /^Painel:/u }).textContent
+  expect(line()).toBe(DJ_PANEL.allDefault)
+  fireEvent.change(slider(), { target: { value: '4' } })
+  await user.click(
+    within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
+      'checkbox',
+      { name: 'leve' },
+    ),
+  )
+  expect(line()).toBe('Desconhecido · leve')
+})
 
-  it('shows conhecido and desconhecido as the two ends of the slider', async () => {
-    const { user, form } = show()
-    const chips = screen.getByRole('group', { name: DJ_PANEL.moods })
-    expect(within(chips).queryByRole('checkbox', { name: 'conhecido' })).toBe(
-      null,
-    )
-    await user.click(screen.getByRole('button', { name: 'desconhecido' }))
-    expect(slider()).toHaveProperty('value', '4')
-    await user.click(screen.getByRole('button', { name: 'conhecido' }))
-    expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 2 } } })
-    // Pressed again, the end lets go: the slider is back at its default.
-    await user.click(screen.getByRole('button', { name: 'conhecido' }))
-    expect(posted(form)).toEqual({
-      ok: { attendees: ['bruno'], rule: 'default', moods: [] },
-    })
+it('shows conhecido and desconhecido as the two ends of the slider', async () => {
+  const { user, form } = show()
+  const chips = screen.getByRole('group', { name: DJ_PANEL.moods })
+  expect(within(chips).queryByRole('checkbox', { name: 'conhecido' })).toBe(
+    null,
+  )
+  await user.click(screen.getByRole('button', { name: 'desconhecido' }))
+  expect(slider()).toHaveProperty('value', '4')
+  await user.click(screen.getByRole('button', { name: 'conhecido' }))
+  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 2 } } })
+  // Pressed again, the end lets go: the slider is back at its default.
+  await user.click(screen.getByRole('button', { name: 'conhecido' }))
+  expect(posted(form)).toEqual({
+    ok: { attendees: ['bruno'], rule: 'default', moods: [] },
   })
+})
 
-  it('starts at the step a Clima of the draft names, and at the draft’s panel', () => {
-    let form = showDraft({
-      ...DRAFT,
-      fields: { attendees: ['bruno'], moods: ['leve', 'desconhecido'] },
-    })
-    expect(posted(form)).toEqual({
-      ok: {
-        attendees: ['bruno'],
-        rule: 'default',
-        moods: ['leve'],
-        panel: { popularity: 4 },
-      },
-    })
-    cleanup()
-    form = showDraft({
-      ...DRAFT,
-      fields: { attendees: ['bruno'], panel: { popularity: 1 } },
-    })
-    expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 1 } } })
+it('starts at the step a Clima of the draft names, and at the draft’s panel', () => {
+  let form = showDraft({
+    ...DRAFT,
+    fields: { attendees: ['bruno'], moods: ['leve', 'desconhecido'] },
   })
+  expect(posted(form)).toEqual({
+    ok: {
+      attendees: ['bruno'],
+      rule: 'default',
+      moods: ['leve'],
+      panel: { popularity: 4 },
+    },
+  })
+  cleanup()
+  form = showDraft({
+    ...DRAFT,
+    fields: { attendees: ['bruno'], panel: { popularity: 1 } },
+  })
+  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 1 } } })
 })
 
 describe('the Nova Sessão form, its start', () => {

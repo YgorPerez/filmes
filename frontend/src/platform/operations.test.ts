@@ -393,90 +393,89 @@ describe('EvaluationRuns, when the run throws', () => {
   })
 })
 
-describe('the page', () => {
-  it('says the evaluation is not configured without FILMES_AVALIACOES', async () => {
-    const ops = fake()
-    const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
-    expect(page).toEqual({
-      push: STATUS,
-      evaluation: {
-        folder: 'unset',
-        job: { state: 'idle' },
-        report: null,
-        previous: null,
-      },
-      consult: null,
-      replay: null,
-      schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
-      notifications: null,
-    })
-  })
-
-  it('replays the Sessions only when asked, and says when it failed', async () => {
-    const ops = fake()
-    const runs = new EvaluationRuns(ops)
-    expect(
-      (await operationsPage(ops, runs, undefined, true)).replay,
-    ).toMatchObject({ error: { code: 'internal' } })
-  })
-
-  it('shows the daily Avisos’ last run', async () => {
-    const run = {
-      date: '2026-11-20',
-      started_at: '2026-11-20T15:00:00.000Z',
-      finished_at: '2026-11-20T15:00:02.000Z',
-      sent: 2,
-      dropped: 1,
-      failed: 0,
-    }
-    const ops = fake({ notificationRun: async () => ok(run) })
-    const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
-    expect(page.notifications).toEqual(run)
-  })
-
-  it('shows nothing it could not read, and logs why', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const ops = fake({
-      pushStatus: async () => failure('internal'),
-      schema: async () => failure('internal'),
-      notificationRun: async () => failure('internal'),
-    })
-    const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
-    expect(page).toMatchObject({
-      push: null,
-      schema: null,
-      notifications: null,
-    })
-    expect(log).toHaveBeenCalledTimes(3)
-    log.mockRestore()
-  })
-
-  it('shows the latest report of the folder', async () => {
-    const folder = join(useFixture().root, 'avaliacoes')
-    mkdirSync(folder)
-    writeFileSync(
-      join(folder, '2026-11-02.md'),
-      '## Offline\n\n| Amostra | Pessoas | Recall@50 |\n| --- | ---: | ---: |\n| Pessoas | 4 | 75.0% (3/4) |\n',
-    )
-    writeFileSync(join(folder, '2026-11-19.md'), 'novo')
-    writeFileSync(join(folder, 'notas.txt'), 'outro')
-    const ops = fake({ evaluationsFolder: async () => ok(folder) })
-    expect(await evaluationPanel(ops, new EvaluationRuns(ops))).toEqual({
-      folder: 'ready',
+// the page:
+it('says the evaluation is not configured without FILMES_AVALIACOES', async () => {
+  const ops = fake()
+  const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+  expect(page).toEqual({
+    push: STATUS,
+    evaluation: {
+      folder: 'unset',
       job: { state: 'idle' },
-      report: { date: '2026-11-19', text: 'novo', names: { bruno: 'Bruno' } },
-      previous: { date: '2026-11-02', recall50: 0.75 },
-    })
-    const blind = fake({
-      evaluationsFolder: async () => ok(folder),
-      people: async () => failure('internal'),
-    })
-    expect(
-      (await evaluationPanel(blind, new EvaluationRuns(blind))).report,
-    ).toEqual({ date: '2026-11-19', text: 'novo', names: {} })
-    expect(latestReport(join(folder, 'nenhuma'))).toBeNull()
-    expect(previousMeasure(join(folder, 'nenhuma'))).toBeNull()
+      report: null,
+      previous: null,
+    },
+    consult: null,
+    replay: null,
+    schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
+    notifications: null,
   })
+})
+
+it('replays the Sessions only when asked, and says when it failed', async () => {
+  const ops = fake()
+  const runs = new EvaluationRuns(ops)
+  expect(
+    (await operationsPage(ops, runs, undefined, true)).replay,
+  ).toMatchObject({ error: { code: 'internal' } })
+})
+
+it('shows the daily Avisos’ last run', async () => {
+  const run = {
+    date: '2026-11-20',
+    started_at: '2026-11-20T15:00:00.000Z',
+    finished_at: '2026-11-20T15:00:02.000Z',
+    sent: 2,
+    dropped: 1,
+    failed: 0,
+  }
+  const ops = fake({ notificationRun: async () => ok(run) })
+  const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+  expect(page.notifications).toEqual(run)
+})
+
+it('shows nothing it could not read, and logs why', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const ops = fake({
+    pushStatus: async () => failure('internal'),
+    schema: async () => failure('internal'),
+    notificationRun: async () => failure('internal'),
+  })
+  const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+  expect(page).toMatchObject({
+    push: null,
+    schema: null,
+    notifications: null,
+  })
+  expect(log).toHaveBeenCalledTimes(3)
+  log.mockRestore()
+})
+
+it('shows the latest report of the folder', async () => {
+  const folder = join(useFixture().root, 'avaliacoes')
+  mkdirSync(folder)
+  writeFileSync(
+    join(folder, '2026-11-02.md'),
+    '## Offline\n\n| Amostra | Pessoas | Recall@50 |\n| --- | ---: | ---: |\n| Pessoas | 4 | 75.0% (3/4) |\n',
+  )
+  writeFileSync(join(folder, '2026-11-19.md'), 'novo')
+  writeFileSync(join(folder, 'notas.txt'), 'outro')
+  const ops = fake({ evaluationsFolder: async () => ok(folder) })
+  expect(await evaluationPanel(ops, new EvaluationRuns(ops))).toEqual({
+    folder: 'ready',
+    job: { state: 'idle' },
+    report: { date: '2026-11-19', text: 'novo', names: { bruno: 'Bruno' } },
+    previous: { date: '2026-11-02', recall50: 0.75 },
+  })
+  const blind = fake({
+    evaluationsFolder: async () => ok(folder),
+    people: async () => failure('internal'),
+  })
+  expect(
+    (await evaluationPanel(blind, new EvaluationRuns(blind))).report,
+  ).toEqual({ date: '2026-11-19', text: 'novo', names: {} })
+  expect(latestReport(join(folder, 'nenhuma'))).toBeNull()
+  expect(previousMeasure(join(folder, 'nenhuma'))).toBeNull()
 })
 
 describe('the page, keeping and failing', () => {

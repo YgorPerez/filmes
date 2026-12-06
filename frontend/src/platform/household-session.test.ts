@@ -83,72 +83,71 @@ async function postForm(sessions: Sessions, fields: [string, string][]) {
   return { location, draft: newSessionDraft(token ?? undefined, notes) }
 }
 
-describe('a Casa’s chip on Nova Sessão', () => {
-  it('fills the Presentes with the members and marks the Padrões on top, keeping the Casa', async () => {
-    const sessions = sessionsFromEngine(
-      await engineWithDefaults(useFixture()),
-      'bruno',
-    )
-    const { draft } = await postForm(sessions, [
-      ['presentes', 'bruno'],
-      ['climas', 'tenso'],
-      ['usar-casa', 'casa-do-bruno'],
-    ])
-    expect(draft?.fields).toEqual({
-      attendees: ['bruno', 'iara', 'teo'],
-      rule: 'default',
-      moods: ['tenso', 'leve'],
-      maxDuration: 120,
-      noSad: true,
+// a Casa’s chip on Nova Sessão:
+it('fills the Presentes with the members and marks the Padrões on top, keeping the Casa', async () => {
+  const sessions = sessionsFromEngine(
+    await engineWithDefaults(useFixture()),
+    'bruno',
+  )
+  const { draft } = await postForm(sessions, [
+    ['presentes', 'bruno'],
+    ['climas', 'tenso'],
+    ['usar-casa', 'casa-do-bruno'],
+  ])
+  expect(draft?.fields).toEqual({
+    attendees: ['bruno', 'iara', 'teo'],
+    rule: 'default',
+    moods: ['tenso', 'leve'],
+    maxDuration: 120,
+    noSad: true,
+    household: 'casa-do-bruno',
+  })
+})
+
+it('starts the Painel at the Casa’s steps (#505)', async () => {
+  const engine = await engineWithDefaults(useFixture())
+  const set = await engine.run(
+    setHouseholdDefaults({
       household: 'casa-do-bruno',
-    })
-  })
+      defaults: { moods: ['leve'], panel: { popularity: 4, era: 5 } },
+    }),
+    AS_BRUNO,
+  )
+  expect(set.exitCode).toBe(0)
+  const { draft } = await postForm(sessionsFromEngine(engine, 'bruno'), [
+    ['presentes', 'bruno'],
+    ['painel-popularity', '3'],
+    ['painel-popularity-padrao', '3'],
+    ['painel-tone', '2'],
+    ['painel-tone-padrao', '3'],
+    ['usar-casa', 'casa-do-bruno'],
+  ])
+  expect(draft?.fields.panel).toEqual({ tone: 2, popularity: 4, era: 5 })
+})
 
-  it('starts the Painel at the Casa’s steps (#505)', async () => {
-    const engine = await engineWithDefaults(useFixture())
-    const set = await engine.run(
-      setHouseholdDefaults({
-        household: 'casa-do-bruno',
-        defaults: { moods: ['leve'], panel: { popularity: 4, era: 5 } },
-      }),
-      AS_BRUNO,
-    )
-    expect(set.exitCode).toBe(0)
-    const { draft } = await postForm(sessionsFromEngine(engine, 'bruno'), [
-      ['presentes', 'bruno'],
-      ['painel-popularity', '3'],
-      ['painel-popularity-padrao', '3'],
-      ['painel-tone', '2'],
-      ['painel-tone-padrao', '3'],
-      ['usar-casa', 'casa-do-bruno'],
-    ])
-    expect(draft?.fields.panel).toEqual({ tone: 2, popularity: 4, era: 5 })
+it('"Sem Casa" takes the Casa away, and a Casa she is not in leaves the form', async () => {
+  const sessions = sessionsFromEngine(
+    await engineWithDefaults(useFixture()),
+    'bruno',
+  )
+  const cleared = await postForm(sessions, [
+    ['presentes', 'bruno'],
+    ['casa', 'casa-do-bruno'],
+    ['usar-casa', ''],
+  ])
+  expect(cleared.draft?.fields).toEqual({
+    attendees: ['bruno'],
+    rule: 'default',
+    moods: [],
   })
-
-  it('"Sem Casa" takes the Casa away, and a Casa she is not in leaves the form', async () => {
-    const sessions = sessionsFromEngine(
-      await engineWithDefaults(useFixture()),
-      'bruno',
-    )
-    const cleared = await postForm(sessions, [
-      ['presentes', 'bruno'],
-      ['casa', 'casa-do-bruno'],
-      ['usar-casa', ''],
-    ])
-    expect(cleared.draft?.fields).toEqual({
-      attendees: ['bruno'],
-      rule: 'default',
-      moods: [],
-    })
-    const unknown = await postForm(sessions, [
-      ['presentes', 'bruno'],
-      ['usar-casa', 'outra-casa'],
-    ])
-    expect(unknown.draft?.fields).toEqual({
-      attendees: ['bruno'],
-      rule: 'default',
-      moods: [],
-    })
+  const unknown = await postForm(sessions, [
+    ['presentes', 'bruno'],
+    ['usar-casa', 'outra-casa'],
+  ])
+  expect(unknown.draft?.fields).toEqual({
+    attendees: ['bruno'],
+    rule: 'default',
+    moods: [],
   })
 })
 

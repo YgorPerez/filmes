@@ -1486,87 +1486,86 @@ describe('Meu gosto in the second person', () => {
   })
 })
 
-describe('Meu gosto in the second person', () => {
-  it('says a Letterboxd tag in words', () => {
-    render(
-      <PersonScreen
-        slug="bruno"
-        page={{
-          ...MY_PAGE,
-          stated: [{ ...IARA.stated[1]!, text: 'tag: chuva' }],
-        }}
-      />,
-    )
-    expect(screen.getByText('Marcou com a tag “chuva”')).toBeTruthy()
-    expect(screen.queryByText(/tag: chuva/)).toBeNull()
-  })
+// Meu gosto in the second person:
+it('says a Letterboxd tag in words', () => {
+  render(
+    <PersonScreen
+      slug="bruno"
+      page={{
+        ...MY_PAGE,
+        stated: [{ ...IARA.stated[1]!, text: 'tag: chuva' }],
+      }}
+    />,
+  )
+  expect(screen.getByText('Marcou com a tag “chuva”')).toBeTruthy()
+  expect(screen.queryByText(/tag: chuva/)).toBeNull()
+})
 
-  it('shows the empty Já vistos as a slip with its add fold, and says the Ajustes are all normal', () => {
-    render(<PersonScreen slug="bruno" page={MY_PAGE} />)
-    const seen = section(PERSON.seen.title)
-    expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
-    expect(within(seen).getByText(PERSON.seen.add)).toBeTruthy()
-    expect(
-      within(section(PERSON.adjustments.title)).getByText(
-        PERSON.adjustments.noneChanged,
-      ),
-    ).toBeTruthy()
-    expect(
-      within(section(PERSON.adjustments.title)).getByText(
-        PERSON.adjustments.ownLead,
-      ),
-    ).toBeTruthy()
-  })
+it('shows the empty Já vistos as a slip with its add fold, and says the Ajustes are all normal', () => {
+  render(<PersonScreen slug="bruno" page={MY_PAGE} />)
+  const seen = section(PERSON.seen.title)
+  expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
+  expect(within(seen).getByText(PERSON.seen.add)).toBeTruthy()
+  expect(
+    within(section(PERSON.adjustments.title)).getByText(
+      PERSON.adjustments.noneChanged,
+    ),
+  ).toBeTruthy()
+  expect(
+    within(section(PERSON.adjustments.title)).getByText(
+      PERSON.adjustments.ownLead,
+    ),
+  ).toBeTruthy()
+})
 
-  it('leaves her site Notas out of Já vistos', () => {
-    render(<PersonScreen slug="bruno" page={MY_PAGE} />)
-    const seen = section(PERSON.seen.title)
-    expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
-  })
+it('leaves her site Notas out of Já vistos', () => {
+  render(<PersonScreen slug="bruno" page={MY_PAGE} />)
+  const seen = section(PERSON.seen.title)
+  expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
+})
 
-  it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#569)', () => {
-    const page: PersonPage = {
-      ...MY_PAGE,
-      seen: [
-        ...MY_PAGE.seen,
-        {
-          film: 'tt9000702',
-          title: 'A Última Estação',
-          rating: null,
-          date: '2026-11-20',
-          source: RATING_SCREEN_SOURCE,
-          factId: 'vistos:10',
-        },
-      ],
-    }
-    render(<PersonScreen slug="bruno" page={page} />)
-    const seen = section(PERSON.seen.title)
-    expect(within(seen).getByText('A Última Estação')).toBeTruthy()
-    expect(within(seen).queryByText('Fronteira')).toBeNull()
-  })
-
-  it('names the next step after ten Notas', () => {
-    const setup = (done: boolean): MyStart => ({
-      mcpUrl: 'https://filmes.example/mcp',
-      setup: {
-        ratings: 10,
-        fewRatings: true,
-        steps: SETUP_STEPS.map((step) => ({
-          step,
-          done: step !== 'connector' || done,
-          skipped: false,
-        })),
+it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#569)', () => {
+  const page: PersonPage = {
+    ...MY_PAGE,
+    seen: [
+      ...MY_PAGE.seen,
+      {
+        film: 'tt9000702',
+        title: 'A Última Estação',
+        rating: null,
+        date: '2026-11-20',
+        source: RATING_SCREEN_SOURCE,
+        factId: 'vistos:10',
       },
-    })
-    const rated = { ...MY_PAGE, ratings: TEN_RATINGS }
-    expect(glanceSteps(setup(false), rated)).toEqual([
-      PERSON.glance.steps.connector,
-    ])
-    expect(
-      glanceSteps(setup(true), { ...rated, openQuestions: IARA.openQuestions }),
-    ).toEqual([PERSON.glance.steps.questions])
-    expect(glanceSteps(setup(true), rated)).toEqual([PERSON.glance.steps.ask])
+    ],
+  }
+  render(<PersonScreen slug="bruno" page={page} />)
+  const seen = section(PERSON.seen.title)
+  expect(within(seen).getByText('A Última Estação')).toBeTruthy()
+  expect(within(seen).queryByText('Fronteira')).toBeNull()
+})
+
+it('names the next step after ten Notas', () => {
+  const setup = (done: boolean): MyStart => ({
+    mcpUrl: 'https://filmes.example/mcp',
+    setup: {
+      ratings: 10,
+      fewRatings: true,
+      steps: SETUP_STEPS.map((step) => ({
+        step,
+        done: step !== 'connector' || done,
+        skipped: false,
+      })),
+    },
   })
+  const rated = { ...MY_PAGE, ratings: TEN_RATINGS }
+  expect(glanceSteps(setup(false), rated)).toEqual([
+    PERSON.glance.steps.connector,
+  ])
+  expect(
+    glanceSteps(setup(true), { ...rated, openQuestions: IARA.openQuestions }),
+  ).toEqual([PERSON.glance.steps.questions])
+  expect(glanceSteps(setup(true), rated)).toEqual([PERSON.glance.steps.ask])
 })
 
 describe('Meu gosto in the second person', () => {

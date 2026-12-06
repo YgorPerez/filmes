@@ -58,80 +58,76 @@ const send = (
     ORIGIN,
   ).then((r) => r.headers.get('Location'))
 
-describe('the Padrões form', () => {
-  it('saves the defaults as the Dono and goes back to the Casa saying so', async () => {
-    const engine = useEngine()
-    const port = householdDefaultsFromEngine(engine)
-    expect(
-      await send(port, [
-        ['climas', 'leve'],
-        ['climas', 'pra rir'],
-        ['sem-climas', 'assustador'],
-        ['crianca', '0'],
-        ['duracao', '110'],
-        ['desde', '1990'],
-        ['idioma', 'pt'],
-        ['sem-tristeza', 'sim'],
-        ['sem-lento', 'sim'],
-        ['sem-ja-visto', 'sim'],
-      ]),
-    ).toBe('/casas/casa-do-bruno?padroes=salvos#padroes')
-    const read = await engine.run(
-      readHousehold({ household: 'casa-do-bruno' }),
-      { owner: 'bruno' },
-    )
-    expect(read.exitCode === 0 && read.output.defaults).toEqual({
-      moods: ['leve', 'pra rir'],
-      noMoods: ['assustador'],
-      child: 0,
-      maxDuration: 110,
-      since: 1990,
-      language: 'pt',
-      unseen: true,
-      noSlow: true,
-      noSad: true,
-    })
-    // Nothing marked: no defaults.
-    expect(await send(port, [])).toBe(
-      '/casas/casa-do-bruno?padroes=salvos#padroes',
-    )
-  })
-
-  it('saves Só o que temos as the Casa’s services, with none of its own (#500)', async () => {
-    const engine = useEngine()
-    const port = householdDefaultsFromEngine(engine)
+// the Padrões form:
+it('saves the defaults as the Dono and goes back to the Casa saying so', async () => {
+  const engine = useEngine()
+  const port = householdDefaultsFromEngine(engine)
+  expect(
     await send(port, [
-      ['so-o-que-temos', 'sim'],
-      ['servico', '8'],
-    ])
-    const read = await engine.run(
-      readHousehold({ household: 'casa-do-bruno' }),
-      { owner: 'bruno' },
-    )
-    expect(read.exitCode === 0 && read.output.defaults).toEqual({
-      onlyOurs: {},
-    })
+      ['climas', 'leve'],
+      ['climas', 'pra rir'],
+      ['sem-climas', 'assustador'],
+      ['crianca', '0'],
+      ['duracao', '110'],
+      ['desde', '1990'],
+      ['idioma', 'pt'],
+      ['sem-tristeza', 'sim'],
+      ['sem-lento', 'sim'],
+      ['sem-ja-visto', 'sim'],
+    ]),
+  ).toBe('/casas/casa-do-bruno?padroes=salvos#padroes')
+  const read = await engine.run(readHousehold({ household: 'casa-do-bruno' }), {
+    owner: 'bruno',
   })
+  expect(read.exitCode === 0 && read.output.defaults).toEqual({
+    moods: ['leve', 'pra rir'],
+    noMoods: ['assustador'],
+    child: 0,
+    maxDuration: 110,
+    since: 1990,
+    language: 'pt',
+    unseen: true,
+    noSlow: true,
+    noSad: true,
+  })
+  // Nothing marked: no defaults.
+  expect(await send(port, [])).toBe(
+    '/casas/casa-do-bruno?padroes=salvos#padroes',
+  )
+})
 
-  it('saves the Painel’s steps off the default (#505)', async () => {
-    const engine = useEngine()
-    expect(
-      await send(householdDefaultsFromEngine(engine), [
-        ['painel-popularity', '4'],
-        ['painel-popularity-padrao', '3'],
-        ['painel-tone', '3'],
-        ['painel-tone-padrao', '3'],
-        ['painel-era', '5'],
-        ['painel-era-padrao', '3'],
-      ]),
-    ).toBe('/casas/casa-do-bruno?padroes=salvos#padroes')
-    const read = await engine.run(
-      readHousehold({ household: 'casa-do-bruno' }),
-      { owner: 'bruno' },
-    )
-    expect(read.exitCode === 0 && read.output.defaults).toEqual({
-      panel: { popularity: 4, era: 5 },
-    })
+it('saves Só o que temos as the Casa’s services, with none of its own (#500)', async () => {
+  const engine = useEngine()
+  const port = householdDefaultsFromEngine(engine)
+  await send(port, [
+    ['so-o-que-temos', 'sim'],
+    ['servico', '8'],
+  ])
+  const read = await engine.run(readHousehold({ household: 'casa-do-bruno' }), {
+    owner: 'bruno',
+  })
+  expect(read.exitCode === 0 && read.output.defaults).toEqual({
+    onlyOurs: {},
+  })
+})
+
+it('saves the Painel’s steps off the default (#505)', async () => {
+  const engine = useEngine()
+  expect(
+    await send(householdDefaultsFromEngine(engine), [
+      ['painel-popularity', '4'],
+      ['painel-popularity-padrao', '3'],
+      ['painel-tone', '3'],
+      ['painel-tone-padrao', '3'],
+      ['painel-era', '5'],
+      ['painel-era-padrao', '3'],
+    ]),
+  ).toBe('/casas/casa-do-bruno?padroes=salvos#padroes')
+  const read = await engine.run(readHousehold({ household: 'casa-do-bruno' }), {
+    owner: 'bruno',
+  })
+  expect(read.exitCode === 0 && read.output.defaults).toEqual({
+    panel: { popularity: 4, era: 5 },
   })
 })
 
