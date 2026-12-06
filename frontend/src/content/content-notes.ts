@@ -7,7 +7,7 @@ import { sessionLinkSearch } from './session-link-address'
 // logged-in Dono, or with the Link da Sessão the page was opened by.
 
 /** The film's notes (`appContentNotes`), or null. */
-export const readContentNotes = createServerFn({ method: 'GET' })
+const readContentNotes = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const search = (value ?? {}) as Record<string, unknown>
