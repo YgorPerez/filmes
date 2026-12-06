@@ -218,7 +218,7 @@ const trailerOf = (answer: CachedAnswer | undefined): string | null => {
 }
 
 /** The titles of a film in TMDB's pt-BR lookup. */
-export interface FoundTitles {
+interface FoundTitles {
   readonly title: string
   readonly originalTitle: string
 }
