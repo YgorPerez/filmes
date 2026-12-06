@@ -1,4 +1,4 @@
-import { Suspense, use } from 'react'
+import { Suspense, use, type ReactNode } from 'react'
 import type { HomeData } from '#/platform/setup-guide'
 import type { HomeShelves } from '#/platform/shelves'
 import { Ask, Guide, Latest, NoSession } from './home-parts'
@@ -17,19 +17,23 @@ function LoadedShelves({ shelves }: { shelves: Promise<HomeShelves> }) {
 }
 
 /** The home page, for the Dono who is logged in. `shelves` come later
- * than the rest; without them, no row. */
+ * than the rest; without them, no row. `reminder`: her Perguntas do
+ * Stremio (#698), under the counter. */
 export function Home({
   home,
   shelves,
+  reminder,
 }: {
   home: HomeData
   shelves?: Promise<HomeShelves>
+  reminder?: ReactNode
 }) {
   const setup = home.setup
   const guiding = setup !== null && isGuiding(setup)
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-2xl">
       <Ask />
+      {reminder}
       {shelves && (
         <Suspense fallback={<ShelvesLoading />}>
           <LoadedShelves shelves={shelves} />
