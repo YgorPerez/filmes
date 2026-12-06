@@ -64,6 +64,7 @@ export const LINKS = [
   'genre',
   'cinematography',
   'producer',
+  'creator',
 ] as const satisfies readonly Link[]
 
 /** An Ajuste's nível [level]; `normal` is never written to the file. */

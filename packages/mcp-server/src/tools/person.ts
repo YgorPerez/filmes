@@ -142,7 +142,7 @@ const input = z.object({
     .enum(LINKS)
     .optional()
     .describe(
-      'adjust: o elo, director (diretor), writer (roteiro), cast (elenco), series (série), genre (gênero), cinematography (fotografia) ou producer (produtor)',
+      'adjust: o elo, director (diretor), writer (roteiro), cast (elenco), series (série), genre (gênero), cinematography (fotografia), producer (produtor) ou creator (criador de série)',
     ),
   level: z
     .enum(LEVELS)
