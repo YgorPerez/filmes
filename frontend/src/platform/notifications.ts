@@ -4,12 +4,16 @@
 // a web push (`web-push.ts`) whose message the service worker shows
 // (`service-worker-push.js`): the title, the body, the address it opens
 // and the tag that makes a newer Aviso of the Session replace the older.
-// The address is the Como foi page of the Pessoa, signed today, or Contar
-// como foi of the Session. Without the VAPID key or the site's origin the
-// sender does not start. Server only.
+// The address is the Como foi page of the Pessoa, signed today, Contar
+// como foi of the Session, or the Session link with her chosen (the
+// Convite, #585). Without the VAPID key or the site's origin the sender
+// does not start, and no Convite goes. The Convites of a Session go right
+// after the commit that opened it or changed its Presentes, in the
+// background (`inviteAttendees`). Server only.
 
 import {
   notificationSchedule,
+  sendSessionInvites,
   type Engine,
   type Notification,
   type NotificationRun,
@@ -18,6 +22,7 @@ import {
 import { feedbackPath } from '#/content/session-paths'
 import { appEngine, logEngineError } from './engine'
 import { quickReactionLink } from './quick-reaction'
+import { signedSessionLink } from './session-link'
 import { serverEnv } from './server-env'
 import { sendPush } from './web-push'
 
@@ -47,6 +52,13 @@ async function addressOf(
 ): Promise<string | null> {
   const origin = serverEnv(env).APP_ORIGIN
   if (!origin) return null
+  if (notification.target === 'sessionLink')
+    return signedSessionLink(
+      notification.session,
+      database,
+      origin,
+      notification.person,
+    )
   return notification.target === 'tell'
     ? new URL(feedbackPath(notification.session), origin).href
     : quickReactionLink(
@@ -110,4 +122,29 @@ export function startNotificationSender(
   void engine.run(notificationSchedule(send, logRun)).then((outcome) => {
     if (outcome.exitCode !== 0) logEngineError(outcome)
   })
+}
+
+/** The Convites Session `session` owes (#585), sent as `owner` acts, off
+ * the request: the Session's page never waits for them and never fails by
+ * them. Nothing without the VAPID key or the site's origin. */
+export function inviteAttendees(
+  session: string,
+  owner: string,
+  engine: Engine = appEngine(),
+  env: NodeJS.ProcessEnv = process.env,
+  pushFetch: typeof fetch = globalThis.fetch,
+): Promise<void> {
+  const { FILMES_VAPID_CHAVE, APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv(env)
+  if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) return Promise.resolve()
+  const send = notificationSender({
+    engine,
+    database: AUTH_DATABASE_PATH,
+    env,
+    fetch: pushFetch,
+  })
+  return engine
+    .run(sendSessionInvites(session, send), { owner })
+    .then((outcome) => {
+      if (outcome.exitCode !== 0) logEngineError(outcome)
+    })
 }

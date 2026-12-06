@@ -360,9 +360,13 @@ export {
   notificationSchedule,
   sendDueNotifications,
   type NotificationRun,
+} from './notifications/daily.ts'
+export {
   type NotificationSend,
   type PushOutcome,
-} from './notifications/daily.ts'
+  type Tally as NotificationTally,
+} from './notifications/deliver.ts'
+export { sendSessionInvites } from './notifications/invites.ts'
 export {
   dropPushSubscription,
   pushSubscriptions,

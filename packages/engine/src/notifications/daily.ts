@@ -6,20 +6,11 @@
 //
 // The day's run is claimed first, in one store transaction
 // (`notifications/last-run.json`): a second run that day, from a restart
-// or from the other container of a blue-green switch, sends nothing. Then,
-// per Aviso, the Pessoa is marked before the push (`markNotified`), so two
-// runs that overlap still send her each Aviso at most once. Her browsers'
-// answers:
-//
-// - `sent`: done.
-// - `gone` (404, 410): the browser dropped the Inscrição; it is deleted.
-// - `failed`: logged and counted, not retried that day. When none of her
-//   browsers took it, the mark is taken back and the next day's run tries
-//   again, while the kind still has her due (the Lembrete, until D+3).
-//
-// A Pessoa with no browser that takes the kind is not marked: a browser
-// she subscribes before the Aviso stops being due still gets it. The file
-// keeps the last run (when, how many sent, dropped and failed), which
+// or from the other container of a blue-green switch, sends nothing. Each
+// Aviso then goes as `deliver.ts` says: a failed one is not retried that
+// day, and when none of her browsers took it the next day's run tries
+// again, while the kind still has her due (the Lembrete, until D+3). The
+// file keeps the last run (when, how many sent, dropped and failed), which
 // Operações shows.
 
 import { Clock, DateTime, Duration, Effect } from 'effect'
@@ -28,28 +19,12 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { Run } from '../runtime/Run.ts'
 import { TIME_ZONE } from '../runtime/Today.ts'
 import { NOTIFICATION_KINDS } from './kinds/index.ts'
-import type { Notification } from './Notification.ts'
-import { markNotified, unmarkNotified } from './notified.ts'
-import {
-  dropPushSubscription,
-  pushSubscriptions,
-  takesKind,
-  type PushSubscription,
-} from './subscriptions.ts'
+import { deliverAll, type NotificationSend, type Tally } from './deliver.ts'
 
 /** The hour of the day the Avisos go, in São Paulo. */
 const SENDING_HOUR = 12
 
 const LAST_RUN = 'notifications/last-run.json'
-
-/** What a push service answered for one browser. */
-export type PushOutcome = 'sent' | 'gone' | 'failed'
-
-/** Pushes one Aviso to one browser. A rejection counts as `failed`. */
-export type NotificationSend = (
-  notification: Notification,
-  subscription: PushSubscription,
-) => Promise<PushOutcome>
 
 /** One day's run, as Operações shows it. */
 export interface NotificationRun {
@@ -151,53 +126,6 @@ const claimDay = (date: string) =>
     )
   })
 
-interface Tally {
-  sent: number
-  dropped: number
-  failed: number
-}
-
-/** One Aviso to every browser of hers that takes its kind. */
-const deliver = (
-  notification: Notification,
-  date: string,
-  send: NotificationSend,
-  tally: Tally,
-) =>
-  Effect.gen(function* () {
-    const browsers = (yield* pushSubscriptions(notification.person)).filter(
-      (s) => takesKind(s, notification.kind),
-    )
-    if (browsers.length === 0) return
-    const mark = {
-      kind: notification.kind,
-      session: notification.session,
-      person: notification.person,
-    }
-    if (!(yield* markNotified({ ...mark, date }))) return
-    let reached = false
-    let failed = false
-    for (const browser of browsers) {
-      const outcome = yield* Effect.promise(() =>
-        send(notification, browser).catch((): PushOutcome => 'failed'),
-      )
-      if (outcome === 'sent') {
-        reached = true
-        tally.sent++
-      } else if (outcome === 'gone') {
-        yield* dropPushSubscription(browser.endpoint)
-        tally.dropped++
-      } else {
-        failed = true
-        tally.failed++
-        yield* Effect.logWarning(
-          `notifications: ${notification.kind} for ${notification.person} in ${notification.session} failed on ${browser.device}`,
-        )
-      }
-    }
-    if (!reached && failed) yield* unmarkNotified(mark)
-  })
-
 /** Today's run, once: every kind's due Avisos to the browsers that take
  * them; null when today's run was already claimed. See the header. */
 export const sendDueNotifications = (
@@ -209,18 +137,7 @@ export const sendDueNotifications = (
     if (claimed === null) return null
     const tally: Tally = { sent: 0, dropped: 0, failed: 0 }
     for (const kind of NOTIFICATION_KINDS)
-      for (const notification of yield* kind.due(today))
-        yield* deliver(notification, today, send, tally).pipe(
-          Effect.catchCause((cause) =>
-            Effect.andThen(
-              Effect.sync(() => tally.failed++),
-              Effect.logError(
-                `notifications: ${notification.kind} for ${notification.person} in ${notification.session}`,
-                cause,
-              ),
-            ),
-          ),
-        )
+      yield* deliverAll(yield* kind.due(today), today, send, tally)
     const run = { ...claimed, ...tally, finished_at: yield* nowIso }
     yield* writeRun(`notifications ${today}: ${tally.sent} sent`, run)
     return run
