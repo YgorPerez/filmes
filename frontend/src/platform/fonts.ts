@@ -1,10 +1,7 @@
 // The self-hosted fonts (DESIGN.md, Typography): Rubik 500, 700 and 800 and
 // Permanent Marker 400, latin subset, in woff2, at `/fonts/*` with the
 // stylesheet that declares them and their licenses. The app links
-// `/fonts/fonts.css`; the Cartaz's MCP Apps view links the same file from
-// the app's origin (`packages/mcp-server/src/billboard-view.ts`), since MCP
-// Apps' CSP takes no font in `data:`. The view's frame is on the host's
-// origin, so every answer lets any origin read it.
+// `/fonts/fonts.css`.
 //
 // The files live in `src/fonts/` and go into the server bundle (`?inline`,
 // `?raw`): their paths and headers are this module's, not the static
@@ -112,8 +109,6 @@ export function fontRequest(request: Request): Response | null {
       'content-type': file.type,
       // A month: the names carry no hash, and a new face gets a new name.
       'cache-control': 'public, max-age=2592000',
-      'access-control-allow-origin': '*',
-      'cross-origin-resource-policy': 'cross-origin',
     },
   })
 }

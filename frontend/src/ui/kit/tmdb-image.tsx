@@ -25,7 +25,7 @@ const SIZED = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w\d+|original)(\/.+)$/
 
 /** The `srcset` of a TMDB URL at each width of its kind; `undefined` for
  * a URL that is not TMDB's, which is left as it is. */
-export function tmdbSrcSet(src: string, kind: TmdbImageKind) {
+function tmdbSrcSet(src: string, kind: TmdbImageKind) {
   const match = SIZED.exec(src)
   if (match === null) return undefined
   const [, base, file] = match

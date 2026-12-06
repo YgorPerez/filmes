@@ -1,7 +1,6 @@
 import type { Billboard as BillboardModel, BillboardLine } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
-import { Avatar } from './kit/person'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
 // "Saiu da prateleira"), and the Força the cards repeat on each Evidência.
@@ -42,49 +41,6 @@ export function AgainstMark() {
     <span className="inline-block rounded-pill border-(length:--border-width-stroke) border-rule px-1.5 align-[1px] font-display text-label whitespace-nowrap text-ink-2 uppercase">
       {BILLBOARD.against}
     </span>
-  )
-}
-
-/** In Claude, where no page head names them: a Presente per avatar with
- * her name ("Você" for the Dono who looks), and the three Forças in words
- * on a line of their own, so the legend never runs into the names
- * (#277). */
-export function PeopleLegend({
-  billboard,
-  named = false,
-}: {
-  billboard: BillboardModel
-  /** The closed Session's lines above name every Presente with her
-   * avatar: the same faces are not said again (#351). */
-  named?: boolean
-}) {
-  return (
-    <div className="flex flex-col gap-xs text-meta text-ink-2">
-      {!named && (
-        <ul
-          aria-label={BILLBOARD.view.attendees}
-          className="flex flex-wrap items-center gap-x-xl gap-y-xs"
-        >
-          {billboard.attendees.map((p) => (
-            <li
-              key={p.slug}
-              className="inline-flex items-center gap-xs text-ink"
-            >
-              <Avatar person={p} />
-              {p.label}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="flex flex-wrap items-center gap-x-xl gap-y-xs">
-        {(['strong', 'moderate', 'weak'] as const).map((level) => (
-          <span key={level} className="inline-flex items-center gap-xs">
-            <Strength strength={level} />
-            {BILLBOARD.strength[level]}
-          </span>
-        ))}
-      </p>
-    </div>
   )
 }
 
