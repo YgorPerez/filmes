@@ -67,7 +67,7 @@ function Toggle({
   )
 }
 
-const GRID = 'grid grid-cols-2 gap-sm sm:grid-cols-3'
+const GRID = 'grid grid-cols-1 gap-sm min-[420px]:grid-cols-2 sm:grid-cols-3'
 
 /** The services not among the common ones: the Casa's always, and the
  * ones whose name has what was typed. */
