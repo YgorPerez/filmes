@@ -55,6 +55,7 @@ export type FilmSheet = Pick<
   BillboardFilm,
   | 'imdbUrl'
   | 'trailer'
+  | 'watchProviders'
   | 'imdbRatingText'
   | 'votesText'
   | 'chips'
@@ -101,6 +102,9 @@ export async function filmSheets(
 const sheetOf = (film: BillboardFilm): FilmSheet => ({
   imdbUrl: film.imdbUrl,
   ...(film.trailer !== undefined && { trailer: film.trailer }),
+  ...(film.watchProviders !== undefined && {
+    watchProviders: film.watchProviders,
+  }),
   imdbRatingText: film.imdbRatingText,
   votesText: film.votesText,
   chips: film.chips,
