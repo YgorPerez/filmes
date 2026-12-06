@@ -1,0 +1,56 @@
+// The home's Prateleiras (#654), over the build and the fixture copy:
+// Bruno, given 9 Notas more to reach the 20 of `[rating_percentile]
+// min_ratings`, sees "Para você" under the counter, and a tap lands on the
+// film's page; Vera, with no Nota, sees no shelf. Writes Bruno's 9 Notas,
+// the same on a retry and in the other project.
+// `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
+
+import { personRate } from '@filmes/engine'
+import { engineRun, expect, loginAs, loginAsBruno, snap, test } from './support'
+
+/** Films Bruno had not rated, none of them a neighbour of his Notas. */
+const MORE = [
+  'tt9005501',
+  'tt9005502',
+  'tt9005503',
+  'tt9005504',
+  'tt9005801',
+  'tt9005802',
+  'tt9005803',
+  'tt9028401',
+  'tt9028402',
+]
+
+test('Para você on the home, and a tap opens the film', async ({
+  page,
+}, info) => {
+  await engineRun((engine) =>
+    engine.run(
+      personRate({
+        person: 'bruno',
+        ratings: MORE.map((film) => ({ film, rating: 6 })),
+      }),
+    ),
+  )
+  await loginAsBruno(page)
+
+  const forYou = page.getByRole('region', { name: 'Para você' })
+  await expect(forYou).toBeVisible()
+  await snap(page, info, 'home-shelves')
+
+  const first = forYou.getByRole('link').first()
+  const href = await first.getAttribute('href')
+  expect(href).toMatch(/^\/filme\/tt\d+$/)
+  await first.click()
+  await expect(page).toHaveURL(new RegExp(`${href}$`))
+})
+
+test('a Dono with few Notas gets no shelf', async ({ page }) => {
+  await loginAs(page, 'vera@example.org')
+
+  await expect(
+    page.getByRole('heading', { name: 'O que vai ser hoje?' }),
+  ).toBeVisible()
+  await expect(page.getByText('Separando os filmes…')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Para você' })).toHaveCount(0)
+})

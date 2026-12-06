@@ -1,0 +1,74 @@
+// The home's Prateleiras (#654): the engine's `shelves` (#653) for the
+// logged-in Dono, each film with its cover, and none for a Dono with fewer
+// Notas than `[rating_percentile] min_ratings`. Every fixture Pessoa has
+// fewer than the 20 of `config/weights.toml`; Bruno, with 11, gets past a
+// minimum of 5.
+import { makeEngine } from '@filmes/engine'
+import { expect, test } from 'vite-plus/test'
+import { useFixture } from '../../../packages/engine/test/fixture'
+import { weightsWith } from '../../../packages/engine/test/recommendation/support'
+import { RECORDED } from '../../../packages/engine/test/sources/support'
+import { homeShelves } from './shelves'
+
+const withEngine =
+  (
+    body: (engine: ReturnType<typeof makeEngine>) => Promise<void>,
+    minRatings?: number,
+  ) =>
+  async () => {
+    const fixture = useFixture()
+    const engine = makeEngine({
+      ...fixture.vars,
+      ...RECORDED,
+      ...(minRatings === undefined
+        ? {}
+        : weightsWith(
+            fixture,
+            'min_ratings = 20',
+            `min_ratings = ${minRatings}`,
+          )),
+    })
+    try {
+      await body(engine)
+    } finally {
+      await engine.dispose()
+    }
+  }
+
+test(
+  'a Dono with enough Notas gets Para você first, each film with its cover',
+  withEngine(async (engine) => {
+    const out = await homeShelves(engine, 'bruno')
+
+    expect(out.hidden).toBe(false)
+    const forYou = out.shelves[0]
+    expect(forYou?.title).toBe('Para você')
+    expect(forYou?.films).toHaveLength(12)
+    expect(forYou?.films[0]).toEqual({
+      id: expect.stringMatching(/^tt/),
+      title: expect.any(String),
+      year: expect.any(Number),
+      poster: expect.toBeOneOf([null, expect.any(String)]),
+    })
+  }, 5),
+)
+
+test(
+  'a Dono below the minimum of Notas gets no shelves',
+  withEngine(async (engine) => {
+    expect(await homeShelves(engine, 'bruno')).toEqual({
+      hidden: true,
+      shelves: [],
+    })
+  }),
+)
+
+test(
+  'a Dono the engine does not know gets no shelves',
+  withEngine(async (engine) => {
+    expect(await homeShelves(engine, 'ninguem')).toEqual({
+      hidden: false,
+      shelves: [],
+    })
+  }, 5),
+)

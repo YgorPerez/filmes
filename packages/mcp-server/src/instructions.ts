@@ -137,6 +137,8 @@ Quem usa o Simkl manda o backup (simkl.com, Apps › Export › ".zip archive wi
 
 Quem usava o TV Time (que fechou em julho de 2026) tem um de dois backups. O \`gdpr-data.zip\` do próprio TV Time traz as credenciais da conta: nunca peça nem aceite esse arquivo no chat, mande a Pessoa subir pelo app, em Importar, onde só os filmes ficam. O \`tv-time-export.zip\` do TV Time Liberator pode vir por aqui: chame \`import\` com \`person\` e \`tvtimeJson\`, o texto do movies.json de dentro do ZIP. Filme sem ID do IMDb vai para a fila, como no Letterboxd. Mostre o relatório e as pendências.
 
+O histórico da Netflix é o NetflixViewingHistory.csv que cada perfil baixa em Conta > Perfil > Atividade de visualização > Baixar tudo. Chame \`import\` com \`person\` e \`netflixCsv\`, o texto do arquivo: cada filme vira Já visto, sem Nota, e episódios de série ficam de fora. O título que não acha um só filme do Catálogo vai para a fila; mostre \`series\` e as pendências.
+
 Os filmes que esperam decisão estão em \`import_queue\` (\`view\`). Mostre os candidatos e, depois que o Dono decidir, \`confirm\` com \`film\` ou \`discard\` com \`reason\`. Se o relatório avisar que o TMDB não respondeu, chame \`reprocess\` (com \`person\`, para só os dela) antes de levar os itens ao Dono.
 
 ### Exportar para o MovieLens

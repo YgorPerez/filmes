@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { Home } from './home'
 import { HOME_DATA, setupOf } from './home.fixture'
+import { SHELVES_DATA } from './shelves.fixture'
 
 const meta = {
   component: Home,
@@ -34,4 +35,20 @@ export const Guiding: Story = {
 
 export const HalfwayThroughTheGuide: Story = {
   args: { home: { ...HOME_DATA, setup: setupOf({ taste: 'done' }, 10) } },
+}
+
+export const WithShelves: Story = {
+  args: { shelves: Promise.resolve(SHELVES_DATA) },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByRole('region', { name: 'Para você' }),
+    ).toBeVisible()
+  },
+}
+
+export const ShelvesLoading: Story = {
+  args: { shelves: new Promise(() => {}) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toBeVisible()
+  },
 }
