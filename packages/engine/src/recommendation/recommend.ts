@@ -91,12 +91,14 @@ import {
   isKept,
   isNew,
   keptWarning,
+  nominationRefusal,
   place,
   rankKept,
   type Dropped,
   type RemovalCause,
   type Regenerate,
 } from './kept.ts'
+import { nominationLine } from './nomination.ts'
 import { resolveMoods } from './moods.ts'
 import {
   DEFAULT_RULE,
@@ -157,6 +159,18 @@ export interface RecommendedFilm extends FilmHeader {
   readonly bet?: true
   /** The Histórico de apostas required a higher Nota prevista. */
   readonly cautiousBet?: true
+  /** Only on a nominated film (#506): who nominated it, by slug. */
+  readonly nominatedBy?: ReadonlyArray<string>
+}
+
+/** A nominated film that did not enter (#506), and why. */
+export interface RefusedNomination {
+  readonly id: string
+  readonly title: string
+  /** Who nominated it, by slug. */
+  readonly people: ReadonlyArray<string>
+  /** "Cais 3 tem o Veto de Iara (terror)". */
+  readonly reason: string
 }
 
 export interface Recommendation {
@@ -186,6 +200,8 @@ export interface Recommendation {
   /** Only when the list came up short and a Restrição was relaxed to fill
    * it (#358): which, and how many of the films came in by it. */
   readonly relaxed?: ReadonlyArray<RelaxedConstraint>
+  /** Only when some nominated film did not enter (#506). */
+  readonly refusedNominations?: ReadonlyArray<RefusedNomination>
 }
 
 export interface RankOptions {
@@ -790,7 +806,7 @@ const keptThatPass = (
     const fixed: Ordered[] = []
     for (const item of ordered) {
       if (!r.kept(item.film.id)) continue
-      if (yield* asked.passesOnDemand(item.film, true)) fixed.push(item)
+      if (yield* asked.passesOnDemand(item.film, 0)) fixed.push(item)
       else {
         const by = asked.removedBy.get(item.film.id)
         if (by === undefined) throw pythonError('KeyError', `'${item.film.id}'`)
@@ -958,17 +974,25 @@ const satisfactionPositions = (
   return { positionUnweighed, contested }
 }
 
+const allNames = (
+  db: Connection,
+): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
+  Effect.map(
+    db.all('SELECT slug, nome FROM pessoas'),
+    (rows) =>
+      new Map(rows.map((row) => [text(row, 'slug'), text(row, 'nome')])),
+  )
+
+/** The Pessoas' names, when a line names someone: the satisfaction's
+ * or a nomination's (#506). */
 const personNames = (
   db: Connection,
   adjustment: ReadonlyMap<string, number>,
+  nominated = false,
 ): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
-  Effect.gen(function* () {
-    const names = new Map<string, string>()
-    if (adjustment.size > 0)
-      for (const row of yield* db.all('SELECT slug, nome FROM pessoas'))
-        names.set(text(row, 'slug'), text(row, 'nome'))
-    return names
-  })
+  adjustment.size > 0 || nominated
+    ? allNames(db)
+    : Effect.succeed(new Map<string, string>())
 
 /** What the placed films' lines read, besides the ranking. */
 interface Finish {
@@ -1024,8 +1048,18 @@ const filmLinesOf = (
             r.run.today,
           )
         })
+  const nominators = r.options.regenerate?.nominated?.get(film.id)
   return [
     ...r.asked.linesOf(film.id),
+    ...(nominators === undefined
+      ? []
+      : [
+          nominationLine(
+            film.id,
+            nominators.map((p) => finish.names.get(p) ?? p),
+            r.run.today,
+          ),
+        ]),
     ...signalLines,
     ...satisfactionLines,
     ...(film.id === betId && finish.cautiousBet
@@ -1107,6 +1141,7 @@ const recommendedFilm = (
       ...(regenerate !== undefined && { new: isNew(regenerate, film.id) }),
       ...(isBet && { bet: true as const }),
       ...(isBet && finish.cautiousBet && { cautiousBet: true as const }),
+      ...nominatedOf(regenerate, film.id),
     }
   })
 
@@ -1163,7 +1198,49 @@ const recommendation = (
         engineOrder: done.engineOrder,
       }),
       ...relaxedIn(r, films),
+      ...(yield* refusedIn(r, done.removed)),
     }
+  })
+
+/** `nominatedBy` of a film of the refazer, when someone nominated it. */
+const nominatedOf = (regenerate: Regenerate | undefined, filmId: string) => {
+  const people = regenerate?.nominated?.get(filmId)
+  return people === undefined ? {} : { nominatedBy: people }
+}
+
+/** The nominated films a Veto, a Restrição or the IMDb minimum kept out
+ * (#506), with the reason in words. */
+const refusedIn = (
+  r: Ranking,
+  removed: ReadonlyMap<string, RemovalCause>,
+): RankEffect<{
+  readonly refusedNominations?: ReadonlyArray<RefusedNomination>
+}> =>
+  Effect.gen(function* () {
+    const nominated = r.options.regenerate?.nominated ?? new Map()
+    const refused: RefusedNomination[] = []
+    const names = yield* allNames(r.db)
+    for (const [id, people] of nominated) {
+      const cause = removed.get(id)
+      if (cause === undefined) continue
+      const title = yield* filmTitle(r, id)
+      refused.push({
+        id,
+        title,
+        people,
+        reason: nominationRefusal(title, cause, (p) => names.get(p) ?? p),
+      })
+    }
+    return refused.length > 0 ? { refusedNominations: refused } : {}
+  })
+
+/** A film's title in the Catálogo, or its id outside it. */
+const filmTitle = (r: Ranking, id: string): RankEffect<string> =>
+  Effect.gen(function* () {
+    const film = r.eligible.get(id)
+    if (film !== undefined) return film.title
+    const row = yield* r.db.get('SELECT titulo FROM filmes WHERE id = ?', id)
+    return row === undefined ? id : text(row, 'titulo')
   })
 
 /** The Restrições relaxed to let the placed films in, each with the films
@@ -1221,7 +1298,11 @@ export const rank = (
       group,
       adjustment,
       ...satisfactionPositions(r, ordered, unweighed, placement),
-      names: yield* personNames(db, adjustment),
+      names: yield* personNames(
+        db,
+        adjustment,
+        options.regenerate?.nominated !== undefined,
+      ),
       betId: placement.betId,
       cautiousBet: placement.cautiousBet,
     }
@@ -1232,7 +1313,8 @@ export const rank = (
       yield* run.warn(warning)
     if (options.regenerate !== undefined)
       for (const [filmId, cause] of removed)
-        yield* run.warn(keptWarning(options.regenerate, filmId, cause))
+        if (!isNew(options.regenerate, filmId))
+          yield* run.warn(keptWarning(options.regenerate, filmId, cause))
     return yield* recommendation(r, {
       films,
       removed,

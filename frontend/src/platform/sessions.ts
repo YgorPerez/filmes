@@ -8,11 +8,16 @@
 // the Dono had set, and goes back to the form with that in a note
 // (`?nota=`, `notes.ts`). A Programa's chip (#402) posts it with
 // `programa=<name>`: the route marks the Programa's Climas and Restrições
-// on top of what the Dono had set and goes back to the form, as "Ler".
+// on top of what the Dono had set and goes back to the form, as "Ler". A
+// Casa's chip (#489) posts it with `usar-casa=<slug>`: the form comes back
+// with the Casa's members as the Presentes, its defaults on top, and the
+// Casa in `casa`, which the Session records (`household`); "Lá em casa" or
+// the Casa's name in the sentence does the same through "Ler".
 // Server only.
 
 import {
   readPeople,
+  listHouseholds,
   listSessions,
   mergeReadFields,
   readMoods,
@@ -21,6 +26,7 @@ import {
   recommendSession,
   type Engine,
   type ErrorOutput,
+  type HouseholdJson,
   type Outcome,
   type ListedPreset,
   type RecommendSessionRequest,
@@ -73,11 +79,25 @@ export type SessionItem = {
   version: number
   /** What the Dono added from the Cartaz, in order. */
   additions: string[]
+  /** The Casa it started from (#489): its name to a Dono in it, `deleted`
+   * once it is gone; null or absent without one, or one she does not
+   * see. */
+  household?: { name: string | null; deleted: boolean } | null
 }
 
 /** A Programa as the form offers it: its name, what it marks, and
  * whether it is the Dono's own (#635). */
 export type SessionPreset = ListedPreset
+
+/** A Casa as the form offers it (#489): its members by name, and its
+ * defaults. */
+export type SessionHouseholdChoice = {
+  household: string
+  name: string
+  members: string[]
+  memberNames: string[]
+  defaults: HouseholdJson['defaults']
+}
 
 /** What the form offers: every Pessoa (the logged-in Dono first, and
  * checked), the Climas, the Climas "Nada de" can turn away (all but those
@@ -88,6 +108,8 @@ export type RequestOptions = {
   moods: string[]
   noMoods: string[]
   presets: readonly SessionPreset[]
+  /** The Casas the Dono is in, by name (#489); none when absent. */
+  households?: readonly SessionHouseholdChoice[]
 }
 
 /** What the screens and the form need from the engine. */
@@ -97,6 +119,9 @@ export interface Sessions {
   options(): Promise<Outcome<RequestOptions>>
   /** The Programas, in `presets.toml`'s order, then the viewer's own. */
   presets(): Promise<Outcome<ReadonlyArray<SessionPreset>>>
+  /** The Casas the Dono `owner` is in, by name; a Sessions without them
+   * has none. */
+  households?(owner: string): Promise<Outcome<SessionHouseholdChoice[]>>
   /** Opens a Session for the form's request, as the Dono `owner` (a
    * slug); gives its id and the Recomendação's warnings. */
   open(
@@ -136,6 +161,11 @@ function item(
     constraints: [...s.constraints],
     version: s.version,
     additions: [...s.additions],
+    household:
+      s.household === null ||
+      (s.household.name === null && !s.household.deleted)
+        ? null
+        : { name: s.household.name, deleted: s.household.deleted },
   }
 }
 
@@ -159,9 +189,33 @@ export function sessionsFromEngine(
         .toSorted((a, b) => Number(b.owner) - Number(a.owner)),
     )
   }
+  const households = async (
+    owner: string,
+  ): Promise<Outcome<SessionHouseholdChoice[]>> => {
+    const listed = await run(listHouseholds({}), { owner })
+    if (listed.exitCode !== 0) return listed
+    const known = await people()
+    if (known.exitCode !== 0) return known
+    const nameOf = (slug: string) =>
+      known.output.find((p) => p.person === slug)?.name ?? slug
+    return ok(
+      listed.output.households.map((h) => ({
+        household: h.household,
+        name: h.name,
+        members: [...h.members],
+        memberNames: h.members.map(nameOf),
+        defaults: h.defaults,
+      })),
+    )
+  }
   return {
+    households,
     async list() {
-      const listed = await run(listSessions)
+      // As the viewer: a Casa's name is only hers to see (#489).
+      const listed = await run(
+        listSessions,
+        viewer === null ? undefined : { owner: viewer },
+      )
       if (listed.exitCode !== 0) return listed
       const known = await people()
       if (known.exitCode !== 0) return known
@@ -175,15 +229,21 @@ export function sessionsFromEngine(
       if (moods.exitCode !== 0) return moods
       const listed = await run(presets({ viewer }))
       if (listed.exitCode !== 0) return listed
+      const theirs = viewer === null ? ok([]) : await households(viewer)
+      if (theirs.exitCode !== 0) return theirs
       return ok({
         people: known.output,
         ...moodChoices(moods.output),
         presets: listed.output,
+        households: theirs.output,
       })
     },
     presets: () => run(presets({ viewer })),
     async open(form, owner) {
-      const opened = await run(recommendSession(form), { owner })
+      // The form was filled from the Casa already, as the Dono left it.
+      const request =
+        form.household === undefined ? form : { ...form, householdFilled: true }
+      const opened = await run(recommendSession(request), { owner })
       return opened.exitCode === 0
         ? ok({
             id: opened.output.session.id,
@@ -282,11 +342,70 @@ async function readSentence(
     logEngineError(read)
     return seeOther(`/sessoes/nova?erro=${failureOf(read)}`)
   }
+  const named = read.output.request.household
+  const theirs =
+    named === undefined ? null : await householdsOf(sessions, owner)
+  const household =
+    theirs?.exitCode === 0
+      ? theirs.output.find((h) => h.household === named)
+      : undefined
+  // The Casa's members join the Presentes and its defaults go under what
+  // the sentence asked.
+  const draft = draftOf(form)
+  const base = household
+    ? mergeReadFields(draft, {
+        ...household.defaults,
+        attendees: household.members,
+      })
+    : draft
   const token = notes.remember({
     warnings: [],
     addition: null,
-    form: mergeReadFields(draftOf(form), read.output.request),
+    form: mergeReadFields(base, read.output.request),
     reading: pageReading(read.output),
+  })
+  return seeOther(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
+}
+
+/** The Casas of the Dono `owner`; none from a Sessions without them. */
+const householdsOf = (sessions: Sessions, owner: string) =>
+  sessions.households?.(owner) ?? Promise.resolve(ok([]))
+
+/** A Casa's chip: back to the form with the Casa's members as the
+ * Presentes, its defaults marked on top of what the Dono had set (as a
+ * Programa) and the Casa in `casa`. "Sem Casa" (an empty slug) only takes
+ * the Casa away; a Casa she is no longer in leaves the form as it was. */
+async function applyHousehold(
+  form: FormData,
+  slug: string,
+  owner: string,
+  sessions: Sessions,
+  notes: Notes,
+): Promise<Response> {
+  const draft = draftOf(form)
+  let filled: Partial<SessionRequestForm> = { ...draft, household: undefined }
+  if (slug !== '') {
+    const theirs = await householdsOf(sessions, owner)
+    if (theirs.exitCode !== 0) {
+      logEngineError(theirs)
+      return seeOther(`/sessoes/nova?erro=${failureOf(theirs)}`)
+    }
+    const household = theirs.output.find((h) => h.household === slug)
+    if (household)
+      filled = {
+        ...mergeReadFields(
+          { ...draft, attendees: household.members },
+          household.defaults,
+        ),
+        household: household.household,
+      }
+    else filled = draft
+  }
+  const token = notes.remember({
+    warnings: [],
+    addition: null,
+    form: filled,
+    reading: notes.recall(field(form, 'nota'))?.reading,
   })
   return seeOther(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
 }
@@ -365,6 +484,9 @@ export async function sessionRequestAction(
     return readSentence(form, poster.person, sessions, notes)
   const preset = field(form, 'programa')
   if (preset !== undefined) return applyPreset(form, preset, sessions, notes)
+  const household = form.get('usar-casa')
+  if (typeof household === 'string')
+    return applyHousehold(form, household, poster.person, sessions, notes)
   const parsed = parseSessionRequest(form)
   if ('refused' in parsed)
     return seeOther(`/sessoes/nova?erro=${parsed.refused}`)
@@ -425,6 +547,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       minRating: asked.minRating,
       minVotes: asked.minVotes,
       withPeople: asked.withPeople && [...asked.withPeople],
+      watchlistOnly: asked.watchlistOnly,
     },
     reading: null,
   }
