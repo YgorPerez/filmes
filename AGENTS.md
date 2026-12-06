@@ -34,7 +34,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
     **/golden/             vetores de ouro (*.jsonl.gz) do Python, gravados uma vez
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz (MCP Apps e web)
-  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, db-build.ts, db-rebuild.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh; ADR 0006)
+  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, db-build.ts, db-rebuild.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh; ADR 0006) e o login do MCP para o Claude Code (mcp-token.ts)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), e folders.ts, que confere esta árvore no `pnpm check`
   nginx/                   vhost, TLS, formato de log sem query e rotação que o deploy instala na VPS
   Dockerfile               a imagem: só o .output do build
@@ -114,6 +114,10 @@ Para brincar com a fixture, os testes já montam o banco: `useFixture()` no Vite
 As fontes sob demanda leem a chave de `FILMES_OMDB_CHAVE`, `FILMES_DDD_CHAVE` e `FILMES_TMDB_CHAVE`; sem chave, a Recomendação sai com um aviso em `warnings`. As respostas ficam 30 dias em `FILMES_CACHE` (ou `<banco>-cache.sqlite`), que o `rebuild` não apaga. Com `FILMES_GRAVACOES=tests/fixture/gravacoes`, as fontes leem respostas gravadas em vez da rede, como nos testes. Falha passageira é tentada até 3 vezes; se persistir, a fonte fica desligada até o fim da execução.
 
 Um erro do motor sai como `{"error": {"code", "message"}}`, com código de saída diferente de 0; código 2 é uso inválido (`invalid_usage`).
+
+## MCP no Claude Code
+
+O `.mcp.json` da raiz dá a toda sessão do Claude Code neste repositório, as do T3 também, o servidor `filmes` do site, sem o OAuth do Claude Code (que só volta para um `localhost` e não funciona com o navegador no celular, #551). Uma vez por máquina, rode `node frontend/scripts/mcp-token.ts login`, abra o link em qualquer aparelho e confirme com a conta Google de um Dono: o token fica em `~/.config/filmes/mcp-token.json` (`FILMES_MCP_LOGIN_FILE` troca o caminho, `FILMES_MCP_ORIGIN` o site), fora do repositório, e o `headersHelper` (`... headers`) o renova sozinho. O Claude Code só roda o `headersHelper` de um `.mcp.json` numa pasta em que se confiou: aceite o diálogo de confiança abrindo `claude` uma vez na pasta, ou, numa sessão do SDK como as do T3, ponha `projects["<pasta>"].hasTrustDialogAccepted: true` no `.claude.json` do diretório de configuração. Sem token, o helper imprime `{}` e o Claude Code cai no OAuth dele.
 
 ## Pull requests
 
