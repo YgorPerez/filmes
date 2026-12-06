@@ -33,5 +33,6 @@ export const PUSH_SETTINGS = {
   kinds: {
     reminder: 'Lembrete do dia seguinte',
     invite: 'Convite para Sessão',
+    arrival: 'Filme da lista chegou num serviço da Casa',
   } as Readonly<Record<string, string>>,
 } as const

@@ -286,8 +286,8 @@ _Evitar_: rever, revisto
 
 ## Avisos
 
-**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão, com um tipo: o Lembrete ou o Convite. Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`) ou o Link da Sessão com ela escolhida (`sessionLink`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão ou um filme, com um tipo: o Lembrete, o Convite ou o Chegou. Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou, que não é de Sessão, guarda na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`) ou a página do filme (`film`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:
@@ -297,6 +297,10 @@ _Evitar_: lembrança, cobrança
 **Convite** [invite, `invite`, `invited`]:
 O Aviso de que uma Sessão começou com a Pessoa: quando um Dono abre a Sessão, cada Presente recebe um na hora; quando um Dono acrescenta Presentes pelo Editar Presentes, só quem entrou. Nunca o Dono que abriu a Sessão nem o que age, e uma vez por Sessão (`invited:` no arquivo da Sessão, com a data), então o refazer não convida ninguém. "<Dono> abriu uma Sessão com você", e leva ao Link da Sessão com ela escolhida (#585).
 _Evitar_: chamado, convocação
+
+**Chegou** [arrival, `arrival`, `arrivals`]:
+O Aviso de que um filme da Watchlist de alguém da Casa chegou a um dos Serviços dela: por assinatura, grátis ou com anúncios, onde na última conferência não estava. Vai a cada membro, "Sal e Ferrugem chegou na Netflix", e leva à página do filme; uma vez por filme e Casa, nunca mais (`arrivals:` no arquivo da Casa, com a data). A primeira conferência de um filme só anota o que viu (#657).
+_Evitar_: alerta de chegada, disponível
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:
 Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).
