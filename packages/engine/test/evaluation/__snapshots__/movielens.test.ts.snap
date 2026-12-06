@@ -384,6 +384,8 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "maxFilms": 10,
         "minFilmsHighestRated": 3,
         "top": 10,
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
       },
       "strength": {
         "multiplier": {
@@ -827,6 +829,8 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "maxFilms": 10,
         "minFilmsHighestRated": 3,
         "top": 10,
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
       },
       "strength": {
         "multiplier": {
@@ -1268,6 +1272,8 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "maxFilms": 10,
         "minFilmsHighestRated": 3,
         "top": 10,
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
       },
       "strength": {
         "multiplier": {
