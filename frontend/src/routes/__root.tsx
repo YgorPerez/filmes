@@ -1,5 +1,6 @@
+import type { QueryClient } from '@tanstack/react-query'
 import {
-  createRootRoute,
+  createRootRouteWithContext,
   HeadContent,
   Outlet,
   Scripts,
@@ -24,7 +25,13 @@ const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
 }))
 
-export const Route = createRootRoute({
+/** What every route reads from the router's context. */
+export interface RouterContext {
+  /** TanStack Query's client of this router (#894). */
+  readonly queryClient: QueryClient
+}
+
+export const Route = createRootRouteWithContext<RouterContext>()({
   // Who is logged in, once per navigation: the Dono gate (`_owner.tsx`),
   // `/entrar` and the 404 read it from the context.
   beforeLoad: async () => ({ owner: await readOwner() }),

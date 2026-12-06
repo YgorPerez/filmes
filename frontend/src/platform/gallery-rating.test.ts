@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { makeEngine, type Engine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import type { RatingModeSearch } from '#/content/gallery-rating'
 import { rateModeAction, ratingModePage, type Viewer } from './gallery-rating'
 
 const BRUNO: Viewer = {
@@ -44,14 +45,25 @@ async function withEngine<A>(
   }
 }
 
+/** The films of every page of the rating mode, each from the cursor the
+ * page before gave (#894). */
+async function unseenIds(engine: Engine, search: RatingModeSearch) {
+  const ids: string[] = []
+  let cursor: string | undefined
+  for (;;) {
+    const page = await ratingModePage(engine, BRUNO, search, cursor)
+    if (page.kind !== 'page' || page.gallery === null) throw new Error('none')
+    ids.push(...page.gallery.films.map((f) => f.id))
+    if (page.gallery.next === null) return ids
+    cursor = page.gallery.next
+  }
+}
+
 describe('ratingModePage', () => {
   it('rates for a Pessoa with no account: her name, her Notas of 20, and the films she has not seen', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (engine) => {
-      const page = await ratingModePage(engine, BRUNO, {
-        pessoa: 'teo',
-        paginas: 4,
-      })
+      const page = await ratingModePage(engine, BRUNO, { pessoa: 'teo' })
 
       expect(page).toMatchObject({
         kind: 'page',
@@ -61,8 +73,7 @@ describe('ratingModePage', () => {
         needed: 20,
       })
       // Bruno gave a Nota to O Farol de Areia; Teo has seen nothing.
-      const ids =
-        page?.kind === 'page' ? page.gallery!.films.map((f) => f.id) : []
+      const ids = await unseenIds(engine, { pessoa: 'teo' })
       expect(ids).toContain('tt9000101')
       expect(page?.kind === 'page' && page.gallery!.total).toBe(117)
     })
@@ -71,11 +82,10 @@ describe('ratingModePage', () => {
   it('rates for herself with no `pessoa`, and leaves out what she has seen', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (engine) => {
-      const page = await ratingModePage(engine, BRUNO, { paginas: 4 })
+      const page = await ratingModePage(engine, BRUNO, {})
 
       expect(page).toMatchObject({ kind: 'page', person: 'bruno' })
-      const ids =
-        page?.kind === 'page' ? page.gallery!.films.map((f) => f.id) : []
+      const ids = await unseenIds(engine, {})
       expect(ids).not.toContain('tt9000101')
     })
   })

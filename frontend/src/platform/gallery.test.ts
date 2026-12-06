@@ -1,11 +1,12 @@
 // The Galeria's page (#556) on the real engine fixture (117 films) and the
-// TMDB recordings: the pages "Mais filmes" adds, the filters of the query,
-// and each poster's Portuguese title and cover.
+// TMDB recordings: one page at a time from the cursor the last gave (#894),
+// the filters of the query, and each poster's Portuguese title and cover.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { makeEngine, watchlistAdd, type Engine } from '@filmes/engine'
 import { expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { galleryPage } from './gallery'
+import type { GallerySearch } from '#/content/gallery-search'
+import { galleryPage, type GalleryPage } from './gallery'
 
 const RECORDINGS = new URL('../../../tests/fixture/gravacoes', import.meta.url)
   .pathname
@@ -28,22 +29,47 @@ const tmdb = (vars: Record<string, string | undefined>) => ({
   FILMES_TMDB_CHAVE: 'chave-de-teste',
 })
 
+/** The first `count` pages, each from the cursor the one before gave, as
+ * the app's infinite query asks for them. */
+async function pagesOf(
+  engine: Engine,
+  search: GallerySearch,
+  count = Number.POSITIVE_INFINITY,
+): Promise<GalleryPage[]> {
+  const pages: GalleryPage[] = []
+  let cursor: string | undefined
+  while (pages.length < count) {
+    const page = await galleryPage(engine, 'bruno', search, { cursor })
+    if (page === null) throw new Error('no page')
+    pages.push(page)
+    if (page.next === null) break
+    cursor = page.next
+  }
+  return pages
+}
+
+const filmsOf = (pages: ReadonlyArray<GalleryPage>) =>
+  pages.flatMap((page) => page.films)
+
 // galleryPage:
-it('shows the first 24 of the whole Catálogo, and “Mais filmes” adds a page each', async () => {
+it('shows the first 24 of the whole Catálogo, and each cursor the next page', async () => {
   const fixture = useFixture()
   await withEngine(fixture.vars, async (engine) => {
     const first = await galleryPage(engine, 'bruno', {})
-    const two = await galleryPage(engine, 'bruno', { paginas: 2 })
-    const all = await galleryPage(engine, 'bruno', { paginas: 5 })
+    const all = await pagesOf(engine, {})
 
     expect(first?.total).toBe(117)
     expect(first?.films).toHaveLength(24)
-    expect(first?.more).toBe(true)
-    expect(two?.films.slice(0, 24)).toEqual(first?.films)
-    expect(two?.films).toHaveLength(48)
-    expect(new Set(two?.films.map((f) => f.id)).size).toBe(48)
-    expect(all?.films).toHaveLength(117)
-    expect(all?.more).toBe(false)
+    expect(first?.next).not.toBeNull()
+    expect(first?.options).toBeDefined()
+    expect(all[0]?.films).toEqual(first?.films)
+    // The filters' choices come on the first page only.
+    expect(all[1]?.options).toBeUndefined()
+    expect(all[1]?.total).toBe(117)
+    expect(all).toHaveLength(5)
+    expect(filmsOf(all)).toHaveLength(117)
+    expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(117)
+    expect(all.at(-1)?.next).toBeNull()
   })
 })
 
@@ -51,21 +77,13 @@ it('narrows by genre and “não vi” for whoever looks', async () => {
   const fixture = useFixture()
   await withEngine(fixture.vars, async (engine) => {
     const drama = await galleryPage(engine, 'bruno', { genero: 'Drama' })
-    const unseen = await galleryPage(engine, 'bruno', {
-      genero: 'Drama',
-      visto: 'nao',
-      paginas: 4,
-    })
-    const seen = await galleryPage(engine, 'bruno', {
-      genero: 'Drama',
-      visto: 'sim',
-      paginas: 4,
-    })
+    const unseen = await pagesOf(engine, { genero: 'Drama', visto: 'nao' })
+    const seen = await pagesOf(engine, { genero: 'Drama', visto: 'sim' })
 
     expect(drama?.total).toBeLessThan(96)
-    expect(unseen!.total + seen!.total).toBe(drama?.total)
-    expect(seen?.films.map((f) => f.id)).toContain('tt9000101')
-    expect(unseen?.films.map((f) => f.id)).not.toContain('tt9000101')
+    expect(unseen[0]!.total + seen[0]!.total).toBe(drama?.total)
+    expect(filmsOf(seen).map((f) => f.id)).toContain('tt9000101')
+    expect(filmsOf(unseen).map((f) => f.id)).not.toContain('tt9000101')
   })
 })
 
@@ -84,7 +102,7 @@ it('narrows by Clima, and drops a Clima a link names outside the vocabulary', as
     ])
     expect(broken?.films).toEqual(scary?.films)
     expect(none?.total).toBe(117)
-    expect(scary?.options.moods).toContain('assustador')
+    expect(scary?.options?.moods).toContain('assustador')
   })
 })
 
@@ -93,18 +111,19 @@ it('lists the filters’ choices, genres in Portuguese', async () => {
   await withEngine(fixture.vars, async (engine) => {
     const page = await galleryPage(engine, 'bruno', {})
 
-    expect(page?.options.genres).toContainEqual(
+    expect(page?.options?.genres).toContainEqual(
       expect.objectContaining({ id: 'Comedy', label: 'Comédia' }),
     )
-    expect(page?.options.countries.length).toBeGreaterThan(0)
+    expect(page?.options?.countries.length).toBeGreaterThan(0)
   })
 })
 
 it('names each film by its Portuguese title, with the cover and the IMDb rating', async () => {
   const fixture = useFixture()
   await withEngine(tmdb(fixture.vars), async (engine) => {
-    const page = await galleryPage(engine, 'bruno', { paginas: 5 })
-    const byId = new Map(page?.films.map((f) => [f.id, f]))
+    const byId = new Map(
+      filmsOf(await pagesOf(engine, {})).map((f) => [f.id, f]),
+    )
 
     expect(byId.get('tt9000105')).toMatchObject({
       title: 'Sal & Ferrugem',
@@ -125,8 +144,9 @@ it('names each film by its Portuguese title, with the cover and the IMDb rating'
 it('stamps the films the one who looks has seen with her Nota (#562)', async () => {
   const fixture = useFixture()
   await withEngine(fixture.vars, async (engine) => {
-    const page = await galleryPage(engine, 'bruno', { paginas: 5 })
-    const byId = new Map(page?.films.map((f) => [f.id, f]))
+    const byId = new Map(
+      filmsOf(await pagesOf(engine, {})).map((f) => [f.id, f]),
+    )
 
     // Bruno gave O Farol de Areia a 5 of 5 on Letterboxd.
     expect(byId.get('tt9000101')?.seen).toBe(10)
@@ -147,17 +167,14 @@ it('under a service, says how far it looked and that it may look further (#559)'
   await withEngine(
     tmdb({ ...fixture.vars, FILMES_PESOS: reach }),
     async (engine) => {
-      const first = await galleryPage(engine, 'bruno', { servico: '8' })
-      const two = await galleryPage(engine, 'bruno', {
-        servico: '8',
-        paginas: 2,
-      })
+      const [first, second] = await pagesOf(engine, { servico: '8' }, 2)
 
       expect(first?.films).toEqual([])
       expect(first?.streaming).toEqual({ looked: 10, stopped: true })
-      expect(first?.more).toBe(true)
-      expect(two?.films.map((f) => f.id)).toEqual(['tt9000104'])
-      expect(two?.streaming).toEqual({ looked: 20, stopped: true })
+      expect(first?.next).not.toBeNull()
+      // The cursor carries how far the pages looked.
+      expect(second?.films.map((f) => f.id)).toEqual(['tt9000104'])
+      expect(second?.streaming).toEqual({ looked: 20, stopped: true })
     },
   )
 })
@@ -165,12 +182,10 @@ it('under a service, says how far it looked and that it may look further (#559)'
 it('under a service with no TMDB key, shows every film and the warning once', async () => {
   const fixture = useFixture()
   await withEngine(fixture.vars, async (engine) => {
-    const page = await galleryPage(engine, 'bruno', {
-      servico: '8',
-      paginas: 2,
-    })
+    const [page, second] = await pagesOf(engine, { servico: '8' }, 2)
 
-    expect(page?.films).toHaveLength(48)
+    expect(page?.films).toHaveLength(24)
+    expect(second?.films).toHaveLength(24)
     expect(page?.streaming).toBeUndefined()
     expect(page?.warnings).toEqual([
       expect.stringContaining('O filtro de streaming não vale agora'),
@@ -182,8 +197,9 @@ it('marks the films on her lists, her Lista do filmes as `filmes` (#566)', async
   const fixture = useFixture()
   await fixture.ok(watchlistAdd({ person: 'bruno', film: 'tt9000104' }))
   await withEngine(fixture.vars, async (engine) => {
-    const page = await galleryPage(engine, 'bruno', { paginas: 5 })
-    const byId = new Map(page?.films.map((f) => [f.id, f]))
+    const byId = new Map(
+      filmsOf(await pagesOf(engine, {})).map((f) => [f.id, f]),
+    )
 
     expect(byId.get('tt9000104')?.watchlist).toBe('filmes')
     expect(byId.get('tt9000105')?.watchlist).toBeNull()
