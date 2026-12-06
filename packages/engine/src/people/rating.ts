@@ -115,6 +115,32 @@ const directorsOf = (
     },
   )
 
+/** The films she has not seen, the most voted first, varied, `limit` of
+ * them. */
+const queueOrder = (db: Connection, person: string, limit: number) =>
+  Effect.gen(function* () {
+    const rows = yield* db.all(
+      `SELECT f.id, ${titleColumnsSql('f')}, f.ano, f.duracao_min,
+              (SELECT genero FROM generos_imdb g WHERE g.filme_id = f.id AND g.ordem = 1) AS genero
+       FROM filmes f
+       WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?)
+       ORDER BY f.votos DESC, f.id
+       LIMIT ?`,
+      person,
+      limit * POOL_FACTOR,
+    )
+    return varied(
+      rows.map((row) => ({
+        id: text(row, 'id'),
+        ...titlesOfRow(row),
+        year: numOrNull(row, 'ano'),
+        runtime: numOrNull(row, 'duracao_min'),
+        genre: row.genero === null ? null : text(row, 'genero'),
+      })),
+      limit,
+    )
+  })
+
 /** The Pessoa's Fila de Notas. Fails `invalid_usage` on a limit out of
  * range, `unknown_person` on a name of no one. */
 export const ratingQueue = (
@@ -135,26 +161,7 @@ export const ratingQueue = (
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
-        const rows = yield* db.all(
-          `SELECT f.id, ${titleColumnsSql('f')}, f.ano, f.duracao_min,
-                  (SELECT genero FROM generos_imdb g WHERE g.filme_id = f.id AND g.ordem = 1) AS genero
-           FROM filmes f
-           WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?)
-           ORDER BY f.votos DESC, f.id
-           LIMIT ?`,
-          person.slug,
-          limit * POOL_FACTOR,
-        )
-        const order = varied(
-          rows.map((row) => ({
-            id: text(row, 'id'),
-            ...titlesOfRow(row),
-            year: numOrNull(row, 'ano'),
-            runtime: numOrNull(row, 'duracao_min'),
-            genre: row.genero === null ? null : text(row, 'genero'),
-          })),
-          limit,
-        )
+        const order = yield* queueOrder(db, person.slug, limit)
         const rated = yield* db.get(
           'SELECT COUNT(DISTINCT filme_id) AS n FROM notas WHERE pessoa = ?',
           person.slug,

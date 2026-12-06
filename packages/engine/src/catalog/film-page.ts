@@ -437,6 +437,25 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     }
   })
 
+/** The film's year, runtime, rating and votes, as the page says them. */
+const numbersOf = (film: Candidate) => ({
+  year: film.year,
+  runtime: film.runtimeMinutes,
+  duration: film.runtimeMinutes ? sessionDuration(film.runtimeMinutes) : null,
+  imdbRating: film.imdbRating,
+  imdbRatingText:
+    film.imdbRating === null ? null : imdbRatingLabel(film.imdbRating),
+  votes: film.votes,
+  votesText: votesText(film.votes),
+})
+
+/** The lines a film signal (the awards, the curated lists) gives the
+ * film, each once. */
+const linesOf = (signal: typeof awards, round: Round) =>
+  Effect.map(signal.forFilm!(round), (lines) => [
+    ...new Set(lines.map((e) => e.text)),
+  ])
+
 const catalogPage = (
   request: FilmPageRequest,
 ): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
@@ -459,12 +478,6 @@ const catalogPage = (
           film,
           request.viewer === undefined ? [] : [request.viewer],
         )
-        const awardLines = [
-          ...new Set((yield* awards.forFilm!(round)).map((e) => e.text)),
-        ]
-        const listLines = [
-          ...new Set((yield* curatedLists.forFilm!(round)).map((e) => e.text)),
-        ]
         const fromTmdb =
           header.poster !== null ||
           header.title !== film.title ||
@@ -475,24 +488,15 @@ const catalogPage = (
           ...(yield* titleKindPart(db, film)),
           title: header.title,
           originalTitle: header.originalTitle,
-          year: film.year,
-          runtime: film.runtimeMinutes,
-          duration: film.runtimeMinutes
-            ? sessionDuration(film.runtimeMinutes)
-            : null,
+          ...numbersOf(film),
           imdbUrl: header.imdbUrl,
-          imdbRating: film.imdbRating,
-          imdbRatingText:
-            film.imdbRating === null ? null : imdbRatingLabel(film.imdbRating),
-          votes: film.votes,
-          votesText: votesText(film.votes),
           genres: header.genres,
           directors: yield* people(db, film.id, 'diretor'),
           writers: yield* people(db, film.id, 'roteiro'),
           cast: yield* cast(db, film.id),
           series: yield* series(db, film.id),
-          awards: awardLines,
-          curatedLists: listLines,
+          awards: yield* linesOf(awards, round),
+          curatedLists: yield* linesOf(curatedLists, round),
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,
           synopsis: synopsis?.text ?? null,
           synopsisLanguage: synopsis?.language ?? null,

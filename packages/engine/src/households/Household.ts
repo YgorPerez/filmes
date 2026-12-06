@@ -152,6 +152,25 @@ const episodeEntry = (value: YamlValue): HouseholdEpisode | null => {
     : { show, episode, date, source, by: text(value.get('by')) }
 }
 
+/** The entries of a list key (`list`, `episodes`), each read by `entry`;
+ * one that is not an entry refuses the document. */
+const entriesOf = <T>(
+  file: string,
+  frontmatter: YamlMapping,
+  key: string,
+  entry: (value: YamlValue) => T | null,
+  shape: string,
+): Effect.Effect<T[], EngineError> => {
+  const value = frontmatter.get(key) ?? []
+  const read = isSequence(value) ? value.map(entry) : [null]
+  const entries = read.filter((e): e is T => e !== null)
+  return entries.length === read.length
+    ? Effect.succeed(entries)
+    : invalid(
+        `${file}: ${key} precisa ser uma lista de ${shape}: ${pyReprValue(value)}`,
+      )
+}
+
 /** The Casa of a document's text; `file` names it in the errors. */
 const decodeHousehold = (
   slug: string,
@@ -187,18 +206,20 @@ const decodeHousehold = (
       return yield* invalid(
         `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
       )
-    const list = frontmatter.get('list') ?? []
-    const entries = isSequence(list) ? list.map(listEntry) : [null]
-    if (entries.some((e) => e === null))
-      return yield* invalid(
-        `${file}: list precisa ser uma lista de {film, added_by, added_on}: ${pyReprValue(list)}`,
-      )
-    const watched = frontmatter.get('episodes') ?? []
-    const episodes = isSequence(watched) ? watched.map(episodeEntry) : [null]
-    if (episodes.some((e) => e === null))
-      return yield* invalid(
-        `${file}: episodes precisa ser uma lista de {show, episode, date, source}: ${pyReprValue(watched)}`,
-      )
+    const list = yield* entriesOf(
+      file,
+      frontmatter,
+      'list',
+      listEntry,
+      '{film, added_by, added_on}',
+    )
+    const episodes = yield* entriesOf(
+      file,
+      frontmatter,
+      'episodes',
+      episodeEntry,
+      '{show, episode, date, source}',
+    )
     return {
       slug,
       name,
@@ -209,8 +230,8 @@ const decodeHousehold = (
         invalid(`${file}: defaults: ${why}`),
       ),
       services: ids,
-      list: entries.filter((e): e is HouseholdListEntry => e !== null),
-      episodes: episodes.filter((e): e is HouseholdEpisode => e !== null),
+      list,
+      episodes,
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
   })
