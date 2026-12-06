@@ -44,6 +44,7 @@ import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/i
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FeedbackSessaoEnviarRouteImport } from './routes/feedback/$sessao/enviar'
+import { Route as FilmeIdAcaoRouteImport } from './routes/filme/$id/acao'
 import { Route as ImportarPessoaIndexRouteImport } from './routes/importar/$pessoa/index'
 import { Route as ImportarPessoaAcaoRouteImport } from './routes/importar/$pessoa/acao'
 import { Route as ParticiparImportarIndexRouteImport } from './routes/participar/importar/index'
@@ -241,6 +242,11 @@ const FeedbackSessaoEnviarRoute = FeedbackSessaoEnviarRouteImport.update({
   path: '/feedback/$sessao/enviar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FilmeIdAcaoRoute = FilmeIdAcaoRouteImport.update({
+  id: '/filme/$id/acao',
+  path: '/filme/$id/acao',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ImportarPessoaIndexRoute = ImportarPessoaIndexRouteImport.update({
   id: '/importar/$pessoa/',
   path: '/importar/$pessoa/',
@@ -387,6 +393,7 @@ export interface FileRoutesByFullPath {
   '/nome/$id': typeof OwnerNomeIdRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
@@ -443,6 +450,7 @@ export interface FileRoutesByTo {
   '/nome/$id': typeof OwnerNomeIdRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
@@ -502,6 +510,7 @@ export interface FileRoutesById {
   '/_owner/nome/$id': typeof OwnerNomeIdRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
@@ -561,6 +570,7 @@ export interface FileRouteTypes {
     | '/nome/$id'
     | '/sessoes/nova'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
@@ -617,6 +627,7 @@ export interface FileRouteTypes {
     | '/nome/$id'
     | '/sessoes/nova'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
@@ -675,6 +686,7 @@ export interface FileRouteTypes {
     | '/_owner/nome/$id'
     | '/_owner/sessoes/nova'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
@@ -722,6 +734,7 @@ export interface RootRouteChildren {
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
   FeedbackSessaoEnviarRoute: typeof FeedbackSessaoEnviarRoute
+  FilmeIdAcaoRoute: typeof FilmeIdAcaoRoute
   ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
   PessoasPessoaAcaoRoute: typeof PessoasPessoaAcaoRoute
   PessoasNovaEnviarRoute: typeof PessoasNovaEnviarRoute
@@ -983,6 +996,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeedbackSessaoEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/filme/$id/acao': {
+      id: '/filme/$id/acao'
+      path: '/filme/$id/acao'
+      fullPath: '/filme/$id/acao'
+      preLoaderRoute: typeof FilmeIdAcaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/importar/$pessoa/': {
       id: '/importar/$pessoa/'
       path: '/importar/$pessoa'
@@ -1221,6 +1241,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
   FeedbackSessaoEnviarRoute: FeedbackSessaoEnviarRoute,
+  FilmeIdAcaoRoute: FilmeIdAcaoRoute,
   ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,
   PessoasPessoaAcaoRoute: PessoasPessoaAcaoRoute,
   PessoasNovaEnviarRoute: PessoasNovaEnviarRoute,

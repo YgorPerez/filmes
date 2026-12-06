@@ -89,7 +89,13 @@ export interface FilmPageViewer {
   readonly person: string
   /** Her current Nota, on the 1 to 10 scale of the Já vi. */
   readonly rating:
-    | (ViewerFact & { readonly value: number; readonly text: string })
+    | (ViewerFact & {
+        /** The fato_id, which edits it in place when it is in her file
+         * (#473). */
+        readonly id: string
+        readonly value: number
+        readonly text: string
+      })
     | null
   /** Her latest Já visto (a Nota is one too). */
   readonly seen: ViewerFact | null
@@ -98,11 +104,17 @@ export interface FilmPageViewer {
   /** Her Vetos that take the film out: on the film itself, or on one of
    * its entities (a director, a genre). */
   readonly vetoes: ReadonlyArray<{
+    /** The fato_id, which removes it (#473). */
+    readonly id: string
     readonly text: string
     readonly target: string
+    /** On the film itself, not on one of its entities. */
+    readonly onFilm: boolean
   }>
   /** What she said of the film herself. */
-  readonly statements: ReadonlyArray<ViewerFact & { readonly text: string }>
+  readonly statements: ReadonlyArray<
+    ViewerFact & { readonly id: string; readonly text: string }
+  >
   /** Her Nota prevista, 1 to 10; null when her taste neighbours did not
    * rate the film. */
   readonly predicted: {
@@ -287,7 +299,7 @@ const viewerOf = (
     const [film] = round.candidates.keys()
     const id = film!
     const rating = yield* db.get(
-      `SELECT nota, data, fonte FROM notas_vigentes
+      `SELECT fato_id, nota, data, fonte FROM notas_vigentes
         WHERE pessoa = ? AND filme_id = ? AND tipo = 'nota'`,
       person,
       id,
@@ -307,7 +319,7 @@ const viewerOf = (
       id,
     )
     const vetoes = yield* db.all(
-      `SELECT texto, rotulo FROM vetos
+      `SELECT fato_id, texto, rotulo, alvo FROM vetos
         WHERE pessoa = ? AND (alvo = ? OR alvo IN (
           SELECT entidade_id FROM arestas WHERE filme_id = ?))
         ORDER BY data, fato_id`,
@@ -316,7 +328,7 @@ const viewerOf = (
       id,
     )
     const statements = yield* db.all(
-      `SELECT texto, data, fonte FROM declarados
+      `SELECT fato_id, texto, data, fonte FROM declarados
         WHERE pessoa = ? AND alvo = ? ORDER BY data, fato_id`,
       person,
       id,
@@ -333,6 +345,7 @@ const viewerOf = (
         rating === undefined || ten === null
           ? null
           : {
+              id: text(rating, 'fato_id'),
               value: ten,
               text: formatRating(ten),
               date: text(rating, 'data'),
@@ -341,10 +354,13 @@ const viewerOf = (
       seen,
       watchlist,
       vetoes: vetoes.map((v) => ({
+        id: text(v, 'fato_id'),
         text: text(v, 'texto'),
         target: text(v, 'rotulo'),
+        onFilm: text(v, 'alvo') === id,
       })),
       statements: statements.map((s) => ({
+        id: text(s, 'fato_id'),
         text: text(s, 'texto'),
         date: text(s, 'data'),
         source: text(s, 'fonte'),
