@@ -2,13 +2,16 @@
 // a genre and "Não vi" narrow it and go into the address, "Mais filmes"
 // adds the next page, and a poster opens the film's page. Once with the
 // JavaScript and once without it. The rating mode (#569) and the poster's
-// Já vi (#562) and "Quero ver" (#566) write for Pessoas of their own test.
+// Já vi (#562), "Quero ver" (#566) and Indicação (#567) write for Pessoas
+// of their own test.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
+import { recommend, recommendSession } from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import {
   addOwner,
   addPerson,
+  engineRun,
   expect,
   loginAs,
   loginAsBruno,
@@ -219,6 +222,51 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
 
   await page.reload()
   await expect(page.getByRole('link', { name: label })).toHaveCount(0)
+})
+
+// The Indicação (#567): a Dono of this test alone opens a Session, and
+// from the whole grid nominates a film that passes for her but is not on
+// it; the Cartaz says she nominated it.
+test('a poster nominates a film for her open Session', async ({
+  page,
+}, info) => {
+  const name = `Nina ${info.project.name}`
+  const slug = `nina-${info.project.name}`
+  const email = `${slug}@example.org`
+  await addOwner(name, email)
+  const opened = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: ['dono'], count: 2 }), {
+      owner: slug,
+    }),
+  )
+  const wider = await engineRun((engine) =>
+    engine.run(recommend({ attendees: [slug], count: 6 })),
+  )
+  const shown = new Set(opened.films.map((f) => f.id))
+  const film = wider.films.find((f) => !shown.has(f.id))
+  if (!film) throw new Error('Expected a film off the Session')
+  await loginAs(page, email)
+  // The whole fixture fits in four pages.
+  await page.goto('/galeria?paginas=4')
+
+  const poster = posters(page).filter({
+    has: page.locator(`a[href="/filme/${film.id}"]`),
+  })
+  const row = poster.getByRole('button', { name: /^Sessão de / })
+  // Before the page hydrates, the menu has no Session rows yet.
+  await expect(async () => {
+    await poster.locator('summary').click()
+    await expect(row).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await row.click()
+  // The redo is a commit to filmes-dados: slow on a busy machine.
+  await expect(page.getByRole('status')).toHaveText(/ entrou na Sessão\.$/, {
+    timeout: 15_000,
+  })
+  await snap(page, info, 'galeria-indicar')
+
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await expect(page.getByText(`indicado por ${name}`)).toBeVisible()
 })
 
 test.describe('without JavaScript', () => {

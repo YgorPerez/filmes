@@ -17,6 +17,17 @@ export const readGallery = createServerFn({ method: 'GET' })
     return appGallery(context.owner.person, data)
   })
 
+/** The open Sessions where the logged-in Dono is a Presente, for the
+ * posters' Indicação (#567). */
+export const readNominationSessions = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appNominationSessions } =
+      await import('#/platform/gallery-nominate')
+    return appNominationSessions(context.owner.person)
+  })
+
 /** The Galeria's rating mode (#569): the films the Pessoa of `pessoa` (the
  * Dono's own when absent) has not seen, if the Dono may rate for her. */
 export const readRatingMode = createServerFn({ method: 'GET' })
