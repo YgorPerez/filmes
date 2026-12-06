@@ -103,6 +103,11 @@ Todos os filmes que o sistema conhece.
 
 **Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
 O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
+**Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
+O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
+
+**Título original** [original title, `originalTitle`, `titulo_original`]:
+O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês.
 
 **Candidato** [candidate, `Candidate`]:
 Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.

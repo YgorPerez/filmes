@@ -1,0 +1,14 @@
+import { createServerFn } from '@tanstack/react-start'
+import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+
+/** What `/filme/<id>` shows (`filmPage`), with the logged-in Dono's own
+ * part. A request with no Dono is refused: the page gate does not protect
+ * a server function. */
+export const readFilmPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appFilmPage } = await import('#/platform/film-page')
+    return appFilmPage(data, context.owner)
+  })
