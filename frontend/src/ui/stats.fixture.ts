@@ -60,6 +60,7 @@ const EMPTY_CREW: PersonStats['crew'] = {
 const NOTHING: PersonStats = {
   person: 'iara',
   period: 'all',
+  list: null,
   totals: {
     films: 0,
     minutes: 0,
@@ -83,6 +84,7 @@ const NOTHING: PersonStats = {
     topRated: { seen: 0, total: 0 },
     series: { complete: [], almostComplete: [] },
     watchlist: { current: 0, listed: 0, seen: 0 },
+    filmLists: [],
   },
 }
 
@@ -145,6 +147,24 @@ const BRUNO_PROGRESS: PersonStats['progress'] = {
     ],
   },
   watchlist: { current: 34, listed: 50, seen: 16 },
+  filmLists: [
+    {
+      id: 'a1b2c3d4e5',
+      title: 'Brasileiros que eu amo',
+      owner: 'bruno',
+      ownerName: 'Bruno',
+      seen: 18,
+      total: 24,
+    },
+    {
+      id: 'f6e5d4c3b2',
+      title: 'Noites de chuva',
+      owner: 'iara',
+      ownerName: 'Iara',
+      seen: 3,
+      total: 12,
+    },
+  ],
 }
 
 /** Bruno's Assistidas: four years, the last one busy. */

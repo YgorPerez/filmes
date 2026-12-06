@@ -5,6 +5,11 @@
 import { Effect } from 'effect'
 import type { Connection } from '../../sqlite/Sqlite.ts'
 import type { FilmSet } from '../film-set.ts'
+import {
+  filmListsProgress,
+  type FilmListProgress,
+  type ListInView,
+} from '../progress/film-lists.ts'
 import { topRatedProgress, watchlistProgress } from '../progress/catalog.ts'
 import {
   awardsProgress,
@@ -19,6 +24,7 @@ export const progress = (
   set: FilmSet,
   tuning: RankingTuning,
   config: ProgressConfig,
+  filmLists: ReadonlyArray<ListInView>,
 ) =>
   Effect.all({
     lists: curatedListsProgress(db, set, config),
@@ -26,4 +32,7 @@ export const progress = (
     topRated: topRatedProgress(db, set, tuning),
     series: seriesProgress(db, set),
     watchlist: watchlistProgress(db, set),
+    filmLists: Effect.succeed<ReadonlyArray<FilmListProgress>>(
+      filmListsProgress(set, filmLists),
+    ),
   })

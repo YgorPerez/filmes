@@ -3,7 +3,7 @@
 // token's Conta (#524).
 
 import assert from 'node:assert/strict'
-import { signIn } from '@filmes/engine'
+import { personSeen, signIn } from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../engine/test/fixture.ts'
 import { connect } from './connect.ts'
@@ -171,5 +171,43 @@ describe('the Listas on the MCP', () => {
       ).error.code,
       'unknown_film',
     )
+  })
+})
+
+describe('the stats of a Lista on the MCP', () => {
+  test('her stats on a Lista count only its films she saw', async () => {
+    const fixture = useFixture()
+    const { slug, mcp } = await asAccount(fixture, 'ana', 'Ana')
+    await fixture.ok(
+      personSeen({
+        person: slug,
+        film: 'tt9000101',
+        author: { name: 'Ana', email: 'ana@example.org' },
+      }),
+    )
+    const list = await mcp.ok('list_create', {
+      title: 'Faróis',
+      films: ['tt9000101', 'tt9000102'],
+    })
+
+    const stats = await mcp.ok('stats', { person: slug, list: list.id })
+
+    assert.deepEqual(stats.list, { id: list.id, title: 'Faróis', owner: 'ana' })
+    assert.equal(stats.totals.films, 1)
+    assert.deepEqual(stats.progress.filmLists, [
+      {
+        id: list.id,
+        title: 'Faróis',
+        owner: 'ana',
+        ownerName: 'Ana',
+        seen: 1,
+        total: 2,
+      },
+    ])
+    const missing = await mcp.error('stats', {
+      person: slug,
+      list: 'ffffffffff',
+    })
+    assert.equal(missing.error.code, 'not_found')
   })
 })
