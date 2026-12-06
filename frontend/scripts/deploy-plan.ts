@@ -49,6 +49,7 @@ export const HOST_CONFIG = [
   ['log-without-query.conf', '/etc/nginx/conf.d/filmes-log-without-query.conf'],
   ['filmes.conf', APP.vhost],
   ['tls.conf', '/etc/nginx/filmes/tls.conf'],
+  ['cloudflare-ips.conf', '/etc/nginx/filmes/cloudflare-ips.conf'],
   ['logrotate-filmes', '/etc/logrotate.d/filmes'],
 ] as const
 
