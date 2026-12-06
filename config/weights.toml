@@ -135,6 +135,13 @@ top = 5
 max_films = 10
 prior = 2
 
+[stats]
+# Estatísticas (#610, mapa #586): quantos itens cada lista de mais vistos ou
+# mais bem avaliados mostra (`top`), e quantos filmes com Nota um diretor, ator
+# ou país precisa para entrar nos mais bem avaliados (`min_films_highest_rated`).
+top = 10
+min_films_highest_rated = 3
+
 [bet]
 # A Aposta (#178): a vaga `position` da Recomendação (0 desliga) vai para um
 # Candidato que a Regra deixou de fora, com Nota prevista média de pelo menos
