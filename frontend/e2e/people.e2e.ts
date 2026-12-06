@@ -273,6 +273,23 @@ test('a Pessoa’s Estatísticas open from her page (#620)', async ({
   await snap(page, info, 'estatisticas')
 })
 
+test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
+  await loginAsBruno(page)
+  await page.goto('/pessoas/bruno/comparar/quim')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Bruno e Quim' }),
+  ).toBeVisible()
+  await expect(
+    section(page, 'Notas').getByRole('table', {
+      name: /Notas de Bruno e de Quim/,
+    }),
+  ).toBeAttached()
+  await expect(section(page, 'As duas adoram')).toContainText('Ponte Aérea')
+  await snap(page, info, 'comparar')
+  const same = await page.goto('/pessoas/bruno/comparar/bruno')
+  expect(same?.status()).toBe(404)
+})
+
 test('a name no Pessoa has is a 404 that says so', async ({ page }) => {
   await loginAsBruno(page)
   const response = await page.goto('/pessoas/ninguem')

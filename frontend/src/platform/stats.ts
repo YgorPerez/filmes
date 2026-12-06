@@ -2,8 +2,10 @@
 // engine's `personStats` of all time. Server only.
 
 import {
+  compareStats,
   personStats,
   resolvePerson,
+  type CompareStats,
   type Engine,
   type PersonStats,
 } from '@filmes/engine'
@@ -38,3 +40,22 @@ export async function statsPage(
 
 /** Her page for the app, on the process's engine. */
 export const appStatsPage = (person: string) => statsPage(appEngine(), person)
+
+/** The comparison of two Pessoas (#622), `'unknown'` when either has no
+ * Pessoa or both are one, or null when the engine cannot run here. */
+export async function comparePage(
+  engine: Engine,
+  a: string,
+  b: string,
+): Promise<CompareStats | 'unknown' | null> {
+  const outcome = await engine.run(compareStats({ a, b }))
+  if (outcome.exitCode === 0) return outcome.output
+  const { code } = outcome.output.error
+  if (code === 'unknown_person' || code === 'invalid_usage') return 'unknown'
+  logEngineError(outcome)
+  return null
+}
+
+/** The comparison for the app, on the process's engine. */
+export const appComparePage = (a: string, b: string) =>
+  comparePage(appEngine(), a, b)

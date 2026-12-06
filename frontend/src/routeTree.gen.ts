@@ -64,6 +64,7 @@ import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/ses
 import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/sessoes/$sessao/contar'
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
 import { Route as SessoesSessaoPedidoEnviarRouteImport } from './routes/sessoes/$sessao/pedido/enviar'
+import { Route as OwnerPessoasPessoaCompararOutraRouteImport } from './routes/_owner/pessoas/$pessoa/comparar/$outra'
 
 const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
@@ -350,6 +351,12 @@ const SessoesSessaoPedidoEnviarRoute =
     path: '/sessoes/$sessao/pedido/enviar',
     getParentRoute: () => rootRouteImport,
   } as any)
+const OwnerPessoasPessoaCompararOutraRoute =
+  OwnerPessoasPessoaCompararOutraRouteImport.update({
+    id: '/pessoas/$pessoa/comparar/$outra',
+    path: '/pessoas/$pessoa/comparar/$outra',
+    getParentRoute: () => OwnerRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof OwnerIndexRoute
@@ -406,6 +413,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
+  '/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
 }
 export interface FileRoutesByTo {
   '/creditos': typeof CreditosRoute
@@ -461,6 +469,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/pessoas/$pessoa': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao': typeof OwnerSessoesSessaoIndexRoute
+  '/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -519,6 +528,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/_owner/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/_owner/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
+  '/_owner/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -577,6 +587,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/pessoas/$pessoa/'
     | '/sessoes/$sessao/'
+    | '/pessoas/$pessoa/comparar/$outra'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/creditos'
@@ -632,6 +643,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/pessoas/$pessoa'
     | '/sessoes/$sessao'
+    | '/pessoas/$pessoa/comparar/$outra'
   id:
     | '__root__'
     | '/_owner'
@@ -689,6 +701,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/_owner/pessoas/$pessoa/'
     | '/_owner/sessoes/$sessao/'
+    | '/_owner/pessoas/$pessoa/comparar/$outra'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1112,6 +1125,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessoesSessaoPedidoEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_owner/pessoas/$pessoa/comparar/$outra': {
+      id: '/_owner/pessoas/$pessoa/comparar/$outra'
+      path: '/pessoas/$pessoa/comparar/$outra'
+      fullPath: '/pessoas/$pessoa/comparar/$outra'
+      preLoaderRoute: typeof OwnerPessoasPessoaCompararOutraRouteImport
+      parentRoute: typeof OwnerRoute
+    }
   }
 }
 
@@ -1131,6 +1151,7 @@ interface OwnerRouteChildren {
   OwnerSessoesSessaoPedidoRoute: typeof OwnerSessoesSessaoPedidoRoute
   OwnerPessoasPessoaIndexRoute: typeof OwnerPessoasPessoaIndexRoute
   OwnerSessoesSessaoIndexRoute: typeof OwnerSessoesSessaoIndexRoute
+  OwnerPessoasPessoaCompararOutraRoute: typeof OwnerPessoasPessoaCompararOutraRoute
 }
 
 const OwnerRouteChildren: OwnerRouteChildren = {
@@ -1149,6 +1170,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerSessoesSessaoPedidoRoute: OwnerSessoesSessaoPedidoRoute,
   OwnerPessoasPessoaIndexRoute: OwnerPessoasPessoaIndexRoute,
   OwnerSessoesSessaoIndexRoute: OwnerSessoesSessaoIndexRoute,
+  OwnerPessoasPessoaCompararOutraRoute: OwnerPessoasPessoaCompararOutraRoute,
 }
 
 const OwnerRouteWithChildren = OwnerRoute._addFileChildren(OwnerRouteChildren)
