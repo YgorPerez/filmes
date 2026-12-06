@@ -354,6 +354,19 @@ export {
   type MarkNotifiedRequest,
 } from './notifications/notified.ts'
 export { NOTIFICATION_KINDS } from './notifications/kinds/index.ts'
+export {
+  dropPushSubscription,
+  pushSubscriptions,
+  setPushKinds,
+  subscribePush,
+  takesKind,
+  unsubscribePush,
+  type NewPushSubscription,
+  type PushKeys,
+  type PushSubscription,
+  type PushWriteOptions,
+} from './notifications/subscriptions.ts'
+export { deviceLabel } from './notifications/device.ts'
 export type {
   Notification,
   NotificationKind,
