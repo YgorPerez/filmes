@@ -4,7 +4,12 @@
 // pages are made for. `E2E_SCREENSHOTS=<folder>` saves a capture of each
 // screen there.
 
-import { listSessions } from '@filmes/engine'
+import {
+  createHousehold,
+  listSessions,
+  recommendSession,
+  recordFeedback,
+} from '@filmes/engine'
 import {
   engineRun,
   expect,
@@ -179,4 +184,47 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
     services.getByRole('checkbox', { name: 'Max' }),
   ).not.toBeChecked()
   await snap(page, info, 'casa-servicos-gravados')
+})
+
+test('the Casa’s page lists its Sessões and each member’s Satisfação there', async ({
+  page,
+}, info) => {
+  const name = `Sessões ${info.project.name}`
+  const other = info.project.name === 'desktop' ? 'Iara' : 'Teo'
+  const as = { owner: 'bruno' }
+  const { household } = await engineRun((engine) =>
+    engine.run(createHousehold({ name, members: [other] }), as),
+  )
+  const { session } = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [], household, count: 3 }), as),
+  )
+  await engineRun((engine) =>
+    engine.run(
+      recordFeedback({
+        session: session.id,
+        film: 'Pequenos Milagres',
+        ratings: ['bruno=4', `${other.toLowerCase()}=5`],
+      }),
+      as,
+    ),
+  )
+
+  await loginAsBruno(page)
+  await page.goto(`/casas/${household}`)
+  const history = page.getByRole('region', { name: 'Sessões da Casa' })
+  await expect(
+    history
+      .getByRole('list', { name: 'Satisfação nas Sessões da Casa' })
+      .getByRole('listitem'),
+  ).toHaveText([
+    'Bruno: 78% na última Sessão da Casa',
+    `${other}: 100% na última Sessão da Casa`,
+  ])
+  const told = history.getByRole('link', { name: /Pequenos Milagres/ })
+  await expect(told).toContainText(`Bruno deu 8 de 10 · ${other} deu 10 de 10`)
+  await snap(page, info, 'casa-sessoes')
+  await told.click()
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${session.id.replace(/[^\w-]/g, '.')}$`),
+  )
 })

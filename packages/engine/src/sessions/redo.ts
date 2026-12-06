@@ -110,13 +110,12 @@ export const openSessionFront = (
   })
 
 /** The Casa the Session is of (`household:`, #489), whose Lista da Casa
- * pulls the order of each redo (#502). */
-const householdListOf = (
-  front: YamlMapping,
-): { readonly householdListOf?: string } => {
+ * pulls the order of each redo (#502) and whose Sessions make its
+ * Satisfação window (#492). */
+const householdOf = (front: YamlMapping): { readonly household?: string } => {
   const stored = front.get('household')
   return typeof stored === 'string' && stored !== ''
-    ? { householdListOf: stored }
+    ? { household: stored }
     : {}
 }
 
@@ -380,7 +379,7 @@ const sessionRequest = (
       {
         ...request,
         request: request.request ?? storedRequest(front),
-        ...householdListOf(front),
+        ...householdOf(front),
         count: request.count ?? sizeOf(front),
       },
       storedIn(front),
@@ -478,7 +477,8 @@ const recommendInSession = (
     const rankedWithRelaxed = yield* rankRequest(
       {
         ...asking,
-        ...(household !== undefined && { householdListOf: household.slug }),
+        // The Casa by its slug; a redo carries its Session's.
+        ...(household !== undefined && { household: household.slug }),
         ...(refillMoods !== undefined && { refillMoods }),
         relax: true,
       },

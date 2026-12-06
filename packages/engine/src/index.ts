@@ -368,6 +368,12 @@ export {
   type StreamingServicesJson,
 } from './households/services.ts'
 export {
+  householdHistory,
+  type HouseholdHistory,
+  type HouseholdSession,
+  type MemberSatisfaction,
+} from './households/history.ts'
+export {
   castVotes,
   votedBy,
   latestVotes,
