@@ -2,6 +2,11 @@
 
 const thousands = (n: number) => n.toLocaleString('pt-BR')
 
+const andList = (items: readonly string[]) =>
+  items.length <= 1
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
+
 export const GALLERY = {
   title: 'Galeria',
   lead: 'O Catálogo inteiro, filme a filme. Toque numa capa para abrir o filme.',
@@ -75,6 +80,26 @@ export const GALLERY = {
     alvo: 'Este filme não está no Catálogo. Nada foi gravado.',
     indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para gravar: algo deu errado do nosso lado.',
+  },
+  /** The menu's Indicação (#567): one row per open Session, or a new one
+   * like the film. */
+  nominate: 'Indicar para a Sessão',
+  nominateTo: (day: string, others: readonly string[]) =>
+    others.length === 0
+      ? `Sessão de ${day}`
+      : `Sessão de ${day} com ${andList(others)}`,
+  newSessionLike: 'Nova Sessão com este',
+  nominated: {
+    entrou: (title: string) => `${title} entrou na Sessão.`,
+    'na-lista': (title: string) =>
+      `${title} já estava na lista da Sessão; agora diz que você indicou.`,
+  },
+  nominateRefused: (reason: string) => `Não entrou: ${reason}.`,
+  nominateFailures: {
+    pedido: 'Não deu para indicar: o pedido chegou incompleto.',
+    sessao: 'Esta Sessão não está mais aberta para você indicar.',
+    indisponivel: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para indicar: algo deu errado do nosso lado.',
   },
   empty: 'Nenhum filme com esses filtros.',
   unavailable: 'A Galeria não abriu agora.',
