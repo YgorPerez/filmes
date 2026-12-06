@@ -166,6 +166,8 @@ type PersonScreenProps = {
   taste?: TasteSummary | null
   /** On Meu gosto, the switch of her Perfil (#594); none without a Conta. */
   profile?: ReactNode
+  /** Meu gosto's "Seus dados" with what the page adds (#642). */
+  myData?: ReactNode
   /** Before the JavaScript, the item open for editing (`?editar=`). */
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
@@ -207,6 +209,7 @@ export function PersonScreen({
   pending = 0,
   taste = null,
   profile,
+  myData,
   editing,
   saved,
   programs,
@@ -249,6 +252,7 @@ export function PersonScreen({
                   programs={programs}
                   stremio={stremio}
                   profile={profile}
+                  myData={myData}
                 />
               </EditingItem>
             </AdjustmentPreviewer.Provider>
@@ -271,6 +275,8 @@ type PersonColumnsProps = {
   programs?: ReactNode
   stremio?: ReactNode
   profile?: ReactNode
+  /** Meu gosto's "Seus dados" with what the page adds (#642). */
+  myData?: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -291,6 +297,7 @@ function PersonColumns({
   programs,
   stremio,
   profile,
+  myData,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -327,6 +334,7 @@ function PersonColumns({
             programs={programs}
             stremio={stremio}
             profile={profile}
+            myData={myData}
           />
         ) : (
           <>
@@ -367,6 +375,7 @@ function OwnColumns({
   programs,
   stremio,
   profile,
+  myData,
 }: {
   slug: string
   page: PersonPage
@@ -378,6 +387,8 @@ function OwnColumns({
   programs?: ReactNode
   stremio?: ReactNode
   profile?: ReactNode
+  /** Meu gosto's "Seus dados" with what the page adds (#642). */
+  myData?: ReactNode
 }) {
   return (
     <>
@@ -395,7 +406,7 @@ function OwnColumns({
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
         {profile}
-        <MyDataDownload />
+        {myData ?? <MyDataDownload />}
       </div>
     </>
   )

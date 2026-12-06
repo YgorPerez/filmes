@@ -115,6 +115,12 @@ export {
   type MyData,
   type MyDataInput,
 } from './export/my-data.ts'
+export {
+  restoreMyData,
+  type RestoreCounts,
+  type RestoreInput,
+  type RestoreReport,
+} from './imports/restore.ts'
 export { resolveAttendees } from './recommendation/attendees.ts'
 export {
   predictionBreakdown,

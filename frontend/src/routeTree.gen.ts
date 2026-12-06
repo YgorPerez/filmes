@@ -28,6 +28,7 @@ import { Route as FilaIndexRouteImport } from './routes/fila/index'
 import { Route as FilaAcaoRouteImport } from './routes/fila/acao'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as InicioPularRouteImport } from './routes/inicio/pular'
+import { Route as MeusDadosRestaurarRouteImport } from './routes/meus-dados/restaurar'
 import { Route as ModeracaoAcaoRouteImport } from './routes/moderacao/acao'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
 import { Route as NotasEnviarRouteImport } from './routes/notas/enviar'
@@ -172,6 +173,11 @@ const ImportarIndexRoute = ImportarIndexRouteImport.update({
 const InicioPularRoute = InicioPularRouteImport.update({
   id: '/inicio/pular',
   path: '/inicio/pular',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MeusDadosRestaurarRoute = MeusDadosRestaurarRouteImport.update({
+  id: '/meus-dados/restaurar',
+  path: '/meus-dados/restaurar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ModeracaoAcaoRoute = ModeracaoAcaoRouteImport.update({
@@ -449,6 +455,7 @@ export interface FileRoutesByFullPath {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
@@ -517,6 +524,7 @@ export interface FileRoutesByTo {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
@@ -589,6 +597,7 @@ export interface FileRoutesById {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
@@ -662,6 +671,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/meus-dados/restaurar'
     | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
@@ -730,6 +740,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/meus-dados/restaurar'
     | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
@@ -801,6 +812,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/meus-dados/restaurar'
     | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
@@ -871,6 +883,7 @@ export interface RootRouteChildren {
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   FilaAcaoRoute: typeof FilaAcaoRoute
   InicioPularRoute: typeof InicioPularRoute
+  MeusDadosRestaurarRoute: typeof MeusDadosRestaurarRoute
   ModeracaoAcaoRoute: typeof ModeracaoAcaoRoute
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
@@ -1034,6 +1047,13 @@ declare module '@tanstack/react-router' {
       path: '/inicio/pular'
       fullPath: '/inicio/pular'
       preLoaderRoute: typeof InicioPularRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/meus-dados/restaurar': {
+      id: '/meus-dados/restaurar'
+      path: '/meus-dados/restaurar'
+      fullPath: '/meus-dados/restaurar'
+      preLoaderRoute: typeof MeusDadosRestaurarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/moderacao/acao': {
@@ -1478,6 +1498,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   FilaAcaoRoute: FilaAcaoRoute,
   InicioPularRoute: InicioPularRoute,
+  MeusDadosRestaurarRoute: MeusDadosRestaurarRoute,
   ModeracaoAcaoRoute: ModeracaoAcaoRoute,
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
@@ -1510,7 +1531,6 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
 
 import type { getRouter } from './router.tsx'
 import type { createStart } from '@tanstack/react-start'

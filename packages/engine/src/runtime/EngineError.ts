@@ -151,6 +151,10 @@ const ERROR_REASONS = [
   'invalid_reason',
   'text_required',
   'text_too_long',
+  // Restaurar de um pacote (#642, `invalid_usage`): a file that is no
+  // package of "Baixar meus dados", and one of a version it cannot read.
+  'not_my_data',
+  'unknown_version',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
