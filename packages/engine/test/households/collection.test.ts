@@ -191,7 +191,7 @@ describe('Só o que temos with the Coleção', () => {
 
     expect(out.films.map((f) => f.title).sort()).toEqual([
       'As Horas Lentas',
-      'Sal e Ferrugem',
+      'Sal & Ferrugem',
     ])
     const sal = out.films.find((f) => f.id === SAL)
     expect(sal?.filmLines.map((l) => l.text)).toContain('na coleção da Casa')
@@ -279,13 +279,13 @@ describe('Só o que temos with the Coleção', () => {
       onlyOurs: {},
       count: 5,
     })
-    expect(opened.films.map((f) => f.title)).toEqual(['Sal e Ferrugem'])
+    expect(opened.films.map((f) => f.title)).toEqual(['Sal & Ferrugem'])
     const id = opened.session.id
 
     const draft = await fixture.ok(sessionRequestEditDraft(id))
     expect(draft.onlyOurs).toEqual({ services: [], household: CASA })
     const kept = await fixture.ok(editSessionRequest(id, draft), TMDB, AS_BRUNO)
-    expect(kept.films.map((f) => f.title)).toEqual(['Sal e Ferrugem'])
+    expect(kept.films.map((f) => f.title)).toEqual(['Sal & Ferrugem'])
   })
 
   test('the Coleção of a Casa she is not in counts for nothing', async () => {
