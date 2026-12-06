@@ -5,7 +5,7 @@ import { ownerMiddleware, requireOwner } from './owner'
  * a group. */
 type Who = { household: string } | { people: string[] }
 
-function reviewAddress(value: unknown): { who: Who; year: number } {
+export function groupReviewAddress(value: unknown): { who: Who; year: number } {
   const { household, people, year } = (value ?? {}) as Record<string, unknown>
   if (typeof year !== 'number' || !Number.isInteger(year))
     throw new Error('year required')
@@ -22,7 +22,7 @@ function reviewAddress(value: unknown): { who: Who; year: number } {
  * `'unknown'` for the 404, null when the engine cannot run. */
 export const readGroupYearInReviewPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(reviewAddress)
+  .validator(groupReviewAddress)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appGroupYearInReviewPage } =

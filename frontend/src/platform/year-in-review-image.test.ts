@@ -6,12 +6,13 @@ import {
   type Engine,
   type RunOptions,
 } from '@filmes/engine'
-import { expect, it } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import {
+  fetchTmdbImage,
   yearInReviewImageResponse,
   type FetchImage,
   type ImageRequest,
@@ -111,4 +112,69 @@ it('is not found where her Perfil is closed, as the page is', async () => {
 
   expect(closed.status).toBe(404)
   expect(unknown.status).toBe(404)
+})
+
+it('keeps her own image private, and draws the same one once', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(
+    diaryAdd({ film: 'tt9000101', watched: '2025-03-02', rating: 9 }),
+    {},
+    ana.as,
+  )
+  const own = { ...request('og'), viewer: 'ana' }
+
+  const [first, again] = await withEngine(fixture, async (engine) => [
+    await yearInReviewImageResponse(engine, own, noPosters),
+    await yearInReviewImageResponse(engine, own, noPosters),
+  ])
+
+  expect(first.headers.get('cache-control')).toBe('private, no-store')
+  expect(new Uint8Array(await again.arrayBuffer())).toEqual(
+    new Uint8Array(await first.arrayBuffer()),
+  )
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const POSTER = 'https://image.tmdb.org/t/p/w500/poster.jpg'
+
+const answer = (body: Uint8Array<ArrayBuffer>, init: ResponseInit) =>
+  vi.fn<() => Promise<Response>>(async () => new Response(body, init))
+
+it('fetches only an image from TMDB, of a poster’s size', async () => {
+  const image = new Uint8Array([1, 2, 3])
+  vi.stubGlobal(
+    'fetch',
+    answer(image, { headers: { 'Content-Type': 'image/jpeg' } }),
+  )
+  expect(await fetchTmdbImage(POSTER)).toEqual(image)
+  expect(await fetchTmdbImage('https://example.org/poster.jpg')).toBeNull()
+
+  vi.stubGlobal(
+    'fetch',
+    answer(image, { headers: { 'Content-Type': 'text/html' } }),
+  )
+  expect(await fetchTmdbImage(POSTER)).toBeNull()
+
+  vi.stubGlobal('fetch', answer(image, { status: 404 }))
+  expect(await fetchTmdbImage(POSTER)).toBeNull()
+
+  vi.stubGlobal(
+    'fetch',
+    answer(new Uint8Array(2_000_001), {
+      headers: { 'Content-Type': 'image/jpeg' },
+    }),
+  )
+  expect(await fetchTmdbImage(POSTER)).toBeNull()
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('offline')
+    }),
+  )
+  expect(await fetchTmdbImage(POSTER)).toBeNull()
 })

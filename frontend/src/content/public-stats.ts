@@ -5,7 +5,7 @@ import { searchYear } from './stats'
 // The Estatísticas and the Retrospectiva on a Perfil (#627): open to
 // anyone, as the logged-in Pessoa (or nobody) sees them.
 
-function publicStatsAddress(value: unknown): {
+export function publicStatsAddress(value: unknown): {
   handle: string
   year: number | null
 } {
@@ -27,7 +27,10 @@ export const readPublicStatsPage = createServerFn({ method: 'GET' })
     )
   })
 
-function publicReviewAddress(value: unknown): { handle: string; year: number } {
+export function publicReviewAddress(value: unknown): {
+  handle: string
+  year: number
+} {
   const { handle, year } = (value ?? {}) as Record<string, unknown>
   if (typeof year !== 'number' || !Number.isInteger(year))
     throw new Error('year required')

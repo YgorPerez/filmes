@@ -6,7 +6,10 @@ export function pathYear(value: string): number | null {
   return /^\d{4}$/.test(value) ? Number(value) : null
 }
 
-function reviewAddress(value: unknown): { person: string; year: number } {
+export function reviewAddress(value: unknown): {
+  person: string
+  year: number
+} {
   const { person, year } = (value ?? {}) as Record<string, unknown>
   if (typeof year !== 'number' || !Number.isInteger(year))
     throw new Error('year required')

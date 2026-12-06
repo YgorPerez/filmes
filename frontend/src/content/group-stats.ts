@@ -14,7 +14,7 @@ export function groupSlugs(value: unknown): string[] {
   ]
 }
 
-function slugList(value: unknown): string[] {
+export function slugList(value: unknown): string[] {
   if (!Array.isArray(value) || !value.every((v) => typeof v === 'string'))
     throw new Error('slugs required')
   return value
