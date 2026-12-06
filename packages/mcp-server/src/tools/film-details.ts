@@ -19,7 +19,10 @@ const names = (list: ReadonlyArray<{ readonly name: string }>) =>
 
 /** "Brasil, 2002 · 2h10 · 16 anos · Direção: ... · Elenco: ...", each
  * part only when the Ficha has it. */
-const summary = (details: Omit<FilmDetails, 'attributions'>, year: number | null): string => {
+const summary = (
+  details: Omit<FilmDetails, 'attributions'>,
+  year: number | null,
+): string => {
   const origin = [names(details.countries), year === null ? '' : `${year}`]
     .filter(Boolean)
     .join(', ')
@@ -86,10 +89,10 @@ export default defineTool({
         Effect.map(titleOf(ficha.id), ({ title, year }) => {
           const { attributions: _, ...details } = ficha
           return {
-          ...details,
-          title,
-          year,
-          text: summary(details, year),
+            ...details,
+            title,
+            year,
+            text: summary(details, year),
           }
         }),
       )

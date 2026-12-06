@@ -1,9 +1,4 @@
-import {
-  billboard,
-  isOpen,
-  readSession,
-  type Billboard,
-} from '@filmes/engine'
+import { billboard, isOpen, readSession, type Billboard } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { billboardViewTool } from '../billboard-view.ts'
