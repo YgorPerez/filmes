@@ -177,9 +177,11 @@ const insertOwnerFacts = (
         c.text,
         c.session,
       )
+    // The Filme escolhido is an Assistida on the Session's date (#609).
+    const night = pyStrValue(front.get('date') ?? null)
     for (const v of sessionSeen(id, front, owners))
       yield* db.run(
-        'INSERT INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, sessao) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, sessao, assistida) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         v.factId,
         v.person,
         v.filmId,
@@ -187,6 +189,7 @@ const insertOwnerFacts = (
         v.date,
         v.source,
         v.session,
+        night,
       )
   })
 
