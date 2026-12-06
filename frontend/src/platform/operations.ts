@@ -1,5 +1,6 @@
 // Operações (map #72, W7), only for a Pessoa with `admin: true`: the push
-// of filmes-dados (#121's status, and a push now), `evaluate` with its live
+// of filmes-dados (#121's status, and a push now), the last run of the
+// daily Avisos (#584), `evaluate` with its live
 // progress and its report (#103), and the read-only SQL console (`consult`,
 // #102). The forms post to `/operacoes/acao`; the console is a GET of the
 // page, and the report downloads from `/operacoes/relatorio.md`. Server
@@ -13,6 +14,7 @@ import {
   consultSchema,
   evaluate,
   evaluationsFolder,
+  lastNotificationRun,
   progressTo,
   pushNow,
   pushStatus,
@@ -25,6 +27,7 @@ import {
   type Evaluation,
   type EvaluationProgress,
   type Measures,
+  type NotificationRun,
   type OnlineMeasures,
   type Outcome,
   type PushStatus,
@@ -152,6 +155,9 @@ export type OperationsPage = {
   /** The tables and views the console can read; null when the engine
    * cannot say. */
   schema: SchemaTable[] | null
+  /** The daily Avisos' last run (#584); null before the first, or when the
+   * engine cannot say. */
+  notifications: NotificationRun | null
 }
 
 /** What the screen needs from the engine. */
@@ -162,6 +168,7 @@ export interface Operations {
   /** Every Pessoa's slug and name. */
   people(): Promise<Outcome<readonly { slug: string; name: string }[]>>
   push(): Promise<Outcome<PushStatus>>
+  notificationRun(): Promise<Outcome<NotificationRun | null>>
   evaluationsFolder(): Promise<Outcome<string>>
   replaySessions(): Promise<Outcome<SessionsReplay>>
   evaluate(
@@ -184,6 +191,7 @@ export function operationsFromEngine(engine: Engine): Operations {
     pushStatus: () => engine.run(pushStatus),
     people: () => engine.run(readPeople),
     push: () => engine.run(pushNow),
+    notificationRun: () => engine.run(lastNotificationRun),
     evaluationsFolder: () => engine.run(evaluationsFolder),
     replaySessions: () => engine.run(replaySessions),
     evaluate: (grid, listen) =>
@@ -448,12 +456,15 @@ export async function operationsPage(
   if (status.exitCode !== 0) logEngineError(status)
   const schema = await operations.schema()
   if (schema.exitCode !== 0) logEngineError(schema)
+  const notifications = await operations.notificationRun()
+  if (notifications.exitCode !== 0) logEngineError(notifications)
   return {
     push: status.exitCode === 0 ? status.output : null,
     evaluation: await evaluationPanel(operations, runs),
     consult: sql === undefined ? null : await consultAnswer(operations, sql),
     replay: replay ? await replayAnswer(operations) : null,
     schema: schema.exitCode === 0 ? [...schema.output] : null,
+    notifications: notifications.exitCode === 0 ? notifications.output : null,
   }
 }
 

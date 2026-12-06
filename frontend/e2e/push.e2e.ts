@@ -1,0 +1,319 @@
+// "Avisos neste aparelho" on Meu gosto (#582) over the build, on the
+// fixture copy: with the notifications permission granted and a stubbed
+// `pushManager`, the switch stores this browser's Inscrição de aviso for
+// the logged-in Pessoa, and turning it off removes it. The server of the
+// e2e has no VAPID key, so the page gets a stand-in one. Each project has
+// its own Dono, on the same copy. Then the service worker's side (#584): a
+// push delivered through the DevTools protocol shows the Aviso, and its
+// click opens the Como foi page.
+
+import {
+  confirmTonight,
+  pushSubscriptions,
+  recommendSession,
+  sessionTonight,
+} from '@filmes/engine'
+import type { Page } from '@playwright/test'
+import {
+  engineRun,
+  expect,
+  loginAs,
+  loginAsBruno,
+  section,
+  snap,
+  test,
+} from './support'
+
+/** A `pushManager` that subscribes without a push service; the
+ * subscription outlives a page load, as a real one does. */
+function stubPushManager(endpoint: string) {
+  const KEY = 'stub-push-subscribed'
+  const subscribed = () => sessionStorage.getItem(KEY) !== null
+  const subscription = {
+    endpoint,
+    toJSON: () => ({
+      endpoint,
+      keys: { p256dh: 'BStubKey', auth: 'stubAuth' },
+    }),
+    unsubscribe: async () => {
+      sessionStorage.removeItem(KEY)
+      return true
+    },
+  }
+  const pushManager = {
+    getSubscription: async () => (subscribed() ? subscription : null),
+    subscribe: async () => {
+      sessionStorage.setItem(KEY, '1')
+      return subscription
+    },
+  }
+  Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', {
+    get: () => pushManager,
+  })
+}
+
+test('the switch stores her browser’s subscription and takes it out', async ({
+  page,
+  context,
+}, info) => {
+  const [person, email] =
+    info.project.name === 'desktop'
+      ? ['bruno', 'bruno@example.org']
+      : ['vera', 'vera@example.org']
+  const endpoint = `https://push.example/${info.project.name}`
+  await context.grantPermissions(['notifications'])
+  await page.addInitScript(stubPushManager, endpoint)
+  await page.route('**/avisos/chave', (route) =>
+    route.fulfill({ json: { publicKey: 'BAEC' } }),
+  )
+  const stored = async () =>
+    (await engineRun((engine) => engine.run(pushSubscriptions(person)))).map(
+      (s) => s.endpoint,
+    )
+
+  await loginAs(page, email)
+  await page.goto('/meu-gosto')
+  const avisos = section(page, 'Avisos neste aparelho')
+  const toggle = avisos.getByRole('switch', {
+    name: 'Receber avisos neste aparelho',
+  })
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await expect(avisos.getByText(/\(este aparelho\)$/u)).toBeVisible()
+  // The Chegou (#657) is one of the kinds she can take or leave.
+  await expect(
+    avisos.getByRole('checkbox', {
+      name: 'Filme da lista chegou num serviço da Casa',
+    }),
+  ).toBeChecked()
+  expect(await stored()).toEqual([endpoint])
+  await snap(page, info, 'avisos-ligado', avisos)
+
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await expect(
+    avisos.getByText('Nenhum aparelho recebe avisos ainda.'),
+  ).toBeVisible()
+  expect(await stored()).toEqual([])
+})
+
+/** Bruno's Session with `person`, tonight's film confirmed. */
+const confirmedSession = (person: string) =>
+  engineRun(async (engine) => {
+    const opened = await engine.run(
+      recommendSession({ attendees: ['dono', person], count: 2 }),
+      { owner: 'bruno' },
+    )
+    if (opened.exitCode !== 0) return opened
+    const id = opened.output.session.id
+    const tonight = await engine.run(sessionTonight(id))
+    if (tonight.exitCode !== 0) return tonight
+    const confirmed = await engine.run(
+      confirmTonight({ session: id, film: tonight.output!.film }),
+      { owner: 'bruno' },
+    )
+    return confirmed.exitCode === 0
+      ? { exitCode: 0 as const, output: id }
+      : confirmed
+  })
+
+test('a push shows the Aviso, and its click opens the Como foi page', async ({
+  page,
+  context,
+}, info) => {
+  const [person, name] =
+    info.project.name === 'desktop' ? ['teo', 'Teo'] : ['iara', 'Iara']
+  const session = await confirmedSession(person)
+  await context.grantPermissions([
+    'notifications',
+    'clipboard-read',
+    'clipboard-write',
+  ])
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}/contar`)
+  await page.getByRole('button', { name: `Copiar link de ${name}` }).click()
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  // The tab the worker controls, where the click lands.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    if (navigator.serviceWorker.controller) return
+    await new Promise((controlled) =>
+      navigator.serviceWorker.addEventListener('controllerchange', controlled, {
+        once: true,
+      }),
+    )
+  })
+
+  const devtools = await context.newCDPSession(page)
+  const registered = new Promise<string>((resolve) =>
+    devtools.on(
+      'ServiceWorker.workerRegistrationUpdated',
+      ({ registrations }) => {
+        const ours = registrations.find((r) => !r.isDeleted)
+        if (ours) resolve(ours.registrationId)
+      },
+    ),
+  )
+  await devtools.send('ServiceWorker.enable')
+  const tag = `reminder:${session}`
+  await devtools.send('ServiceWorker.deliverPushMessage', {
+    origin: new URL(page.url()).origin,
+    registrationId: await registered,
+    data: JSON.stringify({
+      title: `Como foi o filme, ${name}?`,
+      body: 'Dá a nota em 1 toque',
+      url: link,
+      tag,
+    }),
+  })
+
+  const shown = () =>
+    page.evaluate(async () =>
+      (await (await navigator.serviceWorker.ready).getNotifications()).map(
+        (n) => ({ title: n.title, body: n.body, tag: n.tag }),
+      ),
+    )
+  await expect.poll(shown).toEqual([
+    {
+      title: `Como foi o filme, ${name}?`,
+      body: 'Dá a nota em 1 toque',
+      tag,
+    },
+  ])
+
+  // Chrome has no click on a notification for the protocol: the worker
+  // gets the event its click would.
+  const [worker] = context.serviceWorkers()
+  await worker!.evaluate(async () => {
+    const scope = self as unknown as {
+      registration: ServiceWorkerRegistration
+      dispatchEvent: (event: Event) => boolean
+      NotificationEvent: new (
+        type: string,
+        init: { notification: Notification },
+      ) => Event
+    }
+    const [notification] = await scope.registration.getNotifications()
+    scope.dispatchEvent(
+      new scope.NotificationEvent('notificationclick', {
+        notification: notification!,
+      }),
+    )
+  })
+
+  await expect(page).toHaveURL(link)
+  await expect(
+    page.getByRole('heading', {
+      name: new RegExp(`^Como foi .+, ${name}\\?$`, 'u'),
+    }),
+  ).toBeVisible()
+  expect(await shown()).toEqual([])
+})
+
+// The Session link (#583): a Presente without a login opts in for herself
+// after sending her Votos; the write signs as the Session's Dono.
+
+/** Opens a Session of one film as Bruno with `person`; its shared link. */
+async function sharedLink(page: Page, person: string) {
+  const opened = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: ['dono', person], count: 1 }), {
+      owner: 'bruno',
+    }),
+  )
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await page.getByLabel('Mais ações da Sessão').click()
+  const href = await page
+    .getByRole('link', { name: 'Link para os Presentes' })
+    .getAttribute('href')
+  if (!href) throw new Error('the Session had no link')
+  return new URL(href, page.url())
+}
+
+test('a Presente opts in to the Lembrete from the Session link', async ({
+  page,
+  browser,
+}, info) => {
+  const [person, name] =
+    info.project.name === 'desktop' ? ['rosa', 'Rosa'] : ['quim', 'Quim']
+  const endpoint = `https://push.example/link-${info.project.name}`
+  const stored = async (slug: string) =>
+    (await engineRun((engine) => engine.run(pushSubscriptions(slug)))).map(
+      (s) => s.endpoint,
+    )
+  await loginAsBruno(page)
+  const link = await sharedLink(page, person)
+  const other = await sharedLink(page, 'teo')
+
+  const guest = await browser.newContext()
+  try {
+    await guest.grantPermissions(['notifications'])
+    const participant = await guest.newPage()
+    await participant.addInitScript(stubPushManager, endpoint)
+    await participant.route('**/avisos/chave', (route) =>
+      route.fulfill({ json: { publicKey: 'BAEC' } }),
+    )
+    await participant.goto(link.href)
+    await participant.getByRole('link', { name, exact: true }).click()
+    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    const yes = participant.getByRole('button', { name: 'Sim', exact: true })
+    // A tap before the deck hydrates does nothing: tap until it counts.
+    await expect(async () => {
+      if (await yes.isVisible()) await yes.click()
+      await expect(
+        participant.getByRole('button', { name: 'Enviar votos' }),
+      ).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await participant.getByRole('button', { name: 'Enviar votos' }).click()
+
+    const offer = participant.getByRole('complementary', {
+      name: 'Quer um lembrete amanhã pra dar a nota?',
+    })
+    await offer.getByRole('button', { name: 'Quero' }).click()
+    await expect(offer.getByRole('status')).toHaveText(
+      'Pronto: amanhã chega o lembrete neste aparelho.',
+    )
+    expect(await stored(person)).toEqual([endpoint])
+    await snap(participant, info, 'link-lembrete-ligado', offer)
+
+    // Once hers, the film list asks no more.
+    await participant.goto(`${link.pathname}${link.search}&presente=${person}`)
+    await expect(
+      participant.getByRole('heading', { name: 'Filmes da Sessão' }),
+    ).toBeVisible()
+    await expect(offer).toHaveCount(0)
+
+    // Another Session's link cannot subscribe her: she is not among its
+    // Presentes.
+    const refused = await participant.evaluate(
+      async ({ sessao, chave, presente }) =>
+        (
+          await fetch('/participar/avisos', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              sessao,
+              chave,
+              presente,
+              action: 'subscribe',
+              subscription: {
+                endpoint: 'https://push.example/other',
+                keys: { p256dh: 'BStubKey', auth: 'stubAuth' },
+              },
+            }),
+          })
+        ).status,
+      {
+        sessao: other.searchParams.get('sessao'),
+        chave: other.searchParams.get('chave'),
+        presente: person,
+      },
+    )
+    expect(refused).toBe(404)
+    expect(await stored(person)).toEqual([endpoint])
+  } finally {
+    await guest.close()
+  }
+})

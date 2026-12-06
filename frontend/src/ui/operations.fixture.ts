@@ -1,7 +1,12 @@
 // Operações' data for its stories (`operations*.stories.tsx`): the push in
-// each state, an idle, a running and a finished evaluation with its report,
+// each state, the last run of the daily Avisos, an idle, a running and a finished evaluation with its report,
 // a console answer and the schema.
-import type { PushStatus, SchemaTable, SessionsReplay } from '@filmes/engine'
+import type {
+  NotificationRun,
+  PushStatus,
+  SchemaTable,
+  SessionsReplay,
+} from '@filmes/engine'
 import type {
   ConsultAnswer,
   EvaluationPanel,
@@ -33,6 +38,15 @@ export const PUSH_FAILING: PushStatus = {
     'Iara vetou comédia boba',
     'Sessão de 20 nov: Feedback',
   ],
+}
+
+export const NOTIFICATIONS_RUN: NotificationRun = {
+  date: '2026-11-20',
+  started_at: '2026-11-20T15:00:00.000Z',
+  finished_at: '2026-11-20T15:00:03.000Z',
+  sent: 3,
+  dropped: 1,
+  failed: 0,
 }
 
 export const IDLE: EvaluationPanel = {
@@ -253,6 +267,7 @@ export const PAGE: OperationsPage = {
   consult: null,
   replay: null,
   schema: SCHEMA,
+  notifications: NOTIFICATIONS_RUN,
 }
 
 /** The replay of two Sessions (#553). */

@@ -22,6 +22,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { householdOffersFile } from './offers-file.ts'
 import { collectionFile } from './collection-file.ts'
 import {
   householdFile,
@@ -168,6 +169,7 @@ export const createHousehold = (
             createdOn: today,
             defaults: {},
             services: [],
+            arrivals: new Map(),
             rest: new Map(),
           }
           yield* writeHousehold(household)
@@ -340,6 +342,7 @@ export const deleteHousehold = (input: {
       const store = yield* DataStore
       yield* store.remove(householdFile(h.slug))
       yield* store.remove(collectionFile(h.slug))
+      yield* store.remove(householdOffersFile(h.slug))
       return { household: h.slug }
     }),
   )
