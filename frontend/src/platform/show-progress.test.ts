@@ -1,8 +1,14 @@
 // Continuar assistindo (#520): what the home and her page read of her shows,
 // and the marking forms, over a stand-in engine.
-import type { Outcome } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
-import { showAction, showsOf, type ShowShelf } from './show-progress'
+import { makeEngine, type Outcome } from '@filmes/engine'
+import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
+import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  showAction,
+  showShelfFromEngine,
+  showsOf,
+  type ShowShelf,
+} from './show-progress'
 
 const BRUNO = {
   person: 'bruno',
@@ -125,6 +131,12 @@ describe('showsOf', () => {
     const { shelf } = fakeShelf({ progress: async () => DOWN })
     expect(await showsOf('bruno', shelf)).toBeNull()
   })
+
+  it('offers the next episode alone when the episodes do not come', async () => {
+    const { shelf } = fakeShelf({ episodes: async () => DOWN })
+    const shows = await showsOf('bruno', shelf)
+    expect(shows?.watching[0]?.episodes).toEqual([VILA[1]])
+  })
 })
 
 describe('showAction', () => {
@@ -234,6 +246,33 @@ describe('showAction', () => {
     expect(calls).toEqual([])
   })
 
+  it('says a refused undo, and goes home with no Pessoa in the form', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { shelf } = fakeShelf({ unmark: async () => DOWN })
+    const refused = await showAction(
+      post({
+        acao: 'desfazer',
+        pessoa: 'bruno',
+        serie: 'tt1',
+        episodio: 'tt11',
+      }),
+      BRUNO,
+      shelf,
+      ORIGIN,
+    )
+    expect(refused.headers.get('Location')).toBe(
+      '/meu-gosto?serie=tt1&resultado=recusado#continuar-assistindo',
+    )
+    const nobody = await showAction(
+      post({ serie: 'tt1', ate: 'tt12' }),
+      BRUNO,
+      shelf,
+      ORIGIN,
+    )
+    expect(nobody.headers.get('Location')).toBe('/')
+    log.mockRestore()
+  })
+
   it('sends whoever is not a Dono to the login, and refuses another site', async () => {
     const { shelf, calls } = fakeShelf()
     const fields = { pessoa: 'bruno', serie: 'tt1', ate: 'tt12' }
@@ -247,5 +286,57 @@ describe('showAction', () => {
     )
     expect(foreign.status).toBe(403)
     expect(calls).toEqual([])
+  })
+})
+
+describe('her shows over the engine', () => {
+  // Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713.
+  const VILA = 'tt9050701'
+
+  const useFixtureShelf = () => {
+    const engine = makeEngine(useFixture().vars)
+    onTestFinished(() => engine.dispose())
+    return showShelfFromEngine(engine)
+  }
+
+  it('"Vi" marks the next episode today, the list moves on, and the undo takes it back', async () => {
+    const shelf = useFixtureShelf()
+    const marked = await showAction(
+      post({ pessoa: 'iara', serie: VILA, ate: 'tt9050712', agora: 'sim' }),
+      BRUNO,
+      shelf,
+      ORIGIN,
+    )
+    expect(marked.headers.get('Location')).toBe(
+      `/pessoas/iara?serie=${VILA}&resultado=marcado&marcados=tt9050711%2Ctt9050712#continuar-assistindo`,
+    )
+    const shows = await showsOf('iara', shelf)
+    expect(shows?.watching).toEqual([
+      expect.objectContaining({
+        show: VILA,
+        title: 'Vila Serena',
+        last: expect.objectContaining({ code: 'T1E2' }),
+        next: expect.objectContaining({ code: 'T2E1' }),
+      }),
+    ])
+    expect(shows?.watching[0]?.episodes.map((e) => e.code)).toContain('T3E1')
+
+    const undone = await showAction(
+      post({
+        acao: 'desfazer',
+        pessoa: 'iara',
+        serie: VILA,
+        episodio: ['tt9050711', 'tt9050712'],
+      }),
+      BRUNO,
+      shelf,
+      ORIGIN,
+    )
+    expect(undone.headers.get('Location')).toContain('resultado=desfeito')
+    expect((await showsOf('iara', shelf))?.watching).toEqual([])
+  })
+
+  it('is null for a Pessoa the engine does not know', async () => {
+    expect(await showsOf('ninguem', useFixtureShelf())).toBeNull()
   })
 })

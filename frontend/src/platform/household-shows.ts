@@ -165,7 +165,7 @@ export async function householdShowAction(
 
 // --- the app's ---------------------------------------------------------------
 
-function householdShelfFromEngine(
+export function householdShelfFromEngine(
   engine: Engine,
   owner: string,
 ): HouseholdShelf {
