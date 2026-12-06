@@ -8,6 +8,7 @@ import type { FilmSet } from '../film-set.ts'
 import type { RankingTuning } from '../ranking.ts'
 import { countries } from './countries.ts'
 import { crew } from './crew.ts'
+import { crowd } from './crowd.ts'
 import { decades } from './decades.ts'
 import { genres } from './genres.ts'
 import { languages } from './languages.ts'
@@ -26,4 +27,5 @@ export const sections = (db: Connection, set: FilmSet, tuning: RankingTuning) =>
     languages: languages(db, set, tuning),
     crew: crew(db, set, tuning),
     mostWatchedFilms: mostWatchedFilms(db, set, tuning),
+    crowd: crowd(db, set, tuning),
   })

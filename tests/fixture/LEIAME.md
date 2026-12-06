@@ -376,5 +376,6 @@ Os testes de `packages/engine/test/stats/` contam à mão as Estatísticas do Br
 - Diretores (#615): Helena Prado com 3 filmes (10, 9 e 8, média 9) é a única nos mais bem avaliados; Otávio Lins, Marta Quintal, Rui Tavares e Caio Brandão têm 2 cada, só nos mais vistos.
 - Gêneros: Drama em 101, 102 e 103 (média 9), Romance em 102 e Crime em 103. Idiomas: português em 101, 102, 103 e 301 (média 8,75), inglês em 201, 202 e 401 (média 9) e espanhol em 301.
 - Elenco: Rita Lobo (`Q9001902`) está em Ponte Aérea (201, sem créditos do IMDb), em 2º em Voo Noturno (1902) e fora dos 3 primeiros de Escala em Lisboa (3501), que não conta.
+- Contra o IMDb (#616): os filmes do Bruno não têm nota do IMDb, então a seção sai vazia. O teste dá Notas à Olga em As Horas Lentas (9, IMDb 7,4: +1,6), Sombra Morna (4, IMDb 6,5: −2,5), Obra-Prima (10, IMDb 8,5: +1,5), Quase Igual (6, IMDb 6,5: −0,5) e O Farol de Areia (8, sem nota do IMDb, fora): média +0,025, metade acima do IMDb.
 
 Rolo Perdido (`tt9061001`, 1975) não tem duração e tem 0 votos, para nunca ser Candidato: o teste o marca como Já visto da Olga e ele conta à parte, "sem duração".
