@@ -7,7 +7,8 @@
 // `33_imdb` since #285, `34_simkl` since #299), in that order, over the rows the build put there.
 // Every step reads through `DataStore`, so on the sqlite store (#465) the
 // reload also heals a crash between users.sqlite's COMMIT and the derived
-// database's.
+// database's. Last, the rows of a Pessoa or a Session the store no longer
+// has go (#606).
 
 import { Effect } from 'effect'
 import { reloadImdb } from '../imports/imdb.ts'
@@ -15,7 +16,9 @@ import { reloadLetterboxd } from '../imports/letterboxd.ts'
 import { reloadSimkl } from '../imports/simkl.ts'
 import { reloadTrakt } from '../imports/trakt.ts'
 import { reloadPeople } from '../people/facts.ts'
-import { reloadSessions } from '../sessions/database.ts'
+import { keepPeopleRows } from '../people/forget-rows.ts'
+import { dropAbsentSessions, reloadSessions } from '../sessions/database.ts'
+import { Sqlite } from '../sqlite/Sqlite.ts'
 
 export interface DataReload {
   /** The Pessoas loaded, by slug. */
@@ -34,5 +37,13 @@ export const reloadData = Effect.gen(function* () {
   yield* reloadImdb
   yield* reloadSimkl
   const sessions = yield* reloadSessions
+  // A Pessoa or a Session the store no longer has (an account deleted
+  // since the build, #606) leaves no row behind.
+  yield* (yield* Sqlite).write((db) =>
+    Effect.andThen(
+      keepPeopleRows(db, people),
+      dropAbsentSessions(db, sessions),
+    ),
+  )
   return { people, sessions } satisfies DataReload
 })

@@ -72,6 +72,12 @@ export class Trakt {
     )
   }
 
+  /** Drops her connection here and revokes the token on Trakt. */
+  async disconnect(identity: TraktIdentity) {
+    const tokens = this.store.disconnect(identity)
+    if (tokens) await this.revoke(tokens.access)
+  }
+
   async handle(
     request: Request,
     identity: (TraktIdentity & { sessionHash: string }) | null,
@@ -85,8 +91,7 @@ export class Trakt {
       if (request.headers.get('origin') !== this.options.origin)
         return new Response('Origem recusada', { status: 403 })
       if (url.pathname === DISCONNECT) {
-        const tokens = this.store.disconnect(identity)
-        if (tokens) await this.revoke(tokens.access)
+        await this.disconnect(identity)
         return seeOther(PAGE)
       }
       const form = await request.formData()

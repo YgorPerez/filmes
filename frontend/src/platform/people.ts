@@ -583,6 +583,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_required: 'nome',
   name_too_long: 'nome',
   not_guest: 'indisponivel',
+  // Not met on create: deleting one's Conta (#606).
+  wrong_handle: 'indisponivel',
+  git_store: 'indisponivel',
   // Past the Conta's quota of Pessoas (#527); the others are not met on
   // create.
   people_quota: 'limite-pessoas',

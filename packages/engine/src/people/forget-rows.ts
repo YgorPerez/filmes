@@ -1,0 +1,46 @@
+// The derived database's rows of Pessoas that are gone (#606): every table
+// with a `pessoa` column holds a Pessoa of filmes-dados (taste, imports,
+// Sessions' Presentes and reactions), and `pessoas` holds her by slug. The
+// account deletion drops those of the Pessoas it takes out; the start-up
+// reload (`data/reload.ts`) drops those of any Pessoa the store no longer
+// has, so a database built from an older filmes-dados cannot bring her back.
+
+import { Effect } from 'effect'
+import type { Connection } from '../sqlite/Sqlite.ts'
+
+const personTables = (db: Connection) =>
+  Effect.map(
+    db.all(
+      `SELECT m.name AS name FROM sqlite_master m, pragma_table_info(m.name) c
+       WHERE m.type = 'table' AND c.name = 'pessoa' ORDER BY m.name`,
+    ),
+    (rows) => rows.map((row) => String(row['name'])),
+  )
+
+const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ')
+
+/** Drops every row of the Pessoas. */
+export const dropPeopleRows = (db: Connection, slugs: readonly string[]) =>
+  Effect.gen(function* () {
+    if (slugs.length === 0) return
+    for (const table of yield* personTables(db))
+      yield* db.run(
+        `DELETE FROM "${table}" WHERE pessoa IN (${marks(slugs.length)})`,
+        ...slugs,
+      )
+    yield* db.run(
+      `DELETE FROM pessoas WHERE slug IN (${marks(slugs.length)})`,
+      ...slugs,
+    )
+  })
+
+/** Drops every row of a Pessoa the database has (in `pessoas`) and
+ * `slugs` lacks. */
+export const keepPeopleRows = (db: Connection, slugs: readonly string[]) =>
+  Effect.gen(function* () {
+    const keep = new Set(slugs)
+    const absent = (yield* db.all('SELECT slug FROM pessoas'))
+      .map((row) => String(row['slug']))
+      .filter((slug) => !keep.has(slug))
+    yield* dropPeopleRows(db, absent)
+  })

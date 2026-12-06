@@ -64,6 +64,8 @@ export const openUsers = (path: string) =>
     try: () => {
       const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
       try {
+        // A deleted row's bytes are zeroed, not left in a free page (#606).
+        db.exec('PRAGMA secure_delete = ON')
         migrate(db)
       } catch (error) {
         db.close()
