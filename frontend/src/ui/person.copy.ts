@@ -155,6 +155,8 @@ export const PERSON = {
     // The page's own title (#274): "De outro site" there is IMDb, Simkl and
     // TV Time only.
     import: 'Importar Notas',
+    /** Her Estatísticas page (#620). */
+    stats: 'Estatísticas',
     more: 'Baixar as Notas:',
     download: 'CSV do IMDb',
     downloadLetterboxd: 'CSV do Letterboxd',
