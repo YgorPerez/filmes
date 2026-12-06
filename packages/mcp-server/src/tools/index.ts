@@ -6,6 +6,7 @@ import answerBillboard from './answer-billboard.ts'
 import billboard from './billboard.ts'
 import confirmTonight from './confirm-tonight.ts'
 import consult from './consult.ts'
+import contentNotes from './content-notes.ts'
 import deleteSession from './delete-session.ts'
 import editAttendees from './edit-attendees.ts'
 import editSessionRequest from './edit-session-request.ts'
@@ -32,6 +33,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   editSessionRequest,
   deleteSession,
   searchCatalog,
+  contentNotes,
   person,
   importTool,
   importQueue,
