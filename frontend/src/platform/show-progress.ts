@@ -23,8 +23,10 @@ import {
   parseShowAction,
   showDoneQuery,
   showPagePath,
+  SEASONS_ANCHOR,
   whereOf,
   type ShowAction,
+  type ShowFormWhere,
   type ShowDone,
 } from '#/content/show-progress'
 import { field } from '#/content/form-fields'
@@ -142,8 +144,10 @@ async function act(
   return { kind: 'undone', show: action.show }
 }
 
-/** Where the list is on the page: the answer comes back there. */
-const SHOWS_ANCHOR = 'continuar-assistindo'
+/** Where the list is on the page: the answer comes back there. On the
+ * show's page, its seasons (#529). */
+const anchorOf = (where: ShowFormWhere) =>
+  where === 'titulo' ? SEASONS_ANCHOR : 'continuar-assistindo'
 
 /** `POST /series/marcar`: marks her episodes (or undoes a marking) as the
  * logged-in Dono and goes back to the page the form names, saying what
@@ -158,13 +162,17 @@ export async function showAction(
   if (poster instanceof Response) return poster
   const form = await request.formData()
   const person = field(form, 'pessoa')
+  const where = whereOf(form)
+  const show = field(form, 'serie') ?? ''
   const path = (who: string) =>
-    showPagePath(whereOf(form), who, who === poster.person)
+    showPagePath(where, who, who === poster.person, show)
   const action = parseShowAction(form)
   if (!action) return seeOther(person === undefined ? '/' : path(person))
   const done = await act(action, poster, shelf)
   const query = new URLSearchParams(showDoneQuery(done))
-  return seeOther(`${path(action.person)}?${query.toString()}#${SHOWS_ANCHOR}`)
+  return seeOther(
+    `${path(action.person)}?${query.toString()}#${anchorOf(where)}`,
+  )
 }
 
 // --- the app's -----------------------------------------------------------------

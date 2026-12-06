@@ -198,7 +198,7 @@ it('prepares blind chunks of the Candidates without a genome, then merges what t
     input: 'wikipedia_plot',
   })
   const rubric = readFileSync(join(out, 'rubric.md'), 'utf8')
-  expect(rubric).toContain('use exactly these 74 strings')
+  expect(rubric).toContain('use exactly these 86 strings')
   expect(rubric).toContain('feel-good, feel good movie, heartwarming')
   expect(rubric).not.toContain('{{')
   // One Wikimedia request at a time, 3 s apart; a 429 waits a minute.

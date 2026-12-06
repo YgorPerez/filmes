@@ -153,6 +153,19 @@ describe('showAction', () => {
     ])
   })
 
+  it('goes back to the show’s page, at its seasons, from there (#529)', async () => {
+    const { shelf } = fakeShelf()
+    const response = await showAction(
+      post({ pessoa: 'bruno', serie: 'tt1', ate: 'tt12', voltar: 'titulo' }),
+      BRUNO,
+      shelf,
+      ORIGIN,
+    )
+    expect(response.headers.get('Location')).toBe(
+      '/serie/tt1?serie=tt1&resultado=marcado&marcados=tt11%2Ctt12#temporadas',
+    )
+  })
+
   it('dates the episode today when it is "Vi", the one just watched', async () => {
     const { shelf, calls } = fakeShelf()
     await showAction(

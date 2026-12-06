@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Presente's side of the Link da Sessão (#180, #275): the names, the
 // night's list with Votar, and the link that no longer opens.
 import {

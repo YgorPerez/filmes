@@ -94,7 +94,7 @@ type SentReply = Pick<
   | 'dropped'
   | 'seen'
 > &
-  Partial<Pick<BillboardReply, 'vetoes' | 'panel'>>
+  Partial<Pick<BillboardReply, 'vetoes' | 'panel' | 'bringBack'>>
 
 /** Who saw a film, and the Notas they gave, each with who gave it. */
 type Seen = {
@@ -198,7 +198,12 @@ const saidComments = (reply: SentReply) =>
 /** The Dono's sentence for what she sent: "Troquei Cais 2. Nunca mais pra
  * mim: Quermesse. Iara já viu Fronteira (nota 8). Refaz a lista mantendo
  * o resto?" */
-function spoken(reply: SentReply, people: readonly BillboardPerson[]) {
+function spoken(
+  reply: SentReply,
+  people: readonly BillboardPerson[],
+  titles: ReadonlyMap<string, string>,
+) {
+  const back = (reply.bringBack ?? []).map((id) => line(titles.get(id) ?? id))
   const vetoed = new Set((reply.vetoes ?? []).map((v) => v.film))
   const title = (d: SentReply['dropped'][number]) =>
     line(d.title ?? `o filme ${d.position}`)
@@ -213,6 +218,7 @@ function spoken(reply: SentReply, people: readonly BillboardPerson[]) {
     ),
     moodSentence(reply.moods),
     panelSentence(reply.panel),
+    back.length > 0 && `Traz de volta ${andList(back)}.`,
     reply.addition !== null && `Acrescentei: “${line(reply.addition)}”.`,
     ...saidComments(reply).map(
       (c) =>
@@ -243,12 +249,16 @@ export function replyMessage(
   reply: SentReply,
   people: readonly BillboardPerson[],
   again = false,
+  titles: ReadonlyMap<string, string> = new Map(),
 ): { text: string; context: string } | null {
   const comments = saidComments(reply)
   if (!reply.regenerate && reply.addition === null && comments.length === 0)
     return null
   const tag = tagOf(reply)
-  const said = [again && AGAIN, spoken(reply, people)].filter(Boolean).join(' ')
+  const said = [again && AGAIN, spoken(reply, people, titles)]
+    .filter(Boolean)
+    .join(' ')
+  const back = reply.bringBack ?? []
   const lines = [
     `Resposta do Cartaz ${reply.session.id} v${reply.version}, já gravada por answer_billboard (não chame de novo)${again ? '; substitui a anterior' : ''}:`,
     reply.regenerate &&
@@ -256,6 +266,8 @@ export function replyMessage(
     reply.moods !== null &&
       `clima: ${reply.moods.length > 0 ? reply.moods.join(', ') : 'nenhum'}`,
     panelLine(reply.panel),
+    back.length > 0 &&
+      `trazer de volta: ${back.join(', ')} (bringBack; repita as Restrições da versão)`,
     reply.addition !== null && `acrescentar: ${line(reply.addition)}`,
     ...comments.map(
       (c) =>

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Cartaz of a Sessão of Séries de TV (#804) says série where a film
 // Session says filme: the model's `kind` sets the words.
 import { cleanup, render, screen, within } from '@testing-library/react'

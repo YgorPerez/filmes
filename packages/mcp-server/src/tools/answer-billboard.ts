@@ -29,8 +29,11 @@ export default defineTool({
     'Devolve `regenerate` (verdadeiro se algum filme caiu, por Já vi ou Trocar, se veio acrescentar ou se o Clima mudou), ' +
     '`keep` (IDs que ficam, na ordem da tela), `dropped` ({position, id, title, cause: seen|swapped, people?}), ' +
     '`addition` e `comments` ({position, id, title, comment}) como vieram, `stars`, ' +
+    '`bringBack` (os IDs da linha `trazer:`, o Trazer de volta do Cartaz: filmes que uma Restrição de tags tirou da versão atual; ' +
+    'um filme que ela não tirou fica de fora, com aviso), ' +
     '`seen` ({person, film, title, rating, new}), `rewatch` ({person, film, title, new}), `vetoes` ({person, film, title, new}: os Vetos do Nunca mais), `version`, `currentVersion` e `warnings`. ' +
     'Com `regenerate`, refaça com recommend (session, keep, `moods` e `panel` quando não forem null) e um pedido montado do acrescentar. ' +
+    'Com `bringBack`, passe-o em `bringBack` e repita as Restrições da versão atual (nada triste, nada lento...). ' +
     'Passe os textos de `comments` em `refillComments` no refazer desta resposta. O motor aplica Climas, Restrições e Parecido às vagas. ' +
     'O Enviar da tela do Cartaz chama esta ferramenta sozinho; a mensagem que termina com `(pelo Cartaz · v<n>)` ' +
     'já foi gravada: não chame de novo, refaça com o `manter`, o `clima` e o `painel` da `Resposta do Cartaz` que veio no seu contexto ' +

@@ -42,3 +42,8 @@ export const imdbCsvPath = (person: string) =>
 /** The download of her Notas and Já vistos as the CSV Letterboxd imports. */
 export const letterboxdCsvPath = (person: string) =>
   `/exportar/letterboxd.csv?pessoa=${slug(person)}`
+
+/** A title's page (#472, #529): a film's under `/filme`, a Série de TV's
+ * under `/serie`. */
+export const titlePath = (id: string, kind: 'film' | 'show') =>
+  `/${kind === 'show' ? 'serie' : 'filme'}/${slug(id)}`

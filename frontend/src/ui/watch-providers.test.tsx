@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // "Onde assistir" (#482): the services that offer the film in Brazil, by
 // kind, the link out to TMDB's watch page and JustWatch's line.
 import { cleanup, render, screen, within } from '@testing-library/react'
@@ -78,7 +78,12 @@ describe('where it shows', () => {
     const [film] = GUEST_DECK.films
     render(
       <FilmSheet
-        film={{ title: film!.title, originalTitle: null, poster: null }}
+        film={{
+          title: film!.title,
+          originalTitle: null,
+          poster: null,
+          details: null,
+        }}
         sheet={{ ...film!.sheet!, watchProviders: NO_OFFER }}
         people={GUEST_DECK.people}
         onClose={() => {}}

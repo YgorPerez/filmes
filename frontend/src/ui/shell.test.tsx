@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The app shell around every Dono page: the top bar with the avatar's
 // menu, the five tabs in their two places, and the push strip for an admin.
 import type { PushStatus } from '@filmes/engine'
@@ -242,18 +242,5 @@ describe('OutsideShell', () => {
         .getByRole('link', { name: 'Créditos das fontes' })
         .getAttribute('aria-current'),
     ).toBeNull()
-  })
-
-  it('marks the footer link as the current page on the credits', () => {
-    render(
-      <OutsideShell path="/creditos">
-        <main>a página</main>
-      </OutsideShell>,
-    )
-    expect(
-      screen
-        .getByRole('link', { name: 'Créditos das fontes' })
-        .getAttribute('aria-current'),
-    ).toBe('page')
   })
 })

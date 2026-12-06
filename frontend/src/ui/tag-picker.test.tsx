@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The tag picker in Nova Sessão's Painel (#588): what it posts is what the
 // server reads (`parseSessionRequest`). The tag search, a server function,
 // is faked at its edge.
@@ -31,6 +31,7 @@ const OPTIONS = {
   presets: [],
   sliders: [POPULARITY],
   popularTags: POPULAR_TAGS,
+  today: null,
 }
 
 const form = () =>

@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
@@ -65,6 +66,9 @@ function MyTasteRoute() {
       saved={item}
       shows={shows}
       showDone={readShowDone(search)}
+      previewAdjustment={(link, level) =>
+        readAdjustmentPreview({ data: { person: owner.person, link, level } })
+      }
     />
   )
 }

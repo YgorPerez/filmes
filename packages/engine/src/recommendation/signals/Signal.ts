@@ -7,6 +7,7 @@ import type { Effect } from 'effect'
 import { pythonError } from '../../compat/python-error.ts'
 import type { Evidence } from '../../evidence/Evidence.ts'
 import type { RatingScale } from '../../evidence/ruler.ts'
+import type { DataStore } from '../../data/DataStore.ts'
 import type { Environment } from '../../runtime/Environment.ts'
 import type { EngineError } from '../../runtime/EngineError.ts'
 import type { Weights } from '../../runtime/Weights.ts'
@@ -15,6 +16,7 @@ import type { Candidate } from '../candidates.ts'
 import type { Mood } from '../moods.ts'
 import type { Tag } from '../tag-vocabulary.ts'
 import type { SliderName } from '../panel/index.ts'
+import type { Level, Link } from '../../evidence/strength.ts'
 
 /** What the signals get (Python's `Rodada`). */
 export interface Round {
@@ -39,6 +41,21 @@ export interface Round {
   /** Each Presente's Escala, read once for the round: every signal reads
    * her Notas on the same scale. */
   readonly scales: ReadonlyMap<string, RatingScale>
+  /** The request speaks of the year (a year Restrição; the Novo ↔
+   * Clássico slider of map #455 too): the Época do grupo stays off. */
+  readonly yearAsked?: boolean
+  /** The Session being redone, which the Trocado recente leaves out. */
+  readonly session?: string
+  /** A level for one Pessoa's link in place of her Ajuste, unsaved: the
+   * preview of an Ajuste (#544). */
+  readonly adjustment?: AdjustmentOverride
+}
+
+/** One Pessoa's link at a level she has not saved. */
+export interface AdjustmentOverride {
+  readonly person: string
+  readonly link: Link
+  readonly level: Level
 }
 
 /** The Escala of a Presente of the round. */
@@ -51,7 +68,7 @@ export const scaleOf = (round: Round, person: string): RatingScale => {
 export type SignalEffect = Effect.Effect<
   ReadonlyArray<Evidence>,
   EngineError | SqliteError,
-  Environment
+  Environment | DataStore
 >
 
 export interface Signal {

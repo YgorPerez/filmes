@@ -25,6 +25,9 @@
 //   (the Parecido, then the year) until the count is filled. A relaxed film
 //   comes after the ones that passed (`tierOf`). A Restrição with a
 //   `candidateLimit` fills its quota from films no Restrição set aside.
+// - A tag Restrição (`byTag`) says in its `Drop` the tag that took the film
+//   (#537). A film in the Session's Exceções (`exempts`, the `exceptions`
+//   Restrição) passes every tag Restrição, never the others.
 //
 // `makeConstraintSet` uses Python's module order (`CONSTRAINT_ORDER`) to
 // present film lines and to apply Restrições within each stage.
@@ -39,7 +42,7 @@ import { Effect } from 'effect'
 import type { Evidence } from '../evidence/Evidence.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import type { Run } from '../runtime/Run.ts'
+import { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
@@ -65,6 +68,9 @@ export const CONSTRAINT_ORDER = [
   'watchlist_only', // só das listas (#504)
   'tag', // tag pedida (#587): pulls, removes nothing
   'only_tag', // só de uma tag (#587)
+  'no_violence', // nada violento (#539)
+  'min_duration', // duração mínima (#540)
+  'exceptions', // as Exceções da Sessão (#537)
 ] as const
 export type ConstraintName = (typeof CONSTRAINT_ORDER)[number]
 
@@ -84,6 +90,15 @@ export interface Drop {
   /** What the film's item in `dropped` says instead of the Restrição's
    * label, when it says more (the Série na ordem: who did not see what). */
   readonly detail?: DropDetail
+  /** The tag that took the film, for a tag Restrição (#537). */
+  readonly tag?: string
+}
+
+/** A film a tag Restrição took out, and the tag that took it (#537). */
+export interface TagRemoval {
+  /** The Restrição's name, or `veto` for a Veto by tag group. */
+  readonly constraint: string
+  readonly tag: string
 }
 
 /** A dropped film's own label, and the data it was written from. */
@@ -111,6 +126,12 @@ export const drop = (
   _tag: 'Drop',
   cause,
   ...(detail !== undefined && { detail }),
+})
+
+/** A tag Restrição's drop: `tag` took the film. */
+export const tagDrop = (tag: string, cause: string | null = null): Drop => ({
+  ...drop(cause),
+  tag,
 })
 
 /** What a Restrição can read (Python's `Contexto`). Warnings go to
@@ -150,6 +171,14 @@ export interface RelaxedConstraint {
 
 export interface Constraint {
   readonly name: ConstraintName
+  /** A tag Restrição (#537): its drops carry the tag, and an Exceção
+   * passes it. */
+  readonly byTag?: true
+  /** The films that pass every tag Restrição (the Exceções, #537). */
+  readonly exempts?: ReadonlySet<string>
+  /** Of those, the ones a warning names when they pass a tag Restrição
+   * that would take them (the Mantidos every voter said yes to). */
+  readonly spares?: ReadonlySet<string>
   /** A refill constraint only evaluates candidates for the free places. */
   readonly appliesTo?: (filmId: string) => boolean
   /** What was asked, for reading the request back ("restricoes" of the
@@ -226,6 +255,8 @@ export interface ConstraintSet {
   readonly removedBy: ReadonlyMap<string, Constraint>
   /** Film → what its Restrição said about it, when it said more. */
   readonly dropDetails: ReadonlyMap<string, DropDetail>
+  /** Film → the tag Restrição that removed it, and the tag (#537). */
+  readonly removedByTag: ReadonlyMap<string, TagRemoval>
   /** The film lines of the Restrições the film passed. */
   readonly linesOf: (filmId: string) => ReadonlyArray<Evidence>
   /** The films that pass every Restrição or are pending on some, in the
@@ -275,6 +306,7 @@ interface SetState {
   readonly pending: Map<string, ReadonlyArray<Constraint>>
   readonly removedBy: Map<string, Constraint>
   readonly dropDetails: Map<string, DropDetail>
+  readonly removedByTag: Map<string, TagRemoval>
   readonly removed: Map<Constraint, number>
   readonly drops: Map<Constraint, Map<string, number>>
   /** Film → the Restrições of `RELAX_ORDER` it failed, while undecided;
@@ -304,6 +336,11 @@ const countDrop = (
   state.removedBy.set(filmId, constraint)
   if (verdict.detail !== undefined)
     state.dropDetails.set(filmId, verdict.detail)
+  if (verdict.tag !== undefined)
+    state.removedByTag.set(filmId, {
+      constraint: constraint.name,
+      tag: verdict.tag,
+    })
   removed.set(constraint, (removed.get(constraint) ?? 0) + 1)
   if (verdict.cause !== null) {
     const causes = drops.get(constraint) ?? new Map<string, number>()
@@ -407,6 +444,11 @@ const limitVerdicts = (
     return selected
   })
 
+/** A Mantido every voter said yes to, kept past a tag Restrição (#537). */
+const sparedWarning = (film: Candidate, verdict: Drop): string =>
+  `${film.title} ficou na lista: todos que votaram deram sim, e a Restrição nova o tiraria` +
+  (verdict.tag === undefined ? '' : ` (${verdict.tag})`)
+
 const candidatesIn =
   (
     context: ConstraintContext,
@@ -420,6 +462,8 @@ const candidatesIn =
   ): ConstraintEffect<ReadonlyMap<string, Candidate>> =>
     Effect.gen(function* () {
       const { pending, failed } = state
+      const exempt = new Set(constraints.flatMap((c) => [...(c.exempts ?? [])]))
+      const spared = new Set(constraints.flatMap((c) => [...(c.spares ?? [])]))
       const alive = new Map(films)
       for (const constraint of constraints) {
         const { appliesTo, relaxes } = constraint
@@ -445,7 +489,12 @@ const candidatesIn =
           // the year relaxes. It does not use the in-range quota or reach.
           const matches =
             limit !== undefined && failed.has(filmId) ? evaluated : verdicts
-          const verdict = matches.get(filmId) ?? drop()
+          const found = matches.get(filmId) ?? drop()
+          const exempted =
+            constraint.byTag && exempt.has(filmId) && found !== 'pending'
+          if (exempted && found._tag === 'Drop' && spared.has(filmId))
+            yield* (yield* Run).warn(sparedWarning(film, found))
+          const verdict = exempted ? pass() : found
           if (verdict === 'pending') {
             pending.set(filmId, [...(pending.get(filmId) ?? []), constraint])
           } else if (verdict._tag === 'Pass') {
@@ -513,6 +562,7 @@ export const makeConstraintSet = (
     pending: new Map(),
     removedBy: new Map(),
     dropDetails: new Map(),
+    removedByTag: new Map(),
     removed: new Map(),
     drops: new Map(),
     failed: new Map(),
@@ -524,6 +574,7 @@ export const makeConstraintSet = (
     pending: state.pending,
     removedBy: state.removedBy,
     dropDetails: state.dropDetails,
+    removedByTag: state.removedByTag,
     linesOf: (filmId) => [
       ...constraints.flatMap((c) => state.lines.get(filmId)?.get(c) ?? []),
       ...(state.onDemandLines.get(filmId) ?? []),

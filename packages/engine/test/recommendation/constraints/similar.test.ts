@@ -62,24 +62,42 @@ const similarLines = (out: Recommendation, id: string): string[] =>
 const candidates = (fixture: Fixture, n: number) =>
   weightsWith(fixture, '\ncandidates = 50\n', `\ncandidates = ${n}\n`)
 
-test('only the similar ones come, and the Regra orders them', async () => {
+test('only the similar ones come, the most similar first', async () => {
   const out = await similarTo(useFixture(), [WRITING_LETTERS], 10)
 
-  // None has a Fato for Bruno: the votes order, not the similarity (Ink and
-  // Paper is the most similar and comes last). Almost the Same is below the
-  // minimum rating.
-  expect(ids(out)).toEqual([SUNDAY_TABLE, ON_THE_ROAD, DRAFT, INK_AND_PAPER])
+  // None has a Fato for Bruno, so the Parecença orders (#534): Ink and
+  // Paper, the most similar, comes first even with the fewest votes. Almost
+  // the Same is below the minimum rating; On the Road shares no IMDb genre.
+  expect(ids(out)).toEqual([INK_AND_PAPER, SUNDAY_TABLE, DRAFT])
   expect(out.constraints['similar']).toEqual({
     films: [WRITING_LETTERS],
     titles: ['Escrever Cartas'],
-    removed: 81,
+    removed: 82,
   })
+})
+
+test('a film with no IMDb genre in common with a reference does not pass', async () => {
+  // On the Road (Comedy) is a neighbour of Writing Letters (Drama, Family).
+  const out = await similarTo(useFixture(), [WRITING_LETTERS], 10)
+
+  expect(ids(out)).not.toContain(ON_THE_ROAD)
+})
+
+test('a genre in common with one of the references is enough', async () => {
+  // On the Road shares Comedy with Down the Road.
+  const out = await similarTo(
+    useFixture(),
+    [WRITING_LETTERS, DOWN_THE_ROAD],
+    10,
+  )
+
+  expect(ids(out)).toContain(ON_THE_ROAD)
 })
 
 test('cuts at the most similar after the minimum rating, and warns', async () => {
   // The 3 most similar to Writing Letters: Ink and Paper, Sunday Table and
   // Almost the Same. The minimum rating rules out Almost the Same, so Draft
-  // takes its place.
+  // takes its place. The Parecença orders them.
   const fixture = useFixture()
   const out = await similarTo(
     fixture,
@@ -88,25 +106,25 @@ test('cuts at the most similar after the minimum rating, and warns', async () =>
     candidates(fixture, 3),
   )
 
-  expect(ids(out)).toEqual([SUNDAY_TABLE, DRAFT, INK_AND_PAPER])
+  expect(ids(out)).toEqual([INK_AND_PAPER, SUNDAY_TABLE, DRAFT])
   expect(ids(out)).not.toContain(ALMOST_THE_SAME)
   expect(withoutPosterWarning(out.warnings)).toContain(
     'só 3 parecidos com Escrever Cartas passaram nas Restrições',
   )
 })
 
-test('fills the count when unseen removes the two most similar films', async () => {
+test('cuts after unseen removes the two most similar films', async () => {
   const fixture = useFixture()
   await fixture.ok(personSeen({ person: 'dono', film: INK_AND_PAPER }))
   await fixture.ok(personSeen({ person: 'dono', film: SUNDAY_TABLE }))
 
   const out = await engineRecommendation(
     fixture,
-    { attendees: ['dono'], similar: [WRITING_LETTERS], count: 2, unseen: true },
-    candidates(fixture, 2),
+    { attendees: ['dono'], similar: [WRITING_LETTERS], count: 1, unseen: true },
+    candidates(fixture, 1),
   )
 
-  expect(ids(out)).toEqual([ON_THE_ROAD, DRAFT])
+  expect(ids(out)).toEqual([DRAFT])
   expect(withoutPosterWarning(out.warnings)).toEqual([])
 })
 
@@ -121,7 +139,7 @@ test('refills a swapped place with the next similar film', async () => {
     }),
     vars,
   )
-  expect(ids(first)).toEqual([SUNDAY_TABLE, INK_AND_PAPER])
+  expect(ids(first)).toEqual([INK_AND_PAPER, SUNDAY_TABLE])
 
   const second = await fixture.ok(
     recommendSession({
@@ -133,7 +151,7 @@ test('refills a swapped place with the next similar film', async () => {
     vars,
   )
 
-  expect(ids(second)).toEqual([SUNDAY_TABLE, DRAFT])
+  expect(ids(second)).toEqual([DRAFT, SUNDAY_TABLE])
   expect(second.kept).toEqual([SUNDAY_TABLE])
 })
 
@@ -242,7 +260,7 @@ test('a reference outside the genome is compared by the other sources', async ()
   )
 })
 
-test('the similar line names the themes in common and is no Evidence', async () => {
+test('the similar line names the themes in common, is no Evidence and orders', async () => {
   const out = await similarTo(useFixture(), [WRITING_LETTERS], 10)
 
   const sunday = film(out, 'Mesa de Domingo')
@@ -255,8 +273,15 @@ test('the similar line names the themes in common and is no Evidence', async () 
       'parecido com Escrever Cartas: family, writers, bittersweet; ' +
       'das 500 pessoas que deram 8 ou mais a ele, 40% fizeram o mesmo com este',
     person: null,
-    contribution: 0,
   })
+  // The bonus is `order_weight` × the Parecença: Ink and Paper ties on all
+  // it has, so 0.3; Sunday Table is less similar.
+  const bonus = (title: string) =>
+    film(out, title).filmLines.find((l) => l.text.startsWith('parecido com'))
+      ?.contribution
+  expect(bonus('Tinta e Papel')).toBe(0.3)
+  expect(bonus('Mesa de Domingo')).toBeGreaterThan(0)
+  expect(bonus('Mesa de Domingo')).toBeLessThan(0.3)
   expect(sunday.evidence['bruno']?.map((e) => e.text)).toEqual(['sem fato'])
   expect(sunday.onlyGuesses).toBe(true)
 })
@@ -452,4 +477,19 @@ describe('the whole output, as recorded', () => {
       weights,
     )
   })
+})
+
+test('a neighbour counts by its lift, so the one everybody loves is less similar', async () => {
+  // Sala de Espera's two neighbours share 40% each, but Arrasa-Quarteirão
+  // has a base rate of 40% (lift 1) and Sessão da Meia-Noite of 16% (lift
+  // 2.5): the second is the more similar (#534). See the fixture's LEIAME.
+  const fixture = useFixture()
+  const out = await similarTo(
+    fixture,
+    ['tt9051901'],
+    2,
+    weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'),
+  )
+
+  expect(ids(out)).toEqual(['tt9051912', 'tt9051911'])
 })
