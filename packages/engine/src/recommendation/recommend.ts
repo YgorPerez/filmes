@@ -52,6 +52,7 @@ import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { resolveAttendees } from './attendees.ts'
 import { attributionsOf, type Attribution } from './attributions.ts'
 import {
+  bestBets,
   betPolicy,
   cautiousBetLine,
   drawBets,
@@ -210,6 +211,10 @@ export interface RankOptions {
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
   readonly relax?: boolean
+  /** The Aposta shelf (#653): in place of the Regra's list, the films
+   * that may be the Aposta, the best Nota prevista first, up to `count`.
+   * No draw: `seed` is not read. */
+  readonly bestBets?: boolean
 }
 
 type Key = readonly PyOrderable[]
@@ -878,12 +883,41 @@ const placeRegenerated = (
     }
   })
 
+/** The Aposta shelf's films (#653): every film that may be the Aposta
+ * and reaches each Presente's minimum, by its Nota prevista. */
+const placeBestBets = (
+  r: Ranking,
+  ordered: ReadonlyArray<Ordered>,
+): RankEffect<Placement> =>
+  Effect.gen(function* () {
+    const betOdds = yield* betCandidates(r, ordered, 1)
+    const { floors } = betPolicy(
+      '',
+      r.options.attendees,
+      yield* readBetRecord(r.round, r.options.session),
+      r.weights.bet,
+    )
+    const byId = new Map(ordered.map((item) => [item.film.id, item]))
+    const best = bestBets(
+      [...betOdds.values()],
+      r.weights.bet.min_predicted,
+      floors,
+    ).flatMap((id) => byId.get(id) ?? [])
+    const approved = yield* fill(r, best, r.options.count)
+    return {
+      placed: approved.map((item, i) => [i + 1, item] as const),
+      betId: undefined,
+      cautiousBet: false,
+    }
+  })
+
 const placeFilms = (
   r: Ranking,
   ordered: ReadonlyArray<Ordered>,
   removed: Map<string, RemovalCause>,
 ): RankEffect<Placement> =>
   Effect.gen(function* () {
+    if (r.options.bestBets) return yield* placeBestBets(r, ordered)
     const betAt = r.options.seed === undefined ? 0 : r.weights.bet.position
     const bets = { betAt, betOdds: yield* betCandidates(r, ordered, betAt) }
     const { regenerate } = r.options
