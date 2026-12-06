@@ -11,7 +11,8 @@ import {
   type ReactNode,
 } from 'react'
 import { BillboardCard, EvidenceLine } from './billboard-card'
-import { CardWantedForms, InReplyForm } from './household-list-toggle'
+import { CardWantedForms } from './household-list-toggle'
+import { InReplyForm } from './household-list-wanted'
 import { ChosenFilm } from './billboard-chosen'
 import { linesOnTop } from './billboard-closed'
 import { InlineBillboard, Standing, type RowTag } from './billboard-inline'

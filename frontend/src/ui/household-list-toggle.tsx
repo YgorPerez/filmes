@@ -1,17 +1,16 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from 'react'
+import { useContext, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   householdListPath,
   LINK_LIST_PATH,
 } from '#/content/household-list-form'
 import type { WantedList } from '#/platform/household-list'
 import { WANTED_COPY } from './household-list.copy'
-import { CardWanted, SheetWanted, type ListLink } from './household-list-wanted'
+import {
+  CardWanted,
+  InReplyForm,
+  SheetWanted,
+  type ListLink,
+} from './household-list-wanted'
 import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import { MarkText, PRESSED_PILL } from './kit/option'
@@ -34,9 +33,6 @@ import { PostFailed } from './kit/status'
  * pill's fields name it (`form`). */
 const wantedFormId = (household: string, film: string) =>
   `lista-${household}-${film}`
-
-/** The Cartaz is a form: its cards' pills post by the forms after it. */
-export const InReplyForm = createContext(false)
 
 type PillProps = {
   list: WantedList
@@ -216,14 +212,18 @@ export function CardWantedForms({
 }): ReactNode {
   const wanted = useContext(CardWanted)
   if (wanted === null) return null
-  return wanted.lists.flatMap((list) =>
-    films.map((film) => (
-      <form
-        key={wantedFormId(list.household, film)}
-        id={wantedFormId(list.household, film)}
-        method="post"
-        action={householdListPath(list.household)}
-      />
-    )),
+  return (
+    <>
+      {wanted.lists.flatMap((list) =>
+        films.map((film) => (
+          <form
+            key={wantedFormId(list.household, film)}
+            id={wantedFormId(list.household, film)}
+            method="post"
+            action={householdListPath(list.household)}
+          />
+        )),
+      )}
+    </>
   )
 }
