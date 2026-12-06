@@ -59,6 +59,7 @@ export {
   type FilmDetailsRequest,
   type FilmTag,
 } from './catalog/film-details.ts'
+export {
   filmPage,
   type FilmPage,
   type FilmPageLine,

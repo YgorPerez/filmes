@@ -1,6 +1,6 @@
 // The film page (#472): everything the Catálogo knows of one film, and,
 // for whoever looks, her own Fatos on it and why she would like it.
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
@@ -8,9 +8,11 @@ import {
   personState,
   personVeto,
   rebuild,
+  TMDB_ATTRIBUTION,
   type Vars,
 } from '../src/index.ts'
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
+import { RECORDED } from './sources/support.ts'
 
 /** Taste neighbours the small fixture can give: 3 of them, 5 films in
  * common, as in the bet's tests. */
@@ -199,4 +201,44 @@ test('the Brazilian title first, the original below it', async () => {
     originalTitle: 'The Sand Lighthouse',
   })
   expect(plain).toMatchObject({ title: 'Maré Baixa', originalTitle: null })
+})
+
+test('the Ficha técnica and the backdrop, from the recordings (#570)', async () => {
+  const fixture = useFixture()
+
+  const page = await fixture.ok(filmPage({ id: 'tt9055801' }), RECORDED)
+
+  expect(page.details).toMatchObject({
+    id: 'tt9055801',
+    ageRating: '14',
+    backdrop: 'https://image.tmdb.org/t/p/w1280/fIcHaB.jpg',
+  })
+  expect(page.details.cast).toHaveLength(10)
+  expect(page.attributions).toEqual([TMDB_ATTRIBUTION])
+})
+
+test("the critics' score, asked of OMDb for the page's one film (#570)", async () => {
+  const fixture = useFixture()
+  const catalog = join(fixture.root, 'catalogo')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  const csv = readFileSync(
+    join(ROOT, 'tests/fixture/critics/filmes.csv'),
+    'utf8',
+  )
+  appendFileSync(join(catalog, 'filmes.csv'), csv.slice(csv.indexOf('\n') + 1))
+  const vars = { ...RECORDED, FILMES_CATALOGO: catalog }
+  await fixture.ok(rebuild, vars)
+
+  const scored = await fixture.ok(filmPage({ id: 'tt9028201' }), vars)
+  const unscored = await fixture.ok(filmPage({ id: 'tt9028202' }), vars)
+  const noKey = await fixture.ok(filmPage({ id: 'tt9028201' }), {
+    FILMES_CATALOGO: catalog,
+  })
+
+  expect(scored.critics).toEqual([
+    '93% no Rotten Tomatoes',
+    'nota 81 no Metacritic',
+  ])
+  expect(unscored.critics).toEqual([])
+  expect(noKey.critics).toEqual([])
 })
