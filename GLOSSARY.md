@@ -101,6 +101,9 @@ Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só
 **Catálogo** [catalog, `Catalog`]:
 Todos os filmes que o sistema conhece.
 
+**Lançamento** [release, `Release`, `releases`]:
+Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. Pode estar fora do Catálogo, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
+
 **Candidato** [candidate, `Candidate`]:
 Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.
 
