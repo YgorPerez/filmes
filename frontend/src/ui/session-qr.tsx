@@ -1,7 +1,8 @@
 import { useId, useRef } from 'react'
 import { encode } from 'uqr'
 import { buttonVariants } from './kit/button-variants'
-import { SESSION_QR } from './session-link.copy'
+import { ShareButton } from './kit/share-button'
+import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 
 // "Mostrar QR" (#396): the Link da Sessão as a QR code, full screen, so
 // the Presentes in the TV room join from their phones. The web Cartaz and
@@ -114,11 +115,18 @@ function QrDialog({
         <p className="text-ink-2">{SESSION_QR.lead}</p>
         {/* The code's lines take their room from the QR's. */}
         <div
-          className={`w-full ${code ? 'max-w-[min(100%,calc(100dvh-380px))]' : 'max-w-[min(100%,calc(100dvh-280px))]'} min-w-[160px] rounded-card border border-rule bg-shelf-label p-sm`}
+          className={`w-full ${code ? 'max-w-[min(100%,calc(100dvh-440px))]' : 'max-w-[min(100%,calc(100dvh-340px))]'} min-w-[160px] rounded-card border border-rule bg-shelf-label p-sm`}
         >
           <QrCode url={url} />
         </div>
         {code && <JoinCode url={url} code={code} />}
+        {/* For whoever is not in the room (#655). */}
+        <ShareButton
+          url={url}
+          title={PARTICIPATION.shareTitle}
+          text={PARTICIPATION.shareText}
+          className={buttonVariants({ variant: 'option' })}
+        />
         {/* A button, not a `method="dialog"` form: on the web the dialog
             sits inside the Cartaz's form. */}
         <button
