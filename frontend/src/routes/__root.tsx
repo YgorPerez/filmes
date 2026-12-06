@@ -5,6 +5,7 @@ import {
   Scripts,
   useLocation,
 } from '@tanstack/react-router'
+import { lazy, Suspense } from 'react'
 import css from '../styles.css?url'
 // The tab's icon: the orange price sticker on the black case (DESIGN.md,
 // Barra do topo), so no request for `/favicon.ico` goes unanswered.
@@ -12,8 +13,16 @@ import icon from '#/ui/favicon.svg?url'
 import { readOwner } from '#/content/owner'
 import { NotFound } from '#/ui/lost'
 import { useServiceWorker } from '#/ui/service-worker'
-import { AppShell, OutsideShell } from '#/ui/shell'
+import { OutsideShell } from '#/ui/outside-shell'
 import { titleOf } from '#/ui/page-title'
+
+// The root route is never split: what it imports loads on every page,
+// `/entrar` too. The app shell (its search, menu and tabs) loads only when a
+// Dono meets the 404 here; every other Dono page gets it from `_owner`'s
+// chunk (#898).
+const AppShell = lazy(async () => ({
+  default: (await import('#/ui/shell')).AppShell,
+}))
 
 export const Route = createRootRoute({
   // Who is logged in, once per navigation: the Dono gate (`_owner.tsx`),
@@ -53,9 +62,11 @@ function RootNotFound() {
       </OutsideShell>
     )
   return (
-    <AppShell owner={owner} path={pathname} alert={null}>
-      <NotFound />
-    </AppShell>
+    <Suspense fallback={null}>
+      <AppShell owner={owner} path={pathname} alert={null}>
+        <NotFound />
+      </AppShell>
+    </Suspense>
   )
 }
 

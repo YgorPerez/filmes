@@ -3,7 +3,8 @@
 import type { PushStatus } from '@filmes/engine'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { AppShell, OutsideShell } from './shell'
+import { OutsideShell } from './outside-shell'
+import { AppShell } from './shell'
 
 const FAILING: PushStatus = {
   enabled: true,
