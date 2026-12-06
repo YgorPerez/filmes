@@ -47,11 +47,11 @@ import {
   type Target,
 } from './person-parts'
 import { MyStartSections, type MyStart } from './my-start'
+import { usePreviewedPick } from './adjustment-preview'
 import {
   AdjustmentPreviewer,
-  usePreviewedPick,
   type PreviewAdjustment,
-} from './adjustment-preview'
+} from './adjustment-previewer'
 import { CompatibilitySection } from './person-compatibility'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
