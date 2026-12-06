@@ -66,105 +66,103 @@ const region = (name: string) => screen.getByRole('region', { name })
 
 const rows = () => within(region(DIARY.listTitle)).getAllByRole('listitem')
 
-describe('her entries', () => {
-  it('lists each with its day, Nota, Revisão and who sees it', () => {
-    show()
-    const [farol, mare, fronteira] = rows()
-    expect(farol?.textContent).toContain('visto em 18 nov 2026 · nota 9')
-    expect(farol?.textContent).toContain('O farol no fim.')
-    expect(mare?.textContent).toContain('dia não lembrado · revisão · só você')
-    expect(fronteira?.textContent).not.toContain('nota')
-    expect(region(DIARY.listTitle).textContent).toContain('3 entradas')
-    expect(
-      within(farol as HTMLElement)
-        .getByRole('link', { name: DIARY.editLabel('O Farol de Areia') })
-        .getAttribute('href'),
-    ).toBe('/diario?editar=2026-11-20-1#entrada-2026-11-20-1')
-  })
+// her entries:
+it('lists each with its day, Nota, Revisão and who sees it', () => {
+  show()
+  const [farol, mare, fronteira] = rows()
+  expect(farol?.textContent).toContain('visto em 18 nov 2026 · nota 9')
+  expect(farol?.textContent).toContain('O farol no fim.')
+  expect(mare?.textContent).toContain('dia não lembrado · revisão · só você')
+  expect(fronteira?.textContent).not.toContain('nota')
+  expect(region(DIARY.listTitle).textContent).toContain('3 entradas')
+  expect(
+    within(farol as HTMLElement)
+      .getByRole('link', { name: DIARY.editLabel('O Farol de Areia') })
+      .getAttribute('href'),
+  ).toBe('/diario?editar=2026-11-20-1#entrada-2026-11-20-1')
+})
 
-  it('folds a spoiler Resenha behind "Mostrar spoiler"', () => {
-    show()
-    const mare = rows()[1] as HTMLElement
-    const fold = within(mare).getByText(DIARY.showSpoiler).closest('details')
-    expect(fold?.open).toBe(false)
-    expect(fold?.textContent).toContain('A maré leva o irmão.')
-  })
+it('folds a spoiler Resenha behind "Mostrar spoiler"', () => {
+  show()
+  const mare = rows()[1] as HTMLElement
+  const fold = within(mare).getByText(DIARY.showSpoiler).closest('details')
+  expect(fold?.open).toBe(false)
+  expect(fold?.textContent).toContain('A maré leva o irmão.')
+})
 
-  it('says when there is none, and one entry in the singular', () => {
-    show({ diary: { page: 1, total: 0, entries: [] } })
-    expect(screen.getByText(DIARY.empty)).toBeTruthy()
-    cleanup()
-    show({ diary: { page: 1, total: 1, entries: [entry()] } })
-    expect(region(DIARY.listTitle).textContent).toContain('1 entrada')
-  })
+it('says when there is none, and one entry in the singular', () => {
+  show({ diary: { page: 1, total: 0, entries: [] } })
+  expect(screen.getByText(DIARY.empty)).toBeTruthy()
+  cleanup()
+  show({ diary: { page: 1, total: 1, entries: [entry()] } })
+  expect(region(DIARY.listTitle).textContent).toContain('1 entrada')
+})
 
-  it('opens the form of the entry being edited, in its place, with what it says', () => {
-    show({ editing: '2026-11-19-1' })
-    const form = screen.getByRole('form', { name: DIARY.editing('Maré Baixa') })
-    const values = new FormData(form as HTMLFormElement)
-    expect(Object.fromEntries(values)).toEqual({
-      acao: 'editar',
-      id: '2026-11-19-1',
-      data: '',
-      'nao-lembro': 'sim',
-      nota: '',
-      revisao: 'sim',
-      resenha: 'A maré leva o irmão.',
-      spoiler: 'sim',
-      visibilidade: 'privada',
-    })
-    expect(
-      within(form).getByRole('button', { name: DIARY.saveEdit }),
-    ).toBeTruthy()
-    expect(
-      screen.getByRole('link', { name: DIARY.cancel }).getAttribute('href'),
-    ).toBe('/diario')
-    const remove = screen.getByRole('form', { name: DIARY.remove })
-    expect(Object.fromEntries(new FormData(remove as HTMLFormElement))).toEqual(
-      { acao: 'apagar', id: '2026-11-19-1' },
-    )
+it('opens the form of the entry being edited, in its place, with what it says', () => {
+  show({ editing: '2026-11-19-1' })
+  const form = screen.getByRole('form', { name: DIARY.editing('Maré Baixa') })
+  const values = new FormData(form as HTMLFormElement)
+  expect(Object.fromEntries(values)).toEqual({
+    acao: 'editar',
+    id: '2026-11-19-1',
+    data: '',
+    'nao-lembro': 'sim',
+    nota: '',
+    revisao: 'sim',
+    resenha: 'A maré leva o irmão.',
+    spoiler: 'sim',
+    visibilidade: 'privada',
   })
+  expect(
+    within(form).getByRole('button', { name: DIARY.saveEdit }),
+  ).toBeTruthy()
+  expect(
+    screen.getByRole('link', { name: DIARY.cancel }).getAttribute('href'),
+  ).toBe('/diario')
+  const remove = screen.getByRole('form', { name: DIARY.remove })
+  expect(Object.fromEntries(new FormData(remove as HTMLFormElement))).toEqual({
+    acao: 'apagar',
+    id: '2026-11-19-1',
+  })
+})
 
-  it('goes by pages, and an edit keeps the page', () => {
-    show({
-      diary: { ...DIARY_PAGE, page: 2, total: 45 },
-      editing: '2026-11-20-1',
-    })
-    const pages = screen.getByRole('navigation', {
-      name: DIARY.pages(2, 3),
-    })
-    const href = (name: string) =>
-      within(pages).getByRole('link', { name }).getAttribute('href')
-    expect(href(DIARY.newer)).toBe('/diario')
-    expect(href(DIARY.older)).toBe('/diario?pagina=3')
-    const form = screen.getByRole('form', {
-      name: DIARY.editing('O Farol de Areia'),
-    })
-    expect(new FormData(form as HTMLFormElement).get('pagina')).toBe('2')
-    expect(new FormData(form as HTMLFormElement).get('nota')).toBe('9/10')
-    expect(new FormData(form as HTMLFormElement).get('visibilidade')).toBe(
-      'publica',
-    )
-    expect(
-      new FormData(
-        screen.getByRole('form', { name: DIARY.remove }) as HTMLFormElement,
-      ).get('pagina'),
-    ).toBe('2')
-    expect(
-      screen.getByRole('link', { name: DIARY.cancel }).getAttribute('href'),
-    ).toBe('/diario?pagina=2')
+it('goes by pages, and an edit keeps the page', () => {
+  show({
+    diary: { ...DIARY_PAGE, page: 2, total: 45 },
+    editing: '2026-11-20-1',
   })
+  const pages = screen.getByRole('navigation', {
+    name: DIARY.pages(2, 3),
+  })
+  const href = (name: string) =>
+    within(pages).getByRole('link', { name }).getAttribute('href')
+  expect(href(DIARY.newer)).toBe('/diario')
+  expect(href(DIARY.older)).toBe('/diario?pagina=3')
+  const form = screen.getByRole('form', {
+    name: DIARY.editing('O Farol de Areia'),
+  })
+  expect(new FormData(form as HTMLFormElement).get('pagina')).toBe('2')
+  expect(new FormData(form as HTMLFormElement).get('nota')).toBe('9/10')
+  expect(new FormData(form as HTMLFormElement).get('visibilidade')).toBe(
+    'publica',
+  )
+  expect(
+    new FormData(
+      screen.getByRole('form', { name: DIARY.remove }) as HTMLFormElement,
+    ).get('pagina'),
+  ).toBe('2')
+  expect(
+    screen.getByRole('link', { name: DIARY.cancel }).getAttribute('href'),
+  ).toBe('/diario?pagina=2')
+})
 
-  it('has no pages on the last one, only the way back', () => {
-    show({ diary: { ...DIARY_PAGE, page: 3, total: 45 } })
-    const pages = screen.getByRole('navigation', { name: DIARY.pages(3, 3) })
-    expect(within(pages).queryByRole('link', { name: DIARY.older })).toBeNull()
-    expect(
-      within(pages)
-        .getByRole('link', { name: DIARY.newer })
-        .getAttribute('href'),
-    ).toBe('/diario?pagina=2')
-  })
+it('has no pages on the last one, only the way back', () => {
+  show({ diary: { ...DIARY_PAGE, page: 3, total: 45 } })
+  const pages = screen.getByRole('navigation', { name: DIARY.pages(3, 3) })
+  expect(within(pages).queryByRole('link', { name: DIARY.older })).toBeNull()
+  expect(
+    within(pages).getByRole('link', { name: DIARY.newer }).getAttribute('href'),
+  ).toBe('/diario?pagina=2')
 })
 
 describe('registering a film', () => {

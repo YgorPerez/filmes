@@ -5,7 +5,7 @@ import {
   type Engine,
   type RunOptions,
 } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
@@ -54,190 +54,186 @@ const post = (fields: Record<string, string>, origin = ORIGIN) => {
   })
 }
 
-describe('the Perfil page', () => {
-  it('shows anyone her name and her public Diário, never a private entry nor the e-mail', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await fixture.ok(
-      diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol no fim.' }),
-      {},
-      ana.as,
-    )
-    await fixture.ok(
-      diaryAdd({ film: 'tt9000102', visibility: 'private' }),
-      {},
-      ana.as,
-    )
+// the Perfil page:
+it('shows anyone her name and her public Diário, never a private entry nor the e-mail', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(
+    diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol no fim.' }),
+    {},
+    ana.as,
+  )
+  await fixture.ok(
+    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
+    {},
+    ana.as,
+  )
 
-    const page = await withEngine(fixture, (engine) =>
-      profilePage(engine, 'ana', null, 1),
-    )
+  const page = await withEngine(fixture, (engine) =>
+    profilePage(engine, 'ana', null, 1),
+  )
 
-    if (page === null || page === 'unknown') throw new Error(String(page))
-    expect(page.profile).toMatchObject({
-      handle: 'ana',
-      name: 'Ana',
-      public: true,
-      counts: { diary: 1 },
-    })
-    expect(page.diary.entries.map((e) => e.film)).toEqual(['tt9000101'])
-    expect(page.diary.pages).toBe(1)
-    expect(JSON.stringify(page)).not.toContain('@')
+  if (page === null || page === 'unknown') throw new Error(String(page))
+  expect(page.profile).toMatchObject({
+    handle: 'ana',
+    name: 'Ana',
+    public: true,
+    counts: { diary: 1 },
   })
+  expect(page.diary.entries.map((e) => e.film)).toEqual(['tt9000101'])
+  expect(page.diary.pages).toBe(1)
+  expect(JSON.stringify(page)).not.toContain('@')
+})
 
-  it('pages the Diário', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    for (const film of ['tt9000101', 'tt9000102', 'tt9000103'])
-      await fixture.ok(diaryAdd({ film }), {}, ana.as)
+it('pages the Diário', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  for (const film of ['tt9000101', 'tt9000102', 'tt9000103'])
+    await fixture.ok(diaryAdd({ film }), {}, ana.as)
 
-    const second = await withEngine(fixture, (engine) =>
-      profilePage(engine, 'ana', null, 2, 2),
+  const second = await withEngine(fixture, (engine) =>
+    profilePage(engine, 'ana', null, 2, 2),
+  )
+
+  if (second === null || second === 'unknown') throw new Error('no page')
+  expect(second.diary).toMatchObject({ page: 2, pages: 2, total: 3 })
+  expect(second.diary.entries).toHaveLength(1)
+})
+
+it('is unknown for a handle with no Perfil, and for a closed one to others', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await withEngine(fixture, async (engine) => {
+    // Bruno is a Pessoa of the fixture with no Conta.
+    expect(await profilePage(engine, 'bruno', null, 1)).toBe('unknown')
+    expect(await profilePage(engine, 'ninguem', null, 1)).toBe('unknown')
+    const closed = await profileAction(
+      post({ publico: 'nao' }),
+      ana.owner,
+      engine,
+      ORIGIN,
     )
-
-    if (second === null || second === 'unknown') throw new Error('no page')
-    expect(second.diary).toMatchObject({ page: 2, pages: 2, total: 3 })
-    expect(second.diary.entries).toHaveLength(1)
-  })
-
-  it('is unknown for a handle with no Perfil, and for a closed one to others', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await withEngine(fixture, async (engine) => {
-      // Bruno is a Pessoa of the fixture with no Conta.
-      expect(await profilePage(engine, 'bruno', null, 1)).toBe('unknown')
-      expect(await profilePage(engine, 'ninguem', null, 1)).toBe('unknown')
-      const closed = await profileAction(
-        post({ publico: 'nao' }),
-        ana.owner,
-        engine,
-        ORIGIN,
-      )
-      expect(closed.headers.get('Location')).toBe(
-        '/meu-gosto?perfil=fechado#perfil',
-      )
-      expect(await profilePage(engine, 'ana', null, 1)).toBe('unknown')
-      // She still sees hers.
-      const own = await profilePage(engine, 'ana', 'ana', 1)
-      expect(own !== null && own !== 'unknown' && own.profile.public).toBe(
-        false,
-      )
-    })
-  })
-
-  it('is null when the engine cannot answer', async () => {
-    const fixture = useFixture()
-    const engine = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
-    try {
-      expect(await profilePage(engine, 'ana', null, 1)).toBeNull()
-    } finally {
-      await engine.dispose()
-    }
+    expect(closed.headers.get('Location')).toBe(
+      '/meu-gosto?perfil=fechado#perfil',
+    )
+    expect(await profilePage(engine, 'ana', null, 1)).toBe('unknown')
+    // She still sees hers.
+    const own = await profilePage(engine, 'ana', 'ana', 1)
+    expect(own !== null && own !== 'unknown' && own.profile.public).toBe(false)
   })
 })
 
-describe('the Perfil switch on Meu gosto', () => {
-  it('says whether her Perfil is open, and opens it again', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await withEngine(fixture, async (engine) => {
-      expect(await profileSwitch(engine, ana.owner)).toEqual({
-        handle: 'ana',
-        public: true,
-      })
-      await profileAction(post({ publico: 'nao' }), ana.owner, engine, ORIGIN)
-      expect(await profileSwitch(engine, ana.owner)).toEqual({
-        handle: 'ana',
-        public: false,
-      })
-      const opened = await profileAction(
-        post({ publico: 'sim' }),
-        ana.owner,
-        engine,
-        ORIGIN,
-      )
-      expect(opened.headers.get('Location')).toBe(
-        '/meu-gosto?perfil=aberto#perfil',
-      )
-      expect((await profileSwitch(engine, ana.owner))?.public).toBe(true)
-    })
-  })
+it('is null when the engine cannot answer', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
+  try {
+    expect(await profilePage(engine, 'ana', null, 1)).toBeNull()
+  } finally {
+    await engine.dispose()
+  }
+})
 
-  it('is null for a Dono with no Conta yet', async () => {
-    const fixture = useFixture()
-    const bruno: Owner = {
-      person: 'bruno',
-      name: 'Bruno',
-      email: 'bruno@example.org',
-      admin: false,
-    }
-    await withEngine(fixture, async (engine) =>
-      expect(await profileSwitch(engine, bruno)).toBeNull(),
+// the Perfil switch on Meu gosto:
+it('says whether her Perfil is open, and opens it again', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await withEngine(fixture, async (engine) => {
+    expect(await profileSwitch(engine, ana.owner)).toEqual({
+      handle: 'ana',
+      public: true,
+    })
+    await profileAction(post({ publico: 'nao' }), ana.owner, engine, ORIGIN)
+    expect(await profileSwitch(engine, ana.owner)).toEqual({
+      handle: 'ana',
+      public: false,
+    })
+    const opened = await profileAction(
+      post({ publico: 'sim' }),
+      ana.owner,
+      engine,
+      ORIGIN,
     )
+    expect(opened.headers.get('Location')).toBe(
+      '/meu-gosto?perfil=aberto#perfil',
+    )
+    expect((await profileSwitch(engine, ana.owner))?.public).toBe(true)
   })
+})
 
-  it('refuses a form of another site, a bad value and no login', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await withEngine(fixture, async (engine) => {
-      const foreign = await profileAction(
-        post({ publico: 'nao' }, 'https://outro.example'),
-        ana.owner,
-        engine,
-        ORIGIN,
-      )
-      expect(foreign.status).toBe(403)
-      const bad = await profileAction(
-        post({ publico: 'talvez' }),
-        ana.owner,
-        engine,
-        ORIGIN,
-      )
-      expect(bad.headers.get('Location')).toBe('/meu-gosto?perfil=falha#perfil')
-      const anonymous = await profileAction(
-        post({ publico: 'nao' }),
-        null,
-        engine,
-        ORIGIN,
-      )
-      expect(anonymous.headers.get('Location')).toBe('/entrar')
-    })
-    expect(
-      (await withEngine(fixture, (e) => profileSwitch(e, ana.owner)))?.public,
-    ).toBe(true)
-  })
+it('is null for a Dono with no Conta yet', async () => {
+  const fixture = useFixture()
+  const bruno: Owner = {
+    person: 'bruno',
+    name: 'Bruno',
+    email: 'bruno@example.org',
+    admin: false,
+  }
+  await withEngine(fixture, async (engine) =>
+    expect(await profileSwitch(engine, bruno)).toBeNull(),
+  )
+})
 
-  it('says falha when the engine refuses', async () => {
-    const fixture = useFixture()
-    // Bruno has no Conta, but a script engine lets anyone write: a broken
-    // engine is what refuses here.
-    const engine = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
-    try {
-      const response = await profileAction(
-        post({ publico: 'nao' }),
-        {
-          person: 'bruno',
-          name: 'Bruno',
-          email: 'b@example.org',
-          admin: false,
-        },
-        engine,
-        ORIGIN,
-      )
-      expect(response.headers.get('Location')).toBe(
-        '/meu-gosto?perfil=falha#perfil',
-      )
-    } finally {
-      await engine.dispose()
-    }
+it('refuses a form of another site, a bad value and no login', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await withEngine(fixture, async (engine) => {
+    const foreign = await profileAction(
+      post({ publico: 'nao' }, 'https://outro.example'),
+      ana.owner,
+      engine,
+      ORIGIN,
+    )
+    expect(foreign.status).toBe(403)
+    const bad = await profileAction(
+      post({ publico: 'talvez' }),
+      ana.owner,
+      engine,
+      ORIGIN,
+    )
+    expect(bad.headers.get('Location')).toBe('/meu-gosto?perfil=falha#perfil')
+    const anonymous = await profileAction(
+      post({ publico: 'nao' }),
+      null,
+      engine,
+      ORIGIN,
+    )
+    expect(anonymous.headers.get('Location')).toBe('/entrar')
   })
+  expect(
+    (await withEngine(fixture, (e) => profileSwitch(e, ana.owner)))?.public,
+  ).toBe(true)
+})
 
-  it('sends a POST with no login to the login', async () => {
-    const handlers = Switch.options.server?.handlers as {
-      POST: (ctx: { request: Request }) => Promise<Response>
-    }
-    const response = await handlers.POST({ request: post({ publico: 'nao' }) })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
-  })
+it('says falha when the engine refuses', async () => {
+  const fixture = useFixture()
+  // Bruno has no Conta, but a script engine lets anyone write: a broken
+  // engine is what refuses here.
+  const engine = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
+  try {
+    const response = await profileAction(
+      post({ publico: 'nao' }),
+      {
+        person: 'bruno',
+        name: 'Bruno',
+        email: 'b@example.org',
+        admin: false,
+      },
+      engine,
+      ORIGIN,
+    )
+    expect(response.headers.get('Location')).toBe(
+      '/meu-gosto?perfil=falha#perfil',
+    )
+  } finally {
+    await engine.dispose()
+  }
+})
+
+it('sends a POST with no login to the login', async () => {
+  const handlers = Switch.options.server?.handlers as {
+    POST: (ctx: { request: Request }) => Promise<Response>
+  }
+  const response = await handlers.POST({ request: post({ publico: 'nao' }) })
+  expect(response.status).toBe(303)
+  expect(response.headers.get('Location')).toBe('/entrar')
 })

@@ -61,100 +61,99 @@ const gridItems = () =>
 const tile = (name: string) =>
   screen.getByRole('button', { name: new RegExp(`^${name}`, 'u') })
 
-describe('SeedGrid', () => {
-  it('shows the tiles, "novo pra vocês" under the unseen ones', async () => {
-    render(<Held />)
-    await screen.findByRole('button', { name: /^O Farol de Areia/u })
-    expect(gridItems().length).toBe(GRID_TILES.length)
-    expect(
-      within(tile('Maré Baixa').parentElement as HTMLElement).getByText(
-        SEED_GRID.newToThem,
-      ),
-    ).toBeTruthy()
-    expect(
-      within(tile('O Farol de Areia').parentElement as HTMLElement).queryByText(
-        SEED_GRID.newToThem,
-      ),
-    ).toBeNull()
-  })
+// SeedGrid:
+it('shows the tiles, "novo pra vocês" under the unseen ones', async () => {
+  render(<Held />)
+  await screen.findByRole('button', { name: /^O Farol de Areia/u })
+  expect(gridItems().length).toBe(GRID_TILES.length)
+  expect(
+    within(tile('Maré Baixa').parentElement as HTMLElement).getByText(
+      SEED_GRID.newToThem,
+    ),
+  ).toBeTruthy()
+  expect(
+    within(tile('O Farol de Areia').parentElement as HTMLElement).queryByText(
+      SEED_GRID.newToThem,
+    ),
+  ).toBeNull()
+})
 
-  it('a tap picks the tile, opens 3 after it once, and a second tap lets it go', async () => {
-    const loaders = spied()
-    const user = userEvent.setup()
-    render(<Held loaders={loaders} />)
-    await user.click(await screen.findByRole('button', { name: /^O Farol/u }))
-    expect(tile('O Farol de Areia').getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByLabelText('parecido').textContent).toBe('tt9000101')
-    expect(screen.getByText(SEED_GRID.chosen(1))).toBeTruthy()
-    const opened = await screen.findByRole('button', { name: /^Aberto 1/u })
-    const items = gridItems()
-    const farol = items.findIndex((li) => li.contains(tile('O Farol de Areia')))
-    expect(items[farol + 1]?.contains(opened)).toBe(true)
-    await user.click(tile('O Farol de Areia'))
-    expect(screen.getByLabelText('parecido').textContent).toBe('')
-    await user.click(tile('O Farol de Areia'))
-    expect(loaders.expand).toHaveBeenCalledTimes(1)
-  })
+it('a tap picks the tile, opens 3 after it once, and a second tap lets it go', async () => {
+  const loaders = spied()
+  const user = userEvent.setup()
+  render(<Held loaders={loaders} />)
+  await user.click(await screen.findByRole('button', { name: /^O Farol/u }))
+  expect(tile('O Farol de Areia').getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByLabelText('parecido').textContent).toBe('tt9000101')
+  expect(screen.getByText(SEED_GRID.chosen(1))).toBeTruthy()
+  const opened = await screen.findByRole('button', { name: /^Aberto 1/u })
+  const items = gridItems()
+  const farol = items.findIndex((li) => li.contains(tile('O Farol de Areia')))
+  expect(items[farol + 1]?.contains(opened)).toBe(true)
+  await user.click(tile('O Farol de Areia'))
+  expect(screen.getByLabelText('parecido').textContent).toBe('')
+  await user.click(tile('O Farol de Areia'))
+  expect(loaders.expand).toHaveBeenCalledTimes(1)
+})
 
-  it('the remove badge lets a pick go', async () => {
-    const user = userEvent.setup()
-    render(
-      <Held start={[{ id: 'tt9000101', label: 'O Farol de Areia (2012)' }]} />,
-    )
-    await user.click(
-      screen.getByRole('button', {
-        name: SEED_GRID.remove('O Farol de Areia (2012)'),
-      }),
-    )
-    expect(screen.getByLabelText('parecido').textContent).toBe('')
-  })
+it('the remove badge lets a pick go', async () => {
+  const user = userEvent.setup()
+  render(
+    <Held start={[{ id: 'tt9000101', label: 'O Farol de Areia (2012)' }]} />,
+  )
+  await user.click(
+    screen.getByRole('button', {
+      name: SEED_GRID.remove('O Farol de Areia (2012)'),
+    }),
+  )
+  expect(screen.getByLabelText('parecido').textContent).toBe('')
+})
 
-  it('at 5 picks the rest dim and the sentence says why', async () => {
-    const start = ['1', '2', '3', '4', '5'].map((n) => ({
-      id: `tt100000${n}`,
-      label: `Filme ${n}`,
-    }))
-    const user = userEvent.setup()
-    render(<Held start={start} />)
-    expect(screen.getByText(SEED_GRID.full(5))).toBeTruthy()
-    const farol = await screen.findByRole('button', { name: /^O Farol/u })
-    expect(farol.getAttribute('aria-disabled')).toBe('true')
-    await user.click(farol)
-    expect(screen.getByLabelText('parecido').textContent).not.toContain(
-      'tt9000101',
-    )
-  })
+it('at 5 picks the rest dim and the sentence says why', async () => {
+  const start = ['1', '2', '3', '4', '5'].map((n) => ({
+    id: `tt100000${n}`,
+    label: `Filme ${n}`,
+  }))
+  const user = userEvent.setup()
+  render(<Held start={start} />)
+  expect(screen.getByText(SEED_GRID.full(5))).toBeTruthy()
+  const farol = await screen.findByRole('button', { name: /^O Farol/u })
+  expect(farol.getAttribute('aria-disabled')).toBe('true')
+  await user.click(farol)
+  expect(screen.getByLabelText('parecido').textContent).not.toContain(
+    'tt9000101',
+  )
+})
 
-  it('a film the search took is the first tile', async () => {
-    render(<Held start={[{ id: 'tt9009999', label: 'Achado (1999)' }]} />)
-    await screen.findByRole('button', { name: /^O Farol/u })
-    const [first] = gridItems()
-    expect(first?.textContent).toContain('Achado (1999)')
-  })
+it('a film the search took is the first tile', async () => {
+  render(<Held start={[{ id: 'tt9009999', label: 'Achado (1999)' }]} />)
+  await screen.findByRole('button', { name: /^O Farol/u })
+  const [first] = gridItems()
+  expect(first?.textContent).toContain('Achado (1999)')
+})
 
-  it('asks for the Presentes before it loads, and loads again when they change', async () => {
-    const loaders = spied()
-    const { rerender } = render(<Held attendees={[]} loaders={loaders} />)
-    expect(screen.getByText(SEED_GRID.noAttendees)).toBeTruthy()
-    expect(loaders.grid).not.toHaveBeenCalled()
-    rerender(<Held attendees={['bruno', 'iara']} loaders={loaders} />)
-    await waitFor(() =>
-      expect(loaders.grid).toHaveBeenCalledWith({
-        attendees: ['bruno', 'iara'],
-        picked: [],
-      }),
-    )
-  })
+it('asks for the Presentes before it loads, and loads again when they change', async () => {
+  const loaders = spied()
+  const { rerender } = render(<Held attendees={[]} loaders={loaders} />)
+  expect(screen.getByText(SEED_GRID.noAttendees)).toBeTruthy()
+  expect(loaders.grid).not.toHaveBeenCalled()
+  rerender(<Held attendees={['bruno', 'iara']} loaders={loaders} />)
+  await waitFor(() =>
+    expect(loaders.grid).toHaveBeenCalledWith({
+      attendees: ['bruno', 'iara'],
+      picked: [],
+    }),
+  )
+})
 
-  it('stays out when the server refuses', async () => {
-    const loaders = {
-      grid: vi.fn<SeedLoaders['grid']>(async () => ({ refused: true })),
-      expand: vi.fn<SeedLoaders['expand']>(),
-    }
-    render(<Held loaders={loaders} />)
-    await waitFor(() => expect(loaders.grid).toHaveBeenCalled())
-    expect(screen.queryByRole('heading', { name: SEED_GRID.title })).toBeNull()
-  })
+it('stays out when the server refuses', async () => {
+  const loaders = {
+    grid: vi.fn<SeedLoaders['grid']>(async () => ({ refused: true })),
+    expand: vi.fn<SeedLoaders['expand']>(),
+  }
+  render(<Held loaders={loaders} />)
+  await waitFor(() => expect(loaders.grid).toHaveBeenCalled())
+  expect(screen.queryByRole('heading', { name: SEED_GRID.title })).toBeNull()
 })
 
 describe('joined', () => {

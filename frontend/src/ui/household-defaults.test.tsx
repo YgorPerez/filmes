@@ -24,107 +24,96 @@ const CHOICES = {
   sliders: [POPULARITY, ERA],
 }
 
-describe('HouseholdDefaultsSection', () => {
-  it('says the Padrões in a line and posts the form with Nova Sessão’s fields', () => {
-    render(
-      <HouseholdDefaultsSection
-        slug="casa-do-bruno"
-        defaults={{
-          moods: ['leve'],
-          noMoods: ['assustador'],
-          child: 7,
-          since: 1990,
-          until: 1999,
-          language: 'pt',
-          unseen: true,
-          noSlow: true,
-        }}
-        choices={CHOICES}
-      />,
-    )
-    expect(
-      screen.getByText(
-        'leve · nada assustador · com criança de 7 anos · desde 1990 · até 1999 · idioma pt · nada lento · nada repetido',
-      ),
-    ).toBeTruthy()
-    const form = screen.getByRole('form', { name: 'Mudar os padrões' })
-    expect(form.getAttribute('action')).toBe('/casas/casa-do-bruno/padroes')
-    const checked = within(form)
-      .getAllByRole('checkbox')
-      .filter((box) => (box as HTMLInputElement).checked)
-      .map((box) => (box as HTMLInputElement).name)
-    expect(checked).toEqual([
-      'climas',
-      'sem-climas',
-      'sem-ja-visto',
-      'sem-lento',
-    ])
-    expect(
-      (within(form).getByRole('combobox') as HTMLSelectElement).value,
-    ).toBe('7')
-  })
+// HouseholdDefaultsSection:
+it('says the Padrões in a line and posts the form with Nova Sessão’s fields', () => {
+  render(
+    <HouseholdDefaultsSection
+      slug="casa-do-bruno"
+      defaults={{
+        moods: ['leve'],
+        noMoods: ['assustador'],
+        child: 7,
+        since: 1990,
+        until: 1999,
+        language: 'pt',
+        unseen: true,
+        noSlow: true,
+      }}
+      choices={CHOICES}
+    />,
+  )
+  expect(
+    screen.getByText(
+      'leve · nada assustador · com criança de 7 anos · desde 1990 · até 1999 · idioma pt · nada lento · nada repetido',
+    ),
+  ).toBeTruthy()
+  const form = screen.getByRole('form', { name: 'Mudar os padrões' })
+  expect(form.getAttribute('action')).toBe('/casas/casa-do-bruno/padroes')
+  const checked = within(form)
+    .getAllByRole('checkbox')
+    .filter((box) => (box as HTMLInputElement).checked)
+    .map((box) => (box as HTMLInputElement).name)
+  expect(checked).toEqual(['climas', 'sem-climas', 'sem-ja-visto', 'sem-lento'])
+  expect((within(form).getByRole('combobox') as HTMLSelectElement).value).toBe(
+    '7',
+  )
+})
 
-  it('offers Só o que temos once the Casa has Serviços, or already has it (#500)', () => {
-    const { rerender } = render(
-      <HouseholdDefaultsSection
-        slug="casa-do-bruno"
-        defaults={{}}
-        choices={CHOICES}
-      />,
-    )
-    expect(
-      screen.queryByRole('checkbox', { name: 'Só o que temos' }),
-    ).toBeNull()
-    rerender(
-      <HouseholdDefaultsSection
-        slug="casa-do-bruno"
-        defaults={{}}
-        choices={CHOICES}
-        hasServices
-      />,
-    )
-    expect(
-      screen.getByRole('checkbox', { name: 'Só o que temos' }),
-    ).toHaveProperty('checked', false)
-    cleanup()
-    render(
-      <HouseholdDefaultsSection
-        slug="casa-do-bruno"
-        defaults={{ noSad: true, onlyOurs: {} }}
-        choices={CHOICES}
-      />,
-    )
-    expect(screen.getByText('nada triste · só no que vocês têm')).toBeTruthy()
-    expect(
-      screen.getByRole('checkbox', { name: 'Só o que temos' }),
-    ).toHaveProperty('checked', true)
-  })
+it('offers Só o que temos once the Casa has Serviços, or already has it (#500)', () => {
+  const { rerender } = render(
+    <HouseholdDefaultsSection
+      slug="casa-do-bruno"
+      defaults={{}}
+      choices={CHOICES}
+    />,
+  )
+  expect(screen.queryByRole('checkbox', { name: 'Só o que temos' })).toBeNull()
+  rerender(
+    <HouseholdDefaultsSection
+      slug="casa-do-bruno"
+      defaults={{}}
+      choices={CHOICES}
+      hasServices
+    />,
+  )
+  expect(
+    screen.getByRole('checkbox', { name: 'Só o que temos' }),
+  ).toHaveProperty('checked', false)
+  cleanup()
+  render(
+    <HouseholdDefaultsSection
+      slug="casa-do-bruno"
+      defaults={{ noSad: true, onlyOurs: {} }}
+      choices={CHOICES}
+    />,
+  )
+  expect(screen.getByText('nada triste · só no que vocês têm')).toBeTruthy()
+  expect(
+    screen.getByRole('checkbox', { name: 'Só o que temos' }),
+  ).toHaveProperty('checked', true)
+})
 
-  it('puts the Painel’s steps first in the line and starts each slider there (#505)', () => {
-    render(
-      <HouseholdDefaultsSection
-        slug="casa-do-bruno"
-        defaults={{ moods: ['leve'], panel: { popularity: 4 } }}
-        choices={CHOICES}
-      />,
-    )
-    expect(screen.getByText('Desconhecido · leve')).toBeTruthy()
-    const form = screen.getByRole('form', { name: 'Mudar os padrões' })
-    const sliders = within(form).getAllByRole('slider') as HTMLInputElement[]
-    expect(sliders.map((s) => [s.name, s.value])).toEqual([
-      ['painel-popularity', '4'],
-      ['painel-era', '3'],
-    ])
-    fireEvent.change(sliders[1]!, { target: { value: '5' } })
-    expect((sliders[1] as HTMLInputElement).value).toBe('5')
-    expect(
-      (
-        form.querySelector(
-          'input[name="painel-era-padrao"]',
-        ) as HTMLInputElement
-      ).value,
-    ).toBe('3')
-  })
+it('puts the Painel’s steps first in the line and starts each slider there (#505)', () => {
+  render(
+    <HouseholdDefaultsSection
+      slug="casa-do-bruno"
+      defaults={{ moods: ['leve'], panel: { popularity: 4 } }}
+      choices={CHOICES}
+    />,
+  )
+  expect(screen.getByText('Desconhecido · leve')).toBeTruthy()
+  const form = screen.getByRole('form', { name: 'Mudar os padrões' })
+  const sliders = within(form).getAllByRole('slider') as HTMLInputElement[]
+  expect(sliders.map((s) => [s.name, s.value])).toEqual([
+    ['painel-popularity', '4'],
+    ['painel-era', '3'],
+  ])
+  fireEvent.change(sliders[1]!, { target: { value: '5' } })
+  expect((sliders[1] as HTMLInputElement).value).toBe('5')
+  expect(
+    (form.querySelector('input[name="painel-era-padrao"]') as HTMLInputElement)
+      .value,
+  ).toBe('3')
 })
 
 describe('HouseholdDefaultsSection, saving', () => {

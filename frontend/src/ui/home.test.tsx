@@ -267,118 +267,113 @@ describe('Home, the latest Sessão, its date and what comes next', () => {
   })
 })
 
-describe('Home, the setup guide', () => {
-  it('lists two steps, each with its state, under what the guide buys her', () => {
-    show(guiding({ taste: 'done', import: 'skipped' }, 12))
-    const region = guide()!
-    expect(
-      within(region)
-        .getAllByRole('heading', { level: 3 })
-        .map((h) => h.textContent),
-    ).toEqual(['Meu gostofeito, 12 notas', 'Conector no Claude, falta fazer'])
-    expect(within(region).queryByRole('progressbar')).toBeNull()
-  })
+// Home, the setup guide:
+it('lists two steps, each with its state, under what the guide buys her', () => {
+  show(guiding({ taste: 'done', import: 'skipped' }, 12))
+  const region = guide()!
+  expect(
+    within(region)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent),
+  ).toEqual(['Meu gostofeito, 12 notas', 'Conector no Claude, falta fazer'])
+  expect(within(region).queryByRole('progressbar')).toBeNull()
+})
 
-  it('says what Meu gosto buys her only while it is pending', () => {
-    show(guiding())
-    expect(guide()!.textContent).toContain('a lista sai só com palpites')
-    cleanup()
-    show(guiding({ taste: 'done' }, 12))
-    expect(guide()!.textContent).not.toContain('palpites')
-    cleanup()
-    show(guiding({ taste: 'skipped' }))
-    expect(guide()!.textContent).not.toContain('palpites')
-  })
+it('says what Meu gosto buys her only while it is pending', () => {
+  show(guiding())
+  expect(guide()!.textContent).toContain('a lista sai só com palpites')
+  cleanup()
+  show(guiding({ taste: 'done' }, 12))
+  expect(guide()!.textContent).not.toContain('palpites')
+  cleanup()
+  show(guiding({ taste: 'skipped' }))
+  expect(guide()!.textContent).not.toContain('palpites')
+})
 
-  it('gives Meu gosto both ways to do it, and each pending step a "pular"', () => {
-    show(guiding())
-    const region = guide()!
-    const skips = region.querySelectorAll('form[action="/inicio/pular"]')
-    expect(
-      [...skips].map((form) => [
-        form.getAttribute('method'),
-        form.querySelector<HTMLInputElement>('input[name="passo"]')?.value,
-      ]),
-    ).toEqual([
-      ['post', 'taste'],
-      ['post', 'connector'],
-    ])
-    expect(
-      screen.getByRole('button', { name: 'Pular: Meu gosto' }),
-    ).toBeTruthy()
-    expect(href('Importar')).toBe('/meu-gosto/importar')
-  })
+it('gives Meu gosto both ways to do it, and each pending step a "pular"', () => {
+  show(guiding())
+  const region = guide()!
+  const skips = region.querySelectorAll('form[action="/inicio/pular"]')
+  expect(
+    [...skips].map((form) => [
+      form.getAttribute('method'),
+      form.querySelector<HTMLInputElement>('input[name="passo"]')?.value,
+    ]),
+  ).toEqual([
+    ['post', 'taste'],
+    ['post', 'connector'],
+  ])
+  expect(screen.getByRole('button', { name: 'Pular: Meu gosto' })).toBeTruthy()
+  expect(href('Importar')).toBe('/meu-gosto/importar')
+})
 
-  it('sends a Dono below the minimum of the ruler to the rating mode (#571)', () => {
-    show(guiding())
-    expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
-    expect(screen.queryByRole('link', { name: 'Dar notas' })).toBeNull()
-    cleanup()
-    // Meu gosto done with 12 Notas, still below the minimum.
-    show(guiding({ taste: 'done' }, 12))
-    expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
-  })
+it('sends a Dono below the minimum of the ruler to the rating mode (#571)', () => {
+  show(guiding())
+  expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
+  expect(screen.queryByRole('link', { name: 'Dar notas' })).toBeNull()
+  cleanup()
+  // Meu gosto done with 12 Notas, still below the minimum.
+  show(guiding({ taste: 'done' }, 12))
+  expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
+})
 
-  it('keeps "Dar notas" from the minimum of the ruler on (#571)', () => {
-    show(guiding({}, 4, false))
-    expect(href('Dar notas')).toBe('/meu-gosto/notas')
-    expect(
-      screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
-    ).toBeNull()
-    cleanup()
-    show(guiding({ taste: 'done' }, 25, false))
-    expect(
-      screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
-    ).toBeNull()
-  })
+it('keeps "Dar notas" from the minimum of the ruler on (#571)', () => {
+  show(guiding({}, 4, false))
+  expect(href('Dar notas')).toBe('/meu-gosto/notas')
+  expect(
+    screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
+  ).toBeNull()
+  cleanup()
+  show(guiding({ taste: 'done' }, 25, false))
+  expect(
+    screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
+  ).toBeNull()
+})
 
-  it('says what the connector is even behind Meu gosto, and folds how to add it', async () => {
-    const { container } = show(guiding())
-    expect(screen.getByRole('img', { name: '4 de 10 Notas' })).toBeTruthy()
-    expect(container.textContent).toContain(
-      'Para pedir filme conversando com o Claude',
-    )
-    expect(container.textContent).not.toContain('https://cinema.example/mcp')
-    expect(orange(container)).toHaveLength(1)
-    expect(orange(container)[0]?.textContent).toBe('Pedir filme')
-    // Closed, "Pular" sits beside the toggle.
-    const opener = screen.getByRole('button', { name: 'Ver como conectar' })
-    expect(opener.getAttribute('aria-expanded')).toBe('false')
-    expect(
-      opener.parentElement?.querySelector('input[value="connector"]'),
-    ).toBeTruthy()
-    await userEvent.click(opener)
-    expect(container.textContent).toContain('https://cinema.example/mcp')
-    const body = container.querySelector('#como-conectar')!
-    expect(document.activeElement).toBe(body)
-    // Open, "Fechar" comes last, after Copiar endereço and Pular.
-    const row = screen.getByRole('button', { name: 'Fechar' }).parentElement!
-    expect(
-      [...row.querySelectorAll('button')].map((b) => b.textContent),
-    ).toEqual(['Copiar endereço', 'Pular', 'Fechar'])
-    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
-    expect(container.textContent).not.toContain('https://cinema.example/mcp')
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'Ver como conectar' }),
-    )
-  })
+it('says what the connector is even behind Meu gosto, and folds how to add it', async () => {
+  const { container } = show(guiding())
+  expect(screen.getByRole('img', { name: '4 de 10 Notas' })).toBeTruthy()
+  expect(container.textContent).toContain(
+    'Para pedir filme conversando com o Claude',
+  )
+  expect(container.textContent).not.toContain('https://cinema.example/mcp')
+  expect(orange(container)).toHaveLength(1)
+  expect(orange(container)[0]?.textContent).toBe('Pedir filme')
+  // Closed, "Pular" sits beside the toggle.
+  const opener = screen.getByRole('button', { name: 'Ver como conectar' })
+  expect(opener.getAttribute('aria-expanded')).toBe('false')
+  expect(
+    opener.parentElement?.querySelector('input[value="connector"]'),
+  ).toBeTruthy()
+  await userEvent.click(opener)
+  expect(container.textContent).toContain('https://cinema.example/mcp')
+  const body = container.querySelector('#como-conectar')!
+  expect(document.activeElement).toBe(body)
+  // Open, "Fechar" comes last, after Copiar endereço and Pular.
+  const row = screen.getByRole('button', { name: 'Fechar' }).parentElement!
+  expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(
+    ['Copiar endereço', 'Pular', 'Fechar'],
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+  expect(container.textContent).not.toContain('https://cinema.example/mcp')
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Ver como conectar' }),
+  )
+})
 
-  it('folds the connector once she has a Sessão, even as the only step left', () => {
-    const { container } = show({
-      ...guiding({ taste: 'done' }, 12),
-      latest: SESSION,
-    })
-    expect(
-      screen.getByRole('button', { name: 'Ver como conectar' }),
-    ).toBeTruthy()
-    expect(container.textContent).not.toContain('Este passo se marca sozinho')
+it('folds the connector once she has a Sessão, even as the only step left', () => {
+  const { container } = show({
+    ...guiding({ taste: 'done' }, 12),
+    latest: SESSION,
   })
+  expect(screen.getByRole('button', { name: 'Ver como conectar' })).toBeTruthy()
+  expect(container.textContent).not.toContain('Este passo se marca sozinho')
+})
 
-  it('at zero Notas, says how long it takes instead of ten empty dots', () => {
-    show(guiding({}, 0))
-    expect(screen.queryByRole('img', { name: /de 10 Notas/ })).toBeNull()
-    expect(guide()!.textContent).toContain('Leva uns 2 minutos.')
-  })
+it('at zero Notas, says how long it takes instead of ten empty dots', () => {
+  show(guiding({}, 0))
+  expect(screen.queryByRole('img', { name: /de 10 Notas/ })).toBeNull()
+  expect(guide()!.textContent).toContain('Leva uns 2 minutos.')
 })
 
 describe('Home, the setup guide, the MCP URL and skipped steps', () => {
