@@ -32,6 +32,8 @@ import {
   type SocialItem,
   type Viewer,
   type Visibility,
+  hiddenNotice,
+  type HiddenNotice,
 } from './visibility.ts'
 
 /** The longest Comentário público, in characters. */
@@ -43,6 +45,9 @@ export const COMMENT_PAGE_SIZE = 50
 /** A comment as the edges show it, with its author's name. */
 export interface PublicCommentJson extends PublicComment {
   readonly name: string
+  /** Only when an admin hid it (#603): the notice its author and the
+   * admins see. */
+  readonly hidden?: HiddenNotice
 }
 
 type Services = DataStore | Environment | Sqlite | Run
@@ -79,13 +84,19 @@ const textOf = (raw: string) => {
   return Effect.succeed(text)
 }
 
-const json = (said: PublicComment) =>
+/** The comment as the edges show it; read through `rule`, with its Oculto
+ * notice. */
+const json = (said: PublicComment, rule?: Visibility) =>
   Effect.map(
     readPersonBySlug(said.author).pipe(
       Effect.map((person) => person.name),
       Effect.orElseSucceed(() => said.author),
     ),
-    (name): PublicCommentJson => ({ ...said, name }),
+    (name): PublicCommentJson => ({
+      ...said,
+      name,
+      ...(rule !== undefined && hiddenNotice(rule, `comment:${said.id}`)),
+    }),
   )
 
 const insert = (db: Connection, said: PublicComment) =>
@@ -270,7 +281,7 @@ export const publicComments = (
       more: start + COMMENT_PAGE_SIZE < all.length,
       comments: yield* Effect.forEach(
         all.slice(start, start + COMMENT_PAGE_SIZE),
-        json,
+        (said) => json(said, rule),
       ),
     }
   })
