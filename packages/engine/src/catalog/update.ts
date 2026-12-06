@@ -58,6 +58,7 @@ import { GROUPLENS_SOURCES, validateZip } from './review.ts'
 import { gzipBytes } from './text-source.ts'
 import {
   GENOME,
+  IMDB_AKAS,
   IMDB_BASICS,
   IMDB_PRINCIPALS,
   IMDB_RATINGS,
@@ -331,23 +332,22 @@ const sha256 = (path: string): string => {
   return hash.digest('hex')
 }
 
-const IMDB_HEADER = Buffer.from('tconst\t')
-
 /** The IMDb dump's first line starts with its header (its first bytes
  * are the header's), checked before the rest inflates, as Python's
- * `readline` then `read`. */
+ * `readline` then `read`. title.akas names its first column `titleId`. */
 const checkImdb = async (file: string, name: string) => {
+  const header = Buffer.from(name === IMDB_AKAS ? 'titleId\t' : 'tconst\t')
   let head = Buffer.alloc(0)
   const check = () => {
-    if (!head.subarray(0, IMDB_HEADER.length).equals(IMDB_HEADER))
+    if (!head.subarray(0, header.length).equals(header))
       throw failure(`cabeçalho inesperado em ${name}`)
   }
   for await (const chunk of gzipBytes(file))
-    if (head.length < IMDB_HEADER.length) {
+    if (head.length < header.length) {
       head = Buffer.concat([head, chunk])
-      if (head.length >= IMDB_HEADER.length) check()
+      if (head.length >= header.length) check()
     }
-  if (head.length < IMDB_HEADER.length) check()
+  if (head.length < header.length) check()
 }
 
 /** Each key's keys sorted, as `json.dump(..., sort_keys=True)`. */
@@ -707,7 +707,7 @@ const labels = (run: UpdateRun, progress: Fraction) =>
     const gzip = createGzip({ level: 3 })
     const written = pipeline(gzip, createWriteStream(join(run.folder, LABELS)))
     gzip.write(
-      '{"head":{"vars":["valor","pt","en","mul","codigo"]},"results":{"bindings":[',
+      '{"head":{"vars":["valor","pt","ptbr","en","mul","codigo"]},"results":{"bindings":[',
     )
     const usedWdqs = yield* writeLabelBatches(run, batches, gzip, progress)
     gzip.end(']}}')
@@ -728,6 +728,7 @@ const DOWNLOADS = [
   IMDB_BASICS,
   IMDB_RATINGS,
   IMDB_PRINCIPALS,
+  IMDB_AKAS,
 ]
 
 /** Every download of one run, in Python's order, then the manifest. */
