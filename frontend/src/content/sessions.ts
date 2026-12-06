@@ -108,6 +108,33 @@ export const readSessionPage = createServerFn({ method: 'GET' })
     return appCartazPage(data.session, data.note, context.owner.person)
   })
 
+/** Surpreenda-me (#652): a film drawn from the open Session's list for
+ * the logged-in Dono, without the films of `after`. */
+export const readSurprise = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(surpriseInput)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appSurprise } = await import('#/platform/surprise')
+    return appSurprise(data.session, data.after, context.owner.person)
+  })
+
+/** `readSurprise`'s input: the Session's slug and the IMDb ids drawn
+ * before. */
+export function surpriseInput(value: unknown) {
+  const { session, after } = (value ?? {}) as Record<string, unknown>
+  return { session: pathSlug(session), after: surpriseParam(after) ?? [] }
+}
+
+/** The address's `surpresa`: `sim` for the first draw, or the films drawn
+ * so far, comma-separated. Undefined for anything else. */
+export function surpriseParam(value: unknown): string[] | undefined {
+  if (value === 'sim') return []
+  if (typeof value !== 'string' || value.length > 2000) return undefined
+  const films = value.split(',')
+  return films.every((film) => /^tt\d+$/u.test(film)) ? films : undefined
+}
+
 /** `readSessionPage`'s input: the Session's slug and, when it is one, the
  * note's token. */
 export function sessionPageInput(value: unknown) {
