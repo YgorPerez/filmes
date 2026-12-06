@@ -25,8 +25,8 @@ import { satisfactionOverTime, type SatisfactionPoint } from './satisfaction.ts'
 import { sessionSwaps } from './swapped.ts'
 import { tally, type StatsCount } from './tally.ts'
 
-/** The Estatísticas' period, or the Sessions of one year. */
-export type GroupPeriod = StatsPeriod | { readonly year: number }
+/** The Estatísticas' period: all time or the Sessions of one year. */
+export type GroupPeriod = StatsPeriod
 
 export interface GroupStatsRequest {
   /** Slugs, names or nicknames, or "dono". */

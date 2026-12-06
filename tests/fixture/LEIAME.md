@@ -189,6 +189,8 @@ linhas. As tags de O Farol de Areia aparecem tanto no diário quanto na review.
   vêm de `catalogo/slugs_letterboxd.csv`. Maré Baixa tem um homônimo de 1980 e
   precisa do sufixo de ano. Cidade de Vidro foi cadastrada no export com um ano
   de diferença. Jardim Suspenso só está na watchlist.
+- Linha Cruzada (802) também está em `slugs_letterboxd.csv`, para o diário de
+  dois anos da Olga nas Estatísticas (#614).
 - Rio Abaixo tem um homônimo com ano incompatível no Wikidata. O TMDB acha o
   título em 2015, um ano depois do export, e devolve o tconst em `externos-9101.json`.
 - A Longa Série tem só ID de série no Wikidata. Gambito só tem resultado na

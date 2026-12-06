@@ -38,6 +38,38 @@ const olgaExport = () =>
     ],
   ])
 
+/** Olga's diary over two years. 2023-12-25 and 2024-01-01 are Mondays, so
+ * her weeks with an Assistida run 2023-W52 to 2024-W03 without a gap. The
+ * 2024-01-09 O Farol de Areia is a Reprise (she saw it in 2023); the second
+ * Maré Baixa of 2024 is one too. Linha Cruzada is from 2024. */
+const olgaDiary = () =>
+  zipOf([
+    [
+      'diary.csv',
+      'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
+        '2023-12-26,O Farol de Areia,2012,https://boxd.it/y1,,,,2023-12-25\n' +
+        '2024-01-02,Maré Baixa,2015,https://boxd.it/y2,,,,2024-01-01\n' +
+        '2024-01-02,Cidade de Vidro,2018,https://boxd.it/y3,,,,2024-01-01\n' +
+        '2024-01-10,O Farol de Areia,2012,https://boxd.it/y4,,,,2024-01-09\n' +
+        '2024-01-18,Linha Cruzada,2024,https://boxd.it/y5,,,,2024-01-17\n' +
+        '2024-03-06,Maré Baixa,2015,https://boxd.it/y6,,,,2024-03-05\n',
+    ],
+  ])
+
+const withOlgaDiary = async (fixture: ReturnType<typeof useFixture>) => {
+  await fixture.ok(personCreate({ name: 'Olga' }))
+  await fixture.ok(
+    importLetterboxd({
+      person: 'olga',
+      original: 'letterboxd-olga.zip',
+      content: olgaDiary(),
+      author: AUTHOR,
+    }),
+    TMDB_ON,
+  )
+  return fixture
+}
+
 describe('personStats', () => {
   test("totals: Bruno's films, hours, directors and countries", async () => {
     const fixture = useFixture()
@@ -120,6 +152,101 @@ describe('personStats', () => {
     // 112 + 98 + 121 once each, and 112 + 98 again for the two Reprises.
     expect(totals.minutes).toBe(541)
     expect(totals.withoutDuration).toBe(1)
+  })
+
+  test('a year: her Assistidas of that year, each Reprise adding its runtime', async () => {
+    const fixture = await withOlgaDiary(useFixture())
+
+    const stats = await fixture.ok(
+      personStats({ person: 'olga', period: { year: 2024 } }),
+    )
+
+    expect(stats.period).toEqual({ year: 2024 })
+    // Maré Baixa, Cidade de Vidro, O Farol de Areia and Linha Cruzada.
+    expect(stats.totals.films).toBe(4)
+    // 98 + 121 + 112 + 94, and 98 again for the second Maré Baixa.
+    expect(stats.totals.minutes).toBe(523)
+    expect(stats.decades.map(({ decade, films }) => [decade, films])).toEqual([
+      [2010, 3],
+      [2020, 1],
+    ])
+  })
+
+  test('calendar: her viewings of a year per month, week and weekday', async () => {
+    const fixture = await withOlgaDiary(useFixture())
+
+    const { calendar } = await fixture.ok(
+      personStats({ person: 'olga', period: { year: 2024 } }),
+    )
+
+    expect(calendar.months).toEqual(
+      [4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0].map((viewings, i) => ({
+        month: `2024-${String(i + 1).padStart(2, '0')}`,
+        viewings,
+      })),
+    )
+    expect(calendar.weeks).toEqual([
+      { week: '2024-W01', viewings: 2 },
+      { week: '2024-W02', viewings: 1 },
+      { week: '2024-W03', viewings: 1 },
+      { week: '2024-W10', viewings: 1 },
+    ])
+    // Monday to Sunday: two on 01-01, Tuesdays 01-09 and 03-05, Wednesday 01-17.
+    expect(calendar.weekdays).toEqual([2, 2, 1, 0, 0, 0, 0])
+    expect(calendar.busyDays).toBe(1)
+    expect(calendar.repeats).toEqual({ first: 3, repeats: 2 })
+    expect(calendar.released).toEqual({ inYear: 1, earlier: 3 })
+    expect(calendar.years).toEqual([2023, 2024])
+  })
+
+  test('calendar: the longest streak of ISO weeks, inside the year or across years', async () => {
+    const fixture = await withOlgaDiary(useFixture())
+
+    const year = await fixture.ok(
+      personStats({ person: 'olga', period: { year: 2024 } }),
+    )
+    const all = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
+
+    expect(year.calendar.streak).toEqual({
+      weeks: 3,
+      start: '2024-01-01',
+      end: '2024-01-17',
+    })
+    expect(all.calendar.streak).toEqual({
+      weeks: 4,
+      start: '2023-12-25',
+      end: '2024-01-17',
+    })
+    expect(all.calendar.repeats).toEqual({ first: 4, repeats: 2 })
+    expect(all.calendar.released).toBeNull()
+  })
+
+  test('a year without Assistidas has empty sections and still lists her years', async () => {
+    const fixture = await withOlgaDiary(useFixture())
+
+    const stats = await fixture.ok(
+      personStats({ person: 'olga', period: { year: 2022 } }),
+    )
+
+    expect(stats.totals).toEqual({
+      films: 0,
+      minutes: 0,
+      withoutDuration: 0,
+      directors: 0,
+      countries: 0,
+    })
+    expect(stats.ratings).toEqual({ count: 0, mean: null, buckets: [] })
+    expect(stats.decades).toEqual([])
+    expect(stats.calendar).toEqual({
+      months: [],
+      weeks: [],
+      weekdays: [],
+      busyDays: 0,
+      streak: null,
+      repeats: { first: 0, repeats: 0 },
+      released: { inYear: 0, earlier: 0 },
+      years: [2023, 2024],
+    })
   })
 
   test('a Pessoa without Já vistos has empty sections', async () => {
