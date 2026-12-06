@@ -29,7 +29,7 @@ export interface RequestWho {
 }
 
 /** users.sqlite's path, while it exists: no file, no Conta yet. */
-const existingUsers = Effect.gen(function* () {
+export const existingUsers = Effect.gen(function* () {
   const env = yield* Environment
   const path = yield* env.path('users').pipe(Effect.orElseSucceed(() => null))
   return path !== null && (yield* Effect.sync(() => existsSync(path)))
