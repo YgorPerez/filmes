@@ -8,6 +8,7 @@
 // both counts once.
 
 import { Effect } from 'effect'
+import { cachedRead } from '../runtime/ResultCache.ts'
 import { searchKey } from '../catalog/search-key.ts'
 import {
   GENOME_MIN_RELEVANCE,
@@ -70,7 +71,7 @@ const countsOf = (
 
 /** `popularTags`: the tags that back the most Candidatos, most first; on a
  * tie, by name. A tag `tag_labels.toml` hides is left out. */
-export const popularTags = (
+const computePopularTags = (
   request: PopularTagsRequest = {},
 ): Effect.Effect<
   { readonly tags: ReadonlyArray<PopularTag> },
@@ -97,3 +98,13 @@ export const popularTags = (
       }),
     )
   })
+
+/** `popularTags`, from the cache of results when the data did not change
+ * (#890). */
+export const popularTags = (request: PopularTagsRequest = {}) =>
+  cachedRead(
+    'popularTags',
+    request,
+    { perViewer: false },
+    computePopularTags(request),
+  )

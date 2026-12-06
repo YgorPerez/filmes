@@ -3,6 +3,7 @@
 // request above the list instead of the acrescentar after it, and what the
 // Dono says there goes as the acrescentar of the reply.
 import { cleanup, render, screen } from '@testing-library/react'
+import type { FormEvent } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Billboard } from './billboard'
@@ -22,8 +23,15 @@ const ASKING = {
 describe('Nada agradou?', () => {
   it('asks above the list, with the Programa in the request that goes', async () => {
     const user = userEvent.setup()
-    const onSend = vi.fn<(text: string) => void>()
-    render(<Billboard billboard={ASKING} onSend={onSend} />)
+    const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>(
+      (event) => event.preventDefault(),
+    )
+    render(
+      <Billboard
+        billboard={ASKING}
+        post={{ onSubmit, busy: false, sending: false }}
+      />,
+    )
 
     const heading = screen.getByRole('heading', { name: ASK.title })
     const [firstCard] = screen.getAllByRole('article')
@@ -37,9 +45,9 @@ describe('Nada agradou?', () => {
     await user.type(screen.getByLabelText(/Pedido/), ', algo leve')
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
 
-    expect(onSend).toHaveBeenCalledWith(
-      expect.stringContaining('acrescentar: Encontro, algo leve\n'),
-    )
+    expect(onSubmit).toHaveBeenCalledOnce()
+    const text = document.querySelector<HTMLInputElement>('input[name="texto"]')
+    expect(text?.value).toContain('acrescentar: Encontro, algo leve')
   })
 
   it('says nothing without askRequest or once the Session is closed', () => {

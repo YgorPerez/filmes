@@ -24,15 +24,19 @@ describe('billboard', () => {
     assert.equal(output.billboard.attendees[0].label, 'Você')
   })
 
-  test('the Dono who opened the Session gets its link for the QR, while it is open (#396)', async () => {
+  test('the Dono who opened the Session gets its link, while it is open (#396, #899)', async () => {
     const fixture = useFixture()
     const sessionLink = (session: string) =>
       `https://cinema.example/participar?sessao=${session}&chave=k`
     const bruno = await connect(fixture, 'bruno', {}, { sessionLink })
     const vera = await connect(fixture, 'vera', {}, { sessionLink })
-    const { session } = await bruno.ok('recommend', {
+    const opened = await bruno.ok('recommend', {
       attendees: ['dono', 'iara'],
     })
+    const { session } = opened
+    // recommend gives it too: the chat has no Cartaz screen (#899).
+    assert.equal(opened.sessionLink, sessionLink(session.id))
+    assert.match(opened.joinCode, /^[A-Z2-9]{6}$/u)
 
     const own = await bruno.ok('billboard', { session: session.id })
     assert.equal(own.sessionLink, sessionLink(session.id))

@@ -2,27 +2,45 @@
 // Python engine builds it and keeps its schema, so tables and columns keep
 // their Portuguese names until reconstruct is ported (ADR 0004).
 //
-// - `read` opens a read-only connection for one use, like Python's
-//   `abrir_leitura` (`mode=ro`).
-// - `write` opens a read-write connection inside `BEGIN IMMEDIATE`, like
-//   `sessao.escrita`, commits when the use succeeds and rolls back when it
+// - `read` lends a read-only connection (`query_only`) from a pool the
+//   process keeps: it opens one when none is idle and keeps up to
+//   `MAX_IDLE_READERS` idle ones for the next reads (#889).
+// - `write` lends the process's one read-write connection inside
+//   `BEGIN IMMEDIATE`, commits when the use succeeds and rolls back when it
 //   fails. One write at a time per process: the lock is held for the whole
 //   use, so a ticket that writes a Markdown file and syncs the database does
 //   both inside the same `write` (#76, "a process per command becomes a
 //   long-lived server").
 //
-// Both fail with `missing_database` when the file is not there and with
-// `outdated_database` when a rebuild of another schema made it (its
-// `user_version`, `rebuild/schema-version.ts`), and both register the functions of
-// `functions.ts`.
+// Each connection is opened once: the functions of `functions.ts` are
+// registered, the pragmas set (`cache_size`, `temp_store`, `mmap_size` from
+// `FILMES_SQLITE_MMAP_MB`) and the stamp checked then, and its prepared
+// statements are kept. Both fail with `missing_database` when the file is
+// not there and with `outdated_database` when a rebuild of another schema
+// made it (its `user_version`, `rebuild/schema-version.ts`).
+//
+// The file can be swapped under the process: `rebuild` renames a new file
+// over it through `replace`, which closes every connection first, and
+// another process can do the same. Each lend compares the file's identity
+// (device, inode, birth time) with the one the pool opened; a new file
+// closes the idle connections of the old one, a lent one closes when it
+// comes back, and the next lend opens the new file.
+//
+// `version` stamps what a read can see, for the cache of read results
+// (`ResultCache`, #890): the file's identity, its and its `-wal`'s change
+// time and size (another process's write or swap), and a count of this
+// process's writes, which every `write`, `exclusive` and `replace` bumps
+// before and after it runs (filmes-dados and users.sqlite are written under
+// the same lock).
 //
 // The database is in WAL mode (#125): readers never block the writer, so
 // `evaluate`'s one read transaction of minutes leaves Feedback and imports
-// alone. `rebuild` leaves its file in WAL, and `write` switches a file built
-// before that (the mode is kept in the file). The `-wal` and `-shm` beside
-// the file belong to it: a copy of the file alone may miss committed pages.
+// alone. `rebuild` leaves its file in WAL, and the writer switches a file
+// built before that (the mode is kept in the file). The `-wal` and `-shm`
+// beside the file belong to it: a copy of the file alone may miss committed
+// pages.
 
-import { existsSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import {
   DatabaseSync,
   type SQLInputValue,
@@ -132,6 +150,9 @@ export interface ReadOptions {
   readonly readBigInts?: boolean
   /** Checks every action of every statement prepared on the connection. */
   readonly authorizer?: Authorizer
+  /** The use creates TEMP tables or views (`evaluate`'s cut): its reader
+   * is not `query_only` and closes after it, so they go with it. */
+  readonly temporary?: boolean
 }
 
 /** How long a connection waits for another writer's lock, as Python's
@@ -200,14 +221,21 @@ const prepareTyped = (
     }
   })
 
+/** How many prepared statements a connection keeps. A pooled connection
+ * lives as long as the process, and some SQL is built per call (an `IN`
+ * with one `?` per id): the least recently used one goes. */
+const MAX_STATEMENTS = 256
+
 const makeConnection = (db: DatabaseSync): Connection => {
   const statements = new Map<string, StatementSync>()
   const prepare = (sql: string): StatementSync => {
     let statement = statements.get(sql)
     if (statement === undefined) {
       statement = db.prepare(sql)
-      statements.set(sql, statement)
-    }
+      if (statements.size >= MAX_STATEMENTS)
+        statements.delete(statements.keys().next().value as string)
+    } else statements.delete(sql)
+    statements.set(sql, statement)
     return statement
   }
   return {
@@ -347,6 +375,59 @@ export const withDatabaseFile = <A, E, R>(
     close,
   )
 
+/** How many idle read-only connections the pool keeps. More reads at once
+ * open more; the extra ones close when they come back. */
+const MAX_IDLE_READERS = 4
+
+/** The page cache of each connection, in KiB (`cache_size` takes a
+ * negative number as KiB): 32 MB, as `mmap_size` already maps the file. */
+const CACHE_SIZE_KIB = 32 * 1024
+
+/** The pragmas every connection to the derived database runs once, when it
+ * opens. */
+const tune = (db: DatabaseSync, mmapBytes: number, queryOnly: boolean) => {
+  db.exec(`PRAGMA cache_size = -${CACHE_SIZE_KIB}`)
+  db.exec('PRAGMA temp_store = MEMORY')
+  db.exec(`PRAGMA mmap_size = ${mmapBytes}`)
+  if (queryOnly) db.exec('PRAGMA query_only = ON')
+}
+
+/** What tells one file at a path from the file renamed over it; `undefined`
+ * when nothing is there. */
+const identityOf = (path: string): string | undefined => {
+  const stat = statSync(path, { throwIfNoEntry: false, bigint: true })
+  return stat === undefined
+    ? undefined
+    : `${path}\0${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
+}
+
+/** What changes when the file at `path` or its `-wal` is written or
+ * swapped; `undefined` when the file is not there. */
+const changeStampOf = (path: string): string | undefined => {
+  const identity = identityOf(path)
+  if (identity === undefined) return undefined
+  const stamps = [path, `${path}-wal`].map((at) => {
+    const stat = statSync(at, { throwIfNoEntry: false, bigint: true })
+    return stat === undefined ? '-' : `${stat.mtimeNs}:${stat.size}`
+  })
+  return `${identity}\0${stamps.join('\0')}`
+}
+
+/** A connection of the pool, with the file it opened. */
+interface Pooled {
+  readonly db: DatabaseSync
+  readonly connection: Connection
+  readonly file: string
+}
+
+/** Closes a connection now, rolling back a transaction a failed or
+ * interrupted use left open. */
+const closeNow = (db: DatabaseSync) => {
+  if (!db.isOpen) return
+  if (db.isTransaction) db.exec('ROLLBACK')
+  db.close()
+}
+
 export class Sqlite extends Context.Service<
   Sqlite,
   {
@@ -362,6 +443,16 @@ export class Sqlite extends Context.Service<
     readonly exclusive: <A, E, R>(
       effect: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>
+    /** Runs `effect` holding the write lock with every connection to the
+     * database closed, so it can put another file in its place (`rebuild`).
+     * Reads lent before go on with the old file and close when done. */
+    readonly replace: <A, E, R>(
+      effect: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E, R>
+    /** What a read sees now: another value after any write of this
+     * process (`write`, `exclusive`, `replace`) or another file or write
+     * at the path. `missing_database` when the file is not there. */
+    readonly version: Effect.Effect<string, EngineError | SqliteError>
   }
 >()('@filmes/engine/sqlite/Sqlite') {
   static readonly layer: Layer.Layer<Sqlite, never, Environment> = Layer.effect(
@@ -369,56 +460,182 @@ export class Sqlite extends Context.Service<
     Effect.gen(function* () {
       const environment = yield* Environment
       const writeLock = yield* Semaphore.make(1)
+      const mmapBytes = environment.sqliteMmapBytes
 
-      const open = (
+      // The file the pool's connections opened, the idle readers and the
+      // writer. `undefined` until the first lend, and again after `replace`.
+      let current: string | undefined
+      let idle: Pooled[] = []
+      let writer: Pooled | undefined
+      // The writer a `write` holds: a new file found by a read meanwhile
+      // leaves it to that `write` to close.
+      let writing: Pooled | undefined
+      // This process's writes, bumped before and after each one.
+      let generation = 0
+      const bumping = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.ensuring(
+          Effect.andThen(
+            Effect.sync(() => {
+              generation += 1
+            }),
+            effect,
+          ),
+          Effect.sync(() => {
+            generation += 1
+          }),
+        )
+
+      const closeAll = () => {
+        current = undefined
+        const connections = [...idle]
+        if (writer !== undefined && writer !== writing) connections.push(writer)
+        idle = []
+        writer = undefined
+        for (const { db } of connections) closeNow(db)
+      }
+      yield* Effect.addFinalizer(() => Effect.sync(closeAll))
+
+      /** The path and file identity a lend opens; a file that is not the
+       * one the pool opened closes the pool's connections first. */
+      const file = Effect.flatMap(
+        environment.path('database'),
+        (path): Effect.Effect<{ path: string; file: string }, EngineError> =>
+          Effect.suspend(() => {
+            const found = identityOf(path)
+            if (found === undefined) return Effect.fail(missingDatabase(path))
+            if (found !== current) {
+              closeAll()
+              current = found
+            }
+            return Effect.succeed({ path, file: found })
+          }),
+      )
+
+      /** Opens the database at `path`, checks its stamp and tunes it. */
+      const openChecked = (
+        path: string,
         readOnly: boolean,
         options: ReadOptions = {},
-      ): Effect.Effect<DatabaseSync, EngineError | SqliteError> =>
-        Effect.flatMap(
-          environment.path('database'),
-          (path): Effect.Effect<DatabaseSync, EngineError | SqliteError> => {
-            if (!existsSync(path)) return Effect.fail(missingDatabase(path))
-            const { authorizer, ...rest } = options
-            return Effect.flatMap(openFile(path, readOnly, rest), (db) =>
-              Effect.gen(function* () {
-                // The stamp is read before the authorizer, which may deny a
-                // PRAGMA (`consultar`'s).
-                const stamp = yield* attempt(() => stampOf(db))
-                if (stamp !== SCHEMA_VERSION)
-                  return yield* outdatedDatabase(path)
-                if (authorizer)
-                  yield* attempt(() => db.setAuthorizer(authorizer))
-                return db
-              }).pipe(Effect.tapError(() => close(db))),
+      ): Effect.Effect<DatabaseSync, EngineError | SqliteError> => {
+        const { authorizer, temporary, ...rest } = options
+        return Effect.flatMap(openFile(path, readOnly, rest), (db) =>
+          Effect.gen(function* () {
+            // The stamp is read before the authorizer, which may deny a
+            // PRAGMA (`consultar`'s).
+            const stamp = yield* attempt(() => stampOf(db))
+            if (stamp !== SCHEMA_VERSION) return yield* outdatedDatabase(path)
+            yield* attempt(() =>
+              tune(db, mmapBytes, readOnly && temporary !== true),
             )
-          },
+            if (authorizer) yield* attempt(() => db.setAuthorizer(authorizer))
+            return db
+          }).pipe(Effect.tapError(() => close(db))),
         )
+      }
+
+      const pooled = (db: DatabaseSync, at: string): Pooled => ({
+        db,
+        connection: makeConnection(db),
+        file: at,
+      })
+
+      const lendReader = Effect.flatMap(file, ({ path, file: at }) => {
+        const reader = idle.pop()
+        return reader === undefined
+          ? Effect.map(openChecked(path, true), (db) => pooled(db, at))
+          : Effect.succeed(reader)
+      })
+
+      const returnReader = (reader: Pooled) =>
+        Effect.sync(() => {
+          if (
+            reader.file !== current ||
+            idle.length >= MAX_IDLE_READERS ||
+            !reader.db.isOpen
+          )
+            closeNow(reader.db)
+          else {
+            if (reader.db.isTransaction) reader.db.exec('ROLLBACK')
+            idle.push(reader)
+          }
+        })
+
+      const lendWriter = Effect.flatMap(file, ({ path, file: at }) => {
+        if (writer !== undefined) return Effect.succeed(writer)
+        return Effect.flatMap(openChecked(path, false), (db) => {
+          const opened = pooled(db, at)
+          return toWal(opened.connection).pipe(
+            Effect.as(opened),
+            Effect.tap((ready) =>
+              Effect.sync(() => {
+                writer = ready
+              }),
+            ),
+          )
+        })
+      })
 
       return Sqlite.of({
         read: (use, options) =>
-          Effect.acquireUseRelease(
-            open(true, options),
-            (db) => use(makeConnection(db)),
-            close,
-          ),
+          options === undefined
+            ? Effect.acquireUseRelease(
+                lendReader,
+                (reader) => use(reader.connection),
+                returnReader,
+              )
+            : // A reader with its own options (`consultar`'s authorizer,
+              // `evaluate`'s TEMP tables) is opened for this use alone.
+              Effect.acquireUseRelease(
+                Effect.flatMap(file, ({ path }) =>
+                  openChecked(path, true, options),
+                ),
+                (db) => use(makeConnection(db)),
+                close,
+              ),
         write: (use) =>
           writeLock.withPermits(1)(
-            Effect.acquireUseRelease(
-              open(false),
-              (db) => {
-                const connection = makeConnection(db)
-                return toWal(connection).pipe(
-                  Effect.andThen(() => connection.exec('BEGIN IMMEDIATE')),
-                  Effect.andThen(() => use(connection)),
-                  Effect.tap(() => connection.exec('COMMIT')),
-                )
-              },
-              // A failed or interrupted use leaves the transaction open:
-              // `close` rolls it back.
-              close,
+            bumping(
+              Effect.acquireUseRelease(
+                Effect.tap(lendWriter, (lent) =>
+                  Effect.sync(() => {
+                    writing = lent
+                  }),
+                ),
+                ({ connection }) =>
+                  connection.exec('BEGIN IMMEDIATE').pipe(
+                    Effect.andThen(() => use(connection)),
+                    Effect.tap(() => connection.exec('COMMIT')),
+                  ),
+                // A failed or interrupted use leaves the transaction open.
+                (lent) =>
+                  Effect.sync(() => {
+                    writing = undefined
+                    if (lent !== writer) closeNow(lent.db)
+                    else if (lent.db.isTransaction) lent.db.exec('ROLLBACK')
+                  }),
+              ),
             ),
           ),
-        exclusive: (effect) => writeLock.withPermits(1)(effect),
+        exclusive: (effect) => writeLock.withPermits(1)(bumping(effect)),
+        replace: (effect) =>
+          writeLock.withPermits(1)(
+            bumping(Effect.andThen(Effect.sync(closeAll), effect)),
+          ),
+        // Stamped with a reader lent, which has opened the file: the
+        // first connection to a file in WAL creates its `-wal`.
+        version: Effect.flatMap(environment.path('database'), (path) =>
+          Effect.acquireUseRelease(
+            lendReader,
+            () =>
+              Effect.suspend(() => {
+                const stamp = changeStampOf(path)
+                return stamp === undefined
+                  ? Effect.fail(missingDatabase(path))
+                  : Effect.succeed(`${stamp}\0${generation}`)
+              }),
+            returnReader,
+          ),
+        ),
       })
     }),
   )
