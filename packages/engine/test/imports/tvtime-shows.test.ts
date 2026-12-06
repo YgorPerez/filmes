@@ -313,3 +313,188 @@ describe('importTvTime with Séries de TV, the Liberator export', () => {
     })
   })
 })
+
+describe('importTvTime with Séries de TV, rows the readers leave out or fall back on', () => {
+  test('a Liberator show whose IMDb id is a film falls back to P4835, and an episode to its season and number', async () => {
+    const fixture = useFixture()
+    const shows = [
+      // Not a show: no ids.
+      42,
+      {
+        // A film's tconst: Vila Serena by P4835, its TheTVDB id as text.
+        id: { tvdb: '390701', imdb: 'tt9000104' },
+        title: '  ',
+        seasons: [
+          {
+            number: 1,
+            episodes: [
+              // O Vale Calado's episode: by S1E2 under Vila Serena instead.
+              {
+                id: { imdb: 'tt9050721' },
+                number: 2,
+                is_watched: true,
+                watched_at: '2022-01-20 21:00:00',
+                rating: 11,
+              },
+              // Again with no day: the first day stays, and its rating counts.
+              {
+                id: {},
+                number: 2,
+                is_watched: true,
+                watched_at: null,
+                rating: 4,
+              },
+              {
+                id: {},
+                number: 'x',
+                is_watched: true,
+                watched_at: '2022-02-01',
+                rating: 5,
+              },
+            ],
+          },
+        ],
+      },
+      // No seasons and no day it was added: neither episodes nor the list.
+      { id: { imdb: 'tt9050703' }, title: 'Estação Norte', seasons: 'nada' },
+      {
+        id: { tvdb: 390702 },
+        title: 'O Vale Calado',
+        status: 'not_started_yet',
+        created_at: 'ontem',
+      },
+      // A film's tconst and no TheTVDB id: nothing else to ask.
+      {
+        id: { imdb: 'tt9000104' },
+        title: 'As Horas Lentas',
+        seasons: [{ number: 1, episodes: [{ number: 1, is_watched: true }] }],
+      },
+    ]
+    const report = await importZip(
+      fixture,
+      zipOf([['shows.json', JSON.stringify(shows)]]),
+      'tv-time.zip',
+    )
+
+    expect(report.shows).toEqual({
+      resolved: 1,
+      unresolved: [{ name: 'As Horas Lentas', tvdb: null }],
+    })
+    expect(report.episodes).toEqual({
+      new: 1,
+      rated: 1,
+      unresolved: [
+        { show: null, tvdb: '390701', season: 1, number: null },
+        { show: 'As Horas Lentas', tvdb: null, season: 1, number: 1 },
+      ],
+    })
+    expect(await history(fixture)).toContainEqual([
+      'tt9050712',
+      '2022-01-20',
+      'TV Time de Vera',
+      4,
+    ])
+    expect((await showFacts(fixture))[1]).toEqual([])
+  })
+
+  test('GDPR rows with no day, a bad season or no show id, in the kept columns', async () => {
+    const fixture = useFixture()
+    const v2 = [
+      'kind,s_id,imdb,series_name,s_no,ep_no,ep_id,created_at,followed_at,is_for_later,is_followed,is_archived',
+      // No day: left out.
+      'watch-episode,390701,,Vila Serena,1,1,8701,nunca,,,,',
+      // A season that is not a number: not placed.
+      'watch-episode,390701,,Vila Serena,x,2,8702,2021-02-05 21:00:00,,,,',
+      // No TheTVDB id, but the kept copy's tconst.
+      'watch-episode,abc,tt9050703,Estação Norte,2,1,8733,2024-05-03 21:00:00,,,,',
+      // No TheTVDB id and no tconst.
+      'watch-episode,,,Sem Nome,1,1,8001,2024-05-04 21:00:00,,,,',
+      // Nothing names the show.
+      'watch-episode,,,,1,1,8002,2024-05-04 21:00:00,,,,',
+      // Followed with no day, and archived: not on the list.
+      'user-series,390702,,O Vale Calado,,,,,,true,true,false',
+      'user-series,390702,,O Vale Calado,,,,2024-02-10 09:00:00,,false,true,true',
+      'tracking-stats,,,,,,,2026-07-01 12:00:00,,,,',
+    ].join('\n')
+    // An older ratings file, films only, and a level TV Time does not have.
+    const ratings = [
+      'uuid,vote_key',
+      'x,stars_wording_scalev2-99',
+      'y,outra-coisa',
+    ].join('\n')
+    const report = await importZip(
+      fixture,
+      zipOf([
+        ['gdpr-data/ratings-live-votes.csv', ratings],
+        ['gdpr-data/tracking-prod-records-v2.csv', v2],
+      ]),
+    )
+
+    expect(report.shows).toEqual({
+      resolved: 2,
+      unresolved: [
+        { name: 'Sem Nome', tvdb: null },
+        { name: null, tvdb: null },
+      ],
+    })
+    expect(report.episodes).toEqual({
+      new: 1,
+      rated: 0,
+      unresolved: [
+        { show: 'Vila Serena', tvdb: '390701', season: null, number: 2 },
+        { show: 'Sem Nome', tvdb: null, season: 1, number: 1 },
+        { show: null, tvdb: null, season: 1, number: 1 },
+      ],
+    })
+    expect(await history(fixture)).toContainEqual([
+      'tt9050733',
+      '2024-05-03',
+      'TV Time de Vera',
+      null,
+    ])
+    expect((await showFacts(fixture))[1]).toEqual([])
+  })
+
+  test.each([
+    [
+      'no s_id',
+      'tracking-prod-records-v2.csv',
+      'key,created_at\nx,2021-01-01\n',
+      'tracking-prod-records-v2.csv sem as colunas key e s_id',
+    ],
+    [
+      'nothing',
+      'tracking-prod-records-v2.csv',
+      '',
+      'tracking-prod-records-v2.csv sem as colunas key e s_id',
+    ],
+    [
+      'nothing',
+      'ratings-live-votes.csv',
+      '',
+      'ratings-live-votes.csv sem as colunas uuid e vote_key',
+    ],
+  ])(
+    'a GDPR file with %s is invalid_file',
+    async (_, file, content, message) => {
+      const fixture = useFixture()
+      const members: [string, string][] = [[file, content]]
+      if (file !== 'tracking-prod-records-v2.csv')
+        members.push(['tracking-prod-records-v2.csv', 'key,s_id\n'])
+      expect(
+        (
+          await fixture.run(
+            importTvTime({
+              person: 'vera',
+              original: 'backup.zip',
+              content: zipOf(members),
+              author: AUTHOR,
+            }),
+          )
+        ).output,
+      ).toEqual({
+        error: { code: 'invalid_file', message: `backup.zip: ${message}` },
+      })
+    },
+  )
+})

@@ -322,8 +322,9 @@ export class Tmdb extends Context.Service<
     readonly imdbId: (
       tmdbId: string | number,
     ) => Effect.Effect<string | undefined, SourceError, Run>
-    /** A Série de TV's tconst from its TheTVDB id (#517): the /find's
-     * first show, then its external ids; `undefined` with no answer. */
+    /** A Série de TV's tconst from its TheTVDB id (#517), digits only: the
+     * /find's first show, then its external ids; `undefined` with no
+     * answer. */
     readonly showImdbId: (
       tvdbId: string,
     ) => Effect.Effect<string | undefined, SourceError, Run>
@@ -397,7 +398,6 @@ export class Tmdb extends Context.Service<
         },
         showImdbId: (tvdbId) =>
           Effect.gen(function* () {
-            if (!TMDB_ID.test(tvdbId)) return undefined
             const found = foundOf(
               yield* ask(SEARCH, `find-tvdb-${tvdbId}`, `/find/${tvdbId}`, {
                 external_source: 'tvdb_id',
