@@ -75,6 +75,9 @@ export function TonightView({
         shown={waiting.length === 0 || asked}
         confirm={attends ? { action: '', post } : null}
         ask={attends ? () => setAsked(true) : null}
+        details={
+          billboard.films.find((f) => f.id === tonight.film)?.details ?? null
+        }
       />
       {failed && <Alert>{TONIGHT.failed}</Alert>}
     </div>

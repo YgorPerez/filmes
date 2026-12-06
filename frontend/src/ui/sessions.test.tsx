@@ -481,6 +481,22 @@ describe('a Session’s page, Hoje é este (#398)', () => {
   })
 })
 
+describe('a Session’s page, Hoje é este with the Ficha (#572)', () => {
+  it('shows the compact Ficha técnica of a film on the Cartaz', () => {
+    const page = withTonight({ film: 'tt9000104', title: 'As Horas Lentas' })
+    render(<SessionScreen page={page} />)
+    const tonight = within(screen.getByRole('region', { name: 'Hoje é este?' }))
+    expect(
+      tonight.getByText(
+        'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
+      ),
+    ).toBeTruthy()
+    expect(
+      tonight.getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
+    ).toBeTruthy()
+  })
+})
+
 describe('a Session’s page, Hoje é este by whom (#398)', () => {
   it('a Dono not among the Presentes cannot ask', () => {
     render(<SessionScreen page={withTonight({ waiting: ['iara'] }, false)} />)

@@ -109,4 +109,22 @@ describe('recommend and billboard', () => {
       assert.deepEqual(film.tt9001902?.cast, ['Rita Lobo'])
     }
   })
+
+  test("billboard carries each card's whole Ficha técnica, for the MCP Apps card (#572)", async () => {
+    const c = await connect(useFixture(), 'bruno')
+    const output = await c.ok('recommend', { attendees: ['dono'], count: 15 })
+
+    const { billboard } = await c.ok('billboard', {
+      session: output.session.id,
+    })
+
+    const film = Object.fromEntries(
+      billboard.films.map((f: { id: string; details: unknown }) => [
+        f.id,
+        f.details,
+      ]),
+    )
+    assert.equal(film.tt9000104?.crew.director[0].name, 'Helena Prado')
+    assert.equal(film.tt9001902?.cast[0].name, 'Rita Lobo')
+  })
 })
