@@ -101,6 +101,7 @@ import { resolveMoods } from './moods.ts'
 import { resolveTags } from './tag-vocabulary.ts'
 import { resolvePanel, type Panel } from './panel.ts'
 import { betPlaces } from './panel/discovery.ts'
+import { requestMultiplier } from './panel/request-weight.ts'
 import {
   DEFAULT_RULE,
   ruleKey,
@@ -422,18 +423,28 @@ const collect = (
 }
 
 /** The Evidence of the Pessoa signals (`byFilm`) and the film signals
- * (`ofFilm`), by film. */
+ * (`ofFilm`), by film, the request bonuses times the Pedido ↔ Gosto
+ * slider's number (#490). */
 const signalEvidence = (
   round: Round,
 ): RankEffect<{ readonly byFilm: ByFilm; readonly ofFilm: ByFilm }> =>
   Effect.gen(function* () {
     const byFilm = new Map<string, Evidence[]>()
     const ofFilm = new Map<string, Evidence[]>()
+    const scale = requestMultiplier(round)
     for (const signal of SIGNALS) {
       if (signal.forPerson)
         for (const person of round.attendees)
           collect(byFilm, yield* signal.forPerson(round, person))
-      if (signal.forFilm) collect(ofFilm, yield* signal.forFilm(round))
+      if (signal.forFilm) {
+        const lines = yield* signal.forFilm(round)
+        collect(
+          ofFilm,
+          signal.requested === true && scale !== 1
+            ? lines.map((line) => ({ ...line, base: line.base * scale }))
+            : lines,
+        )
+      }
     }
     return { byFilm, ofFilm }
   })
