@@ -562,6 +562,19 @@ const chosenFilm = (
     return { chosen, position, shownPosition }
   })
 
+/** Writes the chosen film and its positions in the Recomendação and in
+ * what was shown, as the Feedback keeps them. */
+export const setChosen = (front: Map<string, YamlValue>, film: string) => {
+  front.set('chosen', film)
+  front.set(
+    'chosen_in_recommendation',
+    positionIn(mappings(front.get('recommendation')), film),
+  )
+  const shown = front.get('shown')
+  if (shown !== undefined && shown !== null)
+    front.set('chosen_in_shown', positionIn(mappings(shown), film))
+}
+
 /** The chosen film as the result says it, with its positions. */
 const chosenResult = (
   chosen: Film | null,

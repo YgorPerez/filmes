@@ -23,6 +23,7 @@ import {
 } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
+import type { PushSettingsView } from '#/platform/push'
 import type { PersonPage } from '#/platform/people'
 import type { TasteSummary } from '@filmes/engine'
 import { Icon } from './kit/icon'
@@ -57,6 +58,7 @@ import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
+import { PushSettings } from './push-settings'
 import { PERSON } from './person.copy'
 import { buttonVariants } from './kit/button-variants'
 import { shortDate, weekdayDate } from './dates'
@@ -164,6 +166,9 @@ type PersonScreenProps = {
   pending?: number
   /** On Meu gosto, her genres and directors. */
   taste?: TasteSummary | null
+  /** On Meu gosto, "Avisos neste aparelho" (#582): her browsers, null
+   * when the engine could not read them. */
+  push?: PushSettingsView | null
   /** Before the JavaScript, the item open for editing (`?editar=`). */
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
@@ -195,6 +200,7 @@ export function PersonScreen({
   trakt = null,
   pending = 0,
   taste = null,
+  push,
   editing,
   saved,
   previewAdjustment,
@@ -229,6 +235,7 @@ export function PersonScreen({
                   trakt={trakt}
                   pending={pending}
                   taste={taste}
+                  push={push}
                 />
               </EditingItem>
             </AdjustmentPreviewer.Provider>
@@ -247,6 +254,7 @@ type PersonColumnsProps = {
   trakt: TraktState
   pending: number
   taste: TasteSummary | null
+  push?: PushSettingsView | null
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -264,6 +272,7 @@ function PersonColumns({
   trakt,
   pending,
   taste,
+  push,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -287,6 +296,7 @@ function PersonColumns({
             pending={pending}
             taste={taste}
             notes={notes}
+            push={push}
           />
         ) : (
           <>
@@ -330,6 +340,7 @@ function OwnColumns({
   pending,
   taste,
   notes,
+  push,
 }: {
   slug: string
   page: PersonPage
@@ -337,6 +348,7 @@ function OwnColumns({
   pending: number
   taste: TasteSummary | null
   notes: ReactNode
+  push?: PushSettingsView | null
 }) {
   return (
     <>
@@ -350,6 +362,7 @@ function OwnColumns({
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
+        {push !== undefined && <PushSettings initial={push} />}
       </div>
     </>
   )

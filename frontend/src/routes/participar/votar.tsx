@@ -3,6 +3,8 @@ import { pairwisePath } from '#/content/pairwise-address'
 import { readVoteDeck } from '#/content/session-link'
 import { voteSearch } from '#/content/session-votes-address'
 import { SheetWanted } from '#/ui/household-list-wanted'
+import { reminderLink } from '#/ui/push-client'
+import { PushOffer } from '#/ui/push-offer'
 import { VoteScreen } from '#/ui/session-votes'
 
 // The group swipe (#182): the chosen Presente votes on the films of the
@@ -53,6 +55,10 @@ function VoteRoute() {
           back: home,
         }
       : null
+  // Right after she sent her Votos (#583).
+  const remind = reminderLink(participation, search.chave, {
+    sent: search.feito !== undefined && search.erro === undefined,
+  })
   return (
     <SheetWanted.Provider value={wanted}>
       <VoteScreen
@@ -63,6 +69,7 @@ function VoteRoute() {
         questions={questions}
         voter={selected ?? null}
       />
+      {remind && <PushOffer link={remind} />}
     </SheetWanted.Provider>
   )
 }

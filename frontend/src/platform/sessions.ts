@@ -60,6 +60,7 @@ import {
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Notes } from './notes'
+import { inviteAttendees } from './notifications'
 import { pageReading, type PageReading } from './reading'
 
 export type { SessionPerson } from './session-edit'
@@ -183,11 +184,16 @@ function item(
   }
 }
 
+/** Sends, off the request, the Convites of Session `session` opened by the
+ * Dono `owner` (#585). */
+export type Invite = (session: string, owner: string) => void
+
 /** The Sessions as `viewer` (the logged-in Dono's slug) sees them: she is
- * the Dono among several (#131). */
+ * the Dono among several (#131). A Session opened goes to `invite`. */
 export function sessionsFromEngine(
   engine: Engine,
   viewer: string | null = null,
+  invite?: Invite,
 ): Sessions {
   const run = engine.run
   /** The Pessoas by name; to choose from, only those the Conta sees. */
@@ -277,12 +283,10 @@ export function sessionsFromEngine(
       const request =
         form.household === undefined ? form : { ...form, householdFilled: true }
       const opened = await run(recommendSession(request), { owner })
-      return opened.exitCode === 0
-        ? ok({
-            id: opened.output.session.id,
-            warnings: [...opened.output.warnings],
-          })
-        : opened
+      if (opened.exitCode !== 0) return opened
+      const { id } = opened.output.session
+      invite?.(id, owner)
+      return ok({ id, warnings: [...opened.output.warnings] })
     },
     read: (text, owner) => run(readRequest({ text }), { owner }),
   }
@@ -574,7 +578,9 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
 // --- the app's -----------------------------------------------------------------
 
 const appSessions = (viewer: string | null = null) =>
-  sessionsFromEngine(appEngine(), viewer)
+  sessionsFromEngine(appEngine(), viewer, (session, owner) => {
+    void inviteAttendees(session, owner)
+  })
 
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
 export const appSessionList = (viewer: string) =>

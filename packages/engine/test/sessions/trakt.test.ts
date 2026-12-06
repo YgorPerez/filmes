@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { expect, test, vi } from 'vite-plus/test'
 import {
+  addReaction,
   answerBillboard,
   makeEngine,
   recommendSession,
@@ -176,6 +177,26 @@ test('a correction sends only what changed, and takes nothing back (#344)', asyn
       exitCode: 0,
     })
     expect(accessToken).not.toHaveBeenCalled()
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('a Nota added later sends only hers (#579)', async () => {
+  const { engine, id, accessToken } = await setup(useFixture())
+  try {
+    const first = { session: id, film: 'tt9000203', ratings: ['iara=9/10'] }
+    expect(await engine.run(recordFeedback(first))).toMatchObject({
+      exitCode: 0,
+    })
+    accessToken.mockClear()
+    // The film is in everyone's history already: only Teo's new Nota is
+    // due, and Teo did not consent.
+    const outcome = await engine.run(
+      addReaction({ session: id, person: 'teo', film: 'tt9000203', rating: 7 }),
+    )
+    expect(outcome).toMatchObject({ exitCode: 0, output: { recorded: true } })
+    expect(accessToken.mock.calls.map(([person]) => person)).toEqual(['teo'])
   } finally {
     await engine.dispose()
   }
