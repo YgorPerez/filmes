@@ -14,11 +14,18 @@ import { decades } from './decades.ts'
 import { genres } from './genres.ts'
 import { languages } from './languages.ts'
 import { mostWatchedFilms } from './most-watched.ts'
+import type { ProgressConfig } from '../progress/lists.ts'
+import { progress } from './progress.ts'
 import { ratings } from './ratings.ts'
 import { totals } from './totals.ts'
 
 /** Every section over the set. */
-export const sections = (db: Connection, set: FilmSet, tuning: RankingTuning) =>
+export const sections = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+  config: ProgressConfig,
+) =>
   Effect.all({
     totals: totals(db, set),
     ratings: ratings(db, set),
@@ -30,4 +37,5 @@ export const sections = (db: Connection, set: FilmSet, tuning: RankingTuning) =>
     crew: crew(db, set, tuning),
     mostWatchedFilms: mostWatchedFilms(db, set, tuning),
     crowd: crowd(db, set, tuning),
+    progress: progress(db, set, tuning, config),
   })
