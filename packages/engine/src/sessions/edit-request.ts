@@ -6,7 +6,8 @@
 //
 // The edit replaces the request: a field it leaves out is a Restrição
 // removed, the inherited ones too (the similar goes with `noSimilar`, the
-// Série na ordem back to its default). The Presentes and the Regra stay
+// Série na ordem back to its default). The Painel is the exception: left
+// out, the version's stays, as on any redo (#503). The Presentes and the Regra stay
 // the current version's; the size (`count`) is the form's, or the current
 // one when it leaves it out. Each film that stays keeps its number. A told
 // Session refuses (`closed_session`), and so do a Dono who is not among the
@@ -44,6 +45,7 @@ export type SessionRequestEdit = Pick<
   | 'tags'
   | 'onlyTags'
   | 'seriesOrder'
+  | 'panel'
 > & {
   readonly moods: ReadonlyArray<string>
   /** The version the edit was made on; the current one when left out. */
@@ -94,7 +96,7 @@ export const sessionRequestEditDraft = (id: string) =>
           key,
           asked[key],
         ]),
-      ) as SessionRequestEdit),
+      ) as Omit<SessionRequestEdit, 'panel'>),
       attendees: asked.attendees ?? [],
       moods: asked.moods ?? [],
       ...(Array.isArray(films) &&
