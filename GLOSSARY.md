@@ -224,6 +224,24 @@ _Evitar_: assistido, histórico
 O que um Presente diz de um filme que já viu e veria de novo: no Cartaz, por Presente, e na ficha do filme do swipe. Grava um Já visto sem Nota e um Declarado específico dele sobre o filme, "já vi, mas reveria", sem reação: não soma nada a favor, só tira o peso contra do Já visto. Enquanto esse Declarado existe, os Já vistos dele daquele filme não pesam contra, não tiram o filme com "Só filmes que ninguém viu" e não contam como Já vi na Sessão: o filme fica na lista. Sem Nota, não é fracasso no Histórico de apostas. No swipe vai junto com o Voto dele, e o de um convidado espera o sim do Dono como o Vi e gostei (#401).
 _Evitar_: rever, revisto
 
+## Avisos
+
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão, com um tipo: o Lembrete, por enquanto. Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`) ou o Contar como foi da Sessão (`tell`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+_Evitar_: notificação, alerta, push
+
+**Lembrete** [reminder, `reminder`, `reminded`]:
+O Aviso do dia seguinte: um dia depois da última atividade de uma Sessão, cada Presente sem reação no Feedback recebe um, uma vez por Sessão e nunca mais (`reminded:` no arquivo da Sessão, com a data); se o envio perdeu o dia, ainda vale até três dias depois. Com filme, vai a cada Presente sem reação, "Como foi <filme>?", e leva à página Como foi. Sem filme, vai só aos Donos entre os Presentes, "O que vocês viram ontem?", e leva ao Contar como foi. Sessão excluída e "não vimos nada" ficam de fora (#580).
+_Evitar_: lembrança, cobrança
+
+**Inscrição de aviso** [push subscription, `pushSubscription`]:
+Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).
+_Evitar_: assinatura, device, token
+
+**Como foi** [quick reaction, `quickReaction`, `addReaction`]:
+A página em que um Presente dá a Nota do filme da Sessão em um toque (`/como-foi/<sessao>/<pessoa>`), aberta pelo Lembrete ou por um link copiado da página do Feedback, sem login: a chave do Link da Sessão a assina, e ela vale 14 dias. A Nota vira a reação dela no Feedback, como se viesse do formulário; "Não vi" não grava nada (#579, #581).
+_Evitar_: avaliação rápida, nota rápida
+
 ## Evidência
 
 **Fato** [fact, `Fact`]:
