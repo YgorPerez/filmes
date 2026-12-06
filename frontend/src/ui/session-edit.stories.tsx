@@ -14,6 +14,7 @@ const meta = {
         request: 'algo bom',
         moods: ['leve'],
         maxDuration: 120,
+        minDuration: 90,
         noSlow: true,
         similar: ['tt9006701'],
       },

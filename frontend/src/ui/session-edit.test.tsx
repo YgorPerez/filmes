@@ -15,6 +15,7 @@ const PAGE = {
     request: 'algo bom',
     moods: ['leve'],
     maxDuration: 120,
+    minDuration: 90,
     noSlow: true,
     similar: ['tt9006701'],
   },
@@ -33,6 +34,9 @@ it('is filled with the current version and posts to the Session’s edit', () =>
   expect(
     screen.getByLabelText(new RegExp(SESSION_EDIT.form.duration)),
   ).toHaveProperty('value', '120')
+  expect(
+    screen.getByLabelText(new RegExp(SESSION_EDIT.form.minDuration)),
+  ).toHaveProperty('value', '90')
   expect(
     screen.getByRole('checkbox', { name: SESSION_EDIT.form.noSlow }),
   ).toHaveProperty('checked', true)
