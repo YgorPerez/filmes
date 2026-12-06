@@ -17,8 +17,11 @@ import {
 } from '../../sessions/open.ts'
 import type { StatsPeriod } from '../film-set.ts'
 import { sessionAccess } from './access.ts'
+import { betHitRates, type BetHitRate } from './bets.ts'
+import { groupCompatibility, type PairStat } from './compatibility.ts'
 import { titleIn } from './films.ts'
 import { pickedBy } from './picked-by.ts'
+import { satisfactionOverTime, type SatisfactionPoint } from './satisfaction.ts'
 import { sessionSwaps } from './swapped.ts'
 import { tally, type StatsCount } from './tally.ts'
 
@@ -70,6 +73,13 @@ export interface GroupStats {
   readonly mostSwapped: ReadonlyArray<GroupSwap>
   readonly moods: ReadonlyArray<StatsCount>
   readonly constraints: ReadonlyArray<StatsCount>
+  /** The Satisfação of each after every Session with Feedback, the oldest
+   * first (#613). */
+  readonly satisfaction: ReadonlyArray<SatisfactionPoint>
+  /** The Aposta hit rate of each, in the order asked (#613). */
+  readonly bets: ReadonlyArray<BetHitRate>
+  /** The Compatibilidade of each pair that shares enough films (#613). */
+  readonly compatibility: ReadonlyArray<PairStat>
 }
 
 interface GroupSession {
@@ -181,5 +191,14 @@ export const groupStats = (request: GroupStatsRequest) =>
       constraints: tally(
         sessions.flatMap((s) => askedIn(s.front, 'constraints')),
       ),
+      satisfaction: yield* satisfactionOverTime(
+        people,
+        new Set(sessions.map((s) => s.summary.id)),
+      ),
+      bets: yield* betHitRates(
+        people,
+        sessions.map((s) => ({ id: s.summary.id, front: s.front })),
+      ),
+      compatibility: yield* groupCompatibility(people),
     } satisfies GroupStats
   })
