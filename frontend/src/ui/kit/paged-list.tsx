@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { MoreButton, type MorePages, type MoreWords } from './more-button'
 import { VirtualGrid, type GridColumns } from './virtual-grid'
 
@@ -48,6 +54,7 @@ export function PagedList<T>({
   // page that scrolling brings later does not take the focus again.
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const focused = useRef<number | null>(null)
+  const idOf = useEffectEvent(itemId)
   useEffect(() => {
     if (focusOn === null || focused.current === focusOn) return
     const item = items[focusOn]
@@ -58,7 +65,7 @@ export function PagedList<T>({
     const tries = { left: 60 }
     const attempt = () => {
       const target = document
-        .getElementById(itemId(item))
+        .getElementById(idOf(item))
         ?.querySelector<HTMLElement>(FOCUSABLE)
       if (target) {
         focused.current = focusOn
@@ -67,7 +74,7 @@ export function PagedList<T>({
     }
     attempt()
     return () => cancelAnimationFrame(frame)
-  }, [items, focusOn, itemId])
+  }, [items, focusOn])
   const auto = more && hasMore && !more.failed ? more.more : undefined
   return (
     <>

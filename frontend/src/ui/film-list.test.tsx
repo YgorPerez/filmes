@@ -4,7 +4,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { FilmListJson } from '@filmes/engine'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { FilmListScreen, ListShelf } from './film-list'
 import { FilmListEditor } from './film-list-editor'
 import { MyListsScreen } from './film-lists'
@@ -278,6 +278,29 @@ it('drops a dragged film where it lands', () => {
   fireEvent.dragEnd(grips[0]!, { dataTransfer })
   fireEvent.drop(rows[1]!, { dataTransfer })
   expect(posted(container).map(([film]) => film)[0]).toBe('tt9000103')
+})
+
+it('scrolls the window while a film is dragged near its edges', () => {
+  const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+  const { container } = render(<FilmListEditor list={LIST} search={null} />)
+  const grip = container.querySelectorAll('[draggable=true]')[0]!
+  fireEvent.dragStart(grip, {
+    dataTransfer: { setData: () => {}, effectAllowed: '' },
+  })
+  const over = (clientY: number) =>
+    window.dispatchEvent(new MouseEvent('dragover', { clientY }))
+  over(10)
+  over(window.innerHeight - 10)
+  over(window.innerHeight / 2)
+  expect(scrolled.mock.calls).toEqual([
+    [0, -24],
+    [0, 24],
+  ])
+  // The drag whose row left the page is over at the next move.
+  fireEvent.mouseMove(window)
+  over(10)
+  expect(scrolled).toHaveBeenCalledTimes(2)
+  scrolled.mockRestore()
 })
 
 it('says a refusal, and deletes in a second step', () => {

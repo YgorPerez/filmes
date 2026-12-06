@@ -138,25 +138,33 @@ async function zoneId(api: Api) {
   return zone.id
 }
 
+/** A setting as the zone has it; null when Cloudflare no longer has its
+ * switch. */
+async function readSetting(api: Api, zone: string, id: string) {
+  try {
+    return (await api('GET', `/zones/${zone}/settings/${id}`)) as Setting
+  } catch (error) {
+    // Cloudflare compresses with Brotli on its own and may no longer
+    // expose the switch.
+    if (
+      id === 'brotli' &&
+      error instanceof CloudflareError &&
+      error.status === 404
+    )
+      return null
+    throw error
+  }
+}
+
 async function settingsPlan(api: Api, zone: string, plan: Plan) {
-  for (const [id, value] of SETTINGS) {
-    let current: Setting
-    try {
-      current = (await api('GET', `/zones/${zone}/settings/${id}`)) as Setting
-    } catch (error) {
-      // Cloudflare compresses with Brotli on its own and may no longer
-      // expose the switch.
-      if (
-        id === 'brotli' &&
-        error instanceof CloudflareError &&
-        error.status === 404
-      ) {
-        plan.ok.push('brotli: Cloudflare no longer has the switch (always on)')
-        continue
-      }
-      throw error
-    }
-    if (current.value === value) plan.ok.push(`${id}: ${value}`)
+  const read = await Promise.all(
+    SETTINGS.map(([id]) => readSetting(api, zone, id)),
+  )
+  SETTINGS.forEach(([id, value], i) => {
+    const current = read[i]
+    if (!current)
+      plan.ok.push('brotli: Cloudflare no longer has the switch (always on)')
+    else if (current.value === value) plan.ok.push(`${id}: ${value}`)
     else if (current.editable === false)
       plan.ok.push(
         `${id}: ${String(current.value)}, which Cloudflare does not let change`,
@@ -166,7 +174,7 @@ async function settingsPlan(api: Api, zone: string, plan: Plan) {
         what: `${id}: ${String(current.value)} → ${value}`,
         apply: () => api('PATCH', `/zones/${zone}/settings/${id}`, { value }),
       })
-  }
+  })
 }
 
 async function dnsPlan(api: Api, zone: string, plan: Plan) {
@@ -332,7 +340,11 @@ export async function runCommand({ argv, env, fetch: fetcher, say }: Io) {
     )
     return
   }
-  for (const change of plan.changes) await change.apply()
+  // One change after the other, in the plan's order.
+  await plan.changes.reduce<Promise<unknown>>(
+    (done, change) => done.then(change.apply),
+    Promise.resolve(),
+  )
   say(`${ZONE}: ${plan.changes.length} change(s) made.`)
 }
 
