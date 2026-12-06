@@ -75,6 +75,7 @@ const NOTHING: PersonStats = {
   crew: EMPTY_CREW,
   mostWatchedFilms: [],
   crowd: CROWD,
+  themes: { tags: EMPTY_RANKING, moods: EMPTY_RANKING },
 }
 
 const buckets = (counts: readonly number[]) =>
@@ -129,6 +130,10 @@ export const FULL: StatsPage = {
         [item('Akira Kurosawa', 5, 9.2), item('Helena Prado', 7, 8.9)],
       ),
       cast: ranking([item('Fernanda Montenegro', 6, 8.4)]),
+    },
+    themes: {
+      tags: ranking([item('lugar pequeno', 40, 7.8)]),
+      moods: ranking([item('leve', 120, 7.1)], [item('sombrio', 30, 8)]),
     },
     mostWatchedFilms: [
       {

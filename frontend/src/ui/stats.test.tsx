@@ -60,19 +60,9 @@ describe('the Estatísticas page', () => {
   })
 
   it('shows each part of the crew with films, and skips what it does not know', () => {
-    const page = {
-      ...FULL,
-      stats: {
-        ...FULL.stats,
-        themes: {
-          tags: {
-            mostWatched: FULL.stats.genres.mostWatched,
-            highestRated: [],
-          },
-        },
-        mystery: { anything: 1 },
-      },
-    }
+    // A section the page does not know yet.
+    const later = { mystery: { anything: 1 } }
+    const page = { ...FULL, stats: { ...FULL.stats, ...later } }
     render(<StatsScreen slug="bruno" own={false} page={page} />)
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
@@ -85,6 +75,7 @@ describe('the Estatísticas page', () => {
       'Diretores',
       'Elenco',
       'Temas',
+      'Climas',
       'Filmes mais vistos',
     ])
     expect(
