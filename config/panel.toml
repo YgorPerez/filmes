@@ -1,0 +1,111 @@
+# O Painel (#481, mapa #455): réguas de 5 passos que empurram a ordem, como
+# o DJ do Wave. Cada régua só mexe na pontuação da Regra (ou num botão da
+# ordem); quem tira filme continua sendo só Restrição e Veto. No passo
+# padrão, a régua ordena como se não existisse.
+#
+# Uma tabela por régua, com o nome em código dela (o arquivo
+# packages/engine/src/recommendation/panel/<nome>.ts diz o que o número faz):
+#   label    o nome na tela, com as duas pontas
+#   default  o passo padrão, de 1 a 5
+#   steps    os 5 passos, da ponta da esquerda à da direita: o rótulo e o
+#            número que o motor usa
+# O app e o MCP leem daqui (panelSliders), nunca escrevem um rótulo à mão.
+
+# Bônus de [popularity] em config/weights.toml: o número positivo multiplica
+# o do Clima conhecido, o negativo o do desconhecido. Os Climas conhecido e
+# desconhecido são os passos 2 e 4.
+[popularity]
+label = "Conhecido ↔ Desconhecido"
+default = 3
+steps = [
+  { label = "bem conhecido", value = 2 },
+  { label = "conhecido", value = 1 },
+  { label = "tanto faz", value = 0 },
+  { label = "desconhecido", value = -1 },
+  { label = "bem desconhecido", value = -2 },
+]
+
+# Bônus do Clima (o de [mood] em config/weights.toml, vezes o da Força, como
+# todo Clima): o número positivo multiplica o do Clima leve, o negativo o do
+# sombrio. Os Climas leve e sombrio continuam chips (nenhum passo tem o nome
+# deles), e com o mesmo Clima na mesma ponta vale o bônus maior, não a soma.
+# Só empurra: quem tira filme continua sendo o "só de um Clima" e o "nada de
+# um Clima".
+[tone]
+label = "Leve ↔ Pesado"
+default = 3
+steps = [
+  { label = "bem leve", value = 2 },
+  { label = "mais leve", value = 1 },
+  { label = "tanto faz", value = 0 },
+  { label = "mais pesado", value = -1 },
+  { label = "bem pesado", value = -2 },
+]
+
+# Bônus pelo ano do filme (#486): o número positivo puxa os novos, o
+# negativo os clássicos, e o bônus é weight vezes o número. O primeiro ano
+# de new_from e de classic_until vale para o passo ±1, o segundo para o ±2;
+# os rótulos dizem os mesmos anos. Filme sem ano não ganha nada. Nunca tira
+# filme; a Restrição de ano continua como está.
+[era]
+label = "Novo ↔ Clássico"
+default = 3
+steps = [
+  { label = "de 2015 pra cá", value = 2 },
+  { label = "de 2000 pra cá", value = 1 },
+  { label = "tanto faz", value = 0 },
+  { label = "até 1999", value = -1 },
+  { label = "até 1979", value = -2 },
+]
+weight = 0.1
+new_from = [2000, 2015]
+classic_until = [1999, 1979]
+
+# Pedido ↔ Gosto (#490): o número multiplica todo bônus do pedido (os Climas
+# e as tags pedidas, e as linhas das outras réguas). Os bônus do próprio
+# filme (nota do IMDb, prêmios, listas curadas, crítica, para ver em grupo
+# ou sozinho) não mudam, nem a utilidade, os Vetos e as Restrições.
+[request]
+label = "Pedido ↔ Gosto"
+default = 3
+steps = [
+  { label = "mais o pedido", value = 2 },
+  { label = "pedido", value = 1.5 },
+  { label = "equilibrado", value = 1 },
+  { label = "gosto", value = 0.5 },
+  { label = "mais o gosto", value = 0.25 },
+]
+
+# A parte da lista que vai para Apostas (#488), da ponta de baixo:
+# round(número × filmes pedidos) vagas, a de cima com o melhor sorteio. No
+# passo padrão vale a Aposta de sempre, uma só na vaga [bet] position de
+# config/weights.toml; o passo 1 não tem Aposta. Cada vaga é sorteada como a
+# Aposta, sem os filmes já escolhidos e com o mínimo do Histórico de apostas;
+# vaga sem Aposta volta para a Regra.
+[discovery]
+label = "Conhecido do gosto ↔ Descoberta"
+default = 3
+steps = [
+  { label = "só o conhecido", value = 0 },
+  { label = "10% de apostas", value = 0.1 },
+  { label = "20% de apostas", value = 0.2 },
+  { label = "40% de apostas", value = 0.4 },
+  { label = "60% de apostas", value = 0.6 },
+]
+
+# O λ da Diversidade (#491; o MMR de [diversity] em config/weights.toml):
+# quanto menor, mais um filme parecido com um de cima desce. Fora do padrão,
+# o número do passo substitui o lambda de [diversity]; no padrão vale o de
+# lá (1,0, desligado). Na fixture, 0,9 baixa a parecença média do top 5 de
+# 0,277 para 0,188, e 0,8 para 0,163. Só reordena; depth e pool ficam em
+# [diversity].
+[variety]
+label = "Parecidos entre si ↔ Variados"
+default = 1
+steps = [
+  { label = "tanto faz", value = 1.0 },
+  { label = "um pouco variados", value = 0.95 },
+  { label = "variados", value = 0.9 },
+  { label = "bem variados", value = 0.85 },
+  { label = "o mais variados", value = 0.8 },
+]

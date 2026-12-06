@@ -4,7 +4,7 @@ import { makeEngine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { filmParam, searchParam, similarParam } from '#/content/catalog-search'
-import { catalogSearch } from './catalog-search'
+import { catalogSearch, tagSearch } from './catalog-search'
 
 const withEngine = async <A>(
   vars: Record<string, string | undefined>,
@@ -83,5 +83,23 @@ describe('the query values', () => {
     expect(filmParam('tt9000101')).toBe('tt9000101')
     expect(filmParam('Q1')).toBeUndefined()
     expect(filmParam(undefined)).toBeUndefined()
+  })
+})
+
+describe('tagSearch (#588)', () => {
+  it('finds the tags of the vocabulary, and says a query is too short', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (run) => {
+      expect(await tagSearch(run, 'enemies')).toEqual({
+        query: 'enemies',
+        found: [
+          { name: 'enemies to lovers', label: null, sources: ['movielens'] },
+        ],
+      })
+      expect(await tagSearch(run, 'e')).toEqual({
+        query: 'e',
+        refused: 'curta',
+      })
+    })
   })
 })

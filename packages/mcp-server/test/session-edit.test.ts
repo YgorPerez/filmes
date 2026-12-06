@@ -174,6 +174,36 @@ describe('edit_session_request', () => {
     )
   })
 
+  test("takes the Painel, and an edit without it keeps the version's (#503)", async () => {
+    const connected = await connect(useFixture())
+    const first = await connected.ok('recommend', { attendees: ['dono'] })
+    const session = first.session.id
+    const panelOf = async () =>
+      (await connected.ok('billboard', { session })).billboard.panel
+
+    await connected.ok('edit_session_request', {
+      session,
+      moods: [],
+      panel: { popularity: 4 },
+    })
+    assert.deepEqual(await panelOf(), { popularity: 4 })
+
+    const edited = await connected.ok('edit_session_request', {
+      session,
+      moods: [],
+      maxDuration: 200,
+    })
+    assert.equal(edited.session.version, 3)
+    assert.deepEqual(await panelOf(), { popularity: 4 })
+
+    await connected.ok('edit_session_request', {
+      session,
+      moods: [],
+      panel: {},
+    })
+    assert.deepEqual(await panelOf(), {})
+  })
+
   test('a told Session is refused', async () => {
     const connected = await connect(useFixture())
     const { session } = await toldSession(connected)

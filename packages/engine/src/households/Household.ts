@@ -12,18 +12,20 @@
 //     defaults:
 //       moods: [leve]
 //       no_sad: true
+//       panel:
+//         popularity: 4
 //     services: [8, 307]
 //     list:
 //     - {film: tt9000301, added_by: iara, added_on: 2026-11-20}
 //     ---
 //
 // `defaults` (#489) are the Programa fields of `presets.toml`, with its
-// keys, that a Session started from the Casa takes; absent when there are
-// none. `services` are its Serviços (#494), TMDB provider ids, absent with
-// none. `list` is the Lista da Casa (#502), the films the Casa wants to
-// see, in the order they went in; it is written only when it has a film.
-// The keys this version does not know are kept as they are and written
-// back after these.
+// keys, the Painel's steps off the default too (#505), that a Session
+// started from the Casa takes; absent when there are none. `services` are
+// its Serviços (#494), TMDB provider ids, absent with none. `list` is the
+// Lista da Casa (#502), the films the Casa wants to see, in the order they
+// went in; it is written only when it has a film. The keys this version
+// does not know are kept as they are and written back after these.
 
 import { Effect } from 'effect'
 import { pyInt } from '../compat/fact-id.ts'
@@ -202,13 +204,18 @@ export const readHouseholds: Effect.Effect<
   return found.filter((h): h is Household => h !== null)
 })
 
-/** A default as YAML: a number is an int (minutes, years, an age). */
+/** A default as YAML: a number is an int (minutes, years, an age); the
+ * Painel (#505) a map of slider to step. */
 const defaultYaml = (value: unknown): YamlValue =>
   typeof value === 'number'
     ? pyInt(value)
     : Array.isArray(value)
       ? value.map(String)
-      : (value as string | boolean)
+      : typeof value === 'object' && value !== null
+        ? new Map(
+            Object.entries(value).map(([k, v]) => [k, defaultYaml(v)] as const),
+          )
+        : (value as string | boolean)
 
 /** The `defaults:` entry, none when the Casa has none. */
 const defaultsEntry = (
