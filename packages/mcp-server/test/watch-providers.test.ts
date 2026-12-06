@@ -75,3 +75,20 @@ describe('where to watch', () => {
     )
   })
 })
+
+describe('só o que temos (#496)', () => {
+  test('recommend with onlyOurs keeps only what the services have', async () => {
+    const { ok } = await connect(useFixture(), null, TMDB)
+
+    const recommendation = await ok('recommend', {
+      attendees: ['dono'],
+      onlyOurs: { services: [8] },
+    })
+
+    assert.deepEqual(
+      (recommendation.films as ReadonlyArray<Film>).map((f) => f.id),
+      ['tt9000104'],
+    )
+    assert.deepEqual(recommendation.constraints.only_ours.services, [8])
+  })
+})
