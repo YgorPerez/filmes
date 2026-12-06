@@ -74,6 +74,7 @@ export const FILM_PAGE_RATED: FilmPage = {
   viewer: {
     person: 'bruno',
     rating: {
+      id: 'vistos:4a1c9e2b7d30',
       value: 10,
       text: '10',
       date: '2025-06-01',
@@ -81,9 +82,21 @@ export const FILM_PAGE_RATED: FilmPage = {
     },
     seen: { date: '2025-06-01', source: 'Letterboxd do Bruno' },
     watchlist: null,
-    vetoes: [{ text: 'nunca vê terror', target: 'Terror' }],
+    vetoes: [
+      {
+        id: 'vetos:9b2e41f07c55',
+        text: 'nunca vê terror',
+        target: 'Terror',
+        onFilm: false,
+      },
+    ],
     statements: [
-      { text: 'odiei o final', date: '2026-11-02', source: 'conversa' },
+      {
+        id: 'declarados:5e7a10c3d9f2',
+        text: 'odiei o final',
+        date: '2026-11-02',
+        source: 'conversa',
+      },
     ],
     predicted: null,
     lines: [
@@ -92,6 +105,33 @@ export const FILM_PAGE_RATED: FilmPage = {
         text: 'já viu',
         source: 'Letterboxd do Bruno',
         against: true,
+      },
+    ],
+  },
+}
+
+/** The same film, vetoed by the viewer ("nunca mais", #473): seen and
+ * marked to rewatch. */
+export const FILM_PAGE_VETOED: FilmPage = {
+  ...FILM_PAGE_SAMPLE,
+  viewer: {
+    ...FILM_PAGE_SAMPLE.viewer!,
+    seen: { date: '2026-11-20', source: 'página do filme' },
+    watchlist: null,
+    vetoes: [
+      {
+        id: 'vetos:c0ffee123456',
+        text: 'nunca mais',
+        target: 'Cais 2',
+        onFilm: true,
+      },
+    ],
+    statements: [
+      {
+        id: 'declarados:abcdef012345',
+        text: 'já vi, mas reveria',
+        date: '2026-11-20',
+        source: 'página do filme',
       },
     ],
   },
