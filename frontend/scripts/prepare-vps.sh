@@ -7,7 +7,8 @@
 #
 # The VPS already serves temestudo.cloud and saude.temestudo.cloud, so this
 # script only adds: the `/opt/filmes` folders (the volume with `db/` for the
-# database versions and room for `auth.sqlite`), a temporary vhost on port 80
+# database versions, `backups/` for the nightly copies of users.sqlite, and
+# room for `auth.sqlite` and `users.sqlite`), a temporary vhost on port 80
 # that only serves certbot's challenge for cinema.temestudo.cloud, and that
 # certificate, by webroot. It installs Docker, Nginx and certbot only when one
 # is missing, never upgrades them, and touches no other site's file, port or
@@ -39,9 +40,10 @@ fi
 
 install -d -m 755 "$ROOT" "$ACME" /var/log/nginx/filmes /etc/nginx/filmes
 # The volume the container mounts at /data, owned by the image's `node`
-# user (UID 1000). The deploy also ensures it.
-install -d -m 750 "$ROOT/data" "$ROOT/data/db"
-chown 1000:1000 "$ROOT/data" "$ROOT/data/db"
+# user (UID 1000). The deploy also ensures it, and pins users.sqlite at
+# /data/users.sqlite in app.env (ADR 0010, #483).
+install -d -m 750 "$ROOT/data" "$ROOT/data/db" "$ROOT/data/backups"
+chown 1000:1000 "$ROOT/data" "$ROOT/data/db" "$ROOT/data/backups"
 
 if [ -f "$CERT" ]; then
   echo "The certificate for $HOST already exists."
