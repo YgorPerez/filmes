@@ -1,8 +1,12 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vite-plus/test'
-import { peopleFromDataRepo } from './people-directory'
+import { makeEngine, type Engine } from '@filmes/engine'
+import { afterAll, describe, expect, it } from 'vite-plus/test'
+import { peopleDirectory } from './people-directory'
+
+const engines: Engine[] = []
+afterAll(() => Promise.all(engines.map((engine) => engine.dispose())))
 
 describe('any Pessoa in filmes-dados, for Trakt (#295)', () => {
   const people = () => {
@@ -20,31 +24,37 @@ describe('any Pessoa in filmes-dados, for Trakt (#295)', () => {
       join(root, 'segredo.md'),
       '---\nname: X\nemail: x@example.org\n---\n',
     )
-    return peopleFromDataRepo(root)
+    const engine = makeEngine({
+      FILMES_CONFIG: join(import.meta.dirname, '../../../config'),
+      FILMES_DADOS: root,
+      FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
+    })
+    engines.push(engine)
+    return peopleDirectory(engine)
   }
 
-  it('finds a Pessoa who is not Dono by her email, but never makes her Dono', () => {
-    expect(people().byEmail('caio@example.org')).toEqual({
+  it('finds a Pessoa who is not Dono by her email, but never makes her Dono', async () => {
+    expect(await people().byEmail('caio@example.org')).toEqual({
       person: 'caio',
       name: 'Caio',
       email: 'caio@example.org',
       admin: false,
     })
-    expect(people().byEmail('caio@example.org', true)).toBeNull()
+    expect(await people().byEmail('caio@example.org', true)).toBeNull()
   })
 
-  it('finds a Pessoa by her slug only when her email is hers alone', () => {
-    expect(people().bySlug('caio')).toMatchObject({
+  it('finds a Pessoa by her slug only when her email is hers alone', async () => {
+    expect(await people().bySlug('caio')).toMatchObject({
       person: 'caio',
       email: 'caio@example.org',
     })
-    expect(people().bySlug('a')).toBeNull()
-    expect(people().bySlug('dora')).toBeNull()
-    expect(people().bySlug('ninguem')).toBeNull()
+    expect(await people().bySlug('a')).toBeNull()
+    expect(await people().bySlug('dora')).toBeNull()
+    expect(await people().bySlug('ninguem')).toBeNull()
   })
 
-  it('reads no file outside people/', () => {
-    expect(people().bySlug('../segredo')).toBeNull()
-    expect(people().bySlug('')).toBeNull()
+  it('reads no file outside people/', async () => {
+    expect(await people().bySlug('../segredo')).toBeNull()
+    expect(await people().bySlug('')).toBeNull()
   })
 })

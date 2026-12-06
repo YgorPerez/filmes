@@ -36,6 +36,10 @@ COPY --link server ./server
 COPY --link public ./public
 COPY --link nitro.json ./
 COPY --link config ./config
+# `data:import`, `data:export` and `data:nightly` with the engine in one file
+# (`vite.ops.config.ts`): the cutover to users.sqlite runs them here, in a
+# container of this image (`scripts/deploy-plan.ts`, #483).
+COPY --link ops ./ops
 
 # UID 1000, the owner of the `/opt/filmes/data` volume the deploy mounts at
 # `/data` (`scripts/deploy-plan.ts`).

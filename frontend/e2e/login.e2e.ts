@@ -35,17 +35,26 @@ test('a Dono logs in with Google, sees her name in the menu and logs out', async
   await expect(page).toHaveURL(/\/entrar$/)
 })
 
-test('an email that is not on a Dono is refused', async ({ page }) => {
+test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
+  page,
+}) => {
   await page.goto('/')
-  await loginAs(page, 'iara@example.org')
-  await expect(page).toHaveURL(/\/entrar\?recusa=nao-dono$/)
-  await expect(page.getByRole('alert')).toContainText(
-    'Este e-mail do Google não tem acesso ao filmes.',
-  )
-  await page.getByRole('link', { name: 'Usar outra conta Google' }).click()
-  await page.getByLabel('E-mail').fill('bruno@example.org')
-  await page.getByRole('button', { name: 'Continuar' }).click()
+  await loginAs(page, 'nina.souza@example.org')
   await expect(page).toHaveURL(/\/$/)
+  await expect(
+    page.getByRole('heading', { name: 'Para começar' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Sua conta: nina.souza' }),
+  ).toBeVisible()
+
+  await page.goto('/meu-gosto')
+  await expect(
+    page.getByRole('heading', { name: 'Meu gosto', level: 1 }),
+  ).toBeVisible()
+  await expect(page.getByText('Nas Sessões, você é nina.souza.')).toBeVisible()
+  await page.goto('/sessoes')
+  await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()
 })
 
 test('a visitor reaches the sources’ credits from the footer', async ({

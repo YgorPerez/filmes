@@ -49,14 +49,28 @@ const UPLOAD = [
 /** The app's environment on the VPS, in the app folder, read by
  * `docker run --env-file` on every swap when it exists. Only root reads it.
  * Each step that sets variables replaces its own lines and keeps the rest
- * (`dataRepo`); the OAuth and source keys go here later. */
+ * (`setAppEnv`); the OAuth and source keys go here by hand. */
 const APP_ENV = 'app.env'
+
+/** users.sqlite in the volume, beside `db/`, never in it: the retention of
+ * `db/` deletes all but two versions, and the engine's default puts the
+ * file beside the database (ADR 0010, #483). Holds the Contas from the
+ * first deploy of map #458, and the user data after the cutover. */
+const USERS_DB = '/data/users.sqlite'
+
+/** Where the cutover writes the filmes-dados commit it imported, in the
+ * volume, for the empty diff after the first nightly export. */
+const CUTOVER_HEAD = 'cutover-head'
+
+/** The bundled `data-store.ts` in the image (`vite.ops.config.ts`). */
+const OPS = 'node /app/ops/data-store.mjs'
 
 /** filmes-dados on the volume (ADR 0005): the clone the app writes and
  * commits to, the deploy key that pushes it, and the hosts ssh has seen,
  * by their path on the VPS and inside the container. */
 const DATA_REPO = {
   clone: 'filmes-dados',
+  backups: 'backups',
   key: 'filmes-dados.key',
   knownHosts: 'filmes-dados.key.known_hosts',
 } as const
@@ -168,6 +182,29 @@ echo "Image ${APP.container}:sha-${sha} built."
 `
 }
 
+/** Replaces the variables' lines in `app.env`, adds `set`'s and drops
+ * `unset`'s, keeping every other line. The values come from this file or
+ * from checked input (`REMOTE`): no quote, no space. */
+function setAppEnv(
+  set: Readonly<Record<string, string>>,
+  unset: readonly string[] = [],
+) {
+  const names = [...Object.keys(set), ...unset]
+  const lines = Object.entries(set).map(([name, value]) => `'${name}=${value}'`)
+  const add = lines.length ? `\n    printf '%s\n' ${lines.join(' ')}` : ''
+  return String.raw`( umask 077
+  { grep -v ${names.map((name) => `-e '^${name}='`).join(' ')} ${APP_ENV} 2>/dev/null || true${add}
+  } > ${APP_ENV}.new )
+mv -f ${APP_ENV}.new ${APP_ENV}`
+}
+
+/** The volume and users.sqlite's place in it, in `app.env`. */
+function volumeStep(paths: VpsPaths) {
+  return String.raw`${ensureVolume(paths)}${setAppEnv({ FILMES_USERS_DB: USERS_DB })}
+echo "users.sqlite is ${USERS_DB}."
+`
+}
+
 /** The volume the container mounts, owned by its user. Creating it twice
  * changes nothing. */
 function ensureVolume(paths: VpsPaths) {
@@ -183,8 +220,10 @@ echo "Volume ${paths.data} ready."
 export type DataRepo = { remote: string; key: string }
 
 /** The deploy key in the volume, readable by the container only; the clone
- * of filmes-dados, made once, with that key; and `app.env` with
- * `FILMES_DADOS`, `FILMES_DATA_REMOTE` and `FILMES_DATA_KEY`, the rest of the file kept. The
+ * of filmes-dados, made once, with that key; the folder of the nightly
+ * copies of users.sqlite (#480); and `app.env` with `FILMES_DADOS`,
+ * `FILMES_DATA_REMOTE`, `FILMES_DATA_KEY` and `FILMES_BACKUPS`, the rest of
+ * the file kept. The backups only run under the sqlite store. The
  * key goes inside the script, which reaches the VPS through ssh's stdin,
  * never on a command line. An existing clone is left as it is: it may hold
  * commits not pushed yet. */
@@ -192,6 +231,7 @@ function dataRepo({ remote, key }: DataRepo, paths: VpsPaths) {
   const keyFile = `${paths.data}/${DATA_REPO.key}`
   const knownHosts = `${paths.data}/${DATA_REPO.knownHosts}`
   const clone = `${paths.data}/${DATA_REPO.clone}`
+  const backups = `${paths.data}/${DATA_REPO.backups}`
   const text = key.endsWith('\n') ? key : `${key}\n`
   return String.raw`( umask 077; cat > "${keyFile}.new" <<'FILMES_DATA_KEY'
 ${text}FILMES_DATA_KEY
@@ -209,11 +249,14 @@ if [ ! -d "${clone}/.git" ]; then
   echo "filmes-dados cloned into ${clone}."
 fi
 chown ${NODE_USER} "${keyFile}" "${knownHosts}"
-( umask 077
-  { grep -v -e '^FILMES_DADOS=' -e '^FILMES_DATA_REMOTE=' -e '^FILMES_DATA_KEY=' ${APP_ENV} 2>/dev/null || true
-    printf '%s\n' 'FILMES_DADOS=/data/${DATA_REPO.clone}' 'FILMES_DATA_REMOTE=${remote}' 'FILMES_DATA_KEY=/data/${DATA_REPO.key}'
-  } > ${APP_ENV}.new )
-mv -f ${APP_ENV}.new ${APP_ENV}
+install -d -m 750 "${backups}"
+chown ${NODE_USER} "${backups}"
+${setAppEnv({
+  FILMES_DADOS: `/data/${DATA_REPO.clone}`,
+  FILMES_DATA_REMOTE: remote,
+  FILMES_DATA_KEY: `/data/${DATA_REPO.key}`,
+  FILMES_BACKUPS: `/data/${DATA_REPO.backups}`,
+})}
 echo "The push of filmes-dados is set in ${APP_ENV}."
 `
 }
@@ -403,7 +446,7 @@ export function publishPlan({
       script: 'rm -rf upload && mkdir -p upload',
     },
     { name: 'Image', script: buildImage(sha) },
-    { name: 'Volume', script: ensureVolume(paths) },
+    { name: 'Volume', script: volumeStep(paths) },
     ...(data ? [{ name: 'Data repo', script: dataRepo(data, paths) }] : []),
     {
       name: 'Swap',
@@ -585,4 +628,157 @@ FILE="${paths.data}/db/$DB.sqlite"
 [ -f "$FILE" ] || { echo "The VPS does not have the database $DB." >&2; exit 1; }
 echo "$DB $(stat -c %s "$FILE") $(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr -d ' ')"
 `
+}
+// --- the cutover to users.sqlite (#483, ADR 0010) ----------------------------
+//
+// One switch, step by step, each run by `vps.ts --store <step>` from the
+// wizard (`cutover-wizard.sh`), which asks before each:
+//
+//   maintenance  FILMES_MAINTENANCE=1 in app.env and a swap: the store
+//                refuses every write, reads go on
+//   pull         the clone of filmes-dados clean and in step with its remote
+//   import       `data:import` of the clone into users.sqlite, with the
+//                commit it came from kept in `cutover-head`
+//   sqlite       FILMES_DATA_STORE=sqlite in app.env, still in maintenance,
+//                and a swap
+//   nightly      the nightly backup and export once by hand; the clone must
+//                then hold the very tree it was imported from
+//   open         FILMES_MAINTENANCE out of app.env and a swap
+//
+// and the way back, with users.sqlite as the truth:
+//
+//   maintenance  as above
+//   export       `data:export` into the clone, one commit, the push
+//   git          FILMES_DATA_STORE=git, FILMES_MAINTENANCE out, and a swap
+//
+// What runs on the user data runs in a throwaway container of the live image
+// (`inLiveImage`), as its `node` user, with app.env and the volume: the
+// bundled `ops/data-store.mjs` and git. The scripts print counts, commits and
+// HEADs, never a document.
+
+/** The steps `--store` takes, in the cutover's order, then the rollback's. */
+const STORE_STEPS = [
+  'maintenance',
+  'pull',
+  'import',
+  'sqlite',
+  'nightly',
+  'open',
+  'export',
+  'git',
+] as const
+
+export type StoreStep = (typeof STORE_STEPS)[number]
+
+/** The script runs in a container of the live image, which leaves when it
+ * ends: `$VOLUME` is the volume, `/data` inside. */
+function inLiveImage(script: string, paths: VpsPaths) {
+  return String.raw`${chooseImage('live')}
+ENV_FILE=()
+if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
+docker run --rm -i --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  "${'$'}{ENV_FILE[@]}" -e HOME=/tmp -e VOLUME=/data -v ${paths.data}:/data \
+  "${APP.container}:sha-$SHA" sh -s <<'FILMES_OPS'
+set -eu
+CLONE="$VOLUME/${DATA_REPO.clone}"
+export GIT_SSH_COMMAND="ssh -F /dev/null -i $VOLUME/${DATA_REPO.key} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$VOLUME/${DATA_REPO.knownHosts}"
+[ -d "$CLONE/.git" ] || { echo "The VPS has no clone of filmes-dados: deploy with FILMES_DATA_REMOTE and FILMES_DATA_DEPLOY_KEY first." >&2; exit 1; }
+files() { git -C "$CLONE" ls-files | wc -l | tr -d ' '; }
+${script}
+FILMES_OPS
+`
+}
+
+/** The clean clone, in step with its remote: what the import takes. A
+ * commit the remote lacks waits for the app's push queue. */
+const PULL = String.raw`[ -z "$(git -C "$CLONE" status --porcelain)" ] || { echo "filmes-dados has changes outside a commit; nothing was imported." >&2; exit 1; }
+BRANCH=$(git -C "$CLONE" symbolic-ref --short HEAD)
+git -C "$CLONE" fetch --quiet origin
+AHEAD=$(git -C "$CLONE" rev-list --count "origin/$BRANCH..HEAD")
+BEHIND=$(git -C "$CLONE" rev-list --count "HEAD..origin/$BRANCH")
+if [ "$AHEAD" != 0 ]; then
+  echo "filmes-dados has $AHEAD commits its remote lacks: the app pushes them on its own (Operações shows the queue). Run this step again when it is 0." >&2
+  exit 1
+fi
+if [ "$BEHIND" != 0 ]; then git -C "$CLONE" merge --quiet --ff-only "origin/$BRANCH"; fi
+echo "filmes-dados at $(git -C "$CLONE" rev-parse --short HEAD), in step with its remote: $(files) files (it was $BEHIND commits behind)."`
+
+/** The import, which refuses a users.sqlite that already has documents,
+ * and the count it must match. */
+const IMPORT = String.raw`HEAD=$(git -C "$CLONE" rev-parse HEAD)
+BEFORE=$(files)
+echo "Before: filmes-dados at $(git -C "$CLONE" rev-parse --short HEAD), $BEFORE files."
+OUT=$(${OPS} import "$CLONE" "$VOLUME/users.sqlite") || { echo "data:import refused: $OUT" >&2; exit 1; }
+IMPORTED=$(echo "$OUT" | sed -n 's/.*"files":\([0-9]*\).*/\1/p')
+[ "$IMPORTED" = "$BEFORE" ] || { echo "users.sqlite took $IMPORTED documents of $BEFORE files: run the rollback's export before anything else." >&2; exit 1; }
+echo "$HEAD" > "$VOLUME/${CUTOVER_HEAD}"
+echo "After: users.sqlite has $IMPORTED documents, from $(git -C "$CLONE" rev-parse --short HEAD)."`
+
+/** The nightly by hand, then the empty diff: the nightly commits only when
+ * the export's tree is not HEAD's, so the clone must still be at the
+ * imported commit, with nothing outside a commit. (After a commit, its
+ * `gc` may have pruned the imported one: HEADs are compared, not trees.) */
+const NIGHTLY = String.raw`[ -f "$VOLUME/${CUTOVER_HEAD}" ] || { echo "No import to compare with: run the import step first." >&2; exit 1; }
+IMPORTED=$(cat "$VOLUME/${CUTOVER_HEAD}")
+OUT=$(${OPS} nightly) || { echo "The nightly failed: $OUT" >&2; exit 1; }
+echo "Nightly: $OUT"
+[ -z "$(git -C "$CLONE" status --porcelain)" ] || { echo "The export left changes outside a commit in filmes-dados." >&2; exit 1; }
+HEAD=$(git -C "$CLONE" rev-parse HEAD)
+[ "$HEAD" = "$IMPORTED" ] || { echo "The export is not the imported filmes-dados: the nightly committed $(git -C "$CLONE" rev-parse --short HEAD) over the imported $(echo "$IMPORTED" | cut -c1-7). Roll back (maintenance, export, git)." >&2; exit 1; }
+echo "Empty diff: the export is the tree imported from $(git -C "$CLONE" rev-parse --short "$IMPORTED"), $(files) files."`
+
+/** users.sqlite back into the clone, as one commit by the engine's author,
+ * pushed with a lease on what the remote had (the nightly export replaces
+ * the branch, so the remote may hold another root). */
+const EXPORT = String.raw`BRANCH=$(git -C "$CLONE" symbolic-ref --short HEAD)
+echo "Before: filmes-dados at $(git -C "$CLONE" rev-parse --short HEAD), $(files) files."
+OUT=$(${OPS} export "$VOLUME/users.sqlite" "$CLONE") || { echo "data:export refused: $OUT" >&2; exit 1; }
+echo "Export: $OUT"
+git -C "$CLONE" add --all
+if [ -n "$(git -C "$CLONE" status --porcelain)" ]; then
+  GIT_AUTHOR_NAME=filmes GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME=filmes GIT_COMMITTER_EMAIL= \
+    git -C "$CLONE" commit --quiet -m "store rollback: export of users.sqlite"
+fi
+git -C "$CLONE" push --quiet --force-with-lease origin "HEAD:$BRANCH"
+echo "After: filmes-dados at $(git -C "$CLONE" rev-parse --short HEAD), $(files) files, pushed."`
+
+/** The app on the store and maintenance asked for, by a swap of the live
+ * image and database. */
+function restart(
+  vars: Readonly<Record<string, string>>,
+  unset: readonly string[],
+  paths: VpsPaths,
+) {
+  return String.raw`${setAppEnv(vars, unset)}
+echo "app.env: ${[...Object.entries(vars).map(([n, v]) => `${n}=${v}`), ...unset.map((n) => `no ${n}`)].join(', ')}."
+${swapApp({ image: 'live', database: 'live', withConfig: false }, paths)}`
+}
+
+/** One step of the cutover or of its rollback; see above. */
+export function storePlan({
+  step,
+  paths = ON_VPS,
+}: {
+  step: StoreStep
+  paths?: VpsPaths
+}): Step[] {
+  const scripts: Record<StoreStep, () => string> = {
+    maintenance: () => restart({ FILMES_MAINTENANCE: '1' }, [], paths),
+    pull: () => inLiveImage(PULL, paths),
+    import: () => inLiveImage(IMPORT, paths),
+    sqlite: () =>
+      restart(
+        { FILMES_DATA_STORE: 'sqlite', FILMES_MAINTENANCE: '1' },
+        [],
+        paths,
+      ),
+    nightly: () => inLiveImage(NIGHTLY, paths),
+    open: () => restart({}, ['FILMES_MAINTENANCE'], paths),
+    export: () => inLiveImage(EXPORT, paths),
+    git: () =>
+      restart({ FILMES_DATA_STORE: 'git' }, ['FILMES_MAINTENANCE'], paths),
+  }
+  if (!STORE_STEPS.includes(step))
+    throw new Error(`"${step}" is not a step: ${STORE_STEPS.join(', ')}.`)
+  return [{ name: `Store ${step}`, script: scripts[step]() }]
 }
