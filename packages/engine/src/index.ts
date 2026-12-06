@@ -364,6 +364,11 @@ export {
   type Tonight,
 } from './sessions/tonight.ts'
 export {
+  surpriseDraw,
+  type SurpriseDraw,
+  type SurpriseDrawRequest,
+} from './sessions/surprise.ts'
+export {
   JOIN_CODE_ALPHABET,
   JOIN_CODE_LENGTH,
   sessionByCode,
