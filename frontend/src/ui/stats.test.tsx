@@ -161,6 +161,26 @@ describe('the year tabs (#621)', () => {
     expect(screen.getByText(/Os filmes que você viu, em 2025/)).toBeTruthy()
   })
 
+  it('leads from a year to its Retrospectiva, when it is on offer (#624)', () => {
+    const { unmount } = render(
+      <StatsScreen slug="bruno" own={false} page={YEAR} />,
+    )
+    expect(
+      screen
+        .getByRole('link', { name: 'Retrospectiva de 2025 →' })
+        .getAttribute('href'),
+    ).toBe('/pessoas/bruno/retrospectiva/2025')
+    unmount()
+    // All time, and 2022, which has none on offer.
+    render(<StatsScreen slug="bruno" own={false} page={FULL} />)
+    const earlier = {
+      ...YEAR,
+      stats: { ...YEAR.stats, period: { year: 2022 } },
+    }
+    render(<StatsScreen slug="bruno" own={false} page={earlier} />)
+    expect(screen.queryByRole('link', { name: /^Retrospectiva/ })).toBeNull()
+  })
+
   it('has no tabs without an Assistida with a date', () => {
     render(<StatsScreen slug="quim" own={false} page={FEW} />)
     expect(screen.queryByRole('navigation', { name: 'Período' })).toBeNull()

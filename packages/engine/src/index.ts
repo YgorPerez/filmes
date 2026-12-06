@@ -875,6 +875,14 @@ export {
   type PersonStatsRequest,
 } from './stats/person-stats.ts'
 export type { FilmSet, StatsPeriod, Viewing } from './stats/film-set.ts'
+export {
+  yearInReview,
+  yearsInReview,
+  type ReviewChoice,
+  type ReviewViewing,
+  type YearInReview,
+  type YearInReviewRequest,
+} from './stats/year-in-review.ts'
 export type { StatsTotals } from './stats/sections/totals.ts'
 export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'
 export type { StatsDecade } from './stats/sections/decades.ts'

@@ -48,6 +48,7 @@ export function StatsScreen({
           slug={slug}
           years={page.stats.calendar.years}
           current={year}
+          reviewYears={page.reviewYears}
         />
       )}
       {page === null ? (
