@@ -162,7 +162,8 @@ const QUESTION_FILMS = `
 SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
 FROM entropia_movielens e
 JOIN filmes f ON f.id = e.filme_id
-WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?1)
+WHERE f.kind = 'film'
+  AND f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?1)
   AND f.id NOT IN (SELECT filme_id FROM adultos)
   AND f.id NOT IN (SELECT value FROM json_each(?2))
 ORDER BY e.entropia * ln(e.avaliacoes) DESC, f.votos DESC, f.id
@@ -171,7 +172,8 @@ LIMIT ?3`
 const BY_VOTES = `
 SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
 FROM filmes f
-WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?1)
+WHERE f.kind = 'film'
+  AND f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?1)
   AND f.id NOT IN (SELECT filme_id FROM adultos)
   AND f.id NOT IN (SELECT value FROM json_each(?2))
   AND f.id NOT IN (SELECT filme_id FROM entropia_movielens)

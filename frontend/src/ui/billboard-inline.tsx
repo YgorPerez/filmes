@@ -1,9 +1,10 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import type { ReactNode } from 'react'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD, titleKind } from './billboard.copy'
 import { ChosenReactions } from './billboard-chosen'
 import { INLINE_CARD } from './billboard-frame'
 import { Icon } from './billboard-icons'
+import { useTitleKind } from './billboard-kind'
 import { Copy, SendButton, Status } from './billboard-reply'
 import { askedParts } from './billboard-request'
 import { ShortfallStrip } from './billboard-shortfall'
@@ -63,9 +64,12 @@ function Changes({ billboard }: { billboard: BillboardModel }) {
 }
 
 /** Year and duration: the chips before the genres, the ones that are
- * numbers. */
-const factsOf = (chips: readonly string[]) =>
-  chips.filter((chip) => /^\d/u.test(chip)).join(' · ')
+ * numbers; a Série de TV says so after its year (#512). */
+const factsOf = (film: BillboardModel['films'][number]) =>
+  [
+    ...film.chips.filter((chip) => /^\d/u.test(chip)),
+    ...(film.show ? ['série'] : []),
+  ].join(' · ')
 
 /** The films, four facts each, a line per film, with its tags. */
 function InlineFilms({
@@ -76,11 +80,12 @@ function InlineFilms({
   tags: Readonly<Record<string, readonly RowTag[]>>
 }) {
   const { view } = BILLBOARD
+  const kind = useTitleKind()
   const chosen = new Set(
     Object.keys(tags).filter((id) => tags[id]?.includes('chosen')),
   )
   return (
-    <ol aria-label={view.list} className="flex flex-col gap-2xs">
+    <ol aria-label={view.list(kind)} className="flex flex-col gap-2xs">
       {films.map((film) => (
         <li
           key={film.id}
@@ -105,7 +110,7 @@ function InlineFilms({
             ))}
           </span>
           <span className="text-meta text-ink-2 tabular-nums">
-            {factsOf(film.chips)}
+            {factsOf(film)}
           </span>
         </li>
       ))}
@@ -235,7 +240,7 @@ function Closed({
         {chosen && (
           <>
             {' · '}
-            {view.chosen}{' '}
+            {view.chosen(titleKind(billboard))}{' '}
             <strong className="font-display font-bold text-ink">
               {chosen.title}
             </strong>
@@ -337,7 +342,7 @@ export function InlineBillboard({
       <Standing billboard={billboard} />
       {empty ? (
         <p className="flex items-start gap-sm text-ink">
-          {view.empty(billboard.request.parts)}
+          {view.empty(billboard.request.parts, titleKind(billboard))}
         </p>
       ) : (
         <InlineFilms films={billboard.films} tags={rowTags(billboard, tags)} />

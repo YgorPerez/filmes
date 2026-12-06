@@ -72,7 +72,7 @@ it("pins the dumps in the config folder's manifest", async () => {
 
   expect(code).toBe(0)
   const dumps = manifestOf(join(config, 'catalog-versions.json')).dumps
-  expect(Object.keys(dumps)).toHaveLength(17)
+  expect(Object.keys(dumps)).toHaveLength(19)
   expect(dumps).toHaveProperty(['title.akas.tsv.gz'])
   expect(Object.keys(dumps['title.basics.tsv.gz']!)).toEqual([
     'bytes',
@@ -99,8 +99,8 @@ it("pins the dumps in the config folder's manifest", async () => {
       .sort(),
   )
   expect(events.at(-1)).toEqual({
-    progress: 17,
-    total: 17,
+    progress: 19,
+    total: 19,
     message: 'Versões do Catálogo gravadas',
   })
 })

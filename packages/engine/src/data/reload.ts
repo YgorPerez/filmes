@@ -12,6 +12,7 @@
 // has go (#606).
 
 import { Effect } from 'effect'
+import { reloadEpisodes } from '../episodes/facts.ts'
 import { reloadImdb } from '../imports/imdb.ts'
 import { reloadLetterboxd } from '../imports/letterboxd.ts'
 import { reloadSimkl } from '../imports/simkl.ts'
@@ -34,7 +35,8 @@ export interface DataReload {
 
 /** Reloads the database's rows from filmes-dados: every Pessoa, the
  * Diário (#592), whom she follows, her Letterboxd, Trakt, IMDb and Simkl
- * imports, every Session, every Lista, and the Curtidas and Comentários públicos. Each step is its own
+ * imports, every Session, the episode histories (#513), every Lista, and the
+ * Curtidas and Comentários públicos. Each step is its own
  * write; the app holds its requests until the last one ends. */
 export const reloadData = Effect.gen(function* () {
   const people = yield* reloadPeople
@@ -45,6 +47,7 @@ export const reloadData = Effect.gen(function* () {
   yield* reloadImdb
   yield* reloadSimkl
   const sessions = yield* reloadSessions
+  yield* reloadEpisodes
   yield* reloadFilmLists
   yield* reloadHeartsComments
   // A Pessoa or a Session the store no longer has (an account deleted

@@ -6,8 +6,9 @@
 // (Wikidata's, else TMDB's BR certification, #568);
 // else the highest rating among the other systems, converted
 // (`faixas_etarias`); else OMDb's `Rated`, asked only for the films that
-// would reach the top `on_demand_reach` and converted by the MPA row. With
-// no rating at all, the film is out.
+// would reach the top `on_demand_reach` and converted by the MPA row. A
+// Série de TV [show] asks TMDB's content rating instead of OMDb (#510), BR
+// then US (`convertTmdbRating`). With no rating at all, the title is out.
 //
 // The child is not a Pessoa and has no stored age: it exists only in this
 // request.
@@ -17,6 +18,7 @@ import {
   AGE_SCALE,
   CLASSIND_PROPERTIES,
   convertRating,
+  convertTmdbRating,
   MPA,
   ratingAge,
   SYSTEM_ORDER,
@@ -24,6 +26,7 @@ import {
 import { requestLine } from '../../evidence/Evidence.ts'
 import { engineError } from '../../runtime/EngineError.ts'
 import { Omdb, OMDB_NAME } from '../../sources/Omdb.ts'
+import { Tmdb, TMDB_NAME } from '../../sources/Tmdb.ts'
 import { num, text } from '../../sqlite/row.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import type { Candidate } from '../candidates.ts'
@@ -133,6 +136,27 @@ const readRatings = (
     return ratings
   })
 
+/** A show's verdict by its TMDB content rating; out with none. */
+const showRating = (age: number, showId: string) =>
+  Effect.gen(function* () {
+    const answer = yield* (yield* Tmdb).contentRating(showId)
+    const converted =
+      answer === undefined
+        ? undefined
+        : convertTmdbRating(answer.country, answer.label)
+    if (answer === undefined || converted === undefined) return drop()
+    const [system, rating] = converted
+    return judge(age, showId, {
+      rating,
+      system,
+      label: answer.label,
+      converted: answer.country !== 'BR',
+      source: TMDB_NAME,
+      date: answer.date,
+      factId: answer.factId,
+    })
+  })
+
 const child = (age: number): Constraint => {
   const maxRating = AGE_SCALE.filter((r) => ratingAge(r) <= age).at(-1)
 
@@ -174,6 +198,7 @@ const child = (age: number): Constraint => {
     resolve: (_, film, consult) =>
       Effect.gen(function* () {
         if (!consult) return drop()
+        if (film.kind === 'show') return yield* showRating(age, film.id)
         const answer = yield* (yield* Omdb).ageRating(film.id)
         if (answer === undefined) return drop()
         const converted = convertRating(MPA, answer.rated)

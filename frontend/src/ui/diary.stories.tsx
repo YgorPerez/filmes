@@ -59,6 +59,7 @@ const SEARCH: SearchAnswer = {
     people: [],
     genres: [],
     series: [],
+    shows: [],
   },
 }
 
@@ -66,7 +67,10 @@ const CARD: FilmCard = {
   id: 'tt9000101',
   title: 'O Farol de Areia',
   originalTitle: null,
+  kind: 'film',
   year: 2012,
+  endYear: null,
+  seasons: null,
   runtime: 104,
   directors: ['Helena Prado'],
   poster: null,

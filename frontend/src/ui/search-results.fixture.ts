@@ -51,5 +51,6 @@ export const SEARCH_ANSWER: SearchAnswer = {
         exact: false,
       },
     ],
+    shows: [],
   },
 }

@@ -1,0 +1,34 @@
+[
+  {
+    "id": 1111111121,
+    "watched_at": "2025-03-01T22:00:00.000Z",
+    "action": "watch",
+    "type": "episode",
+    "episode": {"season": 1, "number": 1, "title": "Chegada", "ids": {"trakt": 611, "imdb": "tt9050711"}},
+    "show": {"title": "Vila Serena", "year": 2019, "ids": {"trakt": 61, "imdb": "tt9050701"}}
+  },
+  {
+    "id": 1111111122,
+    "watched_at": "2025-03-02T22:00:00.000Z",
+    "action": "watch",
+    "type": "episode",
+    "episode": {"season": 1, "number": 2, "title": "A Maré Volta", "ids": {"trakt": 612, "imdb": null}},
+    "show": {"title": "Vila Serena", "year": 2019, "ids": {"trakt": 61, "imdb": "tt9050701"}}
+  },
+  {
+    "id": 1111111123,
+    "watched_at": "2025-05-01T22:00:00.000Z",
+    "action": "watch",
+    "type": "episode",
+    "episode": {"season": 1, "number": 1, "title": "Chegada", "ids": {"trakt": 611, "imdb": "tt9050711"}},
+    "show": {"title": "Vila Serena", "year": 2019, "ids": {"trakt": 61, "imdb": "tt9050701"}}
+  },
+  {
+    "id": 1111111124,
+    "watched_at": "2025-04-01T22:00:00.000Z",
+    "action": "watch",
+    "type": "episode",
+    "episode": {"season": 1, "number": 1, "title": "Parte Um", "ids": {"trakt": 631, "imdb": "tt9050721"}},
+    "show": {"title": "O Vale Calado", "year": 2023, "ids": {"trakt": 63, "imdb": "tt9050702"}}
+  }
+]

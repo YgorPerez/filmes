@@ -82,6 +82,7 @@ export default defineTool({
   description:
     'Navega pelo Catálogo inteiro por critério, como a Galeria do app: "terror dos anos 80 que eu não vi", "drama ' +
     'francês com nota 8". Todo filtro é opcional e eles se somam (E); a nota mínima 7 da Recomendação não vale aqui. ' +
+    'Uma página é só de filmes ou, com `kind: "show"`, só de Séries de TV. ' +
     'Gênero, país e idioma vão pelo nome em português ("Terror", "França", "francês") ou pelo ID (o gênero do IMDb, ' +
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
     'As prateleiras (Criterion, Palma de Ouro, "os 250 de maior nota") são filtros: `curatedList`, `award` e `topRated`. ' +
@@ -89,6 +90,10 @@ export default defineTool({
     'nos filtros) e `next`, o cursor da página seguinte (null na última), que vai em `cursor` com os mesmos filtros e ' +
     'a mesma ordem. Serve a qualquer Dono; não grava nada.',
   input: z.object({
+    kind: z
+      .enum(['film', 'show'])
+      .optional()
+      .describe('film (o padrão): filmes; show: Séries de TV ("uma série")'),
     genres: z
       .array(name)
       .optional()

@@ -159,4 +159,41 @@ describe('household', () => {
       'set_services precisa de services',
     )
   })
+
+  test('the Progresso da Casa: marks a show "pela Casa", reads it and undoes it (#526)', async () => {
+    const c = await connect(useFixture(), 'bruno')
+    const marked = await c.ok('household', {
+      action: 'mark_episodes',
+      household: 'casa-do-bruno',
+      show: 'tt9050701',
+      upTo: 'tt9050712',
+    })
+    assert.deepEqual(
+      marked.marked.map((e: { code: string }) => e.code),
+      ['T1E1', 'T1E2'],
+    )
+    const read = await c.ok('household', {
+      action: 'progress',
+      household: 'casa-do-bruno',
+    })
+    assert.equal(read.shows[0].next.code, 'T2E1')
+    assert.equal(read.shows[0].by, 'bruno')
+    const undone = await c.ok('household', {
+      action: 'unmark_episodes',
+      household: 'casa-do-bruno',
+      show: 'tt9050701',
+      episodes: ['tt9050711', 'tt9050712'],
+    })
+    assert.equal(undone.progress, null)
+    assert.equal(
+      (
+        await c.error('household', {
+          action: 'mark_episodes',
+          household: 'casa-do-bruno',
+          show: 'tt9050701',
+        })
+      ).error.message,
+      'mark_episodes precisa de show e upTo',
+    )
+  })
 })

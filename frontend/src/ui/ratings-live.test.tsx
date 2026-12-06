@@ -42,7 +42,10 @@ const PICKED: FilmCard = {
   id: 'tt9000601',
   title: 'Pequenos Milagres',
   originalTitle: null,
+  kind: 'film',
   year: 2019,
+  endYear: null,
+  seasons: null,
   runtime: null,
   directors: [],
   poster: null,
@@ -162,6 +165,7 @@ const GODFATHER_SEARCH = {
     people: [],
     genres: [],
     series: [],
+    shows: [],
   },
 }
 

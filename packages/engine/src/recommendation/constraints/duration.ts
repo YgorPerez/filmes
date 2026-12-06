@@ -1,6 +1,7 @@
 // Duração máxima [duration]: passes the film that fits the time asked
 // (`restricoes/duracao.py`). A film with no runtime in the Catálogo is out:
-// nobody can say it fits.
+// nobody can say it fits. A Série de TV fits by its episodes' runtime
+// (#512; `Candidate.runtimeMinutes`).
 
 import { Effect } from 'effect'
 import { requestLine } from '../../evidence/Evidence.ts'
@@ -31,7 +32,7 @@ const duration = (max: number): Constraint => ({
                   pass([
                     requestLine(
                       film.id,
-                      `duração ${durationText(film.runtimeMinutes)}, dentro do limite de ${durationText(max)}`,
+                      `${film.kind === 'show' ? 'episódios de' : 'duração'} ${durationText(film.runtimeMinutes)}, dentro do limite de ${durationText(max)}`,
                       'IMDb',
                       film.imdbDate,
                       film.id,

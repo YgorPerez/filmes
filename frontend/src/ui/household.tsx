@@ -10,6 +10,7 @@ import { HouseholdCollectionSection } from './household-collection'
 import { HouseholdDefaultsSection } from './household-defaults'
 import { HouseholdHistorySection } from './household-history'
 import { HouseholdServicesSection } from './household-services'
+import { HouseholdShows } from './household-shows'
 import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonVariants } from './kit/button-variants'
@@ -25,7 +26,8 @@ import { Alert, Notice } from './kit/status'
 // bottom, renaming and deleting it. The page is the anchor the next tickets
 // add sections to, each a section component of its own placed between the
 // members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
-// Serviços (#494), Coleção (#656), Lista da Casa (#502) and Sessões (#492).
+// Serviços (#494), Coleção (#656), Lista da Casa (#502), Continuar
+// assistindo (#526) and Sessões (#492).
 
 const page = HOUSEHOLDS.page
 
@@ -308,6 +310,9 @@ type HouseholdScreenProps = {
   >
   /** The Lista da Casa's section (#502), which its route reads apart. */
   list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
+  /** Where the Casa stopped in each show (#526), which its route reads
+   * apart; absent when the engine cannot say. */
+  shows?: ComponentProps<typeof HouseholdShows>
 }
 
 /** The Casa's name, who made it and when, and what its last form heard
@@ -352,6 +357,7 @@ export function HouseholdScreen({
   defaults,
   collection,
   list,
+  shows,
 }: HouseholdScreenProps) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
@@ -389,6 +395,7 @@ export function HouseholdScreen({
           {list && (
             <HouseholdListPanel household={household.household} {...list} />
           )}
+          {shows && <HouseholdShows {...shows} />}
           <HouseholdHistorySection history={household.history} />
           <Manage household={household} refusal={refusal} />
         </>

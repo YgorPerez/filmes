@@ -47,6 +47,8 @@ test('an actor’s place in the top-billed credits of each film', async () => {
   expect(page.roles.map((r) => r.role)).toEqual(['cast'])
   expect(page.roles[0]!.films.map((f) => [f.title, f.year, f.billing])).toEqual(
     [
+      // A Série de TV she is in (#509's cast edge) is one of her titles.
+      ['O Vale Calado', 2023, null],
       ['Voo Noturno', 2021, 2],
       ['Escala em Lisboa', 2020, null],
       ['Ponte Aérea', 2016, null],

@@ -97,6 +97,33 @@ function GroupPickActions({ busy }: { busy: boolean }) {
   )
 }
 
+/** The groups as cards to mark; `full` once `max` are marked. */
+function GroupCards({
+  choices,
+  full,
+  onToggle,
+}: {
+  choices: NonNullable<PairwisePage['groups']>['choices']
+  full: boolean
+  onToggle: (on: boolean) => void
+}) {
+  return (
+    <fieldset className="flex flex-col gap-md">
+      <legend className="sr-only">{GROUP_PICK.legend}</legend>
+      <div className="grid max-w-[880px] gap-md min-[560px]:grid-cols-2">
+        {choices.map((group) => (
+          <GroupCard
+            key={group.id}
+            group={group}
+            full={full}
+            onToggle={onToggle}
+          />
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
 /** `/participar/perguntas` before the pairs (#415): "Qual destes grupos tem
  * mais a sua cara?", the groups as cards to mark, 1 to `max` of them, as a
  * plain form to `/participar/perguntas/grupos` (with the JavaScript, by
@@ -134,19 +161,11 @@ export function GroupPickQuestion({
         {(busy) => (
           <>
             <LinkFields link={link} />
-            <fieldset className="flex flex-col gap-md">
-              <legend className="sr-only">{GROUP_PICK.legend}</legend>
-              <div className="grid max-w-[880px] gap-md min-[560px]:grid-cols-2">
-                {choices.map((group) => (
-                  <GroupCard
-                    key={group.id}
-                    group={group}
-                    full={picked >= max}
-                    onToggle={(on) => setPicked((n) => n + (on ? 1 : -1))}
-                  />
-                ))}
-              </div>
-            </fieldset>
+            <GroupCards
+              choices={choices}
+              full={picked >= max}
+              onToggle={(on) => setPicked((n) => n + (on ? 1 : -1))}
+            />
             <p
               aria-live="polite"
               className="text-meta font-bold text-ink tabular-nums"

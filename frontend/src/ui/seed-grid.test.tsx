@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Grade de sementes (#499, map #455): tiles to pick "like tonight",
 // the picks above, 3 similar tiles after each pick, at most 5.
 import {
@@ -31,10 +31,12 @@ function Held({
   attendees = ['bruno'],
   start = [],
   loaders: given,
+  kind = 'film',
 }: {
   attendees?: string[]
   start?: ChosenFilm[]
   loaders?: SeedLoaders
+  kind?: 'film' | 'show'
 }) {
   const [chosen, setChosen] = useState<readonly ChosenFilm[]>(start)
   const [mine] = useState(spied)
@@ -45,6 +47,7 @@ function Held({
     take: (film) => setChosen((now) => [...now, film]),
     drop: (id) => setChosen((now) => now.filter((f) => f.id !== id)),
     loaders,
+    kind,
   })
   return (
     <>
@@ -143,6 +146,31 @@ it('asks for the Presentes before it loads, and loads again when they change', a
       attendees: ['bruno', 'iara'],
       picked: [],
     }),
+  )
+})
+
+it('with Séries de TV, asks for shows, loads again and says séries (#531)', async () => {
+  const loaders = spied()
+  const { rerender } = render(<Held loaders={loaders} />)
+  await screen.findByRole('heading', { name: SEED_GRID.title })
+  rerender(<Held loaders={loaders} kind="show" />)
+  await waitFor(() =>
+    expect(loaders.grid).toHaveBeenLastCalledWith({
+      attendees: ['bruno'],
+      picked: [],
+      kind: 'show',
+    }),
+  )
+  expect(
+    await screen.findByRole('heading', { name: SEED_GRID.showTitle }),
+  ).toBeTruthy()
+  await userEvent.click(
+    await screen.findByRole('button', { name: /^Vila Serena/u }),
+  )
+  await waitFor(() =>
+    expect(loaders.expand).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'show' }),
+    ),
   )
 })
 

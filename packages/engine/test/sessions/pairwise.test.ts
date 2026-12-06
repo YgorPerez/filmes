@@ -70,6 +70,21 @@ describe('pairwiseQuestions', () => {
       expect(ids(quim.pairs).flat()).not.toContain(seen)
   })
 
+  test('never asks about a Série de TV, however many votes it has (#507)', async () => {
+    const fixture = useFixture()
+    const session = await open(fixture)
+
+    const teo = await fixture.ok(
+      pairwiseQuestions({ session, person: 'teo' }),
+      weightsWith(fixture, 'pairs = 10', 'pairs = 40'),
+    )
+
+    const asked = ids(teo.pairs).flat()
+    expect(asked.length).toBeGreaterThan(20)
+    for (const show of ['tt9050701', 'tt9050702', 'tt9050703'])
+      expect(asked).not.toContain(show)
+  })
+
   test('asks as many pairs as `[pairwise] pairs` says', async () => {
     const fixture = useFixture()
     const session = await open(fixture)

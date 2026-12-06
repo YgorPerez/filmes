@@ -1,0 +1,29 @@
+{
+  "request": {
+    "path": "/sync/ratings",
+    "body": {
+      "episodes": [
+        {
+          "ids": {
+            "imdb": "tt9050714"
+          },
+          "rating": 7
+        }
+      ]
+    }
+  },
+  "response": {
+    "added": {
+      "movies": 0,
+      "shows": 0,
+      "seasons": 0,
+      "episodes": 1
+    },
+    "not_found": {
+      "movies": [],
+      "shows": [],
+      "seasons": [],
+      "episodes": []
+    }
+  }
+}

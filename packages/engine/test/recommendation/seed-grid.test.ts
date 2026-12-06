@@ -8,6 +8,8 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   expandSeed,
   importLetterboxd,
+  personRate,
+  personRatingsOf,
   personVeto,
   seedGrid,
 } from '../../src/index.ts'
@@ -123,6 +125,67 @@ describe('seedGrid', () => {
       seedGrid({ attendees: ['teo'], picked: six }),
     )
     expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
+  })
+})
+
+// The fixture's Séries de TV (#507): Vila Serena (52,000 votes), O Vale
+// Calado (18,000) and Estação Norte (9,000).
+const SHOWS = ['tt9050701', 'tt9050702', 'tt9050703']
+
+describe('seedGrid of Séries de TV (#531)', () => {
+  test('with kind show, the tiles are Séries de TV only, the most voted first', async () => {
+    const fixture = useFixture()
+    const grid = await fixture.ok(
+      seedGrid({ attendees: ['teo'], kind: 'show' }),
+    )
+    expect(grid.tiles.map((t) => t.id)).toEqual(SHOWS)
+    expect(new Set(grid.tiles.map((t) => t.origin))).toEqual(
+      new Set(['popular']),
+    )
+  })
+
+  test('a Nota of a show seeds the grid of shows, never the one of films', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [{ film: 'tt9050703', rating: 10 }],
+        author: { name: 'Dono', email: 'dono@example.org' },
+      }),
+    )
+    expect(
+      await fixture.ok(
+        personRatingsOf({ person: 'teo', films: ['tt9050703'] }),
+      ),
+    ).toEqual({ tt9050703: 10 })
+
+    const shows = await fixture.ok(
+      seedGrid({ attendees: ['teo'], kind: 'show' }),
+    )
+    expect(shows.tiles[0]).toMatchObject({
+      id: 'tt9050703',
+      origin: 'rating',
+      newToThem: false,
+    })
+    const films = await fixture.ok(seedGrid({ attendees: ['teo'] }))
+    expect(films.tiles.map((t) => t.id)).not.toContain('tt9050703')
+  })
+
+  test('expandSeed of a show opens only shows', async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(
+      expandSeed({
+        attendees: ['teo'],
+        filmId: 'tt9050701',
+        shown: ['tt9050701'],
+        kind: 'show',
+      }),
+    )
+    for (const tile of opened) expect(SHOWS).toContain(tile.id)
+    const fromFilms = await fixture.ok(
+      expandSeed({ attendees: ['teo'], filmId: 'tt9050701', shown: [] }),
+    )
+    for (const tile of fromFilms) expect(SHOWS).not.toContain(tile.id)
   })
 })
 

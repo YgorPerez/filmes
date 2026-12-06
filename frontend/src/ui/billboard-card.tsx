@@ -17,6 +17,7 @@ import { NewSticker, PriceSticker, Sticker } from './kit/sticker'
 import { TapeCase } from './kit/tape-case'
 import { TrailerPlayer } from './kit/trailer-player'
 import { BILLBOARD } from './billboard.copy'
+import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls } from './billboard-card-marks'
@@ -293,6 +294,10 @@ function Header({
           {film.synopsis}
         </p>
       )}
+      {film.show && (
+        // A Série de TV (#512): its seasons and its episodes' runtime.
+        <p className="text-meta text-ink-2">{film.show}</p>
+      )}
       <Chips film={film} trailerLink={trailerLink} />
       <FilmNotes film={film} />
       <FilmDetails details={film.details} density="compact" />
@@ -411,6 +416,7 @@ function Why({
   open: boolean
 }) {
   const { card } = BILLBOARD
+  const kind = useTitleKind()
   const known = byslug(people)
   const without = film.withoutFact.flatMap((slug) => known.get(slug) ?? [])
   if (
@@ -446,7 +452,7 @@ function Why({
         ))}
         {without.length > 0 && (
           <li className="text-evidence text-ink-2">
-            {card.withoutFact(namesOf(without))}
+            {card.withoutFact(namesOf(without), kind)}
           </li>
         )}
       </ul>

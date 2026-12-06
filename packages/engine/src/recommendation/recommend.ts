@@ -67,6 +67,7 @@ import {
   chooseCandidates,
   type Candidate,
   type CandidateSelection,
+  type TitleKind,
 } from './candidates.ts'
 import {
   makeConstraintSet,
@@ -189,6 +190,8 @@ export interface RefusedNomination {
 
 export interface Recommendation {
   readonly attendees: ReadonlyArray<string>
+  /** Only on a list of Séries de TV (#512); a list of films has none. */
+  readonly kind?: 'show'
   readonly rule: ReturnType<typeof ruleToJson>
   /** By Presente with a reaction in her recent shared Sessions, rounded to
    * 4 places; empty when the Regra or a Session alone does not weigh it. */
@@ -253,6 +256,8 @@ export interface RankOptions {
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
   readonly relax?: boolean
+  /** Films or Séries de TV (#512); films when absent. */
+  readonly kind?: TitleKind
   /** The Lista da Casa of the Session's Casa (#502): film → the name of
    * who put it there. Its films get a bonus and a line, and Só das listas
    * keeps them. */
@@ -366,7 +371,9 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
     const { attendees, selection, regenerate } = options
 
     // Every Presente's Vetos hold, whatever the Regra.
-    const eligible = selection?.films ?? (yield* chooseCandidates(db, weights))
+    const eligible =
+      selection?.films ??
+      (yield* chooseCandidates(db, weights, options.kind ?? 'film'))
     const moods = yield* resolveMoods(options.moods ?? [])
     for (const warning of moods.warnings) yield* run.warn(warning)
     const panel = yield* resolvePanel(options.panel)
@@ -426,7 +433,10 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
         householdList: options.householdList,
       }),
       ...(options.session !== undefined && { session: options.session }),
-      yearAsked: (options.constraints ?? []).some((c) => c.name === 'year'),
+      // A year Restrição, or the Novo ↔ Clássico slider off its default.
+      yearAsked:
+        (options.constraints ?? []).some((c) => c.name === 'year') ||
+        panel.steps.era !== undefined,
       ...(options.adjustment !== undefined && {
         adjustment: options.adjustment,
       }),
@@ -1302,6 +1312,7 @@ const recommendation = (
     const { attendees, regenerate } = r.options
     return {
       attendees,
+      ...(r.options.kind === 'show' && { kind: 'show' as const }),
       rule: ruleToJson(r.rule),
       satisfaction: Object.fromEntries(
         [...(group?.people ?? [])].map(([p, s]) => [
@@ -1521,6 +1532,8 @@ export interface RecommendRequest extends ConstraintRequest {
   /** The Aposta's draws (#178); a Session gives its id. Without it, no
    * bet. */
   readonly seed?: string
+  /** Films or Séries de TV, never both (#512); films when absent. */
+  readonly kind?: TitleKind
   /** The slug of the Casa the Session is of (#489): its Lista da Casa
    * (#502) pulls the order, and its Sessions make the Satisfação window
    * (#492). A redo gives its Session's. */
@@ -1632,6 +1645,7 @@ export const rankRequestOn = (
       }),
       ...(request.relax && { relax: true }),
       ...(request.recordRemoved && { recordRemoved: true }),
+      ...(request.kind !== undefined && { kind: request.kind }),
       ...(regenerate !== undefined && { regenerate }),
       ...(seed !== undefined && { seed }),
       ...(request.session != null && { session: request.session }),

@@ -99,7 +99,7 @@ const INVALID_FILES: ReadonlyArray<[string, string, string]> = [
   [
     'an Ajuste with an unknown link',
     "---\nname: Ana\nadjustments:\n- {link: elenco, level: none, date: '2026-01-01'}\n---\n",
-    "elo do Ajuste inválido: 'elenco' (use director, writer, cast, series, genre, cinematography, producer)",
+    "elo do Ajuste inválido: 'elenco' (use director, writer, cast, series, genre, cinematography, producer, creator)",
   ],
   [
     'an Ajuste at normal',

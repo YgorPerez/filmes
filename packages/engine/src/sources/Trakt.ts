@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { Context, Effect } from 'effect'
+import { Context, Effect, Result } from 'effect'
 import { field } from './json.ts'
 import { Environment } from '../runtime/Environment.ts'
+import type { Run } from '../runtime/Run.ts'
 import { getJson, postJson, SourceFailure, Transport } from './Source.ts'
 
 /** What the app answers when Trakt refused the Pessoa's refresh token
@@ -33,24 +34,63 @@ const SKIPPED = Symbol('no Trakt consent')
 const failure = (reason: string) =>
   new SourceFailure({ reason, transient: false })
 
-/** The IMDb ids in Trakt's `not_found.movies`, or `null` when the answer
- * has no such list. */
+/** What a send posts: films, episodes or both, as Trakt's sync takes them. */
+export interface TraktItems {
+  readonly movies?: ReadonlyArray<unknown>
+  readonly episodes?: ReadonlyArray<unknown>
+}
+
+/** The IMDb ids in Trakt's `not_found.movies` and `not_found.episodes`, or
+ * `null` when the answer has neither list. */
 const notFound = (response: unknown): ReadonlyArray<string> | null => {
-  const movies = field(field(response, 'not_found'), 'movies')
-  if (!Array.isArray(movies)) return null
-  return movies.flatMap((movie: unknown) => {
-    const imdb = field(field(movie, 'ids'), 'imdb')
+  const missing = field(response, 'not_found')
+  const lists = [field(missing, 'movies'), field(missing, 'episodes')].filter(
+    Array.isArray,
+  )
+  if (lists.length === 0) return null
+  return lists.flat().flatMap((item: unknown) => {
+    const imdb = field(field(item, 'ids'), 'imdb')
     return typeof imdb === 'string' ? [imdb] : []
   })
 }
 
-/** Posts `movies` to the Pessoa's Trakt. `null` when she has not consented,
- * `TRAKT_REVOKED` when her grant was refused; otherwise the films Trakt did
+// Only the date is known. Noon UTC keeps the date in the app's time zone
+// and gives a stable timestamp when Trakt deduplicates a retried POST.
+export const traktTimestamp = (date: string) => `${date}T12:00:00.000Z`
+
+/** Runs a send to Trakt after the write it follows: the warnings it
+ * gathered, with `failed` added when Trakt failed, took too long or the
+ * send broke. The write stays either way. */
+export const guardTraktSend = <E, R>(
+  failed: string,
+  send: (warnings: string[]) => Effect.Effect<ReadonlyArray<string>, E, R>,
+): Effect.Effect<ReadonlyArray<string>, never, R> => {
+  const warnings: string[] = []
+  return send(warnings).pipe(
+    // Leave room for the write under the web proxy's timeout.
+    Effect.timeoutOrElse({
+      duration: '45 seconds',
+      orElse: () => Effect.succeed([...warnings, failed]),
+    }),
+    // A bug, not Trakt: logged without the tokens or the request, and the
+    // write still answers with the warning.
+    Effect.catchDefect((defect) =>
+      Effect.logError(
+        'Trakt sync defect',
+        defect instanceof Error ? `${defect.name}: ${defect.message}` : '',
+      ).pipe(Effect.as([...warnings, failed])),
+    ),
+    Effect.orElseSucceed(() => [...warnings, failed]),
+  )
+}
+
+/** Posts `body` to the Pessoa's Trakt. `null` when she has not consented,
+ * `TRAKT_REVOKED` when her grant was refused; otherwise the titles Trakt did
  * not find, which are a gap in its data and not a failure: the rest was
  * written. */
 export const writeTrakt = (
   kind: 'history' | 'ratings',
-  movies: ReadonlyArray<unknown>,
+  body: TraktItems,
   connection: TraktConnection,
   person: string,
 ) =>
@@ -67,7 +107,6 @@ export const writeTrakt = (
       if (token === TRAKT_REVOKED) return TRAKT_REVOKED
     }
     const path = `/sync/${kind}`
-    const body = { movies }
     const json = JSON.stringify(body)
     const hash = createHash('sha256').update(json).digest('hex').slice(0, 12)
     const response = yield* transport.answer(
@@ -112,17 +151,35 @@ interface TraktLists {
   readonly history: ReadonlyArray<unknown>
   readonly ratings: ReadonlyArray<unknown>
   readonly watchlist: ReadonlyArray<unknown>
+  /** Its Séries de TV (#515), by the snapshot's keys: a list that did not
+   * answer is left out. */
+  readonly shows: Partial<Record<TraktShowList, ReadonlyArray<unknown>>>
+  /** Why a list of the shows did not answer, or null. */
+  readonly showsFailed: string | null
 }
+
+/** The snapshot's keys of a profile's Séries de TV lists (#515). */
+export const TRAKT_SHOW_LISTS = [
+  'episodeHistory',
+  'showRatings',
+  'episodeRatings',
+  'showWatchlist',
+] as const
+
+type TraktShowList = (typeof TRAKT_SHOW_LISTS)[number]
 
 /** The recordings' name of a profile: `me` (the connected account) or the
  * username, lower case. */
 const recordingUser = (user: string) => user.toLowerCase()
 
 /** Reads the films of a Trakt profile (#269): its whole history, page by
- * page, its ratings and its watchlist. `user` is `me` with the Pessoa's
- * `token` (her own account, private or not), or a public username with the
- * client id alone. A 404 is `missing`, a 401 or 403 `private`; the rest is
- * a `SourceFailure`. Recorded as `get-<user>-<list>[-<page>].json`. */
+ * page, its ratings and its watchlist; and its Séries de TV (#515): the
+ * episode history, page by page, the show and episode ratings and the show
+ * watchlist. `user` is `me` with the Pessoa's `token` (her own account,
+ * private or not), or a public username with the client id alone. A 404 is
+ * `missing`, a 401 or 403 `private`; the rest is a `SourceFailure`. A list
+ * of the shows that fails is left out, with its reason: the films still
+ * come. Recorded as `get-<user>-<list>[-<page>].json`. */
 export const readTraktLists = (
   user: string,
   clientId: string,
@@ -159,28 +216,68 @@ export const readTraktLists = (
         : Array.isArray(answer)
           ? answer
           : 'missing'
-    const history: unknown[] = []
-    for (let page = 1; page <= PAGES; page++) {
-      const answer = outcome(
-        yield* list(
-          `/history/movies?page=${page}&limit=${PAGE}`,
-          `history-${page}`,
-        ),
-      )
-      if (typeof answer === 'string') {
-        if (page === 1) return answer
-        break
-      }
-      history.push(...answer)
-      if (answer.length < PAGE) break
-    }
+    /** Every page of a paged list, or the first page's failure. */
+    const paged = (path: string, key: string) =>
+      Effect.gen(function* () {
+        const items: unknown[] = []
+        for (let page = 1; page <= PAGES; page++) {
+          const answer = outcome(
+            yield* list(`${path}?page=${page}&limit=${PAGE}`, `${key}-${page}`),
+          )
+          if (typeof answer === 'string') {
+            if (page === 1) return answer
+            break
+          }
+          items.push(...answer)
+          if (answer.length < PAGE) break
+        }
+        return items
+      })
+    const history = yield* paged('/history/movies', 'history')
+    if (typeof history === 'string') return history
     const ratings = outcome(yield* list('/ratings/movies', 'ratings'))
     if (typeof ratings === 'string') return ratings
     const watchlist = outcome(yield* list('/watchlist/movies', 'watchlist'))
+    const shows: Partial<Record<TraktShowList, ReadonlyArray<unknown>>> = {}
+    let showsFailed: string | null = null
+    const reads: ReadonlyArray<
+      readonly [
+        TraktShowList,
+        Effect.Effect<
+          ReadonlyArray<unknown> | TraktReadFailure,
+          SourceFailure,
+          Run
+        >,
+      ]
+    > = [
+      ['episodeHistory', paged('/history/episodes', 'history-episodes')],
+      [
+        'showRatings',
+        Effect.map(list('/ratings/shows', 'ratings-shows'), outcome),
+      ],
+      [
+        'episodeRatings',
+        Effect.map(list('/ratings/episodes', 'ratings-episodes'), outcome),
+      ],
+      [
+        'showWatchlist',
+        Effect.map(list('/watchlist/shows', 'watchlist-shows'), outcome),
+      ],
+    ]
+    for (const [key, read] of reads) {
+      const answer = yield* Effect.result(read)
+      if (Result.isFailure(answer)) showsFailed ??= answer.failure.reason
+      else if (typeof answer.success !== 'string') shows[key] = answer.success
+      // A profile may hide its watchlist alone: then it has none here.
+      else if (key === 'showWatchlist') shows[key] = []
+      else showsFailed ??= 'resposta sem a lista'
+    }
     return {
       history,
       ratings,
       // A profile may hide its watchlist alone: then it has none here.
       watchlist: typeof watchlist === 'string' ? [] : watchlist,
+      shows,
+      showsFailed,
     } satisfies TraktLists
   })

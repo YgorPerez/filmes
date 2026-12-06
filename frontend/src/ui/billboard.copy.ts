@@ -15,6 +15,41 @@ const andList = (items: readonly string[]) =>
 const BILLBOARD_PANEL_CHOSEN = (steps: readonly string[]) =>
   `Painel: ${steps.length > 0 ? steps.join(' · ') : 'tudo no padrão'}`
 
+/** What the Cartaz's titles are: films, or Séries de TV in a show
+ * Sessão (#804). */
+export type TitleKind = 'film' | 'show'
+
+/** The kind of a Cartaz: films unless its model says `show`. */
+export const titleKind = (model: { readonly kind?: 'show' }): TitleKind =>
+  model.kind ?? 'film'
+
+/** A title of the Cartaz's kind, in each form its words take. */
+const NOUN = {
+  film: {
+    one: 'filme',
+    many: 'filmes',
+    the: 'o filme',
+    this: 'este filme',
+    these: 'estes filmes',
+    none: 'Nenhum filme',
+    chosen: 'Filme escolhido',
+    list: 'Os filmes do Cartaz',
+  },
+  show: {
+    one: 'série',
+    many: 'séries',
+    the: 'a série',
+    this: 'esta série',
+    these: 'estas séries',
+    none: 'Nenhuma série',
+    chosen: 'Série escolhida',
+    list: 'As séries do Cartaz',
+  },
+} as const satisfies Record<TitleKind, Record<string, string>>
+
+/** "Filme escolhido" or "Série escolhida". */
+export const chosenTitle = (kind: TitleKind = 'film') => NOUN[kind].chosen
+
 export const BILLBOARD = {
   label: 'Cartaz',
   dropped: 'Saiu da prateleira:',
@@ -35,14 +70,16 @@ export const BILLBOARD = {
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
   /** The mark of an Evidência against the film (#272), and its key. */
   against: 'pesa contra',
-  againstLegend: 'a Evidência fala contra o filme, como um Já visto.',
+  againstLegend: (kind: TitleKind = 'film') =>
+    `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
   /** The Evidência every film of a section shares, said once under its
    * title (#272). */
   shared: 'Vale para todos desta seção',
   /** Who has no Fato about any film of the section, said there once. */
-  sharedWithoutFact: (names: string) => `${names}: sem fato sobre estes filmes`,
-  empty:
-    'Nenhum filme passou nas Restrições. Abra outra Sessão com menos limites.',
+  sharedWithoutFact: (names: string, kind: TitleKind = 'film') =>
+    `${names}: sem fato sobre ${NOUN[kind].these}`,
+  empty: (kind: TitleKind = 'film') =>
+    `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
   strength: { strong: 'forte', moderate: 'moderada', weak: 'fraca' },
   strengthLabel: (name: string) => `Força ${name}`,
   /** Who an Evidência or a Nota prevista is about, in the Cartaz's names
@@ -76,7 +113,8 @@ export const BILLBOARD = {
     why: 'Por que cada um vai gostar',
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
-    withoutFact: (names: string) => `${names}: sem fato sobre este filme`,
+    withoutFact: (names: string, kind: TitleKind = 'film') =>
+      `${names}: sem fato sobre ${NOUN[kind].this}`,
     /** What the Dono gave it in this Session (#272). */
     notes: 'Você marcou',
     notesStars: (n: number) => `${n} de 5 estrelas`,
@@ -102,16 +140,17 @@ export const BILLBOARD = {
 
   marks: {
     seen: 'Já vi',
-    seenGroup: (n: number) => `Já vi o filme ${n}`,
+    seenGroup: (n: number, kind: TitleKind = 'film') =>
+      `Já vi ${NOUN[kind].the} ${n}`,
     all: 'Todos',
-    ratingLabel: (who: string, n: number) =>
-      `nota de ${who} para o filme ${n}, de 1 a 10`,
+    ratingLabel: (who: string, n: number, kind: TitleKind = 'film') =>
+      `nota de ${who} para ${NOUN[kind].the} ${n}, de 1 a 10`,
     note: (name: string | null) =>
       name === null ? 'Sua nota' : `Nota de ${name}`,
     /** The Já vi note's field: "o que Iara achou (opcional)". */
     thought: (who: string) => `o que ${who} achou (opcional)`,
-    thoughtLabel: (who: string, n: number) =>
-      `o que ${who} achou do filme ${n}`,
+    thoughtLabel: (who: string, n: number, kind: TitleKind = 'film') =>
+      `o que ${who} achou ${kind === 'show' ? 'da série' : 'do filme'} ${n}`,
     swap: 'Trocar',
     /** Why the Trocar came on by itself (#326): "Trocar marcado: você já
      * viu", "Trocar marcado: 2 estrelas". */
@@ -129,7 +168,8 @@ export const BILLBOARD = {
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',
-    commentLabel: (n: number) => `comentário sobre o filme ${n}`,
+    commentLabel: (n: number, kind: TitleKind = 'film') =>
+      `comentário sobre ${NOUN[kind].the} ${n}`,
   },
 
   reply: {
@@ -203,17 +243,20 @@ export const BILLBOARD = {
       'Sem JavaScript as marcações não saem daqui: responda no chat ou ative o JavaScript.',
     /** What was marked, in a sentence: "1 Trocar, 1 Já vi e estrelas em
      * 2 filmes". Empty with nothing marked. */
-    summary: (counts: {
-      swap: number
-      never: number
-      seen: number
-      rewatch?: number
-      stars: number
-      comments: number
-      addition: boolean
-      mood: boolean
-      bringBack?: number
-    }) =>
+    summary: (
+      counts: {
+        swap: number
+        never: number
+        seen: number
+        rewatch?: number
+        stars: number
+        comments: number
+        addition: boolean
+        mood: boolean
+        bringBack?: number
+      },
+      kind: TitleKind = 'film',
+    ) =>
       andList(
         [
           counts.swap > 0 && `${counts.swap} Trocar`,
@@ -221,7 +264,7 @@ export const BILLBOARD = {
           counts.seen > 0 && `${counts.seen} Já vi`,
           (counts.rewatch ?? 0) > 0 && `${counts.rewatch} Reveria`,
           counts.stars > 0 &&
-            `estrelas em ${plural(counts.stars, 'filme', 'filmes')}`,
+            `estrelas em ${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)}`,
           counts.comments > 0 &&
             plural(counts.comments, 'comentário', 'comentários'),
           counts.addition && 'o acrescentar',
@@ -239,7 +282,7 @@ export const BILLBOARD = {
     loading: 'Montando o Cartaz…',
     /** The view's one h1, for a screen reader: "Cartaz: Vocês dois". */
     heading: (who: string) => `Cartaz: ${who}`,
-    list: 'Os filmes do Cartaz',
+    list: (kind: TitleKind = 'film') => NOUN[kind].list,
     mark: 'Marcar',
     open: 'Ver o Cartaz',
     markAgain: 'Marcar de novo',
@@ -248,7 +291,7 @@ export const BILLBOARD = {
     tag: { swap: 'Trocar', seen: 'Já vi', chosen: 'Escolhido' },
     /** A Session with its Feedback, on the inline card (#277). */
     closed: 'Sessão fechada',
-    chosen: 'Filme escolhido:',
+    chosen: (kind: TitleKind = 'film') => `${NOUN[kind].chosen}:`,
     /** "v2" beside the label, from the second version on. */
     version: (n: number) => `v${n}`,
     /** What a regenerate changed, on the inline card: "Saiu: Cais 2
@@ -267,14 +310,14 @@ export const BILLBOARD = {
     /** No film passed: the limits the Dono asked for, out of the request's
      * parts (none: the minimum IMDb rating alone), and what to say to
      * Claude (#277). */
-    empty: (parts: readonly string[]) => {
+    empty: (parts: readonly string[], kind: TitleKind = 'film') => {
       const limits = askedParts(parts)
       const passed =
         limits.length === 0
-          ? 'Nenhum filme passou neste pedido.'
+          ? `${NOUN[kind].none} passou neste pedido.`
           : limits.length === 1
-            ? `Nenhum filme passou no limite ${limits[0]}.`
-            : `Nenhum filme passou nos limites deste pedido (${limits.join(' · ')}).`
+            ? `${NOUN[kind].none} passou no limite ${limits[0]}.`
+            : `${NOUN[kind].none} passou nos limites deste pedido (${limits.join(' · ')}).`
       const ask =
         limits.length === 0
           ? 'Peça outro no chat.'

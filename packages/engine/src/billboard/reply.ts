@@ -261,6 +261,47 @@ const readMarks = (
     }
   })
 
+/** What the lines above the films say. */
+type ReplyHead = {
+  addition: string | null
+  moods: string[] | null
+  bringBack: string[]
+  panel: string[] | null
+}
+
+/** A list line: its names, without the blanks and `none`. */
+const namesOf = (line: string, none: string) =>
+  line
+    .split(',')
+    .map(pyStrip)
+    .filter((name) => name !== '' && name !== none)
+
+/** Reads a line above the films into `head` (each kind once, the bring
+ * back the last); false when it is none of them. */
+const readHeadLine = (line: string, head: ReplyHead) => {
+  const added = ADDITION.exec(line)
+  if (added && head.addition === null) {
+    head.addition = pyJoinWords(group(added, 1)) || null
+    return true
+  }
+  const mood = MOOD.exec(line)
+  if (mood && head.moods === null) {
+    head.moods = namesOf(group(mood, 1), NO_MOOD)
+    return true
+  }
+  const back = BRING_BACK.exec(line)
+  if (back) {
+    head.bringBack = markNames(group(back, 1))
+    return true
+  }
+  const moved = PANEL.exec(line)
+  if (moved && head.panel === null) {
+    head.panel = namesOf(group(moved, 1), DEFAULT_PANEL)
+    return true
+  }
+  return false
+}
+
 /** Reads the pasted text (`ler`); a text with no `#cartaz` line is
  * `invalid_usage`. */
 export const readReply = (
@@ -274,39 +315,16 @@ export const readReply = (
       return yield* invalid(
         "o texto não é de cartaz: falta a linha '#cartaz <sessão> v<n>'",
       )
-    let addition: string | null = null
-    let moods: string[] | null = null
-    let bringBack: string[] = []
-    let panel: string[] | null = null
+    const head: ReplyHead = {
+      addition: null,
+      moods: null,
+      bringBack: [],
+      panel: null,
+    }
     const films: ReadMarks[] = []
     for (const line of lines.slice(start + 1)) {
       if (!pyStrip(line)) continue
-      const added = ADDITION.exec(line)
-      if (added && addition === null && films.length === 0) {
-        addition = pyJoinWords(group(added, 1)) || null
-        continue
-      }
-      const mood = MOOD.exec(line)
-      if (mood && moods === null && films.length === 0) {
-        moods = group(mood, 1)
-          .split(',')
-          .map(pyStrip)
-          .filter((name) => name !== '' && name !== NO_MOOD)
-        continue
-      }
-      const back = BRING_BACK.exec(line)
-      if (back && films.length === 0) {
-        bringBack = markNames(group(back, 1))
-        continue
-      }
-      const moved = PANEL.exec(line)
-      if (moved && panel === null && films.length === 0) {
-        panel = group(moved, 1)
-          .split(',')
-          .map(pyStrip)
-          .filter((step) => step !== '' && step !== DEFAULT_PANEL)
-        continue
-      }
+      if (films.length === 0 && readHeadLine(line, head)) continue
       const film = FILM.exec(line)
       if (film === null) break
       films.push(
@@ -320,10 +338,7 @@ export const readReply = (
     return {
       session: group(header, 1),
       version: digits(group(header, 2)),
-      addition,
-      moods,
-      bringBack,
-      panel,
+      ...head,
       films,
     }
   })

@@ -12,6 +12,43 @@ import { MODERATION } from './moderation.copy'
 // reason and what happened, posted to `/moderacao/acao`. The same dialog,
 // with other fields, asks before a Bloqueio (`profile-moderation.tsx`).
 
+/** The button that opens the dialog. */
+function OpenButton({ open, onOpen }: { open: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      className={buttonVariants({ variant: 'option' })}
+      onClick={onOpen}
+    >
+      {open}
+    </button>
+  )
+}
+
+/** The dialog's title and lead, which name and describe it. */
+function DialogHead({
+  heading,
+  title,
+  description,
+  lead,
+}: {
+  heading: string
+  title: string
+  description: string
+  lead: string
+}) {
+  return (
+    <>
+      <h2 id={heading} className="font-display text-title">
+        {title}
+      </h2>
+      <p id={description} className="text-ink-2">
+        {lead}
+      </p>
+    </>
+  )
+}
+
 /** A button that opens a modal form posted to `/moderacao/acao`, which
  * goes back to `back`: the title, the lead, the fields, Cancelar and the
  * form's own submit. */
@@ -37,13 +74,7 @@ export function ModerationDialog({
   const description = useId()
   return (
     <>
-      <button
-        type="button"
-        className={buttonVariants({ variant: 'option' })}
-        onClick={() => dialog.current?.showModal()}
-      >
-        {open}
-      </button>
+      <OpenButton open={open} onOpen={() => dialog.current?.showModal()} />
       <dialog
         ref={dialog}
         aria-labelledby={heading}
@@ -56,12 +87,12 @@ export function ModerationDialog({
           <PostForm action={MODERATION_ACTION} className="flex flex-col gap-lg">
             {(busy) => (
               <>
-                <h2 id={heading} className="font-display text-title">
-                  {title}
-                </h2>
-                <p id={description} className="text-ink-2">
-                  {lead}
-                </p>
+                <DialogHead
+                  heading={heading}
+                  title={title}
+                  description={description}
+                  lead={lead}
+                />
                 <input type="hidden" name="voltar" value={back} />
                 {children}
                 <DialogButtons

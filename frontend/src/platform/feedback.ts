@@ -5,6 +5,7 @@
 // relayed) and goes back to the Session. Server only.
 
 import {
+  feedbackEpisodes,
   readPeople,
   listSessions,
   recordedFeedback,
@@ -12,6 +13,7 @@ import {
   satisfactionNow,
   type PersonSatisfactionNow,
   type SatisfactionNow,
+  type ShowEpisodes,
   type Engine,
   type ErrorOutput,
   type FeedbackResult,
@@ -62,6 +64,9 @@ export type FeedbackSession = {
   /** The film a Dono confirmed for tonight (Hoje é este, #398): the form
    * starts with it. */
   tonight?: string
+  /** A Sessão of Séries de TV (#512): its Contar asks up to which episode
+   * they watched (#523). */
+  kind?: 'show'
 }
 
 /** A Presente's satisfaction now: what the next Recomendação of this group
@@ -71,6 +76,9 @@ export type FeedbackSatisfaction = PersonSatisfactionNow & { name: string }
 /** What a Sessão's Feedback form shows. */
 export type FeedbackPage = FeedbackSession & {
   satisfaction: FeedbackSatisfaction[]
+  /** In a Sessão of séries, the episodes of each show on the shelf and the
+   * one the night starts at (#523). */
+  shows?: Readonly<Record<string, ShowEpisodes>>
   /** The Como foi link of each other Presente (#581), to copy and send:
    * she gives her Nota in one tap, without an account. */
   quickLinks?: ReadonlyArray<QuickLink>
@@ -86,6 +94,8 @@ export type FeedbackCorrection = {
   page: FeedbackPage
   film: string | null
   draft: FeedbackDraft
+  /** The episode they stopped at, as told (#523). */
+  upTo?: string
 }
 
 /** What the screens and the form need from the engine. */
@@ -101,6 +111,14 @@ export interface Feedback {
     attendees: readonly string[],
     session: string,
   ): Promise<Outcome<SatisfactionNow>>
+  /** The episodes of each show for the Sessão's Contar (#523). */
+  episodes(
+    session: string,
+    shows: readonly string[],
+    attendees: readonly string[],
+  ): Promise<
+    Outcome<{ readonly shows: Readonly<Record<string, ShowEpisodes>> }>
+  >
   /** Records the Feedback and closes the Session, as the Dono `owner`
    * (a slug). */
   record(
@@ -132,6 +150,7 @@ function requestOf(session: string, form: FeedbackForm) {
     comments,
     ...(form.correct === true && { correct: true }),
     ...(form.attendees !== undefined && { attendees: form.attendees }),
+    ...(form.upTo !== undefined && { upTo: form.upTo }),
   }
 }
 
@@ -170,10 +189,13 @@ export function feedbackFromEngine(
             stars: s.stars,
             earlier: s.earlier,
             ...(s.tonight !== null && { tonight: s.tonight }),
+            ...(s.kind === 'show' && { kind: 'show' as const }),
           })),
       )
     },
     told: (session) => run(recordedFeedback(session)),
+    episodes: (session, shows, attendees) =>
+      run(feedbackEpisodes({ session, shows, attendees })),
     satisfaction: (attendees, session) =>
       run(
         satisfactionNow(attendees, session),
@@ -225,14 +247,33 @@ async function withSatisfaction(
     logEngineError(satisfaction)
     return null
   }
+  const shows = await showsOf(session, feedback)
+  if (shows === null) return null
   const names = new Map(session.attendees.map((a) => [a.person, a.name]))
   return {
     ...session,
+    ...(shows !== undefined && { shows }),
     satisfaction: satisfaction.output.people.map((c) => ({
       ...c,
       name: names.get(c.person) ?? c.person,
     })),
   }
+}
+
+/** The episodes of the shows on a Sessão of séries' shelf (#523);
+ * undefined for films, null when the engine cannot run here. */
+async function showsOf(session: FeedbackSession, feedback: Feedback) {
+  if (session.kind !== 'show') return undefined
+  const out = await feedback.episodes(
+    session.id,
+    [...session.recommendation, ...session.earlier].map((f) => f.id),
+    session.attendees.map((a) => a.person),
+  )
+  if (out.exitCode !== 0) {
+    logEngineError(out)
+    return null
+  }
+  return out.output.shows
 }
 
 /** The form's value of each engine Relato level. */
@@ -285,7 +326,13 @@ export async function feedbackCorrection(
     feedback,
   )
   if (page === null) return null
-  return { page, film: told.output.chosen, draft: toldDraft(told.output) }
+  const { upTo } = told.output
+  return {
+    page,
+    film: told.output.chosen,
+    draft: toldDraft(told.output),
+    ...(upTo !== undefined && { upTo }),
+  }
 }
 
 /** Why the engine refused the Feedback. */

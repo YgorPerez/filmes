@@ -2,4 +2,7 @@ episode_id,movie_name,uuid,vote_key,user_id
 ,O Farol de Areia,7b1f0c2e-0001-4a00-8000-000000000001,stars_wording_scalev2-29,4242
 ,ガラスの街,7b1f0c2e-0002-4a00-8000-000000000002,stars_wording_scalev2-1,4242
 ,Porto Seguro,7b1f0c2e-0003-4a00-8000-000000000003,stars_wording_scalev2-28,4242
-9028501,,,stars_wording_scalev2-3,4242
+8701,,,stars_wording_scalev2-28,4242
+8702,,,stars_wording_scalev2-29,4242
+8703,,,stars_wording_scalev2-3,4242
+8731,,,stars_wording_scalev2-29,4242

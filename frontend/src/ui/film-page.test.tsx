@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The film page (#472): the titles, chips, credits, series and distinctions
 // the engine gives, the viewer's own part, and the pages for a failed engine
 // and an unknown film.
@@ -12,6 +12,8 @@ import {
   FILM_PAGE_BACKDROP,
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
+  SHOW_PAGE_FINISHED,
+  SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
 import { FRIENDS_WATCHED } from './friends-watched.fixture'
 
@@ -132,6 +134,24 @@ it('has "Registrar no diário" for the film and the friends who watched it', () 
 it('leaves out the friends when they could not be read', () => {
   render(<FilmScreen page={FILM_PAGE_SAMPLE} friends={null} />)
   expect(screen.queryByRole('region', { name: 'Amigos que viram' })).toBeNull()
+})
+
+it('draws a show: its year range, episode length and seasons (#529)', () => {
+  render(<FilmScreen page={SHOW_PAGE_FINISHED} />)
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'Estação Norte' }),
+  ).toBeTruthy()
+  expect(screen.getByText('2015–2022')).toBeTruthy()
+  expect(screen.getByText(FILM_PAGE.episodeLength('30min'))).toBeTruthy()
+  expect(screen.getByRole('list', { name: 'Temporada 2' })).toBeTruthy()
+  // Her progress says it; no "Você já viu" for a show.
+  expect(screen.queryByText(/^Você já viu/u)).toBeNull()
+  expect(screen.getByRole('region', { name: FILM_PAGE.youShow })).toBeTruthy()
+})
+
+it('says a running show has no end year', () => {
+  render(<FilmScreen page={SHOW_PAGE_SAMPLE} />)
+  expect(screen.getByText('2015–')).toBeTruthy()
 })
 
 it('says the engine failed', () => {

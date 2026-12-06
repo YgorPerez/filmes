@@ -182,7 +182,9 @@ describe('evaluate: similarity of the top 5', () => {
     const vars = await withCatalog(
       fixture,
       {
-        filmes: films.map((id, i) => `${id},Filme ${i},2020,90,999999,9.9`),
+        filmes: films.map(
+          (id, i) => `${id},Filme ${i},2020,90,999999,9.9,film,`,
+        ),
         entidades: ['Q9017101,Diretora do #171'],
         arestas: films.map(
           (id) => `${id},diretor,Q9017101,Wikidata,2026-11-20`,
