@@ -5,5 +5,10 @@
 
 import { documents } from './01_documents.ts'
 import { accounts } from './02_accounts.ts'
+import { claimLinks } from './03_claim_links.ts'
 
-export const USERS_MIGRATIONS: readonly string[] = [documents, accounts]
+export const USERS_MIGRATIONS: readonly string[] = [
+  documents,
+  accounts,
+  claimLinks,
+]
