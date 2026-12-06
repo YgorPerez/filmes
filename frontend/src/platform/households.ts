@@ -100,6 +100,8 @@ export type HouseholdSatisfaction = {
 export type HouseholdHistoryView = {
   sessions: HouseholdSessionRow[]
   satisfaction: HouseholdSatisfaction[]
+  /** The years of the Casa's Retrospectivas on offer (#625). */
+  reviewYears: readonly number[]
 }
 
 /** What a Casa's page shows. The sections of the next tickets (Lista)
@@ -310,6 +312,7 @@ function historyOf(
             },
           ],
     ),
+    reviewYears: history.output.reviewYears,
   }
 }
 

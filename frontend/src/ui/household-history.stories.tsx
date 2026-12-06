@@ -7,7 +7,7 @@ import { HOUSEHOLD } from './households.fixture'
 
 const meta = {
   component: HouseholdHistorySection,
-  args: { history: HOUSEHOLD.history },
+  args: { household: 'casa-do-bruno', history: HOUSEHOLD.history },
 } satisfies Meta<typeof HouseholdHistorySection>
 
 export default meta
@@ -29,6 +29,9 @@ export const History: Story = {
     await expect(
       canvas.getByText('Bruno: 44% nas últimas 2 Sessões da Casa'),
     ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Retrospectiva de 2025' }),
+    ).toBeVisible()
   },
 }
 
@@ -38,13 +41,14 @@ export const NoReaction: Story = {
     history: {
       sessions: HOUSEHOLD.history?.sessions.slice(0, 1) ?? [],
       satisfaction: [],
+      reviewYears: [],
     },
   },
 }
 
 /** No Session started from the Casa yet. */
 export const Empty: Story = {
-  args: { history: { sessions: [], satisfaction: [] } },
+  args: { history: { sessions: [], satisfaction: [], reviewYears: [] } },
 }
 
 /** The Sessions did not open. */

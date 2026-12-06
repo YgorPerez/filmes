@@ -28,7 +28,7 @@ const rounded = (value: number | null): number | null =>
   value === null ? null : pyRound(value, 4)
 
 /** The series, the oldest first; none for a single Pessoa, who is behind
- * nobody. */
+ * nobody. With a Casa's slug, its window is the Casa's Sessions (#492). */
 export const satisfactionOverTime = (
   people: ReadonlyArray<string>,
   sessions: ReadonlySet<string>,
