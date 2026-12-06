@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Contar como foi as the server sends it, before the JavaScript (#235):
 // the search is a button that posts the form, and "Usar" a link to the
 // page with the film, keeping the note of what was filled. The browser
