@@ -39,6 +39,10 @@ export const importsPath = (person: string, self: boolean) =>
 export const statsPath = (person: string) =>
   `/pessoas/${slug(person)}/estatisticas`
 
+/** Her Retrospectiva of a year (#624). */
+export const yearInReviewPath = (person: string, year: number) =>
+  `/pessoas/${slug(person)}/retrospectiva/${year}`
+
 /** Her taste beside another Pessoa's (#622). */
 export const comparePath = (person: string, other: string) =>
   `/pessoas/${slug(person)}/comparar/${slug(other)}`

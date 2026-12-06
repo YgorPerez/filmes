@@ -15,6 +15,8 @@ describe('statsPage', () => {
       expect(page.stats.period).toBe('all')
       expect(page.stats.totals.films).toBeGreaterThan(0)
       expect(page.stats.ratings.count).toBeGreaterThan(0)
+      // Bruno has no Assistida with a day: no Retrospectiva yet.
+      expect(page.reviewYears).toEqual([])
     } finally {
       await engine.dispose()
     }
