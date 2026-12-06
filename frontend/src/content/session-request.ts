@@ -10,7 +10,8 @@
 // (minutes), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
 // `sem-lento`, `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
-// Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
+// Climas turned away, #272, #346; a value may be a comma list), `com` (the
+// people of the Com fulano, Wikidata QIDs by comma, #650), and `serie` (`anterior` |
 // `todos` | `tanto-faz`, the Série na ordem, #165).
 
 import { all, field, oneOf, within } from './form-fields'
@@ -56,6 +57,7 @@ export type SessionRequestForm = {
   child?: number
   triggers?: string[]
   similar?: string[]
+  withPeople?: string[]
   unseen?: boolean
   noSlow?: boolean
   noSad?: boolean
@@ -86,6 +88,9 @@ export const SESSION_REQUEST_REFUSALS = [
   // "Parecido com" holds something that is not an IMDb id, or a film the
   // Catálogo does not have.
   'parecido',
+  // "Com" holds something that is not a Wikidata id, or a person with no
+  // film in the Catálogo (#650).
+  'com',
   // A Pessoa the engine does not know (removed since the page loaded).
   'pessoa',
   // Another value the engine refused.
@@ -196,6 +201,15 @@ function similar(form: FormData) {
   return ids
 }
 
+const QID = /^Q\d+$/
+
+/** The people of the Com fulano (#650): Wikidata ids, each once. */
+function withPeople(form: FormData) {
+  const ids = list(form, 'com')
+  if (ids?.some((id) => !QID.test(id))) throw new Refused('com')
+  return ids && [...new Set(ids)]
+}
+
 /** The Série na ordem asked for; nothing for the default mode, which the
  * engine applies by itself, or for a value the form does not offer. */
 function seriesOrder(form: FormData) {
@@ -224,6 +238,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     child: integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
     triggers: list(form, 'gatilhos'),
     similar: similar(form),
+    withPeople: withPeople(form),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
     noSad: checked(form, 'sem-tristeza'),
@@ -299,6 +314,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     child: loose(() => integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca')),
     triggers: list(form, 'gatilhos'),
     similar: list(form, 'parecido'),
+    withPeople: loose(() => withPeople(form)),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
     noSad: checked(form, 'sem-tristeza'),

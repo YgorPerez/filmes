@@ -1310,7 +1310,7 @@ const IMDB_ID = /^tt\d{7,}$/
 
 /** The search of what the Dono types: `answer` for the text `query`,
  * `searching` while one runs. Only the latest search lands. */
-function useLiveSearch(
+export function useLiveSearch(
   on: boolean,
   typed: string,
   initial: SearchAnswer | null,
