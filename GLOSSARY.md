@@ -95,7 +95,7 @@ O tom de um filme que não tem genoma, lido do enredo da Wikipedia ou da sinopse
 _Evitar_: tags da IA, tags geradas
 
 **Programa** [preset, `Preset`]:
-Um nome fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") com Climas e Restrições, para uma noite que se repete. Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
+Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só ela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
 _Evitar_: preset, modelo, atalho
 
 **Contexto** [context, `context`]:

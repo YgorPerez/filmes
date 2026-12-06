@@ -14,6 +14,8 @@ import {
   personState,
   personVeto,
   personView,
+  programRemove,
+  programSave,
   REMOVABLE,
   STATEMENT_REACTIONS,
 } from '@filmes/engine'
@@ -32,6 +34,8 @@ const ACTIONS = [
   'questions',
   'remove',
   'edit',
+  'program_save',
+  'program_remove',
 ] as const
 
 /** What each action cannot go without. */
@@ -47,18 +51,62 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   questions: ['person'],
   remove: ['person', 'remove'],
   edit: ['person', 'edit'],
+  program_save: ['program'],
+  program_remove: ['program'],
 }
 
 /** Not an option, not blank. */
 const word = (what: string) =>
   z.string().trim().min(1).regex(/^[^-]/, `${what} não pode começar com '-'`)
 
+const program = z
+  .object({
+    name: word('nome do Programa').describe(
+      'o nome, até 40 letras; igual (sem maiúscula nem acento) a um fixo ou a outro do Dono é recusado',
+    ),
+    previous: word('nome do Programa')
+      .optional()
+      .describe(
+        'program_save: o nome do Programa do Dono que este substitui (renomear ou mudar), no mesmo lugar',
+      ),
+    moods: z
+      .array(z.string())
+      .optional()
+      .describe('Climas de config/moods.toml, como no recommend'),
+    noMoods: z
+      .array(z.string())
+      .optional()
+      .describe('Nada de um Clima, como no recommend'),
+    child: z
+      .number()
+      .int()
+      .min(0)
+      .max(17)
+      .optional()
+      .describe('idade da criança mais nova; 0 é criança sem idade'),
+    maxDuration: z.number().int().min(1).optional().describe('minutos'),
+    since: z.number().int().optional().describe('ano de estreia mínimo'),
+    until: z.number().int().optional().describe('ano de estreia máximo'),
+    language: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('idioma original (pt, en, fr...)'),
+    unseen: z.boolean().optional().describe('só filmes que ninguém viu'),
+    noSlow: z.boolean().optional().describe('nada lento'),
+    noSad: z.boolean().optional().describe('nada triste'),
+  })
+  .describe(
+    'program_save: o Programa do Dono, com pelo menos um Clima ou uma Restrição; program_remove: só o name',
+  )
+
 const input = z.object({
   action: z
     .enum(ACTIONS)
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
-        'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover) ou edit (editar)',
+        'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
+        'program_save (salvar um Programa do Dono) ou program_remove (tirar um Programa do Dono)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -179,6 +227,7 @@ const input = z.object({
     .describe(
       'edit: o item a corrigir; text, film, entity, group, reaction, source e rating mandados trocam o que ele tem, o resto fica',
     ),
+  program: program.optional(),
   clear: z
     .array(z.enum(['target', 'reaction', 'rating']))
     .optional()
@@ -303,6 +352,17 @@ const run = (i: Input) =>
           kind: i.remove!.kind,
           id: i.remove!.id,
         })
+      case 'program_save': {
+        const { name, previous, ...fields } = i.program!
+        return yield* programSave({
+          author,
+          name,
+          fields,
+          ...(previous !== undefined && { previous }),
+        })
+      }
+      case 'program_remove':
+        return yield* programRemove({ author, name: i.program!.name })
       case 'edit':
         return yield* personEdit({
           author,
@@ -341,7 +401,9 @@ export default defineTool({
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +
     'lugar (edit.kind e edit.id); manda só o que muda (text, film, entity, group, reaction, source; no Já visto, rating e ' +
     'source, o filme não muda) e clear para tirar alvo, reação ou Nota; o item mantém a data e ganha "editado" com a data ' +
-    'de hoje; o que veio de import ou do Feedback não se edita. Falta de campo é erro invalid_usage. ' +
+    'de hoje; o que veio de import ou do Feedback não se edita. ' +
+    'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
+    'program_remove: tira um Programa dele pelo nome. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',
   input,
   run,
