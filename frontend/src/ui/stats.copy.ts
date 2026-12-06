@@ -45,6 +45,13 @@ export const STATS = {
       ? `Os filmes que você ${year === null ? 'já viu' : 'viu'}, ${when}: quantos, quanto tempo, como você dá nota e o que mais aparece.`
       : `Os filmes que ${name} ${year === null ? 'já viu' : 'viu'}, ${when}: quantos, quanto tempo, como dá nota e o que mais aparece.`
   },
+  /** The kind switch (#629). */
+  kinds: {
+    label: 'O que contar',
+    films: 'Filmes',
+    shows: 'Séries',
+    all: 'Tudo',
+  },
   /** The year tabs (#621). */
   tabs: { label: 'Período', all: 'Tudo' },
   /** A year tab without an Assistida. */
@@ -106,7 +113,8 @@ export const STATS = {
     { section: 'themes', part: 'moods', title: 'Climas' },
   ] as ReadonlyArray<{ section: string; part?: string; title: string }>,
   toggle: { watched: 'Mais vistos', rated: 'Maior nota' },
-  watchedCaption: (title: string) => `${title} mais vistos, por filmes`,
+  watchedCaption: (title: string, unit = 'filmes') =>
+    `${title} mais vistos, por ${unit}`,
   ratedCaption: (title: string) =>
     `${title} de maior nota, pela média de 1 a 10`,
   /** No item has enough rated films for "Maior nota". */
@@ -176,6 +184,51 @@ export const STATS = {
       year: number | null,
     ) =>
       `${films(current)} na lista agora. Dos ${films(listed)} que já estiveram nela, ${count(seen)} ${seen === 1 ? 'foi visto' : 'foram vistos'}${year === null ? '' : ` em ${year}`}.`,
+  },
+  /** Her Séries de TV (#629). */
+  shows: {
+    title: 'Séries',
+    tiles: {
+      shows: (n: number) => (n === 1 ? 'série' : 'séries'),
+      episodes: (n: number) => (n === 1 ? 'episódio' : 'episódios'),
+      hours: (n: number) =>
+        n === 1 ? 'hora de episódios' : 'horas de episódios',
+      finished: (n: number) => (n === 1 ? 'terminada' : 'terminadas'),
+    },
+    started: (n: number, year: number | null) =>
+      year === null
+        ? `${n === 1 ? '1 série começada' : `${count(n)} séries começadas`} com data.`
+        : `${n === 1 ? '1 série começada' : `${count(n)} séries começadas`} em ${year}.`,
+    withoutDuration: (n: number) =>
+      n === 1
+        ? '1 episódio sem duração conhecida ficou fora das horas.'
+        : `${count(n)} episódios sem duração conhecida ficaram fora das horas.`,
+    months: 'Episódios por mês',
+    monthsHead: ['Mês', 'Episódios'] as const,
+    years: 'Episódios por ano',
+    yearsHead: ['Ano', 'Episódios'] as const,
+    mostWatched: 'Séries mais vistas',
+    mostWatchedCaption: 'Séries com mais episódios vistos',
+    finished: 'Terminadas',
+    finishedOn: (date: string) => `terminou em ${dayName(date)}`,
+    creators: 'Criadores',
+    genres: 'Gêneros das séries',
+    unit: 'séries',
+    /** "Vila Serena (2019–2022)", "(2015–)" while it runs. */
+    label: (title: string, year: number | null, endYear: number | null) =>
+      year === null
+        ? title
+        : `${title} (${endYear === null ? `${year}–` : endYear === year ? year : `${year}–${endYear}`})`,
+    empty: (own: boolean, name: string, year: number | null) => {
+      const when = year === null ? '' : ` com data em ${year}`
+      return own
+        ? `Você não tem nenhum episódio visto${when}. Marque os episódios na página da série, ou importe o Trakt ou o TV Time.`
+        : `${name} não tem nenhum episódio visto${when}.`
+    },
+  },
+  /** Films and episodes together (#629). */
+  all: {
+    hours: (n: number) => (n === 1 ? 'hora no total' : 'horas no total'),
   },
   /** The link from her page. */
   link: (own: boolean, name: string) =>

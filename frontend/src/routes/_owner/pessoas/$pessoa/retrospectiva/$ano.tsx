@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import { kindSearch, searchKind } from '#/content/stats'
 import { pathYear, readYearInReviewPage } from '#/content/year-in-review'
 import { UnknownPerson } from '#/ui/person'
 import { YearInReviewScreen } from '#/ui/year-in-review'
@@ -8,6 +9,7 @@ import { YearInReviewScreen } from '#/ui/year-in-review'
 export const Route = createFileRoute(
   '/_owner/pessoas/$pessoa/retrospectiva/$ano',
 )({
+  validateSearch: (search) => ({ tipo: kindSearch(search.tipo) }),
   loader: async ({ params }) => {
     const year = pathYear(params.ano)
     if (year === null) throw notFound()
@@ -25,12 +27,14 @@ function YearInReviewRoute() {
   const { pessoa } = Route.useParams()
   const { owner } = Route.useRouteContext()
   const { page, year } = Route.useLoaderData()
+  const kind = searchKind(Route.useSearch().tipo)
   return (
     <YearInReviewScreen
       slug={pessoa}
       own={pessoa === owner.person}
       year={year}
       page={page}
+      kind={kind}
     />
   )
 }

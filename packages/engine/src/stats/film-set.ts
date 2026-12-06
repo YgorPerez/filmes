@@ -38,6 +38,9 @@ export interface FilmSet {
   readonly repeats: ReadonlyArray<string>
   /** Her Assistidas in the period, by day. */
   readonly viewings: ReadonlyArray<Viewing>
+  /** The Lista's titles when the set was narrowed to one (#631), shows
+   * included (#629); null for all of hers. */
+  readonly within: ReadonlyArray<string> | null
 }
 
 /** Leaves out the Séries de TV (#507): the Estatísticas count films; a
@@ -97,7 +100,7 @@ export const filmSet = (
     const year = period === 'all' ? null : period.year
     const open = audience === 'public' ? 1 : 0
     const viewings = yield* allViewings(db, person, year, open)
-    const base = { person, audience, year, viewings }
+    const base = { person, audience, year, viewings, within: null }
     if (year !== null) return { ...base, ...ofYear(viewings) }
     const ids = (sql: string) =>
       Effect.map(db.all(sql, person, open), (rows) =>
@@ -116,6 +119,7 @@ export const narrowTo = (
   const kept = new Set(films)
   return {
     ...set,
+    within: films,
     films: set.films.filter((film) => kept.has(film)),
     repeats: set.repeats.filter((film) => kept.has(film)),
     viewings: set.viewings.filter((viewing) => kept.has(viewing.film)),

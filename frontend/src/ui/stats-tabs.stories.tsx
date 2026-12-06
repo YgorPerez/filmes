@@ -1,5 +1,6 @@
 // The year tabs of the Estatísticas (#621): all time, a year with and
-// without its Retrospectiva (#624), many years.
+// without its Retrospectiva (#624), many years, and a year's tab keeping
+// the kind (#629).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { StatsYearTabs } from './stats-tabs'
@@ -47,5 +48,16 @@ export const ManyYears: Story = {
   args: {
     years: Array.from({ length: 14 }, (_, i) => 2012 + i),
     current: 2019,
+  },
+}
+
+export const KeepingTheKind: Story = {
+  args: { current: 2024, kind: 'shows' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('link', { name: '2025' })).toHaveAttribute(
+      'href',
+      '/pessoas/bruno/estatisticas?ano=2025&tipo=series',
+    )
   },
 }
