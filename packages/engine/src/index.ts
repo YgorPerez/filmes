@@ -355,6 +355,15 @@ export {
 } from './notifications/notified.ts'
 export { NOTIFICATION_KINDS } from './notifications/kinds/index.ts'
 export {
+  lastNotificationRun,
+  notificationDelay,
+  notificationSchedule,
+  sendDueNotifications,
+  type NotificationRun,
+  type NotificationSend,
+  type PushOutcome,
+} from './notifications/daily.ts'
+export {
   dropPushSubscription,
   pushSubscriptions,
   setPushKinds,
