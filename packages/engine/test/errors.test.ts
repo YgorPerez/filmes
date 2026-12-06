@@ -15,13 +15,17 @@ import {
 import { useFixture } from './fixture.ts'
 
 /** Codes of what Python never did: a Sessão excluída (map #369), a
- * Programa pessoal (#634), a Casa (#485), a Pessoa not among the
- * Presentes of a Session (#579) and a film on no Lista do filmes (#564). */
+ * Programa pessoal (#634), a public page that is not there (#591), a
+ * Conta over a write limit or quota (#527), a Casa (#485), a Pessoa not
+ * among the Presentes of a Session (#579) and a film on no Lista do
+ * filmes (#564). */
 const ENGINE_ONLY_CODES = [
   'deleted_session',
   'unknown_program',
-  'unknown_household',
   'not_found',
+  'rate_limited',
+  'quota_exceeded',
+  'unknown_household',
   'unknown_watchlist',
 ]
 

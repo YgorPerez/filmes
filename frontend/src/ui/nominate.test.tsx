@@ -22,9 +22,9 @@ const FILM = {
   votes: 4000,
   rating: 7.4,
   directors: [],
-  exact: false,
   brTitle: null,
   originalTitle: null,
+  exact: false,
 }
 const found = (films: (typeof FILM)[]) => ({
   query: 'cais',

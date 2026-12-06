@@ -413,8 +413,11 @@ async function quickLinks(
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveFeedbackAction = (request: Request, session: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveFeedbackAction = async (
+  request: Request,
+  session: string,
+) => {
+  const { owner, origin } = await appPoster(request)
   return feedbackAction(
     request,
     session,

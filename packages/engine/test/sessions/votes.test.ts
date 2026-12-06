@@ -4,8 +4,6 @@
 // its own (#205, #379; more in ranking.test.ts). Votos are no Fato and
 // never touch taste.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   castVotes,
@@ -22,7 +20,7 @@ import {
   type CastVotesRequest,
   type SessionRecommendation,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const open = async (fixture: Fixture) => {
   const out = await fixture.ok(
@@ -56,7 +54,7 @@ const redo = async (
   ) as SessionRecommendation
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>
@@ -119,9 +117,9 @@ describe('castVotes', () => {
       ],
       ranking: [f[4]!, f[3]!],
     })
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const original = readFileSync(file, 'utf8')
-    writeFileSync(
+    const file = doc('sessions', `${id}.md`)
+    const original = fixture.docs.read(file)
+    fixture.docs.write(
       file,
       original.replace(
         '\n---',

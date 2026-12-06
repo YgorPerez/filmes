@@ -10,6 +10,7 @@ import {
   editSessionRequest,
   readMoods,
   readPeople,
+  readVisiblePeople,
   sessionRequestEditDraft,
   type Engine,
   type Mood,
@@ -39,8 +40,9 @@ export type SessionPerson = {
 export async function sessionPeople(
   engine: Engine,
   viewer: string | null,
+  toChoose = false,
 ): Promise<Outcome<SessionPerson[]>> {
-  const listed = await engine.run(readPeople)
+  const listed = await engine.run(toChoose ? readVisiblePeople : readPeople)
   if (listed.exitCode !== 0) return listed
   return {
     exitCode: 0,

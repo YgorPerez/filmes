@@ -49,6 +49,7 @@ import { CRITICS_TABLE } from '../recommendation/critics.ts'
 import { NOMINATION_SOURCE } from '../recommendation/nomination.ts'
 import { IN_COLLECTION } from '../recommendation/constraints/only-ours.ts'
 import { AWARDS_TABLE } from '../recommendation/signals/awards.ts'
+import { canSeeSession } from '../people/visibility.ts'
 import { CURATED_LISTS_TABLE } from '../recommendation/signals/curated-lists.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -64,7 +65,7 @@ import {
   currentVersion,
   isOpen,
   newSessionId,
-  readSession,
+  readAnySession,
   sessionBody,
   sessionIds,
   sessionRelative,
@@ -456,7 +457,7 @@ const openFields = (s: SessionSummary): OpenSession => ({
   version: s.version,
 })
 
-/** Every Session, the latest first: by date, then, on the same day, by
+/** Every Session the request's Conta sees (#516), the latest first: by date, then, on the same day, by
  * when it was opened (#346; a Session from before has no time and comes
  * after), then by id. Reads the files only. */
 export const listSessions: Effect.Effect<
@@ -467,13 +468,13 @@ export const listSessions: Effect.Effect<
   const list: Array<{ session: SessionSummary; key: PyOrderable[] }> = []
   const viewer = yield* Owner
   for (const id of yield* sessionIds) {
-    const file = yield* readSession(id).pipe(
+    const file = yield* readAnySession(id).pipe(
       Effect.catchIf(
         (error) => error.code === 'deleted_session',
         () => Effect.succeed(null),
       ),
     )
-    if (file === null) continue
+    if (file === null || !(yield* canSeeSession(file.frontmatter))) continue
     const front = file.frontmatter
     const slug = householdOf(front)
     const session = summary(

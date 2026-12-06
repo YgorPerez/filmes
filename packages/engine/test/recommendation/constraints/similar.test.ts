@@ -5,7 +5,7 @@
 // precomputed tables (`tags_no_catalogo`, `normas_tags_movielens`) come with
 // the rebuild's port; the hooks a refazer uses are in `hooks.test.ts`.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -329,13 +329,11 @@ test('a reference outside the Catálogo is invalid usage', async () => {
 
 test('similar writes no taste', async () => {
   const fixture = useFixture()
-  const folder = join(fixture.data, 'people')
   const read = () =>
     Object.fromEntries(
-      readdirSync(folder).map((name) => [
-        name,
-        readFileSync(join(folder, name), 'utf8'),
-      ]),
+      fixture.docs
+        .list('people')
+        .map((path) => [path, fixture.docs.read(path)]),
     )
   const before = read()
 

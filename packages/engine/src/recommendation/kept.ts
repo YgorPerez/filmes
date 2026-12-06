@@ -417,6 +417,7 @@ const KEPT_LEFT = ', apesar de mantido: '
 /** A kept film that left: the Session says it in `dropped`. */
 export const isKeptWarning = (warning: string): boolean =>
   warning.includes(KEPT_LEFT)
+
 /** Why a nominated film did not enter (#506), as the reply says it:
  * "Cais 3 tem o Veto de Iara (terror)". `name` gives a slug's name. */
 export const nominationRefusal = (

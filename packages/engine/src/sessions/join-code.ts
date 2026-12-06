@@ -7,7 +7,7 @@
 
 import { Effect, Random } from 'effect'
 import type { YamlMapping } from '../data/yaml.ts'
-import { isOpen, readSession, sessionIds } from './file.ts'
+import { isOpen, readAnySession, sessionIds } from './file.ts'
 
 export const JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const JOIN_CODE_LENGTH = 6
@@ -24,11 +24,12 @@ export const joinCodeOf = (front: YamlMapping): string | null => {
   return typeof code === 'string' ? code : null
 }
 
-/** Every readable Session's frontmatter; a deleted one is left out. */
+/** Every Session's frontmatter, whichever Conta asks (#516: a code is
+ * unique among them all); a deleted one is left out. */
 const sessionFronts = Effect.gen(function* () {
   const fronts: Array<{ id: string; front: YamlMapping }> = []
   for (const id of yield* sessionIds) {
-    const session = yield* readSession(id).pipe(
+    const session = yield* readAnySession(id).pipe(
       Effect.catchIf(
         (error) => error.code === 'deleted_session',
         () => Effect.succeed(null),

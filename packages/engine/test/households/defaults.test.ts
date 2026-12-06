@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
@@ -31,7 +30,7 @@ const withDefaults = (fixture: Fixture) =>
   )
 
 const sessionFile = (fixture: Fixture, id: string) =>
-  readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  fixture.docs.read(join('sessions', `${id}.md`))
 
 test('a Casa keeps its defaults, as the Programa keys, and a Dono member edits them', async () => {
   const fixture = useFixture()
@@ -44,9 +43,7 @@ test('a Casa keeps its defaults, as the Programa keys, and a Dono member edits t
   ).toMatchObject({ defaults: {} })
 
   expect(await withDefaults(fixture)).toMatchObject({ defaults: DEFAULTS })
-  expect(
-    readFileSync(join(fixture.data, 'households', 'casa-do-bruno.md'), 'utf8'),
-  ).toContain(
+  expect(fixture.docs.read(join('households', 'casa-do-bruno.md'))).toContain(
     'defaults:\n  moods: [leve]\n  no_moods: [assustador]\n  max_duration: 120\n  unseen: true\n  no_sad: true\n',
   )
   expect(
@@ -64,7 +61,7 @@ test('a Casa keeps its defaults, as the Programa keys, and a Dono member edits t
     AS_BRUNO,
   )
   expect(
-    readFileSync(join(fixture.data, 'households', 'casa-do-bruno.md'), 'utf8'),
+    fixture.docs.read(join('households', 'casa-do-bruno.md')),
   ).not.toContain('defaults')
 })
 
@@ -258,10 +255,10 @@ test('a Casa opens a Session, never redoes one', async () => {
 
 test('a Casa whose defaults are not a map, or hold an unknown key, is invalid data', async () => {
   const fixture = useFixture()
-  const file = join(fixture.data, 'households', 'casa-do-bruno.md')
-  const original = readFileSync(file, 'utf8')
+  const file = join('households', 'casa-do-bruno.md')
+  const original = fixture.docs.read(file)
   const withDefaults = (yaml: string) =>
-    writeFileSync(
+    fixture.docs.write(
       file,
       original.replace(
         'created_on: 2026-11-01\n',

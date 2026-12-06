@@ -23,6 +23,8 @@ As duas pedem filme para uma noite concreta: sozinhas, em casal, com amigos ou c
 
 As outras Pessoas (quem assiste junto) não entram no app. Elas aparecem como Presentes, com gosto, Vetos e Notas, e o Dono fala por elas.
 
+Com o cadastro aberto (mapa #458), quem entra com o Google é Dono da própria Pessoa e ganha um lado público (mapa #459, ADR 0012): um Perfil em `/u/<slug>` com o Diário, as Resenhas e as Listas que ela marcou como públicas, quem ela segue e um Feed de quem segue, com Curtidas, Comentários públicos, Denúncia, Bloqueio e "Baixar meus dados". O Perfil é dela e só dela: convidado, criança e Pessoa sem Conta nunca aparecem, o e-mail nunca aparece, e o que alimenta a Recomendação (Vetos, Relatos, Declarados, Notas importadas, Sessões) fica privado. As páginas públicas não entram nos buscadores (`noindex`).
+
 Quem vê junto com frequência pode formar uma Casa: um grupo com nome que dura entre as Sessões, com os Serviços de streaming que tem, os padrões da noite e a Lista da Casa. Uma Pessoa pode estar em várias Casas, e qualquer Dono membro cuida dela (mapa #456).
 
 ## Product Purpose
@@ -58,7 +60,7 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 - Onde assistir no Brasil está no escopo: as ofertas de cada filme (assinatura, grátis, com anúncios, aluguel e compra), com um link para fora, e os Serviços de cada Casa, que o Só o que temos usa. Tocar o filme e alerta de preço ficam fora (mapa #456).
 - O app web é um PWA: instala na tela inicial do celular e mostra uma página própria quando está sem rede.
 - Avisos por push estão no escopo (mapa #457): cada Pessoa liga os dela, por navegador, em Meu gosto ou pelo Link da Sessão, e nenhum vai sem esse sim. Só em português. O primeiro é o Lembrete do dia seguinte, que leva à página Como foi.
-- Fora do escopo: cadastro aberto, outras línguas, rede social.
+- Fora do escopo: outras línguas.
 - Atribuição das fontes: o mínimo que os termos de cada uma pedem, numa página de Créditos (`/creditos`) aberta a qualquer um e ligada do rodapé de toda página. Nada nos cards, a não ser "dados: JustWatch" no bloco Onde assistir, que os termos da JustWatch pedem onde o dado aparece. Decisão do Dono, mapa #279 (#292); a exceção é do mapa #456 (#482).
 - A decidir: o nome que aparece na tela (o repo se chama `filmes`; o domínio é `cinema.finalsend.com.br`).
 

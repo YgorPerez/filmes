@@ -154,6 +154,8 @@ export const PERSON = {
       return `a previsão erra ${rounded.toLocaleString('pt-BR')} ${points} em média, em ${films.toLocaleString('pt-BR')} filmes`
     },
     rate: 'Dar notas',
+    /** Her Diário (#593), beside Dar notas. */
+    diary: 'Diário',
     // The page's own title (#274): "De outro site" there is IMDb, Simkl and
     // TV Time only.
     import: 'Importar Notas',
@@ -302,6 +304,8 @@ export const PERSON = {
       'tem-import': `${name} tem histórico importado: tire as importações antes de remover.`,
       'em-sessao': `${name} está numa Sessão: o arquivo fica, para a Sessão continuar lendo o gosto.`,
       exportar: 'Não deu para gerar o CSV agora. Tente de novo daqui a pouco.',
+      'meus-dados':
+        'Não deu para montar o arquivo dos seus dados agora. Tente de novo daqui a pouco.',
       indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
       falha:
         'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',

@@ -23,7 +23,7 @@ import {
   personVeto,
   personView,
   ratingProgress,
-  readPeople,
+  readVisiblePeople,
   readTagGroups,
   resolvePerson,
   revokeAccess,
@@ -168,7 +168,7 @@ const newOrSame = (added: boolean): PersonNotice =>
 export function peopleFromEngine(engine: Engine): People {
   return {
     list: () =>
-      chain(engine.run(readPeople), (people) =>
+      chain(engine.run(readVisiblePeople), (people) =>
         map(engine.run(peopleCounts), (counts) =>
           people.map(({ slug, name, aliases, owner }, i) => ({
             person: slug,
@@ -615,6 +615,29 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   nomination_refused: 'indisponivel',
   // Not met on create: more than 4 Favoritos (#660).
   too_many_favorites: 'indisponivel',
+  // Not met on create: closing a Perfil not her own (#591).
+  not_self: 'indisponivel',
+  // Not met on create: a Lista over its films (#595).
+  too_many_films: 'indisponivel',
+  // Not met on create: a Seguir (#597).
+  self_follow: 'indisponivel',
+  no_account: 'indisponivel',
+  // Past the Conta's quota of Pessoas (#527); the others are not met on
+  // create.
+  people_quota: 'limite-pessoas',
+  sessions_quota: 'indisponivel',
+  imports_quota: 'indisponivel',
+  // Not met on create: Moderação (#603).
+  self_block: 'indisponivel',
+  self_flag: 'indisponivel',
+  not_admin: 'indisponivel',
+  invalid_target: 'indisponivel',
+  invalid_reason: 'indisponivel',
+  text_required: 'indisponivel',
+  text_too_long: 'indisponivel',
+  // Not met on create: Restaurar de um pacote (#642).
+  not_my_data: 'indisponivel',
+  unknown_version: 'indisponivel',
   // Not met on create: managing a Casa (#485).
   not_owner: 'indisponivel',
   not_member: 'indisponivel',
@@ -727,14 +750,14 @@ export const appPersonPage = (person: string, owner: Owner) =>
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const servePersonAction = (request: Request, person: string) => {
-  const { owner, origin } = appPoster(request)
+export const servePersonAction = async (request: Request, person: string) => {
+  const { owner, origin } = await appPoster(request)
   return personAction(request, person, owner, appPeople(), origin)
 }
 
 /** The create route for the app. */
-export const servePersonCreate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const servePersonCreate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return personCreateAction(request, owner, appPeople(), origin)
 }
 

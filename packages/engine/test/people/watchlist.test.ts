@@ -2,7 +2,6 @@
 // Pessoa's file. Teo has no Nota, so his only Evidence on Jardim Suspenso
 // (tt9000301) is what his lists give.
 
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -82,7 +81,7 @@ describe('the Lista do filmes', () => {
       watchlistAdd({ person: 'teo', film: JARDIM, addedBy: 'vera' }),
     )
 
-    const file = readFileSync(join(fixture.data, 'people/teo.md'), 'utf8')
+    const file = fixture.docs.read(join('people/teo.md'))
     expect(file).toContain(
       "watchlist:\n- {film: tt9000301, label: Jardim Suspenso, date: '2026-11-20', added_by: vera}\n",
     )
@@ -122,7 +121,7 @@ describe('the Lista do filmes', () => {
 
     expect(removed).toMatchObject({ person: 'teo', entry: { film: JARDIM } })
     expect(await texts(fixture)).toEqual(['sem fato'])
-    const file = readFileSync(join(fixture.data, 'people/teo.md'), 'utf8')
+    const file = fixture.docs.read(join('people/teo.md'))
     expect(file).not.toContain('watchlist:')
   })
 

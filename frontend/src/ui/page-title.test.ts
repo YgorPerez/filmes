@@ -26,6 +26,9 @@ it('takes a Session’s day and a Pessoa’s name from the page', () => {
   ).toBe('Iara · filmes')
   expect(titleOf(at('/_owner/pessoas/$pessoa/', { page: null }))).toBe('filmes')
   expect(
+    titleOf(at('/u/$handle', { page: { profile: { name: 'Ana' } } })),
+  ).toBe('Ana · filmes')
+  expect(
     titleOf(at('/_owner/nome/$id', { page: { name: 'Helena Prado' } })),
   ).toBe('Helena Prado · filmes')
   expect(

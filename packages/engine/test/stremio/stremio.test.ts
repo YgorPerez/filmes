@@ -3,8 +3,6 @@
 // marks that become a next-day question. Teo has no Nota (the fixture's
 // LEIAME), so nothing he has seen gets in the way.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   personDelete,
@@ -45,7 +43,7 @@ describe('Stremio link', () => {
 
     const token = await connect(fixture)
 
-    const file = readFileSync(join(fixture.data, 'stremio/teo.json'), 'utf8')
+    const file = fixture.docs.read('stremio/teo.json')
     expect(token).toMatch(/^[\w-]{43}$/)
     expect(file).not.toContain(token)
     expect(await fixture.ok(stremioOwner(token))).toBe('teo')
@@ -90,7 +88,7 @@ describe('Stremio link', () => {
 
     await fixture.ok(stremioDisconnect({ person: 'teo' }))
 
-    expect(existsSync(join(fixture.data, 'stremio/teo.json'))).toBe(false)
+    expect(fixture.docs.exists('stremio/teo.json')).toBe(false)
     expect(await fixture.ok(stremioStatus({ person: 'teo' }))).toEqual({
       person: 'teo',
       connected: false,
@@ -101,7 +99,7 @@ describe('Stremio link', () => {
   test('a file in the folder that is not a link is skipped', async () => {
     const fixture = useFixture()
     const token = await connect(fixture)
-    writeFileSync(join(fixture.data, 'stremio/README.md'), 'not a link\n')
+    fixture.docs.write('stremio/README.md', 'not a link\n')
 
     expect(await fixture.ok(stremioOwner(token))).toBe('teo')
   })

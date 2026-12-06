@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The rating screen (#144): the film picked in the search on its card, a
 // Nota of 1 to 10 or "não vi", a draft kept in the browser until Pronto
 // posts it. The Fila de Notas is the Galeria's rating mode now (#571): the

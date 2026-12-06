@@ -33,7 +33,6 @@ export const ERROR_CODES = [
   'unknown_session',
   'closed_session',
   'deleted_session',
-  'not_found',
   'unknown_target',
   'unknown_film',
   'ambiguous_film',
@@ -46,6 +45,9 @@ export const ERROR_CODES = [
   'unknown_import',
   'ambiguous_import',
   'internal',
+  // A public page (#591) that is not there for the viewer: not public, not
+  // claimed, or unknown; a Pessoa not among a Session's Presentes (#579).
+  'not_found',
   // What `person remove` cannot find or tell apart, by what it removes.
   'unknown_stated',
   'ambiguous_stated',
@@ -59,6 +61,9 @@ export const ERROR_CODES = [
   'ambiguous_open_question',
   // A Programa pessoal the Dono has not saved (#634).
   'unknown_program',
+  // Over a Conta's write limit or quota (#527).
+  'rate_limited',
+  'quota_exceeded',
   // A Casa that is not there, or that the Dono is not in (#485).
   'unknown_household',
   // A film on no Lista do filmes of hers (#564).
@@ -71,7 +76,8 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
- * Voto after Hoje é este, a nomination and managing a Casa have them. */
+ * Voto after Hoje é este, closing a Perfil not her own, a Lista too
+ * long, a Seguir, Moderação, a nomination and managing a Casa have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -132,6 +138,33 @@ const ERROR_REASONS = [
   'nomination_refused',
   // More than 4 Favoritos (#660, `invalid_usage`).
   'too_many_favorites',
+  // A Conta opening or closing a Perfil that is not her own (#591,
+  // `invalid_usage`).
+  'not_self',
+  // A Lista over `[film_lists] max_films` (#595, `invalid_usage`).
+  'too_many_films',
+  // Seguir (#597, `invalid_usage`): her own Perfil, or with no Conta.
+  'self_follow',
+  'no_account',
+  // Which quota of the Conta a write met (#527, `quota_exceeded`): the
+  // Pessoas she keeps, her open Sessions, the imports of the day.
+  'people_quota',
+  'sessions_quota',
+  'imports_quota',
+  // Moderação (#603, `invalid_usage`): blocking or reporting herself, a
+  // Conta that is no admin, a target of no known kind, a reason not in the
+  // list, "other" with no text, a text too long.
+  'self_block',
+  'self_flag',
+  'not_admin',
+  'invalid_target',
+  'invalid_reason',
+  'text_required',
+  'text_too_long',
+  // Restaurar de um pacote (#642, `invalid_usage`): a file that is no
+  // package of "Baixar meus dados", and one of a version it cannot read.
+  'not_my_data',
+  'unknown_version',
   // A Casa (#485, `invalid_usage`): managed by a Pessoa who is no Dono,
   // taking out someone who is not in it, or its last Dono member.
   'not_owner',

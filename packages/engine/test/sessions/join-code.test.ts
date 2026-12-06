@@ -1,8 +1,6 @@
 // The join code (#646): an open Session's six characters, typed on
 // `/participar` from a TV browser or a borrowed phone instead of the link.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Random } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -14,13 +12,12 @@ import {
   sessionJoinCode,
   yamlToJson,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
-const file = (fixture: Fixture, id: string) =>
-  join(fixture.data, 'sessions', `${id}.md`)
+const file = (id: string) => doc('sessions', `${id}.md`)
 
 const frontOf = (fixture: Fixture, id: string) => {
-  const text = readFileSync(file(fixture, id), 'utf8')
+  const text = fixture.docs.read(file(id))
   return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as {
     join_code?: string
   }
@@ -110,10 +107,10 @@ describe('the join code', () => {
   test('an open Session from before the code gets one on demand, once', async () => {
     const fixture = useFixture()
     const id = await open(fixture, ['dono', 'iara'])
-    const path = file(fixture, id)
-    writeFileSync(
+    const path = file(id)
+    fixture.docs.write(
       path,
-      readFileSync(path, 'utf8').replace(/^join_code: .*\n/mu, ''),
+      fixture.docs.read(path).replace(/^join_code: .*\n/mu, ''),
     )
 
     const code = await fixture.ok(sessionJoinCode(id))
@@ -130,11 +127,11 @@ describe('the join code', () => {
   test('every draw stays within the alphabet', async () => {
     const fixture = useFixture()
     const id = await open(fixture, ['dono', 'iara'])
-    const path = file(fixture, id)
+    const path = file(id)
     for (let seed = 1; seed <= 30; seed++) {
-      writeFileSync(
+      fixture.docs.write(
         path,
-        readFileSync(path, 'utf8').replace(/^join_code: .*\n/mu, ''),
+        fixture.docs.read(path).replace(/^join_code: .*\n/mu, ''),
       )
       const code = await fixture.ok(
         sessionJoinCode(id).pipe(Random.withSeed(seed)),

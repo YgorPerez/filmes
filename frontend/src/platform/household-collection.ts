@@ -105,10 +105,10 @@ const appPort = () => householdCollectionFromEngine(appEngine())
 export const appHouseholdCollection = (household: string, owner: Owner) =>
   collectionOf(appPort(), household, owner)
 
-export const serveHouseholdCollection = (
+export const serveHouseholdCollection = async (
   request: Request,
   household: string,
 ) => {
-  const { owner, origin } = appPoster(request)
+  const { owner, origin } = await appPoster(request)
   return householdCollectionAction(request, household, owner, appPort(), origin)
 }

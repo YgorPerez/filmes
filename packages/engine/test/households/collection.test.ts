@@ -2,7 +2,6 @@
 // Só o que temos passing them even with no offer in Brazil. Recorded TMDB
 // offers (tests/fixture/gravacoes/tmdb): As Horas Lentas is on Netflix;
 // Sal e Ferrugem and Noite de Estreia have no Brazilian offer.
-import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -64,10 +63,7 @@ describe('the Coleção', () => {
     })
     expect(
       JSON.parse(
-        readFileSync(
-          join(fixture.data, 'household-collections', `${CASA}.json`),
-          'utf8',
-        ),
+        fixture.docs.read(join('household-collections', `${CASA}.json`)),
       ),
     ).toEqual([
       { film: SAL, format: 'disc' },
@@ -100,7 +96,7 @@ describe('the Coleção', () => {
 
     expect(out.films).toEqual([])
     expect(
-      existsSync(join(fixture.data, 'household-collections', `${CASA}.json`)),
+      fixture.docs.exists(join('household-collections', `${CASA}.json`)),
     ).toBe(false)
   })
 
@@ -172,7 +168,7 @@ describe('the Coleção', () => {
     await fixture.ok(deleteHousehold({ household: CASA }), undefined, AS_BRUNO)
 
     expect(
-      existsSync(join(fixture.data, 'household-collections', `${CASA}.json`)),
+      fixture.docs.exists(join('household-collections', `${CASA}.json`)),
     ).toBe(false)
   })
 })

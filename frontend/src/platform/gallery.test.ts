@@ -103,7 +103,7 @@ describe('galleryPage', () => {
   it('names each film by its Portuguese title, with the cover and the IMDb rating', async () => {
     const fixture = useFixture()
     await withEngine(tmdb(fixture.vars), async (engine) => {
-      const page = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const page = await galleryPage(engine, 'bruno', { paginas: 5 })
       const byId = new Map(page?.films.map((f) => [f.id, f]))
 
       expect(byId.get('tt9000105')).toMatchObject({
@@ -125,7 +125,7 @@ describe('galleryPage', () => {
   it('stamps the films the one who looks has seen with her Nota (#562)', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (engine) => {
-      const page = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const page = await galleryPage(engine, 'bruno', { paginas: 5 })
       const byId = new Map(page?.films.map((f) => [f.id, f]))
 
       // Bruno gave O Farol de Areia a 5 of 5 on Letterboxd.
@@ -182,7 +182,7 @@ describe('galleryPage', () => {
     const fixture = useFixture()
     await fixture.ok(watchlistAdd({ person: 'bruno', film: 'tt9000104' }))
     await withEngine(fixture.vars, async (engine) => {
-      const page = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const page = await galleryPage(engine, 'bruno', { paginas: 5 })
       const byId = new Map(page?.films.map((f) => [f.id, f]))
 
       expect(byId.get('tt9000104')?.watchlist).toBe('filmes')

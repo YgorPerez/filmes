@@ -3,7 +3,7 @@
 // offers; a film that was not on the Casa's services at its last check
 // and now is gives each member one Aviso, once per film and Casa, ever.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -225,12 +225,10 @@ describe('the Chegou Aviso', () => {
     )
     await onWatchlist(fixture, 'teo', 'tt9000104')
     const checks = () =>
-      JSON.parse(
-        readFileSync(
-          join(fixture.data, 'household-offers', `${CASA}.json`),
-          'utf8',
-        ),
-      ) as Record<string, { checked: string }>
+      JSON.parse(fixture.docs.read(`household-offers/${CASA}.json`)) as Record<
+        string,
+        { checked: string }
+      >
 
     await arrivals('2026-11-20')
     expect(checks()).toEqual({
@@ -249,18 +247,18 @@ describe('the Chegou Aviso', () => {
     await arrivals('2026-11-20')
     offers(recordings, NETFLIX)
     await arrivals('2026-11-28')
-    const casa = join(fixture.data, 'households', `${CASA}.md`)
-    const checks = join(fixture.data, 'household-offers', `${CASA}.json`)
+    const casa = `households/${CASA}.md`
+    const checks = `household-offers/${CASA}.json`
 
     await fixture.ok(
       renameHousehold({ household: CASA, name: 'Casa do Bruno e da Iara' }),
       {},
       { owner: 'bruno' },
     )
-    expect(readFileSync(casa, 'utf8')).toContain(
+    expect(fixture.docs.read(casa)).toContain(
       'arrivals: {tt9000105: 2026-11-28}\n',
     )
-    expect(existsSync(checks)).toBe(true)
+    expect(fixture.docs.exists(checks)).toBe(true)
 
     await fixture.ok(
       deleteHousehold({ household: CASA }),
@@ -269,7 +267,7 @@ describe('the Chegou Aviso', () => {
         owner: 'bruno',
       },
     )
-    expect(existsSync(checks)).toBe(false)
+    expect(fixture.docs.exists(checks)).toBe(false)
   })
 
   test('the daily run pushes it to the browsers that take the kind, and marks no Session', async () => {

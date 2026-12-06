@@ -19,6 +19,7 @@ import {
   letterboxdCsvPath,
   importsPath,
   QUEUE_PATH,
+  DIARY_PATH,
   RATINGS_PATH,
 } from '#/content/paths'
 import { ratingModeHref } from '#/content/gallery-rating'
@@ -48,6 +49,7 @@ import {
   useRefusedInPlace,
   type Target,
 } from './person-parts'
+import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
 import { usePreviewedPick } from './adjustment-preview'
 import {
@@ -165,6 +167,10 @@ type PersonScreenProps = {
   pending?: number
   /** On Meu gosto, her genres and directors. */
   taste?: TasteSummary | null
+  /** On Meu gosto, the switch of her Perfil (#594); none without a Conta. */
+  profile?: ReactNode
+  /** Meu gosto's "Seus dados" with what the page adds (#642). */
+  myData?: ReactNode
   /** On Meu gosto, "Avisos neste aparelho" (#582): her browsers, null
    * when the engine could not read them. */
   push?: PushSettingsView | null
@@ -176,6 +182,11 @@ type PersonScreenProps = {
   programs?: ReactNode
   /** Her Stremio ficha (#698). */
   stremio?: ReactNode
+  /** What other screens add on top of Meu gosto: the notice of her
+   * hidden Perfil (#604). */
+  banner?: ReactNode
+  /** What other screens add at the foot of Meu gosto: Bloqueados (#604). */
+  children?: ReactNode
   /** With the JavaScript, the preview of an Ajuste before it is saved
    * (#544). */
   previewAdjustment?: PreviewAdjustment
@@ -203,17 +214,22 @@ export function PersonScreen({
   trakt = null,
   pending = 0,
   taste = null,
+  profile,
+  myData,
   push,
   editing,
   saved,
   programs,
   stremio,
+  banner,
+  children,
   previewAdjustment,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl min-[900px]:max-w-[1040px]">
+      {banner}
       {!own && (
         <a
           href="/pessoas"
@@ -242,6 +258,8 @@ export function PersonScreen({
                   taste={taste}
                   programs={programs}
                   stremio={stremio}
+                  profile={profile}
+                  myData={myData}
                   push={push}
                 />
               </EditingItem>
@@ -249,6 +267,7 @@ export function PersonScreen({
           </ActionForms>
         </PostedAt.Provider>
       )}
+      {children}
     </main>
   )
 }
@@ -263,6 +282,9 @@ type PersonColumnsProps = {
   taste: TasteSummary | null
   programs?: ReactNode
   stremio?: ReactNode
+  profile?: ReactNode
+  /** Meu gosto's "Seus dados" with what the page adds (#642). */
+  myData?: ReactNode
   push?: PushSettingsView | null
 }
 
@@ -283,6 +305,8 @@ function PersonColumns({
   taste,
   programs,
   stremio,
+  profile,
+  myData,
   push,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
@@ -319,6 +343,8 @@ function PersonColumns({
             notes={notes}
             programs={programs}
             stremio={stremio}
+            profile={profile}
+            myData={myData}
             push={push}
           />
         ) : (
@@ -359,6 +385,8 @@ function OwnColumns({
   notes,
   programs,
   stremio,
+  profile,
+  myData,
   push,
 }: {
   slug: string
@@ -370,6 +398,9 @@ function OwnColumns({
   notes: ReactNode
   programs?: ReactNode
   stremio?: ReactNode
+  profile?: ReactNode
+  /** Meu gosto's "Seus dados" with what the page adds (#642). */
+  myData?: ReactNode
   push?: PushSettingsView | null
 }) {
   return (
@@ -387,7 +418,9 @@ function OwnColumns({
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
+        {profile}
         {push !== undefined && <PushSettings initial={push} />}
+        {myData ?? <MyDataDownload />}
       </div>
     </>
   )
@@ -710,6 +743,11 @@ function Notes({
           // An option: the glance's next step is the page's orange button.
           <a href={RATINGS_PATH} className={option}>
             {notes.rate}
+          </a>
+        )}
+        {own && (
+          <a href={DIARY_PATH} className={option}>
+            {notes.diary}
           </a>
         )}
         {!own && page.ratingMode && (

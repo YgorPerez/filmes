@@ -21,7 +21,7 @@ import {
   schemaHash,
   type Outcome,
 } from '../src/index.ts'
-import { ROOT, useFixture, type Fixture } from './fixture.ts'
+import { onSqlite, ROOT, useFixture, type Fixture } from './fixture.ts'
 
 const CATALOG = join(ROOT, 'tests/fixture/catalogo')
 
@@ -271,18 +271,23 @@ test('a database for the dumps must stay out of the code repository', async () =
   })
 })
 
-test('without filmes-dados configured, says what is missing', async () => {
-  const fixture = useEmptyFixture()
+test.skipIf(onSqlite)(
+  'without filmes-dados configured, says what is missing',
+  async () => {
+    const fixture = useEmptyFixture()
 
-  const error = errorOf(await fixture.run(rebuild, { FILMES_DADOS: undefined }))
+    const error = errorOf(
+      await fixture.run(rebuild, { FILMES_DADOS: undefined }),
+    )
 
-  expect(error.code).toBe('missing_config')
-  expect(error.message).toContain('FILMES_DADOS')
-  expect(existsSync(fixture.database)).toBe(false)
-  expect(readdirSync(fixture.root).filter((f) => f.endsWith('.novo'))).toEqual(
-    [],
-  )
-})
+    expect(error.code).toBe('missing_config')
+    expect(error.message).toContain('FILMES_DADOS')
+    expect(existsSync(fixture.database)).toBe(false)
+    expect(
+      readdirSync(fixture.root).filter((f) => f.endsWith('.novo')),
+    ).toEqual([])
+  },
+)
 
 test('the schema version is the hash of the schema files', () => {
   const hash = schemaHash()

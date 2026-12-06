@@ -1,7 +1,7 @@
 // Programa pessoal (#634): a Pessoa's own named Programas, saved in
 // filmes-dados under `programs/<slug>.json`, listed after the fixed ones of
 // `presets.toml`, read by the Leitura do pedido and seen only by her.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -62,11 +62,7 @@ describe('a personal Programa', () => {
       ['Encontro', false],
       ['Sexta com a Iara', true],
     ])
-    expect(
-      JSON.parse(
-        readFileSync(join(fixture.data, 'programs/bruno.json'), 'utf8'),
-      ),
-    ).toEqual([
+    expect(JSON.parse(fixture.docs.read('programs/bruno.json'))).toEqual([
       {
         name: 'Sexta com a Iara',
         moods: ['leve'],
@@ -289,8 +285,7 @@ describe('a personal Programa', () => {
     ['with a key it does not know', '[{"name": "x", "climas": []}]'],
   ])('a saved file %s is invalid_data', async (_, text) => {
     const fixture = useFixtureWithPresets()
-    mkdirSync(join(fixture.data, 'programs'))
-    writeFileSync(join(fixture.data, 'programs/bruno.json'), text)
+    fixture.docs.write('programs/bruno.json', text)
 
     const outcome = await fixture.run(presets(), {}, asBruno)
 

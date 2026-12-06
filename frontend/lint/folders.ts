@@ -50,6 +50,7 @@ const ENGINE_AREAS = [
   'recommendation',
   'runtime',
   'sessions',
+  'social',
   'sources',
   'sqlite',
   'stremio',

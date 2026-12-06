@@ -29,9 +29,14 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  roomForOpenSessions,
   snap,
   test,
 } from './support'
+
+// Both projects open their Sessions as Bruno on this file's copy, more than
+// the 30 a Conta keeps open (#527).
+test.beforeAll(() => roomForOpenSessions(200))
 
 /** Opens a new Session from the form: "Recomendar", or "Abrir outra" when
  * the Dono already has an open Session of today (#548). */
@@ -713,12 +718,18 @@ async function firstYes(page: Page, total: number) {
   }).toPass()
 }
 
+/** The title the Link's deck shows: with no Título brasileiro, the TMDB's
+ * pt-BR one where the fixture's recording has it (#470; LEIAME.md). */
+const deckTitle = (title: string | undefined) =>
+  title === 'Sal e Ferrugem' ? 'Sal & Ferrugem' : title
+
 async function voteYesNoYes(
   participant: Page,
   info: TestInfo,
   name: string,
-  [first, second, third]: (string | undefined)[],
+  titles: (string | undefined)[],
 ) {
+  const [first, second, third] = titles.map(deckTitle)
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
   await expect(participant.getByRole('heading', { name: first })).toBeVisible()
@@ -802,7 +813,7 @@ async function sendVotesSwapping(
   await participant.getByRole('link', { name: 'Votar no que chegou' }).click()
   const newcomer = participant.getByRole('article')
   await expect(newcomer).toHaveCount(1)
-  await expect(newcomer).not.toContainText(second ?? '')
+  await expect(newcomer).not.toContainText(deckTitle(second) ?? '')
   await expect(participant.getByText('Filme 1 de 1')).toBeVisible()
   await snap(participant, info, 'sessao-votos-enviados')
 }

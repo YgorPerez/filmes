@@ -51,13 +51,9 @@ const viewerOf = (viewer: string | null | undefined) =>
     return yield* (yield* Sqlite).read(ownerOf)
   })
 
-/** Her Programas as saved, in her order; none without a file. */
-const readOwn = (
-  slug: string,
-): Effect.Effect<ReadonlyArray<Preset>, EngineError, Environment | DataStore> =>
+/** The Programas of a `programs/<slug>.json` text, in its order. */
+const parseOwn = (slug: string, text: string) =>
   Effect.gen(function* () {
-    const text = yield* (yield* DataStore).read(pathOf(slug))
-    if (text === null) return []
     const invalid = (why: string) =>
       engineError('invalid_data', `${pathOf(slug)}: ${why}`)
     const parsed = yield* Effect.try({
@@ -72,6 +68,39 @@ const readOwn = (
         ? presetOf(name, value, refuseStored(slug))
         : Effect.fail(invalid('um Programa sem nome')),
     )
+  })
+
+/** Her Programas as saved, in her order; none without a file. */
+const readOwn = (
+  slug: string,
+): Effect.Effect<ReadonlyArray<Preset>, EngineError, Environment | DataStore> =>
+  Effect.gen(function* () {
+    const text = yield* (yield* DataStore).read(pathOf(slug))
+    return text === null ? [] : yield* parseOwn(slug, text)
+  })
+
+/** What a package's Programas (#642) add to hers: the ones whose name
+ * (folded) no fixed Programa nor one of hers has, after hers. `file` is
+ * her new `programs/<slug>.json`, null when none is added. */
+export const mergedPrograms = (slug: string, from: string, text: string) =>
+  Effect.gen(function* () {
+    const incoming = yield* parseOwn(from, text)
+    const own = yield* readOwn(slug)
+    const taken = new Set(
+      [...(yield* readPresets), ...own].map((p) => keyOf(p.name)),
+    )
+    const added: Preset[] = []
+    for (const preset of incoming) {
+      if (taken.has(keyOf(preset.name))) continue
+      taken.add(keyOf(preset.name))
+      added.push(preset)
+    }
+    return {
+      path: pathOf(slug),
+      file: added.length > 0 ? fileOf([...own, ...added]) : null,
+      added: added.length,
+      kept: incoming.length - added.length,
+    }
   })
 
 /** The fixed Programas, then the viewer's own (#634). `viewer` is a
