@@ -11,7 +11,8 @@ import { authFromEnvironment } from './auth'
 import { appEngine } from './engine'
 import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
-import { CALLBACK, seeOther, Trakt, traktOptions } from './trakt'
+import { seeOther } from './form-post'
+import { CALLBACK, Trakt, traktOptions } from './trakt'
 
 async function browserTrakt(request: Request) {
   const options = traktOptions(serverEnv())

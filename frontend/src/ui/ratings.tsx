@@ -1,5 +1,6 @@
 import type { FilmCard, RatingQueue } from '@filmes/engine'
 import { MY_TASTE, RATINGS_PATH } from '#/content/paths'
+import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import {
   useEffect,
   useRef,
@@ -38,10 +39,11 @@ import { foundTitle } from './search-items'
 import { buttonVariants } from './kit/button-variants'
 import { Button } from './shadcn/button'
 
-// The rating screen (#144; #274 made it say what each tap did): one film
-// of the Fila de Notas at a time, the scale of 1 to 10 or "Não vi", and a
-// bar stuck above the tabs with the Notas of this sitting, how many she
-// has toward the next ten, and Pronto.
+// The rating screen (#144; #274 made it say what each tap did): the film
+// picked in the search on its card, the scale of 1 to 10 or "Não vi", and
+// a bar stuck above the tabs with the Notas of this sitting, how many she
+// has toward the next ten, and Pronto. The Fila de Notas is the Galeria's
+// rating mode (#571): with no film picked, the screen links to it.
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
@@ -78,10 +80,9 @@ const yearText = (year: number | null) => (year === null ? null : `${year}`)
 const taken = (draft: Draft, id: string) =>
   id in draft.ratings || draft.skipped.includes(id)
 
-/** The films to rate, in order: the one picked in the search, until it has
- * a Nota or is passed over; then the Fila's the draft has not taken. */
+/** The film to rate: the one picked in the search, until it has a Nota
+ * or is passed over. */
 function filmsLeft(
-  queue: RatingQueue,
   draft: Draft,
   search: SearchAnswer | null,
   film: string | undefined,
@@ -114,11 +115,7 @@ function filmsLeft(
               runtime: card.runtime,
             }
           : undefined
-  const fromQueue = queue.films.filter(
-    (f) => !taken(draft, f.id) && f.id !== picked?.id,
-  )
-
-  return picked ? [picked, ...fromQueue] : fromQueue
+  return picked ? [picked] : []
 }
 
 /** The one goal of Notas (DESIGN.md: "faltam N para 10"): with ten, the
@@ -239,33 +236,32 @@ const pickIn = (search: SearchAnswer | null) => (id: string) => {
 
 /** What a tap on the card does to the draft, and what it says aloud
  * (`say`, null for nothing, which also takes the focus back to the card's
- * title). `names`
- * are the current film's and the next one's. */
+ * title). `name` is the film's on the card. */
 function taps({
   draft,
   change,
   queue,
   current,
   say,
-  names: [name, nextName],
+  name,
 }: {
   draft: Draft
   change: (next: Draft) => void
   queue: RatingQueue
   current: CardFilm | undefined
   say: (text: string | null) => void
-  names: readonly [string, string | null]
+  name: string
 }) {
   return {
     rate: (rating: number) => {
       if (!current) return
       change(withRating(draft, current, rating))
-      say(RATINGS.announceRated(rating, name, nextName))
+      say(RATINGS.announceRated(rating, name))
     },
     skip: () => {
       if (!current) return
       change(withSkipped(draft, current.id))
-      say(RATINGS.announceSkipped(name, nextName))
+      say(RATINGS.announceSkipped(name))
     },
     undo: () => {
       const back = lastTaken(draft)
@@ -310,11 +306,11 @@ function Rating({
   const sitting = useSitting(queue, settled, onAnswer)
   const { draft, change } = sitting
   const voice = useVoice()
-  const left = filmsLeft(queue, draft, search, film, picked)
-  const [current, next] = left
+  const left = filmsLeft(draft, search, film, picked)
+  const [current] = left
   const cards = useCards(
     loadCard,
-    left.slice(0, 2).map((f) => f.id),
+    left.map((f) => f.id),
   )
   const count = queue.rated + Object.keys(draft.ratings).length
   const nameOf = (f?: CardFilm) => f && (cards[f.id]?.title ?? f.title)
@@ -324,7 +320,7 @@ function Rating({
     queue,
     current,
     say: voice.say,
-    names: [nameOf(current) ?? '', nameOf(next) ?? null],
+    name: nameOf(current) ?? '',
   })
   return (
     <>
@@ -497,15 +493,33 @@ function useVoice() {
   return { announced, title, say }
 }
 
-/** The film to rate, or the word that the Fila is over. */
+/** The film to rate, or the way to the rating mode. */
 function CardOrOver({
   film,
   ...card
 }: Omit<Parameters<typeof FilmCardView>[0], 'film'> & {
   film: CardFilm | undefined
 }) {
-  if (!film) return <p className="text-ink-2">{RATINGS.over}</p>
+  if (!film) return <RatingModeLink />
   return <FilmCardView film={film} {...card} />
+}
+
+/** Where the Fila's card was (#571): the Galeria of the films she has not
+ * seen, to rate many at once. */
+function RatingModeLink() {
+  const { ratingMode } = RATINGS
+  return (
+    <section className="flex flex-col items-start gap-md rounded-card border border-rule bg-surface p-xl">
+      <h2 className="font-display text-step-title-small">{ratingMode.title}</h2>
+      <p className="text-evidence text-pretty text-ink-2">{ratingMode.text}</p>
+      <a
+        href={RATING_MODE_PATH}
+        className={buttonVariants({ variant: 'option' })}
+      >
+        {ratingMode.link}
+      </a>
+    </section>
+  )
 }
 
 /** After Pronto: how many went in, in the hand note the next step, and

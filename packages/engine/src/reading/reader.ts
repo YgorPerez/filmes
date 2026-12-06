@@ -23,12 +23,14 @@ export type ReadField =
   | 'noSad'
   | 'noMoods'
   | 'onlyMoods'
+  | 'tags'
   | 'onlyOurs'
   | 'watchlistOnly'
   | 'similar'
   | 'count'
   | 'by'
   | 'preset'
+  | 'panel'
   | 'household'
 
 /** The fields of a recommendation request a sentence can fill, with the
@@ -53,9 +55,12 @@ export type ReadFields = Partial<
     | 'noSad'
     | 'noMoods'
     | 'onlyMoods'
+    | 'tags'
+    | 'onlyTags'
     | 'onlyOurs'
     | 'watchlistOnly'
     | 'similar'
+    | 'panel'
   >
 > & {
   /** The Casa the Session starts from (#489), by slug. */

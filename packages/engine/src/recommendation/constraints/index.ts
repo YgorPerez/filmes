@@ -30,6 +30,8 @@ import {
 } from './out-of-session.ts'
 import { seriesOrderModule, type SeriesOrderRequest } from './series-order.ts'
 import { similarModule, type SimilarRequest } from './similar.ts'
+import { tagModule, type TagRequest } from './tag.ts'
+import { onlyTagModule, type OnlyTagRequest } from './only-tag.ts'
 import { triggerModule, type TriggerRequest } from './trigger.ts'
 import { unseenModule, type UnseenRequest } from './unseen.ts'
 import { yearModule, type YearRequest } from './year.ts'
@@ -53,6 +55,8 @@ export type ConstraintRequest = YearRequest &
   NoMoodRequest &
   OnlyMoodRequest &
   SeriesOrderRequest &
+  TagRequest &
+  OnlyTagRequest &
   OnlyOursRequest &
   WatchlistOnlyRequest &
   MinDurationRequest &
@@ -75,6 +79,8 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   noMoodModule,
   onlyMoodModule,
   seriesOrderModule,
+  tagModule,
+  onlyTagModule,
   onlyOursModule,
   watchlistOnlyModule,
   noViolenceModule,

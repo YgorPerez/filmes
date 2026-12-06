@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 // The "Nova Sessão" form as the Dono fills it: what it posts is what the
 // server reads (`parseSessionRequest`, the same reader the route uses).
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
@@ -10,6 +16,9 @@ import {
   SESSION_REQUEST_REFUSALS,
 } from '#/content/session-request'
 import { CATALOG_SEARCH } from './catalog-search.copy'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { OFFERED } from './only-ours.fixture'
 
@@ -27,8 +36,10 @@ const OPTIONS: RequestOptions = {
     { person: 'iara', name: 'Iara', owner: false },
     { person: 'quim', name: 'Quim', owner: false },
   ],
-  moods: ['leve', 'pra rir', 'tenso', 'conhecido'],
+  moods: ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido'],
   noMoods: ['leve', 'pra rir', 'tenso'],
+  sliders: [POPULARITY],
+  popularTags: POPULAR_TAGS,
   presets: [
     {
       name: 'Noite com as crianças',
@@ -86,7 +97,7 @@ describe('the Nova Sessão form, what it posts', () => {
       'iara',
     )
     await user.click(
-      within(screen.getByRole('region', { name: copy.moods })).getByRole(
+      within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
         'checkbox',
         { name: 'pra rir' },
       ),
@@ -242,6 +253,82 @@ describe('the Nova Sessão form, the Série and refusals', () => {
       SESSIONS.refusals[refusal],
     )
   })
+})
+
+const slider = () =>
+  screen.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' })
+
+// the Nova Sessão form, its Painel:
+it('posts the step the Dono moved a slider to', () => {
+  const { form } = show()
+  fireEvent.change(slider(), { target: { value: '4' } })
+  expect(posted(form)).toEqual({
+    ok: {
+      attendees: ['bruno'],
+      rule: 'default',
+      moods: [],
+      panel: { popularity: 4 },
+    },
+  })
+})
+
+it('reads each step by its label, the default marked', () => {
+  show()
+  expect(slider().getAttribute('aria-valuetext')).toBe('Tanto faz')
+  fireEvent.change(slider(), { target: { value: '5' } })
+  expect(slider().getAttribute('aria-valuetext')).toBe('Bem desconhecido')
+})
+
+it('sums up the steps off the default and the Climas above Recomendar', async () => {
+  const { user } = show()
+  const line = () => screen.getByRole('link', { name: /^Painel:/u }).textContent
+  expect(line()).toBe(DJ_PANEL.allDefault)
+  fireEvent.change(slider(), { target: { value: '4' } })
+  await user.click(
+    within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
+      'checkbox',
+      { name: 'leve' },
+    ),
+  )
+  expect(line()).toBe('Desconhecido · leve')
+})
+
+it('shows conhecido and desconhecido as the two ends of the slider', async () => {
+  const { user, form } = show()
+  const chips = screen.getByRole('group', { name: DJ_PANEL.moods })
+  expect(within(chips).queryByRole('checkbox', { name: 'conhecido' })).toBe(
+    null,
+  )
+  await user.click(screen.getByRole('button', { name: 'desconhecido' }))
+  expect(slider()).toHaveProperty('value', '4')
+  await user.click(screen.getByRole('button', { name: 'conhecido' }))
+  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 2 } } })
+  // Pressed again, the end lets go: the slider is back at its default.
+  await user.click(screen.getByRole('button', { name: 'conhecido' }))
+  expect(posted(form)).toEqual({
+    ok: { attendees: ['bruno'], rule: 'default', moods: [] },
+  })
+})
+
+it('starts at the step a Clima of the draft names, and at the draft’s panel', () => {
+  let form = showDraft({
+    ...DRAFT,
+    fields: { attendees: ['bruno'], moods: ['leve', 'desconhecido'] },
+  })
+  expect(posted(form)).toEqual({
+    ok: {
+      attendees: ['bruno'],
+      rule: 'default',
+      moods: ['leve'],
+      panel: { popularity: 4 },
+    },
+  })
+  cleanup()
+  form = showDraft({
+    ...DRAFT,
+    fields: { attendees: ['bruno'], panel: { popularity: 1 } },
+  })
+  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 1 } } })
 })
 
 describe('the Nova Sessão form, its start', () => {
@@ -576,13 +663,13 @@ describe('the bar by Recomendar (#272)', () => {
     showDraft(DRAFT)
     const bar = screen.getByText(/nada lento/u)
     expect(bar.textContent).toBe(
-      'Iara · até 2h · leve · nada lento · nada violento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
+      'Iara · até 2h · nada lento · nada violento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
     )
     const user = userEvent.setup()
     await user.click(noMood('pra rir'))
     await user.click(noMood('tenso'))
     expect(bar.textContent).toContain(
-      'leve · nada pra rir nem tenso · nada lento',
+      'até 2h · nada pra rir nem tenso · nada lento',
     )
   })
 

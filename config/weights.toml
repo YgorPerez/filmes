@@ -335,3 +335,8 @@ lambda = 1.0
 # entre esses filmes.
 depth = 10
 pool = 30
+
+[film_lists]
+# Quantos filmes uma Lista leva, no máximo (#595, mapa #459). Não se calibra:
+# é o limite da página da Lista e do documento dela em filmes-dados.
+max_films = 500

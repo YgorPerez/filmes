@@ -33,6 +33,10 @@ export const ERROR_CODES = [
   'unknown_session',
   'closed_session',
   'deleted_session',
+  // A Pessoa not among a Session's Presentes (#579), or a public page
+  // (#591) that is not there for the viewer: not public, not claimed, or
+  // unknown.
+  'not_found',
   'unknown_target',
   'unknown_film',
   'ambiguous_film',
@@ -63,6 +67,8 @@ export const ERROR_CODES = [
   'quota_exceeded',
   // The store refuses writes while the cutover runs (#483).
   'maintenance',
+  // A film on no Lista do filmes of hers (#564).
+  'unknown_watchlist',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -71,7 +77,9 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
- * Voto after Hoje é este, a nomination and managing a Casa have them. */
+ * Voto after Hoje é este, a nomination, managing a Casa, closing a Perfil
+ * not her own, a Lista too long, a Seguir, a Curtida, a Comentário público
+ * and Moderação have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -118,6 +126,9 @@ const ERROR_REASONS = [
   'name_required',
   'name_too_long',
   'not_guest',
+  // Taking off the Lista do filmes a film an import's watchlist has
+  // (#564, `invalid_usage`): it is removed at that service.
+  'imported_watchlist',
   // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
   // IMDb minimum keeps out; the message says which.
   'nomination_refused',
@@ -129,11 +140,37 @@ const ERROR_REASONS = [
   // A Casa's Serviços (#494, `invalid_usage`): a provider id that is no
   // streaming service of Brazil on TMDB's list.
   'unknown_service',
+  // A Conta opening or closing a Perfil that is not her own (#591,
+  // `invalid_usage`).
+  'not_self',
+  // A Lista over `[film_lists] max_films` (#595, `invalid_usage`).
+  'too_many_films',
+  // Seguir (#597, `invalid_usage`): her own Perfil, or with no Conta.
+  'self_follow',
+  'no_account',
+  // Curtidas and Comentários públicos (#601, `invalid_usage`): a target of
+  // no kind they take, a heart on her own item, a comment with no text or
+  // over `COMMENT_MAX`.
+  'invalid_target',
+  'self_heart',
   // Which quota of the Conta a write met (#527, `quota_exceeded`): the
   // Pessoas she keeps, her open Sessions, the imports of the day.
   'people_quota',
   'sessions_quota',
   'imports_quota',
+  // Deleting one's Conta (#606, `invalid_usage`): the handle typed does
+  // not match, or the store keeps every write in git history.
+  'wrong_handle',
+  'git_store',
+  // Moderação (#603, `invalid_usage`): blocking or reporting herself, a
+  // Conta that is no admin, a target of no known kind, a reason not in the
+  // list, "other" with no text, a text too long.
+  'self_block',
+  'self_flag',
+  'not_admin',
+  'invalid_reason',
+  'text_required',
+  'text_too_long',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

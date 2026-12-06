@@ -69,6 +69,8 @@ Notas de outras Pessoas, para os testes de grupo (`test_grupo.py`):
 | Teo | nenhuma | "sem fato" em todo filme |
 | Quim | 5 em Ponte Aérea (201), 3,5 em Maré Baixa (102), 4,5 em Barulho (501), 2 em Fronteira (401) | Testes de Satisfação (`packages/engine/test/sessions/satisfaction.test.ts`). Com o Bruno, o Quim é o mínimo em As Horas Lentas e em A Volta do Mar, e o Bruno é o mínimo em Asfalto Quente: quem saiu menos satisfeito faz subir os filmes dele |
 
+País (`pais`, P495) só para o filtro da Galeria (#554), que nenhum Elo usa: Brasil (`Q9055401`) em O Farol de Areia (101), Maré Baixa (102) e Cidade de Vidro (103); Portugal (`Q9055402`) em Maré Baixa e Inverno em Lisboa (402).
+
 Os filmes de Lia Moura, Tomás Reis, Beatriz Sá e Jorge Amaral não ligam a Nota nenhuma: são os filmes só com palpites, que completam a lista com `--quantos 50`.
 
 ### Régua por percentil (#172)
@@ -113,7 +115,7 @@ Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). To
 
 | Filme | Votos | Tags (usuários) | Genome | Gênero |
 |---|---|---|---|---|
-| Dia de Feira (1101) | 13000 | feel-good (14), funny (12) | suspense 0,8 | comédia |
+| Dia de Feira (1101) | 13000 | feel-good (14), funny (12), enemies to lovers (3, #587) | suspense 0,8 | comédia |
 | Tarde de Domingo (1102) | 11000 | feel-good (5) | | |
 | Bolo de Fubá (1103) | 10500 | feel-good (2) | feel-good 0,85; suspense 0,799 | |
 | Pipa no Céu (1104) | 10200 | | feel-good 0,70; feel good movie 0,50 | |
@@ -123,6 +125,8 @@ Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). To
 | Outro Dia Qualquer (1108) | 30000 | tense (2) | suspense 0,599 | |
 | Quermesse (1109) | 9000 | feel-good (10) | | |
 | Piquenique (1110) | 8900 | feel-good (3) | | |
+
+Dia de Feira é o único filme com "enemies to lovers": a tag pedida (`tags`, `onlyTags`, #587) o põe à frente de Outro Dia Qualquer e deixa só ele.
 
 Outro Dia Qualquer tem mais votos. Sua tag e seu escore ficam abaixo dos pisos, então ele fica à frente dos demais quando empatam sem bônus.
 
@@ -398,3 +402,13 @@ Filmes `tt90536NN`, sem Fato de ninguém e com 900 votos, para `group-era.test.t
 |---|---|
 | Sinfonia de Outrora (9053601) | 1950 |
 | Estação Central (9053602) | 2005 |
+
+
+### Clima na Galeria (#557)
+
+Filmes `tt90557NN`, para o filtro de Clima da Galeria, que usa o mesmo teste do "Só de um Clima" (#444). Os dois têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas.
+
+| Filme | Gênero do IMDb | Tags | Para que serve |
+|---|---|---|---|
+| Grito no Sótão (9055701, 2020) | Horror | — | o único filme do assustador |
+| Rastro Frio (9055702, 2019) | Crime, Thriller | MovieLens: creepy por 8 usuários, scary por 5 (fora do genoma, para não mexer na Parecença gravada) | como Seven: tags de terror, mas sem Horror no IMDb, fica fora do assustador e entra no tenso |

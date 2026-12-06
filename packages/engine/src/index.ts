@@ -42,6 +42,23 @@ export {
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
+export {
+  BROWSE_LIMIT,
+  BROWSE_LIMIT_MAX,
+  BROWSE_SORTS,
+  browseCatalog,
+  browseOptions,
+  type BrowseFilm,
+  type BrowseOption,
+  type BrowseOptions,
+  type BrowsePage,
+  type BrowseRequest,
+  type BrowseSort,
+} from './catalog/browse.ts'
+export {
+  type BrowseService,
+  type BrowseStreaming,
+} from './catalog/browse-streaming.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   filmCard,
@@ -93,6 +110,11 @@ export {
   type ExportResult,
 } from './export/export.ts'
 export { IMDB_HEADER } from './export/imdb.ts'
+export {
+  exportMyData,
+  type MyData,
+  type MyDataInput,
+} from './export/my-data.ts'
 export { resolveAttendees } from './recommendation/attendees.ts'
 export {
   attributionsOf,
@@ -153,6 +175,29 @@ export {
   type FilmHeader,
 } from './recommendation/header.ts'
 export { readMoods, resolveMoods, type Mood } from './recommendation/moods.ts'
+export {
+  POPULAR_TAGS_LIMIT,
+  popularTags,
+  type PopularTag,
+  type PopularTagsRequest,
+} from './recommendation/popular-tags.ts'
+export {
+  searchTags,
+  TAG_SEARCH_LIMIT,
+  TAG_SEARCH_LIMIT_MAX,
+  type TagMatch,
+  type TagSearch,
+  type TagSearchRequest,
+  type TagSource,
+} from './recommendation/tag-vocabulary.ts'
+export {
+  panelSliders,
+  type Panel,
+  type PanelSlider,
+  type PanelStep,
+  type PanelStepNumber,
+  type SliderName,
+} from './recommendation/panel.ts'
 export {
   readPresets,
   type Preset,
@@ -295,6 +340,11 @@ export {
   type FeedbackResult,
 } from './sessions/feedback.ts'
 export {
+  addReaction,
+  type AddReactionRequest,
+  type AddReactionResult,
+} from './sessions/reaction.ts'
+export {
   recordedFeedback,
   type ToldFeedback,
   type ToldReaction,
@@ -419,6 +469,48 @@ export {
   type CastVotesRequest,
   type VoteValue,
 } from './sessions/votes.ts'
+export { dueNotifications } from './notifications/due.ts'
+export {
+  markNotified,
+  type MarkNotifiedRequest,
+} from './notifications/notified.ts'
+export { NOTIFICATION_KINDS } from './notifications/kinds/index.ts'
+export {
+  lastNotificationRun,
+  notificationDelay,
+  notificationSchedule,
+  sendDueNotifications,
+  type NotificationRun,
+} from './notifications/daily.ts'
+export {
+  type NotificationSend,
+  type PushOutcome,
+  type Tally as NotificationTally,
+} from './notifications/deliver.ts'
+export { sendSessionInvites } from './notifications/invites.ts'
+export {
+  dropPushSubscription,
+  pushSubscriptions,
+  setPushKinds,
+  subscribePush,
+  takesKind,
+  unsubscribePush,
+  type NewPushSubscription,
+  type PushKeys,
+  type PushSubscription,
+  type PushWriteOptions,
+} from './notifications/subscriptions.ts'
+export { deviceLabel } from './notifications/device.ts'
+export type {
+  Notification,
+  NotificationKind,
+  NotificationTarget,
+} from './notifications/Notification.ts'
+export {
+  lastActivity,
+  quietSessions,
+  type QuietSession,
+} from './sessions/quiet.ts'
 export {
   engineLayer,
   errorOutcome,
@@ -554,6 +646,16 @@ export {
   savePerson,
   type NewPerson,
 } from './people/people.ts'
+export {
+  watchlistAdd,
+  watchlistRemove,
+  type WatchlistAddInput,
+  type WatchlistEntryJson,
+  type WatchlistInput,
+  type WatchlistResult,
+} from './people/watchlist-edit.ts'
+export type { WatchlistEntry } from './people/watchlist.ts'
+export { personWatchlistOf, type WatchlistMark } from './people/watchlist-of.ts'
 export {
   adjustmentJson,
   openQuestionJson,
@@ -734,6 +836,13 @@ export {
   type Keeper,
   type RemoveKeeperInput,
 } from './people/claim.ts'
+export {
+  accountDeletion,
+  deleteMyAccount,
+  type AccountDeletion,
+  type DeletedAccount,
+  type DeleteMyAccountInput,
+} from './people/delete-account.ts'
 export {
   grantAccess,
   revokeAccess,
@@ -981,11 +1090,13 @@ export {
   RATING_SCREEN_SOURCE,
   personRate,
   personRatingsOf,
+  personSeenOf,
   ratingQueue,
   type GivenRating,
   type PersonRatingsOfRequest,
   type PersonRateInput,
   type PersonRateResult,
+  type SeenMark,
   type QueueFilm,
   type RatingQueue,
   type RatingQueueRequest,
@@ -1015,6 +1126,11 @@ export {
   sessionAsksRequest,
 } from './sessions/ask-request.ts'
 export {
+  ratingProgress,
+  type RatingProgress,
+  type RatingProgressRequest,
+} from './people/rating-progress.ts'
+export {
   tasteSummary,
   type TasteSummary,
   type TasteSummaryRequest,
@@ -1031,3 +1147,156 @@ export type {
   TasteFilm,
   TasteItem,
 } from './people/taste-analysis.ts'
+export {
+  expandSeed,
+  SEED_EXPANSION,
+  SEED_GRID_SIZE,
+  SEED_PICKS_MAX,
+  seedGrid,
+  type ExpandSeedRequest,
+  type SeedGrid,
+  type SeedGridRequest,
+  type SeedTileOrigin,
+  type SeedTile,
+} from './recommendation/seed-grid.ts'
+export {
+  canSee,
+  isPublic,
+  profileTarget,
+  visibilityFor,
+  type SocialItem,
+  type Viewer,
+  type Visibility,
+} from './social/visibility.ts'
+export {
+  publicProfile,
+  setProfilePublic,
+  type PublicProfile,
+  type PublicProfileInput,
+  type SetProfilePublicInput,
+  type SetProfilePublicResult,
+} from './social/profile.ts'
+export {
+  DIARY_PAGE_SIZE,
+  WRITEUP_MAX,
+  diaryAdd,
+  diaryEdit,
+  diaryEntry,
+  diaryList,
+  diaryRemove,
+  type DiaryAddInput,
+  type DiaryEditInput,
+  type DiaryEntryInput,
+  type DiaryEntryJson,
+  type DiaryList,
+  type DiaryListInput,
+  type DiaryRemoveInput,
+  type DiaryRemoveResult,
+} from './social/diary.ts'
+export type { DiaryEntry } from './social/diary-file.ts'
+export {
+  listClone,
+  listCreate,
+  listDelete,
+  listEdit,
+  listGet,
+  listsOf,
+  type FilmListItemInput,
+  type FilmListItemJson,
+  type FilmListJson,
+  type ListCreateInput,
+  type ListEditInput,
+  type ListGetInput,
+  type ListsOfInput,
+} from './social/lists.ts'
+export {
+  heart,
+  unheart,
+  type HeartInput,
+  type HeartResult,
+} from './social/hearts.ts'
+export {
+  COMMENT_MAX,
+  COMMENT_PAGE_SIZE,
+  comment,
+  commentEdit,
+  commentRemove,
+  publicComments,
+  type CommentEditInput,
+  type CommentInput,
+  type CommentPage,
+  type CommentRemoveInput,
+  type CommentRemoveResult,
+  type CommentsInput,
+  type PublicCommentJson,
+} from './social/comments.ts'
+export type { PublicComment } from './social/comment-file.ts'
+export {
+  socialCounts,
+  type SocialCount,
+  type SocialCountsInput,
+} from './social/social-counts.ts'
+export { socialTarget } from './social/targets.ts'
+export {
+  FOLLOW_PAGE_SIZE,
+  follow,
+  followers,
+  following,
+  unfollow,
+  type FollowInput,
+  type FollowList,
+  type FollowListInput,
+  type FollowPerson,
+  type FollowResult,
+} from './social/follows.ts'
+export {
+  FLAG_REASONS,
+  FLAG_STATUSES,
+  FLAG_TEXT_MAX,
+  block,
+  dismissFlag,
+  flag,
+  flags,
+  hide,
+  profileHide,
+  unblock,
+  unhide,
+  type BlockInput,
+  type BlockResult,
+  type DismissFlagInput,
+  type DismissFlagResult,
+  type Flag,
+  type FlagInput,
+  type FlagReason,
+  type FlagResult,
+  type FlagStatus,
+  type FlagsInput,
+  type HideInput,
+  type HideResult,
+  type ProfileHideInput,
+  type UnhideInput,
+} from './social/moderation.ts'
+export {
+  blocking,
+  flagQueue,
+  type BlockedPerson,
+  type FlagView,
+} from './social/moderation-views.ts'
+export {
+  FEED_PAGE_SIZE,
+  feed,
+  type FeedDiaryEntry,
+  type FeedFilm,
+  type FeedInput,
+  type FeedItem,
+  type FeedList,
+  type FeedPage,
+  type FeedPerson,
+} from './social/feed.ts'
+export {
+  friendsWatched,
+  type FriendEntry,
+  type FriendWatched,
+  type FriendsWatched,
+  type FriendsWatchedInput,
+} from './social/friends-watched.ts'

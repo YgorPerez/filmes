@@ -7,10 +7,11 @@
 // The edit replaces the request: a field it leaves out is a Restrição
 // removed, the inherited ones too (the similar goes with `noSimilar`, the
 // Série na ordem back to its default); the Exceções (#537) only add up, as
-// on any refazer. The Presentes stay the current version's unless the edit
-// gives them (#548: a new Session continued in today's open one), and the
-// Regra stays, but "de fulano" with fulano gone falls back to the default;
-// the size (`count`) is the form's, or the current
+// on any refazer. The Painel is the exception: left out, the version's
+// stays, as on any redo (#503). The Presentes stay the current version's
+// unless the edit gives them (#548: a new Session continued in today's open
+// one), and the Regra stays, but "de fulano" with fulano gone falls back to
+// the default; the size (`count`) is the form's, or the current
 // one when it leaves it out. Each film that stays keeps its number. A told
 // Session refuses (`closed_session`), and so do a Dono who is not among the
 // Presentes and an edit of a version that is no longer the current one.
@@ -46,8 +47,11 @@ export type SessionRequestEdit = Pick<
   | 'noSad'
   | 'noMoods'
   | 'onlyMoods'
+  | 'tags'
+  | 'onlyTags'
   | 'watchlistOnly'
   | 'seriesOrder'
+  | 'panel'
   | 'onlyOurs'
   | 'exceptions'
 > & {
@@ -77,6 +81,8 @@ const EDIT_FIELDS = [
   'noSad',
   'noMoods',
   'onlyMoods',
+  'tags',
+  'onlyTags',
   'watchlistOnly',
 ] as const satisfies ReadonlyArray<keyof SessionRequestEdit>
 

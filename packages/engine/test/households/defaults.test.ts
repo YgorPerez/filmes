@@ -279,3 +279,89 @@ test('a Casa whose defaults are not a map, or hold an unknown key, is invalid da
     error: { code: 'invalid_data' },
   })
 })
+
+test("the Casa's defaults keep the Painel's steps off the default, and a new Session starts there (#505)", async () => {
+  const fixture = useFixture()
+  const set = await fixture.ok(
+    setHouseholdDefaults({
+      household: 'casa-do-bruno',
+      defaults: { moods: ['leve'], panel: { popularity: 4, tone: 3, era: 5 } },
+    }),
+    undefined,
+    AS_BRUNO,
+  )
+  // tone 3 is its default step: not a default of the Casa.
+  expect(set.defaults).toEqual({
+    moods: ['leve'],
+    panel: { popularity: 4, era: 5 },
+  })
+  expect(fixture.docs.read('households/casa-do-bruno.md')).toContain(
+    'defaults:\n  moods: [leve]\n  panel: {popularity: 4, era: 5}\n',
+  )
+  expect(
+    await fixture.ok(
+      readHousehold({ household: 'casa-do-bruno' }),
+      undefined,
+      AS_BRUNO,
+    ),
+  ).toMatchObject({ defaults: { panel: { popularity: 4, era: 5 } } })
+
+  const opened = await fixture.ok(
+    recommendSession({ attendees: [], household: 'casa-do-bruno', count: 3 }),
+    undefined,
+    AS_BRUNO,
+  )
+  const id = opened.session.id
+  expect(sessionFile(fixture, id)).toMatch(
+    /\n +panel: {popularity: 4, era: 5}\n/,
+  )
+
+  // The Casa changes; the Session made before keeps its own panel.
+  await fixture.ok(
+    setHouseholdDefaults({
+      household: 'casa-do-bruno',
+      defaults: { panel: { tone: 5 } },
+    }),
+    undefined,
+    AS_BRUNO,
+  )
+  expect(
+    (await fixture.ok(sessionRedoRequest(id), undefined, AS_BRUNO)).panel,
+  ).toEqual({ popularity: 4, era: 5 })
+
+  // A panel the request gives wins over the Casa's, whole.
+  const asked = await fixture.ok(
+    recommendSession({
+      attendees: [],
+      household: 'casa-do-bruno',
+      panel: { era: 1 },
+      count: 3,
+    }),
+    undefined,
+    AS_BRUNO,
+  )
+  expect(
+    (
+      await fixture.ok(
+        sessionRedoRequest(asked.session.id),
+        undefined,
+        AS_BRUNO,
+      )
+    ).panel,
+  ).toEqual({ era: 1 })
+})
+
+test('refuses Casa defaults with a slider the Painel lacks or a step out of 1 to 5', async () => {
+  const fixture = useFixture()
+  for (const panel of [{ colour: 2 }, { tone: 7 }]) {
+    const refused = await fixture.run(
+      setHouseholdDefaults({
+        household: 'casa-do-bruno',
+        defaults: { panel: panel as never },
+      }),
+      undefined,
+      AS_BRUNO,
+    )
+    expect(refused.output).toMatchObject({ error: { code: 'invalid_usage' } })
+  }
+})

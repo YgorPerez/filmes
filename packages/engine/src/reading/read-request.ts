@@ -45,6 +45,9 @@ export interface RequestReadingInput {
   /** The kinds of field to apply; the words of an item of any other kind
    * come back not understood. All of them when absent. */
   readonly fields?: ReadonlyArray<ReadField>
+  /** The kinds of field not read at all: their words are left to the
+   * other readers, as if those readers did not exist. */
+  readonly unread?: ReadonlyArray<ReadField>
 }
 
 /** One thing understood, with the words it came from as typed. */
@@ -84,11 +87,19 @@ const Common = Schema.Struct({
   taste: Schema.Struct({ words: Schema.Array(Schema.String) }),
 })
 
-const LISTS = ['attendees', 'moods', 'noMoods', 'onlyMoods', 'similar'] as const
+const LISTS = [
+  'attendees',
+  'moods',
+  'noMoods',
+  'onlyMoods',
+  'tags',
+  'onlyTags',
+  'similar',
+] as const
 
 /** `part` over `into`: a list joined to the one there, in order and each
- * value once (the services of Só o que temos too); any other field,
- * `part`'s when it has one. How a reading's
+ * value once (the services of Só o que temos too); the Painel slider by
+ * slider; any other field, `part`'s when it has one. How a reading's
  * items make its request, and how the web puts a reading on a request. */
 export const mergeReadFields = <R extends ReadFields>(
   into: R,
@@ -108,6 +119,8 @@ export const mergeReadFields = <R extends ReadFields>(
     ...into,
     ...part,
     ...lists,
+    ...(into.panel &&
+      part.panel && { panel: { ...into.panel, ...part.panel } }),
     ...(into.onlyOurs &&
       part.onlyOurs && {
         onlyOurs:
@@ -246,7 +259,7 @@ const prepareReading = (
 
 /** Word → the claim that took it: the closed readers first, then the open
  * ones on the words left. */
-const claimWords = (reading: Reading) =>
+const claimWords = (reading: Reading, unread: ReadonlySet<ReadField>) =>
   Effect.gen(function* () {
     const used = new Map<number, Chosen>()
     const phase = (open: boolean) =>
@@ -258,7 +271,7 @@ const claimWords = (reading: Reading) =>
         )
         const claims: Chosen[] = []
         for (const [order, reader] of READERS.entries()) {
-          if (reader.open !== open) continue
+          if (reader.open !== open || unread.has(reader.field)) continue
           for (const claim of yield* reader.read(
             words,
             reading.file,
@@ -361,7 +374,7 @@ export const readRequest = (
       ...prepared,
       blocked: (i) => tasteClauses.has(tokens[i]?.clause ?? -1),
     }
-    const used = yield* claimWords(reading)
+    const used = yield* claimWords(reading, new Set(request.unread))
 
     const applied = new Set(request.fields ?? READERS.map((r) => r.field))
     const { understood, ambiguities } = itemsOf(used, applied, all)

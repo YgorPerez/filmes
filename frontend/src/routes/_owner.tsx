@@ -18,7 +18,11 @@ import { AppShell } from '#/ui/shell'
 // nowhere (or a page only an admin opens) is the 404 inside the shell.
 export const Route = createFileRoute('/_owner')({
   beforeLoad: ({ context: { owner } }) => {
-    if (!owner) throw redirect({ to: '/entrar', search: { recusa: undefined } })
+    if (!owner)
+      throw redirect({
+        to: '/entrar',
+        search: { recusa: undefined, conta: undefined },
+      })
     return { owner }
   },
   loader: ({ context }) => (context.owner.admin ? readPushAlert() : null),

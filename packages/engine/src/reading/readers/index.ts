@@ -18,8 +18,10 @@ import { onlyOursReader } from './only-ours.ts'
 import { noSadReader } from './no-sad.ts'
 import { noSlowReader } from './no-slow.ts'
 import { noViolenceReader } from './no-violence.ts'
+import { panelReader } from './panel.ts'
 import { presetReader } from './preset.ts'
 import { similarReader } from './similar.ts'
+import { tagsReader } from './tags.ts'
 import { unseenReader } from './unseen.ts'
 import { watchlistOnlyReader } from './watchlist-only.ts'
 import { yearReader } from './year.ts'
@@ -40,10 +42,12 @@ export const READERS: ReadonlyArray<Reader> = [
   noViolenceReader,
   noSadReader,
   noMoodsReader,
+  tagsReader,
   onlyOursReader,
   watchlistOnlyReader,
   countReader,
   similarReader,
   presetReader,
+  panelReader,
   householdReader,
 ]

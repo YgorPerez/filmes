@@ -56,6 +56,7 @@ export default defineTool({
     'numerados de 1 em diante, e a Sessão guarda a lista como mostrada, para o Feedback registrar a posição do Filme escolhido nela. ' +
     'O Cartaz responde: em cada filme, Já vi (por Presente, com nota de 1 a 10 e o que achou), Trocar, estrelas e comentário; ' +
     'embaixo, o acrescentar. O texto que volta começa com `#cartaz <sessao> v<n>` e vai para `answer_billboard`. ' +
+    '`billboard.panel` traz o Painel da versão, só as réguas fora do padrão ({régua: passo}), e `billboard.panelSliders` as réguas com os passos (`name`, `label`, `defaultStep`, `steps` com `step` e `label`); ' +
     'Devolve também `session`, `films` (quantos cards) e `warnings`; com a Sessão aberta e aberta por você, `sessionLink`, o Link para os Presentes, ' +
     'que o Cartaz mostra como QR code em "Mostrar QR" para cada um entrar pelo celular e votar. ' +
     'Depois de duas versões seguidas com todos os filmes Trocados ou Já vi, `askRequest: true` (e `billboard.askRequest`, com os Programas): ' +

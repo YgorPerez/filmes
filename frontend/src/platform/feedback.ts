@@ -31,6 +31,7 @@ import { all } from '#/content/form-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appEngine, logEngineError } from './engine'
 import { appNotes, type Notes } from './notes'
+import { appQuickReactionLink } from './quick-reaction'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import type { Owner } from './owners'
 import { appRequestOptions } from './sessions'
@@ -70,7 +71,13 @@ export type FeedbackSatisfaction = PersonSatisfactionNow & { name: string }
 /** What a Sessão's Feedback form shows. */
 export type FeedbackPage = FeedbackSession & {
   satisfaction: FeedbackSatisfaction[]
+  /** The Como foi link of each other Presente (#581), to copy and send:
+   * she gives her Nota in one tap, without an account. */
+  quickLinks?: ReadonlyArray<QuickLink>
 }
+
+/** A Presente's Como foi link. */
+export type QuickLink = { person: string; name: string; url: string }
 
 /** A told Session's form, to correct it (#344): the page, and the film
  * and the reactions as they were told, to fill it with. `film` is the
@@ -385,8 +392,33 @@ const appFeedback = (viewer: string | null = null) =>
 
 /** A Session's Feedback form for the app, for the logged-in Dono
  * `viewer`. */
-export const appFeedbackPage = (id: string, viewer: string) =>
-  feedbackPage(id, appFeedback(viewer))
+export async function appFeedbackPage(
+  id: string,
+  viewer: string,
+): Promise<FeedbackPage | 'unknown' | null> {
+  const page = await feedbackPage(id, appFeedback(viewer))
+  if (page === null || page === 'unknown') return page
+  return {
+    ...page,
+    quickLinks: await quickLinks(id, page, appQuickReactionLink),
+  }
+}
+
+/** The Como foi link of each Presente but the Dono who looks; none
+ * without the site's origin. */
+async function quickLinks(
+  id: string,
+  page: FeedbackSession,
+  linkOf: (session: string, person: string) => Promise<string | null>,
+): Promise<QuickLink[]> {
+  const links = await Promise.all(
+    page.attendees.map(async ({ person, name, owner }) => {
+      const url = owner ? null : await linkOf(id, person)
+      return url === null ? null : { person, name, url }
+    }),
+  )
+  return links.filter((link): link is QuickLink => link !== null)
+}
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */

@@ -26,6 +26,7 @@ import { formatRating } from '../data/rating.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
+import { resolvePanel } from '../recommendation/panel.ts'
 import { awards } from '../recommendation/signals/awards.ts'
 import { curatedLists } from '../recommendation/signals/curated-lists.ts'
 import { SIGNALS } from '../recommendation/signals/index.ts'
@@ -286,6 +287,9 @@ const roundOf = (
       candidates: new Map([[film.id, film]]),
       attendees,
       moods: [],
+      // The default Painel: the page speaks of the film, not of a request.
+      panel: (yield* resolvePanel(undefined)).values,
+      tags: [],
       scales,
     }
   })

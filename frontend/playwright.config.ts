@@ -34,8 +34,18 @@ if (!process.env.E2E_SERVERS) {
   }
 }
 
-const appEnv = ({ port, origin, engine, authDatabase }: E2EServer) =>
+// The files whose server keeps the Pessoas in users.sqlite (#465), empty
+// at the start: deleting an account (#606) runs only there.
+const SQLITE_STORE = new Set(['account-delete.e2e.ts'])
+
+const appEnv = (
+  { port, origin, engine, authDatabase }: E2EServer,
+  file: string,
+) =>
   [
+    ...(SQLITE_STORE.has(file)
+      ? ['FILMES_DATA_STORE=sqlite', `FILMES_USERS_DB=${engine}/users.sqlite`]
+      : []),
     `APP_ORIGIN=${origin}`,
     'GOOGLE_CLIENT_ID=e2e',
     'GOOGLE_CLIENT_SECRET=e2e',
@@ -63,7 +73,7 @@ const appEnv = ({ port, origin, engine, authDatabase }: E2EServer) =>
 const appServers = E2E_FILES.map((file, index) => {
   const server = serverOf(file)
   return {
-    command: `${index === 0 ? 'pnpm build && ' : ''}${appEnv(server)} node .output/server/index.mjs`,
+    command: `${index === 0 ? 'pnpm build && ' : ''}${appEnv(server, file)} node .output/server/index.mjs`,
     url: `${server.origin}/entrar`,
     reuseExistingServer: false,
     stdout: 'ignore' as const,

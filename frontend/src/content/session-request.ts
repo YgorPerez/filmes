@@ -17,7 +17,11 @@
 // `so-o-que-temos` (checkbox) with `servico` (repeated, TMDB provider ids);
 // with no `servico`, the Casa's. `continuar` (a Session's id) is "Continuar
 // nela" (#548): the form goes to that Session's edit instead of opening
-// another.
+// another. The Painel (#493): one `painel-<slider>` per slider, its step
+// from 1 to 5, next to `painel-<slider>-padrao`, its default step, which the
+// request leaves out. The tag picker (#588): `tags` (repeated, every chip,
+// which pulls) and `so-tags` (repeated, the chips set to "só", which keep
+// only their films).
 
 import { all, field, oneOf, within } from './form-fields'
 
@@ -73,6 +77,13 @@ export type SessionRequestForm = {
   /** Só o que temos (#500): the services asked, or none for the Casa's. */
   onlyOurs?: { services?: number[] }
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
+  /** The Painel's steps off the default, by slider (the engine's
+   * `Panel`). */
+  panel?: Readonly<Record<string, number>>
+  /** The tag picker's chips (#588): every one pulls, by its English name. */
+  tags?: string[]
+  /** The chips set to "só": only their films stay. */
+  onlyTags?: string[]
   /** The Casa the form was filled from (#489), by slug. */
   household?: string
 }
@@ -162,6 +173,14 @@ const moodsOf = (form: FormData): string[] => [
   ...new Set([...all(form, 'climas'), ...(chips(form, 'so-climas') ?? [])]),
 ]
 
+/** The tag chips (#588): the "só" ones pull too, as `onlyTags` asks the
+ * same tag in `tags`. */
+const tagsOf = (form: FormData) => {
+  const only = chips(form, 'so-tags')
+  const tags = [...new Set([...all(form, 'tags'), ...(only ?? [])])]
+  return { tags: tags.length > 0 ? tags : undefined, onlyTags: only }
+}
+
 const checked = (form: FormData, name: string) =>
   form.get(name) === 'sim' || undefined
 
@@ -225,6 +244,28 @@ function seriesOrder(form: FormData) {
     : SERIES_ORDER_CHOICES[choice]
 }
 
+const PANEL = 'painel-'
+const DEFAULT = '-padrao'
+
+/** The field of a slider's step, and the one of its default step. */
+export const panelField = (slider: string) => `${PANEL}${slider}`
+export const panelDefaultField = (slider: string) =>
+  `${PANEL}${slider}${DEFAULT}`
+
+/** The Painel's steps off the default (#493); undefined when every
+ * slider is at its default. A step outside 1 to 5 is `pedido`. */
+function panelOf(form: FormData): Record<string, number> | undefined {
+  const steps: Record<string, number> = {}
+  for (const name of new Set(form.keys())) {
+    if (!name.startsWith(PANEL) || name.endsWith(DEFAULT)) continue
+    const step = integer(form, name, [1, 5], 'pedido')
+    if (step === undefined) continue
+    if (field(form, `${name}${DEFAULT}`) === String(step)) continue
+    steps[name.slice(PANEL.length)] = step
+  }
+  return Object.keys(steps).length > 0 ? steps : undefined
+}
+
 /** Drops the absent fields, so the request holds only what was asked. */
 const present = <T extends object>(value: T): T =>
   Object.fromEntries(
@@ -254,6 +295,8 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     watchlistOnly: checked(form, 'so-das-listas'),
     onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
+    panel: panelOf(form),
+    ...tagsOf(form),
   })
 
 function read(form: FormData): SessionRequestForm {
@@ -356,6 +399,8 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     watchlistOnly: checked(form, 'so-das-listas'),
     onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
+    panel: loose(() => panelOf(form)),
+    ...tagsOf(form),
     household: field(form, 'casa'),
   })
 }
