@@ -5,8 +5,8 @@
 // new similar replaces the list (#179, #68). No Python twin.
 //
 // The edit replaces the request: a field it leaves out is a Restrição
-// removed, the inherited ones too (the similar goes with `noSimilar`, the
-// Série na ordem back to its default). The Presentes and the Regra stay
+// removed, the inherited ones too (the similar goes with `noSimilar`, Com
+// fulano with `noWithPeople`, the Série na ordem back to its default). The Presentes and the Regra stay
 // the current version's; the size (`count`) is the form's, or the current
 // one when it leaves it out. Each film that stays keeps its number. A told
 // Session refuses (`closed_session`), and so do a Dono who is not among the
@@ -43,6 +43,7 @@ export type SessionRequestEdit = Pick<
   | 'onlyMoods'
   | 'minRating'
   | 'minVotes'
+  | 'withPeople'
   | 'seriesOrder'
 > & {
   readonly moods: ReadonlyArray<string>
@@ -71,8 +72,9 @@ const EDIT_FIELDS = [
 ] as const satisfies ReadonlyArray<keyof SessionRequestEdit>
 
 /** What the edit form starts with: the current version's request and
- * Restrições, the inherited ones too (the similar's references, a Série
- * na ordem other than the default), and who the Presentes are. */
+ * Restrições, the inherited ones too (the similar's references, Com
+ * fulano's people, a Série na ordem other than the default), and who the
+ * Presentes are. */
 export const sessionRequestEditDraft = (id: string) =>
   Effect.gen(function* () {
     const front = yield* openSessionFront(id)
@@ -83,6 +85,7 @@ export const sessionRequestEditDraft = (id: string) =>
       .filter(isMapping)
       .map((item) => yamlToJson(item) as Record<string, unknown>)
     const films = stored.find((c) => c['name'] === 'similar')?.['films']
+    const people = stored.find((c) => c['name'] === 'with_person')?.['people']
     const mode = SERIES_ORDER_MODES.find(
       (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
     )
@@ -99,6 +102,8 @@ export const sessionRequestEditDraft = (id: string) =>
       moods: asked.moods ?? [],
       ...(Array.isArray(films) &&
         films.length > 0 && { similar: films.map(String) }),
+      ...(Array.isArray(people) &&
+        people.length > 0 && { withPeople: people.map(String) }),
       ...(mode !== undefined &&
         mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
     }
@@ -131,6 +136,7 @@ export const editSessionRequest = (
         // Empty words clear the ones the Session kept.
         request: edit.request ?? '',
         noSimilar: !edit.similar?.length,
+        noWithPeople: !edit.withPeople?.length,
         seriesOrder: edit.seriesOrder ?? DEFAULT_SERIES_ORDER,
         keep: keep.length > 0 ? [keep.join(',')] : undefined,
       },
