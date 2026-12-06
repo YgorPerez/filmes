@@ -29,6 +29,7 @@ import {
   type Billboard,
   type Engine,
   sessionDeletion,
+  type SeenCheckPerson,
   type WaitingAnswers,
   type ErrorOutput,
   type Outcome,
@@ -46,6 +47,7 @@ import {
   pairwiseWaiting,
 } from './pairwise'
 import { pageReading, type PageReading } from './reading'
+import { sessionSeenCheck } from './seen-check'
 import { serverEnv } from './server-env'
 import {
   closedSessionLink,
@@ -182,6 +184,8 @@ export type CartazPage = {
   deletion?: { hasFacts: boolean }
   /** The Presentes' Perguntas par a par that wait for the Dono (#181). */
   pairwise?: ReadonlyArray<WaitingAnswers>
+  /** Quem já viu? for the Presentes with few Notas (#543). */
+  seenCheck?: ReadonlyArray<SeenCheckPerson>
 }
 
 export async function cartazPage(
@@ -296,6 +300,7 @@ export async function appCartazPage(
   const page = {
     ...made,
     pairwise: await pairwiseWaiting(id, engine),
+    seenCheck: await sessionSeenCheck(id, engine),
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
   // A told Session is a record: only its own reactions, never the

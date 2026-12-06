@@ -850,6 +850,11 @@ export {
   type SeenFilm,
 } from './people/seen-batch.ts'
 export {
+  answerSeenCheck,
+  type SeenCheckAnswer,
+  type SeenCheckAnswered,
+} from './sessions/seen-check-answer.ts'
+export {
   seenCheck,
   SEEN_CHECK_FILMS,
   type SeenCheck,
