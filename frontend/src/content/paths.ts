@@ -52,6 +52,15 @@ export const publicStatsPath = (handle: string, year: number | null = null) =>
 export const publicYearInReviewPath = (handle: string, year: number) =>
   `/u/${slug(handle)}/retrospectiva/${year}`
 
+/** Her Retrospectiva's share image (#628): the link's preview (`og`) or a
+ * phone's story. */
+export const publicYearInReviewImagePath = (
+  handle: string,
+  year: number,
+  format: 'og' | 'story',
+) =>
+  `${publicYearInReviewPath(handle, year)}/imagem.png${format === 'story' ? '?formato=story' : ''}`
+
 /** Her taste beside another Pessoa's (#622). */
 export const comparePath = (person: string, other: string) =>
   `/pessoas/${slug(person)}/comparar/${slug(other)}`
