@@ -1366,19 +1366,23 @@ export const requestCount = (
     return count
   })
 
-/** The ranking of a request whose count and Restrições are already read:
- * the Presentes resolved, the Regra checked, then `rank`. `seedOf` gives
- * the Aposta's seed from the Presentes when the request has none. */
-export const rankRequest = (
-  request: RecommendRequest &
-    Pick<RankOptions, 'refillMoods' | 'relax' | 'recordRemoved'>,
+type RankedRequest = RecommendRequest &
+  Pick<RankOptions, 'refillMoods' | 'relax' | 'recordRemoved'>
+
+type SeedOf = (
+  db: Connection,
+  attendees: ReadonlyArray<string>,
+) => Effect.Effect<string, EngineError | SqliteError, EngineServices | Run>
+
+/** `rankRequest` on a connection the caller holds: the replay of the
+ * Sessions (#553) ranks on the TEMP views of its own read. */
+export const rankRequestOn = (
+  db: Connection,
+  request: RankedRequest,
   count: number,
   asked: ReadonlyArray<Constraint>,
   regenerate?: Regenerate,
-  seedOf?: (
-    db: Connection,
-    attendees: ReadonlyArray<string>,
-  ) => Effect.Effect<string, EngineError | SqliteError, EngineServices | Run>,
+  seedOf?: SeedOf,
 ): Effect.Effect<
   Recommendation,
   EngineError | SqliteError,
@@ -1388,29 +1392,45 @@ export const rankRequest = (
     const names = request.attendees
       .flatMap((item) => item.split(','))
       .filter((name) => pyStrip(name) !== '')
-    return yield* (yield* Sqlite).read((db) =>
-      Effect.gen(function* () {
-        const attendees = yield* resolveAttendees(db, names)
-        const rule = yield* resolveRule(db, request, attendees)
-        const seed =
-          request.seed ??
-          (seedOf === undefined ? undefined : yield* seedOf(db, attendees))
-        return yield* rank(db, {
-          attendees,
-          count,
-          rule,
-          constraints: asked,
-          moods: request.moods ?? [],
-          ...(request.refillMoods !== undefined && {
-            refillMoods: request.refillMoods,
-          }),
-          ...(request.relax && { relax: true }),
-          ...(request.recordRemoved && { recordRemoved: true }),
-          ...(regenerate !== undefined && { regenerate }),
-          ...(seed !== undefined && { seed }),
-          ...(request.session != null && { session: request.session }),
-        })
+    const attendees = yield* resolveAttendees(db, names)
+    const rule = yield* resolveRule(db, request, attendees)
+    const seed =
+      request.seed ??
+      (seedOf === undefined ? undefined : yield* seedOf(db, attendees))
+    return yield* rank(db, {
+      attendees,
+      count,
+      rule,
+      constraints: asked,
+      moods: request.moods ?? [],
+      ...(request.refillMoods !== undefined && {
+        refillMoods: request.refillMoods,
       }),
+      ...(request.relax && { relax: true }),
+      ...(request.recordRemoved && { recordRemoved: true }),
+      ...(regenerate !== undefined && { regenerate }),
+      ...(seed !== undefined && { seed }),
+      ...(request.session != null && { session: request.session }),
+    })
+  })
+
+/** The ranking of a request whose count and Restrições are already read:
+ * the Presentes resolved, the Regra checked, then `rank`. `seedOf` gives
+ * the Aposta's seed from the Presentes when the request has none. */
+export const rankRequest = (
+  request: RankedRequest,
+  count: number,
+  asked: ReadonlyArray<Constraint>,
+  regenerate?: Regenerate,
+  seedOf?: SeedOf,
+): Effect.Effect<
+  Recommendation,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
+  Effect.gen(function* () {
+    return yield* (yield* Sqlite).read((db) =>
+      rankRequestOn(db, request, count, asked, regenerate, seedOf),
     )
   })
 
