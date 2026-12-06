@@ -43,6 +43,30 @@ export {
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
 export { personIds } from './catalog/person-name.ts'
+export {
+  BROWSE_LIMIT,
+  BROWSE_LIMIT_MAX,
+  BROWSE_SORTS,
+  browseCatalog,
+  browseOptions,
+  type BrowseFilm,
+  type BrowseOption,
+  type BrowseOptions,
+  type BrowsePage,
+  type BrowseRequest,
+  type BrowseSort,
+} from './catalog/browse.ts'
+export {
+  AWARD_STATUSES,
+  type AwardOption,
+  type AwardStatus,
+  type CuratedListOption,
+  type TopRatedOption,
+} from './catalog/browse-shelves.ts'
+export {
+  type BrowseService,
+  type BrowseStreaming,
+} from './catalog/browse-streaming.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   releases,
@@ -103,6 +127,12 @@ export {
   type NameRole,
   type NameRoleFilms,
 } from './catalog/name-page.ts'
+export {
+  watchProviders,
+  withWatchProviders,
+  type FilmWatchProviders,
+  type WatchProvidersRequest,
+} from './catalog/watch-providers.ts'
 export {
   EXPORT_FORMATS,
   exportRatings,
@@ -363,6 +393,7 @@ export {
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
 export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
+export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
 export {
   guestImportAuthor,
   joinSession,
@@ -428,6 +459,38 @@ export {
   type JoinCodeMatch,
 } from './sessions/join-code.ts'
 export { sessionJoinCode } from './sessions/join-code-on-demand.ts'
+export {
+  addHouseholdMember,
+  createHousehold,
+  deleteHousehold,
+  listHouseholds,
+  readHousehold,
+  removeHouseholdMember,
+  renameHousehold,
+  setHouseholdDefaults,
+  type SessionHousehold,
+  type CreateHouseholdInput,
+  type HouseholdJson,
+  type MemberInput,
+} from './households/households.ts'
+export {
+  setHouseholdServices,
+  streamingServices,
+  type HouseholdServicesInput,
+  type StreamingServicesJson,
+} from './households/services.ts'
+export {
+  COLLECTION_FORMATS,
+  type CollectionFormat,
+} from './households/collection-file.ts'
+export {
+  addToCollection,
+  householdCollection,
+  removeFromCollection,
+  type AddToCollectionInput,
+  type CollectionFilmJson,
+  type CollectionJson,
+} from './households/collection.ts'
 export {
   castVotes,
   votedBy,
@@ -574,6 +637,16 @@ export {
   type NewPerson,
 } from './people/people.ts'
 export {
+  watchlistAdd,
+  watchlistRemove,
+  type WatchlistAddInput,
+  type WatchlistEntryJson,
+  type WatchlistInput,
+  type WatchlistResult,
+} from './people/watchlist-edit.ts'
+export type { WatchlistEntry } from './people/watchlist.ts'
+export { personWatchlistOf, type WatchlistMark } from './people/watchlist-of.ts'
+export {
   adjustmentJson,
   openQuestionJson,
   personCreate,
@@ -674,6 +747,15 @@ export {
   type Synopsis,
   type TmdbMovie,
 } from './sources/Tmdb.ts'
+export {
+  JUSTWATCH_ATTRIBUTION,
+  JUSTWATCH_NAME,
+  WATCH_PROVIDER_KINDS,
+  type StreamingService,
+  type WatchProvider,
+  type WatchProviderKind,
+  type WatchProviders,
+} from './sources/WatchProviders.ts'
 export {
   personAdjust,
   personQuestions,
@@ -1022,11 +1104,13 @@ export {
   RATING_SCREEN_SOURCE,
   personRate,
   personRatingsOf,
+  personSeenOf,
   ratingQueue,
   type GivenRating,
   type PersonRatingsOfRequest,
   type PersonRateInput,
   type PersonRateResult,
+  type SeenMark,
   type QueueFilm,
   type RatingQueue,
   type RatingQueueRequest,
@@ -1055,6 +1139,11 @@ export {
   REFUSED_VERSIONS,
   sessionAsksRequest,
 } from './sessions/ask-request.ts'
+export {
+  ratingProgress,
+  type RatingProgress,
+  type RatingProgressRequest,
+} from './people/rating-progress.ts'
 export {
   tasteSummary,
   type TasteSummary,

@@ -92,6 +92,12 @@ export const Weights = Schema.Struct({
     max_films: Count,
     prior: Weight,
   }),
+  /** "Os 250 de maior nota" (#617, #658): the `top_rated_size` highest
+   * IMDb ratings among the films with `top_rated_min_votes` votes. */
+  stats: Schema.Struct({
+    top_rated_min_votes: Count,
+    top_rated_size: Count,
+  }),
   /** The Aposta (#178): its place (0: none), the lowest mean Nota
    * prevista, 1 to 10, and how many Facts it may have. */
   bet: Schema.Struct({
@@ -135,6 +141,8 @@ export const Weights = Schema.Struct({
   group: Schema.Struct({ weight: Weight }),
   people: Schema.Struct({ statement_weight: Weight }),
   constraints: Schema.Struct({ on_demand_reach: Count }),
+  /** Só o que temos (#496): the places that ask TMDB where to watch. */
+  watch_providers: Schema.Struct({ reach: Count }),
   tag_vetoes: Schema.Struct({ min_relevance: Weight, min_users: Count }),
   /** The Tags do modelo (#390): the confidence that counts for the Clima
    * and the Parecido, the genome relevance it counts as, and the one that

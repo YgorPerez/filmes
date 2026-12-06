@@ -228,16 +228,16 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
     "versions": {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
       "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
-      "arestas.csv": "84cd11f8e7a2795bcf43213d9b7a5af7a8720a9835fa470a7f0c8928ccd16028",
+      "arestas.csv": "79a5b9c6f8219adb613ffe0f7120eb8ebc79891e8dcbfcd9fdfa0944911eb6fd",
       "atores_imdb.csv": "9988b45311cf9754d4efccba4329b61d6e7e90d030ee32f538c6c995fac993a3",
       "classificacoes.csv": "9a731d8d5d25a1e71378201ea8e03ed319bf7d8e3dc36596eaed9a2e373fab15",
       "elenco_principal_imdb.csv": "755cde6699133c5902346d0be63b5b0035459e78049aade5d6592ac5edfbd88e",
-      "entidades.csv": "58eebf2c4911df3f8f7da1ae44f99429744e007b98bfdbc2a92da254b6cd8ee1",
+      "entidades.csv": "f7dd22a31e7b0a24ee8b3352b110cf45852139925d61232d18bf288090e6200d",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
-      "filmes.csv": "778b70dd1ac40010693fc80f99580bf98b17f4d1eb7d61a0419c08299460f862",
+      "filmes.csv": "06056857c1639cdff9035bcd29520a5a886b30e677e01665a3b58ef7340772a8",
       "fonte_gosto_movielens.csv": "bd0e4d5aac3969eb131926c4a3fe9dc12b220d13543832caee9c72717cac4a9a",
-      "generos_imdb.csv": "3d9e5e22cb23ae2527141d6a1261bed7b8547c36d8d80be2bc291e58c9f5280a",
+      "generos_imdb.csv": "346d66cd847a073c4827e44c1afd65a2f208430a7957125238ada1fac5225681",
       "genoma.csv": "9b069760a5d0d0e3bb45ea143a03f796c2a2441e7703d3cc0a42ff1b461c7bd8",
       "idiomas_originais.csv": "037e47f8c1ef54c0d5a6ea84f0f85eac5ceb6359e48adecec43bd14fec25b2a1",
       "ml-32m/links.csv": "d8e1d4a9be5d5f36887488aa18d4088e9ce5ff13a56cc1dc8c2d7239ee295d6e",
@@ -250,7 +250,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
-      "tags_movielens.csv": "ccaf295402e16f8c45cd59e06b055332621e90f03213980f4b4f17ae62085a53",
+      "tags_movielens.csv": "9a6ca6997915983316d2c41d155fa10a77c90a320fff1fc12f5492d7aabf1fcf",
       "vizinhos.csv": "d29c6ba45fb7ebe0b017acb5a846d279c1e7a6aa50ae0d57899cc43d5140e186",
     },
     "warnings": [],
@@ -405,6 +405,10 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
           "people": 0.1,
         },
       },
+      "stats": {
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
+      },
       "strength": {
         "multiplier": {
           "guess": 0,
@@ -432,6 +436,9 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "utility": {
         "k": 1,
         "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
       },
     },
   },
@@ -690,16 +697,16 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
     "versions": {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
       "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
-      "arestas.csv": "84cd11f8e7a2795bcf43213d9b7a5af7a8720a9835fa470a7f0c8928ccd16028",
+      "arestas.csv": "79a5b9c6f8219adb613ffe0f7120eb8ebc79891e8dcbfcd9fdfa0944911eb6fd",
       "atores_imdb.csv": "9988b45311cf9754d4efccba4329b61d6e7e90d030ee32f538c6c995fac993a3",
       "classificacoes.csv": "9a731d8d5d25a1e71378201ea8e03ed319bf7d8e3dc36596eaed9a2e373fab15",
       "elenco_principal_imdb.csv": "755cde6699133c5902346d0be63b5b0035459e78049aade5d6592ac5edfbd88e",
-      "entidades.csv": "58eebf2c4911df3f8f7da1ae44f99429744e007b98bfdbc2a92da254b6cd8ee1",
+      "entidades.csv": "f7dd22a31e7b0a24ee8b3352b110cf45852139925d61232d18bf288090e6200d",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
-      "filmes.csv": "778b70dd1ac40010693fc80f99580bf98b17f4d1eb7d61a0419c08299460f862",
+      "filmes.csv": "06056857c1639cdff9035bcd29520a5a886b30e677e01665a3b58ef7340772a8",
       "fonte_gosto_movielens.csv": "bd0e4d5aac3969eb131926c4a3fe9dc12b220d13543832caee9c72717cac4a9a",
-      "generos_imdb.csv": "3d9e5e22cb23ae2527141d6a1261bed7b8547c36d8d80be2bc291e58c9f5280a",
+      "generos_imdb.csv": "346d66cd847a073c4827e44c1afd65a2f208430a7957125238ada1fac5225681",
       "genoma.csv": "9b069760a5d0d0e3bb45ea143a03f796c2a2441e7703d3cc0a42ff1b461c7bd8",
       "idiomas_originais.csv": "037e47f8c1ef54c0d5a6ea84f0f85eac5ceb6359e48adecec43bd14fec25b2a1",
       "ml-32m/links.csv": "d8e1d4a9be5d5f36887488aa18d4088e9ce5ff13a56cc1dc8c2d7239ee295d6e",
@@ -711,7 +718,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
-      "tags_movielens.csv": "ccaf295402e16f8c45cd59e06b055332621e90f03213980f4b4f17ae62085a53",
+      "tags_movielens.csv": "9a6ca6997915983316d2c41d155fa10a77c90a320fff1fc12f5492d7aabf1fcf",
       "vizinhos.csv": "d29c6ba45fb7ebe0b017acb5a846d279c1e7a6aa50ae0d57899cc43d5140e186",
     },
     "warnings": [
@@ -868,6 +875,10 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
           "people": 0.1,
         },
       },
+      "stats": {
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
+      },
       "strength": {
         "multiplier": {
           "guess": 0,
@@ -895,6 +906,431 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "utility": {
         "k": 1,
         "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
+      },
+    },
+  },
+}
+`;
+
+exports[`avaliar on MovieLens files, as recorded > a small sample warns that MovieLens had few users 2`] = `
+{
+  "exitCode": 0,
+  "output": {
+    "date": "2026-11-20",
+    "movielensSample": {
+      "seed": 27,
+      "users": 4,
+    },
+    "offline": {
+      "movielens": {
+        "calibration": {
+          "overall": {
+            "moderate": {
+              "heldOut": 0,
+              "hitRate": null,
+              "hits": 0,
+            },
+            "none": {
+              "heldOut": 0,
+              "hitRate": null,
+              "hits": 0,
+            },
+            "rises": null,
+            "strong": {
+              "heldOut": 2,
+              "hitRate": 0.5,
+              "hits": 1,
+            },
+            "weak": {
+              "heldOut": 0,
+              "hitRate": null,
+              "hits": 0,
+            },
+          },
+          "people": {},
+        },
+        "coverageTop5": 0.7,
+        "filmsTop5": 10,
+        "heldOut4Plus": 1,
+        "people": 2,
+        "predictedRatingError": {
+          "films": 0,
+          "meanAbsoluteError": null,
+          "rawMeanAbsoluteError": null,
+        },
+        "recall50": 1,
+        "retrieved": 1,
+        "similarityTop5": 0.2583333333333333,
+        "withEvidence": 7,
+      },
+      "people": {
+        "calibration": {
+          "overall": {
+            "moderate": {
+              "heldOut": 0,
+              "hitRate": null,
+              "hits": 0,
+            },
+            "none": {
+              "heldOut": 5,
+              "hitRate": 0.6,
+              "hits": 3,
+            },
+            "rises": null,
+            "strong": {
+              "heldOut": 2,
+              "hitRate": 1,
+              "hits": 2,
+            },
+            "weak": {
+              "heldOut": 0,
+              "hitRate": null,
+              "hits": 0,
+            },
+          },
+          "people": {
+            "bruno": {
+              "moderate": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+              "none": {
+                "heldOut": 1,
+                "hitRate": 0,
+                "hits": 0,
+              },
+              "rises": null,
+              "strong": {
+                "heldOut": 2,
+                "hitRate": 1,
+                "hits": 2,
+              },
+              "weak": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+            },
+            "iara": {
+              "moderate": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+              "none": {
+                "heldOut": 1,
+                "hitRate": 1,
+                "hits": 1,
+              },
+              "rises": null,
+              "strong": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+              "weak": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+            },
+            "quim": {
+              "moderate": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+              "none": {
+                "heldOut": 1,
+                "hitRate": 1,
+                "hits": 1,
+              },
+              "rises": null,
+              "strong": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+              "weak": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+            },
+            "rosa": {
+              "moderate": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+              "none": {
+                "heldOut": 2,
+                "hitRate": 0.5,
+                "hits": 1,
+              },
+              "rises": null,
+              "strong": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+              "weak": {
+                "heldOut": 0,
+                "hitRate": null,
+                "hits": 0,
+              },
+            },
+          },
+        },
+        "coverageTop5": 0.6,
+        "filmsTop5": 20,
+        "heldOut4Plus": 5,
+        "people": 4,
+        "predictedRatingError": {
+          "films": 0,
+          "meanAbsoluteError": null,
+          "rawMeanAbsoluteError": null,
+        },
+        "recall50": 0.8,
+        "retrieved": 4,
+        "similarityTop5": 0.3604166666666666,
+        "withEvidence": 12,
+      },
+    },
+    "online": {
+      "chosenTop5": 0,
+      "meanReaction": null,
+      "rateTop5": null,
+      "reactions": 0,
+      "satisfaction": {
+        "disagreement": null,
+        "groupSessions": 0,
+        "minimum": null,
+        "people": {},
+      },
+      "sessions": 0,
+      "withFilm": 0,
+    },
+    "priority": "offline",
+    "versions": {
+      "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
+      "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
+      "arestas.csv": "79a5b9c6f8219adb613ffe0f7120eb8ebc79891e8dcbfcd9fdfa0944911eb6fd",
+      "atores_imdb.csv": "9988b45311cf9754d4efccba4329b61d6e7e90d030ee32f538c6c995fac993a3",
+      "classificacoes.csv": "9a731d8d5d25a1e71378201ea8e03ed319bf7d8e3dc36596eaed9a2e373fab15",
+      "elenco_principal_imdb.csv": "755cde6699133c5902346d0be63b5b0035459e78049aade5d6592ac5edfbd88e",
+      "entidades.csv": "f7dd22a31e7b0a24ee8b3352b110cf45852139925d61232d18bf288090e6200d",
+      "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
+      "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
+      "filmes.csv": "06056857c1639cdff9035bcd29520a5a886b30e677e01665a3b58ef7340772a8",
+      "fonte_gosto_movielens.csv": "bd0e4d5aac3969eb131926c4a3fe9dc12b220d13543832caee9c72717cac4a9a",
+      "generos_imdb.csv": "346d66cd847a073c4827e44c1afd65a2f208430a7957125238ada1fac5225681",
+      "genoma.csv": "9b069760a5d0d0e3bb45ea143a03f796c2a2441e7703d3cc0a42ff1b461c7bd8",
+      "idiomas_originais.csv": "037e47f8c1ef54c0d5a6ea84f0f85eac5ceb6359e48adecec43bd14fec25b2a1",
+      "ml-32m/links.csv": "d8e1d4a9be5d5f36887488aa18d4088e9ce5ff13a56cc1dc8c2d7239ee295d6e",
+      "ml-32m/ratings.csv": "17815b6b621ab2a8bec43788881b371e87522a0dd0e38052369aa6d360b67e38",
+      "notas.csv": "ca2a3b8a88cc51a06428b4ecc48695f268ad9473128fa4b1de8cb09236210df4",
+      "notas_gosto_movielens.csv": "80a035b5ff5042df3add6e67c40e181f357b08b4d3247750b68846dd5e2b802e",
+      "notas_movielens.csv": "732f70f4971aca938e7cc266ded071f301ddf13cda14e7f3e008eebcbb3e17b2",
+      "rotulos_wikidata.csv": "1b4c856927c54397e1b63919f5be03d2375037aec81c6758c718e3dbbfe0335f",
+      "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
+      "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
+      "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
+      "tags_movielens.csv": "9a6ca6997915983316d2c41d155fa10a77c90a320fff1fc12f5492d7aabf1fcf",
+      "vizinhos.csv": "d29c6ba45fb7ebe0b017acb5a846d279c1e7a6aa50ae0d57899cc43d5140e186",
+    },
+    "warnings": [
+      "O MovieLens tinha só 4 usuários para sortear.",
+    ],
+    "weights": {
+      "adjustment": {
+        "level": {
+          "high": 1.5,
+          "low": 0.5,
+          "none": 0,
+          "normal": 1,
+        },
+      },
+      "awards": {
+        "weight": 0.1,
+      },
+      "bet": {
+        "excludedGenres": [
+          "Documentary",
+        ],
+        "maxFacts": 1,
+        "maxPredictedIncrease": 2,
+        "minPredicted": 7,
+        "minPredictedFloor": 6,
+        "minRuntime": 80,
+        "minSuccessRate": 0.3,
+        "position": 5,
+        "priorFailures": 2,
+        "priorSuccesses": 2,
+        "stopFailures": 5,
+      },
+      "catalog": {
+        "minImdbRating": 7,
+        "minVotes": 1000,
+      },
+      "compatibility": {
+        "films": 3,
+        "minShared": 10,
+      },
+      "constraints": {
+        "onDemandReach": 50,
+      },
+      "critics": {
+        "weight": 0.1,
+      },
+      "curatedLists": {
+        "weight": 0.1,
+      },
+      "diversity": {
+        "depth": 10,
+        "lambda": 1,
+        "pool": 30,
+      },
+      "era": {
+        "defaultFloor": 1970,
+        "minFilms": 20,
+        "percentile": 0.1,
+        "weight": 0.2,
+      },
+      "filmLists": {
+        "maxFilms": 500,
+      },
+      "group": {
+        "weight": 0.05,
+      },
+      "imdbRating": {
+        "weight": 0.3,
+      },
+      "modelTags": {
+        "asRelevance": 0.6,
+        "minConfidence": 0.5,
+        "minRemoval": 0.7,
+      },
+      "mood": {
+        "genomeOwnTags": 30,
+        "movielensOwnTags": 10,
+        "weight": 0.3,
+      },
+      "neighbors": {
+        "liftModerate": 1.5,
+        "liftStrong": 2,
+        "liftWeak": 1.2,
+        "weight": 1,
+      },
+      "noSad": {
+        "minRelevance": 0.6,
+        "minUsersHeavyTheme": 2,
+        "minUsersSad": 3,
+      },
+      "pairwise": {
+        "pairs": 10,
+      },
+      "path": {
+        "weight": {
+          "cast": 0.5,
+          "cinematography": 0.5,
+          "director": 1,
+          "genre": 0.3,
+          "producer": 0.5,
+          "series": 1,
+          "writer": 0.8,
+        },
+      },
+      "people": {
+        "statementWeight": 1,
+      },
+      "popularity": {
+        "votesHigh": 1000000,
+        "votesLow": 1000,
+        "weight": 0.1,
+      },
+      "predictionCalibration": {
+        "pseudoCount": 20,
+      },
+      "ratingDecay": {
+        "floor": 0.25,
+        "halfLifeYears": 5,
+      },
+      "ratingPercentile": {
+        "minRatings": 20,
+        "moderate": 0.7,
+        "moderateAgainst": 0.1,
+        "strong": 0.9,
+        "weak": 0.4,
+        "weakAgainst": 0.2,
+      },
+      "recentSwaps": {
+        "days": 60,
+        "maxSessions": 3,
+        "weight": 0.15,
+      },
+      "recommendation": {
+        "size": 5,
+      },
+      "satisfaction": {
+        "factor": 0.25,
+        "window": 5,
+      },
+      "seen": {
+        "weight": 3,
+      },
+      "similar": {
+        "candidates": 50,
+        "genomeTags": 15,
+        "genomeTagsConsidered": 40,
+        "movielensTags": 20,
+        "orderWeight": 0.3,
+        "weight": {
+          "genome": 0.35,
+          "genre": 0.1,
+          "movielensTags": 0.25,
+          "neighbors": 0.2,
+          "people": 0.1,
+        },
+      },
+      "stats": {
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
+      },
+      "strength": {
+        "multiplier": {
+          "guess": 0,
+          "moderate": 0.6,
+          "strong": 1,
+          "weak": 0.3,
+        },
+      },
+      "tagVetoes": {
+        "minRelevance": 0.7,
+        "minUsers": 10,
+      },
+      "tasteAnalysis": {
+        "maxFilms": 10,
+        "minFilms": 2,
+        "prior": 2,
+        "top": 5,
+      },
+      "tasteNeighbors": {
+        "k": 50,
+        "minShared": 10,
+        "neutralBand": 0.05,
+        "weight": 1,
+      },
+      "utility": {
+        "k": 1,
+        "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
       },
     },
   },
@@ -1153,16 +1589,16 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
     "versions": {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
       "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
-      "arestas.csv": "84cd11f8e7a2795bcf43213d9b7a5af7a8720a9835fa470a7f0c8928ccd16028",
+      "arestas.csv": "79a5b9c6f8219adb613ffe0f7120eb8ebc79891e8dcbfcd9fdfa0944911eb6fd",
       "atores_imdb.csv": "9988b45311cf9754d4efccba4329b61d6e7e90d030ee32f538c6c995fac993a3",
       "classificacoes.csv": "9a731d8d5d25a1e71378201ea8e03ed319bf7d8e3dc36596eaed9a2e373fab15",
       "elenco_principal_imdb.csv": "755cde6699133c5902346d0be63b5b0035459e78049aade5d6592ac5edfbd88e",
-      "entidades.csv": "58eebf2c4911df3f8f7da1ae44f99429744e007b98bfdbc2a92da254b6cd8ee1",
+      "entidades.csv": "f7dd22a31e7b0a24ee8b3352b110cf45852139925d61232d18bf288090e6200d",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
-      "filmes.csv": "778b70dd1ac40010693fc80f99580bf98b17f4d1eb7d61a0419c08299460f862",
+      "filmes.csv": "06056857c1639cdff9035bcd29520a5a886b30e677e01665a3b58ef7340772a8",
       "fonte_gosto_movielens.csv": "bd0e4d5aac3969eb131926c4a3fe9dc12b220d13543832caee9c72717cac4a9a",
-      "generos_imdb.csv": "3d9e5e22cb23ae2527141d6a1261bed7b8547c36d8d80be2bc291e58c9f5280a",
+      "generos_imdb.csv": "346d66cd847a073c4827e44c1afd65a2f208430a7957125238ada1fac5225681",
       "genoma.csv": "9b069760a5d0d0e3bb45ea143a03f796c2a2441e7703d3cc0a42ff1b461c7bd8",
       "idiomas_originais.csv": "037e47f8c1ef54c0d5a6ea84f0f85eac5ceb6359e48adecec43bd14fec25b2a1",
       "notas.csv": "ca2a3b8a88cc51a06428b4ecc48695f268ad9473128fa4b1de8cb09236210df4",
@@ -1172,7 +1608,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
       "slugs_letterboxd.csv": "aef16df5bcb6b746236d595d8c29a29728a3f8bb45726201631f04ed2f5071aa",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
-      "tags_movielens.csv": "ccaf295402e16f8c45cd59e06b055332621e90f03213980f4b4f17ae62085a53",
+      "tags_movielens.csv": "9a6ca6997915983316d2c41d155fa10a77c90a320fff1fc12f5492d7aabf1fcf",
       "vizinhos.csv": "d29c6ba45fb7ebe0b017acb5a846d279c1e7a6aa50ae0d57899cc43d5140e186",
     },
     "warnings": [
@@ -1329,6 +1765,10 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
           "people": 0.1,
         },
       },
+      "stats": {
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
+      },
       "strength": {
         "multiplier": {
           "guess": 0,
@@ -1356,6 +1796,9 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "utility": {
         "k": 1,
         "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
       },
     },
   },
@@ -1716,6 +2159,10 @@ exports[`the taste neighbours of the sample (#174) > users outside the sample pr
           "people": 0.1,
         },
       },
+      "stats": {
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
+      },
       "strength": {
         "multiplier": {
           "guess": 0,
@@ -1743,6 +2190,9 @@ exports[`the taste neighbours of the sample (#174) > users outside the sample pr
       "utility": {
         "k": 1,
         "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
       },
     },
   },

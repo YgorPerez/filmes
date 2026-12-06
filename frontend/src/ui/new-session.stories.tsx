@@ -11,7 +11,8 @@ const meta = {
     options: {
       people: [
         { person: 'bruno', name: 'Bruno', owner: true },
-        { person: 'iara', name: 'Iara', owner: false },
+        // Below the ruler's minimum: the rating mode beside her (#571).
+        { person: 'iara', name: 'Iara', owner: false, ratingMode: true },
         { person: 'quim', name: 'Quim', owner: false },
       ],
       moods: ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido'],
@@ -35,6 +36,15 @@ const meta = {
         },
       ],
       today: null,
+      households: [
+        {
+          household: 'casa-do-bruno',
+          name: 'Casa do Bruno',
+          members: ['bruno', 'iara'],
+          memberNames: ['Bruno', 'Iara'],
+          defaults: { moods: ['leve'], noSad: true },
+        },
+      ],
     },
   },
 } satisfies Meta<typeof NewSession>
@@ -134,9 +144,15 @@ export const ReadDraft: Story = {
         noSlow: true,
         noViolence: true,
         noSad: true,
+        watchlistOnly: true,
       },
       reading: {
-        understood: ['Presente: Iara', 'Clima: leve', 'só pra rir'],
+        understood: [
+          'Presente: Iara',
+          'Clima: leve',
+          'só pra rir',
+          'só das listas',
+        ],
         notUnderstood: ['pipoca', 'traz o vinho'],
         ambiguities: [
           {

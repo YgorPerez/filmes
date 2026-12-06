@@ -24,6 +24,7 @@ export const ADDITION_FIELDS: ReadonlyArray<ReadField> = [
   'onlyMoods',
   'minRating',
   'withPeople',
+  'watchlistOnly',
   'similar',
   'preset',
 ]

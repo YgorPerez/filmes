@@ -22,6 +22,7 @@ import {
   personState,
   personVeto,
   personView,
+  ratingProgress,
   readVisiblePeople,
   readTagGroups,
   resolvePerson,
@@ -39,6 +40,7 @@ import {
   type Outcome,
   type PersonSessions,
   type PersonView,
+  type RatingProgress,
   type SetupGuide,
   type SetupStep,
   type SkipSetupResult,
@@ -109,6 +111,9 @@ export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
   /** How close each other Pessoa rates the films both rated (#403); null
    * when the engine could not read it (the page does without). */
   compatibility: Compatibility | null
+  /** She is no Dono and has fewer Notas than the ruler's minimum: the
+   * Dono who looks may rate for her in the rating mode (#571). */
+  ratingMode?: boolean
 }
 
 /** What the screens and the actions need from the engine. */
@@ -120,6 +125,8 @@ export interface People {
   taste(person: string): Promise<Outcome<TasteSummary>>
   /** Her Compatibilidade with each other Pessoa (#403). */
   compatibility(person: string): Promise<Outcome<Compatibility>>
+  /** Her Notas on her scale against the ruler's minimum (#571). */
+  progress(person: string): Promise<Outcome<RatingProgress>>
   tagGroups(): Promise<Outcome<TagGroupChoice[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
   email(person: string): Promise<Outcome<string | null>>
@@ -180,6 +187,7 @@ export function peopleFromEngine(engine: Engine): People {
     sessions: (person) => engine.run(personSessions(person)),
     taste: (person) => engine.run(tasteSummary({ person })),
     compatibility: (person) => engine.run(personCompatibility({ person })),
+    progress: (person) => engine.run(ratingProgress({ person })),
 
     email: (person) => map(engine.run(resolvePerson(person)), (p) => p.email),
     create: (input, owner) =>
@@ -432,11 +440,12 @@ export async function personPage(
     logEngineError(view)
     return null
   }
-  const [groups, sessions, taste, compatibility] = await Promise.all([
+  const [groups, sessions, taste, compatibility, progress] = await Promise.all([
     people.tagGroups(),
     people.sessions(person),
     people.taste(person),
     people.compatibility(person),
+    people.progress(person),
   ])
   if (groups.exitCode !== 0) {
     logEngineError(groups)
@@ -458,11 +467,17 @@ export async function personPage(
     imported: imports.length > 0,
     likes: taste.exitCode === 0 ? taste.output : null,
     compatibility: compatibility.exitCode === 0 ? compatibility.output : null,
+    ratingMode: progress.exitCode === 0 && callsRatingMode(progress.output),
   }
   if (!owner.admin) return read
   const access = await accessOf(page.person, people)
   return access && { ...read, access }
 }
+
+/** A Pessoa no Dono, below the ruler's minimum: her page links to the
+ * rating mode for her (#571). A Dono rates for herself, on Meu gosto. */
+const callsRatingMode = (progress: RatingProgress) =>
+  !progress.owner && progress.rated < progress.needed
 
 /** Her e-mail, for an admin's Acesso section; null when the engine
  * cannot run here. */
@@ -595,6 +610,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Programa pessoal (#634).
   program_name_taken: 'indisponivel',
   empty_program: 'indisponivel',
+  // Not met on create: taking an imported film off the Lista do filmes (#564).
+  imported_watchlist: 'indisponivel',
+  nomination_refused: 'indisponivel',
   // Not met on create: more than 4 Favoritos (#660).
   too_many_favorites: 'indisponivel',
   // Not met on create: closing a Perfil not her own (#591).
@@ -620,6 +638,12 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: Restaurar de um pacote (#642).
   not_my_data: 'indisponivel',
   unknown_version: 'indisponivel',
+  // Not met on create: managing a Casa (#485).
+  not_owner: 'indisponivel',
+  not_member: 'indisponivel',
+  last_owner: 'indisponivel',
+  // Not met on create: a Casa's Serviços (#494).
+  unknown_service: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it

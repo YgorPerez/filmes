@@ -5,6 +5,7 @@ export const SHELL = {
   items: {
     home: 'Início',
     sessions: 'Sessões',
+    gallery: 'Galeria',
     people: 'Pessoas',
     taste: 'Meu gosto',
   },

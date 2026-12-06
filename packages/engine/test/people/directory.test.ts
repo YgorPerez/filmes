@@ -15,6 +15,7 @@ import {
   Sqlite,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { weightsWith } from '../recommendation/support.ts'
 
 const AS_BRUNO = { owner: 'bruno' }
 
@@ -37,7 +38,21 @@ describe('the counts of the list', () => {
       person: 'quim',
       ratings: 4,
       vetoes: 0,
+      fewRatings: true,
     })
+  })
+
+  test('says who has fewer Notas than the ruler needs (#571)', async () => {
+    const fixture = useFixture()
+    // Every Pessoa of the fixture is below 20; Bruno has 11 of his own.
+    const counts = await fixture.ok(
+      peopleCounts,
+      weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10'),
+    )
+    const few = (slug: string) =>
+      counts.find((c) => c.person === slug)?.fewRatings
+    expect(few('iara')).toBe(true)
+    expect(few('bruno')).toBe(false)
   })
 
   test('has no Notas without a database', async () => {
@@ -46,6 +61,7 @@ describe('the counts of the list', () => {
       FILMES_BANCO: join(fixture.root, 'none.sqlite'),
     })
     expect(counts.every((c) => c.ratings === null)).toBe(true)
+    expect(counts.every((c) => c.fewRatings === null)).toBe(true)
   })
 })
 

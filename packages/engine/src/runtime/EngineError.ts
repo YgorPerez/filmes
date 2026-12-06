@@ -64,6 +64,10 @@ export const ERROR_CODES = [
   // Over a Conta's write limit or quota (#527).
   'rate_limited',
   'quota_exceeded',
+  // A Casa that is not there, or that the Dono is not in (#485).
+  'unknown_household',
+  // A film on no Lista do filmes of hers (#564).
+  'unknown_watchlist',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -73,7 +77,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
  * Voto after Hoje é este, closing a Perfil not her own, a Lista too
- * long, a Seguir and Moderação have them. */
+ * long, a Seguir, Moderação, a nomination and managing a Casa have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -126,6 +130,12 @@ const ERROR_REASONS = [
   // she sees has (folded), and one with neither Clima nor Restrição.
   'program_name_taken',
   'empty_program',
+  // Taking off the Lista do filmes a film an import's watchlist has
+  // (#564, `invalid_usage`): it is removed at that service.
+  'imported_watchlist',
+  // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
+  // IMDb minimum keeps out; the message says which.
+  'nomination_refused',
   // More than 4 Favoritos (#660, `invalid_usage`).
   'too_many_favorites',
   // A Conta opening or closing a Perfil that is not her own (#591,
@@ -155,6 +165,14 @@ const ERROR_REASONS = [
   // package of "Baixar meus dados", and one of a version it cannot read.
   'not_my_data',
   'unknown_version',
+  // A Casa (#485, `invalid_usage`): managed by a Pessoa who is no Dono,
+  // taking out someone who is not in it, or its last Dono member.
+  'not_owner',
+  'not_member',
+  'last_owner',
+  // A Casa's Serviços (#494, `invalid_usage`): a provider id that is no
+  // streaming service of Brazil on TMDB's list.
+  'unknown_service',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

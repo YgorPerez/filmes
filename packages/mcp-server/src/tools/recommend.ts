@@ -4,11 +4,12 @@ import {
   SERIES_ORDER_MODES,
   sessionAsksRequest,
   withProgram,
+  withWatchProviders,
 } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { withFilmFacts } from '../film-facts.ts'
-import { defineTool, imdbId, sessionId } from '../tool.ts'
+import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
 import { withSeenCheck } from './record-seen.ts'
 
 /** The Climas of `config/moods.toml`; a test keeps them equal. */
@@ -62,7 +63,7 @@ export default defineTool({
     'Cada filme em `films` traz `utility` (por Presente, 0 a 1, ou null quando não há Fato) e `evidence` agrupada por Presente ' +
     '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
     'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
-    '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
+    '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy` e `link`; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
     '`coverage` ({withFact, attendees, withoutFact: slugs}), `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela) ' +
     'e `cast` (os 3 primeiros do elenco; o resto da Ficha técnica vem de `film_details`). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
     '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation}): ' +
@@ -110,7 +111,19 @@ export default defineTool({
     attendees: z
       .array(person)
       .min(1)
-      .describe('Presentes da Sessão, ex.: ["dono", "ana"]'),
+      .optional()
+      .describe(
+        'Presentes da Sessão, ex.: ["dono", "ana"]; sem eles, só com household, que põe os membros da Casa',
+      ),
+    household: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'Sessão nova a partir de uma Casa (slug ou nome; "lá em casa" é a Casa do Dono, `household` list): sem attendees, ' +
+          'os membros dela são os Presentes, e cada padrão dela (Climas, Nada de, criança, duração, anos, idioma, só inédito, ' +
+          'nada lento, nada triste) vale quando o pedido não dá o campo; o que o pedido dá vence. A Sessão guarda a Casa. Sem session',
+      ),
     rule: z
       .enum(['default', 'average', 'by'])
       .optional()
@@ -164,6 +177,17 @@ export default defineTool({
       .describe(
         'com session: filmes que o Dono trocou, gravados como Trocados da Sessão antes de refazer; não voltam mais nela. ' +
           '"Nenhum desses, quero outros" no chat: passe todos os da tela',
+      ),
+    nominate: z
+      .object({
+        person: person.describe('o Presente que indica (slug)'),
+        film: imdbId.describe('o filme indicado (tt... do IMDb)'),
+      })
+      .optional()
+      .describe(
+        'com session: um Presente indica um filme para a Sessão. Se passa nos Vetos de todos e nas Restrições, entra logo depois ' +
+          'dos mantidos (sem tirar nenhum) com a linha "indicado por X" em `filmLines` e `nominatedBy` no filme; não é Fato nem grava gosto. ' +
+          'Se não passa, nada muda e o erro diz por quê. Uma indicação aberta por Presente na Sessão: a nova substitui a dela, e os refazeres seguintes a mantêm',
       ),
     refillComments: z
       .array(z.string())
@@ -286,6 +310,13 @@ export default defineTool({
         '"nada obscuro demais": o mínimo de votos no IMDb, de 1.000 (o piso) a 1.000.000. Sai o filme com menos votos; ' +
           'nunca afrouxa. "muito conhecido" é o Clima conhecido em moods, não isto',
       ),
+    watchlistOnly: z
+      .boolean()
+      .optional()
+      .describe(
+        '"das nossas listas", "da watchlist": fica só o filme que está na watchlist de algum Presente ' +
+          '(Letterboxd, Trakt, Simkl ou TV Time, a do import mais recente); o filme que ela já viu sai da lista dela',
+      ),
     similar: z
       .array(imdbId)
       .min(1)
@@ -339,6 +370,30 @@ export default defineTool({
           'all ("só se viram todos os anteriores") ou off ("tanto faz"). Só com pedido do Dono. Com session, ' +
           'fica nos refazeres seguintes sem repetir; mudar no meio da Sessão vale para os filmes que entram e tira o mantido que não passa',
       ),
+    onlyOurs: z
+      .object({
+        services: z
+          .array(z.number().int().positive())
+          .optional()
+          .describe(
+            'os ids dos provedores no TMDB (Netflix 8, Prime Video 119, Disney+ 337, Max 1899, Globoplay 307, ' +
+              'Apple TV+ 350, Paramount+ 531, Mubi 11); para "só o que temos", os `services` da Casa (`household` read); ' +
+              'vazio, com session, tira o filtro que a Sessão trazia',
+          ),
+        household: z
+          .string()
+          .optional()
+          .describe(
+            'a Casa (slug ou nome) cuja Coleção também passa ("na coleção da Casa"), mesmo sem oferta no Brasil. ' +
+              'Numa Sessão da Casa (`household` do recommend, ou refazendo uma), vem sozinha',
+          ),
+      })
+      .optional()
+      .describe(
+        '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
+          'grátis ou com anúncios (aluguel e compra não contam), ou que está na Coleção da Casa. Filme sem dado do Brasil não se confirma e sai. ' +
+          'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
+      ),
     noSimilar: z
       .boolean()
       .optional()
@@ -356,10 +411,13 @@ export default defineTool({
           'e o resto do pedido vale sobre o do Programa. A Sessão não grava o Programa. Desconhecido é unknown_program',
       ),
   }),
-  run: ({ child, childAge, request, program, ...rest }) =>
+  run: ({ child, childAge, request, program, attendees, ...rest }) =>
     Effect.gen(function* () {
+      if (attendees === undefined && rest.household === undefined)
+        return yield* invalidUsage('informe attendees ou household')
       const asked = yield* withPersonIds({
         ...rest,
+        attendees: attendees ?? [],
         request: request ?? null,
         ...(childAge !== undefined
           ? { child: childAge }
@@ -367,8 +425,10 @@ export default defineTool({
             ? { child: 0 }
             : {}),
       })
-      const output = yield* recommendSession(
-        program === undefined ? asked : yield* withProgram(program, asked),
+      const output = yield* withWatchProviders(
+        yield* recommendSession(
+          program === undefined ? asked : yield* withProgram(program, asked),
+        ),
       )
       const result = { ...output, films: yield* withFilmFacts(output.films) }
       return yield* withAskRequest(
