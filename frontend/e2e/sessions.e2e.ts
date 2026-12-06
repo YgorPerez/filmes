@@ -454,6 +454,10 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
   await page.getByRole('radio', { name: 'Série' }).check()
+  // The grid asks for its tiles once it comes near the screen (#888).
+  await page
+    .getByRole('heading', { name: 'Séries como a de hoje' })
+    .scrollIntoViewIfNeeded()
   const grid = page.getByRole('list', { name: 'Séries como a de hoje' })
   const vila = grid.getByRole('button', { name: /^Vila Serena/u })
   await vila.click()
