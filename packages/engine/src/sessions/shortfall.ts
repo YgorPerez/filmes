@@ -24,6 +24,9 @@ export interface Shortfall {
   readonly tags?: ReadonlyArray<string>
   /** What was relaxed to fill the list, in the order it was. */
   readonly relaxed: ReadonlyArray<ShortfallRelaxed>
+  /** Only films from the Presentes' lists were asked (`watchlist_only`,
+   * #504): they are the ones that ran out. */
+  readonly lists?: true
 }
 
 const titlesOf = (recommendation: Recommendation): ReadonlyArray<string> => {
@@ -55,6 +58,9 @@ export const shortfallOf = (
     similar: titlesOf(recommendation),
     ...onlyTagsOf(recommendation),
     relaxed,
+    ...('watchlist_only' in recommendation.constraints && {
+      lists: true as const,
+    }),
   }
 }
 
@@ -89,7 +95,18 @@ export const shortfallText = (shortfall: Shortfall): string => {
   }
   if (ranOut !== null)
     return `${ranOut}: ${found === 1 ? 'veio 1' : `vieram ${found}`} dos ${asked} filmes pedidos.`
-  if (found === 0) return `Nenhum filme passou nas Restrições.`
+  return passedText(found, asked, shortfall.lists === true)
+}
+
+/** "Só 3 filmes passaram nas Restrições, dos 10 pedidos"; with only the
+ * lists asked, "Só 3 filmes das listas passaram" (#504). */
+const passedText = (found: number, asked: number, lists: boolean): string => {
+  const films = lists ? ' das listas' : ''
+  if (found === 0) return `Nenhum filme${films} passou nas Restrições.`
+  if (lists)
+    return found === 1
+      ? `Só 1 filme das listas passou, dos ${asked} pedidos.`
+      : `Só ${found} filmes das listas passaram, dos ${asked} pedidos.`
   return found === 1
     ? `Só 1 filme passou nas Restrições, dos ${asked} pedidos.`
     : `Só ${found} filmes passaram nas Restrições, dos ${asked} pedidos.`
@@ -103,6 +120,7 @@ const isStoredShortfall = Schema.is(
     similar: Schema.optionalKey(Schema.Unknown),
     tags: Schema.optionalKey(Schema.Unknown),
     relaxed: Schema.optionalKey(Schema.Unknown),
+    lists: Schema.optionalKey(Schema.Unknown),
   }),
 )
 const isStoredTitles = Schema.is(Schema.Array(Schema.String))
@@ -118,12 +136,13 @@ const isStoredRelaxed = Schema.is(
  * lists, and an incomplete refill entry cannot describe what came in. */
 export const storedShortfall = (value: unknown): Shortfall | undefined => {
   if (!isStoredShortfall(value)) return undefined
-  const { asked, found, similar, tags, relaxed } = value
+  const { asked, found, similar, tags, relaxed, lists } = value
   return {
     asked,
     found,
     similar: isStoredTitles(similar) ? similar : [],
     ...(isStoredTitles(tags) && tags.length > 0 && { tags }),
     relaxed: Array.isArray(relaxed) ? relaxed.filter(isStoredRelaxed) : [],
+    ...(lists === true && { lists: true as const }),
   }
 }

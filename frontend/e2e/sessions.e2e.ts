@@ -12,6 +12,7 @@ import {
   billboardModel,
   castVotes,
   listSessions,
+  recommend,
   recommendSession,
   recordFeedback,
 } from '@filmes/engine'
@@ -802,6 +803,34 @@ test('each Presente votes on the films; a no swaps the film and the Session is r
     await expect(page.getByText(/Saiu da prateleira/u)).toBeVisible()
     await expectSwapped(page, [first, second, third])
     await snap(page, info, 'sessao-cartaz-depois-dos-votos')
+  })
+})
+
+test('a guest nominates a film on the link and the Cartaz says who did (#506)', async ({
+  page,
+  browser,
+}, info) => {
+  const { person } = guestOf(info)
+  const wider = await engineRun((engine) =>
+    engine.run(recommend({ attendees: ['bruno', person], count: 8 })),
+  )
+  await asSharedGuest({ page, browser }, info, async (participant, guest) => {
+    const film = wider.films.find((f) => !guest.titles.includes(f.title))
+    if (!film) throw new Error('Expected a film off the screen')
+    await participant.getByRole('link', { name: 'Indicar um filme' }).click()
+    await participant.getByRole('searchbox').fill(film.id)
+    await participant.getByRole('button', { name: 'Buscar' }).click()
+    await snap(participant, info, 'indicar-busca')
+    await participant
+      .getByRole('button', { name: `Indicar ${film.title}` })
+      .click()
+    await expect(
+      participant.getByRole('link', { name: 'Indicar um filme' }),
+    ).toBeVisible()
+
+    await page.reload()
+    await expect(page.getByText(`indicado por ${guest.name}`)).toBeVisible()
+    await snap(page, info, 'sessao-cartaz-indicado')
   })
 })
 

@@ -59,8 +59,18 @@ const meta = {
   args: {
     sessions: [
       CLOSED,
-      { ...OPEN, version: 2, additions: ['chegou a Rosa'] },
-      { ...CLOSED, id: 'nada', chosen: null },
+      {
+        ...OPEN,
+        version: 2,
+        additions: ['chegou a Rosa'],
+        household: { name: 'Casa do Bruno', deleted: false },
+      },
+      {
+        ...CLOSED,
+        id: 'nada',
+        chosen: null,
+        household: { name: null, deleted: true },
+      },
     ],
   },
 } satisfies Meta<typeof SessionList>
@@ -80,7 +90,10 @@ export const List: Story = {
     // The open Session comes first, with its state and version (#272).
     await expect(rows[0]).toHaveTextContent('para contar')
     await expect(rows[0]).toHaveTextContent('versão 2')
+    // The Casa it started from, or that it is gone (#489).
+    await expect(rows[0]).toHaveTextContent('Casa do Bruno')
     await expect(rows[1]).toHaveTextContent('contada')
+    await expect(rows[2]).toHaveTextContent('Casa excluída')
   },
 }
 
