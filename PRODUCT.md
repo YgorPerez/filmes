@@ -47,6 +47,7 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 
 - A Recomendação tem 5 filmes. Por filme: capa e título em português do TMDB, título original, sinopse, ano, duração, gêneros, nota e votos do IMDb, um ponto por Presente (cheio com Fato, vazado sem), e a Evidência mais forte de cada Presente com a Força em três degraus (forte, moderada, fraca).
 - No Cartaz, por filme: Já vi por Presente (com nota de 1 a 10 e o que achou), Trocar, estrelas de 1 a 5 e comentário; no fim, o acrescentar. Regerar mantém o que não caiu no mesmo número, marca os que entram com "novo" e diz o que saiu e por quê.
+- Estatísticas (mapa #586): as de cada Pessoa (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas, por ano e de sempre), as de um grupo e as de uma Casa (Sessões, Filme escolhido, Puxou a escolha, Satisfação, Aposta), e a Retrospectiva do ano de uma Pessoa, de um grupo ou de uma Casa. O motor as conta na hora, das Notas, dos Já vistos, das Assistidas e das Sessões, sem guardar nada novo. Público, só as seções da própria Pessoa e a Retrospectiva dela: nada de Sessão, grupo, nome de outra Pessoa, Relato, Satisfação, Aposta nem Diário privado.
 - Todo texto de Evidência sai do motor. A interface nunca escreve nem reescreve uma linha de Evidência.
 - Sem capa (TMDB sem resposta), o filme sai com o título no lugar da capa.
 - Gosto permanente só é gravado depois de um sim do Dono. Contexto da noite regera direto.
