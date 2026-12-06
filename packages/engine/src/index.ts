@@ -782,6 +782,13 @@ export {
 } from './evaluation/evaluate.ts'
 export type { Measures } from './evaluation/offline.ts'
 export {
+  replaySessions,
+  type ReplayedFilm,
+  type ReplaySummary,
+  type SessionReplay,
+  type SessionsReplay,
+} from './evaluation/replay-sessions.ts'
+export {
   BATCH as NEIGHBOR_BATCH,
   computeNeighbors,
   TOP_K as NEIGHBOR_TOP_K,

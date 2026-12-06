@@ -39,6 +39,10 @@ export function parseOperation(form: FormData): OperationsAction | undefined {
   }
 }
 
+/** Whether the page's query asks for the replay of the Sessions (#553):
+ * `repetir=sim`. */
+export const replayAsked = (value: unknown): boolean => value === 'sim'
+
 /** The SQL a query asks the console for: the text, or undefined when there
  * is none. */
 export const consultSql = (value: unknown): string | undefined =>
