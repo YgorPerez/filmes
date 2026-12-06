@@ -6,6 +6,8 @@ import { expect, userEvent, within } from 'storybook/test'
 import { DjPanel, DjSummary, usePanel } from './dj-panel'
 import { DJ_PANEL } from './dj-panel.copy'
 import { ERA, POPULARITY } from './dj-panel.fixture'
+import { startingTags } from './tag-chips'
+import { POPULAR_TAGS, searchFixtureTags } from './tag-picker.fixture'
 
 const MOODS = ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido']
 
@@ -13,12 +15,16 @@ const MOODS = ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido']
 function Held({
   panel,
   moods,
+  tags,
 }: {
   panel?: Record<string, number>
   moods?: string[]
+  tags?: { tags?: string[]; onlyTags?: string[] }
 }) {
   const sliders = [POPULARITY, ERA]
-  const state = usePanel(sliders, panel, moods)
+  const state = usePanel(sliders, panel, moods, () =>
+    startingTags(tags ?? {}, POPULAR_TAGS),
+  )
   const [checked, setChecked] = useState<readonly string[]>(moods ?? [])
   return (
     <form
@@ -33,6 +39,7 @@ function Held({
         sliders={sliders}
         moods={MOODS}
         chosen={moods}
+        tags={{ popular: POPULAR_TAGS, search: searchFixtureTags }}
         panel={state}
         live
       />
@@ -42,6 +49,7 @@ function Held({
           sliders={sliders}
           steps={state.steps}
           moods={checked}
+          tags={state.chips.chips}
           onOpen={state.onOpen}
         />
       </div>
@@ -95,5 +103,15 @@ export const TwoEnded: Story = {
       canvas.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }),
     ).toHaveAttribute('aria-valuetext', 'Desconhecido')
     await expect(line(canvasElement)).toHaveTextContent('Desconhecido')
+  },
+}
+
+/** Tags picked (#588): the line lists them, a "só" one as "só X". */
+export const WithTags: Story = {
+  args: { tags: { tags: ['heist'], onlyTags: ['time loop'] } },
+  play: async ({ canvasElement }) => {
+    await expect(line(canvasElement)).toHaveTextContent(
+      'assalto · só time loop',
+    )
   },
 }

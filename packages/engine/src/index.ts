@@ -115,6 +115,12 @@ export {
 } from './recommendation/header.ts'
 export { readMoods, resolveMoods, type Mood } from './recommendation/moods.ts'
 export {
+  POPULAR_TAGS_LIMIT,
+  popularTags,
+  type PopularTag,
+  type PopularTagsRequest,
+} from './recommendation/popular-tags.ts'
+export {
   searchTags,
   TAG_SEARCH_LIMIT,
   TAG_SEARCH_LIMIT_MAX,
