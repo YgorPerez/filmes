@@ -2,8 +2,6 @@
 // (`only_ours: true` in `defaults:`), and a request that asks for it with
 // no services of its own ("só o que temos", or the default) takes the
 // Casa's Serviços.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
   readHousehold,
@@ -54,9 +52,9 @@ test('a Casa default turns Só o que temos on, kept as only_ours: true', async (
     AS_BRUNO,
   )
 
-  expect(
-    readFileSync(join(fixture.data, 'households', 'casa-do-bruno.md'), 'utf8'),
-  ).toContain('defaults: {no_sad: true, only_ours: true}')
+  expect(fixture.docs.read('households/casa-do-bruno.md')).toContain(
+    'defaults: {no_sad: true, only_ours: true}',
+  )
   expect(
     await fixture.ok(
       readHousehold({ household: 'casa-do-bruno' }),
