@@ -1,5 +1,5 @@
 // The Programas' forms (#635): what Meu gosto posts, when a session form
-// asks to save itself, and the edit form as the Dono left it.
+// asks to save itself.
 import { describe, expect, it } from 'vite-plus/test'
 import { parseProgramAction, programSaveAsked } from './programs'
 

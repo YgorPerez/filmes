@@ -17,6 +17,7 @@ import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
+import { Route as OwnerBuscarRouteImport } from './routes/_owner/buscar'
 import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamentos'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
@@ -137,6 +138,11 @@ const TraktRoute = TraktRouteImport.update({
 const OwnerIndexRoute = OwnerIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerBuscarRoute = OwnerBuscarRouteImport.update({
+  id: '/buscar',
+  path: '/buscar',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerLancamentosRoute = OwnerLancamentosRouteImport.update({
@@ -570,6 +576,7 @@ export interface FileRoutesByFullPath {
   '/participar': typeof ParticiparRouteWithChildren
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/buscar': typeof OwnerBuscarRoute
   '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -659,6 +666,7 @@ export interface FileRoutesByTo {
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/buscar': typeof OwnerBuscarRoute
   '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -752,6 +760,7 @@ export interface FileRoutesById {
   '/participar': typeof ParticiparRouteWithChildren
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/_owner/buscar': typeof OwnerBuscarRoute
   '/_owner/lancamentos': typeof OwnerLancamentosRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -846,6 +855,7 @@ export interface FileRouteTypes {
     | '/participar'
     | '/saude'
     | '/trakt'
+    | '/buscar'
     | '/lancamentos'
     | '/operacoes'
     | '/avisos/chave'
@@ -935,6 +945,7 @@ export interface FileRouteTypes {
     | '/meus-dados.zip'
     | '/saude'
     | '/trakt'
+    | '/buscar'
     | '/lancamentos'
     | '/operacoes'
     | '/avisos/chave'
@@ -1027,6 +1038,7 @@ export interface FileRouteTypes {
     | '/participar'
     | '/saude'
     | '/trakt'
+    | '/_owner/buscar'
     | '/_owner/lancamentos'
     | '/_owner/operacoes'
     | '/avisos/chave'
@@ -1224,6 +1236,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof OwnerIndexRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/buscar': {
+      id: '/_owner/buscar'
+      path: '/buscar'
+      fullPath: '/buscar'
+      preLoaderRoute: typeof OwnerBuscarRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/lancamentos': {
@@ -1804,6 +1823,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface OwnerRouteChildren {
+  OwnerBuscarRoute: typeof OwnerBuscarRoute
   OwnerLancamentosRoute: typeof OwnerLancamentosRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
@@ -1830,6 +1850,7 @@ interface OwnerRouteChildren {
 }
 
 const OwnerRouteChildren: OwnerRouteChildren = {
+  OwnerBuscarRoute: OwnerBuscarRoute,
   OwnerLancamentosRoute: OwnerLancamentosRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerIndexRoute: OwnerIndexRoute,

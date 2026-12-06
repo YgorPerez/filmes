@@ -9,13 +9,14 @@
 // `quantos`, `pedido` (the Dono's words), and the Restrições: `duracao`
 // and `duracao-min` (minutes, #540), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
-// `sem-lento`, `sem-violencia` (#539), `sem-tristeza`, `so-das-listas` (checkboxes, #504), `sem-climas` (repeated, the
-// Climas turned away, #272, #346; a value may be a comma list), `com` (the
-// people of the Com fulano, Wikidata QIDs by comma, #650), `serie` (`anterior` |
-// `todos` | `tanto-faz`, the Série na ordem, #165), and `casa` (the slug of
-// the Casa the form was filled from, #489; its chip posts `usar-casa`).
-// `continuar` (a Session's id) is "Continuar nela" (#548): the form goes to
-// that Session's edit instead of opening another.
+// `sem-lento`, `sem-violencia` (#539), `sem-tristeza`, `so-das-listas`
+// (checkboxes, #504), `sem-climas` (repeated, the Climas turned away, #272,
+// #346; a value may be a comma list), `com` (the people of the Com fulano,
+// Wikidata QIDs by comma, #650), `serie` (`anterior` | `todos` |
+// `tanto-faz`, the Série na ordem, #165), and `casa` (the slug of the Casa
+// the form was filled from, #489; its chip posts `usar-casa`). `continuar`
+// (a Session's id) is "Continuar nela" (#548): the form goes to that
+// Session's edit instead of opening another.
 
 import { all, field, oneOf, within } from './form-fields'
 import { PROGRAM_SAVE_REFUSALS } from './programs'

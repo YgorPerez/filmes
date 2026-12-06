@@ -18,6 +18,7 @@ const NAMES: readonly IconName[] = [
   'check',
   'close',
   'alert',
+  'search',
 ]
 
 const meta = {
