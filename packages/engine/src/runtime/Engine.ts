@@ -7,6 +7,7 @@
 
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
+import { limitWrites } from '../data/limits.ts'
 import { nightlyLayer } from '../data/nightly.ts'
 import { sqliteDataStore } from '../data/SqliteStore.ts'
 import { DoesTheDogDie } from '../sources/DoesTheDogDie.ts'
@@ -48,10 +49,14 @@ const sourcesLayer = Layer.mergeAll(
 )
 
 /** The store `FILMES_DATA_STORE` names: filmes-dados in git, or
- * users.sqlite (#465). */
-const dataStoreLayer = Layer.unwrap(
-  Effect.map(Environment, (env) =>
-    env.dataStore === 'sqlite' ? sqliteDataStore : DataStore.git,
+ * users.sqlite (#465); either with each Conta's write limit (#527). */
+const dataStoreLayer = limitWrites.pipe(
+  Layer.provide(
+    Layer.unwrap(
+      Effect.map(Environment, (env) =>
+        env.dataStore === 'sqlite' ? sqliteDataStore : DataStore.git,
+      ),
+    ),
   ),
 )
 

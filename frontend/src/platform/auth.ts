@@ -21,14 +21,9 @@ import {
   type GoogleEndpoints,
 } from './google-login'
 import { appEngine } from './engine'
+import type { GoogleIdentity } from '@filmes/engine'
 import { OAuthServer } from './oauth-server'
-import {
-  accountsFromEngine,
-  ownersFromEngine,
-  type AccountDirectory,
-  type Owner,
-  type OwnerDirectory,
-} from './owners'
+import { accountsFromEngine, type AccountDirectory, type Owner } from './owners'
 import { setRequestAccount } from './request-scope'
 import { serverEnv } from './server-env'
 import type { LoginRefusal } from '#/content/login-refusal'
@@ -40,8 +35,7 @@ export type AuthOptions = {
   clientId?: string
   clientSecret?: string
   databasePath: string
-  /** The MCP connector's Donos, by e-mail (until #524). */
-  owners: OwnerDirectory
+  /** The accounts, of the web login and of the MCP connector's (#524). */
   accounts: AccountDirectory
   endpoints?: GoogleEndpoints
   fetch?: typeof fetch
@@ -49,6 +43,16 @@ export type AuthOptions = {
 }
 
 const SESSION_SECONDS = 30 * 24 * 60 * 60
+const HOUR = 60 * 60 * 1000
+
+/** The hash of the client's IP: the last address of `X-Forwarded-For`, the
+ * one Nginx appends (`nginx/filmes.conf`), since the client may write the
+ * ones before it. Without the header (no Nginx in front), one bucket. */
+function clientIpHash(request: Request) {
+  const forwarded = request.headers.get('x-forwarded-for') ?? ''
+  const ip = forwarded.split(',').at(-1)?.trim() || 'local'
+  return hash(ip)
+}
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
 function redirect(location: string, cookies: string[] = []) {
@@ -107,7 +111,7 @@ export class Auth {
             origin,
             google: this.google,
             database: () => this.database(),
-            owners: options.owners,
+            accounts: options.accounts,
             now: this.now,
           })
         : null
@@ -186,18 +190,61 @@ export class Auth {
       return refused(result.reason === 'expired' ? 'expirou' : 'google', [
         clear,
       ])
-    // The MCP connector's login (`oauth-server.ts`) answers its client,
-    // with its own Dono gate.
+    const ip = clientIpHash(request)
+    const signIn = (identity: GoogleIdentity) => this.signIn(identity, ip)
+    // The MCP connector's login (`oauth-server.ts`) answers its client; it
+    // makes the account too, as below, under the same limit.
     if (result.purpose === 'mcp' && this.oauth)
-      return this.oauth.resume(result.email, result.payload, clear)
+      return this.oauth.resume(result, result.payload, clear, signIn)
     if (result.purpose !== 'web') return refused('expirou', [clear])
-    const signed = await this.options.accounts.signIn(result)
+    const signed = await signIn(result)
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
+    if (signed.kind === 'limited') return refused('muitas-contas', [clear])
     return redirect('/', [
       this.createSession(request, signed.login.email, signed.account),
       clear,
     ])
+  }
+
+  /** The login's account, made only while the client's IP may still make
+   * one this hour (#527), and then counted: the web login's and the MCP
+   * connector's alike. */
+  private async signIn(identity: GoogleIdentity, ip: string) {
+    const signed = await this.options.accounts.signIn(identity, {
+      newAccounts: await this.signUpsLeft(ip),
+    })
+    if (signed?.kind === 'account' && signed.created) this.countSignUp(ip)
+    return signed
+  }
+
+  /** Whether the client's IP may still make a new account this hour
+   * (#527); the rows older than an hour go first. */
+  private async signUpsLeft(ip: string) {
+    const limit = await this.options.accounts.signUpsPerHour()
+    if (limit === null) return false
+    const db = this.database()
+    try {
+      db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
+      const row = db
+        .prepare('SELECT COUNT(*) AS n FROM sign_ups WHERE ip_hash = ?')
+        .get(ip)
+      return Number(row?.n ?? 0) < limit
+    } finally {
+      db.close()
+    }
+  }
+
+  private countSignUp(ip: string) {
+    const db = this.database()
+    try {
+      db.prepare('INSERT INTO sign_ups (ip_hash, at) VALUES (?, ?)').run(
+        ip,
+        this.now(),
+      )
+    } finally {
+      db.close()
+    }
   }
 
   private createSession(request: Request, email: string, account: string) {
@@ -254,7 +301,6 @@ export function authFromEnvironment(variables = process.env) {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath: env.AUTH_DATABASE_PATH,
-    owners: ownersFromEngine(appEngine()),
     accounts: accountsFromEngine(appEngine()),
     endpoints: stub,
   })

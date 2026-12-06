@@ -31,6 +31,7 @@ import { Route as ListaClonarRouteImport } from './routes/lista/clonar'
 import { Route as ListaCriarRouteImport } from './routes/lista/criar'
 import { Route as ListaExcluirRouteImport } from './routes/lista/excluir'
 import { Route as ListaSalvarRouteImport } from './routes/lista/salvar'
+import { Route as ModeracaoAcaoRouteImport } from './routes/moderacao/acao'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
 import { Route as NotasEnviarRouteImport } from './routes/notas/enviar'
 import { Route as OperacoesAcaoRouteImport } from './routes/operacoes/acao'
@@ -184,6 +185,11 @@ const ListaExcluirRoute = ListaExcluirRouteImport.update({
 const ListaSalvarRoute = ListaSalvarRouteImport.update({
   id: '/lista/salvar',
   path: '/lista/salvar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModeracaoAcaoRoute = ModeracaoAcaoRouteImport.update({
+  id: '/moderacao/acao',
+  path: '/moderacao/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotasIndexRoute = NotasIndexRouteImport.update({
@@ -434,6 +440,7 @@ export interface FileRoutesByFullPath {
   '/lista/criar': typeof ListaCriarRoute
   '/lista/excluir': typeof ListaExcluirRoute
   '/lista/salvar': typeof ListaSalvarRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -499,6 +506,7 @@ export interface FileRoutesByTo {
   '/lista/criar': typeof ListaCriarRoute
   '/lista/excluir': typeof ListaExcluirRoute
   '/lista/salvar': typeof ListaSalvarRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -568,6 +576,7 @@ export interface FileRoutesById {
   '/lista/criar': typeof ListaCriarRoute
   '/lista/excluir': typeof ListaExcluirRoute
   '/lista/salvar': typeof ListaSalvarRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -638,6 +647,7 @@ export interface FileRouteTypes {
     | '/lista/criar'
     | '/lista/excluir'
     | '/lista/salvar'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -703,6 +713,7 @@ export interface FileRouteTypes {
     | '/lista/criar'
     | '/lista/excluir'
     | '/lista/salvar'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -771,6 +782,7 @@ export interface FileRouteTypes {
     | '/lista/criar'
     | '/lista/excluir'
     | '/lista/salvar'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -839,6 +851,7 @@ export interface RootRouteChildren {
   ListaCriarRoute: typeof ListaCriarRoute
   ListaExcluirRoute: typeof ListaExcluirRoute
   ListaSalvarRoute: typeof ListaSalvarRoute
+  ModeracaoAcaoRoute: typeof ModeracaoAcaoRoute
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
@@ -1019,6 +1032,13 @@ declare module '@tanstack/react-router' {
       path: '/lista/salvar'
       fullPath: '/lista/salvar'
       preLoaderRoute: typeof ListaSalvarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/moderacao/acao': {
+      id: '/moderacao/acao'
+      path: '/moderacao/acao'
+      fullPath: '/moderacao/acao'
+      preLoaderRoute: typeof ModeracaoAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notas/': {
@@ -1419,6 +1439,7 @@ const rootRouteChildren: RootRouteChildren = {
   ListaCriarRoute: ListaCriarRoute,
   ListaExcluirRoute: ListaExcluirRoute,
   ListaSalvarRoute: ListaSalvarRoute,
+  ModeracaoAcaoRoute: ModeracaoAcaoRoute,
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
