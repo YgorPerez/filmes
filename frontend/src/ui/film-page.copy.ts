@@ -12,6 +12,7 @@ export const FILM_PAGE = {
   predicted: (value: string, raters: number) =>
     `Nota prevista para você: ${value} · pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
   why: 'Por que você vai gostar',
+  logDiary: 'Registrar no diário',
   withoutFact: 'Nenhum fato seu sobre este filme ainda.',
   unavailable:
     'Esta página não abriu agora: o site teve um problema, e ele ficou registrado. Tente de novo em instantes.',

@@ -67,6 +67,10 @@ _Evitar_: amizade, adicionar
 O que chega de quem a Pessoa segue: as entradas públicas do Diário, no dia em que foram escritas, e as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, das mais novas para as mais velhas. Notas de um Import e o que acontece nas Sessões nunca entram.
 _Evitar_: timeline, mural
 
+**Amigos que viram** [friends watched, `friendsWatched`]:
+Na página de um filme, a entrada mais recente do Diário sobre ele de cada Pessoa que quem olha segue, das que ela pode ver, com a média das Notas quando há duas ou mais. "Amigo" aqui é só quem ela segue, sem reciprocidade.
+_Evitar_: amigos (fora deste bloco é Seguir)
+
 **Curtida** [heart, `heart`]:
 O coração que uma Pessoa dá a uma entrada do Diário ou a uma Lista de outra.
 _Evitar_: like, gostei (são Reações)

@@ -1,4 +1,8 @@
-import type { FilmPage, FilmPageViewer } from '@filmes/engine'
+import type {
+  FilmPage,
+  FilmPageViewer,
+  FriendsWatched as FriendsWatchedData,
+} from '@filmes/engine'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
 import { Alert } from './kit/status'
@@ -9,6 +13,7 @@ import { FILM_PAGE } from './film-page.copy'
 import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
 import { FilmCover } from './kit/film-cover'
+import { FriendsWatched } from './friends-watched'
 
 // The film page (#472), `/filme/<id>`: the poster, the titles, the chips
 // and the IMDb as the film sheet has them, the synopsis whole, the credits
@@ -21,21 +26,37 @@ import { FilmCover } from './kit/film-cover'
 // page's own credits; the TMDB backdrop behind the header, under a dark
 // scrim (no backdrop, the plain header); the ClassInd badge beside the
 // year and the duration; and the critics' score with the distinctions.
+//
+// The map #459 (#600) adds, in her part, "Registrar no diário" (the
+// Diário's form with the film picked) and "Amigos que viram" under it.
 
-/** The page, or the block that says the engine failed (`null`). */
-export function FilmScreen({ page }: { page: FilmPage | null }) {
+/** The page, or the block that says the engine failed (`null`); without
+ * `friends` (not read, or the read failed), no "Amigos que viram". */
+export function FilmScreen({
+  page,
+  friends = null,
+}: {
+  page: FilmPage | null
+  friends?: FriendsWatchedData | null
+}) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl max-[480px]:px-lg min-[900px]:max-w-[1040px]">
       {page === null ? (
         <Alert>{FILM_PAGE.unavailable}</Alert>
       ) : (
-        <FilmBody page={page} />
+        <FilmBody page={page} friends={friends} />
       )}
     </main>
   )
 }
 
-function FilmBody({ page }: { page: FilmPage }) {
+function FilmBody({
+  page,
+  friends,
+}: {
+  page: FilmPage
+  friends: FriendsWatchedData | null
+}) {
   return (
     <div className="grid gap-2xl min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-xl">
@@ -58,7 +79,9 @@ function FilmBody({ page }: { page: FilmPage }) {
         <Lines heading={FILM_PAGE.critics} lines={page.critics} />
         <FilmDetails details={page.details} />
       </div>
-      {page.viewer && <ViewerPart viewer={page.viewer} />}
+      {page.viewer && (
+        <ViewerPart film={page.id} viewer={page.viewer} friends={friends} />
+      )}
     </div>
   )
 }
@@ -203,15 +226,29 @@ function LinkChip({ href, children }: { href: string; children: string }) {
   )
 }
 
-/** The Dono's own part: her Fatos on the film, then her Nota prevista and
- * "Por que". */
-function ViewerPart({ viewer }: { viewer: FilmPageViewer }) {
+/** The Dono's own part: "Registrar no diário", her Fatos on the film,
+ * then her Nota prevista, "Por que" and "Amigos que viram". */
+function ViewerPart({
+  film,
+  viewer,
+  friends,
+}: {
+  film: string
+  viewer: FilmPageViewer
+  friends: FriendsWatchedData | null
+}) {
   const facts = viewerFacts(viewer)
   return (
     <section
       aria-label={FILM_PAGE.you}
       className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg min-[900px]:border-t-0 min-[900px]:pt-0"
     >
+      <a
+        href={`/diario?filme=${encodeURIComponent(film)}`}
+        className={`${buttonVariants()} self-start`}
+      >
+        {FILM_PAGE.logDiary}
+      </a>
       {facts.length > 0 && (
         <ul className="flex flex-col gap-xs">
           {facts.map((fact) => (
@@ -225,6 +262,7 @@ function ViewerPart({ viewer }: { viewer: FilmPageViewer }) {
         </p>
       )}
       <WhyLines lines={viewer.lines} />
+      {friends && <FriendsWatched friends={friends} />}
     </section>
   )
 }
