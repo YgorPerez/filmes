@@ -32,6 +32,7 @@ import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { SessionDelete } from './session-delete'
 import { ShareSessionLink } from './session-link-share'
+import { SessionSurprise, type Surprise } from './session-surprise'
 import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
 
@@ -221,19 +222,22 @@ export function SessionList({
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
  * not take; `suggest`, that the Dono asked for Hoje é este from the Votos
- * so far (#398). No Voltar: the Sessões tab is the way back (#272). */
+ * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). No
+ * Voltar: the Sessões tab is the way back (#272). */
 export function SessionScreen({
   page,
   notice,
   refusal,
   words,
   suggest = false,
+  surprise = null,
 }: {
   page: CartazPage | 'unknown' | null
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
   suggest?: boolean
+  surprise?: Surprise | null
 }) {
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl pt-xl pb-3xl">
@@ -249,6 +253,7 @@ export function SessionScreen({
           refusal={refusal}
           words={words}
           suggest={suggest}
+          surprise={surprise}
         />
       )}
     </main>
@@ -777,18 +782,21 @@ function SessionBillboard({
 }
 
 /** Hoje é este (#398) over the Cartaz: Confirmar and the ask only for a
- * Dono among the Presentes (the one who looks, "Você"). */
+ * Dono among the Presentes (the one who looks, "Você"), and for her,
+ * before it is confirmed, Surpreenda-me (#652). */
 function Tonight({
   id,
   billboard,
   tonight,
   suggest,
+  surprise,
   post,
 }: {
   id: string
   billboard: NonNullable<CartazPage['billboard']>
   tonight: NonNullable<NonNullable<CartazPage['billboard']>['tonight']>
   suggest: boolean
+  surprise: Surprise | null
   post: {
     onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
     busy: string | null
@@ -799,15 +807,25 @@ function Tonight({
   const waiting = billboard.attendees
     .filter((person) => missing.has(person.slug))
     .map((person) => (person.owner ? 'você' : person.name))
+  const confirm = { action: `${sessionPath(id)}/hoje`, post }
   return (
-    <SessionTonight
-      tonight={tonight}
-      waiting={waiting}
-      shown={waiting.length === 0 || (attends && suggest)}
-      confirm={attends ? { action: `${sessionPath(id)}/hoje`, post } : null}
-      ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
-      feedback={feedbackPath(id)}
-    />
+    <>
+      <SessionTonight
+        tonight={tonight}
+        waiting={waiting}
+        shown={waiting.length === 0 || (attends && suggest)}
+        confirm={attends ? confirm : null}
+        ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
+        feedback={feedbackPath(id)}
+      />
+      {attends && !tonight.confirmed && (
+        <SessionSurprise
+          page={sessionPath(id)}
+          surprise={surprise}
+          confirm={confirm}
+        />
+      )}
+    </>
   )
 }
 
@@ -817,12 +835,14 @@ function SessionView({
   refusal,
   words,
   suggest,
+  surprise,
 }: {
   page: CartazPage
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
   suggest: boolean
+  surprise: Surprise | null
 }) {
   const s = page.session
   const billboard = page.billboard
@@ -860,6 +880,7 @@ function SessionView({
           billboard={billboard}
           tonight={billboard.tonight}
           suggest={suggest}
+          surprise={surprise}
           post={{ onSubmit, busy }}
         />
       )}
