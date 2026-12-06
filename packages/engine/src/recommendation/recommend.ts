@@ -631,9 +631,23 @@ const regularFill = (
   chosen: ReadonlyArray<Ordered>,
   places: number,
 ) =>
-  Effect.flatMap(diversify(r.db, pool, chosen, places, r.weights), (order) =>
-    fill(r, order, places),
+  Effect.flatMap(
+    diversify(r.db, pool, chosen, places, withVariety(r)),
+    (order) => fill(r, order, places),
   )
+
+/** The weights with the λ of the slider Variados (`panel/variety.ts`)
+ * off its default step; at the default, `[diversity] lambda`. */
+const withVariety = (r: Ranking): Weights =>
+  r.panel.variety === undefined
+    ? r.weights
+    : {
+        ...r.weights,
+        diversity: {
+          ...r.weights.diversity,
+          lambda: r.round.panel.get('variety') ?? r.weights.diversity.lambda,
+        },
+      }
 
 /** The Aposta (#178): the films that may be the bet, with each
  * Presente's Nota prevista. */
