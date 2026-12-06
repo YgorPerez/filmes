@@ -76,6 +76,13 @@ const NOTHING: PersonStats = {
   mostWatchedFilms: [],
   crowd: CROWD,
   themes: { tags: EMPTY_RANKING, moods: EMPTY_RANKING },
+  progress: {
+    lists: [],
+    awards: [],
+    topRated: { seen: 0, total: 0 },
+    series: { complete: [], almostComplete: [] },
+    watchlist: { current: 0, listed: 0, seen: 0 },
+  },
 }
 
 const buckets = (counts: readonly number[]) =>
