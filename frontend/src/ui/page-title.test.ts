@@ -35,7 +35,9 @@ describe('page titles', () => {
       ),
     ).toBe('Casa do Bruno · filmes')
   })
+})
 
+describe('page titles, of an address that leads nowhere', () => {
   it('says when the address leads nowhere', () => {
     expect(
       titleOf([{ routeId: '__root__', status: 'success', _notFound: true }]),

@@ -59,6 +59,67 @@ const useFixtureHouseholds = (vars: Vars = {}): Households => {
   return householdsFromEngine(engine)
 }
 
+it('creates, renames, changes the members and deletes a Casa', async () => {
+  const households = useFixtureHouseholds()
+  const created = await householdCreateAction(
+    post('/casas/nova/enviar', [
+      ['nome', ' Vôlei '],
+      ['pessoas', 'quim'],
+      ['pessoas', 'iara'],
+    ]),
+    VERA,
+    households,
+    ORIGIN,
+  )
+  expect(locationOf(created)).toBe('/casas/volei?feito=criada')
+  const act = async (fields: [string, string][], owner = VERA) =>
+    locationOf(
+      await householdAction(
+        post('/casas/volei/acao', fields),
+        'volei',
+        owner,
+        households,
+        ORIGIN,
+      ),
+    )
+  expect(
+    await act([
+      ['acao', 'renomear'],
+      ['nome', 'Vôlei de domingo'],
+    ]),
+  ).toBe('/casas/volei?feito=renomeada')
+  expect(
+    await act([
+      ['acao', 'por'],
+      ['pessoa', 'bruno'],
+    ]),
+  ).toBe('/casas/volei?feito=posta')
+  expect(
+    await act([
+      ['acao', 'tirar'],
+      ['pessoa', 'quim'],
+    ]),
+  ).toBe('/casas/volei?feito=tirada')
+  const page = await householdPage('volei', households, BRUNO)
+  expect(page).toMatchObject({
+    name: 'Vôlei de domingo',
+    members: [
+      { person: 'vera', name: 'Vera', owner: true },
+      { person: 'iara', name: 'Iara', owner: false },
+      { person: 'bruno', name: 'Bruno', owner: true },
+    ],
+  })
+  // Taking herself out leaves her nothing to see there: the list.
+  expect(
+    await act([
+      ['acao', 'tirar'],
+      ['pessoa', 'vera'],
+    ]),
+  ).toBe('/casas')
+  expect(await act([['acao', 'excluir']], BRUNO)).toBe('/casas?feito=excluida')
+  expect(await householdsList(households, BRUNO)).toHaveLength(1)
+})
+
 describe('the Casa pages over the engine', () => {
   it('lists the Casas the Dono is in, with the members by name', async () => {
     const households = useFixtureHouseholds()
@@ -100,69 +161,6 @@ describe('the Casa pages over the engine', () => {
     expect(
       (await newHouseholdPage(households, BRUNO))?.map((p) => p.person),
     ).toEqual(['iara', 'quim', 'rosa', 'teo', 'vera'])
-  })
-
-  it('creates, renames, changes the members and deletes a Casa', async () => {
-    const households = useFixtureHouseholds()
-    const created = await householdCreateAction(
-      post('/casas/nova/enviar', [
-        ['nome', ' Vôlei '],
-        ['pessoas', 'quim'],
-        ['pessoas', 'iara'],
-      ]),
-      VERA,
-      households,
-      ORIGIN,
-    )
-    expect(locationOf(created)).toBe('/casas/volei?feito=criada')
-    const act = async (fields: [string, string][], owner = VERA) =>
-      locationOf(
-        await householdAction(
-          post('/casas/volei/acao', fields),
-          'volei',
-          owner,
-          households,
-          ORIGIN,
-        ),
-      )
-    expect(
-      await act([
-        ['acao', 'renomear'],
-        ['nome', 'Vôlei de domingo'],
-      ]),
-    ).toBe('/casas/volei?feito=renomeada')
-    expect(
-      await act([
-        ['acao', 'por'],
-        ['pessoa', 'bruno'],
-      ]),
-    ).toBe('/casas/volei?feito=posta')
-    expect(
-      await act([
-        ['acao', 'tirar'],
-        ['pessoa', 'quim'],
-      ]),
-    ).toBe('/casas/volei?feito=tirada')
-    const page = await householdPage('volei', households, BRUNO)
-    expect(page).toMatchObject({
-      name: 'Vôlei de domingo',
-      members: [
-        { person: 'vera', name: 'Vera', owner: true },
-        { person: 'iara', name: 'Iara', owner: false },
-        { person: 'bruno', name: 'Bruno', owner: true },
-      ],
-    })
-    // Taking herself out leaves her nothing to see there: the list.
-    expect(
-      await act([
-        ['acao', 'tirar'],
-        ['pessoa', 'vera'],
-      ]),
-    ).toBe('/casas')
-    expect(await act([['acao', 'excluir']], BRUNO)).toBe(
-      '/casas?feito=excluida',
-    )
-    expect(await householdsList(households, BRUNO)).toHaveLength(1)
   })
 
   it('says why the engine refused, by its reason', async () => {
@@ -213,7 +211,9 @@ describe('the Casa pages over the engine', () => {
     // A Casa she is not in is gone, to her.
     expect(await act([['acao', 'excluir']], VERA)).toBe('/casas?erro=casa')
   })
+})
 
+describe('the new-Casa form over the engine', () => {
   it('brings the new-Casa form back with why and the name typed', async () => {
     const households = useFixtureHouseholds()
     const create = async (fields: [string, string][]) =>
@@ -238,17 +238,17 @@ describe('the Casa pages over the engine', () => {
   })
 })
 
-describe('a Casa’s Serviços (#494)', () => {
-  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-  const act = (households: Households, fields: [string, string][]) =>
-    householdAction(
-      post('/casas/casa-do-bruno/acao', [['acao', 'servicos'], ...fields]),
-      'casa-do-bruno',
-      BRUNO,
-      households,
-      ORIGIN,
-    ).then(locationOf)
+const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+const act = (households: Households, fields: [string, string][]) =>
+  householdAction(
+    post('/casas/casa-do-bruno/acao', [['acao', 'servicos'], ...fields]),
+    'casa-do-bruno',
+    BRUNO,
+    households,
+    ORIGIN,
+  ).then(locationOf)
 
+describe('a Casa’s Serviços (#494)', () => {
   it('offers TMDB’s services of Brazil and saves the ones marked', async () => {
     const households = useFixtureHouseholds(TMDB)
     const before = await householdPage('casa-do-bruno', households, BRUNO)
@@ -283,7 +283,9 @@ describe('a Casa’s Serviços (#494)', () => {
       (await households.read('casa-do-bruno', BRUNO)).output,
     ).toMatchObject({ services: [] })
   })
+})
 
+describe('a Casa’s Serviços (#494), refused', () => {
   it('refuses a service not on the list, and a new one without it', async () => {
     expect(await act(useFixtureHouseholds(TMDB), [['servico', '9999']])).toBe(
       '/casas/casa-do-bruno?erro=servico',
@@ -365,7 +367,9 @@ describe('the Casa’s Sessões (#492)', () => {
       },
     })
   })
+})
 
+describe('the Casa’s Sessões (#492), when the history fails', () => {
   it('shows the rest of the page when the history does not open', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const households = useFixtureHouseholds()

@@ -224,6 +224,37 @@ function Chips({
   )
 }
 
+/** What the card says about the film besides the reasons: who put it
+ * forward (#506), the Casa's Coleção (#656) and Lista (#502), none a Fato,
+ * then its awards, curated lists and critics. */
+function FilmNotes({ film }: { film: BillboardFilm }) {
+  const notes = [film.nomination, film.collection, film.householdList]
+  const facts = [
+    ...(film.awards ?? []),
+    ...(film.curatedLists ?? []),
+    ...(film.critics ?? []),
+  ]
+  return (
+    <>
+      {notes.map(
+        (note) =>
+          note && (
+            <p key={note} className="font-display text-meta text-ink">
+              {note}
+            </p>
+          ),
+      )}
+      {facts.length > 0 && (
+        <ul className="text-meta text-ink-2">
+          {facts.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
 function Header({
   film,
   id,
@@ -263,29 +294,7 @@ function Header({
         </p>
       )}
       <Chips film={film} trailerLink={trailerLink} />
-      {/* Who put the film forward (#506): no Fato, only who asked. */}
-      {film.nomination && (
-        <p className="font-display text-meta text-ink">{film.nomination}</p>
-      )}
-      {/* The Casa has it (#656): Só o que temos let it in from its Coleção. */}
-      {film.collection && (
-        <p className="font-display text-meta text-ink">{film.collection}</p>
-      )}
-      {/* On the Lista da Casa of the Session's Casa (#502). */}
-      {film.householdList && (
-        <p className="font-display text-meta text-ink">{film.householdList}</p>
-      )}
-      {(film.awards || film.curatedLists || film.critics) && (
-        <ul className="text-meta text-ink-2">
-          {[
-            ...(film.awards ?? []),
-            ...(film.curatedLists ?? []),
-            ...(film.critics ?? []),
-          ].map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
+      <FilmNotes film={film} />
     </div>
   )
 }

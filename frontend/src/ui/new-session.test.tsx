@@ -482,7 +482,9 @@ describe('the Programas (#402)', () => {
     expect(chips).toEqual(['Noite com as crianças', 'Encontro', 'Sexta leve'])
     expect(region.getByText('seu · idioma pt')).toBeTruthy()
   })
+})
 
+describe('the Programas (#402), saving one', () => {
   it('folds “Salvar como Programa” under the form, its button posting it', () => {
     const { form } = show()
     const button = screen.getByRole('button', {
@@ -723,22 +725,22 @@ describe('the bar by Recomendar (#272)', () => {
   })
 })
 
-describe('Só o que temos (#500)', () => {
-  const CASA = {
-    household: 'casa-do-bruno',
-    name: 'Casa do Bruno',
-    members: ['bruno', 'iara'],
-    memberNames: ['Bruno', 'Iara'],
-    defaults: {},
-    services: [OFFERED[0]!, OFFERED[3]!],
-  }
-  const WITH_CASA: RequestOptions = {
-    ...OPTIONS,
-    households: [CASA],
-    services: OFFERED,
-  }
-  const chip = () => screen.getByRole('checkbox', { name: 'Só o que temos' })
+const CASA = {
+  household: 'casa-do-bruno',
+  name: 'Casa do Bruno',
+  members: ['bruno', 'iara'],
+  memberNames: ['Bruno', 'Iara'],
+  defaults: {},
+  services: [OFFERED[0]!, OFFERED[3]!],
+}
+const WITH_CASA: RequestOptions = {
+  ...OPTIONS,
+  households: [CASA],
+  services: OFFERED,
+}
+const chip = () => screen.getByRole('checkbox', { name: 'Só o que temos' })
 
+describe('Só o que temos (#500)', () => {
   it('from a Casa with services, names them and leaves them to the Casa', async () => {
     render(
       <NewSession
@@ -772,7 +774,9 @@ describe('Só o que temos (#500)', () => {
       ok: { onlyOurs: { services: [307, 11] } },
     })
   })
+})
 
+describe('Só o que temos (#500), refused', () => {
   it('with no Casa and no service marked, refuses it', async () => {
     const { user, form } = show()
     await user.click(screen.getByText(copy.details))

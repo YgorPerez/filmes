@@ -186,12 +186,9 @@ function item(
   }
 }
 
-/** The Sessions as `viewer` (the logged-in Dono's slug) sees them: she is
- * the Dono among several (#131). */
-export function sessionsFromEngine(
-  engine: Engine,
-  viewer: string | null = null,
-): Sessions {
+/** What the Sessions read about the people as `viewer` sees them: the
+ * Pessoas, TMDB's services and her Casas. */
+function sessionReaders(engine: Engine, viewer: string | null) {
   const run = engine.run
   const people = async (): Promise<Outcome<SessionPerson[]>> => {
     const listed = await run(readPeople)
@@ -234,6 +231,17 @@ export function sessionsFromEngine(
       })),
     )
   }
+  return { people, offeredServices, households }
+}
+
+/** The Sessions as `viewer` (the logged-in Dono's slug) sees them: she is
+ * the Dono among several (#131). */
+export function sessionsFromEngine(
+  engine: Engine,
+  viewer: string | null = null,
+): Sessions {
+  const run = engine.run
+  const { people, offeredServices, households } = sessionReaders(engine, viewer)
   return {
     households,
     async list() {

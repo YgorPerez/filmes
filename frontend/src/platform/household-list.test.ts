@@ -80,21 +80,21 @@ describe('the lists a Cartaz card toggles', () => {
   })
 })
 
-describe('POST /casas/<slug>/lista', () => {
-  const act = (
-    fixture: Fixture,
-    fields: Record<string, string>,
-    who: Owner | null = BRUNO,
-    origin = ORIGIN,
-  ) =>
-    householdListAction(
-      post(`/casas/${CASA}/lista`, fields, origin),
-      CASA,
-      who,
-      engineFor(fixture),
-      ORIGIN,
-    )
+const act = (
+  fixture: Fixture,
+  fields: Record<string, string>,
+  who: Owner | null = BRUNO,
+  origin = ORIGIN,
+) =>
+  householdListAction(
+    post(`/casas/${CASA}/lista`, fields, origin),
+    CASA,
+    who,
+    engineFor(fixture),
+    ORIGIN,
+  )
 
+describe('POST /casas/<slug>/lista', () => {
   it('puts a film on the list and takes it off, back to the page', async () => {
     const fixture = useFixture()
     const put = await act(fixture, { acao: 'por', filme: JARDIM })
@@ -239,7 +239,9 @@ describe('the Lista da Casa on the Link da Sessão', () => {
       (await send({ acao: 'por', filme: JARDIM }, 'https://x')).status,
     ).toBe(403)
   })
+})
 
+describe('the Lista da Casa on the Link da Sessão, without a Casa', () => {
   it('sends a Session without a Casa back to the link’s start', async () => {
     const fixture = useFixture()
     const setup = await casaSession(fixture)

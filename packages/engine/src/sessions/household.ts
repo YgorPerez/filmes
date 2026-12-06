@@ -5,6 +5,7 @@
 // already filled by the Casa's chip: the Casa is only recorded.
 
 import { Effect } from 'effect'
+import { readCollection } from '../households/collection-file.ts'
 import { requestedHousehold } from '../households/households.ts'
 import type { Household } from '../households/Household.ts'
 import { PRESET_FIELDS } from '../recommendation/presets.ts'
@@ -33,14 +34,32 @@ const fromHousehold = (
 
 /** Só o que temos asked with no services of its own ("só o que temos", or
  * the Casa's default, #500) takes the Casa's, also on a form the Casa
- * already filled. */
+ * already filled. A Casa with no Serviços asks for nothing, unless it has
+ * a Coleção (#656): then Só o que temos is the Coleção. */
 const withServices = (
   request: RecommendSessionRequest,
   household: Household,
+  collection: boolean,
 ): RecommendSessionRequest =>
   request.onlyOurs !== undefined && request.onlyOurs.services === undefined
-    ? { ...request, onlyOurs: { services: household.services } }
+    ? {
+        ...request,
+        onlyOurs: {
+          services: household.services,
+          ...(collection && { household: household.slug }),
+        },
+      }
     : request
+
+/** Whether the Casa's Coleção counts for a request with no services and a
+ * Casa with none: only one with films in it. */
+const collectionCounts = (
+  request: RecommendSessionRequest,
+  household: Household,
+) =>
+  request.onlyOurs?.services === undefined && household.services.length === 0
+    ? Effect.map(readCollection(household.slug), (films) => films.length > 0)
+    : Effect.succeed(false)
 
 /** The request as the Casa it names fills it, and the Casa. */
 export const withHousehold = (request: RecommendSessionRequest) =>
@@ -53,10 +72,14 @@ export const withHousehold = (request: RecommendSessionRequest) =>
         'a Casa vale só ao abrir uma Sessão',
       )
     const household = yield* requestedHousehold(request.household)
+    const filled = request.householdFilled
+      ? request
+      : fromHousehold(request, household)
     return {
       request: withServices(
-        request.householdFilled ? request : fromHousehold(request, household),
+        filled,
         household,
+        yield* collectionCounts(filled, household),
       ),
       household,
     }

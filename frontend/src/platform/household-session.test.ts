@@ -129,7 +129,9 @@ describe('a Casa’s chip on Nova Sessão', () => {
       moods: [],
     })
   })
+})
 
+describe('a Casa’s chip on Nova Sessão, read from the sentence', () => {
   it('"Ler" reads "lá em casa" as the Casa: its members join, the sentence wins', async () => {
     const sessions = sessionsFromEngine(
       await engineWithDefaults(useFixture()),

@@ -52,7 +52,9 @@ describe('HouseholdDefaultsSection', () => {
       (within(form).getByRole('combobox') as HTMLSelectElement).value,
     ).toBe('7')
   })
+})
 
+describe('HouseholdDefaultsSection, Só o que temos', () => {
   it('offers Só o que temos once the Casa has Serviços, or already has it (#500)', () => {
     const { rerender } = render(
       <HouseholdDefaultsSection
@@ -88,7 +90,9 @@ describe('HouseholdDefaultsSection', () => {
       screen.getByRole('checkbox', { name: 'Só o que temos' }),
     ).toHaveProperty('checked', true)
   })
+})
 
+describe('HouseholdDefaultsSection, its notices', () => {
   it('says when there are none, when saved, refused, and when the Climas cannot load', () => {
     const { rerender } = render(
       <HouseholdDefaultsSection

@@ -203,6 +203,35 @@ function Members({
 
 /** Renaming and deleting, folded at the bottom: rare, and the delete asks
  * first. The rename fold opens when its name came back refused. */
+/** "Excluir a Casa", folded, with what it takes away. */
+function DeleteRow({ household }: { household: HouseholdPage }) {
+  return (
+    <FoldRow id="excluir" summary={page.delete}>
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {page.deleteLead}
+      </p>
+      <ActionForm
+        slug={household.household}
+        action="excluir"
+        label={page.delete}
+      >
+        {(busy) => (
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonVariants({
+              variant: 'commit',
+              className: 'self-start',
+            })}
+          >
+            {busy ? page.deleting : page.deleteConfirm(household.name)}
+          </button>
+        )}
+      </ActionForm>
+    </FoldRow>
+  )
+}
+
 function Manage({
   household,
   refusal,
@@ -257,44 +286,12 @@ function Manage({
           )}
         </ActionForm>
       </FoldRow>
-      <FoldRow id="excluir" summary={page.delete}>
-        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-          {page.deleteLead}
-        </p>
-        <ActionForm
-          slug={household.household}
-          action="excluir"
-          label={page.delete}
-        >
-          {(busy) => (
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonVariants({
-                variant: 'commit',
-                className: 'self-start',
-              })}
-            >
-              {busy ? page.deleting : page.deleteConfirm(household.name)}
-            </button>
-          )}
-        </ActionForm>
-      </FoldRow>
+      <DeleteRow household={household} />
     </div>
   )
 }
 
-/** The Casa's page. `household` is null when the engine cannot run on this
- * server; `self` is the logged-in Dono's Pessoa. */
-export function HouseholdScreen({
-  household,
-  self,
-  notice,
-  refusal,
-  defaults,
-  collection,
-  list,
-}: {
+type HouseholdScreenProps = {
   household: HouseholdPage | null
   self: string
   notice?: HouseholdNotice
@@ -311,8 +308,51 @@ export function HouseholdScreen({
   >
   /** The Lista da Casa's section (#502), which its route reads apart. */
   list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
+}
+
+/** The Casa's name, who made it and when, and what its last form heard
+ * back. */
+function HouseholdHead({
+  household,
+  notice,
+  refusal,
+}: {
+  household: HouseholdPage
+  notice?: HouseholdNotice
+  refusal?: HouseholdRefusal
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
+  return (
+    <>
+      <div className="flex flex-col gap-xs">
+        <h1 className="font-display text-page-title text-balance">
+          {household.name}
+        </h1>
+        <p className="text-meta text-ink-2">
+          {page.meta(
+            household.members.length,
+            household.createdBy,
+            shortDate(household.createdOn),
+          )}
+        </p>
+      </div>
+      {notice && <Notice>{HOUSEHOLDS.notices[notice]}</Notice>}
+      {refusal && !nameRefused && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
+    </>
+  )
+}
+
+/** The Casa's page. `household` is null when the engine cannot run on this
+ * server; `self` is the logged-in Dono's Pessoa. */
+export function HouseholdScreen({
+  household,
+  self,
+  notice,
+  refusal,
+  defaults,
+  collection,
+  list,
+}: HouseholdScreenProps) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
       <a href="/casas" className={option}>
@@ -322,22 +362,11 @@ export function HouseholdScreen({
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
         <>
-          <div className="flex flex-col gap-xs">
-            <h1 className="font-display text-page-title text-balance">
-              {household.name}
-            </h1>
-            <p className="text-meta text-ink-2">
-              {page.meta(
-                household.members.length,
-                household.createdBy,
-                shortDate(household.createdOn),
-              )}
-            </p>
-          </div>
-          {notice && <Notice>{HOUSEHOLDS.notices[notice]}</Notice>}
-          {refusal && !nameRefused && (
-            <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>
-          )}
+          <HouseholdHead
+            household={household}
+            notice={notice}
+            refusal={refusal}
+          />
           <Members household={household} self={self} />
           {defaults && (
             <HouseholdDefaultsSection

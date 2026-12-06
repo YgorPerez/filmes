@@ -137,9 +137,17 @@ const aboutKeep = (warning: string) => warning.startsWith('--manter ')
  * that still pass. */
 export const editSessionRequest = (
   id: string,
-  { version, ...edit }: SessionRequestEdit,
+  { version, ...asked }: SessionRequestEdit,
 ) =>
   Effect.gen(function* () {
+    // The draft's Casa (#500) only names the Casa's services: a redo
+    // opens no Casa.
+    const {
+      household: _casa,
+      ...edit
+    }: SessionRequestEdit & {
+      readonly household?: string
+    } = asked
     const front = yield* openSessionFront(id)
     const current = yield* sessionRedoRequest(id)
     const keep = shownFilms(currentVersion(front)).map((film) => film.id)

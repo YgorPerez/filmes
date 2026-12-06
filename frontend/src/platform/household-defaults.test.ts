@@ -112,7 +112,9 @@ describe('the Padrões form', () => {
       onlyOurs: {},
     })
   })
+})
 
+describe('the Padrões form, refused', () => {
   it('refuses what Nova Sessão refuses, and what the engine refuses', async () => {
     const port = householdDefaultsFromEngine(useEngine())
     expect(await send(port, [['duracao', 'muito']])).toBe(

@@ -115,7 +115,9 @@ describe('HouseholdScreen', () => {
       screen.getByRole('button', { name: 'Excluir “Casa do Bruno” de vez' }),
     ).toBeTruthy()
   })
+})
 
+describe('HouseholdScreen, after a post', () => {
   it('says what happened, and opens the rename on a refused name', () => {
     render(
       <HouseholdScreen

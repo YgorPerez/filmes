@@ -81,7 +81,9 @@ describe('HouseholdListPanel', () => {
     }) as HTMLFormElement
     expect(fields(add)).toEqual({ acao: 'por', filme: 'tt9000302' })
   })
+})
 
+describe('HouseholdListPanel, its search', () => {
   it('says why a search found nothing', () => {
     const { rerender } = render(
       <HouseholdListPanel
@@ -124,7 +126,9 @@ describe('HouseholdListPanel', () => {
     )
     expect(screen.getByText(/Nenhum filme/)).toBeTruthy()
   })
+})
 
+describe('HouseholdListPanel, after a post', () => {
   it('says what the last post did, and when the list cannot open', () => {
     const { rerender } = render(
       <HouseholdListPanel
