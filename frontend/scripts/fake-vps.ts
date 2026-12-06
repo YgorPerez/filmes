@@ -237,6 +237,12 @@ export function fakeVps() {
       })
       copyFileSync(file, to)
     },
+    receive(from, to) {
+      writeFileSync(join(state, 'calls'), `receive ${from} ${to}\n`, {
+        flag: 'a',
+      })
+      copyFileSync(from, to)
+    },
   }
 
   const read = (path: string) =>

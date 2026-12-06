@@ -1,8 +1,8 @@
 // Parecido: "parecido com Amélie", "tipo Amélie", "entre Amélie e Her". A
 // title ends with its clause, at the next word another item took, or at
 // the next "parecido com"; the Catálogo search, on films only, resolves
-// it. Only one clear film is taken: the one whose whole title it is, or
-// the search's only one. Anything else is ambiguous, with the films found.
+// it. Only one clear film is taken: the one with a title (any of them,
+// #469) that is it whole, or the search's only one. Anything else is ambiguous, with the films found.
 
 import { Effect, Schema } from 'effect'
 import {
@@ -43,7 +43,7 @@ const search = (words: Words, start: number, end: number) =>
       searchKey(query).length < SEARCH_MIN_LENGTH
         ? []
         : (yield* searchCatalog({ query, kinds: ['film'] })).films
-    const whole = films.filter((f) => searchKey(f.title) === searchKey(query))
+    const whole = films.filter((f) => f.exact)
     const [only] = whole.length > 0 ? whole : films
     const clear = whole.length === 1 || films.length === 1 ? only : undefined
     return { start, films, clear } satisfies Search

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The rating screen (#144): one film of the Fila de Notas at a time, a Nota
 // of 1 to 10 or "não vi", a draft kept in the browser until Pronto posts it.
 import type { RatingQueue } from '@filmes/engine'
@@ -47,6 +47,8 @@ const SEARCH: SearchAnswer = {
         votes: 40000,
         rating: 7.2,
         directors: ['Rui Tavares'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],
@@ -175,6 +177,8 @@ describe('the rating screen', () => {
             id,
             title: 'Pequenos Milagres',
             titlePt: 'Milagrinhos',
+            brTitle: null,
+            originalTitle: 'Pequenos Milagres',
             year: 2019,
             runtime: 96,
             directors: ['Lia Couto'],
@@ -185,7 +189,10 @@ describe('the rating screen', () => {
         }
       />,
     )
-    expect((await card().findByRole('heading')).textContent).toBe('Milagrinhos')
+    // The card the route loads replaces the queue's own.
+    expect(
+      await card().findByRole('heading', { name: 'Milagrinhos' }),
+    ).toBeTruthy()
     expect(
       await card().findByText(RATINGS.original('Pequenos Milagres')),
     ).toBeTruthy()
@@ -354,6 +361,8 @@ describe('the rating screen and the Notas she has (#274)', () => {
           id: 'tt9000401',
           title: 'Fronteira',
           titlePt: null,
+          brTitle: null,
+          originalTitle: 'Fronteira',
           year: 2008,
           runtime: 101,
           directors: ['Rui Tavares'],

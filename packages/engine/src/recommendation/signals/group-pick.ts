@@ -29,8 +29,10 @@ ORDER BY e.data DESC, e.fato_id, e.ordem
 
 /** The neighbours of the seed films that are Candidates. */
 const NEIGHBORS = `
-SELECT v.filme_id AS semente, v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data
+SELECT v.filme_id AS semente, v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data,
+       a.avaliacoes, a.altas
 FROM vizinhos v
+LEFT JOIN altas_movielens a ON a.filme_id = v.vizinho_id
 WHERE v.filme_id IN (SELECT value FROM json_each(?1))
   AND +v.vizinho_id IN (SELECT value FROM json_each(?2))
 ORDER BY v.vizinho_id, v.fato_id

@@ -1,10 +1,17 @@
-# The pull request gate, modeled on pesquisa-relacionamentos' `pr.yml`. This
-# is where the whole suite runs; on the machine, the push hook runs only the
-# affected tests (`scripts/verify-push.ts`).
+# The pull request gate, modeled on pesquisa-relacionamentos' `pr.yml`.
 #
-# Three jobs in parallel, each on its own runner: `check` (the workspace),
-# `stories` (each Storybook story in Chrome) and `build` (the app builds,
-# serves `/` and passes the e2e).
+# A PR into a `spec/*` runs only what its diff affects, like the push hook
+# (`scripts/verify-push.ts`): format, lint, types, the suppressions audit,
+# Vitest `--changed` in the folders `scripts/affected.ts` picks (everything
+# when its plan says so) and the e2e specs of what changed, with the smoke
+# spec always. A PR into `master` (which deploys), a `workflow_call` and the
+# nightly run on every open `spec/*` (`nightly.yml`) run the whole suite:
+# `pnpm check`, with the coverage floors, fallow and React Doctor, and every
+# e2e spec.
+#
+# `plan` decides that; then three jobs in parallel, each on its own runner:
+# `check` (the workspace), `stories` (each Storybook story in Chrome) and
+# `build` (the app builds, serves `/` and passes the e2e).
 #
 # Every job has `timeout-minutes`: without it, a stuck job holds the PR for
 # GitHub's default six hours.
@@ -16,6 +23,12 @@ name: PR
     # target.
     branches: [master, 'spec/**']
   workflow_call:
+    inputs:
+      # The branch to check out (the nightly passes each open `spec/*`);
+      # empty is the caller's commit.
+      ref:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -23,19 +36,56 @@ permissions:
 # A new push to the same PR cancels the previous run: the result that counts
 # is the one for the last commit.
 concurrency:
-  group: pr-${{ github.event.pull_request.number || github.run_id }}
+  group: pr-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
+  # `affected` on a PR into a `spec/*`, `full` otherwise; with `affected`,
+  # what `scripts/affected.ts` picks from the diff since the base.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      full: ${{ steps.plan.outputs.full }}
+      vitest: ${{ steps.plan.outputs.vitest }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Plan
+        id: plan
+        env:
+          AFFECTED: ${{ github.event_name == 'pull_request' && startsWith(github.base_ref, 'spec/') }}
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          if [ "$AFFECTED" = true ]; then
+            echo mode=affected >> "$GITHUB_OUTPUT"
+            node scripts/affected.ts "$BASE" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo mode=full >> "$GITHUB_OUTPUT"
+          fi
+
   # Types and the same `pnpm check` as the machine: format, lint and types
   # (`vp check`), the tests with the coverage floor, fallow and React Doctor.
   check:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref }}
           # `fallow health` counts how much each file changed in recent
           # months. With a single-commit shallow clone, the score here would
           # differ from the machine's.
@@ -71,7 +121,33 @@ jobs:
         run: pnpm typecheck
 
       - name: Check
+        if: needs.plan.outputs.mode == 'full'
         run: pnpm check
+
+      # Format, lint and types (`vp check`), the folder and story rules, and
+      # Vitest in the folders the plan picked: `--changed` since the base,
+      # or every test when the plan says so. No coverage, fallow or React
+      # Doctor: those are the whole suite's.
+      - name: Check the affected part
+        if: needs.plan.outputs.mode == 'affected'
+        env:
+          BASE: origin/${{ github.base_ref }}
+          FULL: ${{ needs.plan.outputs.full }}
+          FOLDERS: ${{ needs.plan.outputs.vitest }}
+        run: |
+          pnpm exec vp check
+          node frontend/lint/folders.ts
+          node frontend/lint/stories.ts
+          if [ -n "$FULL" ]; then echo "Everything: $FULL"; fi
+          for folder in $FOLDERS; do
+            echo "::group::Vitest in $folder"
+            if [ -n "$FULL" ]; then
+              (cd "$folder" && pnpm exec vp test run --passWithNoTests)
+            else
+              (cd "$folder" && pnpm exec vp test run --changed "$BASE" --passWithNoTests)
+            fi
+            echo '::endgroup::'
+          done
 
   # Storybook builds, and each story opens in a real Chrome at phone and
   # desktop width (`frontend/vitest.stories.config.ts`), with the ubuntu
@@ -82,6 +158,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -114,11 +192,14 @@ jobs:
 
   # The app build, as the deploy will do it, its `/` answering, and the e2e.
   build:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -152,7 +233,17 @@ jobs:
           exit 1
 
       # The app in Chrome, with a stand-in for Google (`e2e/fake-google.ts`)
-      # and the engine's fixture (`playwright.config.ts`).
+      # and the engine's fixture (`playwright.config.ts`). Every spec, or
+      # only the plan's: `E2E_SPECS` starts only their servers
+      # (`e2e/servers.ts`).
       - name: E2E
         working-directory: frontend
-        run: pnpm e2e
+        env:
+          SPECS: ${{ needs.plan.outputs.mode == 'full' && 'all' || needs.plan.outputs.e2e }}
+        run: |
+          if [ "$SPECS" = all ]; then
+            pnpm e2e
+          else
+            echo "E2E specs: $SPECS"
+            E2E_SPECS="$SPECS" pnpm e2e $SPECS
+          fi

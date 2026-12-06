@@ -100,12 +100,14 @@ describe('readDiff', () => {
           '+    "fallow": "fallow health --min-score 50",',
         ),
         diff('.github/suppression-ceiling.json', '+    "fallow-ignore": 1,'),
+        diff('.github/test-ceiling.json', '+    "frontend/src/a.test.ts": 9,'),
       ].join('\n'),
     )
     expect([...read.configuration.keys()]).toEqual([
       'frontend/doctor.config.ts',
       'packages/rules/package.json',
       '.github/suppression-ceiling.json',
+      '.github/test-ceiling.json',
     ])
   })
   it('a deleted auditor configuration is listed too', () => {

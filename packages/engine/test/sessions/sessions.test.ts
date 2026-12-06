@@ -41,6 +41,9 @@ import { expectRecorded } from '../expected.ts'
 
 const sessionFile = (id: string) => doc('sessions', `${id}.md`)
 
+const NO_TMDB_KEY =
+  'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
+
 const readFile = (fixture: Fixture, id: string) => {
   const text = fixture.docs.read(sessionFile(id))
   const end = text.indexOf('\n---', 4)
@@ -118,6 +121,8 @@ describe('recomendar opens the Session', () => {
         title: f.title,
         reason: filmReason(f.evidence),
       })),
+      // The Recomendação's warnings, for the Cartaz (#550).
+      warnings: [NO_TMDB_KEY],
       chosen: null,
       chosen_in_recommendation: null,
       feedback: null,
