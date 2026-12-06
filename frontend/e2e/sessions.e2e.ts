@@ -33,8 +33,10 @@ import {
   test,
 } from './support'
 
+/** Opens a new Session from the form: "Recomendar", or "Abrir outra" when
+ * the Dono already has an open Session of today (#548). */
 const ask = (page: Page) =>
-  page.getByRole('button', { name: 'Recomendar' }).click()
+  page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
 
 /** The id of the Session whose page is open. */
 /** A Clima asked, apart from the same chip under "Nada de" (#346). */
@@ -830,8 +832,15 @@ test('a Presente plays a trailer in the film sheet and the swipe keeps its place
   browser,
 }, info) => {
   const { person, name } = guestOf(info)
-  const opened = await openAsBruno({ attendees: ['dono', person], count: 10 })
-  // The fixture's one film with an official trailer in pt-BR (#289).
+  // The fixture's one film with an official trailer in pt-BR (#289), among
+  // its director's, Helena Prado's (Q9000001): the vote test above swaps it
+  // with the same Presentes, and a Trocado recente (#522) would push it far
+  // down a list of every film.
+  const opened = await openAsBruno({
+    attendees: ['dono', person],
+    count: 10,
+    withPeople: ['Q9000001'],
+  })
   const title = 'As Horas Lentas'
   const position = opened.films.findIndex((film) => film.title === title)
   expect(position).toBeGreaterThanOrEqual(0)
@@ -1246,8 +1255,10 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   await snap(page, info, 'sessao-surpresa')
 
   await drawn.getByRole('button', { name: 'Confirmar' }).click()
-  await expect(page.getByRole('heading', { name: 'Hoje é este' })).toBeVisible()
-  await expect(page.getByText(title!, { exact: true }).first()).toBeVisible()
+  // The block itself: "Quem já viu?" keeps hidden copies of titles above.
+  const tonight = page.getByRole('region', { name: 'Hoje é este', exact: true })
+  await expect(tonight).toBeVisible()
+  await expect(tonight).toContainText(title!)
   await expect(page.getByRole('link', { name: 'Surpreenda-me' })).toBeHidden()
 })
 
@@ -1449,6 +1460,42 @@ test('the Dono edits the request from the Session page and the Session is redone
     version: 2,
     request: 'algo curto',
     constraints: ['até 2h', 'nada lento'],
+  })
+})
+
+test('a new Session offers to continue today’s open one, which gets a new version (#548)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  await openIdAsBruno({ attendees: ['bruno', 'iara'], count: 3 })
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await page.getByLabel('Em uma frase', { exact: false }).fill('algo leve')
+  const go = page.getByRole('button', { name: 'Continuar nela' })
+  await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toBeVisible()
+  const id = (await go.getAttribute('value')) ?? ''
+  const before = await sessionFile(id)
+  await snap(page, info, 'sessoes-nova-continuar')
+  await go.click()
+
+  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`))
+  const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
+  await expect(form.getByRole('checkbox', { name: 'Teo' })).toBeChecked()
+  await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
+    'algo leve',
+  )
+  await form.getByRole('button', { name: 'Salvar e refazer' }).click()
+
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?$`),
+  )
+  expect(await sessionFile(id)).toMatchObject({
+    version: (before?.version ?? 0) + 1,
+    request: 'algo leve',
+    attendees: expect.arrayContaining(['bruno', 'iara', 'teo']),
   })
 })
 

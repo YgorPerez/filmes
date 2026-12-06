@@ -117,6 +117,7 @@ function fake(over: Partial<Operations> = {}): Operations {
     notificationRun: async () => ok(null),
     evaluationsFolder: async () => failure('missing_config'),
     evaluate: async () => ok(EVALUATION),
+    replaySessions: async () => failure('internal'),
     ...over,
   }
 }
@@ -405,9 +406,18 @@ describe('the page', () => {
         previous: null,
       },
       consult: null,
+      replay: null,
       schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
       notifications: null,
     })
+  })
+
+  it('replays the Sessions only when asked, and says when it failed', async () => {
+    const ops = fake()
+    const runs = new EvaluationRuns(ops)
+    expect(
+      (await operationsPage(ops, runs, undefined, true)).replay,
+    ).toMatchObject({ error: { code: 'internal' } })
   })
 
   it('shows the daily Avisos’ last run', async () => {
@@ -637,6 +647,28 @@ describe('operationsFromEngine', () => {
       const result: Outcome<ConsultResult> = await ops.consult('SELEC')
       expect(result).toMatchObject({
         output: { error: { code: 'invalid_sql' } },
+      })
+    } finally {
+      await engine.dispose()
+    }
+  })
+})
+
+describe('operationsFromEngine replaying', () => {
+  it('replays the fixture’s Sessions, none yet', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const ops = operationsFromEngine(engine)
+      const page = await operationsPage(
+        ops,
+        new EvaluationRuns(ops),
+        undefined,
+        true,
+      )
+      expect(page.replay).toMatchObject({
+        sessions: [],
+        summary: { sessions: 0, refusedTop5: null },
       })
     } finally {
       await engine.dispose()

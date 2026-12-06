@@ -1,8 +1,10 @@
 // Hoje é este (#398): tonight's film over the Cartaz and on the Link da
-// Sessão, suggested, waiting for Votos, or confirmed; and with where to
-// watch it (#482).
+// Sessão, suggested, waiting for Votos, or confirmed; over the Cartaz,
+// with the film's ClassInd and compact Ficha técnica (#572); and with
+// where to watch it (#482).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { FULL_DETAILS } from './film-details.fixture'
 import { SessionTonight } from './session-tonight'
 import { WITH_LOGOS } from './watch-providers.fixture'
 
@@ -88,6 +90,17 @@ export const Confirmed: Story = {
     await expect(
       within(canvasElement).getByRole('link', { name: 'conte como foi' }),
     ).toBeVisible()
+  },
+}
+
+export const WithDetails: Story = {
+  args: { details: FULL_DETAILS },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('img', { name: 'Classificação indicativa: 14 anos' }),
+    ).toBeVisible()
+    await expect(page.getByText('Ficha técnica')).toBeVisible()
   },
 }
 

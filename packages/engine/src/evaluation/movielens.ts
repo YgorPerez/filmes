@@ -43,6 +43,9 @@ export interface Sample {
     readonly items: Int32Array
     readonly users: Int32Array
   }
+  /** `(film, ratings, high)` from the ratings outside the sample: each
+   * film's base rate of 4+ (`altas_movielens`, #519). */
+  readonly highShares: ReadonlyArray<readonly [string, number, number]>
   readonly sourceAndDate: readonly [string, string]
 }
 
@@ -209,6 +212,8 @@ const splitRatings = (
   )
   const columns = new Map(imdbs.map((imdb, i) => [imdb, i]))
   const outside = new OutsideVotes()
+  const rated = new Int32Array(imdbs.length)
+  const high = new Int32Array(imdbs.length)
   const byUser = new Map<number, Map<string, readonly [number, number]>>()
   for (const [userId, movieId, rawRating, rawInstant] of csvColumns(
     ratingsCsv,
@@ -226,7 +231,14 @@ const splitRatings = (
         byUser.set(user, mine)
       }
       keepLatest(mine, film, instant, rating)
-    } else if (rating >= HIGH_RATING) outside.push(user, columns.get(film)!)
+    } else {
+      const column = columns.get(film)!
+      rated[column]! += 1
+      if (rating >= HIGH_RATING) {
+        high[column]! += 1
+        outside.push(user, column)
+      }
+    }
   }
   const measured: MeasuredPerson[] = []
   for (const user of [...byUser.keys()].sort((a, b) => a - b)) {
@@ -238,6 +250,9 @@ const splitRatings = (
     users: drawn,
     films,
     votes: outside.pairs(imdbs),
+    highShares: imdbs.flatMap((film, i) =>
+      rated[i]! > 0 ? [[film, rated[i]!, high[i]!] as const] : [],
+    ),
     sourceAndDate: sourceDate,
   }
 }
@@ -343,7 +358,7 @@ const sampleTags = (
   })
 
 /** `preparar`: TEMP `vizinhos` from the votes outside the sample (only for
- * films someone uses as a seed), TEMP `tags_movielens` without the sampled
+ * films someone uses as a seed) and their base rates (`altas_movielens`), TEMP `tags_movielens` without the sampled
  * users, and a TEMP view of the taste neighbours' MovieLens ratings
  * without them either (#174): a sampled user would otherwise be his own
  * closest neighbour, held-out films included. Runs after the offline views, since the seeds come from
@@ -375,6 +390,15 @@ export const prepareSample = (
       CREATE INDEX temp.vizinhos_por_filme ON vizinhos(filme_id);
     `)
     yield* sampleNeighbors(db, sample, progress)
+    yield* db.exec(
+      `CREATE TEMP TABLE altas_movielens AS SELECT * FROM main.altas_movielens WHERE 0;
+       CREATE INDEX temp.altas_por_filme ON altas_movielens(filme_id);`,
+    )
+    yield* insertMany(
+      db,
+      'INSERT INTO altas_movielens VALUES (?, ?, ?)',
+      sample.highShares,
+    )
     yield* db.exec(`
       CREATE TEMP TABLE tags_movielens AS SELECT * FROM main.tags_movielens WHERE 0;
       CREATE INDEX temp.tags_por_tag ON tags_movielens(tag);

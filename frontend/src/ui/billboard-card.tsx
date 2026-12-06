@@ -6,6 +6,8 @@ import type {
   BillboardPrediction,
 } from '@filmes/engine'
 import { useState } from 'react'
+import { AgeRating } from './age-rating'
+import { FilmDetails } from './film-details'
 import type { FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
 import { Hint } from './kit/hint'
@@ -184,8 +186,8 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The film's chips, then the IMDb and, in the MCP Apps view, the trailer
- * as linked chips. */
+/** The film's chips and its ClassInd badge (#572), then the IMDb and, in
+ * the MCP Apps view, the trailer as linked chips. */
 function Chips({
   film,
   trailerLink,
@@ -199,6 +201,7 @@ function Chips({
       {film.chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
+      {film.details.ageRating && <AgeRating rating={film.details.ageRating} />}
       <a
         href={film.imdbUrl}
         target="_blank"
@@ -281,6 +284,7 @@ function Header({
           ))}
         </ul>
       )}
+      <FilmDetails details={film.details} density="compact" />
     </div>
   )
 }

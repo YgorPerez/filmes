@@ -253,4 +253,22 @@ export const OPERATIONS = {
     other: 'Não foi possível consultar o banco agora. Tente mais tarde.',
     null: 'NULL',
   },
+  replay: {
+    title: 'Repetir as Sessões',
+    lead: 'Refaz o primeiro pedido de cada Sessão com o motor de hoje, só com o que se sabia no dia dela, e compara o top 5 com o que a Sessão recusou. Não grava nada.',
+    run: 'Repetir as Sessões',
+    none: 'Nenhuma Sessão com filmes para repetir.',
+    failed: 'Não foi possível repetir as Sessões agora. Tente mais tarde.',
+    summary: 'Média das Sessões',
+    sessions: (n: number) => (n === 1 ? '1 Sessão' : `${count(n)} Sessões`),
+    refused: 'Já vi ou Trocado no top 5',
+    votes: 'Votos no IMDb (média do top 5)',
+    old: 'Do top 5 antes de 1970',
+    session: 'Sessão',
+    table: 'Cada Sessão repetida',
+    number: (value: number | null) => (value === null ? '—' : decimal(value)),
+    votesOf: (value: number | null) =>
+      value === null ? '—' : count(Math.round(value)),
+    percent,
+  },
 } as const

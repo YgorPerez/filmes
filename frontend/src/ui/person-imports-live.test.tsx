@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // A Pessoa's imports with the JavaScript in (#240): each form posts by
 // `fetch`, the page goes where
 // the route answers through the router, and a form that went through is
@@ -174,7 +174,7 @@ it('keeps the profile typed when the post is refused', async () => {
 })
 
 // The upload's own post, the ZIP in it, runs in `e2e/imports.e2e.ts`:
-// jsdom does not send a file field userEvent filled.
+// happy-dom does not send a file field userEvent filled.
 it('says it is reading while the profile import runs, and takes no second post', async () => {
   const answered = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
   vi.stubGlobal('fetch', answered)

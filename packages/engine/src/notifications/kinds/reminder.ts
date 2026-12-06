@@ -22,7 +22,7 @@ import {
   shownFilms,
   storedTonight,
 } from '../../sessions/file.ts'
-import { staleSessions } from '../../sessions/stale.ts'
+import { quietSessions } from '../../sessions/stale.ts'
 import { Sqlite } from '../../sqlite/Sqlite.ts'
 import {
   notifiedIn,
@@ -112,7 +112,7 @@ export const reminder: NotificationKind = {
         (yield* readPeople).filter((p) => p.owner).map((p) => p.slug),
       )
       const due: Notification[] = []
-      for (const { id, frontmatter } of yield* staleSessions(today, 1, 3))
+      for (const { id, frontmatter } of yield* quietSessions(today, 1, 3))
         due.push(...(yield* sessionReminders(id, frontmatter, owners)))
       return due
     }),

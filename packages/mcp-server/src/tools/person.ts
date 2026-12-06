@@ -158,7 +158,7 @@ const input = z.object({
   group: word('grupo')
     .optional()
     .describe(
-      'veto, skip: grupo de tags de config/tag_vetoes.toml: silly_comedy ("comédia boba") ou slow ("lento")',
+      'veto, skip: grupo de tags de config/tag_vetoes.toml: silly_comedy ("comédia boba") slow ("lento") ou violent ("violento")',
     ),
   reaction: z
     .enum(STATEMENT_REACTIONS)
@@ -421,7 +421,7 @@ export default defineTool({
     'state (Declarado): o que a própria Pessoa disse do gosto dela; report (Relato): o que o Dono sabe do gosto de outra ' +
     'Pessoa; veto: um tipo de filme que ela nunca vê. Alvo por ID: film (tt...) ou entity (Q... de diretor, ator ou gênero). ' +
     'Sobre um filme, reaction love vira Nota 5 e hate vira Nota 1. Sem alvo, o texto fica guardado mas não muda a ordem. ' +
-    'O Veto precisa de alvo: film, entity ou group (silly_comedy para "não quer comédia boba", slow para "nada lento"). ' +
+    'O Veto precisa de alvo: film, entity ou group (silly_comedy para "não quer comédia boba", slow para "nada lento", violent para "nada violento"). ' +
     'seen: a Pessoa já viu o filme; com rating, grava também a Nota (de 0,5 a 5, ou de 1 a 10 escrita "8/10"). ' +
     'adjust: quanto um elo do caminho de conteúdo pesa para a Pessoa ("pra ele ator não importa" é link cast, level none); ' +
     'none tira as Evidências do elo, low vale metade e desce a Força um nível, high vale 1,5 vez, normal desfaz; o ' +

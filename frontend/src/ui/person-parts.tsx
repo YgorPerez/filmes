@@ -29,6 +29,7 @@ import {
   type SearchAnswer,
 } from './kit/film-search'
 import { FieldLabel } from './kit/field-label'
+import { useLiveSearch } from './kit/live-search'
 import { Icon } from './kit/icon'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
@@ -1052,7 +1053,7 @@ function TargetSearch({
   onPick: (target: Target | null) => void
 }) {
   const { error, aria } = useFieldProblem(name)
-  const search = useLiveSearch(picked === null, '', null, scope)
+  const search = useLiveSearch(picked === null, '', null, searchIn(scope))
   return (
     <>
       <input type="hidden" name={name} value={picked?.id ?? ''} />
@@ -1301,64 +1302,9 @@ export function CatalogSearch({
 // With the JavaScript (#235), it searches while the Dono types, the
 // button goes, and Enter in the field sends nothing.
 
-/** How long the search waits after the last key. */
-const DEBOUNCE_MS = 300
-/** The shortest text the engine searches. */
-const MIN_LENGTH = 2
-/** A whole IMDb id: searched at once. */
-const IMDB_ID = /^tt\d{7,}$/
-
-/** The search of what the Dono types: `answer` for the text `query`,
- * `searching` while one runs. Only the latest search lands. */
-export function useLiveSearch(
-  on: boolean,
-  typed: string,
-  initial: SearchAnswer | null,
-  scope: CatalogScope = 'films',
-) {
-  const [query, setQuery] = useState(typed)
-  const [answer, setAnswer] = useState(initial)
-  const [searching, setSearching] = useState(false)
-  const latest = useRef(0)
-  const searched = useRef(typed)
-
-  useEffect(() => {
-    if (!on) return
-    const text = query.trim()
-    if (text === searched.current) return
-    const run = ++latest.current
-    const land = (found: SearchAnswer | null) => {
-      if (run !== latest.current) return
-      searched.current = text
-      setAnswer(found)
-      setSearching(false)
-    }
-    if (text.length < MIN_LENGTH) {
-      land(null)
-      return
-    }
-    const timer = setTimeout(
-      () => {
-        setSearching(true)
-        const found =
-          scope === 'films' ? searchFilms(text) : searchCatalog(text, scope)
-        found.then(land, () => land({ query: text, refused: 'indisponivel' }))
-      },
-      IMDB_ID.test(text) ? 0 : DEBOUNCE_MS,
-    )
-    return () => clearTimeout(timer)
-  }, [on, query, scope])
-
-  /** Puts `text` in the field as searched already: the answer stays. */
-  const fill = (text: string) => {
-    latest.current++
-    searched.current = text
-    setSearching(false)
-    setQuery(text)
-  }
-
-  return { query, setQuery, fill, answer, searching }
-}
+/** The Catálogo search of `scope` for what the Dono types. */
+const searchIn = (scope: CatalogScope) => (text: string) =>
+  scope === 'films' ? searchFilms(text) : searchCatalog(text, scope)
 
 /** The Catálogo search of a form that posts. With `fill`, the field is the
  * film the form sends (Contar como foi): "Usar" puts the film's id in it,
@@ -1386,6 +1332,7 @@ export function SessionFilmLookup({
     live,
     typed,
     initial,
+    searchFilms,
   )
   const take =
     onPick &&

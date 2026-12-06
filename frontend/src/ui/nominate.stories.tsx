@@ -20,6 +20,8 @@ const FOUND = {
         rating: 7.4,
         directors: ['Rui Prado'],
         exact: false,
+        brTitle: null,
+        originalTitle: null,
       },
       {
         id: 'tt9000302',
@@ -29,6 +31,8 @@ const FOUND = {
         rating: 7.1,
         directors: [],
         exact: false,
+        brTitle: null,
+        originalTitle: null,
       },
     ],
     people: [],

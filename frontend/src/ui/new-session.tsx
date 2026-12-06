@@ -1,4 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react'
+import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
@@ -15,6 +16,7 @@ import type { PageReading } from '#/platform/reading'
 import type {
   NewSessionDraft,
   RequestOptions,
+  TodaySession,
   SessionPreset,
 } from '#/platform/sessions'
 import { HouseholdChips } from './household-chips'
@@ -44,6 +46,7 @@ import { durationOf, presetSummary } from './preset-summary'
 import { SESSIONS, spoken } from './sessions.copy'
 import { WithPeople } from './with-people'
 import { WITH_PEOPLE } from './with-people.copy'
+import { StaleSessions } from './stale-sessions'
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -280,7 +283,13 @@ const detailsAsked = (asked: Asked) =>
     asked.minRating,
     asked.minVotes,
   ].some((value) => value !== undefined) ||
-  Boolean(asked.unseen || asked.noSlow || asked.noSad || asked.watchlistOnly) ||
+  Boolean(
+    asked.unseen ||
+    asked.noSlow ||
+    asked.noViolence ||
+    asked.noSad ||
+    asked.watchlistOnly,
+  ) ||
   (asked.noMoods?.length ?? 0) > 0 ||
   (asked.onlyMoods?.length ?? 0) > 0 ||
   (asked.triggers?.length ?? 0) > 0 ||
@@ -321,6 +330,7 @@ function limitsOf(data: FormData): string[] {
     onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
     noMoods.length > 0 ? night.noMoods(noMoods) : null,
     data.has('sem-lento') ? night.noSlow : null,
+    data.has('sem-violencia') ? night.noViolence : null,
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-ja-visto') ? night.unseen : null,
     data.has('so-das-listas') ? night.watchlistOnly : null,
@@ -345,7 +355,7 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
         : SESSIONS.form.together(people.length)
   return [
     who,
-    durationOf(Number(data.get('duracao'))),
+    durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
     ...data.getAll('climas').map(String),
     ...limitsOf(data),
   ].filter((item): item is string => item !== null)
@@ -378,6 +388,8 @@ const similarHref =
  * folded until it is needed, the Catálogo search (`search`) fills
  * "Parecido com" (`similar`). `draft` is the form "Ler" filled, kept in the
  * note `note`: the form comes back with it. */
+const NO_STALE = { sessions: [], today: null }
+
 export function NewSession({
   options,
   refusal,
@@ -388,6 +400,7 @@ export function NewSession({
   note,
   attendees,
   programSaved,
+  stale = NO_STALE,
 }: {
   options: RequestOptions | null
   refusal?: SessionRequestRefusal
@@ -403,6 +416,8 @@ export function NewSession({
   attendees?: readonly string[]
   /** "Salvar como Programa" went through (#635): `?programa=salvo`. */
   programSaved?: boolean
+  /** Her open Sessões from before today: asked about first (#546). */
+  stale?: { sessions: readonly StaleSession[]; today: string | null }
 }) {
   const { form } = SESSIONS
   // The films of the draft, then the ones "Usar" took since.
@@ -413,6 +428,11 @@ export function NewSession({
   return (
     <ImportsFrame back={SESSIONS.back} backTo="/sessoes">
       <h1 className="font-display text-counter-title">{form.title}</h1>
+      <StaleSessions
+        sessions={stale.sessions}
+        today={stale.today}
+        back="/sessoes/nova"
+      />
       {options === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
@@ -530,7 +550,10 @@ function NewSessionForm({
       <AttendeeOptions people={options.people} selected={asked.attendees} />
       <Presets presets={options.presets} busy={busy} />
       <Moods moods={options.moods} asked={asked} />
-      <Duration maxDuration={asked.maxDuration} />
+      <Duration
+        maxDuration={asked.maxDuration}
+        minDuration={asked.minDuration}
+      />
       <div className="flex flex-col gap-sm">
         <Similar
           open={similarOpen(search, similar, refused, films.chosen)}
@@ -550,7 +573,7 @@ function NewSessionForm({
           busy={busy !== null}
         />
       </div>
-      <RecommendBar night={night} busy={busy} />
+      <RecommendBar night={night} busy={busy} today={options.today} />
     </form>
   )
 }
@@ -571,8 +594,10 @@ function EnterSends({ note }: { note: string | undefined }) {
 
 function Duration({
   maxDuration,
+  minDuration,
 }: {
   maxDuration: Parameters<typeof inputValue>[0]
+  minDuration: Parameters<typeof inputValue>[0]
 }) {
   const { form } = SESSIONS
   return (
@@ -585,6 +610,14 @@ function Duration({
           label={form.duration}
           hint={form.durationHint}
           defaultValue={inputValue(maxDuration)}
+        />
+        <TextField
+          name="duracao-min"
+          type="number"
+          min={1}
+          label={form.minDuration}
+          hint={form.durationHint}
+          defaultValue={inputValue(minDuration)}
         />
       </div>
     </Section>
@@ -620,23 +653,54 @@ function Details({
 }
 
 /** Recomendar stays a thumb away, above the tabs, with the night so far
- * (#272). */
+ * (#272). With an open Session of today (`today`, #548), the bar offers
+ * to continue in it ("Continuar nela", to its edit filled with this form)
+ * or to open another. */
 function RecommendBar({
   night,
   busy,
+  today,
 }: {
   night: readonly string[] | null
   busy: string | null
+  today: TodaySession | null
 }) {
   const { form } = SESSIONS
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
-      <p className="min-w-0 font-display text-label text-ink-2 uppercase">
-        {night?.join(' · ')}
-      </p>
-      <Submit variant="primary" disabled={busy !== null} className="shrink-0">
-        {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
-      </Submit>
+    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col gap-sm rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+      {today && (
+        <p className="text-ink">
+          {form.today(
+            today.attendees.filter((p) => !p.owner).map((p) => p.name),
+          )}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-md">
+        <p className="min-w-0 font-display text-label text-ink-2 uppercase">
+          {night?.join(' · ')}
+        </p>
+        {today ? (
+          <div className="flex shrink-0 gap-sm">
+            <Submit disabled={busy !== null}>{form.another}</Submit>
+            <Submit
+              variant="primary"
+              name="continuar"
+              value={today.id}
+              disabled={busy !== null}
+            >
+              {form.continueToday}
+            </Submit>
+          </div>
+        ) : (
+          <Submit
+            variant="primary"
+            disabled={busy !== null}
+            className="shrink-0"
+          >
+            {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
+          </Submit>
+        )}
+      </div>
     </div>
   )
 }
@@ -944,6 +1008,9 @@ function OnOff({ asked }: { asked: Asked }) {
       </Option>
       <Option name="sem-lento" defaultChecked={asked.noSlow}>
         {form.noSlow}
+      </Option>
+      <Option name="sem-violencia" defaultChecked={asked.noViolence}>
+        {form.noViolence}
       </Option>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {form.noSad}

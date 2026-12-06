@@ -43,6 +43,12 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
     const name = text(read(data, 'name'))
     return name && `Importar para ${name}`
   },
+  '/_owner/filme/$id': (data) => text(read(data, 'page', 'title')),
+  '/_owner/nome/$id': (data) => text(read(data, 'page', 'name')),
+  '/_owner/buscar': (data) => {
+    const query = text(read(data, 'answer', 'query'))
+    return query ? `Buscar “${query}”` : 'Buscar'
+  },
   '/_owner/casas/': 'Casas',
   '/_owner/casas/nova': 'Nova Casa',
   '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),

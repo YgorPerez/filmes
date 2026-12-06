@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { RELEASES_PATH } from '#/content/releases-address'
+import { GlobalSearch } from './global-search'
 import { Icon, type IconName } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { Avatar } from './kit/person'
@@ -10,14 +11,15 @@ import { OPERATIONS } from './operations.copy'
 import { SHELL } from './shell.copy'
 
 // The app shell (DESIGN.md, Barra do topo e abas): the case-black top bar
-// with "filmes" and the Dono's avatar, which opens her menu (Operações for
-// an admin, Lançamentos and Sair); on the phone the five tabs sit fixed at the bottom,
+// with "filmes", the Catálogo search (#476) and the Dono's avatar, which
+// opens her menu (Operações for an admin, Lançamentos and Sair); on the phone the five tabs sit fixed at the bottom,
 // and from 900px they move up into the top bar. An admin also sees, under
 // the bar, the strip of a push that keeps failing. Under the page, the
 // footer with the sources' credits (#292). Every Dono page sits in it;
-// `/entrar` and the Cartaz's MCP Apps view do not. The bar and the footer
-// share the page's column (720px, or 1040px for a `wide` page), so at the
-// desktop "filmes", the page and the footer start on one left edge.
+// `/entrar` and the Cartaz's MCP Apps view do not. The footer shares the
+// page's column (720px, or 1040px for a `wide` page). The bar is 1040px
+// wide from 900px on every page: "filmes", the five tabs, the search and
+// the avatar do not fit in 720px.
 // `OutsideShell` is the frame of a page with no Dono: the bar with
 // "filmes" alone, the page and the footer.
 
@@ -145,12 +147,10 @@ function AccountMenu({
   owner,
   alert,
   path,
-  wide,
 }: {
   owner: ShellOwner
   alert: PushStatus | null
   path: string
-  wide: boolean
 }) {
   const current = MENU_PAGES.some((page) => under(path, page))
   const operations = under(path, '/operacoes')
@@ -161,7 +161,7 @@ function AccountMenu({
         popoverTarget="conta"
         aria-label={SHELL.account(owner.name)}
         aria-current={current ? 'page' : undefined}
-        className={`grid size-touch cursor-pointer place-items-center rounded-round ${
+        className={`grid size-touch shrink-0 cursor-pointer place-items-center rounded-round ${
           current ? 'bg-sticker-orange/85' : ''
         }`}
       >
@@ -179,11 +179,7 @@ function AccountMenu({
         id="conta"
         popover="auto"
         aria-label={SHELL.menu}
-        className={`fixed inset-auto top-[60px] m-0 w-[240px] rounded-card border border-rule bg-surface p-xs text-ink ${
-          wide
-            ? 'right-[max(16px,calc((100vw-1040px)/2+16px))]'
-            : 'right-[max(16px,calc((100vw-720px)/2+16px))]'
-        }`}
+        className="fixed inset-auto top-[60px] right-[max(16px,calc((100vw-720px)/2+16px))] m-0 w-[240px] rounded-card border border-rule bg-surface p-xs text-ink min-[900px]:right-[max(16px,calc((100vw-1040px)/2+16px))]"
       >
         <div className="px-md pt-sm pb-xs">
           <p className="truncate font-display text-row-title">{owner.name}</p>
@@ -272,12 +268,13 @@ export function AppShell({
     <div className="flex min-h-dvh flex-col">
       <header className="bg-case text-case-ink">
         <div
-          className={`${BAR} gap-2xl ${wide ? 'max-w-[720px] min-[900px]:max-w-[1040px]' : 'max-w-[720px]'}`}
+          className={`${BAR} max-w-[720px] gap-lg min-[900px]:max-w-[1040px] min-[900px]:gap-xl`}
         >
           <Brand />
           <Tabs path={path} place="top" />
-          <div className="ml-auto flex items-center">
-            <AccountMenu owner={owner} alert={alert} path={path} wide={wide} />
+          <GlobalSearch />
+          <div className="flex shrink-0 items-center">
+            <AccountMenu owner={owner} alert={alert} path={path} />
           </div>
         </div>
       </header>

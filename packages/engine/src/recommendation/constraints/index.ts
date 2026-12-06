@@ -14,15 +14,18 @@ import type {
   StoredConstraint,
 } from '../constraints.ts'
 import { childModule, type ChildRequest } from './child.ts'
+import { exceptionsModule, type ExceptionsRequest } from './exceptions.ts'
 import { durationModule, type DurationRequest } from './duration.ts'
 import { minRatingModule, type MinRatingRequest } from './min-rating.ts'
 import { minVotesModule, type MinVotesRequest } from './min-votes.ts'
+import { minDurationModule, type MinDurationRequest } from './min-duration.ts'
 import { languageModule, type LanguageRequest } from './language.ts'
 import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
 import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
 import { onlyOursModule, type OnlyOursRequest } from './only-ours.ts'
 import { noSadModule, type NoSadRequest } from './no-sad.ts'
 import { noSlowModule, type NoSlowRequest } from './no-slow.ts'
+import { noViolenceModule, type NoViolenceRequest } from './no-violence.ts'
 import {
   outOfSessionModule,
   type OutOfSessionRequest,
@@ -48,6 +51,7 @@ export type ConstraintRequest = YearRequest &
   SimilarRequest &
   UnseenRequest &
   NoSlowRequest &
+  NoViolenceRequest &
   NoSadRequest &
   NoMoodRequest &
   OnlyMoodRequest &
@@ -55,6 +59,8 @@ export type ConstraintRequest = YearRequest &
   MinRatingRequest &
   MinVotesRequest &
   WithPersonRequest &
+  MinDurationRequest &
+  ExceptionsRequest &
   OnlyOursRequest &
   WatchlistOnlyRequest
 
@@ -78,6 +84,9 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   minRatingModule,
   minVotesModule,
   withPersonModule,
+  noViolenceModule,
+  minDurationModule,
+  exceptionsModule,
   onlyOursModule,
   watchlistOnlyModule,
 ]
@@ -106,8 +115,9 @@ export const constraintLabel = (
 
 /** The Restrições the engine turns on by itself (`out_of_session`, #66):
  * they filter, and the "Saiu" lines say so, but a summary of what the Dono
- * asked (the shelf label, the Sessions list) leaves them out (#272). */
-const AUTOMATIC = new Set(['out_of_session'])
+ * asked (the shelf label, the Sessions list) leaves them out (#272). The
+ * Exceções (#537) remove nothing, so the summary leaves them out too. */
+const AUTOMATIC = new Set(['out_of_session', 'exceptions'])
 
 /** `constraintLabel` for a summary of the request: null for a Restrição
  * the engine turned on by itself. */

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Each form of a Pessoa's page, as the Dono fills it: what it posts is the
 // action the server runs (`parseAction`, the same reader the route uses).
 import { cleanup, render, screen, within } from '@testing-library/react'

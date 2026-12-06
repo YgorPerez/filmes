@@ -120,6 +120,7 @@ export function VoteRanking({
             title: sheet.title,
             originalTitle: sheet.card?.originalTitle ?? null,
             poster: sheet.card?.poster ?? null,
+            details: sheet.card?.details ?? null,
           }}
           sheet={sheet.sheet}
           people={people}

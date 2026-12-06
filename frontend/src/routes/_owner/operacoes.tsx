@@ -4,6 +4,7 @@ import {
   consultSql,
   isOperationsNotice,
   isOperationsRefusal,
+  replayAsked,
 } from '#/content/operations-form'
 import { Operations } from '#/ui/operations'
 
@@ -13,10 +14,11 @@ export const Route = createFileRoute('/_owner/operacoes')({
   staticData: { wide: true },
   validateSearch: (search) => ({
     sql: consultSql(search.sql),
+    repetir: replayAsked(search.repetir) ? ('sim' as const) : undefined,
     feito: isOperationsNotice(search.feito) ? search.feito : undefined,
     erro: isOperationsRefusal(search.erro) ? search.erro : undefined,
   }),
-  loaderDeps: ({ search }) => ({ sql: search.sql }),
+  loaderDeps: ({ search }) => ({ sql: search.sql, repetir: search.repetir }),
   beforeLoad: ({ context }) => {
     if (!context.owner.admin) throw notFound()
   },

@@ -11,7 +11,7 @@
 
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { Context, Effect, Layer } from 'effect'
 import { Environment } from '../runtime/Environment.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -71,17 +71,24 @@ const openFile = (path: string): DatabaseSync => {
   return opened
 }
 
+/** The read statement of each open file, prepared once: a ranking reads the
+ * cache for many films, and the evaluation's grid ranks thousands of times. */
+const readStatements = new WeakMap<DatabaseSync, StatementSync>()
+
 const readAnswer = (
   opened: DatabaseSync,
   source: string,
   key: string,
   today: string,
 ): CachedAnswer | undefined => {
-  const row = opened
-    .prepare(
+  let statement = readStatements.get(opened)
+  if (statement === undefined) {
+    statement = opened.prepare(
       'SELECT corpo, obtido_em FROM respostas WHERE fonte = ? AND chave = ? AND expira_em > ?',
     )
-    .get(source, key, today)
+    readStatements.set(opened, statement)
+  }
+  const row = statement.get(source, key, today)
   return row === undefined
     ? undefined
     : {
