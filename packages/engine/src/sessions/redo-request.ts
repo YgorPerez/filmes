@@ -87,14 +87,14 @@ const fromStored = (
     case 'only_mood':
       request.onlyMoods = (stored['moods'] as unknown[]).map(String)
       break
-    case 'watchlist_only':
-      request.watchlistOnly = true
-      break
     case 'tag':
       request.tags = (stored['tags'] as unknown[]).map(String)
       break
     case 'only_tag':
       request.onlyTags = (stored['tags'] as unknown[]).map(String)
+      break
+    case 'watchlist_only':
+      request.watchlistOnly = true
       break
   }
 }

@@ -18,13 +18,13 @@ const BASE = {
 const FILM = {
   id: 'tt9000301',
   title: 'Cais 3',
-  brTitle: null,
-  originalTitle: 'Cais 3',
   year: 2019,
   votes: 4000,
   rating: 7.4,
   directors: [],
   exact: false,
+  brTitle: null,
+  originalTitle: null,
 }
 const found = (films: (typeof FILM)[]) => ({
   query: 'cais',

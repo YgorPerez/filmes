@@ -18,6 +18,7 @@ import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { Auth } from '../src/platform/auth'
 import { mcpHandler, mcpRequest } from '../src/platform/mcp-endpoint'
+import { accountsFromEngine } from '../src/platform/owners'
 import { headers, login, main, type TokenFile } from './mcp-token.ts'
 
 const ORIGIN = 'http://localhost:3000'
@@ -41,17 +42,19 @@ class App {
       await this.handler.close()
       await engine.dispose()
     })
+    const accounts = accountsFromEngine(engine)
     this.auth = new Auth({
       origin: ORIGIN,
       now: () => this.clock,
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'mcp-auth-')), 'a.sqlite'),
-      owners: {
-        ownerByEmail: (email) =>
-          this.donos.has(email)
-            ? { person: email.split('@')[0]!, name: '', email, admin: false }
-            : null,
+      accounts: {
+        ...accounts,
+        login: async (account) => {
+          const owner = await accounts.login(account)
+          return owner && this.donos.has(owner.email) ? owner : null
+        },
       },
       endpoints: {
         authorize: 'https://google.test/authorize',
@@ -62,6 +65,7 @@ class App {
         String(input instanceof Request ? input.url : input).endsWith('/token')
           ? Response.json({ access_token: 'google-token' })
           : Response.json({
+              sub: 'bruno@example.org',
               email: 'bruno@example.org',
               email_verified: true,
             })) as typeof fetch,

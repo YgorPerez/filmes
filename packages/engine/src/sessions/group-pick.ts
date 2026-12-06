@@ -40,6 +40,7 @@ import { readAttendedSession, writeSession } from './file.ts'
 import { readFilmGroups, type FilmGroup } from './film-groups.ts'
 import { authorFor } from './open.ts'
 import { awaitsOwner, waitingList } from './waiting.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** The most groups one answer picks. */
 export const MAX_GROUP_PICKS = 3
@@ -100,7 +101,7 @@ export const peopleWithGroupPicks = (front: YamlMapping): string[] => [
 ]
 
 const FILMS_IN_CATALOG = `
-SELECT f.id, f.titulo, f.ano FROM filmes f
+SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM filmes f
 WHERE f.id IN (SELECT value FROM json_each(?))`
 
 /** The groups with every film in the Catálogo, each film with its title

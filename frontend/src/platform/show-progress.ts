@@ -201,7 +201,7 @@ export const appShows = (person: string) => showsOf(person, appShelf())
 
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveShowAction = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveShowAction = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return showAction(request, owner, appShelf(), origin)
 }

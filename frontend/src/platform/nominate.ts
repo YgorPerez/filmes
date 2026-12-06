@@ -18,9 +18,8 @@ import {
 import { catalogSearch, type SearchAnswer } from './catalog-search'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, seeOther } from './form-post'
-import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
-import { resolveSessionLink } from './session-link'
+import { linkPost, resolveSessionLink } from './session-link'
 import { oneAtATime } from './session-votes'
 
 /** The film search of the page, for a link that still opens with a
@@ -54,14 +53,9 @@ export async function nominateAction(
   origin: string | undefined,
   viewer: string | null,
 ): Promise<Response> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const form = await request.formData()
-  const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
-    presente: field(form, 'presente'),
-  })
+  const posted = await linkPost(request, origin)
+  if (posted instanceof Response) return posted
+  const { form, search } = posted
   const film = field(form, 'filme')
   return oneAtATime(search.sessao ?? '', async () => {
     const link = await resolveSessionLink(search, engine, database, viewer)
@@ -89,8 +83,8 @@ export const appNominateAnswer = (
 ) => nominateAnswer(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The Indicação's route, for the app. */
-export const serveNominate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveNominate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return nominateAction(
     request,
     appEngine(),

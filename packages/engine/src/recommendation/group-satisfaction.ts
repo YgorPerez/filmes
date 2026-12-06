@@ -10,6 +10,10 @@
 // film, with two or more Presentes, where she reacted and at least one of
 // today's other Presentes was there. A Presente with no reaction there has no
 // satisfaction and is behind nobody. Vetos cost nothing.
+//
+// In a Session started from a Casa (#492), the window counts only that
+// Casa's Sessions; while the Casa has none with Feedback, every Session, as
+// above, so a new Casa does not leave everyone without a satisfaction.
 
 import { Effect } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
@@ -22,9 +26,12 @@ import { satisfaction } from '../sessions/satisfaction.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 import { kindOf } from '../sqlite/vocabulary.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 export interface PersonSatisfaction {
   readonly satisfaction: number
+  /** How many Sessions of her window she reacted in. */
+  readonly sessions: number
   /** Her lowest reaction in the window (the most recent of a tie), and its
    * Session: the Fato the satisfaction line cites. */
   readonly lowest: { readonly session: Row; readonly reaction: Row }
@@ -49,13 +56,15 @@ interface History {
   readonly attendeesOf: ReadonlyMap<string, ReadonlySet<string>>
   /** Session → Pessoa → her reaction. */
   readonly reactionsOf: ReadonlyMap<string, ReadonlyMap<string, Row>>
+  /** Session → the slug of the Casa it started from. */
+  readonly householdOf: ReadonlyMap<string, string>
 }
 
 const readHistory = (db: Connection): Effect.Effect<History, SqliteError> =>
   Effect.gen(function* () {
     const sessions = [
       ...(yield* db.all(
-        `SELECT s.id, s.data, s.escolhido, f.titulo FROM sessoes s LEFT JOIN filmes f ON f.id = s.escolhido
+        `SELECT s.id, s.data, s.escolhido, ${displayTitleSql('f')} AS titulo FROM sessoes s LEFT JOIN filmes f ON f.id = s.escolhido
          WHERE s.feedback_em IS NOT NULL AND s.escolhido IS NOT NULL ORDER BY s.id`,
       )),
     ]
@@ -85,8 +94,31 @@ const readHistory = (db: Connection): Effect.Effect<History, SqliteError> =>
       reactions.set(text(row, 'pessoa'), row)
       reactionsOf.set(session, reactions)
     }
-    return { sessions, attendeesOf, reactionsOf }
+    const householdOf = new Map(
+      (yield* db.all('SELECT sessao, casa FROM sessao_casa')).map(
+        (row) => [text(row, 'sessao'), text(row, 'casa')] as const,
+      ),
+    )
+    return { sessions, attendeesOf, reactionsOf, householdOf }
   })
+
+/** Only the Sessions of Casa `household`; null when it has none. */
+const ofHousehold = (history: History, household: string): History | null => {
+  const sessions = history.sessions.filter(
+    (s) => history.householdOf.get(text(s, 'id')) === household,
+  )
+  return sessions.length === 0 ? null : { ...history, sessions }
+}
+
+/** The Casa a Session started from (#489), or null. */
+export const householdOfSession = (
+  db: Connection,
+  session: string,
+): Effect.Effect<string | null, SqliteError> =>
+  Effect.map(
+    db.all('SELECT casa FROM sessao_casa WHERE sessao = ?', session),
+    (rows) => (rows[0] === undefined ? null : text(rows[0], 'casa')),
+  )
 
 /** The Pessoa's window: her most recent reactions in Sessions she shared
  * with another of today's Presentes. */
@@ -114,14 +146,25 @@ const windowOf = (
   return shared
 }
 
+/** How a satisfaction reads the Sessions of a Casa: `household`, the
+ * Casa's slug (none, every Session); `strict`, no fallback to every
+ * Session while the Casa has none (the Casa's page). */
+export interface SatisfactionScope {
+  readonly household?: string | null
+  readonly strict?: boolean
+}
+
 /** The satisfaction of today's Presentes (slugs, in the request's order). */
 export const groupSatisfaction = (
   db: Connection,
   attendees: ReadonlyArray<string>,
   window: number,
+  scope: SatisfactionScope = {},
 ): Effect.Effect<GroupSatisfaction, SqliteError> =>
   Effect.gen(function* () {
-    const history = yield* readHistory(db)
+    const all = yield* readHistory(db)
+    const scoped = scope.household ? ofHousehold(all, scope.household) : all
+    const history = scoped ?? (scope.strict ? { ...all, sessions: [] } : all)
     const people = new Map<string, PersonSatisfaction>()
     for (const person of attendees) {
       const shared = windowOf(history, person, attendees, window)
@@ -134,6 +177,7 @@ export const groupSatisfaction = (
       if (own === undefined) throw pythonError('KeyError', `'${person}'`)
       people.set(person, {
         satisfaction: own.satisfaction,
+        sessions: shared.length,
         lowest: shared.reduce((low, s) =>
           num(s.reaction, 'valor') < num(low.reaction, 'valor') ? s : low,
         ),

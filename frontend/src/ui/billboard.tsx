@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from 'react'
 import { BillboardCard, EvidenceLine } from './billboard-card'
+import { CardWantedForms } from './household-list-toggle'
+import { InReplyForm } from './household-list-wanted'
 import { ChosenFilm } from './billboard-chosen'
 import { linesOnTop } from './billboard-closed'
 import { InlineBillboard, Standing, type RowTag } from './billboard-inline'
@@ -381,15 +383,18 @@ function KindedBillboard(props: Props) {
   const body = <BillboardBody {...props} reply={reply} replying={replying} />
   if (!replying) return body
   return (
-    <ReplyForm
-      action={props.action}
-      onSubmit={reply.submit}
-      text={reply.text}
-      addition={marks.addition}
-      busy={props.post?.busy}
-    >
-      {body}
-    </ReplyForm>
+    <>
+      <ReplyForm
+        action={props.action}
+        onSubmit={reply.submit}
+        text={reply.text}
+        addition={marks.addition}
+        busy={props.post?.busy}
+      >
+        <InReplyForm.Provider value>{body}</InReplyForm.Provider>
+      </ReplyForm>
+      <CardWantedForms films={billboard.films.map((film) => film.id)} />
+    </>
   )
 }
 

@@ -14,7 +14,7 @@ import { Slip } from './kit/slip'
 import { Button } from './shadcn/button'
 
 // The pages without a Dono, so outside the app shell: `/entrar`, and
-// `/trakt` for a Pessoa who is not a Dono (a Dono sees it in the shell).
+// `/trakt` before the login (a Dono sees it in the shell).
 //
 // `/entrar`: the case-black bar with "filmes" and one card with the one
 // orange button. The button is a link, since `/auth/google` answers a GET with the
@@ -25,9 +25,16 @@ import { Button } from './shadcn/button'
 // links the sources' credits. On `/entrar` the bar and the footer take the
 // card's 464px, so "filmes" sits over the card's left edge.
 
-export function Login({ refusal }: { refusal?: LoginRefusal }) {
+/** `deleted`: she just deleted her Conta (#606), and the page says so. */
+export function Login({
+  refusal,
+  deleted = false,
+}: {
+  refusal?: LoginRefusal
+  deleted?: boolean
+}) {
   const buttonLabel =
-    refusal === 'nao-dono'
+    refusal === 'reivindicar'
       ? LOGIN.otherAccount
       : refusal === 'indisponivel'
         ? LOGIN.retry
@@ -56,6 +63,10 @@ export function Login({ refusal }: { refusal?: LoginRefusal }) {
               <Alert className="bg-surface text-evidence">
                 {LOGIN.refusals[refusal]}
               </Alert>
+            ) : deleted ? (
+              <p role="status" className="text-balance">
+                {LOGIN.deleted}
+              </p>
             ) : (
               <p className="text-balance">{LOGIN.lead}</p>
             )}
@@ -65,7 +76,7 @@ export function Login({ refusal }: { refusal?: LoginRefusal }) {
             >
               {buttonLabel}
             </a>
-            {refusal !== 'nao-dono' && (
+            {refusal !== 'reivindicar' && (
               <p className="border-t border-dashed border-card-stock-ink/40 pt-lg text-meta text-pretty">
                 {LOGIN.access}
               </p>
@@ -138,7 +149,7 @@ function TraktBody({ page }: { page: TraktPage }) {
       <>
         <p>{TRAKT.login}</p>
         <a
-          href="/auth/trakt-google"
+          href="/auth/google"
           className={buttonVariants({ variant: 'primary' })}
         >
           {TRAKT.google}

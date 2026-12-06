@@ -40,14 +40,13 @@ import {
 } from '../sources/Trakt.ts'
 import type { Transport } from '../sources/Source.ts'
 import { attempt } from './attempt.ts'
-import { storedImports, storeImport } from './stored.ts'
+import { storedImports, storeImport, TRAKT_API_KIND } from './stored.ts'
 import { readTraktSnapshotTv, snapshotLists } from './trakt-export.ts'
 import {
   loadPersonTrakt,
   mergeTraktEpisodes,
   personTraktRows,
   requireImportTables,
-  TRAKT_API_KIND,
   TRAKT_KIND,
   traktFactCounts,
   traktShowCounts,

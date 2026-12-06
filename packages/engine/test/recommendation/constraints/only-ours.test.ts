@@ -2,7 +2,7 @@
 // of the services, as a subscription, free or with ads, stays. Recorded
 // TMDB offers (tests/fixture/gravacoes/tmdb): As Horas Lentas is on Netflix
 // and Claro video (subscription), free on Pluto TV, for rent and to buy on
-// Apple TV; Sal e Ferrugem and Noite de Estreia have no Brazilian offer;
+// Apple TV; Sal & Ferrugem and Noite de Estreia have no Brazilian offer;
 // TMDB does not know the others.
 
 import { Effect } from 'effect'
@@ -62,12 +62,12 @@ describe('só o que temos', () => {
     const fixture = useFixture()
     const before = titles(await all(fixture))
     expect(before).toEqual(
-      expect.arrayContaining(['Sal e Ferrugem', 'Noite de Estreia']),
+      expect.arrayContaining(['Sal & Ferrugem', 'Noite de Estreia']),
     )
 
     const after = titles(await all(fixture, [NETFLIX, 73]))
 
-    expect(after).not.toContain('Sal e Ferrugem') // Tubi only in the US
+    expect(after).not.toContain('Sal & Ferrugem') // Tubi only in the US
     expect(after).not.toContain('Noite de Estreia')
   })
 
@@ -125,11 +125,14 @@ describe('in a Session', () => {
     const id = session.session.id
 
     expect(session.films.map((f) => f.title)).toEqual(['As Horas Lentas'])
-    expect(session.shortfall).toMatchObject({ asked: 5, found: 1 })
+    expect(session.shortfall).toMatchObject({ asked: 5, found: 1, ours: true })
     expect(session.shortfall?.relaxed ?? []).toEqual([])
-    expect(
-      (await fixture.ok(billboardModel({ session: id }))).request.parts,
-    ).toContain('só no que vocês têm')
+    const shown = await fixture.ok(billboardModel({ session: id }))
+    expect(shown.request.parts).toContain('só no que vocês têm')
+    // The Falta names it: Só o que temos is what emptied the list (#500).
+    expect(shown.shortfall).toBe(
+      'Só 1 filme no que vocês têm passou, dos 5 pedidos.',
+    )
 
     const redone = await open(fixture, { attendees: ['dono'], session: id })
     expect(redone.constraints['only_ours']).toMatchObject({

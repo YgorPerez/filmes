@@ -16,7 +16,8 @@
 //     feedback: null                      # {recorded_on, reactions} once given
 //
 // Later tickets add `shown`, `kept`, `dropped`, `replies`, `swapped`, `votes`,
-// `redone_on` and `versions` (the earlier versions, oldest first); the
+// `redone_on`, `versions` (the earlier versions, oldest first) and
+// `reminded` (`{slug: date}`, who got a Lembrete, #580); the
 // current version is the top of the frontmatter, numbered
 // `len(versions) + 1`.
 //
@@ -51,6 +52,7 @@ import {
 import type { EvidenceJson } from '../evidence/Evidence.ts'
 import type { Kind, Strength } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { seeSession } from '../people/visibility.ts'
 
 /** The Sessions' folder inside filmes-dados. */
 export const SESSIONS_FOLDER = 'sessions'
@@ -167,12 +169,26 @@ export const readSessionFile = (
     return { id, frontmatter: front, body }
   })
 
-/** Read a Session for display or changes. Retained files are only read
- * by consumers of their Fatos. */
-export const readSession = (id: string) =>
+/** A Session that is not deleted, whoever asks: what reads every
+ * Session's history (the Aposta's) uses. */
+export const readAnySession = (id: string) =>
   Effect.gen(function* () {
     const session = yield* readSessionFile(id)
     if (isDeleted(session.frontmatter)) return yield* deletedSession()
+    return session
+  })
+
+/** Read a Session for display or changes. Retained files are only read
+ * by consumers of their Fatos. A Session the request's Conta cannot see is
+ * not there for it (#516); one it sees lets it name its Presentes. */
+export const readSession = (id: string) =>
+  Effect.gen(function* () {
+    const session = yield* readAnySession(id)
+    if (!(yield* seeSession(session.frontmatter)))
+      return yield* engineError(
+        'unknown_session',
+        `não há Sessão '${id}' em ${yield* (yield* DataStore).locate(SESSIONS_FOLDER)}`,
+      )
     return session
   })
 

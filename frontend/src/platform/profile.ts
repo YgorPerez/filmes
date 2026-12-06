@@ -1,0 +1,207 @@
+// The Perfil (#594, map #459): what `/u/<handle>` shows anyone, through
+// the Visibilidade of the engine (`publicProfile`, `diaryList`), and the
+// switch on Meu gosto that opens or closes hers (`setProfilePublic`). A
+// closed Perfil, a Pessoa without her own Conta and an unknown handle are
+// the same 404. Server only.
+
+import {
+  DIARY_PAGE_SIZE,
+  diaryEntry,
+  diaryList,
+  listsOf,
+  publicProfile,
+  setProfilePublic,
+  socialCounts,
+  type DiaryEntryJson,
+  type DiaryList,
+  type Engine,
+  type FilmListJson,
+  type PublicProfile,
+} from '@filmes/engine'
+import type { ProfileNotice } from '#/content/profile'
+import { appEngine, logEngineError } from './engine'
+import { appPoster, formPoster, seeOther } from './form-post'
+import type { Owner } from './owners'
+
+/** Her Perfil as `viewer` sees it; `'unknown'` where she has none for him,
+ * null when the engine cannot run (logged). */
+async function profileOf(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+): Promise<PublicProfile | 'unknown' | null> {
+  const profile = await engine.run(publicProfile({ handle, viewer }))
+  if (profile.exitCode === 0) return profile.output
+  if (profile.output.error.code === 'not_found') return 'unknown'
+  logEngineError(profile)
+  return null
+}
+
+/** What `/u/<handle>` shows: the Perfil, a page of the Diário, with how
+ * many pages there are, and her Listas (#596). */
+export type ProfilePage = {
+  profile: PublicProfile
+  diary: DiaryList & {
+    pages: number
+    /** The Curtidas and comments of each public entry on the page, by id
+     * (#602). */
+    counts: Readonly<Record<string, EntryCounts>>
+  }
+  lists: readonly FilmListJson[]
+}
+
+/** How many Curtidas and comments an entry has, as the viewer sees them. */
+export type EntryCounts = { readonly hearts: number; readonly comments: number }
+
+/** The counts of the page's public entries; none when the engine cannot
+ * give them (logged), as the page still shows the entries. */
+async function countsOf(
+  engine: Engine,
+  entries: readonly DiaryEntryJson[],
+  viewer: string | null,
+): Promise<Record<string, EntryCounts>> {
+  const ids = entries.filter((e) => e.visibility === 'public').map((e) => e.id)
+  if (ids.length === 0) return {}
+  const outcome = await engine.run(
+    socialCounts({ targets: ids.map((id) => `diary:${id}`), viewer }),
+  )
+  if (outcome.exitCode !== 0) {
+    logEngineError(outcome)
+    return {}
+  }
+  return Object.fromEntries(
+    outcome.output.map((c) => [
+      c.target.slice('diary:'.length),
+      { hearts: c.hearts, comments: c.comments },
+    ]),
+  )
+}
+
+/** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
+ * none for him, null when the engine cannot run. */
+export async function profilePage(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+  page: number,
+  pageSize = DIARY_PAGE_SIZE,
+): Promise<ProfilePage | 'unknown' | null> {
+  const profile = await profileOf(engine, handle, viewer)
+  if (profile === null || profile === 'unknown') return profile
+  const [diary, lists] = await Promise.all([
+    engine.run(diaryList({ handle, viewer, page, pageSize })),
+    engine.run(listsOf({ handle, viewer })),
+  ])
+  if (diary.exitCode !== 0) {
+    logEngineError(diary)
+    return null
+  }
+  if (lists.exitCode !== 0) {
+    logEngineError(lists)
+    return null
+  }
+  return {
+    profile,
+    diary: {
+      ...diary.output,
+      pages: Math.max(1, Math.ceil(diary.output.total / pageSize)),
+      counts: await countsOf(engine, diary.output.entries, viewer),
+    },
+    lists: lists.output.lists,
+  }
+}
+
+/** `/u/<handle>/diario/<id>` (#602): one entry of her Diário; its
+ * Curtidas and comments come from `readReactions`. */
+export type DiaryEntryPage = {
+  author: { readonly handle: string; readonly name: string }
+  entry: DiaryEntryJson
+}
+
+/** Her entry `id` as `viewer` sees it; `'unknown'` where he cannot, or it
+ * is not hers, null when the engine cannot run. */
+export async function diaryEntryPage(
+  engine: Engine,
+  handle: string,
+  id: string,
+  viewer: string | null,
+): Promise<DiaryEntryPage | 'unknown' | null> {
+  const entry = await engine.run(diaryEntry({ id, viewer }))
+  if (entry.exitCode !== 0) {
+    if (entry.output.error.code === 'not_found') return 'unknown'
+    logEngineError(entry)
+    return null
+  }
+  if (entry.output.author !== handle) return 'unknown'
+  const profile = await profileOf(engine, handle, viewer)
+  if (profile === null || profile === 'unknown') return profile
+  return { author: { handle, name: profile.name }, entry: entry.output }
+}
+
+/** Her Perfil as Meu gosto's switch shows it; null while she has no Conta
+ * (a Dono from before the sign-up), who has no Perfil to open. */
+export async function profileSwitch(
+  engine: Engine,
+  owner: Owner,
+): Promise<{ handle: string; public: boolean } | null> {
+  const outcome = await engine.run(
+    publicProfile({ handle: owner.person, viewer: owner.person }),
+    { owner: owner.person },
+  )
+  if (outcome.exitCode !== 0) return null
+  return { handle: outcome.output.handle, public: outcome.output.public }
+}
+
+const back = (notice: ProfileNotice) =>
+  seeOther(`/meu-gosto?perfil=${notice}#perfil`)
+
+/** The switch's POST: `publico=sim` opens her Perfil, `publico=nao` closes
+ * it. Only her own: the engine refuses anyone else's. */
+export async function profileAction(
+  request: Request,
+  owner: Owner | null,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Response> {
+  const poster = formPoster(request, owner, origin)
+  if (poster instanceof Response) return poster
+  const value = (await request.formData()).get('publico')
+  if (value !== 'sim' && value !== 'nao') return back('falha')
+  const outcome = await engine.run(
+    setProfilePublic({
+      person: poster.person,
+      public: value === 'sim',
+      author: { name: poster.name, email: poster.email },
+    }),
+    { owner: poster.person },
+  )
+  if (outcome.exitCode !== 0) {
+    logEngineError(outcome)
+    return back('falha')
+  }
+  return back(value === 'sim' ? 'aberto' : 'fechado')
+}
+
+/** The switch's route for the app. */
+export const serveProfileSwitch = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
+  return profileAction(request, owner, appEngine(), origin)
+}
+
+/** `/u/<handle>` for the app, as the logged-in Pessoa sees it. */
+export const appProfilePage = (
+  handle: string,
+  viewer: string | null,
+  page: number,
+) => profilePage(appEngine(), handle, viewer, page)
+
+/** `/u/<handle>/diario/<id>` for the app. */
+export const appDiaryEntryPage = (
+  handle: string,
+  id: string,
+  viewer: string | null,
+) => diaryEntryPage(appEngine(), handle, id, viewer)
+
+/** Meu gosto's switch for the app. */
+export const appProfileSwitch = (owner: Owner) =>
+  profileSwitch(appEngine(), owner)

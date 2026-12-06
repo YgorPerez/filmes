@@ -10,6 +10,7 @@ import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
 import type { FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
+import { FilmTitle } from './kit/film-title'
 import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
 import { NewSticker, PriceSticker, Sticker } from './kit/sticker'
@@ -21,6 +22,7 @@ import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls } from './billboard-card-marks'
 import { Icon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
+import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
 
 // One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
@@ -231,18 +233,14 @@ function Header({
     <div className="flex min-w-0 flex-col gap-sm">
       {/* The anchor of a tape on the home (`#filme-…`): room above for the
        * card's padding, the price sticker and a gutter (#271). */}
-      <Title
+      <FilmTitle
+        as={Title}
         id={id}
-        className="flex scroll-mt-10 flex-col gap-y-0.5 font-display text-title"
-      >
-        <span className="sr-only">{film.position}</span>
-        <span>{film.title}</span>
-        {film.originalTitle && (
-          <span className="font-body text-meta text-ink-2">
-            {film.originalTitle}
-          </span>
-        )}
-      </Title>
+        title={film.title}
+        original={film.originalTitle}
+        before={<span className="sr-only">{film.position} </span>}
+        titleClassName="scroll-mt-10 font-display text-title"
+      />
       {film.synopsis && (
         // TMDB's English overview when it has no pt-BR one (#385): a screen
         // reader reads it in English.
@@ -261,6 +259,10 @@ function Header({
       {/* Who put the film forward (#506): no Fato, only who asked. */}
       {film.nomination && (
         <p className="font-display text-meta text-ink">{film.nomination}</p>
+      )}
+      {/* On the Lista da Casa of the Session's Casa (#502). */}
+      {film.householdList && (
+        <p className="font-display text-meta text-ink">{film.householdList}</p>
       )}
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
@@ -508,6 +510,7 @@ export function BillboardCard({
         everyone={seen.length === people.length}
       />
       <Header film={film} id={`filme-${film.id}`} level={level} />
+      <CardWantedToggle film={film.id} />
       {film.watchProviders && (
         <div className="col-span-2 border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
           <WatchProvidersBlock providers={film.watchProviders} />

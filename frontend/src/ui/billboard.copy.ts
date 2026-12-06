@@ -185,8 +185,8 @@ export const BILLBOARD = {
       comments: readonly string[]
       addition: string
       moods: readonly string[] | null
-      panel?: readonly string[] | null
       bringBack?: readonly string[]
+      panel?: readonly string[] | null
     }) =>
       [
         m.swap.length > 0 && `Trocar: ${andList(m.swap)}`,
@@ -201,8 +201,8 @@ export const BILLBOARD = {
         m.addition !== '' && `Acrescentar: “${m.addition}”`,
         m.moods !== null &&
           `Clima: ${m.moods.length > 0 ? m.moods.join(', ') : 'nenhum'}`,
-        m.panel != null && BILLBOARD_PANEL_CHOSEN(m.panel),
         m.bringBack?.length && `Trazer de volta: ${andList(m.bringBack)}`,
+        m.panel != null && BILLBOARD_PANEL_CHOSEN(m.panel),
       ].filter((item): item is string => typeof item === 'string'),
     bar: 'O que você marcou',
     addition: 'Acrescentar',

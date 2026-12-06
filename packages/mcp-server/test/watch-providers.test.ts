@@ -92,3 +92,21 @@ describe('só o que temos (#496)', () => {
     assert.deepEqual(recommendation.constraints.only_ours.services, [8])
   })
 })
+
+describe('só o que temos from a Casa (#500)', () => {
+  test("with household and no services, it takes the Casa's", async () => {
+    const { ok } = await connect(useFixture(), 'bruno', TMDB)
+    await ok('household', {
+      action: 'set_services',
+      household: 'casa-do-bruno',
+      services: [8, 1899],
+    })
+
+    const recommendation = await ok('recommend', {
+      household: 'casa-do-bruno',
+      onlyOurs: {},
+    })
+
+    assert.deepEqual(recommendation.constraints.only_ours.services, [8, 1899])
+  })
+})

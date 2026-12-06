@@ -2,8 +2,6 @@
 // Pessoa's file. Teo has no Nota, so his only Evidence on Jardim Suspenso
 // (tt9000301) is what his lists give.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   importLetterboxd,
@@ -44,151 +42,150 @@ const teoOnJardim = async (fixture: Fixture) =>
 const texts = async (fixture: Fixture) =>
   (await teoOnJardim(fixture))?.map((e) => e.text)
 
-describe('the Lista do filmes', () => {
-  test('a film she added is a moderate Declarado in favour, from filmes', async () => {
-    const fixture = useFixture()
+// the Lista do filmes:
+test('a film she added is a moderate Declarado in favour, from filmes', async () => {
+  const fixture = useFixture()
 
-    const added = await fixture.ok(
-      watchlistAdd({ person: 'teo', film: JARDIM, author: AUTHOR }),
-    )
+  const added = await fixture.ok(
+    watchlistAdd({ person: 'teo', film: JARDIM, author: AUTHOR }),
+  )
 
-    expect(added).toMatchObject({
-      person: 'teo',
-      new: true,
-      entry: {
-        film: JARDIM,
-        label: 'Jardim Suspenso',
-        date: '2026-11-20',
-        addedBy: 'teo',
-      },
-    })
-    const lines = await teoOnJardim(fixture)
-    expect(lines).toHaveLength(1)
-    expect(lines?.[0]).toMatchObject({
-      text: 'está na sua lista do filmes',
-      source: 'filmes',
+  expect(added).toMatchObject({
+    person: 'teo',
+    new: true,
+    entry: {
+      film: JARDIM,
+      label: 'Jardim Suspenso',
       date: '2026-11-20',
-      strength: 'moderate',
-      kind: 'stated',
-      contribution: 0.6,
-    })
-    expect(lines?.[0]?.factId).toMatch(/^filmes:/)
+      addedBy: 'teo',
+    },
   })
-
-  test('the entry goes in her file, with the date and who added it', async () => {
-    const fixture = useFixture()
-
-    await fixture.ok(
-      watchlistAdd({ person: 'teo', film: JARDIM, addedBy: 'vera' }),
-    )
-
-    const file = readFileSync(join(fixture.data, 'people/teo.md'), 'utf8')
-    expect(file).toContain(
-      "watchlist:\n- {film: tt9000301, label: Jardim Suspenso, date: '2026-11-20', added_by: vera}\n",
-    )
+  const lines = await teoOnJardim(fixture)
+  expect(lines).toHaveLength(1)
+  expect(lines?.[0]).toMatchObject({
+    text: 'está na sua lista do filmes',
+    source: 'filmes',
+    date: '2026-11-20',
+    strength: 'moderate',
+    kind: 'stated',
+    contribution: 0.6,
   })
+  expect(lines?.[0]?.factId).toMatch(/^filmes:/)
+})
 
-  test('added by someone else, the line does not say hers', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
-      watchlistAdd({ person: 'teo', film: JARDIM, addedBy: 'vera' }),
-    )
+test('the entry goes in her file, with the date and who added it', async () => {
+  const fixture = useFixture()
 
-    const lines = await teoOnJardim(fixture)
-    expect(lines?.[0]).toMatchObject({
-      text: 'está na lista do filmes',
-      source: 'filmes, por Vera',
-    })
+  await fixture.ok(
+    watchlistAdd({ person: 'teo', film: JARDIM, addedBy: 'vera' }),
+  )
+
+  const file = fixture.docs.read('people/teo.md')
+  expect(file).toContain(
+    "watchlist:\n- {film: tt9000301, label: Jardim Suspenso, date: '2026-11-20', added_by: vera}\n",
+  )
+})
+
+test('added by someone else, the line does not say hers', async () => {
+  const fixture = useFixture()
+  await fixture.ok(
+    watchlistAdd({ person: 'teo', film: JARDIM, addedBy: 'vera' }),
+  )
+
+  const lines = await teoOnJardim(fixture)
+  expect(lines?.[0]).toMatchObject({
+    text: 'está na lista do filmes',
+    source: 'filmes, por Vera',
   })
+})
 
-  test('adding it again changes nothing', async () => {
-    const fixture = useFixture()
-    await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
+test('adding it again changes nothing', async () => {
+  const fixture = useFixture()
+  await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
 
-    const again = await fixture.ok(
-      watchlistAdd({ person: 'teo', film: JARDIM, date: '2026-11-21' }),
-    )
+  const again = await fixture.ok(
+    watchlistAdd({ person: 'teo', film: JARDIM, date: '2026-11-21' }),
+  )
 
-    expect(again).toMatchObject({ new: false, entry: { date: '2026-11-20' } })
+  expect(again).toMatchObject({ new: false, entry: { date: '2026-11-20' } })
+})
+
+test('removing it takes the Evidence away', async () => {
+  const fixture = useFixture()
+  await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
+
+  const removed = await fixture.ok(
+    watchlistRemove({ person: 'teo', film: JARDIM, author: AUTHOR }),
+  )
+
+  expect(removed).toMatchObject({ person: 'teo', entry: { film: JARDIM } })
+  expect(await texts(fixture)).toEqual(['sem fato'])
+  const file = fixture.docs.read('people/teo.md')
+  expect(file).not.toContain('watchlist:')
+})
+
+test('a Já visto of the film wins', async () => {
+  const fixture = useFixture()
+  await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
+  await fixture.ok(personSeen({ person: 'teo', film: JARDIM }))
+
+  expect(await texts(fixture)).toEqual(['já viu'])
+})
+
+test('a newer Letterboxd import does not remove the filmes entry', async () => {
+  const fixture = useFixture()
+  await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
+  await importLetterboxdZip(fixture, letterboxdWatchlist(''))
+
+  expect(await texts(fixture)).toEqual(['está na sua lista do filmes'])
+})
+
+test('on both lists, one Evidence: the latest entry', async () => {
+  const fixture = useFixture()
+  await importLetterboxdZip(fixture, letterboxdWatchlist(ON_LETTERBOXD))
+  await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
+
+  expect(await texts(fixture)).toEqual(['está na sua lista do filmes'])
+})
+
+test('an imported entry is removed at its service, not in filmes', async () => {
+  const fixture = useFixture()
+  await importLetterboxdZip(fixture, letterboxdWatchlist(ON_LETTERBOXD))
+
+  const outcome = await fixture.run(
+    watchlistRemove({ person: 'teo', film: JARDIM }),
+  )
+
+  expect(outcome.output).toEqual({
+    error: {
+      code: 'invalid_usage',
+      reason: 'imported_watchlist',
+      message:
+        'Jardim Suspenso está na lista do Letterboxd: tire o filme de lá',
+    },
   })
+})
 
-  test('removing it takes the Evidence away', async () => {
-    const fixture = useFixture()
-    await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
+test('a film on no list of hers is unknown_watchlist', async () => {
+  const fixture = useFixture()
 
-    const removed = await fixture.ok(
-      watchlistRemove({ person: 'teo', film: JARDIM, author: AUTHOR }),
-    )
+  const outcome = await fixture.run(
+    watchlistRemove({ person: 'teo', film: JARDIM }),
+  )
 
-    expect(removed).toMatchObject({ person: 'teo', entry: { film: JARDIM } })
-    expect(await texts(fixture)).toEqual(['sem fato'])
-    const file = readFileSync(join(fixture.data, 'people/teo.md'), 'utf8')
-    expect(file).not.toContain('watchlist:')
+  expect(outcome.output).toMatchObject({
+    error: { code: 'unknown_watchlist' },
   })
+})
 
-  test('a Já visto of the film wins', async () => {
-    const fixture = useFixture()
-    await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
-    await fixture.ok(personSeen({ person: 'teo', film: JARDIM }))
+test('only a film goes on the list', async () => {
+  const fixture = useFixture()
 
-    expect(await texts(fixture)).toEqual(['já viu'])
-  })
+  const outcome = await fixture.run(
+    watchlistAdd({ person: 'teo', film: 'Q9000018' }),
+  )
 
-  test('a newer Letterboxd import does not remove the filmes entry', async () => {
-    const fixture = useFixture()
-    await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
-    await importLetterboxdZip(fixture, letterboxdWatchlist(''))
-
-    expect(await texts(fixture)).toEqual(['está na sua lista do filmes'])
-  })
-
-  test('on both lists, one Evidence: the latest entry', async () => {
-    const fixture = useFixture()
-    await importLetterboxdZip(fixture, letterboxdWatchlist(ON_LETTERBOXD))
-    await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
-
-    expect(await texts(fixture)).toEqual(['está na sua lista do filmes'])
-  })
-
-  test('an imported entry is removed at its service, not in filmes', async () => {
-    const fixture = useFixture()
-    await importLetterboxdZip(fixture, letterboxdWatchlist(ON_LETTERBOXD))
-
-    const outcome = await fixture.run(
-      watchlistRemove({ person: 'teo', film: JARDIM }),
-    )
-
-    expect(outcome.output).toEqual({
-      error: {
-        code: 'invalid_usage',
-        reason: 'imported_watchlist',
-        message:
-          'Jardim Suspenso está na lista do Letterboxd: tire o filme de lá',
-      },
-    })
-  })
-
-  test('a film on no list of hers is unknown_watchlist', async () => {
-    const fixture = useFixture()
-
-    const outcome = await fixture.run(
-      watchlistRemove({ person: 'teo', film: JARDIM }),
-    )
-
-    expect(outcome.output).toMatchObject({
-      error: { code: 'unknown_watchlist' },
-    })
-  })
-
-  test('only a film goes on the list', async () => {
-    const fixture = useFixture()
-
-    const outcome = await fixture.run(
-      watchlistAdd({ person: 'teo', film: 'Q9000018' }),
-    )
-
-    expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
-  })
+  expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
 })
 
 describe('the Galeria’s mark of her lists (#566)', () => {

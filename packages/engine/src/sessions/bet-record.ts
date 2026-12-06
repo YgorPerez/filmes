@@ -19,7 +19,12 @@ import {
 import { scaleOf, type Round } from '../recommendation/signals/Signal.ts'
 import { num, text } from '../sqlite/row.ts'
 import { ratingValue, reactions } from './facts.ts'
-import { readSession, sessionIds, sessionVersions, storedBets } from './file.ts'
+import {
+  readAnySession,
+  sessionIds,
+  sessionVersions,
+  storedBets,
+} from './file.ts'
 import { storedVotes } from './votes.ts'
 
 export interface BetRecord {
@@ -268,7 +273,7 @@ export const readBetRecord = (round: Round, currentSession?: string) =>
     for (const id of ids) {
       if (id === currentSession) continue
       const history = yield* Effect.gen(function* () {
-        const { frontmatter } = yield* readSession(id)
+        const { frontmatter } = yield* readAnySession(id)
         return yield* sessionOutcomes(id, frontmatter, round)
       }).pipe(Effect.orElseSucceed(() => null))
       if (history === null) continue

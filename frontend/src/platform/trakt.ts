@@ -1,13 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import {
   TRAKT_PATH as PAGE,
-  TRAKT_CONNECT as CONNECT,
   TRAKT_DISCONNECT as DISCONNECT,
 } from '#/content/trakt-form'
 import type { TraktConnection } from '@filmes/engine'
-import { authFromEnvironment } from './auth'
 import { tokenHash } from './auth-database'
-import { peopleFromDataRepo } from './people-directory'
+import type { PeopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 import {
   TraktGrantRefused,
@@ -16,7 +14,7 @@ import {
   type TraktTokens,
 } from './trakt-store'
 
-const CALLBACK = '/trakt/retorno'
+export const CALLBACK = '/trakt/retorno'
 /** Trakt's Cloudflare answers 403 to fetch's default `node` User-Agent; the
  * engine's Trakt calls send the same `filmes`. */
 const TRAKT_HEADERS = {
@@ -74,6 +72,12 @@ export class Trakt {
     )
   }
 
+  /** Drops her connection here and revokes the token on Trakt. */
+  async disconnect(identity: TraktIdentity) {
+    const tokens = this.store.disconnect(identity)
+    if (tokens) await this.revoke(tokens.access)
+  }
+
   async handle(
     request: Request,
     identity: (TraktIdentity & { sessionHash: string }) | null,
@@ -87,8 +91,7 @@ export class Trakt {
       if (request.headers.get('origin') !== this.options.origin)
         return new Response('Origem recusada', { status: 403 })
       if (url.pathname === DISCONNECT) {
-        const tokens = this.store.disconnect(identity)
-        if (tokens) await this.revoke(tokens.access)
+        await this.disconnect(identity)
         return seeOther(PAGE)
       }
       const form = await request.formData()
@@ -213,7 +216,9 @@ export class Trakt {
   }
 }
 
-function traktOptions(env: ReturnType<typeof serverEnv>): TraktOptions | null {
+export function traktOptions(
+  env: ReturnType<typeof serverEnv>,
+): TraktOptions | null {
   const {
     APP_ORIGIN: origin,
     FILMES_TRAKT_CLIENT_ID: clientId,
@@ -236,8 +241,12 @@ function traktOptions(env: ReturnType<typeof serverEnv>): TraktOptions | null {
   }
 }
 
+/** The engine's Trakt (#269): the client id, and each Pessoa's token by her
+ * slug, found through `directory` (the engine itself, given lazily: the
+ * engine is built with this connection). */
 export function traktConnection(
   variables: NodeJS.ProcessEnv,
+  directory: () => PeopleDirectory,
 ): TraktConnection | undefined {
   const env = serverEnv(variables)
   const options = traktOptions(env)
@@ -247,71 +256,12 @@ export function traktConnection(
       ? { clientId: env.FILMES_TRAKT_CLIENT_ID, accessToken: async () => null }
       : undefined
   const trakt = new Trakt(options)
-  const directory = peopleFromDataRepo(env.DATA_REPO_PATH)
   return {
     clientId: options.clientId,
     async accessToken(slug, signal) {
-      const identity = directory.bySlug(slug)
+      const identity = await directory().bySlug(slug)
       return identity ? trakt.accessToken(identity, signal) : null
     },
-  }
-}
-
-function browserTrakt(request: Request) {
-  const env = serverEnv()
-  const options = traktOptions(env)
-  if (!options) return null
-  const auth = authFromEnvironment()
-  if (!auth.google) return null
-  const session = auth.verifiedSession(request)
-  const person =
-    session && peopleFromDataRepo(env.DATA_REPO_PATH).byEmail(session.email)
-  return {
-    trakt: new Trakt(options),
-    identity:
-      person && session ? { ...person, sessionHash: session.hash } : null,
-  }
-}
-
-export function traktPage(request: Request) {
-  const browser = browserTrakt(request)
-  if (!browser) return { status: 'unavailable' } as const
-  if (!browser.identity) return { status: 'login' } as const
-  return {
-    status: browser.trakt.connected(browser.identity)
-      ? 'connected'
-      : 'disconnected',
-    name: browser.identity.name,
-  } as const
-}
-
-export function handleTraktRequest(request: Request) {
-  const { pathname } = new URL(request.url)
-  if (pathname !== CONNECT && pathname !== CALLBACK && pathname !== DISCONNECT)
-    return null
-  const browser = browserTrakt(request)
-  return browser
-    ? browser.trakt.handle(request, browser.identity)
-    : seeOther(PAGE)
-}
-
-/** What a Pessoa's import page needs of Trakt (#269): whether the server
- * reads Trakt at all (a client id), and whether she connected her account
- * (which only she can do, at `/trakt`). */
-export function traktLink(
-  slug: string,
-  variables: NodeJS.ProcessEnv = process.env,
-): { available: boolean; connected: boolean } {
-  const env = serverEnv(variables)
-  if (!env.FILMES_TRAKT_CLIENT_ID) return { available: false, connected: false }
-  const options = traktOptions(env)
-  const identity =
-    options && peopleFromDataRepo(env.DATA_REPO_PATH).bySlug(slug)
-  return {
-    available: true,
-    connected: Boolean(
-      options && identity && new Trakt(options).connected(identity),
-    ),
   }
 }
 

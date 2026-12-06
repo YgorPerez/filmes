@@ -2,15 +2,13 @@
 // the app's Cartaz regenerates with it after a reply, adding `keep`. No
 // Python twin (in the chat, Claude repeats the flags).
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   recommendSession,
   sessionRedoRequest,
   type RecommendSessionRequest,
 } from '../../src/index.ts'
-import { useFixture } from '../fixture.ts'
+import { doc, useFixture } from '../fixture.ts'
 
 const ASKED: RecommendSessionRequest = {
   attendees: ['dono', 'iara'],
@@ -85,9 +83,9 @@ describe('sessionRedoRequest', () => {
       recommendSession({ attendees: ['dono'], child: 0 }),
     )
     const id = opened.session.id
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const text = readFileSync(file, 'utf8')
-    writeFileSync(
+    const file = doc('sessions', `${id}.md`)
+    const text = fixture.docs.read(file)
+    fixture.docs.write(
       file,
       text.replace(
         '  constraints:\n',

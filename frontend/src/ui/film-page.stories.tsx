@@ -1,6 +1,7 @@
 // The film page (#472): a film the Dono never rated, with her Nota
 // prevista; one she rated, with her Veto and Declarado; the 404; and the
-// engine that failed. A Série de TV's page with its seasons (#529). With the backdrop and without the critics (#570).
+// engine that failed. With the backdrop and without the critics (#570).
+// With "Amigos que viram" (#600). A Série de TV's page with its seasons (#529).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmScreen, UnknownFilm } from './film-page'
@@ -10,6 +11,7 @@ import {
   FILM_PAGE_SAMPLE,
   SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
+import { FRIENDS_WATCHED } from './friends-watched.fixture'
 
 const meta = {
   component: FilmScreen,
@@ -61,6 +63,21 @@ export const WithoutCritics: Story = {
       page.getByRole('heading', { name: 'Ficha técnica' }),
     ).toBeVisible()
     await expect(page.queryByText('Crítica')).toBeNull()
+  },
+}
+
+export const AfterAnAction: Story = {
+  args: { page: FILM_PAGE_RATED, notice: 'nota' },
+}
+
+export const WithFriends: Story = {
+  args: { friends: FRIENDS_WATCHED },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('link', { name: 'Registrar no diário' }),
+    ).toHaveAttribute('href', '/diario?filme=tt9016502')
+    await expect(page.getByText('Média dos amigos: 7,5 de 10')).toBeVisible()
   },
 }
 

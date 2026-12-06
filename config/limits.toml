@@ -1,0 +1,24 @@
+# Per-Conta write limits and quotas (#527, map #458). An admin
+# (`admin: true` on her Pessoa) is exempt; a run with no Conta (a script,
+# the Session link) has none.
+
+# A token bucket over the store's writes: it holds `burst`, refills
+# `per_minute` a minute, and no more than `per_minute` writes go in any
+# minute. Over it, `rate_limited`.
+[writes]
+per_minute = 60
+burst = 20
+
+# Over one of these, `quota_exceeded` with a message naming it.
+[quotas]
+# Pessoas the Conta keeps (`keeper`), besides her own.
+people = 200
+# Sessions whose Dono is her own Pessoa, without Feedback.
+open_sessions = 30
+# Import files stored a day (the Trakt snapshot a Session reads does not
+# count).
+imports_per_day = 10
+
+# New Contas a client IP may make in an hour, in the login callback.
+[sign_ups]
+per_hour_per_ip = 20

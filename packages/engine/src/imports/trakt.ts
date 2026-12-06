@@ -36,7 +36,7 @@ import {
   type LeftOutFilm,
   type ResolvedBy,
 } from './film-ids.ts'
-import { storedImports, storeImport } from './stored.ts'
+import { storedImports, storeImport, TRAKT_API_KIND } from './stored.ts'
 import {
   hasTraktWatchlist,
   readTraktExport,
@@ -58,10 +58,6 @@ import { tasteChange, tasteSnapshot, type TasteChange } from './taste-change.ts'
 
 /** The kind of a Pessoa's `imports:` records this module reads. */
 export const TRAKT_KIND = 'trakt'
-
-/** The kind of the snapshots of her Trakt profile read by the API (#269):
- * each holds her whole history, so only the latest one counts. */
-export const TRAKT_API_KIND = 'trakt-api'
 
 const FACT_TABLES = ['notas', 'ja_visto', 'watchlist'] as const
 

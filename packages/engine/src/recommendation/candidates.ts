@@ -13,6 +13,8 @@ import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 const FilmRow = Schema.Struct({
   id: Schema.String,
   titulo: Schema.String,
+  titulo_original: Schema.optional(Schema.NullOr(Schema.String)),
+  titulo_br: Schema.optional(Schema.NullOr(Schema.String)),
   ano: Schema.NullOr(Schema.Int),
   duracao_min: Schema.NullOr(Schema.Int),
   votos: Schema.Int,
@@ -28,7 +30,12 @@ export type TitleKind = typeof FilmRow.Type.kind
 export interface Candidate {
   /** The IMDb tconst. */
   readonly id: string
+  /** The display title with no TMDB (`catalog/title.ts`). */
   readonly title: string
+  /** The chosen Brazilian title (`titulo_br`), or null. */
+  readonly brTitle: string | null
+  /** IMDb's original title. */
+  readonly originalTitle: string
   readonly year: number | null
   /** A show's is its episodes' (#512): the IMDb runtime of the show, else
    * the median of its episodes'. */
@@ -111,17 +118,26 @@ const median = (values: ReadonlyArray<number>): number => {
     : Math.round(((values[middle - 1] ?? 0) + (values[middle] ?? 0)) / 2)
 }
 
-const toCandidate = (row: typeof FilmRow.Type): Candidate => ({
-  id: row.id,
-  title: row.titulo,
-  year: row.ano,
-  runtimeMinutes: row.duracao_min,
-  votes: row.votos,
-  imdbRating: row.nota_imdb,
-  imdbDate: row.data_imdb,
-  imdbVotesDate: row.data_votos_imdb,
-  kind: row.kind,
-})
+const toCandidate = (row: typeof FilmRow.Type): Candidate => {
+  const names = {
+    brTitle: row.titulo_br ?? null,
+    originalTitle: row.titulo_original ?? row.titulo,
+  }
+  return {
+    id: row.id,
+    // `filmTitles(names).title` without the search keys of its original,
+    // which every Candidate of every round would pay for.
+    title: names.brTitle ?? names.originalTitle,
+    ...names,
+    year: row.ano,
+    runtimeMinutes: row.duracao_min,
+    votes: row.votos,
+    imdbRating: row.nota_imdb,
+    imdbDate: row.data_imdb,
+    imdbVotesDate: row.data_votos_imdb,
+    kind: row.kind,
+  }
+}
 
 /** A film of the Catálogo by id, Candidate or not; undefined when it is
  * not there. */

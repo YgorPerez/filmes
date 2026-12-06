@@ -569,28 +569,6 @@ describe('the whole sentence', () => {
     })
   })
 
-  test('"só o que temos" asks for the Casa’s services; "só na Netflix", for that one (#496)', async () => {
-    const fixture = useFixture()
-
-    const ours = await read(fixture, 'só o que temos, nada lento')
-    expect(ours.request).toEqual({ onlyOurs: {}, noSlow: true })
-    expect(ours.understood.map((i) => [i.field, i.words, i.label])).toEqual([
-      ['onlyOurs', 'só o que temos', 'só no que vocês têm'],
-      ['noSlow', 'nada lento', 'nada lento'],
-    ])
-    expect(await fields(fixture, 'somente o que a gente tem')).toEqual({
-      onlyOurs: {},
-    })
-
-    const netflix = await read(fixture, 'só na Netflix')
-    expect(netflix.request).toEqual({ onlyOurs: { services: [8] } })
-    expect(netflix.understood.map((i) => i.label)).toEqual(['só Netflix'])
-    expect(await fields(fixture, 'só na netflix e só no prime video')).toEqual({
-      onlyOurs: { services: [8, 119] },
-    })
-    expect(await fields(fixture, 'Netflix')).toEqual({})
-  })
-
   test('a tag of the vocabulary after "tipo", "com a tag" or "só" (#587)', async () => {
     const fixture = useFixture()
 
@@ -614,6 +592,28 @@ describe('the whole sentence', () => {
       onlyMoods: ['assustador'],
       moods: ['assustador'],
     })
+  })
+
+  test('"só o que temos" asks for the Casa’s services; "só na Netflix", for that one (#496)', async () => {
+    const fixture = useFixture()
+
+    const ours = await read(fixture, 'só o que temos, nada lento')
+    expect(ours.request).toEqual({ onlyOurs: {}, noSlow: true })
+    expect(ours.understood.map((i) => [i.field, i.words, i.label])).toEqual([
+      ['onlyOurs', 'só o que temos', 'só no que vocês têm'],
+      ['noSlow', 'nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'somente o que a gente tem')).toEqual({
+      onlyOurs: {},
+    })
+
+    const netflix = await read(fixture, 'só na Netflix')
+    expect(netflix.request).toEqual({ onlyOurs: { services: [8] } })
+    expect(netflix.understood.map((i) => i.label)).toEqual(['só Netflix'])
+    expect(await fields(fixture, 'só na netflix e só no prime video')).toEqual({
+      onlyOurs: { services: [8, 119] },
+    })
+    expect(await fields(fixture, 'Netflix')).toEqual({})
   })
 
   test('a genre noun as the head of its clause is the only Clima', async () => {

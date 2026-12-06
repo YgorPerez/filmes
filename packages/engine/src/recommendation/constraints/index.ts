@@ -55,10 +55,10 @@ export type ConstraintRequest = YearRequest &
   NoMoodRequest &
   OnlyMoodRequest &
   SeriesOrderRequest &
-  OnlyOursRequest &
-  WatchlistOnlyRequest &
   TagRequest &
   OnlyTagRequest &
+  OnlyOursRequest &
+  WatchlistOnlyRequest &
   MinDurationRequest &
   ExceptionsRequest
 
@@ -79,10 +79,10 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   noMoodModule,
   onlyMoodModule,
   seriesOrderModule,
-  onlyOursModule,
-  watchlistOnlyModule,
   tagModule,
   onlyTagModule,
+  onlyOursModule,
+  watchlistOnlyModule,
   noViolenceModule,
   minDurationModule,
   exceptionsModule,

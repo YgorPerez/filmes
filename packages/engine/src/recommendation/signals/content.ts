@@ -70,6 +70,7 @@ import {
   linkOf,
 } from '../../sqlite/vocabulary.ts'
 import { candidatesJson, scaleOf, type Round, type Signal } from './Signal.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 /** How each link reads. `seed` null: the link makes no seed Evidence. */
 const WORDING: Readonly<
@@ -105,7 +106,7 @@ const SEEDS = `
 SELECT s.entidade_id, s.filme_id, e.rotulo AS entidade,
        n.fato_id AS nota_fato, n.nota, n.data AS nota_data, n.fonte AS nota_fonte,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
-       f.titulo, f.ano, f.kind, ${GENRES('n.filme_id')}
+       ${displayTitleSql('f')} AS titulo, f.ano, f.kind, ${GENRES('n.filme_id')}
 FROM notas_vigentes n
 JOIN arestas s   ON s.filme_id = n.filme_id AND s.predicado = ?1
 JOIN entidades e ON e.id = s.entidade_id

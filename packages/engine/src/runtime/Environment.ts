@@ -20,8 +20,17 @@
 //     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
 //                          key itself is never read here)
+//     FILMES_DATA_STORE    where `DataStore` keeps the user data: `git`
+//                          (filmes-dados, the default) or `sqlite` (#465)
+//     FILMES_USERS_DB      users.sqlite, for the sqlite store  [paths] users
+//                          (default: <database stem>-users.sqlite beside it)
+//     FILMES_BACKUPS       the nightly `VACUUM INTO` copies of users.sqlite
+//                          (#480); set, with the sqlite store, the nightly
+//                          backup and export run      [paths] backups
+//     FILMES_MAINTENANCE   `1`: every store write is refused with
+//                          `maintenance`, reads go on (the cutover, #483)
 //
-// The last two came after the Python engine (which never committed), so
+// The last six came after the Python engine (which never committed), so
 // they are named in English like the app's `FILMES_DATABASE`. Environment
 // only, never local.toml: only the VPS pushes (ADR 0005).
 //
@@ -47,7 +56,12 @@ const PATH_VARIABLES = {
   cache: 'FILMES_CACHE',
   recordings: 'FILMES_GRAVACOES',
   evaluations: 'FILMES_AVALIACOES',
+  users: 'FILMES_USERS_DB',
+  backups: 'FILMES_BACKUPS',
 } as const
+
+/** Where `DataStore` keeps the user data (`FILMES_DATA_STORE`). */
+export type DataStoreKind = 'git' | 'sqlite'
 
 export type PathName = keyof typeof PATH_VARIABLES
 
@@ -73,6 +87,7 @@ export type ConfigName =
   | 'request_reading'
   | 'presets'
   | 'tag_labels'
+  | 'limits'
   | 'panel'
 
 const LocalToml = Schema.Struct({
@@ -85,6 +100,8 @@ const LocalToml = Schema.Struct({
       cache: Schema.optionalKey(Schema.String),
       recordings: Schema.optionalKey(Schema.String),
       evaluations: Schema.optionalKey(Schema.String),
+      users: Schema.optionalKey(Schema.String),
+      backups: Schema.optionalKey(Schema.String),
     }),
   ),
 })
@@ -145,8 +162,9 @@ const checkToday = (value: string): Effect.Effect<string, EngineError> => {
 export interface EnvironmentShape {
   /** The config folder (`FILMES_CONFIG`). */
   readonly config: string
-  /** Every path that is set, absolute or as given. `cache` defaults to
-   * `<database stem>-cache.sqlite` beside the database. */
+  /** Every path that is set, absolute or as given. `cache` and `users`
+   * default to `<database stem>-cache.sqlite` and `-users.sqlite` beside
+   * the database. */
   readonly paths: Readonly<Partial<Record<PathName, string>>>
   /** `weights.toml`, decoded. */
   readonly weights: Weights
@@ -160,6 +178,10 @@ export interface EnvironmentShape {
   /** `FILMES_DATA_KEY`: the path of the deploy key that pushes. Redacted so
    * a log or an error never shows it. */
   readonly dataKey: Redacted.Redacted<string> | undefined
+  /** `FILMES_DATA_STORE`: `git` unless it says `sqlite`. */
+  readonly dataStore: DataStoreKind
+  /** `FILMES_MAINTENANCE=1`: the store refuses every write (#483). */
+  readonly maintenance: boolean
   /** `FILMES_HOJE` when set. Code asks `Run` (or `Today`) for today, never
    * this. */
   readonly fixedToday: string | undefined
@@ -210,10 +232,11 @@ const resolvePaths = (
     const value = get(PATH_VARIABLES[name]) ?? local[name] ?? defaults[name]
     if (value !== undefined) paths[name] = value
   }
-  if (paths.cache === undefined && paths.database !== undefined) {
+  if (paths.database !== undefined) {
     const database = paths.database
     const stem = basename(database, extname(database))
-    paths.cache = join(dirname(database), `${stem}-cache.sqlite`)
+    paths.cache ??= join(dirname(database), `${stem}-cache.sqlite`)
+    paths.users ??= join(dirname(database), `${stem}-users.sqlite`)
   }
   return paths
 }
@@ -268,6 +291,19 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const sourceKeys = readSourceKeys(get)
 
   const dataKey = get('FILMES_DATA_KEY')
+  const dataStore = get('FILMES_DATA_STORE') ?? 'git'
+  if (dataStore !== 'git' && dataStore !== 'sqlite')
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_DATA_STORE inválido: '${dataStore}' (git ou sqlite)`,
+    )
+
+  const maintenance = get('FILMES_MAINTENANCE') ?? '0'
+  if (maintenance !== '0' && maintenance !== '1')
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_MAINTENANCE inválido: '${maintenance}' (0 ou 1)`,
+    )
 
   const pinned = get('FILMES_HOJE')
   const today = pinned === undefined ? undefined : yield* checkToday(pinned)
@@ -279,6 +315,8 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     sourceKeys,
     dataRemote: get('FILMES_DATA_REMOTE'),
     dataKey: dataKey === undefined ? undefined : Redacted.make(dataKey),
+    dataStore,
+    maintenance: maintenance === '1',
     fixedToday: today,
     path: pathIn(paths),
     readConfig: (name, schema) =>

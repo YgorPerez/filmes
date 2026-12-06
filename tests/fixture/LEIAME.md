@@ -189,6 +189,7 @@ As chaves do frontmatter estão em inglês (ADR 0002), como no filmes-dados; o c
 - `people/quim.md`: Pessoa para os testes de Satisfação; tem uma pergunta aberta sobre a Helena Prado (Q9000001), para os testes de perguntas abertas (#62).
 - `people/rosa.md`: Pessoa do teste do teto do elenco no metadado agregado (#55).
 - `episodes/vera.md`: o histórico de episódios da Vera (#513): T1E1 e T1E2 de Estação Norte (tt9050703), um com nota e outro sem data; o Progresso dela aponta para T2E1.
+- `households/casa-do-bruno.md`: a Casa do Bruno (#485), com o Bruno, a Iara e o Teo, criada pelo Bruno em 2026-11-01. A Vera, Dona fora dela, não a vê: serve para o isolamento entre Donos.
 - Não há `sessions/`: os testes criam as Sessões com `recomendar` e `feedback`, ou escrevem o arquivo direto quando precisam de várias datas (veja `satisfaction.test.ts`).
 
 Os testes de Pessoa (#18) criam a Ana pela CLI e escrevem a Carol direto no repo de dados do teste; nenhuma das duas fica na fixture.
@@ -415,15 +416,6 @@ Arestas das Séries de TV (#509): O Vale Calado tem Ana Ruiz no roteiro e Rita L
 | O Vale Calado (tt9050702) | 2023 | 18.000, 8,1 | minissérie, 3 episódios (`21`–`23`) |
 | Estação Norte (tt9050703) | 2015– | 9.000, 7,6 | 2 temporadas, ainda passando (`31`–`33`) |
 
-### Clima na Galeria (#557)
-
-Filmes `tt90557NN`, para o filtro de Clima da Galeria, que usa o mesmo teste do "Só de um Clima" (#444). Os dois têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas.
-
-| Filme | Gênero do IMDb | Tags | Para que serve |
-|---|---|---|---|
-| Grito no Sótão (9055701, 2020) | Horror | — | o único filme do assustador |
-| Rastro Frio (9055702, 2019) | Crime, Thriller | MovieLens: creepy por 8 usuários, scary por 5 (fora do genoma, para não mexer na Parecença gravada) | como Seven: tags de terror, mas sem Horror no IMDb, fica fora do assustador e entra no tenso |
-
 ### Nada violento (#539)
 
 Filmes `tt90539NN`, Action no IMDb, para `no-violence.test.ts`. Têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas.
@@ -442,3 +434,13 @@ Filmes `tt90536NN`, sem Fato de ninguém e com 900 votos, para `group-era.test.t
 |---|---|
 | Sinfonia de Outrora (9053601) | 1950 |
 | Estação Central (9053602) | 2005 |
+
+
+### Clima na Galeria (#557)
+
+Filmes `tt90557NN`, para o filtro de Clima da Galeria, que usa o mesmo teste do "Só de um Clima" (#444). Os dois têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas.
+
+| Filme | Gênero do IMDb | Tags | Para que serve |
+|---|---|---|---|
+| Grito no Sótão (9055701, 2020) | Horror | — | o único filme do assustador |
+| Rastro Frio (9055702, 2019) | Crime, Thriller | MovieLens: creepy por 8 usuários, scary por 5 (fora do genoma, para não mexer na Parecença gravada) | como Seven: tags de terror, mas sem Horror no IMDb, fica fora do assustador e entra no tenso |

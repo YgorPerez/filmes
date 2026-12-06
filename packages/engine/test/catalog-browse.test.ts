@@ -1,5 +1,5 @@
 // The Galeria (#554): the whole Catálogo, filtered and paged, on the
-// fixture's 96 films. The nota-7 floor of the Candidatos does not apply.
+// fixture's 117 films. The nota-7 floor of the Candidatos does not apply.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   BROWSE_SORTS,
@@ -183,9 +183,8 @@ describe('Clima (#557)', () => {
 
     const page = await fixture.ok(browseCatalog({ moods: ['assustador'] }))
 
-    // Grito no Sótão is Horror; Rastro Frio is a Thriller whose own MovieLens tags are
+    // Grito no Sótão and Noite de Lobos are Horror; Rastro Frio is a Thriller whose own MovieLens tags are
     // creepy and scary, and Porão Escuro a horror film only in Wikidata.
-    // Noite de Lobos (master's #528 films) is Horror too.
     expect(page.films.map((f) => f.title)).toEqual([
       'Noite de Lobos',
       'Grito no Sótão',

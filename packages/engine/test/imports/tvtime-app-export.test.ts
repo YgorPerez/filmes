@@ -138,7 +138,7 @@ describe('importTvTime, the app export again and kept', () => {
     expect(again.episodes).toMatchObject({ new: 0, rated: 0 })
     expect(await imported(fixture)).toEqual(facts)
 
-    const kept = new Zip(readFileSync(join(fixture.data, report.file)))
+    const kept = new Zip(fixture.docs.bytes(report.file))
     expect(kept.names()).toEqual(['movies.json', 'shows.json'])
     const text = kept
       .names()

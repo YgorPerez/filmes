@@ -94,7 +94,7 @@ type SentReply = Pick<
   | 'dropped'
   | 'seen'
 > &
-  Partial<Pick<BillboardReply, 'vetoes' | 'panel' | 'bringBack'>>
+  Partial<Pick<BillboardReply, 'vetoes' | 'bringBack' | 'panel'>>
 
 /** Who saw a film, and the Notas they gave, each with who gave it. */
 type Seen = {
@@ -217,8 +217,8 @@ function spoken(
       seenSentence(title, seen),
     ),
     moodSentence(reply.moods),
-    panelSentence(reply.panel),
     back.length > 0 && `Traz de volta ${andList(back)}.`,
+    panelSentence(reply.panel),
     reply.addition !== null && `Acrescentei: “${line(reply.addition)}”.`,
     ...saidComments(reply).map(
       (c) =>
@@ -265,9 +265,9 @@ export function replyMessage(
       `refazer · manter: ${reply.keep.length > 0 ? reply.keep.join(', ') : 'nenhum'}`,
     reply.moods !== null &&
       `clima: ${reply.moods.length > 0 ? reply.moods.join(', ') : 'nenhum'}`,
-    panelLine(reply.panel),
     back.length > 0 &&
       `trazer de volta: ${back.join(', ')} (bringBack; repita as Restrições da versão)`,
+    panelLine(reply.panel),
     reply.addition !== null && `acrescentar: ${line(reply.addition)}`,
     ...comments.map(
       (c) =>
