@@ -231,6 +231,20 @@ describe('recommend', () => {
     assert.ok(!titles(output).includes('Dia de Feira'))
   })
 
+  test('watchlistOnly keeps only the films on a Presente watchlist', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      watchlistOnly: true,
+    })
+
+    // The Dono of the fixture has no watchlist: nothing passes.
+    assert.ok(output.constraints.watchlist_only.removed > 0)
+    assert.deepEqual(titles(output), [])
+  })
+
   test('a child with no age means rating L', async () => {
     const { ok } = await connect(useFixture())
 
