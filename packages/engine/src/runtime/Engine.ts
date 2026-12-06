@@ -7,6 +7,7 @@
 
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
+import { sqliteDataStore } from '../data/SqliteStore.ts'
 import { DoesTheDogDie } from '../sources/DoesTheDogDie.ts'
 import { Omdb } from '../sources/Omdb.ts'
 import { Transport } from '../sources/Source.ts'
@@ -43,6 +44,14 @@ const sourcesLayer = Layer.mergeAll(
   Layer.provideMerge(SourceCache.layer),
 )
 
+/** The store `FILMES_DATA_STORE` names: filmes-dados in git, or
+ * users.sqlite (#465). */
+const dataStoreLayer = Layer.unwrap(
+  Effect.map(Environment, (env) =>
+    env.dataStore === 'sqlite' ? sqliteDataStore : DataStore.git,
+  ),
+)
+
 /** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). */
 export const engineLayer = (
@@ -50,7 +59,7 @@ export const engineLayer = (
 ): Layer.Layer<EngineServices, EngineError> =>
   Layer.mergeAll(
     Today.layer,
-    DataStore.git.pipe(Layer.provideMerge(Sqlite.layer)),
+    dataStoreLayer.pipe(Layer.provideMerge(Sqlite.layer)),
     sourcesLayer,
   ).pipe(Layer.provideMerge(Environment.layerFrom(vars)))
 
