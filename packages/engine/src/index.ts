@@ -879,3 +879,6 @@ export type {
   StatsStreak,
   StatsWeek,
 } from './stats/sections/calendar.ts'
+export type { StatsFilm, StatsItem, StatsRanking } from './stats/ranking.ts'
+export type { StatsCrew } from './stats/sections/crew.ts'
+export type { WatchedFilm } from './stats/sections/most-watched.ts'
