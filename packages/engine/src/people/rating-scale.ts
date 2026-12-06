@@ -7,7 +7,22 @@ import { Effect } from 'effect'
 import { ratingScale, type RatingScale } from '../evidence/ruler.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
-import { num } from '../sqlite/row.ts'
+import { num, text } from '../sqlite/row.ts'
+
+const OWN_BY_PERSON = `
+SELECT pessoa, count(*) AS n FROM notas_vigentes
+WHERE tipo = 'nota' AND NOT par_a_par GROUP BY pessoa
+`
+
+/** Every Pessoa's count of Notas on her scale, by slug; one absent has
+ * none. */
+export const ownRatingCounts = (
+  db: Connection,
+): Effect.Effect<Map<string, number>, SqliteError> =>
+  Effect.map(
+    db.all(OWN_BY_PERSON),
+    (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])),
+  )
 
 const OWN = `
 SELECT nota, count(*) AS quantidade FROM notas_vigentes

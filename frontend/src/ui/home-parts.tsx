@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { importsPath, RATINGS_PATH } from '#/content/paths'
+import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
 import { HOME } from './home.copy'
@@ -412,14 +413,32 @@ function Counter({ ratings }: { ratings: number }) {
   )
 }
 
+/** Where her Notas get done: below the ruler's minimum, the Galeria's
+ * rating mode (#571); else the rating screen. */
+function RateLink({ fewRatings }: { fewRatings: boolean }) {
+  const { taste } = HOME.guide.steps
+  return (
+    <a
+      href={fewRatings ? RATING_MODE_PATH : RATINGS_PATH}
+      className={buttonVariants({ variant: 'option' })}
+    >
+      {fewRatings ? taste.ratingMode : taste.rate}
+    </a>
+  )
+}
+
 /** Where Meu gosto gets done: her Notas, or an import of her history. */
-function TasteActions({ person }: { person: string }) {
+function TasteActions({
+  person,
+  fewRatings,
+}: {
+  person: string
+  fewRatings: boolean
+}) {
   const { taste } = HOME.guide.steps
   return (
     <>
-      <a href={RATINGS_PATH} className={buttonVariants({ variant: 'option' })}>
-        {taste.rate}
-      </a>
+      <RateLink fewRatings={fewRatings} />
       <a
         href={importsPath(person, true)}
         className={buttonVariants({ variant: 'option' })}
@@ -436,6 +455,8 @@ type StepProps = {
   person: string
   mcpUrl: string | null
   ratings: number
+  /** Below the ruler's minimum: the rating mode (#571). */
+  fewRatings: boolean
   /** The first pending step: it shows its whole content. */
   first: boolean
   /** She has a Sessão: the connector stays folded even when first. */
@@ -449,15 +470,16 @@ function StepContent({
   person,
   mcpUrl,
   ratings,
+  fewRatings,
   skip,
-}: Pick<StepProps, 'step' | 'person' | 'mcpUrl' | 'ratings'> & {
+}: Pick<StepProps, 'step' | 'person' | 'mcpUrl' | 'ratings' | 'fewRatings'> & {
   skip: boolean
 }) {
   return step.step === 'taste' ? (
     <>
       <Counter ratings={ratings} />
       <div className="flex flex-wrap items-center gap-xs">
-        <TasteActions person={person} />
+        <TasteActions person={person} fewRatings={fewRatings} />
         {skip && <Skip step="taste" />}
       </div>
     </>
@@ -476,7 +498,16 @@ function StepContent({
  * keeps its content folded under "Ver como conectar" behind another pending
  * step, and once she has a Sessão (`fold`), so the guide stays short for a
  * Dono who does not use Claude, and the address is never copied blind. */
-function Pending({ step, n, person, mcpUrl, ratings, first, fold }: StepProps) {
+function Pending({
+  step,
+  n,
+  person,
+  mcpUrl,
+  ratings,
+  fewRatings,
+  first,
+  fold,
+}: StepProps) {
   const { guide } = HOME
   const copy = guide.steps[step.step]
   return (
@@ -492,6 +523,7 @@ function Pending({ step, n, person, mcpUrl, ratings, first, fold }: StepProps) {
           person={person}
           mcpUrl={mcpUrl}
           ratings={ratings}
+          fewRatings={fewRatings}
           skip
         />
       ) : (
@@ -561,7 +593,14 @@ function FoldedConnector({ mcpUrl }: { mcpUrl: string | null }) {
 
 /** A skipped step: its title with "pulado · Retomar" on one line, the
  * whole line opening it again; open, "Retomar" reads "Fechar". */
-function Skipped({ step, n, person, mcpUrl, ratings }: StepProps) {
+function Skipped({
+  step,
+  n,
+  person,
+  mcpUrl,
+  ratings,
+  fewRatings,
+}: StepProps) {
   const { guide } = HOME
   const copy = guide.steps[step.step]
   return (
@@ -588,6 +627,7 @@ function Skipped({ step, n, person, mcpUrl, ratings }: StepProps) {
             person={person}
             mcpUrl={mcpUrl}
             ratings={ratings}
+            fewRatings={fewRatings}
             skip={false}
           />
         </div>
@@ -596,19 +636,29 @@ function Skipped({ step, n, person, mcpUrl, ratings }: StepProps) {
   )
 }
 
-/** A done step: its name and what it holds. */
-function Done({ step, n, ratings }: Pick<StepProps, 'step' | 'n' | 'ratings'>) {
+/** A done step: its name and what it holds; Meu gosto below the ruler's
+ * minimum, the way to the rating mode too (#571). */
+function Done({
+  step,
+  n,
+  ratings,
+  fewRatings,
+}: Pick<StepProps, 'step' | 'n' | 'ratings' | 'fewRatings'>) {
   const { guide } = HOME
+  const taste = step.step === 'taste'
   return (
     <StepFrame state="done" n={n}>
       <h3 className="flex min-h-7 flex-wrap items-center gap-x-sm font-display text-step-title-small">
         {guide.steps[step.step].name}
         <span className="font-body text-meta font-normal text-ink-2">
-          {step.step === 'taste'
-            ? guide.doneRatings(ratings)
-            : guide.state.done}
+          {taste ? guide.doneRatings(ratings) : guide.state.done}
         </span>
       </h3>
+      {taste && fewRatings && (
+        <div className="flex">
+          <RateLink fewRatings />
+        </div>
+      )}
     </StepFrame>
   )
 }
@@ -707,6 +757,7 @@ export function StepList({
           person={person}
           mcpUrl={mcpUrl}
           ratings={setup.ratings}
+          fewRatings={setup.fewRatings}
           first={step === first}
           fold={fold}
         />

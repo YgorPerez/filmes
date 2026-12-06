@@ -21,6 +21,7 @@ import {
   QUEUE_PATH,
   RATINGS_PATH,
 } from '#/content/paths'
+import { ratingModeHref } from '#/content/gallery-rating'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import type { PersonPage } from '#/platform/people'
@@ -606,7 +607,8 @@ function SessionsWith({ page }: { page: PersonPage }) {
 }
 
 /** Her Notas and where they come and go: Dar notas (only on Meu gosto: the
- * queue writes for the Dono logged in), her import, and, folded, the CSVs
+ * screen writes for the Dono logged in), the rating mode for a Pessoa she
+ * keeps below the ruler's minimum (#571), her import, and, folded, the CSVs
  * once she has a Nota. The list itself opens on demand: it can be long. */
 function Notes({
   slug,
@@ -648,6 +650,11 @@ function Notes({
           // An option: the glance's next step is the page's orange button.
           <a href={RATINGS_PATH} className={option}>
             {notes.rate}
+          </a>
+        )}
+        {!own && page.ratingMode && (
+          <a href={ratingModeHref({ pessoa: slug })} className={option}>
+            {notes.ratingMode(page.name)}
           </a>
         )}
         <a href={importsPath(slug, own)} className={option}>
