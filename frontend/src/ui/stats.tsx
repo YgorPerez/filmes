@@ -1,5 +1,5 @@
 import type { PersonStats, StatsRanking } from '@filmes/engine'
-import { importsPath, personPath } from '#/content/paths'
+import { importsPath, personPath, yearInReviewPath } from '#/content/paths'
 import type { StatsPage } from '#/platform/stats'
 import { ImportsFrame } from './imports'
 import { BarList } from './kit/bar-list'
@@ -12,6 +12,7 @@ import { StatTile } from './kit/stat-tile'
 import { Alert } from './person-parts'
 import { RankingSlip } from './stats-ranking'
 import { STATS } from './stats.copy'
+import { YEAR_IN_REVIEW } from './year-in-review.copy'
 
 // A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`:
 // the tiles (films, hours, directors, countries), how her Notas spread, the
@@ -39,9 +40,41 @@ export function StatsScreen({
       ) : page.stats.totals.films === 0 ? (
         <Empty slug={slug} own={own} name={name} />
       ) : (
-        <Sections stats={page.stats} />
+        <>
+          <YearsInReview slug={slug} years={page.reviewYears} />
+          <Sections stats={page.stats} />
+        </>
       )}
     </ImportsFrame>
+  )
+}
+
+/** Her Retrospectivas on offer, the latest first (#624). */
+function YearsInReview({
+  slug,
+  years,
+}: {
+  slug: string
+  years: ReadonlyArray<number>
+}) {
+  const copy = YEAR_IN_REVIEW.link
+  if (years.length === 0) return null
+  return (
+    <Slip id="retrospectiva" title={copy.title} lead={copy.lead}>
+      <ul className="flex flex-wrap gap-sm">
+        {years.map((year) => (
+          <li key={year}>
+            <a
+              href={yearInReviewPath(slug, year)}
+              className={buttonVariants({ variant: 'option' })}
+              aria-label={copy.year(year)}
+            >
+              {year}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </Slip>
   )
 }
 
