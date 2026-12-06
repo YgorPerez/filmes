@@ -2,7 +2,7 @@
 // (her own lines) and as the Dono (everyone's).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { ContentNotesLoader } from './content-notes'
+import { ContentNotesLoader } from './content-notes-loader'
 import { NOTES_SOME_YES } from './content-notes.fixture'
 import { FilmSheet } from './film-sheet'
 import { GUEST_DECK, OWNER_DECK } from './session-votes.fixture'

@@ -4,11 +4,8 @@
 // section that loads them only when it opens.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import {
-  ContentNotesList,
-  ContentNotesSection,
-  type LoadContentNotes,
-} from './content-notes'
+import { ContentNotesList, ContentNotesSection } from './content-notes'
+import type { LoadContentNotes } from './content-notes-loader'
 import {
   NOTES_ALL_NO,
   NOTES_NO_DATA,
