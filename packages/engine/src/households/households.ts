@@ -14,6 +14,11 @@ import type { GitError } from '../data/git.ts'
 import { casefold, personSlug, pyStrip } from '../compat/text.ts'
 import { readPeople, resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
+import {
+  checkPresetFields,
+  type PresetFields,
+} from '../recommendation/presets.ts'
+import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
@@ -33,6 +38,8 @@ export interface HouseholdJson {
   readonly members: readonly string[]
   readonly createdBy: string
   readonly createdOn: string
+  /** What a Session started from it takes (#489): the Programa fields. */
+  readonly defaults: PresetFields
   /** Its Serviços (#494): TMDB provider ids. */
   readonly services: readonly number[]
 }
@@ -48,6 +55,7 @@ export const toJson = (h: Household): HouseholdJson => ({
   members: h.members,
   createdBy: h.createdBy,
   createdOn: h.createdOn,
+  defaults: h.defaults,
   services: h.services,
 })
 
@@ -153,6 +161,7 @@ export const createHousehold = (
             members,
             createdBy: dono.slug,
             createdOn: today,
+            defaults: {},
             services: [],
             rest: new Map(),
           }
@@ -255,6 +264,62 @@ export const removeHouseholdMember = (
       return toJson(removed)
     }),
   )
+
+/** Sets the Casa's defaults (#489), all of them: a field left out is no
+ * longer a default. Checked as a request would be. */
+export const setHouseholdDefaults = (input: {
+  readonly household: string
+  readonly defaults: PresetFields
+}): Effect.Effect<HouseholdJson, WriteError, DataStore | Run | Environment> =>
+  Effect.gen(function* () {
+    const defaults = yield* checkPresetFields(input.defaults, (why) =>
+      engineError('invalid_usage', `padrões da Casa: ${why}`),
+    )
+    return yield* change(input.household, 'padrões de', (h) =>
+      Effect.gen(function* () {
+        const changed = { ...h, defaults }
+        yield* writeHousehold(changed)
+        return toJson(changed)
+      }),
+    )
+  })
+
+/** The Casa a request names, by slug or by name, as the request's Dono
+ * sees it: one she is not in does not exist to her. */
+export const requestedHousehold = (
+  named: string,
+): Effect.Effect<Household, EngineError, DataStore | Run> =>
+  Effect.gen(function* () {
+    const dono = yield* requester
+    const bySlug = yield* readHouseholdFile(named)
+    if (bySlug !== null && bySlug.members.includes(dono.slug)) return bySlug
+    const wanted = casefold(pyStrip(named))
+    const byName = (yield* readHouseholds).find(
+      (h) => h.members.includes(dono.slug) && casefold(h.name) === wanted,
+    )
+    return byName ?? (yield* unknown(named))
+  })
+
+/** What a Session says of its Casa (#489): the name, to a Dono in it;
+ * `deleted` when the Casa is gone. To anyone else, no name. */
+export interface SessionHousehold {
+  readonly household: string
+  readonly name: string | null
+  readonly deleted: boolean
+}
+
+export const sessionHousehold = (
+  slug: string,
+  viewer: string | null,
+): Effect.Effect<SessionHousehold, EngineError, DataStore> =>
+  Effect.map(readHouseholdFile(slug), (h) => ({
+    household: slug,
+    name:
+      h !== null && viewer !== null && h.members.includes(viewer)
+        ? h.name
+        : null,
+    deleted: h === null,
+  }))
 
 /** Deletes the Casa's document. Its Sessions stay, with a `casa` slug
  * that no longer finds one. */

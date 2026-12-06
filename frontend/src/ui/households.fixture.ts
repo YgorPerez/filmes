@@ -59,6 +59,7 @@ export const HOUSEHOLD: HouseholdPage = {
   createdBy: 'Bruno',
   createdOn: '2026-11-01',
   others: [QUIM, VERA],
+  defaults: { moods: ['leve'], noSad: true, maxDuration: 120 },
   services: {
     chosen: [
       STREAMING_SERVICES[0],

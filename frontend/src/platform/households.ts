@@ -36,6 +36,7 @@ import {
   type NewHouseholdForm,
 } from '#/content/household-form'
 import { field } from '#/content/form-fields'
+import type { HouseholdDefaults } from '#/content/household-defaults'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
@@ -75,6 +76,8 @@ export type HouseholdPage = HouseholdEntry & {
   createdOn: string
   /** The Pessoas not in it, who the Dono can put in. */
   others: HouseholdPerson[]
+  /** What a Session started from it takes (#489). */
+  defaults: HouseholdDefaults
   services: HouseholdServices
 }
 
@@ -226,6 +229,7 @@ export async function householdPage(
     createdBy: creator?.name ?? h.createdBy,
     createdOn: h.createdOn,
     others: people.output.filter((p) => !members.has(p.person)),
+    defaults: h.defaults,
     services: servicesOf(h, services),
   }
 }

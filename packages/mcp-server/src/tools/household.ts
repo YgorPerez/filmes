@@ -50,7 +50,9 @@ export default defineTool({
     '`services` dá a lista de Serviços do Brasil (`id`, `name`, `logo`), os mais comuns primeiro, com os dados da JustWatch pelo TMDB; ' +
     '`set_services` troca a lista inteira da Casa por `services` (um id fora da lista do TMDB é recusado com `unknown_service`; ' +
     'sem o TMDB, a Casa só perde Serviço). Cada gravação é um commit em nome do Dono. ' +
-    'Devolve a Casa (`household`, `name`, `members`, `createdBy`, `createdOn`, `services`), `households` ou `services`.',
+    'Devolve a Casa (`household`, `name`, `members`, `createdBy`, `createdOn`, `defaults`, `services`), `households` ou `services`. ' +
+    '`defaults` são os padrões da Casa (os campos de um Programa: moods, noMoods, child, maxDuration, since, until, language, unseen, noSlow, noSad), ' +
+    'que o `recommend` com `household` usa; o Dono os edita no app, na página da Casa.',
   input: z.object({
     action: z
       .enum(ACTIONS)

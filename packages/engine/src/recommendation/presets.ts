@@ -44,21 +44,107 @@ const PresetToml = Schema.Struct({
   no_slow: Schema.optionalKey(Schema.Boolean),
   no_sad: Schema.optionalKey(Schema.Boolean),
 })
+type PresetToml = typeof PresetToml.Type
 
 const PresetsToml = Schema.Record(Schema.String, Schema.Unknown)
 
-const refuse = (name: string, why: string) =>
-  engineError('invalid_config', `presets.toml ['${name}']: ${why}`)
+/** Each field of a Programa and its key in `presets.toml` (and in a Casa's
+ * `defaults:`, #489), in the file's order. */
+const PRESET_KEYS = [
+  ['moods', 'moods'],
+  ['noMoods', 'no_moods'],
+  ['child', 'child'],
+  ['maxDuration', 'max_duration'],
+  ['since', 'since'],
+  ['until', 'until'],
+  ['language', 'language'],
+  ['unseen', 'unseen'],
+  ['noSlow', 'no_slow'],
+  ['noSad', 'no_sad'],
+] as const satisfies ReadonlyArray<
+  readonly [keyof PresetFields, keyof PresetToml]
+>
 
-/** The Climas of `asked` as `moods.toml` spells them; one outside it is
- * `invalid_config`. */
-const moodNames = (name: string, asked: ReadonlyArray<string> | undefined) =>
+/** The fields a Programa or a Casa fills of a request, by their names. */
+export const PRESET_FIELDS: ReadonlyArray<keyof PresetFields> = PRESET_KEYS.map(
+  ([field]) => field,
+)
+
+/** The fields of a table with the file's keys; the absent ones left out. */
+const fieldsOf = (toml: PresetToml): PresetFields =>
+  Object.fromEntries(
+    PRESET_KEYS.flatMap(([field, key]) =>
+      toml[key] === undefined ? [] : [[field, toml[key]]],
+    ),
+  )
+
+/** The fields with the file's keys, in the file's order. */
+export const presetToml = (
+  fields: PresetFields,
+): ReadonlyArray<readonly [string, unknown]> =>
+  PRESET_KEYS.flatMap(([field, key]) =>
+    fields[field] === undefined ? [] : [[key, fields[field]] as const],
+  )
+
+/** The fields of a table with the file's keys, decoded but not checked
+ * against `moods.toml`: a Casa's `defaults:` reads even after a Clima of
+ * it was renamed. `refuse` says why not. */
+export const decodePresetToml = (
+  value: unknown,
+  refuse: (why: string) => EngineError,
+): Effect.Effect<PresetFields, EngineError> =>
+  Schema.decodeUnknownEffect(PresetToml, { onExcessProperty: 'error' })(
+    value,
+  ).pipe(
+    Effect.map(fieldsOf),
+    Effect.mapError((error) => refuse(error.message)),
+  )
+
+/** The fields of a table with the file's keys (a Programa), decoded and
+ * checked as a request would be: its Climas are spelled as `moods.toml`
+ * does, its Restrições valid. `refuse` says why not. */
+const decodePresetFields = (
+  value: unknown,
+  refuse: (why: string) => EngineError,
+): Effect.Effect<PresetFields, EngineError, Environment> =>
+  Effect.flatMap(decodePresetToml(value, refuse), (fields) =>
+    checkPresetFields(fields, refuse),
+  )
+
+/** The Climas of `asked` as `moods.toml` spells them. */
+const moodNames = (
+  asked: ReadonlyArray<string> | undefined,
+  refuse: (why: string) => EngineError,
+) =>
   Effect.gen(function* () {
     if (asked === undefined) return undefined
     const { moods, warnings } = yield* resolveMoods(asked)
-    if (warnings.length > 0) return yield* refuse(name, warnings.join(' '))
+    if (warnings.length > 0) return yield* refuse(warnings.join(' '))
     return moods.map((mood) => mood.name)
   })
+
+/** The fields checked as a request would be, the Climas as `moods.toml`
+ * spells them; `refuse` says why not. */
+export const checkPresetFields = (
+  fields: PresetFields,
+  refuse: (why: string) => EngineError,
+): Effect.Effect<PresetFields, EngineError, Environment> =>
+  Effect.gen(function* () {
+    const moods = yield* moodNames(fields.moods, refuse)
+    const noMoods = yield* moodNames(fields.noMoods, refuse)
+    const checked: PresetFields = Object.fromEntries(
+      Object.entries({ ...fields, moods, noMoods }).filter(
+        ([, field]) => field !== undefined,
+      ),
+    )
+    yield* readConstraints(checked).pipe(
+      Effect.mapError((error) => refuse(error.message)),
+    )
+    return checked
+  })
+
+const refuse = (name: string) => (why: string) =>
+  engineError('invalid_config', `presets.toml ['${name}']: ${why}`)
 
 /** One Programa, decoded and checked: its keys, its Climas and its
  * Restrições, as a request would be. */
@@ -66,31 +152,10 @@ const presetOf = (
   name: string,
   value: unknown,
 ): Effect.Effect<Preset, EngineError, Environment> =>
-  Effect.gen(function* () {
-    const toml = yield* Schema.decodeUnknownEffect(PresetToml, {
-      onExcessProperty: 'error',
-    })(value).pipe(Effect.mapError((error) => refuse(name, error.message)))
-    const moods = yield* moodNames(name, toml.moods)
-    const noMoods = yield* moodNames(name, toml.no_moods)
-    const fields: PresetFields = Object.fromEntries(
-      Object.entries({
-        moods,
-        noMoods,
-        child: toml.child,
-        maxDuration: toml.max_duration,
-        since: toml.since,
-        until: toml.until,
-        language: toml.language,
-        unseen: toml.unseen,
-        noSlow: toml.no_slow,
-        noSad: toml.no_sad,
-      }).filter(([, field]) => field !== undefined),
-    )
-    yield* readConstraints(fields).pipe(
-      Effect.mapError((error) => refuse(name, error.message)),
-    )
-    return { name, fields }
-  })
+  Effect.map(decodePresetFields(value, refuse(name)), (fields) => ({
+    name,
+    fields,
+  }))
 
 /** Every Programa, in the file's order. */
 export const readPresets: Effect.Effect<
