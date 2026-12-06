@@ -30,6 +30,7 @@ import { Route as NotasEnviarRouteImport } from './routes/notas/enviar'
 import { Route as OperacoesAcaoRouteImport } from './routes/operacoes/acao'
 import { Route as OperacoesRelatorioDotmdRouteImport } from './routes/operacoes/relatorio[.]md'
 import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
+import { Route as ParticiparCodigoRouteImport } from './routes/participar/codigo'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
@@ -167,6 +168,11 @@ const OperacoesRelatorioDotmdRoute = OperacoesRelatorioDotmdRouteImport.update({
 const ParticiparIndexRoute = ParticiparIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => ParticiparRoute,
+} as any)
+const ParticiparCodigoRoute = ParticiparCodigoRouteImport.update({
+  id: '/codigo',
+  path: '/codigo',
   getParentRoute: () => ParticiparRoute,
 } as any)
 const ParticiparEntrarRoute = ParticiparEntrarRouteImport.update({
@@ -359,6 +365,7 @@ export interface FileRoutesByFullPath {
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/participar/codigo': typeof ParticiparCodigoRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
@@ -412,6 +419,7 @@ export interface FileRoutesByTo {
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/participar/codigo': typeof ParticiparCodigoRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
@@ -469,6 +477,7 @@ export interface FileRoutesById {
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
+  '/participar/codigo': typeof ParticiparCodigoRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
@@ -527,6 +536,7 @@ export interface FileRouteTypes {
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
+    | '/participar/codigo'
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
@@ -580,6 +590,7 @@ export interface FileRouteTypes {
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
+    | '/participar/codigo'
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
@@ -636,6 +647,7 @@ export interface FileRouteTypes {
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
+    | '/participar/codigo'
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
@@ -859,6 +871,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/participar/'
       preLoaderRoute: typeof ParticiparIndexRouteImport
+      parentRoute: typeof ParticiparRoute
+    }
+    '/participar/codigo': {
+      id: '/participar/codigo'
+      path: '/codigo'
+      fullPath: '/participar/codigo'
+      preLoaderRoute: typeof ParticiparCodigoRouteImport
       parentRoute: typeof ParticiparRoute
     }
     '/participar/entrar': {
@@ -1132,6 +1151,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
 const OwnerRouteWithChildren = OwnerRoute._addFileChildren(OwnerRouteChildren)
 
 interface ParticiparRouteChildren {
+  ParticiparCodigoRoute: typeof ParticiparCodigoRoute
   ParticiparEntrarRoute: typeof ParticiparEntrarRoute
   ParticiparVotarRoute: typeof ParticiparVotarRoute
   ParticiparVotosRoute: typeof ParticiparVotosRoute
@@ -1144,6 +1164,7 @@ interface ParticiparRouteChildren {
 }
 
 const ParticiparRouteChildren: ParticiparRouteChildren = {
+  ParticiparCodigoRoute: ParticiparCodigoRoute,
   ParticiparEntrarRoute: ParticiparEntrarRoute,
   ParticiparVotarRoute: ParticiparVotarRoute,
   ParticiparVotosRoute: ParticiparVotosRoute,

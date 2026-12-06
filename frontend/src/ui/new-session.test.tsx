@@ -113,6 +113,8 @@ describe('the Nova Sessão form, what it posts', () => {
     await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
     await user.click(noMood('tenso'))
+    await user.selectOptions(screen.getByLabelText(copy.minRating), '8')
+    await user.selectOptions(screen.getByLabelText(copy.minVotes), '100000')
     await user.click(
       screen.getByRole('radio', { name: copy.seriesOrders.todos }),
     )
@@ -135,9 +137,45 @@ describe('the Nova Sessão form, what it posts', () => {
         noSlow: true,
         noSad: true,
         noMoods: ['tenso'],
+        minRating: 8,
+        minVotes: 100000,
         seriesOrder: 'all',
       },
     })
+  })
+
+  it('offers the Nota mínima from 7,5 to 9,5 and says it on the bar', async () => {
+    const { user } = show()
+    await user.click(screen.getByText(copy.details))
+    const select = screen.getByLabelText(copy.minRating)
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual([copy.minRatingNone, '7,5+', '8+', '8,5+', '9+', '9,5+'])
+
+    await user.selectOptions(select, '8.5')
+
+    expect(screen.getByText(/nota 8,5\+/)).toBeTruthy()
+  })
+
+  it('comes open with a Nota mínima or votes asked, and keeps an odd vote count', () => {
+    render(
+      <NewSession
+        options={OPTIONS}
+        draft={{
+          fields: {
+            attendees: ['bruno'],
+            moods: [],
+            minRating: 9,
+            minVotes: 2500,
+          },
+          reading: null,
+        }}
+      />,
+    )
+    expect(screen.getByLabelText(copy.minRating)).toHaveProperty('value', '9')
+    expect(screen.getByLabelText(copy.minVotes)).toHaveProperty('value', '2500')
   })
 })
 

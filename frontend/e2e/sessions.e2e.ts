@@ -188,6 +188,27 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page.getByLabel('Criança')).toHaveValue('7')
 })
 
+test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', async ({
+  page,
+}) => {
+  // Reads only, so both projects run it: no Session is opened.
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+
+  await page
+    .getByLabel('Em uma frase', { exact: false })
+    .fill('algo leve, nota 8 ou mais')
+  await page.getByRole('button', { name: 'Ler' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+
+  const select = page.getByLabel('Nota mínima no IMDb')
+  await expect(select).toHaveValue('8')
+  await expect(page.getByRole('status')).toContainText('nota 8+ no IMDb')
+  await select.selectOption('9')
+  await expect(page.getByText(/· nota 9\+/)).toBeVisible()
+})
+
 test('the form says why it refused, and “o gosto de uma Pessoa” orders', async ({
   page,
 }, info) => {
@@ -304,6 +325,49 @@ test('the Dono shares the current films with a Presente who has no login', async
     await expect(
       participant.getByRole('button', { name: 'Enviar' }),
     ).toHaveCount(0)
+  })
+})
+
+// The Código da Sessão (#646): read under the QR on the Cartaz, typed on
+// /participar from a device with no link, it lands on the Session's link.
+test('a Presente types the code from the Cartaz and lands on the Session link', async ({
+  page,
+  browser,
+}, info) => {
+  const { person } = guestOf(info)
+  const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await page.getByRole('button', { name: 'Mostrar QR' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
+  const shown = dialog.getByLabel(/^Código da Sessão: /u)
+  await expect(shown).toBeVisible()
+  await snap(page, info, 'sessao-qr-codigo')
+  const code = (await shown.textContent()) ?? ''
+  expect(code).toMatch(/^[A-Z2-9]{6}$/u)
+
+  const typing = new URL('/participar', page.url()).href
+  await asParticipant(browser, typing, async (participant) => {
+    await expect(
+      participant.getByRole('heading', { name: 'Tenho um código' }),
+    ).toBeVisible()
+    const field = participant.getByRole('textbox', {
+      name: /Código da Sessão/u,
+    })
+    await field.fill('ZZZZZZ')
+    await participant.getByRole('button', { name: 'Entrar' }).click()
+    await expect(field).toHaveAccessibleDescription(
+      'Esse código não existe. Confira as letras no Cartaz.',
+    )
+    await snap(participant, info, 'participar-codigo-inexistente')
+    await field.fill(code.toLowerCase())
+    await participant.getByRole('button', { name: 'Entrar' }).click()
+    await expect(
+      participant.getByRole('heading', { name: 'Quem é você?' }),
+    ).toBeVisible()
+    expect(new URL(participant.url()).searchParams.get('sessao')).toBe(
+      opened.session.id,
+    )
   })
 })
 
