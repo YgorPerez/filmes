@@ -46,6 +46,9 @@ export const ERROR_CODES = [
   'unknown_import',
   'ambiguous_import',
   'internal',
+  // A public page (#591) that is not there for the viewer: not public, not
+  // claimed, or unknown.
+  'not_found',
   // What `person remove` cannot find or tell apart, by what it removes.
   'unknown_stated',
   'ambiguous_stated',
@@ -74,7 +77,9 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
- * Voto after Hoje é este, a nomination and managing a Casa have them. */
+ * Voto after Hoje é este, a nomination, managing a Casa, closing a Perfil
+ * not her own, a Lista too long, a Seguir, a Curtida, a Comentário público
+ * and Moderação have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -135,11 +140,37 @@ const ERROR_REASONS = [
   // A Casa's Serviços (#494, `invalid_usage`): a provider id that is no
   // streaming service of Brazil on TMDB's list.
   'unknown_service',
+  // A Conta opening or closing a Perfil that is not her own (#591,
+  // `invalid_usage`).
+  'not_self',
+  // A Lista over `[film_lists] max_films` (#595, `invalid_usage`).
+  'too_many_films',
+  // Seguir (#597, `invalid_usage`): her own Perfil, or with no Conta.
+  'self_follow',
+  'no_account',
+  // Curtidas and Comentários públicos (#601, `invalid_usage`): a target of
+  // no kind they take, a heart on her own item, a comment with no text or
+  // over `COMMENT_MAX`.
+  'invalid_target',
+  'self_heart',
   // Which quota of the Conta a write met (#527, `quota_exceeded`): the
   // Pessoas she keeps, her open Sessions, the imports of the day.
   'people_quota',
   'sessions_quota',
   'imports_quota',
+  // Deleting one's Conta (#606, `invalid_usage`): the handle typed does
+  // not match, or the store keeps every write in git history.
+  'wrong_handle',
+  'git_store',
+  // Moderação (#603, `invalid_usage`): blocking or reporting herself, a
+  // Conta that is no admin, a target of no known kind, a reason not in the
+  // list, "other" with no text, a text too long.
+  'self_block',
+  'self_flag',
+  'not_admin',
+  'invalid_reason',
+  'text_required',
+  'text_too_long',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

@@ -6,12 +6,13 @@ import { MENU_ROW } from './kit/menu-row'
 import { Avatar } from './kit/person'
 import { CREDITS_PATH, SiteFooter } from './kit/site-footer'
 import { Alert } from './kit/status'
+import { NotFound } from './lost'
 import { OPERATIONS } from './operations.copy'
 import { SHELL } from './shell.copy'
 
 // The app shell (DESIGN.md, Barra do topo e abas): the case-black top bar
 // with "filmes", the Catálogo search (#476) and the Dono's avatar, which
-// opens her menu (Operações for an admin, and Sair); on the phone the five tabs sit fixed at the bottom,
+// opens her menu (Operações for an admin, and Sair); on the phone the six tabs sit fixed at the bottom,
 // and from 900px they move up into the top bar. An admin also sees, under
 // the bar, the strip of a push that keeps failing. Under the page, the
 // footer with the sources' credits (#292). Every Dono page sits in it;
@@ -33,10 +34,18 @@ const TABS: readonly Tab[] = [
   { key: 'home', href: '/', icon: 'home' },
   { key: 'sessions', href: '/sessoes', icon: 'film' },
   { key: 'gallery', href: '/galeria', icon: 'gallery' },
+  // What the Pessoas she follows leave public (#599).
+  { key: 'feed', href: '/feed', icon: 'feed' },
   // The Casas are groups of Pessoas (#487), under their tab.
   { key: 'people', href: '/pessoas', icon: 'people', also: ['/casas'] },
-  // `/trakt` is reached from Meu gosto's imports (#274).
-  { key: 'taste', href: '/meu-gosto', icon: 'taste', also: ['/trakt'] },
+  // `/trakt` is reached from Meu gosto's imports (#274), `/listas` from
+  // its Perfil card (#596).
+  {
+    key: 'taste',
+    href: '/meu-gosto',
+    icon: 'taste',
+    also: ['/trakt', '/listas'],
+  },
 ]
 
 const under = (path: string, root: string) =>
@@ -295,20 +304,65 @@ export function AppShell({
  * footer knows when it is on the credits. */
 export function OutsideShell({
   path = '',
+  signIn = false,
   children,
 }: {
   path?: string
+  /** "Entrar" at the bar's right, for a public page a visitor reads
+   * (the Perfil, #594). */
+  signIn?: boolean
   children: ReactNode
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="bg-case text-case-ink">
-        <div className={`${BAR} max-w-[720px]`}>
+        <div className={`${BAR} max-w-[720px] justify-between`}>
           <Brand />
+          {signIn && (
+            <a
+              href="/entrar"
+              className="inline-flex min-h-touch items-center font-display text-control text-case-ink underline underline-offset-3"
+            >
+              {SHELL.signIn}
+            </a>
+          )}
         </div>
       </header>
       {children}
       <SiteFooter current={path === CREDITS_PATH} />
     </div>
+  )
+}
+
+/** The frame of a public page (the Perfil and its lists, #594, #599) for
+ * whoever looks: a visitor's bar with "Entrar", or a Dono's app shell with
+ * no tab marked. */
+export function PublicShell({
+  owner,
+  children,
+}: {
+  owner: ShellOwner | null
+  children: ReactNode
+}) {
+  if (!owner) return <OutsideShell signIn>{children}</OutsideShell>
+  return (
+    <AppShell owner={owner} path="" alert={null}>
+      {children}
+    </AppShell>
+  )
+}
+
+/** A public page's pt-BR 404, in the frame of whoever looks. */
+export function PublicNotFound({ owner }: { owner: ShellOwner | null }) {
+  if (!owner)
+    return (
+      <OutsideShell>
+        <NotFound owner={false} />
+      </OutsideShell>
+    )
+  return (
+    <AppShell owner={owner} path="" alert={null}>
+      <NotFound />
+    </AppShell>
   )
 }

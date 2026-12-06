@@ -47,7 +47,8 @@ export async function sessionPeople(
   toChoose = false,
   keep: readonly string[] = [],
 ): Promise<Outcome<SessionPerson[]>> {
-  const listed = await engine.run(readPeople)
+  // To choose from, only the Pessoas the Conta sees.
+  const listed = await engine.run(toChoose ? readVisiblePeople : readPeople)
   if (listed.exitCode !== 0) return listed
   let chosen = listed.output
   if (toChoose) {

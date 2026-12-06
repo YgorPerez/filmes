@@ -1,0 +1,115 @@
+import { field, within } from './form-fields'
+
+// Curtidas and Comentários públicos on a page (#602, map #459): what their
+// forms post (`REACTIONS_SEND_PATH`) and what the page hears back in
+// `?reacao=`. The read a page's loader makes is in `reactions.ts`. An entry
+// of the Diário has them on `/u/<handle>/diario/<id>`; a Lista (#596) takes
+// them with `readReactions` in its loader and `<Reactions>` on its page.
+// Shared by the pages and the server (`platform/reactions.ts`), so nothing
+// here imports the engine outside a handler.
+
+/** Where the forms of Curtidas and comments post. */
+export const REACTIONS_SEND_PATH = '/reacoes/enviar'
+
+/** The public page of an entry of her Diário. */
+export const diaryEntryPath = (handle: string, id: string) =>
+  `/u/${encodeURIComponent(handle)}/diario/${encodeURIComponent(id)}`
+
+/** An item a Curtida or a comment is about: `diary:<id>` or `list:<id>`. */
+const TARGET = /^(?:diary|list):[0-9a-z-]+$/
+
+const isReactionTarget = (value: unknown): value is string =>
+  typeof value === 'string' && TARGET.test(value)
+
+/** A comment's id: the day it was written and a number. */
+const isCommentId = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}-\d+$/.test(value)
+
+/** A path of this site to go back to, with no query: never another
+ * site's (`//host`). */
+const BACK = /^\/(?!\/)[\w.~/-]*$/
+
+/** One post: a Curtida, its undoing, a comment, its edit, its removal. The
+ * page it came from (`back`) is where the answer goes. */
+export type ReactionPost =
+  | { kind: 'heart' | 'unheart'; target: string; back: string }
+  | { kind: 'comment'; target: string; text: string; back: string }
+  | { kind: 'edit'; id: string; text: string; back: string }
+  | { kind: 'remove'; id: string; back: string }
+
+/** The post, or null when a field holds what the page never sends. */
+export function parseReactionForm(form: FormData): ReactionPost | null {
+  const back = field(form, 'voltar')
+  if (back === undefined || !BACK.test(back)) return null
+  const target = field(form, 'alvo')
+  const id = field(form, 'id')
+  // The engine says what an empty or too long text is.
+  const raw = form.get('texto')
+  const text = typeof raw === 'string' ? raw : ''
+  switch (form.get('acao')) {
+    case 'curtir':
+    case 'descurtir':
+      return isReactionTarget(target)
+        ? {
+            kind: form.get('acao') === 'curtir' ? 'heart' : 'unheart',
+            target,
+            back,
+          }
+        : null
+    case 'comentar':
+      return isReactionTarget(target)
+        ? { kind: 'comment', target, text, back }
+        : null
+    case 'editar-comentario':
+      return isCommentId(id) ? { kind: 'edit', id, text, back } : null
+    case 'apagar-comentario':
+      return isCommentId(id) ? { kind: 'remove', id, back } : null
+    default:
+      return null
+  }
+}
+
+/** What `?reacao=` says: what went through, or why not. */
+const REACTION_ANSWERS = [
+  'comentado',
+  'editado',
+  'apagado',
+  // The text is empty or over 2.000 letters.
+  'pedido',
+  // The item or the comment is gone, private now, or out of her sight.
+  'alvo',
+  // A Dono from before the sign-up, with no Conta of her own.
+  'conta',
+  // The engine cannot run here, or failed in a way that passes.
+  'indisponivel',
+  // The engine failed in a way waiting does not fix.
+  'falha',
+] as const
+export type ReactionAnswer = (typeof REACTION_ANSWERS)[number]
+export const isReactionAnswer = within(REACTION_ANSWERS)
+
+/** `?comentario=`, the comment whose edit form is open. */
+export const commentParam = (value: unknown): string | undefined =>
+  isCommentId(value) ? value : undefined
+
+/** Where a post goes back: the page, with the answer and the comment
+ * whose form stays open, at the hearts or the comments. */
+export function reactionsHref(
+  back: string,
+  {
+    answer,
+    editing,
+    at,
+  }: { answer?: ReactionAnswer; editing?: string; at?: string } = {},
+): string {
+  const query = new URLSearchParams()
+  if (answer) query.set('reacao', answer)
+  if (editing) query.set('comentario', editing)
+  const text = query.toString()
+  return `${back}${text ? `?${text}` : ''}${at ? `#${at}` : ''}`
+}
+
+/** `<kind>:<id>` when it is an item Curtidas and comments are about, else
+ * null. */
+export const reactionTarget = (value: unknown): string | null =>
+  isReactionTarget(value) ? value : null

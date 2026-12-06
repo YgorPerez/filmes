@@ -110,6 +110,11 @@ export {
   type ExportResult,
 } from './export/export.ts'
 export { IMDB_HEADER } from './export/imdb.ts'
+export {
+  exportMyData,
+  type MyData,
+  type MyDataInput,
+} from './export/my-data.ts'
 export { resolveAttendees } from './recommendation/attendees.ts'
 export {
   attributionsOf,
@@ -832,6 +837,13 @@ export {
   type RemoveKeeperInput,
 } from './people/claim.ts'
 export {
+  accountDeletion,
+  deleteMyAccount,
+  type AccountDeletion,
+  type DeletedAccount,
+  type DeleteMyAccountInput,
+} from './people/delete-account.ts'
+export {
   grantAccess,
   revokeAccess,
   type AccessResult,
@@ -1147,3 +1159,144 @@ export {
   type SeedTileOrigin,
   type SeedTile,
 } from './recommendation/seed-grid.ts'
+export {
+  canSee,
+  isPublic,
+  profileTarget,
+  visibilityFor,
+  type SocialItem,
+  type Viewer,
+  type Visibility,
+} from './social/visibility.ts'
+export {
+  publicProfile,
+  setProfilePublic,
+  type PublicProfile,
+  type PublicProfileInput,
+  type SetProfilePublicInput,
+  type SetProfilePublicResult,
+} from './social/profile.ts'
+export {
+  DIARY_PAGE_SIZE,
+  WRITEUP_MAX,
+  diaryAdd,
+  diaryEdit,
+  diaryEntry,
+  diaryList,
+  diaryRemove,
+  type DiaryAddInput,
+  type DiaryEditInput,
+  type DiaryEntryInput,
+  type DiaryEntryJson,
+  type DiaryList,
+  type DiaryListInput,
+  type DiaryRemoveInput,
+  type DiaryRemoveResult,
+} from './social/diary.ts'
+export type { DiaryEntry } from './social/diary-file.ts'
+export {
+  listClone,
+  listCreate,
+  listDelete,
+  listEdit,
+  listGet,
+  listsOf,
+  type FilmListItemInput,
+  type FilmListItemJson,
+  type FilmListJson,
+  type ListCreateInput,
+  type ListEditInput,
+  type ListGetInput,
+  type ListsOfInput,
+} from './social/lists.ts'
+export {
+  heart,
+  unheart,
+  type HeartInput,
+  type HeartResult,
+} from './social/hearts.ts'
+export {
+  COMMENT_MAX,
+  COMMENT_PAGE_SIZE,
+  comment,
+  commentEdit,
+  commentRemove,
+  publicComments,
+  type CommentEditInput,
+  type CommentInput,
+  type CommentPage,
+  type CommentRemoveInput,
+  type CommentRemoveResult,
+  type CommentsInput,
+  type PublicCommentJson,
+} from './social/comments.ts'
+export type { PublicComment } from './social/comment-file.ts'
+export {
+  socialCounts,
+  type SocialCount,
+  type SocialCountsInput,
+} from './social/social-counts.ts'
+export { socialTarget } from './social/targets.ts'
+export {
+  FOLLOW_PAGE_SIZE,
+  follow,
+  followers,
+  following,
+  unfollow,
+  type FollowInput,
+  type FollowList,
+  type FollowListInput,
+  type FollowPerson,
+  type FollowResult,
+} from './social/follows.ts'
+export {
+  FLAG_REASONS,
+  FLAG_STATUSES,
+  FLAG_TEXT_MAX,
+  block,
+  dismissFlag,
+  flag,
+  flags,
+  hide,
+  profileHide,
+  unblock,
+  unhide,
+  type BlockInput,
+  type BlockResult,
+  type DismissFlagInput,
+  type DismissFlagResult,
+  type Flag,
+  type FlagInput,
+  type FlagReason,
+  type FlagResult,
+  type FlagStatus,
+  type FlagsInput,
+  type HideInput,
+  type HideResult,
+  type ProfileHideInput,
+  type UnhideInput,
+} from './social/moderation.ts'
+export {
+  blocking,
+  flagQueue,
+  type BlockedPerson,
+  type FlagView,
+} from './social/moderation-views.ts'
+export {
+  FEED_PAGE_SIZE,
+  feed,
+  type FeedDiaryEntry,
+  type FeedFilm,
+  type FeedInput,
+  type FeedItem,
+  type FeedList,
+  type FeedPage,
+  type FeedPerson,
+} from './social/feed.ts'
+export {
+  friendsWatched,
+  type FriendEntry,
+  type FriendWatched,
+  type FriendsWatched,
+  type FriendsWatchedInput,
+} from './social/friends-watched.ts'

@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // The app shell around every Dono page: the top bar with the avatar's
-// menu, the five tabs in their two places, and the push strip for an admin.
+// menu, the six tabs in their two places, and the push strip for an admin.
 import type { PushStatus } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { AppShell, OutsideShell } from './shell'
+import { AppShell, OutsideShell, PublicNotFound, PublicShell } from './shell'
 
 afterEach(cleanup)
 
@@ -62,7 +62,7 @@ describe('AppShell', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
-  it('has the five tabs in both places', () => {
+  it('has the six tabs in both places', () => {
     show({ admin: true })
     const bars = tabBars()
     expect(bars).toHaveLength(2)
@@ -75,6 +75,7 @@ describe('AppShell', () => {
         ['Início', '/'],
         ['Sessões', '/sessoes'],
         ['Galeria', '/galeria'],
+        ['Feed', '/feed'],
         ['Pessoas', '/pessoas'],
         ['Meu gosto', '/meu-gosto'],
       ])
@@ -255,5 +256,37 @@ describe('OutsideShell', () => {
         .getByRole('link', { name: 'Créditos das fontes' })
         .getAttribute('aria-current'),
     ).toBeNull()
+  })
+})
+
+describe('PublicShell and PublicNotFound', () => {
+  const BRUNO = { name: 'Bruno', admin: false, email: 'bruno@example.org' }
+
+  it('frames a public page with Entrar for a visitor, and in the app for a Dono', () => {
+    render(
+      <PublicShell owner={null}>
+        <main>o perfil</main>
+      </PublicShell>,
+    )
+    expect(screen.getByRole('link', { name: 'Entrar' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Seções' })).toBeNull()
+    cleanup()
+    render(
+      <PublicShell owner={BRUNO}>
+        <main>o perfil</main>
+      </PublicShell>,
+    )
+    expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull()
+    expect(screen.getAllByRole('navigation', { name: 'Seções' })).toHaveLength(
+      2,
+    )
+  })
+
+  it('says the page is not there, in either frame', () => {
+    for (const owner of [null, BRUNO]) {
+      render(<PublicNotFound owner={owner} />)
+      expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
+      cleanup()
+    }
   })
 })

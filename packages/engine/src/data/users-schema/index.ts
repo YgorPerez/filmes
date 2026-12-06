@@ -7,10 +7,12 @@ import { documents } from './01_documents.ts'
 import { accounts } from './02_accounts.ts'
 import { keptBeforeSignUp } from './03_kept_before_sign_up.ts'
 import { claimLinks } from './04_claim_links.ts'
+import { erasures } from './05_erasures.ts'
 
 export const USERS_MIGRATIONS: readonly string[] = [
   documents,
   accounts,
   keptBeforeSignUp,
   claimLinks,
+  erasures,
 ]

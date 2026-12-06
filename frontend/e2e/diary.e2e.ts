@@ -1,0 +1,86 @@
+// The Diário (#593), over the build and on the fixture copy: a Dono opens it
+// from Meu gosto, registers a film with a Nota and a Resenha, sees it in the
+// list, edits it and removes it. Each project logs in as a Dono of its own,
+// so the phone's Diário and the desktop's never meet on the shared server.
+// `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
+
+import { type Page } from '@playwright/test'
+import {
+  addOwner,
+  expect,
+  loginAs,
+  notice,
+  section,
+  snap,
+  test,
+} from './support'
+
+const entries = (page: Page) => section(page, 'Suas entradas')
+
+test('registers a film with a Nota and a Resenha, edits it, removes it', async ({
+  page,
+}, info) => {
+  const email = `diario-${info.project.name}@example.org`
+  await addOwner(`Diário ${info.project.name}`, email)
+  await loginAs(page, email)
+
+  await page.goto('/meu-gosto')
+  await snap(page, info, 'meu-gosto-notas', section(page, 'Notas'))
+  await page.getByRole('link', { name: 'Diário', exact: true }).click()
+  await expect(page).toHaveURL(/\/diario$/)
+  await expect(entries(page)).toContainText('Nenhuma entrada ainda.')
+
+  const search = section(page, 'Buscar no Catálogo')
+  await search.getByRole('searchbox').fill('farol')
+  await search.getByRole('button', { name: 'Buscar' }).click()
+  await page
+    .getByRole('link', { name: 'Registrar O Farol de Areia (2012)' })
+    .click()
+
+  const form = page.getByRole('form', {
+    name: 'Registrar O Farol de Areia (2012)',
+  })
+  await form.getByLabel('Quando você viu').fill('2026-11-18')
+  await form.getByRole('radio', { name: '9', exact: true }).check()
+  await form
+    .getByRole('textbox', { name: /^Resenha/ })
+    .fill('A última meia hora, no farol.')
+  await snap(page, info, 'diario-registrar')
+  await form.getByRole('button', { name: 'Registrar' }).click()
+
+  await expect(notice(page)).toHaveText('Filme registrado no Diário.')
+  const row = entries(page).getByRole('listitem')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('O Farol de Areia')
+  await expect(row).toContainText('visto em 18 nov 2026 · nota 9')
+  await expect(row).toContainText('A última meia hora, no farol.')
+  await snap(page, info, 'diario-lista')
+
+  await row
+    .getByRole('link', { name: 'Editar a entrada de O Farol de Areia' })
+    .click()
+  const edit = page.getByRole('form', { name: 'Editar O Farol de Areia' })
+  await expect(edit.getByRole('textbox', { name: /^Resenha/ })).toHaveValue(
+    'A última meia hora, no farol.',
+  )
+  await edit.getByRole('radio', { name: '7', exact: true }).check()
+  await edit.getByRole('checkbox', { name: 'A Resenha tem spoiler' }).check()
+  await snap(page, info, 'diario-editar')
+  await edit.getByRole('button', { name: 'Salvar' }).click()
+
+  await expect(notice(page)).toHaveText('Entrada salva.')
+  await expect(row).toContainText('nota 7')
+  await expect(row.getByText('A última meia hora, no farol.')).toBeHidden()
+  await row.getByText('Mostrar spoiler').click()
+  await expect(row.getByText('A última meia hora, no farol.')).toBeVisible()
+  await snap(page, info, 'diario-spoiler')
+
+  await row
+    .getByRole('link', { name: 'Editar a entrada de O Farol de Areia' })
+    .click()
+  await page.getByText('Apagar esta entrada').click()
+  await page.getByRole('button', { name: 'Apagar de vez' }).click()
+
+  await expect(notice(page)).toHaveText('Entrada apagada.')
+  await expect(entries(page)).toContainText('Nenhuma entrada ainda.')
+})

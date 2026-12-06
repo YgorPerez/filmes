@@ -13,6 +13,7 @@ import {
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
 } from './film-page.fixture'
+import { FRIENDS_WATCHED } from './friends-watched.fixture'
 
 afterEach(cleanup)
 
@@ -116,6 +117,27 @@ describe('FilmScreen', () => {
     expect(
       within(header).getByRole('heading', { level: 1, name: 'Cais 2' }),
     ).toBeTruthy()
+  })
+
+  it('has "Registrar no diário" for the film and the friends who watched it', () => {
+    render(<FilmScreen page={FILM_PAGE_SAMPLE} friends={FRIENDS_WATCHED} />)
+    const you = screen.getByRole('region', { name: FILM_PAGE.you })
+    expect(
+      within(you).getByRole('link', { name: FILM_PAGE.logDiary }),
+    ).toHaveProperty(
+      'href',
+      expect.stringContaining(`/diario?filme=${FILM_PAGE_SAMPLE.id}`),
+    )
+    expect(
+      screen.getByRole('region', { name: 'Amigos que viram' }),
+    ).toBeTruthy()
+  })
+
+  it('leaves out the friends when they could not be read', () => {
+    render(<FilmScreen page={FILM_PAGE_SAMPLE} friends={null} />)
+    expect(
+      screen.queryByRole('region', { name: 'Amigos que viram' }),
+    ).toBeNull()
   })
 
   it('says the engine failed', () => {
