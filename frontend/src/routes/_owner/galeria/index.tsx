@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { readGallery } from '#/content/gallery'
 import { gallerySearch } from '#/content/gallery-search'
 import { GalleryScreen } from '#/ui/gallery'
+import { postSeen } from '#/ui/gallery-seen'
 
 export const Route = createFileRoute('/_owner/galeria/')({
   validateSearch: gallerySearch,
@@ -18,6 +19,7 @@ function GalleryRoute() {
     <GalleryScreen
       gallery={Route.useLoaderData()}
       search={search}
+      sendSeen={postSeen}
       onSearch={(next, hash) =>
         navigate({ search: next, hash, resetScroll: hash === undefined })
       }
