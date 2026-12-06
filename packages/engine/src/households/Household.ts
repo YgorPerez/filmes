@@ -12,19 +12,23 @@
 //     defaults:
 //       moods: [leve]
 //       no_sad: true
+//     services: [8, 307]
 //     ---
 //
 // `defaults` (#489) are the Programa fields of `presets.toml`, with its
 // keys, that a Session started from the Casa takes; absent when there are
-// none. The keys this version does not know (the services and list of
-// later tickets) are kept as they are and written back after these.
+// none. `services` are its Serviços (#494), TMDB provider ids, absent with
+// none. The keys this version does not know (the list of later tickets)
+// are kept as they are and written back after these.
 
 import { Effect } from 'effect'
+import { pyInt } from '../compat/fact-id.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { formatMarkdown, parseMarkdown } from '../data/markdown.ts'
 import {
   isMapping,
   isPyDate,
+  isPyInt,
   isSequence,
   pyDate,
   pyReprValue,
@@ -33,7 +37,6 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import { pyInt } from '../compat/fact-id.ts'
 import {
   decodePresetToml,
   presetToml,
@@ -57,6 +60,8 @@ export interface Household {
   readonly createdOn: string
   /** What a Session started from the Casa takes (#489). */
   readonly defaults: PresetFields
+  /** Its Serviços (#494): TMDB provider ids, in the order they were set. */
+  readonly services: readonly number[]
   /** The frontmatter keys this version does not read, kept for the
    * next write. */
   readonly rest: YamlMapping
@@ -68,6 +73,7 @@ const KNOWN = new Set([
   'created_by',
   'created_on',
   'defaults',
+  'services',
 ])
 
 const invalid = (message: string) => engineError('invalid_data', message)
@@ -89,6 +95,7 @@ const decodeHousehold = (
     const createdBy = text(frontmatter.get('created_by'))
     const createdOn = frontmatter.get('created_on')
     const members = frontmatter.get('members') ?? []
+    const services = frontmatter.get('services') ?? []
     if (name === null || createdBy === null)
       return yield* invalid(`${file}: a Casa precisa de name e created_by`)
     if (createdOn === undefined || !(isPyDate(createdOn) || text(createdOn)))
@@ -100,6 +107,15 @@ const decodeHousehold = (
     const defaults = frontmatter.get('defaults') ?? new Map()
     if (!isMapping(defaults))
       return yield* invalid(`${file}: defaults precisa ser um mapa`)
+    const ids = isSequence(services)
+      ? services.flatMap((s) =>
+          isPyInt(s) && typeof s.int === 'number' ? [s.int] : [],
+        )
+      : []
+    if (!isSequence(services) || ids.length !== services.length)
+      return yield* invalid(
+        `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
+      )
     return {
       slug,
       name,
@@ -109,6 +125,7 @@ const decodeHousehold = (
       defaults: yield* decodePresetToml(yamlToJson(defaults), (why) =>
         invalid(`${file}: defaults: ${why}`),
       ),
+      services: ids,
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
   })
@@ -179,6 +196,11 @@ export const writeHousehold = (
           ['created_by', household.createdBy],
           ['created_on', pyDate(household.createdOn)],
           ...defaultsEntry(household.defaults),
+          ...(household.services.length === 0
+            ? []
+            : ([
+                ['services', household.services.map((id) => pyInt(id))],
+              ] as const)),
           ...household.rest,
         ]),
       ),

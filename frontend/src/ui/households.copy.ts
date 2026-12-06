@@ -66,6 +66,7 @@ export const HOUSEHOLDS = {
     renomeada: 'Nome gravado.',
     posta: 'Pessoa posta na Casa.',
     tirada: 'Pessoa tirada da Casa.',
+    servicos: 'Serviços gravados.',
   } satisfies Record<HouseholdNotice, string>,
   refusals: {
     nome: 'A Casa precisa de um nome.',
@@ -74,6 +75,9 @@ export const HOUSEHOLDS = {
     fora: 'Essa Pessoa já não estava na Casa.',
     'ultimo-dono':
       'É o último Dono da Casa: ponha outro Dono antes de tirá-lo.',
+    servico: 'Esse serviço não está na lista do Brasil.',
+    'servicos-fora':
+      'A lista de serviços do Brasil não abriu agora: dá para tirar um serviço, não pôr. Tente de novo daqui a pouco.',
     acao: 'O formulário veio incompleto. Tente de novo.',
     indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
     falha:

@@ -354,6 +354,12 @@ export {
   type MemberInput,
 } from './households/households.ts'
 export {
+  setHouseholdServices,
+  streamingServices,
+  type HouseholdServicesInput,
+  type StreamingServicesJson,
+} from './households/services.ts'
+export {
   castVotes,
   votedBy,
   latestVotes,
@@ -575,6 +581,7 @@ export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
   WATCH_PROVIDER_KINDS,
+  type StreamingService,
   type WatchProvider,
   type WatchProviderKind,
   type WatchProviders,

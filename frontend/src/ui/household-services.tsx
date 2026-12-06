@@ -1,0 +1,221 @@
+import type { StreamingService } from '@filmes/engine'
+import { useId, useState } from 'react'
+import { householdActionPath } from '#/content/household-form'
+import type { HouseholdServices } from '#/platform/households'
+import { SERVICES } from './household-services.copy'
+import { buttonVariants } from './kit/button-variants'
+import { FIELD } from './kit/field'
+import { FieldLabel } from './kit/field-label'
+import { PostForm } from './kit/post-form'
+
+// A Casa's Serviços (#494), on its page between "Quem está" and the bottom
+// folds: the streaming services it has, which Só o que temos reads. The
+// most common services of Brazil (TMDB's list, JustWatch's data, in its
+// order) are logo toggles; the rest come up by name in a search under
+// them. One form posts every marked one (`acao=servicos`, `servico` per
+// id), and "dados: JustWatch" goes wherever its data shows. Without the
+// list, the Casa's own are there to take out, and nothing to put in.
+
+/** How many of the list are toggles; the rest are found by name. */
+const COMMON_SERVICES = 12
+
+/** At most this many search results show at once. */
+const MATCHES = 8
+
+/** Lower case without accents, for the search. */
+const folded = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** One service as a toggle: its logo and name, marked when the Casa has
+ * it. */
+function Toggle({
+  service,
+  checked,
+  onChange,
+}: {
+  service: { id: number; name: string | null; logo: string | null }
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const name = service.name ?? SERVICES.unknownName(service.id)
+  return (
+    <li className="flex">
+      <label className="flex min-h-touch w-full cursor-pointer items-center gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface px-sm py-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
+        <input
+          type="checkbox"
+          name="servico"
+          value={service.id}
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="size-5 shrink-0 accent-ink"
+        />
+        {service.logo !== null && (
+          <img
+            src={service.logo}
+            alt=""
+            loading="lazy"
+            width={32}
+            height={32}
+            className="size-8 shrink-0 rounded-case border border-rule object-cover"
+          />
+        )}
+        <span className="min-w-0 font-display text-control text-ink">
+          {name}
+        </span>
+      </label>
+    </li>
+  )
+}
+
+const GRID = 'grid grid-cols-1 gap-sm min-[420px]:grid-cols-2 sm:grid-cols-3'
+
+/** The services not among the common ones: the Casa's always, and the
+ * ones whose name has what was typed. */
+function Others({
+  rest,
+  picked,
+  toggle,
+}: {
+  rest: readonly StreamingService[]
+  picked: ReadonlySet<number>
+  toggle: (id: number, on: boolean) => void
+}) {
+  const [query, setQuery] = useState('')
+  // The Casa's, and each one toggled here, stay in place when unmarked.
+  const [kept, setKept] = useState<ReadonlySet<number>>(
+    () => new Set(rest.filter((s) => picked.has(s.id)).map((s) => s.id)),
+  )
+  const typed = folded(query.trim())
+  const pattern = new RegExp(typed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const found =
+    typed === '' ? [] : rest.filter((s) => pattern.test(folded(s.name)))
+  const matches = found.filter((s) => !kept.has(s.id)).slice(0, MATCHES)
+  const shown = [...rest.filter((s) => kept.has(s.id)), ...matches]
+  return (
+    <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
+      <FieldLabel label={SERVICES.search} hint={SERVICES.searchHint}>
+        <input
+          type="search"
+          value={query}
+          placeholder={SERVICES.searchPlaceholder}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.preventDefault()
+          }}
+          autoComplete="off"
+          enterKeyHint="search"
+          className={`${FIELD} w-full`}
+        />
+      </FieldLabel>
+      {typed !== '' && found.length === 0 && (
+        <p className="text-meta text-ink-2">{SERVICES.noMatch(query.trim())}</p>
+      )}
+      {shown.length > 0 && (
+        <ul aria-label={SERVICES.search} className={GRID}>
+          {shown.map((service) => (
+            <Toggle
+              key={service.id}
+              service={service}
+              checked={picked.has(service.id)}
+              onChange={(on) => {
+                setKept((now) => new Set(now).add(service.id))
+                toggle(service.id, on)
+              }}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+export function HouseholdServicesSection({
+  household,
+  services,
+}: {
+  /** The Casa's slug. */
+  household: string
+  services: HouseholdServices
+}) {
+  const heading = useId()
+  const [picked, setPicked] = useState<ReadonlySet<number>>(
+    () => new Set(services.chosen.map((s) => s.id)),
+  )
+  const toggle = (id: number, on: boolean) =>
+    setPicked((now) => {
+      const next = new Set(now)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const offered = services.offered
+  const common = offered?.slice(0, COMMON_SERVICES) ?? []
+  const rest = offered?.slice(COMMON_SERVICES) ?? []
+  // The Casa's that the list does not give (or all, without it).
+  const listed = new Set(offered?.map((s) => s.id))
+  const unlisted = services.chosen.filter((s) => !listed.has(s.id))
+  return (
+    <section
+      aria-labelledby={heading}
+      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
+      <div className="flex flex-col gap-xs">
+        <h2 id={heading} className="font-display text-title">
+          {SERVICES.title}
+        </h2>
+        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+          {SERVICES.lead}
+        </p>
+      </div>
+      <PostForm
+        action={householdActionPath(household)}
+        label={SERVICES.title}
+        className="flex flex-col gap-lg"
+      >
+        {(busy) => (
+          <>
+            <input type="hidden" name="acao" value="servicos" />
+            {offered === null && (
+              <p className="text-meta text-ink-2">
+                {SERVICES.offline}
+                {unlisted.length === 0 && ` ${SERVICES.none}`}
+              </p>
+            )}
+            {common.length + unlisted.length > 0 && (
+              <ul
+                aria-label={offered === null ? SERVICES.title : SERVICES.common}
+                className={GRID}
+              >
+                {[...common, ...unlisted].map((service) => (
+                  <Toggle
+                    key={service.id}
+                    service={service}
+                    checked={picked.has(service.id)}
+                    onChange={(on) => toggle(service.id, on)}
+                  />
+                ))}
+              </ul>
+            )}
+            {rest.length > 0 && (
+              <Others rest={rest} picked={picked} toggle={toggle} />
+            )}
+            <div className="flex flex-wrap items-center gap-md">
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonVariants({ variant: 'commit' })}
+              >
+                {busy ? SERVICES.saving : SERVICES.save}
+              </button>
+              {offered !== null && (
+                <span className="text-source text-ink-2">
+                  {SERVICES.attribution}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </PostForm>
+    </section>
+  )
+}

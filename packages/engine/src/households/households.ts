@@ -40,6 +40,8 @@ export interface HouseholdJson {
   readonly createdOn: string
   /** What a Session started from it takes (#489): the Programa fields. */
   readonly defaults: PresetFields
+  /** Its Serviços (#494): TMDB provider ids. */
+  readonly services: readonly number[]
 }
 
 type WriteError = EngineError | SqliteError | GitError
@@ -47,13 +49,14 @@ type WriteError = EngineError | SqliteError | GitError
 /** The longest name a Casa takes. */
 const NAME_MAX = 60
 
-const toJson = (h: Household): HouseholdJson => ({
+export const toJson = (h: Household): HouseholdJson => ({
   household: h.slug,
   name: h.name,
   members: h.members,
   createdBy: h.createdBy,
   createdOn: h.createdOn,
   defaults: h.defaults,
+  services: h.services,
 })
 
 /** The request's Dono; a Pessoa who is not one manages no Casa. */
@@ -102,7 +105,7 @@ const nameOf = (raw: string) => {
 }
 
 /** One commit, by the Dono, that changes the Casa she can see. */
-const change = <A>(
+export const change = <A>(
   slug: string,
   message: string,
   use: (h: Household, dono: Person) => Effect.Effect<A, EngineError, DataStore>,
@@ -159,6 +162,7 @@ export const createHousehold = (
             createdBy: dono.slug,
             createdOn: today,
             defaults: {},
+            services: [],
             rest: new Map(),
           }
           yield* writeHousehold(household)

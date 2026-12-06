@@ -1,6 +1,7 @@
-import { makeEngine, type Outcome } from '@filmes/engine'
+import { makeEngine, type Outcome, type Vars } from '@filmes/engine'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support.ts'
 import {
   householdAction,
   householdCreateAction,
@@ -46,8 +47,8 @@ const locationOf = (response: Response) => response.headers.get('Location')
 
 /** The Casas over a fresh engine on a copy of the fixture, disposed of
  * when the test ends. */
-const useFixtureHouseholds = (): Households => {
-  const engine = makeEngine(useFixture().vars)
+const useFixtureHouseholds = (vars: Vars = {}): Households => {
+  const engine = makeEngine({ ...useFixture().vars, ...vars })
   onTestFinished(() => engine.dispose())
   return householdsFromEngine(engine)
 }
@@ -231,9 +232,90 @@ describe('the Casa pages over the engine', () => {
   })
 })
 
+describe('a Casa’s Serviços (#494)', () => {
+  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+  const act = (households: Households, fields: [string, string][]) =>
+    householdAction(
+      post('/casas/casa-do-bruno/acao', [['acao', 'servicos'], ...fields]),
+      'casa-do-bruno',
+      BRUNO,
+      households,
+      ORIGIN,
+    ).then(locationOf)
+
+  it('offers TMDB’s services of Brazil and saves the ones marked', async () => {
+    const households = useFixtureHouseholds(TMDB)
+    const before = await householdPage('casa-do-bruno', households, BRUNO)
+    expect(before === null || before === 'unknown').toBe(false)
+    if (before === null || before === 'unknown') return
+    expect(before.services.chosen).toEqual([])
+    expect(before.services.offered?.slice(0, 2).map((s) => s.name)).toEqual([
+      'Netflix',
+      'Amazon Prime Video',
+    ])
+
+    expect(
+      await act(households, [
+        ['servico', '307'],
+        ['servico', '8'],
+      ]),
+    ).toBe('/casas/casa-do-bruno?feito=servicos')
+    const after = await householdPage('casa-do-bruno', households, BRUNO)
+    expect(after).toMatchObject({
+      services: {
+        chosen: [
+          { id: 307, name: 'Globoplay' },
+          { id: 8, name: 'Netflix' },
+        ],
+      },
+    })
+    // Nothing marked takes them all out.
+    expect(await act(households, [])).toBe(
+      '/casas/casa-do-bruno?feito=servicos',
+    )
+    expect(
+      (await households.read('casa-do-bruno', BRUNO)).output,
+    ).toMatchObject({ services: [] })
+  })
+
+  it('refuses a service not on the list, and a new one without it', async () => {
+    expect(await act(useFixtureHouseholds(TMDB), [['servico', '9999']])).toBe(
+      '/casas/casa-do-bruno?erro=servico',
+    )
+    expect(
+      await act(useFixtureHouseholds(TMDB), [['servico', 'netflix']]),
+    ).toBe('/casas/casa-do-bruno?erro=servico')
+    const offline = useFixtureHouseholds({ FILMES_TMDB_CHAVE: undefined })
+    expect(await act(offline, [['servico', '8']])).toBe(
+      '/casas/casa-do-bruno?erro=servicos-fora',
+    )
+  })
+
+  it('without the list, shows the Casa’s by id and nothing to pick', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const households = useFixtureHouseholds(TMDB)
+    await act(households, [['servico', '8']])
+    const offline = useFixtureHouseholds({ FILMES_TMDB_CHAVE: undefined })
+    expect(await householdPage('casa-do-bruno', offline, BRUNO)).toMatchObject({
+      services: { chosen: [], offered: null },
+    })
+    const down: Outcome<never> = {
+      exitCode: 1,
+      output: { error: { code: 'internal', message: 'cache quebrado' } },
+    }
+    const broken: Households = { ...households, services: async () => down }
+    expect(await householdPage('casa-do-bruno', broken, BRUNO)).toMatchObject({
+      services: { chosen: [{ id: 8, name: null, logo: null }], offered: null },
+    })
+    expect(log).toHaveBeenCalledWith('engine: internal: cache quebrado')
+    log.mockRestore()
+  })
+})
+
 describe('the Casa forms', () => {
   const never: Households = {
     people: () => Promise.reject(new Error('not called')),
+    services: () => Promise.reject(new Error('not called')),
     list: () => Promise.reject(new Error('not called')),
     read: () => Promise.reject(new Error('not called')),
     create: () => Promise.reject(new Error('not called')),
@@ -263,6 +345,7 @@ describe('the Casa forms', () => {
     }
     const broken: Households = {
       people: async () => down,
+      services: async () => down,
       list: async () => down,
       read: async () => down,
       create: async () => down,

@@ -26,6 +26,7 @@ const CASA_DO_BRUNO = {
   createdBy: 'bruno',
   createdOn: '2026-11-01',
   defaults: {},
+  services: [],
 }
 
 async function errorOf(outcome: ReturnType<Fixture['run']>) {
@@ -122,6 +123,7 @@ test('creates a Casa with its creator in it, renames it and deletes it, keeping 
     createdBy: 'vera',
     createdOn: '2026-11-20',
     defaults: {},
+    services: [],
   })
   const file = join(fixture.data, 'households', 'amigos-do-volei.md')
   expect(readFileSync(file, 'utf8')).toBe(
@@ -307,7 +309,7 @@ test('keeps the fields a later version wrote', async () => {
     file,
     readFileSync(file, 'utf8').replace(
       'created_on: 2026-11-01\n',
-      'created_on: 2026-11-01\nservices:\n- 8\n',
+      'created_on: 2026-11-01\nlater_key:\n- 8\n',
     ),
   )
   await fixture.ok(
@@ -316,6 +318,6 @@ test('keeps the fields a later version wrote', async () => {
     AS_BRUNO,
   )
   expect(readFileSync(file, 'utf8')).toContain(
-    'created_on: 2026-11-01\nservices: [8]\n',
+    'created_on: 2026-11-01\nlater_key: [8]\n',
   )
 })
