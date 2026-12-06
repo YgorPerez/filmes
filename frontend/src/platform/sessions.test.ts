@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   makeEngine,
@@ -740,6 +740,8 @@ const expectFreshFixture = async (sessions: Sessions) => {
   expect(options?.noMoods).toContain('assustador')
   expect(options?.noMoods).not.toContain('conhecido')
   expect(options?.presets.map((p) => p.name)).toContain('Encontro')
+  // The Painel's sliders, as `panel.toml` gives them (#493).
+  expect(options?.sliders.map((s) => s.name)).toContain('popularity')
   expect(await sessionList(sessions)).toEqual([])
 }
 
@@ -790,6 +792,34 @@ describe('sessionsFromEngine', () => {
         constraints: ['até 2h10'],
       })
       expect(page !== 'unknown' && page?.recommendation).toHaveLength(2)
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000) // a real git commit: slow on a loaded machine
+})
+
+describe('sessionsFromEngine, the Painel (#493)', () => {
+  it('opens a Session whose version keeps the step the form moved', async () => {
+    const fixture = useFixture()
+    commitAll(fixture.data)
+    const engine = makeEngine(fixture.vars)
+    try {
+      const parsed = parseSessionRequest(
+        form([
+          ['presentes', 'bruno'],
+          ['quantos', '3'],
+          ['painel-popularity', '4'],
+          ['painel-popularity-padrao', '3'],
+        ]),
+      )
+      if (!('ok' in parsed)) throw new Error(parsed.refused)
+      const opened = await sessionsFromEngine(engine).open(parsed.ok, 'bruno')
+      if (opened.exitCode !== 0) throw new Error(opened.output.error.message)
+      const file = readFileSync(
+        join(fixture.data, 'sessions', `${opened.output.id}.md`),
+        'utf8',
+      )
+      expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
     } finally {
       await engine.dispose()
     }
