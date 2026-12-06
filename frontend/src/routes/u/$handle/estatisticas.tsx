@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PROFILE_HEADERS } from '#/content/profile'
 import { readPublicStatsPage } from '#/content/public-stats'
-import { searchYear } from '#/content/stats'
+import { kindSearch, searchKind, searchYear } from '#/content/stats'
 import { PublicStatsScreen } from '#/ui/public-stats'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
@@ -10,7 +10,10 @@ import { PublicNotFound, PublicShell } from '#/ui/shell'
 // unknown handle are the 404. `?ano=2025` is a year's tab. Never indexed,
 // like the Perfil.
 export const Route = createFileRoute('/u/$handle/estatisticas')({
-  validateSearch: (search) => ({ ano: searchYear(search.ano) ?? undefined }),
+  validateSearch: (search) => ({
+    ano: searchYear(search.ano) ?? undefined,
+    tipo: kindSearch(search.tipo),
+  }),
   loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
   loader: async ({ params, deps }) => {
     const page = await readPublicStatsPage({
@@ -33,9 +36,10 @@ function PublicStatsRoute() {
   const { owner } = Route.useRouteContext()
   const { handle } = Route.useParams()
   const { page } = Route.useLoaderData()
+  const kind = searchKind(Route.useSearch().tipo)
   return (
     <PublicShell owner={owner}>
-      <PublicStatsScreen handle={handle} page={page} />
+      <PublicStatsScreen handle={handle} page={page} kind={kind} />
     </PublicShell>
   )
 }

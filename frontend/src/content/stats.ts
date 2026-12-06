@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { KIND_PARAM, type StatsKind } from './paths'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 
 /** The year tab in the address (`?ano=2025`, #621): four digits, or all
@@ -6,6 +7,23 @@ import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 export function searchYear(value: unknown): number | null {
   const text = typeof value === 'number' ? String(value) : value
   return typeof text === 'string' && /^\d{4}$/.test(text) ? Number(text) : null
+}
+
+/** The kind in the address (`?tipo=series`, #629): the films unless it
+ * names another. */
+export function searchKind(value: unknown): StatsKind {
+  return value === KIND_PARAM.shows
+    ? 'shows'
+    : value === KIND_PARAM.all
+      ? 'all'
+      : 'films'
+}
+
+/** The search of a page with the switch: the kind's word, left out for
+ * the films. */
+export const kindSearch = (value: unknown) => {
+  const word = KIND_PARAM[searchKind(value)]
+  return word === null ? undefined : word
 }
 
 function statsAddress(value: unknown): { person: string; year: number | null } {

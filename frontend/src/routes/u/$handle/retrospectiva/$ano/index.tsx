@@ -5,6 +5,7 @@ import {
   readPublicYearInReviewPage,
   readSiteOrigin,
 } from '#/content/public-stats'
+import { kindSearch, searchKind } from '#/content/stats'
 import { pathYear } from '#/content/year-in-review'
 import { YEAR_IN_REVIEW_CARD } from '#/ui/year-in-review-card.copy'
 import { PublicYearInReviewScreen } from '#/ui/public-year-in-review'
@@ -15,6 +16,7 @@ import { PublicNotFound, PublicShell } from '#/ui/shell'
 // year not offered yet, is the 404. Never indexed, like the Perfil. Its
 // share image (#628) is the link's preview (`og:image`).
 export const Route = createFileRoute('/u/$handle/retrospectiva/$ano/')({
+  validateSearch: (search) => ({ tipo: kindSearch(search.tipo) }),
   loader: async ({ params }) => {
     const year = pathYear(params.ano)
     if (year === null) throw notFound()
@@ -61,9 +63,15 @@ function PublicYearInReviewRoute() {
   const { owner } = Route.useRouteContext()
   const { handle } = Route.useParams()
   const { page, year } = Route.useLoaderData()
+  const kind = searchKind(Route.useSearch().tipo)
   return (
     <PublicShell owner={owner}>
-      <PublicYearInReviewScreen handle={handle} year={year} page={page} />
+      <PublicYearInReviewScreen
+        handle={handle}
+        year={year}
+        page={page}
+        kind={kind}
+      />
     </PublicShell>
   )
 }

@@ -18,6 +18,7 @@ import type { ListInView } from '../progress/film-lists.ts'
 import type { ProgressConfig } from '../progress/lists.ts'
 import { progress } from './progress.ts'
 import { ratings } from './ratings.ts'
+import { shows } from './shows.ts'
 import { themes } from './themes.ts'
 import { totals } from './totals.ts'
 
@@ -42,4 +43,5 @@ export const sections = (
     crowd: crowd(db, set, tuning),
     progress: progress(db, set, tuning, config, filmLists),
     themes: themes(db, set, tuning),
+    shows: shows(db, set, tuning),
   })

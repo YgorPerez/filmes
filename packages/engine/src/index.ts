@@ -1314,6 +1314,11 @@ export {
   type StatsList,
 } from './stats/person-stats.ts'
 export type { FilmListProgress } from './stats/progress/film-lists.ts'
+export type {
+  FinishedShowStat,
+  StatsShow,
+  StatsShows,
+} from './stats/sections/shows.ts'
 export {
   compareStats,
   type CompareSide,

@@ -1,9 +1,14 @@
-import { publicStatsPath, publicYearInReviewImagePath } from '#/content/paths'
+import {
+  publicStatsPath,
+  publicYearInReviewImagePath,
+  publicYearInReviewPath,
+  type StatsKind,
+} from '#/content/paths'
 import type { PublicYearInReviewPage } from '#/platform/public-stats'
 import { ImportsFrame } from './imports'
 import { PageHead } from './kit/page-head'
 import { Alert } from './person-parts'
-import { YearStoryView } from './year-in-review'
+import { ReviewBody } from './year-in-review'
 import { YEAR_IN_REVIEW } from './year-in-review.copy'
 import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
 import { YearInReviewShare } from './year-in-review-share'
@@ -17,17 +22,20 @@ export function PublicYearInReviewScreen({
   handle,
   year,
   page,
+  kind = 'films',
 }: {
   handle: string
   year: number
   /** Null when the engine cannot run here. */
   page: PublicYearInReviewPage | null
+  /** What the story counts (#629); the films unless said. */
+  kind?: StatsKind
 }) {
   const name = page?.review.name ?? handle
   return (
     <ImportsFrame
       back={YEAR_IN_REVIEW.back}
-      backTo={publicStatsPath(handle, year)}
+      backTo={publicStatsPath(handle, year, kind)}
     >
       <PageHead
         title={YEAR_IN_REVIEW.title(false, name, year)}
@@ -35,17 +43,24 @@ export function PublicYearInReviewScreen({
       />
       {page === null ? (
         <Alert>{YEAR_IN_REVIEW.unavailable}</Alert>
-      ) : page.review.totals.viewings === 0 ? (
-        <p className="text-ink-2">{YEAR_IN_REVIEW.empty(false, name, year)}</p>
       ) : (
-        <>
+        <ReviewBody
+          review={page.review}
+          covers={page.covers}
+          kind={kind}
+          kindHref={(k) => publicYearInReviewPath(handle, year, k)}
+          empty={(k) =>
+            k === 'shows'
+              ? YEAR_IN_REVIEW.shows.empty(false, name, year)
+              : YEAR_IN_REVIEW.empty(false, name, year)
+          }
+        >
           <YearInReviewShare
             href={publicYearInReviewImagePath(handle, year, 'story')}
             fileName={YEAR_IN_REVIEW_CARD.share.fileName(handle, year)}
             title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
           />
-          <YearStoryView review={page.review} covers={page.covers} />
-        </>
+        </ReviewBody>
       )}
     </ImportsFrame>
   )
