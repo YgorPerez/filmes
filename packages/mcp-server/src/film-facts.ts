@@ -15,14 +15,15 @@ export interface FilmFacts {
 
 /** The film's facts; none for a film a later rebuild took out of the
  * Catálogo, which a saved Session may still show. */
+/** The facts of a Ficha técnica, or none without one. */
+export const factsOfDetails = (ficha: FilmDetails | undefined): FilmFacts => ({
+  ageRating: ficha?.ageRating ?? null,
+  cast: (ficha?.cast ?? []).slice(0, CAST_SHOWN).map((member) => member.name),
+})
+
 const factsOf = (film: string) =>
   filmDetails({ films: [film] }).pipe(
-    Effect.map(([ficha]): FilmFacts => ({
-      ageRating: ficha?.ageRating ?? null,
-      cast: (ficha?.cast ?? [])
-        .slice(0, CAST_SHOWN)
-        .map((member) => member.name),
-    })),
+    Effect.map(([ficha]) => factsOfDetails(ficha)),
     Effect.catchIf(
       (error) => 'code' in error && error.code === 'unknown_target',
       () => Effect.succeed<FilmFacts>({ ageRating: null, cast: [] }),

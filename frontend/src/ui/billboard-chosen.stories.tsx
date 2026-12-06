@@ -5,6 +5,7 @@ import type { BillboardPerson } from '@filmes/engine'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { ChosenFilm, ChosenReactions } from './billboard-chosen'
+import { FULL_DETAILS } from './film-details.fixture'
 
 const person = (slug: string, name: string, color: number) =>
   ({
@@ -105,6 +106,7 @@ export const WithoutCard: Story = {
         title: 'Curta da Madrugada',
         year: 2010,
         reactions: args.reactions.slice(0, 2),
+        details: { ...FULL_DETAILS, id: 'tt9000106' },
       }}
     />
   ),
@@ -114,7 +116,8 @@ export const WithoutCard: Story = {
     })
     await expect(block).toHaveTextContent('Curta da Madrugada (2010)')
     // The two who reacted, then who did not, muted (#272).
-    await expect(within(block).getAllByRole('listitem')).toHaveLength(3)
+    const lines = within(block).getByRole('list', { name: 'Filme escolhido' })
+    await expect(within(lines).getAllByRole('listitem')).toHaveLength(3)
     await expect(block).toHaveTextContent('sem reação')
   },
 }
