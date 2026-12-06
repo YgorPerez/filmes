@@ -77,6 +77,7 @@ import { criticsLines } from './critics.ts'
 import { diversify, type Scored } from './diversity.ts'
 import {
   groupSatisfaction,
+  householdOfSession,
   satisfactionLine,
   type GroupSatisfaction,
 } from './group-satisfaction.ts'
@@ -222,6 +223,9 @@ export interface RankOptions {
   readonly seed?: string
   /** The Session being redone, excluded from its own bet record. */
   readonly session?: string
+  /** The Casa a new Session starts from (#489): its Satisfação reads the
+   * Casa's Sessions (#492). A redo reads its Session's Casa. */
+  readonly household?: string
   /** A short list relaxes the Parecido, then the year, to fill `count`
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
@@ -445,13 +449,20 @@ const satisfactionOf = (
   readonly adjustment: ReadonlyMap<string, number>
 }> =>
   Effect.gen(function* () {
-    const { attendees } = r.options
+    const { attendees, session } = r.options
     const group: GroupSatisfaction | null =
       usesSatisfaction(r.rule) && attendees.length > 1
         ? yield* groupSatisfaction(
             r.db,
             attendees,
             r.weights.satisfaction.window,
+            {
+              household:
+                r.options.household ??
+                (session === undefined
+                  ? null
+                  : yield* householdOfSession(r.db, session)),
+            },
           )
         : null
     const factor = r.weights.satisfaction.factor
@@ -1371,7 +1382,8 @@ export const requestCount = (
  * the Presentes resolved, the Regra checked, then `rank`. `seedOf` gives
  * the Aposta's seed from the Presentes when the request has none. */
 export const rankRequest = (
-  request: RecommendRequest & Pick<RankOptions, 'refillMoods' | 'relax'>,
+  request: RecommendRequest &
+    Pick<RankOptions, 'refillMoods' | 'relax' | 'household'>,
   count: number,
   asked: ReadonlyArray<Constraint>,
   regenerate?: Regenerate,
@@ -1408,6 +1420,9 @@ export const rankRequest = (
           ...(regenerate !== undefined && { regenerate }),
           ...(seed !== undefined && { seed }),
           ...(request.session != null && { session: request.session }),
+          ...(request.household !== undefined && {
+            household: request.household,
+          }),
         })
       }),
     )

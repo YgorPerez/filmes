@@ -9,6 +9,7 @@ import {
   addHouseholdMember,
   createHousehold,
   deleteHousehold,
+  householdHistory,
   listHouseholds,
   readHousehold,
   readPeople,
@@ -19,6 +20,7 @@ import {
   type Engine,
   type ErrorOutput,
   type ErrorReason,
+  type HouseholdHistory,
   type HouseholdJson,
   type Outcome,
   type StreamingService,
@@ -67,8 +69,41 @@ export type HouseholdServices = {
   offered: StreamingService[] | null
 }
 
-/** What a Casa's page shows. The sections of the next tickets (Padrões,
- * Serviços, Lista, Sessões) add their fields here. */
+/** A reaction told in one of the Casa's Sessions, by her name: a Nota
+ * from 1 to 10 or a Relato. */
+export type HouseholdReaction = {
+  name: string
+  rating: number | null
+  report: 'liked' | 'neutral' | 'disliked' | null
+}
+
+/** One of the Casa's Sessions; `film` is the chosen one's title (its id
+ * without one), null while open or when nothing was chosen. */
+export type HouseholdSessionRow = {
+  id: string
+  date: string
+  open: boolean
+  film: string | null
+  reactions: HouseholdReaction[]
+}
+
+/** A member's Satisfação over the Casa's Sessions, 0 to 1. */
+export type HouseholdSatisfaction = {
+  person: string
+  name: string
+  value: number
+  sessions: number
+}
+
+/** The Sessões section (#492): the Casa's Sessions, the latest first, and
+ * the Satisfação of each member who reacted in them. */
+export type HouseholdHistoryView = {
+  sessions: HouseholdSessionRow[]
+  satisfaction: HouseholdSatisfaction[]
+}
+
+/** What a Casa's page shows. The sections of the next tickets (Lista)
+ * add their fields here. */
 export type HouseholdPage = HouseholdEntry & {
   /** The Dono who created it, by name (the slug when her file is gone). */
   createdBy: string
@@ -79,6 +114,8 @@ export type HouseholdPage = HouseholdEntry & {
   /** What a Session started from it takes (#489). */
   defaults: HouseholdDefaults
   services: HouseholdServices
+  /** Null when it did not open (the log says why). */
+  history: HouseholdHistoryView | null
 }
 
 /** What the pages and the forms need from the engine, as the Dono. */
@@ -86,6 +123,8 @@ export interface Households {
   people(): Promise<Outcome<HouseholdPerson[]>>
   /** TMDB's streaming services of Brazil (#494). */
   services(): Promise<Outcome<StreamingServicesJson>>
+  /** Its Sessions and the Satisfação over them (#492). */
+  history(household: string, owner: Owner): Promise<Outcome<HouseholdHistory>>
   list(owner: Owner): Promise<Outcome<readonly HouseholdJson[]>>
   read(household: string, owner: Owner): Promise<Outcome<HouseholdJson>>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
@@ -115,6 +154,8 @@ export function householdsFromEngine(engine: Engine): Households {
         ),
       ),
     services: () => engine.run(streamingServices),
+    history: (household, owner) =>
+      engine.run(householdHistory({ household }), { owner: owner.person }),
     list: (owner) =>
       engine
         .run(listHouseholds({}), { owner: owner.person })
@@ -211,10 +252,11 @@ export async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people, services] = await Promise.all([
+  const [found, people, services, history] = await Promise.all([
     households.read(household, owner),
     households.people(),
     households.services(),
+    households.history(household, owner),
   ])
   if (found.exitCode !== 0)
     return found.output.error.code === 'unknown_household'
@@ -231,6 +273,43 @@ export async function householdPage(
     others: people.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
     services: servicesOf(h, services),
+    history: historyOf(history, people.output),
+  }
+}
+
+/** The Casa's Sessions with names for slugs; null when they did not
+ * open (logged). */
+function historyOf(
+  history: Outcome<HouseholdHistory>,
+  people: readonly HouseholdPerson[],
+): HouseholdHistoryView | null {
+  if (history.exitCode !== 0) return failed(history)
+  const nameOf = (slug: string) =>
+    people.find((p) => p.person === slug)?.name ?? slug
+  return {
+    sessions: history.output.sessions.map((s) => ({
+      id: s.id,
+      date: s.date,
+      open: s.open,
+      film: s.chosenTitle ?? s.chosen,
+      reactions: s.reactions.map((r) => ({
+        name: nameOf(r.person),
+        rating: r.rating,
+        report: r.report,
+      })),
+    })),
+    satisfaction: history.output.satisfaction.flatMap((m) =>
+      m.satisfaction === null
+        ? []
+        : [
+            {
+              person: m.person,
+              name: nameOf(m.person),
+              value: m.satisfaction,
+              sessions: m.sessions,
+            },
+          ],
+    ),
   }
 }
 

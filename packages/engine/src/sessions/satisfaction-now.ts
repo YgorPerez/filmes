@@ -9,6 +9,7 @@ import { readPeople } from '../people/people.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
 import {
   groupSatisfaction,
+  householdOfSession,
   satisfactionLine,
 } from '../recommendation/group-satisfaction.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -37,9 +38,11 @@ export interface SatisfactionNow {
 }
 
 /** The satisfaction of each Presente now (slugs). Alone, nobody is behind
- * anybody, as in the Recomendação. */
+ * anybody, as in the Recomendação. With `session`, the one whose Feedback
+ * is told: a Session of a Casa reads the Casa's Sessions (#492). */
 export const satisfactionNow = (
   attendees: ReadonlyArray<string>,
+  session?: string,
 ): Effect.Effect<
   SatisfactionNow,
   EngineError | SqliteError,
@@ -63,7 +66,15 @@ export const satisfactionNow = (
     const sqlite = yield* Sqlite
     const [group, scales, owner] = yield* sqlite.read((db) =>
       Effect.all([
-        groupSatisfaction(db, attendees, weights.satisfaction.window),
+        Effect.flatMap(
+          session === undefined
+            ? Effect.succeed(null)
+            : householdOfSession(db, session),
+          (household) =>
+            groupSatisfaction(db, attendees, weights.satisfaction.window, {
+              household,
+            }),
+        ),
         Effect.forEach(attendees, (p) => readRatingScale(db, p, weights)),
         ownerOf(db),
       ]),
