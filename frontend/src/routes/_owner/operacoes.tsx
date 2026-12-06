@@ -5,6 +5,10 @@ import {
   isOperationsNotice,
   isOperationsRefusal,
 } from '#/content/operations-form'
+import { readFlagsQueue } from '#/content/moderation'
+import { moderationSearch } from '#/content/moderation-form'
+import { FlagsQueue } from '#/ui/flags-queue'
+import { ModerationStatus } from '#/ui/moderation-status'
 import { Operations } from '#/ui/operations'
 
 // Only an admin Dono: for anyone else the page does not exist. The server
@@ -15,6 +19,8 @@ export const Route = createFileRoute('/_owner/operacoes')({
     sql: consultSql(search.sql),
     feito: isOperationsNotice(search.feito) ? search.feito : undefined,
     erro: isOperationsRefusal(search.erro) ? search.erro : undefined,
+    // The answers to the Denúncias (#604).
+    ...moderationSearch(search),
   }),
   loaderDeps: ({ search }) => ({ sql: search.sql }),
   beforeLoad: ({ context }) => {
@@ -22,18 +28,31 @@ export const Route = createFileRoute('/_owner/operacoes')({
   },
   // A post loads the page again itself, once (`useFetchForm`), the shell's
   // strip of a failing push with it.
-  loader: ({ deps }) => readOperationsPage({ data: deps }),
+  loader: async ({ deps }) => {
+    const [page, flags] = await Promise.all([
+      readOperationsPage({ data: deps }),
+      readFlagsQueue(),
+    ])
+    return { page, flags }
+  },
   component: OperationsPage,
 })
 
 function OperationsPage() {
-  const { feito, erro } = Route.useSearch()
+  const search = Route.useSearch()
+  const { page, flags } = Route.useLoaderData()
   return (
     <Operations
-      page={Route.useLoaderData()}
-      notice={feito}
-      refusal={erro}
+      page={page}
+      notice={search.feito}
+      refusal={search.erro}
       readEvaluation={readEvaluationPanel}
-    />
+    >
+      <ModerationStatus
+        notice={search.moderacao}
+        refusal={search['moderacao-erro']}
+      />
+      <FlagsQueue flags={flags} />
+    </Operations>
   )
 }

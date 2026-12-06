@@ -25,6 +25,7 @@ import { Route as FilaIndexRouteImport } from './routes/fila/index'
 import { Route as FilaAcaoRouteImport } from './routes/fila/acao'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as InicioPularRouteImport } from './routes/inicio/pular'
+import { Route as ModeracaoAcaoRouteImport } from './routes/moderacao/acao'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
 import { Route as NotasEnviarRouteImport } from './routes/notas/enviar'
 import { Route as OperacoesAcaoRouteImport } from './routes/operacoes/acao'
@@ -33,6 +34,7 @@ import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
+import { Route as UHandleRouteImport } from './routes/u/$handle'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
@@ -144,6 +146,11 @@ const InicioPularRoute = InicioPularRouteImport.update({
   path: '/inicio/pular',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ModeracaoAcaoRoute = ModeracaoAcaoRouteImport.update({
+  id: '/moderacao/acao',
+  path: '/moderacao/acao',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotasIndexRoute = NotasIndexRouteImport.update({
   id: '/notas/',
   path: '/notas/',
@@ -183,6 +190,11 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
   id: '/votos',
   path: '/votos',
   getParentRoute: () => ParticiparRoute,
+} as any)
+const UHandleRoute = UHandleRouteImport.update({
+  id: '/u/$handle',
+  path: '/u/$handle',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   id: '/meu-gosto/',
@@ -356,12 +368,14 @@ export interface FileRoutesByFullPath {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/u/$handle': typeof UHandleRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -409,12 +423,14 @@ export interface FileRoutesByTo {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/u/$handle': typeof UHandleRoute
   '/': typeof OwnerIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
@@ -466,12 +482,14 @@ export interface FileRoutesById {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/u/$handle': typeof UHandleRoute
   '/_owner/': typeof OwnerIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
@@ -524,12 +542,14 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/u/$handle'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -577,12 +597,14 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/u/$handle'
     | '/'
     | '/exportar'
     | '/feedback'
@@ -633,12 +655,14 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/u/$handle'
     | '/_owner/'
     | '/exportar/'
     | '/feedback/'
@@ -689,9 +713,11 @@ export interface RootRouteChildren {
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   FilaAcaoRoute: typeof FilaAcaoRoute
   InicioPularRoute: typeof InicioPularRoute
+  ModeracaoAcaoRoute: typeof ModeracaoAcaoRoute
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
+  UHandleRoute: typeof UHandleRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
@@ -826,6 +852,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InicioPularRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/moderacao/acao': {
+      id: '/moderacao/acao'
+      path: '/moderacao/acao'
+      fullPath: '/moderacao/acao'
+      preLoaderRoute: typeof ModeracaoAcaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notas/': {
       id: '/notas/'
       path: '/notas'
@@ -881,6 +914,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/participar/votos'
       preLoaderRoute: typeof ParticiparVotosRouteImport
       parentRoute: typeof ParticiparRoute
+    }
+    '/u/$handle': {
+      id: '/u/$handle'
+      path: '/u/$handle'
+      fullPath: '/u/$handle'
+      preLoaderRoute: typeof UHandleRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_owner/meu-gosto/': {
       id: '/_owner/meu-gosto/'
@@ -1170,9 +1210,11 @@ const rootRouteChildren: RootRouteChildren = {
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   FilaAcaoRoute: FilaAcaoRoute,
   InicioPularRoute: InicioPularRoute,
+  ModeracaoAcaoRoute: ModeracaoAcaoRoute,
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
+  UHandleRoute: UHandleRoute,
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,
