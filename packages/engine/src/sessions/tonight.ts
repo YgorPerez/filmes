@@ -12,6 +12,12 @@
 // film. `tonight` sits outside the versions, so a redo keeps it.
 //
 //     tonight: {film: tt9000101, title: Fronteira, by: bruno, date: '2026-11-20'}
+//
+// Todos toparam [allYes] (#647): the films every Presente sent a yes to,
+// that no one swapped or saw, in the group order. They show at once, before
+// the last one finishes voting, and a Dono confirms one the same way. They
+// are computed from the Votos; nothing new is stored, and they change no
+// order. A Session of one Presente has none, nor one already confirmed.
 
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
@@ -34,7 +40,7 @@ import {
   writeSession,
   type ShownFilm,
 } from './file.ts'
-import { leaving, sessionVoters } from './votes.ts'
+import { latestVotes, leaving, sessionVoters } from './votes.ts'
 
 /** Tonight's film of an open Session: the one a Dono confirmed, or the
  * suggestion. */
@@ -47,6 +53,9 @@ export interface Tonight {
   /** The Presentes (slugs) who have sent no Votos yet, in order. Empty:
    * everyone voted, and the suggestion shows by itself. */
   readonly waiting: ReadonlyArray<string>
+  /** Todos toparam (#647): the films every Presente sent a yes to, in the
+   * group order. Empty once confirmed. */
+  readonly allYes: ReadonlyArray<string>
 }
 
 /** The screen's title, or the IMDb id when it has none. */
@@ -61,12 +70,31 @@ export const tonightOf = (front: YamlMapping): Tonight | null => {
   const voters = sessionVoters(front)
   const waiting = sessionAttendees(front).filter((slug) => !voters.has(slug))
   const confirmed = storedTonight(front)
-  if (confirmed !== null) return { ...confirmed, confirmed: true, waiting }
+  if (confirmed !== null)
+    return { ...confirmed, confirmed: true, waiting, allYes: [] }
   const screen = shownFilms(currentVersion(front))
-  const first = leaving(front, screen).keep[0]
-  const film = screen.find((f) => f.id === first)
+  const { keep } = leaving(front, screen)
+  const film = screen.find((f) => f.id === keep[0])
   if (film === undefined) return null
-  return { film: film.id, title: titleOf(film), confirmed: false, waiting }
+  return {
+    film: film.id,
+    title: titleOf(film),
+    confirmed: false,
+    waiting,
+    allYes: allYesOf(front, keep),
+  }
+}
+
+/** The films of `keep` (in its order) every Presente's standing Votos say
+ * yes to; none with a single Presente. */
+const allYesOf = (
+  front: YamlMapping,
+  keep: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const attendees = sessionAttendees(front)
+  if (attendees.length < 2) return []
+  const votes = attendees.map((slug) => latestVotes(front, slug))
+  return keep.filter((film) => votes.every((v) => v.get(film) === 'yes'))
 }
 
 /** Tonight's film of a Session, read from its file. */

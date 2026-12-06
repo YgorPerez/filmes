@@ -953,6 +953,7 @@ const TONIGHT_FILM = {
   reason: 'Porque você e Iara gostam de Rui Tavares',
   confirmed: false,
   waiting: [] as string[],
+  allYes: [] as string[],
 }
 const withTonight = (more: Partial<typeof TONIGHT_FILM>) =>
   json({
@@ -1038,4 +1039,36 @@ it('Hoje é este (#398): confirmed: the film and that the Votos closed, with no 
   )
   expect(screen.getByRole('region', { name: 'Hoje é este' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
+})
+
+it('Todos toparam (#647): the film every Presente said yes to, and Confirmar records that one', async () => {
+  const host = fakeHost(
+    json({
+      session: { id: MODEL.session, file: 'sessions/x.md' },
+      film: 'tt9000104',
+      title: 'As Horas Lentas',
+    }),
+  )
+  render(
+    <BillboardView
+      result={withTonight({ allYes: ['tt9000104'] })}
+      host={host}
+    />,
+  )
+  const banner = within(
+    screen.getByRole('region', { name: 'Todos toparam As Horas Lentas' }),
+  )
+
+  await userEvent
+    .setup()
+    .click(banner.getByRole('button', { name: 'Confirmar' }))
+
+  expect(host.callTool).toHaveBeenCalledWith('confirm_tonight', {
+    session: MODEL.session,
+    film: 'tt9000104',
+  })
+  expect(host.sendMessage).toHaveBeenCalledWith('Hoje é este: As Horas Lentas.')
+  const tonight = within(screen.getByRole('region', { name: 'Hoje é este' }))
+  expect(tonight.getByText('As Horas Lentas')).toBeTruthy()
+  expect(screen.queryByText(/Todos toparam/u)).toBeNull()
 })

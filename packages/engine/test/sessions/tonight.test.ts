@@ -68,6 +68,7 @@ describe('Hoje é este', () => {
       title: model.films[0]!.title,
       confirmed: false,
       waiting: [owner, 'iara'],
+      allYes: [],
     })
     expect(model.tonight).toMatchObject({
       film: f[0],
@@ -87,6 +88,7 @@ describe('Hoje é este', () => {
       title: expect.any(String),
       confirmed: false,
       waiting: [owner],
+      allYes: [],
     })
   })
 
@@ -107,6 +109,8 @@ describe('Hoje é este', () => {
       reason: section.kind === 'other' ? null : section.title,
       confirmed: false,
       waiting: [],
+      // Both said yes to every film: all of them, in the group order.
+      allYes: model.films.map((film) => film.id),
     })
   })
 
@@ -126,6 +130,7 @@ describe('Hoje é este', () => {
       reason: null,
       confirmed: false,
       waiting: [],
+      allYes: f,
     })
   })
 
