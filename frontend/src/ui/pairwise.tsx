@@ -25,7 +25,8 @@ function Choice({ film, busy }: { film: PairFilm; busy: boolean }) {
       <FilmCover
         poster={film.poster}
         title={film.title}
-        eager
+        sizes="(min-width: 560px) 210px, 45vw"
+        load="eager"
         className="w-full"
       />
       <span className="text-balance">

@@ -178,6 +178,7 @@ function RankFilm({
       <FilmCover
         poster={film.card?.poster ?? null}
         title={film.title}
+        sizes="48px"
         small
         className="w-full"
       />

@@ -68,7 +68,12 @@ export function QuickReaction({
   return (
     <div className="flex flex-col gap-xl">
       <div className="mx-auto w-[140px]">
-        <FilmCover poster={film.poster} title={film.title} eager />
+        <FilmCover
+          poster={film.poster}
+          title={film.title}
+          sizes="140px"
+          load="priority"
+        />
       </div>
       <h1 className="text-center font-display text-page-title text-balance">
         {QUICK_REACTION.ask(film.title, name)}

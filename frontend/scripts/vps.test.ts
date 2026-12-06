@@ -16,7 +16,8 @@ const SHA_2 = 'bbbbbbb'
 const SHA_3 = 'ccccccc'
 
 /** The include that tells Nginx the app's port. */
-const proxyTo = (port: number) => `proxy_pass http://127.0.0.1:${port};\n`
+const proxyTo = (port: number) =>
+  `# 127.0.0.1:${port}\nproxy_pass http://filmes_${port};\n`
 
 function aVps() {
   const vps = fakeVps()
@@ -98,6 +99,35 @@ describe.skipIf(NO_BASH)('the deploy on the VPS', () => {
       'temestudo-app',
       'temestudo-stats',
     ])
+  })
+})
+
+describe.skipIf(NO_BASH)('the app on the 1 vCPU, 3.9 GB VPS', () => {
+  it('runs with a memory limit and a V8 heap under it', () => {
+    const vps = aVps()
+
+    vps.publish(SHA_1)
+
+    const run = vps
+      .calls()
+      .find((call) => call.startsWith('docker run -d --name filmes-app-next'))
+    expect(run).toContain('--memory 1536m --memory-swap 2560m')
+    expect(vps.variables('filmes-app')).toContain(
+      'NODE_OPTIONS=--max-old-space-size=1024',
+    )
+  })
+
+  it('a VPS still on the include of before swaps to the other port, through its upstream', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    writeFileSync(vps.paths.include, 'proxy_pass http://127.0.0.1:3091;\n')
+
+    vps.publish(SHA_2)
+
+    expect(vps.live()).toMatchObject({
+      include: proxyTo(3092),
+      app: { image: `filmes-app:sha-${SHA_2}`, port: '3092', running: true },
+    })
   })
 })
 

@@ -21,6 +21,7 @@ import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { buttonVariants } from './kit/button-variants'
 import { PageHead } from './kit/page-head'
+import { GALLERY_SIZES } from './gallery-poster'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { MoreButton, type MorePages } from './kit/more-button'
 import { VirtualGrid } from './kit/virtual-grid'
@@ -126,7 +127,13 @@ function Poster({
           className={`w-full transition-transform group-hover:-translate-y-0.5 ${open ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
           cover={
             <>
-              <PosterCover src={film.poster} title={film.title} alt="" lazy />
+              <PosterCover
+                src={film.poster}
+                title={film.title}
+                alt=""
+                sizes={GALLERY_SIZES}
+                load="lazy"
+              />
               {mark !== undefined && (
                 <span className="absolute right-xs bottom-xs rounded-pill bg-sticker-orange px-sm font-display text-label text-on-sticker uppercase">
                   {GALLERY_RATING.marked(mark)}

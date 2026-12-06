@@ -50,7 +50,8 @@ export function FilmListScreen({
               <FilmCover
                 poster={covers[item.film] ?? null}
                 title={item.title}
-                eager={index < 6}
+                sizes="(min-width: 640px) 210px, 45vw"
+                load={index === 0 ? 'priority' : index < 6 ? 'eager' : 'lazy'}
                 className="w-full"
               />
               <h2 className="flex gap-sm font-display text-row-title text-balance">
