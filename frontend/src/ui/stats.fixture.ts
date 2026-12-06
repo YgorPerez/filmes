@@ -31,6 +31,7 @@ const CALENDAR: PersonStats['calendar'] = {
   months: [],
   weeks: [],
   weekdays: [],
+  days: [],
   busyDays: 0,
   streak: null,
   repeats: { first: 0, repeats: 0 },
@@ -88,6 +89,85 @@ const NOTHING: PersonStats = {
 const buckets = (counts: readonly number[]) =>
   counts.map((count, i) => ({ rating: i + 1, count }))
 
+const crowdFilm = (
+  title: string,
+  year: number,
+  rating: number,
+  imdb: number,
+): PersonStats['crowd']['mostAbove'][number] => ({
+  film: `tt-${title}`,
+  title,
+  year,
+  rating,
+  imdb,
+  difference: Math.round((rating - imdb) * 10) / 10,
+})
+
+const BRUNO_CROWD: PersonStats['crowd'] = {
+  count: 280,
+  mean: 0.42,
+  shareAbove: 0.58,
+  mostAbove: [
+    crowdFilm('O Farol de Areia', 2012, 10, 6.4),
+    crowdFilm('Maré Baixa', 2015, 9, 6.9),
+  ],
+  mostBelow: [
+    crowdFilm('Cidade de Vidro', 2018, 4, 8.1),
+    crowdFilm('Linha Cruzada', 2021, 5, 7.6),
+  ],
+}
+
+const BRUNO_PROGRESS: PersonStats['progress'] = {
+  lists: [
+    {
+      key: 'Q1204187',
+      label: 'na Criterion Collection',
+      seen: 41,
+      total: 1480,
+    },
+    { key: 'Q42369', label: 'na competição de Cannes', seen: 63, total: 1902 },
+  ],
+  awards: [
+    { key: 'Q102427', label: 'Oscar de melhor filme', seen: 38, total: 96 },
+    { key: 'Q179808', label: 'Palma de Ouro', seen: 12, total: 71 },
+  ],
+  topRated: { seen: 57, total: 250 },
+  series: {
+    complete: [{ key: 'Q1', label: 'Trilogia do Farol', seen: 3, total: 3 }],
+    almostComplete: [
+      {
+        key: 'Q2',
+        label: 'Saga da Maré',
+        seen: 2,
+        total: 3,
+        missing: { filmId: 'tt0000003', title: 'Maré Cheia', year: 2019 },
+      },
+    ],
+  },
+  watchlist: { current: 34, listed: 50, seen: 16 },
+}
+
+/** Bruno's Assistidas: four years, the last one busy. */
+const BRUNO_CALENDAR: PersonStats['calendar'] = {
+  months: [
+    { month: '2024-11', viewings: 6 },
+    { month: '2024-12', viewings: 9 },
+    { month: '2025-01', viewings: 14 },
+    { month: '2025-02', viewings: 3 },
+  ],
+  weeks: [
+    { week: '2024-W48', viewings: 2 },
+    { week: '2025-W01', viewings: 5 },
+  ],
+  weekdays: [3, 2, 4, 1, 6, 9, 7],
+  days: [],
+  busyDays: 8,
+  streak: { weeks: 11, start: '2024-11-04', end: '2025-01-19' },
+  repeats: { first: 28, repeats: 4 },
+  released: null,
+  years: [2022, 2024, 2025],
+}
+
 /** Bruno: hundreds of films, Notas all over, every ranking filled. */
 export const FULL: StatsPage = {
   name: 'Bruno',
@@ -95,6 +175,9 @@ export const FULL: StatsPage = {
   stats: {
     ...NOTHING,
     person: 'bruno',
+    calendar: BRUNO_CALENDAR,
+    crowd: BRUNO_CROWD,
+    progress: BRUNO_PROGRESS,
     totals: {
       films: 412,
       minutes: 49_830,
@@ -191,4 +274,62 @@ export const EMPTY: StatsPage = {
   name: 'Iara',
   stats: NOTHING,
   reviewYears: [],
+}
+
+/** Bruno's 2025: a busy January, a streak, and a film seen twice. */
+export const YEAR: StatsPage = {
+  ...FULL,
+  stats: {
+    ...FULL.stats,
+    period: { year: 2025 },
+    totals: {
+      films: 16,
+      minutes: 1_920,
+      withoutDuration: 0,
+      directors: 14,
+      countries: 5,
+    },
+    decades: [{ decade: 2020, films: 16, rated: 12, mean: 7.4 }],
+    mostWatchedFilms: [],
+    calendar: {
+      months: [14, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map((viewings, i) => ({
+        month: `2025-${String(i + 1).padStart(2, '0')}`,
+        viewings,
+      })),
+      weeks: [
+        { week: '2025-W01', viewings: 5 },
+        { week: '2025-W02', viewings: 4 },
+        { week: '2025-W03', viewings: 5 },
+        { week: '2025-W06', viewings: 3 },
+      ],
+      weekdays: [3, 2, 4, 1, 2, 3, 2],
+      days: [
+        { date: '2025-01-01', viewings: 3 },
+        { date: '2025-01-04', viewings: 2 },
+        { date: '2025-01-09', viewings: 4 },
+        { date: '2025-01-15', viewings: 5 },
+        { date: '2025-02-03', viewings: 3 },
+      ],
+      busyDays: 5,
+      streak: { weeks: 3, start: '2025-01-01', end: '2025-01-19' },
+      repeats: { first: 16, repeats: 1 },
+      released: { inYear: 4, earlier: 12 },
+      years: [2022, 2024, 2025],
+    },
+  },
+}
+
+/** Bruno's 2023: no Assistida with a date. */
+export const EMPTY_YEAR: StatsPage = {
+  ...FULL,
+  stats: {
+    ...NOTHING,
+    person: 'bruno',
+    period: { year: 2023 },
+    calendar: {
+      ...CALENDAR,
+      released: { inYear: 0, earlier: 0 },
+      years: [2022, 2024, 2025],
+    },
+  },
 }
