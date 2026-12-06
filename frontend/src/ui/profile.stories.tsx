@@ -3,6 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, userEvent, within } from 'storybook/test'
+import { FollowButton } from './follow-button'
 import { ProfileScreen } from './profile'
 import { PROFILE } from './profile.copy'
 
@@ -142,5 +143,20 @@ export const OwnClosed: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(PROFILE.closed)).toBeVisible()
+  },
+}
+
+/** Another's Perfil, for a logged-in Pessoa: the follow button under the
+ * numbers, which link to the lists. */
+export const WithFollowButton: Story = {
+  args: {
+    follow: <FollowButton handle="ana" name="Ana" following={false} />,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('button', { name: 'Seguir' })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: PROFILE.counts.followers(0) }),
+    ).toHaveAttribute('href', '/u/ana/seguidores')
   },
 }
