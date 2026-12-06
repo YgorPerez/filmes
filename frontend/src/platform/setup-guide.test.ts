@@ -59,7 +59,13 @@ function fakeSource(complete = false, outcome?: Outcome<never>) {
     guide: async () =>
       outcome ?? {
         exitCode: 0,
-        output: { person: 'bruno', steps: STEPS, ratings: 4, complete },
+        output: {
+          person: 'bruno',
+          steps: STEPS,
+          ratings: 4,
+          fewRatings: true,
+          complete,
+        },
       },
     skip: async (_owner, step) => {
       skipped.push(step)
@@ -92,7 +98,7 @@ describe('homeData', () => {
     const home = await homeData(BRUNO, fakeSource().source, [], ORIGIN)
     expect(home).toEqual({
       person: 'bruno',
-      setup: { steps: STEPS, ratings: 4 },
+      setup: { steps: STEPS, ratings: 4, fewRatings: true },
       latest: null,
       mcpUrl: 'http://localhost/mcp',
       today: null,

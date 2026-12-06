@@ -68,6 +68,31 @@ tenso = ["suspense", "thriller"]
 assustador = ["terror", "horror"]
 "pra rir" = ["comédia"]
 "ação" = ["ação", "aventura"]
+# Uma das palavras de [only] e, na mesma oração, o que o grupo tem ("só o
+# que temos") ou um serviço ("só na Netflix") é a Restrição "só o que
+# temos" (#496): fica só o filme que um dos serviços tem por assinatura,
+# grátis ou com anúncios. "O que temos" são os serviços da Casa, que o app
+# põe; cada serviço é o id do provedor no TMDB.
+[only_ours]
+ours = ["que temos", "que a gente tem", "nossos streamings", "nossos serviços"]
+
+[only_ours.services]
+Netflix = 8
+"Prime Video" = 119
+"Amazon Prime" = 119
+Prime = 119
+"Disney+" = 337
+Disney = 337
+Max = 1899
+"HBO Max" = 1899
+Globoplay = 307
+"Apple TV+" = 350
+"Paramount+" = 531
+Paramount = 531
+Mubi = 11
+"Claro video" = 167
+"Pluto TV" = 300
+Crunchyroll = 283
 
 [attendees]
 # Quem diz uma destas é o Dono logado.
@@ -184,6 +209,8 @@ phrases = ["nada lento", "sem nada lento", "nada parado", "nada arrastado"]
 [no_violence]
 # #539: a duda não quer "tiro sem sentido".
 phrases = ["nada violento", "sem violência", "nada de violência", "sem tiroteio", "nada de tiroteio", "sem sangue", "nada sangrento"]
+[watchlist_only]
+phrases = ["das nossas listas", "da nossa lista", "das listas", "da lista", "da watchlist", "das watchlists", "só da nossa lista", "só das listas", "da lista de quem quer ver", "que a gente quer ver", "que queremos ver"]
 
 [no_sad]
 phrases = ["nada triste", "sem tristeza", "nada deprimente", "nada de chorar"]

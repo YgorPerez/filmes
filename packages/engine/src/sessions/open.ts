@@ -46,6 +46,7 @@ import type {
   RecommendRequest,
 } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/critics.ts'
+import { NOMINATION_SOURCE } from '../recommendation/nomination.ts'
 import { AWARDS_TABLE } from '../recommendation/signals/awards.ts'
 import { CURATED_LISTS_TABLE } from '../recommendation/signals/curated-lists.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -87,6 +88,9 @@ export interface RecommendSessionRequest extends RecommendRequest {
    * refazer they join the Exceções and come in after the screen's films,
    * one place more each. */
   readonly bringBack?: ReadonlyArray<string>
+  /** A Presente nominates a film for the open Session (#506): it enters
+   * after the Mantidos, or the redo is refused with the reason. */
+  readonly nominate?: { readonly person: string; readonly film: string }
 }
 
 export interface SessionRecommendation extends Recommendation {
@@ -157,6 +161,10 @@ export const recommendationFields = (
           const critics = f.filmLines
             .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
             .map((line) => line.text)
+          // "indicado por Teo" (#506), as the Cartaz shows it.
+          const nomination = f.filmLines.find(
+            (line) => line.source === NOMINATION_SOURCE,
+          )?.text
           return {
             position: f.position,
             id: f.id,
@@ -171,6 +179,7 @@ export const recommendationFields = (
             ...(awards.length > 0 && { awards }),
             ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
             ...(critics.length > 0 && { critics }),
+            ...(nomination !== undefined && { nomination }),
             // The Nota prevista the Cartaz shows (#175), kept with the
             // version so an old version's Cartaz does not move when the
             // neighbours do. Only the calibrated value (#210).

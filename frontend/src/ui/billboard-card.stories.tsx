@@ -5,7 +5,9 @@
 // trailer played in place, as a link in the MCP Apps view, and a film without one; a synopsis only in English; a film the Dono saw before, whose
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
 // it on a phone's case, and four Presentes; the ClassInd badge and the
-// compact Ficha técnica, its fold opened, and a film with neither (#572).
+// compact Ficha técnica, its fold opened, and a film with neither (#572);
+// where to watch it, and no offer in Brazil (#482); a film a Presente
+// nominated (#506).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
@@ -14,6 +16,7 @@ import { MODEL } from './billboard.fixture'
 import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 import type { FilmMarks } from './billboard-marks'
 import type { BillboardPerson } from '@filmes/engine'
+import { NO_OFFER, WITH_LOGOS } from './watch-providers.fixture'
 
 // A poster drawn here, so no story reaches the network for TMDB's.
 const POSTER =
@@ -71,6 +74,16 @@ export const WithMarks: Story = {
     const swap = canvas.getByRole('button', { name: 'Trocar' })
     await userEvent.click(swap)
     await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** Teo nominated it on the link (#506). */
+export const Nominated: Story = {
+  args: { film: { ...FILM, nomination: 'indicado por Teo' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('indicado por Teo'),
+    ).toBeVisible()
   },
 }
 
@@ -454,4 +467,20 @@ export const WithoutDetails: Story = {
     await expect(card.queryByRole('img', { name: /Classificação/ })).toBeNull()
     await expect(card.queryByText('Ficha técnica')).toBeNull()
   },
+}
+
+/** Where to watch it in Brazil, under the header (#482). */
+export const WhereToWatch: Story = {
+  args: { film: { ...FILM, watchProviders: WITH_LOGOS } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('img', { name: 'Netflix' }),
+    ).toBeVisible()
+  },
+}
+
+/** TMDB knows it, with no offer in Brazil. */
+export const NowhereToWatch: Story = {
+  args: { film: { ...FILM, watchProviders: NO_OFFER } },
 }
