@@ -60,6 +60,8 @@ export const ERROR_CODES = [
   'unknown_program',
   // A Casa that is not there, or that the Dono is not in (#485).
   'unknown_household',
+  // A film on no Lista do filmes of hers (#564).
+  'unknown_watchlist',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -121,11 +123,14 @@ const ERROR_REASONS = [
   // she sees has (folded), and one with neither Clima nor Restrição.
   'program_name_taken',
   'empty_program',
-  // More than 4 Favoritos (#660, `invalid_usage`).
-  'too_many_favorites',
+  // Taking off the Lista do filmes a film an import's watchlist has
+  // (#564, `invalid_usage`): it is removed at that service.
+  'imported_watchlist',
   // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
   // IMDb minimum keeps out; the message says which.
   'nomination_refused',
+  // More than 4 Favoritos (#660, `invalid_usage`).
+  'too_many_favorites',
   // A Casa (#485, `invalid_usage`): managed by a Pessoa who is no Dono,
   // taking out someone who is not in it, or its last Dono member.
   'not_owner',

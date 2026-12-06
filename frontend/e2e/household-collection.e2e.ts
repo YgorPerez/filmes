@@ -7,8 +7,7 @@
 
 import { join } from 'node:path'
 import { recommendSession } from '@filmes/engine'
-import type { Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, notice, snap, test } from './support'
+import { engineRun, expect, newCasa, notice, snap, test } from './support'
 
 test.beforeEach(async ({ page }, info) => {
   if (info.project.name === 'mobile')
@@ -16,18 +15,6 @@ test.beforeEach(async ({ page }, info) => {
 })
 
 const EMPTY = 'A Casa ainda não tem nenhum filme na Coleção.'
-
-/** A new Casa of Bruno's, named `name`; gives its slug. */
-async function newCasa(page: Page, name: string) {
-  await loginAsBruno(page)
-  await page.goto('/casas/nova')
-  await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
-  await page.getByRole('button', { name: 'Criar Casa' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
-  return decodeURIComponent(
-    new URL(page.url()).pathname.split('/').at(-1) ?? '',
-  )
-}
 
 /** A Session of the Casa with Só o que temos on Netflix, through the
  * engine, as the MCP `recommend` opens it. */

@@ -87,6 +87,12 @@ export const Weights = Schema.Struct({
     max_films: Count,
     prior: Weight,
   }),
+  /** "Os 250 de maior nota" (#617, #658): the `top_rated_size` highest
+   * IMDb ratings among the films with `top_rated_min_votes` votes. */
+  stats: Schema.Struct({
+    top_rated_min_votes: Count,
+    top_rated_size: Count,
+  }),
   /** The Aposta (#178): its place (0: none), the lowest mean Nota
    * prevista, 1 to 10, and how many Facts it may have. */
   bet: Schema.Struct({
