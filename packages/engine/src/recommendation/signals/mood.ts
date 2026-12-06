@@ -24,6 +24,7 @@ const pulledBySlider = (round: Round, m: Mood): boolean =>
 
 export const mood: Signal = {
   module: 'clima',
+  requested: true,
   forFilm: (round) => {
     const refill = round.refillMoods
     const requested = new Set(round.moods.map((m) => m.name))
