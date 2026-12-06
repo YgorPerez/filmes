@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { useFixture } from '../../engine/test/fixture.ts'
+import { titledCatalog } from '../../engine/test/titled-catalog.ts'
 import { connect } from './connect.ts'
 
 describe('search_catalog', () => {
@@ -23,12 +24,36 @@ describe('search_catalog', () => {
         id: 'tt9000102',
         title: 'Maré Baixa',
         year: 2015,
+        brTitle: null,
+        originalTitle: 'Maré Baixa',
         votes: 32000,
         rating: null,
         directors: ['Helena Prado'],
         exact: true,
       },
     ])
+  })
+
+  test('finds a film by its Brazilian title, which the description names (#469)', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, {
+      titles: [['tt9000102', 'O Poderoso Chefão', 'IMDb BR']],
+    })
+    const c = await connect(fixture, 'bruno', vars)
+
+    const tool = (await c.client.listTools()).tools.find(
+      (t) => t.name === 'search_catalog',
+    )
+    const found = await c.ok('search_catalog', { query: 'poderoso chefao' })
+
+    assert.match(tool?.description ?? '', /título brasileiro/u)
+    assert.deepEqual(
+      found.films.map((f: { id: string; brTitle: string }) => [
+        f.id,
+        f.brTitle,
+      ]),
+      [['tt9000102', 'O Poderoso Chefão']],
+    )
   })
 
   test('gives the target for a Declarado, which person then records', async () => {
