@@ -57,6 +57,8 @@ export type LoadCard = (film: string) => Promise<FilmCard | null>
 type CardFilm = {
   id: string
   title: string
+  /** The original title when it differs from `title` (#470). */
+  originalTitle?: string | null
   year: number | null
   genres: readonly string[]
   directors: readonly string[]
@@ -97,6 +99,7 @@ function filmsLeft(
           ? {
               id: card.id,
               title: card.title,
+              originalTitle: card.originalTitle,
               year: card.year,
               genres: [],
               directors: card.directors,
@@ -306,7 +309,7 @@ function Rating({
     left.slice(0, 2).map((f) => f.id),
   )
   const count = queue.rated + Object.keys(draft.ratings).length
-  const nameOf = (f?: CardFilm) => f && (cards[f.id]?.titlePt ?? f.title)
+  const nameOf = (f?: CardFilm) => f && (cards[f.id]?.title ?? f.title)
   const actions = taps({
     draft,
     change,
@@ -786,7 +789,7 @@ function FilmCardView({
   onRate: (rating: number) => void
   onSkip: () => void
 }) {
-  const shown = card?.titlePt ?? film.title
+  const shown = card?.title ?? film.title
   return (
     <article
       aria-label={RATINGS.queueLabel}
@@ -833,7 +836,8 @@ function CardDetails({
   card?: FilmCard | null
   titleRef: RefObject<HTMLHeadingElement | null>
 }) {
-  const shown = card?.titlePt ?? film.title
+  const shown = card?.title ?? film.title
+  const original = card ? card.originalTitle : film.originalTitle
   const directors = card?.directors ?? film.directors
   const runtime = card?.runtime ?? film.runtime
   return (
@@ -846,9 +850,9 @@ function CardDetails({
         >
           {shown}
         </h2>
-        {shown !== film.title && (
+        {original && (
           <p className="text-meta font-light text-ink-2">
-            {RATINGS.original(film.title)}
+            {RATINGS.original(original)}
           </p>
         )}
       </div>

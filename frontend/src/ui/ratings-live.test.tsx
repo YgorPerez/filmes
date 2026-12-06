@@ -21,6 +21,7 @@ import { RATINGS } from './ratings.copy'
 const film = (id: string, title: string, year: number) => ({
   id,
   title,
+  originalTitle: null,
   year,
   genres: [],
   directors: [],

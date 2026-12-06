@@ -14,6 +14,7 @@ const KEY = 'filmes-notas:teo'
 const film = (id: string, title: string, year: number) => ({
   id,
   title,
+  originalTitle: null,
   year,
   genres: [],
   directors: [],
@@ -173,9 +174,7 @@ describe('the rating screen', () => {
         loadCard={(id) =>
           Promise.resolve({
             id,
-            title: 'Pequenos Milagres',
-            titlePt: 'Milagrinhos',
-            brTitle: null,
+            title: 'Milagrinhos',
             originalTitle: 'Pequenos Milagres',
             year: 2019,
             runtime: 96,
@@ -355,9 +354,7 @@ describe('the rating screen and the Notas she has (#274)', () => {
         picked={{
           id: 'tt9000401',
           title: 'Fronteira',
-          titlePt: null,
-          brTitle: null,
-          originalTitle: 'Fronteira',
+          originalTitle: null,
           year: 2008,
           runtime: 101,
           directors: ['Rui Tavares'],

@@ -130,6 +130,8 @@ const rpartition = (
 
 interface SessionFilm {
   readonly title: string
+  /** The original title, when the Session wrote one apart (#470). */
+  readonly original: string | null
   readonly guess: boolean
   /** The title as the old format writes it: `**N. Título** (ano, duração)`. */
   readonly old: string
@@ -195,8 +197,10 @@ const filmOfTitle = (
   const mark = ` — ${GUESS_MARK}`
   if (name.endsWith(mark) !== film.guess) return undefined
   if (name.endsWith(mark)) name = name.slice(0, -mark.length)
-  const original = film.title
+  // A Session from before #470 has the Catálogo's title in `title`.
+  const original = film.original ?? film.title
   if (
+    name === film.title ||
     name === original ||
     (name.endsWith(` *(${original})*`) && name !== `*(${original})*`)
   )
@@ -226,6 +230,11 @@ const isAllowed = (line: string, allowed: ReadonlySet<string>): boolean => {
 }
 
 /** position → film, from the Session's body (`_ler_recomendacao`). */
+const originalOf = (film: YamlMapping): string | null => {
+  const original = film.get('original_title')
+  return typeof original === 'string' ? original : null
+}
+
 const readRecommendation = (
   front: YamlMapping,
   body: string,
@@ -252,6 +261,7 @@ const readRecommendation = (
       if (film && old)
         films.set(decimalValue(position), {
           title: pyStrValue(film.get('title') ?? null),
+          original: originalOf(film),
           guess: line.endsWith(` · ${GUESS_MARK}`),
           old,
           lines: filmLines,
