@@ -1,8 +1,10 @@
 // The public card of a film (#275): what the Link da Sessão shows the
-// Presentes, with no Evidence or Nota prevista.
+// Presentes, with no Evidence or Nota prevista. Since #573 it carries the
+// Ficha técnica, catalog facts only.
 import { expect, test } from 'vite-plus/test'
 import { filmCards } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
+import { RECORDED } from './sources/support.ts'
 
 test('each film’s card, in the order asked; an id out of the Catálogo is left out', async () => {
   const fixture = useFixture()
@@ -19,6 +21,8 @@ test('each film’s card, in the order asked; an id out of the Catálogo is left
   })
   for (const card of cards)
     expect(Object.keys(card).sort()).toEqual([
+      'ageRating',
+      'details',
       'duration',
       'genres',
       'id',
@@ -29,4 +33,28 @@ test('each film’s card, in the order asked; an id out of the Catálogo is left
       'title',
       'year',
     ])
+})
+
+test('the card carries the Ficha técnica and its age rating, from the recordings', async () => {
+  const fixture = useFixture()
+
+  const [withWikidata, withTmdb] = await fixture.ok(
+    filmCards(['tt9055801', 'tt9055802']),
+    RECORDED,
+  )
+
+  // Wikidata's ClassInd 14; TMDB's cast and backdrop.
+  expect(withWikidata?.ageRating).toBe('14')
+  expect(withWikidata?.details).toMatchObject({
+    id: 'tt9055801',
+    ageRating: '14',
+    backdrop: 'https://image.tmdb.org/t/p/w1280/fIcHaB.jpg',
+  })
+  expect(withWikidata?.details.cast[0]).toMatchObject({
+    name: 'Zeca Prates',
+    character: 'Tomé',
+  })
+  // No ClassInd in Wikidata: TMDB's BR certification.
+  expect(withTmdb?.ageRating).toBe('10')
+  expect(withTmdb?.details.ageRatingSource).toBe('TMDB')
 })
