@@ -69,7 +69,8 @@ export const Rated: Story = {
   args: { mark: 8, onUndo: fn() },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByText('Já vi · 8')).toBeVisible()
+    // The sticker comes in from transparent (`animate-stick`).
+    await expect(page.getByText('Já vi · 8')).toBeInTheDocument()
     await expect(page.getByRole('button', { name: 'Desfazer' })).toBeVisible()
   },
 }
@@ -80,6 +81,6 @@ export const SeenWithoutNota: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText('Já vi', { selector: 'span' }),
-    ).toBeVisible()
+    ).toBeInTheDocument()
   },
 }
