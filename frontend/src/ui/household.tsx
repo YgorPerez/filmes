@@ -7,6 +7,7 @@ import {
 import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
 import { shortDate } from './dates'
 import { HouseholdDefaultsSection } from './household-defaults'
+import { HouseholdHistorySection } from './household-history'
 import { HouseholdServicesSection } from './household-services'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonVariants } from './kit/button-variants'
@@ -22,7 +23,7 @@ import { Alert, Notice } from './kit/status'
 // bottom, renaming and deleting it. The page is the anchor the next tickets
 // add sections to, each a section component of its own placed between the
 // members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
-// Serviços (#494), Lista da Casa (#502) and Sessões (#492).
+// Serviços (#494), Sessões (#492) and Lista da Casa (#502).
 
 const page = HOUSEHOLDS.page
 
@@ -334,13 +335,14 @@ export function HouseholdScreen({
               {...defaults}
             />
           )}
-          {/* The next tickets' sections go here, each its own component
-              reading its own field of `HouseholdPage`: Lista da Casa
-              (#502), Sessões (#492). */}
           <HouseholdServicesSection
             household={household.household}
             services={household.services}
           />
+          <HouseholdHistorySection history={household.history} />
+          {/* The next tickets' sections go here, each its own component
+              reading its own field of `HouseholdPage`: Lista da Casa
+              (#502). */}
           <Manage household={household} refusal={refusal} />
         </>
       )}
