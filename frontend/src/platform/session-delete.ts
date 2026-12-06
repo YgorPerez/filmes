@@ -4,7 +4,7 @@ import { appEngine } from './engine'
 import { appPoster, formPoster, seeOther } from './form-post'
 
 export async function serveSessionDeletion(request: Request, id: string) {
-  const { owner, origin } = appPoster(request)
+  const { owner, origin } = await appPoster(request)
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
 

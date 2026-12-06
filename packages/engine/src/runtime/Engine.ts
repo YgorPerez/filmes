@@ -7,6 +7,8 @@
 
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
+import { nightlyLayer } from '../data/nightly.ts'
+import { sqliteDataStore } from '../data/SqliteStore.ts'
 import { DoesTheDogDie } from '../sources/DoesTheDogDie.ts'
 import { Omdb } from '../sources/Omdb.ts'
 import { Transport } from '../sources/Source.ts'
@@ -14,6 +16,8 @@ import { SourceCache } from '../sources/SourceCache.ts'
 import { TraktAccess, type TraktConnection } from '../sources/Trakt.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
+import { accessFor } from '../people/visibility.ts'
+import { AccountAccess } from './AccountAccess.ts'
 import { EngineError, type ErrorCode, type ErrorReason } from './EngineError.ts'
 import { Environment, type Vars } from './Environment.ts'
 import { Owner } from './Owner.ts'
@@ -43,16 +47,31 @@ const sourcesLayer = Layer.mergeAll(
   Layer.provideMerge(SourceCache.layer),
 )
 
+/** The store `FILMES_DATA_STORE` names: filmes-dados in git, or
+ * users.sqlite (#465). */
+const dataStoreLayer = Layer.unwrap(
+  Effect.map(Environment, (env) =>
+    env.dataStore === 'sqlite' ? sqliteDataStore : DataStore.git,
+  ),
+)
+
 /** The process-wide services, from the environment variables. The store
- * shares the one `Sqlite` (and so its write lock). */
+ * shares the one `Sqlite` (and so its write lock). With the sqlite store
+ * and a backup folder, the nightly backup runs for as long as the engine
+ * (`nightly.ts`). */
 export const engineLayer = (
   vars: Vars,
 ): Layer.Layer<EngineServices, EngineError> =>
-  Layer.mergeAll(
-    Today.layer,
-    DataStore.git.pipe(Layer.provideMerge(Sqlite.layer)),
-    sourcesLayer,
-  ).pipe(Layer.provideMerge(Environment.layerFrom(vars)))
+  nightlyLayer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Today.layer,
+        dataStoreLayer.pipe(Layer.provideMerge(Sqlite.layer)),
+        sourcesLayer,
+      ),
+    ),
+    Layer.provideMerge(Environment.layerFrom(vars)),
+  )
 
 export interface ErrorOutput {
   readonly error: {
@@ -93,6 +112,10 @@ export const errorOutcome = (cause: Cause.Cause<unknown>): Outcome<never> => {
 export interface RunOptions {
   /** The logged-in Pessoa's slug: the request's Dono (`Owner`). */
   readonly owner?: string
+  /** The logged-in Conta (#516): it sees only the Pessoas it has Acesso to
+   * and their Sessions. Without it, the Conta that is `owner`; `null`, or
+   * neither, sees everything (a script, the Session link). */
+  readonly account?: string | null
 }
 
 export interface Engine {
@@ -117,10 +140,13 @@ export const makeEngine = (
   return {
     run: async (effect, runOptions = {}) => {
       const exit = await runtime.runPromiseExit(
-        effect.pipe(
-          Effect.provide(Run.layer),
-          Effect.provideService(Owner, runOptions.owner ?? null),
-          Effect.provideService(TraktAccess, options.trakt ?? null),
+        Effect.flatMap(accessFor(runOptions), (access) =>
+          effect.pipe(
+            Effect.provide(Run.layer),
+            Effect.provideService(Owner, runOptions.owner ?? null),
+            Effect.provideService(AccountAccess, access),
+            Effect.provideService(TraktAccess, options.trakt ?? null),
+          ),
         ),
       )
       return Exit.isSuccess(exit)

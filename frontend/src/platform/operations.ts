@@ -544,12 +544,12 @@ export const appPushAlert = (owner: Operator) =>
   pushAlert(owner, appOperations())
 
 /** The report's download for the app. */
-export const serveReportDownload = (request: Request) =>
-  reportDownload(request, appPoster(request).owner, appOperations())
+export const serveReportDownload = async (request: Request) =>
+  reportDownload(request, (await appPoster(request)).owner, appOperations())
 
 /** The form's route for the app: the logged-in Dono, the process's engine. */
-export const serveOperationsAction = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveOperationsAction = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return operationsAction(request, owner, appOperations(), appRuns(), origin)
 }
 

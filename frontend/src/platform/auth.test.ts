@@ -1,20 +1,47 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { cpSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeEngine, revokeAccess } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { Auth, authFromEnvironment } from './auth'
-import { ownersFromDataRepo } from './owners'
-import { peopleFromDataRepo } from './people-directory'
+import { openAuthDatabase, tokenHash } from './auth-database'
+import { accountsFromEngine, ownersFromEngine } from './owners'
+import { requestAccount, withRequestScope } from './request-scope'
 import { serverEnv } from './server-env'
 
 const ORIGIN = 'http://localhost:3000'
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback'
 const FIXTURE = join(import.meta.dirname, '../../../tests/fixture/dados')
 
-type Identity = { email: string; email_verified: boolean }
+/** A copy of the fixture's filmes-dados: a login writes its account and,
+ * at sign-up, her Pessoa. */
+function dataCopy() {
+  const data = join(mkdtempSync(join(tmpdir(), 'data-')), 'data')
+  cpSync(FIXTURE, data, { recursive: true })
+  return data
+}
+
+/** An engine with `data` as filmes-dados and its own users.sqlite. */
+function engineOver(data: string) {
+  const engine = makeEngine({
+    FILMES_CONFIG: join(import.meta.dirname, '../../../config'),
+    FILMES_DADOS: data,
+    FILMES_USERS_DB: join(mkdtempSync(join(tmpdir(), 'users-')), 'u.sqlite'),
+    FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
+  })
+  onTestFinished(() => engine.dispose())
+  return engine
+}
+
+type Identity = {
+  email: string
+  email_verified: boolean
+  /** Google's id; by default the e-mail, one account per address. */
+  sub?: string
+  name?: string
+}
 
 /** A Google that checks the PKCE verifier and answers with `identity`. */
 function fakeGoogle(identity: () => Identity | 'down') {
@@ -34,7 +61,7 @@ function fakeGoogle(identity: () => Identity | 'down') {
         ? Response.json({ access_token: 'token' })
         : Response.json({ error: 'invalid_grant' }, { status: 400 })
     }
-    return Response.json({ sub: '1', ...current })
+    return Response.json({ sub: current.email.toLowerCase(), ...current })
   }) as typeof globalThis.fetch
   return { fetch, challenges, calls }
 }
@@ -44,8 +71,6 @@ function setup(
     data?: string
     identity?: () => Identity | 'down'
     configured?: boolean
-    /** Lets any Pessoa with an email sign in for Trakt (#295). */
-    trakt?: boolean
   } = {},
 ) {
   let identity: Identity | 'down' = {
@@ -53,15 +78,16 @@ function setup(
     email_verified: true,
   }
   const google = fakeGoogle(options.identity ?? (() => identity))
+  const data = options.data ?? dataCopy()
+  const engine = engineOver(data)
+  const databasePath = join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite')
   const auth = new Auth({
     origin: ORIGIN,
     clientId: options.configured === false ? undefined : 'client',
     clientSecret: 'secret',
-    databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-    owners: ownersFromDataRepo(options.data ?? FIXTURE),
-    personByEmail: options.trakt
-      ? peopleFromDataRepo(options.data ?? FIXTURE).byEmail
-      : undefined,
+    databasePath,
+    owners: ownersFromEngine(engine),
+    accounts: accountsFromEngine(engine),
     endpoints: {
       authorize: 'https://google.test/authorize',
       token: 'https://google.test/token',
@@ -130,6 +156,8 @@ function setup(
       new Request(`${ORIGIN}/`, { headers: cookie ? { cookie } : {} }),
     )
   return {
+    data,
+    databasePath,
     auth,
     google,
     request,
@@ -143,7 +171,7 @@ function setup(
 }
 
 describe('the Google login', () => {
-  it('sends the browser to Google with PKCE and asks only for the email', async () => {
+  it('sends the browser to Google with PKCE, for the email and the name', async () => {
     const { request } = setup()
     const response = (await request('/auth/google'))!
     expect(response.status).toBe(303)
@@ -151,7 +179,7 @@ describe('the Google login', () => {
     expect(target.origin + target.pathname).toBe(
       'https://google.test/authorize',
     )
-    expect(target.searchParams.get('scope')).toBe('openid email')
+    expect(target.searchParams.get('scope')).toBe('openid email profile')
     expect(target.searchParams.get('code_challenge_method')).toBe('S256')
     expect(target.searchParams.get('redirect_uri')).toBe(
       `${ORIGIN}/auth/callback`,
@@ -165,7 +193,7 @@ describe('the Google login', () => {
     const { login, session, owner } = setup()
     const response = (await login())!
     expect(response.headers.get('location')).toBe('/')
-    expect(owner(session(response))).toEqual({
+    expect(await owner(session(response))).toEqual({
       person: 'bruno',
       name: 'Bruno',
       email: 'bruno@example.org',
@@ -173,20 +201,57 @@ describe('the Google login', () => {
     })
   })
 
-  it('refuses a Pessoa with an email who is not Dono', async () => {
+  it('signs up a new email: her account, her own Pessoa, the setup guide', async () => {
+    const { data, login, session, owner, setIdentity } = setup()
+    setIdentity({
+      email: 'Nina@Example.org',
+      email_verified: true,
+      name: 'Nina Costa',
+    })
+    const response = (await login())!
+    expect(response.headers.get('location')).toBe('/')
+    expect(await owner(session(response))).toEqual({
+      person: 'nina-costa',
+      name: 'Nina Costa',
+      email: 'nina@example.org',
+      admin: false,
+    })
+    expect(existsSync(join(data, 'people/nina-costa.md'))).toBe(true)
+  })
+
+  it('leaves her account in the request, which runs the engine as her (#516)', async () => {
+    const { login, session, owner, setIdentity } = setup()
+    setIdentity({ email: 'nina@example.org', email_verified: true, sub: 'n' })
+    const cookie = session((await login())!)
+
+    const [nobody, nina] = await withRequestScope(async () => {
+      await owner('local-session=anything')
+      const before = requestAccount()
+      await owner(cookie)
+      return [before, requestAccount()]
+    })
+
+    expect(nobody).toBeUndefined()
+    expect(nina).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it('keeps the account when the email changes on Google', async () => {
+    const { login, session, owner, setIdentity } = setup()
+    setIdentity({ email: 'bruno@example.org', email_verified: true, sub: 'b' })
+    await login()
+    setIdentity({ email: 'bruno@novo.org', email_verified: true, sub: 'b' })
+    expect(await owner(session((await login())!))).toMatchObject({
+      person: 'bruno',
+      email: 'bruno@novo.org',
+    })
+  })
+
+  it('leaves a Pessoa with the email who is not Dono to be claimed', async () => {
     const { login, session, setIdentity } = setup()
     setIdentity({ email: 'iara@example.org', email_verified: true })
     const response = (await login())!
-    expect(response.headers.get('location')).toBe('/entrar?recusa=nao-dono')
+    expect(response.headers.get('location')).toBe('/entrar?recusa=reivindicar')
     expect(session(response)).toBeUndefined()
-  })
-
-  it('refuses an email that is on no Pessoa', async () => {
-    const { login, setIdentity } = setup()
-    setIdentity({ email: 'stranger@example.org', email_verified: true })
-    expect((await login())!.headers.get('location')).toBe(
-      '/entrar?recusa=nao-dono',
-    )
   })
 })
 
@@ -194,6 +259,14 @@ describe('the Google login, refusing', () => {
   it('refuses an email Google has not verified', async () => {
     const { login, setIdentity } = setup()
     setIdentity({ email: 'bruno@example.org', email_verified: false })
+    expect((await login())!.headers.get('location')).toBe(
+      '/entrar?recusa=google',
+    )
+  })
+
+  it("refuses an identity without Google's id", async () => {
+    const { login, setIdentity } = setup()
+    setIdentity({ email: 'bruno@example.org', email_verified: true, sub: '' })
     expect((await login())!.headers.get('location')).toBe(
       '/entrar?recusa=google',
     )
@@ -249,66 +322,29 @@ describe('the Google login, off and scoped', () => {
     expect(
       (await request('/auth/callback?state=s&code=c'))!.headers.get('location'),
     ).toBe('/entrar?recusa=indisponivel')
-    expect(owner('local-session=anything')).toBeNull()
+    expect(await owner('local-session=anything')).toBeNull()
   })
 
   it('answers only under /auth/', async () => {
     const { request } = setup()
     expect(await request('/')).toBeNull()
     expect((await request('/auth/nothing'))!.status).toBe(404)
-  })
-})
-
-describe('the Trakt sign-in', () => {
-  /** The /trakt sign-in, through Google when it starts at all. */
-  const traktLogin = async (ctx: ReturnType<typeof setup>) => {
-    const start = (await ctx.request('/auth/trakt-google'))!
-    return start.headers.get('location')!.startsWith('/')
-      ? start
-      : (await ctx.googleReturn(start))!
-  }
-
-  it('is off without Trakt, and never starts Google', async () => {
-    const ctx = setup()
-    const response = await traktLogin(ctx)
-    expect(response.headers.get('location')).toBe('/trakt?erro=login')
-    expect(ctx.google.calls).toEqual([])
-  })
-
-  it('lets a Presente in for Trakt without making her Dono', async () => {
-    const ctx = setup({ trakt: true })
-    ctx.setIdentity({ email: 'Iara@example.org', email_verified: true })
-    const response = await traktLogin(ctx)
-    expect(response.headers.get('location')).toBe('/trakt')
-    const cookie = ctx.session(response)!
-    expect(cookie).toBeDefined()
-    expect(ctx.owner(cookie)).toBeNull()
-    const request = new Request(`${ORIGIN}/trakt`, { headers: { cookie } })
-    expect(ctx.auth.verifiedSession(request)?.email).toBe('iara@example.org')
-  })
-
-  it('refuses an email that is on no Pessoa', async () => {
-    const ctx = setup({ trakt: true })
-    ctx.setIdentity({ email: 'stranger@example.org', email_verified: true })
-    const response = await traktLogin(ctx)
-    expect(response.headers.get('location')).toBe('/trakt?erro=login')
-    expect(ctx.session(response)).toBeUndefined()
+    // The Trakt-only login is gone (#497): every login is an account.
+    expect((await request('/auth/trakt-google'))!.status).toBe(404)
   })
 })
 
 describe('the session', () => {
   it('ends when the Pessoa stops being Dono', async () => {
-    const data = mkdtempSync(join(tmpdir(), 'data-'))
-    cpSync(FIXTURE, data, { recursive: true })
-    const { login, session, owner } = setup({ data })
+    const { data, login, session, owner } = setup()
     const cookie = session((await login())!)
-    expect(owner(cookie)?.person).toBe('bruno')
+    expect((await owner(cookie))?.person).toBe('bruno')
 
     writeFileSync(
       join(data, 'people/bruno.md'),
       '---\nname: Bruno\nemail: bruno@example.org\n---\n',
     )
-    expect(owner(cookie)).toBeNull()
+    expect(await owner(cookie)).toBeNull()
   })
 
   it('ends on the web and on the MCP when an admin takes her access away (#166)', async () => {
@@ -319,7 +355,7 @@ describe('the session', () => {
     setIdentity({ email: 'vera@example.org', email_verified: true })
     const cookie = session((await login())!)
     const token = await connector()
-    expect(owner(cookie)?.person).toBe('vera')
+    expect((await owner(cookie))?.person).toBe('vera')
     expect((await auth.oauth!.verifyAccessToken(token)).extra).toMatchObject({
       owner: { person: 'vera' },
     })
@@ -337,7 +373,7 @@ describe('the session', () => {
       await engine.dispose()
     }
 
-    expect(owner(cookie)).toBeNull()
+    expect(await owner(cookie)).toBeNull()
     await expect(auth.oauth!.verifyAccessToken(token)).rejects.toThrow(
       /invalid or expired/,
     )
@@ -349,8 +385,8 @@ describe('the session, logging in and out', () => {
     const { login, session, owner } = setup()
     const first = session((await login())!)!
     const second = session((await login(first))!)
-    expect(owner(second)?.person).toBe('bruno')
-    expect(owner(first)).toBeNull()
+    expect((await owner(second))?.person).toBe('bruno')
+    expect(await owner(first)).toBeNull()
   })
 
   it('logs out only from this site', async () => {
@@ -361,7 +397,7 @@ describe('the session, logging in and out', () => {
       headers: { cookie, origin: 'https://evil.test' },
     })
     expect(elsewhere!.status).toBe(403)
-    expect(owner(cookie)).not.toBeNull()
+    expect(await owner(cookie)).not.toBeNull()
 
     const response = await request('/auth/logout', {
       method: 'POST',
@@ -371,13 +407,27 @@ describe('the session, logging in and out', () => {
     expect(response!.headers.get('set-cookie')).toMatch(
       /^local-session=; .*Max-Age=0/,
     )
-    expect(owner(cookie)).toBeNull()
+    expect(await owner(cookie)).toBeNull()
   })
 
-  it('is no one without a cookie or with an unknown one', () => {
+  it('finds the account of a session from before accounts by its email', async () => {
+    const { databasePath, login, owner } = setup()
+    await login()
+    const db = openAuthDatabase(databasePath)
+    try {
+      db.prepare(
+        'INSERT INTO web_sessions (token_hash, email, expires_at) VALUES (?, ?, ?)',
+      ).run(tokenHash('old'), 'bruno@example.org', Date.now() + 60_000)
+    } finally {
+      db.close()
+    }
+    expect((await owner('local-session=old'))?.person).toBe('bruno')
+  })
+
+  it('is no one without a cookie or with an unknown one', async () => {
     const { owner } = setup()
-    expect(owner()).toBeNull()
-    expect(owner('local-session=unknown')).toBeNull()
+    expect(await owner()).toBeNull()
+    expect(await owner('local-session=unknown')).toBeNull()
   })
 })
 
@@ -388,7 +438,8 @@ describe('on https', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-      owners: ownersFromDataRepo(FIXTURE),
+      owners: ownersFromEngine(engineOver(FIXTURE)),
+      accounts: accountsFromEngine(engineOver(FIXTURE)),
     })
     const response = await auth.handle(
       new Request('https://cinema.example/auth/google'),
@@ -407,7 +458,8 @@ describe('on https', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-      owners: ownersFromDataRepo(FIXTURE),
+      owners: ownersFromEngine(engineOver(FIXTURE)),
+      accounts: accountsFromEngine(engineOver(FIXTURE)),
     })
     const response = await auth.handle(
       new Request('http://cinema.example/auth/google'),
@@ -441,21 +493,6 @@ describe('from the environment', () => {
     expect(await googleTarget('http://localhost:3000')).toBe(
       'http://localhost:9999',
     )
-  })
-
-  it('starts the Trakt sign-in only with a Trakt client', async () => {
-    const start = (variables: Record<string, string>) =>
-      authFromEnvironment({ ...env(ORIGIN), ...variables }).handle(
-        new Request(`${ORIGIN}/auth/trakt-google`),
-      )
-    expect((await start({}))!.headers.get('location')).toBe('/trakt?erro=login')
-    expect(
-      new URL(
-        (await start({ FILMES_TRAKT_CLIENT_ID: 'trakt' }))!.headers.get(
-          'location',
-        )!,
-      ).origin,
-    ).toBe('http://localhost:9999')
   })
 
   it('ignores the stand-in on a real origin', async () => {
