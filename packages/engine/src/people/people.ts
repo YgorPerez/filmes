@@ -24,6 +24,7 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Owner } from '../runtime/Owner.ts'
 import {
@@ -405,6 +406,20 @@ export const readPeople: Effect.Effect<
   return yield* Effect.forEach(files, readPerson)
 })
 
+/** The Pessoas the request's Conta sees (#516), by file name: every one
+ * without a Conta. The lists of the app read these. */
+export const readVisiblePeople: Effect.Effect<
+  readonly Person[],
+  EngineError,
+  DataStore
+> = Effect.gen(function* () {
+  const people = yield* readPeople
+  const access = yield* AccountAccess
+  return access === null
+    ? people
+    : people.filter((p) => access.people.has(p.slug))
+})
+
 /** The Pessoa by slug, name or alias, ignoring case (`pessoas.resolver`).
  * "dono" is the request's Dono: the logged-in Pessoa (`Owner`), or, with no
  * login (the CLI, the oracle), the first Dono by slug, as `ownerOf`. */
@@ -426,10 +441,15 @@ export const resolvePerson = (
           'nenhuma Pessoa tem dono: true no repo de dados',
         )
       found = donos.slice(0, 1)
-    } else
-      found = people.filter((p) =>
-        [p.slug, p.name, ...p.aliases].some((n) => casefold(n) === wanted),
+    } else {
+      // A Pessoa the Conta cannot see is not there for it (#516).
+      const access = yield* AccountAccess
+      found = people.filter(
+        (p) =>
+          (access === null || access.people.has(p.slug)) &&
+          [p.slug, p.name, ...p.aliases].some((n) => casefold(n) === wanted),
       )
+    }
     const [first, ...others] = found
     if (first === undefined)
       return yield* engineError(
