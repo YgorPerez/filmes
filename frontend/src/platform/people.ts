@@ -583,6 +583,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_required: 'nome',
   name_too_long: 'nome',
   not_guest: 'indisponivel',
+  // Not met on create: closing a Perfil not her own (#591).
+  not_self: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it

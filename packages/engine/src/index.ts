@@ -875,3 +875,19 @@ export type {
   TasteFilm,
   TasteItem,
 } from './people/taste-analysis.ts'
+export {
+  canSee,
+  isPublic,
+  visibilityFor,
+  type SocialItem,
+  type Viewer,
+  type Visibility,
+} from './social/visibility.ts'
+export {
+  publicProfile,
+  setProfilePublic,
+  type PublicProfile,
+  type PublicProfileInput,
+  type SetProfilePublicInput,
+  type SetProfilePublicResult,
+} from './social/profile.ts'

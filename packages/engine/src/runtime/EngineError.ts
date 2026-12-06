@@ -45,6 +45,9 @@ export const ERROR_CODES = [
   'unknown_import',
   'ambiguous_import',
   'internal',
+  // A public page (#591) that is not there for the viewer: not public, not
+  // claimed, or unknown.
+  'not_found',
   // What `person remove` cannot find or tell apart, by what it removes.
   'unknown_stated',
   'ambiguous_stated',
@@ -64,7 +67,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
- * Voto after Hoje é este have them. */
+ * Voto after Hoje é este and closing a Perfil not her own have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -111,6 +114,9 @@ const ERROR_REASONS = [
   'name_required',
   'name_too_long',
   'not_guest',
+  // A Conta opening or closing a Perfil that is not her own (#591,
+  // `invalid_usage`).
+  'not_self',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
