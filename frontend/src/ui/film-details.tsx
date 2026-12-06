@@ -51,7 +51,7 @@ const initialsOf = (name: string) => {
   return ends.map((word) => word[0]!.toLocaleUpperCase('pt-BR')).join('')
 }
 
-const names = (list: ReadonlyArray<DetailEntity>) =>
+const names = (list: ReadonlyArray<{ readonly name: string }>) =>
   list.map(({ name }) => name).join(', ')
 
 /** People, each a link to her page when she has a QID. */
