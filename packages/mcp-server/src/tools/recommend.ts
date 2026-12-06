@@ -9,6 +9,7 @@ import {
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { withFilmFacts } from '../film-facts.ts'
+import { withSessionLink } from '../session-link.ts'
 import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
 import { withSeenCheck } from './record-seen.ts'
 
@@ -176,6 +177,8 @@ export default defineTool({
     'os até 30 filmes com mais chance de entrar nesta lista que ele ainda não marcou como vistos. Pergunte quais já viu, numa mensagem só, e grave com `record_seen`. ' +
     'Depois de duas versões seguidas em que todos os filmes da tela foram Trocados ou Já vi, `askRequest: true`: o pedido está errado; ' +
     'antes de refazer, pergunte ao Dono, numa pergunta só, o que eles querem hoje. ' +
+    'Com a Sessão aberta por você, `sessionLink` é o Link da Sessão: mande-o ao Dono, que abre o Cartaz no app, e os Presentes votam por ele; ' +
+    '`joinCode` é o código de 6 letras e números que se digita em /participar no lugar do link. ' +
     'A resposta inclui `moods` (os Climas aceitos), `warnings` e `attributions`. Copie o texto do Does the Dog Die como veio.',
   input: z.object({
     attendees: z
@@ -528,7 +531,7 @@ export default defineTool({
           'e o resto do pedido vale sobre o do Programa. A Sessão não grava o Programa. Desconhecido é unknown_program',
       ),
   }),
-  run: ({ child, childAge, request, program, attendees, ...rest }) =>
+  run: ({ child, childAge, request, program, attendees, ...rest }, context) =>
     Effect.gen(function* () {
       if (attendees === undefined && rest.household === undefined)
         return yield* invalidUsage('informe attendees ou household')
@@ -549,9 +552,13 @@ export default defineTool({
         ...output,
         films: yield* withFilmFacts(output.films),
       })
+      const session = output.session.id
       return yield* withAskRequest(
-        yield* withSeenCheck(result, output.session.id),
-        output.session.id,
+        yield* withSeenCheck(
+          yield* withSessionLink(result, session, context.sessionLink),
+          session,
+        ),
+        session,
       )
     }),
 })

@@ -1,6 +1,6 @@
 import { buttonVariants } from './kit/button-variants'
 import { OFFLINE } from './offline-page.copy'
-import { OutsideShell } from './shell'
+import { OutsideShell } from './outside-shell'
 
 // The page the service worker shows when a navigation finds no network
 // (#576): the bar with "filmes", the lead and "Tentar de novo". The server

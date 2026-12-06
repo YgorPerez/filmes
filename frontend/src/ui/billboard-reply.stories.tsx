@@ -1,12 +1,11 @@
-// The reply: the acrescentar box with the Clima chips,
-// the bar with Enviar in each place, Enviar alone and the status line.
+// The reply: the acrescentar box with the Clima chips and the bar with
+// Enviar and the status line.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, fn, userEvent, within } from 'storybook/test'
-import { SEND_STATUS } from './billboard-send.copy'
+import { expect, userEvent, within } from 'storybook/test'
 import { MODEL } from './billboard.fixture'
 import type { Marks } from './billboard-marks'
-import { ReplyBar, ReplyBox, SendButton, Status } from './billboard-reply'
+import { ReplyBar, ReplyBox } from './billboard-reply'
 
 const NO_MARKS: Marks = { addition: '', moods: null, panel: null, films: {} }
 
@@ -31,8 +30,6 @@ const meta = {
   args: {
     summary: '1 Trocar e 1 Já vi',
     message: '',
-    onSend: fn(),
-    place: 'end',
   },
 } satisfies Meta<typeof ReplyBar>
 
@@ -58,60 +55,20 @@ export const AdditionBox: Story = {
 
 export const AdditionBoxNotKept: Story = { render: () => <Box kept={false} /> }
 
-export const BarAtTheEnd: Story = {}
+export const Bar: Story = {}
 
-export const BarOnTheTabs: Story = { args: { place: 'tabs' } }
+export const BarWithStatus: Story = { args: { message: 'Nada marcado ainda.' } }
 
-export const BarAtTheFoot: Story = {
-  args: { place: 'foot', message: 'Nada marcado ainda.' },
-}
-
-export const SendAlone: Story = {
-  render: () => <SendButton onSend={fn()} />,
-}
-
-export const SentToChat: Story = {
-  render: () => (
-    <div className="p-md">
-      <div className="flex flex-col gap-md">
-        <Status message={SEND_STATUS.regenerating} />
-        <Status message={SEND_STATUS.toChat} />
-        <Status message={SEND_STATUS.notNotified} />
-      </div>
-    </div>
-  ),
-}
-
-/** This very reply went: Enviar waits for a new mark (#277). */
-export const BarSent: Story = {
-  args: { place: 'foot', sent: true, message: SEND_STATUS.regenerating },
+export const BarSending: Story = {
+  args: { sending: true },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByRole('button', { name: 'Enviado ✓' }),
-    ).toBeDisabled()
+      within(canvasElement).getByRole('button', { name: 'Enviando…' }),
+    ).toBeVisible()
   },
 }
 
 /** Another Clima, in bold, since it redoes the whole list. */
 export const BarWithClima: Story = {
   args: { summary: '1 Trocar', moods: ['leve', 'pra rir'] },
-}
-
-/** The host could not send: Copiar beside the status. */
-export const BarCouldNotSend: Story = {
-  args: {
-    place: 'foot',
-    message: 'Não dá pra enviar por aqui. Toque em Copiar e cole no chat.',
-    copy: '#cartaz 2026-11-20-iara v2\n1 tt9000104 · trocar\n',
-    onMessage: fn(),
-  },
-}
-
-/** The engine refused it: Enviar tries again. */
-export const BarRetry: Story = {
-  args: {
-    place: 'foot',
-    retry: true,
-    message: 'Não consegui enviar. Tente de novo ou copie pro chat.',
-  },
 }

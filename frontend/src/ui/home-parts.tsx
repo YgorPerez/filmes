@@ -12,6 +12,7 @@ import { ShelfLabel } from './kit/shelf-label'
 import { PriceSticker } from './kit/sticker'
 import { buttonVariants } from './kit/button-variants'
 import { FilmTitle } from './kit/film-title'
+import { TmdbImage } from './kit/tmdb-image'
 
 // The home's parts as the Locadora de bairro draws them (DESIGN.md, Home):
 // the counter where the Dono asks for a film, the latest Sessão's stub and
@@ -85,10 +86,12 @@ function TapeCover({ src }: { src: string | null }) {
       className="h-touch w-7.5 shrink-0 overflow-hidden border-r border-case-edge bg-case"
     >
       {src !== null && failed !== src && (
-        <img
+        <TmdbImage
           src={src}
+          kind="poster"
+          sizes="30px"
+          load="lazy"
           alt=""
-          loading="lazy"
           onError={() => setFailed(src)}
           ref={(img) => {
             if (img?.complete && img.naturalWidth === 0) setFailed(src)
