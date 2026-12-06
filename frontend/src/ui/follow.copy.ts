@@ -30,9 +30,13 @@ export const FOLLOW_LIST = {
   total: people,
   since: (date: string) => `desde ${date}`,
   back: (name: string) => `Voltar ao Perfil de ${name}`,
-  pages: 'Páginas da lista',
-  newer: 'Anteriores',
-  older: 'Próximos',
+  /** The next page of the list (#895). */
+  pages: {
+    more: 'Mais pessoas',
+    loading: 'Carregando mais pessoas…',
+    failed: 'Não deu para trazer mais pessoas.',
+    retry: 'Tentar de novo',
+  },
 } as const
 
 export const FEED = {
@@ -56,6 +60,7 @@ export const FEED = {
   seeList: 'Ver a Lista',
   more: 'Carregar mais',
   loading: 'Carregando…',
-  failed: 'Não deu para carregar mais agora. Tente de novo.',
+  failed: 'Não deu para carregar mais agora.',
+  retry: 'Tentar de novo',
   end: 'Isso é tudo por enquanto.',
 } as const

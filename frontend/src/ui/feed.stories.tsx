@@ -1,8 +1,9 @@
 // `/feed`: entries with a Nota, a Resenha cut short and one with a Spoiler
 // folded, a new Lista, a rewatch; the empty Feed's hint; and "Carregar
-// mais" adding the next page.
+// mais" adding the next page (#895).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { useState } from 'react'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { FeedScreen } from './feed'
 import { FEED_ITEMS } from './feed.fixture'
 import { FEED } from './follow.copy'
@@ -40,19 +41,43 @@ export const Empty: Story = {
     await expect(
       page.getByRole('heading', { name: FEED.empty.title }),
     ).toBeVisible()
-    await expect(page.queryByRole('link', { name: FEED.more })).toBeNull()
+    await expect(page.queryByRole('button', { name: FEED.more })).toBeNull()
   },
 }
 
 export const LoadMore: Story = {
-  args: {
-    page: { items: FEED_ITEMS.slice(0, 2), next: 'next' },
-    loadMore: async () => ({ items: FEED_ITEMS.slice(2), next: null }),
+  args: { page: { items: FEED_ITEMS.slice(0, 2), next: 'next' } },
+  render: function LoadMore(args) {
+    const [items, setItems] = useState(args.page.items)
+    const last = items.length === FEED_ITEMS.length
+    return (
+      <FeedScreen
+        page={{ items, next: last ? null : 'next' }}
+        more={{
+          more: () => setItems(FEED_ITEMS),
+          loading: false,
+          failed: false,
+        }}
+      />
+    )
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(page.getByRole('link', { name: FEED.more }))
+    await userEvent.click(page.getByRole('button', { name: FEED.more }))
     await expect(await page.findByText('Para ver com chuva')).toBeVisible()
-    await expect(page.queryByRole('link', { name: FEED.more })).toBeNull()
+    await expect(page.queryByRole('button', { name: FEED.more })).toBeNull()
+  },
+}
+
+/** A page that did not come says so, with the way to ask again. */
+export const MoreFailed: Story = {
+  args: {
+    page: { items: FEED_ITEMS.slice(0, 2), next: 'next' },
+    more: { more: fn(), loading: false, failed: true },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText(FEED.failed)).toBeVisible()
+    await expect(page.getByRole('button', { name: FEED.retry })).toBeVisible()
   },
 }

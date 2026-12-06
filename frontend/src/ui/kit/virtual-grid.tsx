@@ -203,8 +203,8 @@ export function VirtualGrid<T>({
   /** The `<ul>`'s classes: the grid, its columns and gaps. */
   className: string
   itemClassName?: string
-  /** The `<li>`'s id, by index. */
-  itemId?: (index: number) => string
+  /** The `<li>`'s id, by index and item. */
+  itemId?: (index: number, item: T) => string
 }) {
   const hydrated = useHydrated()
   const count = useColumns(columns)
@@ -245,7 +245,7 @@ export function VirtualGrid<T>({
         return (
           <li
             key={keyOf(item)}
-            id={itemId?.(index)}
+            id={itemId?.(index, item)}
             data-index={rowStart ? index / count : undefined}
             ref={rowStart && hydrated ? measure : undefined}
             className={mergeClasses('min-w-0', itemClassName)}
