@@ -23,6 +23,9 @@ import type { ComponentProps } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { isPersonNotice } from '#/content/person-action'
+import { ADJUSTMENT_PREVIEW } from './adjustment-preview.copy'
+import { CAST_NONE } from './adjustment-preview.fixture'
+import type { PreviewAdjustment } from './adjustment-preview'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { PersonScreen } from './person'
 import { PERSON } from './person.copy'
@@ -111,7 +114,10 @@ const answering = (to: string) => {
 
 /** The page under a router at `href`, as the app has it; `loads` counts
  * the times its loader ran. */
-function showRouted(href = '/pessoas/iara') {
+function showRouted(
+  href = '/pessoas/iara',
+  previewAdjustment?: PreviewAdjustment,
+) {
   const loads = vi.fn<() => void>()
   const router = createRouter({
     routeTree: createRootRoute({
@@ -123,6 +129,7 @@ function showRouted(href = '/pessoas/iara') {
             slug="iara"
             page={IARA}
             notice={isPersonNotice(feito) ? feito : undefined}
+            previewAdjustment={previewAdjustment}
           />
         )
       },
@@ -351,4 +358,45 @@ it('lets a pending “Tirar de vez” go once another form posts (#347)', async 
   expect(
     screen.getByRole('button', { name: PERSON.removeLabel('nunca vê terror') }),
   ).toBeTruthy()
+})
+
+it('shows what an Ajuste does to her top 10 before saving it (#544)', async () => {
+  const answered = answering('/pessoas/iara?feito=ajustado')
+  const preview = vi.fn<PreviewAdjustment>(() => Promise.resolve(CAST_NONE))
+  showRouted('/pessoas/iara', preview)
+  const user = userEvent.setup()
+  const cast = await screen.findByRole('group', {
+    name: PERSON.adjustments.level(PERSON.links.cast),
+  })
+  const form = cast.closest('form') as HTMLFormElement
+
+  await user.click(within(cast).getByText(PERSON.levels.none))
+
+  expect(preview).toHaveBeenCalledWith('cast', 'none')
+  expect(answered).not.toHaveBeenCalled()
+  const panel = await within(form).findByRole('region', {
+    name: ADJUSTMENT_PREVIEW.title,
+  })
+  expect(within(panel).getByText(/Voo Noturno/u).textContent).toContain(
+    ADJUSTMENT_PREVIEW.out,
+  )
+  expect(new FormData(form).get('nivel')).toBe('none')
+
+  await user.click(
+    within(panel).getByRole('button', { name: ADJUSTMENT_PREVIEW.cancel }),
+  )
+  expect(new FormData(form).get('nivel')).toBe('normal')
+  expect(answered).not.toHaveBeenCalled()
+
+  await user.click(within(cast).getByText(PERSON.levels.low))
+  expect(preview).toHaveBeenLastCalledWith('cast', 'low')
+  await user.click(
+    await within(form).findByRole('button', {
+      name: ADJUSTMENT_PREVIEW.save,
+    }),
+  )
+  await waitFor(() => expect(answered).toHaveBeenCalledOnce())
+  const body = answered.mock.calls[0]?.[1]?.body as FormData
+  expect(body.get('nivel')).toBe('low')
+  expect(body.get('elo')).toBe('cast')
 })
