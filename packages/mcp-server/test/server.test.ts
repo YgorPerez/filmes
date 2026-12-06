@@ -26,6 +26,7 @@ describe('the server', () => {
         'delete_session',
         'search_catalog',
         'film_details',
+        'browse_catalog',
         'person',
         'household',
         'record_seen',

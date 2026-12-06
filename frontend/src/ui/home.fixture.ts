@@ -17,6 +17,7 @@ type StepState = 'done' | 'skipped'
 export const setupOf = (
   state: Partial<Record<SetupStepView['step'], StepState>> = {},
   ratings = 4,
+  fewRatings = true,
 ): SetupView => ({
   steps: (['taste', 'import', 'connector'] as const).map((step) => ({
     step,
@@ -24,6 +25,7 @@ export const setupOf = (
     skipped: state[step] === 'skipped',
   })),
   ratings,
+  fewRatings,
 })
 
 export const MCP_URL = 'https://cinema.example/mcp'

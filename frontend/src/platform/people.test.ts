@@ -243,6 +243,7 @@ function fakePeople(
     }),
     taste: async () => failure('unknown_person'),
     compatibility: async () => failure('unknown_person'),
+    progress: async () => failure('unknown_person'),
     tagGroups: async () => ({ exitCode: 0, output: [] }),
     email: async () => ({ exitCode: 0, output: null }),
     keepers: async () => ({ exitCode: 0, output: [] }),
@@ -631,6 +632,13 @@ describe('peopleFromEngine', () => {
         name: 'Bruno',
         admin: false,
       })
+      // Quim has 4 Notas, fewer than 20, and is no Dono (#571).
+      expect(page.ratingMode).toBe(true)
+      // Vera is a Dono, who rates for herself; Bruno's own page is Meu gosto.
+      const vera = await personPage('vera', people, BRUNO)
+      expect(vera !== null && vera !== 'unknown' && vera.ratingMode).toBe(false)
+      const own = await personPage('bruno', people, BRUNO)
+      expect(own !== null && own !== 'unknown' && own.ratingMode).toBe(false)
     } finally {
       await engine.dispose()
     }
@@ -1111,6 +1119,7 @@ describe('setupGuideFromEngine', () => {
           { step: 'connector', done: true, skipped: false },
         ],
         ratings: 0,
+        fewRatings: true,
         complete: false,
       },
     })

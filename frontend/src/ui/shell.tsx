@@ -11,7 +11,7 @@ import { SHELL } from './shell.copy'
 
 // The app shell (DESIGN.md, Barra do topo e abas): the case-black top bar
 // with "filmes", the Catálogo search (#476) and the Dono's avatar, which
-// opens her menu (Operações for an admin, and Sair); on the phone the four tabs sit fixed at the bottom,
+// opens her menu (Operações for an admin, and Sair); on the phone the five tabs sit fixed at the bottom,
 // and from 900px they move up into the top bar. An admin also sees, under
 // the bar, the strip of a push that keeps failing. Under the page, the
 // footer with the sources' credits (#292). Every Dono page sits in it;
@@ -32,6 +32,7 @@ type Tab = {
 const TABS: readonly Tab[] = [
   { key: 'home', href: '/', icon: 'home' },
   { key: 'sessions', href: '/sessoes', icon: 'film' },
+  { key: 'gallery', href: '/galeria', icon: 'gallery' },
   // The Casas are groups of Pessoas (#487), under their tab.
   { key: 'people', href: '/pessoas', icon: 'people', also: ['/casas'] },
   // `/trakt` is reached from Meu gosto's imports (#274).

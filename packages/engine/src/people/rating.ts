@@ -8,7 +8,7 @@
 // varies only by decade). When nothing varies, the most voted goes next.
 
 import { Effect } from 'effect'
-import { genreInPortuguese } from '../catalog/genres.ts'
+import { imdbGenresOf } from '../catalog/genres.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import { resolvePerson } from './people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -115,28 +115,6 @@ const directorsOf = (
     },
   )
 
-const genresOf = (
-  db: Connection,
-  ids: readonly string[],
-): Effect.Effect<Map<string, string[]>, SqliteError> =>
-  Effect.map(
-    db.all(
-      `SELECT filme_id, genero FROM generos_imdb WHERE filme_id IN (${ids.map(() => '?').join(', ')}) ORDER BY filme_id, ordem`,
-      ...ids,
-    ),
-    (rows) => {
-      const genres = new Map<string, string[]>()
-      for (const row of rows) {
-        const id = text(row, 'filme_id')
-        genres.set(id, [
-          ...(genres.get(id) ?? []),
-          genreInPortuguese(text(row, 'genero')),
-        ])
-      }
-      return genres
-    },
-  )
-
 /** The Pessoa's Fila de Notas. Fails `invalid_usage` on a limit out of
  * range, `unknown_person` on a name of no one. */
 export const ratingQueue = (
@@ -183,7 +161,7 @@ export const ratingQueue = (
         )
         const ids = order.map((f) => f.id)
         const none = new Map<string, string[]>()
-        const genres = ids.length === 0 ? none : yield* genresOf(db, ids)
+        const genres = ids.length === 0 ? none : yield* imdbGenresOf(db, ids)
         const directors = ids.length === 0 ? none : yield* directorsOf(db, ids)
         return {
           person: person.slug,
@@ -236,6 +214,42 @@ export const personRatingsOf = (
     )
   })
 
+/** What the Galeria's poster says of a film she has seen (#562): her Nota
+ * in force, 1 to 10, or `seen` for a Já visto without one. */
+export type SeenMark = number | 'seen'
+
+/** Her Já visto of each of the films she has seen: the Nota in force, or
+ * `seen` without one. The Galeria (#562) stamps the poster with it. */
+export const personSeenOf = (
+  request: PersonRatingsOfRequest,
+): Effect.Effect<
+  Readonly<Record<string, SeenMark>>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const films = [...new Set(request.films)]
+    if (films.length === 0) return {}
+    const rows = yield* (yield* Sqlite).read((db) =>
+      db.all(
+        `SELECT j.filme_id, max(n.nota) AS nota FROM ja_vistos j
+         LEFT JOIN notas_vigentes n
+           ON n.pessoa = j.pessoa AND n.filme_id = j.filme_id
+         WHERE j.pessoa = ? AND j.filme_id IN (${films.map(() => '?').join(', ')})
+         GROUP BY j.filme_id`,
+        person.slug,
+        ...films,
+      ),
+    )
+    return Object.fromEntries(
+      rows.map((row): [string, SeenMark] => [
+        text(row, 'filme_id'),
+        row.nota === null ? 'seen' : Number(row.nota) * 2,
+      ]),
+    )
+  })
+
 /** Where a Nota of the rating screen comes from. */
 export const RATING_SCREEN_SOURCE = 'notas no site'
 
@@ -249,8 +263,12 @@ export interface GivenRating {
 export interface PersonRateInput extends WrittenBy {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
-  /** At least one; a film given twice keeps the last. */
+  /** A film given twice keeps the last. */
   readonly ratings: ReadonlyArray<GivenRating>
+  /** Films she has seen and gives no Nota ("Vi, sem nota", #569): each a
+   * Já visto without one. A film also in `ratings` keeps its Nota. One of
+   * the two lists has a film at least. */
+  readonly seen?: ReadonlyArray<string>
 }
 
 export interface PersonRateResult {
@@ -260,15 +278,23 @@ export interface PersonRateResult {
 }
 
 /** Records the Notas the Pessoa gave on the rating screen, each a Já visto
- * with its Nota of 1 to 10, in one commit. A Nota off the scale or a film
- * out of the Catálogo refuses them all. */
+ * with its Nota of 1 to 10, and the films she saw without one, in one
+ * commit. A Nota off the scale or a film out of the Catálogo refuses them
+ * all. */
 export const personRate = (
   input: PersonRateInput,
 ): Effect.Effect<PersonRateResult, PersonWriteError, PersonServices> =>
-  input.ratings.length === 0
+  input.ratings.length === 0 && (input.seen ?? []).length === 0
     ? invalidUsage('nenhuma nota para gravar')
     : writeSeenBatch(
-        { ...input, films: input.ratings },
+        {
+          ...input,
+          // A film also given a Nota keeps it: the later entry wins.
+          films: [
+            ...(input.seen ?? []).map((film) => ({ film, rating: null })),
+            ...input.ratings,
+          ],
+        },
         RATING_SCREEN_SOURCE,
         (count) => `pessoa notas ${input.person}: ${count}`,
       )

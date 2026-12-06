@@ -12,7 +12,8 @@ const meta = {
     options: {
       people: [
         { person: 'bruno', name: 'Bruno', owner: true },
-        { person: 'iara', name: 'Iara', owner: false },
+        // Below the ruler's minimum: the rating mode beside her (#571).
+        { person: 'iara', name: 'Iara', owner: false, ratingMode: true },
         { person: 'quim', name: 'Quim', owner: false },
       ],
       moods: ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido'],
