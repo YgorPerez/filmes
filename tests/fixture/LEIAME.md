@@ -171,6 +171,7 @@ As chaves do frontmatter estão em inglês (ADR 0002), como no filmes-dados; o c
 - `people/vera.md`: a segunda Dona (`owner: true`, `email: vera@example.org`), sem Nota, para os testes com dois Donos (#131): cada uma entra no login, e sem login "dono" é o primeiro Dono por slug, o Bruno.
 - `people/quim.md`: Pessoa para os testes de Satisfação; tem uma pergunta aberta sobre a Helena Prado (Q9000001), para os testes de perguntas abertas (#62).
 - `people/rosa.md`: Pessoa do teste do teto do elenco no metadado agregado (#55).
+- `episodes/vera.md`: o histórico de episódios da Vera (#513): T1E1 e T1E2 de Estação Norte (tt9050703), um com nota e outro sem data; o Progresso dela aponta para T2E1.
 - Não há `sessions/`: os testes criam as Sessões com `recomendar` e `feedback`, ou escrevem o arquivo direto quando precisam de várias datas (veja `satisfaction.test.ts`).
 
 Os testes de Pessoa (#18) criam a Ana pela CLI e escrevem a Carol direto no repo de dados do teste; nenhuma das duas fica na fixture.

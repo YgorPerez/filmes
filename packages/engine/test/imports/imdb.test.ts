@@ -82,7 +82,8 @@ describe('importImdb', () => {
         fixture,
         "SELECT filme_id FROM ja_vistos WHERE pessoa = 'vera' ORDER BY filme_id",
       ),
-    ).toEqual([['tt9000202'], ['tt9000303'], ['tt9000601']])
+      // Estação Norte comes from her episode history in the fixture (#513).
+    ).toEqual([['tt9000202'], ['tt9000303'], ['tt9000601'], ['tt9050703']])
   })
 })
 
