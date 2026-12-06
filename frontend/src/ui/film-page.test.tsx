@@ -7,7 +7,12 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import type { FilmPage } from '@filmes/engine'
 import { FilmScreen, UnknownFilm } from './film-page'
 import { FILM_PAGE } from './film-page.copy'
-import { FILM_PAGE_RATED, FILM_PAGE_SAMPLE } from './film-page.fixture'
+import { EMPTY_DETAILS } from './film-details.fixture'
+import {
+  FILM_PAGE_BACKDROP,
+  FILM_PAGE_RATED,
+  FILM_PAGE_SAMPLE,
+} from './film-page.fixture'
 
 afterEach(cleanup)
 
@@ -26,6 +31,8 @@ const BARE: FilmPage = {
   curatedLists: [],
   synopsis: null,
   trailer: null,
+  details: EMPTY_DETAILS,
+  critics: [],
   viewer: null,
 }
 
@@ -79,9 +86,36 @@ describe('FilmScreen', () => {
   it('leaves out every part the film lacks', () => {
     render(<FilmScreen page={BARE} />)
     expect(screen.queryByRole('region', { name: FILM_PAGE.you })).toBeNull()
-    expect(screen.queryByText(FILM_PAGE.directors)).toBeNull()
+    expect(screen.queryByText('Ficha técnica')).toBeNull()
     expect(screen.queryByText(FILM_PAGE.distinctions)).toBeNull()
+    expect(screen.queryByText(FILM_PAGE.critics)).toBeNull()
+    expect(screen.queryByRole('img', { name: /Classificação/i })).toBeNull()
+    expect(screen.queryByTestId('film-backdrop')).toBeNull()
     expect(screen.queryByText('Pier 2')).toBeNull()
+  })
+
+  it('shows the Ficha técnica, the ClassInd badge and the critics', () => {
+    render(<FilmScreen page={FILM_PAGE_SAMPLE} />)
+    expect(screen.getByRole('heading', { name: 'Ficha técnica' })).toBeTruthy()
+    expect(screen.getByText('Duda Alves')).toBeTruthy()
+    expect(
+      screen.getAllByRole('img', { name: 'Classificação indicativa: 14 anos' })
+        .length,
+    ).toBeGreaterThan(0)
+    expect(screen.getByText('93% no Rotten Tomatoes')).toBeTruthy()
+    expect(screen.queryByTestId('film-backdrop')).toBeNull()
+  })
+
+  it('puts the header on the backdrop, in the dark', () => {
+    render(<FilmScreen page={FILM_PAGE_BACKDROP} />)
+    const header = screen.getByTestId('film-backdrop')
+    expect(header.getAttribute('data-theme')).toBe('dark')
+    expect(header.querySelector('img')?.getAttribute('src')).toBe(
+      FILM_PAGE_BACKDROP.details.backdrop,
+    )
+    expect(
+      within(header).getByRole('heading', { level: 1, name: 'Cais 2' }),
+    ).toBeTruthy()
   })
 
   it('says the engine failed', () => {

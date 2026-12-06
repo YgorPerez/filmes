@@ -1,4 +1,6 @@
-import type { FilmPage, FilmPageViewer, FilmPerson } from '@filmes/engine'
+import type { FilmPage, FilmPageViewer } from '@filmes/engine'
+import { AgeRating } from './age-rating'
+import { FilmDetails } from './film-details'
 import { Alert } from './kit/status'
 import { BILLBOARD } from './billboard.copy'
 import { EvidenceLine, LINK_CHIP, LINK_CHIP_FACE } from './billboard-card'
@@ -14,6 +16,11 @@ import { FilmCover } from './kit/film-cover'
 // order, the awards and curated lists, and the logged-in Dono's own part:
 // her Nota, Já visto, watchlist, Vetos and Declarados on the film, her Nota
 // prevista and "Por que". Read-only: the actions come in #473.
+//
+// The map #453 (#570) adds the Ficha técnica in full, in place of the
+// page's own credits; the TMDB backdrop behind the header, under a dark
+// scrim (no backdrop, the plain header); the ClassInd badge beside the
+// year and the duration; and the critics' score with the distinctions.
 
 /** The page, or the block that says the engine failed (`null`). */
 export function FilmScreen({ page }: { page: FilmPage | null }) {
@@ -41,19 +48,46 @@ function FilmBody({ page }: { page: FilmPage }) {
             {page.synopsis}
           </p>
         )}
-        <Credits page={page} />
         {page.series.map((series) => (
           <SeriesList key={series.id} series={series} />
         ))}
-        <Distinctions lines={[...page.awards, ...page.curatedLists]} />
+        <Lines
+          heading={FILM_PAGE.distinctions}
+          lines={[...page.awards, ...page.curatedLists]}
+        />
+        <Lines heading={FILM_PAGE.critics} lines={page.critics} />
+        <FilmDetails details={page.details} />
       </div>
       {page.viewer && <ViewerPart viewer={page.viewer} />}
     </div>
   )
 }
 
-/** The poster beside the titles and the chips. */
+/** The header, on the backdrop when TMDB has one: the case's black over
+ * it keeps the titles readable, and `data-theme="dark"` turns the ink
+ * light in both themes. */
 function FilmHeader({ page }: { page: FilmPage }) {
+  const { backdrop } = page.details
+  if (!backdrop) return <HeaderGrid page={page} />
+  return (
+    <div
+      data-theme="dark"
+      data-testid="film-backdrop"
+      className="relative isolate overflow-hidden rounded-case p-xl max-[480px]:p-lg"
+    >
+      <img
+        src={backdrop}
+        alt=""
+        className="absolute inset-0 -z-10 size-full object-cover"
+      />
+      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-case/75" />
+      <HeaderGrid page={page} />
+    </div>
+  )
+}
+
+/** The poster beside the titles and the chips. */
+function HeaderGrid({ page }: { page: FilmPage }) {
   return (
     <div className="grid grid-cols-[112px_1fr] gap-xl min-[560px]:grid-cols-[180px_1fr]">
       <FilmCover
@@ -104,13 +138,20 @@ function SeriesList({ series }: { series: FilmPage['series'][number] }) {
   )
 }
 
-/** Awards and curated lists, or nothing when the film has none. */
-function Distinctions({ lines }: { lines: readonly string[] }) {
+/** Awards and curated lists, or the critics' score; nothing when the film
+ * has none. */
+function Lines({
+  heading,
+  lines,
+}: {
+  heading: string
+  lines: readonly string[]
+}) {
   if (lines.length === 0) return null
   return (
     <section className="flex flex-col gap-xs">
       <h2 className="font-display text-label text-ink-2 uppercase">
-        {FILM_PAGE.distinctions}
+        {heading}
       </h2>
       <ul className="text-meta text-ink-2">
         {lines.map((line) => (
@@ -121,17 +162,21 @@ function Distinctions({ lines }: { lines: readonly string[] }) {
   )
 }
 
-/** Year, duration and genres as chips (a genre is plain text), then the
- * IMDb with its votes and the trailer, as links. */
+/** Year, duration, the ClassInd badge and genres as chips (a genre is
+ * plain text), then the IMDb with its votes and the trailer, as links. */
 function FilmChips({ page }: { page: FilmPage }) {
-  const chips = [
+  const facts = [
     ...(page.year ? [String(page.year)] : []),
     ...(page.duration ? [page.duration] : []),
-    ...page.genres,
   ]
+  const { ageRating } = page.details
   return (
-    <div className="flex flex-wrap items-center gap-x-xs">
-      {chips.map((chip) => (
+    <div className="flex flex-wrap items-center gap-x-xs gap-y-2xs">
+      {facts.map((chip) => (
+        <Chip key={chip}>{chip}</Chip>
+      ))}
+      {ageRating && <AgeRating rating={ageRating} />}
+      {page.genres.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
       <LinkChip href={page.imdbUrl}>
@@ -156,43 +201,6 @@ function LinkChip({ href, children }: { href: string; children: string }) {
       <span className={LINK_CHIP_FACE}>{children}</span>
     </a>
   )
-}
-
-/** Direção, Roteiro and Elenco, each name a link to its page. */
-function Credits({ page }: { page: FilmPage }) {
-  const rows: Array<[string, readonly FilmPerson[]]> = [
-    [FILM_PAGE.directors, page.directors],
-    [FILM_PAGE.writers, page.writers],
-    [FILM_PAGE.cast, page.cast],
-  ]
-  const shown = rows.filter(([, people]) => people.length > 0)
-  if (shown.length === 0) return null
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-lg gap-y-xs">
-      {shown.map(([label, people]) => (
-        <div key={label} className="contents">
-          <dt className="font-display text-label text-ink-2 uppercase">
-            {label}
-          </dt>
-          <dd>
-            <PeopleLinks people={people} />
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-/** Names separated by commas, each a link to `/nome/<QID>`. */
-function PeopleLinks({ people }: { people: readonly FilmPerson[] }) {
-  return people.map((person, index) => (
-    <span key={person.id}>
-      {index > 0 && ', '}
-      <a href={`/nome/${person.id}`} className="underline">
-        {person.name}
-      </a>
-    </span>
-  ))
 }
 
 /** The Dono's own part: her Fatos on the film, then her Nota prevista and
