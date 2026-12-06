@@ -874,6 +874,12 @@ export {
   type PersonStats,
   type PersonStatsRequest,
 } from './stats/person-stats.ts'
+export {
+  compareStats,
+  type CompareSide,
+  type CompareStats,
+  type CompareStatsRequest,
+} from './stats/compare.ts'
 export type { FilmSet, StatsPeriod, Viewing } from './stats/film-set.ts'
 export type { StatsTotals } from './stats/sections/totals.ts'
 export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'
