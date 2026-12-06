@@ -38,6 +38,8 @@ import {
   TextField,
 } from './person-parts'
 import { SESSIONS, spoken } from './sessions.copy'
+import { WithPeople } from './with-people'
+import { WITH_PEOPLE } from './with-people.copy'
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -405,6 +407,7 @@ export function NewSession({
   refusal,
   search = null,
   similar,
+  withPeople,
   draft = null,
   note,
   attendees,
@@ -413,6 +416,9 @@ export function NewSession({
   refusal?: SessionRequestRefusal
   search?: SearchAnswer | null
   similar?: string
+  /** The people of "Com" to start with (`?com=`, the name page's "Nova
+   * Sessão com", #650): QIDs by comma. */
+  withPeople?: string
   draft?: NewSessionDraft | null
   note?: string
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
@@ -435,6 +441,7 @@ export function NewSession({
           key={`${note ?? ''} ${films ?? ''}`}
           options={options}
           similar={films}
+          withPeople={withPeople}
           draft={draft}
           pick={pick}
           search={search}
@@ -473,6 +480,7 @@ function useNight(options: RequestOptions) {
 type NewSessionFormProps = {
   options: RequestOptions
   similar?: string
+  withPeople?: string
   draft: NewSessionDraft | null
   pick: (id: string) => string
   search: SearchAnswer | null
@@ -493,6 +501,7 @@ function useRequestPost(refusal: SessionRequestRefusal | undefined) {
 function NewSessionForm({
   options,
   similar,
+  withPeople,
   draft,
   pick,
   search,
@@ -541,6 +550,10 @@ function NewSessionForm({
           similar={similar}
           pick={pick}
           films={live ? films : null}
+        />
+        <WithPeopleFold
+          people={peopleOf(asked, withPeople)}
+          refused={refused}
         />
         <Details options={options} asked={asked} refused={refused} />
       </div>
@@ -714,6 +727,32 @@ function Similar({
             defaultValue={similar}
           />
         )}
+      </div>
+    </Disclosure>
+  )
+}
+
+/** The people "Com" starts with: the draft's, or the page's `?com=`. */
+const peopleOf = (asked: Asked, withPeople: string | undefined) =>
+  asked.withPeople ?? withPeople?.split(',') ?? []
+
+/** "Com um diretor ou ator?" (#650), open with people asked or a refusal
+ * about them. */
+function WithPeopleFold({
+  people,
+  refused,
+}: {
+  people: readonly string[]
+  refused: SessionRequestRefusal | null | undefined
+}) {
+  return (
+    <Disclosure
+      summary={WITH_PEOPLE.fold}
+      open={people.length > 0 || refused === 'com'}
+    >
+      <div className="flex flex-col gap-sm">
+        <p className="text-meta text-ink-2">{WITH_PEOPLE.lead}</p>
+        <WithPeople initial={people} />
       </div>
     </Disclosure>
   )

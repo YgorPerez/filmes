@@ -219,12 +219,15 @@ export async function sessionPage(
 
 /** Why the engine refused the request. The engine says which flag an
  * `invalid_usage` is about only in its message: a film outside the
- * Catálogo in `--parecido` is the one the page can name. */
+ * Catálogo in `--parecido` is the one the page can name. A QID it does not
+ * know is a person of "Com" (#650). */
 function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
   const { code, message } = outcome.output.error
   switch (code) {
     case 'invalid_usage':
       return message.startsWith('--parecido') ? 'parecido' : 'pedido'
+    case 'unknown_target':
+      return 'com'
     case 'unknown_person':
     case 'ambiguous_person':
       return 'pessoa'
@@ -386,6 +389,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
       minRating: asked.minRating,
       minVotes: asked.minVotes,
+      withPeople: asked.withPeople && [...asked.withPeople],
     },
     reading: null,
   }
