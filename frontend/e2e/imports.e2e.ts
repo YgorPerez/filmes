@@ -348,31 +348,41 @@ test('the Dono maps another CSV, sees its preview and imports it', async ({
   await page.goto('/importar/celia')
 
   const form = page.getByRole('form', { name: 'Outro CSV' })
-  await form.locator('input[type=file]').setInputFiles({
+  const file = {
     name: 'planilha.csv',
     mimeType: 'text/csv',
+    // The film outside the Catálogo has its IMDb id: by its title alone it
+    // would wait in the queue, which the desktop's Letterboxd test needs
+    // empty when it decides Olga's films.
     buffer: Buffer.from(
       [
-        'Título;Ano;Nota;Data',
-        'O Farol de Areia;2012;8;05/03/2025',
-        'Maré Baixa;2016;10;2025-03-06',
-        'Um Filme Que Ninguém Fez;1999;7;2025-03-07',
+        'Título;Ano;Nota;Data;IMDb',
+        'O Farol de Areia;2012;8;05/03/2025;',
+        'Maré Baixa;2016;10;2025-03-06;',
+        'Um Filme Que Ninguém Fez;1999;7;2025-03-07;tt0000001',
       ].join('\n'),
     ),
-  })
-  await expect(
-    form.getByRole('combobox', { name: 'Título', exact: true }),
-  ).toHaveValue('Título')
+  }
+  // A file picked before the page hydrates is never read on a busy machine:
+  // pick it again until its columns show.
+  await expect(async () => {
+    await form.locator('input[type=file]').setInputFiles(file)
+    await expect(
+      form.getByRole('combobox', { name: 'Título', exact: true }),
+    ).toHaveValue('Título', { timeout: 1000 })
+  }).toPass()
   await form.getByRole('button', { name: 'Ver a prévia' }).click()
   const preview = form.getByRole('table')
   await expect(preview).toContainText('O Farol de Areia (2012)')
-  await expect(preview).toContainText('vai para a fila')
+  await expect(preview).toContainText('fora do Catálogo')
   await snap(page, info, 'importar-csv-previa', form)
   // The preview wrote nothing.
   expect((await importsOf('celia')).imports).toEqual([])
 
   await form.getByRole('button', { name: 'Importar', exact: true }).click()
-  await expect(notice(page)).toHaveText('O CSV entrou: entraram 2 Notas novas.')
+  await expect(notice(page)).toHaveText(
+    'O CSV entrou: entraram 2 Notas novas. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+  )
   await expect(section(page, RESULTS)).toContainText('Outro CSV: 2 Notas')
   await snap(page, info, 'importar-csv')
   expect((await importsOf('celia')).csv).toMatchObject({ ratings: 2 })
