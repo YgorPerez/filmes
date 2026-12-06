@@ -38,6 +38,7 @@ const ALL_DUMPS = [
   'wikidata-series.json.gz',
   'wikidata-subgeneros.json.gz',
   'wikidata-colecao.json.gz',
+  'wikidata-criador.json.gz',
   'wikipedia-competicoes.json.gz',
   'model-tags.jsonl.gz',
 ]
@@ -172,27 +173,27 @@ test('reports its progress, step by step', async () => {
 
   expect(events[0]).toEqual({
     progress: 0,
-    total: 16,
+    total: 17,
     message: 'Baixando ml-32m.zip',
   })
   expect(events).toContainEqual({
     progress: 7,
-    total: 16,
+    total: 17,
     message: 'Consultando o QLever (ids)',
   })
   expect(events).toContainEqual({
-    progress: 14,
-    total: 16,
+    progress: 15,
+    total: 17,
     message: 'Lendo as competições na Wikipedia',
   })
   expect(events).toContainEqual({
-    progress: 15,
-    total: 16,
+    progress: 16,
+    total: 17,
     message: 'Consultando o QLever (rótulos)',
   })
   expect(events.at(-1)).toEqual({
-    progress: 16,
-    total: 16,
+    progress: 17,
+    total: 17,
     message: 'Versões do Catálogo gravadas',
   })
 })
@@ -375,6 +376,7 @@ const groupOf = (query: string): string => {
   if (query.includes('?slug')) return 'ids'
   if (/VALUES \?p \{ wdt:P161 \}/.test(query)) return 'elenco'
   if (query.includes('wdt:P9584')) return 'colecao'
+  if (query.includes('wdt:P170 ')) return 'criador'
   return 'conteudo'
 }
 
@@ -669,6 +671,39 @@ test('the series query asks which root each class falls under (#165)', async () 
   ).toEqual([['Q1210827', 'Q24856']])
 })
 
+test('the Wikidata queries also ask TV series, and their creators in a group of their own (#509)', async () => {
+  const catalog = useCatalog('network')
+  const { fetch, asked } = fakeFetch()
+
+  await catalog.fixture.ok(update({ fetch }), catalog.vars)
+
+  // A group's query, not the labels' nor the festival editions'.
+  const byGroup = (group: string) =>
+    asked.filter(
+      (request) =>
+        request.query?.includes('SELECT DISTINCT ?item ?p ?valor') &&
+        groupOf(request.query) === group,
+    )
+  for (const group of [
+    'ids',
+    'elenco',
+    'conteudo',
+    'atores',
+    'subgeneros',
+    'criador',
+  ]) {
+    expect(byGroup(group).length).toBeGreaterThan(0)
+    for (const request of byGroup(group))
+      expect(request.query).toContain('wdt:P31/wdt:P279* wd:Q5398426')
+  }
+  // The creator in a dump of its own, so an older manifest still rebuilds.
+  expect(byGroup('criador')[0]!.query).toContain('VALUES ?p { wdt:P170 }')
+  expect(byGroup('conteudo')[0]!.query).not.toContain('wdt:P170')
+  // Série na ordem does not apply to shows (map #460, decision 5).
+  for (const request of byGroup('series'))
+    expect(request.query).not.toContain('Q5398426')
+})
+
 test('tries a busy host again after its Retry-After', async () => {
   const catalog = useCatalog('network')
   let busy = 2
@@ -793,7 +828,7 @@ test('a group QLever fails is asked to the WDQS by property', async () => {
   ])
   expect(events).toContainEqual({
     progress: 7.1,
-    total: 16,
+    total: 17,
     message:
       'QLever falhou (ids): HTTP Error 500: Server Error. Consultando o WDQS por predicado.',
   })

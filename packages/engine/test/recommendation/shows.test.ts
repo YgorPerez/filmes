@@ -42,11 +42,24 @@ describe('a Recomendação of Séries de TV', () => {
     })
 
     expect(titles(out).toSorted()).toEqual(SHOWS.toSorted())
-    expect(titles(out)[0]).toBe('Vila Serena')
-    expect(
-      out.films[0]?.evidence['bruno']?.map((e) => [e.text, e.kind]),
-      // A Declarado of love on a title reads as a seen one.
-    ).toEqual([['já viu', 'stated']])
+    const evidence = (title: string) =>
+      out.films
+        .find((f) => f.title === title)
+        ?.evidence['bruno']?.map((e) => [e.text, e.kind])
+    // A Declarado of love on a title reads as a seen one.
+    expect(evidence('Vila Serena')).toEqual([['já viu', 'stated']])
+    // Its creator, Leo Matos, also made Estação Norte (#509).
+    expect(titles(out)[0]).toBe('Estação Norte')
+    expect(evidence('Estação Norte')).toEqual([
+      [
+        'disse que ama Vila Serena (2019), também criada por Leo Matos',
+        'stated',
+      ],
+      [
+        'criada por Leo Matos, como 1 série a que deu nota alta: Vila Serena (2019)',
+        'metadata',
+      ],
+    ])
   })
 
   test('without kind the list has only films', async () => {
