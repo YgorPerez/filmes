@@ -63,6 +63,8 @@ import { Route as OwnerPessoasPessoaImportarRouteImport } from './routes/_owner/
 import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/sessoes/$sessao/index'
 import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/sessoes/$sessao/contar'
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
+import { Route as ComoFoiSessaoPessoaIndexRouteImport } from './routes/como-foi/$sessao/$pessoa/index'
+import { Route as ComoFoiSessaoPessoaEnviarRouteImport } from './routes/como-foi/$sessao/$pessoa/enviar'
 import { Route as SessoesSessaoPedidoEnviarRouteImport } from './routes/sessoes/$sessao/pedido/enviar'
 
 const OwnerRoute = OwnerRouteImport.update({
@@ -343,6 +345,18 @@ const OwnerSessoesSessaoPedidoRoute =
     path: '/sessoes/$sessao/pedido',
     getParentRoute: () => OwnerRoute,
   } as any)
+const ComoFoiSessaoPessoaIndexRoute =
+  ComoFoiSessaoPessoaIndexRouteImport.update({
+    id: '/como-foi/$sessao/$pessoa/',
+    path: '/como-foi/$sessao/$pessoa/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ComoFoiSessaoPessoaEnviarRoute =
+  ComoFoiSessaoPessoaEnviarRouteImport.update({
+    id: '/como-foi/$sessao/$pessoa/enviar',
+    path: '/como-foi/$sessao/$pessoa/enviar',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const SessoesSessaoPedidoEnviarRoute =
   SessoesSessaoPedidoEnviarRouteImport.update({
     id: '/sessoes/$sessao/pedido/enviar',
@@ -402,9 +416,11 @@ export interface FileRoutesByFullPath {
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
+  '/como-foi/$sessao/$pessoa/': typeof ComoFoiSessaoPessoaIndexRoute
 }
 export interface FileRoutesByTo {
   '/creditos': typeof CreditosRoute
@@ -457,9 +473,11 @@ export interface FileRoutesByTo {
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/pessoas/$pessoa': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao': typeof OwnerSessoesSessaoIndexRoute
+  '/como-foi/$sessao/$pessoa': typeof ComoFoiSessaoPessoaIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -515,9 +533,11 @@ export interface FileRoutesById {
   '/_owner/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
   '/_owner/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/_owner/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/_owner/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/_owner/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
+  '/como-foi/$sessao/$pessoa/': typeof ComoFoiSessaoPessoaIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -573,9 +593,11 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/importar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
+    | '/como-foi/$sessao/$pessoa/enviar'
     | '/sessoes/$sessao/pedido/enviar'
     | '/pessoas/$pessoa/'
     | '/sessoes/$sessao/'
+    | '/como-foi/$sessao/$pessoa/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/creditos'
@@ -628,9 +650,11 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/importar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
+    | '/como-foi/$sessao/$pessoa/enviar'
     | '/sessoes/$sessao/pedido/enviar'
     | '/pessoas/$pessoa'
     | '/sessoes/$sessao'
+    | '/como-foi/$sessao/$pessoa'
   id:
     | '__root__'
     | '/_owner'
@@ -685,9 +709,11 @@ export interface FileRouteTypes {
     | '/_owner/pessoas/$pessoa/importar'
     | '/_owner/sessoes/$sessao/contar'
     | '/_owner/sessoes/$sessao/pedido'
+    | '/como-foi/$sessao/$pessoa/enviar'
     | '/sessoes/$sessao/pedido/enviar'
     | '/_owner/pessoas/$pessoa/'
     | '/_owner/sessoes/$sessao/'
+    | '/como-foi/$sessao/$pessoa/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -722,7 +748,9 @@ export interface RootRouteChildren {
   SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
   FeedbackSessaoIndexRoute: typeof FeedbackSessaoIndexRoute
   ImportarPessoaIndexRoute: typeof ImportarPessoaIndexRoute
+  ComoFoiSessaoPessoaEnviarRoute: typeof ComoFoiSessaoPessoaEnviarRoute
   SessoesSessaoPedidoEnviarRoute: typeof SessoesSessaoPedidoEnviarRoute
+  ComoFoiSessaoPessoaIndexRoute: typeof ComoFoiSessaoPessoaIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1105,6 +1133,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSessoesSessaoPedidoRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/como-foi/$sessao/$pessoa/': {
+      id: '/como-foi/$sessao/$pessoa/'
+      path: '/como-foi/$sessao/$pessoa'
+      fullPath: '/como-foi/$sessao/$pessoa/'
+      preLoaderRoute: typeof ComoFoiSessaoPessoaIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/como-foi/$sessao/$pessoa/enviar': {
+      id: '/como-foi/$sessao/$pessoa/enviar'
+      path: '/como-foi/$sessao/$pessoa/enviar'
+      fullPath: '/como-foi/$sessao/$pessoa/enviar'
+      preLoaderRoute: typeof ComoFoiSessaoPessoaEnviarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessoes/$sessao/pedido/enviar': {
       id: '/sessoes/$sessao/pedido/enviar'
       path: '/sessoes/$sessao/pedido/enviar'
@@ -1211,7 +1253,9 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,
   FeedbackSessaoIndexRoute: FeedbackSessaoIndexRoute,
   ImportarPessoaIndexRoute: ImportarPessoaIndexRoute,
+  ComoFoiSessaoPessoaEnviarRoute: ComoFoiSessaoPessoaEnviarRoute,
   SessoesSessaoPedidoEnviarRoute: SessoesSessaoPedidoEnviarRoute,
+  ComoFoiSessaoPessoaIndexRoute: ComoFoiSessaoPessoaIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
