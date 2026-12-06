@@ -86,8 +86,10 @@ export {
   type Drop,
   type Pass,
   type StoredConstraint,
+  type TagRemoval,
   type Verdict,
 } from './recommendation/constraints.ts'
+export type { RemovedFilm } from './recommendation/removed.ts'
 export {
   CONSTRAINT_MODULES,
   constraintLabel,
@@ -184,7 +186,7 @@ export { individualUtility } from './recommendation/utility.ts'
 export {
   applyVetoes,
   isTagGroup,
-  markedByGroup,
+  taggedByGroup,
   readTagGroups,
   type TagGroup,
   type VetoPath,

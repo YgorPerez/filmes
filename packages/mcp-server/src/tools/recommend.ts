@@ -246,6 +246,16 @@ export default defineTool({
           'parecidos, outros filmes enchem a lista depois deles, e `shortfall` diz isso. O pedido é da noite: não grava gosto. Com session, fica nos ' +
           'refazeres seguintes sem repetir; referências novas trocam a lista inteira',
       ),
+    exceptions: z
+      .array(imdbId)
+      .min(1)
+      .optional()
+      .describe(
+        'Exceções da Sessão: filmes (tt...) que passam por nada triste, nada lento, nada violento e "nada de um Clima" ' +
+          '("traz de volta o 50/50"). Vetos e "só filmes que ninguém viu" continuam valendo. Os tirados por essas ' +
+          'Restrições entre os primeiros 50 vêm em `removed` ({filmId, constraint, tag}). Com session, as Exceções ficam ' +
+          'nos refazeres seguintes sem repetir, e as novas se somam',
+      ),
     seriesOrder: z
       .enum(SERIES_ORDER_MODES)
       .optional()
