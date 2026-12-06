@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The edit form of an open Session (#372): filled with the current
 // version, posting to its route, and the pages with no form.
 import { cleanup, render, screen } from '@testing-library/react'

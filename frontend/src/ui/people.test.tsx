@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Pessoas list, and the form that adds a Pessoa: what it posts is what
 // the server reads (`parseNewPerson`, the same reader the route uses).
 import { cleanup, render, screen, within } from '@testing-library/react'

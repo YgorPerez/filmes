@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The taste analysis on the Pessoa page (#404): what she rates above her
 // own median, and the films behind each item.
 import { cleanup, render, screen, within } from '@testing-library/react'
