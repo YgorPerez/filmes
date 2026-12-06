@@ -1,16 +1,22 @@
 // The service worker at `/sw.js` (#576), served by `pwa.ts`, which fills
 // CACHE (a hash of what it precaches) and SHELL (the offline page, the
 // stylesheets, the fonts and the icons). Navigations go to the network and,
-// without one, get the offline page; the shell comes from the cache. It
-// caches nothing else: not `/mcp`, `/oauth/*`, `/auth/*`, a POST, nor any
-// page (the Session link's signed pages included), so nothing private is
-// ever kept on the phone.
+// without one, get the offline page; the shell comes from the cache. The
+// build's scripts and styles (`/assets/*`, named by a hash of their
+// content) and the fonts (`/fonts/*`, renamed when they change) come from
+// the cache too, kept there on their first fetch (#898); a deploy names a
+// new CACHE, and `activate` drops the old one with them. It caches nothing
+// else: not `/mcp`, `/oauth/*`, `/auth/*`, a POST, nor any page (the
+// Session link's signed pages included), so nothing private is ever kept
+// on the phone.
 
 const CACHE = '__CACHE__'
 const SHELL = __SHELL__
 const OFFLINE = '/sem-conexao'
 /** Never answered by the worker: the MCP, the logins and their metadata. */
 const UNTOUCHED = /^\/(?:mcp|oauth|auth|\.well-known)(?:\/|$)/u
+/** Never changes under its name: the build's files and the fonts. */
+const IMMUTABLE = /^\/(?:assets|fonts)\//u
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -57,4 +63,15 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.match(url.pathname).then((hit) => hit ?? fetch(request)),
     )
+  else if (IMMUTABLE.test(url.pathname)) event.respondWith(cacheFirst(request))
 })
+
+/** The cached copy, or the network's answer, kept when it is a whole 200. */
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE)
+  const hit = await cache.match(request)
+  if (hit) return hit
+  const response = await fetch(request)
+  if (response.status === 200) await cache.put(request, response.clone())
+  return response
+}

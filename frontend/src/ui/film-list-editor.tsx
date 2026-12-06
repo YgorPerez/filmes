@@ -21,7 +21,7 @@ import { PageHead } from './kit/page-head'
 import { Alert, Notice } from './kit/status'
 import { ImportsFrame } from './imports'
 import { LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'
-import { SessionFilmLookup } from './person-parts'
+import { SessionFilmLookup } from './film-lookup'
 import { Button } from './shadcn/button'
 
 // Her Lista's editor (#596, map #459), at `/listas/<id>`: the title, the
