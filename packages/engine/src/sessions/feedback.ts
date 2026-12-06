@@ -68,6 +68,7 @@ import {
   writeNightEpisodes,
   type NightEpisodes,
 } from './show-episodes.ts'
+import { advanceHouseholds } from '../households/episodes.ts'
 import type { EpisodeJson } from '../episodes/actions.ts'
 import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
 import { displayTitleSql } from '../catalog/title.ts'
@@ -731,6 +732,14 @@ const writeFeedback = (
             night: show,
             date: pyStrValue(night ?? today),
           })
+    if (show !== null || told)
+      yield* advanceHouseholds({
+        id,
+        attendees,
+        show: show?.show.id ?? null,
+        marked,
+        date: pyStrValue(night ?? today),
+      })
     const last = marked.at(-1)
     if (last !== undefined) {
       const feedback = front.get('feedback') as Map<string, YamlValue>
