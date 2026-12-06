@@ -96,6 +96,7 @@
     "packages/engine/test/sessions/seen-check-answer.test.ts": 9,
     "packages/engine/test/sessions/surprise.test.ts": 7,
     "packages/engine/test/stats/group-stats.test.ts": 11,
+    "packages/engine/test/stats/year-in-review-group.test.ts": 14,
     "packages/engine/test/verify/verify.test.ts": 8,
     "packages/engine/test/catalog-titles.test.ts": 11,
     "packages/engine/test/tmdb-titles.test.ts": 8,

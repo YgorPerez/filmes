@@ -90,7 +90,7 @@ const yearOf = (page: StatsPage | null) =>
 
 /** The sections a page shows: her own, or her Perfil's (#627), without
  * the watchlist. */
-export type ShownStats = Omit<PersonStats, 'person' | 'progress'> & {
+export type ShownStats = Omit<PersonStats, 'list' | 'progress'> & {
   readonly progress: ComponentProps<typeof ProgressSlip>['progress']
 }
 
@@ -113,7 +113,11 @@ export function StatsSections({
         <RankingSlip key={id} id={id} title={title} ranking={ranking} />
       ))}
       <MostWatched films={stats.mostWatchedFilms} />
-      <ProgressSlip progress={stats.progress} year={year} />
+      <ProgressSlip
+        progress={stats.progress}
+        person={stats.person}
+        year={year}
+      />
     </>
   )
 }

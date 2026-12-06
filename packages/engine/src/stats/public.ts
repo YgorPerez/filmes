@@ -2,8 +2,9 @@
 // what anyone who may see her Perfil (`/u/<handle>`) may see of them. Only
 // her own sections over her public scope (her private Diário entries out)
 // and her story of the year; never a Session, a group, another Pessoa,
-// a Relato, the Satisfação, the Aposta or her watchlist (a Declarado, which
-// the Perfil never shows). A Perfil she may not see answers `not_found`, as
+// a Relato, the Satisfação, the Aposta, her watchlist (a Declarado, which
+// the Perfil never shows) or the progress on Listas (#631), which reads
+// private ones and those of whom she follows. A Perfil she may not see answers `not_found`, as
 // the Perfil does.
 
 import { Effect } from 'effect'
@@ -28,8 +29,11 @@ export type PublicStats = {
   readonly period: StatsPeriod
   /** The years of her Retrospectivas on offer, the latest first. */
   readonly reviewYears: ReadonlyArray<number>
-  readonly progress: Omit<PersonStats['progress'], 'watchlist'>
-} & Omit<PersonStats, 'person' | 'period' | 'progress'>
+  readonly progress: Pick<
+    PersonStats['progress'],
+    'lists' | 'awards' | 'topRated' | 'series'
+  >
+} & Omit<PersonStats, 'person' | 'period' | 'list' | 'progress'>
 
 export interface PublicYearInReviewInput {
   readonly handle: string
@@ -50,6 +54,8 @@ export const publicStats = (input: PublicStatsInput) =>
       profile.handle,
       input.period,
       'public',
+      null,
+      [],
     )
     return {
       handle: profile.handle,

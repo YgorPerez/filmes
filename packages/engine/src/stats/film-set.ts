@@ -4,9 +4,9 @@
 // every Reprise she has. A year (#614) is her Assistidas of that year: the
 // films are the distinct ones, and every viewing after a film's first in
 // the year is a repeat, so a Reprise of a film first seen before the year
-// counts its runtime once there. A Lista will pick its own. The public
-// scope (#627) is what her Perfil shows: her private Diário entries (#592)
-// are not in it, neither as a Já visto nor as a Nota.
+// counts its runtime once there. A Lista (#631) narrows either to its films.
+// The public scope (#627) is what her Perfil shows: her private Diário
+// entries (#592) are not in it, neither as a Já visto nor as a Nota.
 
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
@@ -110,6 +110,21 @@ export const filmSet = (
       repeats: yield* ids(REPEATS),
     }
   })
+
+/** The set with only `films`: a Lista's films she saw in the period, and
+ * their viewings and repeats. */
+export const narrowTo = (
+  set: FilmSet,
+  films: ReadonlyArray<string>,
+): FilmSet => {
+  const kept = new Set(films)
+  return {
+    ...set,
+    films: set.films.filter((film) => kept.has(film)),
+    repeats: set.repeats.filter((film) => kept.has(film)),
+    viewings: set.viewings.filter((viewing) => kept.has(viewing.film)),
+  }
+}
 
 /** `films`, bound as one parameter for `IN (SELECT value FROM
  * json_each(?))`. */

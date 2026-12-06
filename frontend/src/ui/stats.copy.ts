@@ -149,8 +149,8 @@ export const STATS = {
     title: 'Progresso',
     lead: (year: number | null) =>
       year === null
-        ? 'Quantos filmes de cada lista do Catálogo foram vistos.'
-        : `Quantos filmes de cada lista do Catálogo foram vistos em ${year}.`,
+        ? 'Quantos filmes de cada lista foram vistos.'
+        : `Quantos filmes de cada lista foram vistos em ${year}.`,
     lists: 'Listas',
     /** A curated list's label is a line of the film ("na Criterion
      * Collection"); here it names the list: "Criterion Collection". */
@@ -159,6 +159,10 @@ export const STATS = {
       return name.charAt(0).toUpperCase() + name.slice(1)
     },
     awards: 'Ganhadores',
+    /** Her Listas and those of whom she follows (#631). */
+    filmLists: 'Listas no filmes',
+    /** A followed Pessoa's Lista: "de Beto". */
+    by: (name: string) => `de ${name}`,
     topRated: (n: number) => `As ${count(n)} maiores notas do IMDb`,
     of: (seen: number, total: number) => `${count(seen)} de ${count(total)}`,
     series: 'Séries de filmes',

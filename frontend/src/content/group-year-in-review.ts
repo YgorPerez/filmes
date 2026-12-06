@@ -1,0 +1,31 @@
+import { createServerFn } from '@tanstack/react-start'
+import { ownerMiddleware, requireOwner } from './owner'
+
+/** Who a Retrospectiva of many is about: a Casa's slug, or the slugs of
+ * a group. */
+type Who = { household: string } | { people: string[] }
+
+function reviewAddress(value: unknown): { who: Who; year: number } {
+  const { household, people, year } = (value ?? {}) as Record<string, unknown>
+  if (typeof year !== 'number' || !Number.isInteger(year))
+    throw new Error('year required')
+  if (typeof household === 'string' && household !== '')
+    return { who: { household }, year }
+  if (Array.isArray(people) && people.every((p) => typeof p === 'string'))
+    return { who: { people }, year }
+  throw new Error('household or people required')
+}
+
+/** What `/casas/<slug>/retrospectiva/<ano>` and
+ * `/estatisticas/retrospectiva/<ano>?p=<slugs>` show (#625): the names,
+ * the Retrospectiva and its posters as the Dono logged in sees them,
+ * `'unknown'` for the 404, null when the engine cannot run. */
+export const readGroupYearInReviewPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(reviewAddress)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appGroupYearInReviewPage } =
+      await import('#/platform/group-year-in-review')
+    return appGroupYearInReviewPage(data.who, data.year, context.owner.person)
+  })

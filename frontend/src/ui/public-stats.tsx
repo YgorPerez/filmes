@@ -48,7 +48,7 @@ export function PublicStatsScreen({
       {page === null ? (
         <Alert>{STATS.unavailable}</Alert>
       ) : page.totals.films > 0 ? (
-        <StatsSections stats={page} year={year} />
+        <StatsSections stats={{ ...page, person: page.handle }} year={year} />
       ) : (
         <p className="text-ink-2">
           {year === null

@@ -72,6 +72,17 @@ export const letterboxdCsvPath = (person: string) =>
 export const groupStatsPath = (people: ReadonlyArray<string>) =>
   `/estatisticas/grupo?p=${people.map(slug).join(',')}`
 
+/** The Retrospectiva of a group's year (#625): the Sessions they were
+ * all in. */
+export const groupYearInReviewPath = (
+  people: ReadonlyArray<string>,
+  year: number,
+) => `/estatisticas/retrospectiva/${year}?p=${people.map(slug).join(',')}`
+
+/** The Retrospectiva of a Casa's year (#625): its own Sessions. */
+export const householdYearInReviewPath = (household: string, year: number) =>
+  `/casas/${slug(household)}/retrospectiva/${year}`
+
 /** Her Diário (#593): the entries, and the form that registers a film. */
 export const DIARY_PATH = '/diario'
 

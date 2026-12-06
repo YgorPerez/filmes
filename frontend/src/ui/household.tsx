@@ -396,7 +396,10 @@ export function HouseholdScreen({
           {list && (
             <HouseholdListPanel household={household.household} {...list} />
           )}
-          <HouseholdHistorySection history={household.history} />
+          <HouseholdHistorySection
+            household={household.household}
+            history={household.history}
+          />
           {stats !== undefined && <HouseholdStatsSection stats={stats} />}
           <Manage household={household} refusal={refusal} />
         </>
