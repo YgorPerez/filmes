@@ -12,4 +12,9 @@ export const SEARCH = {
   submit: 'Buscar',
   empty: 'Escreva um título ou um nome para buscar.',
   results: (query: string) => `Resultado para “${query}”`,
+  /** The last searches and opened films, with the box empty (#659). */
+  recent: {
+    list: 'Buscas recentes',
+    clear: 'Limpar',
+  },
 } as const

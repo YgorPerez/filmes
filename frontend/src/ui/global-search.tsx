@@ -10,7 +10,14 @@ import { useHydrated } from './kit/fetch-form'
 import { searchCatalog, type SearchAnswer } from './kit/film-search'
 import { Icon } from './kit/icon'
 import { useLiveSearch } from './kit/live-search'
-import { filmItem, nameItem, searchPath, type SearchItem } from './search-items'
+import { forgetRecent, readRecent, remember } from './recent-searches'
+import {
+  filmItem,
+  nameItem,
+  queryItem,
+  searchPath,
+  type SearchItem,
+} from './search-items'
 import { SEARCH } from './search.copy'
 
 // The search box of the top bar (#476), on every Dono page. Before the
@@ -19,7 +26,9 @@ import { SEARCH } from './search.copy'
 // films and the people of the Catálogo, and last the results page. The
 // arrows walk it, Enter goes to the option walked to (or to the results
 // page with none), Esc closes it; a tap on an option goes there. "/"
-// anywhere outside a field brings the box.
+// anywhere outside a field brings the box. Focused and empty, the list is
+// the last searches and opened films (#659), from this browser only, with
+// "Limpar".
 
 const FILMS = 5
 const NAMES = 3
@@ -83,12 +92,25 @@ export function GlobalSearch({
   )
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  const [recent, setRecent] = useState<SearchItem[]>([])
   const field = useRef<HTMLInputElement>(null)
   const list = useId()
   useSlashKey(field)
-  const options = open && query.trim() !== '' ? optionsOf(answer) : []
+  const empty = query.trim() === ''
+  const options = !open ? [] : empty ? recent : optionsOf(answer)
   const expanded = options.length > 0
   const optionId = (index: number) => `${list}-${index}`
+
+  /** Leaves for `item`, remembered first: "Ver tudo" as the search. */
+  const leave = (item: SearchItem) => {
+    remember(item.key === 'all' ? queryItem(query) : item)
+    go(item.href)
+  }
+  const clear = () => {
+    forgetRecent()
+    setRecent([])
+    setActive(-1)
+  }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (!live) return
@@ -103,8 +125,8 @@ export function GlobalSearch({
     } else if (key === 'Enter') {
       event.preventDefault()
       const chosen = expanded ? options[active] : undefined
-      if (chosen) go(chosen.href)
-      else if (query.trim() !== '') go(searchPath(query))
+      if (chosen) leave(chosen)
+      else if (!empty) leave(queryItem(query))
     }
   }
 
@@ -143,46 +165,88 @@ export function GlobalSearch({
           setOpen(true)
           setActive(-1)
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setRecent(readRecent())
+          setOpen(true)
+        }}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
         className="min-h-[40px] w-full rounded-field border border-case-ink-2/50 bg-case py-xs pr-md pl-10 text-body text-case-ink placeholder:text-case-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus [&::-webkit-search-cancel-button]:hidden"
       />
-      <Options
+      <Popup
         id={list}
         options={options}
         active={active}
         optionId={optionId}
-        go={go}
+        go={leave}
+        clear={empty ? clear : null}
       />
     </form>
   )
 }
 
-/** The list under the box: each option one row of 44px or more, the one
- * the arrows walked to marked. The mouse down keeps the focus in the box,
- * so the tap lands before the list closes. */
+const POPUP =
+  'absolute inset-x-0 top-[calc(100%+6px)] z-20 min-[900px]:left-auto min-[900px]:w-[360px] overflow-hidden rounded-card border border-rule bg-surface text-ink max-[899px]:fixed max-[899px]:inset-x-2xl max-[899px]:top-[60px]'
+
+/** What opens under the box: the suggestions, or, with `clear`, the
+ * recent ones under a title with "Limpar". The mouse down keeps the focus
+ * in the box, so the tap lands before the list closes. */
+function Popup({
+  clear,
+  ...list
+}: Omit<Parameters<typeof Options>[0], 'label'> & {
+  clear: (() => void) | null
+}) {
+  if (clear === null)
+    return <Options {...list} label={SEARCH.list} className={POPUP} />
+  return (
+    <div
+      hidden={list.options.length === 0}
+      onMouseDown={(event) => event.preventDefault()}
+      className={POPUP}
+    >
+      <div className="flex items-center justify-between gap-md border-b border-rule px-lg py-xs">
+        <span className="text-meta text-ink-2">{SEARCH.recent.list}</span>
+        <button
+          type="button"
+          onClick={clear}
+          className="min-h-touch px-xs text-meta font-semibold text-ink underline underline-offset-2"
+        >
+          {SEARCH.recent.clear}
+        </button>
+      </div>
+      <Options {...list} label={SEARCH.recent.list} />
+    </div>
+  )
+}
+
+/** The list: each option one row of 44px or more, the one the arrows
+ * walked to marked. */
 function Options({
   id,
+  label,
   options,
   active,
   optionId,
   go,
+  className = '',
 }: {
   id: string
+  label: string
   options: readonly SearchItem[]
   active: number
   optionId: (index: number) => string
-  go: (href: string) => void
+  go: (item: SearchItem) => void
+  className?: string
 }) {
   return (
     <ul
       id={id}
       role="listbox"
-      aria-label={SEARCH.list}
+      aria-label={label}
       hidden={options.length === 0}
       onMouseDown={(event) => event.preventDefault()}
-      className="absolute inset-x-0 top-[calc(100%+6px)] z-20 min-[900px]:left-auto min-[900px]:w-[360px] overflow-hidden rounded-card border border-rule bg-surface text-ink max-[899px]:fixed max-[899px]:inset-x-2xl max-[899px]:top-[60px]"
+      className={className}
     >
       {options.map((option, index) => (
         <li
@@ -191,9 +255,9 @@ function Options({
           role="option"
           tabIndex={-1}
           aria-selected={index === active}
-          onClick={() => go(option.href)}
+          onClick={() => go(option)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') go(option.href)
+            if (event.key === 'Enter') go(option)
           }}
           className={`flex min-h-touch cursor-pointer flex-col justify-center gap-0.5 border-rule px-lg py-sm not-first:border-t hover:bg-surface-2 ${
             index === active ? 'bg-surface-2' : ''
