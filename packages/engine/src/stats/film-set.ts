@@ -1,21 +1,37 @@
 // The film set of the Estatísticas (#610, map #586): the period picks the
 // films and the viewings a section counts, and every section reads only
 // that. All time, the films are her distinct Já vistos and the repeats
-// every Reprise she has; a year (#614) or a Lista will pick their own.
+// every Reprise she has. A year (#614) is her Assistidas of that year: the
+// films are the distinct ones, and every viewing after a film's first in
+// the year is a repeat, so a Reprise of a film first seen before the year
+// counts its runtime once there. A Lista will pick its own.
 
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { text } from '../sqlite/row.ts'
+import { num, text } from '../sqlite/row.ts'
 
-/** The period a stats page covers. */
-export type StatsPeriod = 'all'
+/** The period a stats page covers: all time or one calendar year. */
+export type StatsPeriod = 'all' | { readonly year: number }
+
+/** One Assistida of the set. */
+export interface Viewing {
+  readonly film: string
+  /** Her watch day, `YYYY-MM-DD`. */
+  readonly date: string
+  /** A Reprise: the Rewatch flag or an earlier Assistida of the film. */
+  readonly repeat: boolean
+}
 
 export interface FilmSet {
   readonly person: string
+  /** The year of the period; null all time. */
+  readonly year: number | null
   /** Her films in the period, each once. */
   readonly films: ReadonlyArray<string>
-  /** The film of each Reprise in the period, once per Reprise. */
+  /** The film of each extra viewing counted in the time, once each. */
   readonly repeats: ReadonlyArray<string>
+  /** Her Assistidas in the period, by day. */
+  readonly viewings: ReadonlyArray<Viewing>
 }
 
 const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
@@ -24,18 +40,51 @@ const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
 const REPEATS = `SELECT filme_id FROM assistidas WHERE pessoa = ?1 AND reprise
   ORDER BY data, filme_id`
 
+const VIEWINGS = `SELECT filme_id, data, reprise FROM assistidas
+  WHERE pessoa = ?1 AND (?2 IS NULL OR substr(data, 1, 4) = ?2)
+  ORDER BY data, filme_id`
+
+const allViewings = (
+  db: Connection,
+  person: string,
+  year: number | null,
+): Effect.Effect<ReadonlyArray<Viewing>, SqliteError> =>
+  Effect.map(
+    db.all(VIEWINGS, person, year === null ? null : String(year)),
+    (rows) =>
+      rows.map((row) => ({
+        film: text(row, 'filme_id'),
+        date: text(row, 'data'),
+        repeat: num(row, 'reprise') === 1,
+      })),
+  )
+
+/** Distinct films of the viewings, and every viewing after a film's first. */
+const ofYear = (viewings: ReadonlyArray<Viewing>) => {
+  const films = new Set<string>()
+  const repeats: Array<string> = []
+  for (const { film } of viewings)
+    if (films.has(film)) repeats.push(film)
+    else films.add(film)
+  return { films: [...films].sort(), repeats }
+}
+
 /** Her film set for the period. */
 export const filmSet = (
   db: Connection,
   person: string,
-  _period: StatsPeriod,
+  period: StatsPeriod,
 ): Effect.Effect<FilmSet, SqliteError> =>
   Effect.gen(function* () {
+    const year = period === 'all' ? null : period.year
+    const viewings = yield* allViewings(db, person, year)
+    if (year !== null) return { person, year, viewings, ...ofYear(viewings) }
     const ids = (sql: string) =>
       Effect.map(db.all(sql, person), (rows) =>
         rows.map((row) => text(row, 'filme_id')),
       )
-    return { person, films: yield* ids(SEEN), repeats: yield* ids(REPEATS) }
+    const films = yield* ids(SEEN)
+    return { person, year, viewings, films, repeats: yield* ids(REPEATS) }
   })
 
 /** `films`, bound as one parameter for `IN (SELECT value FROM
