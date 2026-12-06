@@ -84,6 +84,7 @@ import { reusableSession, type ReusedSession } from './reuse.ts'
 import { readRefillComments, refillConstraints } from './refill-comments.ts'
 import { sessionRedoRequest } from './redo-request.ts'
 import { shortfallOf } from './shortfall.ts'
+import { yesFromEveryVoter } from './votes.ts'
 import { versionWarnings } from './warnings.ts'
 
 /** An edit of a version that is no longer the current one. */
@@ -310,6 +311,20 @@ const prepareRedo = (
     return { asking, asked, regenerate: prepared.regenerate, warnings }
   })
 
+/** The Mantidos every voter said yes to, when the refazer adds a tag
+ * Restrição the current version did not have (#537): it does not take
+ * them. */
+const sparedKept = (
+  front: YamlMapping,
+  keep: ReadonlyArray<string>,
+  asked: ReadonlyArray<Constraint>,
+): ReadonlyArray<string> => {
+  const before = new Set(storedIn(front).map((s) => s.name))
+  if (!asked.some((c) => c.byTag && !before.has(c.name))) return []
+  const yes = yesFromEveryVoter(front)
+  return keep.filter((id) => yes.has(id))
+}
+
 /** How many films the current version shows: a refazer without a count
  * keeps it (map #355), so swapping 4 of 9 gives back 9. */
 const sizeOf = (front: YamlMapping): number | undefined => {
@@ -353,10 +368,13 @@ const sessionRequest = (
       },
       storedIn(front),
     )
-    const asked = yield* readAsked(asking)
+    const spared = sparedKept(front, keep, yield* readAsked(asking))
+    const askingSpared =
+      spared.length > 0 ? { ...asking, sparedKept: spared } : asking
+    const asked = yield* readAsked(askingSpared)
     const redo = yield* prepareRedo(front, {
       keep,
-      asking,
+      asking: askingSpared,
       asked,
       expectedVersion,
     })
@@ -409,6 +427,7 @@ const recommendInSession = (
         ...asking,
         ...(refillMoods !== undefined && { refillMoods }),
         relax: true,
+        recordRemoved: true,
       },
       count,
       refillOnly === undefined ? asked : [...asked, ...refillOnly],
