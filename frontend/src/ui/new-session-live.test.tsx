@@ -272,7 +272,10 @@ it('finds a film by its Brazilian title and shows it over the original', async (
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
 
-  await user.type(screen.getByRole('searchbox'), 'poderoso chefao')
+  await user.type(
+    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    'poderoso chefao',
+  )
   const pick = await screen.findByRole('button', {
     name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
   })
