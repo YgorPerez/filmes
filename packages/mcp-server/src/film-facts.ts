@@ -17,14 +17,12 @@ export interface FilmFacts {
  * Catálogo, which a saved Session may still show. */
 const factsOf = (film: string) =>
   filmDetails({ films: [film] }).pipe(
-    Effect.map(
-      ([ficha]): FilmFacts => ({
-        ageRating: ficha?.ageRating ?? null,
-        cast: (ficha?.cast ?? [])
-          .slice(0, CAST_SHOWN)
-          .map((member) => member.name),
-      }),
-    ),
+    Effect.map(([ficha]): FilmFacts => ({
+      ageRating: ficha?.ageRating ?? null,
+      cast: (ficha?.cast ?? [])
+        .slice(0, CAST_SHOWN)
+        .map((member) => member.name),
+    })),
     Effect.catchIf(
       (error) => 'code' in error && error.code === 'unknown_target',
       () => Effect.succeed<FilmFacts>({ ageRating: null, cast: [] }),
