@@ -61,6 +61,23 @@ weight = 0.1
 new_from = [2000, 2015]
 classic_until = [1999, 1979]
 
+# A parte da lista que vai para Apostas (#488), da ponta de baixo:
+# round(número × filmes pedidos) vagas, a de cima com o melhor sorteio. No
+# passo padrão vale a Aposta de sempre, uma só na vaga [bet] position de
+# config/weights.toml; o passo 1 não tem Aposta. Cada vaga é sorteada como a
+# Aposta, sem os filmes já escolhidos e com o mínimo do Histórico de apostas;
+# vaga sem Aposta volta para a Regra.
+[discovery]
+label = "Conhecido do gosto ↔ Descoberta"
+default = 3
+steps = [
+  { label = "só o conhecido", value = 0 },
+  { label = "10% de apostas", value = 0.1 },
+  { label = "20% de apostas", value = 0.2 },
+  { label = "40% de apostas", value = 0.4 },
+  { label = "60% de apostas", value = 0.6 },
+]
+
 # O λ da Diversidade (#491; o MMR de [diversity] em config/weights.toml):
 # quanto menor, mais um filme parecido com um de cima desce. Fora do padrão,
 # o número do passo substitui o lambda de [diversity]; no padrão vale o de
