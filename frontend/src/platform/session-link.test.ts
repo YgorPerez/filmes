@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import {
   castVotes,
+  confirmTonight,
   makeEngine,
   recommendSession,
   recordFeedback,
@@ -8,6 +9,7 @@ import {
 } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { sessionLinkSearch } from '#/content/session-link-address'
 import {
   closedSessionLink,
@@ -299,3 +301,45 @@ test(
     expect((await read({ presente: 'iara' }))?.allYes).toBeUndefined()
   }),
 )
+test('Hoje é este on the link says where to watch it, as its card does (#482)', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine({
+    ...fixture.vars,
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_GRAVACOES: RECORDINGS,
+  })
+  try {
+    const database = join(fixture.root, 'auth.sqlite')
+    const { session } = await fixture.ok(
+      recommendSession({ attendees: ['dono'] }),
+      {},
+      AS,
+    )
+    await fixture.ok(
+      confirmTonight({ session: session.id, film: 'tt9000104' }),
+      {},
+      AS,
+    )
+    const url = await issueSessionLink(
+      session.id,
+      'bruno',
+      engine,
+      database,
+      ORIGIN,
+    )
+    const search = Object.fromEntries(new URL(url!).searchParams)
+    const view = await resolveSessionLink(
+      sessionLinkSearch({ ...search, presente: 'bruno' }),
+      engine,
+      database,
+      'bruno',
+    )
+
+    expect(view?.tonight?.watchProviders?.flatrate.map((p) => p.name)).toEqual([
+      'Netflix',
+      'Claro video',
+    ])
+  } finally {
+    await engine.dispose()
+  }
+})

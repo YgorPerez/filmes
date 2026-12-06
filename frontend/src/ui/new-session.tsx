@@ -274,7 +274,7 @@ const detailsAsked = (asked: Asked) =>
     asked.minRating,
     asked.minVotes,
   ].some((value) => value !== undefined) ||
-  Boolean(asked.unseen || asked.noSlow || asked.noSad) ||
+  Boolean(asked.unseen || asked.noSlow || asked.noSad || asked.watchlistOnly) ||
   (asked.noMoods?.length ?? 0) > 0 ||
   (asked.onlyMoods?.length ?? 0) > 0 ||
   (asked.triggers?.length ?? 0) > 0 ||
@@ -317,6 +317,7 @@ function limitsOf(data: FormData): string[] {
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-ja-visto') ? night.unseen : null,
+    data.has('so-das-listas') ? night.watchlistOnly : null,
     child === '' ? null : night.child(child),
     more > 0 ? night.more(more) : null,
   ].filter((item): item is string => item !== null)
@@ -912,6 +913,9 @@ function OnOff({ asked }: { asked: Asked }) {
       </Option>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {form.noSad}
+      </Option>
+      <Option name="so-das-listas" defaultChecked={asked.watchlistOnly}>
+        {form.watchlistOnly}
       </Option>
     </div>
   )

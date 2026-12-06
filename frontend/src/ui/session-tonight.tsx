@@ -1,6 +1,8 @@
+import type { WatchProviders } from '@filmes/engine'
 import type { FormEventHandler } from 'react'
 import { buttonVariants } from './kit/button-variants'
 import { TONIGHT } from './session-tonight.copy'
+import { WatchProvidersBlock } from './watch-providers'
 
 /** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
  * without who is still voting. */
@@ -10,6 +12,9 @@ export type TonightFilm = {
   /** Its Motivo; null with none. */
   reason: string | null
   confirmed: boolean
+  /** Where to watch it in Brazil (#482); absent when TMDB did not answer
+   * or does not know the film. */
+  watchProviders?: WatchProviders
 }
 
 type Ask = string | (() => void)
@@ -26,7 +31,7 @@ export type Confirm = {
  * Confirmar for a Dono among the Presentes (`confirm`, posted with
  * `filme`); before, who is still voting and, for the Dono, the way to ask
  * (`ask`). Confirmed, the film, that the Votos closed and "conte como
- * foi" (`feedback`). */
+ * foi" (`feedback`). Both say where to watch it (#482). */
 export function SessionTonight({
   tonight,
   waiting,
@@ -65,6 +70,7 @@ export function SessionTonight({
       <p className="text-ink-2">
         {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
       </p>
+      <WatchProvidersBlock providers={tonight.watchProviders} />
       {tonight.confirmed ? (
         <Closed feedback={feedback} />
       ) : (

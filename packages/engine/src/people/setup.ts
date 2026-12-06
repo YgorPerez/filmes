@@ -19,6 +19,7 @@ import {
   type WrittenBy,
 } from './actions.ts'
 import { resolvePerson } from './people.ts'
+import { ownRatingCount } from './rating-scale.ts'
 import { SETUP_STEPS, type Person, type SetupStep } from './Person.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
@@ -37,6 +38,9 @@ export interface SetupGuide {
   readonly steps: readonly SetupStepState[]
   /** Her Notas in force, toward the `SETUP_RATINGS` of Meu gosto. */
   readonly ratings: number
+  /** Fewer Notas on her scale than `[rating_percentile] min_ratings`:
+   * the guide calls her to the rating mode (#571). */
+  readonly fewRatings: boolean
   /** Every step done or skipped: the home leaves the guide. */
   readonly complete: boolean
 }
@@ -48,21 +52,28 @@ export interface SetupGuideInput {
   readonly connected: boolean
 }
 
-/** Her Notas in force; none without a database. */
+/** Her Notas in force, and those on her scale; none without a database. */
 const ratingCount = (
   person: Person,
-): Effect.Effect<number, EngineError | SqliteError, Environment | Sqlite> =>
+): Effect.Effect<
+  { readonly all: number; readonly own: number },
+  EngineError | SqliteError,
+  Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const path = yield* (yield* Environment).path('database')
-    if (!(yield* Effect.sync(() => existsSync(path)))) return 0
+    if (!(yield* Effect.sync(() => existsSync(path)))) return { all: 0, own: 0 }
     return yield* (yield* Sqlite).read((db) =>
-      Effect.map(
-        db.get(
-          'SELECT count(*) AS n FROM notas_vigentes WHERE pessoa = ?',
-          person.slug,
+      Effect.all({
+        all: Effect.map(
+          db.get(
+            'SELECT count(*) AS n FROM notas_vigentes WHERE pessoa = ?',
+            person.slug,
+          ),
+          (row) => Number(row?.n ?? 0),
         ),
-        (row) => Number(row?.n ?? 0),
-      ),
+        own: ownRatingCount(db, person.slug),
+      }),
     )
   })
 
@@ -77,7 +88,8 @@ export const setupGuide = (
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const imported = person.imports.length > 0
-    const ratings = yield* ratingCount(person)
+    const { all: ratings, own } = yield* ratingCount(person)
+    const { weights } = yield* Environment
     const done: Record<SetupStep, boolean> = {
       taste: imported || ratings >= SETUP_RATINGS,
       import: imported,
@@ -92,6 +104,7 @@ export const setupGuide = (
       person: person.slug,
       steps,
       ratings,
+      fewRatings: own < weights.rating_percentile.min_ratings,
       complete: steps.every((s) => s.done || s.skipped),
     }
   })
