@@ -111,6 +111,7 @@ describe('the Nova Sessão form, what it posts', () => {
     )
     await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
+    await user.click(screen.getByRole('checkbox', { name: copy.noViolence }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
     await user.click(noMood('tenso'))
     await user.click(
@@ -133,6 +134,7 @@ describe('the Nova Sessão form, what it posts', () => {
         triggers: ['animal morre'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
         noMoods: ['tenso'],
         seriesOrder: 'all',
@@ -142,10 +144,10 @@ describe('the Nova Sessão form, what it posts', () => {
 })
 
 describe('the Nova Sessão form, Mais opções (#346)', () => {
-  it('gives the three on/off Restrições one pill shape', async () => {
+  it('gives the on/off Restrições one pill shape', async () => {
     const { user } = show()
     await user.click(screen.getByText(copy.details))
-    const shapes = [copy.unseen, copy.noSlow, copy.noSad].map(
+    const shapes = [copy.unseen, copy.noSlow, copy.noViolence, copy.noSad].map(
       (name) =>
         screen.getByRole('checkbox', { name }).closest('label')?.className,
     )
@@ -334,6 +336,7 @@ const DRAFT: NewSessionDraft = {
     similar: ['tt9001904'],
     unseen: true,
     noSlow: true,
+    noViolence: true,
     noSad: true,
   },
   reading: {
@@ -551,7 +554,7 @@ describe('the bar by Recomendar (#272)', () => {
     showDraft(DRAFT)
     const bar = screen.getByText(/nada lento/u)
     expect(bar.textContent).toBe(
-      'Iara · até 2h · leve · nada lento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
+      'Iara · até 2h · leve · nada lento · nada violento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
     )
     const user = userEvent.setup()
     await user.click(noMood('pra rir'))
