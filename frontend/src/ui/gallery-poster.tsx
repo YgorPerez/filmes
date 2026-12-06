@@ -3,6 +3,7 @@ import type { GalleryFilm } from '#/platform/gallery'
 import { GALLERY } from './gallery.copy'
 import { buttonVariants } from './kit/button-variants'
 import { closeOnOutside } from './kit/dismiss'
+import { Icon } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { Sticker } from './kit/sticker'
 import { PosterCover, TapeCase } from './kit/tape-case'
@@ -12,8 +13,8 @@ import { RatingStrip } from './rating-strip'
 // (`/filme/<id>`), the JÁ VI stamp with her Nota, and under it the one-tap
 // "Já vi", which opens the 1–10 strip (`SeenSheet`, at the foot of the
 // screen), "Desfazer" for what she has just said, and the "…" menu, where
-// the watchlist toggle (#566) and the Indicação (#567) join "Abrir a
-// página do filme". The strip needs the script, as the rating mode's does
+// "Quero ver" (#566; "Na minha lista" on the poster) and the Indicação
+// (#567) join "Abrir a página do filme". The strip needs the script, as the rating mode's does
 // (#569): without it, no "Já vi"; the menu is a `<details>` and works.
 
 /** The address of a film's page. */
@@ -21,8 +22,51 @@ const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
 
 type Mark = number | 'seen' | null
 
+/** The menu's "Quero ver" (#566): a toggle for her Lista do filmes, or,
+ * for a film only an imported list has, the service to remove it at. */
+function WantToWatch({
+  list,
+  onList,
+}: {
+  list: string | null
+  onList?: () => void
+}) {
+  if (list !== null && list !== 'filmes')
+    return (
+      <p className="flex flex-col px-md py-xs">
+        <span className="font-display text-control">
+          {GALLERY.onImported(list)}
+        </span>
+        <span className="text-meta text-ink-2">{GALLERY.removeAt(list)}</span>
+      </p>
+    )
+  if (!onList) return null
+  const on = list === 'filmes'
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onList}
+      className={MENU_ROW}
+    >
+      <span className={on ? '' : 'invisible'}>
+        <Icon name="check" />
+      </span>
+      {GALLERY.wantToWatch}
+    </button>
+  )
+}
+
 /** The "…" menu. */
-function Actions({ film }: { film: GalleryFilm }) {
+function Actions({
+  film,
+  list,
+  onList,
+}: {
+  film: GalleryFilm
+  list: string | null
+  onList?: () => void
+}) {
   return (
     <details ref={closeOnOutside} className="relative">
       <summary
@@ -36,6 +80,7 @@ function Actions({ film }: { film: GalleryFilm }) {
         <span className="sr-only">{GALLERY.actions}</span>
       </summary>
       <div className="absolute right-0 bottom-full z-20 mb-xs w-max rounded-card border border-rule bg-surface p-xs">
+        <WantToWatch list={list} onList={onList} />
         <a href={filmPath(film.id)} className={MENU_ROW}>
           {GALLERY.openFilm}
         </a>
@@ -49,14 +94,18 @@ function Row({
   film,
   mark,
   open,
+  list,
   onSeen,
   onUndo,
+  onList,
 }: {
   film: GalleryFilm
   mark: Mark
   open: boolean
+  list: string | null
   onSeen?: () => void
   onUndo?: () => void
+  onList?: () => void
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-sm">
@@ -81,7 +130,7 @@ function Row({
         </button>
       )}
       <span className="ml-auto">
-        <Actions film={film} />
+        <Actions film={film} list={list} onList={onList} />
       </span>
     </div>
   )
@@ -93,8 +142,10 @@ export function GalleryPoster({
   anchor,
   mark,
   open = false,
+  list,
   onSeen,
   onUndo,
+  onList,
 }: {
   film: GalleryFilm
   /** Its place in the grid, from 1. */
@@ -109,6 +160,11 @@ export function GalleryPoster({
   onSeen?: () => void
   /** Takes back what she has just said of it. */
   onUndo?: () => void
+  /** The list it is on now (#566): `filmes`, a service, or null. */
+  list: string | null
+  /** Puts it on her Lista do filmes or takes it off; none before the
+   * script. */
+  onList?: () => void
 }) {
   return (
     <li id={anchor} className="flex min-w-0 flex-col gap-2xs">
@@ -143,13 +199,20 @@ export function GalleryPoster({
           {film.year !== null && film.rating !== null && ' · '}
           {film.rating !== null && <span>{GALLERY.imdb(film.rating)}</span>}
         </span>
+        {list !== null && (
+          <span className="text-meta-strong text-ink-2">
+            {GALLERY.onMyList}
+          </span>
+        )}
       </a>
       <Row
         film={film}
         mark={mark}
         open={open}
+        list={list}
         onSeen={onSeen}
         onUndo={onUndo}
+        onList={onList}
       />
     </li>
   )
