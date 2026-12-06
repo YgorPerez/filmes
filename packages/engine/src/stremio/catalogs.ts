@@ -14,6 +14,7 @@ import { Effect } from 'effect'
 import { shelves } from '../recommendation/shelves.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
+import { numOrNull } from '../sqlite/row.ts'
 import { listSessions } from '../sessions/open.ts'
 import { stremioOwner } from './stremio.ts'
 
@@ -61,7 +62,7 @@ const watchlistOf = (slug: string) =>
         rows.map((row): Listed => ({
           id: String(row.id),
           title: String(row.titulo),
-          year: row.ano === null ? null : Number(row.ano),
+          year: numOrNull(row, 'ano'),
         })),
       ),
     ),
@@ -69,9 +70,14 @@ const watchlistOf = (slug: string) =>
 
 const recommendedFor = (slug: string) =>
   Effect.map(shelves({ person: slug }), (out) =>
-    (out.shelves.find((s) => s.key === 'for_you')?.films ?? []).map(
-      (film): Listed => ({ id: film.id, title: film.title, year: film.year }),
-    ),
+    out.shelves
+      .filter((s) => s.key === 'for_you')
+      .flatMap((s) => s.films)
+      .map((film): Listed => ({
+        id: film.id,
+        title: film.title,
+        year: film.year,
+      })),
   )
 
 const isListed = (value: unknown): value is Listed & { position: number } =>

@@ -32,6 +32,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { STREMIO_FOLDER as FOLDER, stremioPath } from './path.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
+import { numOrNull } from '../sqlite/row.ts'
 
 /** A film opened again within these days of a mark leaves no new mark. */
 const REOPEN_DAYS = 7
@@ -235,15 +236,21 @@ export interface StremioQuestion {
   readonly date: string
 }
 
-const seenSince = (db: Connection, slug: string, film: string, date: string) =>
-  Effect.map(
-    db.get(
-      'SELECT 1 FROM ja_vistos WHERE pessoa = ? AND filme_id = ? AND data >= ?',
-      slug,
-      film,
-      date,
-    ),
-    (row) => row !== undefined,
+/** The film's title and year, unless she has a Já visto of it since `date`
+ * (which closes the question) or it left the Catálogo. */
+const unseenSince = (
+  db: Connection,
+  slug: string,
+  film: string,
+  date: string,
+) =>
+  db.get(
+    `SELECT titulo, ano FROM filmes f WHERE f.id = ? AND NOT EXISTS (
+       SELECT 1 FROM ja_vistos j
+       WHERE j.pessoa = ? AND j.filme_id = f.id AND j.data >= ?)`,
+    film,
+    slug,
+    date,
   )
 
 const isAsked = (mark: Mark, today: string) => {
@@ -266,16 +273,12 @@ export const stremioQuestions = (request: { readonly person: string }) =>
       Effect.gen(function* () {
         const questions: StremioQuestion[] = []
         for (const mark of asked.toReversed()) {
-          if (yield* seenSince(db, person.slug, mark.film, mark.date)) continue
-          const row = yield* db.get(
-            'SELECT titulo, ano FROM filmes WHERE id = ?',
-            mark.film,
-          )
+          const row = yield* unseenSince(db, person.slug, mark.film, mark.date)
           if (row === undefined) continue
           questions.push({
             film: mark.film,
             title: String(row.titulo),
-            year: row.ano === null ? null : Number(row.ano),
+            year: numOrNull(row, 'ano'),
             date: mark.date,
           })
         }
