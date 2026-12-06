@@ -505,6 +505,9 @@ const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'perguntas-descartadas',
   // A correction changes what the tape says, so it is said (#344).
   'corrigida',
+  // Quem já viu? redid the list from the grid above the Cartaz (#543).
+  'vistos',
+  'vistos-nenhum',
 ])
 
 /** A told Session opens with the tape given back (#272): the film they

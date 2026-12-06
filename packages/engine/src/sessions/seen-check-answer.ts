@@ -36,7 +36,8 @@ export interface SeenCheckAnswered extends SeenBatchResult {
 }
 
 /** Records the films Presente `person` marked on Session `session`'s Quem
- * já viu? and redoes it keeping the films she did not mark. */
+ * já viu? and redoes it keeping the films she did not mark; no redo when
+ * nothing was new and none of them is on the screen. */
 export const answerSeenCheck = (answer: SeenCheckAnswer) =>
   Effect.gen(function* () {
     const { session } = answer
@@ -54,12 +55,12 @@ export const answerSeenCheck = (answer: SeenCheckAnswer) =>
       films: answer.films,
       author,
     })
-    if (recorded.added === 0)
-      return { ...recorded, redone: null } satisfies SeenCheckAnswered
     const marked = new Set(answer.films.map((f) => f.film))
-    const keep = shownFilms(currentVersion(front))
-      .map((f) => f.id)
-      .filter((id) => !marked.has(id))
+    const shown = shownFilms(currentVersion(front)).map((f) => f.id)
+    const keep = shown.filter((id) => !marked.has(id))
+    // A film on the screen she had already seen leaves too.
+    if (recorded.added === 0 && keep.length === shown.length)
+      return { ...recorded, redone: null } satisfies SeenCheckAnswered
     const redone = yield* recommendSession({
       ...(yield* sessionRedoRequest(session)),
       keep: [keep.join(',')],
