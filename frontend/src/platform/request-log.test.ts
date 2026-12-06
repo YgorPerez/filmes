@@ -25,6 +25,18 @@ describe("the server's log of each request", () => {
     expect(lines.join('\n')).not.toMatch(/s3cr3t|xyz|[?&=#]/)
   })
 
+  test("leaves out a Stremio add-on's token (#698)", async () => {
+    const { fetch, lines } = setup(() => new Response('{}', { status: 200 }))
+
+    await fetch(
+      new Request(
+        'https://cinema.temestudo.cloud/stremio/s3cr3tT0ken/subtitles/movie/tt1.json',
+      ),
+    )
+
+    expect(lines).toEqual(['GET /stremio/-/subtitles/movie/tt1.json 200 12ms'])
+  })
+
   test('leaves out the body, the cookies, the e-mail and the IP', async () => {
     const { fetch, lines } = setup(() => new Response('{}', { status: 201 }))
 
