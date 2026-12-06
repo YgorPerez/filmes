@@ -1,6 +1,7 @@
 // The Galeria's page (#556) on the real engine fixture (96 films) and the
 // TMDB recordings: the pages "Mais filmes" adds, the filters of the query,
 // and each poster's Portuguese title and cover.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { makeEngine, watchlistAdd, type Engine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -127,6 +128,50 @@ describe('galleryPage', () => {
       // Bruno gave O Farol de Areia a 5 of 5 on Letterboxd.
       expect(byId.get('tt9000101')?.seen).toBe(10)
       expect(byId.get('tt9000104')?.seen).toBeNull()
+    })
+  })
+
+  it('under a service, says how far it looked and that it may look further (#559)', async () => {
+    const fixture = useFixture()
+    const reach = fixture.root + '/weights-reach.toml'
+    writeFileSync(
+      reach,
+      readFileSync(
+        new URL('../../../config/weights.toml', import.meta.url),
+        'utf8',
+      ).replace('reach = 200', 'reach = 10'),
+    )
+    await withEngine(
+      tmdb({ ...fixture.vars, FILMES_PESOS: reach }),
+      async (engine) => {
+        const first = await galleryPage(engine, 'bruno', { servico: '8' })
+        const two = await galleryPage(engine, 'bruno', {
+          servico: '8',
+          paginas: 2,
+        })
+
+        expect(first?.films).toEqual([])
+        expect(first?.streaming).toEqual({ looked: 10, stopped: true })
+        expect(first?.more).toBe(true)
+        expect(two?.films.map((f) => f.id)).toEqual(['tt9000104'])
+        expect(two?.streaming).toEqual({ looked: 20, stopped: true })
+      },
+    )
+  })
+
+  it('under a service with no TMDB key, shows every film and the warning once', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (engine) => {
+      const page = await galleryPage(engine, 'bruno', {
+        servico: '8',
+        paginas: 2,
+      })
+
+      expect(page?.films).toHaveLength(48)
+      expect(page?.streaming).toBeUndefined()
+      expect(page?.warnings).toEqual([
+        expect.stringContaining('O filtro de streaming não vale agora'),
+      ])
     })
   })
 

@@ -109,15 +109,24 @@ function GoLink({
 }
 
 /** The count, always in sight: on the phone a strip that sticks to the
- * top, with the button that opens the filters' sheet. */
-function CountBar({ total, on }: { total: number; on: number }) {
+ * top, with the button that opens the filters' sheet. Under a streaming
+ * service (#559) the count is unknown, and it says how far it looked. */
+function CountBar({
+  gallery,
+  search,
+}: {
+  gallery: GalleryView
+  search: GallerySearch
+}) {
   return (
     <div className="sticky top-0 z-[5] -mx-2xl flex min-h-[56px] items-center justify-between gap-md border-b border-rule bg-ground px-2xl min-[900px]:static min-[900px]:mx-0 min-[900px]:min-h-0 min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:px-0">
       <p
         aria-live="polite"
         className="font-display text-row-title tabular-nums"
       >
-        {GALLERY.count(total)}
+        {gallery.streaming === undefined
+          ? GALLERY.count(gallery.total)
+          : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
       </p>
       <button
         type="button"
@@ -127,9 +136,63 @@ function CountBar({ total, on }: { total: number; on: number }) {
           className: 'min-[900px]:hidden',
         })}
       >
-        {GALLERY.filtersOn(on)}
+        {GALLERY.filtersOn(filtersOn(search))}
       </button>
     </div>
+  )
+}
+
+/** What the engine said about the filters: the streaming one off. */
+function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
+  if (warnings.length === 0) return null
+  return (
+    <p role="status" className="text-meta text-ink-2">
+      {warnings.join(' ')}
+    </p>
+  )
+}
+
+/** No film on the page, and the way back to the whole Galeria; under a
+ * streaming service that stopped at the reach, none found yet. */
+function Empty({ stopped, go }: { stopped: boolean; go?: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-md">
+      <p className="font-display text-row-title">
+        {stopped ? GALLERY.emptySoFar : GALLERY.empty}
+      </p>
+      <GoLink
+        href={GALLERY_PATH}
+        go={go}
+        className={buttonVariants({ variant: 'option' })}
+      >
+        {GALLERY.clear}
+      </GoLink>
+    </div>
+  )
+}
+
+/** "Mais filmes", or "Procurar mais" when the streaming filter stopped at
+ * the reach before the page was full (#559). */
+function MoreLink({
+  href,
+  go,
+  stopped,
+}: {
+  href: string
+  go?: () => void
+  stopped: boolean
+}) {
+  return (
+    <GoLink
+      href={href}
+      go={go}
+      className={buttonVariants({
+        variant: 'option',
+        className: 'self-center',
+      })}
+    >
+      {stopped ? GALLERY.lookMore : GALLERY.more}
+    </GoLink>
   )
 }
 
@@ -140,6 +203,55 @@ function Unavailable() {
       <p className="font-display text-row-title">{GALLERY.unavailable}</p>
       <p className="text-ink-2">{GALLERY.unavailableHint}</p>
     </main>
+  )
+}
+
+function Results({
+  gallery,
+  search,
+  go,
+  focusOn,
+  seen,
+  lists,
+  live,
+}: {
+  gallery: GalleryView
+  search: GallerySearch
+  go?: (next: GallerySearch, focus?: number | null) => void
+  focusOn: number | null
+  seen: SeenMarks
+  lists: WatchlistMarks
+  live: { readonly seen: boolean; readonly list: boolean }
+}) {
+  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
+  const firstNew = gallery.films.length + 1
+  const stopped = gallery.streaming?.stopped === true
+  return (
+    <section
+      aria-label={GALLERY.films}
+      className="flex min-w-0 flex-col gap-xl"
+    >
+      <CountBar gallery={gallery} search={search} />
+      <Warnings warnings={gallery.warnings ?? []} />
+      {gallery.films.length === 0 ? (
+        <Empty stopped={stopped} go={go && (() => go({}))} />
+      ) : (
+        <Grid
+          films={gallery.films}
+          focusOn={focusOn}
+          seen={seen}
+          lists={lists}
+          live={live}
+        />
+      )}
+      {gallery.more && (
+        <MoreLink
+          href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
+          go={go && (() => go(nextPage, firstNew))}
+          stopped={stopped}
+        />
+      )}
+    </section>
   )
 }
 
@@ -177,8 +289,6 @@ export function GalleryScreen({
       if (focus === null) onSearch(next)
       else onSearch(next, posterAnchor(focus))
     })
-  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
-  const firstNew = gallery.films.length + 1
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY.title} lead={GALLERY.lead} />
@@ -188,44 +298,15 @@ export function GalleryScreen({
           search={search}
           onSearch={go && ((next) => go(next))}
         />
-        <section
-          aria-label={GALLERY.films}
-          className="flex min-w-0 flex-col gap-xl"
-        >
-          <CountBar total={gallery.total} on={filtersOn(search)} />
-          {gallery.films.length === 0 ? (
-            <div className="flex flex-col items-start gap-md">
-              <p className="font-display text-row-title">{GALLERY.empty}</p>
-              <GoLink
-                href={GALLERY_PATH}
-                go={go && (() => go({}))}
-                className={buttonVariants({ variant: 'option' })}
-              >
-                {GALLERY.clear}
-              </GoLink>
-            </div>
-          ) : (
-            <Grid
-              films={gallery.films}
-              focusOn={focusOn}
-              seen={seen}
-              lists={lists}
-              live={live}
-            />
-          )}
-          {gallery.more && (
-            <GoLink
-              href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
-              go={go && (() => go(nextPage, firstNew))}
-              className={buttonVariants({
-                variant: 'option',
-                className: 'self-center',
-              })}
-            >
-              {GALLERY.more}
-            </GoLink>
-          )}
-        </section>
+        <Results
+          gallery={gallery}
+          search={search}
+          go={go}
+          focusOn={focusOn}
+          seen={seen}
+          lists={lists}
+          live={live}
+        />
       </div>
       <SeenSheet
         film={seen.open}
