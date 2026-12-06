@@ -19,15 +19,20 @@ describe('browse_catalog', () => {
     const byId = await c.ok('browse_catalog', { genres: ['Sci-Fi'] })
 
     assert.ok(names.includes('browse_catalog'))
-    assert.deepEqual(ids(page), ['tt9000102', 'tt9000105', 'tt9004804'])
-    assert.equal(page.total, 3)
+    assert.deepEqual(ids(page), [
+      'tt9000102',
+      'tt9000105',
+      'tt9004804',
+      'tt9053003',
+    ])
+    assert.equal(page.total, 4)
     assert.equal(page.next, null)
     assert.deepEqual(page.films[1].genres, [
       'Aventura',
       'Ficção científica',
       'Suspense',
     ])
-    assert.deepEqual(ids(byId), ['tt9000105'])
+    assert.deepEqual(ids(byId), ['tt9000105', 'tt9053003'])
   })
 
   test('a country and a language by name or by Wikidata item', async () => {

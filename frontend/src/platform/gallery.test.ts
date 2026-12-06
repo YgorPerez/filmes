@@ -1,4 +1,4 @@
-// The Galeria's page (#556) on the real engine fixture (96 films) and the
+// The Galeria's page (#556) on the real engine fixture (117 films) and the
 // TMDB recordings: the pages "Mais filmes" adds, the filters of the query,
 // and each poster's Portuguese title and cover.
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -34,15 +34,15 @@ describe('galleryPage', () => {
     await withEngine(fixture.vars, async (engine) => {
       const first = await galleryPage(engine, 'bruno', {})
       const two = await galleryPage(engine, 'bruno', { paginas: 2 })
-      const all = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const all = await galleryPage(engine, 'bruno', { paginas: 5 })
 
-      expect(first?.total).toBe(96)
+      expect(first?.total).toBe(117)
       expect(first?.films).toHaveLength(24)
       expect(first?.more).toBe(true)
       expect(two?.films.slice(0, 24)).toEqual(first?.films)
       expect(two?.films).toHaveLength(48)
       expect(new Set(two?.films.map((f) => f.id)).size).toBe(48)
-      expect(all?.films).toHaveLength(96)
+      expect(all?.films).toHaveLength(117)
       expect(all?.more).toBe(false)
     })
   })
@@ -78,9 +78,12 @@ describe('galleryPage', () => {
       })
       const none = await galleryPage(engine, 'bruno', { clima: 'xpto' })
 
-      expect(scary?.films.map((f) => f.title)).toEqual(['Grito no Sótão'])
+      expect(scary?.films.map((f) => f.title)).toEqual([
+        'Noite de Lobos',
+        'Grito no Sótão',
+      ])
       expect(broken?.films).toEqual(scary?.films)
-      expect(none?.total).toBe(96)
+      expect(none?.total).toBe(117)
       expect(scary?.options.moods).toContain('assustador')
     })
   })
@@ -100,7 +103,7 @@ describe('galleryPage', () => {
   it('names each film by its Portuguese title, with the cover and the IMDb rating', async () => {
     const fixture = useFixture()
     await withEngine(tmdb(fixture.vars), async (engine) => {
-      const page = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const page = await galleryPage(engine, 'bruno', { paginas: 5 })
       const byId = new Map(page?.films.map((f) => [f.id, f]))
 
       expect(byId.get('tt9000105')).toMatchObject({
@@ -122,7 +125,7 @@ describe('galleryPage', () => {
   it('stamps the films the one who looks has seen with her Nota (#562)', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (engine) => {
-      const page = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const page = await galleryPage(engine, 'bruno', { paginas: 5 })
       const byId = new Map(page?.films.map((f) => [f.id, f]))
 
       // Bruno gave O Farol de Areia a 5 of 5 on Letterboxd.
@@ -179,7 +182,7 @@ describe('galleryPage', () => {
     const fixture = useFixture()
     await fixture.ok(watchlistAdd({ person: 'bruno', film: 'tt9000104' }))
     await withEngine(fixture.vars, async (engine) => {
-      const page = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const page = await galleryPage(engine, 'bruno', { paginas: 5 })
       const byId = new Map(page?.films.map((f) => [f.id, f]))
 
       expect(byId.get('tt9000104')?.watchlist).toBe('filmes')

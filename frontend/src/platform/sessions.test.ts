@@ -822,7 +822,7 @@ const expectFreshFixture = async (sessions: Sessions) => {
   // The tags the picker suggests, those of the most Candidatos (#588).
   expect(options?.popularTags[0]).toEqual({
     name: 'feel-good',
-    label: null,
+    label: 'alto astral',
     films: 4,
   })
   expect(await sessionList(sessions)).toEqual([])
