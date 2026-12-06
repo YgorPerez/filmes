@@ -20,11 +20,14 @@ test('each film’s card, in the order asked; an id out of the Catálogo is left
   for (const card of cards)
     expect(Object.keys(card).sort()).toEqual([
       'duration',
+      'endYear',
       'genres',
       'id',
       'imdbRating',
+      'kind',
       'originalTitle',
       'poster',
+      'seasons',
       'synopsis',
       'title',
       'year',
