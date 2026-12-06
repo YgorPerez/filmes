@@ -14,9 +14,9 @@ export interface MinRatingRequest {
   readonly minRating?: number
 }
 
-export const MIN_RATING_LOWEST = 7
-export const MIN_RATING_HIGHEST = 9.5
-export const MIN_RATING_STEP = 0.5
+const MIN_RATING_LOWEST = 7
+const MIN_RATING_HIGHEST = 9.5
+const MIN_RATING_STEP = 0.5
 
 /** Whether `rating` is one the Restrição takes. */
 export const validMinRating = (rating: number): boolean =>
