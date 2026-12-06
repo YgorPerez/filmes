@@ -165,6 +165,8 @@ export type ImportDone = {
    * the watchlist, and episodes new in her history, apart from the films. */
   shows?: number
   episodes?: number
+  /** Trakt by the API (#515): a list of her shows did not answer. */
+  showsMissing?: boolean
 }
 
 export type QueueDone = {
@@ -307,9 +309,12 @@ function runImport(
         run(syncTrakt({ person, user: action.user ?? undefined, author })),
         (r): ImportDone => ({
           // Trakt refused her grant: read by her username instead.
-          notice: r.warnings === undefined ? 'sincronizado' : 'reconectar',
+          notice: r.revoked === true ? 'reconectar' : 'sincronizado',
           ...counted(r.newFacts, r.changes),
           outside: r.unresolved.length,
+          shows: sum(r.newShowFacts),
+          episodes: r.episodes.new,
+          ...(r.showsMissing === true && { showsMissing: true }),
         }),
       )
     case 'tvtime':
@@ -536,6 +541,7 @@ export async function importAction(
       fora: done.outside,
       series: done.shows || undefined,
       episodios: done.episodes || undefined,
+      semseries: done.showsMissing ? 1 : undefined,
     })}`,
   )
 }

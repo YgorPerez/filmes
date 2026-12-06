@@ -978,6 +978,26 @@ describe('importsFromEngine, a refused Trakt grant', () => {
   })
 })
 
+describe('importsFromEngine, the Séries de TV read from Trakt', () => {
+  it('counts the shows and episodes, and says when the shows did not come', async () => {
+    const { imports, ok } = useImportsRepo({
+      clientId: 'fixture',
+      accessToken: async () => null,
+    })
+    const sync = (user: string) =>
+      ok(imports.run('teo', { kind: 'trakt-sync', user }, AUTHOR))
+    expect(await sync('teo_sem_episodios')).toMatchObject({
+      notice: 'sincronizado',
+      shows: 2,
+      episodes: 4,
+      showsMissing: true,
+    })
+    const read = await sync('teo_trakt')
+    expect(read).toMatchObject({ notice: 'sincronizado', episodes: 1 })
+    expect(read).not.toHaveProperty('showsMissing')
+  })
+})
+
 describe('importsFromEngine, what does not go', () => {
   it('passes on the engine’s refusal, and a decision taken twice is the same', async () => {
     const { imports, ok } = useImportsRepo()
