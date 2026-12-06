@@ -1,5 +1,6 @@
 // What the top bar's box and `/buscar` say of a film or a name the
-// Catálogo search found (#476), and where each leads. Code, not a piece.
+// Catálogo search found (#476), and where each leads. Code, not a piece:
+// `FilmTitle` draws the title, the year and the original (#471).
 
 import type { EntityMatch, FilmMatch } from '@filmes/engine'
 import { CATALOG_SEARCH } from './catalog-search.copy'
@@ -7,9 +8,12 @@ import { CATALOG_SEARCH } from './catalog-search.copy'
 export type SearchItem = {
   key: string
   href: string
-  /** The Brazilian title first, with the year; or the name. */
+  /** The Brazilian title first; or the name. */
   title: string
-  /** The original title when it differs, the directors; or the roles. */
+  year: number | null
+  /** The original title when it differs from `title`. */
+  original: string | null
+  /** The directors; or the roles. */
   meta: string
 }
 
@@ -26,13 +30,10 @@ export function filmItem(film: FilmMatch): SearchItem {
   return {
     key: film.id,
     href: `/filme/${film.id}`,
-    title: film.year === null ? shown : `${shown} (${film.year})`,
-    meta: [
-      fold(original) === fold(shown) ? '' : original,
-      film.directors.join(', '),
-    ]
-      .filter((part) => part !== '')
-      .join(' · '),
+    title: shown,
+    year: film.year,
+    original: fold(original) === fold(shown) ? null : original,
+    meta: film.directors.join(', '),
   }
 }
 
@@ -41,6 +42,8 @@ export function nameItem(entity: EntityMatch): SearchItem {
     key: entity.id,
     href: `/nome/${entity.id}`,
     title: entity.label,
+    year: null,
+    original: null,
     meta: [
       entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '),
       CATALOG_SEARCH.films(entity.filmCount),
