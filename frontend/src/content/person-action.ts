@@ -457,6 +457,9 @@ export const PERSON_REFUSALS = [
   // The IMDb or Letterboxd CSV did not come (`platform/export.ts`): the
   // engine failed.
   'exportar',
+  // "Baixar meus dados" did not come (`platform/my-data.ts`): no Conta yet,
+  // or the engine failed.
+  'meus-dados',
   // The engine cannot run here, or failed in a way that passes: the reason
   // is in the log.
   'indisponivel',
