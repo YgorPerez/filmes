@@ -7,9 +7,13 @@
 import { readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-/** The e2e files, in a stable order: each one's place gives its port. */
+/** The e2e files this run serves, in a stable order: each one's place gives
+ * its port. `E2E_SPECS` (space-separated names, as the PR's CI passes the
+ * affected ones) serves only those; without it, every file. */
+const only = process.env.E2E_SPECS?.split(/\s+/).filter(Boolean)
 export const E2E_FILES = readdirSync(import.meta.dirname)
   .filter((name) => name.endsWith('.e2e.ts'))
+  .filter((name) => !only?.length || only.includes(name))
   .sort()
 
 /** The first port; the stand-in Google takes the next one by default, and

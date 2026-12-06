@@ -319,7 +319,7 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>`
  * series counts for the Série na ordem (#165), so the series dump says
  * which of the two each class falls under (`?raiz`). */
 export const FILM_SERIES = 'Q24856'
-export const MEDIA_FRANCHISE = 'Q196600'
+const MEDIA_FRANCHISE = 'Q196600'
 const SERIES = [FILM_SERIES, MEDIA_FRANCHISE]
 
 const SCOPES: Readonly<Record<string, string>> = {
@@ -350,11 +350,13 @@ SELECT DISTINCT ?item ?p ?valor${EXTRA_VARIABLES[group] ?? ''} WHERE {
     ?item ?p ?valor .
 }`
 
-/** `consulta_rotulos`: the labels and language codes of some items. */
+/** `consulta_rotulos`: the labels and language codes of some items; the
+ * `pt-br` label is a source of the Brazilian title (#467). */
 export const labelsQuery = (items: readonly string[]): string => `${PREFIXES}
-SELECT ?valor ?pt ?en ?mul ?codigo WHERE {
+SELECT ?valor ?pt ?ptbr ?en ?mul ?codigo WHERE {
     VALUES ?valor { ${items.map((item) => `wd:${item}`).join(' ')} }
     OPTIONAL { ?valor rdfs:label ?pt FILTER(LANG(?pt) = "pt") }
+    OPTIONAL { ?valor rdfs:label ?ptbr FILTER(LANG(?ptbr) = "pt-br") }
     OPTIONAL { ?valor rdfs:label ?en FILTER(LANG(?en) = "en") }
     OPTIONAL { ?valor rdfs:label ?mul FILTER(LANG(?mul) = "mul") }
     OPTIONAL { ?valor wdt:P218 ?codigo }

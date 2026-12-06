@@ -1,0 +1,3255 @@
+# Rótulos em português das tags do Tag Genome (#560): `label` é o que a tela
+# mostra; `hidden = true`, a tag que nunca aparece. `pnpm tag-labels` lista
+# o que falta e confere; a rubrica está em frontend/scripts/tag-labels-rubric.md.
+
+[007]
+label = "007"
+
+["007 (series)"]
+label = "007"
+
+["18th century"]
+label = "século XVIII"
+
+[1920s]
+label = "anos 1920"
+
+[1930s]
+label = "anos 1930"
+
+[1950s]
+label = "anos 1950"
+
+[1960s]
+label = "anos 1960"
+
+[1970s]
+label = "anos 1970"
+
+[1980s]
+label = "anos 1980"
+
+["19th century"]
+label = "século XIX"
+
+[3d]
+label = "3D"
+
+[70mm]
+label = "70mm"
+
+[80s]
+label = "anos 80"
+
+["9/11"]
+label = "11 de setembro"
+
+[aardman]
+label = "Aardman"
+
+[abortion]
+label = "aborto"
+
+[absurd]
+label = "absurdo"
+
+[action]
+label = "ação"
+
+["action packed"]
+label = "cheio de ação"
+
+[adaptation]
+label = "adaptação"
+
+["adapted from:book"]
+label = "adaptado de livro"
+
+["adapted from:comic"]
+label = "adaptado de quadrinhos"
+
+["adapted from:game"]
+label = "adaptado de videogame"
+
+[addiction]
+label = "vício"
+
+[adolescence]
+label = "adolescência"
+
+[adoption]
+label = "adoção"
+
+[adultery]
+label = "adultério"
+
+[adventure]
+label = "aventura"
+
+[affectionate]
+label = "carinhoso"
+
+["afi 100"]
+hidden = true
+
+["afi 100 (movie quotes)"]
+hidden = true
+
+[africa]
+label = "África"
+
+[afterlife]
+label = "vida após a morte"
+
+[aging]
+label = "envelhecimento"
+
+[aids]
+label = "aids"
+
+[airplane]
+label = "avião"
+
+[airport]
+label = "aeroporto"
+
+[alaska]
+label = "Alasca"
+
+[alcatraz]
+label = "Alcatraz"
+
+[alcoholism]
+label = "alcoolismo"
+
+[alien]
+label = "alienígena"
+
+["alien invasion"]
+label = "invasão alienígena"
+
+[aliens]
+label = "alienígenas"
+
+[allegory]
+label = "alegoria"
+
+[almodovar]
+label = "Almodóvar"
+
+["alone in the world"]
+label = "sozinho no mundo"
+
+["alter ego"]
+label = "alter ego"
+
+["alternate endings"]
+label = "finais alternativos"
+
+["alternate history"]
+label = "história alternativa"
+
+["alternate reality"]
+label = "realidade alternativa"
+
+["alternate universe"]
+label = "universo alternativo"
+
+["amazing cinematography"]
+hidden = true
+
+["amazing photography"]
+hidden = true
+
+["american civil war"]
+label = "Guerra Civil Americana"
+
+[amnesia]
+label = "amnésia"
+
+["amy smart"]
+label = "Amy Smart"
+
+["android(s)/cyborg(s)"]
+label = "androides e ciborgues"
+
+[androids]
+label = "androides"
+
+["animal movie"]
+label = "filme de animais"
+
+[animals]
+label = "animais"
+
+[animated]
+label = "animado"
+
+[animation]
+label = "animação"
+
+[anime]
+label = "anime"
+
+[antarctica]
+label = "Antártida"
+
+[anti-hero]
+label = "anti-herói"
+
+[anti-semitism]
+label = "antissemitismo"
+
+[anti-war]
+label = "antiguerra"
+
+[apocalypse]
+label = "apocalipse"
+
+[archaeology]
+label = "arqueologia"
+
+[argentina]
+label = "Argentina"
+
+["arms dealer"]
+label = "traficante de armas"
+
+[arnold]
+label = "Arnold Schwarzenegger"
+
+[art]
+label = "arte"
+
+["art house"]
+label = "cinema de arte"
+
+["artificial intelligence"]
+label = "inteligência artificial"
+
+[artist]
+label = "artista"
+
+[artistic]
+label = "artístico"
+
+[artsy]
+label = "artístico"
+
+[assassin]
+label = "assassino"
+
+[assassination]
+label = "assassinato"
+
+[astronauts]
+label = "astronautas"
+
+[atheism]
+label = "ateísmo"
+
+[atmospheric]
+label = "atmosférico"
+
+[australia]
+label = "Austrália"
+
+[australian]
+label = "australiano"
+
+["author:alan moore"]
+label = "Alan Moore"
+
+["author:neil gaiman"]
+label = "Neil Gaiman"
+
+[autism]
+label = "autismo"
+
+[aviation]
+label = "aviação"
+
+[awesome]
+hidden = true
+
+["awesome soundtrack"]
+hidden = true
+
+[bad]
+hidden = true
+
+["bad acting"]
+hidden = true
+
+["bad cgi"]
+hidden = true
+
+["bad ending"]
+hidden = true
+
+["bad plot"]
+hidden = true
+
+["bad science"]
+hidden = true
+
+["bad script"]
+hidden = true
+
+["bad sequel"]
+hidden = true
+
+[ballet]
+label = "balé"
+
+["bank robbery"]
+label = "assalto a banco"
+
+[baseball]
+label = "beisebol"
+
+["based on a book"]
+label = "baseado em livro"
+
+["based on a comic"]
+label = "baseado em quadrinhos"
+
+["based on a play"]
+label = "baseado em peça"
+
+["based on a true story"]
+label = "baseado em fatos reais"
+
+["based on a tv show"]
+label = "baseado em série de TV"
+
+["based on a video game"]
+label = "baseado em videogame"
+
+["based on book"]
+label = "baseado em livro"
+
+["based on comic"]
+label = "baseado em quadrinhos"
+
+["based on true story"]
+label = "baseado em fatos reais"
+
+[basketball]
+label = "basquete"
+
+[batman]
+label = "Batman"
+
+[beatles]
+label = "Beatles"
+
+[beautiful]
+hidden = true
+
+["beautiful scenery"]
+hidden = true
+
+["beautifully filmed"]
+hidden = true
+
+["beauty pageant"]
+label = "concurso de beleza"
+
+[beer]
+label = "cerveja"
+
+[berlin]
+label = "Berlim"
+
+["best war films"]
+hidden = true
+
+[betrayal]
+label = "traição"
+
+["better than expected"]
+hidden = true
+
+["better than the american version"]
+hidden = true
+
+[biblical]
+label = "bíblico"
+
+["big budget"]
+label = "superprodução"
+
+[biographical]
+label = "biográfico"
+
+[biography]
+label = "biografia"
+
+[biopic]
+label = "cinebiografia"
+
+[birds]
+label = "pássaros"
+
+[biting]
+label = "ácido"
+
+[bittersweet]
+label = "agridoce"
+
+["black and white"]
+label = "preto e branco"
+
+["black comedy"]
+label = "humor negro"
+
+[blaxploitation]
+label = "blaxploitation"
+
+[bleak]
+label = "sombrio"
+
+[blindness]
+label = "cegueira"
+
+[blood]
+label = "sangue"
+
+[bloody]
+label = "sangrento"
+
+["boarding school"]
+label = "internato"
+
+[boat]
+label = "barco"
+
+[bollywood]
+label = "Bollywood"
+
+[bombs]
+label = "bombas"
+
+[bond]
+label = "James Bond"
+
+["book was better"]
+hidden = true
+
+[books]
+label = "livros"
+
+[boring]
+hidden = true
+
+["boring!"]
+hidden = true
+
+[boston]
+label = "Boston"
+
+[bowling]
+label = "boliche"
+
+[boxing]
+label = "boxe"
+
+[brainwashing]
+label = "lavagem cerebral"
+
+[brazil]
+label = "Brasil"
+
+[breathtaking]
+hidden = true
+
+[brilliant]
+hidden = true
+
+[british]
+label = "britânico"
+
+["british comedy"]
+label = "comédia britânica"
+
+[broadway]
+label = "Broadway"
+
+[brothers]
+label = "irmãos"
+
+[brutal]
+label = "brutal"
+
+[brutality]
+label = "brutalidade"
+
+["buddy movie"]
+label = "filme de parceiros"
+
+["bullshit history"]
+hidden = true
+
+[bullying]
+label = "bullying"
+
+[business]
+label = "negócios"
+
+["c.s. lewis"]
+label = "C.S. Lewis"
+
+[california]
+label = "Califórnia"
+
+[camp]
+label = "camp"
+
+[campy]
+label = "camp"
+
+[canada]
+label = "Canadá"
+
+[cancer]
+label = "câncer"
+
+[cannibalism]
+label = "canibalismo"
+
+[caper]
+label = "golpe elaborado"
+
+[capitalism]
+label = "capitalismo"
+
+["car chase"]
+label = "perseguição de carro"
+
+["carrie-anne moss"]
+label = "Carrie-Anne Moss"
+
+[cars]
+label = "carros"
+
+[cartoon]
+label = "desenho animado"
+
+[casino]
+label = "cassino"
+
+[catastrophe]
+label = "catástrofe"
+
+[catholicism]
+label = "catolicismo"
+
+[censorship]
+label = "censura"
+
+[cerebral]
+label = "cerebral"
+
+[cgi]
+label = "CGI"
+
+["character study"]
+label = "estudo de personagem"
+
+[chase]
+label = "perseguição"
+
+[cheating]
+label = "traição"
+
+[cheerleading]
+label = "líderes de torcida"
+
+[cheesy]
+label = "brega"
+
+[chess]
+label = "xadrez"
+
+[chicago]
+label = "Chicago"
+
+["chick flick"]
+label = "romance leve"
+
+["child abuse"]
+label = "abuso infantil"
+
+[childhood]
+label = "infância"
+
+[children]
+label = "crianças"
+
+[china]
+label = "China"
+
+[chocolate]
+label = "chocolate"
+
+["chris tucker"]
+label = "Chris Tucker"
+
+[christian]
+label = "cristão"
+
+[christianity]
+label = "cristianismo"
+
+[christmas]
+label = "Natal"
+
+[cia]
+label = "CIA"
+
+[cinematography]
+label = "fotografia"
+
+[circus]
+label = "circo"
+
+["civil war"]
+label = "guerra civil"
+
+[classic]
+label = "clássico"
+
+["classic car"]
+label = "carro clássico"
+
+["classical music"]
+label = "música clássica"
+
+[claustrophobic]
+label = "claustrofóbico"
+
+[claymation]
+label = "massinha"
+
+[clever]
+hidden = true
+
+[clones]
+label = "clones"
+
+[clowns]
+label = "palhaços"
+
+["coen bros"]
+label = "irmãos Coen"
+
+["coen brothers"]
+label = "irmãos Coen"
+
+["cold war"]
+label = "Guerra Fria"
+
+[college]
+label = "faculdade"
+
+[colonialism]
+label = "colonialismo"
+
+[colourful]
+label = "colorido"
+
+[comedy]
+label = "comédia"
+
+[comic]
+label = "quadrinhos"
+
+["comic book"]
+label = "quadrinhos"
+
+["comic book adaption"]
+label = "adaptado de quadrinhos"
+
+[comics]
+label = "quadrinhos"
+
+["coming of age"]
+label = "amadurecimento"
+
+[coming-of-age]
+label = "amadurecimento"
+
+[communism]
+label = "comunismo"
+
+[compassionate]
+label = "compassivo"
+
+[competition]
+label = "competição"
+
+[complex]
+label = "complexo"
+
+["complex characters"]
+label = "personagens complexos"
+
+[complicated]
+label = "complicado"
+
+["complicated plot"]
+label = "trama complicada"
+
+["computer animation"]
+label = "animação por computador"
+
+["computer game"]
+label = "videogame"
+
+[computers]
+label = "computadores"
+
+["con artists"]
+label = "golpistas"
+
+["con men"]
+label = "golpistas"
+
+[confrontational]
+label = "provocador"
+
+[confusing]
+label = "confuso"
+
+[conspiracy]
+label = "conspiração"
+
+[controversial]
+label = "polêmico"
+
+[cooking]
+label = "culinária"
+
+[cool]
+hidden = true
+
+[corny]
+label = "brega"
+
+["corporate america"]
+label = "corporações americanas"
+
+[corruption]
+label = "corrupção"
+
+["costume drama"]
+label = "filme de época"
+
+[courage]
+label = "coragem"
+
+[court]
+label = "tribunal"
+
+[courtroom]
+label = "tribunal"
+
+["courtroom drama"]
+label = "drama de tribunal"
+
+["crappy sequel"]
+hidden = true
+
+[crazy]
+label = "doido"
+
+[creativity]
+label = "criatividade"
+
+[creepy]
+label = "assustador"
+
+[crime]
+label = "crime"
+
+["crime gone awry"]
+label = "crime que dá errado"
+
+[criterion]
+label = "Criterion"
+
+["cross dressing"]
+label = "travestismo"
+
+["crude humor"]
+label = "humor besteirol"
+
+[cuba]
+label = "Cuba"
+
+[cult]
+label = "cult"
+
+["cult classic"]
+label = "clássico cult"
+
+["cult film"]
+label = "filme cult"
+
+["culture clash"]
+label = "choque de culturas"
+
+[cute]
+label = "fofo"
+
+["cute!"]
+label = "fofo"
+
+[cyberpunk]
+label = "cyberpunk"
+
+[cyborgs]
+label = "ciborgues"
+
+[cynical]
+label = "cínico"
+
+[dance]
+label = "dança"
+
+[dancing]
+label = "dança"
+
+[dark]
+label = "sombrio"
+
+["dark comedy"]
+label = "humor negro"
+
+["dark fantasy"]
+label = "fantasia sombria"
+
+["dark hero"]
+label = "herói sombrio"
+
+["dark humor"]
+label = "humor negro"
+
+["dc comics"]
+label = "DC Comics"
+
+[deadpan]
+label = "humor seco"
+
+[death]
+label = "morte"
+
+["death penalty"]
+label = "pena de morte"
+
+[demons]
+label = "demônios"
+
+["depp & burton"]
+label = "Depp e Burton"
+
+[depressing]
+label = "deprimente"
+
+[depression]
+label = "depressão"
+
+[desert]
+label = "deserto"
+
+[destiny]
+label = "destino"
+
+[detective]
+label = "detetive"
+
+[devil]
+label = "diabo"
+
+[dialogue]
+label = "diálogos"
+
+["dialogue driven"]
+label = "focado em diálogos"
+
+[dinosaurs]
+label = "dinossauros"
+
+["directorial debut"]
+label = "estreia na direção"
+
+[disability]
+label = "deficiência"
+
+[disappointing]
+hidden = true
+
+[disaster]
+label = "desastre"
+
+[disney]
+label = "Disney"
+
+["disney animated feature"]
+label = "animação da Disney"
+
+[distopia]
+label = "distopia"
+
+[disturbing]
+label = "perturbador"
+
+[divorce]
+label = "divórcio"
+
+[doctors]
+label = "médicos"
+
+[documentary]
+label = "documentário"
+
+[dog]
+label = "cachorro"
+
+[dogs]
+label = "cachorros"
+
+[dolphins]
+label = "golfinhos"
+
+[downbeat]
+label = "clima pesado"
+
+["dr. seuss"]
+label = "Dr. Seuss"
+
+[dragon]
+label = "dragão"
+
+[dragons]
+label = "dragões"
+
+[drama]
+label = "drama"
+
+[dramatic]
+label = "dramático"
+
+[dreamlike]
+label = "onírico"
+
+[dreams]
+label = "sonhos"
+
+[dreamworks]
+label = "DreamWorks"
+
+[drinking]
+label = "bebida"
+
+["drug abuse"]
+label = "abuso de drogas"
+
+[drugs]
+label = "drogas"
+
+[dumb]
+hidden = true
+
+["dumb but funny"]
+label = "bobo e engraçado"
+
+["dynamic cgi action"]
+label = "ação com efeitos digitais"
+
+["dysfunctional family"]
+label = "família disfuncional"
+
+[dystopia]
+label = "distopia"
+
+["dystopic future"]
+label = "futuro distópico"
+
+[earnest]
+label = "sincero"
+
+["easily confused with other movie(s) (title)"]
+hidden = true
+
+["east germany"]
+label = "Alemanha Oriental"
+
+[eccentricity]
+label = "excentricidade"
+
+[ecology]
+label = "ecologia"
+
+[educational]
+label = "educativo"
+
+[eerie]
+label = "sinistro"
+
+[effects]
+label = "efeitos especiais"
+
+[egypt]
+label = "Egito"
+
+["emma watson"]
+label = "Emma Watson"
+
+[emotional]
+label = "emocionante"
+
+["end of the world"]
+label = "fim do mundo"
+
+[england]
+label = "Inglaterra"
+
+[enigmatic]
+label = "enigmático"
+
+["ennio morricone"]
+label = "Ennio Morricone"
+
+["enormously long battle scene"]
+label = "batalha longa"
+
+["ensemble cast"]
+label = "elenco coral"
+
+[entertaining]
+hidden = true
+
+["entirely dialogue"]
+label = "só diálogos"
+
+[environment]
+label = "meio ambiente"
+
+[environmental]
+label = "meio ambiente"
+
+[epic]
+label = "épico"
+
+[erotic]
+label = "erótico"
+
+[espionage]
+label = "espionagem"
+
+["ethnic conflict"]
+label = "conflito étnico"
+
+[evolution]
+label = "evolução"
+
+[excellent]
+hidden = true
+
+["excellent script"]
+hidden = true
+
+["exceptional acting"]
+hidden = true
+
+[exciting]
+label = "empolgante"
+
+[existentialism]
+label = "existencialismo"
+
+[explosions]
+label = "explosões"
+
+[factual]
+label = "baseado em fatos"
+
+["fairy tale"]
+label = "conto de fadas"
+
+["fairy tales"]
+label = "contos de fadas"
+
+["fake documentary"]
+label = "falso documentário"
+
+[family]
+label = "família"
+
+["family bonds"]
+label = "laços familiares"
+
+["family drama"]
+label = "drama familiar"
+
+[fantasy]
+label = "fantasia"
+
+["fantasy world"]
+label = "mundo de fantasia"
+
+[farce]
+label = "farsa"
+
+[fascism]
+label = "fascismo"
+
+[fashion]
+label = "moda"
+
+["fast paced"]
+label = "ritmo acelerado"
+
+["father daughter relationship"]
+label = "pai e filha"
+
+["father son relationship"]
+label = "pai e filho"
+
+["father-son relationship"]
+label = "pai e filho"
+
+[fbi]
+label = "FBI"
+
+["feel good movie"]
+label = "alto astral"
+
+[feel-good]
+label = "alto astral"
+
+["fight scenes"]
+label = "cenas de luta"
+
+[fighting]
+label = "lutas"
+
+["fighting the system"]
+label = "contra o sistema"
+
+["figure skating"]
+label = "patinação artística"
+
+["film noir"]
+label = "noir"
+
+[finnish]
+label = "finlandês"
+
+[firefly]
+label = "Firefly"
+
+["first contact"]
+label = "primeiro contato"
+
+[fish]
+label = "peixes"
+
+[flashbacks]
+label = "flashbacks"
+
+[food]
+label = "comida"
+
+[football]
+label = "futebol"
+
+[forceful]
+label = "intenso"
+
+[foreign]
+label = "estrangeiro"
+
+["foul language"]
+label = "linguagem forte"
+
+["fountain of youth"]
+label = "fonte da juventude"
+
+[france]
+label = "França"
+
+[franchise]
+label = "franquia"
+
+["francis ford copolla"]
+label = "Francis Ford Coppola"
+
+["free speech"]
+label = "liberdade de expressão"
+
+[french]
+label = "francês"
+
+[friendship]
+label = "amizade"
+
+[frightening]
+label = "assustador"
+
+[fun]
+label = "divertido"
+
+["fun movie"]
+label = "divertido"
+
+["funniest movies"]
+hidden = true
+
+[funny]
+label = "engraçado"
+
+["funny as hell"]
+label = "engraçado"
+
+[future]
+label = "futuro"
+
+[futuristic]
+label = "futurista"
+
+[gambling]
+label = "jogos de azar"
+
+[gangs]
+label = "gangues"
+
+[gangster]
+label = "gângster"
+
+[gangsters]
+label = "gângsteres"
+
+[gay]
+label = "temática gay"
+
+["gay character"]
+label = "personagem gay"
+
+[geek]
+label = "nerd"
+
+[geeks]
+label = "nerds"
+
+[genetics]
+label = "genética"
+
+[genius]
+label = "gênio"
+
+[genocide]
+label = "genocídio"
+
+["george orwell"]
+label = "George Orwell"
+
+[german]
+label = "alemão"
+
+[germany]
+label = "Alemanha"
+
+[ghosts]
+label = "fantasmas"
+
+["ghosts/afterlife"]
+label = "fantasmas e além"
+
+["giant robots"]
+label = "robôs gigantes"
+
+[gilliam]
+label = "Terry Gilliam"
+
+["girlie movie"]
+label = "romance leve"
+
+[glbt]
+label = "LGBT"
+
+["global warming"]
+label = "aquecimento global"
+
+[god]
+label = "Deus"
+
+["golden palm"]
+label = "Palma de Ouro"
+
+[golf]
+label = "golfe"
+
+[good]
+hidden = true
+
+["good acting"]
+hidden = true
+
+["good action"]
+hidden = true
+
+["good dialogue"]
+hidden = true
+
+["good music"]
+hidden = true
+
+["good romantic comedies"]
+label = "comédia romântica"
+
+["good sequel"]
+hidden = true
+
+["good soundtrack"]
+hidden = true
+
+["good story"]
+hidden = true
+
+["good versus evil"]
+label = "bem contra o mal"
+
+[goofy]
+label = "pastelão"
+
+[gore]
+label = "gore"
+
+[goretastic]
+label = "gore"
+
+[gory]
+label = "gore"
+
+[goth]
+label = "gótico"
+
+[gothic]
+label = "gótico"
+
+["graphic design"]
+label = "design gráfico"
+
+["graphic novel"]
+label = "graphic novel"
+
+["gratuitous violence"]
+label = "violência gratuita"
+
+[great]
+hidden = true
+
+["great acting"]
+hidden = true
+
+["great cinematography"]
+hidden = true
+
+["great dialogue"]
+hidden = true
+
+["great ending"]
+hidden = true
+
+["great movie"]
+hidden = true
+
+["great music"]
+hidden = true
+
+["great soundtrack"]
+hidden = true
+
+[greed]
+label = "ganância"
+
+[grim]
+label = "sombrio"
+
+[grindhouse]
+label = "grindhouse"
+
+[gritty]
+label = "cru"
+
+[gross-out]
+label = "humor nojento"
+
+[gruesome]
+label = "macabro"
+
+[guilt]
+label = "culpa"
+
+["guilty pleasure"]
+label = "prazer culposo"
+
+["gulf war"]
+label = "Guerra do Golfo"
+
+[gunfight]
+label = "tiroteio"
+
+[guns]
+label = "armas"
+
+[hackers]
+label = "hackers"
+
+[hacking]
+label = "hackers"
+
+[halloween]
+label = "Halloween"
+
+[hallucinatory]
+label = "alucinante"
+
+[handycam]
+label = "câmera na mão"
+
+["hannibal lecter"]
+label = "Hannibal Lecter"
+
+["happy ending"]
+label = "final feliz"
+
+["harry potter"]
+label = "Harry Potter"
+
+[harsh]
+label = "duro"
+
+["haunted house"]
+label = "casa mal-assombrada"
+
+[hawaii]
+label = "Havaí"
+
+[heartbreaking]
+label = "de partir o coração"
+
+[heartwarming]
+label = "aquece o coração"
+
+[heist]
+label = "assalto"
+
+[heroin]
+label = "uso de heroína"
+
+[heroine]
+label = "heroína"
+
+["heroine in tight suit"]
+hidden = true
+
+["high fantasy"]
+label = "alta fantasia"
+
+["high school"]
+label = "colégio"
+
+["highly quotable"]
+label = "frases marcantes"
+
+[hilarious]
+label = "hilário"
+
+[hillarious]
+label = "hilário"
+
+["hip hop"]
+label = "hip hop"
+
+[historical]
+label = "histórico"
+
+[history]
+label = "história"
+
+["hit men"]
+label = "assassinos de aluguel"
+
+[hitchcock]
+label = "Hitchcock"
+
+[hitman]
+label = "assassino de aluguel"
+
+[holiday]
+label = "feriado"
+
+[hollywood]
+label = "Hollywood"
+
+[holocaust]
+label = "Holocausto"
+
+[homeless]
+label = "sem-teto"
+
+[homophobia]
+label = "homofobia"
+
+[homosexuality]
+label = "homossexualidade"
+
+[honest]
+label = "sincero"
+
+["hong kong"]
+label = "Hong Kong"
+
+[horrible]
+hidden = true
+
+[horror]
+label = "terror"
+
+[horses]
+label = "cavalos"
+
+[hospital]
+label = "hospital"
+
+[hostage]
+label = "refém"
+
+[hotel]
+label = "hotel"
+
+[humanity]
+label = "humanidade"
+
+[humor]
+label = "humor"
+
+[humorous]
+label = "humor"
+
+[hunting]
+label = "caça"
+
+[idealism]
+label = "idealismo"
+
+[identity]
+label = "identidade"
+
+[idiotic]
+hidden = true
+
+["imaginary friend"]
+label = "amigo imaginário"
+
+[imagination]
+label = "imaginação"
+
+["imdb top 250"]
+hidden = true
+
+[immigrants]
+label = "imigrantes"
+
+[immortality]
+label = "imortalidade"
+
+[incest]
+label = "incesto"
+
+["independent film"]
+label = "cinema independente"
+
+[india]
+label = "Índia"
+
+["indiana jones"]
+label = "Indiana Jones"
+
+[indians]
+label = "indígenas"
+
+[indie]
+label = "independente"
+
+["innocence lost"]
+label = "perda da inocência"
+
+[insanity]
+label = "loucura"
+
+[inspirational]
+label = "inspirador"
+
+[inspiring]
+label = "inspirador"
+
+[intellectual]
+label = "intelectual"
+
+[intelligent]
+hidden = true
+
+["intelligent sci-fi"]
+label = "ficção científica inteligente"
+
+[intense]
+label = "intenso"
+
+[interesting]
+hidden = true
+
+[internet]
+label = "internet"
+
+["interracial romance"]
+label = "romance inter-racial"
+
+[intimate]
+label = "intimista"
+
+[investigation]
+label = "investigação"
+
+[iran]
+label = "Irã"
+
+[iraq]
+label = "Iraque"
+
+["iraq war"]
+label = "Guerra do Iraque"
+
+[ireland]
+label = "Irlanda"
+
+[irish]
+label = "irlandês"
+
+["irish accent"]
+label = "sotaque irlandês"
+
+[ironic]
+label = "irônico"
+
+[irreverent]
+label = "irreverente"
+
+[islam]
+label = "islamismo"
+
+[island]
+label = "ilha"
+
+[isolation]
+label = "isolamento"
+
+[israel]
+label = "Israel"
+
+[italian]
+label = "italiano"
+
+[italy]
+label = "Itália"
+
+["james bond"]
+label = "James Bond"
+
+["jane austen"]
+label = "Jane Austen"
+
+[japan]
+label = "Japão"
+
+[japanese]
+label = "japonês"
+
+["jay and silent bob"]
+label = "Jay e Silent Bob"
+
+[jazz]
+label = "jazz"
+
+[jewish]
+label = "judaico"
+
+[jews]
+label = "judeus"
+
+[journalism]
+label = "jornalismo"
+
+[judaism]
+label = "judaísmo"
+
+[jungle]
+label = "selva"
+
+[justice]
+label = "justiça"
+
+["kick-butt women"]
+label = "mulheres fortes"
+
+[kidnapping]
+label = "sequestro"
+
+[kids]
+label = "crianças"
+
+["kids and family"]
+label = "família e crianças"
+
+["king arthur"]
+label = "Rei Arthur"
+
+[kubrick]
+label = "Stanley Kubrick"
+
+["kung fu"]
+label = "kung fu"
+
+[kurosawa]
+label = "Akira Kurosawa"
+
+[lame]
+hidden = true
+
+["las vegas"]
+label = "Las Vegas"
+
+["latin america"]
+label = "América Latina"
+
+[lawyer]
+label = "advogado"
+
+[lawyers]
+label = "advogados"
+
+[lesbian]
+label = "lésbica"
+
+[life]
+label = "vida"
+
+["life & death"]
+label = "vida e morte"
+
+["life philosophy"]
+label = "filosofia de vida"
+
+[light]
+label = "leve"
+
+[lions]
+label = "leões"
+
+["literary adaptation"]
+label = "adaptação literária"
+
+[literature]
+label = "literatura"
+
+["liv tyler"]
+label = "Liv Tyler"
+
+[london]
+label = "Londres"
+
+["lone hero"]
+label = "herói solitário"
+
+[loneliness]
+label = "solidão"
+
+[long]
+label = "longo"
+
+["los angeles"]
+label = "Los Angeles"
+
+[love]
+label = "amor"
+
+["love story"]
+label = "história de amor"
+
+["low budget"]
+label = "baixo orçamento"
+
+[lynch]
+label = "David Lynch"
+
+[lyrical]
+label = "lírico"
+
+[macabre]
+label = "macabro"
+
+["mad scientist"]
+label = "cientista maluco"
+
+["made for tv"]
+label = "feito para TV"
+
+[mafia]
+label = "máfia"
+
+[magic]
+label = "magia"
+
+["male nudity"]
+label = "nudez masculina"
+
+["man versus machine"]
+label = "homem contra máquina"
+
+[manipulation]
+label = "manipulação"
+
+[marijuana]
+label = "maconha"
+
+[marriage]
+label = "casamento"
+
+[mars]
+label = "Marte"
+
+["martial arts"]
+label = "artes marciais"
+
+[marvel]
+label = "Marvel"
+
+["marx brothers"]
+label = "Irmãos Marx"
+
+[masterpiece]
+hidden = true
+
+[math]
+label = "matemática"
+
+[mathematics]
+label = "matemática"
+
+[medieval]
+label = "medieval"
+
+[meditative]
+label = "meditativo"
+
+[melancholic]
+label = "melancólico"
+
+[melancholy]
+label = "melancolia"
+
+[memory]
+label = "memória"
+
+["memory loss"]
+label = "perda de memória"
+
+["mental hospital"]
+label = "hospital psiquiátrico"
+
+["mental illness"]
+label = "doença mental"
+
+[mentor]
+label = "mentor"
+
+[metaphysics]
+label = "metafísica"
+
+[mexico]
+label = "México"
+
+["middle east"]
+label = "Oriente Médio"
+
+["midlife crisis"]
+label = "crise de meia-idade"
+
+[military]
+label = "militar"
+
+[mindfuck]
+label = "viagem mental"
+
+[mining]
+label = "mineração"
+
+[minnesota]
+label = "Minnesota"
+
+["mission from god"]
+label = "missão divina"
+
+["mistaken identity"]
+label = "identidade trocada"
+
+[miyazaki]
+label = "Hayao Miyazaki"
+
+[mob]
+label = "máfia"
+
+[mockumentary]
+label = "falso documentário"
+
+["modern fantasy"]
+label = "fantasia moderna"
+
+[money]
+label = "dinheiro"
+
+[monkey]
+label = "macaco"
+
+[monster]
+label = "monstro"
+
+["monty python"]
+label = "Monty Python"
+
+[moody]
+label = "sombrio"
+
+[moon]
+label = "lua"
+
+["moral ambiguity"]
+label = "ambiguidade moral"
+
+[morality]
+label = "moralidade"
+
+["mother daughter relationship"]
+label = "mãe e filha"
+
+["mother-son relationship"]
+label = "mãe e filho"
+
+[motorcycle]
+label = "moto"
+
+["mountain climbing"]
+label = "alpinismo"
+
+["movie business"]
+label = "mundo do cinema"
+
+["movielens top pick"]
+hidden = true
+
+[moving]
+label = "comovente"
+
+[mtv]
+label = "MTV"
+
+["multiple storylines"]
+label = "várias histórias"
+
+[mummy]
+label = "múmia"
+
+[muppets]
+label = "Muppets"
+
+[murder]
+label = "assassinato"
+
+["murder mystery"]
+label = "mistério de assassinato"
+
+[music]
+label = "música"
+
+["music business"]
+label = "indústria musical"
+
+[musical]
+label = "musical"
+
+[musicians]
+label = "músicos"
+
+[mutants]
+label = "mutantes"
+
+[mystery]
+label = "mistério"
+
+[mythology]
+label = "mitologia"
+
+[narrated]
+label = "narrado"
+
+[nasa]
+label = "NASA"
+
+["native americans"]
+label = "povos indígenas"
+
+["natural disaster"]
+label = "desastre natural"
+
+[nature]
+label = "natureza"
+
+[nazi]
+label = "nazismo"
+
+[nazis]
+label = "nazistas"
+
+["neil gaiman"]
+label = "Neil Gaiman"
+
+[neo-nazis]
+label = "neonazistas"
+
+[neo-noir]
+label = "neo-noir"
+
+[nerds]
+label = "nerds"
+
+["new jersey"]
+label = "Nova Jersey"
+
+["new orleans"]
+label = "Nova Orleans"
+
+["new york"]
+label = "Nova York"
+
+["new york city"]
+label = "Nova York"
+
+["new zealand"]
+label = "Nova Zelândia"
+
+[ninja]
+label = "ninja"
+
+["no dialogue"]
+label = "sem diálogos"
+
+["no plot"]
+label = "sem enredo"
+
+[nocturnal]
+label = "noturno"
+
+[noir]
+label = "noir"
+
+["noir thriller"]
+label = "thriller noir"
+
+["non-hollywood ending"]
+label = "final fora do padrão"
+
+[non-linear]
+label = "narrativa não linear"
+
+[nonlinear]
+label = "narrativa não linear"
+
+[nostalgia]
+label = "nostalgia"
+
+[nostalgic]
+label = "nostálgico"
+
+["not as good as the first"]
+hidden = true
+
+["not funny"]
+hidden = true
+
+["notable nudity"]
+label = "nudez"
+
+["notable soundtrack"]
+label = "trilha sonora marcante"
+
+[nuclear]
+label = "nuclear"
+
+["nuclear bomb"]
+label = "bomba nuclear"
+
+["nuclear war"]
+label = "guerra nuclear"
+
+[nudity]
+label = "nudez"
+
+["nudity (full frontal - brief)"]
+hidden = true
+
+["nudity (full frontal - notable)"]
+hidden = true
+
+["nudity (full frontal)"]
+hidden = true
+
+["nudity (rear)"]
+label = "nudez"
+
+["nudity (topless - brief)"]
+label = "nudez"
+
+["nudity (topless - notable)"]
+label = "nudez"
+
+["nudity (topless)"]
+label = "nudez"
+
+[obsession]
+label = "obsessão"
+
+[ocean]
+label = "oceano"
+
+["off-beat comedy"]
+label = "comédia excêntrica"
+
+[office]
+label = "escritório"
+
+[oil]
+label = "petróleo"
+
+[olympics]
+label = "Olimpíadas"
+
+[ominous]
+label = "ameaçador"
+
+[opera]
+label = "ópera"
+
+["organized crime"]
+label = "crime organizado"
+
+[original]
+hidden = true
+
+["original plot"]
+hidden = true
+
+[orphans]
+label = "órfãos"
+
+[oscar]
+label = "Oscar"
+
+["oscar (best actor)"]
+label = "Oscar de melhor ator"
+
+["oscar (best actress)"]
+label = "Oscar de melhor atriz"
+
+["oscar (best cinematography)"]
+label = "Oscar de melhor fotografia"
+
+["oscar (best directing)"]
+label = "Oscar de melhor direção"
+
+["oscar (best effects - visual effects)"]
+label = "Oscar de melhores efeitos visuais"
+
+["oscar (best foreign language film)"]
+label = "Oscar de melhor filme estrangeiro"
+
+["oscar (best music - original score)"]
+label = "Oscar de melhor trilha sonora"
+
+["oscar (best music - original song)"]
+label = "Oscar de melhor canção original"
+
+["oscar (best picture)"]
+label = "Oscar de melhor filme"
+
+["oscar (best sound)"]
+label = "Oscar de melhor som"
+
+["oscar (best supporting actor)"]
+label = "Oscar de melhor ator coadjuvante"
+
+["oscar (best supporting actress)"]
+label = "Oscar de melhor atriz coadjuvante"
+
+["oscar (best writing - screenplay written directly for the screen)"]
+label = "Oscar de melhor roteiro original"
+
+["oscar winner"]
+label = "vencedor do Oscar"
+
+["over the top"]
+label = "exagerado"
+
+[overrated]
+hidden = true
+
+[palestine]
+label = "Palestina"
+
+["parallel universe"]
+label = "universo paralelo"
+
+[paranoia]
+label = "paranoia"
+
+[paranoid]
+label = "paranoico"
+
+[parenthood]
+label = "paternidade"
+
+[paris]
+label = "Paris"
+
+[parody]
+label = "paródia"
+
+[passionate]
+label = "apaixonante"
+
+[penguins]
+label = "pinguins"
+
+[perfect]
+hidden = true
+
+["period piece"]
+label = "filme de época"
+
+["peter pan"]
+label = "Peter Pan"
+
+[pg]
+hidden = true
+
+[pg-13]
+hidden = true
+
+["philip k. dick"]
+label = "Philip K. Dick"
+
+[philosophical]
+label = "filosófico"
+
+[philosophy]
+label = "filosofia"
+
+[photographer]
+label = "fotógrafo"
+
+[photography]
+label = "fotografia"
+
+[pigs]
+label = "porcos"
+
+[pirates]
+label = "piratas"
+
+[pixar]
+label = "Pixar"
+
+["pixar animation"]
+label = "Pixar"
+
+[plot]
+hidden = true
+
+["plot holes"]
+hidden = true
+
+["plot twist"]
+label = "reviravolta"
+
+[poetry]
+label = "poesia"
+
+[poignant]
+label = "comovente"
+
+[pointless]
+hidden = true
+
+[poker]
+label = "pôquer"
+
+[police]
+label = "polícia"
+
+["police corruption"]
+label = "corrupção policial"
+
+["police investigation"]
+label = "investigação policial"
+
+[political]
+label = "político"
+
+[politics]
+label = "política"
+
+[pornography]
+hidden = true
+
+["post apocalyptic"]
+label = "pós-apocalíptico"
+
+[post-apocalyptic]
+label = "pós-apocalíptico"
+
+[poverty]
+label = "pobreza"
+
+["powerful ending"]
+label = "final marcante"
+
+[predictable]
+hidden = true
+
+[pregnancy]
+label = "gravidez"
+
+[prejudice]
+label = "preconceito"
+
+[prequel]
+label = "prequel"
+
+[president]
+label = "presidente"
+
+[pretentious]
+hidden = true
+
+[prison]
+label = "prisão"
+
+["prison escape"]
+label = "fuga da prisão"
+
+["private detective"]
+label = "detetive particular"
+
+[prohibition]
+label = "Lei Seca"
+
+[propaganda]
+label = "propaganda"
+
+[prostitution]
+label = "prostituição"
+
+[psychedelic]
+label = "psicodélico"
+
+[psychiatrist]
+label = "psiquiatra"
+
+[psychiatry]
+label = "psiquiatria"
+
+[psychological]
+label = "psicológico"
+
+[psychology]
+label = "psicologia"
+
+[pulp]
+label = "pulp"
+
+[punk]
+label = "punk"
+
+[puppets]
+label = "fantoches"
+
+[queer]
+label = "LGBT"
+
+[quirky]
+label = "excêntrico"
+
+[quotable]
+label = "frases marcantes"
+
+[rabbits]
+label = "coelhos"
+
+[race]
+label = "questões raciais"
+
+["race issues"]
+label = "questões raciais"
+
+[racing]
+label = "corrida"
+
+[racism]
+label = "racismo"
+
+["rags to riches"]
+label = "da pobreza à riqueza"
+
+[rape]
+label = "estupro"
+
+[rats]
+label = "ratos"
+
+[realistic]
+label = "realista"
+
+["realistic action"]
+label = "ação realista"
+
+[rebellion]
+label = "rebelião"
+
+[redemption]
+label = "redenção"
+
+[reflective]
+label = "reflexivo"
+
+[relationships]
+label = "relacionamentos"
+
+[religion]
+label = "religião"
+
+[remade]
+label = "refilmagem"
+
+[remake]
+label = "refilmagem"
+
+[revenge]
+label = "vingança"
+
+[revolution]
+label = "revolução"
+
+[ridiculous]
+label = "absurdo"
+
+["rio de janeiro"]
+label = "Rio de Janeiro"
+
+["road movie"]
+label = "road movie"
+
+["road trip"]
+label = "viagem de carro"
+
+["roald dahl"]
+label = "Roald Dahl"
+
+[robbery]
+label = "assalto"
+
+["robert downey jr"]
+label = "Robert Downey Jr."
+
+["robert ludlum"]
+label = "Robert Ludlum"
+
+[robot]
+label = "robôs"
+
+[robots]
+label = "robôs"
+
+["rock and roll"]
+label = "rock and roll"
+
+[romance]
+label = "romance"
+
+[romantic]
+label = "romântico"
+
+["romantic comedy"]
+label = "comédia romântica"
+
+[rome]
+label = "Roma"
+
+[runaway]
+label = "fuga"
+
+[russia]
+label = "Rússia"
+
+[russian]
+label = "russo"
+
+[sacrifice]
+label = "sacrifício"
+
+[sad]
+label = "triste"
+
+["sad but good"]
+label = "triste"
+
+[samurai]
+label = "samurai"
+
+["san francisco"]
+label = "San Francisco"
+
+[sappy]
+label = "meloso"
+
+[sarcasm]
+label = "sarcasmo"
+
+[satire]
+label = "sátira"
+
+[satirical]
+label = "sátira"
+
+["saturn award (best special effects)"]
+label = "Prêmio Saturn de efeitos especiais"
+
+[scary]
+label = "assustador"
+
+[scenic]
+label = "paisagens bonitas"
+
+[schizophrenia]
+label = "esquizofrenia"
+
+[school]
+label = "escola"
+
+["sci fi"]
+label = "ficção científica"
+
+[sci-fi]
+label = "ficção científica"
+
+[science]
+label = "ciência"
+
+["science fiction"]
+label = "ficção científica"
+
+[scifi]
+label = "ficção científica"
+
+["scifi cult"]
+label = "ficção científica cult"
+
+[scotland]
+label = "Escócia"
+
+[screwball]
+label = "comédia maluca"
+
+["screwball comedy"]
+label = "comédia maluca"
+
+[script]
+hidden = true
+
+["secret service"]
+label = "serviço secreto"
+
+[secrets]
+label = "segredos"
+
+[segregation]
+label = "segregação"
+
+["self discovery"]
+label = "autodescoberta"
+
+[sentimental]
+label = "sentimental"
+
+[sequel]
+label = "continuação"
+
+[sequels]
+label = "continuações"
+
+["serial killer"]
+label = "serial killer"
+
+[series]
+label = "série"
+
+[sex]
+label = "sexo"
+
+["sex comedy"]
+label = "comédia adulta"
+
+[sexual]
+label = "conteúdo sexual"
+
+["sexual abuse"]
+label = "abuso sexual"
+
+[sexuality]
+label = "sexualidade"
+
+["sexualized violence"]
+label = "violência sexual"
+
+[sexy]
+hidden = true
+
+[shakespeare]
+label = "Shakespeare"
+
+[shallow]
+hidden = true
+
+[shark]
+label = "tubarão"
+
+[shopping]
+label = "compras"
+
+["short-term memory loss"]
+label = "perda de memória"
+
+[silly]
+label = "bobo"
+
+["silly fun"]
+label = "diversão boba"
+
+[simple]
+hidden = true
+
+["single father"]
+label = "pai solteiro"
+
+[sisters]
+label = "irmãs"
+
+[skinhead]
+label = "skinheads"
+
+[slackers]
+label = "folgados"
+
+[slapstick]
+label = "pastelão"
+
+[slasher]
+label = "slasher"
+
+[slavery]
+label = "escravidão"
+
+[slow]
+label = "lento"
+
+["slow paced"]
+label = "lento"
+
+["small town"]
+label = "cidade pequena"
+
+["so bad it's funny"]
+label = "tão ruim que é engraçado"
+
+["so bad it's good"]
+label = "tão ruim que é bom"
+
+[soccer]
+label = "futebol"
+
+["social commentary"]
+label = "crítica social"
+
+[solitude]
+label = "solidão"
+
+["sophia coppola"]
+label = "Sofia Coppola"
+
+["south africa"]
+label = "África do Sul"
+
+["south america"]
+label = "América do Sul"
+
+["southern theme"]
+label = "sul dos EUA"
+
+[space]
+label = "espaço"
+
+["space opera"]
+label = "space opera"
+
+["space program"]
+label = "programa espacial"
+
+["space travel"]
+label = "viagem espacial"
+
+["spaghetti western"]
+label = "faroeste spaghetti"
+
+[spain]
+label = "Espanha"
+
+[spanish]
+label = "espanhol"
+
+["spanish civil war"]
+label = "Guerra Civil Espanhola"
+
+[special]
+hidden = true
+
+["special effects"]
+label = "efeitos especiais"
+
+["spelling bee"]
+label = "concurso de soletrar"
+
+[spielberg]
+label = "Steven Spielberg"
+
+[spies]
+label = "espiões"
+
+[splatter]
+label = "splatter"
+
+[spock]
+label = "Spock"
+
+[spoof]
+label = "paródia"
+
+[sports]
+label = "esportes"
+
+[spy]
+label = "espionagem"
+
+[spying]
+label = "espionagem"
+
+["stage magic"]
+label = "mágica"
+
+["stand-up comedy"]
+label = "stand-up"
+
+["star trek"]
+label = "Star Trek"
+
+["star wars"]
+label = "Star Wars"
+
+[steampunk]
+label = "steampunk"
+
+[stereotypes]
+label = "estereótipos"
+
+["stoner movie"]
+label = "stoner"
+
+["stop motion"]
+label = "stop motion"
+
+[stop-motion]
+label = "stop motion"
+
+[story]
+hidden = true
+
+[storytelling]
+label = "narrativa"
+
+[stranded]
+label = "isolados"
+
+[strange]
+label = "estranho"
+
+[strippers]
+hidden = true
+
+["studio ghibli"]
+label = "Studio Ghibli"
+
+[stunning]
+hidden = true
+
+[stupid]
+hidden = true
+
+["stupid as hell"]
+hidden = true
+
+[stupidity]
+label = "estupidez"
+
+[stylish]
+label = "estiloso"
+
+[stylized]
+label = "estilizado"
+
+[submarine]
+label = "submarino"
+
+[suburbia]
+label = "subúrbio"
+
+[suicide]
+label = "suicídio"
+
+["suicide attempt"]
+label = "tentativa de suicídio"
+
+["super hero"]
+label = "super-heróis"
+
+[super-hero]
+label = "super-heróis"
+
+[superhero]
+label = "super-heróis"
+
+[superheroes]
+label = "super-heróis"
+
+[supernatural]
+label = "sobrenatural"
+
+["suprisingly clever"]
+hidden = true
+
+[surfing]
+label = "surfe"
+
+["surprise ending"]
+label = "final surpreendente"
+
+[surreal]
+label = "surreal"
+
+[surrealism]
+label = "surrealismo"
+
+[surveillance]
+label = "vigilância"
+
+[survival]
+label = "sobrevivência"
+
+[suspense]
+label = "suspense"
+
+[suspenseful]
+label = "suspense"
+
+[swashbuckler]
+label = "capa e espada"
+
+[swedish]
+label = "sueco"
+
+[sweet]
+label = "fofo"
+
+["switching places"]
+label = "troca de lugares"
+
+["sword fight"]
+label = "luta de espadas"
+
+["sword fighting"]
+label = "luta de espadas"
+
+["talking animals"]
+label = "animais falantes"
+
+[talky]
+label = "muito diálogo"
+
+[tarantino]
+label = "Quentin Tarantino"
+
+[teacher]
+label = "professor"
+
+["tear jerker"]
+label = "de chorar"
+
+[technology]
+label = "tecnologia"
+
+[teen]
+label = "adolescentes"
+
+["teen movie"]
+label = "filme adolescente"
+
+[teenager]
+label = "adolescentes"
+
+[teenagers]
+label = "adolescentes"
+
+[teens]
+label = "adolescentes"
+
+[teleportation]
+label = "teletransporte"
+
+[television]
+label = "televisão"
+
+[tense]
+label = "tenso"
+
+["terminal illness"]
+label = "doença terminal"
+
+[terrorism]
+label = "terrorismo"
+
+[thought-provoking]
+label = "faz pensar"
+
+[thriller]
+label = "thriller"
+
+[time]
+label = "tempo"
+
+["time loop"]
+label = "loop temporal"
+
+["time travel"]
+label = "viagem no tempo"
+
+[tokyo]
+label = "Tóquio"
+
+[tolkien]
+label = "Tolkien"
+
+["too long"]
+hidden = true
+
+[torture]
+label = "tortura"
+
+[touching]
+label = "comovente"
+
+[toys]
+label = "brinquedos"
+
+[tragedy]
+label = "tragédia"
+
+[train]
+label = "trem"
+
+[trains]
+label = "trens"
+
+[transformation]
+label = "transformação"
+
+[transgender]
+label = "transgênero"
+
+[travel]
+label = "viagem"
+
+[treasure]
+label = "tesouro"
+
+["treasure hunt"]
+label = "caça ao tesouro"
+
+[tricky]
+hidden = true
+
+[trilogy]
+label = "trilogia"
+
+["true story"]
+label = "baseado em fatos reais"
+
+["truman capote"]
+label = "Truman Capote"
+
+[twist]
+label = "reviravolta"
+
+["twist ending"]
+label = "final com reviravolta"
+
+["twists & turns"]
+label = "reviravoltas"
+
+["undercover cop"]
+label = "policial infiltrado"
+
+[underdog]
+label = "azarão"
+
+[underrated]
+hidden = true
+
+[understated]
+label = "discreto"
+
+[underwater]
+label = "debaixo d'água"
+
+[unfunny]
+hidden = true
+
+["unintentionally funny"]
+label = "engraçado sem querer"
+
+[unique]
+hidden = true
+
+["united nations"]
+label = "ONU"
+
+["unlikely friendships"]
+label = "amizade improvável"
+
+[unrealistic]
+hidden = true
+
+["unusual plot structure"]
+label = "estrutura incomum"
+
+["us history"]
+label = "história dos EUA"
+
+[utopia]
+label = "utopia"
+
+[vampire]
+label = "vampiros"
+
+["vampire human love"]
+label = "amor entre vampiro e humano"
+
+[vampires]
+label = "vampiros"
+
+[vengeance]
+label = "vingança"
+
+["very funny"]
+hidden = true
+
+["very good"]
+hidden = true
+
+["very interesting"]
+hidden = true
+
+["video game"]
+label = "videogame"
+
+["video game adaptation"]
+label = "adaptação de videogame"
+
+["video games"]
+label = "videogame"
+
+[videogame]
+label = "videogame"
+
+[vienna]
+label = "Viena"
+
+[vietnam]
+label = "Vietnã"
+
+["vietnam war"]
+label = "Guerra do Vietnã"
+
+["view askew"]
+label = "View Askew"
+
+[vigilante]
+label = "justiceiro"
+
+[vigilantism]
+label = "justiceiro"
+
+[violence]
+label = "violência"
+
+[violent]
+label = "violento"
+
+["virtual reality"]
+label = "realidade virtual"
+
+[virus]
+label = "vírus"
+
+[visceral]
+label = "visceral"
+
+[visual]
+hidden = true
+
+["visually appealing"]
+hidden = true
+
+["visually stunning"]
+hidden = true
+
+[visuals]
+hidden = true
+
+[voodoo]
+label = "vodu"
+
+[voyeurism]
+label = "voyeurismo"
+
+[war]
+label = "guerra"
+
+[wartime]
+label = "tempo de guerra"
+
+["waste of time"]
+hidden = true
+
+["watch the credits"]
+label = "cena pós-créditos"
+
+[weapons]
+label = "armas"
+
+[wedding]
+label = "casamento"
+
+[weed]
+label = "maconha"
+
+[weird]
+label = "estranho"
+
+[werewolf]
+label = "lobisomens"
+
+[werewolves]
+label = "lobisomens"
+
+[western]
+label = "faroeste"
+
+[whimsical]
+label = "fantasioso"
+
+[wilderness]
+label = "natureza selvagem"
+
+[wine]
+label = "vinho"
+
+[wistful]
+label = "nostálgico"
+
+[witch]
+label = "bruxas"
+
+[witches]
+label = "bruxas"
+
+[witty]
+label = "espirituoso"
+
+[wizards]
+label = "magos"
+
+[women]
+label = "mulheres"
+
+["working class"]
+label = "classe trabalhadora"
+
+[workplace]
+label = "ambiente de trabalho"
+
+["world politics"]
+label = "política mundial"
+
+["world war i"]
+label = "Primeira Guerra"
+
+["world war ii"]
+label = "Segunda Guerra"
+
+["writer's life"]
+label = "vida de escritor"
+
+[writers]
+label = "escritores"
+
+[wuxia]
+label = "wuxia"
+
+[wwii]
+label = "Segunda Guerra"
+
+[zombie]
+label = "zumbis"
+
+[zombies]
+label = "zumbis"

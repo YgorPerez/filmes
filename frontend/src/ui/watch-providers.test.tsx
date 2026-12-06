@@ -3,6 +3,7 @@
 // kind, the link out to TMDB's watch page and JustWatch's line.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { EMPTY_DETAILS } from './film-details.fixture'
 import { BillboardCard } from './billboard-card'
 import { MODEL } from './billboard.fixture'
 import { FilmSheet } from './film-sheet'
@@ -83,6 +84,7 @@ describe('where it shows', () => {
           title: film!.title,
           originalTitle: null,
           poster: null,
+          details: { ...EMPTY_DETAILS, id: film!.id },
         }}
         sheet={{ ...film!.sheet!, watchProviders: NO_OFFER }}
         people={GUEST_DECK.people}

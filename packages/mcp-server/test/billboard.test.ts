@@ -203,6 +203,30 @@ describe('answer_billboard', () => {
     assert.ok(later.films[0].runtimeMinutes > 90)
   })
 
+  test('brings back a film a tag Restrição took out (#538)', async () => {
+    const { ok } = await connect(useFixture())
+    const request = { attendees: ['dono'], noSad: true }
+    const first = await ok('recommend', request)
+    const session = first.session.id
+    const sad = 'tt9000601'
+
+    const reply = await ok('answer_billboard', {
+      session,
+      text: `#cartaz ${session} v1\ntrazer: ${sad}\n`,
+    })
+    assert.deepEqual(reply.bringBack, [sad])
+    assert.equal(reply.regenerate, true)
+
+    const redone = await ok('recommend', {
+      ...request,
+      session,
+      keep: reply.keep,
+      bringBack: reply.bringBack,
+    })
+    assert.equal(redone.films.at(-1).id, sad)
+    assert.equal(redone.films.length, first.films.length + 1)
+  })
+
   test('a text that is not from the Cartaz is invalid_usage', async () => {
     const { ok, error } = await connect(useFixture())
     const session = (await ok('recommend', { attendees: ['dono'] })).session.id

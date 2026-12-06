@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // A form posted by `fetch` (#235): it stays busy until the page it went to
 // has its data again, runs what the screen asked for only then, and never
 // sends a post twice: an answer it cannot go by is said in place. The

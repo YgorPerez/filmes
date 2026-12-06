@@ -51,6 +51,23 @@ words = ["nada", "nada de", "sem", "não"]
 [only]
 words = ["só", "somente", "apenas"]
 
+# O substantivo de gênero de um Clima como núcleo do pedido ("filme de
+# romance", "um suspense", "terror", "romance leve") também é a Restrição
+# "só de um Clima" (#532). Núcleo: no começo da oração, só com palavras de
+# `before` ou outros Climas antes dele ("filme leve de romance"). O Clima
+# dito como adjetivo ("algo tenso", "meio romântico") só puxa a ordem, e
+# uma das `hedges` na oração, ou no começo da seguinte ("tipo", "meio",
+# "um terror, pode ser"), também deixa o substantivo só puxando a ordem.
+[genre_nouns]
+before = ["um", "uma", "uns", "umas", "filme", "filmes", "de", "do", "da"]
+hedges = ["tipo", "meio", "meio que", "um pouco de", "com um pouco de", "pode ser", "talvez"]
+
+[genre_nouns.moods]
+"romântico" = ["romance"]
+tenso = ["suspense", "thriller"]
+assustador = ["terror", "horror"]
+"pra rir" = ["comédia"]
+"ação" = ["ação", "aventura"]
 # Uma das palavras de [only] e, na mesma oração, o que o grupo tem ("só o
 # que temos") ou um serviço ("só na Netflix") é a Restrição "só o que
 # temos" (#496): fica só o filme que um dos serviços tem por assinatura,
@@ -106,6 +123,20 @@ half = ["e meia"]
 # Sem número: o filme curto.
 short = ["curto", "curtinho", "filme curto", "rapidinho"]
 short_minutes = 100
+# "umas 2h30", "cerca de 2h": o tempo e mais `about_minutes` (#540).
+about = ["umas", "uns", "cerca de", "por volta de", "mais ou menos", "aproximadamente"]
+about_minutes = 15
+# A Duração mínima (#540): "pelo menos 2h", "mais de 1h30".
+at_least = ["pelo menos", "no mínimo", "mínimo", "mais de", "acima de"]
+# "entre 1h30 e 2h": as duas pontas.
+between = ["entre"]
+and = ["e", "a"]
+# Sem número: "filme longo", e o curto negado ("nada curto", "não estou afim
+# de ver filme curto"). Entre a negação e o curto só cabem as palavras que
+# ligam as outras e as de `wanting`.
+long = ["longo", "filme longo", "comprido", "filme comprido"]
+wanting = ["estou", "tô", "to", "tamo", "afim", "fim", "vontade", "nenhum", "muito"]
+long_minutes = 90
 
 [min_rating]
 # A nota mínima do IMDb (#648): "nota 8 ou mais", "nota acima de 7,5". O
@@ -175,6 +206,9 @@ phrases = ["que ninguém viu", "ninguém viu", "nada repetido", "sem repetir", "
 [no_slow]
 phrases = ["nada lento", "sem nada lento", "nada parado", "nada arrastado"]
 
+[no_violence]
+# #539: a duda não quer "tiro sem sentido".
+phrases = ["nada violento", "sem violência", "nada de violência", "sem tiroteio", "nada de tiroteio", "sem sangue", "nada sangrento"]
 [watchlist_only]
 phrases = ["das nossas listas", "da nossa lista", "das listas", "da lista", "da watchlist", "das watchlists", "só da nossa lista", "só das listas", "da lista de quem quer ver", "que a gente quer ver", "que queremos ver"]
 
@@ -203,6 +237,14 @@ phrases = ["parecido com", "parecida com", "parecidos com", "igual", "igual a", 
 # "entre Amélie e Her": dois filmes.
 between = ["entre"]
 and = ["e"]
+
+[seen_comment]
+# Um comentário do Cartaz que é só uma destas, talvez com uma Nota de 1 a 10
+# depois ("já vi, 7", "vi nota 8"), é o Já vi do Dono naquele filme, como o
+# botão (#545). Qualquer outra palavra deixa o comentário como pedido da
+# noite: "já vi mas quero rever" não é Já vi.
+phrases = ["já vi", "já vimos", "vi", "vimos", "já assisti", "já assistimos", "assisti", "assistimos"]
+rating = ["nota", "dou", "dei"]
 
 [taste]
 # Uma oração com uma destas fala de gosto, e a Leitura não lê nada dela:

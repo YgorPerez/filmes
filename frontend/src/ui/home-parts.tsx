@@ -139,11 +139,14 @@ export function Latest({
   person,
   today = null,
   covers = {},
+  asked = false,
 }: {
   session: LatestSession
   person: string
   today?: string | null
   covers?: Readonly<Record<string, string | null>>
+  /** "Como foi?" already asks for its Feedback above (#546). */
+  asked?: boolean
 }) {
   const { latest } = HOME
   const who = attendeesOf(s, person)
@@ -181,7 +184,7 @@ export function Latest({
           ))}
         </ol>
       )}
-      <LatestNext session={s} tonight={tonight} />
+      {!asked && <LatestNext session={s} tonight={tonight} />}
       <LatestAgain session={s} who={who} />
     </section>
   )

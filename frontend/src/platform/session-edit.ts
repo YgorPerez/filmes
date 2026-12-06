@@ -9,13 +9,50 @@
 import {
   editSessionRequest,
   readMoods,
+  readPeople,
   sessionRequestEditDraft,
   type Engine,
   type Mood,
   type Outcome,
 } from '@filmes/engine'
-import type { SessionRequestEditForm } from '#/content/session-request'
+import type {
+  SessionRequestEditForm,
+  SessionRequestForm,
+} from '#/content/session-request'
 import { appEngine, logEngineError } from './engine'
+
+/** A Pessoa as the Sessions screens name her. `owner`: she is the Dono
+ * looking (the logged-in Pessoa), or, with no one logged in, any Dono. */
+export type SessionPerson = {
+  person: string
+  name: string
+  owner: boolean
+  /** In the new Session form's options only: she has fewer Notas than the
+   * ruler's minimum and the Dono who looks may rate for her (herself, or a
+   * Pessoa who is no Dono), so the form links her to the rating mode
+   * (#571). */
+  ratingMode?: true
+}
+
+/** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
+ * first. */
+export async function sessionPeople(
+  engine: Engine,
+  viewer: string | null,
+): Promise<Outcome<SessionPerson[]>> {
+  const listed = await engine.run(readPeople)
+  if (listed.exitCode !== 0) return listed
+  return {
+    exitCode: 0,
+    output: listed.output
+      .map((p) => ({
+        person: p.slug,
+        name: p.name,
+        owner: viewer === null ? p.owner : p.slug === viewer,
+      }))
+      .toSorted((a, b) => Number(b.owner) - Number(a.owner)),
+  }
+}
 
 /** The Climas as chips: every one, and the ones "Nada de" can turn away. */
 export const moodChoices = (moods: ReadonlyArray<Mood>) => ({
@@ -29,6 +66,11 @@ export type SessionEditPage =
   | {
       readonly id: string
       readonly fields: SessionRequestEditForm
+      /** The Presentes checked: the current ones, or a new Session's
+       * (#548). */
+      readonly attendees: readonly string[]
+      /** Every Pessoa to choose from, the Dono looking first. */
+      readonly people: readonly SessionPerson[]
       readonly moods: readonly string[]
       /** The Climas "Nada de" can turn away (#387). */
       readonly noMoods: readonly string[]
@@ -47,6 +89,8 @@ export interface SessionEdits {
   >
   /** The Climas as chips, and the ones "Nada de" can turn away. */
   moods(): Promise<Outcome<ReturnType<typeof moodChoices>>>
+  /** Every Pessoa as `viewer` sees them. */
+  people(viewer: string): Promise<Outcome<SessionPerson[]>>
   /** Redoes Session `id` with `form`, as the Dono `owner` (a slug); gives
    * the Recomendação's warnings. */
   edit(
@@ -77,6 +121,7 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
         ? { exitCode: 0, output: moodChoices(read.output) }
         : read
     },
+    people: (viewer) => sessionPeople(engine, viewer),
     edit: async (id, form, owner) => {
       const done = await run(editSessionRequest(id, form), { owner })
       return done.exitCode === 0
@@ -86,35 +131,64 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
   }
 }
 
+/** A new Session's form (`draft`, kept in a note) as the edit's fields:
+ * all but the Presentes and the Regra. */
+const draftFields = ({
+  attendees: _attendees,
+  rule: _rule,
+  by: _by,
+  ...fields
+}: Partial<SessionRequestForm>): SessionRequestEditForm => ({
+  moods: [],
+  ...fields,
+})
+
 /** The edit page of Session `id` as `viewer` (the logged-in Dono's slug)
- * sees it; null when the engine cannot run here. */
+ * sees it; null when the engine cannot run here. With `draft`, a new
+ * Session's choices ("Continuar nela", #548), the form comes filled with
+ * them instead of the current version. */
 export async function sessionEditPage(
   id: string,
   viewer: string,
   edits: SessionEdits,
+  draft?: Partial<SessionRequestForm> | null,
 ): Promise<SessionEditPage | null> {
-  const draft = await edits.draft(id)
-  if (draft.exitCode !== 0) {
-    const { code } = draft.output.error
+  const current = await edits.draft(id)
+  if (current.exitCode !== 0) {
+    const { code } = current.output.error
     if (code === 'unknown_session') return 'unknown'
     if (code === 'closed_session') return 'closed'
-    logEngineError(draft)
+    logEngineError(current)
     return null
   }
-  const { attendees, ...fields } = draft.output
+  const { attendees, ...fields } = current.output
   if (!attendees.includes(viewer)) return 'absent'
   const moods = await edits.moods()
   if (moods.exitCode !== 0) {
     logEngineError(moods)
     return null
   }
-  return { id, fields, ...moods.output }
+  const people = await edits.people(viewer)
+  if (people.exitCode !== 0) {
+    logEngineError(people)
+    return null
+  }
+  return {
+    id,
+    fields: draft ? draftFields(draft) : fields,
+    attendees: draft?.attendees?.length ? draft.attendees : attendees,
+    people: people.output,
+    ...moods.output,
+  }
 }
 
 // --- the app's -----------------------------------------------------------------
 
 export const appEdits = () => sessionEditsFromEngine(appEngine())
 
-/** The edit page for the app. */
-export const appSessionEditPage = (id: string, viewer: string) =>
-  sessionEditPage(id, viewer, appEdits())
+/** The edit page for the app; `draft`, a new Session's choices. */
+export const appSessionEditPage = (
+  id: string,
+  viewer: string,
+  draft?: Partial<SessionRequestForm> | null,
+) => sessionEditPage(id, viewer, appEdits(), draft)

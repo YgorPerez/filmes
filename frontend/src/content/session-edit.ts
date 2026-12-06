@@ -6,11 +6,7 @@
 // page and the server, so nothing here imports the engine.
 
 import { sessionPath } from './session-paths'
-import {
-  SESSION_REQUEST_REFUSALS,
-  type SessionRequestEditForm,
-  type SessionRequestForm,
-} from './session-request'
+import { SESSION_REQUEST_REFUSALS } from './session-request'
 
 /** Why not, in `?erro=`: the form's own, and the Session that was told
  * meanwhile (`fechada`) or a Dono who was not there (`ausente`). */
@@ -30,18 +26,3 @@ export const sessionEditBack = sessionPath
 
 /** The address the edit form lives at. */
 export const sessionEditPath = (id: string) => `${sessionEditBack(id)}/pedido`
-
-/** The edit page with the form as the Dono left it when she saved it as a
- * Programa (#635): the note's fields in place of the version's, the
- * Presentes and the Regra left out. */
-export function withEditDraft<
-  P extends { readonly fields: SessionRequestEditForm },
-  S extends string,
->(
-  page: P | S | null,
-  draft: { fields: Partial<SessionRequestForm> } | null,
-): P | S | null {
-  if (draft === null || page === null || typeof page === 'string') return page
-  const { attendees: _a, rule: _r, by: _b, ...fields } = draft.fields
-  return { ...page, fields: { moods: [], ...fields } }
-}

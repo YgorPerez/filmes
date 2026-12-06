@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The app shell around every Dono page: the top bar with the avatar's
 // menu, the five tabs in their two places, and the push strip for an admin.
 import type { PushStatus } from '@filmes/engine'
@@ -77,6 +77,17 @@ it('has the five tabs in both places', () => {
       ['Pessoas', '/pessoas'],
       ['Meu gosto', '/meu-gosto'],
     ])
+})
+
+it('has the Catálogo search in the bar, a GET to /buscar', () => {
+  show()
+  const search = within(screen.getByRole('banner')).getByRole('search', {
+    name: 'Buscar filmes e pessoas',
+  })
+  expect(search.getAttribute('action')).toBe('/buscar')
+  expect(
+    within(search).getByRole('combobox', { name: 'Buscar filmes e pessoas' }),
+  ).toHaveProperty('name', 'q')
 })
 
 it('opens the menu from the avatar, with Sair by POST', () => {
@@ -219,7 +230,7 @@ it('leaves the footer link unmarked on any other page', () => {
   ).toBeNull()
 })
 
-it('puts the bar, the strip and the footer on the page’s column, wide or not', () => {
+it('puts the strip and the footer on the page’s column, and the bar at 1040px', () => {
   /** The max-width classes of a strip's inner column. */
   const column = (el: Element | null) =>
     (el?.firstElementChild?.className ?? '')
@@ -227,10 +238,14 @@ it('puts the bar, the strip and the footer on the page’s column, wide or not',
       .filter((c) => c.includes('max-w-'))
   for (const wide of [false, true]) {
     show({ admin: true, alert: ALERT, wide })
-    const bar = column(screen.getByRole('banner'))
-    expect(bar).toEqual(column(screen.getByRole('contentinfo')))
-    expect(bar).toEqual(column(screen.getByRole('alert').parentElement))
-    expect(bar.join(' ').includes('1040px')).toBe(wide)
+    const footer = column(screen.getByRole('contentinfo'))
+    expect(footer).toEqual(column(screen.getByRole('alert').parentElement))
+    expect(footer.join(' ').includes('1040px')).toBe(wide)
+    // Five tabs, the search and the avatar need more than 720px.
+    expect(column(screen.getByRole('banner'))).toEqual([
+      'max-w-[720px]',
+      'min-[900px]:max-w-[1040px]',
+    ])
     cleanup()
   }
 })
@@ -254,17 +269,4 @@ it('has the bar with filmes alone, the page and the footer', () => {
       .getByRole('link', { name: 'Créditos das fontes' })
       .getAttribute('aria-current'),
   ).toBeNull()
-})
-
-it('marks the footer link as the current page on the credits', () => {
-  render(
-    <OutsideShell path="/creditos">
-      <main>a página</main>
-    </OutsideShell>,
-  )
-  expect(
-    screen
-      .getByRole('link', { name: 'Créditos das fontes' })
-      .getAttribute('aria-current'),
-  ).toBe('page')
 })

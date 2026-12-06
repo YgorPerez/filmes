@@ -60,7 +60,12 @@ export const Weights = Schema.Struct({
   recommendation: Schema.Struct({ size: Count }),
   seen: Schema.Struct({ weight: Weight }),
   satisfaction: Schema.Struct({ factor: Weight, window: Count }),
-  neighbors: Schema.Struct({ weight: Weight }),
+  neighbors: Schema.Struct({
+    weight: Weight,
+    lift_strong: Weight,
+    lift_moderate: Weight,
+    lift_weak: Weight,
+  }),
   /** The taste neighbours (#174): how many, how many films each must share
    * with the Pessoa, the Evidence's weight, and the band around her median
    * where they say nothing. */
@@ -108,6 +113,9 @@ export const Weights = Schema.Struct({
       Schema.isBetween({ minimum: 0, maximum: 1 }),
     ),
     max_predicted_increase: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    stop_failures: Count,
+    min_runtime: Count,
+    excluded_genres: Schema.Array(Schema.String),
   }),
   /** The Perguntas par a par (#181): how many pairs each Presente is
    * asked in a Session. */
@@ -154,6 +162,22 @@ export const Weights = Schema.Struct({
   critics: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
+  /** Trocado recente (#522): the window in days, the score lost per
+   * Session and how many Sessions count. */
+  recent_swaps: Schema.Struct({
+    days: Count,
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    max_sessions: Count,
+  }),
+  /** Época do grupo (#536): the score lost by a film older than the
+   * Presentes' floor, the percentile of their years seen that is the floor,
+   * how many films it needs and the floor below that. */
+  era: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    percentile: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    min_films: Count,
+    default_floor: Count,
+  }),
   no_sad: Schema.Struct({
     min_users_sad: Count,
     min_users_heavy_theme: Count,
@@ -164,6 +188,7 @@ export const Weights = Schema.Struct({
     genome_tags: Count,
     genome_tags_considered: Count,
     movielens_tags: Count,
+    order_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     /** By similarity source, in file order. */
     weight: Schema.Record(Schema.String, Weight),
   }),
