@@ -75,6 +75,11 @@ const tvtimeZip = new File(
   ],
   'gdpr-data.zip',
 )
+const netflixCsv = new File(
+  [readFileSync(join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'))],
+  'NetflixViewingHistory.csv',
+  { type: 'text/csv' },
+)
 const imdbCsv = new File(
   [readFileSync(join(ROOT, 'tests/fixture/imdb/vera.csv'))],
   'ratings.csv',
@@ -373,7 +378,7 @@ describe('importAction', () => {
 })
 
 describe('importAction', () => {
-  it('tells Letterboxd, Trakt and Simkl by what the ZIP holds, IMDb by its ratings or Watchlist CSV and Simkl by its JSON', async () => {
+  it('tells Letterboxd, Trakt and Simkl by what the ZIP holds, IMDb by its ratings or Watchlist CSV, Netflix by its history CSV and Simkl by its JSON', async () => {
     const { imports, calls } = fakeImports()
     const upload = (file: File) =>
       importAction(
@@ -390,6 +395,7 @@ describe('importAction', () => {
     await upload(simklJson)
     await upload(simklZip)
     await upload(tvtimeZip)
+    await upload(netflixCsv)
     expect(
       calls.map((call) => {
         const { action } = call as { action: ImportRun }
@@ -403,6 +409,7 @@ describe('importAction', () => {
       'simkl',
       'simkl',
       'tvtime',
+      'netflix',
     ])
     const neither = await upload(
       new File([new Uint8Array(zipOf([['notas.csv', 'x']]))], 'outro.zip'),
@@ -420,7 +427,7 @@ describe('importAction', () => {
     expect(otherCsv.headers.get('Location')).toBe(
       '/pessoas/teo/importar?erro=origem',
     )
-    expect(calls).toHaveLength(7)
+    expect(calls).toHaveLength(8)
   })
 })
 
@@ -712,14 +719,23 @@ describe('the pages', () => {
           simkl: { ratings: 0, seen: 0, watchlist: 0 },
           tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
           csv: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+          netflix: { ratings: 0, seen: 0, stated: 0, watchlist: 0, series: 0 },
           films: {
             trakt: { rated: 0, seen: 0, watchlist: 0 },
             imdb: { rated: 0, seen: 0, watchlist: 0 },
             simkl: { rated: 0, seen: 0, watchlist: 0 },
             tvtime: { rated: 0, seen: 0, watchlist: 0 },
             csv: { rated: 0, seen: 0, watchlist: 0 },
+            netflix: { rated: 0, seen: 0, watchlist: 0 },
           },
-          leftOut: { trakt: [], imdb: [], simkl: [], tvtime: [], csv: [] },
+          leftOut: {
+            trakt: [],
+            imdb: [],
+            simkl: [],
+            tvtime: [],
+            csv: [],
+            netflix: [],
+          },
         },
       }),
     }
@@ -784,6 +800,13 @@ const TVTIME: ImportRun = {
   kind: 'tvtime',
   original: 'tv-time-export.zip',
   content: folderZip(join(ROOT, 'tests/fixture/tvtime/liberator')),
+}
+const NETFLIX: ImportRun = {
+  kind: 'netflix',
+  original: 'NetflixViewingHistory.csv',
+  content: readFileSync(
+    join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'),
+  ),
 }
 const VENTO = 'vento-norte-2020-e2bf439e1af6'
 const LOST = 'filme-perdido-2001-91d7fc73cdee'
@@ -1019,6 +1042,32 @@ describe('importsFromEngine, TV Time', () => {
     ])
     expect(log()).toEqual([
       'Bruno <bruno@example.org>|import tvtime quim: tv-time-export.zip',
+    ])
+  })
+})
+
+describe('importsFromEngine, Netflix', () => {
+  it('imports the history as the Dono: films as Já vistos, series counted, the rest queued', async () => {
+    const { imports, ok, log } = useImportsRepo()
+    expect(await ok(imports.run('quim', NETFLIX, AUTHOR))).toMatchObject({
+      notice: 'netflix',
+      facts: 3,
+      ratings: 0,
+      series: 2,
+    })
+    expect((await ok(imports.page('quim'))).netflix).toEqual({
+      ratings: 0,
+      seen: 3,
+      stated: 0,
+      watchlist: 0,
+      series: 2,
+    })
+    expect((await ok(imports.queue())).items.map((i) => i.name)).toEqual([
+      'Reprise',
+      'Um Filme Que Ninguém Fez',
+    ])
+    expect(log()).toEqual([
+      'Bruno <bruno@example.org>|import netflix quim: NetflixViewingHistory.csv',
     ])
   })
 })
