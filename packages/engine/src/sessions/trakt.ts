@@ -24,7 +24,8 @@ interface Seen {
 }
 
 /** The persisted Já vi marks live in the Pessoas' Fatos, including marks
- * from earlier versions of the Cartaz. The chosen film uses the Session date. */
+ * from earlier versions of the Cartaz. The chosen film uses the Session date.
+ * A Série de TV is no film to Trakt: its episodes go apart (#523). */
 const seenForTrakt = (session: string) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
@@ -33,11 +34,13 @@ const seenForTrakt = (session: string) =>
         `SELECT v.pessoa AS pessoa, v.filme_id AS filme_id, v.data AS data, n.nota
          FROM ja_vistos v LEFT JOIN notas n ON n.fato_id = v.fato_id
          WHERE v.fonte = ? AND v.tipo IN ('nota', 'declarado') AND v.filme_id GLOB 'tt[0-9]*'
+           AND NOT EXISTS (SELECT 1 FROM filmes f WHERE f.id = v.filme_id AND f.kind = 'show')
          UNION ALL
          SELECT p.pessoa, s.escolhido, s.data, r.nota
          FROM sessoes s JOIN sessao_presentes p ON p.sessao = s.id
          LEFT JOIN reacoes r ON r.sessao = s.id AND r.pessoa = p.pessoa
          WHERE s.id = ? AND s.escolhido IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM filmes f WHERE f.id = s.escolhido AND f.kind = 'show')
          ORDER BY pessoa, filme_id, data`,
         `cartaz ${session}`,
         session,
