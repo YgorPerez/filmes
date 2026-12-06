@@ -3,7 +3,10 @@
 // nothing. A background fiber pushes, kicked by each commit and once when
 // the engine starts, and retried with a growing wait while it fails;
 // `status` gives what the admin banner needs. The git store commits each
-// write; the sqlite store commits once a night (`nightly.ts`, #480). Both
+// write; the sqlite store commits once a night (`nightly.ts`, #480), a
+// commit with no parent that replaces the last one (#825), so its push is
+// forced with a lease: it overwrites only what this clone last pushed or
+// fetched, and a remote that moved since is a failure like any other. Both
 // push through here, with the deploy key (`FILMES_DATA_KEY`) and to
 // `FILMES_DATA_REMOTE`.
 
@@ -55,7 +58,7 @@ export const ALERT_AFTER_FAILURES = 3
 const RETRY_FIRST = '1 minute'
 const RETRY_LAST_MINUTES = 30
 
-const REMOTE = 'origin'
+export const REMOTE = 'origin'
 
 interface Failures {
   readonly count: number
@@ -109,6 +112,19 @@ const scrub = (text: string, keyPath: string | undefined): string => {
 const branchOf = (root: string) =>
   Effect.map(git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']), (out) =>
     out.trim(),
+  )
+
+/** What the remote-tracking branch names, or '' (the remote branch must
+ * not exist) before the first fetch or push. */
+const trackingOf = (root: string, branch: string) =>
+  Effect.map(
+    runGit(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `refs/remotes/${REMOTE}/${branch}`,
+    ]),
+    (result) => (result.code === 0 ? result.stdout.trim() : ''),
   )
 
 /** The commits not on the remote yet: how many, and the subjects of the
@@ -173,6 +189,9 @@ interface Pushing {
   readonly openRepo: Effect.Effect<Repo, EngineError>
   readonly remote: string | undefined
   readonly keyPath: string | undefined
+  /** Each push replaces the remote branch (the sqlite store's nightly
+   * export), with a lease. */
+  readonly replaces: boolean
   readonly failures: Ref.Ref<Failures>
   /** When a push last worked, in this process. */
   readonly lastPushed: Ref.Ref<number | null>
@@ -239,9 +258,14 @@ const attempt = (pushing: Pushing, url: string) =>
     const branch = yield* branchOf(repo.root)
     if ((yield* pendingIn(repo.root, branch)) === 0) return false
     yield* ensureRemote(repo.root, url)
+    const lease = pushing.replaces
+      ? [
+          `--force-with-lease=refs/heads/${branch}:${yield* trackingOf(repo.root, branch)}`,
+        ]
+      : []
     yield* git(
       repo.root,
-      ['push', '--quiet', REMOTE, `HEAD:refs/heads/${branch}`],
+      ['push', '--quiet', ...lease, REMOTE, `HEAD:refs/heads/${branch}`],
       sshEnv(pushing.keyPath),
     )
     return true
@@ -316,6 +340,7 @@ export const makePusher = (
       remote,
       keyPath:
         env.dataKey === undefined ? undefined : Redacted.value(env.dataKey),
+      replaces: env.dataStore === 'sqlite',
       failures: yield* Ref.make<Failures>(NO_FAILURES),
       lastPushed: yield* Ref.make<number | null>(null),
     }
