@@ -1,0 +1,193 @@
+// `pnpm tag-labels`: the pt-BR labels of `config/tag_labels.toml` (#560).
+// No model runs here: Claude Code subagents write the labels with the
+// rubric in `tag-labels-rubric.md`, as for the Tags do modelo (ADR 0009).
+//
+//   pnpm tag-labels list    the genome tags of the database the file lacks (JSON)
+//   pnpm tag-labels merge <chunk.jsonl>...   adds the subagents' lines
+//   pnpm tag-labels check   exit 1 while a genome tag has no entry
+//
+// The file covers every tag of the genome, not only the 5 own tags of the
+// Candidatos a screen shows today, so a new dump or a longer list of own
+// tags needs no new batch. Only tag names and labels go into git.
+
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { parseArgs } from 'node:util'
+import { makeEngine, tagLabelsPlan, type TagLabels } from '@filmes/engine'
+import { REPO } from './db-build.ts'
+
+const USAGE =
+  'Usage: pnpm tag-labels list|check [--config <folder>]\n       pnpm tag-labels merge <chunk.jsonl>... [--config <folder>]'
+
+/** Most words in a label (the rubric: 1 to 3, up to 5 for an award). */
+const MAX_WORDS = 5
+
+/** The comment at the top of the file, kept by every merge. */
+const HEADER = `# Rótulos em português das tags do Tag Genome (#560): \`label\` é o que a tela
+# mostra; \`hidden = true\`, a tag que nunca aparece. \`pnpm tag-labels\` lista
+# o que falta e confere; a rubrica está em frontend/scripts/tag-labels-rubric.md.
+
+`
+
+type Entry = { readonly label: string } | { readonly hidden: true }
+
+/** Every tag of the genome, in order. */
+function genomeTags(database: string): string[] {
+  const db = new DatabaseSync(database, { readOnly: true })
+  try {
+    return db
+      .prepare('SELECT DISTINCT tag FROM genoma ORDER BY tag')
+      .all()
+      .map((row) => String(row['tag']))
+  } finally {
+    db.close()
+  }
+}
+
+function entries(labels: TagLabels): Map<string, Entry> {
+  const all = new Map<string, Entry>()
+  for (const [tag, label] of labels.labels) all.set(tag, { label })
+  for (const tag of labels.hidden) all.set(tag, { hidden: true })
+  return all
+}
+
+const key = (tag: string) =>
+  /^[a-z0-9_-]+$/.test(tag) ? tag : JSON.stringify(tag)
+
+/** The file, sorted by tag. */
+export function formatTagLabels(all: ReadonlyMap<string, Entry>): string {
+  return (
+    HEADER +
+    [...all]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([tag, entry]) =>
+        'label' in entry
+          ? `[${key(tag)}]\nlabel = ${JSON.stringify(entry.label)}\n`
+          : `[${key(tag)}]\nhidden = true\n`,
+      )
+      .join('\n')
+  )
+}
+
+/** One subagent line as an entry, or why it is refused. */
+function parseLine(
+  line: string,
+  number: number,
+  tags: ReadonlySet<string>,
+): { tag: string; entry: Entry } | string {
+  let value: unknown
+  try {
+    value = JSON.parse(line)
+  } catch {
+    return `linha ${number}: não é JSON`
+  }
+  const { tag, label, hidden } = (value ?? {}) as Record<string, unknown>
+  if (typeof tag !== 'string') return `linha ${number}: sem tag`
+  if (!tags.has(tag)) return `${tag}: não é tag do genoma`
+  const hasLabel = typeof label === 'string' && label.trim() !== ''
+  if (
+    hasLabel === (hidden === true) ||
+    (hidden !== undefined && hidden !== true)
+  )
+    return `${tag}: precisa de label ou de hidden = true, um só`
+  if (!hasLabel) return { tag, entry: { hidden: true } }
+  const text = (label as string).trim()
+  if (text.split(/\s+/).length > MAX_WORDS)
+    return `${tag}: label com mais de ${MAX_WORDS} palavras`
+  return { tag, entry: { label: text } }
+}
+
+/** Adds the chunks' lines the file lacks; any refused line adds nothing. */
+function merge(
+  files: readonly string[],
+  file: string,
+  all: Map<string, Entry>,
+  tags: ReadonlySet<string>,
+): { added: number; invalid: string[] } {
+  const invalid: string[] = []
+  const found: Array<{ tag: string; entry: Entry }> = []
+  for (const chunk of files)
+    readFileSync(chunk, 'utf8')
+      .split('\n')
+      .forEach((line, index) => {
+        if (line.trim() === '') return
+        const parsed = parseLine(line, index + 1, tags)
+        if (typeof parsed === 'string') invalid.push(parsed)
+        else if (!all.has(parsed.tag)) found.push(parsed)
+      })
+  if (invalid.length > 0) return { added: 0, invalid }
+  for (const { tag, entry } of found) all.set(tag, entry)
+  writeFileSync(file, formatTagLabels(all))
+  return { added: found.length, invalid }
+}
+
+/** Runs the command `argv` names; returns the exit code. */
+export async function runTagLabels({
+  argv,
+  env,
+  print,
+}: {
+  argv: readonly string[]
+  env: Record<string, string | undefined>
+  print: (text: string) => void
+}): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    strict: false,
+    options: { config: { type: 'string' } },
+  })
+  const [command, ...files] = positionals
+  if (
+    !['list', 'check', 'merge'].includes(command ?? '') ||
+    (command === 'merge') !== files.length > 0
+  ) {
+    print(USAGE)
+    return 2
+  }
+  const config = resolve(
+    typeof values.config === 'string' ? values.config : join(REPO, 'config'),
+  )
+  const engine = makeEngine({ ...env, FILMES_CONFIG: config })
+  try {
+    const outcome = await engine.run(tagLabelsPlan)
+    if (outcome.exitCode !== 0) {
+      print(JSON.stringify(outcome.output))
+      return outcome.exitCode
+    }
+    const { labels, database } = outcome.output
+    if (database === undefined) {
+      print('Usage: set FILMES_BANCO or [paths] database in local.toml')
+      return 2
+    }
+    const tags = genomeTags(database)
+    const all = entries(labels)
+    const missing = tags.filter((tag) => !all.has(tag))
+    if (command === 'list') {
+      print(JSON.stringify(missing))
+      return 0
+    }
+    if (command === 'check') {
+      print(JSON.stringify({ tags: tags.length, missing }))
+      return missing.length > 0 ? 1 : 0
+    }
+    const merged = merge(
+      files,
+      join(config, 'tag_labels.toml'),
+      all,
+      new Set(tags),
+    )
+    print(JSON.stringify(merged))
+    return merged.invalid.length > 0 ? 1 : 0
+  } finally {
+    await engine.dispose()
+  }
+}
+
+if (import.meta.main)
+  process.exitCode = await runTagLabels({
+    argv: process.argv.slice(2),
+    env: process.env,
+    print: (text) => console.log(text),
+  })
