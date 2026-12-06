@@ -17,7 +17,9 @@ import type {
   SessionPreset,
 } from '#/platform/sessions'
 import { searchTagsFor } from '#/content/tag-search'
+import { seedLoaders } from '#/content/seed-grid'
 import { DjPanel, DjSummary, usePanel } from './dj-panel'
+import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags } from './tag-chips'
 import { ImportsFrame } from './imports'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -447,11 +449,14 @@ const startingFields = (
 function useNight(options: RequestOptions, asked: Asked) {
   const [night, setNight] = useState<string[] | null>(null)
   const [moods, setMoods] = useState<readonly string[]>(asked.moods ?? [])
+  const [attendees, setAttendees] = useState<readonly string[]>([])
   const read = useCallback(
     (form: HTMLFormElement) => {
       const data = new FormData(form)
       setNight(nightOf(data, options))
       setMoods(data.getAll('climas').map(String))
+      const people = data.getAll('presentes').map(String)
+      setAttendees((now) => (now.join() === people.join() ? now : people))
     },
     [options],
   )
@@ -464,7 +469,7 @@ function useNight(options: RequestOptions, asked: Asked) {
     },
     [read],
   )
-  return { night, moods, listen, start }
+  return { night, moods, attendees, listen, start }
 }
 
 type NewSessionFormProps = {
@@ -501,7 +506,20 @@ function NewSessionForm({
   const live = useHydrated()
   const { refused, alert, onSubmit, busy, failed } = useRequestPost(refusal)
   const films = useChosenFilms(similar)
-  const { night, moods, listen, start } = useNight(options, asked)
+  const {
+    night,
+    moods,
+    attendees: present,
+    listen,
+    start,
+  } = useNight(options, asked)
+  const grid = useSeedGrid({
+    attendees: present,
+    chosen: films.chosen,
+    take: films.take,
+    drop: films.drop,
+    loaders: seedLoaders,
+  })
   const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, options.popularTags),
   )
@@ -540,6 +558,7 @@ function NewSessionForm({
         tags={{ popular: options.popularTags, search: searchTagsFor }}
         panel={panel}
         live={live}
+        seeds={live && <SeedGrid {...grid} chosen={films.chosen} />}
       />
       <Duration maxDuration={asked.maxDuration} />
       <div className="flex flex-col gap-sm">
@@ -559,6 +578,7 @@ function NewSessionForm({
           steps={panel.steps}
           moods={moods}
           tags={panel.chips.chips}
+          similar={films.chosen.map((film) => film.label ?? film.id)}
           onOpen={live ? panel.onOpen : undefined}
         />
       </RecommendBar>
