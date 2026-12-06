@@ -898,6 +898,21 @@ export {
   type SetProfilePublicResult,
 } from './social/profile.ts'
 export {
+  listClone,
+  listCreate,
+  listDelete,
+  listEdit,
+  listGet,
+  listsOf,
+  type FilmListItemInput,
+  type FilmListItemJson,
+  type FilmListJson,
+  type ListCreateInput,
+  type ListEditInput,
+  type ListGetInput,
+  type ListsOfInput,
+} from './social/lists.ts'
+export {
   DIARY_PAGE_SIZE,
   WRITEUP_MAX,
   diaryAdd,
@@ -954,3 +969,14 @@ export {
   type ProfileHideInput,
   type UnhideInput,
 } from './social/moderation.ts'
+export {
+  FEED_PAGE_SIZE,
+  feed,
+  type FeedDiaryEntry,
+  type FeedFilm,
+  type FeedInput,
+  type FeedItem,
+  type FeedList,
+  type FeedPage,
+  type FeedPerson,
+} from './social/feed.ts'
