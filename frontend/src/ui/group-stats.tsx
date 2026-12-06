@@ -1,4 +1,5 @@
 import type { GroupChosenFilm, GroupStats } from '@filmes/engine'
+import { groupYearInReviewPath } from '#/content/paths'
 import { sessionPath, SESSIONS_PATH } from '#/content/session-paths'
 import type { GroupStatsPage } from '#/platform/group-stats'
 import { shortDate } from './dates'
@@ -14,6 +15,7 @@ import { StatTile } from './kit/stat-tile'
 import { Alert } from './kit/status'
 import { NewSessionLink } from './session-parts'
 import { GROUP_STATS, percent } from './group-stats.copy'
+import { GROUP_YEAR_IN_REVIEW } from './group-year-in-review.copy'
 
 // A group's Estatísticas (#623, map #586), at `/estatisticas/grupo?p=a,b`:
 // over the Sessions every Pessoa asked was in, the tiles (Sessions, told,
@@ -23,14 +25,14 @@ import { GROUP_STATS, percent } from './group-stats.copy'
 // the Compatibilidade of each pair. Each Pessoa keeps one colour, by her
 // order in the address.
 
-interface Member {
+export interface Member {
   readonly slug: string
   readonly name: string
   readonly color: number
   readonly initial: string
 }
 
-const membersOf = (people: GroupStatsPage['people']): Member[] =>
+export const membersOf = (people: GroupStatsPage['people']): Member[] =>
   people.map((p, index) => ({
     ...p,
     color: index + 1,
@@ -38,7 +40,7 @@ const membersOf = (people: GroupStatsPage['people']): Member[] =>
   }))
 
 /** Her name by slug, the slug for someone the page does not know. */
-const nameIn = (members: readonly Member[]) => (slug: string) =>
+export const nameIn = (members: readonly Member[]) => (slug: string) =>
   members.find((m) => m.slug === slug)?.name ?? slug
 
 export function GroupStatsScreen({
@@ -60,6 +62,12 @@ export function GroupStatsScreen({
         title={GROUP_STATS.title(names)}
         lead={GROUP_STATS.lead(names)}
       />
+      {page && (
+        <ReviewYears
+          years={page.reviewYears}
+          pathOf={(year) => groupYearInReviewPath(slugs, year)}
+        />
+      )}
       {page === null ? (
         <Alert>{GROUP_STATS.unavailable}</Alert>
       ) : page.stats.sessions === 0 ? (
@@ -68,13 +76,17 @@ export function GroupStatsScreen({
           <NewSessionLink>{GROUP_STATS.newSession}</NewSessionLink>
         </div>
       ) : (
-        <Sections stats={page.stats} covers={page.covers} members={members} />
+        <GroupStatsSections
+          stats={page.stats}
+          covers={page.covers}
+          members={members}
+        />
       )}
     </ImportsFrame>
   )
 }
 
-function Sections({
+export function GroupStatsSections({
   stats,
   covers,
   members,
@@ -151,7 +163,8 @@ function Tiles({ stats }: { stats: GroupStats }) {
   )
 }
 
-function Chosen({
+/** The Filmes escolhidos, each with the reactions and who pulled it. */
+export function Chosen({
   chosen,
   covers,
   name,
@@ -270,7 +283,8 @@ function Satisfaction({
   )
 }
 
-function Bets({
+/** Each one's Aposta hit rate. */
+export function Bets({
   bets,
   members,
 }: {
@@ -334,5 +348,31 @@ function Compatibility({
         />
       </div>
     </Slip>
+  )
+}
+
+/** The links to the Retrospectivas on offer (#625), the latest first;
+ * nothing without one. On the group's page and the Casa's. */
+export function ReviewYears({
+  years,
+  pathOf,
+}: {
+  years: readonly number[]
+  pathOf: (year: number) => string
+}) {
+  const copy = GROUP_YEAR_IN_REVIEW.link
+  if (years.length === 0) return null
+  return (
+    <nav aria-label={copy.label}>
+      <ul className="flex flex-wrap gap-x-md gap-y-xs">
+        {years.map((year) => (
+          <li key={year}>
+            <a href={pathOf(year)} className="text-meta text-ink">
+              {copy.year(year)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }

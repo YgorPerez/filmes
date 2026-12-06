@@ -8,8 +8,10 @@ import {
   readPeople,
   type Engine,
   type GroupStats,
+  type GroupStatsRequest,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
+import { groupReviewYears } from './group-year-in-review'
 
 export interface GroupStatsPage {
   /** In the order asked, each once. */
@@ -20,6 +22,9 @@ export interface GroupStatsPage {
   readonly stats: GroupStats
   /** Each film's poster, or null, by IMDb id. */
   readonly covers: Readonly<Record<string, string | null>>
+  /** The years of the group's Retrospectivas on offer to the viewer
+   * (#625): none when she is not in the group. */
+  readonly reviewYears: readonly number[]
 }
 
 /** The films whose posters the page shows. */
@@ -38,15 +43,29 @@ export async function groupStatsPage(
   viewer: string,
 ): Promise<GroupStatsPage | 'unknown' | null> {
   if (people.length === 0) return 'unknown'
-  const stats = await engine.run(groupStats({ people }), { owner: viewer })
+  return groupStatsView(engine, { people }, viewer)
+}
+
+/** The stats of a group or of a Casa (#626) as `viewer` sees them, with
+ * names and posters: `'unknown'` when the Pessoa or the Casa is no one's
+ * to her, null when the engine cannot run here. */
+export async function groupStatsView(
+  engine: Engine,
+  request: GroupStatsRequest,
+  viewer: string,
+): Promise<GroupStatsPage | 'unknown' | null> {
+  const stats = await engine.run(groupStats(request), { owner: viewer })
   if (stats.exitCode !== 0) {
-    if (stats.output.error.code === 'unknown_person') return 'unknown'
+    const { code } = stats.output.error
+    if (code === 'unknown_person' || code === 'unknown_household')
+      return 'unknown'
     logEngineError(stats)
     return null
   }
-  const [listed, covers] = await Promise.all([
+  const [listed, covers, reviewYears] = await Promise.all([
     engine.run(readPeople),
     engine.run(filmCovers({ films: shown(stats.output) })),
+    groupReviewYears(engine, { people: stats.output.people }, viewer),
   ])
   const names = new Map(
     listed.exitCode === 0 ? listed.output.map((p) => [p.slug, p.name]) : [],
@@ -58,6 +77,7 @@ export async function groupStatsPage(
     })),
     stats: stats.output,
     covers: covers.exitCode === 0 ? covers.output : {},
+    reviewYears,
   }
 }
 

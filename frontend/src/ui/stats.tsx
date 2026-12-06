@@ -105,7 +105,11 @@ function Sections({
         <RankingSlip key={id} id={id} title={title} ranking={ranking} />
       ))}
       <MostWatched films={stats.mostWatchedFilms} />
-      <ProgressSlip progress={stats.progress} year={year} />
+      <ProgressSlip
+        progress={stats.progress}
+        person={stats.person}
+        year={year}
+      />
     </>
   )
 }

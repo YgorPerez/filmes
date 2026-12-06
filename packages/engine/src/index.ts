@@ -1291,7 +1291,9 @@ export {
   personStats,
   type PersonStats,
   type PersonStatsRequest,
+  type StatsList,
 } from './stats/person-stats.ts'
+export type { FilmListProgress } from './stats/progress/film-lists.ts'
 export {
   compareStats,
   type CompareSide,
@@ -1312,6 +1314,14 @@ export {
   type YearInReview,
   type YearInReviewRequest,
 } from './stats/year-in-review.ts'
+export {
+  groupYearInReview,
+  groupYearsInReview,
+  type GroupReviewChoice,
+  type GroupReviewWho,
+  type GroupYearInReview,
+  type GroupYearInReviewRequest,
+} from './stats/year-in-review-group.ts'
 export type { StatsTotals } from './stats/sections/totals.ts'
 export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'
 export type { StatsDecade } from './stats/sections/decades.ts'

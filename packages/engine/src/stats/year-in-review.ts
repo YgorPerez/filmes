@@ -87,7 +87,7 @@ export interface YearInReview {
 }
 
 /** Whether the year's Retrospectiva is offered on `today`. */
-const offered = (year: number, today: string): boolean =>
+export const offered = (year: number, today: string): boolean =>
   `${year}` < today.slice(0, 4) || today >= `${year}${OPENS_ON}`
 
 const YEARS = `SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) AS ano
@@ -185,7 +185,7 @@ const fromDatabase = (
 
 /** How much she liked a Filme escolhido, 0 to 1: her Nota out of 10, or
  * her Relato as the Satisfação reads it. */
-const liking = ({ rating, reaction }: ChosenReaction): number | null =>
+export const liking = ({ rating, reaction }: ChosenReaction): number | null =>
   rating !== null
     ? rating / 10
     : reaction === null

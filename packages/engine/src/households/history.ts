@@ -9,11 +9,12 @@ import { groupSatisfaction } from '../recommendation/group-satisfaction.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
-import type { Run } from '../runtime/Run.ts'
+import { Run } from '../runtime/Run.ts'
 import { listSessions } from '../sessions/open.ts'
 import { recordedFeedback, type ToldReaction } from '../sessions/told.ts'
 import { textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { offered } from '../stats/year-in-review.ts'
 import { readHousehold } from './households.ts'
 
 export interface HouseholdSession {
@@ -43,6 +44,8 @@ export interface HouseholdHistory {
   readonly sessions: ReadonlyArray<HouseholdSession>
   /** In the members' order. */
   readonly satisfaction: ReadonlyArray<MemberSatisfaction>
+  /** The years of its Retrospectivas on offer (#625), the latest first. */
+  readonly reviewYears: ReadonlyArray<number>
 }
 
 /** The history of Casa `household`, to a Dono member. */
@@ -56,6 +59,7 @@ export const householdHistory = (input: {
   Effect.gen(function* () {
     const household = yield* readHousehold(input)
     const { weights } = yield* Environment
+    const { today } = yield* Run
     const { sessions } = yield* listSessions
     const own = sessions.filter(
       (s) => s.household?.household === household.household,
@@ -100,5 +104,8 @@ export const householdHistory = (input: {
           sessions: mine?.sessions ?? 0,
         }
       }),
+      reviewYears: [...new Set(own.map((s) => Number(s.date.slice(0, 4))))]
+        .filter((year) => offered(year, today))
+        .toSorted((a, b) => b - a),
     }
   })

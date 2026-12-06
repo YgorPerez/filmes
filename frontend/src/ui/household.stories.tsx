@@ -7,6 +7,7 @@ import { HouseholdScreen } from './household'
 import { HOUSEHOLD } from './households.fixture'
 import { HOUSEHOLDS } from './households.copy'
 import { LIST_SECTION } from './household-list.fixture'
+import { TWO } from './group-stats.fixture'
 
 const meta = {
   component: HouseholdScreen,
@@ -72,4 +73,16 @@ export const WithDefaults: Story = {
 /** With the Lista da Casa between the members and the folds (#502). */
 export const WithList: Story = {
   args: { list: { section: LIST_SECTION, query: '' } },
+}
+
+/** The Casa's Estatísticas (#626) after its Sessões. */
+export const WithStats: Story = {
+  args: { stats: TWO },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', {
+        name: 'Estatísticas da Casa',
+      }),
+    ).toBeVisible()
+  },
 }
