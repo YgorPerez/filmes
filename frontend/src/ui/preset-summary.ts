@@ -15,6 +15,7 @@ export type PresetSummaryFields = {
   readonly unseen?: boolean
   readonly noSlow?: boolean
   readonly noSad?: boolean
+  readonly onlyOurs?: object
 }
 
 /** "até 2h", "até 1h50", "até 90min"; null with no minutes. */
@@ -41,6 +42,7 @@ export function presetSummary(fields: PresetSummaryFields): string {
     fields.noSlow ? night.noSlow : null,
     fields.noSad ? night.noSad : null,
     fields.unseen ? night.unseen : null,
+    fields.onlyOurs ? night.onlyOurs : null,
   ]
     .filter((item): item is string => item !== null)
     .join(' · ')

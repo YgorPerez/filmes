@@ -16,6 +16,7 @@ const meta = {
         members: ['bruno', 'iara', 'teo'],
         memberNames: ['Bruno', 'Iara', 'Teo'],
         defaults: { moods: ['leve'], noSad: true, maxDuration: 120 },
+        services: [],
       },
       {
         household: 'volei',
@@ -23,6 +24,7 @@ const meta = {
         members: ['bruno', 'vera'],
         memberNames: ['Bruno', 'Vera'],
         defaults: {},
+        services: [],
       },
     ],
   },
