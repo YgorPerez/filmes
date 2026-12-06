@@ -116,6 +116,9 @@ const ERROR_REASONS = [
   // Taking off the Lista do filmes a film an import's watchlist has
   // (#564, `invalid_usage`): it is removed at that service.
   'imported_watchlist',
+  // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
+  // IMDb minimum keeps out; the message says which.
+  'nomination_refused',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

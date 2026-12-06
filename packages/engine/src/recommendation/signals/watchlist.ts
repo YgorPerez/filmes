@@ -51,17 +51,23 @@ const lineOf = (factId: string, source: string): PluralWording | undefined => {
   return source === FILMES_SOURCE ? OWN : OTHERS
 }
 
+/** The entries of the current watchlists (`w`) a Já visto has not taken
+ * off: each import replaces its earlier list, and a seen film is no longer
+ * wanted. The Restrição `watchlist_only` reads the same (#504). */
+export const WANTED = `
+    FROM watchlist w
+    WHERE NOT EXISTS (
+        SELECT 1 FROM ja_vistos j WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id)`
+
 // Someone else's entry on the Lista do filmes names her in the Fonte.
 const LATEST = `
 SELECT filme_id, fato_id, data,
        CASE WHEN p.nome IS NULL THEN fonte ELSE '${FILMES_SOURCE}, por ' || p.nome END AS fonte
 FROM (
     SELECT *, row_number() OVER (PARTITION BY filme_id ORDER BY data DESC, fato_id) AS ordem
-    FROM watchlist w
-    WHERE w.pessoa = ?
+    ${WANTED}
+      AND w.pessoa = ?
       AND w.filme_id IN (SELECT value FROM json_each(?))
-      AND NOT EXISTS (
-          SELECT 1 FROM ja_vistos j WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id)
 ) LEFT JOIN pessoas p ON fonte = '${FILMES_SOURCE}, por ' || p.slug
 WHERE ordem = 1 ORDER BY filme_id
 `

@@ -231,6 +231,20 @@ describe('recommend', () => {
     assert.ok(!titles(output).includes('Dia de Feira'))
   })
 
+  test('watchlistOnly keeps only the films on a Presente watchlist', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      watchlistOnly: true,
+    })
+
+    // The Dono of the fixture has no watchlist: nothing passes.
+    assert.ok(output.constraints.watchlist_only.removed > 0)
+    assert.deepEqual(titles(output), [])
+  })
+
   test('a child with no age means rating L', async () => {
     const { ok } = await connect(useFixture())
 
@@ -264,6 +278,35 @@ describe('recommend', () => {
       title: one.title,
       cause: 'swapped',
     })
+  })
+
+  test('nominate puts the film of a Presente after the Mantidos, with who nominated it', async () => {
+    const { ok } = await connect(useFixture())
+    const first = await ok('recommend', { attendees: ['dono', 'iara'] })
+    const wider = await ok('recommend', {
+      attendees: ['dono', 'iara'],
+      count: 10,
+    })
+    const shown = first.films.map((f: Film) => f.id)
+    const film = wider.films.find((f: Film) => !shown.includes(f.id))
+
+    const redone = await ok('recommend', {
+      attendees: ['dono', 'iara'],
+      session: first.session.id,
+      keep: shown,
+      nominate: { person: 'iara', film: film.id },
+    })
+
+    assert.deepEqual(
+      redone.films.map((f: Film) => f.id),
+      [...shown, film.id],
+    )
+    assert.deepEqual(redone.films[5].nominatedBy, ['iara'])
+    assert.ok(
+      redone.films[5].filmLines.some(
+        (line: { text: string }) => line.text === 'indicado por Iara',
+      ),
+    )
   })
 
   test('session redoes the Recomendação in the same open Session', async () => {

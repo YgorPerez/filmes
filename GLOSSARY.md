@@ -151,6 +151,10 @@ _Evitar_: rodada, tentativa
 Um filme da versão anterior que o Dono quer na próxima. Ao regerar, ocupa um dos números dos Mantidos, na ordem das Ordens dos Presentes, e só as vagas ganham filme novo. Na edição da Sessão (dos Presentes ou do pedido), cada Mantido fica no próprio número. Sai por Restrição ou Veto do pedido refeito, ou por estar abaixo da nota mínima do IMDb, nunca por gosto novo. O que sai da versão anterior vira uma saída, com o motivo: Já visto, trocado, a Restrição, o Veto ou a nota mínima.
 _Evitar_: fixado, travado
 
+**Indicação** [nomination, `nomination`; `nominations:` na Sessão]:
+O filme que um Presente põe na Sessão aberta: o Dono pelo Cartaz, os outros pelo Link da Sessão. No refazer, entra como um Mantido logo depois dos outros, com a linha "indicado por X", se passa nos Vetos de todos os Presentes, nas Restrições e na nota mínima do IMDb; se não passa, é recusada com o motivo. Uma aberta por Presente na Sessão. Não é Fato nem grava gosto.
+_Evitar_: sugestão, voto
+
 **Cartaz** [billboard, `Billboard`]:
 A Recomendação mostrada como página no T3 Code. Ele responde: em cada filme o Dono marca Já vi, Trocar, estrelas e comentário, e embaixo, depois do último filme, acrescenta contexto ou gosto; o botão Copiar pro chat junta tudo num texto que começa com `#cartaz <sessao> v<n>`, e o Dono cola no chat. Estrelas e comentário medem a Recomendação e ficam na Sessão, sem mexer no gosto; só o Trocar troca filme.
 _Evitar_: formulário, painel
@@ -328,6 +332,10 @@ O que uma Pessoa disse sobre o próprio gosto ou sobre um filme, por exemplo num
 
 **Watchlist** [watchlist, `watchlist`]:
 Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl, no TV Time ou no próprio filmes, a Lista do filmes. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. De cada serviço vale a watchlist do import mais recente que traz uma. A Lista do filmes fica no arquivo da Pessoa (`watchlist:`), cada entrada com a data e quem a pôs; ela (ou um Dono por ela) põe e tira filmes no filmes, e nenhum import a substitui. Um filme que veio de um import se tira no serviço de onde veio (#564).
+
+**Só das listas** [watchlist only, `watchlist_only`, `watchlistOnly`]:
+A Restrição que deixa só os filmes da Watchlist de algum Presente ("das nossas listas", "da watchlist"). O filme que ela já viu sai da lista dela, mas fica se estiver na de outro Presente.
+_Evitar_: só watchlist, lista de desejos
 
 **Relato** [report, `report`]:
 O que o Dono disse sobre o gosto de outra Pessoa, como "Leo odeia filme lento". Vale menos que a própria Pessoa dizendo.

@@ -100,9 +100,15 @@ export const ReadDraft: Story = {
         unseen: true,
         noSlow: true,
         noSad: true,
+        watchlistOnly: true,
       },
       reading: {
-        understood: ['Presente: Iara', 'Clima: leve', 'só pra rir'],
+        understood: [
+          'Presente: Iara',
+          'Clima: leve',
+          'só pra rir',
+          'só das listas',
+        ],
         notUnderstood: ['pipoca', 'traz o vinho'],
         ambiguities: [
           {

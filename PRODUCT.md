@@ -53,7 +53,7 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 - O guia da home nunca bloqueia: dá para pedir filme desde o primeiro login.
 - Operações (`consult`, `evaluate`) só para `admin: true`.
 - Fora do escopo: cadastro aberto, outras línguas, rede social, streaming, notificações.
-- Atribuição das fontes: o mínimo que os termos de cada uma pedem, numa página de Créditos (`/creditos`) aberta a qualquer um e ligada do rodapé de toda página. Nada nos cards. Decisão do Dono, mapa #279 (#292).
+- Atribuição das fontes: o mínimo que os termos de cada uma pedem, numa página de Créditos (`/creditos`) aberta a qualquer um e ligada do rodapé de toda página. Nada nos cards, a não ser "dados: JustWatch" no bloco Onde assistir, que os termos da JustWatch pedem onde o dado aparece. Decisão do Dono, mapa #279 (#292); a exceção é do mapa #456 (#482).
 - A decidir: o nome que aparece na tela (o repo se chama `filmes`; o domínio é `cinema.finalsend.com.br`).
 
 ## Brand Commitments

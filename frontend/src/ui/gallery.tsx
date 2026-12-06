@@ -5,9 +5,15 @@ import {
   galleryHref,
   type GallerySearch,
 } from '#/content/gallery-search'
+import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilters } from './gallery-filters'
 import { GALLERY } from './gallery.copy'
+import {
+  useNominations,
+  type Nominations,
+  type SendNominate,
+} from './gallery-nominate'
 import { GalleryPoster, SeenSheet } from './gallery-poster'
 import { useSeenMarks, type SeenMarks, type SendSeen } from './gallery-seen'
 import {
@@ -37,12 +43,22 @@ function Grid({
   seen,
   lists,
   live,
+  sessions,
+  nominations,
 }: {
   films: GalleryView['films']
   seen: SeenMarks
   lists: WatchlistMarks
-  /** The script is on and can post a Já vi, and a "Quero ver". */
-  live: { readonly seen: boolean; readonly list: boolean }
+  /** The script is on and can post a Já vi, a "Quero ver" and an
+   * Indicação. */
+  live: {
+    readonly seen: boolean
+    readonly list: boolean
+    readonly nominate: boolean
+  }
+  /** Her open Sessions (#567); none, no Indicação rows. */
+  sessions: ReadonlyArray<NominationSession> | undefined
+  nominations: Nominations
   /** The poster whose link takes the focus once it is on the page: the
    * first one "Mais filmes" added. */
   focusOn: number | null
@@ -67,6 +83,14 @@ function Grid({
           list={lists.listOf(film)}
           onSeen={live.seen ? () => seen.setOpen(film) : undefined}
           onList={live.list ? () => void lists.toggle(film) : undefined}
+          nominate={
+            sessions && {
+              sessions,
+              onNominate: live.nominate
+                ? (session) => void nominations.nominate(film, session)
+                : undefined,
+            }
+          }
           onUndo={
             seen.undoOf(film).length > 0
               ? () => void seen.undo(film)
@@ -206,6 +230,51 @@ function Unavailable() {
   )
 }
 
+/** What the posters post, and whether the script is on to post it. */
+function usePosterActions(
+  sendSeen: SendSeen | undefined,
+  sendWatchlist: SendWatchlist | undefined,
+  sendNominate: SendNominate | undefined,
+) {
+  const hydrated = useHydrated()
+  return {
+    live: {
+      seen: hydrated && sendSeen !== undefined,
+      list: hydrated && sendWatchlist !== undefined,
+      nominate: hydrated && sendNominate !== undefined,
+    },
+    seen: useSeenMarks(sendSeen),
+    lists: useWatchlistMarks(sendWatchlist),
+    nominations: useNominations(sendNominate),
+  }
+}
+
+/** The foot of the screen: the open poster's strip, and the last post's
+ * refusal or the Indicação's reply. */
+function Sheet({
+  seen,
+  lists,
+  nominations,
+}: {
+  seen: SeenMarks
+  lists: WatchlistMarks
+  nominations: Nominations
+}) {
+  const status =
+    (seen.refused && GALLERY.seenRefusals[seen.refused]) ??
+    (lists.refused && GALLERY.listRefusals[lists.refused]) ??
+    nominations.reply
+  return (
+    <SeenSheet
+      film={seen.open}
+      mark={seen.open && seen.markOf(seen.open)}
+      refused={status}
+      onSay={(said) => seen.open && void seen.say(seen.open, said)}
+      onClose={() => seen.setOpen(null)}
+    />
+  )
+}
+
 function Results({
   gallery,
   search,
@@ -214,6 +283,8 @@ function Results({
   seen,
   lists,
   live,
+  sessions,
+  nominations,
 }: {
   gallery: GalleryView
   search: GallerySearch
@@ -221,7 +292,13 @@ function Results({
   focusOn: number | null
   seen: SeenMarks
   lists: WatchlistMarks
-  live: { readonly seen: boolean; readonly list: boolean }
+  live: {
+    readonly seen: boolean
+    readonly list: boolean
+    readonly nominate: boolean
+  }
+  sessions: ReadonlyArray<NominationSession> | undefined
+  nominations: Nominations
 }) {
   const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
   const firstNew = gallery.films.length + 1
@@ -242,6 +319,8 @@ function Results({
           seen={seen}
           lists={lists}
           live={live}
+          sessions={sessions}
+          nominations={nominations}
         />
       )}
       {gallery.more && (
@@ -261,6 +340,8 @@ export function GalleryScreen({
   onSearch,
   sendSeen,
   sendWatchlist,
+  sessions,
+  sendNominate,
 }: {
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
@@ -272,15 +353,17 @@ export function GalleryScreen({
   sendSeen?: SendSeen
   /** Posts a poster's "Quero ver" (#566); none, no toggle. */
   sendWatchlist?: SendWatchlist
+  /** The open Sessions where she is a Presente (#567). */
+  sessions?: ReadonlyArray<NominationSession>
+  /** Posts a poster's Indicação (#567); none, no Session rows. */
+  sendNominate?: SendNominate
 }) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
-  const hydrated = useHydrated()
-  const live = {
-    seen: hydrated && sendSeen !== undefined,
-    list: hydrated && sendWatchlist !== undefined,
-  }
-  const seen = useSeenMarks(sendSeen)
-  const lists = useWatchlistMarks(sendWatchlist)
+  const { live, seen, lists, nominations } = usePosterActions(
+    sendSeen,
+    sendWatchlist,
+    sendNominate,
+  )
   if (gallery === null) return <Unavailable />
   const go =
     onSearch &&
@@ -306,18 +389,11 @@ export function GalleryScreen({
           seen={seen}
           lists={lists}
           live={live}
+          sessions={sessions}
+          nominations={nominations}
         />
       </div>
-      <SeenSheet
-        film={seen.open}
-        mark={seen.open && seen.markOf(seen.open)}
-        refused={
-          (seen.refused && GALLERY.seenRefusals[seen.refused]) ??
-          (lists.refused && GALLERY.listRefusals[lists.refused])
-        }
-        onSay={(said) => seen.open && void seen.say(seen.open, said)}
-        onClose={() => seen.setOpen(null)}
-      />
+      <Sheet seen={seen} lists={lists} nominations={nominations} />
     </main>
   )
 }

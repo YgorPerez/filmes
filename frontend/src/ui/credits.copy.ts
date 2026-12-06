@@ -4,7 +4,7 @@ export const CREDITS_PAGE = {
   brand: 'filmes',
   home: 'filmes, início',
   title: 'Créditos',
-  lead: 'Os filmes, as capas e as notas vêm destas fontes. O aviso que cada uma pede fica aqui, e não nos cards.',
+  lead: 'Os filmes, as capas e as notas vêm destas fontes. O aviso que cada uma pede fica aqui, e não nos cards; só a JustWatch aparece também onde o filme diz onde assistir.',
   sources: 'Fontes',
 } as const
 
@@ -12,6 +12,8 @@ export const CREDITS_PAGE = {
 export const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   IMDb: 'Os filmes, o elenco, a nota e os votos, e as notas que cada Pessoa importa.',
   TMDB: 'As capas, os títulos em português e as sinopses.',
+  JustWatch:
+    'Onde cada filme está no Brasil (assinatura, grátis, aluguel e compra), pelo TMDB.',
   Wikidata:
     'Quem fez cada filme, séries, prêmios, a Criterion Collection, datas de estreia, subgêneros e classificação etária.',
   Wikipedia:

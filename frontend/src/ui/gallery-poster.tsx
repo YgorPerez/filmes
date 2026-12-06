@@ -1,6 +1,7 @@
 import type { SeenSaid } from '#/content/gallery-seen'
 import type { GalleryFilm } from '#/platform/gallery'
 import { GALLERY } from './gallery.copy'
+import { NominateRows, type NominateMenu } from './gallery-nominate-rows'
 import { buttonVariants } from './kit/button-variants'
 import { closeOnOutside } from './kit/dismiss'
 import { Icon } from './kit/icon'
@@ -14,8 +15,9 @@ import { RatingStrip } from './rating-strip'
 // "Já vi", which opens the 1–10 strip (`SeenSheet`, at the foot of the
 // screen), "Desfazer" for what she has just said, and the "…" menu, where
 // "Quero ver" (#566; "Na minha lista" on the poster) and the Indicação
-// (#567) join "Abrir a página do filme". The strip needs the script, as the rating mode's does
-// (#569): without it, no "Já vi"; the menu is a `<details>` and works.
+// (#567, `NominateRows`) join "Abrir a página do filme". The strip needs
+// the script, as the rating mode's does (#569): without it, no "Já vi";
+// the menu is a `<details>` and works.
 
 /** The address of a film's page. */
 const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
@@ -77,11 +79,13 @@ function Actions({
   n,
   list,
   onList,
+  nominate,
 }: {
   film: GalleryFilm
   n: number
   list: string | null
   onList?: () => void
+  nominate?: NominateMenu
 }) {
   return (
     <details ref={closeOnOutside} className="relative">
@@ -99,6 +103,13 @@ function Actions({
         className={`absolute right-0 bottom-full z-20 mb-xs w-max rounded-card border border-rule bg-surface p-xs ${sideOf(n)}`}
       >
         <WantToWatch list={list} onList={onList} />
+        {nominate && (
+          <NominateRows
+            film={film}
+            sessions={nominate.sessions}
+            onNominate={nominate.onNominate}
+          />
+        )}
         <a href={filmPath(film.id)} className={MENU_ROW}>
           {GALLERY.openFilm}
         </a>
@@ -117,6 +128,7 @@ function Row({
   onSeen,
   onUndo,
   onList,
+  nominate,
 }: {
   film: GalleryFilm
   n: number
@@ -126,6 +138,7 @@ function Row({
   onSeen?: () => void
   onUndo?: () => void
   onList?: () => void
+  nominate?: NominateMenu
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-sm">
@@ -150,7 +163,13 @@ function Row({
         </button>
       )}
       <span className="ml-auto">
-        <Actions film={film} n={n} list={list} onList={onList} />
+        <Actions
+          film={film}
+          n={n}
+          list={list}
+          onList={onList}
+          nominate={nominate}
+        />
       </span>
     </div>
   )
@@ -166,6 +185,7 @@ export function GalleryPoster({
   onSeen,
   onUndo,
   onList,
+  nominate,
 }: {
   film: GalleryFilm
   /** Its place in the grid, from 1. */
@@ -185,6 +205,8 @@ export function GalleryPoster({
   /** Puts it on her Lista do filmes or takes it off; none before the
    * script. */
   onList?: () => void
+  /** The Indicação's rows (#567); none, no rows. */
+  nominate?: NominateMenu
 }) {
   return (
     <li id={anchor} className="flex min-w-0 flex-col gap-2xs">
@@ -234,6 +256,7 @@ export function GalleryPoster({
         onSeen={onSeen}
         onUndo={onUndo}
         onList={onList}
+        nominate={nominate}
       />
     </li>
   )
