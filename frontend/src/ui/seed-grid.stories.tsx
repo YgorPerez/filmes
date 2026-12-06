@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
-import type { ChosenFilm } from './person-parts'
+import type { ChosenFilm } from './film-lookup'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { SEED_GRID } from './seed-grid.copy'
 import { fixtureLoaders } from './seed-grid.fixture'

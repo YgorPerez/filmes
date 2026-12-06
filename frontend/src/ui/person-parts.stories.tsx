@@ -6,7 +6,6 @@ import { expect, within } from 'storybook/test'
 import {
   ActionForm,
   Alert,
-  CatalogSearch,
   Disclosure,
   Item,
   Items,
@@ -15,11 +14,10 @@ import {
   RatingField,
   RemoveForm,
   Section,
-  SessionFilmLookup,
   Submit,
-  TargetField,
   TextField,
 } from './person-parts'
+import { CatalogSearch, SessionFilmLookup, TargetField } from './film-lookup'
 
 // The search's own prop: the story leaves the server module alone.
 type SearchAnswer = NonNullable<ComponentProps<typeof CatalogSearch>['answer']>
