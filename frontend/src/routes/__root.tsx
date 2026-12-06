@@ -11,6 +11,7 @@ import css from '../styles.css?url'
 import icon from '#/ui/favicon.svg?url'
 import { readOwner } from '#/content/owner'
 import { NotFound } from '#/ui/lost'
+import { useServiceWorker } from '#/ui/service-worker'
 import { AppShell, OutsideShell } from '#/ui/shell'
 import { titleOf } from '#/ui/page-title'
 
@@ -32,6 +33,8 @@ export const Route = createRootRoute({
       { rel: 'stylesheet', href: '/fonts/fonts.css' },
       { rel: 'stylesheet', href: css },
       { rel: 'icon', type: 'image/svg+xml', href: icon },
+      { rel: 'manifest', href: '/manifest.webmanifest' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
     ],
   }),
   component: Root,
@@ -57,6 +60,7 @@ function RootNotFound() {
 }
 
 function Root() {
+  useServiceWorker()
   return (
     <html lang="pt-BR">
       <head>

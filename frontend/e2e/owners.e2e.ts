@@ -99,7 +99,9 @@ async function writeOwnTaste(page: Page, dono: Dono) {
   const form = area.getByRole('form', { name: 'Acrescentar Declarado' })
   await form.getByLabel('O que foi dito').fill(`a ${dono.name} gosta de drama`)
   await form.getByRole('button', { name: 'Gravar' }).click()
-  await expect(notice(page)).toHaveText('Declarado gravado.')
+  // The notice shows in the section that posted; Meu gosto has other
+  // statuses (the Avisos switch, #582).
+  await expect(area.getByRole('status')).toHaveText('Declarado gravado.')
   await expect(area).toContainText(`a ${dono.name} gosta de drama`)
 }
 

@@ -114,6 +114,7 @@ function fake(over: Partial<Operations> = {}): Operations {
     pushStatus: async () => ok(STATUS),
     people: async () => ok([{ slug: 'bruno', name: 'Bruno' }]),
     push: async () => ok(STATUS),
+    notificationRun: async () => ok(null),
     evaluationsFolder: async () => failure('missing_config'),
     evaluate: async () => ok(EVALUATION),
     replaySessions: async () => failure('internal'),
@@ -407,6 +408,7 @@ describe('the page', () => {
       consult: null,
       replay: null,
       schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
+      notifications: null,
     })
   })
 
@@ -416,6 +418,37 @@ describe('the page', () => {
     expect(
       (await operationsPage(ops, runs, undefined, true)).replay,
     ).toMatchObject({ error: { code: 'internal' } })
+  })
+
+  it('shows the daily Avisos’ last run', async () => {
+    const run = {
+      date: '2026-11-20',
+      started_at: '2026-11-20T15:00:00.000Z',
+      finished_at: '2026-11-20T15:00:02.000Z',
+      sent: 2,
+      dropped: 1,
+      failed: 0,
+    }
+    const ops = fake({ notificationRun: async () => ok(run) })
+    const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+    expect(page.notifications).toEqual(run)
+  })
+
+  it('shows nothing it could not read, and logs why', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const ops = fake({
+      pushStatus: async () => failure('internal'),
+      schema: async () => failure('internal'),
+      notificationRun: async () => failure('internal'),
+    })
+    const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+    expect(page).toMatchObject({
+      push: null,
+      schema: null,
+      notifications: null,
+    })
+    expect(log).toHaveBeenCalledTimes(3)
+    log.mockRestore()
   })
 
   it('shows the latest report of the folder', async () => {

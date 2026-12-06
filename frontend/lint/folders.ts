@@ -43,6 +43,7 @@ const ENGINE_AREAS = [
   'export',
   'households',
   'imports',
+  'notifications',
   'people',
   'reading',
   'rebuild',

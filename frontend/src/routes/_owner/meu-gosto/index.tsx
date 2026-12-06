@@ -6,6 +6,7 @@ import { moderationSearch } from '#/content/moderation-form'
 import { readRestorePreview, restoreSearch } from '#/content/my-data-restore'
 import { isProgramAnswer } from '#/content/programs'
 import { readMyPrograms } from '#/content/programs-page'
+import { readPushSettings } from '#/content/push'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readMyStart, readPersonPage } from '#/content/people'
@@ -50,6 +51,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       programs,
       stremio,
       restore,
+      push,
     ] = await Promise.all([
       readPersonPage({ data: context.owner.person }),
       readMyStart(),
@@ -63,6 +65,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       deps.restaurar === undefined
         ? null
         : readRestorePreview({ data: deps.restaurar }),
+      readPushSettings(),
     ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
@@ -82,6 +85,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       programs,
       stremio,
       restore,
+      push,
     }
   },
   component: MyTasteRoute,
@@ -102,6 +106,7 @@ function MyTasteRoute() {
     programs,
     stremio,
     restore,
+    push,
   } = Route.useLoaderData()
   return (
     <PersonScreen
@@ -120,6 +125,7 @@ function MyTasteRoute() {
           />
         )
       }
+      push={push}
       notice={feito}
       refusal={erro}
       spot={em}

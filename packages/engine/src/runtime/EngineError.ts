@@ -46,7 +46,7 @@ export const ERROR_CODES = [
   'ambiguous_import',
   'internal',
   // A public page (#591) that is not there for the viewer: not public, not
-  // claimed, or unknown.
+  // claimed, or unknown; a Pessoa not among a Session's Presentes (#579).
   'not_found',
   // What `person remove` cannot find or tell apart, by what it removes.
   'unknown_stated',

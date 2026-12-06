@@ -1,0 +1,84 @@
+// The Como foi page (#581) over the build, on the fixture copy: Bruno
+// copies a Presente's link on Contar como foi, she opens it without an
+// account and gives her Nota in one tap, and a tampered key is refused.
+// Each project has its own Presente, on the same copy.
+
+import {
+  confirmTonight,
+  recommendSession,
+  recordedFeedback,
+  sessionTonight,
+} from '@filmes/engine'
+import { engineRun, expect, loginAsBruno, snap, test } from './support'
+
+test('a Presente opens her signed link and gives her Nota in one tap', async ({
+  page,
+  context,
+  browser,
+}, info) => {
+  const [person, name] =
+    info.project.name === 'desktop' ? ['teo', 'Teo'] : ['iara', 'Iara']
+  const session = await engineRun(async (engine) => {
+    const opened = await engine.run(
+      recommendSession({ attendees: ['dono', person], count: 2 }),
+      { owner: 'bruno' },
+    )
+    if (opened.exitCode !== 0) return opened
+    const id = opened.output.session.id
+    const tonight = await engine.run(sessionTonight(id))
+    if (tonight.exitCode !== 0) return tonight
+    const confirmed = await engine.run(
+      confirmTonight({ session: id, film: tonight.output!.film }),
+      { owner: 'bruno' },
+    )
+    return confirmed.exitCode === 0
+      ? { exitCode: 0 as const, output: id }
+      : confirmed
+  })
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}/contar`)
+  await page.getByRole('button', { name: `Copiar link de ${name}` }).click()
+  await expect(
+    page.getByText(`Copiado. Agora mande para ${name}.`),
+  ).toBeVisible()
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  expect(new URL(link).pathname).toBe(`/como-foi/${session}/${person}`)
+
+  // She has no account: a context of her own.
+  const guest = await browser.newContext()
+  try {
+    const her = await guest.newPage()
+    await her.goto(link)
+    await expect(
+      her.getByRole('heading', {
+        name: new RegExp(`^Como foi .+, ${name}\\?$`, 'u'),
+      }),
+    ).toBeVisible()
+    await snap(her, info, 'como-foi')
+    await her.getByRole('button', { name: '8 de 10' }).click()
+    await expect(her.getByRole('status')).toHaveText('Anotado: 8 de 10')
+    await snap(her, info, 'como-foi-anotado')
+    const told = await engineRun((engine) =>
+      engine.run(recordedFeedback(session)),
+    )
+    expect(told?.reactions).toEqual([
+      expect.objectContaining({ person, rating: 8 }),
+    ])
+
+    // A tampered key is refused.
+    const tampered = new URL(link)
+    const key = tampered.searchParams.get('chave')!
+    tampered.searchParams.set(
+      'chave',
+      `${key.slice(0, -1)}${key.endsWith('A') ? 'B' : 'A'}`,
+    )
+    await her.goto(tampered.href)
+    await expect(
+      her.getByRole('heading', { name: 'Este link expirou' }),
+    ).toBeVisible()
+  } finally {
+    await guest.close()
+  }
+})
