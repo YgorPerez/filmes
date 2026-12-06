@@ -721,7 +721,7 @@ describe('mountView, inline', () => {
     await act(async () => app.ontoolresult?.(shown))
 
     expect(within(root).queryByRole('article')).toBeNull()
-    const films = within(root).getByRole('list', { name: view.list })
+    const films = within(root).getByRole('list', { name: view.list() })
     expect(
       within(films)
         .getAllByRole('listitem')
@@ -866,7 +866,7 @@ describe('mountView, from fullscreen back inline', () => {
       },
     })
     // The marked film keeps its row, with its tag (#277).
-    const films = within(root).getByRole('list', { name: view.list })
+    const films = within(root).getByRole('list', { name: view.list() })
     expect(within(films).getAllByRole('listitem')[0]!.textContent).toBe(
       '1As Horas LentasTrocar2021 · 1h44',
     )

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The name page (#474): the films by role linked to their pages, the
 // Dono's marks and what she set about the name, the sort by votes, and the
 // pages for a failed engine and an unknown name.

@@ -148,7 +148,7 @@ _Evitar_: filtro, bloqueio
 O Veto de um filme dado num toque, cada um por si: o Dono no Cartaz, cada Presente no Link da Sessão e na ficha do filme. O filme sai da lista como Trocado dela, e o Veto é gravado nela na hora, sem esperar o sim do Dono, porque ela fala por si (#400).
 _Evitar_: bloquear, nunca
 
-**Ajuste** [adjustment, `Adjustment`; elo [link: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`]; nível [level: `none`, `low`, `normal`, `high`]]:
+**Ajuste** [adjustment, `Adjustment`; elo [link: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]; nível [level: `none`, `low`, `normal`, `high`]]:
 Quanto um Elo entre filmes (diretor, roteiro, elenco, série, gênero, fotografia, produtor) pesa para uma Pessoa: nada, pouco, normal ou muito. "Pro Lopo ator não importa" é o Ajuste de elenco dele em nada. Vale para o que o motor deduz das Notas dela; o que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
 _Evitar_: peso da Pessoa, importância, preferência
 
@@ -247,7 +247,24 @@ _Evitar_: grid, sementes do DJ
 Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só para a Sessão; o que diz como uma Pessoa é sempre (Veto, Declarado, Relato) é gosto, e só é gravado com um sim do Dono.
 
 **Catálogo** [catalog, `Catalog`]:
-Todos os filmes que o sistema conhece.
+Todos os Títulos que o sistema conhece, e os Episódios das Séries de TV.
+
+**Título** [title, `kind`: `film`, `show`]:
+Um filme ou uma Série de TV do Catálogo. O código antigo diz filme (a tabela `filmes` guarda os dois, com a coluna `kind`); o código novo que serve aos dois diz título (#507).
+_Evitar_: obra, item
+
+**Série de TV** [show, `kind = 'show'`]:
+Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial e curta de TV ficam fora (#507).
+_Evitar_: seriado (no código), programa
+
+**Episódio** [episode, `Episode`]:
+Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
+
+**Episódio visto** [watched episode, `WatchedEpisode`; tabela `episodios_vistos`]:
+Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
+
+**Progresso** [progress, `ShowProgress`]:
+Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
 
 **Lançamento** [release, `Release`, `releases`]:
 Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. Pode estar fora do Catálogo, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
@@ -268,7 +285,7 @@ O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, a
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Candidato** [candidate, `Candidate`]:
-Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.
+Um Título do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação. Uma Recomendação só tem Candidatos de um `kind`: filmes, ou Séries de TV quando o pedido é de série (#512).
 
 **Regra de escolha** [choice rule, `rule`: `default`, `average`, `by`]:
 Como uma Sessão junta o gosto dos Presentes para ordenar os Candidatos. Cada Sessão pode usar uma; a padrão é média sem miséria com justiça entre sessões.
@@ -399,7 +416,7 @@ O que um Presente achou do Filme escolhido, dito junto da Nota ou do Relato dele
 _Evitar_: opinião, review
 
 **Já visto** [seen, `seen`]:
-O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece como Motivo, mas não é Veto: rever um filme continua possível, e só sai se o Dono pedir como Restrição ou se o Já vi foi marcado na Sessão que está sendo refeita. Com um Já vi, mas reveria da Pessoa sobre o filme, não pesa.
+O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece como Motivo, mas não é Veto: rever um filme continua possível, e só sai se o Dono pedir como Restrição ou se o Já vi foi marcado na Sessão que está sendo refeita. Com um Já vi, mas reveria da Pessoa sobre o filme, não pesa. Um Episódio visto faz a Série de TV dele Já vista (#513).
 _Evitar_: assistido, histórico
 
 **Favorito** [favorite, `favoritesSet`]:
@@ -474,7 +491,7 @@ _Evitar_: login do Trakt, integração
 O que o filmes lê do Trakt de uma Pessoa pela API: o histórico, as notas e a watchlist de filmes, da conta dela pela Conexão com o Trakt ou de um perfil público pelo nome. Fica em filmes-dados como um Import `trakt-api`, uma foto que a seguinte substitui, e carrega como o ZIP do Trakt. Roda no "Ler agora" do import e quando uma Sessão nova abre, para cada Presente conectado ou com nome; uma falha vira aviso. Se o Trakt recusou a Conexão dela, a leitura vai pelo nome do perfil, quando ela tem um, e leva o mesmo aviso do Envio ao Trakt: reconectar o Trakt. "Sincronizar" vale aqui, e só aqui: trazer agora o Trakt dela para o filmes, num sentido só, trocando a foto anterior.
 
 **Envio ao Trakt** [Trakt write-back, `syncTraktFeedback`]:
-O que o filmes grava no Trakt de cada Presente com Conexão com o Trakt, depois de gravar o Feedback: o Filme escolhido e os Já vi do Cartaz no histórico, e as Notas, de 1 a 10. Filme que o Trakt não conhece fica de fora, com um aviso que o nomeia, e o resto segue. Se o Trakt falhar, o Feedback fica salvo e o resultado leva um aviso.
+O que o filmes grava no Trakt de cada Presente com Conexão com o Trakt, depois de gravar o Feedback: o Filme escolhido e os Já vi do Cartaz no histórico, e as Notas, de 1 a 10. Também os episódios que uma Pessoa marca como vistos, depois da marcação, e as notas deles (#533). Filme que o Trakt não conhece fica de fora, com um aviso que o nomeia, e o resto segue. Se o Trakt falhar, o Feedback fica salvo e o resultado leva um aviso.
 _Evitar_: sincronização (é a Leitura do Trakt, no sentido contrário), export
 
 **Fila de resolução** [resolution queue, `queue`]:
@@ -511,8 +528,8 @@ _Evitar_: categoria
 **Metadado** [metadata, `metadata`]:
 Um Fato sobre o filme em si, vindo de uma base pública: elenco, diretor, gênero, duração, classificação.
 
-**Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`]:
-A mesma entidade em dois filmes, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata) e produtor (P162). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283).
+**Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]:
+A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283).
 _Evitar_: aresta (é a linha do banco), relação
 
 **Prêmio ou indicação** [award or nomination, `awards`]:
@@ -560,6 +577,10 @@ _Evitar_: só watchlist, lista de desejos
 **Lista da Casa** [household list, `householdList`]:
 Os filmes que a Casa quer ver ("queremos ver"), que qualquer membro põe e tira. Nas Sessões da Casa, cada um ganha um bônus na pontuação da Regra, com a linha "na lista da Casa (X pôs)"; não é Fato nem muda a utilidade de ninguém (#502).
 _Evitar_: watchlist da casa, favoritos
+
+**Progresso da Casa** [household progress, `householdProgress`]:
+Onde uma Casa parou numa Série de TV: o episódio mais adiante visto numa Sessão com todos os membros, ou marcado "pela Casa", e o próximo. Marcar pela Casa marca também o histórico de episódios de cada membro (#526).
+_Evitar_: progresso do grupo, episódio da casa
 
 **Relato** [report, `report`]:
 O que o Dono disse sobre o gosto de outra Pessoa, como "Leo odeia filme lento". Vale menos que a própria Pessoa dizendo.

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Indicação page (#506): each film posts itself with the link, the
 // engine's refusal shows, and a search that found nothing says so.
 import { cleanup, render, screen } from '@testing-library/react'
@@ -28,7 +28,14 @@ const FILM = {
 }
 const found = (films: (typeof FILM)[]) => ({
   query: 'cais',
-  found: { query: 'cais', films, people: [], genres: [], series: [] },
+  found: {
+    query: 'cais',
+    films,
+    people: [],
+    genres: [],
+    series: [],
+    shows: [],
+  },
 })
 
 describe('NominatePage', () => {

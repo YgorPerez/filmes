@@ -2,7 +2,7 @@
 // (`recomendacao/sinais/conteudo.py`).
 //
 // For each Candidate linked to an entity (director, writer, actor, series,
-// genre, cinematographer, producer) of a film the Pessoa rated, two kinds
+// genre, cinematographer, producer, a show's creator) of a title the Pessoa rated, two kinds
 // of Evidence come out:
 //
 // - one per seed rating, with the strength of the rating ruler (its
@@ -86,6 +86,7 @@ const WORDING: Readonly<
     node: 'com fotografia de {}',
   },
   producer: { seed: 'também produzido por {}', node: 'produzido por {}' },
+  creator: { seed: 'também criada por {}', node: 'criada por {}' },
 }
 
 const isLink = (name: string): name is Link => name in WORDING
@@ -105,7 +106,7 @@ const SEEDS = `
 SELECT s.entidade_id, s.filme_id, e.rotulo AS entidade,
        n.fato_id AS nota_fato, n.nota, n.data AS nota_data, n.fonte AS nota_fonte,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
-       ${displayTitleSql('f')} AS titulo, f.ano, ${GENRES('n.filme_id')}
+       ${displayTitleSql('f')} AS titulo, f.ano, f.kind, ${GENRES('n.filme_id')}
 FROM notas_vigentes n
 JOIN arestas s   ON s.filme_id = n.filme_id AND s.predicado = ?1
 JOIN entidades e ON e.id = s.entidade_id
@@ -160,12 +161,25 @@ export const HIGH_RATINGS_PLURAL: PluralWording = {
   start: false,
 }
 
+/** What the metadado agregado calls the titles it counts: films, shows
+ * (#509) or, with both, titles. */
+const titleNoun = (high: ReadonlyArray<Row>, n: number): string => {
+  const kinds = new Set(high.map((s) => text(s, 'kind')))
+  const [one, many] =
+    kinds.size > 1
+      ? ['título', 'títulos']
+      : kinds.has('show')
+        ? ['série', 'séries']
+        : ['filme', 'filmes']
+  return n === 1 ? one : many
+}
+
 const highRatings = (high: ReadonlyArray<Row>): string => {
   const n = high.length
   const films = high
     .slice(0, LIST_MAX)
     .map((s) => filmText(text(s, 'titulo'), numOrNull(s, 'ano')))
-  const start = `como ${n} ${n === 1 ? 'filme' : 'filmes'}${HIGH_RATINGS_PLURAL.one}`
+  const start = `como ${n} ${titleNoun(high, n)}${HIGH_RATINGS_PLURAL.one}`
   return n > LIST_MAX
     ? `${start}, entre eles ${listText(films)}`
     : `${start}: ${listText(films)}`

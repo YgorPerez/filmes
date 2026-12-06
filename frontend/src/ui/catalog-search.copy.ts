@@ -19,6 +19,7 @@ export const CATALOG_SEARCH = {
   pickLabel: (title: string) => `Usar ${title}`,
   groups: {
     films: 'Filmes',
+    shows: 'Séries de TV',
     people: 'Diretores, roteiristas e atores',
     genres: 'Gêneros',
     series: 'Séries',
@@ -31,8 +32,12 @@ export const CATALOG_SEARCH = {
     genre: 'gênero',
     cinematography: 'fotografia',
     producer: 'produção',
+    creator: 'criação',
   } satisfies Record<Link, string>,
   films,
+  /** "2 temporadas"; nothing for a show with no numbered season. */
+  seasons: (n: number) =>
+    n === 0 ? null : n === 1 ? '1 temporada' : `${n} temporadas`,
   votes: (n: number) => `${n.toLocaleString('pt-BR')} votos`,
   refusals: {
     curta: 'Escreva pelo menos 2 letras ou números para buscar.',

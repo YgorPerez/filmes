@@ -27,7 +27,7 @@ SELECT count(*) AS total,
        count(CASE WHEN id IN (SELECT value FROM json_each(?1)) THEN 1 END) AS vistos
 FROM (
   SELECT id FROM filmes
-  WHERE votos >= ?2 AND nota_imdb IS NOT NULL
+  WHERE kind = 'film' AND votos >= ?2 AND nota_imdb IS NOT NULL
   ORDER BY nota_imdb DESC, votos DESC, id
   LIMIT ?3
 )
@@ -62,6 +62,7 @@ SELECT count(DISTINCT w.filme_id) AS listados,
                 WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id)
                            THEN w.filme_id END) AS atuais
 FROM watchlist w WHERE w.pessoa = ?1
+  AND w.filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')
 `
 
 /** Her watchlist: each source keeps the list of its latest export (#280),

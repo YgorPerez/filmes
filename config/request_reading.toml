@@ -204,6 +204,10 @@ de = ["alemão", "em alemão"]
 ja = ["japonês", "em japonês"]
 ko = ["coreano", "em coreano"]
 
+[kind]
+# Série de TV (#512): a Recomendação só de séries. Filme é o padrão.
+phrases = ["série", "séries", "seriado", "seriados", "série de tv", "séries de tv", "uma série pra começar", "série pra começar"]
+
 [unseen]
 phrases = ["que ninguém viu", "ninguém viu", "nada repetido", "sem repetir", "nada que a gente já viu", "inédito"]
 

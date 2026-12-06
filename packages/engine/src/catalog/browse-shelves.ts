@@ -23,7 +23,8 @@ export interface ShelfRequest {
   readonly award?: string
   readonly awardStatus?: AwardStatus
   /** Only "Os 250 de maior nota": the `[stats] top_rated_size` highest
-   * IMDb ratings among the films with `top_rated_min_votes` votes. */
+   * IMDb ratings among the films with `top_rated_min_votes` votes; films
+   * only, never a Série de TV (#531). */
   readonly topRated?: boolean
 }
 
@@ -93,7 +94,7 @@ const awardClause = (award: string, status: AwardStatus): Clause => ({
 
 const topRatedClause = (weights: Weights): Clause => ({
   sql: `f.id IN (SELECT id FROM filmes
-     WHERE votos >= ? AND nota_imdb IS NOT NULL
+     WHERE kind = 'film' AND votos >= ? AND nota_imdb IS NOT NULL
      ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?)`,
   params: [weights.stats.top_rated_min_votes, weights.stats.top_rated_size],
 })

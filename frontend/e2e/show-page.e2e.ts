@@ -1,0 +1,64 @@
+// A Série de TV's page (#529) over the build, on the fixture copy: a Dono of
+// this test alone, halfway through Estação Norte, finds it among the Séries
+// of the Galeria and opens its page: the seasons, her next episode, and
+// "Marcar até aqui", which comes back to the page. A show's id under
+// `/filme` goes to `/serie`. `E2E_SCREENSHOTS=<folder>` saves a capture.
+
+import { markEpisodes } from '@filmes/engine'
+import {
+  addOwner,
+  engineRun,
+  expect,
+  loginAs,
+  notice,
+  snap,
+  test,
+} from './support'
+
+const ESTACAO = 'tt9050703'
+
+test('a Dono opens a show she is watching and marks up to an episode', async ({
+  page,
+}, info) => {
+  const slug = `pagina-serie-${info.project.name}`
+  const email = `${slug}@example.org`
+  await addOwner(`Pagina Serie ${info.project.name}`, email)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: slug, show: ESTACAO, upTo: 'tt9050732' }),
+    ),
+  )
+  await loginAs(page, email)
+
+  await page.goto('/galeria?tipo=serie')
+  await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  await expect(page).toHaveURL(new RegExp(`/serie/${ESTACAO}$`, 'u'))
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Estação Norte' }),
+  ).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Temporada 2' })).toBeVisible()
+  await expect(page.getByText('Você parou em T1E2.')).toBeVisible()
+  await expect(page.getByText('A seguir: T2E1 · Linha Nova')).toBeVisible()
+  await snap(page, info, 'serie')
+
+  await page
+    .getByRole('button', { name: 'Marcar até T2E1 de Estação Norte' })
+    .click()
+  await expect(notice(page)).toContainText('Estação Norte: 1 episódio marcado.')
+  await expect(page).toHaveURL(new RegExp(`/serie/${ESTACAO}\\?`, 'u'))
+  await expect(page.getByText('Você terminou a série em T2E1.')).toBeVisible()
+})
+
+test('a show’s id under /filme goes to its /serie page', async ({
+  page,
+}, info) => {
+  const email = `serie-filme-${info.project.name}@example.org`
+  await addOwner(`Serie Filme ${info.project.name}`, email)
+  await loginAs(page, email)
+
+  await page.goto('/filme/tt9050701')
+
+  await expect(page).toHaveURL(/\/serie\/tt9050701$/u)
+  await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
+  await expect(page.getByText('A seguir: T1E1 · Chegada')).toBeVisible()
+})

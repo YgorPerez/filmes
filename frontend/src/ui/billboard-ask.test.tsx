@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Nada agradou? (#549): with `askRequest`, the Cartaz opens with the new
 // request above the list instead of the acrescentar after it, and what the
 // Dono says there goes as the acrescentar of the reply.

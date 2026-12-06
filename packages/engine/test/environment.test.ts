@@ -59,6 +59,7 @@ describe('weights', () => {
       'genre',
       'cinematography',
       'producer',
+      'creator',
     ])
   })
 

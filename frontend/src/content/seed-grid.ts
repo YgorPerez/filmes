@@ -20,21 +20,31 @@ function listOf(value: unknown, pattern: RegExp, max: number): string[] {
   return value as string[]
 }
 
+/** The grid's kind (#531): `show` for Séries de TV; films when absent. */
+function kindOf(value: unknown): { kind?: 'show' } {
+  if (value === undefined || value === 'film') return {}
+  if (value === 'show') return { kind: 'show' }
+  throw new Error('bad kind')
+}
+
 const record = (value: unknown): Record<string, unknown> => {
   if (typeof value !== 'object' || value === null) throw new Error('no data')
   return value as Record<string, unknown>
 }
 
-/** `seedGrid`'s input: the Presentes' slugs and the picked tiles. */
+/** `seedGrid`'s input: the Presentes' slugs, the picked tiles and the
+ * kind. */
 export function seedGridParams(value: unknown) {
   const data = record(value)
   return {
     attendees: listOf(data.attendees, SLUG, 20),
     picked: listOf(data.picked ?? [], IMDB_ID, 5),
+    ...kindOf(data.kind),
   }
 }
 
-/** `expandSeed`'s input: the Presentes, the picked tile and the grid. */
+/** `expandSeed`'s input: the Presentes, the picked tile, the grid and its
+ * kind. */
 export function seedExpansionParams(value: unknown) {
   const data = record(value)
   const [filmId] = listOf([data.filmId], IMDB_ID, 1)
@@ -42,6 +52,7 @@ export function seedExpansionParams(value: unknown) {
     attendees: listOf(data.attendees, SLUG, 20),
     filmId: filmId as string,
     shown: listOf(data.shown, IMDB_ID, 200),
+    ...kindOf(data.kind),
   }
 }
 

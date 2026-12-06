@@ -1,8 +1,11 @@
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import type { StaleSession } from '@filmes/engine'
 import {
+  DEFAULT_KIND_CHOICE,
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
+  KIND_CHOICES,
+  type KindChoice,
   MAX_CHILD_AGE,
   MIN_RATINGS,
   RULE_CHOICES,
@@ -365,6 +368,7 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
         : SESSIONS.form.together(people.length)
   return [
     who,
+    data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,
     durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
     ...limitsOf(data),
   ].filter((item): item is string => item !== null)
@@ -476,11 +480,15 @@ function useNight(options: RequestOptions, asked: Asked) {
   const [night, setNight] = useState<string[] | null>(null)
   const [moods, setMoods] = useState<readonly string[]>(asked.moods ?? [])
   const [attendees, setAttendees] = useState<readonly string[]>([])
+  const [kind, setKind] = useState<'film' | 'show'>(
+    asked.kind === 'show' ? 'show' : 'film',
+  )
   const read = useCallback(
     (form: HTMLFormElement) => {
       const data = new FormData(form)
       setNight(nightOf(data, options))
       setMoods(data.getAll('climas').map(String))
+      setKind(data.get('tipo') === 'serie' ? 'show' : 'film')
       const people = data.getAll('presentes').map(String)
       setAttendees((now) => (now.join() === people.join() ? now : people))
     },
@@ -495,7 +503,7 @@ function useNight(options: RequestOptions, asked: Asked) {
     },
     [read],
   )
-  return { night, moods, attendees, listen, start }
+  return { night, moods, attendees, kind, listen, start }
 }
 
 type NewSessionFormProps = {
@@ -541,6 +549,7 @@ function NewSessionForm({
     night,
     moods,
     attendees: present,
+    kind,
     listen,
     start,
   } = useNight(options, asked)
@@ -550,6 +559,7 @@ function NewSessionForm({
     take: films.take,
     drop: films.drop,
     loaders: seedLoaders,
+    kind,
   })
   const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, options.popularTags),
@@ -586,6 +596,7 @@ function NewSessionForm({
         busy={busy !== null}
       />
       <AttendeeOptions people={options.people} selected={asked.attendees} />
+      <Kind asked={asked} />
       <Presets presets={options.presets} busy={busy} />
       <DjPanel
         id="painel"
@@ -923,6 +934,30 @@ function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
         ]}
         defaultValue={asked.by ?? ''}
       />
+    </Section>
+  )
+}
+
+/** Films or Séries de TV (#512): the whole list is one kind. */
+function Kind({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  const chosen: KindChoice =
+    asked.kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE
+  return (
+    <Section id="tipo" title={form.kind}>
+      <div className={pills} role="radiogroup" aria-labelledby="tipo">
+        {(Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => (
+          <Option
+            key={value}
+            type="radio"
+            name="tipo"
+            value={value}
+            defaultChecked={value === chosen}
+          >
+            {form.kinds[value]}
+          </Option>
+        ))}
+      </div>
     </Section>
   )
 }

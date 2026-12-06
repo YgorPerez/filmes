@@ -27,6 +27,7 @@ import {
 } from './file.ts'
 import type { RuleName } from '../recommendation/rule.ts'
 import type { DataStore } from '../data/DataStore.ts'
+import { isShow } from './show-episodes.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
 /** A Regra's name as `sessoes.regra` keeps it. */
@@ -124,11 +125,21 @@ const insertSession = (
         )
   })
 
-/** The Session's reactions, and the Notas among them. */
+/** Whether the chosen title is a Série de TV: its Feedback gives no Nota
+ * nor Já visto of the show, whose episodes do (#523). */
+const choseShow = (db: Connection, front: YamlMapping) => {
+  const chosen = front.get('chosen')
+  return pyTruthy(chosen)
+    ? isShow(db, pyStrValue(chosen ?? null))
+    : Effect.succeed(false)
+}
+
+/** The Session's reactions, and the Notas among them; none of a show. */
 const insertReactions = (
   db: Connection,
   id: string,
   front: YamlMapping,
+  show: boolean,
 ): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
     for (const r of yield* reactions(id, front)) {
@@ -150,7 +161,7 @@ const insertReactions = (
           r.source,
         )
       }
-      if (r.kind === 'rating')
+      if (r.kind === 'rating' && !show)
         yield* db.run(
           'INSERT INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, sessao) VALUES (?, ?, ?, ?, ?, ?, ?)',
           r.factId,
@@ -169,6 +180,7 @@ const insertOwnerFacts = (
   db: Connection,
   id: string,
   front: YamlMapping,
+  show: boolean,
 ): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
     const owners = yield* ownersOf(db, front)
@@ -188,7 +200,7 @@ const insertOwnerFacts = (
       )
     // The Filme escolhido is an Assistida on the Session's date (#609).
     const night = pyStrValue(front.get('date') ?? null)
-    for (const v of sessionSeen(id, front, owners))
+    for (const v of show ? [] : sessionSeen(id, front, owners))
       yield* db.run(
         'INSERT INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, sessao, assistida) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         v.factId,
@@ -236,8 +248,9 @@ export const syncSession = (
   Effect.gen(function* () {
     yield* clearSession(db, id)
     if (!isDeleted(front)) yield* insertSession(db, id, front)
-    yield* insertReactions(db, id, front)
-    yield* insertOwnerFacts(db, id, front)
+    const show = yield* choseShow(db, front)
+    yield* insertReactions(db, id, front, show)
+    yield* insertOwnerFacts(db, id, front, show)
   })
 
 /** Loads every Session file into `db` (`carregar_todas`, the rebuild's

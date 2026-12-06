@@ -32,6 +32,7 @@ export const LINKS: Readonly<Record<string, string>> = {
 export const LATER_LINKS: Readonly<Record<string, string>> = {
   fotografia: 'cinematography',
   produtor: 'producer',
+  criador: 'creator',
 }
 
 /** An Adjustment level. */

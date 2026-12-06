@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Como foi? (#546): a card per open Sessão from before today, with
 // "Contar como foi" and "Não vimos nada".
 import { cleanup, render, screen, within } from '@testing-library/react'

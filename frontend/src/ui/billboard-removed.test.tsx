@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Trazer de volta on the Cartaz (#538): the strip lists what a tag
 // Restrição took out, and a film pressed goes in the text as `trazer:`,
 // is counted in the bar and comes back after a reload.

@@ -18,7 +18,8 @@
 // temos (#500): `so-o-que-temos` (checkbox) with `servico` (repeated, TMDB
 // provider ids); with no `servico`, the Casa's. `continuar` (a Session's
 // id) is "Continuar nela" (#548): the form goes to that Session's edit
-// instead of opening another. The Painel (#493): one `painel-<slider>` per
+// instead of opening another. On a new Session only, `tipo` (`filme` |
+// `serie`, films or Séries de TV, #512). The Painel (#493): one `painel-<slider>` per
 // slider, its step from 1 to 5, next to `painel-<slider>-padrao`, its
 // default step, which the request leaves out. The tag picker (#588): `tags`
 // (repeated, every chip, which pulls) and `so-tags` (repeated, the chips set
@@ -48,6 +49,12 @@ export const DEFAULT_SERIES_ORDER_CHOICE: SeriesOrderChoice = 'anterior'
 const seriesOrderChoices = Object.keys(
   SERIES_ORDER_CHOICES,
 ) as SeriesOrderChoice[]
+
+/** What the Session recommends, by its value in the form (#512): films
+ * or Séries de TV, never both. `filme` is the default. */
+export const KIND_CHOICES = { filme: 'film', serie: 'show' } as const
+export type KindChoice = keyof typeof KIND_CHOICES
+export const DEFAULT_KIND_CHOICE: KindChoice = 'filme'
 
 /** The oldest child the Restrição takes (the engine's `MAX_CHILD_AGE`). */
 export const MAX_CHILD_AGE = 17
@@ -82,6 +89,8 @@ export type SessionRequestForm = {
   /** Só o que temos (#500): the services asked, or none for the Casa's. */
   onlyOurs?: { services?: number[] }
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
+  /** Only for Séries de TV: films need no field. */
+  kind?: 'show'
   /** The Painel's steps off the default, by slider (the engine's
    * `Panel`). */
   panel?: Readonly<Record<string, number>>
@@ -282,6 +291,10 @@ function seriesOrder(form: FormData) {
     : SERIES_ORDER_CHOICES[choice]
 }
 
+/** `show` when the form asks for Séries de TV; nothing for films. */
+const kindOf = (form: FormData) =>
+  field(form, 'tipo') === 'serie' ? ('show' as const) : undefined
+
 const PANEL = 'painel-'
 const DEFAULT = '-padrao'
 
@@ -344,6 +357,7 @@ function read(form: FormData): SessionRequestForm {
   const asked = present({
     ...attendeesAndRule(form),
     ...contextOf(form),
+    kind: kindOf(form),
     household: field(form, 'casa'),
   })
   if (missingServices(asked)) throw new Refused('servicos')
@@ -368,7 +382,7 @@ export function parseSessionRequest(
  * `SessionRequestEdit`). */
 export type SessionRequestEditForm = Omit<
   SessionRequestForm,
-  'attendees' | 'rule' | 'by' | 'household'
+  'attendees' | 'rule' | 'by' | 'kind' | 'household'
 > & {
   /** The new group (#548); the current Presentes when left out. */
   attendees?: string[]
@@ -445,6 +459,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     watchlistOnly: checked(form, 'so-das-listas'),
     onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
+    kind: kindOf(form),
     panel: loose(() => panelOf(form)),
     ...tagsOf(form),
     household: field(form, 'casa'),

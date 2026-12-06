@@ -1,0 +1,14 @@
+[
+  {
+    "rated_at": "2025-03-10T21:00:00.000Z",
+    "rating": 9,
+    "type": "show",
+    "show": {"title": "Vila Serena", "year": 2019, "ids": {"trakt": 61, "imdb": "tt9050701", "tmdb": 90501}}
+  },
+  {
+    "rated_at": "2025-03-11T21:00:00.000Z",
+    "rating": 7,
+    "type": "show",
+    "show": {"title": "Série Perdida", "year": 2010, "ids": {"trakt": 62, "imdb": "tt9999901", "tmdb": 90599}}
+  }
+]

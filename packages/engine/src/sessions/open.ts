@@ -40,6 +40,7 @@ import {
   askedConstraintLabel,
   storedConstraints,
 } from '../recommendation/constraints/index.ts'
+import type { TitleKind } from '../recommendation/candidates.ts'
 import type { Panel } from '../recommendation/panel.ts'
 import { filmReason } from '../recommendation/reason.ts'
 import type {
@@ -136,12 +137,14 @@ const toYaml = (value: unknown): YamlValue => {
 }
 
 /** The request's context, as the Session keeps it (`_contexto`): the
- * request, the duration, the accepted Climas, the other Restrições and the
- * Painel's steps off the default. */
+ * request, the duration, the accepted Climas, the other Restrições, the
+ * Painel's steps off the default and `kind: show` on a Session of Séries de
+ * TV (#512; films write none). */
 export const sessionContext = (
   request: string | null,
   moods: ReadonlyArray<string>,
   constraints: ReadonlyArray<Constraint>,
+  kind: TitleKind = 'film',
   panel?: Panel,
 ): YamlValue => {
   const duration = constraints.find((c) => c.name === 'duration')
@@ -151,6 +154,7 @@ export const sessionContext = (
     max_duration: maxDuration,
     moods,
     constraints: storedConstraints(constraints),
+    ...(kind === 'show' && { kind }),
     // Only the steps off the default (#481), and nothing when all are.
     panel:
       panel !== undefined && Object.keys(panel).length > 0 ? panel : undefined,
@@ -166,6 +170,10 @@ const knownUtility = (
   )
   return known.length > 0 ? { utility: Object.fromEntries(known) } : {}
 }
+
+/** The kind a Session's context keeps: films unless it says `show`. */
+export const storedKind = (context: YamlValue | undefined): TitleKind =>
+  isMapping(context) && context.get('kind') === 'show' ? 'show' : 'film'
 
 /** The frontmatter fields that change when the Recomendação is redone
  * (`_campos_da_recomendacao`). Each film keeps its Motivo [reason] (#183),
@@ -411,6 +419,8 @@ export interface SessionSummary extends OpenSession {
   readonly stars: Readonly<Record<string, number>>
   /** The films of earlier versions the current one no longer has. */
   readonly earlier: ReadonlyArray<EarlierFilm>
+  /** `show` for a Sessão of Séries de TV (#512). */
+  readonly kind: TitleKind
   /** The Casa it started from (#489), or null. */
   readonly household: SessionHousehold | null
 }
@@ -465,6 +475,7 @@ const summary = (
     additions: additionsOf(front),
     stars: starsOf(front),
     earlier: earlierFilmsOf(front),
+    kind: storedKind(front.get('context')),
     household,
   }
 }

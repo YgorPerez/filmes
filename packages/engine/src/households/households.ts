@@ -171,6 +171,7 @@ export const createHousehold = (
             defaults: {},
             services: [],
             list: [],
+            episodes: [],
             arrivals: new Map(),
             rest: new Map(),
           }

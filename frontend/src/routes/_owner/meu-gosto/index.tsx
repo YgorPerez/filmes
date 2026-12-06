@@ -9,10 +9,11 @@ import { readMyPrograms } from '#/content/programs-page'
 import { readPushSettings } from '#/content/push'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
-import { readMyStart, readPersonPage } from '#/content/people'
+import { readMyStart, readPersonPage, readShows } from '#/content/people'
 import { profileNotice, readProfileSwitch } from '#/content/profile'
 import { readStremioPanel } from '#/content/stremio-page'
 import { readTraktPage } from '#/content/trakt'
+import { readShowDone, showSearch } from '#/content/show-progress'
 import { BlockedPeople } from '#/ui/blocked-people'
 import { HiddenNotice } from '#/ui/hidden-notice'
 import { ModerationStatus } from '#/ui/moderation-status'
@@ -32,6 +33,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
   staticData: { wide: true },
   validateSearch: (search: Record<string, unknown>) => ({
     ...personSearch(search),
+    ...showSearch(search),
     ...moderationSearch(search),
     perfil: profileNotice(search.perfil),
     // What her "Programas" did (#635).
@@ -52,6 +54,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       stremio,
       restore,
       push,
+      shows,
     ] = await Promise.all([
       readPersonPage({ data: context.owner.person }),
       readMyStart(),
@@ -66,6 +69,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
         ? null
         : readRestorePreview({ data: deps.restaurar }),
       readPushSettings(),
+      readShows({ data: context.owner.person }),
     ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
@@ -80,6 +84,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
           : null,
       pending,
       taste,
+      shows,
       profile,
       moderation,
       programs,
@@ -107,6 +112,7 @@ function MyTasteRoute() {
     stremio,
     restore,
     push,
+    shows,
   } = Route.useLoaderData()
   return (
     <PersonScreen
@@ -132,6 +138,8 @@ function MyTasteRoute() {
       problem={readProblemParam(campo)}
       editing={editar}
       saved={item}
+      shows={shows}
+      showDone={readShowDone(search)}
       programs={<ProgramList programs={programs} answer={programa} />}
       stremio={
         <StremioSection

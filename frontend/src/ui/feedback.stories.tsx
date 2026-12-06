@@ -131,6 +131,7 @@ export const WithSearch: Story = {
         ],
         people: [],
         genres: [],
+        shows: [],
         series: [],
       },
     },
@@ -181,6 +182,45 @@ export const Correcting: Story = {
     ).toBeChecked()
     await expect(
       canvas.getByRole('button', { name: FEEDBACK.form.correctSubmit }),
+    ).toBeVisible()
+  },
+}
+
+/** A Sessão of séries (#523): the show chosen, and up to which episode. */
+export const Show: Story = {
+  args: {
+    film: 'tt9050701',
+    page: {
+      ...PAGE,
+      kind: 'show',
+      recommendation: [{ position: 1, id: 'tt9050701', title: 'Vila Serena' }],
+      shows: {
+        tt9050701: {
+          episodes: [
+            {
+              episode: 'tt9050711',
+              season: 1,
+              number: 1,
+              code: 'T1E1',
+              title: 'Chegada',
+            },
+            {
+              episode: 'tt9050712',
+              season: 1,
+              number: 2,
+              code: 'T1E2',
+              title: 'A Maré Volta',
+            },
+          ],
+          start: 'tt9050711',
+        },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('combobox', { name: FEEDBACK.show.episodeLabel }),
     ).toBeVisible()
   },
 }

@@ -1,6 +1,7 @@
 import type { BillboardFilm, BillboardPerson } from '@filmes/engine'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
+import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
 import { Icon } from './billboard-icons'
 import { RewatchMarks } from './billboard-rewatch'
@@ -105,6 +106,7 @@ function SeenNote({
   onChange: (marks: FilmMarks) => void
 }) {
   const { marks: copy } = BILLBOARD
+  const kind = useTitleKind()
   const who = person.owner ? 'você' : person.name
   return (
     <div className="@container flex flex-col gap-sm rounded-field bg-card-stock px-lg py-md text-card-stock-ink">
@@ -113,7 +115,7 @@ function SeenNote({
         {copy.note(person.owner ? null : person.name)}
       </span>
       <Scale
-        label={copy.ratingLabel(who, position)}
+        label={copy.ratingLabel(who, position, kind)}
         value={marks.ratings[person.slug] ?? ''}
         onChange={(rating) =>
           onChange({
@@ -125,7 +127,7 @@ function SeenNote({
       <textarea
         rows={1}
         placeholder={copy.thought(who)}
-        aria-label={copy.thoughtLabel(who, position)}
+        aria-label={copy.thoughtLabel(who, position, kind)}
         value={marks.thoughts[person.slug] ?? ''}
         onChange={(e) =>
           onChange({
@@ -189,6 +191,7 @@ function Comment({
   onChange: (comment: string) => void
 }) {
   const { marks: copy } = BILLBOARD
+  const kind = useTitleKind()
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (opened) field.current?.focus()
@@ -198,7 +201,7 @@ function Comment({
       ref={field}
       rows={1}
       placeholder={copy.comment}
-      aria-label={copy.commentLabel(position)}
+      aria-label={copy.commentLabel(position, kind)}
       value={comment}
       onChange={(e) => onChange(e.target.value)}
       className={FIELD}
@@ -278,6 +281,7 @@ type MarksProps = {
  * marked (#277). */
 function SeenGroup({ film, people, marks, onChange }: MarksProps) {
   const { marks: copy } = BILLBOARD
+  const kind = useTitleKind()
   const seen = new Set(marks.seen)
   const [unfolded, setUnfolded] = useState(false)
   const folded = people.length > copy.seenFolded && !unfolded && seen.size === 0
@@ -294,7 +298,7 @@ function SeenGroup({ film, people, marks, onChange }: MarksProps) {
   return (
     <div
       role="group"
-      aria-label={copy.seenGroup(film.position)}
+      aria-label={copy.seenGroup(film.position, kind)}
       className="flex flex-wrap items-center gap-x-xs gap-y-sm"
     >
       {/* One shape for any number of Presentes: the label, Todos, then

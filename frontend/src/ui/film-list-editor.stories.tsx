@@ -79,6 +79,7 @@ export const WithSearch: Story = {
         people: [],
         genres: [],
         series: [],
+        shows: [],
       },
     },
   },

@@ -33,11 +33,13 @@ const ALL_DUMPS = [
   'genome_2021.zip',
   'ml-latest.zip',
   'title.principals.tsv.gz',
+  'title.episode.tsv.gz',
   'title.akas.tsv.gz',
   'wikidata-atores.json.gz',
   'wikidata-series.json.gz',
   'wikidata-subgeneros.json.gz',
   'wikidata-colecao.json.gz',
+  'wikidata-criador.json.gz',
   'wikipedia-competicoes.json.gz',
   'model-tags.jsonl.gz',
 ]
@@ -146,12 +148,17 @@ test('what it pins is what rebuild reads', async () => {
 
   await catalog.fixture.ok(rebuild, catalog.vars)
 
-  expect(await rows(catalog, 'SELECT id FROM filmes ORDER BY id')).toEqual([
-    ['tt0000009'],
-    ['tt0017839'],
-    ['tt0108052'],
-    ['tt0133093'],
+  expect(
+    await rows(catalog, 'SELECT id, kind FROM filmes ORDER BY id'),
+  ).toEqual([
+    ['tt0000009', 'film'],
+    ['tt0017839', 'film'],
+    ['tt0108052', 'film'],
+    ['tt0133093', 'film'],
+    ['tt0185906', 'show'],
+    ['tt0944947', 'show'],
   ])
+  expect(await rows(catalog, 'SELECT count(*) FROM episodios')).toEqual([[4]])
 })
 
 test('reports its progress, step by step', async () => {
@@ -167,32 +174,32 @@ test('reports its progress, step by step', async () => {
 
   expect(events[0]).toEqual({
     progress: 0,
-    total: 17,
+    total: 19,
     message: 'Baixando ml-32m.zip',
   })
   expect(events).toContainEqual({
-    progress: 7,
-    total: 17,
+    progress: 8,
+    total: 19,
     message: 'Consultando o QLever (ids)',
   })
   expect(events).toContainEqual({
-    progress: 14,
-    total: 17,
+    progress: 16,
+    total: 19,
     message: 'Lendo as competições na Wikipedia',
   })
   expect(events).toContainEqual({
-    progress: 15,
-    total: 17,
+    progress: 17,
+    total: 19,
     message: 'Consultando o QLever (rótulos)',
   })
   expect(events).toContainEqual({
-    progress: 16,
-    total: 17,
+    progress: 18,
+    total: 19,
     message: 'Buscando os títulos em português e os extras no TMDB',
   })
   expect(events.at(-1)).toEqual({
-    progress: 17,
-    total: 17,
+    progress: 19,
+    total: 19,
     message: 'Versões do Catálogo gravadas',
   })
 })
@@ -303,7 +310,7 @@ test('takes the ids by property from the WDQS when QLever gives incomplete JSON'
     readFileSync(join(folder, 'wikidata-ids.json'), 'utf8'),
   ) as { results: { bindings: Array<{ p: { value: string } }> } }
   writeFileSync(join(folder, 'wikidata-ids.json'), '{"results":{"bindings":[')
-  for (const property of ['P345', 'P4947', 'P6127', 'P4983', 'P577'])
+  for (const property of ['P345', 'P4947', 'P6127', 'P4983', 'P577', 'P4835'])
     writeFileSync(
       join(folder, `wikidata-ids-${property}.json`),
       JSON.stringify({
@@ -325,7 +332,7 @@ test('takes the ids by property from the WDQS when QLever gives incomplete JSON'
     Object.entries(dumps)
       .filter(([name]) => name.startsWith('wikidata-ids-'))
       .map(([, dump]) => dump['source']),
-  ).toEqual(['WDQS', 'WDQS', 'WDQS', 'WDQS', 'WDQS'])
+  ).toEqual(['WDQS', 'WDQS', 'WDQS', 'WDQS', 'WDQS', 'WDQS'])
   expect(
     await rows(
       catalog,
@@ -375,6 +382,7 @@ const groupOf = (query: string): string => {
   if (query.includes('?slug')) return 'ids'
   if (/VALUES \?p \{ wdt:P161 \}/.test(query)) return 'elenco'
   if (query.includes('wdt:P9584')) return 'colecao'
+  if (query.includes('wdt:P170 ')) return 'criador'
   return 'conteudo'
 }
 
@@ -669,6 +677,39 @@ test('the series query asks which root each class falls under (#165)', async () 
   ).toEqual([['Q1210827', 'Q24856']])
 })
 
+test('the Wikidata queries also ask TV series, and their creators in a group of their own (#509)', async () => {
+  const catalog = useCatalog('network')
+  const { fetch, asked } = fakeFetch()
+
+  await catalog.fixture.ok(update({ fetch }), catalog.vars)
+
+  // A group's query, not the labels' nor the festival editions'.
+  const byGroup = (group: string) =>
+    asked.filter(
+      (request) =>
+        request.query?.includes('SELECT DISTINCT ?item ?p ?valor') &&
+        groupOf(request.query) === group,
+    )
+  for (const group of [
+    'ids',
+    'elenco',
+    'conteudo',
+    'atores',
+    'subgeneros',
+    'criador',
+  ]) {
+    expect(byGroup(group).length).toBeGreaterThan(0)
+    for (const request of byGroup(group))
+      expect(request.query).toContain('wdt:P31/wdt:P279* wd:Q5398426')
+  }
+  // The creator in a dump of its own, so an older manifest still rebuilds.
+  expect(byGroup('criador')[0]!.query).toContain('VALUES ?p { wdt:P170 }')
+  expect(byGroup('conteudo')[0]!.query).not.toContain('wdt:P170')
+  // Série na ordem does not apply to shows (map #460, decision 5).
+  for (const request of byGroup('series'))
+    expect(request.query).not.toContain('Q5398426')
+})
+
 test('tries a busy host again after its Retry-After', async () => {
   const catalog = useCatalog('network')
   let busy = 2
@@ -790,10 +831,11 @@ test('a group QLever fails is asked to the WDQS by property', async () => {
     'wikidata-ids-P6127.json.gz',
     'wikidata-ids-P4983.json.gz',
     'wikidata-ids-P577.json.gz',
+    'wikidata-ids-P4835.json.gz',
   ])
   expect(events).toContainEqual({
-    progress: 7.1,
-    total: 17,
+    progress: 8.1,
+    total: 19,
     message:
       'QLever falhou (ids): HTTP Error 500: Server Error. Consultando o WDQS por predicado.',
   })

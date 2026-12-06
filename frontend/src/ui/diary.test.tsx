@@ -49,7 +49,10 @@ const CARD: FilmCard = {
   id: 'tt9000101',
   title: 'O Farol de Areia',
   originalTitle: null,
+  kind: 'film',
   year: 2012,
+  endYear: null,
+  seasons: null,
   runtime: null,
   directors: [],
   poster: null,
@@ -187,6 +190,7 @@ describe('registering a film', () => {
         people: [],
         genres: [],
         series: [],
+        shows: [],
       },
     }
     show({ search })

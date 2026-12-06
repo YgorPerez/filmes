@@ -75,6 +75,10 @@ export const groupYearInReviewPath = (
 export const householdYearInReviewPath = (household: string, year: number) =>
   `/casas/${slug(household)}/retrospectiva/${year}`
 
+/** A title's page (#472, #529): a film's under `/filme`, a Série de TV's
+ * under `/serie`. */
+export const titlePath = (id: string, kind: 'film' | 'show') =>
+  `/${kind === 'show' ? 'serie' : 'filme'}/${slug(id)}`
 /** Her Diário (#593): the entries, and the form that registers a film. */
 export const DIARY_PATH = '/diario'
 

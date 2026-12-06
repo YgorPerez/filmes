@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Galeria as the Dono browses it (#556): the posters, the count, the
 // filters (a plain GET form, read back by the route's own parser) and
 // "Mais filmes", a link to one more page.
@@ -223,9 +223,12 @@ it('says when no film passes, with a way back to the whole Galeria', () => {
   )
 
   expect(screen.getByText('Nenhum filme com esses filtros.')).toBeTruthy()
+  // The empty answer's link, and the filters panel's own.
   expect(
-    screen.getByRole('link', { name: 'Tirar os filtros' }).getAttribute('href'),
-  ).toBe('/galeria')
+    screen
+      .getAllByRole('link', { name: 'Tirar os filtros', hidden: true })
+      .map((link) => link.getAttribute('href')),
+  ).toEqual(['/galeria', '/galeria'])
   expect(screen.getByText('0 filmes')).toBeTruthy()
 })
 
@@ -316,6 +319,86 @@ describe('under a streaming service (#559)', () => {
       'O filtro de streaming não vale agora.',
     )
     expect(screen.getByText('1.234 filmes')).toBeTruthy()
+  })
+})
+
+describe('Filmes / Séries (#531)', () => {
+  const SHOWS: GalleryView = {
+    ...GALLERY,
+    films: [
+      {
+        id: 'tt9050701',
+        title: 'Vila Serena',
+        year: 2019,
+        rating: '8,4',
+        poster: null,
+        seen: null,
+        watchlist: null,
+      },
+    ],
+    total: 3,
+    more: false,
+  }
+  const kinds = () =>
+    screen.getByRole('navigation', { name: 'Filmes ou séries' })
+
+  it('switches by link, films marked as the current page with no kind', () => {
+    render(<GalleryScreen gallery={GALLERY} search={{ genero: 'Drama' }} />)
+
+    const films = within(kinds()).getByRole('link', { name: 'Filmes' })
+    const shows = within(kinds()).getByRole('link', { name: 'Séries' })
+    expect(films.getAttribute('aria-current')).toBe('page')
+    expect(shows.getAttribute('aria-current')).toBeNull()
+    expect(shows.getAttribute('href')).toBe('/galeria?tipo=serie&genero=Drama')
+  })
+
+  it('counts and names the Séries, and the filters keep the kind', async () => {
+    const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
+    render(
+      <GalleryScreen
+        gallery={SHOWS}
+        search={{ tipo: 'serie' }}
+        onSearch={onSearch}
+      />,
+    )
+
+    expect(screen.getByText('3 séries')).toBeTruthy()
+    expect(
+      within(screen.getByRole('list', { name: 'Séries' })).getByRole('link', {
+        name: 'Vila Serena (2019)',
+      }),
+    ).toBeTruthy()
+    expect(
+      within(kinds())
+        .getByRole('link', { name: 'Séries' })
+        .getAttribute('aria-current'),
+    ).toBe('page')
+    await userEvent.selectOptions(
+      within(filters()).getByLabelText('Gênero'),
+      'Drama',
+    )
+    expect(onSearch).toHaveBeenLastCalledWith({
+      tipo: 'serie',
+      genero: 'Drama',
+    })
+    await userEvent.click(within(kinds()).getByRole('link', { name: 'Filmes' }))
+    expect(onSearch).toHaveBeenLastCalledWith({})
+  })
+
+  it('with no series passing, the way back keeps the Séries', () => {
+    render(
+      <GalleryScreen
+        gallery={{ ...SHOWS, films: [], total: 0 }}
+        search={{ tipo: 'serie', nota: 9 }}
+      />,
+    )
+
+    expect(screen.getByText('Nenhuma série com esses filtros.')).toBeTruthy()
+    for (const link of screen.getAllByRole('link', {
+      name: 'Tirar os filtros',
+      hidden: true,
+    }))
+      expect(link.getAttribute('href')).toBe('/galeria?tipo=serie')
   })
 })
 

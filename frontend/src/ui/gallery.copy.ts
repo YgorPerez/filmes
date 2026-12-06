@@ -19,6 +19,12 @@ export const GALLERY = {
   lead: 'O Catálogo inteiro, filme a filme. Toque numa capa para abrir o filme.',
   count: (n: number) => (n === 1 ? '1 filme' : `${thousands(n)} filmes`),
   films: 'Filmes',
+  /** The Séries de TV (#531): the switch, the count and the grid. */
+  kinds: 'Filmes ou séries',
+  shows: 'Séries',
+  showCount: (n: number) => (n === 1 ? '1 série' : `${thousands(n)} séries`),
+  moreShows: 'Mais séries',
+  showsEmpty: 'Nenhuma série com esses filtros.',
   filters: 'Filtros',
   /** The phone's button that opens the filters, with how many are on. */
   filtersOn: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),

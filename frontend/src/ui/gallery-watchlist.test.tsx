@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Galeria's "Quero ver" (#566): the toggle in a poster's "…" menu, the
 // "Na minha lista" mark it leaves, and, for a film only an import brought,
 // the service where she removes it in place of the toggle.

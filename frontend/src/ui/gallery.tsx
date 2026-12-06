@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  GALLERY_PATH,
   filtersOn,
   galleryHref,
+  gallerySearch,
   type GallerySearch,
 } from '#/content/gallery-search'
 import type { NominationSession } from '#/content/gallery-nominate'
@@ -34,12 +34,36 @@ import { PageHead } from './kit/page-head'
 // filter applies at once. The count stays in sight: on the phone it sits
 // in a strip that sticks to the top with the button that opens the
 // filters in a sheet; from 900px the filters are a column at the left.
+// Above them, "Filmes" and "Séries" (#531): two links, since a page is of
+// one kind, which keep the other filters; the filters form carries the
+// kind along.
+
+/** The words of the page's kind: films or Séries de TV (#531). */
+const wordsOf = (search: GallerySearch) =>
+  search.tipo === 'serie'
+    ? {
+        list: GALLERY.shows,
+        count: GALLERY.showCount,
+        more: GALLERY.moreShows,
+        empty: GALLERY.showsEmpty,
+      }
+    : {
+        list: GALLERY.films,
+        count: GALLERY.count,
+        more: GALLERY.more,
+        empty: GALLERY.empty,
+      }
+
+/** The query with only its kind: the plain Galeria of that kind. */
+const kindOnly = (search: GallerySearch): { tipo?: 'serie' } =>
+  search.tipo === undefined ? {} : { tipo: search.tipo }
 
 /** The anchor of the `n`th poster, from 1: "Mais filmes" lands there. */
 const posterAnchor = (n: number) => `filme-${n}`
 
 function Grid({
   films,
+  label,
   focusOn,
   seen,
   lists,
@@ -48,6 +72,8 @@ function Grid({
   nominations,
 }: {
   films: GalleryView['films']
+  /** "Filmes" or "Séries". */
+  label: string
   seen: SeenMarks
   lists: WatchlistMarks
   /** The script is on and can post a Já vi, a "Quero ver" and an
@@ -70,7 +96,7 @@ function Grid({
   }, [films, focusOn])
   return (
     <ul
-      aria-label={GALLERY.films}
+      aria-label={label}
       className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
     >
       {films.map((film, i) => (
@@ -108,17 +134,21 @@ function Grid({
 function GoLink({
   href,
   go,
+  current = false,
   className,
   children,
 }: {
   href: string
   go?: () => void
+  /** The page it links to is this one. */
+  current?: boolean
   className: string
   children: ReactNode
 }) {
   return (
     <a
       href={href}
+      aria-current={current ? 'page' : undefined}
       onClick={
         go &&
         ((event) => {
@@ -150,7 +180,7 @@ function CountBar({
         className="font-display text-row-title tabular-nums"
       >
         {gallery.streaming === undefined
-          ? GALLERY.count(gallery.total)
+          ? wordsOf(search).count(gallery.total)
           : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
       </p>
       <button
@@ -177,16 +207,25 @@ function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
   )
 }
 
-/** No film on the page, and the way back to the whole Galeria; under a
- * streaming service that stopped at the reach, none found yet. */
-function Empty({ stopped, go }: { stopped: boolean; go?: () => void }) {
+/** No film on the page, and the way back to the whole Galeria of its
+ * kind; under a streaming service that stopped at the reach, none found
+ * yet. */
+function Empty({
+  search,
+  stopped,
+  go,
+}: {
+  search: GallerySearch
+  stopped: boolean
+  go?: () => void
+}) {
   return (
     <div className="flex flex-col items-start gap-md">
       <p className="font-display text-row-title">
-        {stopped ? GALLERY.emptySoFar : GALLERY.empty}
+        {stopped ? GALLERY.emptySoFar : wordsOf(search).empty}
       </p>
       <GoLink
-        href={GALLERY_PATH}
+        href={galleryHref(kindOnly(search))}
         go={go}
         className={buttonVariants({ variant: 'option' })}
       >
@@ -202,10 +241,13 @@ function MoreLink({
   href,
   go,
   stopped,
+  more,
 }: {
   href: string
   go?: () => void
   stopped: boolean
+  /** "Mais filmes" or "Mais séries". */
+  more: string
 }) {
   return (
     <GoLink
@@ -216,7 +258,7 @@ function MoreLink({
         className: 'self-center',
       })}
     >
-      {stopped ? GALLERY.lookMore : GALLERY.more}
+      {stopped ? GALLERY.lookMore : more}
     </GoLink>
   )
 }
@@ -301,21 +343,22 @@ function Results({
   sessions: ReadonlyArray<NominationSession> | undefined
   nominations: Nominations
 }) {
-  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
-  const firstNew = gallery.films.length + 1
   const stopped = gallery.streaming?.stopped === true
+  const words = wordsOf(search)
   return (
-    <section
-      aria-label={GALLERY.films}
-      className="flex min-w-0 flex-col gap-xl"
-    >
+    <section aria-label={words.list} className="flex min-w-0 flex-col gap-xl">
       <CountBar gallery={gallery} search={search} />
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
-        <Empty stopped={stopped} go={go && (() => go({}))} />
+        <Empty
+          search={search}
+          stopped={stopped}
+          go={go && (() => go(kindOnly(search)))}
+        />
       ) : (
         <Grid
           films={gallery.films}
+          label={words.list}
           focusOn={focusOn}
           seen={seen}
           lists={lists}
@@ -325,13 +368,77 @@ function Results({
         />
       )}
       {gallery.more && (
-        <MoreLink
-          href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
-          go={go && (() => go(nextPage, firstNew))}
+        <NextPage
+          search={search}
+          firstNew={gallery.films.length + 1}
+          go={go}
           stopped={stopped}
+          more={words.more}
         />
       )}
     </section>
+  )
+}
+
+/** "Mais filmes": one more page, the focus on its first poster. */
+function NextPage({
+  search,
+  firstNew,
+  go,
+  stopped,
+  more,
+}: {
+  search: GallerySearch
+  firstNew: number
+  go: ((next: GallerySearch, focus?: number | null) => void) | undefined
+  stopped: boolean
+  more: string
+}) {
+  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
+  return (
+    <MoreLink
+      href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
+      go={go && (() => go(nextPage, firstNew))}
+      stopped={stopped}
+      more={more}
+    />
+  )
+}
+
+/** "Filmes" and "Séries" (#531): links to the same filters of the other
+ * kind, from the first page; the page's own is the current one. */
+function KindSwitch({
+  search,
+  go,
+}: {
+  search: GallerySearch
+  go?: (next: GallerySearch) => void
+}) {
+  const kinds = [
+    [GALLERY.films, undefined],
+    [GALLERY.shows, 'serie'],
+  ] as const
+  return (
+    <nav aria-label={GALLERY.kinds} className="flex gap-xs">
+      {kinds.map(([label, tipo]) => {
+        const next = { ...search, tipo, paginas: undefined }
+        const current = search.tipo === tipo
+        return (
+          <GoLink
+            key={label}
+            href={galleryHref(next)}
+            go={go && (() => go(gallerySearch(next)))}
+            current={current}
+            className={buttonVariants({
+              variant: 'option',
+              className: current ? 'border-ink bg-ink text-surface' : '',
+            })}
+          >
+            {label}
+          </GoLink>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -376,6 +483,7 @@ export function GalleryScreen({
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY.title} lead={GALLERY.lead} />
+      <KindSwitch search={search} go={go && ((next) => go(next))} />
       <GalleryShelves
         search={search}
         topRated={gallery.options.topRated.size}
@@ -385,6 +493,7 @@ export function GalleryScreen({
         <GalleryFilters
           options={gallery.options}
           search={search}
+          keep={kindOnly(search)}
           onSearch={go && ((next) => go(next))}
         />
         <Results
