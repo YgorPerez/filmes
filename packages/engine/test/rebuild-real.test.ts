@@ -630,7 +630,7 @@ test('a recommendation from the real catalog gives the IMDb credit', async () =>
   })
 })
 
-test('the original title comes from title.basics and the Brazilian one from the Wikidata pt label', async () => {
+test('the original title comes from title.basics and the Brazilian one from the best title source (#467)', async () => {
   const pinned = usePinnedDumps()
   await rebuilt(pinned)
   const titlesOf = async (film: string) => {
@@ -638,17 +638,58 @@ test('the original title comes from title.basics and the Brazilian one from the 
     return [card.title, card.originalTitle, card.brTitle]
   }
 
-  expect(await titlesOf('tt0017839')).toEqual(['Two Days', 'Dva dnya', null])
+  // Two Days has only IMDb akas: the BR one without types beats the
+  // festival one written before it, and a type not listed comes last.
+  expect(await titlesOf('tt0017839')).toEqual([
+    'Two Days',
+    'Dva dnya',
+    'Dois Dias',
+  ])
+  // Schindler's List has a BR aka (imdbDisplay over working) and both
+  // Wikidata labels: the aka wins.
   expect(await titlesOf('tt0108052')).toEqual([
     "Schindler's List",
     "Schindler's List",
     'A Lista de Schindler',
   ])
+  // The Matrix has no BR aka: the Wikidata pt-br label beats the pt one.
   expect(await titlesOf('tt0133093')).toEqual([
     'The Matrix',
     'The Matrix',
-    null,
+    'Matrix',
   ])
+})
+
+test('keeps only the BR and original akas of films in the Catálogo (#467)', async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  expect(
+    await query(
+      "SELECT filme_id, titulo, fonte FROM titulos WHERE fonte IN ('IMDb BR', 'IMDb original', 'Wikidata pt-br') AND filme_id IN ('tt0017839', 'tt0108052', 'tt0133093') ORDER BY filme_id, fonte, rowid",
+    ),
+  ).toEqual([
+    ['tt0017839', 'Dois Dias', 'IMDb BR'],
+    ['tt0017839', 'Dois Dias na Mostra', 'IMDb BR'],
+    ['tt0017839', 'Dois Dias na TV', 'IMDb BR'],
+    ['tt0017839', 'Dva dnya', 'IMDb original'],
+    ['tt0108052', 'A Lista de Schindler', 'IMDb BR'],
+    ['tt0108052', 'Lista de Schindler', 'IMDb BR'],
+    ['tt0108052', "Schindler's List", 'IMDb original'],
+    ['tt0108052', 'Lista de Schindler, A', 'Wikidata pt-br'],
+    ['tt0133093', 'The Matrix', 'IMDb original'],
+    ['tt0133093', 'Matrix', 'Wikidata pt-br'],
+  ])
+})
+
+test('takes a manifest without the IMDb akas (#467)', async () => {
+  const pinned = usePinnedDumps(without('title.akas.tsv.gz'))
+  await rebuilt(pinned)
+
+  const card = await pinned.fixture.ok(
+    filmCard({ film: 'tt0108052' }),
+    pinned.vars,
+  )
+  expect(card.brTitle).toBe('Lista de Schindler, A')
 })
 
 test('the genres of a recommendation come from title.basics', async () => {
