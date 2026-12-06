@@ -1,4 +1,4 @@
-// The Galeria (#556) over the build and the fixture's 94 films, as Bruno:
+// The Galeria (#556) over the build and the fixture's 96 films, as Bruno:
 // a genre and "Não vi" narrow it and go into the address, "Mais filmes"
 // adds the next page, and a poster opens the film's page. Once with the
 // JavaScript and once without it. Read only.
@@ -48,7 +48,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   await tab(page, 'Galeria').click()
 
   await expect(page).toHaveURL(/\/galeria$/)
-  await expect(page.getByText('94 filmes')).toBeVisible()
+  await expect(page.getByText('96 filmes')).toBeVisible()
   await expect(posters(page)).toHaveCount(24)
   await expect(
     page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
@@ -70,7 +70,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   const close = filters(page).getByRole('button', { name: 'Fechar' })
   if (await close.isVisible()) await close.click()
 
-  await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('94 filmes')
+  await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('96 filmes')
   await farolIsOut(page)
 
   await morePosters(page)
