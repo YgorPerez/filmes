@@ -70,7 +70,8 @@ export interface SourceFilms {
   readonly watchlist: number
 }
 
-/** Her films of the source whose Fatos' ids start with `kind:`. */
+/** Her films of the source whose Fatos' ids start with `kind:`; her
+ * Séries de TV are not counted. */
 const sourceFilms = (
   db: Connection,
   slug: string,
@@ -78,8 +79,10 @@ const sourceFilms = (
 ): Effect.Effect<SourceFilms, SqliteError> =>
   Effect.gen(function* () {
     const prefix = `${kind}:%`
+    // Films only: a Série de TV is not a film (#514).
     const of = (table: string) =>
-      `SELECT filme_id FROM ${table} WHERE pessoa = ? AND fato_id LIKE ?`
+      `SELECT filme_id FROM ${table} WHERE pessoa = ? AND fato_id LIKE ?
+       AND filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')`
     const count = (sql: string, ...params: string[]) =>
       Effect.map(db.get(sql, ...params), (row) => Number(row?.n ?? 0))
     return {

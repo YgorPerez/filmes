@@ -36,6 +36,9 @@ export interface TasteChange {
   readonly newSeen: number
 }
 
+/** A Série de TV is not a film here (#514): her Notas list counts films. */
+const FILMS = "filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')"
+
 /** Her Notas in force and seen films now. */
 export const tasteSnapshot = (
   db: Connection,
@@ -43,11 +46,11 @@ export const tasteSnapshot = (
 ): Effect.Effect<TasteSnapshot, SqliteError> =>
   Effect.gen(function* () {
     const ratings = yield* db.all(
-      'SELECT filme_id, nota FROM notas_vigentes WHERE pessoa = ?',
+      `SELECT filme_id, nota FROM notas_vigentes WHERE pessoa = ? AND ${FILMS}`,
       slug,
     )
     const seen = yield* db.all(
-      'SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?',
+      `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ? AND ${FILMS}`,
       slug,
     )
     return {
