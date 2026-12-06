@@ -126,6 +126,24 @@ describe('evaluate', () => {
     assert.ok(existsSync(evaluation.file))
     // 300 weight sets × 4 Pessoas: about 20 s alone, more under a full check.
   }, 180_000)
+
+  test('replays the Sessions without a report (#553)', async () => {
+    const fixture = useFixture()
+    makeAdmin(fixture, 'bruno')
+    const reports = join(fixture.root, 'avaliacoes')
+    const c = await connect(fixture, 'bruno', { FILMES_AVALIACOES: reports })
+    const opened = await c.ok('recommend', { attendees: ['bruno'], count: 5 })
+
+    const replay = await c.ok('evaluate', { replaySessions: true })
+
+    assert.deepEqual(
+      replay.sessions.map((s: any) => s.top5.map((f: any) => f.id)),
+      [opened.films.map((f: any) => f.id)],
+    )
+    assert.equal(replay.summary.sessions, 1)
+    assert.equal(replay.summary.refusedTop5, 0)
+    assert.equal(existsSync(reports), false)
+  })
 })
 
 describe('the admin option of an edge that knows the Pessoa', () => {

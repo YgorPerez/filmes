@@ -17,6 +17,7 @@ import type {
 import { Operations } from './operations'
 import { OPERATIONS } from './operations.copy'
 import { EvaluationSection } from './operations-evaluation'
+import { REPLAY } from './operations.fixture'
 
 afterEach(cleanup)
 
@@ -42,6 +43,7 @@ const page = (over: Partial<OperationsPage> = {}): OperationsPage => ({
   push: STATUS,
   evaluation: IDLE,
   consult: null,
+  replay: null,
   schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
   ...over,
 })
@@ -775,5 +777,31 @@ describe('the page', () => {
     expect(screen.getAllByRole('alert')[0]!.textContent).toContain(
       OPERATIONS.refusals[refusal],
     )
+  })
+})
+
+describe('the replay of the Sessions (#553)', () => {
+  it('asks by the query, then gives the averages and each Session', () => {
+    show(page())
+    const area = region(OPERATIONS.replay.title)
+    expect(within(area).queryByRole('table')).toBeNull()
+    const button = within(area).getByRole('button', {
+      name: OPERATIONS.replay.run,
+    })
+    expect(button.closest('form')?.getAttribute('method')).toBe('get')
+    cleanup()
+
+    show(page({ replay: REPLAY }))
+    const shown = region(OPERATIONS.replay.title)
+    expect(within(shown).getByText('2 Sessões')).toBeTruthy()
+    expect(
+      within(shown)
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.textContent),
+    ).toEqual([
+      '2026-11-22-iara-lorenzo3812.40040%',
+      '2026-11-29-lorenzo11.204.0000%',
+    ])
   })
 })
