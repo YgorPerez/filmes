@@ -17,8 +17,8 @@ import type {
   RequestOptions,
   SessionPreset,
 } from '#/platform/sessions'
+import { HouseholdChips } from './household-chips'
 import { ImportsFrame } from './imports'
-import { durationOf, presetSummary } from './program-summary'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -40,6 +40,7 @@ import {
   Submit,
   TextField,
 } from './person-parts'
+import { durationOf, presetSummary } from './preset-summary'
 import { SESSIONS, spoken } from './sessions.copy'
 import { WithPeople } from './with-people'
 import { WITH_PEOPLE } from './with-people.copy'
@@ -520,6 +521,11 @@ function NewSessionForm({
         onPick={live ? films.take : undefined}
         busy={busy}
         owner={options.people.find((p) => p.owner)?.name}
+      />
+      <HouseholdChips
+        households={options.households ?? []}
+        chosen={asked.household}
+        busy={busy !== null}
       />
       <AttendeeOptions people={options.people} selected={asked.attendees} />
       <Presets presets={options.presets} busy={busy} />

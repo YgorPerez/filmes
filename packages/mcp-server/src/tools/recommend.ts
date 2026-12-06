@@ -1,4 +1,3 @@
-import { Effect } from 'effect'
 import {
   personIds,
   recommendSession,
@@ -6,8 +5,9 @@ import {
   withProgram,
   withWatchProviders,
 } from '@filmes/engine'
+import { Effect } from 'effect'
 import { z } from 'zod'
-import { defineTool, imdbId, sessionId } from '../tool.ts'
+import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
 
 /** The Climas of `config/moods.toml`; a test keeps them equal. */
 export const MOODS = [
@@ -94,7 +94,19 @@ export default defineTool({
     attendees: z
       .array(person)
       .min(1)
-      .describe('Presentes da Sessão, ex.: ["dono", "ana"]'),
+      .optional()
+      .describe(
+        'Presentes da Sessão, ex.: ["dono", "ana"]; sem eles, só com household, que põe os membros da Casa',
+      ),
+    household: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'Sessão nova a partir de uma Casa (slug ou nome; "lá em casa" é a Casa do Dono, `household` list): sem attendees, ' +
+          'os membros dela são os Presentes, e cada padrão dela (Climas, Nada de, criança, duração, anos, idioma, só inédito, ' +
+          'nada lento, nada triste) vale quando o pedido não dá o campo; o que o pedido dá vence. A Sessão guarda a Casa. Sem session',
+      ),
     rule: z
       .enum(['default', 'average', 'by'])
       .optional()
@@ -310,15 +322,24 @@ export default defineTool({
       .object({
         services: z
           .array(z.number().int().positive())
+          .optional()
           .describe(
             'os ids dos provedores no TMDB (Netflix 8, Prime Video 119, Disney+ 337, Max 1899, Globoplay 307, ' +
-              'Apple TV+ 350, Paramount+ 531, Mubi 11); vazio, com session, tira o filtro que a Sessão trazia',
+              'Apple TV+ 350, Paramount+ 531, Mubi 11); para "só o que temos", os `services` da Casa (`household` read); ' +
+              'vazio, com session, tira o filtro que a Sessão trazia',
+          ),
+        household: z
+          .string()
+          .optional()
+          .describe(
+            'a Casa (slug ou nome) cuja Coleção também passa ("na coleção da Casa"), mesmo sem oferta no Brasil. ' +
+              'Numa Sessão da Casa (`household` do recommend, ou refazendo uma), vem sozinha',
           ),
       })
       .optional()
       .describe(
         '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
-          'grátis ou com anúncios (aluguel e compra não contam). Filme sem dado do Brasil não se confirma e sai. ' +
+          'grátis ou com anúncios (aluguel e compra não contam), ou que está na Coleção da Casa. Filme sem dado do Brasil não se confirma e sai. ' +
           'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
       ),
     noSimilar: z
@@ -338,24 +359,23 @@ export default defineTool({
           'e o resto do pedido vale sobre o do Programa. A Sessão não grava o Programa. Desconhecido é unknown_program',
       ),
   }),
-  run: ({ child, childAge, request, program, ...rest }) => {
-    const asked = {
-      ...rest,
-      request: request ?? null,
-      ...(childAge !== undefined
-        ? { child: childAge }
-        : child
-          ? { child: 0 }
-          : {}),
-    }
-    const resolved = withPersonIds(asked)
-    const programmed =
-      program === undefined
-        ? resolved
-        : Effect.flatMap(resolved, (r) => withProgram(program, r))
-    return Effect.flatMap(
-      Effect.flatMap(programmed, recommendSession),
-      withWatchProviders,
-    )
-  },
+  run: ({ child, childAge, request, program, attendees, ...rest }) =>
+    Effect.gen(function* () {
+      if (attendees === undefined && rest.household === undefined)
+        return yield* invalidUsage('informe attendees ou household')
+      const asked = yield* withPersonIds({
+        ...rest,
+        attendees: attendees ?? [],
+        request: request ?? null,
+        ...(childAge !== undefined
+          ? { child: childAge }
+          : child
+            ? { child: 0 }
+            : {}),
+      })
+      const recommendation = yield* recommendSession(
+        program === undefined ? asked : yield* withProgram(program, asked),
+      )
+      return yield* withWatchProviders(recommendation)
+    }),
 })

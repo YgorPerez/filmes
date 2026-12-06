@@ -31,6 +31,7 @@ describe('the server', () => {
         'shelves',
         'browse_catalog',
         'person',
+        'household',
         'import',
         'import_queue',
         'export',
