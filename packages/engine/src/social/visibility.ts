@@ -28,6 +28,8 @@ export interface SocialItem {
   readonly visibility: 'public' | 'private'
   /** Oculto by an admin (#603). */
   readonly hidden: boolean
+  /** Its target, `<kind>:<id>` (`targets.ts`), when it has one. */
+  readonly target?: string
 }
 
 /** The rule for one viewer, loaded once per request. */

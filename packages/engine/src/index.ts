@@ -925,6 +925,34 @@ export {
   type ListsOfInput,
 } from './social/lists.ts'
 export {
+  heart,
+  unheart,
+  type HeartInput,
+  type HeartResult,
+} from './social/hearts.ts'
+export {
+  COMMENT_MAX,
+  COMMENT_PAGE_SIZE,
+  comment,
+  commentEdit,
+  commentRemove,
+  publicComments,
+  type CommentEditInput,
+  type CommentInput,
+  type CommentPage,
+  type CommentRemoveInput,
+  type CommentRemoveResult,
+  type CommentsInput,
+  type PublicCommentJson,
+} from './social/comments.ts'
+export type { PublicComment } from './social/comment-file.ts'
+export {
+  socialCounts,
+  type SocialCount,
+  type SocialCountsInput,
+} from './social/social-counts.ts'
+export { socialTarget } from './social/targets.ts'
+export {
   FOLLOW_PAGE_SIZE,
   follow,
   followers,
