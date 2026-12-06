@@ -69,6 +69,9 @@ export interface LetterboxdRow {
   /** Look first at the Catálogo's titles (`catalog-title.ts`): the
    * generic CSV's rows (#645). */
   readonly byCatalogTitle?: boolean
+  /** Look first at the Catálogo's titles of any year, the row having
+   * none: the Netflix history's rows (#644). */
+  readonly byAnyTitle?: boolean
 }
 
 /** A stable id for the pair (Name, Year), even when two names make the
