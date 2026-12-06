@@ -2,9 +2,10 @@
 // them. A new slider is a new file in this folder exporting a `Slider`,
 // added here, with its table in `config/panel.toml`.
 
+import { era } from './era.ts'
 import { popularity } from './popularity.ts'
 
-export const SLIDERS = [popularity] as const
+export const SLIDERS = [popularity, era] as const
 
 /** A slider's name in code, as the request and `panel.toml` say it. */
 export type SliderName = (typeof SLIDERS)[number]['name']
