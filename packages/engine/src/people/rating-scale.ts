@@ -15,8 +15,23 @@ import {
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { num } from '../sqlite/row.ts'
+import { num, text } from '../sqlite/row.ts'
 import { resolvePerson } from './people.ts'
+
+const OWN_BY_PERSON = `
+SELECT pessoa, count(*) AS n FROM notas_vigentes
+WHERE tipo = 'nota' AND NOT par_a_par GROUP BY pessoa
+`
+
+/** Every Pessoa's count of Notas on her scale, by slug; one absent has
+ * none. */
+export const ownRatingCounts = (
+  db: Connection,
+): Effect.Effect<Map<string, number>, SqliteError> =>
+  Effect.map(
+    db.all(OWN_BY_PERSON),
+    (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])),
+  )
 
 const OWN = `
 SELECT nota, count(*) AS quantidade FROM notas_vigentes
@@ -29,6 +44,17 @@ const counts = (rows: ReadonlyArray<Row>): Map<number, number> =>
 const ownCounts = (db: Connection, person: string) =>
   Effect.map(db.all(OWN, person), counts)
 
+/** How many Notas of her own `person` has on her scale. */
+export const ownRatingCount = (
+  db: Connection,
+  person: string,
+): Effect.Effect<number, SqliteError> =>
+  Effect.map(ownCounts(db, person), (own) => {
+    let n = 0
+    for (const count of own.values()) n += count
+    return n
+  })
+
 /** Whether `person` has fewer Notas of her own than `[rating_percentile]
  * min_ratings`: a guest or someone new, read on the population. */
 export const hasFewRatings = (
@@ -36,11 +62,10 @@ export const hasFewRatings = (
   person: string,
   weights: Pick<Weights, 'rating_percentile'>,
 ): Effect.Effect<boolean, SqliteError> =>
-  Effect.map(ownCounts(db, person), (own) => {
-    let n = 0
-    for (const count of own.values()) n += count
-    return n < weights.rating_percentile.min_ratings
-  })
+  Effect.map(
+    ownRatingCount(db, person),
+    (n) => n < weights.rating_percentile.min_ratings,
+  )
 
 /** The scale of `person` in `db`, with the cuts of `weights`. */
 export const readRatingScale = (

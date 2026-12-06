@@ -91,6 +91,7 @@ export const HOME = {
         title: 'Meu gosto: dê 10 notas ou importe',
         text: 'Dê nota a filmes que você já viu, ou traga as suas notas do Letterboxd, do Trakt, do IMDb ou do Simkl.',
         rate: 'Dar notas',
+        ratingMode: 'Avaliar o que já vi',
         import: 'Importar',
       },
       connector: {

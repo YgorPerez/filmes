@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The app shell around every Dono page: the top bar with the avatar's
-// menu, the four tabs in their two places, and the push strip for an admin.
+// menu, the five tabs in their two places, and the push strip for an admin.
 import type { PushStatus } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
@@ -62,7 +62,7 @@ describe('AppShell', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
-  it('has the four tabs in both places', () => {
+  it('has the five tabs in both places', () => {
     show({ admin: true })
     const bars = tabBars()
     expect(bars).toHaveLength(2)
@@ -74,6 +74,7 @@ describe('AppShell', () => {
       ).toEqual([
         ['Início', '/'],
         ['Sessões', '/sessoes'],
+        ['Galeria', '/galeria'],
         ['Pessoas', '/pessoas'],
         ['Meu gosto', '/meu-gosto'],
       ])
@@ -118,6 +119,7 @@ describe('AppShell, the tabs and the menu', () => {
     ['/', 'Início'],
     ['/sessoes/2026-11-20-1', 'Sessões'],
     ['/sessoes/2026-11-20-1/contar', 'Sessões'],
+    ['/galeria', 'Galeria'],
     ['/pessoas/vera', 'Pessoas'],
     ['/pessoas/vera/importar', 'Pessoas'],
     ['/casas', 'Pessoas'],

@@ -1,37 +1,46 @@
-// The Indicação's address (#506): the page's search and the Dono's way in
-// from her Cartaz.
+// The Indicação's address (#506): the page's path and its search.
 import { describe, expect, it } from 'vite-plus/test'
-import { nominateSearch, ownNominatePath } from './nominate-address'
+import {
+  nominatePath,
+  nominateSearch,
+  ownNominatePath,
+} from './nominate-address'
 
 describe('the Indicação address', () => {
-  it('reads the refusal and the failure, and drops what is not one', () => {
-    expect(
-      nominateSearch({
-        sessao: 's',
-        chave: 'k',
-        presente: 'iara',
-        buscar: ' farol ',
-        recusa: 'já está na lista',
-        erro: '1',
-      }),
-    ).toMatchObject({ buscar: 'farol', recusa: 'já está na lista', erro: 1 })
-    expect(nominateSearch({ erro: 1 }).erro).toBe(1)
-    expect(nominateSearch({ recusa: 'x'.repeat(400) }).recusa).toHaveLength(300)
-    const empty = nominateSearch({ recusa: '', erro: '2' })
-    expect(empty.recusa).toBeUndefined()
-    expect(empty.erro).toBeUndefined()
-    expect(nominateSearch({ recusa: 3 }).recusa).toBeUndefined()
+  it('carries the link and the chosen Presente', () => {
+    expect(nominatePath('s', 'k', 'iara')).toBe(
+      '/participar/indicar?sessao=s&chave=k&presente=iara',
+    )
   })
 
-  it('opens the Dono’s Indicação from the link of her Cartaz', () => {
+  it("opens the Dono's own Indicação from her Cartaz's link", () => {
     expect(
-      ownNominatePath(
-        'https://cinema.example/participar?sessao=s&chave=k',
-        'ygor',
-      ),
+      ownNominatePath('https://x.test/participar?sessao=s&chave=k', 'ygor'),
     ).toBe('/participar/indicar?sessao=s&chave=k&presente=ygor')
-    expect(ownNominatePath('https://cinema.example/participar', 'ygor')).toBe(
+    expect(ownNominatePath('https://x.test/participar', 'ygor')).toBe(
       '/participar/indicar?sessao=&chave=&presente=ygor',
     )
+  })
+
+  it("keeps the engine's refusal, cut, and the failure flag", () => {
+    const search = nominateSearch({
+      sessao: 's',
+      recusa: 'x'.repeat(400),
+      erro: '1',
+    })
+    expect(search.recusa).toHaveLength(300)
+    expect(search.erro).toBe(1)
+    expect(nominateSearch({ erro: 1 }).erro).toBe(1)
+  })
+
+  it('trims the search', () => {
+    expect(nominateSearch({ buscar: ' farol ' }).buscar).toBe('farol')
+  })
+
+  it('drops an empty refusal and any other failure value', () => {
+    const search = nominateSearch({ recusa: '', erro: '2' })
+    expect(search.recusa).toBeUndefined()
+    expect(search.erro).toBeUndefined()
+    expect(nominateSearch({ recusa: 3 }).recusa).toBeUndefined()
   })
 })

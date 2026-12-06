@@ -4,6 +4,7 @@
 import type { Tool } from '../tool.ts'
 import answerBillboard from './answer-billboard.ts'
 import billboard from './billboard.ts'
+import browseCatalog from './browse-catalog.ts'
 import confirmTonight from './confirm-tonight.ts'
 import consult from './consult.ts'
 import contentNotes from './content-notes.ts'
@@ -41,6 +42,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   contentNotes,
   releases,
   shelves,
+  browseCatalog,
   person,
   household,
   importTool,
