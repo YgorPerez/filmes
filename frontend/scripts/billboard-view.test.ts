@@ -1,13 +1,13 @@
 // The Cartaz's MCP Apps view as the host gets it (#111): the single HTML
 // file `billboard-view.ts` builds, the same one committed for the MCP
-// server, run in jsdom with a fake host on the other side of `postMessage`.
+// server, run in happy-dom with a fake host on the other side of `postMessage`.
 // The frame has no storage (T3 Code's has none), so the Cartaz must work
 // keeping nothing.
 
 import { readFileSync } from 'node:fs'
 import { within } from '@testing-library/dom'
 import { billboardText } from '@filmes/engine/billboard-text'
-import { JSDOM } from 'jsdom'
+import { Window } from 'happy-dom'
 import { beforeAll, describe, expect, it } from 'vite-plus/test'
 import { MODEL } from '../src/ui/billboard.fixture.ts'
 import { SEND_STATUS } from '../src/ui/billboard-send.copy.ts'
@@ -39,13 +39,12 @@ function open(options: { toolsFail?: boolean } = {}) {
   const sent: Message[] = []
   const copied: string[] = []
   const waiting = new Map<string, (message: Message) => void>()
-  let view: JSDOM['window'] | undefined
+  let view: Window | undefined
   const reply = (data: unknown) =>
     view?.dispatchEvent(
-      new view.MessageEvent('message', {
-        data,
-        source: view as unknown as Window,
-      }),
+      // From its parent: the page's own `window`, which in happy-dom is
+      // not the Window object outside it.
+      new view.MessageEvent('message', { data, source: view.eval('window') }),
     )
   const answers: Record<string, (m: Message) => unknown> = {
     'ui/initialize': () => ({
@@ -97,31 +96,29 @@ function open(options: { toolsFail?: boolean } = {}) {
       reply({ jsonrpc: '2.0', id: message.id, result: answer(message) })
     waiting.get(message.method ?? '')?.(message)
   }
-  const dom = new JSDOM(html, {
-    runScripts: 'dangerously',
-    pretendToBeVisual: true,
+  // The view's one script runs in the page, as in the host's frame.
+  const window = new Window({
     url: 'https://sandbox.example/',
-    beforeParse(window) {
-      // The host's end of the bridge: what the view posts to its parent.
-      window.postMessage = (message: Message) => host(message)
-      // The host sizes the frame from it; jsdom has none.
-      window.ResizeObserver = class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      }
-      Object.defineProperty(window, 'localStorage', {
-        get() {
-          throw new window.DOMException('sem storage', 'SecurityError')
-        },
-      })
-      Object.defineProperty(window.navigator, 'clipboard', {
-        value: { writeText: async (text: string) => void copied.push(text) },
-      })
+    settings: {
+      enableJavaScriptEvaluation: true,
+      suppressInsecureJavaScriptEnvironmentWarning: true,
     },
   })
+  // The host's end of the bridge: what the view posts to its parent.
+  window.postMessage = (message: Message) => host(message)
+  Object.defineProperty(window, 'localStorage', {
+    get() {
+      throw new window.DOMException('sem storage', 'SecurityError')
+    },
+  })
+  Object.defineProperty(window.navigator, 'clipboard', {
+    value: { writeText: async (text: string) => void copied.push(text) },
+  })
+  window.document.write(html)
+  const dom = { window }
   view = dom.window
-  const page = within(dom.window.document.body)
+  // happy-dom's own element types, the same DOM to Testing Library.
+  const page = within(dom.window.document.body as unknown as HTMLElement)
   /** The next message of `method` the view sends. */
   const next = (method: string) =>
     new Promise<Message>((resolve) => waiting.set(method, resolve))
@@ -134,7 +131,8 @@ describe('the bundled view', () => {
   })
 
   it('fits the default CSP of MCP Apps: everything inline, no fonts', () => {
-    const { document } = new JSDOM(html).window
+    const { document } = new Window()
+    document.write(html)
     const scripts = [...document.querySelectorAll('script')]
     expect(scripts.map((s) => s.src)).toEqual([''])
     expect(document.querySelectorAll('link')).toHaveLength(0)

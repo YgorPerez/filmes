@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Compatibilidade on the Pessoa page (#403): each other Pessoa with
 // enough films in common, her agreement and the films where the two agree
 // and diverge most.

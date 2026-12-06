@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { readMyModeration } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
@@ -85,6 +86,9 @@ function MyTasteRoute() {
       editing={editar}
       saved={item}
       banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
+      previewAdjustment={(link, level) =>
+        readAdjustmentPreview({ data: { person: owner.person, link, level } })
+      }
     >
       <BlockedPeople people={moderation.blocked}>
         <ModerationStatus

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "filmes": {
+      "type": "http",
+      "url": "https://cinema.temestudo.cloud/mcp",
+      "headersHelper": "node frontend/scripts/mcp-token.ts headers"
+    }
+  }
+}
