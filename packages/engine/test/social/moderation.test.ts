@@ -7,6 +7,10 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   block,
   canSee,
+  comment,
+  diaryAdd,
+  diaryEntry,
+  diaryList,
   dismissFlag,
   flag,
   flags,
@@ -14,7 +18,11 @@ import {
   followers,
   following,
   hide,
+  listCreate,
+  listGet,
+  listsOf,
   profileHide,
+  publicComments,
   publicProfile,
   signIn,
   unblock,
@@ -239,7 +247,7 @@ describe('flag', () => {
         ),
       ),
     ).toBe('invalid_usage/self_flag')
-    for (const target of ['diary:1', 'profile', 'beto'])
+    for (const target of ['film:1', 'profile', 'beto'])
       expect(
         await codeOf(fixture.run(flag({ target, reason: 'spam' }), {}, ana.as)),
       ).toBe('invalid_usage/invalid_target')
@@ -363,10 +371,104 @@ describe('hide', () => {
     )
 
     expect(again.new).toBe(false)
-    for (const target of ['profile:ninguem', 'list:1'])
+    for (const target of ['profile:ninguem', 'list:1', 'film:tt9000101'])
       expect(
         await codeOf(fixture.run(hide({ target, reason: 'x' }), {}, vera.as)),
-      ).toBe(target === 'list:1' ? 'invalid_usage/invalid_target' : 'not_found')
+      ).toBe(
+        target.startsWith('film:')
+          ? 'invalid_usage/invalid_target'
+          : 'not_found',
+      )
+  })
+
+  test('a Diário entry, a Lista and a comment are reported and hidden', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const beto = await signUp(fixture, 'beto', 'Beto')
+    const carla = await signUp(fixture, 'carla', 'Carla')
+    const vera = await signUpAdmin(fixture, 'vera', 'Vera')
+    const entry = await fixture.ok(
+      diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol.' }),
+      {},
+      ana.as,
+    )
+    const list = await fixture.ok(
+      listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
+      {},
+      ana.as,
+    )
+    const review = `diary:${entry.id}`
+    const said = await fixture.ok(
+      comment({ target: review, text: 'Spam' }),
+      {},
+      beto.as,
+    )
+    const targets = [review, `list:${list.id}`, `comment:${said.id}`]
+    for (const target of targets)
+      await fixture.ok(flag({ target, reason: 'spam' }), {}, carla.as)
+    expect(
+      (await fixture.ok(flags({}), {}, vera.as)).map((f) => [
+        f.target,
+        f.owner,
+      ]),
+    ).toEqual([
+      [review, 'ana'],
+      [`list:${list.id}`, 'ana'],
+      [`comment:${said.id}`, 'beto'],
+    ])
+
+    for (const target of targets)
+      await fixture.ok(hide({ target, reason: 'spam' }), {}, vera.as)
+
+    expect(await fixture.ok(flags({}), {}, vera.as)).toEqual([])
+    const notice = { on: FIXTURE_TODAY, reason: 'spam' }
+    // Gone for the others.
+    expect(
+      await codeOf(fixture.run(diaryEntry({ id: entry.id, viewer: 'carla' }))),
+    ).toBe('not_found')
+    expect(
+      (await fixture.ok(diaryList({ handle: 'ana', viewer: 'carla' }))).total,
+    ).toBe(0)
+    expect(
+      await codeOf(fixture.run(listGet({ id: list.id, viewer: 'carla' }))),
+    ).toBe('not_found')
+    expect(
+      (await fixture.ok(listsOf({ handle: 'ana', viewer: 'carla' }))).lists,
+    ).toEqual([])
+    expect(
+      (await fixture.ok(publicComments({ target: review, viewer: 'ana' })))
+        .comments,
+    ).toEqual([])
+    // Its author and the admins still see it, with the notice.
+    for (const viewer of ['ana', 'vera']) {
+      expect(
+        await fixture.ok(diaryEntry({ id: entry.id, viewer })),
+      ).toMatchObject({ id: entry.id, hidden: notice })
+      expect(await fixture.ok(listGet({ id: list.id, viewer }))).toMatchObject({
+        id: list.id,
+        hidden: notice,
+      })
+    }
+    // Shown again, the entry has no notice; the comment on it is still
+    // hidden from the others.
+    await fixture.ok(unhide({ target: review }), {}, vera.as)
+    expect(
+      await fixture.ok(diaryEntry({ id: entry.id, viewer: 'carla' })),
+    ).not.toHaveProperty('hidden')
+    expect(
+      (await fixture.ok(publicComments({ target: review, viewer: 'carla' })))
+        .comments,
+    ).toEqual([])
+    for (const viewer of ['beto', 'vera'])
+      expect(
+        (await fixture.ok(publicComments({ target: review, viewer }))).comments,
+      ).toMatchObject([{ id: said.id, hidden: notice }])
+    // Her own item is not hers to report.
+    expect(
+      await codeOf(
+        fixture.run(flag({ target: review, reason: 'spam' }), {}, ana.as),
+      ),
+    ).toBe('invalid_usage/self_flag')
   })
 })
 

@@ -31,7 +31,14 @@ import {
   type FilmListItem,
 } from './FilmList.ts'
 import { syncFilmList } from './list-tables.ts'
-import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
+import {
+  hiddenNotice,
+  visibilityFor,
+  type HiddenNotice,
+  type SocialItem,
+  type Viewer,
+  type Visibility,
+} from './visibility.ts'
 
 /** A film on a Lista, as the edges show it. */
 export interface FilmListItemJson {
@@ -54,6 +61,9 @@ export interface FilmListJson {
   readonly editedOn: string
   readonly clonedFrom: string | null
   readonly items: readonly FilmListItemJson[]
+  /** Only when an admin hid it (#603): the notice its author and the
+   * admins see. */
+  readonly hidden?: HiddenNotice
 }
 
 /** A film as the edges give it: the IMDb id and an optional note. */
@@ -168,7 +178,17 @@ const catalog = (films: readonly string[]) =>
     ),
   )
 
-const toJson = (list: FilmList) =>
+/** The item the Visibilidade asks about. */
+const itemOf = (list: FilmList): SocialItem => ({
+  owner: list.owner,
+  visibility: list.visibility,
+  hidden: false,
+  target: `list:${list.id}`,
+})
+
+/** The Lista as the edges show it; read through `rule`, with its Oculto
+ * notice. */
+const toJson = (list: FilmList, rule?: Visibility) =>
   Effect.gen(function* () {
     const rows = yield* catalog(list.items.map((i) => i.film))
     const films = new Map(rows.map((row) => [text(row, 'id'), row]))
@@ -192,6 +212,7 @@ const toJson = (list: FilmList) =>
           note: i.note,
         }
       }),
+      ...(rule !== undefined && hiddenNotice(rule, `list:${list.id}`)),
     } satisfies FilmListJson
   })
 
@@ -228,13 +249,7 @@ const own = (id: string, by: Person) =>
 const seen = (id: string, rule: Visibility) =>
   readFilmList(id).pipe(
     Effect.filterOrFail(
-      (list): list is FilmList =>
-        list !== null &&
-        rule.canSee({
-          owner: list.owner,
-          visibility: list.visibility,
-          hidden: false,
-        }),
+      (list): list is FilmList => list !== null && rule.canSee(itemOf(list)),
       () => notFound(id),
     ),
   )
@@ -379,7 +394,7 @@ export const listGet = (
 > =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)
-    return yield* toJson(yield* seen(input.id, rule))
+    return yield* toJson(yield* seen(input.id, rule), rule)
   })
 
 export interface ListsOfInput {
@@ -392,9 +407,7 @@ export interface ListsOfInput {
  * others. */
 const visibleLists = (owner: string, rule: Visibility) =>
   Effect.map(readFilmLists(owner), (lists) =>
-    lists.filter((l) =>
-      rule.canSee({ owner: l.owner, visibility: l.visibility, hidden: false }),
-    ),
+    lists.filter((l) => rule.canSee(itemOf(l))),
   )
 
 /** How many of her Listas the viewer may see, for the Perfil. */
@@ -432,5 +445,7 @@ export const listsOf = (
         casefold(a.title).localeCompare(casefold(b.title)) ||
         a.id.localeCompare(b.id),
     )
-    return { lists: yield* Effect.forEach(lists, toJson) }
+    return {
+      lists: yield* Effect.forEach(lists, (list) => toJson(list, rule)),
+    }
   })

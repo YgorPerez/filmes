@@ -103,6 +103,22 @@ const publicPeople = Effect.gen(function* () {
   return new Set(people.filter(open).map((p) => p.slug))
 })
 
+/** The Oculto notice its author and the admins see. */
+export interface HiddenNotice {
+  readonly on: string
+  readonly reason: string
+}
+
+/** `{ hidden }` when the target is Oculto, to spread into what the edges
+ * show; only the author and the admins see an Oculto item at all. */
+export const hiddenNotice = (
+  rule: Visibility,
+  target: string,
+): { readonly hidden?: HiddenNotice } => {
+  const mark = rule.hiddenMark(target)
+  return mark === null ? {} : { hidden: { on: mark.on, reason: mark.reason } }
+}
+
 /** The rule for `viewer`, over the Perfis public now, the Bloqueios and
  * what the admins hid. */
 export const visibilityFor = (
