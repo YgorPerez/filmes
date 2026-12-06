@@ -411,6 +411,10 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
+  // The grid asks for its tiles once it comes near the screen (#888).
+  await page
+    .getByRole('heading', { name: 'Filmes como o de hoje' })
+    .scrollIntoViewIfNeeded()
   const grid = page.getByRole('list', { name: 'Filmes como o de hoje' })
   const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
   await farol.click()
