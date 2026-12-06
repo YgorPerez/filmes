@@ -14,6 +14,10 @@
 //   films. So EIRIN and CNC count only when they restrict.
 //
 // A label outside the table also counts as no information.
+//
+// TMDB's BR certification (#568) is ClassInd's own scale, loaded only for a
+// film with no Wikidata ClassInd. Like EIRIN and CNC, its "livre" counts as
+// no information: TMDB's L is often a blank the distributor left.
 
 import { casefold, pyStrip } from '../compat/index.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/whitespace.ts'
@@ -23,6 +27,13 @@ export type AgeRating = (typeof AGE_SCALE)[number]
 
 /** Wikidata's ClassInd property. */
 export const CLASSIND = 'P3216'
+/** The `propriedade` of TMDB's BR certification in `classificacoes`. */
+export const TMDB_CLASSIND = 'TMDB-BR'
+/** The properties on ClassInd's own scale, which beat any other system. */
+export const CLASSIND_PROPERTIES: ReadonlySet<string> = new Set([
+  CLASSIND,
+  TMDB_CLASSIND,
+])
 /** Wikidata's MPA property; OMDb's `Rated` is read with its row. */
 export const MPA = 'P1657'
 
@@ -38,6 +49,18 @@ const AGE_SYSTEMS: ReadonlyArray<
       l: 'L',
       al: 'L',
       livre: 'L',
+      '6': '6',
+      '10': '10',
+      '12': '12',
+      '14': '14',
+      '16': '16',
+      '18': '18',
+    },
+  ],
+  [
+    TMDB_CLASSIND,
+    'ClassInd',
+    {
       '6': '6',
       '10': '10',
       '12': '12',

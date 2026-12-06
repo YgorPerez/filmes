@@ -1,9 +1,14 @@
 // `60_faixas_etarias`: each age rating of the catalog converted to the scale
 // L, 6, 10, 12, 14, 16, 18 (`catalog/age-rating.ts`); a label the table
-// does not take leaves no row.
+// does not take leaves no row. ClassInd's own scale (Wikidata's, or TMDB's
+// BR certification, #568) is not a conversion.
 
 import { Effect } from 'effect'
-import { CLASSIND, convertRating, ratingAge } from '../../catalog/age-rating.ts'
+import {
+  CLASSIND_PROPERTIES,
+  convertRating,
+  ratingAge,
+} from '../../catalog/age-rating.ts'
 import { text } from '../../sqlite/row.ts'
 import type { Step } from './Step.ts'
 
@@ -30,7 +35,7 @@ export const ageRatings: Step = {
           system,
           property,
           label,
-          property === CLASSIND ? 0 : 1,
+          CLASSIND_PROPERTIES.has(property) ? 0 : 1,
           text(row, 'fonte'),
           text(row, 'data'),
         )

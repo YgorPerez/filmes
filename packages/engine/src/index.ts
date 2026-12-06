@@ -71,6 +71,16 @@ export {
   type ViewerFact,
 } from './catalog/film-page.ts'
 export {
+  NAME_ROLES,
+  namePage,
+  type NameFilm,
+  type NamePage,
+  type NamePageRequest,
+  type NamePageViewer,
+  type NameRole,
+  type NameRoleFilms,
+} from './catalog/name-page.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
