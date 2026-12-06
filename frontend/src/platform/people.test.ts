@@ -595,7 +595,11 @@ describe('peopleFromEngine', () => {
       if (page === null || page === 'unknown') throw new Error(String(page))
       expect(page.openQuestions.map((q) => q.label)).toEqual(['Helena Prado'])
       expect(page.ratings?.length).toBe(4)
-      expect(page.tagGroups.map((g) => g.key)).toEqual(['silly_comedy', 'slow', 'violent'])
+      expect(page.tagGroups.map((g) => g.key)).toEqual([
+        'silly_comedy',
+        'slow',
+        'violent',
+      ])
       expect(page).not.toHaveProperty('imports')
       expect(page.imported).toBe(false)
       expect(page.likes?.person).toBe('quim')
