@@ -373,5 +373,8 @@ Os testes de `packages/engine/test/stats/` contam à mão as Estatísticas do Br
 - Totais: 11 filmes, 1.186 minutos (112 + 98 + 121 + 101 + 95 + 126 + 110 + 118 + 105 + 92 + 108), 5 diretores (01 a 05) e 2 países. Os países são arestas `pais` só para isso: Brasil (`Q9061001`) em O Farol de Areia (101), Maré Baixa (102) e Inverno em Lisboa (402); Portugal (`Q9061002`) em Fronteira (401) e Inverno em Lisboa (402). O `pais` não é caminho de conteúdo, então não muda Recomendação nenhuma.
 - Notas de 1 a 10: 2 (501), 4 (503), 7 (303), 8 quatro vezes (103, 202, 301, 402), 9 duas (102, 201) e 10 duas (101, 401); média 83 / 11.
 - Décadas: 2000 com 1 filme (401, média 10), 2010 com 9 (média 69 / 9) e 2020 com 1 (503, média 4).
+- Diretores (#615): Helena Prado com 3 filmes (10, 9 e 8, média 9) é a única nos mais bem avaliados; Otávio Lins, Marta Quintal, Rui Tavares e Caio Brandão têm 2 cada, só nos mais vistos.
+- Gêneros: Drama em 101, 102 e 103 (média 9), Romance em 102 e Crime em 103. Idiomas: português em 101, 102, 103 e 301 (média 8,75), inglês em 201, 202 e 401 (média 9) e espanhol em 301.
+- Elenco: Rita Lobo (`Q9001902`) está em Ponte Aérea (201, sem créditos do IMDb), em 2º em Voo Noturno (1902) e fora dos 3 primeiros de Escala em Lisboa (3501), que não conta.
 
 Rolo Perdido (`tt9061001`, 1975) não tem duração e tem 0 votos, para nunca ser Candidato: o teste o marca como Já visto da Olga e ele conta à parte, "sem duração".

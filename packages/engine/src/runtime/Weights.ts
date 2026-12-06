@@ -89,8 +89,13 @@ export const Weights = Schema.Struct({
   }),
   /** The Estatísticas (#610): how many items each most-watched or
    * highest-rated list shows, and the fewest rated films an item needs to
-   * be among the highest rated. */
-  stats: Schema.Struct({ top: Count, min_films_highest_rated: Count }),
+   * be among the highest rated, and how many films each item shows
+   * (#615). */
+  stats: Schema.Struct({
+    top: Count,
+    min_films_highest_rated: Count,
+    max_films: Count,
+  }),
   /** The Aposta (#178): its place (0: none), the lowest mean Nota
    * prevista, 1 to 10, and how many Facts it may have. */
   bet: Schema.Struct({
