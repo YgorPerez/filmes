@@ -8,7 +8,7 @@ import {
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilters } from './gallery-filters'
 import { GALLERY } from './gallery.copy'
-import { GalleryPoster, SeenSheet, posterAnchor } from './gallery-poster'
+import { GalleryPoster, SeenSheet } from './gallery-poster'
 import { useSeenMarks, type SeenMarks, type SendSeen } from './gallery-seen'
 import { buttonVariants } from './kit/button-variants'
 import { useHydrated } from './kit/fetch-form'
@@ -22,6 +22,9 @@ import { PageHead } from './kit/page-head'
 // filter applies at once. The count stays in sight: on the phone it sits
 // in a strip that sticks to the top with the button that opens the
 // filters in a sheet; from 900px the filters are a column at the left.
+
+/** The anchor of the `n`th poster, from 1: "Mais filmes" lands there. */
+const posterAnchor = (n: number) => `filme-${n}`
 
 function Grid({
   films,
@@ -51,6 +54,7 @@ function Grid({
           key={film.id}
           film={film}
           n={i + 1}
+          anchor={posterAnchor(i + 1)}
           mark={seen.markOf(film)}
           open={seen.open?.id === film.id}
           onSeen={live ? () => seen.setOpen(film) : undefined}
