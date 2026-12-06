@@ -39,6 +39,7 @@ import {
   type StoredConstraint,
   type Verdict,
 } from '../constraints.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 export const SERIES_ORDER_MODES = ['previous', 'all', 'off'] as const
 export type SeriesOrderMode = (typeof SERIES_ORDER_MODES)[number]
@@ -136,7 +137,7 @@ const readSeries = (
   Effect.gen(function* () {
     const series = new Map<string, Member[]>()
     for (const row of yield* db.all(
-      `SELECT DISTINCT a.entidade_id AS serie, a.filme_id, f.titulo, e.data
+      `SELECT DISTINCT a.entidade_id AS serie, a.filme_id, ${displayTitleSql('f')} AS titulo, e.data
          FROM arestas a
          JOIN filmes f ON f.id = a.filme_id
          LEFT JOIN estreias e ON e.filme_id = a.filme_id

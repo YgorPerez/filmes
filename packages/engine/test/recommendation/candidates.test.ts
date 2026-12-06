@@ -54,6 +54,8 @@ describe('Candidates', () => {
     expect(chosen.films.get('tt9000104')).toEqual({
       id: 'tt9000104',
       title: 'As Horas Lentas',
+      brTitle: null,
+      originalTitle: 'As Horas Lentas',
       year: 2021,
       runtimeMinutes: 104,
       votes: 28000,

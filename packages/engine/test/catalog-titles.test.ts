@@ -27,7 +27,7 @@ function useTitledFixture() {
   })
   return async (film: string) => {
     const card = await fixture.ok(filmCard({ film }), await vars)
-    return { brTitle: card.brTitle, originalTitle: card.originalTitle }
+    return { title: card.title, originalTitle: card.originalTitle }
   }
 }
 
@@ -35,7 +35,7 @@ test('the Brazilian title comes from the first source that has one', async () =>
   const titlesOf = useTitledFixture()
 
   expect(await titlesOf('tt9000101')).toEqual({
-    brTitle: 'O Farol',
+    title: 'O Farol',
     originalTitle: 'The Sand Lighthouse',
   })
 })
@@ -44,7 +44,7 @@ test('a Wikidata pt label alone is the Brazilian title', async () => {
   const titlesOf = useTitledFixture()
 
   expect(await titlesOf('tt9000102')).toEqual({
-    brTitle: 'Baixa-Mar',
+    title: 'Baixa-Mar',
     originalTitle: 'Maré Baixa',
   })
 })
@@ -53,7 +53,7 @@ test('with no source, no Brazilian title, and the original is the Catalog’s', 
   const titlesOf = useTitledFixture()
 
   expect(await titlesOf('tt9000103')).toEqual({
-    brTitle: null,
-    originalTitle: 'Cidade de Vidro',
+    title: 'Cidade de Vidro',
+    originalTitle: null,
   })
 })

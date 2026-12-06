@@ -7,6 +7,7 @@
 
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** Her Notas in force and her seen films, before an import. */
 export interface TasteSnapshot {
@@ -90,7 +91,7 @@ export const tasteChange = (
     const titles = new Map<string, { title: string; year: number | null }>()
     for (const { film } of changed) {
       const row = yield* db.get(
-        'SELECT titulo, ano FROM filmes WHERE id = ?',
+        `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
         film,
       )
       if (row !== undefined)
