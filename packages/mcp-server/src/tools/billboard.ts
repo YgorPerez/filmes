@@ -43,8 +43,7 @@ export default defineTool({
     'Devolve também `session`, `films` (quantos cards) e `warnings`; com a Sessão aberta e aberta por você, `sessionLink`, o Link para os Presentes, ' +
     'que o Cartaz mostra como QR code em "Mostrar QR" para cada um entrar pelo celular e votar, e `joinCode`, o código de 6 letras e números que se digita em /participar no lugar do link (na TV, num celular emprestado). ' +
     'Com a Sessão aberta, `billboard.tonight` traz Hoje é este: o primeiro filme da ordem do grupo com os Votos de agora (antes de qualquer Voto, o da ordem atual; `film`, `title`), o Motivo (`reason`), ' +
-    '`waiting` (quem ainda não votou), `confirmed` (um Dono já confirmou com `confirm_tonight`) e `allYes`, os filmes a que todos os Presentes mandaram sim, na ordem do grupo (Todos toparam). ' +
-    '`waiting` (quem ainda não votou), `confirmed` (um Dono já confirmou com `confirm_tonight`) e `watchProviders`, o mesmo do card dele, quando há. ' +
+    '`waiting` (quem ainda não votou), `confirmed` (um Dono já confirmou com `confirm_tonight`), `watchProviders`, o mesmo do card dele, quando há, e `allYes`, os filmes a que todos os Presentes mandaram sim, na ordem do grupo (Todos toparam). ' +
     'Ao apresentar o Cartaz no chat, a linha de cada filme cita o `text` de `predictedRatings`, na ordem de `attendees`: ' +
     '"Fronteira (2008) — previsto: Ana 8,3, Bruno 7,1", com "Você" para o Dono; Presente sem Nota prevista fica fora da lista, ' +
     'e filme sem nenhuma não tem "previsto". ' +

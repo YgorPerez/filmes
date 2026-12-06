@@ -140,6 +140,9 @@ Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas 
 
 **Prateleira** [shelf, `Shelf`, `shelves`]:
 Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
+**Galeria** [gallery, `browseCatalog`]:
+O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota (as prateleiras, #658) e, para uma Pessoa, visto ou não e na Watchlist. Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
+_Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Candidato** [candidate, `Candidate`]:
 Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.
@@ -314,7 +317,7 @@ Os filmes de um Import do Letterboxd, do TV Time ou de um CSV mapeado que o film
 _Evitar_: pendências
 
 **Fila de Notas** [rating queue, `ratingQueue`]:
-Os filmes que a tela de notas oferece a um Dono sem Import, um de cada vez, para ele dar Nota ou dizer "não vi": os de mais votos no IMDb que ele não viu, variando a década e o gênero. Cada Nota dada ali vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto".
+Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que a Pessoa não viu, os de mais votos primeiro, para o Dono avaliar por ela ou por uma Pessoa que não é Dono. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". A tela de notas de Meu gosto não mostra mais um filme de cada vez: ela leva ao modo de avaliar e guarda só a busca, para dar Nota a um filme. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
 _Evitar_: questionário
 
 **Pergunta par a par** [pairwise question, `PairwiseQuestion`]:
@@ -383,7 +386,7 @@ _Evitar_: envelhecimento, validade
 O que uma Pessoa disse sobre o próprio gosto ou sobre um filme, por exemplo num questionário ou numa review que ela escreveu.
 
 **Watchlist** [watchlist, `watchlist`]:
-Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl, no TV Time ou no IMDb. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. Vale a watchlist do import mais recente que traz uma.
+Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl, no TV Time, no IMDb ou no próprio filmes, a Lista do filmes. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. De cada serviço vale a watchlist do import mais recente que traz uma. A Lista do filmes fica no arquivo da Pessoa (`watchlist:`), cada entrada com a data e quem a pôs; ela (ou um Dono por ela) põe e tira filmes no filmes, e nenhum import a substitui. Um filme que veio de um import se tira no serviço de onde veio (#564).
 
 **Só das listas** [watchlist only, `watchlist_only`, `watchlistOnly`]:
 A Restrição que deixa só os filmes da Watchlist de algum Presente ("das nossas listas", "da watchlist"). O filme que ela já viu sai da lista dela, mas fica se estiver na de outro Presente. Numa Sessão de Casa, a Lista da Casa conta como mais uma lista. Os refazeres a herdam, e ela nunca afrouxa (#504).
