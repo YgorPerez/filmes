@@ -11,6 +11,7 @@
 // word of taste ("odeia") is not read: taste is never read from text.
 
 import { Effect, Schema } from 'effect'
+import type { DataStore } from '../data/DataStore.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { ownerOf } from '../runtime/Owner.ts'
@@ -311,7 +312,7 @@ export const readRequest = (
 ): Effect.Effect<
   RequestReading,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     if (request.text.length > REQUEST_READING_MAX_LENGTH)
