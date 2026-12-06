@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Galeria's Indicação (#567): a poster's "…" menu lists the open
 // Sessions where she is a Presente, nominating posts the Session and the
 // film, and the reply (entered, already on the list, refused with the

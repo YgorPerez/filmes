@@ -26,7 +26,12 @@ export const EDGES: ReadonlyMap<string, string> = new Map([
   ['P1411', 'indicacao'],
   ['P750', 'distribuidora'],
   ['P915', 'montagem'],
+  ['P170', 'criador'],
 ])
+
+/** A Série de TV's creator (#509): an edge of `EDGES` asked in a group of
+ * its own, so a manifest from before it still rebuilds. */
+const CREATOR = 'P170'
 
 /** The Criterion Collection (#411), the target of the `colecao` edge. */
 const CRITERION = 'Q1204187'
@@ -77,25 +82,30 @@ export const RATING_PROPERTIES: ReadonlySet<string> = new Set([
 /** The manifest's Wikidata dump groups and their properties, in Python's
  * order (a group is one dump, or one dump per property). */
 export const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['ids', ['P345', 'P4947', 'P6127', 'P4983', 'P577']],
+  ['ids', ['P345', 'P4947', 'P6127', 'P4983', 'P577', 'P4835']],
   ['elenco', ['P161']],
   [
     'conteudo',
-    [...[...EDGES.keys()].filter((p) => p !== 'P161'), ...RATING_PROPERTIES],
+    [
+      ...[...EDGES.keys()].filter((p) => p !== 'P161' && p !== CREATOR),
+      ...RATING_PROPERTIES,
+    ],
   ],
   ['atores', ['P345']],
   ['series', ['P31']],
   ['subgeneros', ['P279']],
   ['colecao', [...LIST_EDGES.keys()]],
+  ['criador', [CREATOR]],
 ]
 
 /** Groups a manifest from before #35 (atores), #48 (subgeneros), #49
- * (series) or #411 (colecao) does not have. */
+ * (series), #411 (colecao) or #509 (criador) does not have. */
 export const OPTIONAL_GROUPS: ReadonlySet<string> = new Set([
   'atores',
   'series',
   'subgeneros',
   'colecao',
+  'criador',
 ])
 
 /** A SPARQL term: `{ type, value, ... }`. */
@@ -322,16 +332,20 @@ export const FILM_SERIES = 'Q24856'
 const MEDIA_FRANCHISE = 'Q196600'
 const SERIES = [FILM_SERIES, MEDIA_FRANCHISE]
 
+/** `?x` is a film, or a TV series (under Q5398426) with an IMDb id: the
+ * Catálogo's Séries de TV get the same edges as films (#509, map #460). */
+const title = (x: string): string =>
+  `{ ${x} wdt:P31 wd:Q11424 } UNION { ${x} wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P345 [] }`
+
 const SCOPES: Readonly<Record<string, string>> = {
-  ids: '{ ?item wdt:P31 wd:Q11424 } UNION { ?item wdt:P6127 ?slug }',
-  atores: '?filme wdt:P31 wd:Q11424 ; wdt:P161 ?item .',
+  ids: `${title('?item')} UNION { ?item wdt:P6127 ?slug }`,
+  atores: `${title('?filme')}\n    ?filme wdt:P161 ?item .`,
   series:
     '?filme wdt:P31 wd:Q11424 ; wdt:P179 ?item .\n' +
     `    ?valor wdt:P279* ?raiz . VALUES ?raiz { ${SERIES.map((q) => `wd:${q}`).join(' ')} }`,
-  // The films' genres and every class above them, so the hierarchy stays
-  // whole even where no film uses an intermediate genre.
-  subgeneros:
-    '{ SELECT DISTINCT ?item WHERE { ?filme wdt:P31 wd:Q11424 ; wdt:P136/wdt:P279* ?item . } }',
+  // The titles' genres and every class above them, so the hierarchy stays
+  // whole even where no title uses an intermediate genre.
+  subgeneros: `{ SELECT DISTINCT ?item WHERE { ${title('?filme')}\n    ?filme wdt:P136/wdt:P279* ?item . } }`,
 }
 
 /** The variables a group's scope binds besides `?item ?p ?valor`. */
@@ -345,7 +359,7 @@ export const groupQuery = (
   properties: readonly string[],
 ): string => `${PREFIXES}
 SELECT DISTINCT ?item ?p ?valor${EXTRA_VARIABLES[group] ?? ''} WHERE {
-    ${SCOPES[group] ?? '?item wdt:P31 wd:Q11424 .'}
+    ${SCOPES[group] ?? title('?item')}
     VALUES ?p { ${properties.map((p) => `wdt:${p}`).join(' ')} }
     ?item ?p ?valor .
 }`

@@ -4,6 +4,7 @@ import type {
   FriendsWatched as FriendsWatchedData,
 } from '@filmes/engine'
 import type { FilmNotice, FilmRefusal } from '#/content/film-action'
+import type { ShowDone } from '#/content/show-progress'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
 import { Alert } from './kit/status'
@@ -15,6 +16,7 @@ import { FILM_PAGE } from './film-page.copy'
 import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
 import { FilmCover } from './kit/film-cover'
+import { ShowSeasons } from './show-seasons'
 import { FilmTitle } from './kit/film-title'
 import { FriendsWatched } from './friends-watched'
 
@@ -24,6 +26,11 @@ import { FriendsWatched } from './friends-watched'
 // order, the awards and curated lists, and the logged-in Dono's own part:
 // her Nota, Já visto, watchlist, Vetos and Declarados on the film, her Nota
 // prevista and "Por que", and her actions on it (#473, `film-actions.tsx`).
+//
+// A Série de TV (#529) has the same page at `/serie/<id>`: its year range
+// and episode length in the chips, its seasons with the viewer's progress
+// and "Marcar até aqui" (`ShowSeasons`), and her Evidência and Nota prevista
+// as a film's.
 //
 // The map #453 (#570) adds the Ficha técnica in full, in place of the
 // page's own credits; the TMDB backdrop behind the header, under a dark
@@ -35,17 +42,20 @@ import { FriendsWatched } from './friends-watched'
 
 /** The page, or the block that says the engine failed (`null`), with what
  * the last action did (`notice`) or why not (`refusal`); without `friends`
- * (not read, or the read failed), no "Amigos que viram". */
+ * (not read, or the read failed), no "Amigos que viram". A show's page
+ * (#529) takes what its last marking did (`done`). */
 export function FilmScreen({
   page,
   notice,
   refusal,
   friends = null,
+  done,
 }: {
   page: FilmPage | null
   notice?: FilmNotice
   refusal?: FilmRefusal
   friends?: FriendsWatchedData | null
+  done?: ShowDone
 }) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl max-[480px]:px-lg min-[900px]:max-w-[1040px]">
@@ -53,7 +63,7 @@ export function FilmScreen({
       {page === null ? (
         <Alert>{FILM_PAGE.unavailable}</Alert>
       ) : (
-        <FilmBody page={page} friends={friends} />
+        <FilmBody page={page} friends={friends} done={done} />
       )}
     </main>
   )
@@ -62,9 +72,11 @@ export function FilmScreen({
 function FilmBody({
   page,
   friends,
+  done,
 }: {
   page: FilmPage
   friends: FriendsWatchedData | null
+  done?: ShowDone
 }) {
   return (
     <div className="grid gap-2xl min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -78,6 +90,7 @@ function FilmBody({
             {page.synopsis}
           </p>
         )}
+        {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
         {page.series.map((series) => (
           <SeriesList key={series.id} series={series} />
         ))}
@@ -89,7 +102,12 @@ function FilmBody({
         <FilmDetails details={page.details} />
       </div>
       {page.viewer && (
-        <ViewerPart film={page.id} viewer={page.viewer} friends={friends} />
+        <ViewerPart
+          film={page.id}
+          kind={page.kind}
+          viewer={page.viewer}
+          friends={friends}
+        />
       )}
     </div>
   )
@@ -197,10 +215,7 @@ function Lines({
 /** Year, duration, the ClassInd badge and genres as chips (a genre is
  * plain text), then the IMDb with its votes and the trailer, as links. */
 function FilmChips({ page }: { page: FilmPage }) {
-  const facts = [
-    ...(page.year ? [String(page.year)] : []),
-    ...(page.duration ? [page.duration] : []),
-  ]
+  const facts = page.kind === 'show' ? showFacts(page) : filmFacts(page)
   const { ageRating } = page.details
   return (
     <div className="flex flex-wrap items-center gap-x-xs gap-y-2xs">
@@ -221,6 +236,17 @@ function FilmChips({ page }: { page: FilmPage }) {
   )
 }
 
+const filmFacts = (page: FilmPage) => [
+  ...(page.year ? [String(page.year)] : []),
+  ...(page.duration ? [page.duration] : []),
+]
+
+/** A show's span and its episodes' length (#529). */
+const showFacts = (page: FilmPage) => [
+  ...(page.year ? [FILM_PAGE.years(page.year, page.endYear)] : []),
+  ...(page.duration ? [FILM_PAGE.episodeLength(page.duration)] : []),
+]
+
 /** A chip that opens an outside page in a new tab. */
 function LinkChip({ href, children }: { href: string; children: string }) {
   return (
@@ -240,17 +266,22 @@ function LinkChip({ href, children }: { href: string; children: string }) {
  * "Amigos que viram". */
 function ViewerPart({
   film,
+  kind,
   viewer,
   friends,
 }: {
   film: string
+  kind: FilmPage['kind']
   viewer: FilmPageViewer
   friends: FriendsWatchedData | null
 }) {
-  const facts = viewerFacts(viewer)
+  // On a show, her progress says what she watched, beside the seasons.
+  const facts = viewerFacts(
+    kind === 'show' ? { ...viewer, seen: null } : viewer,
+  )
   return (
     <section
-      aria-label={FILM_PAGE.you}
+      aria-label={kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}
       className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg min-[900px]:border-t-0 min-[900px]:pt-0"
     >
       <a

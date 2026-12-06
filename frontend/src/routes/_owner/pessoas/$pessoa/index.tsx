@@ -2,7 +2,8 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { moved, MOVED_TO } from '#/content/moved'
 import { personSearch, readProblemParam } from '#/content/person-action'
-import { readPersonPage } from '#/content/people'
+import { readPersonPage, readShows } from '#/content/people'
+import { readShowDone, showSearch } from '#/content/show-progress'
 import { readStremioPanel } from '#/content/stremio-page'
 import { PersonScreen, UnknownPerson } from '#/ui/person'
 import { StremioSection } from '#/ui/stremio'
@@ -11,18 +12,22 @@ import { StremioSection } from '#/ui/stremio'
 // same query. No Pessoa with the slug is a 404 (#273).
 export const Route = createFileRoute('/_owner/pessoas/$pessoa/')({
   staticData: { wide: true },
-  validateSearch: personSearch,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...personSearch(search),
+    ...showSearch(search),
+  }),
   beforeLoad: ({ params, context, location }) => {
     if (params.pessoa === context.owner.person)
       moved(MOVED_TO.myTaste, location.searchStr)
   },
   loader: async ({ params }) => {
-    const [page, stremio] = await Promise.all([
+    const [page, shows, stremio] = await Promise.all([
       readPersonPage({ data: params.pessoa }),
+      readShows({ data: params.pessoa }),
       readStremioPanel({ data: params.pessoa }),
     ])
     if (page === 'unknown') throw notFound()
-    return { page, stremio }
+    return { page, shows, stremio }
   },
   notFoundComponent: UnknownPerson,
   component: PersonRoute,
@@ -30,16 +35,9 @@ export const Route = createFileRoute('/_owner/pessoas/$pessoa/')({
 
 function PersonRoute() {
   const { pessoa } = Route.useParams()
-  const {
-    feito,
-    erro,
-    em,
-    campo,
-    editar,
-    item,
-    stremio: said,
-  } = Route.useSearch()
-  const { page, stremio } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const { feito, erro, em, campo, editar, item, stremio: said } = search
+  const { page, shows, stremio } = Route.useLoaderData()
   return (
     <PersonScreen
       slug={pessoa}
@@ -50,6 +48,8 @@ function PersonRoute() {
       problem={readProblemParam(campo)}
       editing={editar}
       saved={item}
+      shows={shows}
+      showDone={readShowDone(search)}
       stremio={<StremioSection slug={pessoa} panel={stremio} answer={said} />}
       previewAdjustment={(link, level) =>
         readAdjustmentPreview({ data: { person: pessoa, link, level } })

@@ -38,6 +38,7 @@ const ENGINE_AREAS = [
   'compat',
   'consult',
   'data',
+  'episodes',
   'evaluation',
   'evidence',
   'export',

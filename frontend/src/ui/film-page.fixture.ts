@@ -31,6 +31,9 @@ const DETAILS: FilmDetails = {
 
 export const FILM_PAGE_SAMPLE: FilmPage = {
   id: 'tt9016502',
+  kind: 'film',
+  endYear: null,
+  seasons: [],
   title: 'Cais 2',
   originalTitle: 'Pier 2',
   year: 2012,
@@ -80,6 +83,7 @@ export const FILM_PAGE_SAMPLE: FilmPage = {
     vetoes: [],
     statements: [],
     predicted: { value: 8.84, text: '8,8', raters: 3 },
+    progress: null,
     lines: [
       {
         strength: 'strong',
@@ -128,6 +132,7 @@ export const FILM_PAGE_RATED: FilmPage = {
       },
     ],
     predicted: null,
+    progress: null,
     lines: [
       {
         strength: 'strong',
@@ -143,6 +148,88 @@ export const FILM_PAGE_RATED: FilmPage = {
 export const FILM_PAGE_BACKDROP: FilmPage = {
   ...FILM_PAGE_SAMPLE,
   details: { ...DETAILS, backdrop },
+}
+
+const episode = (
+  episode: string,
+  season: number,
+  number: number,
+  title: string,
+  year: number,
+  runtime: number | null,
+) => ({
+  episode,
+  season,
+  number,
+  code: `T${season}E${number}`,
+  title,
+  year,
+  runtime,
+})
+
+/** A Série de TV's page (#529): Estação Norte, which the viewer watched up
+ * to T1E2. */
+export const SHOW_PAGE_SAMPLE: FilmPage = {
+  ...FILM_PAGE_SAMPLE,
+  id: 'tt9050703',
+  kind: 'show',
+  title: 'Estação Norte',
+  originalTitle: null,
+  year: 2015,
+  endYear: null,
+  runtime: 30,
+  duration: '30min',
+  series: [],
+  awards: [],
+  curatedLists: [],
+  critics: [],
+  details: { ...DETAILS, id: 'tt9050703', runtime: '30min' },
+  synopsis:
+    'Numa estação de trem no fim da linha, quatro funcionários esperam um trem que nunca chega.',
+  seasons: [
+    {
+      number: 1,
+      episodes: [
+        episode('tt9050731', 1, 1, 'Plataforma 1', 2015, 29),
+        episode('tt9050732', 1, 2, 'Plataforma 2', 2015, 31),
+      ],
+    },
+    {
+      number: 2,
+      episodes: [episode('tt9050733', 2, 1, 'Linha Nova', 2017, null)],
+    },
+  ],
+  viewer: {
+    ...FILM_PAGE_SAMPLE.viewer!,
+    person: 'vera',
+    watchlist: null,
+    seen: { date: '2026-10-03', source: 'conversa com o Dono' },
+    progress: {
+      watched: ['tt9050731', 'tt9050732'],
+      last: 'T1E2',
+      next: {
+        episode: 'tt9050733',
+        season: 2,
+        number: 1,
+        code: 'T2E1',
+        title: 'Linha Nova',
+      },
+    },
+  },
+}
+
+/** The same show, over: Vila Serena ended in 2022 and she saw it all. */
+export const SHOW_PAGE_FINISHED: FilmPage = {
+  ...SHOW_PAGE_SAMPLE,
+  endYear: 2022,
+  viewer: {
+    ...SHOW_PAGE_SAMPLE.viewer!,
+    progress: {
+      watched: ['tt9050731', 'tt9050732', 'tt9050733'],
+      last: 'T2E1',
+      next: null,
+    },
+  },
 }
 
 /** The same film, vetoed by the viewer ("nunca mais", #473): seen and

@@ -122,6 +122,37 @@ function merge(
   return { added: found.length, invalid }
 }
 
+/** `list`, `check` or `merge` over the genome's tags and the labels the
+ * config has; returns the exit code. */
+function runCommand(
+  command: string | undefined,
+  files: readonly string[],
+  {
+    tags,
+    all,
+    file,
+    print,
+  }: {
+    tags: string[]
+    all: ReturnType<typeof entries>
+    file: string
+    print: (text: string) => void
+  },
+): number {
+  const missing = tags.filter((tag) => !all.has(tag))
+  if (command === 'list') {
+    print(JSON.stringify(missing))
+    return 0
+  }
+  if (command === 'check') {
+    print(JSON.stringify({ tags: tags.length, missing }))
+    return missing.length > 0 ? 1 : 0
+  }
+  const merged = merge(files, file, all, new Set(tags))
+  print(JSON.stringify(merged))
+  return merged.invalid.length > 0 ? 1 : 0
+}
+
 /** Runs the command `argv` names; returns the exit code. */
 export async function runTagLabels({
   argv,
@@ -161,25 +192,12 @@ export async function runTagLabels({
       print('Usage: set FILMES_BANCO or [paths] database in local.toml')
       return 2
     }
-    const tags = genomeTags(database)
-    const all = entries(labels)
-    const missing = tags.filter((tag) => !all.has(tag))
-    if (command === 'list') {
-      print(JSON.stringify(missing))
-      return 0
-    }
-    if (command === 'check') {
-      print(JSON.stringify({ tags: tags.length, missing }))
-      return missing.length > 0 ? 1 : 0
-    }
-    const merged = merge(
-      files,
-      join(config, 'tag_labels.toml'),
-      all,
-      new Set(tags),
-    )
-    print(JSON.stringify(merged))
-    return merged.invalid.length > 0 ? 1 : 0
+    return runCommand(command, files, {
+      tags: genomeTags(database),
+      all: entries(labels),
+      file: join(config, 'tag_labels.toml'),
+      print,
+    })
   } finally {
     await engine.dispose()
   }

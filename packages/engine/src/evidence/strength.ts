@@ -24,6 +24,7 @@ export type Link =
   | 'genre'
   | 'cinematography'
   | 'producer'
+  | 'creator'
 
 /** How much a Pessoa's Ajuste [adjustment] lets a link weigh. */
 export type Level = 'none' | 'low' | 'normal' | 'high'

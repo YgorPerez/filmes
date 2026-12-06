@@ -1,4 +1,5 @@
-import type { EntityMatch, FilmMatch, FilmRef } from '@filmes/engine'
+import type { EntityMatch, FilmMatch, FilmRef, ShowMatch } from '@filmes/engine'
+import { titlePath } from '#/content/paths'
 import {
   createContext,
   useContext,
@@ -796,6 +797,27 @@ function CardFilmItem({
   )
 }
 
+/** A Série de TV found: a link to its page (#529), no "Usar". */
+function ShowItem({ show }: { show: ShowMatch }) {
+  const { votes, seasons } = CATALOG_SEARCH
+  const years =
+    show.year === null ? '' : ` (${show.year}–${show.endYear ?? ''})`
+  return (
+    <Item>
+      <span className="flex flex-wrap items-center gap-sm">
+        <a
+          href={titlePath(show.id, 'show')}
+          className="font-semibold underline"
+        >
+          {`${show.title}${years}`}
+        </a>{' '}
+        <Id id={show.id} />
+      </span>
+      <Meta parts={[seasons(show.seasons), votes(show.votes)]} />
+    </Item>
+  )
+}
+
 function EntityItem({ entity }: { entity: EntityMatch }) {
   const { links, films } = CATALOG_SEARCH
   return (
@@ -842,11 +864,16 @@ function CatalogResults({
 }) {
   const { groups, results, none, refusals } = CATALOG_SEARCH
   if ('refused' in answer) return <Alert>{refusals[answer.refused]}</Alert>
-  const { films, people, genres, series } = answer.found
+  const { films, people, genres, series, shows } = answer.found
   const entities = (list: readonly EntityMatch[]) =>
     list.map((e) => <EntityItem key={e.id} entity={e} />)
   const empty =
-    films.length + people.length + genres.length + series.length === 0
+    films.length +
+      people.length +
+      genres.length +
+      series.length +
+      shows.length ===
+    0
   return (
     <div className="flex flex-col gap-xl" aria-label={results(answer.query)}>
       <p className="text-meta text-ink-2" role="status">
@@ -861,6 +888,11 @@ function CatalogResults({
             onPick={onPick}
             pickAs={pickAs}
           />
+        ))}
+      </Group>
+      <Group title={groups.shows}>
+        {shows.map((show) => (
+          <ShowItem key={show.id} show={show} />
         ))}
       </Group>
       <Group title={groups.people}>{entities(people)}</Group>

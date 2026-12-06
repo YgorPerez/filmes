@@ -49,7 +49,10 @@ const CARD: FilmCard = {
   id: 'tt9000601',
   title: 'Pequenos Milagres',
   originalTitle: null,
+  kind: 'film',
   year: 2019,
+  endYear: null,
+  seasons: null,
   runtime: 96,
   directors: ['Lia Couto'],
   poster: null,
@@ -77,6 +80,7 @@ const SEARCH: SearchAnswer = {
     ],
     people: [],
     genres: [],
+    shows: [],
     series: [],
   },
 }

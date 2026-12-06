@@ -47,6 +47,7 @@ const FOUND: SearchAnswer = {
     ],
     genres: [],
     series: [],
+    shows: [],
   },
 }
 

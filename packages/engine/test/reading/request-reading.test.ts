@@ -38,6 +38,27 @@ const fields = async (fixture: Fixture, text: string) =>
   (await read(fixture, text)).request
 
 describe('each kind of field alone', () => {
+  test('a Série de TV: "série", "seriado" ask for shows (#512)', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'eu e a Iara, uma série leve', 'bruno')
+
+    expect(reading.request).toEqual({
+      attendees: ['bruno', 'iara'],
+      kind: 'show',
+      moods: ['leve'],
+    })
+    expect(reading.understood.map((i) => [i.words, i.label])).toContainEqual([
+      'série',
+      'Série de TV',
+    ])
+    expect(await fields(fixture, 'um seriado')).toEqual({ kind: 'show' })
+    expect(await fields(fixture, 'uma série pra começar')).toEqual({
+      kind: 'show',
+    })
+    expect(reading.notUnderstood).toEqual([])
+  })
+
   test('Presentes by name, in the order named', async () => {
     const fixture = useFixture()
 

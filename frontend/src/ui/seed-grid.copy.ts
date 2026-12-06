@@ -8,6 +8,8 @@ export const joined = (items: readonly string[]) =>
 
 export const SEED_GRID = {
   title: 'Filmes como o de hoje',
+  /** The title on a night of Séries de TV (#531). */
+  showTitle: 'Séries como a de hoje',
   lead: 'Toque nos que têm a cara da noite: a lista vem parecida com eles.',
   /** The row of the picks above the grid. */
   chosen: (count: number) => `Sua escolha · ${count}`,
@@ -17,7 +19,9 @@ export const SEED_GRID = {
   full: (max: number) =>
     `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
   noAttendees: 'Marque quem vai assistir para ver os filmes.',
+  showNoAttendees: 'Marque quem vai assistir para ver as séries.',
   loading: 'Buscando filmes…',
+  showLoading: 'Buscando séries…',
   /** The panel's summary line. */
   summary: (labels: readonly string[]) => `parecidos com ${joined(labels)}`,
 } as const

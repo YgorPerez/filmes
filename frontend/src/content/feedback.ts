@@ -55,7 +55,10 @@ export const feedbackDraftFor = (token: string | undefined) =>
 export function withCorrection<P, D>(
   opened: P,
   kept: D | null,
-  correction: { page: P; film: string | null; draft: D } | 'unknown' | null,
+  correction:
+    | { page: P; film: string | null; draft: D; upTo?: string }
+    | 'unknown'
+    | null,
   filme: string | undefined,
 ) {
   const fix = typeof correction === 'object' ? correction : null
@@ -75,5 +78,7 @@ export function withCorrection<P, D>(
     // A film the search picked wins over the one told.
     film: filme ?? fix.film ?? undefined,
     nothing: filme === undefined && fix.film === null,
+    // The episode told, for the show told (#523).
+    ...(fix.upTo !== undefined && { upTo: fix.upTo }),
   }
 }

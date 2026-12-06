@@ -46,6 +46,10 @@ export const MY_DATA_ZIP = '/meus-dados.zip'
 export const letterboxdCsvPath = (person: string) =>
   `/exportar/letterboxd.csv?pessoa=${slug(person)}`
 
+/** A title's page (#472, #529): a film's under `/filme`, a Série de TV's
+ * under `/serie`. */
+export const titlePath = (id: string, kind: 'film' | 'show') =>
+  `/${kind === 'show' ? 'serie' : 'filme'}/${slug(id)}`
 /** Her Diário (#593): the entries, and the form that registers a film. */
 export const DIARY_PATH = '/diario'
 

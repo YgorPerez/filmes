@@ -82,7 +82,10 @@ describe('read', () => {
     }
 
     const selected = await fixture.ok(
-      read((db) => db.get('SELECT count(*) AS n FROM filmes'), { authorizer }),
+      read(
+        (db) => db.get("SELECT count(*) AS n FROM filmes WHERE kind = 'film'"),
+        { authorizer },
+      ),
     )
     const refused = await fixture.run(
       read((db) => db.run('DELETE FROM filmes'), { authorizer }),

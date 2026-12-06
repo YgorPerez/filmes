@@ -30,3 +30,14 @@ export const readMyStart = createServerFn({ method: 'GET' })
     const { appMyStart } = await import('#/platform/setup-guide')
     return appMyStart(context.owner)
   })
+
+/** Her shows in progress and finished, for Continuar assistindo
+ * (`showsOf`, #520); null when the engine cannot say. */
+export const readShows = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appShows } = await import('#/platform/show-progress')
+    return appShows(data)
+  })

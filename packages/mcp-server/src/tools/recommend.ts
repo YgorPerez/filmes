@@ -146,6 +146,8 @@ export default defineTool({
     'Quando passam menos filmes que o pedido, `shortfall` diz quantos foram pedidos e vieram (`asked`, `found`), os títulos do Parecido ' +
     'cujos filmes acabaram (`similar`) e o que foi afrouxado para encher a lista (`relaxed`, com `text`); a Sessão o guarda e o Cartaz o mostra numa faixa. ' +
     'Presentes por slug, nome ou apelido; "dono" é o Dono. ' +
+    'Com `kind: "show"`, a lista é só de Séries de TV (a resposta traz `kind: "show"`): a duração vale para o episódio (o tempo de episódio do IMDb, ' +
+    'ou a mediana dos episódios), a Série na ordem não vale, e o resto (Restrições, Vetos, Climas, Aposta) vale como para filmes. ' +
     'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, nada violento, parecido) tiram filmes antes da ordenação; ' +
     '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
     'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
@@ -193,6 +195,13 @@ export default defineTool({
         'Sessão nova a partir de uma Casa (slug ou nome; "lá em casa" é a Casa do Dono, `household` list): sem attendees, ' +
           'os membros dela são os Presentes, e cada padrão dela (Climas, Nada de, criança, duração, anos, idioma, só inédito, ' +
           'nada lento, nada triste) vale quando o pedido não dá o campo; o que o pedido dá vence. A Sessão guarda a Casa. Sem session',
+      ),
+    kind: z
+      .enum(['film', 'show'])
+      .optional()
+      .describe(
+        'film (o padrão) ou show: "uma série", "um seriado", "uma série pra começar" é show. ' +
+          'A lista é toda de um tipo, nunca mistura filme e Série de TV. Com session, o refazer sem kind continua com o tipo da Sessão',
       ),
     rule: z
       .enum(['default', 'average', 'by'])
