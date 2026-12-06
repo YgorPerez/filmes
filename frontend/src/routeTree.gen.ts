@@ -18,6 +18,7 @@ import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
+import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdDotcsvRouteImport } from './routes/exportar/letterboxd[.]csv'
@@ -109,6 +110,11 @@ const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
 const AvisosChaveRoute = AvisosChaveRouteImport.update({
   id: '/avisos/chave',
   path: '/avisos/chave',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AvisosInscricaoRoute = AvisosInscricaoRouteImport.update({
+  id: '/avisos/inscricao',
+  path: '/avisos/inscricao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
@@ -373,6 +379,7 @@ export interface FileRoutesByFullPath {
   '/trakt': typeof TraktRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/avisos/chave': typeof AvisosChaveRoute
+  '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -429,6 +436,7 @@ export interface FileRoutesByTo {
   '/trakt': typeof TraktRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/avisos/chave': typeof AvisosChaveRoute
+  '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -489,6 +497,7 @@ export interface FileRoutesById {
   '/trakt': typeof TraktRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/avisos/chave': typeof AvisosChaveRoute
+  '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -550,6 +559,7 @@ export interface FileRouteTypes {
     | '/trakt'
     | '/operacoes'
     | '/avisos/chave'
+    | '/avisos/inscricao'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -606,6 +616,7 @@ export interface FileRouteTypes {
     | '/trakt'
     | '/operacoes'
     | '/avisos/chave'
+    | '/avisos/inscricao'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -665,6 +676,7 @@ export interface FileRouteTypes {
     | '/trakt'
     | '/_owner/operacoes'
     | '/avisos/chave'
+    | '/avisos/inscricao'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -724,6 +736,7 @@ export interface RootRouteChildren {
   SaudeRoute: typeof SaudeRoute
   TraktRoute: typeof TraktRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
+  AvisosInscricaoRoute: typeof AvisosInscricaoRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   FilaAcaoRoute: typeof FilaAcaoRoute
@@ -816,6 +829,13 @@ declare module '@tanstack/react-router' {
       path: '/avisos/chave'
       fullPath: '/avisos/chave'
       preLoaderRoute: typeof AvisosChaveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/avisos/inscricao': {
+      id: '/avisos/inscricao'
+      path: '/avisos/inscricao'
+      fullPath: '/avisos/inscricao'
+      preLoaderRoute: typeof AvisosInscricaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exportar/': {
@@ -1229,6 +1249,7 @@ const rootRouteChildren: RootRouteChildren = {
   SaudeRoute: SaudeRoute,
   TraktRoute: TraktRoute,
   AvisosChaveRoute: AvisosChaveRoute,
+  AvisosInscricaoRoute: AvisosInscricaoRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   FilaAcaoRoute: FilaAcaoRoute,
