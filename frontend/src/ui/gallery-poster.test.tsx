@@ -20,6 +20,7 @@ const GALLERY: GalleryView = {
       rating: '7,4',
       poster: null,
       seen: null,
+      watchlist: null,
     },
     {
       id: 'tt9000101',
@@ -28,6 +29,7 @@ const GALLERY: GalleryView = {
       rating: null,
       poster: null,
       seen: 10,
+      watchlist: null,
     },
     {
       id: 'tt9000105',
@@ -36,6 +38,7 @@ const GALLERY: GalleryView = {
       rating: null,
       poster: null,
       seen: 'seen',
+      watchlist: null,
     },
   ],
   total: 3,

@@ -56,6 +56,20 @@ export const GALLERY = {
   undo: 'Desfazer',
   actions: 'Mais ações',
   openFilm: 'Abrir a página do filme',
+  /** The "…" menu's toggle (#566), and the mark it leaves on the poster. */
+  wantToWatch: 'Quero ver',
+  onMyList: 'Na minha lista',
+  /** A film only an imported list has: removed at its service. */
+  onImported: (service: string) => `Na sua lista do ${service}`,
+  removeAt: (service: string) => `Para tirar, tire no ${service}.`,
+  listRefusals: {
+    pedido: 'Não deu para gravar: o pedido chegou incompleto.',
+    alvo: 'Este filme não está no Catálogo. Nada foi gravado.',
+    importado:
+      'Este filme está numa lista importada: tire-o no serviço de onde ela veio.',
+    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para gravar: algo deu errado do nosso lado.',
+  },
   seenRefusals: {
     pedido: 'Não deu para gravar: a nota chegou incompleta.',
     alvo: 'Este filme não está no Catálogo. Nada foi gravado.',

@@ -2,7 +2,7 @@
 // a genre and "Não vi" narrow it and go into the address, "Mais filmes"
 // adds the next page, and a poster opens the film's page. Once with the
 // JavaScript and once without it. The rating mode (#569) and the poster's
-// Já vi (#562) write for Pessoas of their own test.
+// Já vi (#562) and "Quero ver" (#566) write for Pessoas of their own test.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { type Page } from '@playwright/test'
@@ -173,6 +173,52 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
     hasText: title,
   })
   await expect(row.getByText('nota 8')).toBeVisible()
+})
+
+// "Quero ver" (#566): a Dono of this test alone puts the first film of the
+// grid on her Lista do filmes from the poster's "…" menu; "Na minha lista"
+// shows it; taking it off, it leaves that filter.
+test('“Quero ver” puts a film on her list and takes it off', async ({
+  page,
+}, info) => {
+  const email = `lia-${info.project.name}@example.org`
+  await addOwner(`Lia ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/galeria')
+
+  const poster = posters(page).first()
+  const label =
+    (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
+  const toggle = poster.getByRole('button', { name: 'Quero ver' })
+  // Before the page hydrates, the menu has no toggle yet.
+  await expect(async () => {
+    await poster.locator('summary').click()
+    await expect(toggle).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await toggle.click()
+  // The write is a commit to filmes-dados: slow on a busy machine.
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true', {
+    timeout: 15_000,
+  })
+  await expect(poster.getByText('Na minha lista')).toBeVisible()
+  await snap(page, info, 'galeria-quero-ver')
+
+  await page.goto('/galeria?lista=sim')
+  await expect(posters(page)).toHaveCount(1)
+  const listed = posters(page).first()
+  await expect(listed.getByRole('link', { name: label })).toBeVisible()
+  const off = listed.getByRole('button', { name: 'Quero ver' })
+  await expect(async () => {
+    await listed.locator('summary').click()
+    await expect(off).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await off.click()
+  await expect(off).toHaveAttribute('aria-pressed', 'false', {
+    timeout: 15_000,
+  })
+
+  await page.reload()
+  await expect(page.getByRole('link', { name: label })).toHaveCount(0)
 })
 
 test.describe('without JavaScript', () => {

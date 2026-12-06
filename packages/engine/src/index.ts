@@ -496,6 +496,7 @@ export {
   type WatchlistResult,
 } from './people/watchlist-edit.ts'
 export type { WatchlistEntry } from './people/watchlist.ts'
+export { personWatchlistOf, type WatchlistMark } from './people/watchlist-of.ts'
 export {
   adjustmentJson,
   openQuestionJson,

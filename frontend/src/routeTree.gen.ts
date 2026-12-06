@@ -24,6 +24,7 @@ import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
 import { Route as FilaIndexRouteImport } from './routes/fila/index'
 import { Route as FilaAcaoRouteImport } from './routes/fila/acao'
 import { Route as GaleriaJaViRouteImport } from './routes/galeria/ja-vi'
+import { Route as GaleriaQueroVerRouteImport } from './routes/galeria/quero-ver'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as InicioPularRouteImport } from './routes/inicio/pular'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
@@ -141,6 +142,11 @@ const FilaAcaoRoute = FilaAcaoRouteImport.update({
 const GaleriaJaViRoute = GaleriaJaViRouteImport.update({
   id: '/galeria/ja-vi',
   path: '/galeria/ja-vi',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GaleriaQueroVerRoute = GaleriaQueroVerRouteImport.update({
+  id: '/galeria/quero-ver',
+  path: '/galeria/quero-ver',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImportarIndexRoute = ImportarIndexRouteImport.update({
@@ -380,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/galeria/ja-vi': typeof GaleriaJaViRoute
+  '/galeria/quero-ver': typeof GaleriaQueroVerRoute
   '/inicio/pular': typeof InicioPularRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
@@ -437,6 +444,7 @@ export interface FileRoutesByTo {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/galeria/ja-vi': typeof GaleriaJaViRoute
+  '/galeria/quero-ver': typeof GaleriaQueroVerRoute
   '/inicio/pular': typeof InicioPularRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
@@ -498,6 +506,7 @@ export interface FileRoutesById {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/galeria/ja-vi': typeof GaleriaJaViRoute
+  '/galeria/quero-ver': typeof GaleriaQueroVerRoute
   '/inicio/pular': typeof InicioPularRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
@@ -560,6 +569,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/galeria/ja-vi'
+    | '/galeria/quero-ver'
     | '/inicio/pular'
     | '/notas/enviar'
     | '/operacoes/acao'
@@ -617,6 +627,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/galeria/ja-vi'
+    | '/galeria/quero-ver'
     | '/inicio/pular'
     | '/notas/enviar'
     | '/operacoes/acao'
@@ -677,6 +688,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/galeria/ja-vi'
+    | '/galeria/quero-ver'
     | '/inicio/pular'
     | '/notas/enviar'
     | '/operacoes/acao'
@@ -737,6 +749,7 @@ export interface RootRouteChildren {
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   FilaAcaoRoute: typeof FilaAcaoRoute
   GaleriaJaViRoute: typeof GaleriaJaViRoute
+  GaleriaQueroVerRoute: typeof GaleriaQueroVerRoute
   InicioPularRoute: typeof InicioPularRoute
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
@@ -867,6 +880,13 @@ declare module '@tanstack/react-router' {
       path: '/galeria/ja-vi'
       fullPath: '/galeria/ja-vi'
       preLoaderRoute: typeof GaleriaJaViRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/galeria/quero-ver': {
+      id: '/galeria/quero-ver'
+      path: '/galeria/quero-ver'
+      fullPath: '/galeria/quero-ver'
+      preLoaderRoute: typeof GaleriaQueroVerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/importar/': {
@@ -1252,6 +1272,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   FilaAcaoRoute: FilaAcaoRoute,
   GaleriaJaViRoute: GaleriaJaViRoute,
+  GaleriaQueroVerRoute: GaleriaQueroVerRoute,
   InicioPularRoute: InicioPularRoute,
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,

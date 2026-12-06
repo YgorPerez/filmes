@@ -1,5 +1,6 @@
 // A poster of the Galeria (#562): idle, with its 1–10 strip open, rated
-// (with Desfazer), and seen without a Nota.
+// (with Desfazer), seen without a Nota, and "Quero ver" off, on and
+// imported (#566).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { GalleryPoster, SeenSheet } from './gallery-poster'
@@ -9,7 +10,7 @@ const film = GALLERY_PAGE.films[0]!
 
 const meta = {
   component: GalleryPoster,
-  args: { film, n: 1, mark: null, onSeen: fn() },
+  args: { film, n: 1, mark: null, list: null, onSeen: fn(), onList: fn() },
   decorators: [
     (Story) => (
       <ul aria-label="Filmes" className="w-[160px] p-lg">
@@ -82,5 +83,50 @@ export const SeenWithoutNota: Story = {
     await expect(
       within(canvasElement).getByText('Já vi', { selector: 'span' }),
     ).toBeInTheDocument()
+  },
+}
+
+const menu = async (canvasElement: HTMLElement) => {
+  const page = within(canvasElement)
+  await userEvent.click(page.getByText('Mais ações'))
+  return page
+}
+
+/** "Quero ver" off (#566): the toggle in the "…" menu. */
+export const WantToWatchOff: Story = {
+  play: async ({ canvasElement, args }) => {
+    const page = await menu(canvasElement)
+    const toggle = page.getByRole('button', { name: 'Quero ver' })
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(toggle)
+    await expect(args.onList).toHaveBeenCalled()
+    await expect(page.queryByText('Na minha lista')).toBeNull()
+  },
+}
+
+/** On her Lista do filmes: the toggle on, and the mark on the poster. */
+export const WantToWatchOn: Story = {
+  args: { list: 'filmes' },
+  play: async ({ canvasElement }) => {
+    const page = await menu(canvasElement)
+    await expect(page.getByText('Na minha lista')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Quero ver' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** Only on her imported Letterboxd list: no toggle, the service to remove
+ * it at. */
+export const WantToWatchImported: Story = {
+  args: { list: 'Letterboxd' },
+  play: async ({ canvasElement }) => {
+    const page = await menu(canvasElement)
+    await expect(page.getByText('Na minha lista')).toBeVisible()
+    await expect(page.getByText('Na sua lista do Letterboxd')).toBeVisible()
+    await expect(
+      page.getByText('Para tirar, tire no Letterboxd.'),
+    ).toBeVisible()
+    await expect(page.queryByRole('button', { name: 'Quero ver' })).toBeNull()
   },
 }
