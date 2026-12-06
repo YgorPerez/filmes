@@ -317,6 +317,90 @@ describe('GalleryScreen', () => {
     })
   })
 
+  describe('Filmes / Séries (#531)', () => {
+    const SHOWS: GalleryView = {
+      ...GALLERY,
+      films: [
+        {
+          id: 'tt9050701',
+          title: 'Vila Serena',
+          year: 2019,
+          rating: '8,4',
+          poster: null,
+          seen: null,
+          watchlist: null,
+        },
+      ],
+      total: 3,
+      more: false,
+    }
+    const kinds = () =>
+      screen.getByRole('navigation', { name: 'Filmes ou séries' })
+
+    it('switches by link, films marked as the current page with no kind', () => {
+      render(<GalleryScreen gallery={GALLERY} search={{ genero: 'Drama' }} />)
+
+      const films = within(kinds()).getByRole('link', { name: 'Filmes' })
+      const shows = within(kinds()).getByRole('link', { name: 'Séries' })
+      expect(films.getAttribute('aria-current')).toBe('page')
+      expect(shows.getAttribute('aria-current')).toBeNull()
+      expect(shows.getAttribute('href')).toBe(
+        '/galeria?tipo=serie&genero=Drama',
+      )
+    })
+
+    it('counts and names the Séries, and the filters keep the kind', async () => {
+      const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
+      render(
+        <GalleryScreen
+          gallery={SHOWS}
+          search={{ tipo: 'serie' }}
+          onSearch={onSearch}
+        />,
+      )
+
+      expect(screen.getByText('3 séries')).toBeTruthy()
+      expect(
+        within(screen.getByRole('list', { name: 'Séries' })).getByRole('link', {
+          name: 'Vila Serena (2019)',
+        }),
+      ).toBeTruthy()
+      expect(
+        within(kinds())
+          .getByRole('link', { name: 'Séries' })
+          .getAttribute('aria-current'),
+      ).toBe('page')
+      await userEvent.selectOptions(
+        within(filters()).getByLabelText('Gênero'),
+        'Drama',
+      )
+      expect(onSearch).toHaveBeenLastCalledWith({
+        tipo: 'serie',
+        genero: 'Drama',
+      })
+      await userEvent.click(
+        within(kinds()).getByRole('link', { name: 'Filmes' }),
+      )
+      expect(onSearch).toHaveBeenLastCalledWith({})
+    })
+
+    it('with no series passing, the way back keeps the Séries', () => {
+      render(
+        <GalleryScreen
+          gallery={{ ...SHOWS, films: [], total: 0 }}
+          search={{ tipo: 'serie', nota: 9 }}
+        />,
+      )
+
+      expect(screen.getByText('Nenhuma série com esses filtros.')).toBeTruthy()
+      for (const link of screen.getAllByRole('link', {
+        name: 'Tirar os filtros',
+        hidden: true,
+      }))
+        expect(link.getAttribute('href')).toBe('/galeria?tipo=serie')
+    })
+  })
+
   it('says the Galeria cannot open when the engine cannot run', () => {
     render(<GalleryScreen gallery={null} search={{}} />)
 

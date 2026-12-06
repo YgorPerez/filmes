@@ -455,11 +455,15 @@ function useNight(options: RequestOptions, asked: Asked) {
   const [night, setNight] = useState<string[] | null>(null)
   const [moods, setMoods] = useState<readonly string[]>(asked.moods ?? [])
   const [attendees, setAttendees] = useState<readonly string[]>([])
+  const [kind, setKind] = useState<'film' | 'show'>(
+    asked.kind === 'show' ? 'show' : 'film',
+  )
   const read = useCallback(
     (form: HTMLFormElement) => {
       const data = new FormData(form)
       setNight(nightOf(data, options))
       setMoods(data.getAll('climas').map(String))
+      setKind(data.get('tipo') === 'serie' ? 'show' : 'film')
       const people = data.getAll('presentes').map(String)
       setAttendees((now) => (now.join() === people.join() ? now : people))
     },
@@ -474,7 +478,7 @@ function useNight(options: RequestOptions, asked: Asked) {
     },
     [read],
   )
-  return { night, moods, attendees, listen, start }
+  return { night, moods, attendees, kind, listen, start }
 }
 
 type NewSessionFormProps = {
@@ -515,6 +519,7 @@ function NewSessionForm({
     night,
     moods,
     attendees: present,
+    kind,
     listen,
     start,
   } = useNight(options, asked)
@@ -524,6 +529,7 @@ function NewSessionForm({
     take: films.take,
     drop: films.drop,
     loaders: seedLoaders,
+    kind,
   })
   const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, options.popularTags),

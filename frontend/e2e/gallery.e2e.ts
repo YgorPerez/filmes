@@ -178,6 +178,49 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   await expect(row.getByText('nota 8')).toBeVisible()
 })
 
+// Filmes / Séries (#531): a Dono of this test alone switches to the Séries
+// de TV, which are the fixture's three, and rates Vila Serena 9 from its
+// poster: a Nota of the show, on Meu gosto like a film's.
+test('the Séries list the fixture’s shows, and a poster’s Já vi writes a show Nota', async ({
+  page,
+}, info) => {
+  const email = `gal-series-${info.project.name}@example.org`
+  await addOwner(`Gal Series ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/galeria')
+
+  await page
+    .getByRole('navigation', { name: 'Filmes ou séries' })
+    .getByRole('link', { name: 'Séries' })
+    .click()
+  await expect(page).toHaveURL(/\/galeria\?tipo=serie$/)
+  await expect(page.getByText('3 séries')).toBeVisible()
+  const shows = page.getByRole('list', { name: 'Séries' }).getByRole('listitem')
+  await expect(shows).toHaveCount(3)
+  const vila = shows.filter({
+    has: page.getByRole('link', { name: 'Vila Serena (2019)' }),
+  })
+  await expect(vila).toHaveCount(1)
+  await snap(page, info, 'galeria-series')
+
+  await expect(async () => {
+    await vila.getByRole('button', { name: /^Já vi/ }).click()
+    await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+  await page.getByRole('button', { name: 'Nota 9' }).click()
+  // The write is a commit to filmes-dados: slow on a busy machine.
+  await expect(vila.getByText('Já vi · 9')).toBeVisible({ timeout: 15_000 })
+
+  await page.goto('/meu-gosto')
+  await section(page, 'Notas').getByText('Ver a Nota').click()
+  const row = section(page, 'Notas').getByRole('listitem').filter({
+    hasText: 'Vila Serena',
+  })
+  await expect(row.getByText('nota 9')).toBeVisible()
+})
+
 // "Quero ver" (#566): a Dono of this test alone puts the first film of the
 // grid on her Lista do filmes from the poster's "…" menu; "Na minha lista"
 // shows it; taking it off, it leaves that filter.

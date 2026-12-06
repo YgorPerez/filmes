@@ -1,7 +1,8 @@
 // The Galeria (#554, map #452): one page of the whole Catálogo, filtered and
 // in a fixed order, for browsing. The nota-7 floor and the vote minimum are
 // Recomendação rules, so they do not apply here; every filter is optional and
-// they combine with AND. Read-only and open to any Dono.
+// they combine with AND. A page is of one kind, films unless it asks for
+// Séries de TV (#531). Read-only and open to any Dono.
 //
 // Pages follow an opaque cursor: the sort, the last film's sort key and its
 // id, so a page starts right after the last one with no repeat and no gap
@@ -13,6 +14,7 @@ import { moodMembership } from '../recommendation/constraints/only-mood.ts'
 import { readMoods, resolveMoods, type Mood } from '../recommendation/moods.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
+import type { TitleKind } from '../recommendation/candidates.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -37,7 +39,16 @@ export type BrowseSort = (typeof BROWSE_SORTS)[number]
 export const BROWSE_LIMIT = 24
 export const BROWSE_LIMIT_MAX = 60
 
+/** The Galeria's two kinds of title (#531): never mixed on a page. */
+const BROWSE_KINDS = [
+  'film',
+  'show',
+] as const satisfies ReadonlyArray<TitleKind>
+
 export interface BrowseRequest {
+  /** Films (the default) or Séries de TV (#531), as a Recomendação: one
+   * kind a page. */
+  readonly kind?: TitleKind
   /** IMDb genres as `generos_imdb` names them ("Drama"): any of them. */
   readonly genres?: ReadonlyArray<string>
   /** Climas of `moods.toml`, by name: a film of any of them, by the test of
@@ -196,8 +207,8 @@ function filtersOf(
   person: string | null,
   moods: Clause | null,
 ): { where: string[]; params: Array<string | number> } {
-  const where: string[] = []
-  const params: Array<string | number> = []
+  const where: string[] = ['f.kind = ?']
+  const params: Array<string | number> = [request.kind ?? 'film']
   if (moods !== null) {
     where.push(moods.sql)
     params.push(...moods.params)
@@ -280,6 +291,8 @@ const checked = (
     const sort = request.sort ?? 'votes'
     if (!BROWSE_SORTS.includes(sort))
       return yield* invalid(`a ordem é uma de: ${BROWSE_SORTS.join(', ')}`)
+    if (request.kind !== undefined && !BROWSE_KINDS.includes(request.kind))
+      return yield* invalid(`o tipo é um de: ${BROWSE_KINDS.join(', ')}`)
     const limit = request.limit ?? BROWSE_LIMIT
     if (!Number.isInteger(limit) || limit < 1 || limit > BROWSE_LIMIT_MAX)
       return yield* invalid(`o limite da página vai de 1 a ${BROWSE_LIMIT_MAX}`)

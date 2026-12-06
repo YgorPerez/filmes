@@ -66,8 +66,25 @@ const opened = (filmId: string): GridTile[] =>
     newToThem: true,
   }))
 
-/** The server's calls, answered from the fixture tiles. */
+/** The fixture's Séries de TV (#531), as a grid of shows. */
+const SHOW_TILES: readonly GridTile[] = [
+  ['tt9050701', 'Vila Serena', 2019],
+  ['tt9050702', 'O Vale Calado', 2023],
+  ['tt9050703', 'Estação Norte', 2015],
+].map(([id, title, year]) => ({
+  id: id as string,
+  title: title as string,
+  year: year as number,
+  poster: null,
+  newToThem: true,
+}))
+
+/** The server's calls, answered from the fixture tiles: the shows' when
+ * the grid asks for them. */
 export const fixtureLoaders = (): SeedLoaders => ({
-  grid: async () => ({ tiles: GRID_TILES, maxPicks: 5 }),
+  grid: async ({ kind }) => ({
+    tiles: kind === 'show' ? SHOW_TILES : GRID_TILES,
+    maxPicks: 5,
+  }),
   expand: async ({ filmId }) => ({ tiles: opened(filmId) }),
 })

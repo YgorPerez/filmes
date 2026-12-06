@@ -61,7 +61,11 @@ async function withCovers(
 /** The grid for the Presentes, the picked tiles first. */
 export async function seedTiles(
   run: Engine['run'],
-  request: { attendees: readonly string[]; picked?: readonly string[] },
+  request: {
+    attendees: readonly string[]
+    picked?: readonly string[]
+    kind?: 'show'
+  },
 ): Promise<SeedAnswer> {
   const outcome = await run(seedGrid(request))
   if (outcome.exitCode !== 0) {
@@ -79,6 +83,7 @@ export async function seedExpansion(
     attendees: readonly string[]
     filmId: string
     shown: readonly string[]
+    kind?: 'show'
   },
 ): Promise<SeedExpansionAnswer> {
   const outcome = await run(expandSeed(request))
