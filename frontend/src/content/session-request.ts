@@ -12,7 +12,9 @@
 // `sem-lento`, `sem-tristeza`, `so-das-listas` (checkboxes, #504), `sem-climas` (repeated, the
 // Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
 // `todos` | `tanto-faz`, the Série na ordem, #165), and `casa` (the slug of
-// the Casa the form was filled from, #489; its chip posts `usar-casa`).
+// the Casa the form was filled from, #489; its chip posts `usar-casa`), and
+// Só o que temos (#500): `so-o-que-temos` (checkbox) with `servico`
+// (repeated, TMDB provider ids); with no `servico`, the Casa's.
 
 import { all, field, oneOf, within } from './form-fields'
 
@@ -63,6 +65,8 @@ export type SessionRequestForm = {
   noMoods?: string[]
   onlyMoods?: string[]
   watchlistOnly?: boolean
+  /** Só o que temos (#500): the services asked, or none for the Casa's. */
+  onlyOurs?: { services?: number[] }
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
   /** The Casa the form was filled from (#489), by slug. */
   household?: string
@@ -85,6 +89,8 @@ export const SESSION_REQUEST_REFUSALS = [
   // "Parecido com" holds something that is not an IMDb id, or a film the
   // Catálogo does not have.
   'parecido',
+  // Só o que temos with no service marked and no Casa to take them from.
+  'servicos',
   // A Pessoa the engine does not know (removed since the page loaded).
   'pessoa',
   // Another value the engine refused.
@@ -152,6 +158,28 @@ const checked = (form: FormData, name: string) =>
 
 const IMDB_ID = /^tt\d+$/
 
+/** Só o que temos (#500): the services marked, or none for the Casa's
+ * (`{}`); nothing with the chip off. A value that is not an id is left
+ * out. */
+function onlyOursOf(form: FormData): SessionRequestForm['onlyOurs'] {
+  if (!checked(form, 'so-o-que-temos')) return undefined
+  const services = [
+    ...new Set(
+      all(form, 'servico')
+        .filter((id) => /^[1-9]\d{0,8}$/.test(id))
+        .map(Number),
+    ),
+  ]
+  return services.length > 0 ? { services } : {}
+}
+
+/** Só o que temos asked with no service: a refusal unless a Casa gives
+ * them (`household`). */
+const missingServices = (
+  asked: Pick<SessionRequestForm, 'onlyOurs' | 'household'>,
+) =>
+  asked.onlyOurs !== undefined && !asked.onlyOurs.services && !asked.household
+
 function attendeesAndRule(form: FormData) {
   const attendees = all(form, 'presentes')
   if (attendees.length === 0) throw new Refused('presentes')
@@ -213,15 +241,18 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
     watchlistOnly: checked(form, 'so-das-listas'),
+    onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
   })
 
 function read(form: FormData): SessionRequestForm {
-  return present({
+  const asked = present({
     ...attendeesAndRule(form),
     ...contextOf(form),
     household: field(form, 'casa'),
   })
+  if (missingServices(asked)) throw new Refused('servicos')
+  return asked
 }
 
 /** The form as the engine's request, or why the page refuses it. The
@@ -249,12 +280,10 @@ export type SessionRequestEditForm = Omit<
 export function parseSessionEdit(
   form: FormData,
 ): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
-  try {
-    return { ok: contextOf(form) }
-  } catch (error) {
-    if (error instanceof Refused) return { refused: error.refusal }
-    throw error
-  }
+  const parsed = parseRestrictions(form)
+  if ('ok' in parsed && missingServices(parsed.ok))
+    return { refused: 'servicos' }
+  return parsed
 }
 
 /** A field's value, or undefined where the form would refuse it. */
@@ -291,7 +320,21 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
     watchlistOnly: checked(form, 'so-das-listas'),
+    onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
     household: field(form, 'casa'),
   })
+}
+
+/** The Restrições of a form, refusing what Nova Sessão refuses but Só o
+ * que temos with no service: a Casa's Padrões (#500) take the Casa's. */
+export function parseRestrictions(
+  form: FormData,
+): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
+  try {
+    return { ok: contextOf(form) }
+  } catch (error) {
+    if (error instanceof Refused) return { refused: error.refusal }
+    throw error
+  }
 }

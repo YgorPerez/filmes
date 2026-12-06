@@ -125,11 +125,14 @@ describe('in a Session', () => {
     const id = session.session.id
 
     expect(session.films.map((f) => f.title)).toEqual(['As Horas Lentas'])
-    expect(session.shortfall).toMatchObject({ asked: 5, found: 1 })
+    expect(session.shortfall).toMatchObject({ asked: 5, found: 1, ours: true })
     expect(session.shortfall?.relaxed ?? []).toEqual([])
-    expect(
-      (await fixture.ok(billboardModel({ session: id }))).request.parts,
-    ).toContain('só no que vocês têm')
+    const shown = await fixture.ok(billboardModel({ session: id }))
+    expect(shown.request.parts).toContain('só no que vocês têm')
+    // The Falta names it: Só o que temos is what emptied the list (#500).
+    expect(shown.shortfall).toBe(
+      'Só 1 filme no que vocês têm passou, dos 5 pedidos.',
+    )
 
     const redone = await open(fixture, { attendees: ['dono'], session: id })
     expect(redone.constraints['only_ours']).toMatchObject({

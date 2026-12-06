@@ -31,6 +31,17 @@ const fromHousehold = (
   }
 }
 
+/** Só o que temos asked with no services of its own ("só o que temos", or
+ * the Casa's default, #500) takes the Casa's, also on a form the Casa
+ * already filled. */
+const withServices = (
+  request: RecommendSessionRequest,
+  household: Household,
+): RecommendSessionRequest =>
+  request.onlyOurs !== undefined && request.onlyOurs.services === undefined
+    ? { ...request, onlyOurs: { services: household.services } }
+    : request
+
 /** The request as the Casa it names fills it, and the Casa. */
 export const withHousehold = (request: RecommendSessionRequest) =>
   Effect.gen(function* () {
@@ -43,9 +54,10 @@ export const withHousehold = (request: RecommendSessionRequest) =>
       )
     const household = yield* requestedHousehold(request.household)
     return {
-      request: request.householdFilled
-        ? request
-        : fromHousehold(request, household),
+      request: withServices(
+        request.householdFilled ? request : fromHousehold(request, household),
+        household,
+      ),
       household,
     }
   })
