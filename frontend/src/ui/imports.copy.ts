@@ -390,7 +390,7 @@ export const PERSON_IMPORTS = {
         href: null,
         steps: [
           'O TV Time fechou em julho de 2026: vale o backup que você guardou.',
-          'O gdpr-data.zip que o TV Time mandou, ou o tv-time-export.zip do TV Time Liberator.',
+          'O gdpr-data.zip que o TV Time mandou, o export do próprio app (os tvtime-*.csv ou .json, no ZIP ou um por vez) ou o tv-time-export.zip do TV Time Liberator.',
           'Envie o ZIP aqui, sem abrir.',
         ],
       },
