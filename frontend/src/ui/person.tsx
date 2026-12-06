@@ -24,6 +24,9 @@ import {
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import type { PersonPage } from '#/platform/people'
+import type { ShowDone } from '#/content/show-progress'
+import type { ShowsView } from '#/platform/show-progress'
+import { ShowProgress } from './show-progress'
 import type { TasteSummary } from '@filmes/engine'
 import { Icon } from './kit/icon'
 import { OwnerTag } from './kit/owner-tag'
@@ -160,6 +163,11 @@ type PersonScreenProps = {
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
   saved?: string
+  /** Her shows in progress and finished (#520); null when the engine
+   * cannot say. */
+  shows?: ShowsView | null
+  /** What the last marking of an episode did. */
+  showDone?: ShowDone
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -186,6 +194,8 @@ export function PersonScreen({
   taste = null,
   editing,
   saved,
+  shows = null,
+  showDone,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
@@ -216,6 +226,16 @@ export function PersonScreen({
                 trakt={trakt}
                 pending={pending}
                 taste={taste}
+                shows={
+                  shows && (
+                    <ShowProgress
+                      shows={shows}
+                      where="pessoa"
+                      done={showDone}
+                      finished
+                    />
+                  )
+                }
               />
             </EditingItem>
           </ActionForms>
@@ -233,6 +253,8 @@ type PersonColumnsProps = {
   trakt: TraktState
   pending: number
   taste: TasteSummary | null
+  /** Continuar assistindo (#520). */
+  shows: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -250,6 +272,7 @@ function PersonColumns({
   trakt,
   pending,
   taste,
+  shows,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -273,6 +296,7 @@ function PersonColumns({
             pending={pending}
             taste={taste}
             notes={notes}
+            shows={shows}
           />
         ) : (
           <>
@@ -280,6 +304,7 @@ function PersonColumns({
               <Taste slug={slug} page={page} />
             </div>
             <div className={column}>
+              {shows}
               <SessionsWith page={page} />
               {notes}
             </div>
@@ -307,6 +332,7 @@ function OwnColumns({
   pending,
   taste,
   notes,
+  shows,
 }: {
   slug: string
   page: PersonPage
@@ -314,11 +340,13 @@ function OwnColumns({
   pending: number
   taste: TasteSummary | null
   notes: ReactNode
+  shows: ReactNode
 }) {
   return (
     <>
       <div className={column}>
         <Glance page={page} start={start} pending={pending} taste={taste} />
+        {shows}
         {notes}
       </div>
       <div className={column}>

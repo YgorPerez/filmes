@@ -1,22 +1,29 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { moved, MOVED_TO } from '#/content/moved'
 import { personSearch, readProblemParam } from '#/content/person-action'
-import { readPersonPage } from '#/content/people'
+import { readPersonPage, readShows } from '#/content/people'
+import { readShowDone, showSearch } from '#/content/show-progress'
 import { PersonScreen, UnknownPerson } from '#/ui/person'
 
 // A Pessoa's page. The Dono's own is Meu gosto (`/meu-gosto`), with the
 // same query. No Pessoa with the slug is a 404 (#273).
 export const Route = createFileRoute('/_owner/pessoas/$pessoa/')({
   staticData: { wide: true },
-  validateSearch: personSearch,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...personSearch(search),
+    ...showSearch(search),
+  }),
   beforeLoad: ({ params, context, location }) => {
     if (params.pessoa === context.owner.person)
       moved(MOVED_TO.myTaste, location.searchStr)
   },
   loader: async ({ params }) => {
-    const page = await readPersonPage({ data: params.pessoa })
+    const [page, shows] = await Promise.all([
+      readPersonPage({ data: params.pessoa }),
+      readShows({ data: params.pessoa }),
+    ])
     if (page === 'unknown') throw notFound()
-    return { page }
+    return { page, shows }
   },
   notFoundComponent: UnknownPerson,
   component: PersonRoute,
@@ -24,8 +31,9 @@ export const Route = createFileRoute('/_owner/pessoas/$pessoa/')({
 
 function PersonRoute() {
   const { pessoa } = Route.useParams()
-  const { feito, erro, em, campo, editar, item } = Route.useSearch()
-  const { page } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const { feito, erro, em, campo, editar, item } = search
+  const { page, shows } = Route.useLoaderData()
   return (
     <PersonScreen
       slug={pessoa}
@@ -36,6 +44,8 @@ function PersonRoute() {
       problem={readProblemParam(campo)}
       editing={editar}
       saved={item}
+      shows={shows}
+      showDone={readShowDone(search)}
     />
   )
 }
