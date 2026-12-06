@@ -20,13 +20,27 @@ describe('the server', () => {
         'answer_billboard',
         'verify_answer',
         'confirm_tonight',
+        'surprise',
         'record_feedback',
         'edit_attendees',
         'edit_session_request',
         'delete_session',
         'search_catalog',
+        'content_notes',
+        'releases',
+        'shelves',
+        'film_details',
+        'browse_catalog',
+        'search_tags',
         'person',
         'stats',
+        'household',
+        'diary_add',
+        'diary_list',
+        'list_create',
+        'list_add_film',
+        'lists',
+        'record_seen',
         'import',
         'import_queue',
         'export',
@@ -109,6 +123,17 @@ describe('the server', () => {
     assert.match(
       client.getInstructions() ?? '',
       /Um comentário, mesmo negativo, deixa o filme na tela/,
+    )
+  })
+
+  test("continues today's open Session instead of opening another (#548)", async () => {
+    const { client } = await connect(useFixture())
+
+    const instructions = client.getInstructions() ?? ''
+
+    assert.match(
+      instructions,
+      /Sessão aberta de hoje[^\n]*`edit_attendees`[^\n]*não um `recommend` novo/,
     )
   })
 

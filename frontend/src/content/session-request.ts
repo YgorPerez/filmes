@@ -7,13 +7,25 @@
 // Fields (PT, as the other forms): `presentes` (repeated, slugs), `regra`
 // (`padrao` | `media` | `de`) and `de` (a slug), `climas` (repeated),
 // `quantos`, `pedido` (the Dono's words), and the Restrições: `duracao`
-// (minutes), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
+// and `duracao-min` (minutes, #540), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
-// `sem-lento`, `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
-// Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
-// `todos` | `tanto-faz`, the Série na ordem, #165).
+// `sem-lento`, `sem-violencia` (#539), `sem-tristeza`, `so-das-listas`
+// (checkboxes, #504), `sem-climas` (repeated, the Climas turned away, #272,
+// #346; a value may be a comma list), `com` (the people of the Com fulano,
+// Wikidata QIDs by comma, #650), `serie` (`anterior` | `todos` |
+// `tanto-faz`, the Série na ordem, #165), and `casa` (the slug of the Casa
+// the form was filled from, #489; its chip posts `usar-casa`), and Só o que
+// temos (#500): `so-o-que-temos` (checkbox) with `servico` (repeated, TMDB
+// provider ids); with no `servico`, the Casa's. `continuar` (a Session's
+// id) is "Continuar nela" (#548): the form goes to that Session's edit
+// instead of opening another. The Painel (#493): one `painel-<slider>` per
+// slider, its step from 1 to 5, next to `painel-<slider>-padrao`, its
+// default step, which the request leaves out. The tag picker (#588): `tags`
+// (repeated, every chip, which pulls) and `so-tags` (repeated, the chips set
+// to "só", which keep only their films).
 
 import { all, field, oneOf, within } from './form-fields'
+import { PROGRAM_SAVE_REFUSALS } from './programs'
 
 /** The Regras the form offers, by their value in the form. */
 export const RULE_CHOICES = {
@@ -50,18 +62,35 @@ export type SessionRequestForm = {
   count?: number
   request?: string
   maxDuration?: number
+  minDuration?: number
   since?: number
   until?: number
   language?: string
   child?: number
   triggers?: string[]
   similar?: string[]
+  withPeople?: string[]
   unseen?: boolean
   noSlow?: boolean
+  noViolence?: boolean
   noSad?: boolean
   noMoods?: string[]
   onlyMoods?: string[]
+  minRating?: number
+  minVotes?: number
+  watchlistOnly?: boolean
+  /** Só o que temos (#500): the services asked, or none for the Casa's. */
+  onlyOurs?: { services?: number[] }
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
+  /** The Painel's steps off the default, by slider (the engine's
+   * `Panel`). */
+  panel?: Readonly<Record<string, number>>
+  /** The tag picker's chips (#588): every one pulls, by its English name. */
+  tags?: string[]
+  /** The chips set to "só": only their films stay. */
+  onlyTags?: string[]
+  /** The Casa the form was filled from (#489), by slug. */
+  household?: string
 }
 
 /** Why not, in `?erro=`. */
@@ -76,15 +105,29 @@ export const SESSION_REQUEST_REFUSALS = [
   // A number field holds something else, or out of its range.
   'quantos',
   'duracao',
+  'duracao-min',
   'anos',
   'crianca',
+  // A Nota mínima off the engine's steps, or votes out of its range (#648).
+  'nota',
+  'votos',
   // "Parecido com" holds something that is not an IMDb id, or a film the
   // Catálogo does not have.
   'parecido',
+  // Só o que temos with no service marked and no Casa to take them from.
+  'servicos',
+  // "Com" holds something that is not a Wikidata id, or a person with no
+  // film in the Catálogo (#650).
+  'com',
   // A Pessoa the engine does not know (removed since the page loaded).
   'pessoa',
   // Another value the engine refused.
   'pedido',
+  // "Salvar como Programa" (#635): no name, a name taken, nothing marked.
+  ...PROGRAM_SAVE_REFUSALS,
+  // The Conta has as many open Sessions as `[quotas] open_sessions`
+  // allows (#527).
+  'limite-sessoes',
   // The engine cannot run here, or failed in a way that passes: the reason
   // is in the log.
   'indisponivel',
@@ -143,10 +186,40 @@ const moodsOf = (form: FormData): string[] => [
   ...new Set([...all(form, 'climas'), ...(chips(form, 'so-climas') ?? [])]),
 ]
 
+/** The tag chips (#588): the "só" ones pull too, as `onlyTags` asks the
+ * same tag in `tags`. */
+const tagsOf = (form: FormData) => {
+  const only = chips(form, 'so-tags')
+  const tags = [...new Set([...all(form, 'tags'), ...(only ?? [])])]
+  return { tags: tags.length > 0 ? tags : undefined, onlyTags: only }
+}
+
 const checked = (form: FormData, name: string) =>
   form.get(name) === 'sim' || undefined
 
 const IMDB_ID = /^tt\d+$/
+
+/** Só o que temos (#500): the services marked, or none for the Casa's
+ * (`{}`); nothing with the chip off. A value that is not an id is left
+ * out. */
+function onlyOursOf(form: FormData): SessionRequestForm['onlyOurs'] {
+  if (!checked(form, 'so-o-que-temos')) return undefined
+  const services = [
+    ...new Set(
+      all(form, 'servico')
+        .filter((id) => /^[1-9]\d{0,8}$/.test(id))
+        .map(Number),
+    ),
+  ]
+  return services.length > 0 ? { services } : {}
+}
+
+/** Só o que temos asked with no service: a refusal unless a Casa gives
+ * them (`household`). */
+const missingServices = (
+  asked: Pick<SessionRequestForm, 'onlyOurs' | 'household'>,
+) =>
+  asked.onlyOurs !== undefined && !asked.onlyOurs.services && !asked.household
 
 function attendeesAndRule(form: FormData) {
   const attendees = all(form, 'presentes')
@@ -160,6 +233,22 @@ function attendeesAndRule(form: FormData) {
 }
 
 const YEARS = [1870, 2100] as const
+
+/** The Nota mínima's choices (#648), the engine's steps above the floor:
+ * 7 is the floor every film already has. */
+export const MIN_RATINGS = [7.5, 8, 8.5, 9, 9.5] as const
+
+/** The votes' range (#648), the engine's. */
+const MIN_VOTES_RANGE = [1000, 1_000_000] as const
+
+/** The Nota mínima chosen, one of `MIN_RATINGS`, or `nota`. */
+function minRating(form: FormData): number | undefined {
+  const text = field(form, 'nota-minima')
+  if (text === undefined) return undefined
+  const value = Number(text)
+  if (!MIN_RATINGS.some((rating) => rating === value)) throw new Refused('nota')
+  return value
+}
 
 function years(form: FormData) {
   const since = integer(form, 'desde', YEARS, 'anos')
@@ -175,6 +264,15 @@ function similar(form: FormData) {
   return ids
 }
 
+const QID = /^Q\d+$/
+
+/** The people of the Com fulano (#650): Wikidata ids, each once. */
+function withPeople(form: FormData) {
+  const ids = list(form, 'com')
+  if (ids?.some((id) => !QID.test(id))) throw new Refused('com')
+  return ids && [...new Set(ids)]
+}
+
 /** The Série na ordem asked for; nothing for the default mode, which the
  * engine applies by itself, or for a value the form does not offer. */
 function seriesOrder(form: FormData) {
@@ -182,6 +280,28 @@ function seriesOrder(form: FormData) {
   return choice === undefined || choice === DEFAULT_SERIES_ORDER_CHOICE
     ? undefined
     : SERIES_ORDER_CHOICES[choice]
+}
+
+const PANEL = 'painel-'
+const DEFAULT = '-padrao'
+
+/** The field of a slider's step, and the one of its default step. */
+export const panelField = (slider: string) => `${PANEL}${slider}`
+export const panelDefaultField = (slider: string) =>
+  `${PANEL}${slider}${DEFAULT}`
+
+/** The Painel's steps off the default (#493); undefined when every
+ * slider is at its default. A step outside 1 to 5 is `pedido`. */
+function panelOf(form: FormData): Record<string, number> | undefined {
+  const steps: Record<string, number> = {}
+  for (const name of new Set(form.keys())) {
+    if (!name.startsWith(PANEL) || name.endsWith(DEFAULT)) continue
+    const step = integer(form, name, [1, 5], 'pedido')
+    if (step === undefined) continue
+    if (field(form, `${name}${DEFAULT}`) === String(step)) continue
+    steps[name.slice(PANEL.length)] = step
+  }
+  return Object.keys(steps).length > 0 ? steps : undefined
 }
 
 /** Drops the absent fields, so the request holds only what was asked. */
@@ -198,21 +318,36 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     count: integer(form, 'quantos', [1, 50], 'quantos'),
     request: field(form, 'pedido'),
     maxDuration: integer(form, 'duracao', [1, 1000], 'duracao'),
+    minDuration: integer(form, 'duracao-min', [1, 1000], 'duracao-min'),
     ...years(form),
     language: field(form, 'idioma'),
     child: integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
     triggers: list(form, 'gatilhos'),
     similar: similar(form),
+    withPeople: withPeople(form),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
+    noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
+    minRating: minRating(form),
+    minVotes: integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
+    watchlistOnly: checked(form, 'so-das-listas'),
+    onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
+    panel: panelOf(form),
+    ...tagsOf(form),
   })
 
 function read(form: FormData): SessionRequestForm {
-  return { ...attendeesAndRule(form), ...contextOf(form) }
+  const asked = present({
+    ...attendeesAndRule(form),
+    ...contextOf(form),
+    household: field(form, 'casa'),
+  })
+  if (missingServices(asked)) throw new Refused('servicos')
+  return asked
 }
 
 /** The form as the engine's request, or why the page refuses it. The
@@ -233,15 +368,32 @@ export function parseSessionRequest(
  * `SessionRequestEdit`). */
 export type SessionRequestEditForm = Omit<
   SessionRequestForm,
-  'attendees' | 'rule' | 'by'
->
+  'attendees' | 'rule' | 'by' | 'household'
+> & {
+  /** The new group (#548); the current Presentes when left out. */
+  attendees?: string[]
+}
+
+/** The Presentes the edit form checks; none when it has no such field
+ * (`presentes-campo`), and a refusal when it has one with nobody. */
+function editAttendees(form: FormData): string[] | undefined {
+  const attendees = all(form, 'presentes')
+  if (attendees.length > 0) return attendees
+  if (form.get('presentes-campo') === 'sim') throw new Refused('presentes')
+  return undefined
+}
 
 /** The edit form as the engine's edit, or why the page refuses it. */
 export function parseSessionEdit(
   form: FormData,
 ): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
   try {
-    return { ok: contextOf(form) }
+    const asked = present({
+      ...contextOf(form),
+      attendees: editAttendees(form),
+    })
+    if (missingServices(asked)) return { refused: 'servicos' }
+    return { ok: asked }
   } catch (error) {
     if (error instanceof Refused) return { refused: error.refusal }
     throw error
@@ -270,17 +422,44 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     count: loose(() => integer(form, 'quantos', [1, 50], 'quantos')),
     request: field(form, 'pedido'),
     maxDuration: loose(() => integer(form, 'duracao', [1, 1000], 'duracao')),
+    minDuration: loose(() =>
+      integer(form, 'duracao-min', [1, 1000], 'duracao-min'),
+    ),
     since: loose(() => integer(form, 'desde', YEARS, 'anos')),
     until: loose(() => integer(form, 'ate', YEARS, 'anos')),
     language: field(form, 'idioma'),
     child: loose(() => integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca')),
     triggers: list(form, 'gatilhos'),
     similar: list(form, 'parecido'),
+    withPeople: loose(() => withPeople(form)),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
+    noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
+    minRating: loose(() => minRating(form)),
+    minVotes: loose(() =>
+      integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
+    ),
+    watchlistOnly: checked(form, 'so-das-listas'),
+    onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
+    panel: loose(() => panelOf(form)),
+    ...tagsOf(form),
+    household: field(form, 'casa'),
   })
+}
+
+/** The Restrições of a form, refusing what Nova Sessão refuses but Só o
+ * que temos with no service: a Casa's Padrões (#500) take the Casa's. */
+export function parseRestrictions(
+  form: FormData,
+): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
+  try {
+    return { ok: contextOf(form) }
+  } catch (error) {
+    if (error instanceof Refused) return { refused: error.refusal }
+    throw error
+  }
 }

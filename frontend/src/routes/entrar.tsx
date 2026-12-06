@@ -5,6 +5,8 @@ import { Login } from '#/ui/login'
 export const Route = createFileRoute('/entrar')({
   validateSearch: (search) => ({
     recusa: isLoginRefusal(search.recusa) ? search.recusa : undefined,
+    // After "Excluir minha conta" (#606, `ACCOUNT_DELETED`).
+    conta: search.conta === 'excluida' ? ('excluida' as const) : undefined,
   }),
   // A Dono already logged in has nothing to do here.
   beforeLoad: ({ context }) => {
@@ -14,6 +16,6 @@ export const Route = createFileRoute('/entrar')({
 })
 
 function LoginPage() {
-  const { recusa } = Route.useSearch()
-  return <Login refusal={recusa} />
+  const { recusa, conta } = Route.useSearch()
+  return <Login refusal={recusa} deleted={conta === 'excluida'} />
 }

@@ -19,14 +19,14 @@ export interface ImdbRatingRow {
 
 const COLUMNS = ['Const', 'Your Rating', 'Date Rated'] as const
 
-const TCONST = /^tt[0-9]+$/
+export const TCONST = /^tt[0-9]+$/
 const RATING = /^(?:[1-9]|10)$/
 const DAY = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/
 
-const invalid = (message: string) => engineError('invalid_file', message)
+export const invalid = (message: string) => engineError('invalid_file', message)
 
 /** A calendar day written as `YYYY-MM-DD`. */
-const isDay = (text: string): boolean => {
+export const isDay = (text: string): boolean => {
   const match = DAY.exec(text)
   if (match === null) return false
   const date = new Date(`${text}T00:00:00Z`)

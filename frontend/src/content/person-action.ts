@@ -4,6 +4,7 @@
 // the engine.
 
 import { field, oneOf, within } from './form-fields'
+import { isStremioAnswer } from './stremio'
 
 /** The form's `acao`, one per `pessoa` action the page offers. */
 const PERSON_ACTIONS = [
@@ -22,6 +23,10 @@ const PERSON_ACTIONS = [
   'tirar-acesso',
   // Takes out a Pessoa made by mistake (#273).
   'remover-pessoa',
+  // Her own page: a Conta that keeps her loses it (#518).
+  'tirar-cuidador',
+  // Her Favoritos, the whole list in its new order (#660).
+  'favoritos',
 ] as const
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
@@ -60,9 +65,11 @@ export type PersonAction =
   | { kind: 'grant'; email: string }
   | { kind: 'revoke' }
   | { kind: 'delete' }
+  | { kind: 'dropKeeper'; keeper: string }
+  | { kind: 'favorites'; films: string[] }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
-const LINKS = [
+export const LINKS = [
   'director',
   'writer',
   'cast',
@@ -71,7 +78,7 @@ const LINKS = [
   'cinematography',
   'producer',
 ] as const
-const LEVELS = ['none', 'low', 'normal', 'high'] as const
+export const LEVELS = ['none', 'low', 'normal', 'high'] as const
 const REMOVABLE = ['stated', 'report', 'veto', 'seen'] as const
 // A Nota as the forms give it: 1 to 10 with "/10" (#268), or the engine's
 // own 0,5 to 5.
@@ -206,6 +213,32 @@ const grant: Reader = (form) => {
   return email ? { kind: 'grant', email } : null
 }
 
+/** The keeper by her own Pessoa's slug (#518). */
+const dropKeeper: Reader = (form) => {
+  const keeper = field(form, 'cuidador')
+  return keeper && /^[\w-]+$/.test(keeper)
+    ? { kind: 'dropKeeper', keeper }
+    : null
+}
+
+/** The most Favoritos a Pessoa has, as the engine's `FAVORITES_MAX`. */
+export const FAVORITES_MAX = 4
+
+/** Her Favoritos (#660): `filmes`, the list in its new order, and with
+ * `adicionar` the film of the add form (`filme`) at the end. */
+const favorites: Reader = (form) => {
+  const films = (field(form, 'filmes') ?? '').split(',').filter(Boolean)
+  if (field(form, 'adicionar') !== undefined) {
+    const film = field(form, 'filme')
+    if (film === undefined) return null
+    films.push(film)
+  }
+  if (films.length > FAVORITES_MAX) return null
+  return films.every((film) => /^tt\d+$/.test(film))
+    ? { kind: 'favorites', films }
+    : null
+}
+
 const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   declarar: statement('state'),
   relatar: statement('report'),
@@ -219,6 +252,8 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   'dar-acesso': grant,
   'tirar-acesso': () => ({ kind: 'revoke' }),
   'remover-pessoa': () => ({ kind: 'delete' }),
+  'tirar-cuidador': dropKeeper,
+  favoritos: favorites,
 }
 
 /** An action only an admin may take: giving or taking a Pessoa's access. */
@@ -294,6 +329,12 @@ const PROBLEMS: Partial<
     field(form, 'texto') ? null : { field: 'texto', problem: 'required' },
   'dar-acesso': (form) =>
     field(form, 'email') ? null : { field: 'email', problem: 'required' },
+  favoritos: (form) => {
+    if (field(form, 'adicionar') === undefined) return null
+    const film = field(form, 'filme')
+    if (!film) return { field: 'filme', problem: 'required' }
+    return /^tt\d+$/.test(film) ? null : { field: 'filme', problem: 'film' }
+  },
 }
 
 /** The first field of the form that its action would refuse, or null: the
@@ -352,6 +393,8 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
   'dar-acesso': 'acesso',
   'tirar-acesso': 'acesso',
   'remover-pessoa': 'remover-pessoa',
+  'tirar-cuidador': 'cuidam',
+  favoritos: 'favoritos',
 }
 
 /** Where on her page the form's answer goes (#273): the id of the ficha
@@ -424,6 +467,8 @@ export const PERSON_NOTICES = [
   'acesso-tirado',
   // She was taken out (#273): the answer goes to `/pessoas`.
   'removida',
+  // A Conta no longer keeps her (#518).
+  'cuidador-tirado',
 ] as const
 export type PersonNotice = (typeof PERSON_NOTICES)[number]
 
@@ -457,6 +502,9 @@ export const PERSON_REFUSALS = [
   // The IMDb or Letterboxd CSV did not come (`platform/export.ts`): the
   // engine failed.
   'exportar',
+  // "Baixar meus dados" did not come (`platform/my-data.ts`): no Conta yet,
+  // or the engine failed.
+  'meus-dados',
   // The engine cannot run here, or failed in a way that passes: the reason
   // is in the log.
   'indisponivel',
@@ -496,6 +544,8 @@ export const personSearch = (search: Record<string, unknown>) => ({
   editar: factIdParam(search.editar),
   // The item an edit just saved (#330): its fato_id, marked on the page.
   item: factIdParam(search.item),
+  // What her Stremio ficha did (#698).
+  stremio: isStremioAnswer(search.stremio) ? search.stremio : undefined,
 })
 
 /** A Relato's source when the form gives none: who told it, since several

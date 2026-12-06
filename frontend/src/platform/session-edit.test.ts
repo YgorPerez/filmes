@@ -1,15 +1,29 @@
-import { makeEngine, recommendSession, recordFeedback } from '@filmes/engine'
+import {
+  makeEngine,
+  recommendSession,
+  recordFeedback,
+  type Outcome,
+} from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { Notes } from './notes'
-import { sessionEditPage, sessionEditsFromEngine } from './session-edit'
+import {
+  sessionEditPage,
+  sessionEditsFromEngine,
+  type SessionEdits,
+} from './session-edit'
 import { sessionEditAction } from './sessions'
 
 const ORIGIN = 'http://localhost'
-const BRUNO = { person: 'bruno' }
+const BRUNO = {
+  person: 'bruno',
+  name: 'Bruno',
+  email: 'bruno@example.org',
+  admin: false,
+}
 
 const open = async (fixture: Fixture, attendees: string[]) =>
   (
@@ -78,6 +92,43 @@ describe('sessionEditPage', () => {
     )
   })
 
+  it('names the Presentes and every Pessoa to choose from', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const page = await withEdits(fixture, (edits) =>
+      sessionEditPage(id, 'bruno', edits),
+    )
+    const form = page !== null && typeof page === 'object' ? page : null
+    expect(form?.attendees).toEqual(['bruno', 'iara'])
+    expect(form?.people[0]).toEqual({
+      person: 'bruno',
+      name: 'Bruno',
+      owner: true,
+    })
+    expect(form?.people.map((p) => p.person)).toContain('teo')
+  })
+
+  it('comes filled with a new Session’s choices, to continue in this one (#548)', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const page = await withEdits(fixture, (edits) =>
+      sessionEditPage(id, 'bruno', edits, {
+        attendees: ['bruno', 'iara', 'teo'],
+        rule: 'default',
+        moods: ['leve'],
+        request: 'algo leve',
+      }),
+    )
+    expect(page).toMatchObject({
+      id,
+      attendees: ['bruno', 'iara', 'teo'],
+      fields: { request: 'algo leve', moods: ['leve'] },
+    })
+    expect(
+      page !== null && typeof page === 'object' && page.fields,
+    ).not.toHaveProperty('maxDuration')
+  })
+
   it('says why there is no form', async () => {
     const fixture = useFixture()
     const { id, told } = await openAndTold(fixture)
@@ -100,7 +151,7 @@ const sendEdit = (
   sessionEditAction(
     post(id, fields),
     id,
-    { person },
+    { person, name: person, email: `${person}@example.org`, admin: false },
     edits,
     new Notes(),
     ORIGIN,
@@ -113,6 +164,7 @@ describe('sessionEditAction', () => {
     const fields: [string, string][] = [
       ['pedido', 'algo curto'],
       ['duracao', '120'],
+      ['duracao-min', '90'],
       ['sem-lento', 'sim'],
     ]
     const [response, page] = await withEdits(fixture, async (edits) => [
@@ -123,8 +175,33 @@ describe('sessionEditAction', () => {
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({
-      fields: { request: 'algo curto', maxDuration: 120, noSlow: true },
+      fields: {
+        request: 'algo curto',
+        maxDuration: 120,
+        minDuration: 90,
+        noSlow: true,
+      },
     })
+  })
+
+  it('redoes the Session for the group the form checks (#548)', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const fields: [string, string][] = [
+      ['presentes-campo', 'sim'],
+      ['presentes', 'bruno'],
+      ['presentes', 'iara'],
+      ['presentes', 'teo'],
+      ['pedido', 'algo bom'],
+    ]
+    const [response, page] = await withEdits(fixture, async (edits) => [
+      await sendEdit(edits, id, fields),
+      await sessionEditPage(id, 'bruno', edits),
+    ])
+    expect((response as Response).headers.get('Location')).toMatch(
+      new RegExp(`^/sessoes/${id}\\?feito=regerada`),
+    )
+    expect(page).toMatchObject({ attendees: ['bruno', 'iara', 'teo'] })
   })
 
   it('goes back to the form saying why not', async () => {
@@ -136,13 +213,56 @@ describe('sessionEditAction', () => {
       where(await sendEdit(edits, id, [['parecido', 'tt0000001']])),
       where(await sendEdit(edits, id, [['duracao', '90']], 'vera')),
       where(await sendEdit(edits, told, [['duracao', '90']])),
+      where(await sendEdit(edits, id, [['presentes-campo', 'sim']])),
     ])
     expect(locations).toEqual([
       `/sessoes/${id}/pedido?erro=duracao`,
       `/sessoes/${id}/pedido?erro=parecido`,
       `/sessoes/${id}/pedido?erro=ausente`,
       `/sessoes/${told}/pedido?erro=fechada`,
+      `/sessoes/${id}/pedido?erro=presentes`,
     ])
+  })
+})
+
+describe('sessionEditAction, Só o que temos (#500)', () => {
+  it('refuses it with no service, as the Session has no Casa', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const response = await withEdits(fixture, (edits) =>
+      sendEdit(edits, id, [['so-o-que-temos', 'sim']]),
+    )
+    expect(response.headers.get('Location')).toBe(
+      `/sessoes/${id}/pedido?erro=servicos`,
+    )
+  })
+})
+
+describe('sessionEditPage, when the engine fails', () => {
+  const failed = async (): Promise<Outcome<never>> => ({
+    exitCode: 1,
+    output: { error: { code: 'internal', message: 'falhou' } },
+  })
+  const draft: SessionEdits['draft'] = async () => ({
+    exitCode: 0,
+    output: { moods: [], attendees: ['bruno'] },
+  })
+  const stub = (over: Partial<SessionEdits>): SessionEdits => ({
+    draft,
+    moods: async () => ({ exitCode: 0, output: { moods: [], noMoods: [] } }),
+    people: async () => ({ exitCode: 0, output: [] }),
+    ours: async () => ({ household: null, offered: null }),
+    edit: failed,
+    ...over,
+  })
+
+  it('gives null when the draft, the Climas or the Pessoas fail', async () => {
+    const pages = [
+      await sessionEditPage('s', 'bruno', stub({ draft: failed })),
+      await sessionEditPage('s', 'bruno', stub({ moods: failed })),
+      await sessionEditPage('s', 'bruno', stub({ people: failed })),
+    ]
+    expect(pages).toEqual([null, null, null])
   })
 })
 

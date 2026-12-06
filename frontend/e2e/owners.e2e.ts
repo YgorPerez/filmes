@@ -60,7 +60,8 @@ async function openSessionWithLara(page: Page, dono: Dono) {
   await page.getByRole('checkbox', { name: 'Lara' }).check()
   await page.getByText('Mais opções', { exact: true }).click()
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  await page.getByRole('button', { name: 'Recomendar' }).click()
+  // "Abrir outra" when she already has an open Session of today (#548).
+  await page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
@@ -98,7 +99,9 @@ async function writeOwnTaste(page: Page, dono: Dono) {
   const form = area.getByRole('form', { name: 'Acrescentar Declarado' })
   await form.getByLabel('O que foi dito').fill(`a ${dono.name} gosta de drama`)
   await form.getByRole('button', { name: 'Gravar' }).click()
-  await expect(notice(page)).toHaveText('Declarado gravado.')
+  // The notice shows in the section that posted; Meu gosto has other
+  // statuses (the Avisos switch, #582).
+  await expect(area.getByRole('status')).toHaveText('Declarado gravado.')
   await expect(area).toContainText(`a ${dono.name} gosta de drama`)
 }
 
@@ -290,10 +293,11 @@ test("the admin's own page offers no way out", async ({ page }, info) => {
 
 test('a Dono who is not admin sees no Acesso', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the projects share the copy')
-  await addPerson('Odete')
+  // Vera keeps her, as when she adds a Pessoa herself (#516).
+  await addPerson('Otília', 'vera')
   await loginAs(page, 'vera@example.org')
-  await page.goto('/pessoas/odete')
-  await expect(page.getByRole('heading', { name: 'Odete' })).toBeVisible()
+  await page.goto('/pessoas/otilia')
+  await expect(page.getByRole('heading', { name: 'Otília' })).toBeVisible()
   await expect(section(page, 'Acesso')).toHaveCount(0)
   await snap(page, info, 'access-not-admin')
 })

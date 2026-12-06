@@ -8,7 +8,7 @@
 // the neighbours predict 8,31, an 8,84 once calibrated to his own Notas
 // (#210), and he has no Fact on it. The other films
 // they predict are ones he rated, with plenty of Evidence.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -32,7 +32,7 @@ import {
   type SessionRecommendation,
   type Vars,
 } from '../../src/index.ts'
-import { ROOT, useFixture, type Fixture } from '../fixture.ts'
+import { doc, ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { engineRecommendation } from './support.ts'
 
 const PEQUENOS_MILAGRES = 'tt9000601'
@@ -263,7 +263,7 @@ const session = async (
   ) as SessionRecommendation
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as {
     recommendation: Array<Record<string, unknown>>
   }
@@ -389,10 +389,8 @@ const pastBet = (
   date = '2026-11-19',
   owner = 'iara',
 ) => {
-  const folder = join(fixture.data, 'sessions')
-  mkdirSync(folder, { recursive: true })
-  writeFileSync(
-    join(folder, `${id}.md`),
+  fixture.docs.write(
+    doc('sessions', `${id}.md`),
     `---
 date: ${date}
 owner: ${owner}
@@ -410,7 +408,7 @@ test.each(['erase', 'keep_taste'] as const)(
   async (mode) => {
     const fixture = useFixture()
     const vars = betWeights(fixture, [
-      'min_success_rate = 0.25',
+      'min_success_rate = 0.3',
       'min_success_rate = 1.0',
     ])
     const id = 'failed-bet'
@@ -480,7 +478,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.5'],
     )
     const id = 'rated-bet'
@@ -501,9 +499,9 @@ describe('the bet record', () => {
     // Session file copied from the other workspace.
     const replay = useFixture()
     pastBet(replay, id, '')
-    const file = (f: Fixture) => join(f.data, 'sessions', `${id}.md`)
+    const file = doc('sessions', `${id}.md`)
     const replayDraw = () => bruno(replay, vars, { seed: 'next-session' })
-    writeFileSync(file(replay), readFileSync(file(fixture)))
+    replay.docs.write(file, fixture.docs.bytes(file))
     expect(bets(await replayDraw())).toEqual([])
 
     const reply = await answer(10)
@@ -520,7 +518,7 @@ describe('the bet record', () => {
         people: ['bruno'],
       }),
     )
-    writeFileSync(file(replay), readFileSync(file(fixture)))
+    replay.docs.write(file, fixture.docs.bytes(file))
     expect(bets(await replayDraw())).toEqual([[5, PEQUENOS_MILAGRES]])
   })
 })
@@ -537,7 +535,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.5'],
     )
     const id = 'swap-history'
@@ -585,7 +583,7 @@ describe('the bet record', () => {
       const fixture = useFixture()
       const vars = betWeights(
         fixture,
-        ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+        ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
         ['min_predicted = 7.0', 'min_predicted = 8.0'],
         ['max_predicted_increase = 2.0', 'max_predicted_increase = 10.0'],
       )
@@ -629,7 +627,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.0'],
       ['max_predicted_increase = 2.0', 'max_predicted_increase = 10.0'],
       // Read the pairwise 3.5 as against, so it visibly changes the draw.
@@ -680,7 +678,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.0'],
       ['max_predicted_increase = 2.0', 'max_predicted_increase = 10.0'],
     )
@@ -716,7 +714,7 @@ describe('the bet record', () => {
   test('a good record lowers the minimum predicted rating down to its configured floor', async () => {
     const fixture = useFixture()
     const settings = [
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 9.0'],
     ] as const
     const draw = (vars: Vars) => bruno(fixture, vars, { seed: 'next-session' })
@@ -748,7 +746,7 @@ describe('the bet record', () => {
   test('the engine explains a cautious bet in the recommendation, Session and Cartaz', async () => {
     const fixture = useFixture()
     const vars = betWeights(fixture, [
-      'min_success_rate = 0.25',
+      'min_success_rate = 0.3',
       'min_success_rate = 0.0',
     ])
     pastBet(
@@ -765,10 +763,7 @@ describe('the bet record', () => {
       expect.objectContaining({ text: explanation, contribution: 0 }),
     )
     expect(
-      readFileSync(
-        join(fixture.data, 'sessions', `${out.session.id}.md`),
-        'utf8',
-      ),
+      fixture.docs.read(doc('sessions', `${out.session.id}.md`)),
     ).toContain(explanation)
     const model = await fixture.ok(
       billboardModel({ session: out.session.id }),
@@ -783,7 +778,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.5'],
     )
     pastBet(
@@ -802,9 +797,9 @@ describe('the bet record', () => {
     const vars = betWeights(fixture)
     const out = await session(fixture, vars, { attendees: ['bruno'] })
     const id = out.session.id
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const original = readFileSync(file, 'utf8')
-    writeFileSync(
+    const file = doc('sessions', `${id}.md`)
+    const original = fixture.docs.read(file)
+    fixture.docs.write(
       file,
       original.replace('bet: true', "bet: true\n  cautious_bet: 'false'"),
     )
@@ -826,7 +821,7 @@ describe('the bet record', () => {
     const fixture = useFixture()
     const vars = betWeights(
       fixture,
-      ['min_success_rate = 0.25', 'min_success_rate = 0.0'],
+      ['min_success_rate = 0.3', 'min_success_rate = 0.0'],
       ['min_predicted = 7.0', 'min_predicted = 8.5'],
     )
     const id = 'swapped-bet'
@@ -839,5 +834,222 @@ bet_marks: [{person: bruno, film: ${HISTORY_FILM}, kind: swapped, rating: null, 
     expect(old.films[4]?.cautiousBet).toBe(true)
     pastBet(fixture, id, facts('2026-11-20'), '2026-11-20')
     expect(bets(await draw())).toEqual([])
+  })
+})
+
+describe('Trocado recente (#522)', () => {
+  test('a film Trocado in a recent Session with the Presente is no bet', async () => {
+    const fixture = useFixture()
+    const vars = betWeights(fixture)
+    const draw = () => bruno(fixture, vars, { seed: 'next-session' })
+    expect(bets(await draw())).toEqual([[5, PEQUENOS_MILAGRES]])
+
+    fixture.docs.write(
+      doc('sessions', 'swapped-before.md'),
+      `---
+date: 2026-11-01
+owner: bruno
+attendees: [bruno]
+rule: {name: default}
+recommendation: [{position: 1, id: tt9000101}, {position: 2, id: ${PEQUENOS_MILAGRES}}]
+swapped: [${PEQUENOS_MILAGRES}]
+---
+`,
+    )
+    const out = await draw()
+
+    expect(bets(out)).toEqual([])
+    expect(ids(out)).not.toContain(PEQUENOS_MILAGRES)
+  })
+})
+
+describe('the group decision (#525)', () => {
+  /** `count` past Sessions where `person` said no to their Aposta. */
+  const misses = (fixture: Fixture, person: string, count: number) => {
+    for (let i = 1; i <= count; i++)
+      pastBet(
+        fixture,
+        `miss-${person}-${i}`,
+        `votes: [{person: ${person}, film: ${HISTORY_FILM}, vote: 'no', date: 2026-11-19}]`,
+      )
+  }
+  /** `count` past Sessions where everyone liked their Aposta. */
+  const hits = (fixture: Fixture, count: number) => {
+    for (let i = 1; i <= count; i++)
+      pastBet(
+        fixture,
+        `hit-${i}`,
+        `chosen: ${HISTORY_FILM}
+feedback:
+  recorded_on: 2026-11-20
+  reactions: [{person: bruno, kind: report, reaction: liked}, {person: iara, kind: report, reaction: liked}]`,
+      )
+  }
+  const group = (fixture: Fixture, vars: Vars, seed: string) =>
+    engineRecommendation(fixture, { attendees: ['bruno', 'iara'], seed }, vars)
+  const seeds = Array.from({ length: 8 }, (_, i) => `group-${i}`)
+
+  test('a Presente with no history does not hold up a failing one', async () => {
+    const fixture = useFixture()
+    const vars = betWeights(fixture)
+    for (const seed of seeds)
+      expect(bets(await group(fixture, vars, seed))).toEqual([
+        [5, PEQUENOS_MILAGRES],
+      ])
+    misses(fixture, 'bruno', 8)
+    for (const seed of seeds) {
+      expect(bets(await group(fixture, vars, seed))).toEqual([])
+      expect(bets(await bruno(fixture, vars, { seed }))).toEqual([])
+    }
+  })
+
+  test('two Presentes with good history get the Aposta', async () => {
+    const fixture = useFixture()
+    const vars = betWeights(fixture)
+    hits(fixture, 6)
+    for (const seed of seeds)
+      expect(bets(await group(fixture, vars, seed))).toEqual([
+        [5, PEQUENOS_MILAGRES],
+      ])
+  })
+
+  test('five failures and no hit stop it, whatever the success rate', async () => {
+    const fixture = useFixture()
+    const vars = betWeights(fixture, [
+      'min_success_rate = 0.3',
+      'min_success_rate = 0.0',
+    ])
+    misses(fixture, 'bruno', 4)
+    expect(bets(await group(fixture, vars, 'next'))).toEqual([
+      [5, PEQUENOS_MILAGRES],
+    ])
+    misses(fixture, 'bruno', 5)
+    expect(bets(await group(fixture, vars, 'next'))).toEqual([])
+    hits(fixture, 1)
+    expect(bets(await group(fixture, vars, 'next'))).toEqual([
+      [5, PEQUENOS_MILAGRES],
+    ])
+  })
+})
+
+// The bet's fit (#528). MovieLens users 210, 220 and 230 share Rosa's three
+// Notas and give 10 of 10 to Curta Luminoso (52801, Comedy and Drama,
+// 1h10), Arquivo Vivo (52802, Comedy and Documentary), Noite de Lobos
+// (52803, Horror) and Riso Solto (52804, Comedy): the same Nota prevista
+// for all four, and the seed `rosa-68` draws them in that order. Contrarregra
+// (52805, Comedy), by the director of her Notas, is on her list. The five
+// have 900 votes, Candidatos only with `min_votes` lowered.
+const SHORT = 'tt9052801'
+const DOCUMENTARY = 'tt9052802'
+const HORROR = 'tt9052803'
+const COMEDY = 'tt9052804'
+const ON_THE_LIST = 'tt9052805'
+
+const fitWeights = (
+  fixture: Fixture,
+  ...more: ReadonlyArray<readonly [string, string]>
+) =>
+  betWeights(
+    fixture,
+    ['min_shared = 5', 'min_shared = 3'],
+    ['min_votes = 1000', 'min_votes = 900'],
+    ...more,
+  )
+
+const ANY_RUNTIME = ['min_runtime = 80', 'min_runtime = 0'] as const
+const NO_GENRE_LEFT_OUT = [
+  'excluded_genres = ["Documentary"]',
+  'excluded_genres = []',
+] as const
+
+const rosa = (fixture: Fixture, vars: Vars, more: object = {}) =>
+  engineRecommendation(
+    fixture,
+    { attendees: ['rosa'], seed: 'rosa-68', ...more },
+    vars,
+  )
+
+describe('what the bet may be (#528)', () => {
+  test('a short film with the best draw is skipped', async () => {
+    const fixture = useFixture()
+    const loose = fitWeights(fixture, ANY_RUNTIME, NO_GENRE_LEFT_OUT)
+
+    expect(bets(await rosa(fixture, loose))).toEqual([[5, SHORT]])
+    expect(
+      bets(await rosa(fixture, fitWeights(fixture, NO_GENRE_LEFT_OUT))),
+    ).toEqual([[5, DOCUMENTARY]])
+  })
+
+  test('a documentary with the best draw is skipped', async () => {
+    const fixture = useFixture()
+    const out = await rosa(fixture, fitWeights(fixture))
+
+    expect(bets(out)).toEqual([[5, COMEDY]])
+    expect(ids(out)).not.toContain(SHORT)
+    expect(ids(out)).not.toContain(DOCUMENTARY)
+  })
+
+  test('with no candidate left, the 5th place goes to the Regra', async () => {
+    const fixture = useFixture()
+    const vars = fitWeights(fixture, ['min_runtime = 80', 'min_runtime = 120'])
+    const plain = await engineRecommendation(
+      fixture,
+      { attendees: ['rosa'] },
+      vars,
+    )
+    const out = await rosa(fixture, vars)
+
+    expect(bets(out)).toEqual([])
+    expect(ids(out)).toEqual(ids(plain))
+  })
+})
+
+describe('what the bet may be (#528)', () => {
+  test('with no Clima, it shares a genre with the list', async () => {
+    const fixture = useFixture()
+    const out = await rosa(fixture, fitWeights(fixture))
+
+    // Noite de Lobos draws ahead of Riso Solto, but the list is comedy.
+    expect(ids(out)).toContain(ON_THE_LIST)
+    expect(ids(out)).not.toContain(HORROR)
+    expect(bets(out)).toEqual([[5, COMEDY]])
+  })
+
+  test('it shares a genre with the Climas asked', async () => {
+    const fixture = useFixture()
+    const vars = fitWeights(fixture)
+
+    expect(bets(await rosa(fixture, vars, { moods: ['assustador'] }))).toEqual([
+      [5, HORROR],
+    ])
+    expect(bets(await rosa(fixture, vars, { moods: ['pra rir'] }))).toEqual([
+      [5, COMEDY],
+    ])
+  })
+
+  test('a Clima of popularity leaves it to the list', async () => {
+    const fixture = useFixture()
+    const vars = fitWeights(fixture)
+
+    expect(bets(await rosa(fixture, vars, { moods: ['conhecido'] }))).toEqual([
+      [5, COMEDY],
+    ])
+  })
+})
+
+describe('what the bet may be (#528)', () => {
+  test('a Clima that asks for documentaries lets one be the bet', async () => {
+    const fixture = useFixture()
+    const config = join(fixture.root, 'config-test')
+    cpSync(join(ROOT, 'config'), config, { recursive: true })
+    appendFileSync(
+      join(config, 'moods.toml'),
+      '\n[documental]\ntags = ["documentary"]\ngenres = []\nimdb_genres = ["Documentary"]\n',
+    )
+    const vars = { ...fitWeights(fixture), FILMES_CONFIG: config }
+
+    expect(bets(await rosa(fixture, vars, { moods: ['documental'] }))).toEqual([
+      [5, DOCUMENTARY],
+    ])
   })
 })

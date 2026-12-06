@@ -14,8 +14,13 @@ import {
   personState,
   personVeto,
   personView,
+  favoritesSet,
+  programRemove,
+  programSave,
   REMOVABLE,
   STATEMENT_REACTIONS,
+  watchlistAdd,
+  watchlistRemove,
 } from '@filmes/engine'
 import { z } from 'zod'
 import { defineTool, invalidUsage, ownerAuthor, personName } from '../tool.ts'
@@ -32,6 +37,11 @@ const ACTIONS = [
   'questions',
   'remove',
   'edit',
+  'program_save',
+  'program_remove',
+  'watchlist_add',
+  'watchlist_remove',
+  'favorites',
 ] as const
 
 /** What each action cannot go without. */
@@ -47,18 +57,66 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   questions: ['person'],
   remove: ['person', 'remove'],
   edit: ['person', 'edit'],
+  program_save: ['program'],
+  program_remove: ['program'],
+  watchlist_add: ['person', 'film'],
+  watchlist_remove: ['person', 'film'],
+  favorites: ['person', 'films'],
 }
 
 /** Not an option, not blank. */
 const word = (what: string) =>
   z.string().trim().min(1).regex(/^[^-]/, `${what} não pode começar com '-'`)
 
+const program = z
+  .object({
+    name: word('nome do Programa').describe(
+      'o nome, até 40 letras; igual (sem maiúscula nem acento) a um fixo ou a outro do Dono é recusado',
+    ),
+    previous: word('nome do Programa')
+      .optional()
+      .describe(
+        'program_save: o nome do Programa do Dono que este substitui (renomear ou mudar), no mesmo lugar',
+      ),
+    moods: z
+      .array(z.string())
+      .optional()
+      .describe('Climas de config/moods.toml, como no recommend'),
+    noMoods: z
+      .array(z.string())
+      .optional()
+      .describe('Nada de um Clima, como no recommend'),
+    child: z
+      .number()
+      .int()
+      .min(0)
+      .max(17)
+      .optional()
+      .describe('idade da criança mais nova; 0 é criança sem idade'),
+    maxDuration: z.number().int().min(1).optional().describe('minutos'),
+    since: z.number().int().optional().describe('ano de estreia mínimo'),
+    until: z.number().int().optional().describe('ano de estreia máximo'),
+    language: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('idioma original (pt, en, fr...)'),
+    unseen: z.boolean().optional().describe('só filmes que ninguém viu'),
+    noSlow: z.boolean().optional().describe('nada lento'),
+    noSad: z.boolean().optional().describe('nada triste'),
+  })
+  .describe(
+    'program_save: o Programa do Dono, com pelo menos um Clima ou uma Restrição; program_remove: só o name',
+  )
+
 const input = z.object({
   action: z
     .enum(ACTIONS)
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
-        'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover) ou edit (editar)',
+        'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
+        'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono), ' +
+        'watchlist_add (pôr na lista do filmes), watchlist_remove (tirar da lista do filmes) ou favorites (Favoritos)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -87,7 +145,9 @@ const input = z.object({
     .string()
     .regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos')
     .optional()
-    .describe('alvo: o filme (tt...)'),
+    .describe(
+      'alvo: o filme (tt...); watchlist_add, watchlist_remove: o filme da lista',
+    ),
   entity: z
     .string()
     .regex(/^Q\d+$/, 'ID do Wikidata: Q seguido de dígitos')
@@ -98,7 +158,7 @@ const input = z.object({
   group: word('grupo')
     .optional()
     .describe(
-      'veto, skip: grupo de tags de config/tag_vetoes.toml: silly_comedy ("comédia boba") ou slow ("lento")',
+      'veto, skip: grupo de tags de config/tag_vetoes.toml: silly_comedy ("comédia boba") slow ("lento") ou violent ("violento")',
     ),
   reaction: z
     .enum(STATEMENT_REACTIONS)
@@ -178,6 +238,13 @@ const input = z.object({
     .optional()
     .describe(
       'edit: o item a corrigir; text, film, entity, group, reaction, source e rating mandados trocam o que ele tem, o resto fica',
+    ),
+  program: program.optional(),
+  films: z
+    .array(z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos'))
+    .optional()
+    .describe(
+      'favorites: os Favoritos da Pessoa, até 4 filmes (tt...) na ordem dela; a lista inteira substitui a anterior, e vazia tira todos',
     ),
   clear: z
     .array(z.enum(['target', 'reaction', 'rating']))
@@ -303,6 +370,19 @@ const run = (i: Input) =>
           kind: i.remove!.kind,
           id: i.remove!.id,
         })
+      case 'program_save': {
+        const { name, previous, ...fields } = i.program!
+        return yield* programSave({
+          author,
+          name,
+          fields,
+          ...(previous !== undefined && { previous }),
+        })
+      }
+      case 'favorites':
+        return yield* favoritesSet({ author, person, films: i.films! })
+      case 'program_remove':
+        return yield* programRemove({ author, name: i.program!.name })
       case 'edit':
         return yield* personEdit({
           author,
@@ -315,6 +395,16 @@ const run = (i: Input) =>
           ...cleared(i, 'reaction', i.reaction),
           ...cleared(i, 'rating', i.rating),
         })
+      case 'watchlist_add':
+        return yield* watchlistAdd({
+          author,
+          person,
+          film: i.film!,
+          addedBy: 'dono',
+          ...dated,
+        })
+      case 'watchlist_remove':
+        return yield* watchlistRemove({ author, person, film: i.film! })
     }
   })
 
@@ -331,7 +421,7 @@ export default defineTool({
     'state (Declarado): o que a própria Pessoa disse do gosto dela; report (Relato): o que o Dono sabe do gosto de outra ' +
     'Pessoa; veto: um tipo de filme que ela nunca vê. Alvo por ID: film (tt...) ou entity (Q... de diretor, ator ou gênero). ' +
     'Sobre um filme, reaction love vira Nota 5 e hate vira Nota 1. Sem alvo, o texto fica guardado mas não muda a ordem. ' +
-    'O Veto precisa de alvo: film, entity ou group (silly_comedy para "não quer comédia boba", slow para "nada lento"). ' +
+    'O Veto precisa de alvo: film, entity ou group (silly_comedy para "não quer comédia boba", slow para "nada lento", violent para "nada violento"). ' +
     'seen: a Pessoa já viu o filme; com rating, grava também a Nota (de 0,5 a 5, ou de 1 a 10 escrita "8/10"). ' +
     'adjust: quanto um elo do caminho de conteúdo pesa para a Pessoa ("pra ele ator não importa" é link cast, level none); ' +
     'none tira as Evidências do elo, low vale metade e desce a Força um nível, high vale 1,5 vez, normal desfaz; o ' +
@@ -341,7 +431,14 @@ export default defineTool({
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +
     'lugar (edit.kind e edit.id); manda só o que muda (text, film, entity, group, reaction, source; no Já visto, rating e ' +
     'source, o filme não muda) e clear para tirar alvo, reação ou Nota; o item mantém a data e ganha "editado" com a data ' +
-    'de hoje; o que veio de import ou do Feedback não se edita. Falta de campo é erro invalid_usage. ' +
+    'de hoje; o que veio de import ou do Feedback não se edita. ' +
+    'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
+    'program_remove: tira um Programa dele pelo nome. ' +
+    'watchlist_add: põe o filme (film) na lista do filmes da Pessoa, a Watchlist que ela tem no filmes, em nome do Dono; ' +
+    'conta a favor dela como a lista do Letterboxd ou do Trakt, até ela ver o filme. watchlist_remove: tira o filme da ' +
+    'lista do filmes; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
+    'diz onde. favorites: grava os Favoritos da Pessoa (films, até 4, na ordem dela), que aparecem na página dela e não ' +
+    'mexem na Recomendação. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',
   input,
   run,

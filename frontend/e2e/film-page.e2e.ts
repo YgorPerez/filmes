@@ -1,0 +1,134 @@
+// The film page (#472), over the build and on the fixture copy: Bruno opens
+// a film he rated and sees its credits and his own Nota; an id out of the
+// Catálogo is the film's 404; he rates a film from its page (#473) and
+// sees the Nota there and on Meu gosto → Notas. "Amigos que viram" (#600):
+// a Dona follows another, who wrote a public Diário entry of the film,
+// sees it on the film's page and opens the Diário's form for the film from
+// there. `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
+
+import { diaryAdd, diaryList } from '@filmes/engine'
+import {
+  addOwner,
+  engineRun,
+  expect,
+  loginAs,
+  loginAsBruno,
+  snap,
+  test,
+} from './support'
+
+/** The two Donas of the project: who follows, and whom. */
+const donasOf = (project: string) =>
+  project === 'desktop'
+    ? [
+        { name: 'Telma', slug: 'telma', email: 'telma@example.org' },
+        { name: 'Úrsula', slug: 'ursula', email: 'ursula@example.org' },
+      ]
+    : [
+        { name: 'Valéria', slug: 'valeria', email: 'valeria@example.org' },
+        { name: 'Wilma', slug: 'wilma', email: 'wilma@example.org' },
+      ]
+
+const FILM = 'tt9000102'
+const WRITEUP = 'Vi duas vezes e ainda penso no final.'
+
+test('a film Bruno rated: the credits link to their pages, and his Nota', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'O Farol de Areia' }),
+  ).toBeVisible()
+  await expect(page).toHaveTitle('O Farol de Areia · filmes')
+  await expect(
+    page.getByRole('link', { name: 'Helena Prado' }),
+  ).toHaveAttribute('href', '/nome/Q9000001')
+  await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
+  await expect(
+    page.getByRole('list', { name: 'Por que' }).getByRole('listitem').first(),
+  ).toContainText('já viu')
+  await snap(page, info, 'filme')
+})
+
+test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
+  await loginAsBruno(page)
+  const response = await page.goto('/filme/tt0000000')
+
+  expect(response?.status()).toBe(404)
+  await expect(
+    page.getByRole('heading', { name: 'Esse filme não está na prateleira' }),
+  ).toBeVisible()
+})
+
+test('Bruno rates a film from its page, and Meu gosto → Notas has it', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
+  await loginAsBruno(page)
+  // Porão Escuro: a film Bruno never saw.
+  await page.goto('/filme/tt9001801')
+
+  const actions = page.getByRole('region', {
+    name: 'O que fazer com este filme',
+  })
+  await actions.getByLabel(/Sua nota/).selectOption('7')
+  await actions.getByRole('button', { name: 'Dar nota' }).click()
+
+  await expect(page.getByRole('status')).toHaveText('Nota gravada.')
+  await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
+  await expect(
+    actions.getByRole('button', { name: 'Mudar nota' }),
+  ).toBeVisible()
+  await snap(page, info, 'filme-com-nota')
+
+  await page.goto('/meu-gosto/notas?buscar=Porão Escuro')
+  await expect(page.getByText('sua nota 7')).toBeVisible()
+})
+
+test('she sees whom she follows on the film and logs it in her Diário', async ({
+  page,
+  browser,
+}, info) => {
+  const [reader, writer] = donasOf(info.project.name)
+  if (!reader || !writer) throw new Error('no Donas')
+  for (const dona of [reader, writer]) await addOwner(dona.name, dona.email)
+  // The writer's first login makes her Conta, and so her Perfil.
+  const other = await browser.newContext()
+  try {
+    await loginAs(await other.newPage(), writer.email)
+  } finally {
+    await other.close()
+  }
+  // Her public entry, once: a retry finds it there.
+  const written = await engineRun((engine) =>
+    engine.run(diaryList({ handle: writer.slug, viewer: writer.slug })),
+  )
+  if (written.total === 0)
+    await engineRun((engine) =>
+      engine.run(diaryAdd({ film: FILM, rating: 8, writeup: WRITEUP }), {
+        owner: writer.slug,
+      }),
+    )
+  await loginAs(page, reader.email)
+  await page.goto(`/u/${writer.slug}`)
+  const follow = page.getByRole('button', { name: 'Seguir', exact: true })
+  if (await follow.isVisible()) await follow.click()
+  await expect(page.getByText(`Você segue ${writer.name}.`)).toBeVisible()
+
+  await page.goto(`/filme/${FILM}`)
+  const friends = page.getByRole('region', { name: 'Amigos que viram' })
+  await expect(
+    friends.getByRole('link', { name: `${writer.name} viu` }),
+  ).toHaveAttribute('href', new RegExp(`^/u/${writer.slug}#diario-`))
+  await expect(friends.getByText(WRITEUP)).toBeVisible()
+  await expect(friends.getByLabel('nota 8 de 10')).toBeVisible()
+  await snap(page, info, 'filme-amigos')
+
+  await page.getByRole('link', { name: 'Registrar no diário' }).click()
+  await expect(page).toHaveURL(new RegExp(`/diario\\?filme=${FILM}$`))
+  await expect(
+    page.getByRole('button', { name: 'Registrar', exact: true }),
+  ).toBeVisible()
+})

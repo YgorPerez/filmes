@@ -39,10 +39,12 @@ export function errorCodeOf(result: ToolResult): string | null {
 /** The Cartaz a `billboard` result carries, with the Link da Sessão when
  * the Dono has it (#396); the error's code otherwise (null when it has
  * none). The view never shows the engine's words. */
-export function billboardOf(
-  result: ToolResult,
-):
-  | { billboard: Billboard; sessionLink: string | null }
+export function billboardOf(result: ToolResult):
+  | {
+      billboard: Billboard
+      sessionLink: string | null
+      joinCode: string | null
+    }
   | { error: string | null } {
   const json = jsonOf(result)
   if (!result.isError && isRecord(json) && isRecord(json.billboard))
@@ -50,6 +52,7 @@ export function billboardOf(
       billboard: json.billboard as unknown as Billboard,
       sessionLink:
         typeof json.sessionLink === 'string' ? json.sessionLink : null,
+      joinCode: typeof json.joinCode === 'string' ? json.joinCode : null,
     }
   return { error: errorCodeOf(result) }
 }
@@ -94,7 +97,7 @@ type SentReply = Pick<
   | 'dropped'
   | 'seen'
 > &
-  Partial<Pick<BillboardReply, 'vetoes'>>
+  Partial<Pick<BillboardReply, 'vetoes' | 'bringBack' | 'panel'>>
 
 /** Who saw a film, and the Notas they gave, each with who gave it. */
 type Seen = {
@@ -163,10 +166,28 @@ function moodSentence(moods: SentReply['moods']) {
     : 'Tirei o clima.'
 }
 
+/** "Mexi no Painel.", "Voltei o Painel ao padrão." or nothing (#495). */
+function panelSentence(panel: SentReply['panel']) {
+  if (panel === undefined || panel === null) return false
+  return Object.keys(panel).length > 0
+    ? 'Mexi no Painel.'
+    : 'Voltei o Painel ao padrão.'
+}
+
+/** The `painel:` line of the context: each slider and step, or
+ * "padrão". */
+function panelLine(panel: SentReply['panel']) {
+  if (panel === undefined || panel === null) return false
+  const steps = Object.entries(panel)
+  return `painel: ${steps.length > 0 ? steps.map(([name, step]) => `${name} ${step}`).join(', ') : 'padrão'}`
+}
+
 /** "Refaz a lista?" or "Refaz a lista mantendo o resto?", when it redoes. */
 function redoSentence(reply: SentReply) {
   if (!reply.regenerate) return false
-  return reply.moods !== null || reply.keep.length === 0
+  return reply.moods !== null ||
+    (reply.panel ?? null) !== null ||
+    reply.keep.length === 0
     ? 'Refaz a lista?'
     : 'Refaz a lista mantendo o resto?'
 }
@@ -180,7 +201,12 @@ const saidComments = (reply: SentReply) =>
 /** The Dono's sentence for what she sent: "Troquei Cais 2. Nunca mais pra
  * mim: Quermesse. Iara já viu Fronteira (nota 8). Refaz a lista mantendo
  * o resto?" */
-function spoken(reply: SentReply, people: readonly BillboardPerson[]) {
+function spoken(
+  reply: SentReply,
+  people: readonly BillboardPerson[],
+  titles: ReadonlyMap<string, string>,
+) {
+  const back = (reply.bringBack ?? []).map((id) => line(titles.get(id) ?? id))
   const vetoed = new Set((reply.vetoes ?? []).map((v) => v.film))
   const title = (d: SentReply['dropped'][number]) =>
     line(d.title ?? `o filme ${d.position}`)
@@ -194,6 +220,8 @@ function spoken(reply: SentReply, people: readonly BillboardPerson[]) {
       seenSentence(title, seen),
     ),
     moodSentence(reply.moods),
+    back.length > 0 && `Traz de volta ${andList(back)}.`,
+    panelSentence(reply.panel),
     reply.addition !== null && `Acrescentei: “${line(reply.addition)}”.`,
     ...saidComments(reply).map(
       (c) =>
@@ -224,18 +252,25 @@ export function replyMessage(
   reply: SentReply,
   people: readonly BillboardPerson[],
   again = false,
+  titles: ReadonlyMap<string, string> = new Map(),
 ): { text: string; context: string } | null {
   const comments = saidComments(reply)
   if (!reply.regenerate && reply.addition === null && comments.length === 0)
     return null
   const tag = tagOf(reply)
-  const said = [again && AGAIN, spoken(reply, people)].filter(Boolean).join(' ')
+  const said = [again && AGAIN, spoken(reply, people, titles)]
+    .filter(Boolean)
+    .join(' ')
+  const back = reply.bringBack ?? []
   const lines = [
     `Resposta do Cartaz ${reply.session.id} v${reply.version}, já gravada por answer_billboard (não chame de novo)${again ? '; substitui a anterior' : ''}:`,
     reply.regenerate &&
       `refazer · manter: ${reply.keep.length > 0 ? reply.keep.join(', ') : 'nenhum'}`,
     reply.moods !== null &&
       `clima: ${reply.moods.length > 0 ? reply.moods.join(', ') : 'nenhum'}`,
+    back.length > 0 &&
+      `trazer de volta: ${back.join(', ')} (bringBack; repita as Restrições da versão)`,
+    panelLine(reply.panel),
     reply.addition !== null && `acrescentar: ${line(reply.addition)}`,
     ...comments.map(
       (c) =>

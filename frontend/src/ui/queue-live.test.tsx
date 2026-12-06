@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The resolution queue with the JavaScript in (#240): each form posts by
 // `fetch`, the page goes where the route answers through the router, and
 // what it says scrolls into view. The server's side is faked at its edge,
@@ -181,4 +181,43 @@ it('loads the queue again, so the film decided leaves it', async () => {
   )
 
   expect(await screen.findByText(QUEUE.empty)).toBeTruthy()
+})
+
+it('finds the film by its Brazilian title in the Catálogo search (#479)', () => {
+  render(
+    <QueueScreen
+      queue={QUEUE_PAGE}
+      search={{
+        item: 'filme-perdido-2001-91d7fc73cdee',
+        answer: {
+          query: 'poderoso chefao',
+          found: {
+            query: 'poderoso chefao',
+            films: [
+              {
+                id: 'tt0068646',
+                title: 'The Godfather',
+                brTitle: 'O Poderoso Chefão',
+                originalTitle: 'The Godfather',
+                year: 1972,
+                votes: 2100000,
+                rating: null,
+                directors: ['Francis Ford Coppola'],
+                exact: true,
+              },
+            ],
+            people: [],
+            genres: [],
+            series: [],
+          },
+        },
+      }}
+    />,
+  )
+  expect(
+    screen.getByRole('button', {
+      name: QUEUE.pickLabel('O Poderoso Chefão (1972)', 'Francis Ford Coppola'),
+    }),
+  ).toBeTruthy()
+  expect(screen.getByText('The Godfather')).toBeTruthy()
 })

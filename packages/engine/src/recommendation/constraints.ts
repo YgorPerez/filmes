@@ -13,8 +13,8 @@
 //   returns `{}` when it does not use it). `pending` is for a Restrição that
 //   needs an on-demand source (OMDb, Does the Dog Die): the film enters the
 //   order and is resolved only if it reaches the top `[constraints]
-//   on_demand_reach` (`consult` true); after that, `resolve` decides without
-//   asking.
+//   on_demand_reach` (`consult` true), or of its own `reach`; after that,
+//   `resolve` decides without asking.
 // - A film missing from `evaluate`'s answer is out.
 // - A Restrição with a `candidateLimit` runs after the other local filters.
 //   It returns matches in preference order and cuts after resolving their
@@ -25,6 +25,9 @@
 //   (the Parecido, then the year) until the count is filled. A relaxed film
 //   comes after the ones that passed (`tierOf`). A Restrição with a
 //   `candidateLimit` fills its quota from films no Restrição set aside.
+// - A tag Restrição (`byTag`) says in its `Drop` the tag that took the film
+//   (#537). A film in the Session's Exceções (`exempts`, the `exceptions`
+//   Restrição) passes every tag Restrição, never the others.
 //
 // `makeConstraintSet` uses Python's module order (`CONSTRAINT_ORDER`) to
 // present film lines and to apply Restrições within each stage.
@@ -39,7 +42,7 @@ import { Effect } from 'effect'
 import type { Evidence } from '../evidence/Evidence.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import type { Run } from '../runtime/Run.ts'
+import { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
@@ -61,6 +64,16 @@ export const CONSTRAINT_ORDER = [
   'no_mood', // nada de um Clima (#272, after Python left)
   'only_mood', // só de um Clima (#444)
   'series_order', // serie_na_ordem (#165, after Python left)
+  'tag', // tag pedida (#587): pulls, removes nothing
+  'only_tag', // só de uma tag (#587)
+  'min_rating', // nota mínima (#648)
+  'min_votes', // votos mínimos (#648)
+  'with_person', // com fulano (#649)
+  'only_ours', // só o que temos (#496)
+  'watchlist_only', // só das listas (#504)
+  'no_violence', // nada violento (#539)
+  'min_duration', // duração mínima (#540)
+  'exceptions', // as Exceções da Sessão (#537)
 ] as const
 export type ConstraintName = (typeof CONSTRAINT_ORDER)[number]
 
@@ -80,6 +93,15 @@ export interface Drop {
   /** What the film's item in `dropped` says instead of the Restrição's
    * label, when it says more (the Série na ordem: who did not see what). */
   readonly detail?: DropDetail
+  /** The tag that took the film, for a tag Restrição (#537). */
+  readonly tag?: string
+}
+
+/** A film a tag Restrição took out, and the tag that took it (#537). */
+export interface TagRemoval {
+  /** The Restrição's name, or `veto` for a Veto by tag group. */
+  readonly constraint: string
+  readonly tag: string
 }
 
 /** A dropped film's own label, and the data it was written from. */
@@ -109,6 +131,12 @@ export const drop = (
   ...(detail !== undefined && { detail }),
 })
 
+/** A tag Restrição's drop: `tag` took the film. */
+export const tagDrop = (tag: string, cause: string | null = null): Drop => ({
+  ...drop(cause),
+  tag,
+})
+
 /** What a Restrição can read (Python's `Contexto`). Warnings go to
  * `Run.warn`; the on-demand sources are services. */
 export interface ConstraintContext {
@@ -116,6 +144,8 @@ export interface ConstraintContext {
   readonly weights: Weights
   readonly today: string
   readonly attendees: ReadonlyArray<string>
+  /** The films on the Lista da Casa of the Session's Casa (#502). */
+  readonly householdFilms?: ReadonlySet<string>
 }
 
 export type ConstraintEffect<A> = Effect.Effect<
@@ -146,6 +176,14 @@ export interface RelaxedConstraint {
 
 export interface Constraint {
   readonly name: ConstraintName
+  /** A tag Restrição (#537): its drops carry the tag, and an Exceção
+   * passes it. */
+  readonly byTag?: true
+  /** The films that pass every tag Restrição (the Exceções, #537). */
+  readonly exempts?: ReadonlySet<string>
+  /** Of those, the ones a warning names when they pass a tag Restrição
+   * that would take them (the Mantidos every voter said yes to). */
+  readonly spares?: ReadonlySet<string>
   /** A refill constraint only evaluates candidates for the free places. */
   readonly appliesTo?: (filmId: string) => boolean
   /** What was asked, for reading the request back ("restricoes" of the
@@ -170,6 +208,9 @@ export interface Constraint {
     films: ReadonlyMap<string, Candidate>,
   ) => ConstraintEffect<ReadonlyMap<string, Verdict>>
   readonly candidateLimit?: (weights: Weights) => number
+  /** The places that ask its source, when not `[constraints]
+   * on_demand_reach` (Só o que temos asks further, #496). */
+  readonly reach?: (weights: Weights) => number
   /** Only called for a film `evaluate` left pending. */
   readonly resolve?: (
     context: ConstraintContext,
@@ -219,6 +260,8 @@ export interface ConstraintSet {
   readonly removedBy: ReadonlyMap<string, Constraint>
   /** Film → what its Restrição said about it, when it said more. */
   readonly dropDetails: ReadonlyMap<string, DropDetail>
+  /** Film → the tag Restrição that removed it, and the tag (#537). */
+  readonly removedByTag: ReadonlyMap<string, TagRemoval>
   /** The film lines of the Restrições the film passed. */
   readonly linesOf: (filmId: string) => ReadonlyArray<Evidence>
   /** The films that pass every Restrição or are pending on some, in the
@@ -237,17 +280,20 @@ export interface ConstraintSet {
    * the later its Restrição is in `RELAX_ORDER`: it comes after. */
   readonly tierOf: (filmId: string) => number
   /** The first `count` items of the order whose film passes the on-demand
-   * Restrições. Only the films in the first `reach` places ask a source;
-   * for the others, `resolve` decides without asking. */
+   * Restrições. Only the films in the first `reach` places (or a
+   * Restrição's own `reach`) ask a source; for the others, `resolve`
+   * decides without asking. */
   readonly approve: <A>(
     ordered: ReadonlyArray<A>,
     count: number,
     reach: number,
     filmOf: (item: A) => Candidate,
   ) => ConstraintEffect<ReadonlyArray<A>>
+  /** Whether the film passes its pending Restrições, at `place` in the
+   * order (0 for a film that always asks: a kept one). */
   readonly passesOnDemand: (
     film: Candidate,
-    consult: boolean,
+    place: number,
   ) => ConstraintEffect<boolean>
   /** The Restrições' warnings about the finished list. */
   readonly listWarnings: (found: number, count: number) => ReadonlyArray<string>
@@ -265,6 +311,7 @@ interface SetState {
   readonly pending: Map<string, ReadonlyArray<Constraint>>
   readonly removedBy: Map<string, Constraint>
   readonly dropDetails: Map<string, DropDetail>
+  readonly removedByTag: Map<string, TagRemoval>
   readonly removed: Map<Constraint, number>
   readonly drops: Map<Constraint, Map<string, number>>
   /** Film → the Restrições of `RELAX_ORDER` it failed, while undecided;
@@ -294,6 +341,11 @@ const countDrop = (
   state.removedBy.set(filmId, constraint)
   if (verdict.detail !== undefined)
     state.dropDetails.set(filmId, verdict.detail)
+  if (verdict.tag !== undefined)
+    state.removedByTag.set(filmId, {
+      constraint: constraint.name,
+      tag: verdict.tag,
+    })
   removed.set(constraint, (removed.get(constraint) ?? 0) + 1)
   if (verdict.cause !== null) {
     const causes = drops.get(constraint) ?? new Map<string, number>()
@@ -308,15 +360,17 @@ const countDrop = (
 const warmOnDemand = (
   context: ConstraintContext,
   state: SetState,
-  films: ReadonlyArray<Candidate>,
+  films: ReadonlyArray<readonly [Candidate, number]>,
+  reach: number,
 ): ConstraintEffect<void> =>
   Effect.forEach(
     films,
-    (film) =>
+    ([film, place]) =>
       Effect.forEach(
         state.pending.get(film.id) ?? [],
         (constraint) =>
-          constraint.resolve === undefined
+          constraint.resolve === undefined ||
+          place >= reachOf(context, constraint, reach)
             ? Effect.void
             : Effect.asVoid(constraint.resolve(context, film, true)),
         { discard: true },
@@ -324,9 +378,17 @@ const warmOnDemand = (
     { concurrency: ON_DEMAND_CONCURRENCY, discard: true },
   )
 
+/** The places where `constraint` asks its source: its own reach, or the
+ * one given. */
+const reachOf = (
+  context: ConstraintContext,
+  constraint: Constraint,
+  reach: number = context.weights.constraints.on_demand_reach,
+) => constraint.reach?.(context.weights) ?? reach
+
 const passesOnDemandIn =
-  (context: ConstraintContext, state: SetState) =>
-  (film: Candidate, consult: boolean): ConstraintEffect<boolean> =>
+  (context: ConstraintContext, state: SetState, reach?: number) =>
+  (film: Candidate, place: number): ConstraintEffect<boolean> =>
     Effect.gen(function* () {
       const found: Evidence[] = []
       for (const constraint of state.pending.get(film.id) ?? []) {
@@ -334,7 +396,11 @@ const passesOnDemandIn =
           throw new TypeError(
             `the constraint ${constraint.name} left a film pending and cannot resolve it`,
           )
-        const verdict = yield* constraint.resolve(context, film, consult)
+        const verdict = yield* constraint.resolve(
+          context,
+          film,
+          place < reachOf(context, constraint, reach),
+        )
         if (verdict._tag === 'Drop') {
           countDrop(state, constraint, verdict, film.id)
           return false
@@ -357,7 +423,6 @@ const limitVerdicts = (
 ) =>
   Effect.gen(function* () {
     const passesOnDemand = passesOnDemandIn(context, state)
-    const reach = context.weights.constraints.on_demand_reach
     const selected = new Map<string, Pass>()
     let position = 0
     for (const [filmId, verdict] of verdicts) {
@@ -369,10 +434,10 @@ const limitVerdicts = (
         verdict._tag === 'Drop'
       )
         continue
-      const consult = position < reach || kept(filmId)
+      const place = kept(filmId) ? 0 : position
       position++
       if (state.pending.has(filmId)) {
-        const passes = yield* passesOnDemand(film, consult)
+        const passes = yield* passesOnDemand(film, place)
         state.pending.delete(filmId)
         if (!passes) {
           alive.delete(filmId)
@@ -383,6 +448,11 @@ const limitVerdicts = (
     }
     return selected
   })
+
+/** A Mantido every voter said yes to, kept past a tag Restrição (#537). */
+const sparedWarning = (film: Candidate, verdict: Drop): string =>
+  `${film.title} ficou na lista: todos que votaram deram sim, e a Restrição nova o tiraria` +
+  (verdict.tag === undefined ? '' : ` (${verdict.tag})`)
 
 const candidatesIn =
   (
@@ -397,6 +467,8 @@ const candidatesIn =
   ): ConstraintEffect<ReadonlyMap<string, Candidate>> =>
     Effect.gen(function* () {
       const { pending, failed } = state
+      const exempt = new Set(constraints.flatMap((c) => [...(c.exempts ?? [])]))
+      const spared = new Set(constraints.flatMap((c) => [...(c.spares ?? [])]))
       const alive = new Map(films)
       for (const constraint of constraints) {
         const { appliesTo, relaxes } = constraint
@@ -422,7 +494,12 @@ const candidatesIn =
           // the year relaxes. It does not use the in-range quota or reach.
           const matches =
             limit !== undefined && failed.has(filmId) ? evaluated : verdicts
-          const verdict = matches.get(filmId) ?? drop()
+          const found = matches.get(filmId) ?? drop()
+          const exempted =
+            constraint.byTag && exempt.has(filmId) && found !== 'pending'
+          if (exempted && found._tag === 'Drop' && spared.has(filmId))
+            yield* (yield* Run).warn(sparedWarning(film, found))
+          const verdict = exempted ? pass() : found
           if (verdict === 'pending') {
             pending.set(filmId, [...(pending.get(filmId) ?? []), constraint])
           } else if (verdict._tag === 'Pass') {
@@ -490,6 +567,7 @@ export const makeConstraintSet = (
     pending: new Map(),
     removedBy: new Map(),
     dropDetails: new Map(),
+    removedByTag: new Map(),
     removed: new Map(),
     drops: new Map(),
     failed: new Map(),
@@ -501,6 +579,7 @@ export const makeConstraintSet = (
     pending: state.pending,
     removedBy: state.removedBy,
     dropDetails: state.dropDetails,
+    removedByTag: state.removedByTag,
     linesOf: (filmId) => [
       ...constraints.flatMap((c) => state.lines.get(filmId)?.get(c) ?? []),
       ...(state.onDemandLines.get(filmId) ?? []),
@@ -519,21 +598,28 @@ export const makeConstraintSet = (
     approve: (ordered, count, reach, filmOf) =>
       Effect.gen(function* () {
         const approved: (typeof ordered)[number][] = []
+        const passes = passesOnDemandIn(context, state, reach)
+        const furthest = Math.max(
+          reach,
+          ...constraints.map((c) => reachOf(context, c, reach)),
+        )
         let warmed = 0
         for (const [position, item] of ordered.entries()) {
           if (approved.length === count) break
           // The next films the list still needs are all asked whatever
           // they answer, so they ask the source at once (#438).
-          if (position >= warmed && position < reach) {
-            warmed = Math.min(position + count - approved.length, reach)
+          if (position >= warmed && position < furthest) {
+            warmed = Math.min(position + count - approved.length, furthest)
             yield* warmOnDemand(
               context,
               state,
-              ordered.slice(position, warmed).map(filmOf),
+              ordered
+                .slice(position, warmed)
+                .map((next, i) => [filmOf(next), position + i] as const),
+              reach,
             )
           }
-          if (yield* passesOnDemand(filmOf(item), position < reach))
-            approved.push(item)
+          if (yield* passes(filmOf(item), position)) approved.push(item)
         }
         return approved
       }),

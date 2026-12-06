@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Nova Sessão with the JavaScript in (#235): the search runs as the Dono
 // types, and the form posts by `fetch`, a refusal shown in place. The
 // server's side is faked at its edges: the Catálogo search (a server
@@ -14,16 +14,44 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { POST_FAILED } from './kit/status'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
-const searched = vi.hoisted(() => [] as string[])
+const { searched, GODFATHER } = vi.hoisted(() => ({
+  searched: [] as string[],
+  GODFATHER: {
+    id: 'tt0068646',
+    title: 'The Godfather',
+    brTitle: 'O Poderoso Chefão',
+    originalTitle: 'The Godfather',
+    year: 1972,
+    votes: 2100000,
+    rating: null,
+    directors: ['Francis Ford Coppola'],
+    exact: true,
+  },
+}))
 
 vi.mock('./kit/film-search', () => ({
   searchFilms: (query: string) => {
     searched.push(query)
     // An id the fake server fails on, as a server down.
     if (query === 'tt0000000') return Promise.reject(new Error('down'))
+    // The Brazilian title finds the film the Catálogo names in English.
+    if (query === 'poderoso chefao')
+      return Promise.resolve({
+        query,
+        found: {
+          query,
+          films: [GODFATHER],
+          people: [],
+          genres: [],
+          series: [],
+        },
+      })
     return Promise.resolve({
       query,
       found: {
@@ -46,11 +74,20 @@ vi.mock('./kit/film-search', () => ({
   },
 }))
 
+// The Grade de sementes's server functions (#499), answered from its
+// fixture.
+vi.mock('#/content/seed-grid', async () => ({
+  seedLoaders: (await import('./seed-grid.fixture')).fixtureLoaders(),
+}))
+
 const OPTIONS = {
   people: [{ person: 'bruno', name: 'Bruno', owner: true }],
   moods: [],
   noMoods: [],
   presets: [],
+  today: null,
+  sliders: [POPULARITY],
+  popularTags: POPULAR_TAGS,
 }
 
 beforeEach(() => {
@@ -72,7 +109,10 @@ it('searches a whole IMDb id as it is typed, and Enter there sends nothing', asy
   form().addEventListener('submit', sent)
 
   await user.click(screen.getByText(SESSIONS.form.searchFold))
-  await user.type(screen.getByRole('searchbox'), 'tt9000102{Enter}')
+  await user.type(
+    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    'tt9000102{Enter}',
+  )
 
   expect(
     await screen.findByRole('button', { name: 'Usar Maré Baixa (2015)' }),
@@ -92,7 +132,7 @@ it('shows the refusal the post came back with, keeping the form', async () => {
     Promise.resolve(Response.json({ to: '/sessoes/nova?erro=presentes' })),
   )
   vi.stubGlobal('fetch', answered)
-  // jsdom lays nothing out: the alert scrolls into view in a browser.
+  // happy-dom lays nothing out: the alert scrolls into view in a browser.
   const scrolled = vi.fn<() => void>()
   Element.prototype.scrollIntoView = scrolled
   render(<NewSession options={OPTIONS} />)
@@ -124,7 +164,10 @@ it('names the films that came by id, and searches nothing under 2 letters', asyn
     }),
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
-  await user.type(screen.getByRole('searchbox'), 'm')
+  await user.type(
+    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    'm',
+  )
   expect(searched).toEqual(['tt9000102'])
 })
 
@@ -177,7 +220,12 @@ it.each([
 
 it('says the search failed when the server fails it', async () => {
   render(<NewSession options={OPTIONS} />)
-  await userEvent.setup().type(screen.getByRole('searchbox'), 'tt0000000')
+  await userEvent
+    .setup()
+    .type(
+      screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+      'tt0000000',
+    )
 
   expect((await screen.findByRole('alert')).textContent).toBe(
     CATALOG_SEARCH.refusals.indisponivel,
@@ -218,4 +266,53 @@ it('keeps the id of a film it cannot name', async () => {
   expect(
     screen.getByRole('button', { name: CATALOG_SEARCH.remove('tt0000000') }),
   ).toBeTruthy()
+})
+
+it('finds a film by its Brazilian title and shows it over the original', async () => {
+  render(<NewSession options={OPTIONS} />)
+  const user = userEvent.setup()
+
+  await user.type(
+    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    'poderoso chefao',
+  )
+  const pick = await screen.findByRole('button', {
+    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  })
+  expect(screen.getByText('The Godfather')).toBeTruthy()
+  await user.click(pick)
+
+  expect(
+    screen.getByRole('button', {
+      name: CATALOG_SEARCH.remove('O Poderoso Chefão (1972)'),
+    }),
+  ).toBeTruthy()
+})
+
+it('opens the Painel from its line, and Pronto or Esc closes it', async () => {
+  render(<NewSession options={OPTIONS} />)
+  const user = userEvent.setup()
+  const panel = document.getElementById('painel')
+  expect(panel?.className).toContain('max-[899px]:hidden')
+  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  expect(panel?.className).toContain('max-[899px]:fixed')
+  expect(document.activeElement).toBe(panel)
+  await user.click(screen.getByRole('button', { name: DJ_PANEL.done }))
+  expect(panel?.className).toContain('max-[899px]:hidden')
+  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  await user.keyboard('{Escape}')
+  expect(panel?.className).toContain('max-[899px]:hidden')
+})
+
+it('two tiles of the grid go to "Parecido com", and the Painel’s line names them (#499)', async () => {
+  render(<NewSession options={OPTIONS} attendees={['bruno']} />)
+  const user = userEvent.setup()
+  await user.click(
+    await screen.findByRole('button', { name: /^O Farol de Areia/u }),
+  )
+  await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
+  expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
+  expect(screen.getByRole('link', { name: /^Painel:/u }).textContent).toContain(
+    'parecidos com O Farol de Areia (2012) e Maré Baixa (2015)',
+  )
 })

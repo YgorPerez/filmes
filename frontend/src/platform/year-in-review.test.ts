@@ -1,5 +1,5 @@
 import { makeEngine } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { yearInReviewPage } from './year-in-review'
 
@@ -15,24 +15,23 @@ const withEngine = async <A>(
   }
 }
 
-describe('yearInReviewPage', () => {
-  it('gives her name, her Retrospectiva and the posters it tells', async () => {
-    const page = await withEngine(useFixture(), (engine) =>
-      yearInReviewPage(engine, 'bruno', 2025),
-    )
-    if (page === null || page === 'unknown') throw new Error(String(page))
-    expect(page.name).toBe('Bruno')
-    expect(page.review).toMatchObject({ person: 'bruno', year: 2025 })
-    expect(page.covers).toEqual({})
-  })
+// yearInReviewPage:
+it('gives her name, her Retrospectiva and the posters it tells', async () => {
+  const page = await withEngine(useFixture(), (engine) =>
+    yearInReviewPage(engine, 'bruno', 2025),
+  )
+  if (page === null || page === 'unknown') throw new Error(String(page))
+  expect(page.name).toBe('Bruno')
+  expect(page.review).toMatchObject({ person: 'bruno', year: 2025 })
+  expect(page.covers).toEqual({})
+})
 
-  it('says unknown for a name of no one and a year not on offer', async () => {
-    // The fixture's today is 2026-11-20: 2026 opens on December 1st.
-    expect(
-      await withEngine(useFixture(), async (engine) => [
-        await yearInReviewPage(engine, 'ninguem', 2025),
-        await yearInReviewPage(engine, 'bruno', 2026),
-      ]),
-    ).toEqual(['unknown', 'unknown'])
-  })
+it('says unknown for a name of no one and a year not on offer', async () => {
+  // The fixture's today is 2026-11-20: 2026 opens on December 1st.
+  expect(
+    await withEngine(useFixture(), async (engine) => [
+      await yearInReviewPage(engine, 'ninguem', 2025),
+      await yearInReviewPage(engine, 'bruno', 2026),
+    ]),
+  ).toEqual(['unknown', 'unknown'])
 })

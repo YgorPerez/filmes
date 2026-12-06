@@ -1,8 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { isNoteToken } from '#/content/billboard-reply'
-import { searchFor, searchParam, similarParam } from '#/content/catalog-search'
+import {
+  searchFor,
+  searchParam,
+  similarParam,
+  withPeopleParam,
+} from '#/content/catalog-search'
 import { isSessionRequestRefusal } from '#/content/session-request'
-import { draftFor, readRequestOptions } from '#/content/sessions'
+import {
+  draftFor,
+  readRequestOptions,
+  readStaleSessions,
+} from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
 
 export const Route = createFileRoute('/_owner/sessoes/nova')({
@@ -10,6 +19,8 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     erro: isSessionRequestRefusal(search.erro) ? search.erro : undefined,
     buscar: searchParam(search.buscar),
     parecido: similarParam(search.parecido),
+    // The name page's "Nova Sessão com" (#650): the people of "Com".
+    com: withPeopleParam(search.com),
     nota: isNoteToken(search.nota) ? search.nota : undefined,
     // The home's "Pedir de novo": the form filled as that Sessão asked.
     repetir:
@@ -17,6 +28,8 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
         ? search.repetir
         : undefined,
     presentes: peopleParam(search.presentes),
+    // "Salvar como Programa" went through (#635).
+    programa: search.programa === 'salvo' ? ('salvo' as const) : undefined,
   }),
   loaderDeps: ({ search }) => ({
     buscar: search.buscar,
@@ -24,12 +37,13 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     repetir: search.repetir,
   }),
   loader: async ({ deps }) => {
-    const [options, search, draft] = await Promise.all([
+    const [options, search, draft, stale] = await Promise.all([
       readRequestOptions(),
       searchFor(deps.buscar, 'films'),
       draftFor(deps.nota, deps.repetir),
+      readStaleSessions(),
     ])
-    return { options, search, draft }
+    return { options, search, draft, stale }
   },
   component: NewSessionPage,
 })
@@ -45,8 +59,9 @@ function peopleParam(value: unknown): string | undefined {
 }
 
 function NewSessionPage() {
-  const { erro, parecido, nota, repetir, presentes } = Route.useSearch()
-  const { options, search, draft } = Route.useLoaderData()
+  const { erro, parecido, com, nota, repetir, presentes, programa } =
+    Route.useSearch()
+  const { options, search, draft, stale } = Route.useLoaderData()
   return (
     <NewSession
       options={options}
@@ -55,7 +70,10 @@ function NewSessionPage() {
       refusal={erro}
       search={search}
       similar={parecido}
+      withPeople={com}
       attendees={presentes?.split(',')}
+      programSaved={programa === 'salvo'}
+      stale={stale}
     />
   )
 }

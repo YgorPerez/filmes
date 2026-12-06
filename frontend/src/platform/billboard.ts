@@ -2,10 +2,12 @@
 // engine's `billboardModel`, and the Cartaz's Enviar posts its text to
 // `/sessoes/<id>/responder`. There the reply is recorded as the logged-in
 // Dono (`answerBillboard`); when a film left the screen (Já vi, Trocar),
-// acrescentar came or the Dono chose other Climas, the Recomendação is
-// redone with the films that stay (`recommendSession` with `keep`, from the
-// request the current version asked, `sessionRedoRequest`, and the Climas
-// the reply chose). The page then shows the new version: the
+// acrescentar came or the Dono chose other Climas or another Painel (#495),
+// the Recomendação is redone with the films that stay (`recommendSession`
+// with `keep`, from the request the current version asked,
+// `sessionRedoRequest`, and the Climas and the Painel the reply chose, with
+// the films the Dono brought back past a tag Restrição, #538). The page then
+// shows the new version: the
 // kept films at their number, and on top how many left and came in.
 //
 // The acrescentar is read by the Leitura do pedido (#200) and what it
@@ -29,14 +31,16 @@ import {
   type Billboard,
   type Engine,
   sessionDeletion,
+  type SeenCheckPerson,
   type WaitingAnswers,
   type ErrorOutput,
   type Outcome,
 } from '@filmes/engine'
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
 import type { SessionLinkSearch } from '#/content/session-link-address'
+import { ownNominatePath } from '#/content/nominate-address'
 import { ownVotePath } from '#/content/session-votes-address'
-import { appEngine, logEngineError } from './engine'
+import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Note, type Notes } from './notes'
 import {
@@ -46,10 +50,12 @@ import {
   pairwiseWaiting,
 } from './pairwise'
 import { pageReading, type PageReading } from './reading'
+import { sessionSeenCheck } from './seen-check'
 import { serverEnv } from './server-env'
 import {
   closedSessionLink,
   issueSessionLink,
+  joinCodeFor,
   resolveSessionLink,
 } from './session-link'
 import { voteAction, voteDeck } from './session-votes'
@@ -114,8 +120,9 @@ export function billboardsFromEngine(
         owner,
       })
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
-      const { keep, moods, dropped, warnings, addition, comments } =
+      const { keep, moods, panel, dropped, warnings, addition, comments } =
         reply.output
+      const { bringBack } = reply.output
       const read =
         addition === null
           ? null
@@ -139,6 +146,8 @@ export function billboardsFromEngine(
       const regenerate =
         dropped.length > 0 ||
         moods !== null ||
+        bringBack.length > 0 ||
+        panel !== null ||
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
@@ -147,11 +156,14 @@ export function billboardsFromEngine(
       const chosen = {
         ...asked.output,
         ...(moods !== null && { moods: [...moods] }),
+        ...(panel !== null && { panel }),
       }
       const redone = await run(
         recommendSession({
           ...(reading ? withAddition(chosen, reading.request) : chosen),
           keep: [keep.join(',')],
+          // Trazer de volta (#538): the films come in at the end.
+          ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
           refillComments: comments.flatMap(({ comment }) => comment ?? []),
         }),
         { owner },
@@ -176,12 +188,18 @@ export type CartazPage = {
   /** What the reading made of the acrescentar (#200). */
   reading?: PageReading
   sessionLink?: string | null
+  /** The code typed on `/participar` instead of the link (#646), with it. */
+  joinCode?: string | null
   /** Her own swipe on the link, for the Cartaz's Votar (#376): only for
    * the Dono who opened the Session and is among the Presentes. */
   voteLink?: string | null
+  /** Her own Indicação on the link (#506), as `voteLink`. */
+  nominateLink?: string | null
   deletion?: { hasFacts: boolean }
   /** The Presentes' Perguntas par a par that wait for the Dono (#181). */
   pairwise?: ReadonlyArray<WaitingAnswers>
+  /** Quem já viu? for the Presentes with few Notas (#543). */
+  seenCheck?: ReadonlyArray<SeenCheckPerson>
 }
 
 export async function cartazPage(
@@ -296,6 +314,7 @@ export async function appCartazPage(
   const page = {
     ...made,
     pairwise: await pairwiseWaiting(id, engine),
+    seenCheck: await sessionSeenCheck(id, engine),
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
   // A told Session is a record: only its own reactions, never the
@@ -314,8 +333,11 @@ export async function appCartazPage(
   return {
     ...page,
     sessionLink,
+    joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
     voteLink:
       sessionLink && ownerAttends ? ownVotePath(sessionLink, viewer) : null,
+    nominateLink:
+      sessionLink && ownerAttends ? ownNominatePath(sessionLink, viewer) : null,
   }
 }
 
@@ -327,28 +349,28 @@ export const appSessionLink = (
 ) =>
   resolveSessionLink(
     search,
-    appEngine(),
+    appLinkEngine(),
     serverEnv().AUTH_DATABASE_PATH,
     viewer,
   )
 
 /** A link issued for a Session that closed since (#275), for the app. */
 export const appClosedSessionLink = (search: SessionLinkSearch) =>
-  closedSessionLink(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+  closedSessionLink(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The group swipe's deck (#182), for the app, as `viewer` opens it. */
 export const appVoteDeck = (
   search: SessionLinkSearch & { fora?: string | undefined },
   viewer: string | null,
-) => voteDeck(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+) => voteDeck(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */
-export const serveVotes = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveVotes = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return voteAction(
     request,
-    appEngine(),
+    appLinkEngine(),
     serverEnv().AUTH_DATABASE_PATH,
     origin,
     owner?.person ?? null,
@@ -356,8 +378,8 @@ export const serveVotes = (request: Request) => {
 }
 
 /** The reply's route for the app. */
-export const serveReply = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveReply = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return replyAction(request, owner, id, appBillboards(), appNotes(), origin)
 }
 
@@ -365,21 +387,21 @@ export const serveReply = (request: Request, id: string) => {
 
 /** The Perguntas par a par page of a Link da Sessão, for the app. */
 export const appPairwisePage = (search: SessionLinkSearch) =>
-  pairwisePage(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+  pairwisePage(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a Presente's answer, for the app. */
 export const servePairwiseAnswer = (request: Request) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return pairwiseAnswerAction(
     request,
-    appEngine(),
+    appLinkEngine(),
     AUTH_DATABASE_PATH,
     APP_ORIGIN,
   )
 }
 
 /** The route of the Dono's decision on the answers, for the app. */
-export const servePairwiseDecision = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const servePairwiseDecision = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return pairwiseDecisionAction(request, owner, id, appEngine(), origin)
 }

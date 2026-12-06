@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Sessions list and a Session's page: what each shows, and where its
 // links go.
 import {
@@ -237,6 +237,7 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
       SESSIONS.session.groupStats,
       'Link para os Presentes',
       'Copiar link',
+      'Compartilhar',
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
     expect(
@@ -274,6 +275,37 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
   })
 })
 
+describe('the head’s edit buttons (#548)', () => {
+  it('puts “Pessoas” and “Pedido” in the head of an open Session', () => {
+    render(<SessionScreen page={PAGE} />)
+    const id = PAGE.session.id
+    expect(
+      screen.getByRole('link', { name: SESSIONS.session.editPeople }),
+    ).toHaveProperty(
+      'href',
+      expect.stringMatching(`/sessoes/${id}\\?editar=presentes$`),
+    )
+    expect(
+      screen.getByRole('link', { name: SESSIONS.session.editRequest }),
+    ).toHaveProperty('href', expect.stringMatching(`/sessoes/${id}/pedido$`))
+  })
+
+  it('has none for a Dono who was not there, nor on a told Session', () => {
+    const absent = {
+      ...PAGE.session,
+      attendees: PAGE.session.attendees.map((a) => ({ ...a, owner: false })),
+    }
+    const told = { ...PAGE.session, open: false }
+    for (const session of [absent, told]) {
+      render(<SessionScreen page={{ ...PAGE, session }} />)
+      expect(
+        screen.queryByRole('link', { name: SESSIONS.session.editRequest }),
+      ).toBeNull()
+      cleanup()
+    }
+  })
+})
+
 describe('the head’s ⋯ menu, “Editar pedido” (#372)', () => {
   it('offers "Editar pedido" only to a Dono who was there (#372)', async () => {
     const user = userEvent.setup()
@@ -308,7 +340,6 @@ describe('a Session’s page, a refused reply', () => {
   it('keeps a refused Cartaz reply ready to retry and clears it when saved', async () => {
     const path = '/sessoes/2026-11-20-iara'
     const pending = Promise.withResolvers<Response>()
-    vi.stubGlobal('scrollTo', vi.fn())
     vi.stubGlobal(
       'fetch',
       vi
@@ -316,51 +347,38 @@ describe('a Session’s page, a refused reply', () => {
         .mockReturnValueOnce(pending.promise)
         .mockResolvedValueOnce(Response.json({ to: `${path}?feito=anotada` })),
     )
-    const scroll = Object.getOwnPropertyDescriptor(
-      Element.prototype,
-      'scrollIntoView',
+    const router = renderSessionAt(path)
+    const user = userEvent.setup()
+    await screen.findByRole('textbox', { name: /Acrescentar/ })
+    await user.type(additionBox(), 'na próxima vez')
+    await user.click(screen.getByRole('button', { name: 'Enviar' }))
+    // The fieldset around it turns it off (happy-dom's `:disabled` does
+    // not see the fieldset).
+    expect(
+      screen
+        .getByRole<HTMLButtonElement>('button', { name: 'Enviando…' })
+        .closest('fieldset')?.disabled,
+    ).toBe(true)
+
+    pending.resolve(Response.json({ to: `${path}?erro=indisponivel` }))
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      SESSIONS.session.refusals.indisponivel,
     )
-    Object.defineProperty(Element.prototype, 'scrollIntoView', {
-      configurable: true,
-      value: () => {},
+    expect(router.state.location.href).toBe(path)
+    expect(additionBox().value).toBe('na próxima vez')
+
+    await user.click(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() => {
+      expect(router.state.location.href).toBe(`${path}?feito=anotada`)
+      expect(additionBox().value).toBe('')
+      expect(screen.queryByRole('alert')).toBeNull()
     })
-    try {
-      const router = renderSessionAt(path)
-      const user = userEvent.setup()
-      await screen.findByRole('textbox', { name: /Acrescentar/ })
-      await user.type(additionBox(), 'na próxima vez')
-      await user.click(screen.getByRole('button', { name: 'Enviar' }))
-      expect(
-        screen
-          .getByRole<HTMLButtonElement>('button', { name: 'Enviando…' })
-          .matches(':disabled'),
-      ).toBe(true)
-
-      pending.resolve(Response.json({ to: `${path}?erro=indisponivel` }))
-      expect((await screen.findByRole('alert')).textContent).toContain(
-        SESSIONS.session.refusals.indisponivel,
-      )
-      expect(router.state.location.href).toBe(path)
-      expect(additionBox().value).toBe('na próxima vez')
-
-      await user.click(screen.getByRole('button', { name: 'Enviar' }))
-      await waitFor(() => {
-        expect(router.state.location.href).toBe(`${path}?feito=anotada`)
-        expect(additionBox().value).toBe('')
-        expect(screen.queryByRole('alert')).toBeNull()
-      })
-    } finally {
-      if (scroll)
-        Object.defineProperty(Element.prototype, 'scrollIntoView', scroll)
-      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
-    }
   })
 })
 
 describe('a Session’s page, the marks and the Link da Sessão', () => {
   it('keeps the Cartaz marks until the new Cartaz is in', async () => {
     const path = '/sessoes/2026-11-20-iara'
-    vi.stubGlobal('scrollTo', vi.fn())
     vi.stubGlobal(
       'fetch',
       vi.fn<typeof fetch>(() =>
@@ -396,7 +414,7 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
 
     await user.click(screen.getByRole('button', { name: 'Copiar link' }))
     expect(await navigator.clipboard.readText()).toBe(sessionLink)
-    expect(screen.getByRole('status').textContent).toBe('Link copiado')
+    expect(screen.getByText('Link copiado').getAttribute('role')).toBe('status')
   })
 
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
@@ -416,8 +434,7 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
 describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
   const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
 
-  // The dialog itself opens in Chrome: session-qr.stories.tsx (jsdom has
-  // no showModal).
+  // The dialog itself opens in Chrome: session-qr.stories.tsx.
   it('offers Mostrar QR on the Cartaz of an open Session with its link', () => {
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
     const form = screen.getByRole('form', { name: BILLBOARD.label })
@@ -450,6 +467,7 @@ const TONIGHT_FILM = {
   reason: 'Porque você e Iara gostam de Rui Tavares',
   confirmed: false,
   waiting: [] as string[],
+  allYes: [] as string[],
 }
 
 /** The Cartaz with Hoje é este (#398); `owner`: Bruno is among the
@@ -502,6 +520,22 @@ describe('a Session’s page, Hoje é este (#398)', () => {
   })
 })
 
+describe('a Session’s page, Hoje é este with the Ficha (#572)', () => {
+  it('shows the compact Ficha técnica of a film on the Cartaz', () => {
+    const page = withTonight({ film: 'tt9000104', title: 'As Horas Lentas' })
+    render(<SessionScreen page={page} />)
+    const tonight = within(screen.getByRole('region', { name: 'Hoje é este?' }))
+    expect(
+      tonight.getByText(
+        'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
+      ),
+    ).toBeTruthy()
+    expect(
+      tonight.getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
+    ).toBeTruthy()
+  })
+})
+
 describe('a Session’s page, Hoje é este by whom (#398)', () => {
   it('a Dono not among the Presentes cannot ask', () => {
     render(<SessionScreen page={withTonight({ waiting: ['iara'] }, false)} />)
@@ -524,6 +558,88 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
   })
 })
 
+describe('a Session’s page, Surpreenda-me (#652)', () => {
+  const drawn = {
+    after: ['tt9000101'],
+    draw: { film: 'tt9000403', title: 'A Volta do Mar', left: 1 },
+  }
+
+  it('offers the draw to a Dono among the Presentes', () => {
+    render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
+    const ask = screen.getByRole('link', { name: 'Surpreenda-me' })
+    expect(ask.getAttribute('href')).toBe(
+      '/sessoes/2026-11-20-iara?surpresa=sim',
+    )
+  })
+
+  it('shows the drawn film with Confirmar, Outro and the way out', () => {
+    render(<SessionScreen page={withTonight({})} surprise={drawn} />)
+    const form = screen.getByRole('form', { name: 'Surpresa' })
+    expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
+    const film = form.querySelector('input[name=filme]') as HTMLInputElement
+    expect(film.value).toBe('tt9000403')
+    expect(
+      screen.getByRole('link', { name: 'Outro' }).getAttribute('href'),
+    ).toBe('/sessoes/2026-11-20-iara?surpresa=tt9000101,tt9000403')
+    expect(
+      screen.getByRole('link', { name: 'Deixa pra lá' }).getAttribute('href'),
+    ).toBe('/sessoes/2026-11-20-iara')
+  })
+
+  it('has no Outro for the last film, and says when all came out', () => {
+    const last = { ...drawn, draw: { ...drawn.draw, left: 0 } }
+    const { unmount } = render(
+      <SessionScreen page={withTonight({})} surprise={last} />,
+    )
+    expect(screen.queryByRole('link', { name: 'Outro' })).toBeNull()
+    unmount()
+    render(
+      <SessionScreen
+        page={withTonight({})}
+        surprise={{ after: ['tt9000101'], draw: null }}
+      />,
+    )
+    expect(
+      screen.getByText('Todos os filmes da lista já saíram no sorteio.'),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Sortear de novo' })).toBeTruthy()
+  })
+
+  it('is not there once confirmed, nor for a Dono not among the Presentes', () => {
+    const { unmount } = render(
+      <SessionScreen page={withTonight({ confirmed: true })} />,
+    )
+    expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
+    unmount()
+    render(<SessionScreen page={withTonight({}, false)} />)
+    expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
+  })
+})
+
+describe('a Session’s page, Todos toparam (#647)', () => {
+  const ALL_YES = 'Todos toparam As Horas Lentas'
+
+  it('names the film every Presente said yes to, and the Dono confirms it', () => {
+    render(<SessionScreen page={withTonight({ allYes: ['tt9000104'] })} />)
+    const form = screen.getByRole('form', { name: ALL_YES })
+    expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
+    const film = form.querySelector('input[name=filme]') as HTMLInputElement
+    expect(film.value).toBe('tt9000104')
+  })
+
+  it('a Dono not among the Presentes sees it without Confirmar', () => {
+    const page = withTonight({ allYes: ['tt9000104'] }, false)
+    render(<SessionScreen page={page} />)
+    expect(screen.getByText(ALL_YES)).toBeTruthy()
+    expect(screen.queryByRole('form', { name: ALL_YES })).toBeNull()
+  })
+
+  it('without one, no banner', () => {
+    render(<SessionScreen page={withTonight({})} />)
+    expect(screen.queryByText(/Todos toparam/u)).toBeNull()
+  })
+})
+
 describe('a Session’s page, the Link da Sessão by hand and what the reply left', () => {
   it('shows the Link da Sessão to select when the clipboard refuses it', async () => {
     const user = userEvent.setup()
@@ -534,9 +650,11 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
     await user.click(screen.getByRole('button', { name: 'Copiar link' }))
-    expect(screen.getByRole('status').textContent).toBe(
-      'Selecione o link abaixo para copiar.',
-    )
+    expect(
+      screen
+        .getByText('Selecione o link abaixo para copiar.')
+        .getAttribute('role'),
+    ).toBe('status')
     const field = screen.getByRole('textbox', {
       name: 'Link para os Presentes',
     })

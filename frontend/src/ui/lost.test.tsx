@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The 404 and the failed page: their way back.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -31,6 +31,17 @@ describe('NotFound', () => {
     expect(
       screen.getByRole('link', { name: 'Ver todas as Sessões' }),
     ).toHaveProperty('pathname', '/sessoes')
+  })
+
+  it('for a Casa she is not in, says no more than for one that does not exist', () => {
+    render(<NotFound what="household" />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      'Essa Casa não está na prateleira',
+    )
+    expect(screen.getByRole('link', { name: 'Ver as Casas' })).toHaveProperty(
+      'pathname',
+      '/casas',
+    )
   })
 
   it('alone, leads in through Entrar, names no Sessão and ends with the credits', () => {

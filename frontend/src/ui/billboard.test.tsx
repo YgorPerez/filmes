@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Cartaz component (#114): what test_cartaz.py checked in the HTML
 // (cards in order, the header, the shared Evidence lines, the dots, the
 // top) and test_cartaz_guarda.py in the browser (the marks come back after
@@ -70,6 +70,34 @@ describe('the Falta strip', () => {
   })
 })
 
+describe('the Recomendação warnings', () => {
+  const lifted =
+    'Lopo tem o Veto "nunca vê romance", mas o pedido é romântico: o Veto não vale nesta Recomendação'
+  const noKey = 'TMDB sem chave de API (defina FILMES_TMDB_CHAVE)'
+
+  it('appear in the strip, each on its own line, while open', () => {
+    render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
+    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    expect(lines.map((line) => line.textContent)).toEqual([lifted, noKey])
+  })
+
+  it('follow the Falta in the same strip in Claude', () => {
+    const shortfall = 'Só 4 filmes passaram nas Restrições, dos 10 pedidos.'
+    render(
+      <Billboard
+        billboard={{ ...MODEL, shortfall, warnings: [lifted] }}
+        onSend={vi.fn<(text: string) => void>()}
+      />,
+    )
+    expect(screen.getByRole('note').textContent).toBe(shortfall + lifted)
+  })
+
+  it('are absent once the Session closes', () => {
+    render(<Billboard billboard={{ ...CLOSED, warnings: [lifted] }} />)
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+})
+
 describe('the Cartaz shows', () => {
   it('one card per film, in the order of the screen', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
@@ -77,7 +105,7 @@ describe('the Cartaz shows', () => {
       cards().map(
         (c) => within(c).getByRole('heading', { level: 3 }).textContent,
       ),
-    ).toEqual(['1As Horas Lentas', '2Sal & FerrugemSal e Ferrugem'])
+    ).toEqual(['1 As Horas Lentas', '2 Sal & Ferrugem'])
   })
 
   it('the NOVO sticker on a film that came in with this version only (#380)', () => {
@@ -135,7 +163,7 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
       cards().map(
         (c) => within(c).getByRole('heading', { level: 2 }).textContent,
       ),
-    ).toEqual(['1As Horas Lentas', '2Sal & FerrugemSal e Ferrugem'])
+    ).toEqual(['1 As Horas Lentas', '2 Sal & Ferrugem'])
   })
 
   it('the Aposta’s stamp on the bet only', () => {
@@ -210,14 +238,33 @@ describe('the Cartaz shows, the header and the trailer', () => {
     ).toBe(false)
   })
 
-  it('the trailer: a link to YouTube in a new tab, only when the film has one', () => {
+  it('the trailer: a button that plays it in place and a link to YouTube, only when the film has one (#636)', () => {
     render(<Billboard billboard={MODEL} />)
+    expect(card(1).queryByRole('link', { name: 'trailer' })).toBeNull()
+    expect(
+      card(1)
+        .getByRole('link', { name: 'Abrir no YouTube' })
+        .getAttribute('href'),
+    ).toBe('https://www.youtube.com/watch?v=hOrAsPtBr01')
+    expect(document.querySelector('iframe')).toBeNull()
+    fireEvent.click(
+      card(1).getByRole('button', { name: 'Ver o trailer de As Horas Lentas' }),
+    )
+    expect(document.querySelector('iframe')?.src).toBe(
+      'https://www.youtube-nocookie.com/embed/hOrAsPtBr01?autoplay=1',
+    )
+    expect(card(2).queryByRole('button', { name: /Ver o trailer/u })).toBeNull()
+    expect(card(2).queryByRole('link', { name: 'Abrir no YouTube' })).toBeNull()
+  })
+
+  it('in the MCP Apps view, which loads no frame, the trailer stays a link in a new tab', () => {
+    render(<Billboard billboard={MODEL} onSend={() => undefined} />)
     const trailer = card(1).getByRole('link', { name: 'trailer' })
     expect(trailer.getAttribute('href')).toBe(
       'https://www.youtube.com/watch?v=hOrAsPtBr01',
     )
     expect(trailer.getAttribute('target')).toBe('_blank')
-    expect(document.querySelector('iframe')).toBeNull()
+    expect(card(1).queryByRole('button', { name: /Ver o trailer/u })).toBeNull()
     expect(card(2).queryByRole('link', { name: 'trailer' })).toBeNull()
   })
 })
@@ -367,6 +414,41 @@ describe('the Cartaz shows, the chosen film', () => {
     expect(
       card(1).getByRole('heading', { level: 3, name: 'Filme escolhido' }),
     ).toBeTruthy()
+  })
+})
+
+describe('the Cartaz shows, the Ficha técnica (#572)', () => {
+  it('the ClassInd badge in the chips and the compact Ficha, the rest folded', () => {
+    render(<Billboard billboard={MODEL} />)
+    expect(
+      card(1).getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
+    ).toBeTruthy()
+    expect(
+      card(1).getByText(
+        'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
+      ),
+    ).toBeTruthy()
+    const fold = card(1).getByText('Ficha técnica').closest('details')!
+    expect(fold.open).toBe(false)
+    expect(within(fold).getByText('Helena Prado')).toBeTruthy()
+    expect(within(fold).getByText('Nuno Brás')).toBeTruthy()
+  })
+
+  it('a film with nothing known has neither badge nor Ficha', () => {
+    render(<Billboard billboard={MODEL} />)
+    expect(card(2).queryByRole('img', { name: /Classificação/ })).toBeNull()
+    expect(card(2).queryByText('Ficha técnica')).toBeNull()
+  })
+
+  it('the chosen film without a card has its ClassInd and compact Ficha', () => {
+    render(<Billboard billboard={CHOSEN_OUTSIDE} />)
+    const block = within(
+      screen.getByRole('region', { name: 'Filme escolhido' }),
+    )
+    expect(
+      block.getByRole('img', { name: 'Classificação indicativa: 16 anos' }),
+    ).toBeTruthy()
+    expect(block.getByText('Brasil · português')).toBeTruthy()
   })
 })
 
@@ -753,6 +835,89 @@ describe('the marks, Nunca mais (#400)', () => {
     await user.click(swap(2))
     expect(pressed(never(2))).toBe(false)
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+  })
+})
+
+describe('the Painel on the Cartaz (#495)', () => {
+  const slider = (name: RegExp) => screen.getByRole('slider', { name })
+  const summary = () => screen.queryByRole('link', { name: /^Painel:/ })
+
+  it('no line on top while every step is at its default', () => {
+    render(<Billboard billboard={MODEL} action="/x" />)
+    expect(summary()).toBeNull()
+  })
+
+  it('a step off the default puts the line on top, and a slider moved goes in the text', () => {
+    render(
+      <Billboard
+        billboard={{ ...MODEL, panel: { popularity: 4 } }}
+        action="/x"
+      />,
+    )
+    expect(summary()?.textContent).toBe('Desconhecido')
+    expect(slider(/Conhecido ↔ Desconhecido/)).toHaveProperty('value', '4')
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+
+    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '5' } })
+    expect(text()).toBe(
+      '#cartaz 2026-11-20-iara v2\npainel: popularity 4, era 5\n',
+    )
+    expect(summary()?.textContent).toBe('Desconhecido · Bem clássico')
+    // The bar says the Painel in bold, since it redoes the whole list.
+    expect(
+      screen.getByText('Painel: Desconhecido · Bem clássico').tagName,
+    ).toBe('STRONG')
+
+    // Every slider back to its default is another Painel too.
+    fireEvent.change(slider(/Conhecido ↔ Desconhecido/), {
+      target: { value: '3' },
+    })
+    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '3' } })
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
+    expect(summary()).toBeNull()
+  })
+
+  it('a slider whose default is an end step reads from there', () => {
+    render(<Billboard billboard={MODEL} action="/x" />)
+    expect(slider(/Variados/)).toHaveProperty('value', '1')
+
+    fireEvent.change(slider(/Variados/), { target: { value: '3' } })
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: variety 3\n')
+
+    // Back to the version's: nothing to ask.
+    fireEvent.change(slider(/Variados/), { target: { value: '1' } })
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+  })
+
+  it('the line on top opens the fold', async () => {
+    const user = userEvent.setup()
+    render(
+      <Billboard
+        billboard={{ ...MODEL, panel: { popularity: 4 } }}
+        action="/x"
+      />,
+    )
+    const fold = document.getElementById('painel') as HTMLDetailsElement
+    expect(fold.open).toBe(false)
+    await user.click(summary()!)
+    expect(fold.open).toBe(true)
+  })
+
+  it('the moved Painel comes back after a reload', () => {
+    localStorage.setItem(KEY, JSON.stringify({ panel: { era: 5, volume: 2 } }))
+    render(<Billboard billboard={MODEL} action="/x" />)
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: era 5\n')
+  })
+
+  it('a closed Session shows no Painel', () => {
+    render(
+      <Billboard
+        billboard={{ ...CLOSED, panel: { popularity: 4 } }}
+        action="/x"
+      />,
+    )
+    expect(summary()).toBeNull()
+    expect(screen.queryByRole('slider')).toBeNull()
   })
 })
 
@@ -1309,6 +1474,7 @@ describe('parseMarks', () => {
     expect(marks).toEqual({
       addition: '',
       moods: null,
+      panel: null,
       films: {
         tt9000104: {
           seen: ['iara'],
@@ -1348,7 +1514,7 @@ describe('parseMarks', () => {
 
 describe('parseMarks, what does not read', () => {
   it('gives none for what does not read', () => {
-    const none = { addition: '', moods: null, films: {} }
+    const none = { addition: '', moods: null, panel: null, films: {} }
     expect(parseMarks(store('{'), MODEL)).toEqual(none)
     expect(parseMarks(store('[]'), MODEL)).toEqual(none)
     expect(parseMarks(store('{"films": 1}'), MODEL)).toEqual(none)

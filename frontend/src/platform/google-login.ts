@@ -1,6 +1,7 @@
 // The hand-written Google login, in the shape of pesquisa-relacionamentos'
 // `accounts.ts`: authorization code with PKCE, the state bound to the browser
-// by a cookie and consumed once, and from Google only the verified email.
+// by a cookie and consumed once, and from Google only the verified email,
+// its `sub` (what an account is, #497) and the name for a new Pessoa.
 // Tokens and every other identity field are dropped.
 //
 // It knows nothing of who may enter. The caller starts an attempt with a
@@ -46,7 +47,16 @@ export type GoogleLoginOptions = {
 }
 
 export type GoogleResult =
-  | { ok: true; email: string; purpose: string; payload: string }
+  | {
+      ok: true
+      email: string
+      /** Google's id for the person: stays when the e-mail changes. */
+      sub: string
+      /** Her name on Google, when the profile gives one. */
+      name: string | null
+      purpose: string
+      payload: string
+    }
   /** `expired`: no live attempt for this state and browser (old tab, second
    * use, another browser). `google`: Google refused or did not answer, or
    * the email is not verified. */
@@ -103,7 +113,7 @@ export class GoogleLogin {
       client_id: this.options.clientId,
       redirect_uri: this.options.redirectUri,
       response_type: 'code',
-      scope: 'openid email',
+      scope: 'openid email profile',
       state,
       code_challenge: hash(verifier),
       code_challenge_method: 'S256',
@@ -141,11 +151,14 @@ export class GoogleLogin {
     if (!attempt) return { ok: false, reason: 'expired' }
     if (!code) return { ok: false, reason: 'google' }
     try {
-      const email = await this.verifiedEmail(code, String(attempt.verifier))
-      return email
+      const identity = await this.verifiedIdentity(
+        code,
+        String(attempt.verifier),
+      )
+      return identity
         ? {
             ok: true,
-            email,
+            ...identity,
             purpose: String(attempt.purpose),
             payload: String(attempt.payload),
           }
@@ -156,7 +169,7 @@ export class GoogleLogin {
     }
   }
 
-  private async verifiedEmail(code: string, verifier: string) {
+  private async verifiedIdentity(code: string, verifier: string) {
     const tokenResponse = await this.fetch(this.endpoints.token, {
       method: 'POST',
       redirect: 'error',
@@ -183,14 +196,27 @@ export class GoogleLogin {
     return isRecord(identity) &&
       identity.email_verified === true &&
       typeof identity.email === 'string' &&
-      identity.email.length <= 320
-      ? normalizeEmail(identity.email)
+      identity.email.length <= 320 &&
+      typeof identity.sub === 'string' &&
+      identity.sub !== '' &&
+      identity.sub.length <= 255
+      ? {
+          email: normalizeEmail(identity.email),
+          sub: identity.sub,
+          name: nameOf(identity.name),
+        }
       : null
   }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
+
+/** Google's name, when it is one a Pessoa can take. */
+const nameOf = (name: unknown) =>
+  typeof name === 'string' && name.trim() !== '' && name.length <= 100
+    ? name.trim()
+    : null
 
 export function readCookie(request: Request, name: string) {
   return request.headers

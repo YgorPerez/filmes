@@ -10,9 +10,11 @@
 //   gives no theme, so no line names it;
 // - movielens_tags: cosine of the TF-IDF vectors of tags.csv (log of 1 +
 //   users, times the tag's rarity);
-// - neighbors: the item-item cosine of the reference's neighbour, both /
-//   sqrt(reference's base × neighbour's base), over the strongest one's; a
-//   MovieLens film outside its neighbours counts 0;
+// - neighbors: the lift of the reference's neighbour, its share over its
+//   base rate of 4+ (#534), over the strongest one's; a neighbour with no
+//   base rate reads the item-item cosine, both / sqrt(reference's base ×
+//   neighbour's base), over the strongest such one's; a MovieLens film
+//   outside its neighbours counts 0;
 // - genre: Jaccard of the IMDb genres;
 // - people: 1 if it shares the director; else how many of the first 3
 //   actors it shares, over 3.
@@ -34,7 +36,7 @@ import { compareTuple } from '../compat/compare.ts'
 import { pyLog1pInt } from '../compat/log1p.ts'
 import { pySum } from '../compat/number.ts'
 import type { Weights } from '../runtime/Weights.ts'
-import { num, text, textOrNull } from '../sqlite/row.ts'
+import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 
 /** The similarity sources, by their `[similar.weight]` key. */
@@ -420,9 +422,12 @@ const tags = (
     return true
   })
 
-/** "Of 412 who gave X 4+, 61% gave Y 4+" favours the film everyone loves;
- * the similarity divides both sides: both / sqrt(X's base × Y's base),
- * with Y's base from the row where it is the seed (without one, X's). */
+/** "Of 412 who gave X 4+, 61% gave Y 4+" favours the film everyone loves.
+ * With Y's base rate of 4+ (`altas_movielens`, #519), the pair reads the
+ * lift: the share over that rate (#534). Without it, the similarity divides
+ * both sides: both / sqrt(X's base × Y's base), with Y's base from the row
+ * where it is the seed (without one, X's). Each measure is over its own
+ * strongest neighbour. */
 const neighbors = (
   db: Connection,
   reference: string,
@@ -431,7 +436,9 @@ const neighbors = (
 ): Effect.Effect<boolean, SqliteError> =>
   Effect.gen(function* () {
     const ofReference = yield* db.all(
-      'SELECT vizinho_id, base, ambos, fonte, data FROM vizinhos WHERE filme_id = ? ORDER BY vizinho_id',
+      `SELECT v.vizinho_id, v.base, v.ambos, v.fonte, v.data, a.avaliacoes, a.altas
+         FROM vizinhos v LEFT JOIN altas_movielens a ON a.filme_id = v.vizinho_id
+        WHERE v.filme_id = ? ORDER BY v.vizinho_id`,
       reference,
     )
     if (ofReference.length === 0) return false
@@ -441,23 +448,31 @@ const neighbors = (
         jsonList(ofReference.map((row) => text(row, 'vizinho_id'))),
       )).map((row) => [text(row, 'filme_id'), num(row, 'base')]),
     )
-    const cosine = new Map(
-      ofReference.map((row) => {
-        const id = text(row, 'vizinho_id')
-        const base = num(row, 'base')
-        return [
-          id,
-          num(row, 'ambos') / Math.sqrt(base * (bases.get(id) ?? base)),
-        ] as const
-      }),
-    )
-    const highest = Math.max(...cosine.values())
-    if (!highest) return false
+    const lift = new Map<string, number>()
+    const cosine = new Map<string, number>()
     for (const row of ofReference) {
       const id = text(row, 'vizinho_id')
-      if (!limit.has(id)) continue
+      const base = num(row, 'base')
+      const both = num(row, 'ambos')
+      const rated = numOrNull(row, 'avaliacoes')
+      const high = numOrNull(row, 'altas')
+      if (rated && high) lift.set(id, both / base / (high / rated))
+      else cosine.set(id, both / Math.sqrt(base * (bases.get(id) ?? base)))
+    }
+    const relative = new Map(
+      [lift, cosine].flatMap((measure) => {
+        const highest = Math.max(0, ...measure.values())
+        return highest
+          ? [...measure].map(([id, v]) => [id, v / highest] as const)
+          : []
+      }),
+    )
+    if (relative.size === 0) return false
+    for (const row of ofReference) {
+      const id = text(row, 'vizinho_id')
+      if (!limit.has(id) || !relative.has(id)) continue
       const pair = pairOf(id)
-      pair.sources.set('neighbors', valueOf(cosine, id) / highest)
+      pair.sources.set('neighbors', valueOf(relative, id))
       pair.neighbor = {
         base: num(row, 'base'),
         both: num(row, 'ambos'),

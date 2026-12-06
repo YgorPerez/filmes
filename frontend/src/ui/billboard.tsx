@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from 'react'
 import { BillboardCard, EvidenceLine } from './billboard-card'
+import { CardWantedForms } from './household-list-toggle'
+import { InReplyForm } from './household-list-wanted'
 import { ChosenFilm } from './billboard-chosen'
 import { linesOnTop } from './billboard-closed'
 import { InlineBillboard, Standing, type RowTag } from './billboard-inline'
@@ -20,6 +22,7 @@ import {
   hasMarks,
   markCounts,
   markedFilms,
+  movedPanelWords,
   marksOf,
   withSwap,
   openStorage,
@@ -31,12 +34,19 @@ import {
   type FilmMarks,
   type Marks,
 } from './billboard-marks'
+import { AskRequest } from './billboard-ask'
 import { ReplyBar, ReplyBox, type BarPlace } from './billboard-reply'
 import { askedParts } from './billboard-request'
+import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
 import { buttonVariants } from './kit/button-variants'
 import { SessionQr } from './session-qr'
 import { Dropped, Legend, PeopleLegend } from './billboard-top'
+import {
+  BillboardPanel,
+  BillboardPanelSummary,
+  PANEL_ID,
+} from './billboard-panel'
 import { BILLBOARD } from './billboard.copy'
 import { HandNote, ShelfLabel } from './kit/shelf-label'
 
@@ -98,6 +108,9 @@ type Props = {
   /** The Link da Sessão, issued to the Dono of an open Session: "Mostrar
    * QR" opens it as a QR code, full screen (#396). */
   sessionLink?: string | null
+  /** The code typed on `/participar` instead of the link (#646), shown
+   * with the QR. */
+  joinCode?: string | null
 }
 
 /** Another tab changed the storage. */
@@ -258,6 +271,7 @@ function barPlace(fullscreen: boolean, viewed: boolean): BarPlace {
 function useQrDialog(
   billboard: BillboardModel,
   url: string | null | undefined,
+  code: string | null | undefined,
   expand: (() => void) | undefined,
 ): ReactNode {
   const [open, setOpen] = useState(false)
@@ -265,6 +279,7 @@ function useQrDialog(
   return (
     <SessionQr
       url={url}
+      code={code ?? null}
       open={open}
       onOpen={() => {
         setOpen(true)
@@ -282,6 +297,21 @@ function barMarks(billboard: BillboardModel, marks: Marks) {
       mood: false,
     }),
     moods: otherMoods(billboard, marks),
+    panel: movedPanelWords(billboard, marks),
+  }
+}
+
+/** Whether the Painel's fold is open: by the Dono's toggle, or once she
+ * moved a slider; the line on top opens it and scrolls to it (#495). */
+function usePanelFold(marks: Marks) {
+  const [open, setOpen] = useState<boolean | null>(null)
+  return {
+    open: open ?? marks.panel !== null,
+    setOpen,
+    show: () => {
+      setOpen(true)
+      document.getElementById(PANEL_ID)?.scrollIntoView?.({ block: 'start' })
+    },
   }
 }
 
@@ -292,6 +322,7 @@ function useBillboard({
   onSend,
   post,
   sessionLink,
+  joinCode,
   layout,
   onExpand,
 }: Props) {
@@ -304,10 +335,13 @@ function useBillboard({
   const qr = useQrDialog(
     billboard,
     sessionLink,
+    joinCode,
     layout === 'inline' ? onExpand : undefined,
   )
   const copy = sending.failure === 'copy' ? text : null
+  const panel = usePanelFold(marks)
   return {
+    panel,
     message,
     setMessage,
     marks,
@@ -346,15 +380,18 @@ export function Billboard(props: Props) {
   const body = <BillboardBody {...props} reply={reply} replying={replying} />
   if (!replying) return body
   return (
-    <ReplyForm
-      action={props.action}
-      onSubmit={reply.submit}
-      text={reply.text}
-      addition={marks.addition}
-      busy={props.post?.busy}
-    >
-      {body}
-    </ReplyForm>
+    <>
+      <ReplyForm
+        action={props.action}
+        onSubmit={reply.submit}
+        text={reply.text}
+        addition={marks.addition}
+        busy={props.post?.busy}
+      >
+        <InReplyForm.Provider value>{body}</InReplyForm.Provider>
+      </ReplyForm>
+      <CardWantedForms films={billboard.films.map((film) => film.id)} />
+    </>
   )
 }
 
@@ -373,6 +410,13 @@ function BillboardBody({
 }: Props & { reply: Reply; replying: boolean }) {
   const fullscreen = layout === 'fullscreen'
   const { marks, qr } = reply
+  const panelLine = replying && (
+    <BillboardPanelSummary
+      billboard={billboard}
+      marks={marks}
+      onOpen={reply.panel.show}
+    />
+  )
   // What was marked, in a sentence ("1 Trocar e 1 Já vi"); the Clima
   // apart, in bold.
   const bar = replying && (
@@ -396,11 +440,12 @@ function BillboardBody({
       change={reply.change}
       canKeep={reply.canKeep}
       viewed={onSend !== undefined}
+      panel={reply.panel}
     />
   )
   if (fullscreen)
     return (
-      <FullscreenBody billboard={billboard} bar={bar} qr={qr}>
+      <FullscreenBody billboard={billboard} bar={bar} qr={qr} panel={panelLine}>
         {shelf}
       </FullscreenBody>
     )
@@ -410,6 +455,7 @@ function BillboardBody({
         billboard={billboard}
         shelf={shelf}
         qr={qr}
+        panel={panelLine}
         view={onSend !== undefined}
         after={after}
         request={request}
@@ -429,6 +475,7 @@ function BillboardTop({
   billboard: BillboardModel
   shelf: ReactNode
   qr: ReactNode
+  panel: ReactNode
   view: boolean
   after: ReactNode
   request: boolean
@@ -481,11 +528,14 @@ function FullscreenBody({
   billboard,
   bar,
   qr,
+  panel,
   children,
 }: {
   billboard: BillboardModel
   bar: ReactNode
   qr: ReactNode
+  /** The Painel's line, while a step is off its default (#495). */
+  panel: ReactNode
   children: ReactNode
 }) {
   const speech = billboard.request.speech
@@ -505,6 +555,7 @@ function FullscreenBody({
         </div>
       ))}
       {qr && <div className="flex">{qr}</div>}
+      {panel}
       <Standing billboard={billboard} block />
       {billboard.films.length > 0 && (
         <PeopleLegend billboard={billboard} named={linesOnTop(billboard)} />
@@ -520,15 +571,18 @@ function ViewTop({
   billboard,
   shelf,
   qr,
+  panel,
 }: {
   billboard: BillboardModel
   shelf: ReactNode
   qr: ReactNode
+  panel: ReactNode
 }) {
   return (
     <>
       <BillboardRequest billboard={billboard} compact="narrow" />
       {qr && <div className="flex">{qr}</div>}
+      {panel}
       <Standing billboard={billboard} block />
       <PeopleLegend billboard={billboard} named={linesOnTop(billboard)} />
       <Capped>{shelf}</Capped>
@@ -544,12 +598,15 @@ function PageTop({
   after,
   request,
   qr,
+  panel,
 }: {
   billboard: BillboardModel
   shelf: ReactNode
   after: ReactNode
   request: boolean
   qr: ReactNode
+  /** The Painel's line, while a step is off its default (#495). */
+  panel: ReactNode
 }) {
   return (
     <>
@@ -559,6 +616,7 @@ function PageTop({
           <Legend />
         </div>
         {qr && <div className="flex">{qr}</div>}
+        {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && <Dropped billboard={billboard} />}
       </div>
@@ -576,11 +634,13 @@ function Shelf({
   change,
   canKeep,
   viewed,
+  panel,
 }: {
   billboard: BillboardModel
   marks: Marks
   change: (next: Marks) => void
   canKeep: boolean
+  panel: ReturnType<typeof usePanelFold>
   /** In the MCP Apps view, inline, fullscreen or without one: under a
    * head that says where the version stands (`Standing`), as the web's
    * page is not. */
@@ -596,20 +656,43 @@ function Shelf({
             : BILLBOARD.empty}
         </p>
       )}
+      <RemovedStrip
+        billboard={billboard}
+        bringBack={marks.bringBack ?? []}
+        onChange={(bringBack) => change({ ...marks, bringBack })}
+      />
+      <AskRequest
+        billboard={billboard}
+        marks={marks}
+        onAddition={(addition) => change({ ...marks, addition })}
+        onMoods={(moods) => change({ ...marks, moods })}
+      />
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
       <Cards
         billboard={billboard}
         marks={marks}
         change={change}
         reactionsOnTop={viewed && linesOnTop(billboard)}
+        trailerInPlace={!viewed}
       />
-      {billboard.open && !empty && (
+      {billboard.open && !empty && !billboard.askRequest && (
         <ReplyBox
           billboard={billboard}
           marks={marks}
           kept={canKeep}
           onAddition={(addition) => change({ ...marks, addition })}
           onMoods={(moods) => change({ ...marks, moods })}
+          panel={
+            billboard.panelSliders.length > 0 && (
+              <BillboardPanel
+                billboard={billboard}
+                marks={marks}
+                open={panel.open}
+                onOpen={panel.setOpen}
+                onPanel={(steps) => change({ ...marks, panel: steps })}
+              />
+            )
+          }
         />
       )}
     </>
@@ -673,11 +756,19 @@ type CardsProps = {
   change: (next: Marks) => void
   /** The head says the chosen film's lines (#351). */
   reactionsOnTop: boolean
+  /** Not in the MCP Apps view, which loads no frame (#636). */
+  trailerInPlace: boolean
 }
 
 /** A card per film, under the section of its Motivo when there are
  * sections. */
-function Cards({ billboard, marks, change, reactionsOnTop }: CardsProps) {
+function Cards({
+  billboard,
+  marks,
+  change,
+  reactionsOnTop,
+  trailerInPlace,
+}: CardsProps) {
   const grouped = billboard.sections.length > 0
   const card = (film: Film) => (
     <BillboardCard
@@ -687,6 +778,7 @@ function Cards({ billboard, marks, change, reactionsOnTop }: CardsProps) {
       first={film === billboard.films[0]}
       level={grouped ? 3 : 2}
       reactionsOnTop={reactionsOnTop}
+      trailerInPlace={trailerInPlace}
       marks={billboard.open ? marksOf(marks, film.id) : undefined}
       onChange={
         billboard.open ? filmChange(billboard, marks, change, film) : undefined

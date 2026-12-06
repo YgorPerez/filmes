@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // A Pessoa's page with the JavaScript in (#235): each form posts by
 // `fetch` to the same route, which answers `{ to }` as `answerFetch` does.
 // A refusal shows in the form that got it, with what was typed; what went
@@ -23,6 +23,9 @@ import type { ComponentProps } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { isPersonNotice } from '#/content/person-action'
+import { ADJUSTMENT_PREVIEW } from './adjustment-preview.copy'
+import { CAST_NONE } from './adjustment-preview.fixture'
+import type { PreviewAdjustment } from './adjustment-previewer'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { PersonScreen } from './person'
 import { PERSON } from './person.copy'
@@ -32,14 +35,29 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// The Catálogo the Veto's target finds: one genre, whatever is typed.
+// The Catálogo the Veto's target finds: one genre, whatever is typed; and
+// a film by its Brazilian title (#479).
 vi.mock('./kit/film-search', () => {
   const answer = (query: string) =>
     Promise.resolve({
       query,
       found: {
         query,
-        films: [],
+        films: query.includes('chefao')
+          ? [
+              {
+                id: 'tt0068646',
+                title: 'The Godfather',
+                brTitle: 'O Poderoso Chefão',
+                originalTitle: 'The Godfather',
+                year: 1972,
+                votes: 2100000,
+                rating: null,
+                directors: ['Francis Ford Coppola'],
+                exact: true,
+              },
+            ]
+          : [],
         people: [],
         genres: [
           {
@@ -82,6 +100,7 @@ const IARA: PersonPage = {
   stated: [],
   reports: [],
   seen: [],
+  favorites: [],
   openQuestions: [
     {
       text: 'a Iara curte terror?',
@@ -111,7 +130,10 @@ const answering = (to: string) => {
 
 /** The page under a router at `href`, as the app has it; `loads` counts
  * the times its loader ran. */
-function showRouted(href = '/pessoas/iara') {
+function showRouted(
+  href = '/pessoas/iara',
+  previewAdjustment?: PreviewAdjustment,
+) {
   const loads = vi.fn<() => void>()
   const router = createRouter({
     routeTree: createRootRoute({
@@ -123,6 +145,7 @@ function showRouted(href = '/pessoas/iara') {
             slug="iara"
             page={IARA}
             notice={isPersonNotice(feito) ? feito : undefined}
+            previewAdjustment={previewAdjustment}
           />
         )
       },
@@ -350,5 +373,78 @@ it('lets a pending “Tirar de vez” go once another form posts (#347)', async 
   ).toBeNull()
   expect(
     screen.getByRole('button', { name: PERSON.removeLabel('nunca vê terror') }),
+  ).toBeTruthy()
+})
+
+it('shows what an Ajuste does to her top 10 before saving it (#544)', async () => {
+  const answered = answering('/pessoas/iara?feito=ajustado')
+  const preview = vi.fn<PreviewAdjustment>(() => Promise.resolve(CAST_NONE))
+  showRouted('/pessoas/iara', preview)
+  const user = userEvent.setup()
+  const cast = await screen.findByRole('group', {
+    name: PERSON.adjustments.level(PERSON.links.cast),
+  })
+  const form = cast.closest('form') as HTMLFormElement
+
+  await user.click(within(cast).getByText(PERSON.levels.none))
+
+  expect(preview).toHaveBeenCalledWith('cast', 'none')
+  expect(answered).not.toHaveBeenCalled()
+  const panel = await within(form).findByRole('region', {
+    name: ADJUSTMENT_PREVIEW.title,
+  })
+  expect(within(panel).getByText(/Voo Noturno/u).textContent).toContain(
+    ADJUSTMENT_PREVIEW.out,
+  )
+  expect(new FormData(form).get('nivel')).toBe('none')
+
+  await user.click(
+    within(panel).getByRole('button', { name: ADJUSTMENT_PREVIEW.cancel }),
+  )
+  expect(new FormData(form).get('nivel')).toBe('normal')
+  expect(answered).not.toHaveBeenCalled()
+
+  await user.click(within(cast).getByText(PERSON.levels.low))
+  expect(preview).toHaveBeenLastCalledWith('cast', 'low')
+  await user.click(
+    await within(form).findByRole('button', {
+      name: ADJUSTMENT_PREVIEW.save,
+    }),
+  )
+  await waitFor(() => expect(answered).toHaveBeenCalledOnce())
+  const body = answered.mock.calls[0]?.[1]?.body as FormData
+  expect(body.get('nivel')).toBe('low')
+  expect(body.get('elo')).toBe('cast')
+})
+
+/** Opens `add` in the region `title` and finds “O Poderoso Chefão” by its
+ * Brazilian title in the form's target. */
+async function pickGodfather(title: string, add: string) {
+  const user = userEvent.setup()
+  const region = within(await screen.findByRole('region', { name: title }))
+  await user.click(region.getByText(add))
+  const form = within(region.getByRole('form', { name: add }))
+  await user.type(
+    form.getByRole('searchbox', { name: /^(Diga o quê|Filme)/ }),
+    'poderoso chefao',
+  )
+  const pick = await form.findByRole('button', {
+    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  })
+  expect(form.getByText('The Godfather')).toBeTruthy()
+  await user.click(pick)
+  const chip = PERSON.targetChip('O Poderoso Chefão (1972)', PERSON.filmKind)
+  return form.getByRole('button', { name: PERSON.clearTarget(chip) })
+}
+
+it('finds a Já visto’s film by its Brazilian title (#479)', async () => {
+  showRouted()
+  expect(await pickGodfather(PERSON.seen.title, PERSON.seen.add)).toBeTruthy()
+})
+
+it('finds a Veto’s film by its Brazilian title (#479)', async () => {
+  showRouted()
+  expect(
+    await pickGodfather(PERSON.vetoes.title, PERSON.vetoes.add),
   ).toBeTruthy()
 })

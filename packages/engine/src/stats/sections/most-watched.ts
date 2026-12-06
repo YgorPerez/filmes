@@ -3,6 +3,7 @@
 // as `totals` counts the time. The most viewings first, then the title.
 
 import { Effect } from 'effect'
+import { displayTitleSql } from '../../catalog/title.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num } from '../../sqlite/row.ts'
 import { asJson, type FilmSet } from '../film-set.ts'
@@ -14,13 +15,13 @@ export interface WatchedFilm extends StatsFilm {
 }
 
 const MOST_WATCHED = `
-SELECT j.value AS filme_id, f.titulo, f.ano, r.nota, 1 + count(*) AS vezes
+SELECT j.value AS filme_id, ${displayTitleSql('f')} AS titulo, f.ano, r.nota, 1 + count(*) AS vezes
 FROM json_each(?3) j
 LEFT JOIN filmes f ON f.id = j.value
 LEFT JOIN (${SCALE_RATINGS}) r ON r.filme_id = j.value
 WHERE j.value IN (SELECT value FROM json_each(?2))
 GROUP BY j.value
-ORDER BY vezes DESC, coalesce(f.titulo, j.value)
+ORDER BY vezes DESC, coalesce(${displayTitleSql('f')}, j.value)
 LIMIT ?4
 `
 

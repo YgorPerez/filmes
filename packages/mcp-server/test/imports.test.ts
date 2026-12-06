@@ -4,7 +4,7 @@
 // the tools; the IMDb CSV is text, and goes through the tool (#285), as does Simkl's
 // backup JSON (#299). TMDB answers from the recordings; nothing touches the network.
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { importLetterboxd, importTrakt, type Vars } from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
@@ -185,7 +185,7 @@ describe('import', () => {
       stated: 0,
       watchlist: 0,
     })
-    assert.equal(existsSync(join(fixture.data, imported.file)), false)
+    assert.equal(fixture.docs.exists(imported.file), false)
     assert.equal(
       (await c.error('import', { person: 'teo', remove: imported.file })).error
         .code,
@@ -201,7 +201,7 @@ describe('import', () => {
     const report = await c.ok('import', { person: 'vera', imdbCsv: csv })
 
     assert.equal(report.person, 'vera')
-    assert.deepEqual(report.newFacts, { ratings: 3 })
+    assert.deepEqual(report.newFacts, { ratings: 3, watchlist: 0 })
     assert.deepEqual(report.outsideCatalog, [
       { film: 'tt9028501', title: 'Cais, Episódio 1' },
     ])
@@ -304,30 +304,59 @@ describe('import', () => {
     )
   })
 
+  test("imports a Pessoa's Netflix history: films are Já vistos, series left out, the rest queued", async () => {
+    const c = await connect(useFixture())
+    const history = readFileSync(
+      join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'),
+      'utf8',
+    )
+
+    const report = await c.ok('import', { person: 'vera', netflixCsv: history })
+
+    assert.deepEqual(report.newFacts, {
+      ratings: 0,
+      seen: 3,
+      stated: 0,
+      watchlist: 0,
+    })
+    assert.equal(report.series, 2)
+    assert.deepEqual(
+      report.queue.map((item: { name: string }) => item.name),
+      ['Reprise', 'Um Filme Que Ninguém Fez'],
+    )
+    assert.match(report.file, /^imports\/vera\/netflix-[0-9a-f]{64}\.csv$/)
+    assert.equal(
+      (await c.error('import', { person: 'vera', netflixCsv: 'Title\nx\n' }))
+        .error.code,
+      'invalid_file',
+    )
+  })
+
   test('takes one thing per call, and the RSS, the CSV and the backups need the Pessoa', async () => {
     const c = await connect(useFixture())
 
     for (const [args, message] of [
       [
         { person: 'teo' },
-        'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson ou remove, um só',
+        'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson, netflixCsv ou remove, um só',
       ],
       [
         { person: 'teo', letterboxdRss: 'x', remove: 'y' },
-        'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson ou remove, um só',
+        'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson, netflixCsv ou remove, um só',
       ],
       [
         { person: 'teo', imdbCsv: 'x', remove: 'y' },
-        'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson ou remove, um só',
+        'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson, netflixCsv ou remove, um só',
       ],
       [{ letterboxdRss: 'x', consent: true }, 'o RSS precisa de person'],
       [{ imdbCsv: 'x' }, 'o CSV do IMDb precisa de person'],
       [
         { person: 'teo', imdbCsv: 'x', simklJson: 'y' },
-        'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson ou remove, um só',
+        'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson, netflixCsv ou remove, um só',
       ],
       [{ simklJson: 'x' }, 'o backup do Simkl precisa de person'],
       [{ tvtimeJson: '[]' }, 'o backup do TV Time precisa de person'],
+      [{ netflixCsv: 'x' }, 'o histórico da Netflix precisa de person'],
     ] as const)
       assert.deepEqual((await c.error('import', args)).error, {
         code: 'invalid_usage',

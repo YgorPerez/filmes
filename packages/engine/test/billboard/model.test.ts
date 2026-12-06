@@ -3,8 +3,6 @@
 // test_parecido_na_sessao.py that check what the page says rather than its
 // HTML (the HTML checks are the React Cartaz's, #114).
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -12,6 +10,7 @@ import {
   billboard,
   billboardModel,
   billboardPeople,
+  filmDetails,
   parseYaml,
   personSeen,
   personVeto,
@@ -25,7 +24,7 @@ import {
   type RecommendSessionRequest,
   type SessionRecommendation,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 import { tasteWeights } from '../recommendation/support.ts'
 import { RECORDINGS } from '../sources/support.ts'
 
@@ -35,7 +34,7 @@ const recommend = (
 ): Promise<SessionRecommendation> => fixture.ok(recommendSession(request))
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>
@@ -91,15 +90,15 @@ describe('cartaz --filmes (test_cartaz_mostrados)', () => {
     })
     const id = session.session.id
     const first = session.films[0]!.id
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const before = readFileSync(file, 'utf8')
+    const file = doc('sessions', `${id}.md`)
+    const before = fixture.docs.read(file)
 
     for (const shown of [[first, 'tt9000701'], [first, first], []]) {
       const outcome = await fixture.run(billboard({ session: id, shown }))
       expect(outcome.exitCode).toBe(2)
       expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
     }
-    expect(readFileSync(file, 'utf8')).toBe(before)
+    expect(fixture.docs.read(file)).toBe(before)
   })
 
   test('a refazer takes the shown films to the earlier version and the new one starts without', async () => {
@@ -320,6 +319,22 @@ describe('the Cartaz model', () => {
       'desconhecido',
     ])
   })
+
+  test('the Cartaz has the version’s Painel and every slider for it (#495)', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      panel: { popularity: 5, era: 3 },
+    })
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.panel).toEqual({ popularity: 5 })
+    expect(model.panelSliders.map((s) => s.name)).toContain('popularity')
+    expect(model.panelSliders[0]?.steps).toHaveLength(5)
+  })
 })
 
 describe('the Cartaz model', () => {
@@ -420,6 +435,43 @@ describe('the synopsis (#385)', () => {
   })
 })
 
+describe('the Ficha técnica on the card (#572)', () => {
+  test("each card carries its film's Ficha técnica, TMDB's extras included", async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+
+    const out = await fixture.ok(
+      billboard({ session: session.session.id }),
+      tmdb,
+    )
+
+    const ids = out.billboard.films.map((f) => f.id)
+    const fichas = await fixture.ok(filmDetails({ films: ids }), tmdb)
+    expect(out.billboard.films.map((f) => f.details)).toEqual(fichas)
+    const hours = out.billboard.films.find((f) => f.id === 'tt9000104')!
+    expect(hours.details).toMatchObject({
+      ageRating: '12',
+      originalLanguages: [{ id: 'Q5146', name: 'português' }],
+      crew: { director: [{ id: 'Q9000001', name: 'Helena Prado' }] },
+    })
+  })
+
+  test('the Session file keeps no Ficha técnica', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    const id = session.session.id
+    const file = doc('sessions', `${id}.md`)
+    const before = fixture.docs.read(file)
+
+    await fixture.ok(billboard({ session: id, shown: [session.films[0]!.id] }))
+
+    const after = fixture.docs.read(file)
+    expect(after).not.toBe(before)
+    expect(after).not.toMatch(/ageRating|originalLanguages|details/)
+  })
+})
+
 describe('the trailer (#289)', () => {
   test('each card links the official YouTube trailer, pt-BR first, then English', async () => {
     const fixture = useFixture()
@@ -507,7 +559,7 @@ describe('the Cartaz model', () => {
     ).dropped.map((s) => `${s.position} ${s.title} (${s.reason})`)
 
     expect(reasons).toContain(`1 ${f[0]!.title} (seu Veto: “não vejo esse”)`)
-    expect(reasons).toContain(`2 ${f[1]!.title} (até 1h50)`)
+    expect(reasons).toContain(`4 ${f[3]!.title} (até 1h50)`)
   })
 })
 
@@ -629,10 +681,10 @@ describe('the Cartaz model', () => {
     const fixture = useFixture()
     const session = await recommend(fixture, { attendees: ['dono'] })
     const id = session.session.id
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const text = readFileSync(file, 'utf8')
+    const file = doc('sessions', `${id}.md`)
+    const text = fixture.docs.read(file)
     expect(text).toContain('constraints: []')
-    writeFileSync(
+    fixture.docs.write(
       file,
       text.replace('constraints: []', 'constraints:\n    - {name: no_repeat}'),
     )
@@ -643,6 +695,39 @@ describe('the Cartaz model', () => {
       { name: 'no_repeat' },
     ])
     expect(request.parts.join(' · ')).toBe('nota 7+ no IMDb')
+  })
+})
+
+describe('the Cartaz model', () => {
+  test("a Nota mínima above the floor takes the floor's place on the top", async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      minRating: 8,
+      minVotes: 5000,
+    })
+
+    const { request } = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(request.parts).toEqual(['nota 8+ no IMDb', '5.000+ votos no IMDb'])
+  })
+})
+
+describe('the Cartaz model', () => {
+  test('a Com fulano says the people on the top (#650)', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      withPeople: ['Q9000006'],
+    })
+
+    const { request } = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(request.parts).toEqual(['nota 7+ no IMDb', 'com Lia Moura'])
   })
 })
 
@@ -758,11 +843,11 @@ describe('the predicted rating (#175)', () => {
   test('a prediction stored without its raters still shows, without them', async () => {
     const fixture = useFixture()
     const { id, film } = await pequenosMilagres(fixture)
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const text = readFileSync(file, 'utf8')
+    const file = doc('sessions', `${id}.md`)
+    const text = fixture.docs.read(file)
     const stored = 'bruno: {value: 8.84, raters: 3, deviation: '
     expect(text).toContain(stored)
-    writeFileSync(
+    fixture.docs.write(
       file,
       text.replaceAll(stored, 'bruno: {value: 8.84, deviation: '),
     )
@@ -881,6 +966,7 @@ describe('the closed Cartaz (#264)', () => {
       id: 'tt9000106',
       title: 'Curta da Madrugada',
       year: 2010,
+      details: expect.objectContaining({ id: 'tt9000106' }),
       reactions: [
         {
           person: 'bruno',
@@ -917,6 +1003,7 @@ describe('the closed Cartaz (#264)', () => {
       id: film.id,
       title: 'Pequenos Milagres',
       year: film.year,
+      details: expect.objectContaining({ id: film.id }),
       reactions: [
         {
           person: 'bruno',
@@ -944,11 +1031,11 @@ describe('the closed Cartaz (#264)', () => {
       ratings: ['bruno=3'],
       reports: ['teo=gostou'],
     })
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const text = readFileSync(file, 'utf8')
+    const file = doc('sessions', `${id}.md`)
+    const text = fixture.docs.read(file)
     const valid = '  - {person: teo, kind: report, reaction: liked}\n'
     expect(text).toContain(valid)
-    writeFileSync(
+    fixture.docs.write(
       file,
       text.replace(
         valid,

@@ -24,6 +24,7 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Owner } from '../runtime/Owner.ts'
 import {
@@ -36,8 +37,10 @@ import {
   type Adjustment,
   type OpenQuestion,
   type Person,
+  type Profile,
   type Veto,
 } from './Person.ts'
+import { decodeWatchlist, encodeWatchlist } from './watchlist.ts'
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
@@ -230,6 +233,11 @@ const decodeSkippedSetup = (
     return Effect.succeed(steps)
   })
 
+/** The Perfil is public unless `profile.public` is `false` (#591). */
+const decodeProfile = (value: YamlValue | undefined): Profile => ({
+  public: !(isMapping(value) && value.get('public') === false),
+})
+
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
   const value = field(map, key)
@@ -286,6 +294,8 @@ const decodeParts = (
         file,
         listOf(frontmatter, 'skipped_setup'),
       ),
+      watchlist: yield* decodeWatchlist(file, listOf(frontmatter, 'watchlist')),
+      profile: decodeProfile(frontmatter.get('profile')),
       body,
     }
   })
@@ -383,6 +393,10 @@ export const encodePerson = (person: Person): YamlMapping => {
   front.set('imports', [...person.imports])
   if (person.skippedSetup.length > 0)
     front.set('skipped_setup', [...person.skippedSetup])
+  if (person.watchlist.length > 0)
+    front.set('watchlist', encodeWatchlist(person.watchlist))
+  if (!person.profile.public)
+    front.set('profile', new Map<string, YamlValue>([['public', false]]))
   return front
 }
 
@@ -403,6 +417,20 @@ export const readPeople: Effect.Effect<
     )
     .sort(byCodePoint)
   return yield* Effect.forEach(files, readPerson)
+})
+
+/** The Pessoas the request's Conta sees (#516), by file name: every one
+ * without a Conta. The lists of the app read these. */
+export const readVisiblePeople: Effect.Effect<
+  readonly Person[],
+  EngineError,
+  DataStore
+> = Effect.gen(function* () {
+  const people = yield* readPeople
+  const access = yield* AccountAccess
+  return access === null
+    ? people
+    : people.filter((p) => access.people.has(p.slug))
 })
 
 /** The Pessoa by slug, name or alias, ignoring case (`pessoas.resolver`).
@@ -426,10 +454,15 @@ export const resolvePerson = (
           'nenhuma Pessoa tem dono: true no repo de dados',
         )
       found = donos.slice(0, 1)
-    } else
-      found = people.filter((p) =>
-        [p.slug, p.name, ...p.aliases].some((n) => casefold(n) === wanted),
+    } else {
+      // A Pessoa the Conta cannot see is not there for it (#516).
+      const access = yield* AccountAccess
+      found = people.filter(
+        (p) =>
+          (access === null || access.people.has(p.slug)) &&
+          [p.slug, p.name, ...p.aliases].some((n) => casefold(n) === wanted),
       )
+    }
     const [first, ...others] = found
     if (first === undefined)
       return yield* engineError(
@@ -567,6 +600,8 @@ export const createPerson = (
       openQuestions: [],
       imports: [],
       skippedSetup: [],
+      watchlist: [],
+      profile: { public: true },
       body: '',
     }
     yield* savePerson(person)

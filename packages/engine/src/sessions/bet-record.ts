@@ -19,12 +19,21 @@ import {
 import { scaleOf, type Round } from '../recommendation/signals/Signal.ts'
 import { num, text } from '../sqlite/row.ts'
 import { ratingValue, reactions } from './facts.ts'
-import { readSession, sessionIds, sessionVersions, storedBet } from './file.ts'
+import {
+  readAnySession,
+  sessionIds,
+  sessionVersions,
+  storedBets,
+} from './file.ts'
 import { storedVotes } from './votes.ts'
 
 export interface BetRecord {
+  /** The decayed weights, for the posterior. */
   readonly successes: number
   readonly failures: number
+  /** How many outcomes of each, undecayed (#525). */
+  readonly hits: number
+  readonly misses: number
 }
 
 const BetMark = Schema.Struct({
@@ -54,7 +63,9 @@ export const recordBetMarks = (
 ): boolean => {
   if (marks.length === 0) return false
   const versions = sessionVersions(front)
-  const bets = new Set(versions.map((v) => storedBet(v)?.get('id')))
+  const bets = new Set(
+    versions.flatMap((v) => storedBets(v).map((bet) => bet.get('id'))),
+  )
   const earlier = versions.flatMap(betMarks)
   const added: YamlMapping[] = []
   for (const { person, film, kind, rating, date } of marks) {
@@ -151,20 +162,21 @@ const outcomeCollector = (round: BetView) => {
 
 type OutcomeCollector = ReturnType<typeof outcomeCollector>
 
-/** The version's Aposta, as shown to its Presentes from its date. */
+/** The version's Apostas, as shown to its Presentes from its date: each
+ * once per film and Presente. */
 const showBet = (
   { shown }: OutcomeCollector,
   version: YamlMapping,
   attendees: ReadonlySet<string>,
   date: string,
 ): void => {
-  const bet = storedBet(version)
-  if (!bet) return
-  const film = pyStrValue(bet.get('id') ?? null)
-  const people = shown.get(film) ?? new Map<string, string>()
-  for (const person of strings(version.get('attendees')))
-    if (attendees.has(person) && !people.has(person)) people.set(person, date)
-  shown.set(film, people)
+  for (const bet of storedBets(version)) {
+    const film = pyStrValue(bet.get('id') ?? null)
+    const people = shown.get(film) ?? new Map<string, string>()
+    for (const person of strings(version.get('attendees')))
+      if (attendees.has(person) && !people.has(person)) people.set(person, date)
+    shown.set(film, people)
+  }
 }
 
 /** The Já vi drops of the version, by the Nota from when the film was on
@@ -263,7 +275,10 @@ export const betCounts = (
   sessions: ReadonlyArray<{ readonly id: string; readonly front: YamlMapping }>,
 ) =>
   Effect.gen(function* () {
-    const counts = new Map<string, BetRecord>()
+    const counts = new Map<
+      string,
+      { readonly successes: number; readonly failures: number }
+    >()
     for (const { id, front } of sessions)
       for (const [person, films] of yield* sessionOutcomes(id, front, view)) {
         const { successes, failures } = counts.get(person) ?? {
@@ -288,14 +303,16 @@ export const readBetRecord = (round: Round, currentSession?: string) =>
     for (const id of ids) {
       if (id === currentSession) continue
       const history = yield* Effect.gen(function* () {
-        const { frontmatter } = yield* readSession(id)
+        const { frontmatter } = yield* readAnySession(id)
         return yield* sessionOutcomes(id, frontmatter, round)
       }).pipe(Effect.orElseSucceed(() => null))
       if (history === null) continue
       for (const [person, films] of history) {
-        let { successes, failures } = records.get(person) ?? {
+        let { successes, failures, hits, misses } = records.get(person) ?? {
           successes: 0,
           failures: 0,
+          hits: 0,
+          misses: 0,
         }
         for (const { success, date } of films.values()) {
           const weight = ratingDecay(
@@ -303,10 +320,15 @@ export const readBetRecord = (round: Round, currentSession?: string) =>
             round.today,
             round.weights.rating_decay,
           )
-          if (success) successes += weight
-          else failures += weight
+          if (success) {
+            successes += weight
+            hits += 1
+          } else {
+            failures += weight
+            misses += 1
+          }
         }
-        records.set(person, { successes, failures })
+        records.set(person, { successes, failures, hits, misses })
       }
     }
     return records

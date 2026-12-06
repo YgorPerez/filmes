@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { importsPath, RATINGS_PATH } from '#/content/paths'
+import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
 import { HOME } from './home.copy'
@@ -10,6 +11,7 @@ import { RowArrow } from './kit/row-arrow'
 import { ShelfLabel } from './kit/shelf-label'
 import { PriceSticker } from './kit/sticker'
 import { buttonVariants } from './kit/button-variants'
+import { FilmTitle } from './kit/film-title'
 
 // The home's parts as the Locadora de bairro draws them (DESIGN.md, Home):
 // the counter where the Dono asks for a film, the latest Sessão's stub and
@@ -119,9 +121,11 @@ function Tape({
       >
         <TapeCover src={cover} />
         <PriceSticker compact>{n}</PriceSticker>
-        <span className="min-w-0 flex-1 truncate font-display text-row-title">
-          {film.title}
-        </span>
+        <FilmTitle
+          title={film.title}
+          className="flex-1"
+          titleClassName="truncate font-display text-row-title"
+        />
         <RowArrow className="shrink-0" />
       </a>
     </li>
@@ -138,11 +142,14 @@ export function Latest({
   person,
   today = null,
   covers = {},
+  asked = false,
 }: {
   session: LatestSession
   person: string
   today?: string | null
   covers?: Readonly<Record<string, string | null>>
+  /** "Como foi?" already asks for its Feedback above (#546). */
+  asked?: boolean
 }) {
   const { latest } = HOME
   const who = attendeesOf(s, person)
@@ -180,7 +187,7 @@ export function Latest({
           ))}
         </ol>
       )}
-      <LatestNext session={s} tonight={tonight} />
+      {!asked && <LatestNext session={s} tonight={tonight} />}
       <LatestAgain session={s} who={who} />
     </section>
   )
@@ -308,10 +315,19 @@ function Skip({ step }: { step: GuideStep['step'] }) {
 /** How long "Copiado" stays on the button. */
 const COPIED_FOR_MS = 3000
 
-/** Puts the address on the clipboard and says where to paste it; when the
- * browser refuses, says how to copy it by hand. Meu gosto's connector
- * section has it too. */
-export function CopyAddress({ url, label }: { url: string; label: string }) {
+/** Puts the address on the clipboard and says where to paste it
+ * (`pasted`, the connector's by default); when the browser refuses, says
+ * how to copy it by hand. Meu gosto's connector section and Contar como
+ * foi's Como foi links (#581) have it too. */
+export function CopyAddress({
+  url,
+  label,
+  pasted = HOME.guide.pasteIt,
+}: {
+  url: string
+  label: string
+  pasted?: string
+}) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   useEffect(() => {
     if (state !== 'copied') return
@@ -338,7 +354,7 @@ export function CopyAddress({ url, label }: { url: string; label: string }) {
       </button>
       <span role="status" className="basis-full text-meta empty:hidden">
         {state === 'copied'
-          ? HOME.guide.pasteIt
+          ? pasted
           : state === 'failed'
             ? HOME.guide.copyFailed
             : ''}
@@ -412,14 +428,32 @@ function Counter({ ratings }: { ratings: number }) {
   )
 }
 
+/** Where her Notas get done: below the ruler's minimum, the Galeria's
+ * rating mode (#571); else the rating screen. */
+function RateLink({ fewRatings }: { fewRatings: boolean }) {
+  const { taste } = HOME.guide.steps
+  return (
+    <a
+      href={fewRatings ? RATING_MODE_PATH : RATINGS_PATH}
+      className={buttonVariants({ variant: 'option' })}
+    >
+      {fewRatings ? taste.ratingMode : taste.rate}
+    </a>
+  )
+}
+
 /** Where Meu gosto gets done: her Notas, or an import of her history. */
-function TasteActions({ person }: { person: string }) {
+function TasteActions({
+  person,
+  fewRatings,
+}: {
+  person: string
+  fewRatings: boolean
+}) {
   const { taste } = HOME.guide.steps
   return (
     <>
-      <a href={RATINGS_PATH} className={buttonVariants({ variant: 'option' })}>
-        {taste.rate}
-      </a>
+      <RateLink fewRatings={fewRatings} />
       <a
         href={importsPath(person, true)}
         className={buttonVariants({ variant: 'option' })}
@@ -436,6 +470,8 @@ type StepProps = {
   person: string
   mcpUrl: string | null
   ratings: number
+  /** Below the ruler's minimum: the rating mode (#571). */
+  fewRatings: boolean
   /** The first pending step: it shows its whole content. */
   first: boolean
   /** She has a Sessão: the connector stays folded even when first. */
@@ -449,15 +485,16 @@ function StepContent({
   person,
   mcpUrl,
   ratings,
+  fewRatings,
   skip,
-}: Pick<StepProps, 'step' | 'person' | 'mcpUrl' | 'ratings'> & {
+}: Pick<StepProps, 'step' | 'person' | 'mcpUrl' | 'ratings' | 'fewRatings'> & {
   skip: boolean
 }) {
   return step.step === 'taste' ? (
     <>
       <Counter ratings={ratings} />
       <div className="flex flex-wrap items-center gap-xs">
-        <TasteActions person={person} />
+        <TasteActions person={person} fewRatings={fewRatings} />
         {skip && <Skip step="taste" />}
       </div>
     </>
@@ -476,7 +513,16 @@ function StepContent({
  * keeps its content folded under "Ver como conectar" behind another pending
  * step, and once she has a Sessão (`fold`), so the guide stays short for a
  * Dono who does not use Claude, and the address is never copied blind. */
-function Pending({ step, n, person, mcpUrl, ratings, first, fold }: StepProps) {
+function Pending({
+  step,
+  n,
+  person,
+  mcpUrl,
+  ratings,
+  fewRatings,
+  first,
+  fold,
+}: StepProps) {
   const { guide } = HOME
   const copy = guide.steps[step.step]
   return (
@@ -492,6 +538,7 @@ function Pending({ step, n, person, mcpUrl, ratings, first, fold }: StepProps) {
           person={person}
           mcpUrl={mcpUrl}
           ratings={ratings}
+          fewRatings={fewRatings}
           skip
         />
       ) : (
@@ -561,7 +608,7 @@ function FoldedConnector({ mcpUrl }: { mcpUrl: string | null }) {
 
 /** A skipped step: its title with "pulado · Retomar" on one line, the
  * whole line opening it again; open, "Retomar" reads "Fechar". */
-function Skipped({ step, n, person, mcpUrl, ratings }: StepProps) {
+function Skipped({ step, n, person, mcpUrl, ratings, fewRatings }: StepProps) {
   const { guide } = HOME
   const copy = guide.steps[step.step]
   return (
@@ -588,6 +635,7 @@ function Skipped({ step, n, person, mcpUrl, ratings }: StepProps) {
             person={person}
             mcpUrl={mcpUrl}
             ratings={ratings}
+            fewRatings={fewRatings}
             skip={false}
           />
         </div>
@@ -596,19 +644,29 @@ function Skipped({ step, n, person, mcpUrl, ratings }: StepProps) {
   )
 }
 
-/** A done step: its name and what it holds. */
-function Done({ step, n, ratings }: Pick<StepProps, 'step' | 'n' | 'ratings'>) {
+/** A done step: its name and what it holds; Meu gosto below the ruler's
+ * minimum, the way to the rating mode too (#571). */
+function Done({
+  step,
+  n,
+  ratings,
+  fewRatings,
+}: Pick<StepProps, 'step' | 'n' | 'ratings' | 'fewRatings'>) {
   const { guide } = HOME
+  const taste = step.step === 'taste'
   return (
     <StepFrame state="done" n={n}>
       <h3 className="flex min-h-7 flex-wrap items-center gap-x-sm font-display text-step-title-small">
         {guide.steps[step.step].name}
         <span className="font-body text-meta font-normal text-ink-2">
-          {step.step === 'taste'
-            ? guide.doneRatings(ratings)
-            : guide.state.done}
+          {taste ? guide.doneRatings(ratings) : guide.state.done}
         </span>
       </h3>
+      {taste && fewRatings && (
+        <div className="flex">
+          <RateLink fewRatings />
+        </div>
+      )}
     </StepFrame>
   )
 }
@@ -707,6 +765,7 @@ export function StepList({
           person={person}
           mcpUrl={mcpUrl}
           ratings={setup.ratings}
+          fewRatings={setup.fewRatings}
           first={step === first}
           fold={fold}
         />

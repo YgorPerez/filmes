@@ -1,6 +1,16 @@
-import { recommendSession, SERIES_ORDER_MODES } from '@filmes/engine'
+import {
+  personIds,
+  recommendSession,
+  SERIES_ORDER_MODES,
+  sessionAsksRequest,
+  withProgram,
+  withWatchProviders,
+} from '@filmes/engine'
+import { Effect } from 'effect'
 import { z } from 'zod'
-import { defineTool, imdbId, sessionId } from '../tool.ts'
+import { withFilmFacts } from '../film-facts.ts'
+import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
+import { withSeenCheck } from './record-seen.ts'
 
 /** The Climas of `config/moods.toml`; a test keeps them equal. */
 export const MOODS = [
@@ -17,9 +27,96 @@ export const MOODS = [
   'desconhecido',
 ]
 
+/** `result` with `askRequest: true` when the two versions before the
+ * Session's current one had every film Trocado or Já vi (#549). */
+export const withAskRequest = <A extends object>(result: A, session: string) =>
+  Effect.map(sessionAsksRequest(session), (asks) =>
+    asks ? { ...result, askRequest: true as const } : result,
+  )
+/** The Painel of `config/panel.toml`, each step's label in order; a test
+ * keeps it equal to `panelSliders`. */
+export const PANEL = [
+  {
+    name: 'popularity',
+    label: 'Conhecido ↔ Desconhecido',
+    defaultStep: 3,
+    steps: [
+      'bem conhecido',
+      'conhecido',
+      'tanto faz',
+      'desconhecido',
+      'bem desconhecido',
+    ],
+  },
+  {
+    name: 'tone',
+    label: 'Leve ↔ Pesado',
+    defaultStep: 3,
+    steps: ['bem leve', 'mais leve', 'tanto faz', 'mais pesado', 'bem pesado'],
+  },
+  {
+    name: 'era',
+    label: 'Novo ↔ Clássico',
+    defaultStep: 3,
+    steps: [
+      'de 2015 pra cá',
+      'de 2000 pra cá',
+      'tanto faz',
+      'até 1999',
+      'até 1979',
+    ],
+  },
+  {
+    name: 'request',
+    label: 'Pedido ↔ Gosto',
+    defaultStep: 3,
+    steps: ['mais o pedido', 'pedido', 'equilibrado', 'gosto', 'mais o gosto'],
+  },
+  {
+    name: 'discovery',
+    label: 'Conhecido do gosto ↔ Descoberta',
+    defaultStep: 3,
+    steps: [
+      'só o conhecido',
+      '10% de apostas',
+      '20% de apostas',
+      '40% de apostas',
+      '60% de apostas',
+    ],
+  },
+  {
+    name: 'variety',
+    label: 'Parecidos entre si ↔ Variados',
+    defaultStep: 1,
+    steps: [
+      'tanto faz',
+      'um pouco variados',
+      'variados',
+      'bem variados',
+      'o mais variados',
+    ],
+  },
+] as const
+
+/** A step of the Painel. Its range, and a slider the Painel lacks, are
+ * the engine's to refuse, so they come back as `invalid_usage` with the
+ * engine's message. */
+const panelStep = z.number()
+
 const person = z
   .string()
   .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
+
+/** `asked` with the names in `withPeople` as QIDs (#649). */
+export const withPersonIds = <A extends { withPeople?: ReadonlyArray<string> }>(
+  asked: A,
+) =>
+  asked.withPeople === undefined
+    ? Effect.succeed(asked)
+    : Effect.map(personIds(asked.withPeople), (withPeople) => ({
+        ...asked,
+        withPeople,
+      }))
 
 export default defineTool({
   name: 'recommend',
@@ -35,8 +132,10 @@ export default defineTool({
     'Cada filme em `films` traz `utility` (por Presente, 0 a 1, ou null quando não há Fato) e `evidence` agrupada por Presente ' +
     '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
     'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
-    '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
-    'e `coverage` ({withFact, attendees, withoutFact: slugs}). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
+    '`title` (o título brasileiro; sem ele, o do TMDB em pt-BR; sem os dois, o original), `originalTitle` (o original quando difere de `title`, senão null), ' +
+    '`synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy` e `link`; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
+    '`coverage` ({withFact, attendees, withoutFact: slugs}), `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela) ' +
+    'e `cast` (os 3 primeiros do elenco; o resto da Ficha técnica vem de `film_details`). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
     '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation}): ' +
     '`value` é a calibrada pelas Notas da própria Pessoa, a que o Cartaz mostra; `raw` é a dos vizinhos antes da Calibração. ' +
     'O filme com `bet: true` é a Aposta: a 5ª vaga vai para um filme com Nota prevista boa e pouca Evidência, sorteado pelo id da Sessão; ' +
@@ -47,7 +146,7 @@ export default defineTool({
     'Quando passam menos filmes que o pedido, `shortfall` diz quantos foram pedidos e vieram (`asked`, `found`), os títulos do Parecido ' +
     'cujos filmes acabaram (`similar`) e o que foi afrouxado para encher a lista (`relaxed`, com `text`); a Sessão o guarda e o Cartaz o mostra numa faixa. ' +
     'Presentes por slug, nome ou apelido; "dono" é o Dono. ' +
-    'Restrições opcionais (duração, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, parecido) tiram filmes antes da ordenação; ' +
+    'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, nada violento, parecido) tiram filmes antes da ordenação; ' +
     '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
     'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
     'e da Satisfação, quando um Presente que saiu das Sessões recentes menos satisfeito fez o filme subir. ' +
@@ -59,6 +158,8 @@ export default defineTool({
     'Quando a lista não enche, o motor afrouxa o parecido e depois o ano (`since`, `until`): os parecidos vêm primeiro e os outros enchem as vagas; ' +
     'as outras Restrições e os Vetos nunca afrouxam, e `shortfall.relaxed` diz o que entrou. ' +
     'Com `session`, refaz a Recomendação nessa Sessão aberta em vez de abrir outra, e `session.version` conta as versões. ' +
+    'Sem `session`, abrir é idempotente: o mesmo `request` (com texto) e os mesmos Presentes nos últimos 10 minutos, ou uma Sessão de hoje desses Presentes ainda sem versão, ' +
+    'devolve essa Sessão com `reused: true` em vez de abrir outra. ' +
     'O que a Sessão já mostrou pode voltar; só sai, sozinho, o que o Dono trocou em alguma versão dela e o que algum Presente marcou Já vi nela, ' +
     'em `constraints.out_of_session` ({swapped, seen, removed}). O parecido fica na Sessão: o refazer sem `similar` continua com as referências da versão anterior; ' +
     '`similar` com outras referências substitui e `noSimilar` tira o filtro. Parecido novo troca a lista inteira: ignora `keep`, com aviso. ' +
@@ -71,12 +172,28 @@ export default defineTool({
     'O Clima puxa a ordem e nunca tira filme. Com `session`, Climas diferentes dos da versão anterior (por nome, em qualquer ordem) trocam a lista inteira: ' +
     'ignoram `keep`, com aviso, e quem sai sem ser Já vi nem Trocado sai com `cause: mood` e pode voltar. Num refazer, repita os Climas da versão anterior. ' +
     'Uma Restrição ou um Veto do pedido tiram também o mantido que os viola, e o mantido abaixo da nota ou dos votos mínimos do IMDb sai, com aviso; gosto novo não tira mantido. ' +
+    'Quando um Presente tem menos Notas que o mínimo, `seenCheck` ({session, people: [{person, name, films}]}) traz a lista Quem já viu?: ' +
+    'os até 30 filmes com mais chance de entrar nesta lista que ele ainda não marcou como vistos. Pergunte quais já viu, numa mensagem só, e grave com `record_seen`. ' +
+    'Depois de duas versões seguidas em que todos os filmes da tela foram Trocados ou Já vi, `askRequest: true`: o pedido está errado; ' +
+    'antes de refazer, pergunte ao Dono, numa pergunta só, o que eles querem hoje. ' +
     'A resposta inclui `moods` (os Climas aceitos), `warnings` e `attributions`. Copie o texto do Does the Dog Die como veio.',
   input: z.object({
     attendees: z
       .array(person)
       .min(1)
-      .describe('Presentes da Sessão, ex.: ["dono", "ana"]'),
+      .optional()
+      .describe(
+        'Presentes da Sessão, ex.: ["dono", "ana"]; sem eles, só com household, que põe os membros da Casa',
+      ),
+    household: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'Sessão nova a partir de uma Casa (slug ou nome; "lá em casa" é a Casa do Dono, `household` list): sem attendees, ' +
+          'os membros dela são os Presentes, e cada padrão dela (Climas, Nada de, criança, duração, anos, idioma, só inédito, ' +
+          'nada lento, nada triste) vale quando o pedido não dá o campo; o que o pedido dá vence. A Sessão guarda a Casa. Sem session',
+      ),
     rule: z
       .enum(['default', 'average', 'by'])
       .optional()
@@ -131,6 +248,17 @@ export default defineTool({
         'com session: filmes que o Dono trocou, gravados como Trocados da Sessão antes de refazer; não voltam mais nela. ' +
           '"Nenhum desses, quero outros" no chat: passe todos os da tela',
       ),
+    nominate: z
+      .object({
+        person: person.describe('o Presente que indica (slug)'),
+        film: imdbId.describe('o filme indicado (tt... do IMDb)'),
+      })
+      .optional()
+      .describe(
+        'com session: um Presente indica um filme para a Sessão. Se passa nos Vetos de todos e nas Restrições, entra logo depois ' +
+          'dos mantidos (sem tirar nenhum) com a linha "indicado por X" em `filmLines` e `nominatedBy` no filme; não é Fato nem grava gosto. ' +
+          'Se não passa, nada muda e o erro diz por quê. Uma indicação aberta por Presente na Sessão: a nova substitui a dela, e os refazeres seguintes a mantêm',
+      ),
     refillComments: z
       .array(z.string())
       .optional()
@@ -142,7 +270,17 @@ export default defineTool({
       .int()
       .min(1)
       .optional()
-      .describe('tempo disponível, em minutos'),
+      .describe(
+        'tempo disponível, em minutos; "umas 2h30" ou "cerca de 2h" vira o tempo e mais 15 minutos (165, 135)',
+      ),
+    minDuration: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Duração mínima, em minutos: "nada curto", "filme longo" ou "não quero filme curto" é 90; "pelo menos 2h", "mais de 1h30" é o tempo dito. Filme sem duração no Catálogo passa',
+      ),
     since: z
       .number()
       .int()
@@ -198,6 +336,12 @@ export default defineTool({
       .describe(
         '"nada lento": tira filme com tag de ritmo lento no MovieLens (slow, slow paced, meditative, contemplative, boring)',
       ),
+    noViolence: z
+      .boolean()
+      .optional()
+      .describe(
+        '"nada violento", "sem tiroteio", "sem sangue": tira filme com tag de violência no MovieLens ou nas Tags do modelo (violence, gore, shootout, torture...), de qualquer gênero',
+      ),
     noMoods: z
       .array(z.string())
       .min(1)
@@ -212,9 +356,55 @@ export default defineTool({
       .min(1)
       .optional()
       .describe(
-        '"só terror", "só comédia", "quero terror mesmo": os únicos Climas do vocabulário de moods. Fica só o ' +
+        '"só terror", "só comédia", "quero terror mesmo", e o gênero como núcleo do pedido ("um terror", "filme de romance"): os únicos Climas do vocabulário de moods. Fica só o ' +
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
+      ),
+    tags: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"tipo enemies to lovers", "com a tag heist", "um road movie": tags ou subgêneros que puxam a ordem, ' +
+          'pelo nome em inglês ou pelo rótulo em português que `search_tags` devolve. Cada tag que sustenta o filme ' +
+          '(Tag própria no Tag Genome ou no MovieLens, gênero do Wikidata ou do IMDb) soma um bônus como o do Clima ' +
+          'e põe a linha "tag: X"; não tira filme e não conta como Fato. Fora do vocabulário, o motor avisa',
+      ),
+    onlyTags: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"só heist", "só enemies to lovers": as únicas tags. Fica só o filme que uma delas sustenta, ' +
+          'pelas mesmas regras de `tags`. Nunca afrouxa; se faltar filme, `shortfall.tags` diz qual acabou. ' +
+          'Ponha a mesma tag em tags para ela também puxar a ordem',
+      ),
+    minRating: z
+      .number()
+      .min(7)
+      .max(9.5)
+      .multipleOf(0.5)
+      .optional()
+      .describe(
+        '"só coisa nota 8", "nota 7,5 ou mais", "bem avaliado" (8): a nota mínima do IMDb, de 7 a 9,5 de meio em meio. ' +
+          'Sai o filme abaixo dela; 7 é o piso que todo filme já tem. Com session, fica nos refazeres do app; nunca afrouxa',
+      ),
+    minVotes: z
+      .number()
+      .int()
+      .min(1000)
+      .max(1_000_000)
+      .optional()
+      .describe(
+        '"nada obscuro demais": o mínimo de votos no IMDb, de 1.000 (o piso) a 1.000.000. Sai o filme com menos votos; ' +
+          'nunca afrouxa. "muito conhecido" é o Clima conhecido em moods, não isto',
+      ),
+    watchlistOnly: z
+      .boolean()
+      .optional()
+      .describe(
+        '"das nossas listas", "da watchlist": fica só o filme que está na watchlist de algum Presente ' +
+          '(Letterboxd, Trakt, Simkl ou TV Time, a do import mais recente); o filme que ela já viu sai da lista dela',
       ),
     similar: z
       .array(imdbId)
@@ -226,6 +416,41 @@ export default defineTool({
           'parecidos, outros filmes enchem a lista depois deles, e `shortfall` diz isso. O pedido é da noite: não grava gosto. Com session, fica nos ' +
           'refazeres seguintes sem repetir; referências novas trocam a lista inteira',
       ),
+    withPeople: z
+      .array(z.string().trim().min(2))
+      .min(1)
+      .optional()
+      .describe(
+        '"algo do Kubrick", "um com a Fernanda Torres": pessoas do Catálogo, por nome ou QID do Wikidata (de search_catalog). ' +
+          'Só passa o filme com uma delas na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. ' +
+          'Nome de mais de uma pessoa é recusado com as opções; fora do Catálogo é unknown_target. Nunca afrouxa: `shortfall.people` ' +
+          'diz quando faltam filmes com elas. Com session, fica nos refazeres seguintes sem repetir; pessoas novas trocam a lista inteira',
+      ),
+    noWithPeople: z
+      .boolean()
+      .optional()
+      .describe(
+        'com session: tira o filtro de pessoas (withPeople) que a Sessão trazia',
+      ),
+    bringBack: z
+      .array(imdbId)
+      .min(1)
+      .optional()
+      .describe(
+        'com session: filmes de `removed` que o Dono trouxe de volta (o `bringBack` do answer_billboard). Viram Exceções ' +
+          'e entram no fim da lista, um lugar a mais cada, depois dos mantidos. Repita as Restrições da versão atual ' +
+          '(nada triste, nada lento...), que o refazer não herda',
+      ),
+    exceptions: z
+      .array(imdbId)
+      .min(1)
+      .optional()
+      .describe(
+        'Exceções da Sessão: filmes (tt...) que passam por nada triste, nada lento, nada violento e "nada de um Clima" ' +
+          '("traz de volta o 50/50"). Vetos e "só filmes que ninguém viu" continuam valendo. Os tirados por essas ' +
+          'Restrições entre os primeiros 50 vêm em `removed` ({filmId, constraint, tag}). Com session, as Exceções ficam ' +
+          'nos refazeres seguintes sem repetir, e as novas se somam',
+      ),
     seriesOrder: z
       .enum(SERIES_ORDER_MODES)
       .optional()
@@ -234,21 +459,99 @@ export default defineTool({
           'all ("só se viram todos os anteriores") ou off ("tanto faz"). Só com pedido do Dono. Com session, ' +
           'fica nos refazeres seguintes sem repetir; mudar no meio da Sessão vale para os filmes que entram e tira o mantido que não passa',
       ),
+    panel: z
+      .object(
+        Object.fromEntries(
+          PANEL.map((slider) => [
+            slider.name,
+            panelStep
+              .optional()
+              .describe(
+                `${slider.label}: ${slider.steps
+                  .map(
+                    (label, i) =>
+                      `${i + 1} ${label}${i + 1 === slider.defaultStep ? ' (padrão)' : ''}`,
+                  )
+                  .join(', ')}`,
+              ),
+          ]),
+        ),
+      )
+      .catchall(panelStep)
+      .optional()
+      .describe(
+        'o Painel: um passo de 1 a 5 por régua, só nas réguas que o Dono mexeu; a que falta fica no padrão. ' +
+          'Só empurra a ordem, nunca tira filme. Traduza o pedido em passos: "mais desconhecido" é popularity 4, ' +
+          '"bem desconhecido" popularity 5; "mais leve" tone 2, "bem pesado" tone 5; "algo recente" era 2, "clássico" era 4, ' +
+          '"bem antigo" era 5; "me surpreende" discovery 4, "sem arriscar" discovery 1; "variados" variety 3. ' +
+          'Com session, fica nos refazeres seguintes sem repetir; um Painel diferente do da versão ' +
+          '(`{}` volta tudo ao padrão) troca a lista inteira. Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
+      ),
+    onlyOurs: z
+      .object({
+        services: z
+          .array(z.number().int().positive())
+          .optional()
+          .describe(
+            'os ids dos provedores no TMDB (Netflix 8, Prime Video 119, Disney+ 337, Max 1899, Globoplay 307, ' +
+              'Apple TV+ 350, Paramount+ 531, Mubi 11); para "só o que temos" numa Sessão nova com household, deixe de fora: ' +
+              'valem os `services` da Casa; vazio, com session, tira o filtro que a Sessão trazia',
+          ),
+        household: z
+          .string()
+          .optional()
+          .describe(
+            'a Casa (slug ou nome) cuja Coleção também passa ("na coleção da Casa"), mesmo sem oferta no Brasil. ' +
+              'Numa Sessão da Casa (`household` do recommend, ou refazendo uma), vem sozinha',
+          ),
+      })
+      .optional()
+      .describe(
+        '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
+          'grátis ou com anúncios (aluguel e compra não contam), ou que está na Coleção da Casa. Filme sem dado do Brasil não se confirma e sai. ' +
+          'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
+      ),
     noSimilar: z
       .boolean()
       .optional()
       .describe(
         'com session: tira o filtro de parecido que a Sessão trazia (o Dono pediu outra coisa)',
       ),
+    program: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe(
+        'um Programa pelo nome, sem diferença de maiúscula nem de acento: um fixo ("Encontro") ou um que o Dono salvou ' +
+          '(person program_save). Marca os Climas e as Restrições dele por baixo do que o pedido diz: os Climas se juntam, ' +
+          'e o resto do pedido vale sobre o do Programa. A Sessão não grava o Programa. Desconhecido é unknown_program',
+      ),
   }),
-  run: ({ child, childAge, request, ...rest }) =>
-    recommendSession({
-      ...rest,
-      request: request ?? null,
-      ...(childAge !== undefined
-        ? { child: childAge }
-        : child
-          ? { child: 0 }
-          : {}),
+  run: ({ child, childAge, request, program, attendees, ...rest }) =>
+    Effect.gen(function* () {
+      if (attendees === undefined && rest.household === undefined)
+        return yield* invalidUsage('informe attendees ou household')
+      const asked = yield* withPersonIds({
+        ...rest,
+        attendees: attendees ?? [],
+        request: request ?? null,
+        ...(childAge !== undefined
+          ? { child: childAge }
+          : child
+            ? { child: 0 }
+            : {}),
+      })
+      const output = yield* recommendSession(
+        program === undefined ? asked : yield* withProgram(program, asked),
+      )
+      const result = yield* withWatchProviders({
+        ...output,
+        films: yield* withFilmFacts(output.films),
+      })
+      return yield* withAskRequest(
+        yield* withSeenCheck(result, output.session.id),
+        output.session.id,
+      )
     }),
 })

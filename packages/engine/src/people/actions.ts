@@ -48,7 +48,10 @@ import {
   vetoId,
   type StatementTable,
 } from './facts.ts'
+import { favoritesOf, type FavoriteJson } from './favorites.ts'
 import { personTasteAnalysis, type TasteAnalysis } from './taste-analysis.ts'
+import { checkPeopleQuota } from '../data/limits.ts'
+import { keepCreated } from './visibility.ts'
 import {
   createPerson,
   resolvePerson,
@@ -66,6 +69,7 @@ import {
   type StatementReaction,
   type Veto,
 } from './Person.ts'
+import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
 
 /** What a `pessoa` action needs. */
 export type PersonServices = Environment | Sqlite | Run | DataStore
@@ -146,7 +150,10 @@ export interface SeenJson {
 /** A Nota in force (view `notas_vigentes`). */
 export interface RatingJson {
   readonly filmId: string
+  /** The display title (`catalog/title.ts`); null out of the Catálogo. */
   readonly title: string | null
+  /** The original title when it differs from `title`. */
+  readonly originalTitle: string | null
   readonly rating: number
   readonly date: string
   readonly source: string
@@ -163,6 +170,8 @@ export interface PersonView extends PersonSummary {
   readonly seen: readonly SeenJson[]
   readonly openQuestions: readonly OpenQuestionJson[]
   readonly imports: readonly unknown[]
+  /** Her Favoritos (#660), in her order; none without a database. */
+  readonly favorites: readonly FavoriteJson[]
   /** Null without a database, with the `warning`. */
   readonly ratings: readonly RatingJson[] | null
   /** Only when requested and enough films have a leave-one-out prediction. */
@@ -325,12 +334,20 @@ export interface NewPersonInput extends WrittenBy, NewPerson {}
 export const personCreate = (
   input: NewPersonInput,
 ): Effect.Effect<PersonSummary, PersonWriteError, PersonServices> =>
-  writePerson(input, `pessoa criar ${input.name}`, (db) =>
-    Effect.gen(function* () {
-      const person = yield* createPerson(input)
-      if (db !== null) yield* syncPerson(db, person)
-      return summary(person)
-    }),
+  Effect.andThen(
+    // Past the Conta's quota, nothing is written (#527).
+    checkPeopleQuota(),
+    writePerson(
+      input,
+      `pessoa criar ${input.name}`,
+      (db) =>
+        Effect.gen(function* () {
+          const person = yield* createPerson(input)
+          if (db !== null) yield* syncPerson(db, person)
+          return summary(person)
+        }),
+      // The Conta that created her keeps her (#516).
+    ).pipe(Effect.tap(({ person }) => keepCreated(person))),
   )
 
 const NO_DATABASE_WARNING =
@@ -368,7 +385,7 @@ export const importedStated = (db: Connection, slug: string, today: string) =>
 const ratingsOf = (db: Connection, slug: string) =>
   Effect.map(
     db.all(
-      `SELECT n.filme_id, f.titulo, n.nota, n.data, n.fonte, n.tipo, n.fato_id
+      `SELECT n.filme_id, f.id AS no_catalogo, ${titleColumnsSql('f')}, n.nota, n.data, n.fonte, n.tipo, n.fato_id
        FROM notas_vigentes n LEFT JOIN filmes f ON f.id = n.filme_id
        WHERE n.pessoa = ? ORDER BY n.data DESC, n.filme_id`,
       slug,
@@ -376,7 +393,9 @@ const ratingsOf = (db: Connection, slug: string) =>
     (rows) =>
       rows.map((row): RatingJson => ({
         filmId: String(row.filme_id),
-        title: row.titulo === null ? null : String(row.titulo),
+        ...(row.no_catalogo === null
+          ? { title: null, originalTitle: null }
+          : titlesOfRow(row)),
         rating: Number(row.nota),
         date: String(row.data),
         source: String(row.fonte),
@@ -418,7 +437,12 @@ export const personView = (
     const env = yield* Environment
     const path = yield* env.path('database')
     if (!(yield* Effect.sync(() => existsSync(path))))
-      return { ...view, ratings: null, warning: NO_DATABASE_WARNING }
+      return {
+        ...view,
+        favorites: [],
+        ratings: null,
+        warning: NO_DATABASE_WARNING,
+      }
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const imported = yield* importedStated(db, slug, today)
@@ -431,6 +455,7 @@ export const personView = (
         return {
           ...view,
           stated: [...stated, ...imported],
+          favorites: yield* favoritesOf(db, slug),
           ratings: yield* ratingsOf(db, slug),
           ...(predictionError !== null && { predictionError }),
           ...(tasteAnalysis !== null && { tasteAnalysis }),

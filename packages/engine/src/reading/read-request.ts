@@ -11,6 +11,8 @@
 // word of taste ("odeia") is not read: taste is never read from text.
 
 import { Effect, Schema } from 'effect'
+import type { DataStore } from '../data/DataStore.ts'
+import { readHouseholds } from '../households/Household.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { ownerOf } from '../runtime/Owner.ts'
@@ -43,6 +45,9 @@ export interface RequestReadingInput {
   /** The kinds of field to apply; the words of an item of any other kind
    * come back not understood. All of them when absent. */
   readonly fields?: ReadonlyArray<ReadField>
+  /** The kinds of field not read at all: their words are left to the
+   * other readers, as if those readers did not exist. */
+  readonly unread?: ReadonlyArray<ReadField>
 }
 
 /** One thing understood, with the words it came from as typed. */
@@ -82,10 +87,20 @@ const Common = Schema.Struct({
   taste: Schema.Struct({ words: Schema.Array(Schema.String) }),
 })
 
-const LISTS = ['attendees', 'moods', 'noMoods', 'onlyMoods', 'similar'] as const
+const LISTS = [
+  'attendees',
+  'moods',
+  'noMoods',
+  'onlyMoods',
+  'tags',
+  'onlyTags',
+  'similar',
+  'withPeople',
+] as const
 
 /** `part` over `into`: a list joined to the one there, in order and each
- * value once; any other field, `part`'s when it has one. How a reading's
+ * value once (the services of Só o que temos too); the Painel slider by
+ * slider; any other field, `part`'s when it has one. How a reading's
  * items make its request, and how the web puts a reading on a request. */
 export const mergeReadFields = <R extends ReadFields>(
   into: R,
@@ -97,7 +112,22 @@ export const mergeReadFields = <R extends ReadFields>(
     const added = part[key]
     if (before && added) lists[key] = [...new Set([...before, ...added])]
   }
-  return { ...into, ...part, ...lists }
+  const services = [
+    ...(into.onlyOurs?.services ?? []),
+    ...(part.onlyOurs?.services ?? []),
+  ]
+  return {
+    ...into,
+    ...part,
+    ...lists,
+    ...(into.panel &&
+      part.panel && { panel: { ...into.panel, ...part.panel } }),
+    ...(into.onlyOurs &&
+      part.onlyOurs && {
+        onlyOurs:
+          services.length > 0 ? { services: [...new Set(services)] } : {},
+      }),
+  }
 }
 
 /** The Pessoas by each key they answer to, and the Dono. */
@@ -139,6 +169,16 @@ const peopleOf = (
       owner: owner === null ? null : person(owner),
     }
   })
+
+/** The Casas the Dono is in, by slug; none without a Dono. */
+const householdsOf = (owner: PersonName | null) =>
+  owner === null
+    ? Effect.succeed([])
+    : Effect.map(readHouseholds, (all) =>
+        all
+          .filter((h) => h.members.includes(owner.slug))
+          .map((h) => ({ slug: h.slug, name: h.name })),
+      )
 
 interface Chosen extends Claim {
   readonly field: ReadField
@@ -183,7 +223,7 @@ const prepareReading = (
 ): Effect.Effect<
   Omit<Reading, 'blocked'> & { readonly taste: ReadonlyArray<Phrase> },
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const file = yield* (yield* Environment).readConfig(
@@ -196,8 +236,10 @@ const prepareReading = (
       ),
     )
     const sqlite = yield* Sqlite
+    const people = yield* sqlite.read(peopleOf)
     const context: ReadingContext = {
-      ...(yield* sqlite.read(peopleOf)),
+      ...people,
+      households: yield* householdsOf(people.owner),
       fillers: new Set(phrasesOf(common.fillers).map((p) => p.join(' '))),
       negations: phrasesOf(common.negation.words),
     }
@@ -218,7 +260,7 @@ const prepareReading = (
 
 /** Word → the claim that took it: the closed readers first, then the open
  * ones on the words left. */
-const claimWords = (reading: Reading) =>
+const claimWords = (reading: Reading, unread: ReadonlySet<ReadField>) =>
   Effect.gen(function* () {
     const used = new Map<number, Chosen>()
     const phase = (open: boolean) =>
@@ -230,7 +272,7 @@ const claimWords = (reading: Reading) =>
         )
         const claims: Chosen[] = []
         for (const [order, reader] of READERS.entries()) {
-          if (reader.open !== open) continue
+          if (reader.open !== open || unread.has(reader.field)) continue
           for (const claim of yield* reader.read(
             words,
             reading.file,
@@ -311,7 +353,7 @@ export const readRequest = (
 ): Effect.Effect<
   RequestReading,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     if (request.text.length > REQUEST_READING_MAX_LENGTH)
@@ -333,7 +375,7 @@ export const readRequest = (
       ...prepared,
       blocked: (i) => tasteClauses.has(tokens[i]?.clause ?? -1),
     }
-    const used = yield* claimWords(reading)
+    const used = yield* claimWords(reading, new Set(request.unread))
 
     const applied = new Set(request.fields ?? READERS.map((r) => r.field))
     const { understood, ambiguities } = itemsOf(used, applied, all)

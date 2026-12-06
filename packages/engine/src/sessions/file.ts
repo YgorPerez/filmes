@@ -16,7 +16,8 @@
 //     feedback: null                      # {recorded_on, reactions} once given
 //
 // Later tickets add `shown`, `kept`, `dropped`, `replies`, `swapped`, `votes`,
-// `redone_on` and `versions` (the earlier versions, oldest first); the
+// `redone_on`, `versions` (the earlier versions, oldest first) and
+// `reminded` (`{slug: date}`, who got a Lembrete, #580); the
 // current version is the top of the frontmatter, numbered
 // `len(versions) + 1`.
 //
@@ -51,6 +52,7 @@ import {
 import type { EvidenceJson } from '../evidence/Evidence.ts'
 import type { Kind, Strength } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { seeSession } from '../people/visibility.ts'
 
 /** The Sessions' folder inside filmes-dados. */
 export const SESSIONS_FOLDER = 'sessions'
@@ -167,12 +169,26 @@ export const readSessionFile = (
     return { id, frontmatter: front, body }
   })
 
-/** Read a Session for display or changes. Retained files are only read
- * by consumers of their Fatos. */
-export const readSession = (id: string) =>
+/** A Session that is not deleted, whoever asks: what reads every
+ * Session's history (the Aposta's) uses. */
+export const readAnySession = (id: string) =>
   Effect.gen(function* () {
     const session = yield* readSessionFile(id)
     if (isDeleted(session.frontmatter)) return yield* deletedSession()
+    return session
+  })
+
+/** Read a Session for display or changes. Retained files are only read
+ * by consumers of their Fatos. A Session the request's Conta cannot see is
+ * not there for it (#516); one it sees lets it name its Presentes. */
+export const readSession = (id: string) =>
+  Effect.gen(function* () {
+    const session = yield* readAnySession(id)
+    if (!(yield* seeSession(session.frontmatter)))
+      return yield* engineError(
+        'unknown_session',
+        `não há Sessão '${id}' em ${yield* (yield* DataStore).locate(SESSIONS_FOLDER)}`,
+      )
     return session
   })
 
@@ -299,7 +315,9 @@ export const VERSION_EXTRAS = [
   'votes',
   'bet_marks',
   'shortfall',
+  'warnings',
   'engine_order',
+  'removed',
 ] as const
 
 /** The version at the top of the frontmatter, shaped as an item of
@@ -334,13 +352,15 @@ export const sessionVersions = (
   ]
 }
 
-/** The Aposta saved with a version's Recomendação, even if it moved on
- * the Cartaz. */
-export const storedBet = (version: YamlMapping): YamlMapping | undefined => {
+/** The Apostas saved with a version's Recomendação (one, or the
+ * Descoberta's share, #488), even if they moved on the Cartaz. */
+export const storedBets = (
+  version: YamlMapping,
+): ReadonlyArray<YamlMapping> => {
   const list = version.get('recommendation')
   return (isSequence(list) ? list : [])
     .filter(isMapping)
-    .find((film) => pyTruthy(film.get('bet') ?? false))
+    .filter((film) => pyTruthy(film.get('bet') ?? false))
 }
 
 const isTrue = Schema.is(Schema.Literal(true))

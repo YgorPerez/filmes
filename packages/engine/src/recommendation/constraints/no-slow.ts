@@ -4,31 +4,44 @@
 // Genome or users in MovieLens' tags.csv. The same group is a Veto target.
 
 import { Effect } from 'effect'
-import { pass, type Constraint, type ConstraintModule } from '../constraints.ts'
-import { markedByGroup } from '../vetoes.ts'
+import {
+  pass,
+  tagDrop,
+  type Constraint,
+  type ConstraintModule,
+  type ConstraintName,
+} from '../constraints.ts'
+import { taggedByGroup } from '../vetoes.ts'
 
 export interface NoSlowRequest {
   /** `--sem-lento`. */
   readonly noSlow?: boolean
 }
 
-const GROUP = 'slow'
-
-const noSlow: Constraint = {
-  name: 'no_slow',
+/** The Restrição `name` that takes out the films the tag group `group` of
+ * `tag_vetoes.toml` marks, in any genre (also Nada violento's, #539). */
+export const tagGroupConstraint = (
+  name: ConstraintName,
+  group: string,
+): Constraint => ({
+  name,
+  byTag: true,
   toJson: () => ({}),
-  stored: () => ({ name: 'no_slow' }),
+  stored: () => ({ name }),
   result: () => ({}),
   evaluate: (context, films) =>
     Effect.gen(function* () {
-      const slow = yield* markedByGroup(context.db, GROUP, context.weights)
+      const marked = yield* taggedByGroup(context.db, group, context.weights)
       return new Map(
-        [...films.keys()]
-          .filter((id) => !slow.has(id))
-          .map((id) => [id, pass()]),
+        [...films.keys()].map((id) => {
+          const tag = marked.get(id)
+          return [id, tag === undefined ? pass() : tagDrop(tag)]
+        }),
       )
     }),
-}
+})
+
+const noSlow = tagGroupConstraint('no_slow', 'slow')
 
 export const noSlowModule: ConstraintModule<NoSlowRequest> = {
   name: 'no_slow',

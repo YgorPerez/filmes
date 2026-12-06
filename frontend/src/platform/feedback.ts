@@ -31,6 +31,7 @@ import { all } from '#/content/form-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appEngine, logEngineError } from './engine'
 import { appNotes, type Notes } from './notes'
+import { appQuickReactionLink } from './quick-reaction'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import type { Owner } from './owners'
 import { appRequestOptions } from './sessions'
@@ -70,7 +71,13 @@ export type FeedbackSatisfaction = PersonSatisfactionNow & { name: string }
 /** What a Sessão's Feedback form shows. */
 export type FeedbackPage = FeedbackSession & {
   satisfaction: FeedbackSatisfaction[]
+  /** The Como foi link of each other Presente (#581), to copy and send:
+   * she gives her Nota in one tap, without an account. */
+  quickLinks?: ReadonlyArray<QuickLink>
 }
+
+/** A Presente's Como foi link. */
+export type QuickLink = { person: string; name: string; url: string }
 
 /** A told Session's form, to correct it (#344): the page, and the film
  * and the reactions as they were told, to fill it with. `film` is the
@@ -88,7 +95,12 @@ export interface Feedback {
   sessions(told?: boolean): Promise<Outcome<FeedbackSession[]>>
   /** What a told Session's Feedback says; null while it is open. */
   told(session: string): Promise<Outcome<ToldFeedback | null>>
-  satisfaction(attendees: readonly string[]): Promise<Outcome<SatisfactionNow>>
+  /** As the Feedback of `session` weighs it: a Session of a Casa reads
+   * the Casa's Sessions (#492). */
+  satisfaction(
+    attendees: readonly string[],
+    session: string,
+  ): Promise<Outcome<SatisfactionNow>>
   /** Records the Feedback and closes the Session, as the Dono `owner`
    * (a slug). */
   record(
@@ -162,8 +174,11 @@ export function feedbackFromEngine(
       )
     },
     told: (session) => run(recordedFeedback(session)),
-    satisfaction: (attendees) =>
-      run(satisfactionNow(attendees), viewer === null ? {} : { owner: viewer }),
+    satisfaction: (attendees, session) =>
+      run(
+        satisfactionNow(attendees, session),
+        viewer === null ? {} : { owner: viewer },
+      ),
     record: (session, form, owner) =>
       run(recordFeedback(requestOf(session, form)), { owner }),
   }
@@ -204,6 +219,7 @@ async function withSatisfaction(
 ): Promise<FeedbackPage | null> {
   const satisfaction = await feedback.satisfaction(
     session.attendees.map((a) => a.person),
+    session.id,
   )
   if (satisfaction.exitCode !== 0) {
     logEngineError(satisfaction)
@@ -376,13 +392,41 @@ const appFeedback = (viewer: string | null = null) =>
 
 /** A Session's Feedback form for the app, for the logged-in Dono
  * `viewer`. */
-export const appFeedbackPage = (id: string, viewer: string) =>
-  feedbackPage(id, appFeedback(viewer))
+export async function appFeedbackPage(
+  id: string,
+  viewer: string,
+): Promise<FeedbackPage | 'unknown' | null> {
+  const page = await feedbackPage(id, appFeedback(viewer))
+  if (page === null || page === 'unknown') return page
+  return {
+    ...page,
+    quickLinks: await quickLinks(id, page, appQuickReactionLink),
+  }
+}
+
+/** The Como foi link of each Presente but the Dono who looks; none
+ * without the site's origin. */
+async function quickLinks(
+  id: string,
+  page: FeedbackSession,
+  linkOf: (session: string, person: string) => Promise<string | null>,
+): Promise<QuickLink[]> {
+  const links = await Promise.all(
+    page.attendees.map(async ({ person, name, owner }) => {
+      const url = owner ? null : await linkOf(id, person)
+      return url === null ? null : { person, name, url }
+    }),
+  )
+  return links.filter((link): link is QuickLink => link !== null)
+}
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveFeedbackAction = (request: Request, session: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveFeedbackAction = async (
+  request: Request,
+  session: string,
+) => {
+  const { owner, origin } = await appPoster(request)
   return feedbackAction(
     request,
     session,

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Nova Sessão as the server sends it, before the JavaScript (#235): the
 // search is a button that posts the form, "Usar" a link to the page with
 // the film, and "Parecido com" a field of ids. The browser side of it,
@@ -6,6 +6,9 @@
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
@@ -14,6 +17,9 @@ const OPTIONS = {
   moods: [],
   noMoods: [],
   presets: [],
+  today: null,
+  sliders: [POPULARITY],
+  popularTags: POPULAR_TAGS,
 }
 
 const SEARCH = {
@@ -28,6 +34,8 @@ const SEARCH = {
         votes: 32000,
         rating: null,
         directors: ['Helena Prado'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],
@@ -69,4 +77,34 @@ it('posts the search and links each “Usar”, before the JavaScript', () => {
   )
   expect(similar?.value).toBe('tt9000101')
   expect(doc.body.textContent).toContain(SESSIONS.form.similarHint)
+})
+
+it('posts the Painel’s sliders, and its line links to it, before the JavaScript', () => {
+  const doc = page(renderToString(<NewSession options={OPTIONS} />))
+  const range = doc.querySelector<HTMLInputElement>(
+    'input[type="range"][name="painel-popularity"]',
+  )
+  expect(range?.value).toBe('3')
+  expect(
+    doc.querySelector<HTMLInputElement>(
+      'input[name="painel-popularity-padrao"]',
+    )?.value,
+  ).toBe('3')
+  const line = doc.querySelector('a[href="#painel"]')
+  expect(line?.textContent).toBe(DJ_PANEL.allDefault)
+  expect(doc.getElementById('painel')?.className).not.toContain('hidden')
+  expect(doc.body.textContent).not.toContain(DJ_PANEL.done)
+})
+
+it('offers the popular tags as checkboxes before the JavaScript (#588)', () => {
+  const doc = page(renderToString(<NewSession options={OPTIONS} />))
+  const boxes = [
+    ...doc.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"][name="tags"]',
+    ),
+  ]
+  expect(boxes.map((box) => box.value)).toEqual(
+    POPULAR_TAGS.map((tag) => tag.name),
+  )
+  expect(doc.querySelector('input[type="search"][name="tags"]')).toBeNull()
 })

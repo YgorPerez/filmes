@@ -56,6 +56,10 @@ Caminho de conteúdo por outros predicados (`test_caminho_conteudo.py`). Cada fi
 
 Créditos do IMDb (`elenco_principal_imdb.csv`, `atores_imdb.csv`): os 3 primeiros atores de Voo Noturno e de Escala em Lisboa. Rita Lobo (`nm9001902`) é o segundo crédito de Voo Noturno, e a Evidência fica só com o teto do elo (moderada); em Escala em Lisboa os três primeiros são outros, e ela vale no máximo fraca. Também Coxia (`tt9005504`), com Duda Alves (`nm9005501`) no primeiro crédito, para o teto do elenco no metadado agregado (#55). Os demais filmes não têm créditos, e a régua deles não muda.
 
+Ficha técnica (#558): Ficha Completa (`tt9055801`) tem uma entidade `Q90558NN` em cada predicado que a Ficha mostra (diretor, roteiro, fotografia, produtor, música, país, estúdio, distribuidora e quatro de elenco), dois idiomas originais, ClassInd 14 e MPA R. `rotulos_wikidata.csv` dá à fotógrafa um rótulo em português e ao produtor só o inglês e o `mul`, para a ordem dos rótulos. No IMDb, o segundo crédito (`nm9055899`) não tem item no Wikidata e fica fora do elenco. Ficha Vazia (`tt9055802`) não tem nada além do título. Os dois têm 500 votos e nunca são Candidatos.
+
+Tags da Ficha (#565): `tests/fixture/film_tags/` fica fora do catálogo da fixture, e o teste a acrescenta a uma cópia, para não mexer na média das tags do genoma dos outros filmes. Tags do Genoma (`tt9056501`) tem oito tags só dela no genoma, uma escondida (`great`) e uma sem rótulo (`made up tag`), e uma do MovieLens que o genoma vence; Genoma Fraco (`tt9056503`) tem uma tag abaixo de 0,6; Tags do MovieLens (`tt9056502`) só tem tags do MovieLens, uma com 2 usuários e duas com o mesmo rótulo (`007`).
+
 Notas de outras Pessoas, para os testes de grupo (`test_grupo.py`):
 
 | Pessoa | Notas | Para que serve |
@@ -64,6 +68,8 @@ Notas de outras Pessoas, para os testes de grupo (`test_grupo.py`):
 | Rosa | 5 em Ensaio Geral, 4,5 em Bastidores e em Ato Final (`tt9005501`–`03`) | Teto do elenco no metadado agregado (#55): Duda Alves e Clara Bastos em 3 Notas altas. Recomenda sozinha; para os outros, os filmes dela são só palpites |
 | Teo | nenhuma | "sem fato" em todo filme |
 | Quim | 5 em Ponte Aérea (201), 3,5 em Maré Baixa (102), 4,5 em Barulho (501), 2 em Fronteira (401) | Testes de Satisfação (`packages/engine/test/sessions/satisfaction.test.ts`). Com o Bruno, o Quim é o mínimo em As Horas Lentas e em A Volta do Mar, e o Bruno é o mínimo em Asfalto Quente: quem saiu menos satisfeito faz subir os filmes dele |
+
+País (`pais`, P495) só para o filtro da Galeria (#554), que nenhum Elo usa: Brasil (`Q9055401`) em O Farol de Areia (101), Maré Baixa (102) e Cidade de Vidro (103); Portugal (`Q9055402`) em Maré Baixa e Inverno em Lisboa (402).
 
 Os filmes de Lia Moura, Tomás Reis, Beatriz Sá e Jorge Amaral não ligam a Nota nenhuma: são os filmes só com palpites, que completam a lista com `--quantos 50`.
 
@@ -81,6 +87,7 @@ Os filmes de Lia Moura, Tomás Reis, Beatriz Sá e Jorge Amaral não ligam a Not
 | 40 | Os mesmos 8 filmes ao contrário do Bruno; 1 em 601 e 5 em 701 | Vizinho distante: só entra com `k` 4 ou mais |
 | 50 | 5 em 101, 4,5 em 102, 1 em 601 | Divide só 2 filmes com o Bruno |
 | 60 | Como o Bruno em 101, 202 e 501, ao contrário em 401 (a Nota dele de 2019); 3 em 701 | Divide 4 filmes com o Bruno: com o Decaimento, a Nota velha pesa menos e ele entra entre os 3 mais próximos (`min_shared` 4) |
+| 210, 220 e 230 | As da Rosa em 5501, 5502 e 5503, quase iguais às dela; 5 em Curta Luminoso, Arquivo Vivo, Noite de Lobos e Riso Solto (`tt90528NN`) | Os vizinhos da Rosa com `min_shared` 3, para o que a Aposta pode ser (#528). Não dividem filme com o Bruno |
 
 Ninguém divide 10 filmes com o Bruno, o `min_shared` de `config/weights.toml`, então os outros testes não veem esse caminho. Os testes dele baixam `k` e `min_shared`.
 
@@ -100,13 +107,15 @@ Vizinhança item-item (`vizinhos.csv`, `test_vizinhanca.py`):
 | Porto Seguro (1006) | Cidade de Vidro (600, 240) | 40% exatos: já é moderada |
 | Canal Fundo (1007) | Cidade de Vidro (600, 150) | 25% exatos: já é fraca |
 
+A taxa de base de cada Candidato (`altas_movielens.csv`, #519) é escolhida para cada linha acima manter a Força de antes, agora lida pelo lift: 30% para A Casa das Marés e Luz de Inverno, 25% para Segunda Chamada, Ruído Branco, Porto Seguro e os `tt90067NN`, 22% para O Mapa Rasgado e os `tt90011NN`, 20% para Canal Fundo. Sala de Espera (51901) é semente de Arrasa-Quarteirão (51911) e Sessão da Meia-Noite (51912), os dois com 240 de 600 (40%): o primeiro tem taxa de base de 40% (lift 1, sem Evidência), o segundo de 16% (lift 2,5, forte). Os três têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`.
+
 Num dump real, a base é a mesma em todas as linhas de uma semente. Aqui não: O Farol de Areia tem 3.104, 50 e 25. O motor lê a base de cada linha, então isso não muda nada, e as linhas antigas ficam como estão.
 
 Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). Todos são vizinhos de O Farol de Areia por (50, 15), o que dá Evidência fraca igual ao Bruno e à Iara: no gosto, empatam, e só o bônus e os votos os separam.
 
 | Filme | Votos | Tags (usuários) | Genome | Gênero |
 |---|---|---|---|---|
-| Dia de Feira (1101) | 13000 | feel-good (14), funny (12) | suspense 0,8 | comédia |
+| Dia de Feira (1101) | 13000 | feel-good (14), funny (12), enemies to lovers (3, #587) | suspense 0,8 | comédia |
 | Tarde de Domingo (1102) | 11000 | feel-good (5) | | |
 | Bolo de Fubá (1103) | 10500 | feel-good (2) | feel-good 0,85; suspense 0,799 | |
 | Pipa no Céu (1104) | 10200 | | feel-good 0,70; feel good movie 0,50 | |
@@ -117,7 +126,15 @@ Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). To
 | Quermesse (1109) | 9000 | feel-good (10) | | |
 | Piquenique (1110) | 8900 | feel-good (3) | | |
 
+Dia de Feira é o único filme com "enemies to lovers": a tag pedida (`tags`, `onlyTags`, #587) o põe à frente de Outro Dia Qualquer e deixa só ele.
+
 Outro Dia Qualquer tem mais votos. Sua tag e seu escore ficam abaixo dos pisos, então ele fica à frente dos demais quando empatam sem bônus.
+
+Filmes `tt90530NN`, para o Clima com gênero do IMDb nas tags (#530): Trincheira Fria (53001, Drama e War) e Cerco Noturno (53002, Thriller) têm "tense" 0,95 no genoma, e só o segundo é tenso; Labirinto de Espelhos (53003, Action e Sci-Fi) tem "twist ending" 0,95 e "mindfuck" 0,92, fora do pra pensar; O Peso do Silêncio (53004, Drama) tem "philosophical" 0,9, que o sustenta. Os quatro têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
+
+Filmes `tt90535NN`, para o gênero em comum no caminho de conteúdo (#535): Ensaio Aberto (53501, Drama) e Bastidores do Farol (53502, Documentary) são de Helena Prado, cujas Notas do Bruno são em dramas. O primeiro fica com o teto do diretor; o documentário, sem gênero em comum, fica com Evidência no máximo fraca. Os dois têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
+
+Filmes `tt90528NN`, para o que a Aposta pode ser (#528): Curta Luminoso (52801, Comedy e Drama, 1h10), Arquivo Vivo (52802, Comedy e Documentary), Noite de Lobos (52803, Horror) e Riso Solto (52804, Comedy) são as Apostas da Rosa pelos vizinhos 210, 220 e 230, e a semente `rosa-68` os sorteia nessa ordem. Contrarregra (52805, Comedy), de Clara Bastos, a diretora das Notas dela, entra na lista e a faz de comédia. Os cinco têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
 
 O gênero comédia usa o QID real (`Q157443`), porque o vocabulário de Climas (`config/climas.toml`) aponta para QIDs reais. Tags e QIDs da fixture têm de existir nos vocabulários de `config/`; trocar uma tag de lá pode quebrar `test_clima.py`.
 
@@ -156,7 +173,7 @@ Respostas das fontes sob demanda como a API devolve, em `<fonte>/<tconst>.json`.
 
 - `omdb/`: Vento Norte PG, Noite de Estreia PG-13, Inverno em Lisboa Not Rated, Jardim Suspenso G. Ponte Aérea não tem arquivo.
 - `ddd/`: o tema "a dog dies" tem 12 sim e 2 não em As Horas Lentas, 3 e 2 em A Volta do Mar (os dois saem), 1 e 14 em Sal e Ferrugem, 2 e 0 em Cidade de Vidro (poucos votos), 3 e 3 em Noite de Estreia (empate). O Farol de Areia só tem "there are jump scares"; Maré Baixa não tem arquivo.
-- `tmdb/find-<tconst>-pt-BR.json`: respostas do `/find` com `language=pt-BR`, de onde saem capa, título em português e sinopse. `find-tt0133093-pt-BR.json` (Matrix) foi gravada do TMDB em 2026-11-21; as outras copiam o formato dela. As Horas Lentas tem pôster e sinopse de duas frases; Sal e Ferrugem vem sem pôster, com o título "Sal & Ferrugem" e um "Dr." na primeira frase; Noite de Estreia vem sem pôster e com o overview vazio; os demais não têm arquivo. Os outros arquivos de `tmdb/` são do import do Letterboxd, descrito abaixo.
+- `tmdb/find-<tconst>-pt-BR.json`: respostas do `/find` com `language=pt-BR`, de onde saem capa, título em português e sinopse. `find-tt0133093-pt-BR.json` (Matrix) foi gravada do TMDB em 2026-11-21; as outras copiam o formato dela. As Horas Lentas tem pôster e sinopse de duas frases; Sal e Ferrugem vem sem pôster, com o título "Sal & Ferrugem" e um "Dr." na primeira frase; Noite de Estreia vem sem pôster e com o overview vazio; os demais não têm arquivo. `tmdb/provedores-<id>-BR.json` são as respostas de `/movie/<id>/watch/providers` (#478), no formato do TMDB: As Horas Lentas tem no Brasil assinatura (Claro video e Netflix, fora da ordem de `display_priority`), grátis, aluguel (um sem logo) e compra, e um Hulu nos EUA; Sal e Ferrugem só tem os EUA; Noite de Estreia não tem arquivo, e sai sem nada no Brasil. Os outros arquivos de `tmdb/` são do import do Letterboxd, descrito abaixo.
 
 - `catalogo/`: trechos dos TSVs do IMDb e das respostas SPARQL JSON do QLever, coletados em 2026-11-20. Exercitam o corte de 100 votos, a exclusão de adultos, a ponte de IDs, o elenco, os créditos do `title.principals` (Schindler's List, Matrix e Miss Jerry) e o P345 de dois atores, os idiomas e os rótulos reais de classificação. `atualizar` lê essas gravações em vez de acessar a rede. O P179 de Matrix (The Matrix series, `Q1210827`) e a linha dela em `wikidata-series.json` são reais, de 2026-11-21; a variável `raiz` dessa linha (Q24856) entrou no #165, com o que a consulta nova responde para uma série que é instância direta de série de filmes. As datas P577 de Schindler's List em `wikidata-ids.json` têm um 1993-01-01, a data só com ano do Wikidata. O P179 de Schindler's List para a lista da BBC (`Q26705935`) é inventado: a lista existe, mas o filme não está nela. Serve para a aresta que a reconstrução tira.
 
@@ -171,6 +188,7 @@ As chaves do frontmatter estão em inglês (ADR 0002), como no filmes-dados; o c
 - `people/vera.md`: a segunda Dona (`owner: true`, `email: vera@example.org`), sem Nota, para os testes com dois Donos (#131): cada uma entra no login, e sem login "dono" é o primeiro Dono por slug, o Bruno.
 - `people/quim.md`: Pessoa para os testes de Satisfação; tem uma pergunta aberta sobre a Helena Prado (Q9000001), para os testes de perguntas abertas (#62).
 - `people/rosa.md`: Pessoa do teste do teto do elenco no metadado agregado (#55).
+- `households/casa-do-bruno.md`: a Casa do Bruno (#485), com o Bruno, a Iara e o Teo, criada pelo Bruno em 2026-11-01. A Vera, Dona fora dela, não a vê: serve para o isolamento entre Donos.
 - Não há `sessions/`: os testes criam as Sessões com `recomendar` e `feedback`, ou escrevem o arquivo direto quando precisam de várias datas (veja `satisfaction.test.ts`).
 
 Os testes de Pessoa (#18) criam a Ana pela CLI e escrevem a Carol direto no repo de dados do teste; nenhuma das duas fica na fixture.
@@ -239,6 +257,13 @@ Os filmes `tt90058NN` (#58) não têm diretor nem Nota, e ficam entre os só com
 
 - O Último Bonde (202) com 9, Rio Abaixo (303) com 7 e Pequenos Milagres (601) com 2: viram Notas 4,5, 3,5 e 1.
 - "Cais, Episódio 1" (`tt9028501`) é um episódio de série fora do Catálogo, com vírgula no título: fica de fora do import, no relatório.
+
+## Watchlist do IMDb
+
+`imdb/teo-watchlist.csv` está no formato do export da Watchlist do IMDb, com `Position`, `Const`, `Created` e as colunas `Your Rating` e `Date Rated` vazias (#643). Os testes o importam para o Teo.
+
+- Jardim Suspenso (301), criado em 2025-04-12: watchlist.
+- "Cais" (`tt9028502`) é uma série fora do Catálogo: fica de fora do import, no relatório.
 
 ## Backup do Simkl
 
@@ -340,7 +365,7 @@ Filmes `tt90067NN`, sem diretor nem Nota, para `test_parecido.py` e `mcp/test/pa
 | Quase Igual (6714) | 3000, 6,5 | como Mesa de Domingo | | | Drama, Family |
 | Tinta e Papel (6716) | 1500 | — | family 20, writers 15 | | Drama, Family |
 
-Parecença com Escrever Cartas, do maior para o menor: Tinta e Papel (fora do genoma, com o peso dele redistribuído, empata em tudo o que tem), Mesa de Domingo, Quase Igual (abaixo da nota mínima e fica fora do corte), Rascunho e Pé na Estrada. Com Estrada Afora, que não está no genoma, só Pé na Estrada.
+Parecença com Escrever Cartas, do maior para o menor: Tinta e Papel (fora do genoma, com o peso dele redistribuído, empata em tudo o que tem), Mesa de Domingo, Quase Igual (abaixo da nota mínima e fica fora do corte), Rascunho e Pé na Estrada. Com Estrada Afora, que não está no genoma, só Pé na Estrada. Pé na Estrada (Comedy) não divide gênero do IMDb com Escrever Cartas (Drama, Family) e não passa no Parecido só com ela (#534); com Estrada Afora (Comedy, Drama) junto, passa. Sala de Espera (51901), sem gênero, serve de referência para o lift dos vizinhos na Parecença: Sessão da Meia-Noite (lift 2,5) é mais parecida que Arrasa-Quarteirão (lift 1).
 
 Ponto de Partida (6720, 5000 votos, Drama) é referência fora do MovieLens, só com diretora (Lia Moura, Q9006701), os 3 primeiros atores (nm9006701 a 03) e gênero. Mesmo Elenco (6721, 4000, Thriller) divide os 3 atores e nada mais: não é parecido. Mesma Diretora (6722, 1200, Drama) divide a diretora: é parecida, com a linha "mesmo diretor".
 
@@ -368,11 +393,42 @@ Filmes `tt90284NN`, com entidades `Q90284NN`, para o caminho de conteúdo por fo
 | Luz Rasante (9028401) | fotografia, Íris Penha (Q9028401) | Contraluz (9028403) |
 | Bilheteria (9028402) | produtor, Nestor Gil (Q9028402) | Contraluz (9028403) |
 
+`netflix/NetflixViewingHistory.csv` é o "Atividade de visualização" da Netflix (#644), como uma conta brasileira o baixa: `Title,Date`, título em português, data dia/mês/ano. O Farol de Areia duas vezes e "Mare baixa" (Maré Baixa, sem acento) resolvem pelo título; Reprise tem dois filmes e vai para a fila; os dois episódios de Ruas Vazias são série e ficam de fora. Os testes importam para a Vera.
+
+### Nada violento (#539)
+
+Filmes `tt90539NN`, Action no IMDb, para `no-violence.test.ts`. Têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas.
+
+| Filme | Tag do grupo `violent` | No `noViolence` |
+|---|---|---|
+| Tiro Cego (9053901) | violence 0,8 (Genome) | sai pelo Genome |
+| Troca de Tiros (9053902) | shootout, 12 usuários | sai pelo tags.csv |
+| Briga de Rua (9053903) | violence 0,6 (Genome) | abaixo do mínimo: fica |
+
+### Época do grupo (#536)
+
+Filmes `tt90536NN`, sem Fato de ninguém e com 900 votos, para `group-era.test.ts`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas. Sem o desconto, ficam lado a lado, o mais antigo antes (mesmos votos, ID menor).
+
+| Filme | Ano |
+|---|---|
+| Sinfonia de Outrora (9053601) | 1950 |
+| Estação Central (9053602) | 2005 |
+
+
+### Clima na Galeria (#557)
+
+Filmes `tt90557NN`, para o filtro de Clima da Galeria, que usa o mesmo teste do "Só de um Clima" (#444). Os dois têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas.
+
+| Filme | Gênero do IMDb | Tags | Para que serve |
+|---|---|---|---|
+| Grito no Sótão (9055701, 2020) | Horror | — | o único filme do assustador |
+| Rastro Frio (9055702, 2019) | Crime, Thriller | MovieLens: creepy por 8 usuários, scary por 5 (fora do genoma, para não mexer na Parecença gravada) | como Seven: tags de terror, mas sem Horror no IMDb, fica fora do assustador e entra no tenso |
+
 ### Estatísticas (#610)
 
 Os testes de `packages/engine/test/stats/` contam à mão as Estatísticas do Bruno, de todos os tempos: os 11 filmes a que ele deu Nota.
 
-- Totais: 11 filmes, 1.186 minutos (112 + 98 + 121 + 101 + 95 + 126 + 110 + 118 + 105 + 92 + 108), 5 diretores (01 a 05) e 2 países. Os países são arestas `pais` só para isso: Brasil (`Q9061001`) em O Farol de Areia (101), Maré Baixa (102) e Inverno em Lisboa (402); Portugal (`Q9061002`) em Fronteira (401) e Inverno em Lisboa (402). O `pais` não é caminho de conteúdo, então não muda Recomendação nenhuma.
+- Totais: 11 filmes, 1.186 minutos (112 + 98 + 121 + 101 + 95 + 126 + 110 + 118 + 105 + 92 + 108), 5 diretores (01 a 05) e 2 países. Os países são as arestas `pais` do filtro da Galeria (#554): Brasil (`Q9055401`) em O Farol de Areia (101), Maré Baixa (102) e Cidade de Vidro (103); Portugal (`Q9055402`) em Maré Baixa (102) e Inverno em Lisboa (402). O `pais` não é caminho de conteúdo, então não muda Recomendação nenhuma.
 - Notas de 1 a 10: 2 (501), 4 (503), 7 (303), 8 quatro vezes (103, 202, 301, 402), 9 duas (102, 201) e 10 duas (101, 401); média 83 / 11.
 - Décadas: 2000 com 1 filme (401, média 10), 2010 com 9 (média 69 / 9) e 2020 com 1 (503, média 4).
 - Diretores (#615): Helena Prado com 3 filmes (10, 9 e 8, média 9) é a única nos mais bem avaliados; Otávio Lins, Marta Quintal, Rui Tavares e Caio Brandão têm 2 cada, só nos mais vistos.

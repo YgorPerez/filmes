@@ -1,7 +1,6 @@
 // The Guia de início [setup guide] of the home (#143, map #140): which of
 // its steps a Dono has done, and the steps she skipped, kept in her file
 // (`skipped_setup:`) so the skip holds on every device.
-import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -10,10 +9,10 @@ import {
   setupGuide,
   skipSetupStep,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture } from '../fixture.ts'
+import { weightsWith } from '../recommendation/support.ts'
 
-const file = (fixture: Fixture, slug: string) =>
-  join(fixture.data, 'people', `${slug}.md`)
+const file = (slug: string) => doc('people', `${slug}.md`)
 
 const VERA = { owner: 'vera' }
 
@@ -24,32 +23,32 @@ const stepsOf = (guide: {
 describe('the steps a Dono skipped', () => {
   test('are read from skipped_setup and written back after imports', async () => {
     const fixture = useFixture()
-    const text = readFileSync(file(fixture, 'vera'), 'utf8')
-    writeFileSync(
-      file(fixture, 'vera'),
+    const text = fixture.docs.read(file('vera'))
+    fixture.docs.write(
+      file('vera'),
       text.replace('---\n', '---\nskipped_setup: [connector, import]\n'),
     )
 
-    const vera = await fixture.ok(readPerson(file(fixture, 'vera')))
+    const vera = await fixture.ok(readPerson(file('vera')))
     expect(vera.skippedSetup).toEqual(['connector', 'import'])
 
     await fixture.ok(savePerson(vera))
-    const written = readFileSync(file(fixture, 'vera'), 'utf8')
+    const written = fixture.docs.read(file('vera'))
     expect(written).toContain(
       'imports: []\nskipped_setup: [connector, import]\n',
     )
-    expect(await fixture.ok(readPerson(file(fixture, 'vera')))).toEqual(vera)
+    expect(await fixture.ok(readPerson(file('vera')))).toEqual(vera)
   })
 
   test('an unknown step in the file is invalid data', async () => {
     const fixture = useFixture()
-    const text = readFileSync(file(fixture, 'vera'), 'utf8')
-    writeFileSync(
-      file(fixture, 'vera'),
+    const text = fixture.docs.read(file('vera'))
+    fixture.docs.write(
+      file('vera'),
       text.replace('---\n', '---\nskipped_setup: [tour]\n'),
     )
 
-    const outcome = await fixture.run(readPerson(file(fixture, 'vera')))
+    const outcome = await fixture.run(readPerson(file('vera')))
     expect(outcome).toMatchObject({
       exitCode: 1,
       output: { error: { code: 'invalid_data' } },
@@ -58,12 +57,10 @@ describe('the steps a Dono skipped', () => {
 
   test('a Pessoa who skipped nothing has no skipped_setup key', async () => {
     const fixture = useFixture()
-    const bruno = await fixture.ok(readPerson(file(fixture, 'bruno')))
+    const bruno = await fixture.ok(readPerson(file('bruno')))
     expect(bruno.skippedSetup).toEqual([])
     await fixture.ok(savePerson(bruno))
-    expect(readFileSync(file(fixture, 'bruno'), 'utf8')).not.toContain(
-      'skipped_setup',
-    )
+    expect(fixture.docs.read(file('bruno'))).not.toContain('skipped_setup')
   })
 })
 
@@ -89,6 +86,19 @@ describe('the setup guide', () => {
     expect(bruno.complete).toBe(false)
     // The home counts them toward the 10 of Meu gosto.
     expect(bruno.ratings).toBeGreaterThanOrEqual(10)
+    // From `[rating_percentile] min_ratings` on, no call to the rating
+    // mode (#571).
+    // Every Pessoa of the fixture is below 20.
+    expect(bruno.fewRatings).toBe(true)
+  })
+
+  test('has no call to the rating mode from `min_ratings` Notas on (#571)', async () => {
+    const fixture = useFixture()
+    const bruno = await fixture.ok(
+      setupGuide({ person: 'bruno', connected: false }),
+      weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 11'),
+    )
+    expect(bruno.fewRatings).toBe(false)
   })
 
   test('a Dono with no Notas and no import has every step pending', async () => {
@@ -104,15 +114,16 @@ describe('the setup guide', () => {
     expect(vera.steps.every((s) => !s.done && !s.skipped)).toBe(true)
     expect(vera.complete).toBe(false)
     expect(vera.ratings).toBe(0)
+    expect(vera.fewRatings).toBe(true)
   })
 })
 
 describe('the setup guide', () => {
   test('one import does both Meu gosto and the import', async () => {
     const fixture = useFixture()
-    const text = readFileSync(file(fixture, 'vera'), 'utf8')
-    writeFileSync(
-      file(fixture, 'vera'),
+    const text = fixture.docs.read(file('vera'))
+    fixture.docs.write(
+      file('vera'),
       text.replace(
         'imports: []',
         'imports:\n- {kind: trakt, file: imports/vera/trakt-1.zip, date: 2026-11-20}',
@@ -151,9 +162,7 @@ describe('skipping a step', () => {
     )
 
     expect(skipped).toEqual({ person: 'vera', step: 'import', new: true })
-    expect(readFileSync(file(fixture, 'vera'), 'utf8')).toContain(
-      'skipped_setup: [import]',
-    )
+    expect(fixture.docs.read(file('vera'))).toContain('skipped_setup: [import]')
     const guide = await fixture.ok(
       setupGuide({ person: 'vera', connected: false }),
     )
@@ -174,7 +183,7 @@ describe('skipping a step', () => {
     )
 
     expect(again.new).toBe(false)
-    expect(readFileSync(file(fixture, 'vera'), 'utf8')).toContain(
+    expect(fixture.docs.read(file('vera'))).toContain(
       'skipped_setup: [taste, import, connector]',
     )
     const guide = await fixture.ok(

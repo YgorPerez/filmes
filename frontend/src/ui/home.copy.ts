@@ -37,7 +37,7 @@ const utc = (iso: string) => {
 /** The Sessão's day from today: "Hoje", "Ontem", the weekday alone within
  * the week ("Sexta"), then "Sexta, 21 nov". Without today, the last; the
  * date itself when it is not one. */
-const day = (iso: string, today: string | null) => {
+export const day = (iso: string, today: string | null) => {
   const when = utc(iso)
   if (when === null) return iso
   const now = today === null ? null : utc(today)
@@ -91,6 +91,7 @@ export const HOME = {
         title: 'Meu gosto: dê 10 notas ou importe',
         text: 'Dê nota a filmes que você já viu, ou traga as suas notas do Letterboxd, do Trakt, do IMDb ou do Simkl.',
         rate: 'Dar notas',
+        ratingMode: 'Avaliar o que já vi',
         import: 'Importar',
       },
       connector: {

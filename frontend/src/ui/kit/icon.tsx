@@ -20,6 +20,22 @@ const PATHS = {
       <path d="M15.6 14.6c2.4-.3 4.4 1.1 4.9 3.9" />
     </>
   ),
+  // Four covers, two by two: the Galeria (#556).
+  gallery: (
+    <>
+      <rect x="4" y="3.5" width="6.5" height="7.5" rx="1" />
+      <rect x="13.5" y="3.5" width="6.5" height="7.5" rx="1" />
+      <rect x="4" y="13" width="6.5" height="7.5" rx="1" />
+      <rect x="13.5" y="13" width="6.5" height="7.5" rx="1" />
+    </>
+  ),
+  // The Feed: cards stacked, newest on top.
+  feed: (
+    <>
+      <rect x="4" y="4" width="16" height="7" rx="1.5" />
+      <path d="M4 15h16M4 19.5h11" />
+    </>
+  ),
   taste: (
     <path d="M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.3c0 5.2-7.5 9.6-7.5 9.6z" />
   ),
@@ -44,6 +60,12 @@ const PATHS = {
     </>
   ),
   chart: <path d="M4.5 4.5v15h15M8.5 16v-4M12.5 16V8M16.5 16v-6" />,
+  share: (
+    <>
+      <path d="M12 14.5V4M8 7.5L12 3.5l4 4" />
+      <path d="M8 10.5H6.5A1.5 1.5 0 0 0 5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5H16" />
+    </>
+  ),
   arrow: <path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5" />,
   plus: <path d="M12 5v14M5 12h14" />,
   upload: (
@@ -63,6 +85,7 @@ const PATHS = {
     </>
   ),
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
   arrowUp: <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
   undo: (
     <>
@@ -71,6 +94,12 @@ const PATHS = {
     </>
   ),
   grip: <path d="M5 9h14M5 15h14" />,
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="M15 15l5 5" />
+    </>
+  ),
   alert: (
     <>
       <path d="M12 4l9 16H3z" />

@@ -36,9 +36,12 @@ describe('billboard', () => {
 
     const own = await bruno.ok('billboard', { session: session.id })
     assert.equal(own.sessionLink, sessionLink(session.id))
+    // With the code to type instead of the link (#646).
+    assert.match(own.joinCode, /^[A-Z2-9]{6}$/u)
     // Another Dono sees the Cartaz, not the link she did not issue.
     const other = await vera.ok('billboard', { session: session.id })
     assert.equal(other.sessionLink, undefined)
+    assert.equal(other.joinCode, undefined)
     // Without the app (stdio), no link at all.
     const { ok } = await connect(fixture, 'bruno')
     assert.equal(
@@ -49,6 +52,7 @@ describe('billboard', () => {
     await bruno.ok('record_feedback', { session: session.id, nothing: true })
     const told = await bruno.ok('billboard', { session: session.id })
     assert.equal(told.sessionLink, undefined)
+    assert.equal(told.joinCode, undefined)
   })
 
   test('an unknown Session names no folder of the server', async () => {
@@ -172,6 +176,29 @@ describe('answer_billboard', () => {
     )
   })
 
+  test('a reply with painel: regenerates with that panel (#495)', async () => {
+    const { ok } = await connect(useFixture())
+    const first = await ok('recommend', { attendees: ['dono', 'iara'] })
+    const session = first.session.id
+
+    const reply = await ok('answer_billboard', {
+      session,
+      text: `#cartaz ${session} v1\npainel: popularity 5, era 4\n`,
+    })
+    assert.equal(reply.regenerate, true)
+    assert.deepEqual(reply.panel, { popularity: 5, era: 4 })
+
+    await ok('recommend', {
+      attendees: ['dono', 'iara'],
+      session,
+      keep: reply.keep,
+      panel: reply.panel,
+    })
+    const { billboard } = await ok('billboard', { session })
+    assert.equal(billboard.version, 2)
+    assert.deepEqual(billboard.panel, { popularity: 5, era: 4 })
+  })
+
   test('refills with comments only when the redo includes them', async () => {
     const { ok } = await connect(useFixture())
     const request = { attendees: ['dono'], count: 3 }
@@ -197,6 +224,30 @@ describe('answer_billboard', () => {
 
     const later = await ok('recommend', { ...request, session })
     assert.ok(later.films[0].runtimeMinutes > 90)
+  })
+
+  test('brings back a film a tag Restrição took out (#538)', async () => {
+    const { ok } = await connect(useFixture())
+    const request = { attendees: ['dono'], noSad: true }
+    const first = await ok('recommend', request)
+    const session = first.session.id
+    const sad = 'tt9000601'
+
+    const reply = await ok('answer_billboard', {
+      session,
+      text: `#cartaz ${session} v1\ntrazer: ${sad}\n`,
+    })
+    assert.deepEqual(reply.bringBack, [sad])
+    assert.equal(reply.regenerate, true)
+
+    const redone = await ok('recommend', {
+      ...request,
+      session,
+      keep: reply.keep,
+      bringBack: reply.bringBack,
+    })
+    assert.equal(redone.films.at(-1).id, sad)
+    assert.equal(redone.films.length, first.films.length + 1)
   })
 
   test('a text that is not from the Cartaz is invalid_usage', async () => {

@@ -27,6 +27,8 @@ type Gave = {
   repeated?: number
   watchlist?: number
   outside?: number
+  /** Netflix: series episodes left out (#644). */
+  series?: number
 }
 
 /** "Maré Baixa (2015), de 9 para 1". */
@@ -91,6 +93,12 @@ const left = (outside = 0) =>
     ? ''
     : ` ${count(outside, 'filme ficou', 'filmes ficaram')} de fora: ${NOT_IN_CATALOG}.`
 
+/** The Netflix history's series episodes, left out (#644). */
+const seriesLeft = (series = 0) =>
+  series === 0
+    ? ''
+    : ` ${count(series, 'episódio de série ficou', 'episódios de série ficaram')} de fora.`
+
 /** A site's films in the words of its notice: "2 Notas", "1 Já visto",
  * "1 filme na watchlist", the ones there are. */
 const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
@@ -102,19 +110,24 @@ const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
   ].filter((part) => part !== false)
 
 /** Whose films went through the resolution queue: Letterboxd's, the TV
- * Time backup's (#300), or both. */
-export type Resolved = 'letterboxd' | 'tvtime' | 'both'
+ * Time backup's (#300), or both; or only another CSV's titles (#645), or
+ * only the Netflix history's (#644). */
+export type Resolved = 'letterboxd' | 'tvtime' | 'both' | 'csv' | 'netflix'
 
 const RESOLVED: Record<Resolved, string> = {
   letterboxd: 'Letterboxd',
   tvtime: 'TV Time',
   both: 'Letterboxd e TV Time',
+  csv: 'Títulos do CSV',
+  netflix: 'Netflix',
 }
 
 const QUEUED_FROM: Record<Resolved, string> = {
   letterboxd: 'do Letterboxd',
   tvtime: 'do TV Time',
   both: 'do Letterboxd e do TV Time',
+  csv: 'do CSV',
+  netflix: 'da Netflix',
 }
 
 const UNAVAILABLE =
@@ -127,6 +140,8 @@ const KINDS: Record<string, string> = {
   imdb: 'CSV do IMDb',
   simkl: 'Backup do Simkl',
   tvtime: 'Backup do TV Time',
+  csv: 'Outro CSV',
+  netflix: 'Histórico da Netflix',
 }
 
 /** The Letterboxd user of an RSS import's address, `@nome`. */
@@ -160,6 +175,10 @@ export const PERSON_IMPORTS = {
       `${entered('O backup do Simkl entrou', done)}.${left(done.outside)}`,
     tvtime: (done: Gave) =>
       `${entered('O backup do TV Time entrou', done)}.${left(done.outside)}`,
+    netflix: (done: Gave) =>
+      `${entered('O histórico da Netflix entrou', done)}.${seriesLeft(done.series)}`,
+    csv: (done: Gave) =>
+      `${entered('O CSV entrou', done)}.${left(done.outside)}`,
     repetido: () => 'Esse arquivo já tinha entrado antes: nada mudou.',
     sincronizado: (done: Gave) =>
       done.facts === 0
@@ -177,7 +196,7 @@ export const PERSON_IMPORTS = {
     arquivo:
       'Não deu para ler esse arquivo. Envie o ZIP como o site te deu, sem abrir, ou o CSV do IMDb como ele veio.',
     origem:
-      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl nem do TV Time. Confira os passos acima.',
+      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix. Confira os passos acima.',
     grande:
       'O arquivo passa de 20 MB. O ZIP do Letterboxd, do Trakt ou do Simkl e o CSV do IMDb costumam ter poucos MB: confira se é o certo.',
     consentimento:
@@ -196,6 +215,8 @@ export const PERSON_IMPORTS = {
     'trakt-off':
       'Este site ainda não lê o Trakt. Use o ZIP do Trakt, em De outro site.',
     'trakt-fonte': 'O Trakt não respondeu agora. Tente de novo daqui a pouco.',
+    'limite-imports':
+      'Sua conta já fez o máximo de imports de hoje. Tente de novo amanhã.',
     indisponivel: 'Não deu para importar agora. Tente de novo daqui a pouco.',
     falha:
       'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
@@ -331,11 +352,12 @@ export const PERSON_IMPORTS = {
   /** The other services, behind the Letterboxd flow and Trakt. */
   other: {
     title: 'De outro site',
-    lead: 'IMDb, Simkl ou o backup do TV Time: baixe o arquivo no site de cada um, pelo computador, e envie aqui como veio.',
-    file: 'Arquivo do IMDb, do Simkl ou do TV Time',
+    lead: 'IMDb, Simkl, Netflix ou o backup do TV Time: baixe o arquivo no site de cada um, pelo computador, e envie aqui como veio.',
+    file: 'Arquivo do IMDb, do Simkl, da Netflix ou do TV Time',
     wrongType:
-      'Esse arquivo não é de nenhum deles: o Simkl e o TV Time dão um .zip, e o IMDb um .csv.',
-    how: (service: string) => `Como baixar do ${service}`,
+      'Esse arquivo não é de nenhum deles: o Simkl e o TV Time dão um .zip, e o IMDb e a Netflix um .csv.',
+    how: (service: string) =>
+      `Como baixar ${service === 'Netflix' ? 'da' : 'do'} ${service}`,
     services: [
       {
         service: 'IMDb',
@@ -343,7 +365,7 @@ export const PERSON_IMPORTS = {
         steps: [
           'Abra “Your Ratings” no IMDb, com a conta.',
           'No menu da lista, toque em “Export”; o CSV fica pronto em “Exports”.',
-          'Baixe o CSV e envie aqui.',
+          'Baixe o CSV e envie aqui. A Watchlist exporta do mesmo jeito, e o CSV dela também entra.',
         ],
       },
       {
@@ -364,6 +386,15 @@ export const PERSON_IMPORTS = {
           'O TV Time fechou em julho de 2026: vale o backup que você guardou.',
           'O gdpr-data.zip que o TV Time mandou, ou o tv-time-export.zip do TV Time Liberator.',
           'Envie o ZIP aqui, sem abrir.',
+        ],
+      },
+      {
+        service: 'Netflix',
+        href: 'https://www.netflix.com/viewingactivity',
+        steps: [
+          'Entre na Netflix pelo navegador, no perfil cujo histórico você quer.',
+          'Abra “Atividade de visualização” e, no fim da lista, toque em “Baixar tudo”.',
+          'Envie o CSV aqui. Os filmes entram como Já vistos, sem Nota; as séries ficam de fora.',
         ],
       },
     ],

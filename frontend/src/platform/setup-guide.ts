@@ -11,6 +11,8 @@ import {
   filmCovers,
   requestToday,
   SETUP_STEPS,
+  staleSessions,
+  type StaleSession,
   type SetupStep,
   type SetupStepState,
 } from '@filmes/engine'
@@ -28,8 +30,14 @@ export type SetupStepView = SetupStepState
 export type LatestSession = SessionItem
 
 /** Where the Dono stands in the guide: every step, done, skipped or
- * pending, and her Notas toward the 10 of Meu gosto. */
-export type SetupView = { steps: SetupStepView[]; ratings: number }
+ * pending, her Notas toward the 10 of Meu gosto, and whether she has
+ * fewer than the ruler's minimum, which calls her to the rating mode
+ * (#571). */
+export type SetupView = {
+  steps: SetupStepView[]
+  ratings: number
+  fewRatings: boolean
+}
 
 /** What the home shows. */
 export type HomeData = {
@@ -49,18 +57,23 @@ export type HomeData = {
   /** The latest Sessão's covers by IMDb id; a film missing or null has
    * none, and its row shows the tape's spine. */
   covers: Record<string, string | null>
+  /** Her open Sessões from before today, the latest first: the home asks
+   * how each went (#546). */
+  stale: StaleSession[]
 }
 
 /** What the home asks the engine besides the guide and the Sessions:
- * today's date and the latest Sessão's covers. */
+ * today's date, the latest Sessão's covers and her stale Sessões. */
 export interface HomeShelf {
   today(): Promise<string | null>
   covers(films: readonly string[]): Promise<Record<string, string | null>>
+  stale(person: string): Promise<StaleSession[]>
 }
 
 const NO_SHELF: HomeShelf = {
   today: async () => null,
   covers: async () => ({}),
+  stale: async () => [],
 }
 
 /** The Claude app holds a connection (an OAuth grant) for the email. */
@@ -86,6 +99,7 @@ async function startData(
     setup: guide && {
       steps: guide.steps.map((s) => ({ ...s })),
       ratings: guide.ratings,
+      fewRatings: guide.fewRatings,
     },
     mcpUrl: origin === undefined ? null : `${origin}/mcp`,
   }
@@ -108,12 +122,13 @@ export async function homeData(
   // The latest still to tell comes first (#272): it is the one waiting
   // for her, with "Contar como foi" at hand.
   const latest = mine.find((s) => s.open) ?? mine[0] ?? null
-  const [start, today, covers] = await Promise.all([
+  const [start, today, covers, stale] = await Promise.all([
     startData(owner, source, origin),
     shelf.today(),
     latest ? shelf.covers(latest.recommendation.map((f) => f.id)) : {},
+    shelf.stale(owner.person),
   ])
-  return { person: owner.person, ...start, latest, today, covers }
+  return { person: owner.person, ...start, latest, today, covers, stale }
 }
 
 const isSetupStep = (value: unknown): value is SetupStep =>
@@ -148,11 +163,29 @@ function appConnected(email: string): boolean {
   }
 }
 
+/** Her stale Sessões from the app's engine; none when it cannot say. */
+async function appStaleSessions(person: string) {
+  return [
+    ...(valueOf(await appEngine().run(staleSessions, { owner: person }))
+      ?.sessions ?? []),
+  ]
+}
+
 /** Today and the covers from the app's engine. */
 const appShelf: HomeShelf = {
   today: async () => valueOf(await appEngine().run(requestToday)),
   covers: async (films) =>
     valueOf(await appEngine().run(filmCovers({ films }))) ?? {},
+  stale: appStaleSessions,
+}
+
+/** Her stale Sessões and today, for Nova Sessão (#546). */
+export const appStale = async (person: string) => {
+  const [sessions, today] = await Promise.all([
+    appStaleSessions(person),
+    appShelf.today(),
+  ])
+  return { sessions, today }
 }
 
 /** The home for the app, for the logged-in Dono. */
@@ -170,7 +203,7 @@ export const appMyStart = (owner: Owner) =>
   startData(owner, appSetupGuide(appConnected), serverEnv().APP_ORIGIN)
 
 /** The skip form's route for the app. */
-export const serveSetupSkip = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveSetupSkip = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return setupSkipAction(request, owner, appSetupGuide(appConnected), origin)
 }

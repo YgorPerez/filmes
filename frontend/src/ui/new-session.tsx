@@ -1,8 +1,10 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
+import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
   MAX_CHILD_AGE,
+  MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   type SessionRequestForm,
@@ -10,13 +12,24 @@ import {
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
 import type { SearchAnswer } from '#/platform/catalog-search'
+import type { OnlyOursChoice } from '#/platform/only-ours'
 import type { PageReading } from '#/platform/reading'
 import type {
   NewSessionDraft,
   RequestOptions,
+  TodaySession,
   SessionPreset,
 } from '#/platform/sessions'
+import { searchTagsFor } from '#/content/tag-search'
+import { seedLoaders } from '#/content/seed-grid'
+import { DjPanel, DjSummary, usePanel } from './dj-panel'
+import { SeedGrid, useSeedGrid } from './seed-grid'
+import { startingTags } from './tag-chips'
+import { HouseholdChips } from './household-chips'
 import { ImportsFrame } from './imports'
+import { OnlyOurs } from './only-ours'
+import { SaveProgram } from './programs'
+import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { Option } from './kit/option'
@@ -36,7 +49,11 @@ import {
   Submit,
   TextField,
 } from './person-parts'
+import { durationOf, presetSummary } from './preset-summary'
 import { SESSIONS, spoken } from './sessions.copy'
+import { WithPeople } from './with-people'
+import { WITH_PEOPLE } from './with-people.copy'
+import { StaleSessions } from './stale-sessions'
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -250,7 +267,16 @@ const ruleChoice = (rule: Asked['rule']) =>
 /** The refusals about a field under "Mais opções", which opens to show
  * it. */
 const DETAILS_REFUSALS: ReadonlySet<SessionRequestRefusal> =
-  new Set<SessionRequestRefusal>(['de', 'quantos', 'anos', 'crianca', 'pedido'])
+  new Set<SessionRequestRefusal>([
+    'de',
+    'quantos',
+    'anos',
+    'crianca',
+    'nota',
+    'votos',
+    'pedido',
+    'servicos',
+  ])
 
 /** Whether the draft set a field under "Mais opções": then it comes
  * open, so what "Ler" or the Dono filled stays in sight. */
@@ -262,8 +288,17 @@ const detailsAsked = (asked: Asked) =>
     asked.language,
     asked.child,
     asked.by,
+    asked.minRating,
+    asked.minVotes,
   ].some((value) => value !== undefined) ||
-  Boolean(asked.unseen || asked.noSlow || asked.noSad) ||
+  Boolean(
+    asked.unseen ||
+    asked.noSlow ||
+    asked.noViolence ||
+    asked.noSad ||
+    asked.watchlistOnly ||
+    asked.onlyOurs,
+  ) ||
   (asked.noMoods?.length ?? 0) > 0 ||
   (asked.onlyMoods?.length ?? 0) > 0 ||
   (asked.triggers?.length ?? 0) > 0 ||
@@ -292,54 +327,31 @@ function limitsOf(data: FormData): string[] {
   const noMoods = data.getAll('sem-climas').map(String)
   const onlyMoods = data.getAll('so-climas').map(String)
   const child = fieldText(data, 'crianca')
+  const rating = fieldText(data, 'nota-minima')
   const more = [
     filled('desde') || filled('ate'),
     filled('idioma'),
     listed(data, 'gatilhos').length > 0,
+    filled('votos-minimos'),
   ].filter(Boolean).length
   return [
+    rating === '' ? null : night.minRating(Number(rating)),
     onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
     noMoods.length > 0 ? night.noMoods(noMoods) : null,
     data.has('sem-lento') ? night.noSlow : null,
+    data.has('sem-violencia') ? night.noViolence : null,
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-ja-visto') ? night.unseen : null,
+    data.has('so-das-listas') ? night.watchlistOnly : null,
+    data.has('so-o-que-temos') ? night.onlyOurs : null,
     child === '' ? null : night.child(child),
     more > 0 ? night.more(more) : null,
   ].filter((item): item is string => item !== null)
 }
 
-/** "até 2h", "até 1h50", "até 90min"; null with no minutes. */
-const durationOf = (minutes: number | undefined) => {
-  if (minutes === undefined || !(minutes > 0)) return null
-  const hours = Math.floor(minutes / 60)
-  return `até ${hours > 0 ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}` : `${minutes}min`}`
-}
-
-/** What a Programa marks, as the bar says the night: its Climas, then
- * its Restrições ("leve, pra rir · nada assustador · com criança"). */
-function presetSummary(fields: SessionPreset['fields']): string {
-  const { night, presetSummary: said } = SESSIONS.form
-  return [
-    fields.moods && fields.moods.length > 0 ? fields.moods.join(', ') : null,
-    fields.noMoods && fields.noMoods.length > 0
-      ? night.noMoods(fields.noMoods)
-      : null,
-    fields.child === undefined ? null : night.child(String(fields.child)),
-    durationOf(fields.maxDuration),
-    fields.since === undefined ? null : said.since(fields.since),
-    fields.until === undefined ? null : said.until(fields.until),
-    fields.language === undefined ? null : said.language(fields.language),
-    fields.noSlow ? night.noSlow : null,
-    fields.noSad ? night.noSad : null,
-    fields.unseen ? night.unseen : null,
-  ]
-    .filter((item): item is string => item !== null)
-    .join(' · ')
-}
-
 /** The night the form asks for so far, as the shelf label would say it:
- * who ("você", "vocês dois"), the duration, the Climas and the
- * Restrições. */
+ * who ("você", "vocês dois"), the duration and the Restrições; the
+ * Climas go on the Painel's line (#493). */
 function nightOf(data: FormData, options: RequestOptions): string[] {
   const people = data.getAll('presentes').map(String)
   const one = options.people.find((p) => p.person === people[0])
@@ -353,8 +365,7 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
         : SESSIONS.form.together(people.length)
   return [
     who,
-    durationOf(Number(data.get('duracao'))),
-    ...data.getAll('climas').map(String),
+    durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
     ...limitsOf(data),
   ].filter((item): item is string => item !== null)
 }
@@ -386,24 +397,36 @@ const similarHref =
  * folded until it is needed, the Catálogo search (`search`) fills
  * "Parecido com" (`similar`). `draft` is the form "Ler" filled, kept in the
  * note `note`: the form comes back with it. */
+const NO_STALE = { sessions: [], today: null }
+
 export function NewSession({
   options,
   refusal,
   search = null,
   similar,
+  withPeople,
   draft = null,
   note,
   attendees,
+  programSaved,
+  stale = NO_STALE,
 }: {
   options: RequestOptions | null
   refusal?: SessionRequestRefusal
   search?: SearchAnswer | null
   similar?: string
+  /** The people of "Com" to start with (`?com=`, the name page's "Nova
+   * Sessão com", #650): QIDs by comma. */
+  withPeople?: string
   draft?: NewSessionDraft | null
   note?: string
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
    * (#272). */
   attendees?: readonly string[]
+  /** "Salvar como Programa" went through (#635): `?programa=salvo`. */
+  programSaved?: boolean
+  /** Her open Sessões from before today: asked about first (#546). */
+  stale?: { sessions: readonly StaleSession[]; today: string | null }
 }) {
   const { form } = SESSIONS
   // The films of the draft, then the ones "Usar" took since.
@@ -414,6 +437,11 @@ export function NewSession({
   return (
     <ImportsFrame back={SESSIONS.back} backTo="/sessoes">
       <h1 className="font-display text-counter-title">{form.title}</h1>
+      <StaleSessions
+        sessions={stale.sessions}
+        today={stale.today}
+        back="/sessoes/nova"
+      />
       {options === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
@@ -421,12 +449,14 @@ export function NewSession({
           key={`${note ?? ''} ${films ?? ''}`}
           options={options}
           similar={films}
+          withPeople={withPeople}
           draft={draft}
           pick={pick}
           search={search}
           note={note}
           refusal={refusal}
           attendees={attendees}
+          programSaved={programSaved}
         />
       )}
     </ImportsFrame>
@@ -442,29 +472,44 @@ const startingFields = (
 
 /** The night the form asks for so far, kept as the Dono changes it: on
  * the bar by Recomendar (#272). */
-function useNight(options: RequestOptions) {
+function useNight(options: RequestOptions, asked: Asked) {
   const [night, setNight] = useState<string[] | null>(null)
-  const listen = (event: FormEvent<HTMLFormElement>) =>
-    setNight(nightOf(new FormData(event.currentTarget), options))
-  // What the form starts with, once it is in the page.
-  const start = useCallback(
-    (form: HTMLFormElement | null) => {
-      if (form) setNight(nightOf(new FormData(form), options))
+  const [moods, setMoods] = useState<readonly string[]>(asked.moods ?? [])
+  const [attendees, setAttendees] = useState<readonly string[]>([])
+  const read = useCallback(
+    (form: HTMLFormElement) => {
+      const data = new FormData(form)
+      setNight(nightOf(data, options))
+      setMoods(data.getAll('climas').map(String))
+      const people = data.getAll('presentes').map(String)
+      setAttendees((now) => (now.join() === people.join() ? now : people))
     },
     [options],
   )
-  return { night, listen, start }
+  const listen = (event: FormEvent<HTMLFormElement>) =>
+    read(event.currentTarget)
+  // What the form starts with, once it is in the page.
+  const start = useCallback(
+    (form: HTMLFormElement | null) => {
+      if (form) read(form)
+    },
+    [read],
+  )
+  return { night, moods, attendees, listen, start }
 }
 
 type NewSessionFormProps = {
   options: RequestOptions
   similar?: string
+  withPeople?: string
   draft: NewSessionDraft | null
   pick: (id: string) => string
   search: SearchAnswer | null
   note?: string
   refusal?: SessionRequestRefusal
   attendees?: readonly string[]
+  /** "Salvar como Programa" went through (#635). */
+  programSaved?: boolean
 }
 
 /** The post in place: a refusal comes back on the form, in an alert. */
@@ -479,18 +524,36 @@ function useRequestPost(refusal: SessionRequestRefusal | undefined) {
 function NewSessionForm({
   options,
   similar,
+  withPeople,
   draft,
   pick,
   search,
   note,
   refusal,
   attendees,
+  programSaved,
 }: NewSessionFormProps) {
   const asked = startingFields(draft, attendees)
   const live = useHydrated()
   const { refused, alert, onSubmit, busy, failed } = useRequestPost(refusal)
   const films = useChosenFilms(similar)
-  const { night, listen, start } = useNight(options)
+  const {
+    night,
+    moods,
+    attendees: present,
+    listen,
+    start,
+  } = useNight(options, asked)
+  const grid = useSeedGrid({
+    attendees: present,
+    chosen: films.chosen,
+    take: films.take,
+    drop: films.drop,
+    loaders: seedLoaders,
+  })
+  const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
+    startingTags(asked, options.popularTags),
+  )
   return (
     <form
       ref={start}
@@ -516,10 +579,28 @@ function NewSessionForm({
         busy={busy}
         owner={options.people.find((p) => p.owner)?.name}
       />
+      <HouseholdChips
+        households={options.households ?? []}
+        chosen={asked.household}
+        sliders={options.sliders}
+        busy={busy !== null}
+      />
       <AttendeeOptions people={options.people} selected={asked.attendees} />
       <Presets presets={options.presets} busy={busy} />
-      <Moods moods={options.moods} asked={asked} />
-      <Duration maxDuration={asked.maxDuration} />
+      <DjPanel
+        id="painel"
+        sliders={options.sliders}
+        moods={options.moods}
+        chosen={asked.moods}
+        tags={{ popular: options.popularTags, search: searchTagsFor }}
+        panel={panel}
+        live={live}
+        seeds={live && <SeedGrid {...grid} chosen={films.chosen} />}
+      />
+      <Duration
+        maxDuration={asked.maxDuration}
+        minDuration={asked.minDuration}
+      />
       <div className="flex flex-col gap-sm">
         <Similar
           open={similarOpen(search, similar, refused, films.chosen)}
@@ -528,9 +609,28 @@ function NewSessionForm({
           pick={pick}
           films={live ? films : null}
         />
+        <WithPeopleFold
+          people={peopleOf(asked, withPeople)}
+          refused={refused}
+        />
         <Details options={options} asked={asked} refused={refused} />
+        <SaveProgram
+          refusal={refused}
+          saved={programSaved}
+          busy={busy !== null}
+        />
       </div>
-      <RecommendBar night={night} busy={busy} />
+      <RecommendBar night={night} busy={busy} today={options.today}>
+        <DjSummary
+          panel="painel"
+          sliders={options.sliders}
+          steps={panel.steps}
+          moods={moods}
+          tags={panel.chips.chips}
+          similar={films.chosen.map((film) => film.label ?? film.id)}
+          onOpen={live ? panel.onOpen : undefined}
+        />
+      </RecommendBar>
     </form>
   )
 }
@@ -551,8 +651,10 @@ function EnterSends({ note }: { note: string | undefined }) {
 
 function Duration({
   maxDuration,
+  minDuration,
 }: {
   maxDuration: Parameters<typeof inputValue>[0]
+  minDuration: Parameters<typeof inputValue>[0]
 }) {
   const { form } = SESSIONS
   return (
@@ -566,9 +668,31 @@ function Duration({
           hint={form.durationHint}
           defaultValue={inputValue(maxDuration)}
         />
+        <TextField
+          name="duracao-min"
+          type="number"
+          min={1}
+          label={form.minDuration}
+          hint={form.durationHint}
+          defaultValue={inputValue(minDuration)}
+        />
       </div>
     </Section>
   )
+}
+
+/** What Só o que temos offers (#500): the services of the Casa the form
+ * was filled from, when it has some, or the picker. */
+const oursOf = (options: RequestOptions, asked: Asked): OnlyOursChoice => {
+  const household = options.households?.find(
+    (h) => h.household === asked.household && h.services.length > 0,
+  )
+  return {
+    household: household
+      ? { name: household.name, services: household.services }
+      : null,
+    offered: options.services ?? null,
+  }
 }
 
 /** "Mais opções": the Restrições, the Regra and the Série na ordem, open
@@ -591,7 +715,11 @@ function Details({
       }
     >
       <div className="flex flex-col gap-3xl">
-        <Constraints asked={asked} noMoods={options.noMoods} />
+        <Constraints
+          asked={asked}
+          noMoods={options.noMoods}
+          ours={oursOf(options, asked)}
+        />
         <Rule options={options} asked={asked} />
         <SeriesOrder asked={asked} />
       </div>
@@ -600,23 +728,58 @@ function Details({
 }
 
 /** Recomendar stays a thumb away, above the tabs, with the night so far
- * (#272). */
+ * (#272). With an open Session of today (`today`, #548), the bar offers
+ * to continue in it ("Continuar nela", to its edit filled with this form)
+ * or to open another. */
 function RecommendBar({
   night,
   busy,
+  today,
+  children,
 }: {
   night: readonly string[] | null
   busy: string | null
+  today: TodaySession | null
+  /** The Painel's line, above the rest (#493). */
+  children: ReactNode
 }) {
   const { form } = SESSIONS
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
-      <p className="min-w-0 font-display text-label text-ink-2 uppercase">
-        {night?.join(' · ')}
-      </p>
-      <Submit variant="primary" disabled={busy !== null} className="shrink-0">
-        {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
-      </Submit>
+    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+      {children}
+      {today && (
+        <p className="text-ink">
+          {form.today(
+            today.attendees.filter((p) => !p.owner).map((p) => p.name),
+          )}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-md">
+        <p className="min-w-0 font-display text-label text-ink-2 uppercase">
+          {night?.join(' · ')}
+        </p>
+        {today ? (
+          <div className="flex shrink-0 gap-sm">
+            <Submit disabled={busy !== null}>{form.another}</Submit>
+            <Submit
+              variant="primary"
+              name="continuar"
+              value={today.id}
+              disabled={busy !== null}
+            >
+              {form.continueToday}
+            </Submit>
+          </div>
+        ) : (
+          <Submit
+            variant="primary"
+            disabled={busy !== null}
+            className="shrink-0"
+          >
+            {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
+          </Submit>
+        )}
+      </div>
     </div>
   )
 }
@@ -705,6 +868,32 @@ function Similar({
   )
 }
 
+/** The people "Com" starts with: the draft's, or the page's `?com=`. */
+const peopleOf = (asked: Asked, withPeople: string | undefined) =>
+  asked.withPeople ?? withPeople?.split(',') ?? []
+
+/** "Com um diretor ou ator?" (#650), open with people asked or a refusal
+ * about them. */
+function WithPeopleFold({
+  people,
+  refused,
+}: {
+  people: readonly string[]
+  refused: SessionRequestRefusal | null | undefined
+}) {
+  return (
+    <Disclosure
+      summary={WITH_PEOPLE.fold}
+      open={people.length > 0 || refused === 'com'}
+    >
+      <div className="flex flex-col gap-sm">
+        <p className="text-meta text-ink-2">{WITH_PEOPLE.lead}</p>
+        <WithPeople initial={people} />
+      </div>
+    </Disclosure>
+  )
+}
+
 function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
   const { form } = SESSIONS
   const chosen = ruleChoice(asked.rule)
@@ -783,7 +972,8 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
 
 /** The Programas (#402): each chip posts the form with `programa=`, and
  * it comes back with the Programa's Climas and Restrições marked on top
- * of what the Dono had set. None without a Programa in `presets.toml`. */
+ * of what the Dono had set; the Dono's own come last, tagged (#635). None
+ * without a Programa. */
 function Presets({
   presets,
   busy,
@@ -810,7 +1000,9 @@ function Presets({
               {preset.name}
             </Submit>
             <span className="text-meta text-ink-2">
-              {presetSummary(preset.fields)}
+              {preset.own
+                ? `${PROGRAMS.own} · ${presetSummary(preset.fields)}`
+                : presetSummary(preset.fields)}
             </span>
           </li>
         ))}
@@ -896,8 +1088,14 @@ function OnOff({ asked }: { asked: Asked }) {
       <Option name="sem-lento" defaultChecked={asked.noSlow}>
         {form.noSlow}
       </Option>
+      <Option name="sem-violencia" defaultChecked={asked.noViolence}>
+        {form.noViolence}
+      </Option>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {form.noSad}
+      </Option>
+      <Option name="so-das-listas" defaultChecked={asked.watchlistOnly}>
+        {form.watchlistOnly}
       </Option>
     </div>
   )
@@ -933,13 +1131,62 @@ function ChildAndYears({ asked }: { asked: Asked }) {
   )
 }
 
+const MIN_RATING_OPTIONS = [
+  { value: '', label: SESSIONS.form.minRatingNone },
+  ...MIN_RATINGS.map((rating) => ({
+    value: String(rating),
+    label: SESSIONS.form.minRatingChoice(rating),
+  })),
+]
+
+/** The vote counts offered; one asked that is not among them (by the
+ * chat) is offered too, so editing keeps it. */
+const MIN_VOTES = [10_000, 50_000, 100_000, 500_000]
+
+const minVotesOptions = (asked: number | undefined) => [
+  { value: '', label: SESSIONS.form.minVotesNone },
+  ...[...new Set([...MIN_VOTES, ...(asked === undefined ? [] : [asked])])]
+    .toSorted((a, b) => a - b)
+    .map((votes) => ({
+      value: String(votes),
+      label: SESSIONS.form.minVotesChoice(votes),
+    })),
+]
+
+/** The Nota mínima and the votes on the IMDb, side by side (#648). */
+function Popularity({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  return (
+    <div className={grid}>
+      <SelectField
+        name="nota-minima"
+        label={form.minRating}
+        options={MIN_RATING_OPTIONS}
+        defaultValue={inputValue(asked.minRating) ?? ''}
+      />
+      <SelectField
+        name="votos-minimos"
+        label={form.minVotes}
+        options={minVotesOptions(asked.minVotes)}
+        defaultValue={inputValue(asked.minVotes) ?? ''}
+      />
+    </div>
+  )
+}
+
 export function Constraints({
   asked,
   noMoods,
+  ours,
+  sendHousehold,
 }: {
   asked: Asked
   /** The Climas "Só de" and "Nada de" can name. */
   noMoods: readonly string[]
+  /** Só o que temos (#500): the Casa's services, or the picker. */
+  ours: OnlyOursChoice
+  /** The form posts the Casa's services with the chip (the edit form). */
+  sendHousehold?: boolean
 }) {
   const { form } = SESSIONS
   return (
@@ -950,6 +1197,11 @@ export function Constraints({
       plain
     >
       <OnOff asked={asked} />
+      <OnlyOurs
+        choice={ours}
+        asked={asked.onlyOurs}
+        sendHousehold={sendHousehold}
+      />
       <MoodChips
         name="so-climas"
         label={form.onlyMoods}
@@ -965,6 +1217,7 @@ export function Constraints({
         chosen={asked.noMoods}
       />
       <ChildAndYears asked={asked} />
+      <Popularity asked={asked} />
       <TextField
         name="idioma"
         label={form.language}

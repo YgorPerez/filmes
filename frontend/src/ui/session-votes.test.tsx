@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The group swipe's deck (#182): one film at a time, Não or Sim, and the
 // form that posts every Voto at once.
 import {
@@ -19,6 +19,7 @@ import { VoteCards, VoteScreen } from './session-votes'
 import { BILLBOARD } from './billboard.copy'
 import { NEW_STICKER } from './kit/sticker'
 import { SHEET } from './film-sheet.copy'
+import { FILM_DETAILS } from './film-details.copy'
 import { NEVER_AGAIN } from './never-again.copy'
 import { REWATCH } from './billboard-rewatch.copy'
 import {
@@ -716,11 +717,12 @@ it('with reduced motion the card stays put but shows the Voto it is near, and a 
   render(<VoteCards deck={DECK} action="/participar/votos" />)
   const card = screen.getByRole('article')
 
-  fireEvent.pointerDown(card, { clientX: 200 })
-  fireEvent.pointerMove(card, { clientX: 300 })
+  // A flick: 100px in 60ms.
+  finger('pointerDown', 200, 400, 0)
+  finger('pointerMove', 300, 400, 50)
   expect(card.style.transform).toBe('')
   expect(screen.getByText(VOTES.stampYes, STAMP)).toBeTruthy()
-  fireEvent.pointerUp(card, { clientX: 300 })
+  finger('pointerUp', 300, 400, 60)
   expect(
     screen.getByRole('heading', { name: 'Pequenos Milagres' }),
   ).toBeTruthy()
@@ -892,7 +894,11 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
   expect(
     sheet.getByRole('link', { name: '7,6 IMDb · 12 mil votos' }),
   ).toHaveProperty('href', 'https://www.imdb.com/title/tt9000101/')
-  expect(sheet.getByRole('link', { name: 'trailer' })).toBeTruthy()
+  // The trailer plays in place, nothing of YouTube before the tap (#636).
+  expect(
+    sheet.getByRole('button', { name: 'Ver o trailer de O Farol de Areia' }),
+  ).toBeTruthy()
+  expect(document.querySelector('iframe')).toBeNull()
   expect(sheet.getByText('Vencedor do Oscar de Melhor Fotografia')).toBeTruthy()
   expect(sheet.getByText('93% no Rotten Tomatoes')).toBeTruthy()
   expect(
@@ -1081,14 +1087,17 @@ it('a drag up is vi e gostei and down vi e não gostei, with their stickers', ()
   ])
 })
 
-it('without a sheet the card still votes, and the sheet has the titles alone', async () => {
+it('without a sheet the card still votes, and the sheet has the titles and the card’s Ficha técnica alone', async () => {
   const user = userEvent.setup()
   const films = DECK.films.map((f) => ({ ...f, sheet: null }))
   render(<VoteCards deck={{ ...DECK, films }} action="/participar/votos" />)
   expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   expect(sheetOf().queryByRole('list', { name: 'Por que' })).toBeNull()
-  expect(sheetOf().queryByRole('link')).toBeNull()
+  expect(sheetOf().queryByRole('link', { name: /IMDb/u })).toBeNull()
+  expect(
+    sheetOf().getByRole('heading', { name: FILM_DETAILS.heading }),
+  ).toBeTruthy()
 })
 
 // Her Ordem (#379).

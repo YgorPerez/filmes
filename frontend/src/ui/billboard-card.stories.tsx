@@ -2,16 +2,25 @@
 // marked Trocar, a Trocar the stars marked, and read-only once the Session
 // has its Feedback; the Nota prevista line under "Por que", without one,
 // with a Presente without a Fato, and six Presentes on a phone; the
-// trailer link, and a film without one; a synopsis only in English; a film the Dono saw before, whose
+// trailer played in place, as a link in the MCP Apps view, and a film without one; a synopsis only in English; a film the Dono saw before, whose
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
-// it on a phone's case, and four Presentes.
+// it on a phone's case, and four Presentes; where to watch it, and no
+// offer in Brazil (#482); a film a Presente nominated (#506); a film on
+// the Lista da Casa, with its "Queremos ver" pill (#502); the ClassInd
+// badge and the compact Ficha técnica, its fold opened, and a film with
+// neither (#572).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { BillboardCard } from './billboard-card'
 import { MODEL } from './billboard.fixture'
+import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 import type { FilmMarks } from './billboard-marks'
 import type { BillboardPerson } from '@filmes/engine'
+import { NO_OFFER, WITH_LOGOS } from './watch-providers.fixture'
+import { CASA_LIST } from './household-list.fixture'
+import { WANTED_COPY } from './household-list.copy'
+import { CardWanted } from './household-list-wanted'
 
 // A poster drawn here, so no story reaches the network for TMDB's.
 const POSTER =
@@ -69,6 +78,54 @@ export const WithMarks: Story = {
     const swap = canvas.getByRole('button', { name: 'Trocar' })
     await userEvent.click(swap)
     await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** On the Lista da Casa of the Session's Casa (#502): the line, and the
+ * pill pressed. */
+export const OnTheCasaList: Story = {
+  args: {
+    film: {
+      ...FILM,
+      id: CASA_LIST.films[0]!,
+      householdList: 'na lista da Casa (Iara pôs)',
+    },
+  },
+  decorators: [
+    (Story) => (
+      <CardWanted.Provider value={{ lists: [CASA_LIST], back: '/sessoes/x' }}>
+        <Story />
+      </CardWanted.Provider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('na lista da Casa (Iara pôs)')).toBeVisible()
+    await expect(
+      canvas.getByRole('button', {
+        name: WANTED_COPY.toggleLabel('Casa do Bruno', true),
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** Teo nominated it on the link (#506). */
+export const Nominated: Story = {
+  args: { film: { ...FILM, nomination: 'indicado por Teo' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('indicado por Teo'),
+    ).toBeVisible()
+  },
+}
+
+/** Só o que temos let it in from the Casa's Coleção (#656). */
+export const InCollection: Story = {
+  args: { film: { ...FILM, collection: 'na coleção da Casa' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('na coleção da Casa'),
+    ).toBeVisible()
   },
 }
 
@@ -226,8 +283,25 @@ export const WithCuratedLists: Story = {
   },
 }
 
-/** The trailer opens YouTube in a new tab: a link, never a player. */
+/** The trailer plays in place on its own row (#636): nothing of YouTube
+ * before the tap. */
 export const WithTrailer: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: `Ver o trailer de ${FILM.title}` }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Abrir no YouTube' }),
+    ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=hOrAsPtBr01')
+    await expect(canvasElement.querySelector('iframe')).toBeNull()
+  },
+}
+
+/** The MCP Apps view loads no frame: the trailer is a chip that opens
+ * YouTube in a new tab. */
+export const TrailerAsLink: Story = {
+  args: { trailerInPlace: false },
   play: async ({ canvasElement }) => {
     const trailer = within(canvasElement).getByRole('link', {
       name: 'trailer',
@@ -237,16 +311,21 @@ export const WithTrailer: Story = {
       'https://www.youtube.com/watch?v=hOrAsPtBr01',
     )
     await expect(trailer).toHaveAttribute('target', '_blank')
-    await expect(canvasElement.querySelector('iframe')).toBeNull()
+    await expect(
+      within(canvasElement).queryByRole('button', { name: /Ver o trailer/u }),
+    ).toBeNull()
   },
 }
 
-/** TMDB has no official trailer in pt-BR or English: no link. */
+/** TMDB has no official trailer in pt-BR or English: no trailer. */
 export const WithoutTrailer: Story = {
   args: { film: { ...FILM, trailer: undefined } },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).queryByRole('link', { name: 'trailer' }),
+    ).toBeNull()
+    await expect(
+      within(canvasElement).queryByRole('button', { name: /Ver o trailer/u }),
     ).toBeNull()
   },
 }
@@ -400,4 +479,50 @@ export const FourPresentes: Story = {
     await expect(a.top).toBeLessThanOrEqual(b.top)
     await expect(a.top === b.top ? a.left < b.left : true).toBe(true)
   },
+}
+
+/** The ClassInd in the chips and the compact Ficha técnica, its fold
+ * opened: the crew, the cast with photos and the tags (#572). */
+export const WithDetails: Story = {
+  args: { film: { ...FILM, details: FULL_DETAILS } },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement)
+    await expect(
+      card.getByRole('img', { name: 'Classificação indicativa: 14 anos' }),
+    ).toBeVisible()
+    await expect(
+      card.getByText(
+        'Brasil, França · português brasileiro · Ana Ribeira, Bruno Seixas, Celso Duna',
+      ),
+    ).toBeVisible()
+    await userEvent.click(card.getByText('Ficha técnica'))
+    await expect(card.getByText('Direção')).toBeVisible()
+    await expect(card.getByText('Dora Maré')).toBeVisible()
+  },
+}
+
+/** A film the Catálogo knows nothing more of: no badge, no Ficha. */
+export const WithoutDetails: Story = {
+  args: { film: { ...FILM, details: EMPTY_DETAILS } },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement)
+    await expect(card.queryByRole('img', { name: /Classificação/ })).toBeNull()
+    await expect(card.queryByText('Ficha técnica')).toBeNull()
+  },
+}
+
+/** Where to watch it in Brazil, under the header (#482). */
+export const WhereToWatch: Story = {
+  args: { film: { ...FILM, watchProviders: WITH_LOGOS } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('img', { name: 'Netflix' }),
+    ).toBeVisible()
+  },
+}
+
+/** TMDB knows it, with no offer in Brazil. */
+export const NowhereToWatch: Story = {
+  args: { film: { ...FILM, watchProviders: NO_OFFER } },
 }

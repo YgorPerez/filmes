@@ -66,7 +66,6 @@ export const QUEUE = {
   },
   /** A synopsis only in a language other than Portuguese or English. */
   noOverview: 'Sem sinopse em português.',
-  original: (title: string) => `Título original: ${title}`,
   /** The in-app search, in place of an id from another site. */
   search: 'Procurar outro título',
   searchLabel: (title: string) => `Procurar outro título para ${title}`,

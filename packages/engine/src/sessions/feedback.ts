@@ -58,6 +58,7 @@ import { comments, reactions, sessionSeen, type ReportLevel } from './facts.ts'
 import { isOpen, readSession, sessionRelative, writeSession } from './file.ts'
 import { authorFor } from './open.ts'
 import { syncTraktFeedback, traktSent } from './trakt.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 export interface FeedbackRequest {
   /** The Session's id, as `sessoes-abertas` lists it. */
@@ -313,7 +314,7 @@ const filmById = (
 ): Effect.Effect<Film, SqliteError> =>
   Effect.gen(function* () {
     const row = yield* db.get(
-      'SELECT id, titulo, ano FROM filmes WHERE id = ?',
+      `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
       wanted,
     )
     if (row !== undefined) return filmRow(row)
@@ -341,9 +342,11 @@ const findFilm = (
     const title = matched ? String(matched[1]) : wanted
     const year = matched ? digitsValue(String(matched[2])) : null
     let candidates = (yield* db.all(
-      'SELECT id, titulo, ano FROM filmes WHERE dobrar(titulo) = ? AND (? IS NULL OR ano = ?) ORDER BY votos DESC, id',
+      `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
+       WHERE (dobrar(filmes.titulo) = ?1 OR dobrar(${displayTitleSql('filmes')}) = ?1)
+         AND (?2 IS NULL OR ano = ?2)
+       ORDER BY votos DESC, id`,
       casefold(title),
-      year,
       year,
     )).map(filmRow)
     const inRecommendation = new Map(
@@ -558,6 +561,19 @@ const chosenFilm = (
     }
     return { chosen, position, shownPosition }
   })
+
+/** Writes the chosen film and its positions in the Recomendação and in
+ * what was shown, as the Feedback keeps them. */
+export const setChosen = (front: Map<string, YamlValue>, film: string) => {
+  front.set('chosen', film)
+  front.set(
+    'chosen_in_recommendation',
+    positionIn(mappings(front.get('recommendation')), film),
+  )
+  const shown = front.get('shown')
+  if (shown !== undefined && shown !== null)
+    front.set('chosen_in_shown', positionIn(mappings(shown), film))
+}
 
 /** The chosen film as the result says it, with its positions. */
 const chosenResult = (

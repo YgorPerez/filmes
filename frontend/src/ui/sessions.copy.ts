@@ -1,6 +1,7 @@
 import { REQUEST_READING_MAX_LENGTH } from '@filmes/engine/reading-limits'
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
 import type { SessionRequestRefusal } from '#/content/session-request'
+import { PROGRAMS } from './programs.copy'
 
 const quoted = (words: string) => `“${words}”`
 
@@ -82,6 +83,10 @@ export const SESSIONS = {
     groupStats: 'Estatísticas deste grupo',
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
+    /** The head's edit buttons of an open Session (#548): Editar Presentes
+     * and Editar pedido, out of the ⋯ menu too. */
+    editPeople: 'Pessoas',
+    editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
     seenIt: 'Já viram um filme?',
     notices: {
@@ -96,6 +101,8 @@ export const SESSIONS = {
       contada: 'Feedback gravado e Sessão fechada.',
       corrigida: 'Correção gravada: o que foi contado agora é este.',
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
+      vistos: 'Já vistos gravados. A lista foi refeita sem eles.',
+      'vistos-nenhum': 'Nenhum filme marcado: a lista ficou como estava.',
     } satisfies Record<SessionNotice, string>,
     refusals: {
       nada: 'Nada marcado ainda.',
@@ -163,6 +170,10 @@ export const SESSIONS = {
     title: 'Nova Sessão',
     label: 'Nova Sessão',
     attendees: 'Quem vai assistir?',
+    /** Beside a Presente below the ruler's minimum (#571). */
+    ratingMode: 'avaliar',
+    ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
+    ratingModeOwnLabel: 'Avaliar o que já vi',
     rule: 'Regra de escolha',
     rules: {
       padrao: 'Padrão, favorece quem gostou menos nas últimas Sessões',
@@ -199,9 +210,16 @@ export const SESSIONS = {
     night: {
       noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
       onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
+      /** "nota 8+", "nota 7,5+" (#648). */
+      minRating: (rating: number) =>
+        `nota ${String(rating).replace('.', ',')}+`,
       noSlow: 'nada lento',
+      noViolence: 'nada violento',
       noSad: 'nada triste',
       unseen: 'nada repetido',
+      watchlistOnly: 'só das listas',
+      /** As the Cartaz's top says it (#500). */
+      onlyOurs: 'só no que vocês têm',
       child: (age: string) =>
         age === '0' ? 'com criança' : `com criança de ${age} anos`,
       /** The years, the language and the triggers, counted. */
@@ -232,6 +250,8 @@ export const SESSIONS = {
     /** The duration out of the fold (#272), under its own question. */
     time: 'Quanto tempo vocês têm?',
     duration: 'Duração máxima',
+    /** The Duração mínima (#540). */
+    minDuration: 'Duração mínima',
     durationHint: 'em minutos',
     since: 'Lançado desde',
     until: 'Lançado até',
@@ -249,7 +269,10 @@ export const SESSIONS = {
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
     unseen: 'Só filmes que ninguém viu',
     noSlow: 'Nada lento',
+    noViolence: 'Nada violento',
     noSad: 'Nada triste',
+    /** Only films on some Presente's watchlist (#504). */
+    watchlistOnly: 'Só das nossas listas',
     /** The Climas turned away (#272): “nada de terror”. */
     noMoods: 'Nada de',
     /** Over the Climas' chips under “nada de” (#346). */
@@ -258,6 +281,14 @@ export const SESSIONS = {
     onlyMoods: 'Só de',
     /** Over the Climas' chips under “só de” (#444). */
     onlyMoodsHint: 'deixa só os filmes do gênero dos Climas marcados',
+    /** The Nota mínima (#648): its select and choices ("8+"). */
+    minRating: 'Nota mínima no IMDb',
+    minRatingNone: 'qualquer (7+)',
+    minRatingChoice: (rating: number) => `${String(rating).replace('.', ',')}+`,
+    /** The fewest IMDb votes (#648): "50.000+". */
+    minVotes: 'Votos no IMDb',
+    minVotesNone: 'qualquer (1.000+)',
+    minVotesChoice: (votes: number) => `${votes.toLocaleString('pt-BR')}+`,
     seriesOrder: 'Série na ordem',
     seriesOrderLead:
       'Na opção padrão, a continuação só entra se todo mundo viu o filme anterior. Vale para séries de filmes, não para franquias como Marvel ou Star Wars.',
@@ -269,6 +300,14 @@ export const SESSIONS = {
     seriesOrderDefault: 'padrão',
     submit: 'Recomendar',
     submitting: 'Abrindo…',
+    /** The open Session of today the Dono is in (#548), by the others'
+     * names. */
+    today: (others: readonly string[]) =>
+      others.length > 0
+        ? `Você tem a Sessão de hoje com ${andNames(others)} aberta.`
+        : 'Você tem a Sessão de hoje aberta.',
+    continueToday: 'Continuar nela',
+    another: 'Abrir outra',
     searchFold: 'Parecido com um filme?',
     searchLabel: 'Buscar pelo título ou ID do IMDb',
     details: 'Mais opções',
@@ -281,13 +320,22 @@ export const SESSIONS = {
     de: '“O gosto de uma Pessoa” precisa de uma Pessoa entre os Presentes.',
     quantos: 'Escolha de 1 a 50 filmes.',
     duracao: 'A duração máxima precisa ser de pelo menos um minuto.',
+    'duracao-min': 'A duração mínima precisa ser de pelo menos um minuto.',
     anos: 'Use anos de quatro dígitos, do mais antigo para o mais recente.',
     crianca: 'A idade da criança vai de 0 a 17.',
+    nota: 'Escolha a nota mínima na lista, de 7,5 a 9,5.',
+    votos: 'Os votos mínimos vão de 1.000 a 1.000.000.',
     parecido:
       '“Parecido com” leva IDs do IMDb (tt…) de filmes do Catálogo, separados por vírgula.',
+    servicos:
+      'Marque pelo menos um serviço em “Só o que temos”, ou desligue o filtro.',
+    com: '“Com” leva diretores, roteiristas ou atores com filme no Catálogo: escolha cada um na busca.',
     pessoa:
       'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',
     pedido: 'Um valor do formulário não vale. Confira e peça de novo.',
+    ...PROGRAMS.refusals,
+    'limite-sessoes':
+      'Sua conta já tem o máximo de Sessões abertas. Conte como foi ou exclua uma antes de abrir outra.',
     indisponivel: 'Não deu para recomendar agora. Tente de novo daqui a pouco.',
     falha:
       'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',

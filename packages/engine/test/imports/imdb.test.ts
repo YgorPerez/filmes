@@ -3,7 +3,7 @@
 // tests/fixture/imdb/vera.csv, three films of the Catálogo and a TV
 // episode outside it.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -61,9 +61,9 @@ describe('importImdb', () => {
     expect(report.newFile).toBe(true)
     const sha = createHash('sha256').update(VERA_CSV).digest('hex')
     expect(report.file).toBe(`imports/vera/imdb-${sha}.csv`)
-    expect(readFileSync(join(fixture.data, report.file))).toEqual(VERA_CSV)
-    expect(report.facts).toEqual({ ratings: 3 })
-    expect(report.newFacts).toEqual({ ratings: 3 })
+    expect(fixture.docs.bytes(report.file)).toEqual(VERA_CSV)
+    expect(report.facts).toEqual({ ratings: 3, watchlist: 0 })
+    expect(report.newFacts).toEqual({ ratings: 3, watchlist: 0 })
     expect(report.outsideCatalog).toEqual([
       { film: 'tt9028501', title: 'Cais, Episódio 1' },
     ])
@@ -99,7 +99,7 @@ describe('importImdb', () => {
 
     const again = await fixture.ok(importCsv(VERA_CSV, 'Vera', 'outro.csv'))
     expect(again.newFile).toBe(false)
-    expect(again.newFacts).toEqual({ ratings: 0 })
+    expect(again.newFacts).toEqual({ ratings: 0, watchlist: 0 })
     expect(await facts()).toEqual(before)
 
     await fixture.ok(reloadData)
@@ -116,7 +116,7 @@ describe('importImdb', () => {
 
     const report = await fixture.ok(importCsv(exported.content, 'olga'))
 
-    expect(report.newFacts).toEqual({ ratings: exported.ratings })
+    expect(report.newFacts).toEqual({ ratings: exported.ratings, watchlist: 0 })
     expect(await ratingsOf(fixture, 'olga')).toEqual(
       await ratingsOf(fixture, 'bruno'),
     )
@@ -132,7 +132,7 @@ describe('importImdb', () => {
           'tt9000202,8,2025-03-08,O Último Bonde,https://www.imdb.com/title/tt9000202/\n',
       ),
     )
-    expect(report.newFacts).toEqual({ ratings: 1 })
+    expect(report.newFacts).toEqual({ ratings: 1, watchlist: 0 })
     expect(await ratingsOf(fixture, 'vera')).toEqual([
       ['tt9000202', 4, '2025-03-08'],
     ])
@@ -171,7 +171,7 @@ describe('importImdb', () => {
     expect((await fixture.run(importCsv(csv))).output).toEqual({
       error: { code: 'invalid_file', message },
     })
-    expect(existsSync(join(fixture.data, 'imports/vera'))).toBe(false)
+    expect(fixture.docs.exists('imports/vera')).toBe(false)
   })
 
   test('bytes that are not UTF-8 are invalid_file', async () => {
@@ -195,7 +195,7 @@ describe('personImports', () => {
     expect(report.imports).toEqual([
       { kind: 'imdb', file, date: '2026-11-20', original: 'ratings.csv' },
     ])
-    expect(report.imdb).toEqual({ ratings: 3 })
+    expect(report.imdb).toEqual({ ratings: 3, watchlist: 0 })
     // What the notice said was left out stays on the page (#348).
     expect(report.leftOut.imdb).toEqual([
       { name: 'Cais, Episódio 1', year: null, id: 'tt9028501' },
@@ -209,7 +209,7 @@ describe('personImports', () => {
       watchlist: 0,
     })
     expect(await ratingsOf(fixture, 'vera')).toEqual([])
-    expect(existsSync(join(fixture.data, file))).toBe(false)
+    expect(fixture.docs.exists(file)).toBe(false)
   })
 })
 

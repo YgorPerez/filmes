@@ -146,12 +146,16 @@ export const PERSON = {
   },
   notes: {
     title: 'Notas',
+    /** A Pessoa she keeps, below the ruler's minimum (#571). */
+    ratingMode: (name: string) => `Avaliar o que ${name} já viu`,
     predictionError: (error: number, films: number) => {
       const rounded = Math.round(error * 10) / 10
       const points = rounded < 2 ? 'ponto' : 'pontos'
       return `a previsão erra ${rounded.toLocaleString('pt-BR')} ${points} em média, em ${films.toLocaleString('pt-BR')} filmes`
     },
     rate: 'Dar notas',
+    /** Her Diário (#593), beside Dar notas. */
+    diary: 'Diário',
     // The page's own title (#274): "De outro site" there is IMDb, Simkl and
     // TV Time only.
     import: 'Importar Notas',
@@ -266,6 +270,9 @@ export const PERSON = {
       removido: 'Já visto tirado.',
       editado: 'Já visto editado.',
     },
+    favoritos: {
+      gravado: 'Favoritos gravados.',
+    },
   } satisfies Record<string, Partial<Record<PersonNotice, string>>>,
   /** What the last form did, by her name (#273): every Pessoa is not
    * "ela". */
@@ -283,6 +290,8 @@ export const PERSON = {
       'acesso-dado': `Acesso dado: ${name} já entra no site e no conector com esse e-mail.`,
       'acesso-tirado': `Acesso tirado: ${name} não entra mais. O gosto continua aqui.`,
       removida: 'Pessoa removida.',
+      'cuidador-tirado':
+        'Pronto: essa conta não vê mais a sua Pessoa nem as suas Notas.',
     }) satisfies Record<PersonNotice, string>,
   refusals: (name: string) =>
     ({
@@ -299,6 +308,8 @@ export const PERSON = {
       'tem-import': `${name} tem histórico importado: tire as importações antes de remover.`,
       'em-sessao': `${name} está numa Sessão: o arquivo fica, para a Sessão continuar lendo o gosto.`,
       exportar: 'Não deu para gerar o CSV agora. Tente de novo daqui a pouco.',
+      'meus-dados':
+        'Não deu para montar o arquivo dos seus dados agora. Tente de novo daqui a pouco.',
       indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
       falha:
         'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',

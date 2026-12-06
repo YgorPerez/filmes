@@ -314,7 +314,7 @@ const deviation = (values: ReadonlyArray<number>): number => {
 }
 
 /** On her 1 to 10: twice the Nota of her scale at that percentile. */
-const onHerScale = (scale: RatingScale, p: number): number | null => {
+export const onHerScale = (scale: RatingScale, p: number): number | null => {
   const rating = ratingAtPercentile(scale, p)
   return rating === null ? null : 2 * rating
 }
@@ -399,7 +399,7 @@ export const personPredictionError = (
   })
 
 /** A neighbour's rating of a Candidate. */
-interface Rater {
+export interface Rater {
   readonly rating: number
   readonly percentile: number
   readonly shared: number
@@ -408,7 +408,7 @@ interface Rater {
 
 /** A Candidate's prediction from what its raters gave it, calibrated to
  * her, or `null` with too few raters or an empty scale. */
-const predict = (
+export const predict = (
   scale: RatingScale,
   calibration: PredictionCalibration,
   raters: ReadonlyArray<Rater>,
@@ -434,6 +434,69 @@ const predict = (
   }
 }
 
+/** Her taste neighbours on the round's Candidates: her scale, her
+ * Calibração, how many neighbours she has and, by film, those who rated
+ * it. What `predictRatings` and the breakdown (#651) both read. */
+export interface RoundRaters {
+  readonly scale: RatingScale
+  readonly calibration: PredictionCalibration
+  readonly neighbors: number
+  readonly byFilm: ReadonlyMap<string, ReadonlyArray<Rater>>
+}
+
+/** What each of `neighbors` gave the round's Candidates, by film. */
+const ratedBy = (
+  round: Round,
+  neighbors: ReadonlyArray<TasteNeighbor>,
+): Effect.Effect<Map<string, Rater[]>, SqliteError> =>
+  Effect.gen(function* () {
+    const byFilm = new Map<string, Rater[]>()
+    if (neighbors.length === 0) return byFilm
+    const byUser = new Map(neighbors.map((n) => [n.user, n]))
+    for (const row of yield* round.db.all(
+      RATED,
+      JSON.stringify([...byUser.keys()]),
+      candidatesJson(round),
+    )) {
+      const film = text(row, 'filme_id')
+      const raters = byFilm.get(film) ?? []
+      const { shared, freshness } = byUser.get(num(row, 'usuario'))!
+      raters.push({
+        rating: num(row, 'nota'),
+        percentile: num(row, 'percentil'),
+        shared,
+        freshness,
+      })
+      byFilm.set(film, raters)
+    }
+    return byFilm
+  })
+
+/** `person`'s taste neighbours on the round's Candidates. */
+export const roundRaters = (
+  round: Round,
+  person: string,
+): Effect.Effect<RoundRaters, SqliteError> =>
+  Effect.gen(function* () {
+    const scale = scaleOf(round, person)
+    const { neighbors, comparisons } = yield* tasteNeighbourhood(
+      round.db,
+      person,
+      scale,
+      round.weights,
+      round.today,
+    )
+    return {
+      scale,
+      calibration: fitCalibration(
+        comparisons,
+        round.weights.prediction_calibration.pseudo_count,
+      ),
+      neighbors: neighbors.length,
+      byFilm: yield* ratedBy(round, neighbors),
+    }
+  })
+
 const predictions = new WeakMap<
   Round,
   Map<string, ReadonlyMap<string, TastePrediction>>
@@ -452,42 +515,11 @@ export const predictRatings = (
     predictions.set(round, ofRound)
     const cached = ofRound.get(person)
     if (cached !== undefined) return cached
-    const scale = scaleOf(round, person)
-    const { neighbors, comparisons } = yield* tasteNeighbourhood(
-      round.db,
-      person,
-      scale,
-      round.weights,
-      round.today,
-    )
-    const calibration = fitCalibration(
-      comparisons,
-      round.weights.prediction_calibration.pseudo_count,
-    )
+    const { scale, calibration, byFilm } = yield* roundRaters(round, person)
     const out = new Map<string, TastePrediction>()
-    if (neighbors.length > 0) {
-      const byUser = new Map(neighbors.map((n) => [n.user, n]))
-      const byFilm = new Map<string, Rater[]>()
-      for (const row of yield* round.db.all(
-        RATED,
-        JSON.stringify([...byUser.keys()]),
-        candidatesJson(round),
-      )) {
-        const film = text(row, 'filme_id')
-        const raters = byFilm.get(film) ?? []
-        const { shared, freshness } = byUser.get(num(row, 'usuario'))!
-        raters.push({
-          rating: num(row, 'nota'),
-          percentile: num(row, 'percentil'),
-          shared,
-          freshness,
-        })
-        byFilm.set(film, raters)
-      }
-      for (const [film, raters] of byFilm) {
-        const prediction = predict(scale, calibration, raters)
-        if (prediction !== null) out.set(film, prediction)
-      }
+    for (const [film, raters] of byFilm) {
+      const prediction = predict(scale, calibration, raters)
+      if (prediction !== null) out.set(film, prediction)
     }
     ofRound.set(person, out)
     return out

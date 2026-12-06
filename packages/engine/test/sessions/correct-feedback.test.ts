@@ -3,8 +3,6 @@
 // Feedback. The night's date stays; the Fatos, the Satisfação and the
 // Histórico de apostas follow from the file.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -17,13 +15,13 @@ import {
   yamlToJson,
   type FeedbackRequest,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const open = async (fixture: Fixture, attendees: string[]) =>
   (await fixture.ok(recommendSession({ attendees }))).session.id
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return {
     text,
     front: yamlToJson(

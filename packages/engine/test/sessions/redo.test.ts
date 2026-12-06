@@ -13,8 +13,6 @@
 // #97), as the Python tests paste them; the Cartaz's own checks (the "saiu"
 // line, the top of the page) are in test/billboard/model.test.ts.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -37,7 +35,7 @@ import {
   type SessionRecommendation,
   type YamlValue,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const ESCREVER_CARTAS = 'tt9006701'
 const ESTRADA_AFORA = 'tt9006702'
@@ -54,7 +52,7 @@ const recommend = async (
 const ids = (out: Out) => out.films.map((f) => f.id)
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   const end = text.indexOf('\n---', 4)
   return {
     text,
@@ -158,6 +156,10 @@ describe('recomendar --sessao (test_refazer_sessao)', () => {
           utility: f.utility,
           reason: filmReason(f.evidence),
         })),
+        // The Recomendação's warnings, for the Cartaz (#550).
+        warnings: [
+          'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse',
+        ],
       },
     ])
     expect(body.split('## Recomendação')).toHaveLength(2)
@@ -427,29 +429,30 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
   test('a new Restrição removes the kept film that breaks it, with a warning', async () => {
     const fixture = useFixture()
     const { first, id } = await openAlone(fixture)
+    // Sal e Ferrugem, the fourth, runs 1h57.
     const f = first.films
-    expect(f[1]!.runtimeMinutes).toBeGreaterThan(110)
+    expect(f[3]!.runtimeMinutes).toBeGreaterThan(110)
     expect(f[0]!.runtimeMinutes).toBeLessThanOrEqual(110)
 
     const redone = await recommend(fixture, {
       attendees: ['dono'],
       session: id,
       maxDuration: 110,
-      keep: [`${f[0]!.id},${f[1]!.id}`],
+      keep: [`${f[0]!.id},${f[3]!.id}`],
     })
 
     expect(redone.kept).toEqual([f[0]!.id])
     expect(redone.dropped).toContainEqual({
-      position: 2,
-      id: f[1]!.id,
-      title: f[1]!.title,
+      position: 4,
+      id: f[3]!.id,
+      title: f[3]!.title,
       cause: 'constraint',
       constraint: 'duration',
       label: 'até 1h50',
     })
     expect(
       redone.warnings.some(
-        (w) => w.includes(f[1]!.title) && w.includes('mantido'),
+        (w) => w.includes(f[3]!.title) && w.includes('mantido'),
       ),
     ).toBe(true)
     expect(redone.films[1]).toMatchObject({ new: true, position: 2 })
@@ -539,11 +542,12 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
     // minimum rating showed it at 2.
     const fixture = useFixture()
     const { first, id } = await openAlone(fixture)
-    const file = join(fixture.data, 'sessions', `${id}.md`)
+    const file = doc('sessions', `${id}.md`)
     const swapped = first.films[1]!
-    writeFileSync(
+    fixture.docs.write(
       file,
-      readFileSync(file, 'utf8')
+      fixture.docs
+        .read(file)
         .replace(`id: ${swapped.id}`, 'id: tt9003401')
         .replace(`title: ${swapped.title}`, 'title: Sombra Morna'),
     )

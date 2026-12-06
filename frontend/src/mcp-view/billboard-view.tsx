@@ -25,6 +25,7 @@ import type { Billboard as BillboardModel } from '@filmes/engine'
 import { useRef, useState } from 'react'
 import { Billboard, type SendOutcome } from '../ui/billboard'
 import { INLINE_CARD } from '../ui/billboard-frame'
+import { removedFilms } from '../ui/billboard-marks'
 import { SEND_STATUS } from '../ui/billboard-send.copy'
 import { BILLBOARD } from '../ui/billboard.copy'
 import { Alert } from '../ui/kit/status'
@@ -82,7 +83,8 @@ async function send(
   const reply = replyOf(result)
   if (reply === null)
     return { message: view.failed(errorCodeOf(result)), sent: false }
-  const message = replyMessage(reply, billboard.attendees, again)
+  const titles = new Map(removedFilms(billboard).map((f) => [f.id, f.title]))
+  const message = replyMessage(reply, billboard.attendees, again, titles)
   if (message === null) return { message: view.recorded, sent: true }
   // Without the model context, the bubble still carries only the Dono's
   // words: Claude reads what was recorded from the Session (#277).
@@ -111,10 +113,12 @@ async function regenerating(host: Host) {
 function Cartaz({
   billboard,
   sessionLink,
+  joinCode,
   host,
 }: {
   billboard: BillboardModel
   sessionLink: string | null
+  joinCode: string | null
   host: Host
 }) {
   const [sent, setSent] = useState(false)
@@ -136,6 +140,7 @@ function Cartaz({
       layout={layoutOf(host)}
       onExpand={host.fullscreen}
       sessionLink={sessionLink}
+      joinCode={joinCode}
     />
   )
 }
@@ -208,6 +213,7 @@ export function BillboardView({
             key={`${shown.billboard.session}:${shown.billboard.version}`}
             billboard={shown.billboard}
             sessionLink={shown.sessionLink}
+            joinCode={shown.joinCode}
             host={host}
           />
         </>

@@ -24,7 +24,7 @@ import {
   type BillboardState,
   type SessionRecommendation,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const open = async (fixture: Fixture, ...attendees: string[]) => {
   const out = await fixture.ok(
@@ -47,7 +47,7 @@ const view = (fixture: Fixture, person: string) =>
   fixture.ok(personView(person))
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>
@@ -340,9 +340,9 @@ describe('cartaz responder (test_cartaz_responder)', () => {
       },
     ])
     // The date goes plain, as Python's date object.
-    expect(
-      readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8'),
-    ).toContain('- date: 2026-11-20\n')
+    expect(fixture.docs.read(doc('sessions', `${id}.md`))).toContain(
+      '- date: 2026-11-20\n',
+    )
     expect(out.addition).toBe('chegou a Ana, algo leve')
     expect(out.comments).toEqual([
       {
@@ -604,8 +604,8 @@ describe('cartaz responder (test_cartaz_responder)', () => {
   test('Já vi of someone who was not there is an error and nothing is written', async () => {
     const fixture = useFixture()
     const { id, f } = await open(fixture, 'iara')
-    const file = join(fixture.data, 'people', 'iara.md')
-    const before = readFileSync(file, 'utf8')
+    const file = doc('people', 'iara.md')
+    const before = fixture.docs.read(file)
 
     const outcome = await fixture.run(
       answerBillboard({
@@ -615,7 +615,7 @@ describe('cartaz responder (test_cartaz_responder)', () => {
     )
 
     expect(outcome.exitCode).toBe(2)
-    expect(readFileSync(file, 'utf8')).toBe(before)
+    expect(fixture.docs.read(file)).toBe(before)
   })
 })
 
@@ -711,8 +711,8 @@ describe('cartaz responder (test_cartaz_responder)', () => {
     const { id, f } = await open(fixture, 'iara')
     const outside = 'tt9000101'
     expect(f.map((x) => x.id)).not.toContain(outside)
-    const file = join(fixture.data, 'people', 'iara.md')
-    const before = readFileSync(file, 'utf8')
+    const file = doc('people', 'iara.md')
+    const before = fixture.docs.read(file)
 
     const out = await answer(
       fixture,
@@ -720,7 +720,7 @@ describe('cartaz responder (test_cartaz_responder)', () => {
       `#cartaz ${id} v1\n6 ${outside} · já vi: iara · trocar · estrelas: 3 · comentário: oi\n`,
     )
 
-    expect(readFileSync(file, 'utf8')).toBe(before)
+    expect(fixture.docs.read(file)).toBe(before)
     expect([out.seen, out.stars, out.comments]).toEqual([[], [], []])
     expect(out.regenerate).toBe(false)
     expect(front(fixture, id)['replies']).toBeUndefined()
@@ -855,6 +855,54 @@ describe('cartaz responder (test_cartaz_responder)', () => {
     ])
     expect([same.regenerate, same.moods]).toEqual([false, null])
     expect(front(fixture, id)['replies']).toBeUndefined()
+  })
+
+  test('another Painel redoes the whole list, and the same one asks nothing (#495)', async () => {
+    const fixture = useFixture()
+    const { id } = await open(fixture, 'iara')
+
+    const moved = await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\npainel: popularity 5, era 4\n`,
+    )
+    const same = await answer(fixture, id, `#cartaz ${id} v1\npainel: padrão\n`)
+
+    expect([moved.regenerate, moved.panel, moved.keep]).toEqual([
+      true,
+      { popularity: 5, era: 4 },
+      [],
+    ])
+    expect([same.regenerate, same.panel]).toEqual([false, null])
+  })
+
+  test('the Painel back to the default is another Painel too (#495)', async () => {
+    const fixture = useFixture()
+    const first = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'], panel: { era: 1 } }),
+    )
+    const id = first.session.id
+
+    const out = await answer(fixture, id, `#cartaz ${id} v1\npainel: padrão\n`)
+
+    expect([out.regenerate, out.panel]).toEqual([true, {}])
+  })
+
+  test('a slider or a step the Painel does not have is a warning (#495)', async () => {
+    const fixture = useFixture()
+    const { id } = await open(fixture, 'iara')
+
+    const out = await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\npainel: volume 2, era 9, tone 1\n`,
+    )
+
+    expect(out.panel).toEqual({ tone: 1 })
+    expect(out.warnings).toEqual([
+      expect.stringContaining("'volume'"),
+      expect.stringContaining("'era'"),
+    ])
   })
 
   test('a Clima outside the vocabulary is a warning', async () => {
@@ -1051,9 +1099,91 @@ describe('the text the Cartaz copies (test_cartaz_responde)', () => {
     )
   })
 
+  test('the Painel the Dono moved goes after the Climas; all at the default is padrão (#495)', () => {
+    const moved = (panel: Record<string, number>) =>
+      billboardText({ ...state('s', 2, ['bruno'], ''), moods: ['leve'], panel })
+
+    expect(moved({ popularity: 5, era: 4 })).toBe(
+      '#cartaz s v2\nclima: leve\npainel: popularity 5, era 4\n',
+    )
+    expect(moved({})).toBe('#cartaz s v2\nclima: leve\npainel: padrão\n')
+  })
+
   test('with nothing marked the text is only the header', () => {
     expect(billboardText(state('s', 3, ['bruno'], '   '))).toBe(
       '#cartaz s v3\n',
     )
+  })
+})
+
+describe('cartaz responder: a seen comment is the Dono’s Já vi (#545)', () => {
+  test.each([
+    { comment: 'já vi', rating: null },
+    { comment: 'Já vimos!', rating: null },
+    { comment: 'já assisti', rating: null },
+    { comment: 'já vi, 8', rating: 4 },
+  ])(
+    'the comment "$comment" takes the film off as seen and records her Já visto',
+    async ({ comment, rating }) => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture, 'iara')
+      const film = f[1]!.id
+
+      const out = await answer(
+        fixture,
+        id,
+        `#cartaz ${id} v1\n2 ${film} · comentário: ${comment}\n`,
+      )
+
+      expect(out.dropped).toEqual([
+        expect.objectContaining({ id: film, cause: 'seen', people: ['bruno'] }),
+      ])
+      expect(out.comments).toEqual([])
+      expect(
+        (await view(fixture, 'bruno')).seen
+          .filter((s) => s.film === film)
+          .map((s) => s.rating),
+      ).toEqual([rating])
+      expect(
+        (await view(fixture, 'iara')).seen.some((s) => s.film === film),
+      ).toBe(false)
+    },
+  )
+
+  test('a comment that says more than that stays a comment', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture, 'iara')
+    const film = f[1]!.id
+
+    const out = await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\n2 ${film} · comentário: já vi mas quero rever\n`,
+    )
+
+    expect(out.dropped).toEqual([])
+    expect(out.comments).toEqual([
+      expect.objectContaining({ id: film, comment: 'já vi mas quero rever' }),
+    ])
+    expect(
+      (await view(fixture, 'bruno')).seen.some((s) => s.film === film),
+    ).toBe(false)
+  })
+
+  test('with the Já vi of others, the Dono joins them', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture, 'iara')
+    const film = f[1]!.id
+
+    const out = await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\n2 ${film} · já vi: iara=6 · comentário: vi, 9\n`,
+    )
+
+    expect(out.seen.map((s) => [s.person, s.rating])).toEqual([
+      ['iara', 3],
+      ['bruno', 4.5],
+    ])
   })
 })

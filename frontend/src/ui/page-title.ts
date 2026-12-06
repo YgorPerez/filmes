@@ -36,11 +36,21 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
     return date && `Sessão de ${weekdayDate(date)}`
   },
   '/_owner/sessoes/$sessao/contar': 'Contar como foi',
+  '/_owner/galeria/': 'Galeria',
   '/_owner/pessoas/': 'Pessoas',
   '/_owner/pessoas/$pessoa/': (data) => text(read(data, 'page', 'name')),
   '/_owner/pessoas/$pessoa/importar': (data) => {
     const name = text(read(data, 'name'))
     return name && `Importar para ${name}`
+  },
+  '/_owner/casas/': 'Casas',
+  '/_owner/casas/nova': 'Nova Casa',
+  '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
+  '/_owner/filme/$id': (data) => text(read(data, 'page', 'title')),
+  '/_owner/nome/$id': (data) => text(read(data, 'page', 'name')),
+  '/_owner/buscar': (data) => {
+    const query = text(read(data, 'answer', 'query'))
+    return query ? `Buscar “${query}”` : 'Buscar'
   },
   '/_owner/meu-gosto/': 'Meu gosto',
   '/_owner/meu-gosto/notas': 'Dar notas',
@@ -48,6 +58,13 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/fila': 'Fila de resolução',
   '/trakt': 'Trakt',
   '/creditos': 'Créditos',
+  '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
+  '/u/$handle/lista/$id': (data) => text(read(data, 'list', 'title')),
+  '/_owner/listas/': 'Suas Listas',
+  '/_owner/listas/$id': (data) => {
+    const title = text(read(data, 'list', 'title'))
+    return title && `Editar ${title}`
+  },
   '/_owner/operacoes': 'Operações',
   // The link's pages: the names until a Presente is chosen (#275).
   '/participar': (data) => text(read(data, 'title')),

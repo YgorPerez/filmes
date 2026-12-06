@@ -3,9 +3,12 @@ import type {
   BillboardPerson,
   BillboardReaction,
 } from '@filmes/engine'
+import { AgeRating } from './age-rating'
 import { BILLBOARD } from './billboard.copy'
+import { FilmDetails } from './film-details'
 import { CHOSEN } from './billboard-chosen.copy'
 import { Avatar } from './kit/person'
+import { FilmTitle } from './kit/film-title'
 
 // The chosen film on a closed Cartaz (#264): below "Por que", opened by
 // the same dashed rule, one line per Presente with the Nota prevista the
@@ -13,7 +16,8 @@ import { Avatar } from './kit/person'
 // previsto 7,1 · deu 6 de 10"). A Presente with only one of the two has that
 // one; the engine leaves out who has neither. A chosen film with no card
 // (outside the Recomendação, or not among the films shown) has a block of
-// its own above the cards, `ChosenFilm`, with its title and the same lines.
+// its own above the cards, `ChosenFilm`, with its title, its ClassInd and
+// the compact Ficha técnica, as on a card (#572), and the same lines.
 // What a Presente said of it in the Feedback goes under her line, in the
 // clerk's hand (#272). Each Presente is named as the Cartaz names her
 // ("Você", #277), and who has no Reação closes the lines, muted ("Iara e
@@ -126,9 +130,18 @@ export function ChosenFilm({
       <h2 id={id} className="font-display text-label text-ink-2 uppercase">
         {CHOSEN.title}
       </h2>
-      <p className="font-display text-title">
-        {CHOSEN.film(chosen.title, chosen.year)}
-      </p>
+      <div className="flex items-center gap-sm">
+        <FilmTitle
+          as="p"
+          title={chosen.title}
+          year={chosen.year}
+          titleClassName="font-display text-title"
+        />
+        {chosen.details.ageRating && (
+          <AgeRating rating={chosen.details.ageRating} />
+        )}
+      </div>
+      <FilmDetails details={chosen.details} density="compact" />
       {chosen.reactions.length > 0 && (
         <Lines reactions={chosen.reactions} people={people} />
       )}

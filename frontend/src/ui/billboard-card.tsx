@@ -6,24 +6,34 @@ import type {
   BillboardPrediction,
 } from '@filmes/engine'
 import { useState } from 'react'
+import { AgeRating } from './age-rating'
+import { FilmDetails } from './film-details'
 import type { FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
+import { FilmTitle } from './kit/film-title'
 import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
 import { NewSticker, PriceSticker, Sticker } from './kit/sticker'
 import { TapeCase } from './kit/tape-case'
+import { TrailerPlayer } from './kit/trailer-player'
 import { BILLBOARD } from './billboard.copy'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls } from './billboard-card-marks'
+import { ExplainedPredicted } from './prediction-breakdown'
+import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { Icon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
+import { CardWantedToggle } from './household-list-toggle'
+import { WatchProvidersBlock } from './watch-providers'
 
 // One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
 // with the price sticker (and NOVO on a film that came in with this
 // version, #380), the header (the synopsis, in English when TMDB has no
-// pt-BR one, #385; the IMDb and, when TMDB has one, the trailer on
-// YouTube: a link, never a player, #289), "Por que cada um
+// pt-BR one, #385; the IMDb), the trailer on YouTube, when TMDB has one
+// (#289), played in place on its own row (#636; in the MCP Apps view,
+// which loads no frame, a link among the chips), "Onde assistir" when
+// TMDB knows the film (#482), "Por que cada um
 // vai gostar", opened by each Presente's Nota prevista (#326), and, while
 // the Session takes a reply, the marks (`billboard-card-marks.tsx`). A grid:
 // the case on the left (112px, 160px from 560px), the header on the right;
@@ -178,14 +188,22 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The film's chips, then the IMDb and the trailer as linked chips. */
-function Chips({ film }: { film: BillboardFilm }) {
+/** The film's chips and its ClassInd badge (#572), then the IMDb and, in
+ * the MCP Apps view, the trailer as linked chips. */
+function Chips({
+  film,
+  trailerLink,
+}: {
+  film: BillboardFilm
+  trailerLink: boolean
+}) {
   const { card } = BILLBOARD
   return (
     <div className="flex flex-wrap items-center gap-x-xs">
       {film.chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
+      {film.details.ageRating && <AgeRating rating={film.details.ageRating} />}
       <a
         href={film.imdbUrl}
         target="_blank"
@@ -196,7 +214,7 @@ function Chips({ film }: { film: BillboardFilm }) {
           {card.imdb(film.imdbRatingText, film.votesText)}
         </span>
       </a>
-      {film.trailer && (
+      {trailerLink && film.trailer && (
         <a
           href={film.trailer}
           target="_blank"
@@ -210,32 +228,61 @@ function Chips({ film }: { film: BillboardFilm }) {
   )
 }
 
+/** What the card says about the film besides the reasons: who put it
+ * forward (#506), the Casa's Coleção (#656) and Lista (#502), none a Fato,
+ * then its awards, curated lists and critics. */
+function FilmNotes({ film }: { film: BillboardFilm }) {
+  const notes = [film.nomination, film.collection, film.householdList]
+  const facts = [
+    ...(film.awards ?? []),
+    ...(film.curatedLists ?? []),
+    ...(film.critics ?? []),
+  ]
+  return (
+    <>
+      {notes.map(
+        (note) =>
+          note && (
+            <p key={note} className="font-display text-meta text-ink">
+              {note}
+            </p>
+          ),
+      )}
+      {facts.length > 0 && (
+        <ul className="text-meta text-ink-2">
+          {facts.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
 function Header({
   film,
   id,
   level,
+  trailerLink,
 }: {
   film: BillboardFilm
   id: string
   level: Level
+  trailerLink: boolean
 }) {
   const Title = level === 3 ? 'h3' : 'h2'
   return (
     <div className="flex min-w-0 flex-col gap-sm">
       {/* The anchor of a tape on the home (`#filme-…`): room above for the
        * card's padding, the price sticker and a gutter (#271). */}
-      <Title
+      <FilmTitle
+        as={Title}
         id={id}
-        className="flex scroll-mt-10 flex-col gap-y-0.5 font-display text-title"
-      >
-        <span className="sr-only">{film.position}</span>
-        <span>{film.title}</span>
-        {film.originalTitle && (
-          <span className="font-body text-meta text-ink-2">
-            {film.originalTitle}
-          </span>
-        )}
-      </Title>
+        title={film.title}
+        original={film.originalTitle}
+        before={<span className="sr-only">{film.position} </span>}
+        titleClassName="scroll-mt-10 font-display text-title"
+      />
       {film.synopsis && (
         // TMDB's English overview when it has no pt-BR one (#385): a screen
         // reader reads it in English.
@@ -246,18 +293,9 @@ function Header({
           {film.synopsis}
         </p>
       )}
-      <Chips film={film} />
-      {(film.awards || film.curatedLists || film.critics) && (
-        <ul className="text-meta text-ink-2">
-          {[
-            ...(film.awards ?? []),
-            ...(film.curatedLists ?? []),
-            ...(film.critics ?? []),
-          ].map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
+      <Chips film={film} trailerLink={trailerLink} />
+      <FilmNotes film={film} />
+      <FilmDetails details={film.details} density="compact" />
     </div>
   )
 }
@@ -301,22 +339,40 @@ export function EvidenceLine({
 
 /** Each Presente's Nota prevista, in the people's order, under the title
  * of "Por que": "previsto · Ana 8,3 · Iara 7,1". Her name carries the hint
- * of how many taste neighbours back it, when the version kept it. Who has
- * none is left out, and with nobody there is no line (#326). */
+ * of how many taste neighbours back it, when the version kept it; where
+ * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
+ * Who has none is left out, and with nobody there is no line (#326). */
 export function Predicted({
   ratings,
   people,
+  film,
 }: {
   ratings: readonly BillboardPrediction[]
   people: readonly BillboardPerson[]
+  /** The film's id, for the breakdown. */
+  film?: string
 }) {
   const { card } = BILLBOARD
+  const load = usePredictionBreakdownLoader()
   const predicted = new Map(ratings.map((p) => [p.person, p]))
   const shown = people.flatMap((person) => {
     const rating = predicted.get(person.slug)
     return rating ? [{ person, rating }] : []
   })
   if (shown.length === 0) return null
+  if (load !== null && film !== undefined)
+    return (
+      <ExplainedPredicted
+        title={card.predicted}
+        entries={shown.map(({ person, rating }) => ({
+          slug: person.slug,
+          label: person.label,
+          text: rating.text,
+        }))}
+        film={film}
+        load={load}
+      />
+    )
   return (
     <p className="text-meta text-ink-2 tabular-nums">
       {card.predicted}
@@ -372,7 +428,11 @@ function Why({
           {film.coverage}
         </span>
       </p>
-      <Predicted ratings={film.predictedRatings} people={people} />
+      <Predicted
+        ratings={film.predictedRatings}
+        people={people}
+        film={film.id}
+      />
       <ul aria-label={card.why} className="flex flex-col gap-2.25">
         {film.cautiousBetReason && (
           <li className="text-evidence text-ink-2">{film.cautiousBetReason}</li>
@@ -466,6 +526,7 @@ export function BillboardCard({
   marks,
   onChange,
   reactionsOnTop = false,
+  trailerInPlace = true,
 }: {
   film: BillboardFilm
   people: readonly BillboardPerson[]
@@ -476,6 +537,9 @@ export function BillboardCard({
   /** The Cartaz's head says the chosen film's lines: the card keeps only
    * its label (#351). */
   reactionsOnTop?: boolean
+  /** False in the MCP Apps view, which loads no frame: the trailer is a
+   * link (#636). */
+  trailerInPlace?: boolean
 }) {
   const { seen, stamp } = stampOf(film, people, marks)
   return (
@@ -490,7 +554,23 @@ export function BillboardCard({
         stamp={stamp}
         everyone={seen.length === people.length}
       />
-      <Header film={film} id={`filme-${film.id}`} level={level} />
+      <Header
+        film={film}
+        id={`filme-${film.id}`}
+        level={level}
+        trailerLink={!trailerInPlace}
+      />
+      {trailerInPlace && film.trailer && (
+        <div className="col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
+          <TrailerPlayer trailer={film.trailer} title={film.title} />
+        </div>
+      )}
+      <CardWantedToggle film={film.id} />
+      {film.watchProviders && (
+        <div className="col-span-2 border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+          <WatchProvidersBlock providers={film.watchProviders} />
+        </div>
+      )}
       <Why film={film} people={people} open={marks !== undefined} />
       {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
       {film.reactions && (

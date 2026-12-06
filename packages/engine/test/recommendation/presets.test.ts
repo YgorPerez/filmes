@@ -21,6 +21,7 @@ unseen = true
 since = 1990
 language = "fr"
 no_slow = true
+no_violence = true
 `
 
 const useFixtureWithPresets = (toml = PRESETS): Fixture => {
@@ -58,6 +59,7 @@ describe('presets.toml', () => {
           language: 'fr',
           unseen: true,
           noSlow: true,
+          noViolence: true,
         },
       },
     ])
@@ -101,6 +103,7 @@ describe('the Leitura do pedido reads a Programa', () => {
       language: 'fr',
       unseen: true,
       noSlow: true,
+      noViolence: true,
       attendees: ['iara'],
     })
     expect(reading.understood.map((i) => [i.field, i.words, i.label])).toEqual([

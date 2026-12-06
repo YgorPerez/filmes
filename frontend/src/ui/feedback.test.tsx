@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Feedback form as the Dono fills it, one test per kind of reaction:
 // what it posts is what the server reads (`parseFeedback`, the same reader
 // the route uses).
@@ -411,6 +411,8 @@ describe('the Catálogo search', () => {
             votes: 50000,
             rating: null,
             directors: [],
+            brTitle: null,
+            originalTitle: null,
             exact: false,
           },
         ],
@@ -476,4 +478,19 @@ describe('a told Session’s form (#344)', () => {
         .getAttribute('href'),
     ).toBe('/sessoes/x/contar?corrigir=sim')
   })
+})
+
+it('gives each other Presente her Como foi link to copy, not while correcting', () => {
+  const page = {
+    ...PAGE,
+    quickLinks: [{ person: 'iara', name: 'Iara', url: 'https://x/como-foi' }],
+  }
+  const { rerender } = render(<FeedbackScreen session={PAGE.id} page={page} />)
+  expect(
+    screen.getByRole('button', { name: 'Copiar link de Iara' }),
+  ).toBeTruthy()
+  rerender(<FeedbackScreen session={PAGE.id} page={page} correcting />)
+  expect(
+    screen.queryByRole('button', { name: 'Copiar link de Iara' }),
+  ).toBeNull()
 })

@@ -6,24 +6,34 @@ import {
 import type { SessionEditPage } from '#/platform/session-edit'
 import { ImportsFrame } from './imports'
 import { Constraints, Moods, SeriesOrder } from './new-session'
+import { SaveProgram } from './programs'
+import { AttendeeOptions } from './session-attendees'
 import { Alert, Disclosure, Section, Submit, TextField } from './person-parts'
 import { SESSION_EDIT } from './session-edit.copy'
+import { WithPeople } from './with-people'
 
 const inputValue = (value: number | undefined) =>
   value === undefined ? undefined : String(value)
 
-/** `/sessoes/<id>/pedido`: the request and Restrições of an open Session,
- * filled with its current version (#372). Saving is a plain POST to
+/** `/sessoes/<id>/pedido`: the Presentes, the request and Restrições of
+ * an open Session, filled with its current version (#372), or with a new
+ * Session's choices that "Continuar nela" brought (#548). Saving is a plain POST to
  * `/sessoes/<id>/pedido/enviar`, which redoes the Session with the films
  * that still pass, or comes back here with the refusal in `?erro=`. `page` is null when the engine cannot run here. */
 export function SessionEditScreen({
   id,
   page,
   refusal,
+  note,
+  programSaved = false,
 }: {
   id: string
   page: SessionEditPage | null
   refusal?: SessionEditRefusal
+  /** The note the form came back with from "Salvar como Programa" (#635):
+   * a new one fills the form again. */
+  note?: string
+  programSaved?: boolean
 }) {
   return (
     <ImportsFrame back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
@@ -37,7 +47,12 @@ export function SessionEditScreen({
       ) : page === 'absent' ? (
         <Alert>{SESSION_EDIT.absent}</Alert>
       ) : (
-        <SessionEditForm page={page} refusal={refusal} />
+        <SessionEditForm
+          key={note}
+          page={page}
+          refusal={refusal}
+          programSaved={programSaved}
+        />
       )}
     </ImportsFrame>
   )
@@ -46,9 +61,11 @@ export function SessionEditScreen({
 function SessionEditForm({
   page,
   refusal,
+  programSaved,
 }: {
   page: Exclude<SessionEditPage, string>
   refusal?: SessionEditRefusal
+  programSaved: boolean
 }) {
   const path = sessionEditPath(page.id)
   return (
@@ -60,15 +77,50 @@ function SessionEditForm({
     >
       <p className="text-ink-2">{SESSION_EDIT.lead}</p>
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
+      {/* The Presentes too (#548): a field with nobody checked is refused. */}
+      <input type="hidden" name="presentes-campo" value="sim" />
+      <AttendeeOptions people={page.people} selected={page.attendees} />
       <EditFields page={page} open={refusal !== undefined} />
       <Submit variant="primary">{SESSION_EDIT.submit}</Submit>
+      {/* After the form's own button, which Enter presses. */}
+      <SaveProgram refusal={refusal} saved={programSaved} />
     </form>
   )
 }
 
 /** The request, the Climas, the duration and, under "Mais opções", the
- * Restrições, the similar and the Série na ordem. `open`: the fold comes
+ * Restrições, the similar, the people of "Com" (#650) and the Série na
+ * ordem. `open`: the fold comes
  * open, as after a refusal. */
+/** The maximum and the minimum (#540) duration, as the Session asked. */
+function Durations({
+  asked,
+}: {
+  asked: Exclude<SessionEditPage, string>['fields']
+}) {
+  const { form } = SESSION_EDIT
+  return (
+    <Section id="duracao" title={form.time}>
+      <TextField
+        name="duracao"
+        type="number"
+        min={1}
+        label={form.duration}
+        hint={form.durationHint}
+        defaultValue={inputValue(asked.maxDuration)}
+      />
+      <TextField
+        name="duracao-min"
+        type="number"
+        min={1}
+        label={form.minDuration}
+        hint={form.durationHint}
+        defaultValue={inputValue(asked.minDuration)}
+      />
+    </Section>
+  )
+}
+
 function EditFields({
   page,
   open,
@@ -87,28 +139,30 @@ function EditFields({
         defaultValue={asked.request}
       />
       <Moods moods={page.moods} asked={asked} />
-      <Section id="duracao" title={form.time}>
-        <TextField
-          name="duracao"
-          type="number"
-          min={1}
-          label={form.duration}
-          hint={form.durationHint}
-          defaultValue={inputValue(asked.maxDuration)}
-        />
-      </Section>
+      <Durations asked={asked} />
       <Disclosure
         summary={form.details}
-        open={open || (asked.similar?.length ?? 0) > 0}
+        open={
+          open ||
+          (asked.similar?.length ?? 0) > 0 ||
+          (asked.withPeople?.length ?? 0) > 0 ||
+          asked.onlyOurs !== undefined
+        }
       >
         <div className="flex flex-col gap-3xl">
-          <Constraints asked={asked} noMoods={page.noMoods} />
+          <Constraints
+            asked={asked}
+            noMoods={page.noMoods}
+            ours={page.ours}
+            sendHousehold
+          />
           <TextField
             name="parecido"
             label={form.similar}
             hint={form.similarHint}
             defaultValue={asked.similar?.join(', ')}
           />
+          <WithPeople initial={asked.withPeople} />
           <SeriesOrder asked={asked} />
         </div>
       </Disclosure>

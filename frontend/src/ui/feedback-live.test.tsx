@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Contar como foi with the JavaScript in (#235): the form posts by
 // `fetch`, a refusal shown on top in place, and "Usar" takes the film
 // without leaving the page. The server's side is faked at its edges: the
@@ -32,6 +32,17 @@ vi.mock('./kit/film-search', () => ({
       found: {
         query,
         films: [
+          {
+            id: 'tt0068646',
+            title: 'The Godfather',
+            brTitle: 'O Poderoso Chefão',
+            originalTitle: 'The Godfather',
+            year: 1972,
+            votes: 2100000,
+            rating: null,
+            directors: ['Francis Ford Coppola'],
+            exact: true,
+          },
           {
             id: 'tt9000102',
             title: 'Maré Baixa',
@@ -93,7 +104,7 @@ it('shows the refusal the post came back with on top, keeping the form', async (
     ),
   )
   vi.stubGlobal('fetch', answered)
-  // jsdom lays nothing out: the alert scrolls into view in a browser.
+  // happy-dom lays nothing out: the alert scrolls into view in a browser.
   const scrolled = vi.fn<() => void>()
   Element.prototype.scrollIntoView = scrolled
   render(<FeedbackScreen session={PAGE.id} page={PAGE} />)
@@ -224,5 +235,25 @@ it('marks the film of the list that “Usar” picks', async () => {
   ).toBe(true)
   expect(parseFeedback(new FormData(form()))).toEqual({
     ok: { film: 'tt9000601', reactions: [] },
+  })
+})
+
+it('finds the film by its Brazilian title and takes it by that title', async () => {
+  render(<FeedbackScreen session={PAGE.id} page={PAGE} />)
+  const user = userEvent.setup()
+
+  await user.click(screen.getByRole('radio', { name: FEEDBACK.form.other }))
+  await user.type(screen.getByRole('searchbox'), 'poderoso chefao')
+  const pick = await screen.findByRole('button', {
+    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  })
+  expect(screen.getByText('The Godfather')).toBeTruthy()
+  await user.click(pick)
+
+  expect(
+    screen.getByText('O Poderoso Chefão (1972)', { selector: 'p' }),
+  ).toBeTruthy()
+  expect(parseFeedback(new FormData(form()))).toEqual({
+    ok: { film: 'tt0068646', reactions: [] },
   })
 })

@@ -1,0 +1,401 @@
+// The Galeria (#554): the whole Catálogo, filtered and paged, on the
+// fixture's 118 films. The nota-7 floor of the Candidatos does not apply.
+import { describe, expect, test } from 'vite-plus/test'
+import {
+  BROWSE_SORTS,
+  browseCatalog,
+  browseOptions,
+  importLetterboxd,
+  type BrowseRequest,
+} from '../src/index.ts'
+import { engineRecommendation, weightsWith } from './recommendation/support.ts'
+import { zipOf } from './imports/zip.ts'
+import { useFixture, type Fixture } from './fixture.ts'
+
+const errorOf = (outcome: { exitCode: number; output: unknown }) =>
+  (outcome.output as { error: { code: string; message: string } }).error
+
+const ids = async (fixture: Fixture, request: BrowseRequest) =>
+  (await fixture.ok(browseCatalog(request))).films.map((f) => f.id)
+
+/** Every page of `request`, followed by its cursor. */
+async function walk(fixture: Fixture, request: BrowseRequest) {
+  const seen: string[] = []
+  let cursor: string | undefined
+  for (;;) {
+    const page = await fixture.ok(browseCatalog({ ...request, cursor }))
+    seen.push(...page.films.map((f) => f.id))
+    if (page.next === null) return { ids: seen, total: page.total }
+    cursor = page.next
+  }
+}
+
+test('with no filter, the most voted films of the whole Catálogo first, 24 a page', async () => {
+  const fixture = useFixture()
+
+  const page = await fixture.ok(browseCatalog({}))
+
+  expect(page.total).toBe(118)
+  expect(page.films).toHaveLength(24)
+  expect(page.films.slice(0, 3).map((f) => f.id)).toEqual([
+    'tt9000601',
+    'tt9000701',
+    'tt9000103',
+  ])
+  expect(page.films[2]).toEqual({
+    id: 'tt9000103',
+    title: 'Cidade de Vidro',
+    year: 2018,
+    runtime: 121,
+    rating: null,
+    votes: 61000,
+    genres: ['Crime', 'Drama'],
+  })
+  expect(page.next).not.toBeNull()
+})
+
+describe('each filter alone', () => {
+  test('IMDb genres keep a film with any of them, named in Portuguese', async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(
+      browseCatalog({ genres: ['Romance', 'Sci-Fi'] }),
+    )
+
+    expect(page.films.map((f) => [f.id, f.genres])).toEqual([
+      ['tt9000102', ['Drama', 'Romance']],
+      ['tt9000105', ['Aventura', 'Ficção científica', 'Suspense']],
+      ['tt9004804', ['Romance']],
+      ['tt9053003', ['Ação', 'Ficção científica']],
+    ])
+    expect(page.total).toBe(4)
+    expect(page.next).toBeNull()
+  })
+
+  test('the year range holds both ends', async () => {
+    const fixture = useFixture()
+
+    expect(await ids(fixture, { since: 2022, until: 2022 })).toEqual([
+      'tt9000203',
+      'tt9001901',
+      'tt9000801',
+      'tt9028402',
+    ])
+  })
+
+  test('a country, by its Wikidata item', async () => {
+    const fixture = useFixture()
+
+    expect(await ids(fixture, { country: 'Q9055402' })).toEqual([
+      'tt9000102',
+      'tt9000402',
+    ])
+  })
+
+  test('an original language, by its Wikidata item', async () => {
+    const fixture = useFixture()
+
+    expect(await ids(fixture, { language: 'Q1321' })).toEqual([
+      'tt9000301',
+      'tt9000302',
+    ])
+  })
+
+  test('a minimum IMDb rating leaves out the films without one', async () => {
+    const fixture = useFixture()
+
+    expect(await ids(fixture, { minRating: 7 })).toEqual([
+      'tt9000104',
+      'tt9005605',
+    ])
+  })
+
+  test('a minimum of votes', async () => {
+    const fixture = useFixture()
+
+    expect(await ids(fixture, { minVotes: 50000 })).toEqual([
+      'tt9000601',
+      'tt9000701',
+      'tt9000103',
+      'tt9000602',
+    ])
+  })
+})
+
+test('filters combine with AND', async () => {
+  const fixture = useFixture()
+
+  const page = await fixture.ok(
+    browseCatalog({ genres: ['Drama'], since: 2015, language: 'Q5146' }),
+  )
+
+  expect(page.films.map((f) => f.id)).toEqual([
+    'tt9000103',
+    'tt9000102',
+    'tt9000104',
+  ])
+  expect(page.total).toBe(3)
+})
+
+describe('Clima (#557)', () => {
+  test("'assustador' keeps the IMDb Horror film, not the creepy thriller", async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(browseCatalog({ moods: ['assustador'] }))
+
+    // Grito no Sótão and Noite de Lobos are Horror; Rastro Frio is a Thriller whose own MovieLens tags are
+    // creepy and scary, and Porão Escuro a horror film only in Wikidata.
+    expect(page.films.map((f) => f.title)).toEqual([
+      'Noite de Lobos',
+      'Grito no Sótão',
+    ])
+  })
+
+  test('the same films as "Só de um Clima" among the Candidatos', async () => {
+    const fixture = useFixture()
+    // The 900-vote films (Grito no Sótão, Rastro Frio) become Candidatos.
+    const vars = weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900')
+    const recommended = async (onlyMoods?: string[]) =>
+      new Set(
+        (
+          await engineRecommendation(
+            fixture,
+            {
+              attendees: ['dono'],
+              count: 200,
+              ...(onlyMoods && { onlyMoods }),
+            },
+            vars,
+          )
+        ).films.map((f) => f.id),
+      )
+    const candidates = await recommended()
+
+    for (const mood of ['assustador', 'tenso', 'pra rir', 'leve', 'ação']) {
+      const browsed = (await walk(fixture, { moods: [mood], limit: 60 })).ids
+      const kept = [...(await recommended([mood]))].sort()
+
+      expect({ mood, any: kept.length > 0 }).toEqual({ mood, any: true })
+      expect({
+        mood,
+        ids: browsed.filter((id) => candidates.has(id)).sort(),
+      }).toEqual({ mood, ids: kept })
+    }
+  })
+
+  test('two Climas keep the films of either, and names match without accents', async () => {
+    const fixture = useFixture()
+
+    const either = await walk(fixture, { moods: ['Assustador', 'tenso'] })
+
+    expect(either.ids).toContain('tt9055701')
+    expect(either.ids).toContain('tt9055702')
+  })
+
+  test("'conhecido' and 'desconhecido' split the Catálogo at the [popularity] midpoint", async () => {
+    const fixture = useFixture()
+
+    const known = await walk(fixture, { moods: ['conhecido'], limit: 60 })
+    const unknown = await walk(fixture, { moods: ['desconhecido'], limit: 60 })
+
+    // 31,623 votes, between 1,000 and 1,000,000 on a log scale: Maré Baixa
+    // has 32,000, Ponte Aérea 22,000.
+    expect(known.ids).toContain('tt9000102')
+    expect(unknown.ids).toContain('tt9000201')
+    expect(known.total + unknown.total).toBe(118)
+    expect(known.ids.filter((id) => unknown.ids.includes(id))).toEqual([])
+  })
+
+  test('a name outside the vocabulary fails', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(browseCatalog({ moods: ['xpto'] }))
+
+    expect(errorOf(outcome).code).toBe('invalid_usage')
+    expect(errorOf(outcome).message).toContain("o Clima 'xpto'")
+  })
+})
+
+describe('for a Pessoa', () => {
+  test("'unseen' leaves out her Já vistos, 'seen' keeps only them", async () => {
+    const fixture = useFixture()
+
+    const pt = { language: 'Q5146', person: 'bruno' }
+    expect(await ids(fixture, { ...pt, seen: 'unseen' })).toEqual([
+      'tt9000104',
+      'tt9000105',
+      'tt9055801',
+    ])
+    expect(await ids(fixture, { ...pt, seen: 'seen' })).toEqual([
+      'tt9000103',
+      'tt9000101',
+      'tt9000102',
+      'tt9000301',
+    ])
+  })
+
+  test('with no Pessoa named, it is the logged-in Dono', async () => {
+    const fixture = useFixture()
+
+    const bruno = await ids(fixture, { language: 'Q5146', seen: 'seen' })
+    const vera = await fixture.run(
+      browseCatalog({ language: 'Q5146', seen: 'seen' }),
+      {},
+      { owner: 'vera' },
+    )
+
+    expect(bruno).toHaveLength(4)
+    expect(vera.output).toMatchObject({ films: [], total: 0 })
+  })
+
+  test('onWatchlist keeps only her current Watchlist', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      importLetterboxd({
+        person: 'teo',
+        original: 'letterboxd-teo.zip',
+        content: zipOf([
+          [
+            'watchlist.csv',
+            'Date,Name,Year,Letterboxd URI\n2024-10-01,Jardim Suspenso,2017,https://boxd.it/9b1\n',
+          ],
+        ]),
+        author: { name: 'Dono', email: 'dono@example.org' },
+      }),
+    )
+
+    const page = await fixture.ok(
+      browseCatalog({ person: 'teo', onWatchlist: true }),
+    )
+
+    expect(page.films.map((f) => f.id)).toEqual(['tt9000301'])
+    expect(page.total).toBe(1)
+  })
+
+  test('a name of no one fails', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(
+      browseCatalog({ person: 'ninguém', seen: 'unseen' }),
+    )
+
+    expect(errorOf(outcome).code).toBe('unknown_person')
+  })
+})
+
+describe('sort', () => {
+  test('by rating, the highest first, the films without one last, id breaks ties', async () => {
+    const fixture = useFixture()
+
+    expect((await ids(fixture, { sort: 'rating' })).slice(0, 5)).toEqual([
+      'tt9005605',
+      'tt9000104',
+      'tt9003401',
+      'tt9006714',
+      'tt9000101',
+    ])
+  })
+
+  test('by year, the newest first', async () => {
+    const fixture = useFixture()
+
+    expect((await ids(fixture, { sort: 'year' })).slice(0, 3)).toEqual([
+      'tt9000802',
+      'tt9000105',
+      'tt9000903',
+    ])
+  })
+
+  test('by title, in alphabetical order without accents', async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(browseCatalog({ sort: 'title', limit: 6 }))
+
+    expect(page.films.map((f) => f.title)).toEqual([
+      'A Casa das Marés',
+      'A Casa do Fim',
+      'A Última Estação',
+      'A Volta do Mar',
+      'Aliança Partida',
+      'Amor em Paris',
+    ])
+  })
+
+  test.each(BROWSE_SORTS)(
+    'the cursor walks the whole result by %s, with no repeat and no gap',
+    async (sort) => {
+      const fixture = useFixture()
+      const first = await fixture.ok(browseCatalog({ sort, limit: 60 }))
+      const second = await fixture.ok(
+        browseCatalog({ sort, limit: 60, cursor: first.next ?? 'none' }),
+      )
+      const whole = [...first.films, ...second.films].map((f) => f.id)
+
+      const walked = await walk(fixture, { sort, limit: 7 })
+
+      expect(walked.total).toBe(118)
+      expect(second.next).toBeNull()
+      expect(walked.ids).toEqual(whole)
+      expect(new Set(walked.ids).size).toBe(118)
+    },
+  )
+
+  test('the cursor of a filtered result walks only the filter', async () => {
+    const fixture = useFixture()
+
+    const walked = await walk(fixture, { genres: ['Drama'], limit: 4 })
+
+    expect(walked.total).toBe(18)
+    expect(new Set(walked.ids).size).toBe(18)
+  })
+})
+
+describe('invalid requests', () => {
+  test.each([0, 61, 2.5])('a limit of %s fails', async (limit) => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(browseCatalog({ limit }))
+
+    expect(outcome.exitCode).toBe(2)
+    expect(errorOf(outcome).code).toBe('invalid_usage')
+  })
+
+  test('a cursor that is not one, or from another sort, fails', async () => {
+    const fixture = useFixture()
+    const next = (await fixture.ok(browseCatalog({ limit: 2 }))).next ?? ''
+
+    for (const request of [
+      { cursor: 'lixo' },
+      { cursor: next, sort: 'title' as const },
+    ]) {
+      const outcome = await fixture.run(browseCatalog(request))
+      expect(errorOf(outcome).code).toBe('invalid_usage')
+    }
+  })
+})
+
+test('browseOptions: the genres, countries and languages in the Catálogo, with their films', async () => {
+  const fixture = useFixture()
+
+  const options = await fixture.ok(browseOptions)
+
+  expect(options.genres.slice(0, 3)).toEqual([
+    { id: 'Drama', label: 'Drama', films: 18 },
+    { id: 'Comedy', label: 'Comédia', films: 9 },
+    { id: 'Action', label: 'Ação', films: 4 },
+  ])
+  expect(options.genres).toHaveLength(13)
+  // The Climas of moods.toml, in the file's order, as the new Session's.
+  expect(options.moods.slice(0, 3)).toEqual(['leve', 'pra rir', 'tenso'])
+  expect(options.moods).toContain('conhecido')
+  expect(options.countries).toEqual([
+    { id: 'Q9055401', label: 'Brasil', films: 3 },
+    { id: 'Q9055402', label: 'Portugal', films: 2 },
+    { id: 'Q9055806', label: 'Terra Firme', films: 1 },
+  ])
+  expect(options.languages).toEqual([
+    { id: 'Q5146', label: 'português', films: 7 },
+    { id: 'Q1860', label: 'inglês', films: 5 },
+    { id: 'Q1321', label: 'espanhol', films: 2 },
+  ])
+})

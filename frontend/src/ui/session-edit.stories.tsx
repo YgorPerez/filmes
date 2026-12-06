@@ -2,6 +2,7 @@
 // the pages with no form: a told Session, a Dono who was not there.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
 import { SessionEditScreen } from './session-edit'
 
 const meta = {
@@ -14,11 +15,20 @@ const meta = {
         request: 'algo bom',
         moods: ['leve'],
         maxDuration: 120,
+        minDuration: 90,
         noSlow: true,
+        minRating: 8,
         similar: ['tt9006701'],
       },
       moods: ['leve', 'tenso', 'terror', 'conhecido', 'desconhecido'],
       noMoods: ['leve', 'tenso', 'terror'],
+      ours: TO_PICK,
+      attendees: ['bruno', 'iara'],
+      people: [
+        { person: 'bruno', name: 'Bruno', owner: true },
+        { person: 'iara', name: 'Iara', owner: false },
+        { person: 'teo', name: 'Teo', owner: false },
+      ],
     },
   },
 } satisfies Meta<typeof SessionEditScreen>
@@ -31,6 +41,7 @@ export const Filled: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByLabelText(/O pedido/)).toHaveValue('algo bom')
+    await expect(page.getByRole('checkbox', { name: /Iara/ })).toBeChecked()
     await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()
@@ -49,3 +60,32 @@ export const Told: Story = {
 }
 
 export const Absent: Story = { args: { page: 'absent' } }
+
+/** Só o que temos on, with the Casa's services (#500). */
+export const OnlyOursFromHousehold: Story = {
+  args: {
+    page: {
+      id: '2026-11-20-iara',
+      fields: { moods: [], onlyOurs: { services: [8, 1899] } },
+      attendees: ['bruno', 'iara'],
+      people: [
+        { person: 'bruno', name: 'Bruno', owner: true },
+        { person: 'iara', name: 'Iara', owner: false },
+      ],
+      moods: ['leve', 'tenso'],
+      noMoods: ['leve', 'tenso'],
+      ours: FROM_HOUSEHOLD,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('checkbox', { name: 'Só o que temos' }),
+    ).toBeChecked()
+    await expect(
+      page.getByText('Netflix e Max, da Casa do Bruno'),
+    ).toBeVisible()
+  },
+}
+/** "Salvar como Programa" went through (#635). */
+export const ProgramSaved: Story = { args: { programSaved: true } }

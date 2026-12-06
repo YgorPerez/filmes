@@ -2,7 +2,10 @@
 // "Ler" read, refused, and without the engine.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
+import { FROM_HOUSEHOLD, OFFERED } from './only-ours.fixture'
 import { SESSIONS } from './sessions.copy'
 
 const meta = {
@@ -11,7 +14,8 @@ const meta = {
     options: {
       people: [
         { person: 'bruno', name: 'Bruno', owner: true },
-        { person: 'iara', name: 'Iara', owner: false },
+        // Below the ruler's minimum: the rating mode beside her (#571).
+        { person: 'iara', name: 'Iara', owner: false, ratingMode: true },
         { person: 'quim', name: 'Quim', owner: false },
       ],
       moods: ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido'],
@@ -26,9 +30,27 @@ const meta = {
             maxDuration: 110,
             noSad: true,
           },
+          own: false,
         },
-        { name: 'Encontro', fields: { moods: ['tenso'], unseen: true } },
+        {
+          name: 'Encontro',
+          fields: { moods: ['tenso'], unseen: true },
+          own: false,
+        },
       ],
+      sliders: [POPULARITY],
+      popularTags: POPULAR_TAGS,
+      households: [
+        {
+          household: 'casa-do-bruno',
+          name: 'Casa do Bruno',
+          members: ['bruno', 'iara'],
+          memberNames: ['Bruno', 'Iara'],
+          defaults: { moods: ['leve'], noSad: true },
+          services: [],
+        },
+      ],
+      today: null,
     },
   },
 } satisfies Meta<typeof NewSession>
@@ -50,6 +72,32 @@ export const Empty: Story = {
   },
 }
 
+/** An open Session of today (#548): continue in it, or open another. */
+export const TodayOpen: Story = {
+  args: {
+    options: {
+      ...meta.args.options,
+      today: {
+        id: '2026-11-20-iara',
+        attendees: [
+          { person: 'bruno', name: 'Bruno', owner: true },
+          { person: 'iara', name: 'Iara', owner: false },
+        ],
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(SESSIONS.form.today(['Iara']))).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: SESSIONS.form.continueToday }),
+    ).toBeEnabled()
+    await expect(
+      canvas.getByRole('button', { name: SESSIONS.form.another }),
+    ).toBeEnabled()
+  },
+}
+
 export const WithSearch: Story = {
   args: {
     similar: 'tt9000101',
@@ -65,6 +113,8 @@ export const WithSearch: Story = {
             votes: 32000,
             rating: null,
             directors: ['Helena Prado'],
+            brTitle: null,
+            originalTitle: null,
             exact: false,
           },
         ],
@@ -98,10 +148,17 @@ export const ReadDraft: Story = {
         similar: ['tt9001904'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
+        watchlistOnly: true,
       },
       reading: {
-        understood: ['Presente: Iara', 'Clima: leve', 'só pra rir'],
+        understood: [
+          'Presente: Iara',
+          'Clima: leve',
+          'só pra rir',
+          'só das listas',
+        ],
         notUnderstood: ['pipoca', 'traz o vinho'],
         ambiguities: [
           {
@@ -119,6 +176,94 @@ export const ReadDraft: Story = {
   },
 }
 
+/** From a Casa with Serviços, Só o que temos on (#500). */
+export const OnlyOursFromHousehold: Story = {
+  args: {
+    options: {
+      ...meta.args.options,
+      households: [
+        {
+          household: 'casa-do-bruno',
+          name: 'Casa do Bruno',
+          members: ['bruno', 'iara'],
+          memberNames: ['Bruno', 'Iara'],
+          defaults: {},
+          services: FROM_HOUSEHOLD.household?.services ?? [],
+        },
+      ],
+      services: OFFERED,
+    },
+    draft: {
+      fields: {
+        attendees: ['bruno', 'iara'],
+        household: 'casa-do-bruno',
+        onlyOurs: {},
+      },
+      reading: null,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('checkbox', { name: 'Só o que temos' }),
+    ).toBeChecked()
+    await expect(
+      canvas.getByText('Netflix e Max, da Casa do Bruno'),
+    ).toBeVisible()
+  },
+}
+
+/** No Casa: the chip opens the picker for this Session (#500). */
+export const OnlyOursPicked: Story = {
+  args: {
+    options: { ...meta.args.options, services: OFFERED },
+    refusal: 'servicos',
+    draft: {
+      fields: { attendees: ['bruno'], onlyOurs: {} },
+      reading: null,
+    },
+  },
+}
+
 export const Refused: Story = { args: { refusal: 'presentes' } }
+
+/** Her own Programas after the fixed ones, tagged (#635). */
+export const OwnPrograms: Story = {
+  args: {
+    options: {
+      ...meta.args.options,
+      presets: [
+        ...meta.args.options.presets,
+        {
+          name: 'Sexta com a Iara',
+          fields: { moods: ['leve'], maxDuration: 120, noSad: true },
+          own: true,
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: 'Sexta com a Iara' }),
+    ).toBeEnabled()
+    await expect(canvas.getByText(/^seu · leve/)).toBeVisible()
+  },
+}
+
+/** "Salvar como Programa" came back with a name already taken (#635). */
+export const SaveProgramRefused: Story = {
+  args: { refusal: 'programa-usado' },
+}
+
+/** Past the Conta's open Sessions (#527): the form says so. */
+export const OverQuota: Story = {
+  args: { refusal: 'limite-sessoes' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(SESSIONS.refusals['limite-sessoes']),
+    ).toBeVisible()
+  },
+}
 
 export const Unavailable: Story = { args: { options: null } }

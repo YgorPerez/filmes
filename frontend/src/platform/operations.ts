@@ -1,5 +1,6 @@
 // Operações (map #72, W7), only for a Pessoa with `admin: true`: the push
-// of filmes-dados (#121's status, and a push now), `evaluate` with its live
+// of filmes-dados (#121's status, and a push now), the last run of the
+// daily Avisos (#584), `evaluate` with its live
 // progress and its report (#103), and the read-only SQL console (`consult`,
 // #102). The forms post to `/operacoes/acao`; the console is a GET of the
 // page, and the report downloads from `/operacoes/relatorio.md`. Server
@@ -13,10 +14,13 @@ import {
   consultSchema,
   evaluate,
   evaluationsFolder,
+  lastNotificationRun,
   progressTo,
   pushNow,
   pushStatus,
   readPeople,
+  replaySessions,
+  storeAnswers,
   type ConsultResult,
   type ConsultValue,
   type Engine,
@@ -24,10 +28,12 @@ import {
   type Evaluation,
   type EvaluationProgress,
   type Measures,
+  type NotificationRun,
   type OnlineMeasures,
   type Outcome,
   type PushStatus,
   type SchemaTable,
+  type SessionsReplay,
 } from '@filmes/engine'
 import {
   parseOperation,
@@ -134,15 +140,25 @@ export type EvaluationPanel = {
   previous: PreviousMeasure | null
 }
 
+/** The replay of the Sessions (#553), or why the engine could not. */
+export type ReplayAnswer =
+  | SessionsReplay
+  | { error: { code: string; message: string } }
+
 /** What `/operacoes` shows; `push` is null when the engine cannot run
  * here. */
 export type OperationsPage = {
   push: PushStatus | null
   evaluation: EvaluationPanel
   consult: ConsultAnswer | null
+  /** Only when the query asked for it (`repetir=sim`). */
+  replay: ReplayAnswer | null
   /** The tables and views the console can read; null when the engine
    * cannot say. */
   schema: SchemaTable[] | null
+  /** The daily Avisos' last run (#584); null before the first, or when the
+   * engine cannot say. */
+  notifications: NotificationRun | null
 }
 
 /** What the screen needs from the engine. */
@@ -153,7 +169,9 @@ export interface Operations {
   /** Every Pessoa's slug and name. */
   people(): Promise<Outcome<readonly { slug: string; name: string }[]>>
   push(): Promise<Outcome<PushStatus>>
+  notificationRun(): Promise<Outcome<NotificationRun | null>>
   evaluationsFolder(): Promise<Outcome<string>>
+  replaySessions(): Promise<Outcome<SessionsReplay>>
   evaluate(
     grid: boolean,
     listen: (event: EvaluationProgress) => void,
@@ -174,7 +192,9 @@ export function operationsFromEngine(engine: Engine): Operations {
     pushStatus: () => engine.run(pushStatus),
     people: () => engine.run(readPeople),
     push: () => engine.run(pushNow),
+    notificationRun: () => engine.run(lastNotificationRun),
     evaluationsFolder: () => engine.run(evaluationsFolder),
+    replaySessions: () => engine.run(replaySessions),
     evaluate: (grid, listen) =>
       engine.run(evaluate({ grid, onProgress: progressTo(listen) })),
   }
@@ -417,21 +437,35 @@ export async function consultAnswer(
   return { sql, error: outcome.output.error }
 }
 
-/** What `/operacoes` shows, with the console's answer when `sql` came. */
+/** The replay of the Sessions, or the engine's error. */
+async function replayAnswer(operations: Operations): Promise<ReplayAnswer> {
+  const outcome = await operations.replaySessions()
+  if (outcome.exitCode === 0) return outcome.output
+  logEngineError(outcome)
+  return { error: outcome.output.error }
+}
+
+/** What `/operacoes` shows, with the console's answer when `sql` came and
+ * the replay of the Sessions when `replay` is asked. */
 export async function operationsPage(
   operations: Operations,
   runs: EvaluationRuns,
   sql: string | undefined,
+  replay = false,
 ): Promise<OperationsPage> {
   const status = await operations.pushStatus()
   if (status.exitCode !== 0) logEngineError(status)
   const schema = await operations.schema()
   if (schema.exitCode !== 0) logEngineError(schema)
+  const notifications = await operations.notificationRun()
+  if (notifications.exitCode !== 0) logEngineError(notifications)
   return {
     push: status.exitCode === 0 ? status.output : null,
     evaluation: await evaluationPanel(operations, runs),
     consult: sql === undefined ? null : await consultAnswer(operations, sql),
+    replay: replay ? await replayAnswer(operations) : null,
     schema: schema.exitCode === 0 ? [...schema.output] : null,
+    notifications: notifications.exitCode === 0 ? notifications.output : null,
   }
 }
 
@@ -532,8 +566,8 @@ let runs: EvaluationRuns | undefined
 const appRuns = () => (runs ??= new EvaluationRuns(appOperations()))
 
 /** `/operacoes` for the app. */
-export const appOperationsPage = (sql: string | undefined) =>
-  operationsPage(appOperations(), appRuns(), sql)
+export const appOperationsPage = (sql: string | undefined, replay = false) =>
+  operationsPage(appOperations(), appRuns(), sql, replay)
 
 /** The evaluation's progress for the app. */
 export const appEvaluationPanel = () =>
@@ -544,12 +578,12 @@ export const appPushAlert = (owner: Operator) =>
   pushAlert(owner, appOperations())
 
 /** The report's download for the app. */
-export const serveReportDownload = (request: Request) =>
-  reportDownload(request, appPoster(request).owner, appOperations())
+export const serveReportDownload = async (request: Request) =>
+  reportDownload(request, (await appPoster(request)).owner, appOperations())
 
 /** The form's route for the app: the logged-in Dono, the process's engine. */
-export const serveOperationsAction = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveOperationsAction = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return operationsAction(request, owner, appOperations(), appRuns(), origin)
 }
 
@@ -558,7 +592,11 @@ export const serveOperationsAction = (request: Request) => {
 // `GET /saude` (#258): whether this app can serve from the database it was
 // given. The deploy's swap probes it on the new container before Nginx moves
 // over (`scripts/deploy-plan.ts`), so code whose schema does not match the
-// live database never goes live. Says one word, nothing about the server.
+// live database never goes live. It also reads the store (`storeAnswers`):
+// an unreadable users.sqlite or filmes-dados is `sem-dados`, so a container
+// that cannot reach the user data never goes live either (#483), and
+// `check-live.ts` asks it from outside. Says one word, nothing about the
+// server.
 
 /** The word for each state; anything else the engine refused is `falha`. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -568,10 +606,13 @@ const WORDS: Readonly<Record<string, string>> = {
 
 export async function health(engine: Engine): Promise<Response> {
   const outcome = await engine.run(checkDatabase)
+  const store = outcome.exitCode === 0 ? await engine.run(storeAnswers) : null
   const word =
-    outcome.exitCode === 0
-      ? 'ok'
-      : (WORDS[outcome.output.error.code] ?? 'falha')
+    outcome.exitCode !== 0
+      ? (WORDS[outcome.output.error.code] ?? 'falha')
+      : store?.exitCode === 0
+        ? 'ok'
+        : 'sem-dados'
   return new Response(`${word}\n`, {
     status: word === 'ok' ? 200 : 503,
     headers: {

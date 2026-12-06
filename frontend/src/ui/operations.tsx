@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type {
   OperationsNotice,
   OperationsRefusal,
@@ -8,22 +9,27 @@ import { jobKey } from './evaluation-job'
 import { ConsultSection } from './operations-console'
 import { EvaluationSection } from './operations-evaluation'
 import { OPERATIONS } from './operations.copy'
+import { NotificationsSection } from './operations-notifications'
 import { Alert } from './operations-parts'
 import { PushSection } from './operations-push'
+import { ReplaySection } from './operations-replay'
 
-/** `/operacoes`, for an admin: the push of filmes-dados, `evaluate` with
- * its progress, and the console. While pushes fail, the push comes first,
+/** `/operacoes`, for an admin: the push of filmes-dados, the daily Avisos,
+ * `evaluate` with its progress, the console and the replay of the Sessions. While pushes fail, the push comes first,
  * across the column: it is what needs doing. */
 export function Operations({
   page,
   notice,
   refusal,
   readEvaluation,
+  children,
 }: {
   page: OperationsPage
   notice?: OperationsNotice
   refusal?: OperationsRefusal
   readEvaluation: () => Promise<EvaluationPanel>
+  /** What other screens add at the foot: the Denúncias (#604). */
+  children?: ReactNode
 }) {
   const showRefusal =
     refusal && (refusal !== 'sem-pasta' || page.evaluation.folder !== 'unset')
@@ -42,10 +48,11 @@ export function Operations({
           schema={page.schema}
           quiet={failing}
         />
-        {!failing && (
-          // Beside a long console, the push stays in view.
-          <div className="min-[900px]:sticky min-[900px]:top-xl">{push}</div>
-        )}
+        <div className="flex flex-col gap-3xl min-[900px]:sticky min-[900px]:top-xl">
+          {/* Beside a long console, the push stays in view. */}
+          {!failing && push}
+          <NotificationsSection run={page.notifications} />
+        </div>
       </div>
       <EvaluationSection
         key={jobKey(page.evaluation.job)}
@@ -53,6 +60,8 @@ export function Operations({
         read={readEvaluation}
         started={notice === 'avaliando'}
       />
+      <ReplaySection replay={page.replay} />
+      {children}
     </main>
   )
 }

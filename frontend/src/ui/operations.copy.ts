@@ -84,6 +84,22 @@ export const OPERATIONS = {
       `O envio dos dados falhou ${failures} vezes seguidas. ${commits(pending)} na fila.`,
     bannerLink: 'Ver Operações',
   },
+  notifications: {
+    title: 'Avisos do dia',
+    lead: 'Todo dia ao meio-dia, os Lembretes vão para os aparelhos inscritos.',
+    never: 'Nenhum envio ainda.',
+    last: (iso: string) => `Último envio em ${time(iso)}.`,
+    counts: (sent: number, dropped: number, failed: number) =>
+      [
+        sent === 1 ? '1 enviado' : `${count(sent)} enviados`,
+        dropped === 1
+          ? '1 aparelho tirado'
+          : `${count(dropped)} aparelhos tirados`,
+        failed === 1 ? '1 falha' : `${count(failed)} falhas`,
+      ].join(' · '),
+    unfinished: (iso: string) =>
+      `O envio de ${time(iso)} começou e não terminou. O de amanhã tenta de novo.`,
+  },
   evaluation: {
     title: 'Avaliar a Recomendação',
     lead: 'Compara as Recomendações com as Notas e com o Feedback das últimas Sessões. O relatório fica salvo com a data de hoje; outro no mesmo dia o substitui.',
@@ -236,5 +252,23 @@ export const OPERATIONS = {
     } as Record<string, string>,
     other: 'Não foi possível consultar o banco agora. Tente mais tarde.',
     null: 'NULL',
+  },
+  replay: {
+    title: 'Repetir as Sessões',
+    lead: 'Refaz o primeiro pedido de cada Sessão com o motor de hoje, só com o que se sabia no dia dela, e compara o top 5 com o que a Sessão recusou. Não grava nada.',
+    run: 'Repetir as Sessões',
+    none: 'Nenhuma Sessão com filmes para repetir.',
+    failed: 'Não foi possível repetir as Sessões agora. Tente mais tarde.',
+    summary: 'Média das Sessões',
+    sessions: (n: number) => (n === 1 ? '1 Sessão' : `${count(n)} Sessões`),
+    refused: 'Já vi ou Trocado no top 5',
+    votes: 'Votos no IMDb (média do top 5)',
+    old: 'Do top 5 antes de 1970',
+    session: 'Sessão',
+    table: 'Cada Sessão repetida',
+    number: (value: number | null) => (value === null ? '—' : decimal(value)),
+    votesOf: (value: number | null) =>
+      value === null ? '—' : count(Math.round(value)),
+    percent,
   },
 } as const

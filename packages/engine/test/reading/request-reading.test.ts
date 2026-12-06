@@ -12,6 +12,7 @@ import {
   withAddition,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
+import { titledCatalog } from '../titled-catalog.ts'
 
 const change = (sql: string) =>
   Effect.gen(function* () {
@@ -92,6 +93,110 @@ describe('each kind of field alone', () => {
     expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
   })
 
+  // #540: "umas 2h30" is about that, so a quarter of an hour more.
+  test.each([
+    ['umas 2h30', 165],
+    ['umas 2 horas e meia', 165],
+    ['cerca de 2h', 135],
+    ['por volta de 90 minutos', 105],
+    ['mais ou menos 1h30', 105],
+  ])('approximate duration: "%s" is %i minutes', async (text, minutes) => {
+    expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
+  })
+
+  test.each([
+    ['nada curto', 90],
+    ['filme longo', 90],
+    ['não estou afim de ver filme curto', 90],
+    ['mais de 1h30', 90],
+    ['pelo menos 2h', 120],
+    ['no mínimo 100 minutos', 100],
+  ])('minimum duration: "%s" is %i minutes', async (text, minutes) => {
+    expect(await fields(useFixture(), text)).toEqual({ minDuration: minutes })
+  })
+
+  test('"entre 1h30 e 2h" is both ends', async () => {
+    const reading = await read(useFixture(), 'entre 1h30 e 2h')
+
+    expect(reading.request).toEqual({ minDuration: 90, maxDuration: 120 })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['entre 1h30 e 2h', 'de 1h30 a 2h'],
+    ])
+  })
+
+  test.each([
+    ['nota 8 ou mais', 8],
+    ['nota acima de 7,5', 7.5],
+    ['com nota mínima 9', 9],
+    ['nota 8.5 pra cima no IMDb', 8.5],
+    ['bem avaliado', 8],
+    ['filmes bem avaliados', 8],
+  ])('Nota mínima: "%s" is %d', async (text, rating) => {
+    expect(await fields(useFixture(), text)).toEqual({ minRating: rating })
+  })
+
+  test('a Nota mínima reads as its Restrição, and one off the steps is not read', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'nota 8 ou mais')
+    expect(reading.understood).toEqual([
+      {
+        field: 'minRating',
+        words: 'nota 8 ou mais',
+        label: 'nota 8+ no IMDb',
+        request: { minRating: 8 },
+      },
+    ])
+
+    expect((await read(fixture, 'nota 8,3')).request).toEqual({})
+    expect((await read(fixture, 'nota 6')).request).toEqual({})
+  })
+
+  test.each([
+    ['um do Helena Prado', 'Q9000001'],
+    ['uma da Helena', 'Q9000001'],
+    ['com a Rita Lobo', 'Q9001902'],
+    ['dirigido por Helena Prado', 'Q9000001'],
+  ])('Com fulano: "%s" is %s', async (text, id) => {
+    expect(await fields(useFixture(), text)).toEqual({ withPeople: [id] })
+  })
+
+  test('Com fulano reads as its Restrição, beside the other items', async () => {
+    const reading = await read(useFixture(), 'um da Helena Prado até 2h')
+
+    expect(reading.request).toEqual({
+      withPeople: ['Q9000001'],
+      maxDuration: 120,
+    })
+    expect(reading.understood[0]).toEqual({
+      field: 'withPeople',
+      words: 'da Helena Prado',
+      label: 'com Helena Prado',
+      request: { withPeople: ['Q9000001'] },
+    })
+  })
+
+  test('a name of two people of the Catálogo is not understood, never guessed', async () => {
+    // Two directors are called Lia Moura in the fixture.
+    const reading = await read(useFixture(), 'um da Lia Moura')
+
+    expect(reading.request).toEqual({})
+    expect(reading.ambiguities).toEqual([])
+    expect(reading.notUnderstood).toEqual(['Lia Moura'])
+  })
+
+  test("a Pessoa's name stays a Presente", async () => {
+    expect(await fields(useFixture(), 'com a Iara')).toEqual({
+      attendees: ['iara'],
+    })
+  })
+
+  test('"muito conhecido" stays the Clima of popularity', async () => {
+    expect(await fields(useFixture(), 'muito conhecido')).toEqual({
+      moods: ['conhecido'],
+    })
+  })
+
   test.each([
     ['tem criança de 7', 7],
     ['com uma criança de 7 anos', 7],
@@ -168,6 +273,28 @@ describe('each kind of field alone', () => {
       'nada lento',
       'nada triste',
     ])
+  })
+
+  test.each(['nada violento', 'sem violência', 'sem tiroteio', 'sem sangue'])(
+    '"%s" is nada violento (#539)',
+    async (text) => {
+      const reading = await read(useFixture(), `algo pra hoje, ${text}`)
+
+      expect(reading.request).toEqual({ noViolence: true })
+      expect(reading.understood.map((i) => i.label)).toEqual(['nada violento'])
+    },
+  )
+
+  test.each([
+    'das nossas listas',
+    'da watchlist',
+    'só da nossa lista',
+    'da lista de quem quer ver',
+  ])('só das listas: "%s"', async (text) => {
+    const reading = await read(useFixture(), text)
+
+    expect(reading.request).toEqual({ watchlistOnly: true })
+    expect(reading.understood.map((i) => i.label)).toEqual(['só das listas'])
   })
 
   test.each([
@@ -286,6 +413,35 @@ describe('Parecido', () => {
         request: { similar: ['tt9001904'] },
       },
     ])
+  })
+
+  test('a Brazilian title finds the film (#469)', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, {
+      titles: [['tt9001904', 'O Poderoso Chefão', 'IMDb BR']],
+    })
+
+    const reading = await fixture.ok(
+      readRequest({ text: 'parecido com o poderoso chefao' }),
+      vars,
+    )
+
+    expect(reading.request).toEqual({ similar: ['tt9001904'] })
+  })
+
+  test('a Brazilian title that is the whole query wins over the others (#469)', async () => {
+    const fixture = useFixture()
+    // "Mar" is inside Maré Baixa, Mar Aberto, Café Amargo...
+    const vars = await titledCatalog(fixture, {
+      titles: [['tt9001904', 'Mar', 'IMDb BR']],
+    })
+
+    const reading = await fixture.ok(
+      readRequest({ text: 'parecido com Mar' }),
+      vars,
+    )
+
+    expect(reading.request).toEqual({ similar: ['tt9001904'] })
   })
 
   test('the whole title wins over one that starts with it', async () => {
@@ -465,6 +621,118 @@ describe('the whole sentence', () => {
     })
   })
 
+  test('a tag of the vocabulary after "tipo", "com a tag" or "só" (#587)', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'tipo enemies to lovers, nada lento')
+    expect(reading.request).toEqual({
+      tags: ['enemies to lovers'],
+      noSlow: true,
+    })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['tipo enemies to lovers', 'tag enemies to lovers'],
+      ['nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'com a tag Feel Good Movie')).toEqual({
+      tags: ['feel good movie'],
+    })
+    expect(await fields(fixture, 'só enemies to lovers')).toEqual({
+      onlyTags: ['enemies to lovers'],
+      tags: ['enemies to lovers'],
+    })
+    expect(await fields(fixture, 'só terror')).toEqual({
+      onlyMoods: ['assustador'],
+      moods: ['assustador'],
+    })
+  })
+
+  test('"só o que temos" asks for the Casa’s services; "só na Netflix", for that one (#496)', async () => {
+    const fixture = useFixture()
+
+    const ours = await read(fixture, 'só o que temos, nada lento')
+    expect(ours.request).toEqual({ onlyOurs: {}, noSlow: true })
+    expect(ours.understood.map((i) => [i.field, i.words, i.label])).toEqual([
+      ['onlyOurs', 'só o que temos', 'só no que vocês têm'],
+      ['noSlow', 'nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'somente o que a gente tem')).toEqual({
+      onlyOurs: {},
+    })
+
+    const netflix = await read(fixture, 'só na Netflix')
+    expect(netflix.request).toEqual({ onlyOurs: { services: [8] } })
+    expect(netflix.understood.map((i) => i.label)).toEqual(['só Netflix'])
+    expect(await fields(fixture, 'só na netflix e só no prime video')).toEqual({
+      onlyOurs: { services: [8, 119] },
+    })
+    expect(await fields(fixture, 'Netflix')).toEqual({})
+  })
+
+  test('a genre noun as the head of its clause is the only Clima', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(
+      fixture,
+      'filme de romance pra ver com uma garota',
+    )
+
+    expect(reading.request).toEqual({
+      onlyMoods: ['romântico'],
+      moods: ['romântico'],
+    })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['filme de romance', 'só romântico'],
+    ])
+    expect(await fields(fixture, 'suspense')).toEqual({
+      onlyMoods: ['tenso'],
+      moods: ['tenso'],
+    })
+    expect(await fields(fixture, 'terror')).toEqual({
+      onlyMoods: ['assustador'],
+      moods: ['assustador'],
+    })
+    expect(await fields(fixture, 'um suspense, nada lento')).toEqual({
+      onlyMoods: ['tenso'],
+      moods: ['tenso'],
+      noSlow: true,
+    })
+  })
+
+  test('the genre noun after a Clima adjective still heads the request', async () => {
+    const fixture = useFixture()
+
+    expect(await fields(fixture, 'Filme leve, de romance')).toEqual({
+      moods: ['leve', 'romântico'],
+      onlyMoods: ['romântico'],
+    })
+    expect(await fields(fixture, 'filme leve de romance')).toEqual({
+      moods: ['leve', 'romântico'],
+      onlyMoods: ['romântico'],
+    })
+    expect(await fields(fixture, 'romance leve')).toEqual({
+      moods: ['romântico', 'leve'],
+      onlyMoods: ['romântico'],
+    })
+  })
+
+  test('a Clima as an adjective or a hedged noun only pulls the order', async () => {
+    const fixture = useFixture()
+
+    expect(await fields(fixture, 'algo meio romântico')).toEqual({
+      moods: ['romântico'],
+    })
+    expect(await fields(fixture, 'algo tenso')).toEqual({ moods: ['tenso'] })
+    expect(await fields(fixture, 'com um pouco de romance')).toEqual({
+      moods: ['romântico'],
+    })
+    expect(await fields(fixture, 'pode ser um terror')).toEqual({
+      moods: ['assustador'],
+    })
+    expect(await fields(fixture, 'um terror, pode ser')).toEqual({
+      moods: ['assustador'],
+    })
+  })
+
   test('a Clima of popularity turned away is its opposite', async () => {
     const fixture = useFixture()
 
@@ -593,6 +861,129 @@ describe('the whole sentence', () => {
   })
 })
 
+describe('the Painel in words', () => {
+  test.each([
+    [
+      'algo bem conhecido',
+      { popularity: 1 },
+      'Conhecido ↔ Desconhecido: bem conhecido',
+    ],
+    [
+      'um mais famoso',
+      { popularity: 2 },
+      'Conhecido ↔ Desconhecido: conhecido',
+    ],
+    [
+      'algo mais desconhecido',
+      { popularity: 4 },
+      'Conhecido ↔ Desconhecido: desconhecido',
+    ],
+    [
+      'algo bem desconhecido',
+      { popularity: 5 },
+      'Conhecido ↔ Desconhecido: bem desconhecido',
+    ],
+    ['algo bem leve', { tone: 1 }, 'Leve ↔ Pesado: bem leve'],
+    ['algo mais leve', { tone: 2 }, 'Leve ↔ Pesado: mais leve'],
+    ['algo pesado', { tone: 4 }, 'Leve ↔ Pesado: mais pesado'],
+    ['algo bem pesado', { tone: 5 }, 'Leve ↔ Pesado: bem pesado'],
+    ['um lançamento', { era: 1 }, 'Novo ↔ Clássico: de 2015 pra cá'],
+    ['algo recente', { era: 2 }, 'Novo ↔ Clássico: de 2000 pra cá'],
+    ['um clássico', { era: 4 }, 'Novo ↔ Clássico: até 1999'],
+    ['algo antigo', { era: 4 }, 'Novo ↔ Clássico: até 1999'],
+    ['algo bem antigo', { era: 5 }, 'Novo ↔ Clássico: até 1979'],
+    [
+      'sem arriscar',
+      { discovery: 1 },
+      'Conhecido do gosto ↔ Descoberta: só o conhecido',
+    ],
+    [
+      'me surpreenda',
+      { discovery: 4 },
+      'Conhecido do gosto ↔ Descoberta: 40% de apostas',
+    ],
+    [
+      'arrisca',
+      { discovery: 4 },
+      'Conhecido do gosto ↔ Descoberta: 40% de apostas',
+    ],
+    [
+      'filmes variados',
+      { variety: 3 },
+      'Parecidos entre si ↔ Variados: variados',
+    ],
+    [
+      'bem variados',
+      { variety: 4 },
+      'Parecidos entre si ↔ Variados: bem variados',
+    ],
+  ])('"%s" puts the slider on its step', async (text, panel, label) => {
+    const reading = await read(useFixture(), text)
+
+    expect(reading.request).toEqual({ panel })
+    expect(reading.understood.map((i) => i.label)).toEqual([label])
+    expect(reading.notUnderstood).toEqual([])
+  })
+
+  test('the Climas keep their own words', async () => {
+    const reading = await read(useFixture(), 'algo desconhecido e leve')
+
+    expect(reading.request).toEqual({ moods: ['desconhecido', 'leve'] })
+  })
+
+  test.each(['nada clássico', 'não quero nada pesado', 'sem nada recente'])(
+    '"%s" is not read as that end',
+    async (text) => {
+      const reading = await read(useFixture(), text)
+
+      expect(reading.request).toEqual({})
+      expect(reading.understood).toEqual([])
+    },
+  )
+
+  test('several sliders in one sentence, the last step of each', async () => {
+    expect(
+      await fields(
+        useFixture(),
+        'um clássico mais desconhecido, bem pesado, ou melhor, bem antigo',
+      ),
+    ).toEqual({ panel: { era: 5, popularity: 4, tone: 5 } })
+  })
+
+  test('a slider the Painel does not have is invalid_config', async () => {
+    const fixture = useFixture()
+    breakVocabulary(fixture, /\[panel\.variety\]/, '[panel.volume]')
+
+    expect(await fixture.run(readRequest({ text: 'algo' }))).toMatchObject({
+      output: { error: { code: 'invalid_config' } },
+    })
+  })
+
+  test('a step outside 1 to 5 is invalid_config', async () => {
+    const fixture = useFixture()
+    breakVocabulary(
+      fixture,
+      /\n2 = \["um pouco variado"/,
+      '\n6 = ["um pouco variado"',
+    )
+
+    expect(await fixture.run(readRequest({ text: 'algo' }))).toMatchObject({
+      output: { error: { code: 'invalid_config' } },
+    })
+  })
+
+  test('an Acrescentar sets a step over the panel asked, the other sliders kept', async () => {
+    const reading = await useFixture().ok(
+      readRequest({ text: 'mais desconhecido', fields: ADDITION_FIELDS }),
+      {},
+    )
+
+    expect(
+      withAddition({ panel: { era: 4, popularity: 2 } }, reading.request),
+    ).toEqual({ panel: { era: 4, popularity: 4 } })
+  })
+})
+
 describe('the Acrescentar', () => {
   const add = (fixture: Fixture, text: string) =>
     fixture.ok(readRequest({ text, fields: ADDITION_FIELDS }), {})
@@ -663,6 +1054,15 @@ describe('the Acrescentar', () => {
       similar: ['tt9001904'],
       noSad: true,
     })
+  })
+
+  test('other people of Com fulano replace the ones there (#649)', () => {
+    expect(
+      withAddition(
+        { attendees: ['bruno'], withPeople: ['Q9000001'] },
+        { withPeople: ['Q9001902'] },
+      ),
+    ).toEqual({ attendees: ['bruno'], withPeople: ['Q9001902'] })
   })
 
   test('keeps the year range and the Parecido it does not name', () => {

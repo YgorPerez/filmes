@@ -3,8 +3,13 @@
 import { makeEngine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { filmParam, searchParam, similarParam } from '#/content/catalog-search'
-import { catalogSearch } from './catalog-search'
+import {
+  filmParam,
+  searchParam,
+  similarParam,
+  withPeopleParam,
+} from '#/content/catalog-search'
+import { catalogSearch, tagSearch } from './catalog-search'
 
 const withEngine = async <A>(
   vars: Record<string, string | undefined>,
@@ -38,6 +43,20 @@ describe('catalogSearch', () => {
       expect(people.found.people.map((p) => p.id)).toEqual([
         'Q9000006',
         'Q9006701',
+      ])
+    })
+  })
+
+  it('finds only people for "Com" (#650), by name or by QID', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (run) => {
+      const byName = await catalogSearch(run, 'fronteira', 'people')
+      const byId = await catalogSearch(run, 'Q9000006', 'people')
+      if (!('found' in byName) || !('found' in byId)) throw new Error('refused')
+      expect(byName.found.films).toEqual([])
+      expect(byName.found.series).toEqual([])
+      expect(byId.found.people.map((p) => [p.id, p.label])).toEqual([
+        ['Q9000006', 'Lia Moura'],
       ])
     })
   })
@@ -79,9 +98,33 @@ describe('the query values', () => {
     expect(similarParam(['tt1'])).toBeUndefined()
   })
 
+  it('takes the people of "Com" as Wikidata ids (#650)', () => {
+    expect(withPeopleParam('Q1, Q2,Q1,tt3,,')).toBe('Q1,Q2')
+    expect(withPeopleParam('tt3')).toBeUndefined()
+    expect(withPeopleParam(['Q1'])).toBeUndefined()
+  })
+
   it('takes one IMDb id as the film', () => {
     expect(filmParam('tt9000101')).toBe('tt9000101')
     expect(filmParam('Q1')).toBeUndefined()
     expect(filmParam(undefined)).toBeUndefined()
+  })
+})
+
+describe('tagSearch (#588)', () => {
+  it('finds the tags of the vocabulary, and says a query is too short', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (run) => {
+      expect(await tagSearch(run, 'enemies')).toEqual({
+        query: 'enemies',
+        found: [
+          { name: 'enemies to lovers', label: null, sources: ['movielens'] },
+        ],
+      })
+      expect(await tagSearch(run, 'e')).toEqual({
+        query: 'e',
+        refused: 'curta',
+      })
+    })
   })
 })

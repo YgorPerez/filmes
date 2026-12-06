@@ -16,6 +16,7 @@ import {
   readSession,
   sessionDuration,
   sessionGuests,
+  sessionJoinCode,
   sessionVersions,
   sessionVoters,
   shownFilms,
@@ -25,13 +26,18 @@ import {
   type PublicFilmCard,
   type ShownFilm,
   type VoteValue,
+  type WatchProviders,
   type YamlMapping,
 } from '@filmes/engine'
+import { field } from '#/content/form-fields'
 import {
   sessionLinkPath,
+  sessionLinkSearch,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { openAuthDatabase } from './auth-database'
+import { linkWanted, type WantedList } from './household-list-wanted'
+import { fromThisSite } from './same-site'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
@@ -85,6 +91,12 @@ export type SessionLinkView = {
    * it: the first film of the group order, with its Motivo as the chosen
    * Presente's sheet has it (the opener's names everyone). */
   tonight?: LinkTonight
+  /** The Lista da Casa of the Session's Casa (#502), when the chosen
+   * Presente is in it, and the Dono who signs her changes to it. */
+  wanted?: { list: WantedList; signer: string }
+  /** Todos toparam (#647): the films every Presente sent a yes to, in the
+   * group order, while no Dono confirmed tonight's film; absent with none. */
+  allYes?: string[]
 }
 
 /** Tonight's film on the link. */
@@ -93,9 +105,11 @@ export type LinkTonight = {
   title: string
   reason: string | null
   confirmed: boolean
+  /** Where to watch it in Brazil (#482), as the Cartaz's card has it. */
+  watchProviders?: WatchProviders
 }
 
-function signingKey(path: string, issue: boolean): Uint8Array | null {
+export function signingKey(path: string, issue: boolean): Uint8Array | null {
   using db = openAuthDatabase(path)
   const select = db.prepare('SELECT secret FROM session_link_key WHERE id = 1')
   const existing = select.get()
@@ -116,23 +130,101 @@ function sign(session: string, key: Uint8Array) {
     .digest('base64url')
 }
 
+/** How long a Como foi link opens (#581): 14 days from the day it was
+ * issued. */
+const QUICK_REACTION_DAYS = 14
+const DAY_MS = 86_400_000
+
+const quickReactionMac = (
+  session: string,
+  person: string,
+  day: string,
+  key: Uint8Array,
+) =>
+  createHmac('sha256', key)
+    .update('como-foi:v1\0')
+    .update(`${session}\0${person}\0${day}`)
+    .digest('base64url')
+
+/** The key of a Como foi link (#581): the day it was issued (`YYYYMMDD`)
+ * and the HMAC, with the Session link's key, over the Session, the
+ * Presente, `como-foi` and that day. Null without a key yet. */
+export function quickReactionKey(
+  session: string,
+  person: string,
+  today: string,
+  database: string,
+): string | null {
+  const key = signingKey(database, true)
+  const day = today.replaceAll('-', '')
+  return key ? `${day}.${quickReactionMac(session, person, day, key)}` : null
+}
+
+/** Whether `chave` is the Como foi key of the Session and the Presente,
+ * issued at most 14 days before `today`. */
+export function quickReactionSigned(
+  session: string,
+  person: string,
+  chave: string,
+  today: string,
+  database: string,
+): boolean {
+  const parts = /^(\d{4})(\d{2})(\d{2})\.([\w-]{43})$/u.exec(chave)
+  if (parts === null) return false
+  const [, year, month, day, mac] = parts
+  const age =
+    (Date.parse(today) - Date.parse(`${year}-${month}-${day}`)) / DAY_MS
+  if (!(age >= 0 && age <= QUICK_REACTION_DAYS)) return false
+  const key = signingKey(database, false)
+  return (
+    key !== null &&
+    timingSafeEqual(
+      Buffer.from(mac!),
+      Buffer.from(
+        quickReactionMac(session, person, `${year}${month}${day}`, key),
+      ),
+    )
+  )
+}
+
 async function openSession(engine: Engine, session: string) {
   const result = await engine.run(readSession(session))
   if (result.exitCode !== 0 || !isOpen(result.output.frontmatter)) return null
   return result.output.frontmatter
 }
 
-/** The shareable address of `session`, signed: no check of who asks.
+/** The Presente the link names, when the link is good, its Session open
+ * and she is among its Presentes; never the Dono who opened it, whom the
+ * link alone does not speak for (#376). */
+export async function linkAttendee(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+): Promise<string | null> {
+  const session = signedSession(search, database)
+  if (session === null || !search.presente) return null
+  const front = await openSession(engine, session)
+  if (!front) return null
+  const owner = yamlToJson(front.get('owner') ?? null)
+  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  return search.presente !== owner && attendees.includes(search.presente)
+    ? search.presente
+    : null
+}
+
+/** The shareable address of `session`, signed, with `person` chosen when
+ * given (the Convite, #585): no check of who asks.
  * The MCP's `billboard` tool checks that itself (#396). */
 export function signedSessionLink(
   session: string,
   database: string,
   origin: string | undefined,
+  person?: string,
 ): string | null {
   if (!origin) return null
   const key = signingKey(database, true)
   return key
-    ? new URL(sessionLinkPath(session, sign(session, key)), origin).href
+    ? new URL(sessionLinkPath(session, sign(session, key), person), origin).href
     : null
 }
 
@@ -150,11 +242,21 @@ export async function issueSessionLink(
   return signedSessionLink(session, database, origin)
 }
 
+/** The open Session's join code (#646), given now when it has none; null
+ * when the engine could not (the Cartaz shows the QR alone). */
+export async function joinCodeFor(
+  session: string,
+  engine: Engine,
+): Promise<string | null> {
+  const result = await engine.run(sessionJoinCode(session))
+  return result.exitCode === 0 ? result.output : null
+}
+
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 /** The Session whose signature `chave` carries, or null: the link was
  * issued for it. */
-function signed(
+export function signedSession(
   { sessao, chave }: SessionLinkSearch,
   database: string,
 ): string | null {
@@ -178,7 +280,7 @@ export async function closedSessionLink(
   engine: Engine,
   database: string,
 ): Promise<ClosedSession | null> {
-  const session = signed(search, database)
+  const session = signedSession(search, database)
   if (session === null) return null
   const result = await engine.run(readSession(session))
   if (result.exitCode !== 0)
@@ -279,28 +381,34 @@ async function screenOf(
   }
 }
 
-/** Hoje é este for `person` (#398): none while some Presente has not
- * voted and no Dono confirmed. */
+/** Hoje é este for `person` (#398), none while some Presente has not
+ * voted and no Dono confirmed, and Todos toparam (#647). */
 async function tonightFor(
   front: YamlMapping,
   session: string,
   { person, owner: opener }: LinkPerson,
   engine: Engine,
-): Promise<{ tonight?: LinkTonight }> {
+): Promise<{ tonight?: LinkTonight; allYes?: string[] }> {
   const tonight = tonightOf(front)
-  if (tonight === null || (!tonight.confirmed && tonight.waiting.length > 0))
-    return {}
+  if (tonight === null) return {}
+  const allYes =
+    tonight.allYes.length > 0 ? { allYes: [...tonight.allYes] } : {}
+  if (!tonight.confirmed && tonight.waiting.length > 0) return allYes
   const made = await engine.run(
     billboardModel(opener ? { session } : { session, viewers: [person] }),
     { owner: person },
   )
   const model = made.exitCode === 0 ? made.output.tonight : undefined
   return {
+    ...allYes,
     tonight: {
       film: tonight.film,
       title: model?.title ?? tonight.title,
       reason: model?.reason ?? null,
       confirmed: tonight.confirmed,
+      ...(model?.watchProviders !== undefined && {
+        watchProviders: model.watchProviders,
+      }),
     },
   }
 }
@@ -344,7 +452,7 @@ export async function resolveSessionLink(
   database: string,
   viewer: string | null,
 ): Promise<SessionLinkView | null> {
-  const sessao = signed(search, database)
+  const sessao = signedSession(search, database)
   if (sessao === null) return null
   const { presente } = search
   const front = await openSession(engine, sessao)
@@ -382,7 +490,31 @@ export async function resolveSessionLink(
       ? {
           ...(await screenOf(front, sessao, selected, engine)),
           ...(await tonightFor(front, sessao, selected, engine)),
+          ...(await linkWanted(
+            engine,
+            text(yamlToJson(front.get('household') ?? null)),
+            owner,
+            selected.person,
+          )),
         }
       : { films: [], left: [], questions: 0 }),
   }
+}
+
+/** A form posted from the link with its Presente: 403 from another site,
+ * else the form and the link's address it names (still unchecked; the
+ * caller revalidates it with `resolveSessionLink`). */
+export async function linkPost(
+  request: Request,
+  origin: string | undefined,
+): Promise<Response | { form: FormData; search: SessionLinkSearch }> {
+  if (!fromThisSite(request, origin))
+    return new Response('Origem recusada', { status: 403 })
+  const form = await request.formData()
+  const search = sessionLinkSearch({
+    sessao: field(form, 'sessao'),
+    chave: field(form, 'chave'),
+    presente: field(form, 'presente'),
+  })
+  return { form, search }
 }
