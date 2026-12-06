@@ -234,7 +234,8 @@ export const castStrength = (
  * 2026-11-22): the same director or series says more than the same actor.
  * The cinematographer and the producer are weak at most (the Dono's
  * decision of 2026-11-27, #283): above weak, `evaluate` found their hits
- * below the base rate. */
+ * below the base rate. A Série de TV's creator is strong at most, like the
+ * director (#509). */
 export const LINK_CEILING: Readonly<Record<string, Strength>> = {
   director: 'strong',
   series: 'strong',
@@ -243,6 +244,7 @@ export const LINK_CEILING: Readonly<Record<string, Strength>> = {
   genre: 'weak',
   cinematography: 'weak',
   producer: 'weak',
+  creator: 'strong',
 }
 
 /** The weaker of the given strength (the seed's or the node's) and the

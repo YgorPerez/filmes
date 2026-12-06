@@ -31,6 +31,7 @@ const WEIGHT_NAMES: Readonly<Record<string, string>> = {
   'path.weight.genre': 'gênero',
   'path.weight.cinematography': 'fotografia',
   'path.weight.producer': 'produtor',
+  'path.weight.creator': 'criação',
   'strength.multiplier.strong': 'Força forte',
   'strength.multiplier.moderate': 'Força moderada',
   'strength.multiplier.weak': 'Força fraca',

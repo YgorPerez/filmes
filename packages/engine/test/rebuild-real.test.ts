@@ -527,6 +527,32 @@ test('takes a manifest without the curated lists', async () => {
   ).toEqual([[4]])
 })
 
+test("ties a TV series to its creators, an edge like a film's (#509)", async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  // Game of Thrones by David Benioff and D. B. Weiss, Band of Brothers by
+  // Tom Hanks, as Wikidata's P170 has them.
+  expect(
+    await query(
+      "SELECT filme_id, entidade_id, fonte FROM arestas WHERE predicado = 'criador' ORDER BY filme_id, entidade_id",
+    ),
+  ).toEqual([
+    ['tt0185906', 'Q2263', 'Wikidata'],
+    ['tt0944947', 'Q1151388', 'Wikidata'],
+    ['tt0944947', 'Q503997', 'Wikidata'],
+  ])
+})
+
+test('takes a manifest without the creators (#509)', async () => {
+  const query = await rebuilt(
+    usePinnedDumps(without('wikidata-criador.json.gz')),
+  )
+
+  expect(
+    await query("SELECT count(*) FROM arestas WHERE predicado = 'criador'"),
+  ).toEqual([[0]])
+})
+
 test('loads the model tags only for films of the Catálogo with no genome (#390)', async () => {
   const query = await rebuilt(usePinnedDumps())
 

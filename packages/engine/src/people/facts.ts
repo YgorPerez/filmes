@@ -41,6 +41,7 @@ export const DB_LINKS: Readonly<Record<Link, string>> = {
   genre: 'genero',
   cinematography: 'fotografia',
   producer: 'produtor',
+  creator: 'criador',
 }
 
 /** An Ajuste's nível, as the database keeps it. */
