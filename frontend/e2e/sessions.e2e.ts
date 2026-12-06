@@ -1248,8 +1248,10 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   await snap(page, info, 'sessao-surpresa')
 
   await drawn.getByRole('button', { name: 'Confirmar' }).click()
-  await expect(page.getByRole('heading', { name: 'Hoje é este' })).toBeVisible()
-  await expect(page.getByText(title!, { exact: true }).first()).toBeVisible()
+  // The block itself: "Quem já viu?" keeps hidden copies of titles above.
+  const tonight = page.getByRole('region', { name: 'Hoje é este', exact: true })
+  await expect(tonight).toBeVisible()
+  await expect(tonight).toContainText(title!)
   await expect(page.getByRole('link', { name: 'Surpreenda-me' })).toBeHidden()
 })
 
