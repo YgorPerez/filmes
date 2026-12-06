@@ -39,7 +39,7 @@ export default defineConfig({
       '**/vite.config.*/**',
       '**/tests/fixture/**',
       // The schema the rebuild applies, read at run time.
-      '**/engine/src/rebuild/schema/*.sql',
+      '**/engine/src/rebuild/schema/**/*.sql',
       '**/config/*.{toml,json}',
     ],
     coverage: {
