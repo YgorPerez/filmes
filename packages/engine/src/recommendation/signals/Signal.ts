@@ -33,6 +33,9 @@ export interface Round {
   /** Each Presente's Escala, read once for the round: every signal reads
    * her Notas on the same scale. */
   readonly scales: ReadonlyMap<string, RatingScale>
+  /** The request speaks of the year (a year Restrição; the Novo ↔
+   * Clássico slider of map #455 too): the Época do grupo stays off. */
+  readonly yearAsked?: boolean
   /** The Session being redone, which the Trocado recente leaves out. */
   readonly session?: string
 }

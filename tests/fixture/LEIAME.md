@@ -382,3 +382,12 @@ Filmes `tt90539NN`, Action no IMDb, para `no-violence.test.ts`. Têm 900 votos, 
 | Tiro Cego (9053901) | violence 0,8 (Genome) | sai pelo Genome |
 | Troca de Tiros (9053902) | shootout, 12 usuários | sai pelo tags.csv |
 | Briga de Rua (9053903) | violence 0,6 (Genome) | abaixo do mínimo: fica |
+
+### Época do grupo (#536)
+
+Filmes `tt90536NN`, sem Fato de ninguém e com 900 votos, para `group-era.test.ts`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas. Sem o desconto, ficam lado a lado, o mais antigo antes (mesmos votos, ID menor).
+
+| Filme | Ano |
+|---|---|
+| Sinfonia de Outrora (9053601) | 1950 |
+| Estação Central (9053602) | 2005 |
