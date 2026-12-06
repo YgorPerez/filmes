@@ -5,7 +5,7 @@
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num } from '../../sqlite/row.ts'
-import { asJson, PRIVATE_DIARY, type FilmSet } from '../film-set.ts'
+import { asJson, type FilmSet } from '../film-set.ts'
 
 export interface RatingBucket {
   /** 1 to 10. */
@@ -26,6 +26,10 @@ const SCALE_RATINGS = `SELECT filme_id, nota FROM notas_vigentes
   WHERE pessoa = ?1 AND tipo = 'nota' AND NOT par_a_par
     AND filme_id IN (SELECT value FROM json_each(?2))`
 
+/** The Fatos of her private Diário entries. */
+const PRIVATE_DIARY = `SELECT fato_id FROM diary_entries
+  WHERE visibility = 'private'`
+
 /** The same without her private Diário entries: the Nota in force among
  * the others, as `notas_vigentes` picks it. */
 const PUBLIC_SCALE_RATINGS = `SELECT filme_id, nota FROM (
@@ -35,10 +39,10 @@ const PUBLIC_SCALE_RATINGS = `SELECT filme_id, nota FROM (
   ) WHERE ordem = 1 AND tipo = 'nota' AND NOT par_a_par
     AND filme_id IN (SELECT value FROM json_each(?2))`
 
-/** Her Escala's Notas of the set as its scope sees them, with her slug
+/** Her Escala's Notas of the set as its audience may see them, with her slug
  * bound as `?1` and the films as `?2`. */
-export const scaleRatings = (set: Pick<FilmSet, 'scope'>): string =>
-  set.scope === 'own' ? SCALE_RATINGS : PUBLIC_SCALE_RATINGS
+export const scaleRatings = (set: Pick<FilmSet, 'audience'>): string =>
+  set.audience === 'self' ? SCALE_RATINGS : PUBLIC_SCALE_RATINGS
 
 /** A Nota of 0,5 to 5 on 1 to 10. */
 const outOfTen = (rating: number): number =>

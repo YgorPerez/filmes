@@ -1,6 +1,6 @@
 // The Estatísticas and the Retrospectiva on her Perfil (#627, map #586):
 // what anyone who may see her Perfil (`/u/<handle>`) may see of them. Only
-// her own sections over her public scope (her private Diário entries out)
+// her own sections as anyone may see them (her private Diário entries out)
 // and her story of the year; never a Session, a group, another Pessoa,
 // a Relato, the Satisfação, the Aposta, her watchlist (a Declarado, which
 // the Perfil never shows) or the progress on Listas (#631), which reads

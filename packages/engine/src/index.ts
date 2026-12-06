@@ -1302,8 +1302,8 @@ export {
 } from './stats/compare.ts'
 export type {
   FilmSet,
+  StatsAudience,
   StatsPeriod,
-  StatsScope,
   Viewing,
 } from './stats/film-set.ts'
 export {

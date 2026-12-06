@@ -65,7 +65,7 @@ FROM json_each(?1) j JOIN filmes f ON f.id = j.value
 `
 
 const YEARS = `SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) AS ano
-  FROM assistidas WHERE pessoa = ?1 ORDER BY ano`
+  FROM assistidas WHERE pessoa = ?1 AND NOT (?2 AND privada) ORDER BY ano`
 
 const tally = <K>(keys: ReadonlyArray<K>): Map<K, number> => {
   const counts = new Map<K, number>()
@@ -151,7 +151,11 @@ export const calendar = (
     const { viewings } = set
     const repeats = viewings.filter((v) => v.repeat).length
     const days = [...tally(viewings.map((v) => v.date))]
-    const years = yield* db.all(YEARS, set.person)
+    const years = yield* db.all(
+      YEARS,
+      set.person,
+      set.audience === 'public' ? 1 : 0,
+    )
     return {
       months: months(set),
       weeks: weeks(viewings),

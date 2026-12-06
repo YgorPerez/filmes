@@ -13,8 +13,8 @@ import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   filmSet,
   narrowTo,
+  type StatsAudience,
   type StatsPeriod,
-  type StatsScope,
 } from './film-set.ts'
 import {
   listInView,
@@ -27,6 +27,9 @@ export interface PersonStatsRequest {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   readonly period: StatsPeriod
+  /** `public`: as anyone may see them, without her private Diário entries
+   * (#630). `self`, the default, counts them. */
+  readonly audience?: StatsAudience
   /** A Lista's id (#631): the set is then its films she saw in the period. */
   readonly list?: string
 }
@@ -45,13 +48,14 @@ export type PersonStats = {
   readonly list: StatsList | null
 } & Effect.Success<ReturnType<typeof sections>>
 
-/** Every section of her film set for the period, in the scope, narrowed
+/** Every section of her film set for the period, as `audience` may see
+ * it, narrowed
  * to a Lista's films when one is given, with the progress on the Listas
  * in view. */
 export const statsSections = (
   slug: string,
   period: StatsPeriod,
-  scope: StatsScope,
+  audience: StatsAudience,
   list: ReadonlyArray<string> | null,
   filmLists: ReadonlyArray<ListInView>,
 ) =>
@@ -65,7 +69,7 @@ export const statsSections = (
       awards: yield* environment.readConfig('awards', AwardsToml),
     }
     return yield* (yield* Sqlite).read((db) =>
-      Effect.flatMap(filmSet(db, slug, period, scope), (all) =>
+      Effect.flatMap(filmSet(db, slug, period, audience), (all) =>
         sections(
           db,
           list === null ? all : narrowTo(all, list),
@@ -96,7 +100,7 @@ export const personStats = (
     const computed = yield* statsSections(
       person.slug,
       request.period,
-      'own',
+      request.audience ?? 'self',
       list === null ? null : list.items.map((item) => item.film),
       yield* listsInView(person.slug),
     )

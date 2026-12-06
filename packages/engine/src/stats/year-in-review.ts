@@ -12,7 +12,12 @@ import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { num } from '../sqlite/row.ts'
-import { asJson, filmSet, type FilmSet, type StatsScope } from './film-set.ts'
+import {
+  asJson,
+  filmSet,
+  type FilmSet,
+  type StatsAudience,
+} from './film-set.ts'
 import {
   groupStats,
   type ChosenReaction,
@@ -150,10 +155,10 @@ const fromDatabase = (
   slug: string,
   year: number,
   tuning: Parameters<typeof crew>[2],
-  scope: StatsScope,
+  audience: StatsAudience,
 ): Effect.Effect<YearStory, SqliteError> =>
   Effect.gen(function* () {
-    const set = yield* filmSet(db, slug, { year }, scope)
+    const set = yield* filmSet(db, slug, { year }, audience)
     const rows = yield* filmRows(db, set)
     const films = new Map(
       rows.map((row) => {
@@ -220,9 +225,13 @@ const favourite = (
   return best?.choice ?? null
 }
 
-/** Her story of the year in the scope; `invalid_usage` on a year not
+/** Her story of the year as `audience` may see it; `invalid_usage` on a year not
  * offered yet. */
-export const yearStory = (slug: string, year: number, scope: StatsScope) =>
+export const yearStory = (
+  slug: string,
+  year: number,
+  audience: StatsAudience,
+) =>
   Effect.gen(function* () {
     if (!offered(year, (yield* Run).today))
       return yield* engineError(
@@ -231,7 +240,7 @@ export const yearStory = (slug: string, year: number, scope: StatsScope) =>
       )
     const tuning = (yield* Environment).weights.stats
     return yield* (yield* Sqlite).read((db) =>
-      fromDatabase(db, slug, year, tuning, scope),
+      fromDatabase(db, slug, year, tuning, audience),
     )
   })
 
@@ -241,7 +250,7 @@ export const yearInReview = (request: YearInReviewRequest) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const { year } = request
-    const story = yield* yearStory(person.slug, year, 'own')
+    const story = yield* yearStory(person.slug, year, 'self')
     const group = yield* groupStats({
       people: [person.slug],
       period: { year },
