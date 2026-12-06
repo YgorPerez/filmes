@@ -88,7 +88,7 @@ const QUIM: PersonImportsView = {
     discardedItems: [],
   },
   trakt: { ratings: 2, seen: 1, watchlist: 0 },
-  imdb: { ratings: 412 },
+  imdb: { ratings: 412, watchlist: 0 },
   simkl: { ratings: 87, seen: 140, watchlist: 12 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
   films: {
@@ -113,7 +113,7 @@ const EMPTY: PersonImportsView = {
     queue: [],
   },
   trakt: { ratings: 0, seen: 0, watchlist: 0 },
-  imdb: { ratings: 0 },
+  imdb: { ratings: 0, watchlist: 0 },
   simkl: { ratings: 0, seen: 0, watchlist: 0 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
   films: FILMS,
@@ -123,7 +123,7 @@ const EMPTY: PersonImportsView = {
 const IMDB_ONLY: PersonImportsView = {
   ...EMPTY,
   imports: QUIM.imports.filter(({ kind }) => kind === 'imdb'),
-  imdb: { ratings: 412 },
+  imdb: { ratings: 412, watchlist: 0 },
   films: { ...FILMS, imdb: QUIM.films.imdb },
   leftOut: { ...NO_LEFT_OUT, imdb: IMDB_LEFT_OUT },
 }

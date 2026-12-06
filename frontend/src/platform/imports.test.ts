@@ -76,6 +76,11 @@ const imdbCsv = new File(
   'ratings.csv',
   { type: 'text/csv' },
 )
+const imdbWatchlist = new File(
+  [readFileSync(join(ROOT, 'tests/fixture/imdb/teo-watchlist.csv'))],
+  'WATCHLIST.csv',
+  { type: 'text/csv' },
+)
 const simklJson = new File(
   [readFileSync(join(ROOT, 'tests/fixture/simkl/SimklBackup.json'))],
   'SimklBackup.json',
@@ -332,7 +337,7 @@ describe('importAction', () => {
 })
 
 describe('importAction', () => {
-  it('tells Letterboxd, Trakt and Simkl by what the ZIP holds, IMDb by its CSV and Simkl by its JSON', async () => {
+  it('tells Letterboxd, Trakt and Simkl by what the ZIP holds, IMDb by its ratings or Watchlist CSV and Simkl by its JSON', async () => {
     const { imports, calls } = fakeImports()
     const upload = (file: File) =>
       importAction(
@@ -345,6 +350,7 @@ describe('importAction', () => {
     await upload(letterboxdZip)
     await upload(traktZip)
     await upload(imdbCsv)
+    await upload(imdbWatchlist)
     await upload(simklJson)
     await upload(simklZip)
     await upload(tvtimeZip)
@@ -353,7 +359,15 @@ describe('importAction', () => {
         const { action } = call as { action: ImportRun }
         return action.kind
       }),
-    ).toEqual(['letterboxd', 'trakt', 'imdb', 'simkl', 'simkl', 'tvtime'])
+    ).toEqual([
+      'letterboxd',
+      'trakt',
+      'imdb',
+      'imdb',
+      'simkl',
+      'simkl',
+      'tvtime',
+    ])
     const neither = await upload(
       new File([new Uint8Array(zipOf([['notas.csv', 'x']]))], 'outro.zip'),
     )
@@ -370,7 +384,7 @@ describe('importAction', () => {
     expect(otherCsv.headers.get('Location')).toBe(
       '/pessoas/teo/importar?erro=origem',
     )
-    expect(calls).toHaveLength(6)
+    expect(calls).toHaveLength(7)
   })
 })
 
@@ -658,7 +672,7 @@ describe('the pages', () => {
             discardedItems: [],
           },
           trakt: { ratings: 0, seen: 0, watchlist: 0 },
-          imdb: { ratings: 0 },
+          imdb: { ratings: 0, watchlist: 0 },
           simkl: { ratings: 0, seen: 0, watchlist: 0 },
           tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
           films: {
@@ -834,7 +848,7 @@ describe('importsFromEngine, imports', () => {
       ['simkl', 'SimklBackup.json'],
     ])
     expect(page.trakt).toEqual({ ratings: 2, seen: 1, watchlist: 0 })
-    expect(page.imdb).toEqual({ ratings: 3 })
+    expect(page.imdb).toEqual({ ratings: 3, watchlist: 0 })
     expect(page.simkl).toEqual({ ratings: 3, seen: 2, watchlist: 1 })
     expect((await ok(imports.queue())).items).toHaveLength(2)
 

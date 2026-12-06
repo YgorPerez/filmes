@@ -343,7 +343,7 @@ export const PERSON_IMPORTS = {
         steps: [
           'Abra “Your Ratings” no IMDb, com a conta.',
           'No menu da lista, toque em “Export”; o CSV fica pronto em “Exports”.',
-          'Baixe o CSV e envie aqui.',
+          'Baixe o CSV e envie aqui. A Watchlist exporta do mesmo jeito, e o CSV dela também entra.',
         ],
       },
       {

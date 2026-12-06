@@ -40,4 +40,14 @@ describe('exportSource', () => {
       exportSource(new TextEncoder().encode('Date,Name,Year\n')),
     ).toBeNull()
   })
+
+  test('an IMDb Watchlist CSV, even an older one without the rating columns, is IMDb', () => {
+    expect(
+      exportSource(
+        new TextEncoder().encode(
+          'Position,Const,Created,Title\n1,tt9000301,2025-04-12,Jardim Suspenso\n',
+        ),
+      ),
+    ).toBe('imdb')
+  })
 })

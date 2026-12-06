@@ -16,6 +16,7 @@ import {
   readSession,
   sessionDuration,
   sessionGuests,
+  sessionJoinCode,
   sessionVersions,
   sessionVoters,
   shownFilms,
@@ -150,11 +151,21 @@ export async function issueSessionLink(
   return signedSessionLink(session, database, origin)
 }
 
+/** The open Session's join code (#646), given now when it has none; null
+ * when the engine could not (the Cartaz shows the QR alone). */
+export async function joinCodeFor(
+  session: string,
+  engine: Engine,
+): Promise<string | null> {
+  const result = await engine.run(sessionJoinCode(session))
+  return result.exitCode === 0 ? result.output : null
+}
+
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 /** The Session whose signature `chave` carries, or null: the link was
  * issued for it. */
-function signed(
+export function signed(
   { sessao, chave }: SessionLinkSearch,
   database: string,
 ): string | null {

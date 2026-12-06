@@ -238,6 +238,13 @@ Os filmes `tt90058NN` (#58) não têm diretor nem Nota, e ficam entre os só com
 - O Último Bonde (202) com 9, Rio Abaixo (303) com 7 e Pequenos Milagres (601) com 2: viram Notas 4,5, 3,5 e 1.
 - "Cais, Episódio 1" (`tt9028501`) é um episódio de série fora do Catálogo, com vírgula no título: fica de fora do import, no relatório.
 
+## Watchlist do IMDb
+
+`imdb/teo-watchlist.csv` está no formato do export da Watchlist do IMDb, com `Position`, `Const`, `Created` e as colunas `Your Rating` e `Date Rated` vazias (#643). Os testes o importam para o Teo.
+
+- Jardim Suspenso (301), criado em 2025-04-12: watchlist.
+- "Cais" (`tt9028502`) é uma série fora do Catálogo: fica de fora do import, no relatório.
+
 ## Backup do Simkl
 
 `simkl/SimklBackup.json` está no formato do backup do Simkl (Apps › Export › ".zip archive with .json file", #299), com IDs `simkl` inventados (`91000NN`). Os testes o importam para a Vera, sozinho ou dentro de um ZIP.

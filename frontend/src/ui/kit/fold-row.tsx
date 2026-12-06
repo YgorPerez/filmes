@@ -15,6 +15,7 @@ export function FoldRow({
   open,
   rule = true,
   className,
+  onOpen,
   children,
 }: {
   /** For a link to the fold (`#id`). */
@@ -25,12 +26,17 @@ export function FoldRow({
   /** The dashed rule above: off for the first row of a list. */
   rule?: boolean
   className?: string
+  /** Each time it opens: what it holds loads then. */
+  onOpen?: () => void
   children: ReactNode
 }) {
   return (
     <details
       id={id}
       open={open}
+      onToggle={(event) => {
+        if (event.currentTarget.open) onOpen?.()
+      }}
       className={mergeClasses(
         'scroll-mt-2xl',
         rule ? 'border-t border-dashed border-rule' : undefined,
