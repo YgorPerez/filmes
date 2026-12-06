@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react'
 import type { SeedLoaders } from '#/content/seed-grid'
 import type { GridTile } from '#/platform/seed-grid'
 import { FilmCover } from './kit/film-cover'
@@ -15,6 +22,35 @@ import { SEED_GRID } from './seed-grid.copy'
 // escolha" with a badge to let each pick go. A film the search took and
 // the grid does not show comes first, with its title on the cover. It
 // needs the JavaScript: before it, "Parecido com" is the field of ids.
+// The grid asks the server only once its section comes near the screen
+// (#888): it is the end of the Painel, which a phone keeps in a closed
+// sheet, and the engine takes seconds to measure it.
+
+/** How near the screen the section is when the grid asks for its tiles. */
+const NEAR_SCREEN = '400px'
+
+/** Whether the element `watch` is given has come near the screen once:
+ * true from the start where the browser cannot tell. */
+function useNearScreen() {
+  const [near, setNear] = useState(
+    () => typeof IntersectionObserver === 'undefined',
+  )
+  const watch = useCallback((element: HTMLElement | null) => {
+    if (element === null || typeof IntersectionObserver === 'undefined')
+      return undefined
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        observer.disconnect()
+        setNear(true)
+      },
+      { rootMargin: NEAR_SCREEN },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return { near, watch }
+}
 
 /** The picks' label, as the search writes it: "Title (year)". */
 const tileLabel = (tile: Pick<GridTile, 'title' | 'year'>) =>
@@ -58,13 +94,14 @@ function useLoaded(
   attendees: readonly string[],
   chosen: readonly ChosenFilm[],
   loaders: SeedLoaders,
+  near: boolean,
 ) {
   const [answered, setAnswered] = useState<Answered | null>(null)
   const expanded = useRef(new Set<string>())
   const key = attendees.join(',')
   const picks = useEffectEvent(() => chosen.slice(0, 5).map((film) => film.id))
   useEffect(() => {
-    if (key === '') return
+    if (key === '' || !near) return
     let live = true
     const show = (grid: Answered['grid']) => {
       if (!live) return
@@ -78,7 +115,7 @@ function useLoaded(
     return () => {
       live = false
     }
-  }, [key, loaders])
+  }, [key, loaders, near])
   const loaded = answered?.key === key ? answered.grid : null
   const setTiles = (tiles: (now: readonly GridTile[]) => GridTile[]) =>
     setAnswered((now) =>
@@ -102,10 +139,12 @@ export function useSeedGrid({
   drop: (id: string) => void
   loaders: SeedLoaders
 }) {
+  const { near, watch } = useNearScreen()
   const { loaded, setTiles, key, expanded } = useLoaded(
     attendees,
     chosen,
     loaders,
+    near,
   )
   const tiles = typeof loaded === 'object' && loaded ? loaded.tiles : []
   const maxPicks = typeof loaded === 'object' && loaded ? loaded.maxPicks : 5
@@ -140,6 +179,7 @@ export function useSeedGrid({
     maxPicks,
     onToggle,
     onRemove: drop,
+    watch,
   }
 }
 
@@ -252,13 +292,18 @@ export function SeedGrid({
   maxPicks,
   onToggle,
   onRemove,
+  watch,
 }: ReturnType<typeof useSeedGrid> & { chosen: readonly ChosenFilm[] }) {
   const heading = useId()
   if (state === 'refused') return null
   const picked = new Set(chosen.map((film) => film.id))
   const full = chosen.length >= maxPicks
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-lg">
+    <section
+      ref={watch}
+      aria-labelledby={heading}
+      className="flex flex-col gap-lg"
+    >
       <div className="flex flex-col gap-xs">
         <h3 id={heading} className="font-display text-field-label">
           {SEED_GRID.title}
