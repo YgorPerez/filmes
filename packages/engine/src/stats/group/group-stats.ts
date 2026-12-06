@@ -15,19 +15,20 @@ import {
   listSessions,
   type SessionSummary,
 } from '../../sessions/open.ts'
+import type { StatsPeriod } from '../film-set.ts'
 import { sessionAccess } from './access.ts'
 import { titleIn } from './films.ts'
 import { pickedBy } from './picked-by.ts'
 import { sessionSwaps } from './swapped.ts'
 import { tally, type StatsCount } from './tally.ts'
 
-/** All time, or the Sessions of one year. */
-export type StatsPeriod = 'all' | { readonly year: number }
+/** The Estatísticas' period, or the Sessions of one year. */
+export type GroupPeriod = StatsPeriod | { readonly year: number }
 
 export interface GroupStatsRequest {
   /** Slugs, names or nicknames, or "dono". */
   readonly people: ReadonlyArray<string>
-  readonly period?: StatsPeriod
+  readonly period?: GroupPeriod
 }
 
 export interface ChosenReaction {
@@ -79,7 +80,7 @@ interface GroupSession {
 const attendeesOf = (summary: SessionSummary): string[] =>
   Array.isArray(summary.attendees) ? summary.attendees.map(String) : []
 
-const inPeriod = (date: string, period: StatsPeriod): boolean =>
+const inPeriod = (date: string, period: GroupPeriod): boolean =>
   period === 'all' || date.slice(0, 4) === String(period.year)
 
 const slugsOf = (names: ReadonlyArray<string>) =>
@@ -91,7 +92,7 @@ const slugsOf = (names: ReadonlyArray<string>) =>
     return [...new Set(slugs)]
   })
 
-const groupSessions = (people: ReadonlyArray<string>, period: StatsPeriod) =>
+const groupSessions = (people: ReadonlyArray<string>, period: GroupPeriod) =>
   Effect.gen(function* () {
     const mayView = yield* sessionAccess
     const found: GroupSession[] = []
