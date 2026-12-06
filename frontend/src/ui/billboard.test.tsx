@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Cartaz component (#114): what test_cartaz.py checked in the HTML
 // (cards in order, the header, the shared Evidence lines, the dots, the
 // top) and test_cartaz_guarda.py in the browser (the marks come back after
@@ -66,6 +66,34 @@ describe('the Falta strip', () => {
 
   it('is absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, shortfall }} />)
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+})
+
+describe('the Recomendação warnings', () => {
+  const lifted =
+    'Lopo tem o Veto "nunca vê romance", mas o pedido é romântico: o Veto não vale nesta Recomendação'
+  const noKey = 'TMDB sem chave de API (defina FILMES_TMDB_CHAVE)'
+
+  it('appear in the strip, each on its own line, while open', () => {
+    render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
+    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    expect(lines.map((line) => line.textContent)).toEqual([lifted, noKey])
+  })
+
+  it('follow the Falta in the same strip in Claude', () => {
+    const shortfall = 'Só 4 filmes passaram nas Restrições, dos 10 pedidos.'
+    render(
+      <Billboard
+        billboard={{ ...MODEL, shortfall, warnings: [lifted] }}
+        onSend={vi.fn<(text: string) => void>()}
+      />,
+    )
+    expect(screen.getByRole('note').textContent).toBe(shortfall + lifted)
+  })
+
+  it('are absent once the Session closes', () => {
+    render(<Billboard billboard={{ ...CLOSED, warnings: [lifted] }} />)
     expect(screen.queryByRole('note')).toBeNull()
   })
 })
@@ -367,6 +395,41 @@ describe('the Cartaz shows, the chosen film', () => {
     expect(
       card(1).getByRole('heading', { level: 3, name: 'Filme escolhido' }),
     ).toBeTruthy()
+  })
+})
+
+describe('the Cartaz shows, the Ficha técnica (#572)', () => {
+  it('the ClassInd badge in the chips and the compact Ficha, the rest folded', () => {
+    render(<Billboard billboard={MODEL} />)
+    expect(
+      card(1).getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
+    ).toBeTruthy()
+    expect(
+      card(1).getByText(
+        'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
+      ),
+    ).toBeTruthy()
+    const fold = card(1).getByText('Ficha técnica').closest('details')!
+    expect(fold.open).toBe(false)
+    expect(within(fold).getByText('Helena Prado')).toBeTruthy()
+    expect(within(fold).getByText('Nuno Brás')).toBeTruthy()
+  })
+
+  it('a film with nothing known has neither badge nor Ficha', () => {
+    render(<Billboard billboard={MODEL} />)
+    expect(card(2).queryByRole('img', { name: /Classificação/ })).toBeNull()
+    expect(card(2).queryByText('Ficha técnica')).toBeNull()
+  })
+
+  it('the chosen film without a card has its ClassInd and compact Ficha', () => {
+    render(<Billboard billboard={CHOSEN_OUTSIDE} />)
+    const block = within(
+      screen.getByRole('region', { name: 'Filme escolhido' }),
+    )
+    expect(
+      block.getByRole('img', { name: 'Classificação indicativa: 16 anos' }),
+    ).toBeTruthy()
+    expect(block.getByText('Brasil · português')).toBeTruthy()
   })
 })
 

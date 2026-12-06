@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // A Pessoa's imports page: what it shows, and what each form
 // posts (`parseImport`, the same reader the route uses).
 import { cleanup, render, screen, within } from '@testing-library/react'
@@ -96,32 +96,18 @@ const show = (page: PersonImportsView = QUIM) =>
 
 const section = (name: string) => screen.getByRole('region', { name })
 
-/** jsdom's File may lack `arrayBuffer` (a browser's and Node's have it):
- * give it one through jsdom's FileReader. */
-const readable = (file: File): File => {
-  if (typeof file.arrayBuffer === 'function') return file
-  return Object.assign(file, {
-    arrayBuffer: () =>
-      new Promise<ArrayBuffer>((resolve) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(reader.result as ArrayBuffer)
-        reader.readAsArrayBuffer(file)
-      }),
-  })
-}
-
 const posted = async (form: HTMLElement, own = false) => {
   expect(form).toBeInstanceOf(HTMLFormElement)
   const element = form as HTMLFormElement
   expect(element.method).toBe('post')
   expect(new URL(element.action).pathname).toBe('/importar/quim/acao')
   const data = new FormData(element)
-  // jsdom's FormData reads its own file list, not the one user-event sets:
+  // The DOM's FormData reads its own file list, not the one user-event sets:
   // put the chosen files in by the input's name, as a browser sends them.
   for (const input of element.querySelectorAll<HTMLInputElement>(
     'input[type=file]',
   ))
-    for (const file of input.files ?? []) data.set(input.name, readable(file))
+    for (const file of input.files ?? []) data.set(input.name, file)
   return parseImport(data, own)
 }
 
@@ -249,7 +235,6 @@ describe('PersonImportsScreen', () => {
     ).toEqual([COPY.letterboxd.send.submit])
     const input = within(upload).getByLabelText(COPY.letterboxd.send.file)
     expect(input.getAttribute('accept')).toBe('.zip,application/zip')
-    // jsdom's File takes text: a Uint8Array of Node's realm would be empty.
     const file = new File(['PK'], 'export.zip', { type: 'application/zip' })
     await user.upload(input, file)
     // The zone names the file picked.

@@ -15,6 +15,7 @@ import { noMoodsReader } from './no-moods.ts'
 import { onlyMoodsReader } from './only-moods.ts'
 import { noSadReader } from './no-sad.ts'
 import { noSlowReader } from './no-slow.ts'
+import { noViolenceReader } from './no-violence.ts'
 import { presetReader } from './preset.ts'
 import { similarReader } from './similar.ts'
 import { unseenReader } from './unseen.ts'
@@ -23,6 +24,9 @@ import { yearReader } from './year.ts'
 export const READERS: ReadonlyArray<Reader> = [
   attendeesReader,
   byReader,
+  // Before the Climas: a genre noun alone is claimed by both, and the only
+  // Clima wins the tie (#532).
+  onlyMoodsReader,
   moodsReader,
   durationReader,
   childReader,
@@ -30,9 +34,9 @@ export const READERS: ReadonlyArray<Reader> = [
   languageReader,
   unseenReader,
   noSlowReader,
+  noViolenceReader,
   noSadReader,
   noMoodsReader,
-  onlyMoodsReader,
   countReader,
   similarReader,
   presetReader,

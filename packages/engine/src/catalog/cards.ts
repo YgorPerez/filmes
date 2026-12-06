@@ -2,7 +2,8 @@
 // Evidence, Fato or Nota prevista. The Link da Sessão shows it to the
 // Presentes, who have no login: the cover, the titles, the year, the
 // duration, the genres, the IMDb rating and the synopsis, the same as the
-// Cartaz's card header.
+// Cartaz's card header. Since #573 it carries the Ficha técnica and its
+// ClassInd: catalog facts too, nothing about anyone's taste.
 
 import { Effect } from 'effect'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -13,6 +14,12 @@ import { catalogFilm } from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel } from '../billboard/model.ts'
+import type { Environment } from '../runtime/Environment.ts'
+import {
+  filmDetails,
+  type ClassIndRating,
+  type FilmDetails,
+} from './film-details.ts'
 
 export interface PublicFilmCard {
   readonly id: string
@@ -31,6 +38,10 @@ export interface PublicFilmCard {
   readonly imdbRating: string | null
   /** The first sentence of the TMDB overview, or null. */
   readonly synopsis: string | null
+  /** The ClassInd badge's rating, the Ficha's. */
+  readonly ageRating: ClassIndRating | null
+  /** The Ficha técnica (#558). */
+  readonly details: FilmDetails
 }
 
 /** The cards of `ids`, in that order; an id out of the Catálogo is left
@@ -41,13 +52,13 @@ export const filmCards = (
 ): Effect.Effect<
   ReadonlyArray<PublicFilmCard>,
   EngineError | SqliteError,
-  Sqlite | Tmdb | Run
+  Sqlite | Environment | Tmdb | Run
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
-    return yield* sqlite.read((db) =>
+    const cards = yield* sqlite.read((db) =>
       Effect.gen(function* () {
-        const cards: PublicFilmCard[] = []
+        const cards: Omit<PublicFilmCard, 'ageRating' | 'details'>[] = []
         for (const id of ids) {
           const row = yield* catalogFilm(db, id)
           if (row === undefined) continue
@@ -73,4 +84,11 @@ export const filmCards = (
         return cards
       }),
     )
+    const details = yield* filmDetails({ films: cards.map((c) => c.id) })
+    return cards.flatMap((card, i): PublicFilmCard[] => {
+      const ficha = details[i]
+      return ficha
+        ? [{ ...card, ageRating: ficha.ageRating, details: ficha }]
+        : []
+    })
   })

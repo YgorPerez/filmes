@@ -190,7 +190,7 @@ describe('pessoa vetar', () => {
       exitCode: 1,
       code: 'unknown_target',
       message:
-        "'besteirol' não é um grupo de config/tag_vetoes.toml (há: silly_comedy, slow)",
+        "'besteirol' não é um grupo de config/tag_vetoes.toml (há: silly_comedy, slow, violent)",
     })
   })
 })
