@@ -5,6 +5,7 @@
 // what happened. Server only.
 
 import {
+  favoritesSet,
   grantAccess,
   peopleCounts,
   personAdjust,
@@ -292,6 +293,11 @@ function changeFile(
       return access(run, by, action)
     case 'delete':
       return map(run(personDelete(by)), (): PersonNotice => 'removida')
+    case 'favorites':
+      return map(
+        run(favoritesSet({ ...by, films: action.films })),
+        (): PersonNotice => 'gravado',
+      )
   }
 }
 
@@ -586,6 +592,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Programa pessoal (#634).
   program_name_taken: 'indisponivel',
   empty_program: 'indisponivel',
+  // Not met on create: more than 4 Favoritos (#660).
+  too_many_favorites: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
