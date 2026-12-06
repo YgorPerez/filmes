@@ -554,15 +554,22 @@ const requestOf = (
         max_minutes: Number(yamlToJson(max)),
       }) ?? '',
     )
-  parts.push(`nota ${numberText(minRating)}+ no IMDb`)
-  parts.push(...texts(get(context, 'moods')))
   // A stored Restrição that no longer exists (an old Session's no_repeat)
   // does not show, nor the one the Session turns on by itself
   // (`out_of_session`): the Dono did not ask for it (#277).
   const stored = mappings(get(context, 'constraints')).map(
     (item) => yamlToJson(item) as StoredConstraint,
   )
+  // A Nota mínima asked (#648) says itself where the floor would.
+  const asked = stored.find((item) => item.name === 'min_rating')
+  parts.push(
+    asked
+      ? (askedConstraintLabel(asked) ?? '')
+      : `nota ${numberText(minRating)}+ no IMDb`,
+  )
+  parts.push(...texts(get(context, 'moods')))
   for (const item of stored) {
+    if (item === asked) continue
     const label = askedConstraintLabel(item)
     if (label) parts.push(label)
   }

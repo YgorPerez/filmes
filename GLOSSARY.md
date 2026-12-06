@@ -79,6 +79,14 @@ _Evitar_: clima negativo, anticlima
 A Restrição que deixa só os filmes de um Clima ("só terror", "só comédia"): um dos gêneros do IMDb do Clima (o assustador é Horror) ou, no Clima sem gênero do IMDb, uma Tag própria dele. O Clima pedido assim também puxa a ordem. Um Clima de popularidade não tira nada.
 _Evitar_: só clima, filtro de gênero
 
+**Nota mínima** [min rating, `min_rating`, `minRating`]:
+A Restrição que tira o filme abaixo de uma nota do IMDb acima do piso de 7 que todo Candidato já tem ("só coisa nota 8", "bem avaliado"), de 7,5 a 9,5, de meio em meio ponto. Filme sem nota sai.
+_Evitar_: filtro de nota, nota de corte
+
+**Votos mínimos** [min votes, `min_votes`, `minVotes`]:
+A Restrição que tira o filme com menos votos no IMDb do que o pedido, acima do piso de 1.000. Não é o Clima conhecido, que só puxa a ordem.
+_Evitar_: popularidade mínima
+
 **Clima** [mood, `Mood`]:
 O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido; `popularity`) é uma medida do filme, os votos do IMDb.
 _Evitar_: desejo, mood, preferência
