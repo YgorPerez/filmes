@@ -1,0 +1,351 @@
+// `pnpm cloudflare`: puts temestudo.cloud's Cloudflare zone in the state
+// filmes wants (#893), through the API, with the zone-scoped token that
+// `cloudflare-wizard.sh` saves in `.env.deploy`. From the repository root:
+//
+//   set -a; . ./.env.deploy; set +a
+//   pnpm cloudflare            # what would change, and nothing changes
+//   pnpm cloudflare --apply    # changes it
+//   pnpm --silent cloudflare ips > frontend/nginx/cloudflare-ips.conf
+//
+// The state: SSL Full (strict), Always Use HTTPS, Brotli and HTTP/3 on;
+// only cinema.temestudo.cloud proxied (orange), every other record DNS-only
+// (grey), since temestudo, saude and stats are not behind Cloudflare; and
+// two cache rules for cinema: the build's hashed files and the font faces
+// cached as the origin says (`immutable`, `../nginx/filmes.conf`), and
+// everything else (the pages, which carry a Pessoa's data) never cached.
+// Each step reads first and changes only what differs, so a second run
+// changes nothing. Other cache rules in the zone stay as they are.
+//
+// `ips` prints `../nginx/cloudflare-ips.conf` from Cloudflare's published
+// ranges, without the token.
+//
+// The output never prints the token. Runs on plain `node`, which reads
+// TypeScript by itself: only syntax it strips.
+
+import { parseArgs } from 'node:util'
+
+const API = 'https://api.cloudflare.com/client/v4'
+export const ZONE = 'temestudo.cloud'
+export const HOST = 'cinema.temestudo.cloud'
+export const TOKEN_VARIABLE = 'CLOUDFLARE_API_TOKEN'
+
+const USAGE = `Usage: ${TOKEN_VARIABLE}=… pnpm cloudflare [--apply] | pnpm cloudflare ips`
+
+/** The zone settings and the value each must have. */
+export const SETTINGS = [
+  ['ssl', 'strict'],
+  ['always_use_https', 'on'],
+  ['brotli', 'on'],
+  ['http3', 'on'],
+] as const
+
+const STATIC_PATHS =
+  '(starts_with(http.request.uri.path, "/assets/") or (starts_with(http.request.uri.path, "/fonts/") and ends_with(http.request.uri.path, ".woff2")))'
+
+type CacheRule = {
+  ref: string
+  description: string
+  expression: string
+  action: 'set_cache_settings'
+  action_parameters: Record<string, unknown>
+  enabled: boolean
+}
+
+/** filmes' cache rules, known by their `ref`. The two expressions never
+ * both match a request, so their order does not matter. */
+export const CACHE_RULES: CacheRule[] = [
+  {
+    ref: 'filmes_static',
+    description: 'filmes: hashed assets and font faces, as the origin says',
+    expression: `(http.host eq "${HOST}" and ${STATIC_PATHS})`,
+    action: 'set_cache_settings',
+    action_parameters: {
+      cache: true,
+      edge_ttl: { mode: 'respect_origin' },
+      browser_ttl: { mode: 'respect_origin' },
+    },
+    enabled: true,
+  },
+  {
+    ref: 'filmes_no_cache',
+    description: 'filmes: pages and everything else, never cached',
+    expression: `(http.host eq "${HOST}" and not ${STATIC_PATHS})`,
+    action: 'set_cache_settings',
+    action_parameters: { cache: false },
+    enabled: true,
+  },
+]
+
+const CACHE_PHASE = 'rulesets/phases/http_request_cache_settings/entrypoint'
+
+class CloudflareError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+type Api = (method: string, path: string, body?: unknown) => Promise<unknown>
+
+/** The API with the token, unwrapping Cloudflare's `{ success, result }`. */
+function cloudflareApi(token: string, fetcher: typeof fetch): Api {
+  return async (method, path, body) => {
+    const response = await fetcher(`${API}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+    const answer = (await response.json().catch(() => ({}))) as {
+      success?: boolean
+      result?: unknown
+      errors?: { code?: number; message?: string }[]
+    }
+    if (!response.ok || answer.success === false) {
+      const why =
+        (answer.errors ?? [])
+          .map((e) => `${e.code}: ${e.message}`)
+          .join('; ') || `HTTP ${response.status}`
+      throw new CloudflareError(response.status, `${method} ${path}: ${why}`)
+    }
+    return answer.result
+  }
+}
+
+type Change = { what: string; apply: () => Promise<unknown> }
+type Plan = { ok: string[]; changes: Change[] }
+
+type Setting = { value: unknown; editable?: boolean }
+type DnsRecord = {
+  id: string
+  name: string
+  type: string
+  proxied?: boolean
+  proxiable?: boolean
+}
+type Rule = Partial<CacheRule> & { id?: string }
+
+async function zoneId(api: Api) {
+  const zones = (await api('GET', `/zones?name=${ZONE}`)) as { id: string }[]
+  const [zone] = zones
+  if (!zone)
+    throw new Error(
+      `The token does not see the zone ${ZONE}: it needs Zone Read on it.`,
+    )
+  return zone.id
+}
+
+async function settingsPlan(api: Api, zone: string, plan: Plan) {
+  for (const [id, value] of SETTINGS) {
+    let current: Setting
+    try {
+      current = (await api('GET', `/zones/${zone}/settings/${id}`)) as Setting
+    } catch (error) {
+      // Cloudflare compresses with Brotli on its own and may no longer
+      // expose the switch.
+      if (
+        id === 'brotli' &&
+        error instanceof CloudflareError &&
+        error.status === 404
+      ) {
+        plan.ok.push('brotli: Cloudflare no longer has the switch (always on)')
+        continue
+      }
+      throw error
+    }
+    if (current.value === value) plan.ok.push(`${id}: ${value}`)
+    else if (current.editable === false)
+      plan.ok.push(
+        `${id}: ${String(current.value)}, which Cloudflare does not let change`,
+      )
+    else
+      plan.changes.push({
+        what: `${id}: ${String(current.value)} → ${value}`,
+        apply: () => api('PATCH', `/zones/${zone}/settings/${id}`, { value }),
+      })
+  }
+}
+
+async function dnsPlan(api: Api, zone: string, plan: Plan) {
+  const records = (await api(
+    'GET',
+    `/zones/${zone}/dns_records?per_page=5000`,
+  )) as DnsRecord[]
+  if (
+    !records.some(
+      (r) => r.name === HOST && (r.type === 'A' || r.type === 'AAAA'),
+    )
+  )
+    throw new Error(
+      `The zone has no A or AAAA record for ${HOST}: run cloudflare-wizard.sh, whose DNS stage adds it.`,
+    )
+  for (const record of records) {
+    if (!record.proxiable) continue
+    const proxied = record.name === HOST
+    const label = `${record.type} ${record.name}`
+    if (Boolean(record.proxied) === proxied)
+      plan.ok.push(`${label}: ${proxied ? 'proxied' : 'DNS only'}`)
+    else
+      plan.changes.push({
+        what: `${label}: ${proxied ? 'DNS only → proxied' : 'proxied → DNS only'}`,
+        apply: () =>
+          api('PATCH', `/zones/${zone}/dns_records/${record.id}`, { proxied }),
+      })
+  }
+}
+
+const OWN = new Set(CACHE_RULES.map((r) => r.ref))
+
+/** What a rule is, without the fields Cloudflare adds. */
+const shape = (rule: Rule) => ({
+  ref: rule.ref,
+  description: rule.description,
+  expression: rule.expression,
+  action: rule.action,
+  action_parameters: rule.action_parameters,
+  enabled: rule.enabled,
+})
+
+const same = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+  return [...keys].every((k) =>
+    same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+  )
+}
+
+async function cachePlan(api: Api, zone: string, plan: Plan) {
+  let rules: Rule[] = []
+  try {
+    const ruleset = (await api('GET', `/zones/${zone}/${CACHE_PHASE}`)) as {
+      rules?: Rule[]
+    }
+    rules = ruleset.rules ?? []
+  } catch (error) {
+    if (!(error instanceof CloudflareError && error.status === 404)) throw error
+  }
+  const others = rules.filter((r) => !OWN.has(r.ref ?? ''))
+  const ours = rules.filter((r) => OWN.has(r.ref ?? '')).map(shape)
+  if (same(ours, CACHE_RULES)) {
+    plan.ok.push(`cache rules: ${CACHE_RULES.map((r) => r.ref).join(', ')}`)
+    return
+  }
+  plan.changes.push({
+    what: `cache rules: ${CACHE_RULES.map((r) => r.ref).join(', ')} (keeps ${others.length} other rule(s))`,
+    apply: () =>
+      api('PUT', `/zones/${zone}/${CACHE_PHASE}`, {
+        rules: [
+          ...others.map((r) => ({ id: r.id, ...shape(r) })),
+          ...CACHE_RULES,
+        ],
+      }),
+  })
+}
+
+/** What differs from filmes' state, each with the call that fixes it. */
+async function zonePlan(api: Api): Promise<Plan> {
+  const zone = await zoneId(api)
+  const plan: Plan = { ok: [], changes: [] }
+  await settingsPlan(api, zone, plan)
+  await dnsPlan(api, zone, plan)
+  await cachePlan(api, zone, plan)
+  return plan
+}
+
+/** `../nginx/cloudflare-ips.conf` for Cloudflare's ranges. */
+export function realIpConf(ranges: string[]): string {
+  return [
+    "# Cloudflare in front of cinema.temestudo.cloud (#893): the visitor's",
+    "# address instead of Cloudflare's. The deploy installs this file at",
+    '# `/etc/nginx/filmes/cloudflare-ips.conf`, and both `server` blocks of',
+    "# `filmes.conf` include it, so temestudo's and saude's vhosts, which are not",
+    '# behind Cloudflare, keep the address as it is.',
+    '#',
+    "# Only a connection from one of Cloudflare's ranges has its",
+    '# `CF-Connecting-IP` read; anyone else who sends the header keeps the',
+    '# address of the connection. `$remote_addr` then is the visitor, and the',
+    '# access_log and the `X-Forwarded-For` that Nginx appends for the app',
+    '# (`$proxy_add_x_forwarded_for`, whose last address the per-IP limits read)',
+    '# carry it. Before the nameservers move, no connection comes from these',
+    '# ranges and nothing changes.',
+    '#',
+    "# The ranges are Cloudflare's published list",
+    '# (https://api.cloudflare.com/client/v4/ips), which changes rarely. To',
+    '# refresh, `pnpm --silent cloudflare ips > frontend/nginx/cloudflare-ips.conf`',
+    '# writes this file again from that list (`../scripts/cloudflare.ts`), and',
+    '# `nginx.test.ts` checks its format.',
+    '',
+    ...ranges.map((range) => `set_real_ip_from ${range};`),
+    '',
+    'real_ip_header CF-Connecting-IP;',
+    '',
+  ].join('\n')
+}
+
+type Io = {
+  argv: string[]
+  env: NodeJS.ProcessEnv
+  fetch: typeof fetch
+  say: (line: string) => void
+}
+
+export async function runCommand({ argv, env, fetch: fetcher, say }: Io) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: { apply: { type: 'boolean', default: false } },
+    allowPositionals: true,
+  })
+  if (positionals[0] === 'ips') {
+    const answer = (await fetcher(`${API}/ips`).then((r) => r.json())) as {
+      result?: { ipv4_cidrs?: string[]; ipv6_cidrs?: string[] }
+    }
+    const ranges = [
+      ...(answer.result?.ipv4_cidrs ?? []),
+      ...(answer.result?.ipv6_cidrs ?? []),
+    ]
+    if (!ranges.length) throw new Error('Cloudflare answered no ranges.')
+    say(realIpConf(ranges).trimEnd())
+    return
+  }
+  if (positionals.length) throw new Error(USAGE)
+  const token = env[TOKEN_VARIABLE]
+  if (!token)
+    throw new Error(
+      `${TOKEN_VARIABLE} is missing: run frontend/scripts/cloudflare-wizard.sh, then \`set -a; . ./.env.deploy; set +a\`.\n${USAGE}`,
+    )
+  const api = cloudflareApi(token, fetcher)
+  const plan = await zonePlan(api)
+  for (const line of plan.ok) say(`  ok      ${line}`)
+  for (const change of plan.changes)
+    say(`  ${values.apply ? 'change ' : 'would  '} ${change.what}`)
+  if (!plan.changes.length) {
+    say(`${ZONE}: nothing to change.`)
+    return
+  }
+  if (!values.apply) {
+    say(
+      `Dry run: nothing changed. \`pnpm cloudflare --apply\` makes the ${plan.changes.length} change(s).`,
+    )
+    return
+  }
+  for (const change of plan.changes) await change.apply()
+  say(`${ZONE}: ${plan.changes.length} change(s) made.`)
+}
+
+if (import.meta.main) {
+  try {
+    await runCommand({
+      argv: process.argv.slice(2),
+      env: process.env,
+      fetch,
+      say: (line) => console.log(line),
+    })
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exitCode = 1
+  }
+}
