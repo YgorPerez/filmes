@@ -134,6 +134,32 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await findInList(page, info, id)
 })
 
+test('“Nova Sessão com” a director opens a Session of her films only (#650)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one group per project')
+  // Helena Prado (Q9000001) directs tt9000101 to tt9000105 in the fixture.
+  const hers = ['tt9000101', 'tt9000102', 'tt9000103', 'tt9000104', 'tt9000105']
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova?com=Q9000001')
+  await newSessionReady(page)
+
+  await expect(
+    page.getByRole('button', { name: 'Tirar Helena Prado' }),
+  ).toBeVisible()
+  await snap(page, info, 'sessoes-nova-com')
+  await ask(page)
+
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
+  const session = openedId(page)
+  await expect(page.getByText(/com Helena Prado/).first()).toBeVisible()
+  const { films } = await engineRun((engine) =>
+    engine.run(billboardModel({ session })),
+  )
+  expect(films.length).toBeGreaterThan(0)
+  for (const film of films) expect(hers).toContain(film.id)
+})
+
 test('“Ler” fills the form from one sentence and says what it left out', async ({
   page,
 }, info) => {

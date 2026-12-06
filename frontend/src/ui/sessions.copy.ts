@@ -295,6 +295,7 @@ export const SESSIONS = {
     votos: 'Os votos mínimos vão de 1.000 a 1.000.000.',
     parecido:
       '“Parecido com” leva IDs do IMDb (tt…) de filmes do Catálogo, separados por vírgula.',
+    com: '“Com” leva diretores, roteiristas ou atores com filme no Catálogo: escolha cada um na busca.',
     pessoa:
       'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',
     pedido: 'Um valor do formulário não vale. Confira e peça de novo.',

@@ -1,6 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { isNoteToken } from '#/content/billboard-reply'
-import { searchFor, searchParam, similarParam } from '#/content/catalog-search'
+import {
+  searchFor,
+  searchParam,
+  similarParam,
+  withPeopleParam,
+} from '#/content/catalog-search'
 import { isSessionRequestRefusal } from '#/content/session-request'
 import { draftFor, readRequestOptions } from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
@@ -10,6 +15,8 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     erro: isSessionRequestRefusal(search.erro) ? search.erro : undefined,
     buscar: searchParam(search.buscar),
     parecido: similarParam(search.parecido),
+    // The name page's "Nova Sessão com" (#650): the people of "Com".
+    com: withPeopleParam(search.com),
     nota: isNoteToken(search.nota) ? search.nota : undefined,
     // The home's "Pedir de novo": the form filled as that Sessão asked.
     repetir:
@@ -47,7 +54,7 @@ function peopleParam(value: unknown): string | undefined {
 }
 
 function NewSessionPage() {
-  const { erro, parecido, nota, repetir, presentes, programa } =
+  const { erro, parecido, com, nota, repetir, presentes, programa } =
     Route.useSearch()
   const { options, search, draft } = Route.useLoaderData()
   return (
@@ -58,6 +65,7 @@ function NewSessionPage() {
       refusal={erro}
       search={search}
       similar={parecido}
+      withPeople={com}
       attendees={presentes?.split(',')}
       programSaved={programa === 'salvo'}
     />
