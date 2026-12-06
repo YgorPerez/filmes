@@ -430,14 +430,9 @@ describe('every Session', () => {
   test('two Sessions of one day come by when they were opened, the newest first (#346)', async () => {
     const fixture = useFixture()
     // "iara" sorts before "teo": the order of the ids would put Teo first.
-    // Two requests for Teo: the same one again would reuse his (#547).
-    await open(fixture, { attendees: ['dono', 'teo'], count: 1, request: 'um' })
+    await open(fixture, { attendees: ['dono', 'teo'], count: 1 })
     await open(fixture, { attendees: ['dono', 'iara'], count: 1 })
-    await open(fixture, {
-      attendees: ['dono', 'teo'],
-      count: 1,
-      request: 'dois',
-    })
+    await open(fixture, { attendees: ['dono', 'teo'], count: 1 })
 
     const { sessions } = await fixture.ok(listSessions)
 
