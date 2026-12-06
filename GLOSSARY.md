@@ -55,8 +55,8 @@ A marca de que uma Resenha conta o que acontece no filme. Quem lê vê a Resenha
 Uma coleção de filmes que a Pessoa monta e nomeia, numerada ou não, com uma nota de texto por filme, pública ou só dela. Copiar a Lista de outra Pessoa cria uma cópia privada que lembra de onde veio. Não é Evidência.
 _Evitar_: watchlist (é a lista de para ver de um serviço), lista curada (é a do Criterion e dos festivais), coleção
 
-**Seguir** [follow, `follow`]:
-Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público.
+**Seguir** [follow, `follow`; seguidores [followers]; quem ela segue [following]]:
+Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público, e só com a própria Conta.
 _Evitar_: amizade, adicionar
 
 **Feed** [feed, `Feed`]:

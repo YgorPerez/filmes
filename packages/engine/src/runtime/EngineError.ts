@@ -67,8 +67,8 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
- * Voto after Hoje é este, closing a Perfil not her own and a Lista too
- * long have them. */
+ * Voto after Hoje é este, closing a Perfil not her own, a Lista too
+ * long and a Seguir have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -120,6 +120,9 @@ const ERROR_REASONS = [
   'not_self',
   // A Lista over `[film_lists] max_films` (#595, `invalid_usage`).
   'too_many_films',
+  // Seguir (#597, `invalid_usage`): her own Perfil, or with no Conta.
+  'self_follow',
+  'no_account',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

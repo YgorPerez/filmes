@@ -587,6 +587,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   not_self: 'indisponivel',
   // Not met on create: a Lista over its films (#595).
   too_many_films: 'indisponivel',
+  // Not met on create: a Seguir (#597).
+  self_follow: 'indisponivel',
+  no_account: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
