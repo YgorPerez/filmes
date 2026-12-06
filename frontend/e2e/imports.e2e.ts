@@ -313,7 +313,30 @@ test('the Dono imports an IMDb ratings CSV', async ({ page }, info) => {
   )
   await expect(section(page, RESULTS)).toContainText('IMDb: 3 Notas')
   await snap(page, info, 'importar-imdb')
-  expect((await importsOf('nina')).imdb).toEqual({ ratings: 3 })
+  expect((await importsOf('nina')).imdb).toEqual({ ratings: 3, watchlist: 0 })
+})
+
+test('the Dono imports an IMDb Watchlist CSV', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'Tales is the phone’s')
+  await addPerson('Tales')
+  await loginAsBruno(page)
+  await page.goto('/importar/tales')
+
+  await upload(
+    page,
+    'WATCHLIST.csv',
+    readFileSync(join(FIXTURE, 'imdb/teo-watchlist.csv')),
+    'text/csv',
+    'outro',
+  )
+  await expect(notice(page)).toHaveText(
+    'O CSV do IMDb entrou: entraram 1 filme na watchlist. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+  )
+  await expect(section(page, RESULTS)).toContainText(
+    'IMDb: 1 filme na watchlist',
+  )
+  await snap(page, info, 'importar-imdb-watchlist')
+  expect((await importsOf('tales')).imdb).toEqual({ ratings: 0, watchlist: 1 })
 })
 
 test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {

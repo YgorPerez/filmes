@@ -64,7 +64,7 @@ const QUIM: PersonImportsView = {
     discardedItems: [],
   },
   trakt: { ratings: 2, seen: 1, watchlist: 0 },
-  imdb: { ratings: 0 },
+  imdb: { ratings: 0, watchlist: 0 },
   simkl: { ratings: 0, seen: 0, watchlist: 0 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
   // The history's film has a Nota: no Já visto of its own (#274).
@@ -85,7 +85,7 @@ const EMPTY: PersonImportsView = {
     queue: [],
   },
   trakt: { ratings: 0, seen: 0, watchlist: 0 },
-  imdb: { ratings: 0 },
+  imdb: { ratings: 0, watchlist: 0 },
   simkl: { ratings: 0, seen: 0, watchlist: 0 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
   films: FILMS,
@@ -781,7 +781,7 @@ describe('what came in, site by site', () => {
           original: 'perfil antigo',
         },
       ],
-      imdb: { ratings: 3 },
+      imdb: { ratings: 3, watchlist: 0 },
       simkl: { ratings: 0, seen: 2, watchlist: 0 },
       films: {
         ...FILMS,
@@ -986,7 +986,7 @@ describe('pass 5 of the critique (#348)', () => {
           original: 'tv-time-export.zip',
         },
       ],
-      imdb: { ratings: 3 },
+      imdb: { ratings: 3, watchlist: 0 },
       films: { ...FILMS, imdb: { rated: 3, seen: 0, watchlist: 0 } },
       leftOut: {
         ...NO_LEFT_OUT,
@@ -1037,7 +1037,7 @@ describe('pass 5 of the critique (#348)', () => {
           original: 'letterboxd-quim.zip',
         },
       ],
-      imdb: { ratings: 3 },
+      imdb: { ratings: 3, watchlist: 0 },
       films: { ...FILMS, imdb: { rated: 3, seen: 0, watchlist: 0 } },
     })
     const user = userEvent.setup()

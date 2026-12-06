@@ -19,7 +19,8 @@ export default defineTool({
   description:
     'Importa o RSS público do Letterboxd de uma Pessoa (`letterboxdRss`, o usuário dela: as ~50 entradas recentes do ' +
     'diário viram Notas e Já vistos), o CSV de avaliações do IMDb dela (`imdbCsv`, o texto do arquivo "Your Ratings" > ' +
-    'Export: cada filme do Catálogo vira Nota e Já visto, a nota de 1 a 10 lida na Escala dela), o backup do Simkl dela ' +
+    'Export: cada filme do Catálogo vira Nota e Já visto, a nota de 1 a 10 lida na Escala dela; ou o da Watchlist ' +
+    'dela, cujos filmes vão para a watchlist, e a Watchlist mais recente substitui a anterior), o backup do Simkl dela ' +
     '(`simklJson`, o texto do SimklBackup.json: filmes e filmes de anime com nota viram Notas, os completed sem nota ' +
     'Já vistos e os plantowatch a watchlist; séries ficam de fora), o backup do TV Time ' +
     'dela pelo TV Time Liberator (`tvtimeJson`, o texto do movies.json de dentro do tv-time-export.zip; cada filme ' +
@@ -48,7 +49,7 @@ export default defineTool({
       .min(1)
       .optional()
       .describe(
-        'o texto inteiro do CSV de avaliações do IMDb que a Pessoa mandou',
+        'o texto inteiro do CSV de avaliações ou da Watchlist do IMDb que a Pessoa mandou',
       ),
     simklJson: z
       .string()
