@@ -161,6 +161,27 @@ describe('parseSessionRequest', () => {
   })
 })
 
+describe('parseSessionRequest, the tag picker (#588)', () => {
+  it('pulls every chip and keeps only the films of the "só" ones', () => {
+    expect(
+      parse([
+        ['tags', 'heist'],
+        ['tags', 'time loop'],
+        ['so-tags', 'time loop'],
+        ['tags', 'heist'],
+      ]),
+    ).toEqual({
+      ok: {
+        attendees: ['bruno', 'iara'],
+        rule: 'default',
+        moods: [],
+        tags: ['heist', 'time loop'],
+        onlyTags: ['time loop'],
+      },
+    })
+  })
+})
+
 describe('parseSessionRequest, the Nada de chips (#346)', () => {
   it('takes each Clima checked under Nada de, once', () => {
     expect(
@@ -686,6 +707,18 @@ describe('repeatDraft', () => {
   })
 })
 
+describe('repeatDraft, the tags (#588)', () => {
+  it('asks again for the tags the Sessão asked', () => {
+    expect(
+      repeatDraft({
+        attendees: ['bruno'],
+        tags: ['heist', 'time loop'],
+        onlyTags: ['time loop'],
+      }).fields,
+    ).toMatchObject({ tags: ['heist', 'time loop'], onlyTags: ['time loop'] })
+  })
+})
+
 describe('the pages', () => {
   it('find the Session by its id, or say there is none', async () => {
     const { sessions } = fake()
@@ -742,6 +775,12 @@ const expectFreshFixture = async (sessions: Sessions) => {
   expect(options?.presets.map((p) => p.name)).toContain('Encontro')
   // The Painel's sliders, as `panel.toml` gives them (#493).
   expect(options?.sliders.map((s) => s.name)).toContain('popularity')
+  // The tags the picker suggests, those of the most Candidatos (#588).
+  expect(options?.popularTags[0]).toEqual({
+    name: 'feel-good',
+    label: null,
+    films: 4,
+  })
   expect(await sessionList(sessions)).toEqual([])
 }
 

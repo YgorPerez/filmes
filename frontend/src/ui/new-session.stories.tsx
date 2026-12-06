@@ -3,6 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
@@ -31,6 +32,7 @@ const meta = {
         { name: 'Encontro', fields: { moods: ['tenso'], unseen: true } },
       ],
       sliders: [POPULARITY],
+      popularTags: POPULAR_TAGS,
     },
   },
 } satisfies Meta<typeof NewSession>

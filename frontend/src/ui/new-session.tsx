@@ -16,7 +16,9 @@ import type {
   RequestOptions,
   SessionPreset,
 } from '#/platform/sessions'
+import { searchTagsFor } from '#/content/tag-search'
 import { DjPanel, DjSummary, usePanel } from './dj-panel'
+import { startingTags } from './tag-chips'
 import { ImportsFrame } from './imports'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
@@ -500,7 +502,9 @@ function NewSessionForm({
   const { refused, alert, onSubmit, busy, failed } = useRequestPost(refusal)
   const films = useChosenFilms(similar)
   const { night, moods, listen, start } = useNight(options, asked)
-  const panel = usePanel(options.sliders, asked.panel, asked.moods)
+  const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
+    startingTags(asked, options.popularTags),
+  )
   return (
     <form
       ref={start}
@@ -533,6 +537,7 @@ function NewSessionForm({
         sliders={options.sliders}
         moods={options.moods}
         chosen={asked.moods}
+        tags={{ popular: options.popularTags, search: searchTagsFor }}
         panel={panel}
         live={live}
       />
@@ -553,6 +558,7 @@ function NewSessionForm({
           sliders={options.sliders}
           steps={panel.steps}
           moods={moods}
+          tags={panel.chips.chips}
           onOpen={live ? panel.onOpen : undefined}
         />
       </RecommendBar>

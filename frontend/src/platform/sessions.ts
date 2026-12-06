@@ -17,6 +17,8 @@ import {
   mergeReadFields,
   panelSliders,
   type PanelSlider,
+  popularTags,
+  type PopularTag,
   readMoods,
   readPresets,
   readRequest,
@@ -87,6 +89,8 @@ export type RequestOptions = {
   noMoods: string[]
   presets: readonly SessionPreset[]
   sliders: readonly PanelSlider[]
+  /** The tags the picker suggests under its field (#588). */
+  popularTags: readonly PopularTag[]
 }
 
 /** What the screens and the form need from the engine. */
@@ -176,11 +180,14 @@ export function sessionsFromEngine(
       if (presets.exitCode !== 0) return presets
       const sliders = await run(panelSliders)
       if (sliders.exitCode !== 0) return sliders
+      const popular = await run(popularTags())
+      if (popular.exitCode !== 0) return popular
       return ok({
         people: known.output,
         ...moodChoices(moods.output),
         presets: presets.output,
         sliders: sliders.output,
+        popularTags: popular.output.tags,
       })
     },
     presets: () => run(readPresets),
@@ -390,6 +397,8 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       noSad: asked.noSad,
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
+      tags: asked.tags && [...asked.tags],
+      onlyTags: asked.onlyTags && [...asked.onlyTags],
     },
     reading: null,
   }
