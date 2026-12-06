@@ -22,7 +22,6 @@ import type { Strength } from '../evidence/strength.ts'
 import { compareTuple } from '../compat/compare.ts'
 import { pyRound } from '../compat/number.ts'
 import { imdbRatingLabel, votesText } from '../billboard/model.ts'
-import { searchKey } from './search-key.ts'
 import { formatRating } from '../data/rating.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
@@ -41,8 +40,9 @@ import { sessionDuration } from '../sessions/file.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import { criticsLines } from '../recommendation/critics.ts'
 import { filmDetails, type FilmDetails } from './film-details.ts'
-import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
+import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { displayTitleSql } from './title.ts'
 
 export interface FilmPageRequest {
   /** The film's Catálogo id (tt...). */
@@ -95,7 +95,13 @@ export interface FilmPageViewer {
   readonly person: string
   /** Her current Nota, on the 1 to 10 scale of the Já vi. */
   readonly rating:
-    | (ViewerFact & { readonly value: number; readonly text: string })
+    | (ViewerFact & {
+        /** The fato_id, which edits it in place when it is in her file
+         * (#473). */
+        readonly id: string
+        readonly value: number
+        readonly text: string
+      })
     | null
   /** Her latest Já visto (a Nota is one too). */
   readonly seen: ViewerFact | null
@@ -104,11 +110,17 @@ export interface FilmPageViewer {
   /** Her Vetos that take the film out: on the film itself, or on one of
    * its entities (a director, a genre). */
   readonly vetoes: ReadonlyArray<{
+    /** The fato_id, which removes it (#473). */
+    readonly id: string
     readonly text: string
     readonly target: string
+    /** On the film itself, not on one of its entities. */
+    readonly onFilm: boolean
   }>
   /** What she said of the film herself. */
-  readonly statements: ReadonlyArray<ViewerFact & { readonly text: string }>
+  readonly statements: ReadonlyArray<
+    ViewerFact & { readonly id: string; readonly text: string }
+  >
   /** Her Nota prevista, 1 to 10; null when her taste neighbours did not
    * rate the film. */
   readonly predicted: {
@@ -217,7 +229,7 @@ const series = (
 ): Effect.Effect<FilmSeries[], SqliteError> =>
   Effect.gen(function* () {
     const rows = yield* db.all(
-      `SELECT s.id AS serie, s.rotulo AS nome, f.id, f.titulo, f.ano
+      `SELECT s.id AS serie, s.rotulo AS nome, f.id, ${displayTitleSql('f')} AS titulo, f.ano
          FROM arestas a
          JOIN entidades s ON s.id = a.entidade_id
          JOIN arestas b ON b.entidade_id = a.entidade_id AND b.predicado = 'serie'
@@ -248,25 +260,6 @@ const series = (
     }
     return [...out.values()]
   })
-
-/** The chosen Brazilian title and the original (#466). */
-const titlesOf = (
-  db: Connection,
-  id: string,
-): Effect.Effect<{ br: string | null; original: string }, SqliteError> =>
-  Effect.map(
-    db.get(
-      'SELECT titulo, titulo_original, titulo_br FROM filmes WHERE id = ?',
-      id,
-    ),
-    (row) => ({
-      br: row === undefined ? null : textOrNull(row, 'titulo_br'),
-      original:
-        row === undefined
-          ? ''
-          : (textOrNull(row, 'titulo_original') ?? text(row, 'titulo')),
-    }),
-  )
 
 const strongestFirst = (weights: Weights) => (a: Evidence, b: Evidence) =>
   compareTuple(
@@ -317,7 +310,7 @@ const viewerOf = (
     const [film] = round.candidates.keys()
     const id = film!
     const rating = yield* db.get(
-      `SELECT nota, data, fonte FROM notas_vigentes
+      `SELECT fato_id, nota, data, fonte FROM notas_vigentes
         WHERE pessoa = ? AND filme_id = ? AND tipo = 'nota'`,
       person,
       id,
@@ -337,7 +330,7 @@ const viewerOf = (
       id,
     )
     const vetoes = yield* db.all(
-      `SELECT texto, rotulo FROM vetos
+      `SELECT fato_id, texto, rotulo, alvo FROM vetos
         WHERE pessoa = ? AND (alvo = ? OR alvo IN (
           SELECT entidade_id FROM arestas WHERE filme_id = ?))
         ORDER BY data, fato_id`,
@@ -346,7 +339,7 @@ const viewerOf = (
       id,
     )
     const statements = yield* db.all(
-      `SELECT texto, data, fonte FROM declarados
+      `SELECT fato_id, texto, data, fonte FROM declarados
         WHERE pessoa = ? AND alvo = ? ORDER BY data, fato_id`,
       person,
       id,
@@ -363,6 +356,7 @@ const viewerOf = (
         rating === undefined || ten === null
           ? null
           : {
+              id: text(rating, 'fato_id'),
               value: ten,
               text: formatRating(ten),
               date: text(rating, 'data'),
@@ -371,10 +365,13 @@ const viewerOf = (
       seen,
       watchlist,
       vetoes: vetoes.map((v) => ({
+        id: text(v, 'fato_id'),
         text: text(v, 'texto'),
         target: text(v, 'rotulo'),
+        onFilm: text(v, 'alvo') === id,
       })),
       statements: statements.map((s) => ({
+        id: text(s, 'fato_id'),
         text: text(s, 'texto'),
         date: text(s, 'data'),
         source: text(s, 'fonte'),
@@ -434,10 +431,6 @@ const catalogPage = (
             `${request.id} não está no Catálogo`,
           )
         const header = yield* filmHeader(db, film)
-        const names = yield* titlesOf(db, film.id)
-        // The map's display rule (#451): the chosen Brazilian title, else
-        // TMDB's, else the original.
-        const title = names.br ?? (header.titlePt || names.original)
         const trailer = yield* tmdb.trailer(film.id)
         const synopsis = yield* tmdb.synopsis(film.id)
         const round = yield* roundOf(
@@ -453,16 +446,13 @@ const catalogPage = (
         ]
         const fromTmdb =
           header.poster !== null ||
-          header.titlePt !== null ||
+          header.title !== film.title ||
           synopsis !== null ||
           trailer !== null
         return {
           id: film.id,
-          title,
-          originalTitle:
-            searchKey(names.original) === searchKey(title)
-              ? null
-              : names.original,
+          title: header.title,
+          originalTitle: header.originalTitle,
           year: film.year,
           runtime: film.runtimeMinutes,
           duration: film.runtimeMinutes

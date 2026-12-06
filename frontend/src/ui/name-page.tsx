@@ -9,6 +9,7 @@ import { buttonVariants } from './kit/button-variants'
 import { PressedPill } from './kit/pressed-pill'
 import { Alert } from './kit/status'
 import { NAME_PAGE } from './name-page.copy'
+import { FilmTitle } from './kit/film-title'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's
 // films, one section per role, newest first or, by the toggle, the most
@@ -100,12 +101,12 @@ function FilmRow({ film }: { film: NameFilm }) {
   ]
   return (
     <li className="flex flex-col">
-      <a href={`/filme/${film.id}`} className="font-semibold underline">
-        {film.title}
-      </a>
-      {film.originalTitle && (
-        <span className="text-meta text-ink-2">{film.originalTitle}</span>
-      )}
+      <FilmTitle
+        title={film.title}
+        original={film.originalTitle}
+        href={`/filme/${film.id}`}
+        titleClassName="font-semibold"
+      />
       <span className="text-meta text-ink-2">{details.join(' · ')}</span>
     </li>
   )

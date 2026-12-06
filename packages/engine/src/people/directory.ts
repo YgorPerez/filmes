@@ -24,6 +24,7 @@ import {
   type WrittenBy,
 } from './actions.ts'
 import { personFile, readPeople, resolvePerson } from './people.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** How much the filmes knows of one Pessoa, for the list's rows. */
 export interface PersonCounts {
@@ -117,7 +118,7 @@ export const personSessions = (
     const found = yield* readIfBuilt((db) =>
       Effect.gen(function* () {
         const rows = yield* db.all(
-          `SELECT s.id, s.data, s.escolhido, f.titulo,
+          `SELECT s.id, s.data, s.escolhido, ${displayTitleSql('f')} AS titulo,
                   (SELECT AVG(r.valor) FROM reacoes r
                    WHERE r.sessao = s.id AND r.pessoa = p.pessoa) AS reacao
            FROM sessoes s

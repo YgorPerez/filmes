@@ -26,6 +26,7 @@ import { satisfaction } from '../sessions/satisfaction.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 import { kindOf } from '../sqlite/vocabulary.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 export interface PersonSatisfaction {
   readonly satisfaction: number
@@ -63,7 +64,7 @@ const readHistory = (db: Connection): Effect.Effect<History, SqliteError> =>
   Effect.gen(function* () {
     const sessions = [
       ...(yield* db.all(
-        `SELECT s.id, s.data, s.escolhido, f.titulo FROM sessoes s LEFT JOIN filmes f ON f.id = s.escolhido
+        `SELECT s.id, s.data, s.escolhido, ${displayTitleSql('f')} AS titulo FROM sessoes s LEFT JOIN filmes f ON f.id = s.escolhido
          WHERE s.feedback_em IS NOT NULL AND s.escolhido IS NOT NULL ORDER BY s.id`,
       )),
     ]
