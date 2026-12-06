@@ -584,6 +584,10 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_too_long: 'nome',
   not_guest: 'indisponivel',
   nomination_refused: 'indisponivel',
+  // Not met on create: managing a Casa (#485).
+  not_owner: 'indisponivel',
+  not_member: 'indisponivel',
+  last_owner: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
