@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vite-plus/test'
-import { judgeDurations, readDurations } from './test-ceiling.ts'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { judgeDurations, readDurations, runCeiling } from './test-ceiling.ts'
 
 describe('readDurations', () => {
   it('gives each file of a Vitest JSON report its time, relative to the root', () => {
@@ -102,5 +111,50 @@ describe('judgeDurations', () => {
     expect(lines.join('\n')).toContain(
       'take `packages/engine/test/gone.test.ts` out of the list',
     )
+  })
+})
+
+describe('runCeiling', () => {
+  const dirs: string[] = []
+  afterEach(() => {
+    vi.restoreAllMocks()
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true })
+  })
+
+  /** A clone with the list and one report of a file that took `seconds`. */
+  function clone(seconds: number) {
+    const root = mkdtempSync(join(tmpdir(), 'ceiling-'))
+    dirs.push(root)
+    mkdirSync(join(root, '.github'))
+    writeFileSync(join(root, '.github/test-ceiling.json'), '{"ceiling":{}}')
+    const report = join(root, 'report.json')
+    const name = join(root, 'a.test.ts')
+    writeFileSync(
+      report,
+      JSON.stringify({
+        testResults: [{ name, startTime: 0, endTime: seconds * 1000 }],
+      }),
+    )
+    return { root, report }
+  }
+
+  it('without a report, says how to call it and exits with 2', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(runCeiling({ reports: [], root: '/repo' })).toBe(2)
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Usage'))
+  })
+
+  it('exits with 0 when every file is within its ceiling', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { root, report } = clone(1)
+    expect(runCeiling({ reports: [report], root })).toBe(0)
+  })
+
+  it('exits with 1 above the ceiling, and writes the step summary', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { root, report } = clone(6)
+    const summary = join(root, 'summary.md')
+    expect(runCeiling({ reports: [report], root, summary })).toBe(1)
+    expect(readFileSync(summary, 'utf8')).toContain('`a.test.ts`: 6 s')
   })
 })
