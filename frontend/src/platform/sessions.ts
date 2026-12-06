@@ -13,6 +13,7 @@
 
 import {
   readPeople,
+  readVisiblePeople,
   listSessions,
   mergeReadFields,
   readMoods,
@@ -142,8 +143,11 @@ export function sessionsFromEngine(
   viewer: string | null = null,
 ): Sessions {
   const run = engine.run
-  const people = async (): Promise<Outcome<SessionPerson[]>> => {
-    const listed = await run(readPeople)
+  /** The Pessoas by name; to choose from, only those the Conta sees. */
+  const people = async (
+    toChoose = false,
+  ): Promise<Outcome<SessionPerson[]>> => {
+    const listed = await run(toChoose ? readVisiblePeople : readPeople)
     if (listed.exitCode !== 0) return listed
     return ok(
       listed.output
@@ -165,7 +169,7 @@ export function sessionsFromEngine(
       return ok(listed.output.sessions.map((s) => item(s, byslug)))
     },
     async options() {
-      const known = await people()
+      const known = await people(true)
       if (known.exitCode !== 0) return known
       const moods = await run(readMoods)
       if (moods.exitCode !== 0) return moods

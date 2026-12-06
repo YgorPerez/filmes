@@ -469,6 +469,7 @@ export {
   personFile,
   readPersonBySlug,
   readPeople,
+  readVisiblePeople,
   readPerson,
   resolvePerson,
   savePerson,

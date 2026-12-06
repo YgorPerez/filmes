@@ -82,6 +82,10 @@ export const accountById = (db: DatabaseSync, id: string) =>
 export const accountByEmail = (db: DatabaseSync, email: string) =>
   accountOf(db.prepare(`${SELECT} WHERE email = ?`).get(email))
 
+/** The account that is the Pessoa (`self`), if any. */
+export const accountByPerson = (db: DatabaseSync, person: string) =>
+  accountOf(db.prepare(`${SELECT} WHERE person = ?`).get(person))
+
 /** Whether an account already is the Pessoa, or reserved her slug. */
 export const personTaken = (db: DatabaseSync, person: string) =>
   db.prepare('SELECT 1 FROM accounts WHERE person = ?').get(person) !==

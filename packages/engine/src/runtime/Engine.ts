@@ -16,6 +16,8 @@ import { SourceCache } from '../sources/SourceCache.ts'
 import { TraktAccess, type TraktConnection } from '../sources/Trakt.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
+import { accessFor } from '../people/visibility.ts'
+import { AccountAccess } from './AccountAccess.ts'
 import { EngineError, type ErrorCode, type ErrorReason } from './EngineError.ts'
 import { Environment, type Vars } from './Environment.ts'
 import { Owner } from './Owner.ts'
@@ -110,6 +112,10 @@ export const errorOutcome = (cause: Cause.Cause<unknown>): Outcome<never> => {
 export interface RunOptions {
   /** The logged-in Pessoa's slug: the request's Dono (`Owner`). */
   readonly owner?: string
+  /** The logged-in Conta (#516): it sees only the Pessoas it has Acesso to
+   * and their Sessions. Without it, the Conta that is `owner`; `null`, or
+   * neither, sees everything (a script, the Session link). */
+  readonly account?: string | null
 }
 
 export interface Engine {
@@ -134,10 +140,13 @@ export const makeEngine = (
   return {
     run: async (effect, runOptions = {}) => {
       const exit = await runtime.runPromiseExit(
-        effect.pipe(
-          Effect.provide(Run.layer),
-          Effect.provideService(Owner, runOptions.owner ?? null),
-          Effect.provideService(TraktAccess, options.trakt ?? null),
+        Effect.flatMap(accessFor(runOptions), (access) =>
+          effect.pipe(
+            Effect.provide(Run.layer),
+            Effect.provideService(Owner, runOptions.owner ?? null),
+            Effect.provideService(AccountAccess, access),
+            Effect.provideService(TraktAccess, options.trakt ?? null),
+          ),
         ),
       )
       return Exit.isSuccess(exit)

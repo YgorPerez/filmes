@@ -29,6 +29,7 @@ import {
   type Owner,
   type OwnerDirectory,
 } from './owners'
+import { setRequestAccount } from './request-scope'
 import { serverEnv } from './server-env'
 import type { LoginRefusal } from '#/content/login-refusal'
 
@@ -155,7 +156,11 @@ export class Auth {
     if (!login) return null
     const account =
       login.account ?? (await this.options.accounts.idByEmail(login.email))
-    return account ? this.options.accounts.login(account) : null
+    if (!account) return null
+    const owner = await this.options.accounts.login(account)
+    // The rest of the request runs as her Conta (#516).
+    if (owner) setRequestAccount(account)
+    return owner
   }
 
   /** The answer for a `/auth/*` request, or null for any other path. */
