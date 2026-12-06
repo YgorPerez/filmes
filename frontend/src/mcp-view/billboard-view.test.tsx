@@ -1,18 +1,11 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Cartaz's MCP Apps view (#111) with a fake host: what it shows for the
 // `billboard` tool's result, Enviar through `answer_billboard` and the
 // message the chat receives, the host's theme and fullscreen. The bundled file in
 // a real frame-like page is `scripts/billboard-view.test.ts`.
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  afterEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from '../ui/billboard.fixture'
 import { SEND_STATUS } from '../ui/billboard-send.copy'
 import { TONIGHT } from '../ui/session-tonight.copy'
@@ -896,16 +889,6 @@ describe('mountView, Mostrar QR (#396)', () => {
   })
 
   it('inline, asks for the fullscreen and keeps the code open in it', async () => {
-    // jsdom has no modal dialog; Chrome opens it in session-qr.stories.tsx.
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-      configurable: true,
-      value(this: HTMLDialogElement) {
-        this.setAttribute('open', '')
-      },
-    })
-    onTestFinished(() => {
-      Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
-    })
     const app = fakeApp({
       displayMode: 'inline',
       availableDisplayModes: ['inline', 'fullscreen'],

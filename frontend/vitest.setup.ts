@@ -1,0 +1,44 @@
+// What the DOM tests' happy-dom needs to read like the page in a browser.
+// The node tests (scripts, lint) load it too, with no DOM: it does nothing
+// there.
+
+// happy-dom loads no image and calls every <img> complete with no width,
+// which the covers read as a poster that failed. In a browser the poster
+// is still loading: a test fires `load` or `error` on it to say how it
+// ended.
+if (typeof HTMLImageElement !== 'undefined')
+  Object.defineProperty(HTMLImageElement.prototype, 'complete', {
+    configurable: true,
+    get(this: HTMLImageElement) {
+      return this.naturalWidth > 0
+    },
+  })
+
+/** The controls a disabled fieldset turns off that say nothing themselves
+ * (the ones in its first legend stay on). */
+function fieldsetDisabled(form: HTMLFormElement) {
+  return [
+    ...form.querySelectorAll<HTMLInputElement>('fieldset[disabled] [name]'),
+  ].filter(
+    (control) =>
+      !control.disabled &&
+      !control.closest('fieldset[disabled] > legend:first-of-type'),
+  )
+}
+
+// happy-dom posts the controls of a disabled fieldset; a browser leaves
+// them out. The form's data is built with them turned off for the moment.
+if (typeof HTMLFormElement !== 'undefined') {
+  const Base = globalThis.FormData
+  globalThis.FormData = class extends Base {
+    constructor(form?: HTMLFormElement, submitter?: HTMLElement | null) {
+      const off = form ? fieldsetDisabled(form) : []
+      for (const control of off) control.disabled = true
+      try {
+        super(form, submitter)
+      } finally {
+        for (const control of off) control.disabled = false
+      }
+    }
+  }
+}
