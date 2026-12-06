@@ -4,7 +4,8 @@ import { SEASONS_ANCHOR, SHOW_MARK_PATH } from '#/content/show-progress'
 import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import { PostForm } from './kit/post-form'
-import { personTarget, ShowDoneStatus, ShowFormFields } from './show-progress'
+import { ShowDoneStatus, ShowFormFields } from './show-progress'
+import { personTarget } from './show-form-target'
 import { SHOW_SEASONS } from './show-seasons.copy'
 
 // A Série de TV's seasons on its title page (#529): each season's episodes

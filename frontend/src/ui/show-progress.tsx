@@ -1,6 +1,5 @@
 import type { ShowDone, ShowFormWhere } from '#/content/show-progress'
 import { titlePath } from '#/content/paths'
-import { SHOW_MARK_PATH } from '#/content/show-progress'
 import type {
   ShowEntry,
   ShowsView,
@@ -12,6 +11,7 @@ import { Icon } from './kit/icon'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { SHOW_PROGRESS } from './show-progress.copy'
+import { personTarget, type ShowFormTarget } from './show-form-target'
 
 // Continuar assistindo (#520): a Pessoa's shows in progress, each with its
 // cover, the next episode ("T2E5 a seguir") and its title, a "Vi" that marks
@@ -24,25 +24,6 @@ import { SHOW_PROGRESS } from './show-progress.copy'
 const ANCHOR = 'continuar-assistindo'
 
 type Episode = WatchingShow['episodes'][number]
-
-/** Where a list's forms post, and the hidden fields that say whose list
- * it is: hers (`personTarget`) or a Casa's (#526). */
-export type ShowFormTarget = {
-  action: string
-  fields: Readonly<Record<string, string>>
-  /** The button that marks the next episode: "Vi", or "Vimos". */
-  seen: string
-}
-
-/** Her list's forms: `/series/marcar`, back to the page `where` names. */
-export const personTarget = (
-  person: string,
-  where: ShowFormWhere,
-): ShowFormTarget => ({
-  action: SHOW_MARK_PATH,
-  fields: { pessoa: person, voltar: where },
-  seen: SHOW_PROGRESS.seen,
-})
 
 /** The fields every form of the list sends. */
 export function ShowFormFields({
@@ -71,6 +52,28 @@ const bySeason = (episodes: readonly Episode[]) => {
     seasons.set(e.season, list)
   }
   return [...seasons]
+}
+
+/** The episodes by season, on the next one. */
+function EpisodePicker({ id, entry }: { id: string; entry: WatchingShow }) {
+  return (
+    <select
+      id={id}
+      name="ate"
+      defaultValue={entry.next.episode}
+      className="min-h-touch w-full rounded-field border border-rule bg-surface px-md text-ink"
+    >
+      {bySeason(entry.episodes).map(([season, list]) => (
+        <optgroup key={season ?? 'none'} label={SHOW_PROGRESS.season(season)}>
+          {list.map((e) => (
+            <option key={e.episode} value={e.episode}>
+              {SHOW_PROGRESS.option(e.number, e.title)}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  )
 }
 
 /** The sheet: pick the last episode she watched, then mark every one up
@@ -103,25 +106,7 @@ function MarkSheet({
             <label htmlFor={id} className="font-semibold">
               {SHOW_PROGRESS.pick}
             </label>
-            <select
-              id={id}
-              name="ate"
-              defaultValue={entry.next.episode}
-              className="min-h-touch w-full rounded-field border border-rule bg-surface px-md text-ink"
-            >
-              {bySeason(entry.episodes).map(([season, list]) => (
-                <optgroup
-                  key={season ?? 'none'}
-                  label={SHOW_PROGRESS.season(season)}
-                >
-                  {list.map((e) => (
-                    <option key={e.episode} value={e.episode}>
-                      {SHOW_PROGRESS.option(e.number, e.title)}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <EpisodePicker id={id} entry={entry} />
             <button
               type="submit"
               disabled={busy}
