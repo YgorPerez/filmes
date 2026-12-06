@@ -29,7 +29,7 @@ const meta = {
         id: '000002',
         reporter: 'carla',
         reporterName: 'Carla',
-        target: 'diary:beto/2026-11-19-1',
+        target: 'diary:2026-11-19-1',
         reason: 'spoiler',
         text: '',
       }),
@@ -53,7 +53,7 @@ export const Open: Story = {
     await expect(profile).toHaveTextContent('denunciado por Ana em 20 nov 2026')
     await expect(profile).toHaveTextContent('Assédio')
     const item = canvas.getByRole('listitem', {
-      name: 'diary:beto/2026-11-19-1',
+      name: 'Entrada do Diário de Beto',
     })
     await expect(
       within(item)
