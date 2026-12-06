@@ -40,6 +40,9 @@ export default defineConfig({
       happyDOM: { settings: { device: { prefersReducedMotion: 'reduce' } } },
     },
     setupFiles: ['./vitest.setup.ts'],
+    // The manifest reads its colors from the tokens (`platform/pwa.ts`);
+    // Vitest blanks every other stylesheet.
+    css: { include: [/tokens\.css/u] },
     // The deploy tests run real ssh/rsync fakes and the engine tests read the
     // fixture; they pass 5 s when other sessions load this machine.
     testTimeout: 30_000,

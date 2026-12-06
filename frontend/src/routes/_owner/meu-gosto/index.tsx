@@ -3,6 +3,7 @@ import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { isProgramAnswer } from '#/content/programs'
 import { readMyPrograms } from '#/content/programs-page'
+import { readPushSettings } from '#/content/push'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readMyStart, readPersonPage } from '#/content/people'
@@ -23,7 +24,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     programa: isProgramAnswer(search.programa) ? search.programa : undefined,
   }),
   loader: async ({ context }) => {
-    const [page, start, trakt, queue, taste, programs, stremio] =
+    const [page, start, trakt, queue, taste, programs, stremio, push] =
       await Promise.all([
         readPersonPage({ data: context.owner.person }),
         readMyStart(),
@@ -32,6 +33,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
         readTasteSummary(),
         readMyPrograms(),
         readStremioPanel({ data: context.owner.person }),
+        readPushSettings(),
       ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
@@ -48,6 +50,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       taste,
       programs,
       stremio,
+      push,
     }
   },
   component: MyTasteRoute,
@@ -65,7 +68,7 @@ function MyTasteRoute() {
     programa,
     stremio: said,
   } = Route.useSearch()
-  const { page, start, trakt, pending, taste, programs, stremio } =
+  const { page, start, trakt, pending, taste, programs, stremio, push } =
     Route.useLoaderData()
   return (
     <PersonScreen
@@ -75,6 +78,7 @@ function MyTasteRoute() {
       trakt={trakt}
       pending={pending}
       taste={taste}
+      push={push}
       notice={feito}
       refusal={erro}
       spot={em}

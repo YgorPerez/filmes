@@ -25,6 +25,7 @@ import {
   sessionPage,
   sessionRequestAction,
   sessionsFromEngine,
+  type Invite,
   type SessionItem,
   type Sessions,
 } from './sessions'
@@ -814,7 +815,8 @@ describe('sessionsFromEngine', () => {
     commitAll(fixture.data)
     const engine = makeEngine(fixture.vars)
     try {
-      const sessions = sessionsFromEngine(engine)
+      const invite = vi.fn<Invite>()
+      const sessions = sessionsFromEngine(engine, null, invite)
       await expectFreshFixture(sessions)
 
       const parsed = parseSessionRequest(
@@ -833,6 +835,7 @@ describe('sessionsFromEngine', () => {
         exitCode: 0,
         output: { id: '2026-11-20-iara', warnings: expect.any(Array) },
       })
+      expect(invite).toHaveBeenCalledWith('2026-11-20-iara', 'bruno')
       const log = execFileSync('git', ['log', '-1', '--format=%an <%ae>|%s'], {
         cwd: fixture.data,
         encoding: 'utf8',
