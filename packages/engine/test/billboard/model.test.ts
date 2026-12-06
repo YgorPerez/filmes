@@ -12,6 +12,7 @@ import {
   billboard,
   billboardModel,
   billboardPeople,
+  filmDetails,
   parseYaml,
   personSeen,
   personVeto,
@@ -417,6 +418,43 @@ describe('the synopsis (#385)', () => {
       expect(film.synopsis).toBeNull()
       expect(film).not.toHaveProperty('synopsisLanguage')
     }
+  })
+})
+
+describe('the Ficha técnica on the card (#572)', () => {
+  test("each card carries its film's Ficha técnica, TMDB's extras included", async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+
+    const out = await fixture.ok(
+      billboard({ session: session.session.id }),
+      tmdb,
+    )
+
+    const ids = out.billboard.films.map((f) => f.id)
+    const fichas = await fixture.ok(filmDetails({ films: ids }), tmdb)
+    expect(out.billboard.films.map((f) => f.details)).toEqual(fichas)
+    const hours = out.billboard.films.find((f) => f.id === 'tt9000104')!
+    expect(hours.details).toMatchObject({
+      ageRating: '12',
+      originalLanguages: [{ id: 'Q5146', name: 'português' }],
+      crew: { director: [{ id: 'Q9000001', name: 'Helena Prado' }] },
+    })
+  })
+
+  test('the Session file keeps no Ficha técnica', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    const id = session.session.id
+    const file = join(fixture.data, 'sessions', `${id}.md`)
+    const before = readFileSync(file, 'utf8')
+
+    await fixture.ok(billboard({ session: id, shown: [session.films[0]!.id] }))
+
+    const after = readFileSync(file, 'utf8')
+    expect(after).not.toBe(before)
+    expect(after).not.toMatch(/ageRating|originalLanguages|details/)
   })
 })
 
@@ -881,6 +919,7 @@ describe('the closed Cartaz (#264)', () => {
       id: 'tt9000106',
       title: 'Curta da Madrugada',
       year: 2010,
+      details: expect.objectContaining({ id: 'tt9000106' }),
       reactions: [
         {
           person: 'bruno',
@@ -917,6 +956,7 @@ describe('the closed Cartaz (#264)', () => {
       id: film.id,
       title: 'Pequenos Milagres',
       year: film.year,
+      details: expect.objectContaining({ id: film.id }),
       reactions: [
         {
           person: 'bruno',

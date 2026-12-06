@@ -94,6 +94,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
+import { filmDetails, type FilmDetails } from '../catalog/film-details.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { pyInt } from '../compat/fact-id.ts'
 import { additionsOf } from '../sessions/history.ts'
@@ -215,6 +216,8 @@ export interface BillboardChosen {
   readonly year: number | null
   /** As on a card's `reactions`. */
   readonly reactions: ReadonlyArray<BillboardReaction>
+  /** As on a card's `details`. */
+  readonly details: FilmDetails
 }
 
 export interface BillboardFilm {
@@ -274,6 +277,9 @@ export interface BillboardFilm {
   /** Only on the chosen film of a Session with Feedback, in the
    * Presentes' order: a Presente with neither is left out. */
   readonly reactions?: ReadonlyArray<BillboardReaction>
+  /** The film's Ficha técnica (#572), read with the Cartaz, never saved
+   * in the Session. */
+  readonly details: FilmDetails
   /** The stars and comments the Dono gave it in any version of the
    * Session (#272): they stay in sight after a redo and once the Session
    * is closed. Absent with none. */
@@ -920,6 +926,35 @@ const visibleTo = (
   ),
 })
 
+/** A card before its Ficha técnica, which is read after the cards. */
+type Card = Omit<BillboardFilm, 'details'>
+type ChosenBlock = Omit<BillboardChosen, 'details'>
+type ModelWithoutDetails = Omit<Billboard, 'films' | 'chosen'> & {
+  readonly films: ReadonlyArray<Card>
+  readonly chosen?: ChosenBlock
+}
+
+/** The Ficha técnica of each card and of the chosen film's block (#572):
+ * catalog facts and TMDB's extras, read now, never saved. */
+const withDetails = (model: ModelWithoutDetails) =>
+  Effect.gen(function* () {
+    const { chosen, ...rest } = model
+    const ids = [
+      ...model.films.map((film) => film.id),
+      ...(chosen === undefined ? [] : [chosen.id]),
+    ]
+    const fichas = yield* filmDetails({ films: ids })
+    const ficha = (i: number) => fichas[i] as FilmDetails
+    const films = model.films.map((film, i) => ({ ...film, details: ficha(i) }))
+    return {
+      ...rest,
+      films,
+      ...(chosen !== undefined && {
+        chosen: { ...chosen, details: ficha(films.length) },
+      }),
+    } satisfies Billboard
+  })
+
 /** One film's card on the Cartaz; a film outside the Catálogo is
  * `invalid_data`. */
 const filmCard = (
@@ -966,7 +1001,7 @@ const filmCard = (
       ...(row.runtimeMinutes ? [sessionDuration(row.runtimeMinutes)] : []),
       ...header.genres,
     ]
-    const card: BillboardFilm = {
+    const card: Card = {
       position: film.position,
       id: film.id,
       title,
@@ -1012,11 +1047,7 @@ const chosenWithoutCard = (
   feedback: Told,
   listed: ReadonlyMap<string, YamlMapping>,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<
-  BillboardChosen | null,
-  EngineError | SqliteError,
-  Tmdb | Run
-> =>
+): Effect.Effect<ChosenBlock | null, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
     const row = yield* catalogFilm(db, feedback.chosen)
     if (row === undefined) return null
@@ -1099,7 +1130,7 @@ export const billboardModel = (
             given: readableReactions(id, front),
             comments: feedbackComments(front),
           }
-    return yield* (yield* Sqlite).read((db) =>
+    const model = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const names = new Map(
           (yield* db.all('SELECT slug, nome FROM pessoas')).map((row) => [
@@ -1109,7 +1140,7 @@ export const billboardModel = (
         )
         const people = billboardPeople(attendees, names, owner)
         const notes = notesOf(front)
-        const cards: BillboardFilm[] = []
+        const cards: Card[] = []
         for (const film of films) {
           const card = yield* filmCard(db, {
             id,
@@ -1172,6 +1203,7 @@ export const billboardModel = (
         }
       }),
     )
+    return yield* withDetails(model)
   })
 
 /** Records in `shown` the films the Dono saw, in screen order

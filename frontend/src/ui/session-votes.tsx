@@ -565,6 +565,7 @@ function DeckSheet({
         title: film.title,
         originalTitle: film.card?.originalTitle ?? null,
         poster: film.card?.poster ?? null,
+        details: film.card?.details ?? null,
       }}
       sheet={film.sheet}
       people={people}

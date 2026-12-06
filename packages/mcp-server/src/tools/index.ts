@@ -17,6 +17,7 @@ import openSessions from './open-sessions.ts'
 import person from './person.ts'
 import recommend from './recommend.ts'
 import recordFeedback from './record-feedback.ts'
+import filmDetails from './film-details.ts'
 import recordSeen from './record-seen.ts'
 import searchCatalog from './search-catalog.ts'
 import verifyAnswer from './verify-answer.ts'
@@ -33,6 +34,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   editSessionRequest,
   deleteSession,
   searchCatalog,
+  filmDetails,
   person,
   recordSeen,
   importTool,

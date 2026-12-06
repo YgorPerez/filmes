@@ -19,6 +19,7 @@ import { VoteCards, VoteScreen } from './session-votes'
 import { BILLBOARD } from './billboard.copy'
 import { NEW_STICKER } from './kit/sticker'
 import { SHEET } from './film-sheet.copy'
+import { FILM_DETAILS } from './film-details.copy'
 import { NEVER_AGAIN } from './never-again.copy'
 import { REWATCH } from './billboard-rewatch.copy'
 import {
@@ -1082,14 +1083,17 @@ it('a drag up is vi e gostei and down vi e não gostei, with their stickers', ()
   ])
 })
 
-it('without a sheet the card still votes, and the sheet has the titles alone', async () => {
+it('without a sheet the card still votes, and the sheet has the titles and the card’s Ficha técnica alone', async () => {
   const user = userEvent.setup()
   const films = DECK.films.map((f) => ({ ...f, sheet: null }))
   render(<VoteCards deck={{ ...DECK, films }} action="/participar/votos" />)
   expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   expect(sheetOf().queryByRole('list', { name: 'Por que' })).toBeNull()
-  expect(sheetOf().queryByRole('link')).toBeNull()
+  expect(sheetOf().queryByRole('link', { name: /IMDb/u })).toBeNull()
+  expect(
+    sheetOf().getByRole('heading', { name: FILM_DETAILS.heading }),
+  ).toBeTruthy()
 })
 
 // Her Ordem (#379).
