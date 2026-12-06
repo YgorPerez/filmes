@@ -17,7 +17,8 @@ import { Chip } from './kit/chip'
 import { PageHead } from './kit/page-head'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { ImportsFrame } from './imports'
-import { Alert, CatalogSearch, Meta, Notice, PostFailed } from './person-parts'
+import { Alert, Meta, Notice, PostFailed } from './person-parts'
+import { CatalogSearch } from './film-lookup'
 import {
   lastTaken,
   loadDraft,

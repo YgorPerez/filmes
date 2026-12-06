@@ -7,7 +7,8 @@ import { DiaryEntryForm } from './diary-entry-form'
 import { DiaryList, type DiaryListEntry } from './diary-list'
 import { ImportsFrame } from './imports'
 import { PageHead } from './kit/page-head'
-import { Alert, CatalogSearch, Notice, Section } from './person-parts'
+import { Alert, Notice, Section } from './person-parts'
+import { CatalogSearch } from './film-lookup'
 
 /** What the page lists: one page of her entries, as `diaryList` gives. */
 export type DiaryPage = {
