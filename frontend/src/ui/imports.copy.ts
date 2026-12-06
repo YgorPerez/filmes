@@ -27,7 +27,8 @@ type Gave = {
   repeated?: number
   watchlist?: number
   outside?: number
-  /** Trakt's Séries de TV and episodes (#514), apart from the films. */
+  /** Trakt's and TV Time's Séries de TV and episodes (#514, #517), apart
+   * from the films. */
   shows?: number
   episodes?: number
   /** A list of her Trakt shows did not answer the read (#515). */
