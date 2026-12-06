@@ -59,6 +59,13 @@ const migrations: readonly string[] = [
   // Google's `sub` names, and no longer the e-mail. A session from before
   // has none and finds it by its e-mail.
   `ALTER TABLE web_sessions ADD COLUMN account TEXT;`,
+  // The MCP connector on accounts (#524): a grant keeps its account, and so
+  // do the code and the device code that lead to one. `email` stays, NOT
+  // NULL, for the image of before during a deploy. A grant from before has
+  // none: its e-mail finds the account once, and the grant keeps it.
+  `ALTER TABLE oauth_codes ADD COLUMN account TEXT;
+  ALTER TABLE oauth_grants ADD COLUMN account TEXT;
+  ALTER TABLE oauth_device_codes ADD COLUMN account TEXT;`,
 ]
 
 export const tokenHash = (token: string) =>

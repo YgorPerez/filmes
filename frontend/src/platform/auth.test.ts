@@ -7,7 +7,7 @@ import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { Auth, authFromEnvironment } from './auth'
 import { openAuthDatabase, tokenHash } from './auth-database'
-import { accountsFromEngine, ownersFromEngine } from './owners'
+import { accountsFromEngine } from './owners'
 import { requestAccount, withRequestScope } from './request-scope'
 import { serverEnv } from './server-env'
 
@@ -86,7 +86,6 @@ function setup(
     clientId: options.configured === false ? undefined : 'client',
     clientSecret: 'secret',
     databasePath,
-    owners: ownersFromEngine(engine),
     accounts: accountsFromEngine(engine),
     endpoints: {
       authorize: 'https://google.test/authorize',
@@ -438,7 +437,6 @@ describe('on https', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-      owners: ownersFromEngine(engineOver(FIXTURE)),
       accounts: accountsFromEngine(engineOver(FIXTURE)),
     })
     const response = await auth.handle(
@@ -458,7 +456,6 @@ describe('on https', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-      owners: ownersFromEngine(engineOver(FIXTURE)),
       accounts: accountsFromEngine(engineOver(FIXTURE)),
     })
     const response = await auth.handle(
