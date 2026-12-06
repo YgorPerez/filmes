@@ -68,4 +68,48 @@ export const HOUSEHOLD: HouseholdPage = {
     ],
     offered: STREAMING_SERVICES,
   },
+  history: {
+    satisfaction: [
+      { person: 'bruno', name: 'Bruno', value: 0.4444, sessions: 2 },
+      { person: 'iara', name: 'Iara', value: 1, sessions: 2 },
+      { person: 'teo', name: 'Teo', value: 0.75, sessions: 1 },
+    ],
+    sessions: [
+      {
+        id: '2026-11-27-bruno-iara-teo',
+        date: '2026-11-27',
+        open: true,
+        film: null,
+        reactions: [],
+      },
+      {
+        id: '2026-11-20-bruno-iara-teo',
+        date: '2026-11-20',
+        open: false,
+        film: 'Pequenos Milagres',
+        reactions: [
+          { name: 'Bruno', rating: 2, report: null },
+          { name: 'Iara', rating: 10, report: null },
+          { name: 'Teo', rating: null, report: 'neutral' },
+        ],
+      },
+      {
+        id: '2026-11-13-bruno-iara',
+        date: '2026-11-13',
+        open: false,
+        film: 'As Horas Lentas',
+        reactions: [
+          { name: 'Bruno', rating: 8, report: null },
+          { name: 'Iara', rating: null, report: 'liked' },
+        ],
+      },
+      {
+        id: '2026-11-06-bruno-iara',
+        date: '2026-11-06',
+        open: false,
+        film: null,
+        reactions: [{ name: 'Bruno', rating: null, report: 'disliked' }],
+      },
+    ],
+  },
 }
