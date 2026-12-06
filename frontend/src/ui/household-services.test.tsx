@@ -90,7 +90,9 @@ describe('HouseholdServicesSection', () => {
       ['servico', '1899'],
     ])
   })
+})
 
+describe('HouseholdServicesSection, saving', () => {
   it('without the list, shows the Casa’s own to take out, by name or id', () => {
     render(
       <HouseholdServicesSection

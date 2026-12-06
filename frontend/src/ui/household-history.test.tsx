@@ -47,7 +47,9 @@ describe('HouseholdHistorySection', () => {
       'Não viram nadasex, 6 nov · Bruno não gostou',
     ])
   })
+})
 
+describe('HouseholdHistorySection, more', () => {
   it('says when no Session started from the Casa, and when nobody reacted yet', () => {
     const { rerender } = render(
       <HouseholdHistorySection history={{ sessions: [], satisfaction: [] }} />,

@@ -606,7 +606,9 @@ describe('the bar by Recomendar (#272)', () => {
       'só das listas',
     )
   })
+})
 
+describe('the bar by Recomendar (#272), the Restrições', () => {
   it('says the minimum duration, alone and with the maximum (#540)', async () => {
     const { user, form } = show()
     await user.type(
@@ -641,22 +643,22 @@ describe('the bar by Recomendar (#272)', () => {
   })
 })
 
-describe('Só o que temos (#500)', () => {
-  const CASA = {
-    household: 'casa-do-bruno',
-    name: 'Casa do Bruno',
-    members: ['bruno', 'iara'],
-    memberNames: ['Bruno', 'Iara'],
-    defaults: {},
-    services: [OFFERED[0]!, OFFERED[3]!],
-  }
-  const WITH_CASA: RequestOptions = {
-    ...OPTIONS,
-    households: [CASA],
-    services: OFFERED,
-  }
-  const chip = () => screen.getByRole('checkbox', { name: 'Só o que temos' })
+const CASA = {
+  household: 'casa-do-bruno',
+  name: 'Casa do Bruno',
+  members: ['bruno', 'iara'],
+  memberNames: ['Bruno', 'Iara'],
+  defaults: {},
+  services: [OFFERED[0]!, OFFERED[3]!],
+}
+const WITH_CASA: RequestOptions = {
+  ...OPTIONS,
+  households: [CASA],
+  services: OFFERED,
+}
+const chip = () => screen.getByRole('checkbox', { name: 'Só o que temos' })
 
+describe('Só o que temos (#500)', () => {
   it('from a Casa with services, names them and leaves them to the Casa', async () => {
     render(
       <NewSession
@@ -690,7 +692,9 @@ describe('Só o que temos (#500)', () => {
       ok: { onlyOurs: { services: [307, 11] } },
     })
   })
+})
 
+describe('Só o que temos (#500), from a draft', () => {
   it('with no Casa and no service marked, refuses it', async () => {
     const { user, form } = show()
     await user.click(screen.getByText(copy.details))
