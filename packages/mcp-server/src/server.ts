@@ -1,7 +1,9 @@
 // The MCP server on the engine, transport-free: stdio, `InMemoryTransport`
 // in the tests and Streamable HTTP in the app (#120) all connect to what
 // `createMcpServer` builds. One server per logged-in Pessoa: her slug is the
-// `Owner` of every call (the commit author, "Você", the Dono of "dono").
+// `Owner` of every call (the commit author, "Você", the Dono of "dono"), and
+// the app's server also runs every call as her Conta (#524), which sees only
+// the Pessoas and Sessions it has Acesso to (#516).
 
 import { Effect } from 'effect'
 import type { Engine, EvaluationProgress } from '@filmes/engine'
@@ -17,6 +19,11 @@ export interface McpServerOptions {
   /** The logged-in Pessoa's slug, or null to let the engine take the Dono
    * of the data (the first `owner: true`), as the stdio server does. */
   readonly owner: string | null
+  /** The Conta every call runs as (#524), when the edge knows it (the
+   * HTTP login's grant): it sees only the Pessoas it has Acesso to and
+   * their Sessions. Unset, the Conta whose own Pessoa is `owner`; with no
+   * `owner` either (stdio), everything. */
+  readonly account?: string
   /** The tools to serve; all of them by default. */
   readonly tools?: ReadonlyArray<Tool>
   /** Whether the Pessoa has `admin: true`, when the edge knows it (the
@@ -102,6 +109,7 @@ const answer = (output: unknown, isError: boolean) => ({
 export function createMcpServer({
   engine,
   owner,
+  account,
   tools = TOOLS,
   admin,
   oauthScope,
@@ -126,7 +134,10 @@ export function createMcpServer({
           : tool.meta && { _meta: tool.meta }),
       },
       async (input: unknown, ctx: ServerContext) => {
-        const options = owner === null ? {} : { owner }
+        const options = {
+          ...(owner !== null && { owner }),
+          ...(account !== undefined && { account }),
+        }
         if (tool.admin && admin === undefined) {
           const allowed = await engine.run(isAdmin, options)
           if (allowed.exitCode !== 0 || !allowed.output)

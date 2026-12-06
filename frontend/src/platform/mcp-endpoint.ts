@@ -4,9 +4,10 @@
 // check and the `401` whose `WWW-Authenticate` points Claude to the
 // metadata. The tokens come from `oauth-server.ts`.
 //
-// Each request builds its own server for the Pessoa the token belongs to
+// Each request builds its own server for the account the token belongs to
 // (`createMcpHandler`'s factory), and each tool call runs on the process's
-// one engine as that Owner, in its own Run.
+// one engine as that account (#524), with her own Pessoa as the Owner, in
+// its own Run: it sees only what the account has Acesso to (#516).
 
 import { createMcpServer, TOOLS } from '@filmes/mcp-server'
 import type { Engine } from '@filmes/engine'
@@ -18,7 +19,13 @@ import {
 } from '@modelcontextprotocol/server'
 import { authFromEnvironment, type Auth } from './auth'
 import { appEngine } from './engine'
-import { adminOf, MCP_SCOPE, ownerOf, type OAuthServer } from './oauth-server'
+import {
+  accountOf,
+  adminOf,
+  MCP_SCOPE,
+  ownerOf,
+  type OAuthServer,
+} from './oauth-server'
 import { serverEnv } from './server-env'
 import { signedSessionLink } from './session-link'
 
@@ -41,8 +48,10 @@ const plain = (status: number, message: string) =>
 export function mcpHandler(engine: () => Engine): McpHttpHandler {
   return createMcpHandler((ctx) => {
     const owner = ownerOf(ctx.authInfo)
+    const account = accountOf(ctx.authInfo)
     // `mcpRequest` passes a verified token on every request.
-    if (!owner) throw new Error('MCP request without a verified owner')
+    if (!owner || !account)
+      throw new Error('MCP request without a verified account')
     // A non-admin's server has no `consult` nor `evaluate` at all. The
     // Cartaz's view loads the fonts from the app's address, and its
     // "Mostrar QR" shows the Link da Sessão the app signs (#396).
@@ -50,6 +59,7 @@ export function mcpHandler(engine: () => Engine): McpHttpHandler {
     return createMcpServer({
       engine: engine(),
       owner,
+      account,
       admin: adminOf(ctx.authInfo),
       oauthScope: MCP_SCOPE,
       ...(ctx.authInfo?.extra?.chatgpt === true && { tools: SESSION_TOOLS }),
