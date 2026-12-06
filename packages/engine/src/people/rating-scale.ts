@@ -20,6 +20,17 @@ const counts = (rows: ReadonlyArray<Row>): Map<number, number> =>
 const ownCounts = (db: Connection, person: string) =>
   Effect.map(db.all(OWN, person), counts)
 
+/** How many Notas of her own `person` has on her scale. */
+export const ownRatingCount = (
+  db: Connection,
+  person: string,
+): Effect.Effect<number, SqliteError> =>
+  Effect.map(ownCounts(db, person), (own) => {
+    let n = 0
+    for (const count of own.values()) n += count
+    return n
+  })
+
 /** Whether `person` has fewer Notas of her own than `[rating_percentile]
  * min_ratings`: a guest or someone new, read on the population. */
 export const hasFewRatings = (
@@ -27,11 +38,10 @@ export const hasFewRatings = (
   person: string,
   weights: Pick<Weights, 'rating_percentile'>,
 ): Effect.Effect<boolean, SqliteError> =>
-  Effect.map(ownCounts(db, person), (own) => {
-    let n = 0
-    for (const count of own.values()) n += count
-    return n < weights.rating_percentile.min_ratings
-  })
+  Effect.map(
+    ownRatingCount(db, person),
+    (n) => n < weights.rating_percentile.min_ratings,
+  )
 
 /** The scale of `person` in `db`, with the cuts of `weights`. */
 export const readRatingScale = (

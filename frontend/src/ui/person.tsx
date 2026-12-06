@@ -782,12 +782,13 @@ function NotesMore({
 }
 
 /** A Nota of the rating screen is a Já visto too; the Notas list shows it,
- * so Já vistos leaves it out. The engine's `RATING_SCREEN_SOURCE`. */
+ * so Já vistos leaves it out. The engine's `RATING_SCREEN_SOURCE`. A "Vi,
+ * sem nota" of the Galeria's rating mode (#569) has no Nota: it stays. */
 const SITE_RATINGS = 'notas no site'
 
 /** The Já vistos her page lists: what she said she saw, not her Notas. */
 const seenOf = (page: PersonPage) =>
-  page.seen.filter((s) => s.source !== SITE_RATINGS)
+  page.seen.filter((s) => s.source !== SITE_RATINGS || s.rating === null)
 
 /** Relatos have a ficha where a form can add one or one was told: not on
  * the Dono's own page until another Dono tells something. */

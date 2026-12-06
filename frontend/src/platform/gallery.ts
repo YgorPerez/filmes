@@ -52,14 +52,16 @@ function valueOf<A>(outcome: Outcome<A>): A | null {
 }
 
 /** The Galeria `search` asks for, as the Pessoa `person` (who looks) sees
- * it, or null when the engine cannot run here. */
+ * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in
+ * the rating mode, #569), or null when the engine cannot run here. */
 export async function galleryPage(
   engine: Engine,
   person: string,
   search: GallerySearch,
+  subject: string = person,
 ): Promise<GalleryView | null> {
   const owner = { owner: person }
-  const request = browseRequestOf(search, person)
+  const request = browseRequestOf(search, subject)
   const pages: BrowsePage[] = []
   let cursor: string | undefined
   for (let n = 0; n < (search.paginas ?? 1); n++) {
