@@ -44,6 +44,10 @@ _Evitar_: permissão, privacidade
 O registro, que a própria Pessoa faz, de cada vez que viu um filme: o filme, a data (ou "não lembro"), uma Nota se quiser, se foi uma revisão, a Resenha se quiser, o Spoiler e se a entrada é pública ou só dela. Cada entrada é também um Já visto com o Diário como Fonte, e a Nota dela é uma Nota como as outras; mudar ou apagar a entrada muda ou apaga esse Fato.
 _Evitar_: histórico, log
 
+**Revisão** [rewatched, `rewatched`]:
+A marca, numa entrada do Diário, de que a Pessoa já tinha visto o filme antes. A revisão é uma entrada a mais, com o próprio Já visto; se as duas têm Nota, vale a mais recente, e a Evidência continua com uma linha só. Não é o Já vi, mas reveria [rewatch], que diz que ela veria de novo.
+_Evitar_: rewatch (é o Já vi, mas reveria), reprise
+
 **Resenha** [writeup, `writeup`]:
 O texto que a Pessoa escreve numa entrada do Diário sobre o filme. Não é Evidência nem tem Força: o motor lê a Nota da entrada, não o texto.
 _Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário

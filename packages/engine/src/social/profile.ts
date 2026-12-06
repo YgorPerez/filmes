@@ -21,6 +21,7 @@ import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { visibleListCount } from './lists.ts'
+import { visibleDiaryCount } from './diary.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import { followCounts } from './follows.ts'
 import { visibilityFor, type Viewer } from './visibility.ts'
@@ -39,8 +40,8 @@ export interface PublicProfile {
   readonly memberSince: string
   /** `false` only for her: a closed Perfil is seen by no one else. */
   readonly public: boolean
-  /** What the Perfil lists, as the viewer may see it: the Diário (#592)
-   * and Listas (#595) fill theirs; until then, zero. */
+  /** What the Perfil lists, as many as the viewer may see: the Diário
+   * (#592) and follows (#597); Listas (#595) fill theirs, until then zero. */
   readonly counts: {
     readonly diary: number
     readonly lists: number
@@ -86,7 +87,7 @@ export const publicProfile = (
       memberSince: account.createdOn,
       public: person.profile.public,
       counts: {
-        diary: 0,
+        diary: yield* visibleDiaryCount(person.slug, rule.canSee),
         lists: yield* visibleListCount(person.slug, rule),
         ...follows,
       },
