@@ -53,6 +53,42 @@ describe('HouseholdDefaultsSection', () => {
     ).toBe('7')
   })
 
+  it('offers Só o que temos once the Casa has Serviços, or already has it (#500)', () => {
+    const { rerender } = render(
+      <HouseholdDefaultsSection
+        slug="casa-do-bruno"
+        defaults={{}}
+        choices={CHOICES}
+      />,
+    )
+    expect(
+      screen.queryByRole('checkbox', { name: 'Só o que temos' }),
+    ).toBeNull()
+    rerender(
+      <HouseholdDefaultsSection
+        slug="casa-do-bruno"
+        defaults={{}}
+        choices={CHOICES}
+        hasServices
+      />,
+    )
+    expect(
+      screen.getByRole('checkbox', { name: 'Só o que temos' }),
+    ).toHaveProperty('checked', false)
+    cleanup()
+    render(
+      <HouseholdDefaultsSection
+        slug="casa-do-bruno"
+        defaults={{ noSad: true, onlyOurs: {} }}
+        choices={CHOICES}
+      />,
+    )
+    expect(screen.getByText('nada triste · só no que vocês têm')).toBeTruthy()
+    expect(
+      screen.getByRole('checkbox', { name: 'Só o que temos' }),
+    ).toHaveProperty('checked', true)
+  })
+
   it('says when there are none, when saved, refused, and when the Climas cannot load', () => {
     const { rerender } = render(
       <HouseholdDefaultsSection
@@ -98,7 +134,12 @@ describe('HouseholdDefaultsSection', () => {
     const headings = screen
       .getAllByRole('heading', { level: 2 })
       .map((h) => h.textContent)
-    expect(headings).toEqual(['Quem está', 'Padrões', 'Serviços'])
+    expect(headings).toEqual([
+      'Quem está',
+      'Padrões',
+      'Serviços',
+      'Sessões da Casa',
+    ])
   })
 })
 
@@ -110,6 +151,7 @@ describe('HouseholdChips', () => {
       members: ['bruno', 'iara'],
       memberNames: ['Bruno', 'Iara'],
       defaults: { moods: ['leve'] },
+      services: [],
     },
   ]
 

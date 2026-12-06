@@ -97,6 +97,22 @@ describe('the Padrões form', () => {
     )
   })
 
+  it('saves Só o que temos as the Casa’s services, with none of its own (#500)', async () => {
+    const engine = useEngine()
+    const port = householdDefaultsFromEngine(engine)
+    await send(port, [
+      ['so-o-que-temos', 'sim'],
+      ['servico', '8'],
+    ])
+    const read = await engine.run(
+      readHousehold({ household: 'casa-do-bruno' }),
+      { owner: 'bruno' },
+    )
+    expect(read.exitCode === 0 && read.output.defaults).toEqual({
+      onlyOurs: {},
+    })
+  })
+
   it('refuses what Nova Sessão refuses, and what the engine refuses', async () => {
     const port = householdDefaultsFromEngine(useEngine())
     expect(await send(port, [['duracao', 'muito']])).toBe(

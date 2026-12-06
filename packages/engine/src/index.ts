@@ -404,6 +404,14 @@ export {
   type MemberInput,
 } from './households/households.ts'
 export {
+  addToHouseholdList,
+  readHouseholdList,
+  removeFromHouseholdList,
+  type HouseholdList,
+  type HouseholdListFilm,
+  type HouseholdListInput,
+} from './households/list.ts'
+export {
   setHouseholdServices,
   streamingServices,
   type HouseholdServicesInput,
@@ -421,6 +429,12 @@ export {
   type CollectionFilmJson,
   type CollectionJson,
 } from './households/collection.ts'
+export {
+  householdHistory,
+  type HouseholdHistory,
+  type HouseholdSession,
+  type MemberSatisfaction,
+} from './households/history.ts'
 export {
   castVotes,
   votedBy,

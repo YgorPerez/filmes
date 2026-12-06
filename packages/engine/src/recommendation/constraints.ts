@@ -121,6 +121,8 @@ export interface ConstraintContext {
   readonly weights: Weights
   readonly today: string
   readonly attendees: ReadonlyArray<string>
+  /** The films on the Lista da Casa of the Session's Casa (#502). */
+  readonly householdFilms?: ReadonlySet<string>
 }
 
 export type ConstraintEffect<A> = Effect.Effect<

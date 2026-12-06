@@ -24,6 +24,7 @@ export type PresetFields = Partial<
     | 'unseen'
     | 'noSlow'
     | 'noSad'
+    | 'onlyOurs'
   >
 >
 
@@ -51,6 +52,7 @@ export const PRESET_KEYS = {
   unseen: 'unseen',
   noSlow: 'no_slow',
   noSad: 'no_sad',
+  onlyOurs: 'only_ours',
 } as const satisfies Record<keyof PresetFields, string>
 
 const PresetToml = Schema.Struct({
@@ -64,6 +66,9 @@ const PresetToml = Schema.Struct({
   unseen: Schema.optionalKey(Schema.Boolean),
   no_slow: Schema.optionalKey(Schema.Boolean),
   no_sad: Schema.optionalKey(Schema.Boolean),
+  // Só o que temos (#500): the services are the Casa's, filled in when
+  // the Session opens; in the request, `onlyOurs: {}`.
+  only_ours: Schema.optionalKey(Schema.Boolean),
 })
 type PresetToml = typeof PresetToml.Type
 
@@ -75,15 +80,24 @@ export const PRESET_FIELDS = Object.keys(PRESET_KEYS) as ReadonlyArray<
   keyof PresetFields
 >
 
+/** A file's value as the request's: `only_ours: true` is `onlyOurs: {}`
+ * (the services to be filled in), `false` asks nothing. */
+const fieldValue = (key: keyof PresetToml, value: unknown): unknown =>
+  key === 'only_ours' ? (value === true ? {} : undefined) : value
+
 /** The fields of a table with the file's keys; the absent ones left out. */
 const fieldsOf = (toml: PresetToml): PresetFields =>
   Object.fromEntries(
-    PRESET_FIELDS.flatMap((field) =>
-      toml[PRESET_KEYS[field]] === undefined
-        ? []
-        : [[field, toml[PRESET_KEYS[field]]]],
-    ),
+    PRESET_FIELDS.flatMap((field) => {
+      const value = fieldValue(PRESET_KEYS[field], toml[PRESET_KEYS[field]])
+      return value === undefined ? [] : [[field, value]]
+    }),
   )
+
+/** A request's value as the file's: any `onlyOurs` is `only_ours: true`,
+ * as its services are the Casa's. */
+const tomlValue = (field: keyof PresetFields, value: unknown): unknown =>
+  field === 'onlyOurs' ? true : value
 
 /** The fields with the file's keys, in the file's order. */
 export const presetToml = (
@@ -92,7 +106,7 @@ export const presetToml = (
   PRESET_FIELDS.flatMap((field) =>
     fields[field] === undefined
       ? []
-      : [[PRESET_KEYS[field], fields[field]] as const],
+      : [[PRESET_KEYS[field], tomlValue(field, fields[field])] as const],
   )
 
 /** The fields of a table with the file's keys, decoded but not checked

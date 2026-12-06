@@ -1,4 +1,10 @@
-import { makeEngine, type Outcome, type Vars } from '@filmes/engine'
+import {
+  makeEngine,
+  recommendSession,
+  recordFeedback,
+  type Outcome,
+  type Vars,
+} from '@filmes/engine'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support.ts'
@@ -312,10 +318,78 @@ describe('a Casa’s Serviços (#494)', () => {
   })
 })
 
+describe('the Casa’s Sessões (#492)', () => {
+  it('lists the Sessions started from it, with the film and the reactions by name, and each member’s Satisfação there', async () => {
+    const engine = makeEngine(useFixture().vars)
+    onTestFinished(() => engine.dispose())
+    const as = { owner: 'bruno' }
+    const opened = await engine.run(
+      recommendSession({ attendees: [], household: 'casa-do-bruno', count: 3 }),
+      as,
+    )
+    if (opened.exitCode !== 0) throw new Error(JSON.stringify(opened))
+    const session = opened.output.session.id
+    await engine.run(
+      recordFeedback({
+        session,
+        film: 'Pequenos Milagres',
+        ratings: ['bruno=1', 'iara=5'],
+        reports: ['teo=gostou'],
+      }),
+      as,
+    )
+    const households = householdsFromEngine(engine)
+
+    const page = await householdPage('casa-do-bruno', households, BRUNO)
+
+    expect(page).toMatchObject({
+      history: {
+        sessions: [
+          {
+            id: session,
+            date: '2026-11-20',
+            open: false,
+            film: 'Pequenos Milagres',
+            reactions: [
+              { name: 'Bruno', rating: 2, report: null },
+              { name: 'Iara', rating: 10, report: null },
+              { name: 'Teo', rating: null, report: 'liked' },
+            ],
+          },
+        ],
+        satisfaction: [
+          { person: 'bruno', name: 'Bruno', value: 0.1111, sessions: 1 },
+          { person: 'iara', name: 'Iara', value: 1, sessions: 1 },
+          { person: 'teo', name: 'Teo', value: 1, sessions: 1 },
+        ],
+      },
+    })
+  })
+
+  it('shows the rest of the page when the history does not open', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const households = useFixtureHouseholds()
+    const broken: Households = {
+      ...households,
+      history: async () => ({
+        exitCode: 1,
+        output: { error: { code: 'internal', message: 'sem sessões' } },
+      }),
+    }
+    expect(await householdPage('casa-do-bruno', broken, BRUNO)).toMatchObject({
+      name: 'Casa do Bruno',
+      history: null,
+    })
+    expect(log).toHaveBeenCalledWith('engine: internal: sem sessões')
+    log.mockRestore()
+  })
+})
+
 describe('the Casa forms', () => {
   const never: Households = {
     people: () => Promise.reject(new Error('not called')),
     services: () => Promise.reject(new Error('not called')),
+    history: () => Promise.reject(new Error('not called')),
     list: () => Promise.reject(new Error('not called')),
     read: () => Promise.reject(new Error('not called')),
     create: () => Promise.reject(new Error('not called')),
@@ -346,6 +420,7 @@ describe('the Casa forms', () => {
     const broken: Households = {
       people: async () => down,
       services: async () => down,
+      history: async () => down,
       list: async () => down,
       read: async () => down,
       create: async () => down,

@@ -21,6 +21,7 @@ import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { Icon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
+import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
 
 // One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
@@ -269,6 +270,10 @@ function Header({
       {/* The Casa has it (#656): Só o que temos let it in from its Coleção. */}
       {film.collection && (
         <p className="font-display text-meta text-ink">{film.collection}</p>
+      )}
+      {/* On the Lista da Casa of the Session's Casa (#502). */}
+      {film.householdList && (
+        <p className="font-display text-meta text-ink">{film.householdList}</p>
       )}
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
@@ -545,6 +550,7 @@ export function BillboardCard({
         level={level}
         trailerLink={!trailerInPlace}
       />
+      <CardWantedToggle film={film.id} />
       {trailerInPlace && film.trailer && (
         <div className="col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
           <TrailerPlayer trailer={film.trailer} title={film.title} />

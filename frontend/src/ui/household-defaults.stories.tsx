@@ -54,6 +54,17 @@ export const Defaults: Story = {
 
 export const None: Story = { args: { defaults: {} } }
 
+/** With Serviços, Só o que temos can be a default (#500). */
+export const OnlyOurs: Story = {
+  args: { defaults: { noSad: true, onlyOurs: {} }, hasServices: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('nada triste · só no que vocês têm'),
+    ).toBeVisible()
+  },
+}
+
 export const Saved: Story = { args: { saved: true } }
 
 /** A refusal opens the form, to fix it. */

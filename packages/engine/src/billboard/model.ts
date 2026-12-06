@@ -260,6 +260,8 @@ export interface BillboardFilm {
   /** "na coleção da Casa" (#656): Só o que temos let it in from the Casa's
    * Coleção; saved with the version. */
   readonly collection?: string
+  /** "na lista da Casa (Iara pôs)" (#502), saved with the version. */
+  readonly householdList?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -359,6 +361,9 @@ export interface Billboard {
   /** Only while the Session is open, once a Presente voted or a Dono
    * confirmed tonight's film (#398). */
   readonly tonight?: BillboardTonight
+  /** The Casa the Session is of (#489), by slug: the Cartaz puts a film on
+   * its Lista (#502). */
+  readonly household?: string
 }
 
 export interface BillboardRequestInput {
@@ -958,6 +963,7 @@ const filmCard = (
     const critics = labels('critics')
     const nomination = recorded?.get('nomination')
     const collection = recorded?.get('collection')
+    const householdList = recorded?.get('household_list')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -996,6 +1002,7 @@ const filmCard = (
       ...(critics.length > 0 && { critics }),
       ...(typeof nomination === 'string' && { nomination }),
       ...(typeof collection === 'string' && { collection }),
+      ...(typeof householdList === 'string' && { householdList }),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(film, input.relayedByYou),
@@ -1170,6 +1177,9 @@ export const billboardModel = (
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
+          ...(typeof front.get('household') === 'string' && {
+            household: front.get('household') as string,
+          }),
         }
       }),
     )

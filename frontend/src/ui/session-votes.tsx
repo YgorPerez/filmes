@@ -22,6 +22,7 @@ import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
 import { ContentNotesLoader } from './content-notes-loader'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { FilmSheet } from './film-sheet'
+import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
 import { LinkFilmList, VotedActions, VoteRule } from './session-link'
 import { PARTICIPATION } from './session-link.copy'
@@ -578,6 +579,7 @@ function DeckSheet({
     >
       <div className="sticky bottom-0 flex flex-col gap-md rounded-panel bg-case py-md">
         <RewatchToggle on={rewatch} onChange={onRewatch} />
+        <SheetWantedToggle film={film.id} />
         <VoteButtons labelled cast={cast} />
         <NeverAgainButton onPress={() => cast('never')} />
       </div>

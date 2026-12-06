@@ -8,7 +8,9 @@ import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
 import { shortDate } from './dates'
 import { HouseholdCollectionSection } from './household-collection'
 import { HouseholdDefaultsSection } from './household-defaults'
+import { HouseholdHistorySection } from './household-history'
 import { HouseholdServicesSection } from './household-services'
+import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
@@ -291,6 +293,7 @@ export function HouseholdScreen({
   refusal,
   defaults,
   collection,
+  list,
 }: {
   household: HouseholdPage | null
   self: string
@@ -299,13 +302,15 @@ export function HouseholdScreen({
   /** The Padrões' Climas and what their form heard back (#489). */
   defaults?: Omit<
     ComponentProps<typeof HouseholdDefaultsSection>,
-    'slug' | 'defaults'
+    'slug' | 'defaults' | 'hasServices'
   >
   /** The Coleção and what its forms heard back (#656). */
   collection?: Omit<
     ComponentProps<typeof HouseholdCollectionSection>,
     'household'
   >
+  /** The Lista da Casa's section (#502), which its route reads apart. */
+  list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
@@ -338,12 +343,10 @@ export function HouseholdScreen({
             <HouseholdDefaultsSection
               slug={household.household}
               defaults={household.defaults}
+              hasServices={household.services.chosen.length > 0}
               {...defaults}
             />
           )}
-          {/* The next tickets' sections go here, each its own component
-              reading its own field of `HouseholdPage`: Lista da Casa
-              (#502), Sessões (#492). */}
           <HouseholdServicesSection
             household={household.household}
             services={household.services}
@@ -354,6 +357,10 @@ export function HouseholdScreen({
               {...collection}
             />
           )}
+          {list && (
+            <HouseholdListPanel household={household.household} {...list} />
+          )}
+          <HouseholdHistorySection history={household.history} />
           <Manage household={household} refusal={refusal} />
         </>
       )}

@@ -4,6 +4,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { parseSessionEdit } from '#/content/session-request'
+import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
 import { SessionEditScreen } from './session-edit'
 import { SESSION_EDIT } from './session-edit.copy'
 
@@ -22,6 +23,7 @@ const PAGE = {
   },
   moods: ['leve', 'tenso'],
   noMoods: ['leve', 'tenso'],
+  ours: TO_PICK,
 }
 
 it('is filled with the current version and posts to the Session’s edit', () => {
@@ -63,6 +65,54 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
     ok: { moods: [], withPeople: ['Q9000006'] },
   })
+})
+
+it('sends the Casa’s services with Só o que temos, on as the Session asked', () => {
+  const { container } = render(
+    <SessionEditScreen
+      id={ID}
+      page={{
+        ...PAGE,
+        fields: { ...PAGE.fields, onlyOurs: { services: [8] } },
+        ours: FROM_HOUSEHOLD,
+      }}
+    />,
+  )
+  expect(
+    screen.getByRole('checkbox', { name: 'Só o que temos' }),
+  ).toHaveProperty('checked', true)
+  expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
+  const sent = [
+    ...container.querySelectorAll<HTMLInputElement>(
+      'input[type="hidden"][name="servico"]',
+    ),
+  ].map((input) => input.value)
+  expect(sent).toEqual(['8', '1899'])
+})
+
+it('without a Casa, marks the services the Session asked in the picker', () => {
+  render(
+    <SessionEditScreen
+      id={ID}
+      page={{
+        ...PAGE,
+        fields: { ...PAGE.fields, onlyOurs: { services: [11, 42] } },
+      }}
+    />,
+  )
+  expect(screen.getByRole('checkbox', { name: 'MUBI' })).toHaveProperty(
+    'checked',
+    true,
+  )
+  // One TMDB's list does not name now keeps its place, by its id.
+  expect(screen.getByRole('checkbox', { name: 'serviço 42' })).toHaveProperty(
+    'checked',
+    true,
+  )
+  expect(screen.getByRole('checkbox', { name: 'Netflix' })).toHaveProperty(
+    'checked',
+    false,
+  )
 })
 
 it('says why the form was refused', () => {

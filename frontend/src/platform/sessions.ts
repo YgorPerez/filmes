@@ -33,6 +33,7 @@ import {
   type RequestReading,
   sessionRedoRequest,
   type SessionSummary,
+  streamingServices,
 } from '@filmes/engine'
 import { field, searchAsked } from '#/content/form-fields'
 import {
@@ -51,6 +52,7 @@ import { programSaveAsked } from '#/content/programs'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 import { appPrograms, saveProgramFrom, type Programs } from './programs'
+import { serviceChoices, type ServiceChoice } from './only-ours'
 import { appEdits, moodChoices, type SessionEdits } from './session-edit'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
@@ -97,6 +99,9 @@ export type SessionHouseholdChoice = {
   members: string[]
   memberNames: string[]
   defaults: HouseholdJson['defaults']
+  /** Its Serviços (#494), named from TMDB's list: Só o que temos sends
+   * them (#500). */
+  services: ServiceChoice[]
 }
 
 /** What the form offers: every Pessoa (the logged-in Dono first, and
@@ -110,6 +115,9 @@ export type RequestOptions = {
   presets: readonly SessionPreset[]
   /** The Casas the Dono is in, by name (#489); none when absent. */
   households?: readonly SessionHouseholdChoice[]
+  /** TMDB's services of Brazil, the most common first, for Só o que
+   * temos without a Casa (#500); null when TMDB did not answer. */
+  services?: readonly ServiceChoice[] | null
 }
 
 /** What the screens and the form need from the engine. */
@@ -189,6 +197,11 @@ export function sessionsFromEngine(
         .toSorted((a, b) => Number(b.owner) - Number(a.owner)),
     )
   }
+  // TMDB's list (#494), cached for days; null when it did not answer.
+  const offeredServices = async () => {
+    const listed = await run(streamingServices)
+    return listed.exitCode === 0 ? listed.output.services : null
+  }
   const households = async (
     owner: string,
   ): Promise<Outcome<SessionHouseholdChoice[]>> => {
@@ -196,6 +209,9 @@ export function sessionsFromEngine(
     if (listed.exitCode !== 0) return listed
     const known = await people()
     if (known.exitCode !== 0) return known
+    const offered = listed.output.households.some((h) => h.services.length)
+      ? await offeredServices()
+      : null
     const nameOf = (slug: string) =>
       known.output.find((p) => p.person === slug)?.name ?? slug
     return ok(
@@ -205,6 +221,7 @@ export function sessionsFromEngine(
         members: [...h.members],
         memberNames: h.members.map(nameOf),
         defaults: h.defaults,
+        services: serviceChoices(h.services, offered),
       })),
     )
   }
@@ -236,6 +253,7 @@ export function sessionsFromEngine(
         ...moodChoices(moods.output),
         presets: listed.output,
         households: theirs.output,
+        services: viewer === null ? null : await offeredServices(),
       })
     },
     presets: () => run(presets({ viewer })),
@@ -548,6 +566,9 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       minVotes: asked.minVotes,
       withPeople: asked.withPeople && [...asked.withPeople],
       watchlistOnly: asked.watchlistOnly,
+      onlyOurs: asked.onlyOurs?.services && {
+        services: [...asked.onlyOurs.services],
+      },
     },
     reading: null,
   }

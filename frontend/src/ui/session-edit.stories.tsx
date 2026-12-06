@@ -2,6 +2,7 @@
 // the pages with no form: a told Session, a Dono who was not there.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
 import { SessionEditScreen } from './session-edit'
 
 const meta = {
@@ -20,6 +21,7 @@ const meta = {
       },
       moods: ['leve', 'tenso', 'terror', 'conhecido', 'desconhecido'],
       noMoods: ['leve', 'tenso', 'terror'],
+      ours: TO_PICK,
     },
   },
 } satisfies Meta<typeof SessionEditScreen>
@@ -53,3 +55,25 @@ export const Absent: Story = { args: { page: 'absent' } }
 
 /** "Salvar como Programa" went through (#635). */
 export const ProgramSaved: Story = { args: { programSaved: true } }
+
+/** Só o que temos on, with the Casa's services (#500). */
+export const OnlyOursFromHousehold: Story = {
+  args: {
+    page: {
+      id: '2026-11-20-iara',
+      fields: { moods: [], onlyOurs: { services: [8, 1899] } },
+      moods: ['leve', 'tenso'],
+      noMoods: ['leve', 'tenso'],
+      ours: FROM_HOUSEHOLD,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('checkbox', { name: 'Só o que temos' }),
+    ).toBeChecked()
+    await expect(
+      page.getByText('Netflix e Max, da Casa do Bruno'),
+    ).toBeVisible()
+  },
+}

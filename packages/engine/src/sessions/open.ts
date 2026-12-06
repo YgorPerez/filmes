@@ -50,6 +50,7 @@ import { NOMINATION_SOURCE } from '../recommendation/nomination.ts'
 import { IN_COLLECTION } from '../recommendation/constraints/only-ours.ts'
 import { AWARDS_TABLE } from '../recommendation/signals/awards.ts'
 import { CURATED_LISTS_TABLE } from '../recommendation/signals/curated-lists.ts'
+import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/household-list.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Owner } from '../runtime/Owner.ts'
@@ -168,6 +169,10 @@ export const recommendationFields = (
           const critics = f.filmLines
             .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
             .map((line) => line.text)
+          // "na lista da Casa (Iara pôs)" (#502), as the Cartaz shows it.
+          const householdList = f.filmLines.find((line) =>
+            line.factId?.startsWith(`${HOUSEHOLD_LIST_TABLE}:`),
+          )?.text
           // "indicado por Teo" (#506), as the Cartaz shows it.
           const nomination = f.filmLines.find(
             (line) => line.source === NOMINATION_SOURCE,
@@ -192,6 +197,9 @@ export const recommendationFields = (
             ...(critics.length > 0 && { critics }),
             ...(nomination !== undefined && { nomination }),
             ...(collection && { collection: IN_COLLECTION }),
+            ...(householdList !== undefined && {
+              household_list: householdList,
+            }),
             // The Nota prevista the Cartaz shows (#175), kept with the
             // version so an old version's Cartaz does not move when the
             // neighbours do. Only the calibrated value (#210).

@@ -11,6 +11,7 @@ import {
 } from '#/content/session-request'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { NewSession } from './new-session'
+import { OFFERED } from './only-ours.fixture'
 
 // The screen's own props: the test leaves the server module alone.
 type Props = ComponentProps<typeof NewSession>
@@ -719,5 +720,80 @@ describe('the bar by Recomendar (#272)', () => {
     expect(
       screen.getByText(`${copy.alone} · com criança · + 1 limite`),
     ).toBeTruthy()
+  })
+})
+
+describe('Só o que temos (#500)', () => {
+  const CASA = {
+    household: 'casa-do-bruno',
+    name: 'Casa do Bruno',
+    members: ['bruno', 'iara'],
+    memberNames: ['Bruno', 'Iara'],
+    defaults: {},
+    services: [OFFERED[0]!, OFFERED[3]!],
+  }
+  const WITH_CASA: RequestOptions = {
+    ...OPTIONS,
+    households: [CASA],
+    services: OFFERED,
+  }
+  const chip = () => screen.getByRole('checkbox', { name: 'Só o que temos' })
+
+  it('from a Casa with services, names them and leaves them to the Casa', async () => {
+    render(
+      <NewSession
+        options={WITH_CASA}
+        draft={{
+          fields: { attendees: ['bruno'], household: 'casa-do-bruno' },
+          reading: null,
+        }}
+      />,
+    )
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const user = userEvent.setup()
+    await user.click(screen.getByText(copy.details))
+    expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
+    await user.click(chip())
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { household: 'casa-do-bruno', onlyOurs: {} },
+    })
+    expect(screen.getByText(/só no que vocês têm/)).toBeTruthy()
+  })
+
+  it('with no Casa, posts the services marked for this Session', async () => {
+    render(<NewSession options={{ ...OPTIONS, services: OFFERED }} />)
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const user = userEvent.setup()
+    await user.click(screen.getByText(copy.details))
+    await user.click(chip())
+    await user.click(screen.getByRole('checkbox', { name: 'Globoplay' }))
+    await user.click(screen.getByRole('checkbox', { name: 'MUBI' }))
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { onlyOurs: { services: [307, 11] } },
+    })
+  })
+
+  it('with no Casa and no service marked, refuses it', async () => {
+    const { user, form } = show()
+    await user.click(screen.getByText(copy.details))
+    await user.click(chip())
+    expect(posted(form)).toEqual({ refused: 'servicos' })
+  })
+
+  it('comes on, and Mais opções open, for a draft that asked it', () => {
+    render(
+      <NewSession
+        options={{ ...OPTIONS, services: OFFERED }}
+        draft={{
+          fields: { attendees: ['bruno'], onlyOurs: { services: [8] } },
+          reading: null,
+        }}
+      />,
+    )
+    expect(chip()).toHaveProperty('checked', true)
+    expect(screen.getByRole('checkbox', { name: 'Netflix' })).toHaveProperty(
+      'checked',
+      true,
+    )
   })
 })

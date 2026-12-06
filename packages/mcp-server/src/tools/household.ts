@@ -63,7 +63,7 @@ export default defineTool({
     '`collection_add` põe `film` (tt...) com `format` ou troca o formato de um que ela já tem, `collection_remove` tira `film`. ' +
     'Cada gravação é um commit em nome do Dono. ' +
     'Devolve a Casa (`household`, `name`, `members`, `createdBy`, `createdOn`, `defaults`, `services`), `households` ou `services`. ' +
-    '`defaults` são os padrões da Casa (os campos de um Programa: moods, noMoods, child, maxDuration, since, until, language, unseen, noSlow, noSad), ' +
+    '`defaults` são os padrões da Casa (os campos de um Programa: moods, noMoods, child, maxDuration, since, until, language, unseen, noSlow, noSad, e onlyOurs: {}, o Só o que temos com os Serviços da Casa), ' +
     'que o `recommend` com `household` usa; o Dono os edita no app, na página da Casa.',
   input: z.object({
     action: z

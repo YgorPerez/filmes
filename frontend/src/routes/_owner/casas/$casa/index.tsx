@@ -4,6 +4,10 @@ import { readHouseholdCollection } from '#/content/household-collection-read'
 import { householdDefaultsSearch } from '#/content/household-defaults'
 import { readDefaultsChoices } from '#/content/household-defaults-read'
 import { householdSearch } from '#/content/household-form'
+import {
+  householdListSearch,
+  readHouseholdListSection,
+} from '#/content/household-list'
 import { readHouseholdPage } from '#/content/households'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/lost'
@@ -15,15 +19,22 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     ...householdSearch(search),
     ...householdDefaultsSearch(search),
     ...householdCollectionSearch(search),
+    ...householdListSearch(search),
   }),
-  loader: async ({ params }) => {
-    const [household, choices, collection] = await Promise.all([
+  loaderDeps: ({ search }) => ({ buscar: search.buscar }),
+  loader: async ({ params, deps }) => {
+    // The Lista da Casa (#502) beside the Casa: null for a Casa she is
+    // not in, which is the 404 anyway.
+    const [household, choices, collection, list] = await Promise.all([
       readHouseholdPage({ data: params.casa }),
       readDefaultsChoices(),
       readHouseholdCollection({ data: params.casa }),
+      readHouseholdListSection({
+        data: { household: params.casa, query: deps.buscar },
+      }),
     ])
     if (household === 'unknown') throw notFound()
-    return { household, choices, collection }
+    return { household, choices, collection, list }
   },
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
@@ -37,9 +48,11 @@ function HouseholdRoute() {
     'padroes-erro': defaultsRefusal,
     colecao,
     'colecao-erro': collectionRefusal,
+    lista,
+    buscar,
   } = Route.useSearch()
   const { owner } = Route.useRouteContext()
-  const { household, choices, collection } = Route.useLoaderData()
+  const { household, choices, collection, list } = Route.useLoaderData()
   return (
     <HouseholdScreen
       household={household}
@@ -56,6 +69,7 @@ function HouseholdRoute() {
         notice: colecao,
         refusal: collectionRefusal,
       }}
+      list={{ section: list, query: buscar ?? '', notice: lista }}
     />
   )
 }

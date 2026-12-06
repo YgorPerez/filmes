@@ -45,6 +45,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
+import { householdListFilms } from '../households/list.ts'
 import { readBetRecord } from '../sessions/bet-record.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
@@ -78,6 +79,7 @@ import { criticsLines } from './critics.ts'
 import { diversify, type Scored } from './diversity.ts'
 import {
   groupSatisfaction,
+  householdOfSession,
   satisfactionLine,
   type GroupSatisfaction,
 } from './group-satisfaction.ts'
@@ -223,6 +225,9 @@ export interface RankOptions {
   readonly seed?: string
   /** The Session being redone, excluded from its own bet record. */
   readonly session?: string
+  /** The Casa a new Session starts from (#489): its Satisfação reads the
+   * Casa's Sessions (#492). A redo reads its Session's Casa. */
+  readonly household?: string
   /** A short list relaxes the Parecido, then the year, to fill `count`
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
@@ -231,6 +236,10 @@ export interface RankOptions {
    * that may be the Aposta, the best Nota prevista first, up to `count`.
    * No draw: `seed` is not read. */
   readonly bestBets?: boolean
+  /** The Lista da Casa of the Session's Casa (#502): film → the name of
+   * who put it there. Its films get a bonus and a line, and Só das listas
+   * keeps them. */
+  readonly householdList?: ReadonlyMap<string, string>
 }
 
 type Key = readonly PyOrderable[]
@@ -358,6 +367,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       weights,
       today: run.today,
       attendees,
+      householdFilms: new Set(options.householdList?.keys()),
     }
     const asked = makeConstraintSet(context, options.constraints ?? [])
     const scales = new Map<string, RatingScale>()
@@ -376,6 +386,9 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       moods: moods.moods,
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
       scales,
+      ...(options.householdList !== undefined && {
+        householdList: options.householdList,
+      }),
     }
     return {
       db,
@@ -450,13 +463,20 @@ const satisfactionOf = (
   readonly adjustment: ReadonlyMap<string, number>
 }> =>
   Effect.gen(function* () {
-    const { attendees } = r.options
+    const { attendees, session } = r.options
     const group: GroupSatisfaction | null =
       usesSatisfaction(r.rule) && attendees.length > 1
         ? yield* groupSatisfaction(
             r.db,
             attendees,
             r.weights.satisfaction.window,
+            {
+              household:
+                r.options.household ??
+                (session === undefined
+                  ? null
+                  : yield* householdOfSession(r.db, session)),
+            },
           )
         : null
     const factor = r.weights.satisfaction.factor
@@ -1342,6 +1362,10 @@ export interface RecommendRequest extends ConstraintRequest {
   /** The Aposta's draws (#178); a Session gives its id. Without it, no
    * bet. */
   readonly seed?: string
+  /** The slug of the Casa the Session is of (#489): its Lista da Casa
+   * (#502) pulls the order, and its Sessions make the Satisfação window
+   * (#492). A redo gives its Session's. */
+  readonly household?: string
 }
 
 const resolveRule = (
@@ -1422,6 +1446,10 @@ export const rankRequest = (
     const names = request.attendees
       .flatMap((item) => item.split(','))
       .filter((name) => pyStrip(name) !== '')
+    const householdList =
+      request.household === undefined
+        ? undefined
+        : yield* householdListFilms(request.household)
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const attendees = yield* resolveAttendees(db, names)
@@ -1442,6 +1470,10 @@ export const rankRequest = (
           ...(regenerate !== undefined && { regenerate }),
           ...(seed !== undefined && { seed }),
           ...(request.session != null && { session: request.session }),
+          ...(householdList !== undefined && { householdList }),
+          ...(request.household !== undefined && {
+            household: request.household,
+          }),
         })
       }),
     )

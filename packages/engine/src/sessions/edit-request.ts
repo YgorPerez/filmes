@@ -92,12 +92,16 @@ export const sessionRequestEditDraft = (id: string) =>
     const people = stored.find((c) => c['name'] === 'with_person')?.['people']
     const ours = stored.find((c) => c['name'] === 'only_ours')
     const services = ours?.['services']
-    const household = ours?.['household']
+    const collectionOf = ours?.['household']
     const mode = SERIES_ORDER_MODES.find(
       (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
     )
+    const household = front.get('household')
     const draft: SessionRequestEdit & {
       readonly attendees: ReadonlyArray<string>
+      /** The Casa the Session started from (#489), whose services Só o
+       * que temos sends (#500). */
+      readonly household?: string
     } = {
       ...(Object.fromEntries(
         EDIT_FIELDS.filter((key) => asked[key] !== undefined).map((key) => [
@@ -117,9 +121,10 @@ export const sessionRequestEditDraft = (id: string) =>
         onlyOurs: {
           services: Array.isArray(services) ? services.map(Number) : [],
           // The Casa whose Coleção counts too (#656).
-          ...(typeof household === 'string' && { household }),
+          ...(typeof collectionOf === 'string' && { household: collectionOf }),
         },
       }),
+      ...(typeof household === 'string' && household !== '' && { household }),
     }
     return draft
   })

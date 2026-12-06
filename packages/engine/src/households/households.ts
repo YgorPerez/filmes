@@ -5,8 +5,9 @@
 // Dono member cannot leave. Deleting a Casa leaves its Sessions alone.
 //
 // Each write is one `DataStore` transaction, signed by the Dono who asked,
-// that reads the Casa again inside the lock. No derived table: nothing in
-// the recommendation reads a Casa yet.
+// that reads the Casa again inside the lock. No derived table: the
+// recommendation reads only the Lista da Casa (`list.ts`, #502), from the
+// document.
 
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
@@ -61,7 +62,7 @@ export const toJson = (h: Household): HouseholdJson => ({
 })
 
 /** The request's Dono; a Pessoa who is not one manages no Casa. */
-const requester = Effect.gen(function* () {
+export const requester = Effect.gen(function* () {
   const person = yield* resolvePerson('dono')
   if (!person.owner)
     return yield* engineError(
@@ -76,7 +77,7 @@ const unknown = (slug: string) =>
   engineError('unknown_household', `nenhuma Casa '${slug}'`)
 
 /** The Casa, if the Dono is in it. */
-const visible = (slug: string, dono: Person) =>
+export const visible = (slug: string, dono: Person) =>
   readHouseholdFile(slug).pipe(
     Effect.filterOrFail(
       (h): h is Household => h !== null && h.members.includes(dono.slug),
@@ -168,6 +169,7 @@ export const createHousehold = (
             createdOn: today,
             defaults: {},
             services: [],
+            list: [],
             rest: new Map(),
           }
           yield* writeHousehold(household)
