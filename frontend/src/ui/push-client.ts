@@ -3,8 +3,9 @@
 // `/avisos/inscricao`, which answer with her browsers as they are now.
 // The service worker is the app's (`/sw.js`, #576). Browser only.
 
-import { PUSH_KEY_PATH, PUSH_PATH } from '#/content/push'
+import { LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/push'
 import type { PushSettingsView } from '#/platform/push'
+import type { SessionLinkView } from '#/platform/session-link'
 
 /** Why turning push on did not go: she said no (`denied`), the server has
  * no VAPID key yet (`off`), or anything else (`failed`). */
@@ -72,8 +73,9 @@ async function serverKey(): Promise<Uint8Array<ArrayBuffer>> {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
 }
 
-/** Asks the permission, subscribes this browser and stores it for her. */
-export async function turnOn(): Promise<PushSettingsView> {
+/** Asks the permission and subscribes this browser; its endpoint and keys,
+ * as the server stores them. */
+async function subscribeHere() {
   if ((await Notification.requestPermission()) !== 'granted')
     throw new PushError('denied')
   const { pushManager } = await registration()
@@ -84,7 +86,57 @@ export async function turnOn(): Promise<PushSettingsView> {
       applicationServerKey: await serverKey(),
     }))
   const { endpoint, keys } = subscription.toJSON()
-  return send({ action: 'subscribe', subscription: { endpoint, keys } })
+  return { endpoint, keys }
+}
+
+/** Asks the permission, subscribes this browser and stores it for her. */
+export async function turnOn(): Promise<PushSettingsView> {
+  return send({ action: 'subscribe', subscription: await subscribeHere() })
+}
+
+/** The Session link and the Presente it chose (#583). */
+export type PushLink = { sessao: string; chave: string; presente: string }
+
+/** The link "Quer um lembrete" offers for, or null while it does not show:
+ * right after she sent her Votos (`sent`, the swipe's), or else once her
+ * Voto is on every film of the screen or Hoje é este is out. */
+export function reminderLink(
+  view: SessionLinkView | null | undefined,
+  chave: string | undefined,
+  { sent }: { sent?: boolean } = {},
+): PushLink | null {
+  const presente = view?.selected?.person
+  if (!view || !presente || !chave) return null
+  const due =
+    sent ??
+    (view.tonight !== undefined ||
+      (view.films.length > 0 && view.films.every((f) => f.mine !== null)))
+  return due ? { sessao: view.session, chave, presente } : null
+}
+
+async function sendForLink(link: PushLink, body: object): Promise<boolean> {
+  const response = await fetch(LINK_PUSH_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...link, ...body }),
+  })
+  if (!response.ok) throw new PushError('failed')
+  return ((await response.json()) as { subscribed: boolean }).subscribed
+}
+
+/** Whether this browser already takes Avisos for the link's Presente. */
+export async function subscribedForLink(link: PushLink): Promise<boolean> {
+  const endpoint = await currentEndpoint()
+  return endpoint !== null && sendForLink(link, { action: 'status', endpoint })
+}
+
+/** Asks the permission, subscribes this browser and stores it for the
+ * link's Presente. */
+export async function turnOnForLink(link: PushLink): Promise<void> {
+  await sendForLink(link, {
+    action: 'subscribe',
+    subscription: await subscribeHere(),
+  })
 }
 
 /** Unsubscribes this browser and takes it out of her list. */
