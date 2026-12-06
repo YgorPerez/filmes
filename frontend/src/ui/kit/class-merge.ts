@@ -54,8 +54,6 @@ export const TOKENS = {
     'classind-16',
     'classind-18',
     'on-classind',
-    'card-floor',
-    'view-floor',
   ],
   text: [
     'shelf',

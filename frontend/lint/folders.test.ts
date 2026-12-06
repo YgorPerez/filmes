@@ -17,7 +17,6 @@ beforeAll(() => {
     'frontend/src/ui/home.copy.ts',
     'frontend/src/ui/home.test.tsx',
     'frontend/src/ui/kit/chip.tsx',
-    'frontend/src/mcp-view/index.html',
     'frontend/src/router.tsx',
     'frontend/src/routeTree.gen.ts',
     'packages/engine/src/index.ts',

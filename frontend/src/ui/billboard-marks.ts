@@ -240,53 +240,8 @@ export function markCounts(model: Billboard, marks: Marks) {
   }
 }
 
-/** What was marked, named: the films of each Trocar, Nunca mais, Já vi
- * (with who), stars and comment, the acrescentar and the Climas, for the inline card
- * (#277). */
-export function markedFilms(model: Billboard, marks: Marks) {
-  const name = (slug: string) =>
-    model.attendees.find((p) => p.slug === slug)?.label ?? slug
-  const films = model.films.map((film) => ({
-    film,
-    marks: marksOf(marks, film.id),
-  }))
-  return {
-    swap: films
-      .filter((f) => f.marks.swap && !f.marks.never)
-      .map((f) => f.film.title),
-    never: films.filter((f) => f.marks.never).map((f) => f.film.title),
-    seen: films
-      .filter((f) => f.marks.seen.length > 0)
-      .map((f) => ({ title: f.film.title, people: f.marks.seen.map(name) })),
-    rewatch: films
-      .filter((f) => f.marks.rewatch.length > 0)
-      .map((f) => ({
-        title: f.film.title,
-        people: f.marks.rewatch.map(name),
-      })),
-    stars: films
-      .filter((f) => f.marks.stars > 0)
-      .map((f) => ({ title: f.film.title, stars: f.marks.stars })),
-    comments: films
-      .filter((f) => f.marks.comment.trim() !== '')
-      .map((f) => f.film.title),
-    addition: marks.addition.trim(),
-    moods: otherMoods(model, marks),
-    bringBack: broughtBack(model, marks),
-    panel: movedPanelWords(model, marks),
-  }
-}
-
-/** The titles of the films marked to come back, in the strip's order. */
-function broughtBack(model: Billboard, marks: Marks) {
-  const back = new Set(marks.bringBack)
-  return removedFilms(model)
-    .filter((f) => back.has(f.id))
-    .map((f) => f.title)
-}
-
 /** Every film the version's tag Restrições took out (#538). */
-export const removedFilms = (model: Billboard) =>
+const removedFilms = (model: Billboard) =>
   (model.removed ?? []).flatMap((group) => group.films)
 
 /** The labels of the Painel the Dono moved to, when it is not the

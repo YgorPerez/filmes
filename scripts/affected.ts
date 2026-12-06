@@ -66,7 +66,7 @@ const ALL_E2E = [
 /** From an app or engine area (a word in the path) to the e2e specs of the
  * screens over it. A file no area claims runs only the smoke spec. */
 const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
-  [/billboard|cartaz|mcp-view/, ['billboard.e2e.ts']],
+  [/billboard|cartaz/, ['billboard.e2e.ts']],
   [/catalog/, ['catalog-search.e2e.ts']],
   [/edit-attendees|session-edit/, ['edit-attendees.e2e.ts']],
   [/export/, ['export.e2e.ts']],
