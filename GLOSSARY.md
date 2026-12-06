@@ -83,6 +83,14 @@ _Evitar_: só clima, filtro de gênero
 A Restrição que deixa só os filmes que um dos serviços de streaming do grupo tem no Brasil por assinatura, grátis ou com anúncios ("só o que temos", "só na Netflix"); aluguel e compra não contam. Filme sem dado do Brasil não se confirma e sai. Nunca afrouxa.
 _Evitar_: filtro de streaming, disponível
 
+**Tag pedida** [tag, `tag`, `tags`; vocabulário de tags [tag vocabulary, `searchTags`]]:
+Uma tag ou subgênero fora dos Climas que o pedido nomeia ("tipo enemies to lovers", "com a tag heist"). O vocabulário junta, pelo nome sem acento nem maiúscula, as tags do Tag Genome, as do MovieLens com usuários bastantes e os gêneros do Wikidata e do IMDb, com o rótulo em português quando há um. A tag sustenta o filme como a do Clima (Tag própria, aresta de gênero) e só puxa a ordem; nunca é Fato.
+_Evitar_: palavra-chave, etiqueta
+
+**Só de uma tag** [only tag, `only_tag`, `onlyTags`]:
+A Restrição que deixa só os filmes que uma das tags pedidas sustenta ("só heist"). Nunca afrouxa: a Falta diz qual tag acabou.
+_Evitar_: filtro de tag
+
 **Clima** [mood, `Mood`]:
 O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido; `popularity`) é uma medida do filme, os votos do IMDb.
 _Evitar_: desejo, mood, preferência
@@ -98,6 +106,14 @@ _Evitar_: tags da IA, tags geradas
 **Programa** [preset, `Preset`]:
 Um nome fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") com Climas e Restrições, para uma noite que se repete. Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
 _Evitar_: preset, modelo, atalho
+
+**Painel** [panel, `Panel`, `panelSliders`]:
+As réguas de 5 passos do pedido, como as do DJ do Wave (mapa #455): Conhecido ↔ Desconhecido, Leve ↔ Pesado e as que vierem. Cada régua [slider, `SliderName`] de `config/panel.toml` dá o rótulo e o número de cada passo e o passo padrão; o número só empurra a ordem, nunca tira filme. A versão da Sessão guarda em `context.panel` só os passos fora do padrão (#481).
+_Evitar_: DJ, filtros, sliders
+
+**Grade de sementes** [seed grid, `seedGrid`, `SeedTile`, `expandSeed`]:
+Os até 24 filmes de "filmes como o de hoje" que o Dono escolhe para virar as referências do Parecido, até 5 (mapa #455). Vêm das Notas de percentil mais alto e da Watchlist dos Presentes, cada um seguido do filme de maior Parecença que nenhum Presente viu ("novo pra vocês", `newToThem`); o resto, e tudo quando ninguém tem Nota, são os Candidatos mais votados. Escolher um filme abre os 3 mais parecidos que a grade ainda não mostra. Só Candidatos, com os Vetos dos Presentes (#498).
+_Evitar_: grid, sementes do DJ
 
 **Contexto** [context, `context`]:
 Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só para a Sessão; o que diz como uma Pessoa é sempre (Veto, Declarado, Relato) é gosto, e só é gravado com um sim do Dono.

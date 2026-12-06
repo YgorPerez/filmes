@@ -22,6 +22,76 @@ export const MOODS = [
   'desconhecido',
 ]
 
+/** The Painel of `config/panel.toml`, each step's label in order; a test
+ * keeps it equal to `panelSliders`. */
+export const PANEL = [
+  {
+    name: 'popularity',
+    label: 'Conhecido ↔ Desconhecido',
+    defaultStep: 3,
+    steps: [
+      'bem conhecido',
+      'conhecido',
+      'tanto faz',
+      'desconhecido',
+      'bem desconhecido',
+    ],
+  },
+  {
+    name: 'tone',
+    label: 'Leve ↔ Pesado',
+    defaultStep: 3,
+    steps: ['bem leve', 'mais leve', 'tanto faz', 'mais pesado', 'bem pesado'],
+  },
+  {
+    name: 'era',
+    label: 'Novo ↔ Clássico',
+    defaultStep: 3,
+    steps: [
+      'de 2015 pra cá',
+      'de 2000 pra cá',
+      'tanto faz',
+      'até 1999',
+      'até 1979',
+    ],
+  },
+  {
+    name: 'request',
+    label: 'Pedido ↔ Gosto',
+    defaultStep: 3,
+    steps: ['mais o pedido', 'pedido', 'equilibrado', 'gosto', 'mais o gosto'],
+  },
+  {
+    name: 'discovery',
+    label: 'Conhecido do gosto ↔ Descoberta',
+    defaultStep: 3,
+    steps: [
+      'só o conhecido',
+      '10% de apostas',
+      '20% de apostas',
+      '40% de apostas',
+      '60% de apostas',
+    ],
+  },
+  {
+    name: 'variety',
+    label: 'Parecidos entre si ↔ Variados',
+    defaultStep: 1,
+    steps: [
+      'tanto faz',
+      'um pouco variados',
+      'variados',
+      'bem variados',
+      'o mais variados',
+    ],
+  },
+] as const
+
+/** A step of the Painel. Its range, and a slider the Painel lacks, are
+ * the engine's to refuse, so they come back as `invalid_usage` with the
+ * engine's message. */
+const panelStep = z.number()
+
 const person = z
   .string()
   .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
@@ -248,6 +318,25 @@ export default defineTool({
         '"das nossas listas", "da watchlist": fica só o filme que está na watchlist de algum Presente ' +
           '(Letterboxd, Trakt, Simkl ou TV Time, a do import mais recente); o filme que ela já viu sai da lista dela',
       ),
+    tags: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"tipo enemies to lovers", "com a tag heist", "um road movie": tags ou subgêneros que puxam a ordem, ' +
+          'pelo nome em inglês ou pelo rótulo em português que `search_tags` devolve. Cada tag que sustenta o filme ' +
+          '(Tag própria no Tag Genome ou no MovieLens, gênero do Wikidata ou do IMDb) soma um bônus como o do Clima ' +
+          'e põe a linha "tag: X"; não tira filme e não conta como Fato. Fora do vocabulário, o motor avisa',
+      ),
+    onlyTags: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"só heist", "só enemies to lovers": as únicas tags. Fica só o filme que uma delas sustenta, ' +
+          'pelas mesmas regras de `tags`. Nunca afrouxa; se faltar filme, `shortfall.tags` diz qual acabou. ' +
+          'Ponha a mesma tag em tags para ela também puxar a ordem',
+      ),
     similar: z
       .array(imdbId)
       .min(1)
@@ -280,6 +369,34 @@ export default defineTool({
         '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
           'grátis ou com anúncios (aluguel e compra não contam). Filme sem dado do Brasil não se confirma e sai. ' +
           'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
+      ),
+    panel: z
+      .object(
+        Object.fromEntries(
+          PANEL.map((slider) => [
+            slider.name,
+            panelStep
+              .optional()
+              .describe(
+                `${slider.label}: ${slider.steps
+                  .map(
+                    (label, i) =>
+                      `${i + 1} ${label}${i + 1 === slider.defaultStep ? ' (padrão)' : ''}`,
+                  )
+                  .join(', ')}`,
+              ),
+          ]),
+        ),
+      )
+      .catchall(panelStep)
+      .optional()
+      .describe(
+        'o Painel: um passo de 1 a 5 por régua, só nas réguas que o Dono mexeu; a que falta fica no padrão. ' +
+          'Só empurra a ordem, nunca tira filme. Traduza o pedido em passos: "mais desconhecido" é popularity 4, ' +
+          '"bem desconhecido" popularity 5; "mais leve" tone 2, "bem pesado" tone 5; "algo recente" era 2, "clássico" era 4, ' +
+          '"bem antigo" era 5; "me surpreende" discovery 4, "sem arriscar" discovery 1; "variados" variety 3. ' +
+          'Com session, fica nos refazeres seguintes sem repetir; um Painel diferente do da versão ' +
+          '(`{}` volta tudo ao padrão) troca a lista inteira. Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
       ),
     noSimilar: z
       .boolean()

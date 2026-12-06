@@ -1,0 +1,102 @@
+// Só de uma tag [only_tag] (#587): "só enemies to lovers", "só heist". Only
+// the film one of the tags of `onlyTags` backs stays, by the rules of the
+// tag's bonus (`signals/tag.ts`): one of the film's own tags in the Tag
+// Genome or MovieLens (`[mood] genome_own_tags`, `movielens_own_tags`), a
+// Wikidata genre edge or an IMDb genre. A Tag do modelo removes from
+// `[model_tags] min_removal`, as everywhere else (#390). It never relaxes:
+// a short list says, in the Falta, which tag ran out. A name outside the
+// vocabulary is a warning and keeps every film.
+
+import { Effect } from 'effect'
+import { Run } from '../../runtime/Run.ts'
+import type { Weights } from '../../runtime/Weights.ts'
+import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
+import type { Candidate } from '../candidates.ts'
+import {
+  filmsJson,
+  pass,
+  type Constraint,
+  type ConstraintModule,
+} from '../constraints.ts'
+import { resolveTags, type Tag } from '../tag-vocabulary.ts'
+import { filmsOf, ownTagQueries } from './only-mood.ts'
+
+export interface OnlyTagRequest {
+  /** The only tags the films may have, by English name or pt-BR label. */
+  readonly onlyTags?: ReadonlyArray<string>
+}
+
+const marks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
+
+/** The films among `films` one of the Tags backs. */
+const kept = (
+  db: Connection,
+  tags: ReadonlyArray<Tag>,
+  weights: Weights,
+  films: ReadonlyMap<string, Candidate>,
+): Effect.Effect<Set<string>, SqliteError> =>
+  Effect.gen(function* () {
+    const within = filmsJson(films)
+    const names = [
+      ...new Set(tags.flatMap((t) => [...t.genome, ...t.movielens])),
+    ]
+    const genres = [...new Set(tags.flatMap((t) => t.genres))]
+    const imdb = [...new Set(tags.flatMap((t) => t.imdbGenres))]
+    const queries = [...ownTagQueries(names, within, weights)]
+    if (genres.length > 0)
+      queries.push([
+        `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND entidade_id IN (${marks(genres)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        [...genres, within],
+      ])
+    if (imdb.length > 0)
+      queries.push([
+        `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(imdb)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        [...imdb, within],
+      ])
+    return yield* filmsOf(db, queries)
+  })
+
+/** "só a tag heist", "só as tags heist ou time loop". */
+const labelOf = (names: ReadonlyArray<string>): string =>
+  `só ${names.length === 1 ? 'a tag' : 'as tags'} ${names.join(' ou ')}`
+
+const onlyTag = (names: ReadonlyArray<string>): Constraint => ({
+  name: 'only_tag',
+  toJson: () => ({ tags: [...names] }),
+  stored: () => ({ name: 'only_tag', tags: [...names] }),
+  result: () => ({}),
+  evaluate: (context, films) =>
+    Effect.gen(function* () {
+      const resolved = yield* resolveTags(context.db, names)
+      const run = yield* Run
+      for (const warning of resolved.warnings) yield* run.warn(warning)
+      if (resolved.tags.length === 0)
+        return new Map([...films.keys()].map((id) => [id, pass()]))
+      const keep = yield* kept(
+        context.db,
+        resolved.tags,
+        context.weights,
+        films,
+      )
+      return new Map(
+        [...films.keys()]
+          .filter((id) => keep.has(id))
+          .map((id) => [id, pass()]),
+      )
+    }),
+})
+
+export const onlyTagModule: ConstraintModule<OnlyTagRequest> = {
+  name: 'only_tag',
+  read: (request) =>
+    Effect.succeed(
+      request.onlyTags && request.onlyTags.length > 0
+        ? onlyTag([...new Set(request.onlyTags)])
+        : undefined,
+    ),
+  label: (stored) =>
+    labelOf(Array.isArray(stored['tags']) ? stored['tags'].map(String) : []),
+}
+
+/** How the Leitura do pedido labels the tags it read as the only ones. */
+export const onlyTagLabel = labelOf

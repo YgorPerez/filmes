@@ -25,10 +25,12 @@ export type ReadField =
   | 'onlyMoods'
   | 'onlyOurs'
   | 'watchlistOnly'
+  | 'tags'
   | 'similar'
   | 'count'
   | 'by'
   | 'preset'
+  | 'panel'
 
 /** The fields of a recommendation request a sentence can fill, with the
  * same names and values: what one item read, or a whole reading. */
@@ -53,7 +55,10 @@ export type ReadFields = Partial<
     | 'onlyMoods'
     | 'onlyOurs'
     | 'watchlistOnly'
+    | 'tags'
+    | 'onlyTags'
     | 'similar'
+    | 'panel'
   >
 >
 
