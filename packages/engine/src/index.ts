@@ -670,6 +670,13 @@ export {
 } from './people/accounts.ts'
 export type { AccessRole, PersonAccess } from './data/accounts.ts'
 export {
+  accountDeletion,
+  deleteMyAccount,
+  type AccountDeletion,
+  type DeletedAccount,
+  type DeleteMyAccountInput,
+} from './people/delete-account.ts'
+export {
   grantAccess,
   revokeAccess,
   type AccessResult,

@@ -198,6 +198,22 @@ export const clearSession = (db: Connection, id: string) =>
     yield* db.run('DELETE FROM sessoes WHERE id = ?', id)
   })
 
+/** Clears the rows of every Session the database has and `ids` lacks
+ * (#606): one erased with its Dono's Conta leaves no file nor marker. */
+export const dropAbsentSessions = (db: Connection, ids: readonly string[]) =>
+  Effect.gen(function* () {
+    const keep = new Set(ids)
+    const found = new Set<string>()
+    for (const table of [...SESSION_TABLES, 'sessoes'])
+      for (const row of yield* db.all(
+        table === 'sessoes'
+          ? 'SELECT id AS sessao FROM sessoes'
+          : `SELECT DISTINCT sessao FROM ${table} WHERE sessao IS NOT NULL`,
+      ))
+        found.add(String(row['sessao']))
+    for (const id of found) if (!keep.has(id)) yield* clearSession(db, id)
+  })
+
 /** Replaces one Session's rows with its frontmatter's. Deleted Sessions
  * contribute taste without a Session row or Satisfação reactions. */
 export const syncSession = (

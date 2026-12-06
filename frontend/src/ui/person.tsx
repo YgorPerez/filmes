@@ -54,6 +54,8 @@ import {
   AdjustmentPreviewer,
   type PreviewAdjustment,
 } from './adjustment-previewer'
+import { DeleteAccountLink } from './account-deletion'
+import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
 import { CompatibilitySection } from './person-compatibility'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
@@ -321,6 +323,7 @@ function PersonColumns({
         open={posted !== undefined && REFINE.has(posted)}
       />
       {!own && <RemovePerson slug={slug} page={page} />}
+      {own && <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />}
     </>
   )
 }
