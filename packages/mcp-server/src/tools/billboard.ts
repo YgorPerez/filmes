@@ -1,7 +1,8 @@
-import { billboard, isOpen, readSession } from '@filmes/engine'
+import { billboard, isOpen, readSession, type Billboard } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { billboardViewTool } from '../billboard-view.ts'
+import { withFilmFacts } from '../film-facts.ts'
 import {
   defineTool,
   imdbId,
@@ -23,6 +24,13 @@ const linkFor = (session: string, sign: ToolContext['sessionLink']) =>
           : null
       }).pipe(Effect.orElseSucceed(() => null))
 
+/** The cards with the ClassInd and the top-3 cast (#574). */
+const withFacts = <B extends { readonly billboard: Billboard }>(result: B) =>
+  Effect.map(withFilmFacts(result.billboard.films), (cards) => ({
+    ...result,
+    billboard: { ...result.billboard, films: cards },
+  }))
+
 export default defineTool({
   name: 'billboard',
   annotations: {
@@ -35,7 +43,7 @@ export default defineTool({
     'O Cartaz da Recomendação gravada numa Sessão, como dados: `billboard` traz o topo (`request.who` e `request.parts`, ' +
     'a leitura do pedido), os Presentes (`attendees`, com "Você" para o Dono), o que saiu na versão (`dropped`, com `reason`) e um card ' +
     'por filme em `films` (position, title, originalTitle, poster, imdbRatingText, votesText, chips, synopsis (a primeira frase da sinopse do TMDB em português; sem ela, a em inglês, com `synopsisLanguage: "en"`), `trailer`, o link do trailer oficial no YouTube quando há, `new` quando o filme entrou nesta versão (o Cartaz não marca, só conta), ' +
-    '`lines` com a Evidência mais forte de cada Presente, `coverage` e `predictedRatings`, a Nota prevista de 1 a 10 de cada Presente que tem uma, ' +
+    '`lines` com a Evidência mais forte de cada Presente, `coverage`, `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `cast` (os 3 primeiros do elenco; o resto vem de `film_details`) e `predictedRatings`, a Nota prevista de 1 a 10 de cada Presente que tem uma, ' +
     'como a versão gravou; numa Sessão com Feedback, o Filme escolhido traz `reactions`, a Nota prevista gravada de cada Presente ao lado da nota (de 1 a 10) ou do Relato dela; se nenhum card mostra o Filme escolhido (fora da Recomendação ou fora de `films`), ele vem em `chosen`, com id, title, year e as mesmas `reactions`). Com `films`, o Cartaz traz só esses, na ordem dada e ' +
     'numerados de 1 em diante, e a Sessão guarda a lista como mostrada, para o Feedback registrar a posição do Filme escolhido nela. ' +
     'O Cartaz responde: em cada filme, Já vi (por Presente, com nota de 1 a 10 e o que achou), Trocar, estrelas e comentário; ' +
@@ -66,7 +74,7 @@ export default defineTool({
       const result = yield* billboard({
         session,
         ...(films !== undefined && { shown: films }),
-      })
+      }).pipe(Effect.flatMap(withFacts))
       const link = yield* linkFor(session, context.sessionLink)
       return link === null ? result : { ...result, sessionLink: link }
     }),
