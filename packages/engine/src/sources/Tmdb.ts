@@ -27,6 +27,12 @@
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //
+// A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's
+// P4835 does not place it, the import asks the same SEARCH profile:
+//
+//     find-tvdb-<id>               GET /find/<id>?external_source=tvdb_id, for the TMDB tv id
+//     externos-tv-<id>             GET /tv/<id>/external_ids, for the show's imdb_id
+//
 // Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs
 // anyway gives the same id.
 //
@@ -316,6 +322,11 @@ export class Tmdb extends Context.Service<
     readonly imdbId: (
       tmdbId: string | number,
     ) => Effect.Effect<string | undefined, SourceError, Run>
+    /** A Série de TV's tconst from its TheTVDB id (#517): the /find's
+     * first show, then its external ids; `undefined` with no answer. */
+    readonly showImdbId: (
+      tvdbId: string,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
     /** The runtime in minutes; `undefined` with no answer or no value. */
     readonly runtime: (
       tmdbId: string | number,
@@ -384,6 +395,20 @@ export class Tmdb extends Context.Service<
             imdbIdOf,
           )
         },
+        showImdbId: (tvdbId) =>
+          Effect.gen(function* () {
+            if (!TMDB_ID.test(tvdbId)) return undefined
+            const found = foundOf(
+              yield* ask(SEARCH, `find-tvdb-${tvdbId}`, `/find/${tvdbId}`, {
+                external_source: 'tvdb_id',
+              }),
+            )
+            const id = found?.path === '/tv' ? idOf(found) : undefined
+            if (id === undefined) return undefined
+            return imdbIdOf(
+              yield* ask(SEARCH, `externos-tv-${id}`, `/tv/${id}/external_ids`),
+            )
+          }),
         runtime: (tmdbId) => {
           const id = String(tmdbId)
           if (!TMDB_ID.test(id)) return Effect.undefined
