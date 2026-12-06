@@ -3,7 +3,13 @@
 // each answer, the evaluation's states and its live progress, and the push's
 // card. The banner of the Dono pages is the shell's (`shell.test.tsx`).
 import type { PushStatus } from '@filmes/engine'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { OPERATIONS_REFUSALS, parseOperation } from '#/content/operations-form'
@@ -432,8 +438,10 @@ describe('the evaluation, the focus when the run ends', () => {
   it('gives the verdict the focus the progress had', async () => {
     follow(DONE)
     await screen.findByText(/^Terminou em/)
-    expect(document.activeElement?.textContent).toBe(
-      'A lista acerta 40% das Notas altas reservadas, com 4 Pessoas.',
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe(
+        'A lista acerta 40% das Notas altas reservadas, com 4 Pessoas.',
+      ),
     )
   })
 
