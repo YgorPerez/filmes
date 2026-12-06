@@ -23,7 +23,7 @@ import {
   readAnySession,
   sessionIds,
   sessionVersions,
-  storedBet,
+  storedBets,
 } from './file.ts'
 import { storedVotes } from './votes.ts'
 
@@ -63,7 +63,9 @@ export const recordBetMarks = (
 ): boolean => {
   if (marks.length === 0) return false
   const versions = sessionVersions(front)
-  const bets = new Set(versions.map((v) => storedBet(v)?.get('id')))
+  const bets = new Set(
+    versions.flatMap((v) => storedBets(v).map((bet) => bet.get('id'))),
+  )
   const earlier = versions.flatMap(betMarks)
   const added: YamlMapping[] = []
   for (const { person, film, kind, rating, date } of marks) {
@@ -156,20 +158,21 @@ const outcomeCollector = (round: Round) => {
 
 type OutcomeCollector = ReturnType<typeof outcomeCollector>
 
-/** The version's Aposta, as shown to its Presentes from its date. */
+/** The version's Apostas, as shown to its Presentes from its date: each
+ * once per film and Presente. */
 const showBet = (
   { shown }: OutcomeCollector,
   version: YamlMapping,
   attendees: ReadonlySet<string>,
   date: string,
 ): void => {
-  const bet = storedBet(version)
-  if (!bet) return
-  const film = pyStrValue(bet.get('id') ?? null)
-  const people = shown.get(film) ?? new Map<string, string>()
-  for (const person of strings(version.get('attendees')))
-    if (attendees.has(person) && !people.has(person)) people.set(person, date)
-  shown.set(film, people)
+  for (const bet of storedBets(version)) {
+    const film = pyStrValue(bet.get('id') ?? null)
+    const people = shown.get(film) ?? new Map<string, string>()
+    for (const person of strings(version.get('attendees')))
+      if (attendees.has(person) && !people.has(person)) people.set(person, date)
+    shown.set(film, people)
+  }
 }
 
 /** The Já vi drops of the version, by the Nota from when the film was on

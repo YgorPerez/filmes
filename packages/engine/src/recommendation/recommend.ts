@@ -23,9 +23,10 @@
 // on-demand Restrições.
 //
 // With a seed (the Session id), the Aposta (`bet.ts`, #178) takes the place
-// `[bet] position`: the Regra (and MMR) fills the other places, and the bet
-// is drawn among the Candidates left, with a good Nota prevista and little
-// Evidence. MMR does not move the bet.
+// `[bet] position`, or the Painel's Descoberta gives the bottom places to
+// Apostas (`panel/discovery.ts`, #488): the Regra (and MMR) fills the other
+// places, and the bets are drawn among the Candidates left, with a good
+// Nota prevista and little Evidence. MMR does not move a bet.
 
 import { Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../compat/compare.ts'
@@ -104,6 +105,10 @@ import {
 import { nominationLine } from './nomination.ts'
 import { betFits, onlyMoodsOf } from './bet-fit.ts'
 import { resolveMoods } from './moods.ts'
+import { resolveTags } from './tag-vocabulary.ts'
+import { resolvePanel, type Panel } from './panel.ts'
+import { betPlaces } from './panel/discovery.ts'
+import { requestMultiplier } from './panel/request-weight.ts'
 import {
   DEFAULT_RULE,
   ruleKey,
@@ -192,6 +197,8 @@ export interface Recommendation {
   readonly disagreement: number | null
   readonly vetoes: ReadonlyArray<VetoReport>
   readonly moods: ReadonlyArray<string>
+  /** The Painel's steps off the default (#481); absent when all are. */
+  readonly panel?: Panel
   readonly films: ReadonlyArray<RecommendedFilm>
   readonly constraints: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
@@ -225,6 +232,10 @@ export interface RankOptions {
   readonly moods?: ReadonlyArray<string>
   /** Climas from Cartaz comments, for open places only. */
   readonly refillMoods?: ReadonlyArray<string>
+  /** The tags that pull the order (`tags`, #587). */
+  readonly tags?: ReadonlyArray<string>
+  /** A step per slider of the Painel (#481), the rest at the default. */
+  readonly panel?: Panel
   /** The Candidates prepared once for many rounds (`avaliar`). */
   readonly selection?: CandidateSelection
   /** A refazer of a Session (Python's `regerar`): the kept films stay at
@@ -329,6 +340,8 @@ interface Ranking {
   readonly run: Run['Service']
   readonly options: RankOptions
   readonly rule: Rule
+  /** The Painel's steps off the default. */
+  readonly panel: Panel
   /** Before the Vetos. */
   readonly eligible: ReadonlyMap<string, Candidate>
   readonly vetoes: {
@@ -351,6 +364,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
     const eligible = selection?.films ?? (yield* chooseCandidates(db, weights))
     const moods = yield* resolveMoods(options.moods ?? [])
     for (const warning of moods.warnings) yield* run.warn(warning)
+    const panel = yield* resolvePanel(options.panel)
     const vetoes = yield* applyVetoes(
       db,
       attendees,
@@ -370,6 +384,8 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
         )
       }
     }
+    const tags = yield* resolveTags(db, options.tags ?? [])
+    for (const warning of tags.warnings) yield* run.warn(warning)
     const refill = options.refillMoods?.length
       ? (yield* resolveMoods(options.refillMoods)).moods
       : []
@@ -397,7 +413,9 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       ),
       attendees,
       moods: moods.moods,
+      panel: panel.values,
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
+      tags: tags.tags,
       scales,
       ...(options.householdList !== undefined && {
         householdList: options.householdList,
@@ -414,6 +432,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       run,
       options,
       rule: options.rule ?? DEFAULT_RULE,
+      panel: panel.steps,
       eligible,
       vetoes,
       asked,
@@ -456,18 +475,28 @@ const collect = (
 }
 
 /** The Evidence of the Pessoa signals (`byFilm`) and the film signals
- * (`ofFilm`), by film. */
+ * (`ofFilm`), by film, the request bonuses times the Pedido ↔ Gosto
+ * slider's number (#490). */
 const signalEvidence = (
   round: Round,
 ): RankEffect<{ readonly byFilm: ByFilm; readonly ofFilm: ByFilm }> =>
   Effect.gen(function* () {
     const byFilm = new Map<string, Evidence[]>()
     const ofFilm = new Map<string, Evidence[]>()
+    const scale = requestMultiplier(round)
     for (const signal of SIGNALS) {
       if (signal.forPerson)
         for (const person of round.attendees)
           collect(byFilm, yield* signal.forPerson(round, person))
-      if (signal.forFilm) collect(ofFilm, yield* signal.forFilm(round))
+      if (signal.forFilm) {
+        const lines = yield* signal.forFilm(round)
+        collect(
+          ofFilm,
+          signal.requested === true && scale !== 1
+            ? lines.map((line) => ({ ...line, base: line.base * scale }))
+            : lines,
+        )
+      }
     }
     return { byFilm, ofFilm }
   })
@@ -679,20 +708,34 @@ const regularFill = (
   chosen: ReadonlyArray<Ordered>,
   places: number,
 ) =>
-  Effect.flatMap(diversify(r.db, pool, chosen, places, r.weights), (order) =>
-    fill(r, order, places),
+  Effect.flatMap(
+    diversify(r.db, pool, chosen, places, withVariety(r)),
+    (order) => fill(r, order, places),
   )
+
+/** The weights with the λ of the slider Variados (`panel/variety.ts`)
+ * off its default step; at the default, `[diversity] lambda`. */
+const withVariety = (r: Ranking): Weights =>
+  r.panel.variety === undefined
+    ? r.weights
+    : {
+        ...r.weights,
+        diversity: {
+          ...r.weights.diversity,
+          lambda: r.round.panel.get('variety') ?? r.weights.diversity.lambda,
+        },
+      }
 
 /** The Aposta (#178): the films that may be the bet, with each
  * Presente's Nota prevista. */
 const betCandidates = (
   r: Ranking,
   ordered: ReadonlyArray<Ordered>,
-  betAt: number,
+  places: ReadonlyArray<number>,
 ): RankEffect<ReadonlyMap<string, BetCandidate>> =>
   Effect.gen(function* () {
     const betOdds = new Map<string, BetCandidate>()
-    if (betAt > 0 && r.options.count >= betAt)
+    if (places.length > 0)
       for (const item of ordered) {
         const { film, tier, utilities, evidence } = item
         if (
@@ -713,13 +756,23 @@ const betCandidates = (
 
 interface BetFill {
   readonly regular: ReadonlyArray<Ordered>
-  readonly bet: Ordered | undefined
-  /** The Histórico de apostas required a higher Nota prevista. */
-  readonly cautious: boolean
+  /** In the order of their places: fewer than the places when the draw
+   * ran out. */
+  readonly bets: ReadonlyArray<Ordered>
+  /** The bets for which the Histórico de apostas required a higher Nota
+   * prevista. */
+  readonly cautious: ReadonlySet<string>
 }
 
-/** The bet among the films the Regra did not take, else one more film
- * of the Regra. */
+const noBets = (regular: ReadonlyArray<Ordered>): BetFill => ({
+  regular,
+  bets: [],
+  cautious: new Set(),
+})
+
+/** The bets among the films the Regra did not take, one per slot, the
+ * best draw first: each slot draws without the films already chosen.
+ * A slot without a bet goes back to the Regra. */
 const drawBet = (
   r: Ranking,
   draw: {
@@ -731,12 +784,13 @@ const drawBet = (
     readonly regular: ReadonlyArray<Ordered>
     /** The films on the list the bet completes (#528). */
     readonly listed: ReadonlyArray<string>
+    readonly slots: number
   },
 ): RankEffect<BetFill> =>
   Effect.gen(function* () {
-    const { seed, betOdds, policy, pool, candidates, regular } = draw
+    const { seed, betOdds, policy, pool, candidates, regular, slots } = draw
     const { weights } = r
-    const taken = new Set(regular.map((item) => item.film.id))
+    const taken = new Set(regular.map(idOf))
     const byId = new Map(candidates.map((item) => [item.film.id, item]))
     const open = candidates.filter((item) => !taken.has(item.film.id))
     const fit = yield* betFits(
@@ -757,44 +811,45 @@ const drawBet = (
       weights.bet.min_predicted,
       policy.floors,
     ).flatMap((id) => byId.get(id) ?? [])
-    const [bet] = yield* fill(r, drawn, 1)
-    if (bet !== undefined) {
-      const cautious = [...policy.floors].some(
-        ([p, minimum]) =>
-          minimum > weights.bet.min_predicted &&
-          betOdds.get(bet.id)?.odds.has(p),
-      )
-      return { regular, bet, cautious }
-    }
-    // No bet passed: the place goes back to the Regra.
-    const tried = new Set(drawn.map((item) => item.film.id))
+    const bets = yield* fill(r, drawn, slots)
+    const cautious = new Set(
+      bets
+        .filter((bet) =>
+          [...policy.floors].some(
+            ([p, minimum]) =>
+              minimum > weights.bet.min_predicted &&
+              betOdds.get(bet.id)?.odds.has(p),
+          ),
+        )
+        .map(idOf),
+    )
+    if (bets.length === slots) return { regular, bets, cautious }
+    // The slots without a bet go back to the Regra.
+    const tried = new Set(drawn.map(idOf))
     const more = yield* fill(
       r,
       pool.filter(
         (item) => !taken.has(item.film.id) && !tried.has(item.film.id),
       ),
-      1,
+      slots - bets.length,
     )
-    return { regular: [...regular, ...more], bet: undefined, cautious: false }
+    return { regular: [...regular, ...more], bets, cautious }
   })
 
-/** The Regra's films for `places` places of `pool`, and the bet for one
- * of them when some film may be it. */
+/** The Regra's films for `places` places of `pool`, and the bets for
+ * `slots` of them when some film may be one. */
 const withBet = (
   r: Ranking,
   betOdds: ReadonlyMap<string, BetCandidate>,
   pool: ReadonlyArray<Ordered>,
   chosen: ReadonlyArray<Ordered>,
   places: number,
-  beforeBet: number,
+  slots: { readonly count: number; readonly beforeFirst: number },
 ): RankEffect<BetFill> =>
   Effect.gen(function* () {
     const { seed } = r.options
     const candidates = pool.filter((item) => betOdds.has(item.film.id))
-    const noBet = Effect.map(
-      regularFill(r, pool, chosen, places),
-      (regular): BetFill => ({ regular, bet: undefined, cautious: false }),
-    )
+    const noBet = Effect.map(regularFill(r, pool, chosen, places), noBets)
     if (seed === undefined || candidates.length === 0 || places < 1)
       return yield* noBet
     const policy = betPolicy(
@@ -803,8 +858,9 @@ const withBet = (
       r.weights.bet,
     )
     if (!policy.offer) return yield* noBet
-    const regular = yield* regularFill(r, pool, chosen, places - 1)
-    if (regular.slice(0, beforeBet).some((item) => item.tier > 0))
+    const count = Math.min(slots.count, places)
+    const regular = yield* regularFill(r, pool, chosen, places - count)
+    if (regular.slice(0, slots.beforeFirst).some((item) => item.tier > 0))
       return yield* noBet
     return yield* drawBet(r, {
       seed,
@@ -814,44 +870,48 @@ const withBet = (
       candidates,
       regular,
       listed: [...chosen, ...regular].map((item) => item.film.id),
+      slots: count,
     })
   })
 
-/** The films in their places, and which one is the bet. */
+/** The films in their places, and which ones are bets. */
 interface Placement {
   readonly placed: ReadonlyArray<readonly [number, Ordered]>
-  readonly betId: string | undefined
-  readonly cautiousBet: boolean
+  readonly betIds: ReadonlySet<string>
+  readonly cautiousBets: ReadonlySet<string>
   /** When the Ordens moved the kept films (#397): the order without them. */
   readonly engineOrder?: ReadonlyArray<string>
 }
 
 interface Bets {
-  readonly betAt: number
+  /** The Aposta places, from the top (`panel/discovery.ts`). */
+  readonly places: ReadonlyArray<number>
   readonly betOdds: ReadonlyMap<string, BetCandidate>
 }
 
 const placeFresh = (
   r: Ranking,
   ordered: ReadonlyArray<Ordered>,
-  { betAt, betOdds }: Bets,
+  { places, betOdds }: Bets,
 ): RankEffect<Placement> =>
   Effect.gen(function* () {
     const { count } = r.options
-    const { regular, bet, cautious } =
-      betAt > 0 && count >= betAt
-        ? yield* withBet(r, betOdds, ordered, [], count, betAt - 1)
-        : {
-            regular: yield* regularFill(r, ordered, [], count),
-            bet: undefined,
-            cautious: false,
-          }
-    const approved =
-      bet === undefined ? regular : regular.toSpliced(betAt - 1, 0, bet)
+    const first = places[0]
+    const { regular, bets, cautious } =
+      first === undefined
+        ? noBets(yield* regularFill(r, ordered, [], count))
+        : yield* withBet(r, betOdds, ordered, [], count, {
+            count: places.length,
+            beforeFirst: first - 1,
+          })
+    const approved = bets.reduce<ReadonlyArray<Ordered>>(
+      (list, bet, i) => list.toSpliced((places[i] ?? count) - 1, 0, bet),
+      regular,
+    )
     return {
       placed: approved.map((item, i) => [i + 1, item] as const),
-      betId: bet?.film.id,
-      cautiousBet: cautious,
+      betIds: new Set(bets.map(idOf)),
+      cautiousBets: cautious,
     }
   })
 
@@ -882,14 +942,17 @@ const keptThatPass = (
 
 const idOf = (item: Ordered) => item.film.id
 
-/** The refazer with the new bet kept at `betAt`. */
-const withBetAt = (
+/** The refazer with each new bet kept at its place. */
+const withBetsAt = (
   regenerate: Regenerate,
-  bet: Ordered,
-  betAt: number,
+  bets: ReadonlyArray<Ordered>,
+  places: ReadonlyArray<number>,
 ): Regenerate => ({
   ...regenerate,
-  positions: new Map([...regenerate.positions, [bet.film.id, betAt]]),
+  positions: new Map([
+    ...regenerate.positions,
+    ...bets.map((bet, i) => [bet.film.id, places[i] ?? 0] as const),
+  ]),
 })
 
 const placeRegenerated = (
@@ -897,7 +960,7 @@ const placeRegenerated = (
   asked: Regenerate,
   ordered: ReadonlyArray<Ordered>,
   removed: Map<string, RemovalCause>,
-  { betAt, betOdds }: Bets,
+  { places: betPlaces, betOdds }: Bets,
 ): RankEffect<Placement> =>
   Effect.gen(function* () {
     const { count } = r.options
@@ -917,46 +980,55 @@ const placeRegenerated = (
         ...(engineOrder !== null && { engineOrder }),
       }
     }
-    // A kept bet stays the bet; else a new one, if its place is free.
-    const keptBet = fixed.find((item) => item.film.id === regenerate.bet)
-    const canBet =
-      betAt > 0 &&
-      count >= betAt &&
-      fixed.every((item) => regenerate.positions.get(item.film.id) !== betAt)
-    const regularPlaces = Effect.map(
-      regularFill(r, others, fixed, places),
-      (regular) => placing(regenerate, fixed, regular),
+    // A kept bet stays a bet; the bet places no kept film holds take new
+    // ones, as many as the kept bets leave.
+    const keptBets = fixed
+      .map(idOf)
+      .filter((id) => regenerate.bets?.includes(id) ?? false)
+    const keptCautious = keptBets.filter(
+      (id) => regenerate.cautiousBets?.includes(id) ?? false,
     )
-    if (keptBet !== undefined)
+    const held = new Set(
+      fixed.map((item) => regenerate.positions.get(idOf(item))),
+    )
+    const open = betPlaces
+      .filter((at) => !held.has(at))
+      .slice(0, Math.max(betPlaces.length - keptBets.length, 0))
+    const first = open[0]
+    if (first === undefined)
       return {
-        ...(yield* regularPlaces),
-        betId: keptBet.film.id,
-        cautiousBet: regenerate.cautiousBet ?? false,
+        ...placing(
+          regenerate,
+          fixed,
+          yield* regularFill(r, others, fixed, places),
+        ),
+        betIds: new Set(keptBets),
+        cautiousBets: new Set(keptCautious),
       }
-    if (!canBet)
-      return {
-        ...(yield* regularPlaces),
-        betId: undefined,
-        cautiousBet: false,
-      }
-    const { regular, bet, cautious } = yield* withBet(
+    const { regular, bets, cautious } = yield* withBet(
       r,
       betOdds,
       others,
       fixed,
       places,
-      betAt -
-        1 -
-        fixed.filter(
-          (item) => (regenerate.positions.get(item.id) ?? betAt) < betAt,
-        ).length,
+      {
+        count: open.length,
+        beforeFirst:
+          first -
+          1 -
+          fixed.filter(
+            (item) => (regenerate.positions.get(item.id) ?? first) < first,
+          ).length,
+      },
     )
     return {
-      ...(bet === undefined
-        ? placing(regenerate, fixed, regular)
-        : placing(withBetAt(regenerate, bet, betAt), [...fixed, bet], regular)),
-      betId: bet?.film.id,
-      cautiousBet: cautious,
+      ...placing(
+        withBetsAt(regenerate, bets, open),
+        [...fixed, ...bets],
+        regular,
+      ),
+      betIds: new Set([...keptBets, ...bets.map(idOf)]),
+      cautiousBets: new Set([...keptCautious, ...cautious]),
     }
   })
 
@@ -966,8 +1038,15 @@ const placeFilms = (
   removed: Map<string, RemovalCause>,
 ): RankEffect<Placement> =>
   Effect.gen(function* () {
-    const betAt = r.options.seed === undefined ? 0 : r.weights.bet.position
-    const bets = { betAt, betOdds: yield* betCandidates(r, ordered, betAt) }
+    const share =
+      r.panel.discovery === undefined
+        ? undefined
+        : r.round.panel.get('discovery')
+    const places =
+      r.options.seed === undefined
+        ? []
+        : betPlaces(r.options.count, r.weights.bet.position, share)
+    const bets = { places, betOdds: yield* betCandidates(r, ordered, places) }
     const { regenerate } = r.options
     return regenerate !== undefined
       ? yield* placeRegenerated(r, regenerate, ordered, removed, bets)
@@ -985,13 +1064,13 @@ const satisfactionPositions = (
   r: Ranking,
   ordered: ReadonlyArray<Ordered>,
   unweighed: { key: Key; id: string }[],
-  { placed, betId }: Placement,
+  { placed, betIds }: Placement,
 ) => {
   const approvedIds = new Set(placed.map(([, item]) => item.film.id))
   const competes = (id: string) =>
     (approvedIds.has(id) || !r.asked.pending.get(id)?.length) &&
     !r.kept(id) &&
-    id !== betId
+    !betIds.has(id)
   const positionUnweighed = new Map(
     unweighed
       .sort(byKey)
@@ -1034,8 +1113,8 @@ interface Finish {
   readonly contested: ReadonlyMap<string, number>
   readonly positionUnweighed: ReadonlyMap<string, number>
   readonly names: ReadonlyMap<string, string>
-  readonly betId: string | undefined
-  readonly cautiousBet: boolean
+  readonly betIds: ReadonlySet<string>
+  readonly cautiousBets: ReadonlySet<string>
 }
 
 const strongestFirst = (weights: Weights) => (a: Evidence, b: Evidence) =>
@@ -1052,7 +1131,7 @@ const filmLinesOf = (
   { film, utilities }: Ordered,
 ): ReadonlyArray<Evidence> => {
   const { weights } = r
-  const { group, betId } = finish
+  const { group, betIds } = finish
   // Film signals: the strongest first; on a tie, the order of the
   // Climas asked for.
   const signalLines = (finish.ofFilm.get(film.id) ?? [])
@@ -1062,7 +1141,7 @@ const filmLinesOf = (
         Math.abs(contribution(b, weights)) - Math.abs(contribution(a, weights)),
     )
   const satisfactionLines =
-    group === null || film.id === betId
+    group === null || betIds.has(film.id)
       ? []
       : wentUpBySatisfaction(
           film.id,
@@ -1094,9 +1173,7 @@ const filmLinesOf = (
         ]),
     ...signalLines,
     ...satisfactionLines,
-    ...(film.id === betId && finish.cautiousBet
-      ? [cautiousBetLine(film.id)]
-      : []),
+    ...(finish.cautiousBets.has(film.id) ? [cautiousBetLine(film.id)] : []),
   ]
 }
 
@@ -1141,7 +1218,7 @@ const recommendedFilm = (
     ].sort(strongestFirst(weights))
     const lines = filmLinesOf(r, finish, item)
     const predicted = yield* predictedRatingsOf(r.round, film.id)
-    const isBet = film.id === finish.betId
+    const isBet = finish.betIds.has(film.id)
     return {
       position,
       id: film.id,
@@ -1171,7 +1248,7 @@ const recommendedFilm = (
       filmLines: lines.map((e) => evidenceToJson(e, weights)),
       ...(regenerate !== undefined && { new: isNew(regenerate, film.id) }),
       ...(isBet && { bet: true as const }),
-      ...(isBet && finish.cautiousBet && { cautiousBet: true as const }),
+      ...(finish.cautiousBets.has(film.id) && { cautiousBet: true as const }),
       ...nominatedOf(regenerate, film.id),
     }
   })
@@ -1205,6 +1282,7 @@ const recommendation = (
           : pyRound(group.disagreement, 4),
       vetoes: r.vetoes.acted,
       moods: r.round.moods.map((m) => m.name),
+      ...(Object.keys(r.panel).length > 0 && { panel: r.panel }),
       films,
       constraints: r.asked.toJson(),
       warnings: (yield* r.run.warnings).slice(done.warningsBefore),
@@ -1367,8 +1445,8 @@ export const rank = (
         adjustment,
         options.regenerate?.nominated !== undefined,
       ),
-      betId: placement.betId,
-      cautiousBet: placement.cautiousBet,
+      betIds: placement.betIds,
+      cautiousBets: placement.cautiousBets,
     }
     const films: RecommendedFilm[] = []
     for (const [position, item] of placement.placed)
@@ -1402,6 +1480,9 @@ export interface RecommendRequest extends ConstraintRequest {
   /** With the `by` rule, the Pessoa whose taste orders. */
   readonly by?: string
   readonly moods?: ReadonlyArray<string>
+  /** A step (1 to 5) per slider of the Painel (#481); a slider left out
+   * is at its default step. */
+  readonly panel?: Panel
   /** Restrições already built, after the ones the fields ask for. */
   readonly constraints?: ReadonlyArray<Constraint>
   /** The Aposta's draws (#178); a Session gives its id. Without it, no
@@ -1511,6 +1592,8 @@ export const rankRequestOn = (
       rule,
       constraints: asked,
       moods: request.moods ?? [],
+      ...(request.tags !== undefined && { tags: request.tags }),
+      ...(request.panel !== undefined && { panel: request.panel }),
       ...(request.refillMoods !== undefined && {
         refillMoods: request.refillMoods,
       }),

@@ -419,6 +419,7 @@ describe('the ChatGPT pilot', () => {
       'record_feedback',
       'search_catalog',
       'film_details',
+      'search_tags',
       'record_seen',
     ])
     for (const tool of tools)

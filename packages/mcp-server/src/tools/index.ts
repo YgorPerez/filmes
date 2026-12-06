@@ -22,6 +22,7 @@ import recordFeedback from './record-feedback.ts'
 import filmDetails from './film-details.ts'
 import recordSeen from './record-seen.ts'
 import searchCatalog from './search-catalog.ts'
+import searchTags from './search-tags.ts'
 import verifyAnswer from './verify-answer.ts'
 
 export const TOOLS: ReadonlyArray<Tool> = [
@@ -38,6 +39,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   searchCatalog,
   filmDetails,
   browseCatalog,
+  searchTags,
   person,
   household,
   recordSeen,

@@ -35,10 +35,12 @@ export type FilmMarks = {
 }
 
 /** `moods` are the Clima chips the Dono left on; null until she touches
- * one, which keeps the version's. */
+ * one, which keeps the version's. `panel` is the step of each slider of
+ * the Painel she moved (#495); null until she moves one. */
 export type Marks = {
   addition: string
   moods: string[] | null
+  panel: Record<string, number> | null
   films: Record<string, FilmMarks>
   /** The films a tag Restrição took out that the Dono brings back (#538),
    * in the order she pressed; absent is none. */
@@ -61,6 +63,7 @@ const NO_MARKS: FilmMarks = {
 export const emptyMarks = (): Marks => ({
   addition: '',
   moods: null,
+  panel: null,
   films: {},
 })
 
@@ -83,6 +86,55 @@ export function otherMoods(model: Billboard, marks: Marks): string[] | null {
   const same =
     chosen.length === before.size && chosen.every((m) => before.has(m))
   return same ? null : chosen
+}
+
+/** Each slider's step: the Dono's, else the version's, else its
+ * default. */
+export function chosenPanel(
+  model: Billboard,
+  marks: Marks,
+): Record<string, number> {
+  const steps: Record<string, number> = {}
+  for (const slider of model.panelSliders)
+    steps[slider.name] =
+      marks.panel?.[slider.name] ??
+      model.panel[slider.name] ??
+      slider.defaultStep
+  return steps
+}
+
+/** The steps off the default the Dono chose, in the panel's order, when
+ * they are not the version's; null when they are (#495). */
+function otherPanel(
+  model: Billboard,
+  marks: Marks,
+): Record<string, number> | null {
+  if (marks.panel === null) return null
+  const chosen = chosenPanel(model, marks)
+  const moved: Record<string, number> = {}
+  let same = true
+  for (const slider of model.panelSliders) {
+    const step = chosen[slider.name] ?? slider.defaultStep
+    const before = model.panel[slider.name] ?? slider.defaultStep
+    if (step !== slider.defaultStep) moved[slider.name] = step
+    if (step !== before) same = false
+  }
+  return same ? null : moved
+}
+
+/** The labels of the steps off the default, in the panel's order, the
+ * first letter up: "Desconhecido", "Até 1999". */
+export function panelWords(
+  model: Billboard,
+  steps: Readonly<Record<string, number>>,
+): string[] {
+  return model.panelSliders.flatMap((slider) => {
+    const step = steps[slider.name] ?? slider.defaultStep
+    const label = slider.steps.find((s) => s.step === step)?.label
+    return step === slider.defaultStep || label === undefined
+      ? []
+      : [label.charAt(0).toUpperCase() + label.slice(1)]
+  })
 }
 
 export const marksOf = (marks: Marks, id: string): FilmMarks =>
@@ -138,6 +190,7 @@ function billboardState(model: Billboard, marks: Marks): BillboardState {
     addition: marks.addition,
     moods: otherMoods(model, marks),
     bringBack: marks.bringBack ?? [],
+    panel: otherPanel(model, marks),
     films: model.films.map((film) => {
       const m = marksOf(marks, film.id)
       const ratings: Record<string, number> = {}
@@ -220,6 +273,7 @@ export function markedFilms(model: Billboard, marks: Marks) {
     addition: marks.addition.trim(),
     moods: otherMoods(model, marks),
     bringBack: broughtBack(model, marks),
+    panel: movedPanelWords(model, marks),
   }
 }
 
@@ -234,6 +288,16 @@ function broughtBack(model: Billboard, marks: Marks) {
 /** Every film the version's tag Restrições took out (#538). */
 export const removedFilms = (model: Billboard) =>
   (model.removed ?? []).flatMap((group) => group.films)
+
+/** The labels of the Painel the Dono moved to, when it is not the
+ * version's; null when it is. */
+export function movedPanelWords(
+  model: Billboard,
+  marks: Marks,
+): string[] | null {
+  const moved = otherPanel(model, marks)
+  return moved === null ? null : panelWords(model, moved)
+}
 
 // --- the browser's storage ---------------------------------------------------
 
@@ -286,6 +350,22 @@ function filmFrom(value: unknown, attendees: readonly string[]): FilmMarks {
   }
 }
 
+/** The stored Painel, its sliders and steps the Cartaz has; null when
+ * none is. */
+function panelFrom(
+  value: unknown,
+  model: Billboard,
+): Record<string, number> | null {
+  if (!isRecord(value)) return null
+  const steps: Record<string, number> = {}
+  for (const slider of model.panelSliders) {
+    const step = value[slider.name]
+    if (slider.steps.some((s) => s.step === step))
+      steps[slider.name] = step as number
+  }
+  return Object.keys(steps).length > 0 ? steps : null
+}
+
 /** The marks kept for this Cartaz, as stored; null when there are none or
  * the storage is blocked. */
 export const storedMarks = (model: Billboard): string | null =>
@@ -311,6 +391,7 @@ export function parseMarks(stored: string | null, model: Billboard): Marks {
   return {
     addition: typeof saved.addition === 'string' ? saved.addition : '',
     moods: moods === null ? null : inChipOrder(model, moods),
+    panel: panelFrom(saved.panel, model),
     films: Object.fromEntries(
       model.films
         .filter((f) => f.id in films)

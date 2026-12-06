@@ -2,6 +2,7 @@
 // out, and renaming and deleting it at the bottom.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { POPULARITY } from './dj-panel.fixture'
 import { HouseholdScreen } from './household'
 import { HOUSEHOLD } from './households.fixture'
 import { HOUSEHOLDS } from './households.copy'
@@ -58,7 +59,11 @@ export const Unavailable: Story = { args: { household: null } }
 export const WithDefaults: Story = {
   args: {
     defaults: {
-      choices: { moods: ['leve', 'pra rir'], noMoods: ['assustador'] },
+      choices: {
+        moods: ['leve', 'pra rir'],
+        noMoods: ['assustador'],
+        sliders: [POPULARITY],
+      },
       saved: true,
     },
   },

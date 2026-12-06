@@ -2,6 +2,7 @@
 // Padrões, and the one chosen kept for the Session, with "Sem Casa".
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { POPULARITY } from './dj-panel.fixture'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { HouseholdChips } from './household-chips'
 
@@ -9,13 +10,19 @@ const meta = {
   component: HouseholdChips,
   args: {
     busy: false,
+    sliders: [POPULARITY],
     households: [
       {
         household: 'casa-do-bruno',
         name: 'Casa do Bruno',
         members: ['bruno', 'iara', 'teo'],
         memberNames: ['Bruno', 'Iara', 'Teo'],
-        defaults: { moods: ['leve'], noSad: true, maxDuration: 120 },
+        defaults: {
+          moods: ['leve'],
+          noSad: true,
+          maxDuration: 120,
+          panel: { popularity: 4 },
+        },
         services: [],
       },
       {
@@ -41,7 +48,9 @@ export const Choices: Story = {
     await expect(chip).toBeEnabled()
     await expect(chip.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     await expect(
-      canvas.getByText('Bruno, Iara, Teo · leve · até 2h · nada triste'),
+      canvas.getByText(
+        'Bruno, Iara, Teo · Desconhecido · leve · até 2h · nada triste',
+      ),
     ).toBeVisible()
   },
 }

@@ -22,6 +22,10 @@ import {
   listSessions,
   openSessionOfToday,
   mergeReadFields,
+  panelSliders,
+  type PanelSlider,
+  popularTags,
+  type PopularTag,
   readMoods,
   readPresets,
   readRequest,
@@ -109,13 +113,16 @@ export type SessionHouseholdChoice = {
 
 /** What the form offers: every Pessoa (the logged-in Dono first, and
  * checked), the Climas, the Climas "Nada de" can turn away (all but those
- * of popularity, which have nothing to remove by, #387) and the
- * Programas. */
+ * of popularity, which have nothing to remove by, #387), the Programas
+ * and the Painel's sliders (#493). */
 export type RequestOptions = {
   people: SessionPerson[]
   moods: string[]
   noMoods: string[]
   presets: readonly SessionPreset[]
+  sliders: readonly PanelSlider[]
+  /** The tags the picker suggests under its field (#588). */
+  popularTags: readonly PopularTag[]
   /** The Casas the Dono is in, by name (#489); none when absent. */
   households?: readonly SessionHouseholdChoice[]
   /** TMDB's services of Brazil, the most common first, for Só o que
@@ -268,6 +275,10 @@ export function sessionsFromEngine(
       if (moods.exitCode !== 0) return moods
       const presets = await run(readPresets)
       if (presets.exitCode !== 0) return presets
+      const sliders = await run(panelSliders)
+      if (sliders.exitCode !== 0) return sliders
+      const popular = await run(popularTags())
+      if (popular.exitCode !== 0) return popular
       const theirs = viewer === null ? ok([]) : await households(viewer)
       if (theirs.exitCode !== 0) return theirs
       const open = await today(known.output)
@@ -280,6 +291,8 @@ export function sessionsFromEngine(
         ),
         ...moodChoices(moods.output),
         presets: presets.output,
+        sliders: sliders.output,
+        popularTags: popular.output.tags,
         households: theirs.output,
         services: viewer === null ? null : await offeredServices(),
         today: open.output,
@@ -598,6 +611,8 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       noSad: asked.noSad,
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
+      tags: asked.tags && [...asked.tags],
+      onlyTags: asked.onlyTags && [...asked.onlyTags],
       watchlistOnly: asked.watchlistOnly,
       onlyOurs: asked.onlyOurs?.services && {
         services: [...asked.onlyOurs.services],

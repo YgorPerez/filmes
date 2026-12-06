@@ -407,6 +407,9 @@ export const imdbRatingStrength = (): Strength => 'strong'
  * the bonus already grows with the votes. */
 export const popularityStrength = (): Strength => 'strong'
 
+/** A film's year, for the slider Novo ↔ Clássico, is exact metadata. */
+export const eraStrength = (): Strength => 'strong'
+
 /** A Wikidata award or nomination is exact metadata. */
 export const awardStrength = (): Strength => 'strong'
 

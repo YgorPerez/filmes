@@ -15,6 +15,8 @@ import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import type { Candidate } from '../candidates.ts'
 import type { Mood } from '../moods.ts'
 import type { Level, Link } from '../../evidence/strength.ts'
+import type { Tag } from '../tag-vocabulary.ts'
+import type { SliderName } from '../panel/index.ts'
 
 /** What the signals get (Python's `Rodada`). */
 export interface Round {
@@ -27,10 +29,15 @@ export interface Round {
   readonly attendees: ReadonlyArray<string>
   /** The Climas asked for, in the order asked. */
   readonly moods: ReadonlyArray<Mood>
+  /** Each slider of the Painel and the number of its step (#481), the
+   * default one when the request left it out. */
+  readonly panel: ReadonlyMap<SliderName, number>
   readonly refillMoods?: {
     readonly moods: ReadonlyArray<Mood>
     readonly kept: (filmId: string) => boolean
   }
+  /** The tags asked for (`tags`, #587), in the order asked. */
+  readonly tags: ReadonlyArray<Tag>
   /** Each Presente's Escala, read once for the round: every signal reads
    * her Notas on the same scale. */
   readonly scales: ReadonlyMap<string, RatingScale>
@@ -75,6 +82,9 @@ export interface Signal {
   readonly forPerson?: (round: Round, person: string) => SignalEffect
   /** Film lines, about no one (`person` null). */
   readonly forFilm?: (round: Round) => SignalEffect
+  /** Whether the film lines are a request bonus, what the request asked
+   * for: the Pedido ↔ Gosto slider multiplies them (#490). */
+  readonly requested?: boolean
 }
 
 const candidateLists = new WeakMap<ReadonlyMap<string, Candidate>, string>()

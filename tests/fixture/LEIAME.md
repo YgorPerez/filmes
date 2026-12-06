@@ -115,7 +115,7 @@ Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). To
 
 | Filme | Votos | Tags (usuários) | Genome | Gênero |
 |---|---|---|---|---|
-| Dia de Feira (1101) | 13000 | feel-good (14), funny (12) | suspense 0,8 | comédia |
+| Dia de Feira (1101) | 13000 | feel-good (14), funny (12), enemies to lovers (3, #587) | suspense 0,8 | comédia |
 | Tarde de Domingo (1102) | 11000 | feel-good (5) | | |
 | Bolo de Fubá (1103) | 10500 | feel-good (2) | feel-good 0,85; suspense 0,799 | |
 | Pipa no Céu (1104) | 10200 | | feel-good 0,70; feel good movie 0,50 | |
@@ -125,6 +125,8 @@ Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). To
 | Outro Dia Qualquer (1108) | 30000 | tense (2) | suspense 0,599 | |
 | Quermesse (1109) | 9000 | feel-good (10) | | |
 | Piquenique (1110) | 8900 | feel-good (3) | | |
+
+Dia de Feira é o único filme com "enemies to lovers": a tag pedida (`tags`, `onlyTags`, #587) o põe à frente de Outro Dia Qualquer e deixa só ele.
 
 Outro Dia Qualquer tem mais votos. Sua tag e seu escore ficam abaixo dos pisos, então ele fica à frente dos demais quando empatam sem bônus.
 
