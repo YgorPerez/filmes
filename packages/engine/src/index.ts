@@ -39,6 +39,7 @@ export {
   type EntityMatch,
   type FilmMatch,
   type FilmRef,
+  type ShowMatch,
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
@@ -93,6 +94,11 @@ export {
   type SeriesFilm,
   type ViewerFact,
 } from './catalog/film-page.ts'
+export type {
+  PageEpisode,
+  ShowPageProgress,
+  ShowSeason,
+} from './catalog/show-page.ts'
 export {
   NAME_ROLES,
   namePage,

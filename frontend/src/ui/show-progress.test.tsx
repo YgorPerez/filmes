@@ -35,6 +35,17 @@ describe('ShowProgress', () => {
     expect(screen.queryByText(SHOW_PROGRESS.finished)).toBeNull()
   })
 
+  it('links each show, in progress or finished, to its page (#529)', () => {
+    render(<ShowProgress shows={SHOWS} where="pessoa" finished />)
+    expect(
+      screen.getByRole('link', { name: 'Vila Serena' }).getAttribute('href'),
+    ).toBe('/serie/tt9050701')
+    const finished = screen.getByRole('list', { name: SHOW_PROGRESS.finished })
+    expect(within(finished).getAllByRole('link')).toHaveLength(
+      SHOWS.finished.length,
+    )
+  })
+
   it('opens the sheet on the next episode, by season', () => {
     render(<ShowProgress shows={SHOWS} where="pessoa" />)
     const sheet = screen.getByRole('form', {

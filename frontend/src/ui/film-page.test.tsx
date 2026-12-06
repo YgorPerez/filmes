@@ -12,6 +12,8 @@ import {
   FILM_PAGE_BACKDROP,
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
+  SHOW_PAGE_FINISHED,
+  SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
 
 afterEach(cleanup)
@@ -116,6 +118,24 @@ describe('FilmScreen', () => {
     expect(
       within(header).getByRole('heading', { level: 1, name: 'Cais 2' }),
     ).toBeTruthy()
+  })
+
+  it('draws a show: its year range, episode length and seasons (#529)', () => {
+    render(<FilmScreen page={SHOW_PAGE_FINISHED} />)
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Estação Norte' }),
+    ).toBeTruthy()
+    expect(screen.getByText('2015–2022')).toBeTruthy()
+    expect(screen.getByText(FILM_PAGE.episodeLength('30min'))).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Temporada 2' })).toBeTruthy()
+    // Her progress says it; no "Você já viu" for a show.
+    expect(screen.queryByText(/^Você já viu/u)).toBeNull()
+    expect(screen.getByRole('region', { name: FILM_PAGE.youShow })).toBeTruthy()
+  })
+
+  it('says a running show has no end year', () => {
+    render(<FilmScreen page={SHOW_PAGE_SAMPLE} />)
+    expect(screen.getByText('2015–')).toBeTruthy()
   })
 
   it('says the engine failed', () => {

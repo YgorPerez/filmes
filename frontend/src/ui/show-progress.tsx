@@ -1,4 +1,5 @@
 import type { ShowDone, ShowFormWhere } from '#/content/show-progress'
+import { titlePath } from '#/content/paths'
 import { SHOW_MARK_PATH } from '#/content/show-progress'
 import type {
   ShowEntry,
@@ -24,7 +25,7 @@ const ANCHOR = 'continuar-assistindo'
 type Episode = WatchingShow['episodes'][number]
 
 /** The fields every form of the list sends. */
-function Hidden({
+export function ShowFormFields({
   person,
   show,
   where,
@@ -81,7 +82,7 @@ function MarkSheet({
       >
         {(busy) => (
           <>
-            <Hidden person={person} show={entry.show} where={where} />
+            <ShowFormFields person={person} show={entry.show} where={where} />
             <label htmlFor={id} className="font-semibold">
               {SHOW_PROGRESS.pick}
             </label>
@@ -141,7 +142,11 @@ function WatchingRow({
           className="w-14"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
-          <h3 className="font-display text-row-title">{entry.title}</h3>
+          <h3 className="font-display text-row-title">
+            <a href={titlePath(entry.show, 'show')} className="underline">
+              {entry.title}
+            </a>
+          </h3>
           <p className="text-meta-strong">
             {SHOW_PROGRESS.next(entry.next.code)}
           </p>
@@ -150,7 +155,7 @@ function WatchingRow({
         <PostForm action={SHOW_MARK_PATH} className="shrink-0">
           {(busy) => (
             <>
-              <Hidden person={person} show={entry.show} where={where} />
+              <ShowFormFields person={person} show={entry.show} where={where} />
               <input type="hidden" name="ate" value={entry.next.episode} />
               <input type="hidden" name="agora" value="sim" />
               <button
@@ -184,9 +189,12 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
         className="w-10"
       />
       <div className="flex min-w-0 flex-col">
-        <span className="truncate font-display text-row-title">
+        <a
+          href={titlePath(entry.show, 'show')}
+          className="truncate font-display text-row-title underline"
+        >
           {entry.title}
-        </span>
+        </a>
         <span className="text-meta text-ink-2">
           {SHOW_PROGRESS.last(entry.last.code)}
         </span>
@@ -195,19 +203,19 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
   )
 }
 
-/** What the last form did, with the undo of a marking. */
-function Done({
+/** What the last form did, with the undo of a marking. The title page
+ * (#529) says it too. */
+export function ShowDoneStatus({
   done,
-  shows,
+  title,
+  person,
   where,
 }: {
   done: ShowDone
-  shows: ShowsView
+  title: string
+  person: string
   where: ShowFormWhere
 }) {
-  const title =
-    [...shows.watching, ...shows.finished].find((s) => s.show === done.show)
-      ?.title ?? SHOW_PROGRESS.someShow
   if (done.kind === 'refused')
     return <Alert>{SHOW_PROGRESS.refused(title)}</Alert>
   return (
@@ -224,7 +232,7 @@ function Done({
         <PostForm action={SHOW_MARK_PATH}>
           {(busy) => (
             <>
-              <Hidden person={shows.person} show={done.show} where={where} />
+              <ShowFormFields person={person} show={done.show} where={where} />
               <input type="hidden" name="acao" value="desfazer" />
               {done.episodes.map((e) => (
                 <input key={e} type="hidden" name="episodio" value={e} />
@@ -270,7 +278,18 @@ export function ShowProgress({
       <h2 id={`${ANCHOR}-titulo`} className="font-display text-step-title">
         {SHOW_PROGRESS.title}
       </h2>
-      {done && <Done done={done} shows={shows} where={where} />}
+      {done && (
+        <ShowDoneStatus
+          done={done}
+          title={
+            [...shows.watching, ...shows.finished].find(
+              (s) => s.show === done.show,
+            )?.title ?? SHOW_PROGRESS.someShow
+          }
+          person={shows.person}
+          where={where}
+        />
+      )}
       {shows.watching.length > 0 && (
         <ul className="flex flex-col gap-md">
           {shows.watching.map((entry) => (
