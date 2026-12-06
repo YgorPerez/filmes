@@ -7,7 +7,7 @@ import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { Auth, authFromEnvironment } from './auth'
 import { openAuthDatabase, tokenHash } from './auth-database'
-import { accountsFromEngine, ownersFromEngine } from './owners'
+import { accountsFromEngine } from './owners'
 import { requestAccount, withRequestScope } from './request-scope'
 import { serverEnv } from './server-env'
 
@@ -87,7 +87,6 @@ function setup(
     clientId: options.configured === false ? undefined : 'client',
     clientSecret: 'secret',
     databasePath,
-    owners: ownersFromEngine(engine),
     accounts: accountsFromEngine(engine),
     endpoints: {
       authorize: 'https://google.test/authorize',
@@ -118,7 +117,14 @@ function setup(
   }
   /** The MCP connector's login (`oauth-server.ts`): a Claude client
    * registers, the Dono logs in with Google, and the code buys a token. */
-  async function connector() {
+  async function connector(ip?: string) {
+    const code = await connectorCode(ip)
+    if (!code.code) throw new Error(code.error ?? 'no code')
+    return code.code
+  }
+  /** The connector's login from `ip` up to Google's answer: the code that
+   * buys a token, or the error the client gets. */
+  async function connectorCode(ip?: string) {
     const oauth = (path: string, init: RequestInit = {}) =>
       auth.oauth!.handle(new Request(`${ORIGIN}${path}`, init))
     const verifier = randomBytes(32).toString('base64url')
@@ -137,8 +143,10 @@ function setup(
       state: 's',
     })
     const start = (await oauth(`/oauth/authorize?${query}`))!
-    const back = (await googleReturn(start))!
-    const code = new URL(back.headers.get('location')!).searchParams.get('code')
+    const back = (await googleReturn(start, '', ip))!
+    const answer = new URL(back.headers.get('location')!).searchParams
+    const code = answer.get('code')
+    if (!code) return { error: answer.get('error') }
     const tokens = await oauth('/oauth/token', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -149,7 +157,9 @@ function setup(
         code_verifier: verifier,
       }),
     })
-    return ((await tokens!.json()) as { access_token: string }).access_token
+    return {
+      code: ((await tokens!.json()) as { access_token: string }).access_token,
+    }
   }
   const session = (response: Response) =>
     response.headers
@@ -169,6 +179,7 @@ function setup(
     login,
     googleReturn,
     connector,
+    connectorCode,
     session,
     owner,
     setIdentity: (next: Identity | 'down') => (identity = next),
@@ -251,9 +262,24 @@ describe('the Google login', () => {
     })
   })
 
-  it('leaves a Pessoa with the email who is not Dono to be claimed', async () => {
-    const { login, session, setIdentity } = setup()
+  it('gives a Pessoa with the email who is not Dono to her, as her own (#518)', async () => {
+    const { login, session, owner, setIdentity } = setup()
     setIdentity({ email: 'iara@example.org', email_verified: true })
+    const response = (await login())!
+    expect(response.headers.get('location')).toBe('/')
+    expect(await owner(session(response))).toMatchObject({
+      person: 'iara',
+      email: 'iara@example.org',
+    })
+  })
+
+  it('refuses a second Google account with the e-mail of a Pessoa already claimed', async () => {
+    const { login, session, setIdentity } = setup()
+    setIdentity({ email: 'vera@example.org', email_verified: true, sub: 'v' })
+    await login()
+    setIdentity({ email: 'vera@novo.org', email_verified: true, sub: 'v' })
+    await login()
+    setIdentity({ email: 'vera@example.org', email_verified: true, sub: 'w' })
     const response = (await login())!
     expect(response.headers.get('location')).toBe('/entrar?recusa=reivindicar')
     expect(session(response)).toBeUndefined()
@@ -280,6 +306,29 @@ describe('the Google login, sign-ups by IP (#527)', () => {
     expect(await from('198.51.100.9', 'p21')).toBe('/')
     now += 60 * 60 * 1000
     expect(await from('203.0.113.7', 'p22')).toBe('/')
+  })
+})
+
+describe('the MCP connector’s login, sign-ups by IP (#527)', () => {
+  it('counts its new accounts with the web’s, and refuses one past the limit', async () => {
+    const { request, googleReturn, connectorCode, setIdentity } = setup()
+    const ip = '203.0.113.7'
+    const web = async (name: string) => {
+      setIdentity({ email: `${name}@example.org`, email_verified: true })
+      const back = await googleReturn((await request('/auth/google'))!, '', ip)
+      return back!.headers.get('location')
+    }
+    const mcp = (name: string) => {
+      setIdentity({ email: `${name}@example.org`, email_verified: true })
+      return connectorCode(ip)
+    }
+    for (let n = 1; n <= 10; n++) expect(await web(`w${n}`)).toBe('/')
+    for (let n = 1; n <= 10; n++) expect((await mcp(`m${n}`)).code).toBeTruthy()
+
+    expect(await web('w11')).toBe('/entrar?recusa=muitas-contas')
+    expect(await mcp('m11')).toEqual({ error: 'access_denied' })
+    // An account that exists still connects.
+    expect((await mcp('w1')).code).toBeTruthy()
   })
 })
 
@@ -466,7 +515,6 @@ describe('on https', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-      owners: ownersFromEngine(engineOver(FIXTURE)),
       accounts: accountsFromEngine(engineOver(FIXTURE)),
     })
     const response = await auth.handle(
@@ -486,7 +534,6 @@ describe('on https', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-      owners: ownersFromEngine(engineOver(FIXTURE)),
       accounts: accountsFromEngine(engineOver(FIXTURE)),
     })
     const response = await auth.handle(

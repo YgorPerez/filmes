@@ -65,6 +65,13 @@ const migrations: readonly string[] = [
   // after it was written.
   `CREATE TABLE sign_ups (ip_hash TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
   CREATE INDEX sign_ups_ip ON sign_ups (ip_hash, at);`,
+  // The MCP connector on accounts (#524): a grant keeps its account, and so
+  // do the code and the device code that lead to one. `email` stays, NOT
+  // NULL, for the image of before during a deploy. A grant from before has
+  // none: its e-mail finds the account once, and the grant keeps it.
+  `ALTER TABLE oauth_codes ADD COLUMN account TEXT;
+  ALTER TABLE oauth_grants ADD COLUMN account TEXT;
+  ALTER TABLE oauth_device_codes ADD COLUMN account TEXT;`,
 ]
 
 export const tokenHash = (token: string) =>

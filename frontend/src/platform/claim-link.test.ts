@@ -10,7 +10,7 @@ import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { Auth } from './auth'
 import { claimPage, claimsFromEngine } from './claim-link'
 import { claimKeeperAction, claimKeeperPage } from './claim-link-keeper'
-import { accountsFromEngine, ownersFromEngine } from './owners'
+import { accountsFromEngine } from './owners'
 
 const ORIGIN = 'http://localhost:3000'
 const VERA = {
@@ -59,7 +59,6 @@ async function claimSetup(fixture: Fixture) {
     clientId: 'client',
     clientSecret: 'secret',
     databasePath: database,
-    owners: ownersFromEngine(base),
     accounts: accountsFromEngine(base),
     claims: claimsFromEngine(base, database),
     endpoints: {

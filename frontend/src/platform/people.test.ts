@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   makeEngine,
+  signIn,
   type ErrorCode,
   type ErrorReason,
   type Outcome,
@@ -11,7 +12,8 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { parseAction, type PersonAction } from '#/content/person-action'
 import type { NewPersonForm } from '#/content/person-create'
-import { ownersFromEngine, type Owner } from './owners'
+import type { Owner } from './owners'
+import { peopleDirectory } from './people-directory'
 import {
   ownerAuthor,
   peopleFromEngine,
@@ -174,6 +176,10 @@ const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
     { acao: 'dar-acesso', email: ' iara@example.org ' },
     { kind: 'grant', email: 'iara@example.org' },
   ],
+  [
+    { acao: 'tirar-cuidador', cuidador: 'bruno' },
+    { kind: 'dropKeeper', keeper: 'bruno' },
+  ],
   [{ acao: 'tirar-acesso' }, { kind: 'revoke' }],
 ]
 
@@ -203,6 +209,8 @@ describe('parseAction', () => {
     { acao: 'editar', tipo: 'veto', id: 'vetos:1', texto: '' },
     { acao: 'editar', tipo: 'seen', id: 'vistos:1', nota: '7' },
     { acao: 'dar-acesso', email: '  ' },
+    { acao: 'tirar-cuidador' },
+    { acao: 'tirar-cuidador', cuidador: '../bruno' },
   ])('refuses the form %j', (fields) => {
     expect(parseAction(form(fields))).toBeNull()
   })
@@ -237,6 +245,7 @@ function fakePeople(
     compatibility: async () => failure('unknown_person'),
     tagGroups: async () => ({ exitCode: 0, output: [] }),
     email: async () => ({ exitCode: 0, output: null }),
+    keepers: async () => ({ exitCode: 0, output: [] }),
     act: async (person, action, owner) => {
       acted.push({ person, action, owner })
       return outcome
@@ -903,7 +912,10 @@ const useAccessForm = () => {
       ? response.headers.get('Location')
       : response.status
   }
-  const owners = ownersFromEngine(engine)
+  const directory = peopleDirectory(engine)
+  const owners = {
+    ownerByEmail: (email: string) => directory.byEmail(email, true),
+  }
   return { fixture, engine, people, send, owners }
 }
 
@@ -1007,6 +1019,70 @@ describe('access (#166)', () => {
       await engine.dispose()
     }
   }, 60_000)
+})
+
+const IARA_OWNER: Owner = {
+  person: 'iara',
+  name: 'Iara',
+  email: 'iara@example.org',
+  admin: false,
+}
+
+describe('her keepers (#518)', () => {
+  it('shows them on her own page only, and takes one away', async () => {
+    const { engine, people, send } = useAccessForm()
+    try {
+      const signUp = (sub: string, email: string) =>
+        engine.run(signIn({ sub, email, name: null }))
+      await signUp('g-bruno', 'bruno@example.org')
+      expect((await signUp('g-iara', 'iara@example.org')).output).toMatchObject(
+        { kind: 'account', login: { person: 'iara' } },
+      )
+
+      expect(await personPage('iara', people, IARA_OWNER)).toMatchObject({
+        keepers: [{ person: 'bruno', name: 'Bruno' }],
+      })
+      expect(await personPage('iara', people, BRUNO)).not.toHaveProperty(
+        'keepers',
+      )
+      expect(
+        await send(IARA_OWNER, 'iara', {
+          acao: 'tirar-cuidador',
+          cuidador: 'bruno',
+        }),
+      ).toBe('/meu-gosto?feito=cuidador-tirado&em=cuidam#cuidam')
+      expect(
+        await send(IARA_OWNER, 'iara', {
+          acao: 'tirar-cuidador',
+          cuidador: 'bruno',
+        }),
+      ).toBe('/meu-gosto?feito=igual&em=cuidam#cuidam')
+      expect(await personPage('iara', people, IARA_OWNER)).toMatchObject({
+        keepers: [],
+      })
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000)
+
+  it('leaves them out when the engine cannot say', async () => {
+    const engine = makeEngine(useFixture().vars)
+    const people = peopleFromEngine(engine)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const page = await personPage(
+        'iara',
+        { ...people, keepers: async () => failure('missing_config') },
+        IARA_OWNER,
+      )
+      expect(page).not.toBeNull()
+      expect(page).not.toHaveProperty('keepers')
+      expect(log).toHaveBeenCalledTimes(1)
+    } finally {
+      log.mockRestore()
+      await engine.dispose()
+    }
+  })
 })
 
 describe('setupGuideFromEngine', () => {

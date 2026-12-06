@@ -25,13 +25,7 @@ import {
 } from './google-login'
 import { appEngine, appLinkEngine } from './engine'
 import { OAuthServer } from './oauth-server'
-import {
-  accountsFromEngine,
-  ownersFromEngine,
-  type AccountDirectory,
-  type Owner,
-  type OwnerDirectory,
-} from './owners'
+import { accountsFromEngine, type AccountDirectory, type Owner } from './owners'
 import { setRequestAccount } from './request-scope'
 import { serverEnv } from './server-env'
 import type { LoginRefusal } from '#/content/login-refusal'
@@ -43,8 +37,7 @@ export type AuthOptions = {
   clientId?: string
   clientSecret?: string
   databasePath: string
-  /** The MCP connector's Donos, by e-mail (until #524). */
-  owners: OwnerDirectory
+  /** The accounts, of the web login and of the MCP connector's (#524). */
   accounts: AccountDirectory
   /** The Link de reivindicação's claim (#521); without it, off. */
   claims?: {
@@ -124,7 +117,7 @@ export class Auth {
             origin,
             google: this.google,
             database: () => this.database(),
-            owners: options.owners,
+            accounts: options.accounts,
             now: this.now,
           })
         : null
@@ -211,20 +204,18 @@ export class Auth {
       return refused(result.reason === 'expired' ? 'expirou' : 'google', [
         clear,
       ])
-    // The MCP connector's login (`oauth-server.ts`) answers its client,
-    // with its own Dono gate.
+    const ip = clientIpHash(request)
+    const signIn = (identity: GoogleIdentity) => this.signIn(identity, ip)
+    // The MCP connector's login (`oauth-server.ts`) answers its client; it
+    // makes the account too, as below, under the same limit.
     if (result.purpose === 'mcp' && this.oauth)
-      return this.oauth.resume(result.email, result.payload, clear)
+      return this.oauth.resume(result, result.payload, clear, signIn)
     if (result.purpose === 'claim') return this.claim(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
-    const ip = clientIpHash(request)
-    const signed = await this.options.accounts.signIn(result, {
-      newAccounts: await this.signUpsLeft(ip),
-    })
+    const signed = await signIn(result)
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
     if (signed.kind === 'limited') return refused('muitas-contas', [clear])
-    if (signed.created) this.countSignUp(ip)
     return redirect('/', [
       this.createSession(request, signed.login.email, signed.account),
       clear,
@@ -247,6 +238,17 @@ export class Auth {
           this.createSession(request, landing.email, landing.account),
           clear,
         ])
+  }
+
+  /** The login's account, made only while the client's IP may still make
+   * one this hour (#527), and then counted: the web login's and the MCP
+   * connector's alike. */
+  private async signIn(identity: GoogleIdentity, ip: string) {
+    const signed = await this.options.accounts.signIn(identity, {
+      newAccounts: await this.signUpsLeft(ip),
+    })
+    if (signed?.kind === 'account' && signed.created) this.countSignUp(ip)
+    return signed
   }
 
   /** Whether the client's IP may still make a new account this hour
@@ -332,7 +334,6 @@ export function authFromEnvironment(variables = process.env) {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath: env.AUTH_DATABASE_PATH,
-    owners: ownersFromEngine(appEngine()),
     accounts: accountsFromEngine(appEngine()),
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     endpoints: stub,

@@ -635,6 +635,12 @@ export {
   type ClaimLinkState,
 } from './people/claim-link.ts'
 export {
+  personKeepers,
+  removeKeeper,
+  type Keeper,
+  type RemoveKeeperInput,
+} from './people/claim.ts'
+export {
   grantAccess,
   revokeAccess,
   type AccessResult,
