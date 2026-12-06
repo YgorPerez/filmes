@@ -68,7 +68,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
  * Voto after Hoje é este, closing a Perfil not her own, a Lista too
- * long and a Seguir have them. */
+ * long, a Seguir, a Curtida and a Comentário público have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -123,6 +123,13 @@ const ERROR_REASONS = [
   // Seguir (#597, `invalid_usage`): her own Perfil, or with no Conta.
   'self_follow',
   'no_account',
+  // Curtidas and Comentários públicos (#601, `invalid_usage`): a target of
+  // no kind they take, a heart on her own item, a comment with no text or
+  // over `COMMENT_MAX`.
+  'invalid_target',
+  'self_heart',
+  'text_required',
+  'text_too_long',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
