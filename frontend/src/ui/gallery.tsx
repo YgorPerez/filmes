@@ -206,6 +206,55 @@ function Unavailable() {
   )
 }
 
+function Results({
+  gallery,
+  search,
+  go,
+  focusOn,
+  seen,
+  lists,
+  live,
+}: {
+  gallery: GalleryView
+  search: GallerySearch
+  go?: (next: GallerySearch, focus?: number | null) => void
+  focusOn: number | null
+  seen: SeenMarks
+  lists: WatchlistMarks
+  live: { readonly seen: boolean; readonly list: boolean }
+}) {
+  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
+  const firstNew = gallery.films.length + 1
+  const stopped = gallery.streaming?.stopped === true
+  return (
+    <section
+      aria-label={GALLERY.films}
+      className="flex min-w-0 flex-col gap-xl"
+    >
+      <CountBar gallery={gallery} search={search} />
+      <Warnings warnings={gallery.warnings ?? []} />
+      {gallery.films.length === 0 ? (
+        <Empty stopped={stopped} go={go && (() => go({}))} />
+      ) : (
+        <Grid
+          films={gallery.films}
+          focusOn={focusOn}
+          seen={seen}
+          lists={lists}
+          live={live}
+        />
+      )}
+      {gallery.more && (
+        <MoreLink
+          href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
+          go={go && (() => go(nextPage, firstNew))}
+          stopped={stopped}
+        />
+      )}
+    </section>
+  )
+}
+
 export function GalleryScreen({
   gallery,
   search,
@@ -240,8 +289,6 @@ export function GalleryScreen({
       if (focus === null) onSearch(next)
       else onSearch(next, posterAnchor(focus))
     })
-  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
-  const firstNew = gallery.films.length + 1
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY.title} lead={GALLERY.lead} />
@@ -251,34 +298,15 @@ export function GalleryScreen({
           search={search}
           onSearch={go && ((next) => go(next))}
         />
-        <section
-          aria-label={GALLERY.films}
-          className="flex min-w-0 flex-col gap-xl"
-        >
-          <CountBar gallery={gallery} search={search} />
-          <Warnings warnings={gallery.warnings ?? []} />
-          {gallery.films.length === 0 ? (
-            <Empty
-              stopped={gallery.streaming?.stopped === true}
-              go={go && (() => go({}))}
-            />
-          ) : (
-            <Grid
-              films={gallery.films}
-              focusOn={focusOn}
-              seen={seen}
-              lists={lists}
-              live={live}
-            />
-          )}
-          {gallery.more && (
-            <MoreLink
-              href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
-              go={go && (() => go(nextPage, firstNew))}
-              stopped={gallery.streaming?.stopped === true}
-            />
-          )}
-        </section>
+        <Results
+          gallery={gallery}
+          search={search}
+          go={go}
+          focusOn={focusOn}
+          seen={seen}
+          lists={lists}
+          live={live}
+        />
       </div>
       <SeenSheet
         film={seen.open}
