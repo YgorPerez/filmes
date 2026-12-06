@@ -1,7 +1,8 @@
-import type { BillboardPerson } from '@filmes/engine'
+import type { BillboardPerson, FilmDetails as Details } from '@filmes/engine'
 import { useId, type ReactNode } from 'react'
 import type { FilmSheet as Sheet } from '#/platform/session-votes'
 import { BILLBOARD } from './billboard.copy'
+import { FilmDetails } from './film-details'
 import {
   EvidenceLine,
   LINK_CHIP,
@@ -25,16 +26,19 @@ import { useContentNotesLoader } from './content-notes-loader'
 // it, and so does the ranking step. The Notas de conteúdo (#639) fold in
 // when the page gives a loader; what to do with the film (`children`)
 // goes at the bottom. A modal dialog where the browser has one: Esc and
-// Fechar close it.
+// Fechar close it. The link's card brings the Ficha técnica (#573): its
+// backdrop heads the sheet, and the Ficha in full density follows the
+// synopsis. Catalog facts only, so the link still shows no one's taste.
 
-/** The film as the sheet names it: the link's card has the poster and the
- * titles. */
+/** The film as the sheet names it: the link's card has the poster, the
+ * titles and the Ficha técnica. */
 type Named = {
   /** The Catálogo id, for the Notas de conteúdo (#639). */
   id: string
   title: string
   originalTitle: string | null
   poster: string | null
+  details: Details | null
 }
 
 export function FilmSheet({
@@ -80,6 +84,13 @@ export function FilmSheet({
           <Icon name="close" className="size-[18px]" />
           {SHEET.close}
         </button>
+        {film.details?.backdrop && (
+          <img
+            src={film.details.backdrop}
+            alt=""
+            className="aspect-video w-full rounded-panel bg-surface-2 object-cover"
+          />
+        )}
         <div className="grid grid-cols-[112px_1fr] gap-xl min-[560px]:grid-cols-[160px_1fr]">
           <FilmCover
             poster={film.poster}
@@ -105,6 +116,7 @@ export function FilmSheet({
             {sheet.synopsis}
           </p>
         )}
+        {film.details && <FilmDetails details={film.details} />}
         {sheet && (sheet.awards || sheet.critics) && (
           <ul className="text-meta text-ink-2">
             {[...(sheet.awards ?? []), ...(sheet.critics ?? [])].map((line) => (

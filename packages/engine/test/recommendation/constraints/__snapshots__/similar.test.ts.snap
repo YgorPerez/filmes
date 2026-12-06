@@ -58,7 +58,61 @@ exports[`the whole output, as recorded > similar to ["tt9006701","tt9006702"] 1`
       },
       "filmLines": [
         {
-          "contribution": 0,
+          "contribution": 0.3,
+          "date": "2023-10-13",
+          "factId": "parecido:8468abfc8875",
+          "kind": "review",
+          "person": null,
+          "source": "MovieLens ml-32m",
+          "strength": "weak",
+          "text": "parecido com Escrever Cartas: family, writers",
+        },
+      ],
+      "genres": [
+        "Drama",
+        "Família",
+      ],
+      "id": "tt9006716",
+      "imdbRating": null,
+      "imdbUrl": "https://www.imdb.com/title/tt9006716/",
+      "imdbVotes": 1500,
+      "onlyGuesses": true,
+      "position": 1,
+      "poster": null,
+      "runtimeMinutes": 102,
+      "synopsis": null,
+      "title": "Tinta e Papel",
+      "titlePt": null,
+      "utility": {
+        "bruno": null,
+      },
+      "year": 2020,
+    },
+    {
+      "coverage": {
+        "attendees": 1,
+        "withFact": 0,
+        "withoutFact": [
+          "bruno",
+        ],
+      },
+      "evidence": {
+        "bruno": [
+          {
+            "contribution": 0,
+            "date": null,
+            "factId": null,
+            "kind": "guess",
+            "person": "bruno",
+            "source": null,
+            "strength": "weak",
+            "text": "sem fato",
+          },
+        ],
+      },
+      "filmLines": [
+        {
+          "contribution": 0.2946,
           "date": "2023-10-13",
           "factId": "parecido:df153a75797e",
           "kind": "review",
@@ -77,7 +131,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701","tt9006702"] 1`
       "imdbUrl": "https://www.imdb.com/title/tt9006711/",
       "imdbVotes": 3000,
       "onlyGuesses": true,
-      "position": 1,
+      "position": 2,
       "poster": null,
       "runtimeMinutes": 104,
       "synopsis": null,
@@ -122,7 +176,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701","tt9006702"] 1`
           "text": "parecido com Escrever Cartas: das 500 pessoas que deram 8 ou mais a ele, 10% fizeram o mesmo com este",
         },
         {
-          "contribution": 0,
+          "contribution": 0.2571,
           "date": "2023-10-13",
           "factId": "parecido:f6d9eca9b840",
           "kind": "review",
@@ -140,7 +194,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701","tt9006702"] 1`
       "imdbUrl": "https://www.imdb.com/title/tt9006713/",
       "imdbVotes": 2500,
       "onlyGuesses": true,
-      "position": 2,
+      "position": 3,
       "poster": null,
       "runtimeMinutes": 99,
       "synopsis": null,
@@ -175,7 +229,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701","tt9006702"] 1`
       },
       "filmLines": [
         {
-          "contribution": 0,
+          "contribution": 0.081,
           "date": "2021-12-30",
           "factId": "parecido:386ac601554b",
           "kind": "review",
@@ -193,7 +247,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701","tt9006702"] 1`
       "imdbUrl": "https://www.imdb.com/title/tt9006712/",
       "imdbVotes": 2000,
       "onlyGuesses": true,
-      "position": 3,
+      "position": 4,
       "poster": null,
       "runtimeMinutes": 95,
       "synopsis": null,
@@ -203,60 +257,6 @@ exports[`the whole output, as recorded > similar to ["tt9006701","tt9006702"] 1`
         "bruno": null,
       },
       "year": 2017,
-    },
-    {
-      "coverage": {
-        "attendees": 1,
-        "withFact": 0,
-        "withoutFact": [
-          "bruno",
-        ],
-      },
-      "evidence": {
-        "bruno": [
-          {
-            "contribution": 0,
-            "date": null,
-            "factId": null,
-            "kind": "guess",
-            "person": "bruno",
-            "source": null,
-            "strength": "weak",
-            "text": "sem fato",
-          },
-        ],
-      },
-      "filmLines": [
-        {
-          "contribution": 0,
-          "date": "2023-10-13",
-          "factId": "parecido:8468abfc8875",
-          "kind": "review",
-          "person": null,
-          "source": "MovieLens ml-32m",
-          "strength": "weak",
-          "text": "parecido com Escrever Cartas: family, writers",
-        },
-      ],
-      "genres": [
-        "Drama",
-        "Família",
-      ],
-      "id": "tt9006716",
-      "imdbRating": null,
-      "imdbUrl": "https://www.imdb.com/title/tt9006716/",
-      "imdbVotes": 1500,
-      "onlyGuesses": true,
-      "position": 4,
-      "poster": null,
-      "runtimeMinutes": 102,
-      "synopsis": null,
-      "title": "Tinta e Papel",
-      "titlePt": null,
-      "utility": {
-        "bruno": null,
-      },
-      "year": 2020,
     },
   ],
   "moods": [],
@@ -296,7 +296,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701"] 1`] = `
       "films": [
         "tt9006701",
       ],
-      "removed": 81,
+      "removed": 82,
       "titles": [
         "Escrever Cartas",
       ],
@@ -328,7 +328,61 @@ exports[`the whole output, as recorded > similar to ["tt9006701"] 1`] = `
       },
       "filmLines": [
         {
-          "contribution": 0,
+          "contribution": 0.3,
+          "date": "2023-10-13",
+          "factId": "parecido:8468abfc8875",
+          "kind": "review",
+          "person": null,
+          "source": "MovieLens ml-32m",
+          "strength": "weak",
+          "text": "parecido com Escrever Cartas: family, writers",
+        },
+      ],
+      "genres": [
+        "Drama",
+        "Família",
+      ],
+      "id": "tt9006716",
+      "imdbRating": null,
+      "imdbUrl": "https://www.imdb.com/title/tt9006716/",
+      "imdbVotes": 1500,
+      "onlyGuesses": true,
+      "position": 1,
+      "poster": null,
+      "runtimeMinutes": 102,
+      "synopsis": null,
+      "title": "Tinta e Papel",
+      "titlePt": null,
+      "utility": {
+        "bruno": null,
+      },
+      "year": 2020,
+    },
+    {
+      "coverage": {
+        "attendees": 1,
+        "withFact": 0,
+        "withoutFact": [
+          "bruno",
+        ],
+      },
+      "evidence": {
+        "bruno": [
+          {
+            "contribution": 0,
+            "date": null,
+            "factId": null,
+            "kind": "guess",
+            "person": "bruno",
+            "source": null,
+            "strength": "weak",
+            "text": "sem fato",
+          },
+        ],
+      },
+      "filmLines": [
+        {
+          "contribution": 0.2946,
           "date": "2023-10-13",
           "factId": "parecido:df153a75797e",
           "kind": "review",
@@ -347,7 +401,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701"] 1`] = `
       "imdbUrl": "https://www.imdb.com/title/tt9006711/",
       "imdbVotes": 3000,
       "onlyGuesses": true,
-      "position": 1,
+      "position": 2,
       "poster": null,
       "runtimeMinutes": 104,
       "synopsis": null,
@@ -382,60 +436,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701"] 1`] = `
       },
       "filmLines": [
         {
-          "contribution": 0,
-          "date": "2023-10-13",
-          "factId": "parecido:c83c23b35b33",
-          "kind": "review",
-          "person": null,
-          "source": "MovieLens ml-32m",
-          "strength": "weak",
-          "text": "parecido com Escrever Cartas: das 500 pessoas que deram 8 ou mais a ele, 10% fizeram o mesmo com este",
-        },
-      ],
-      "genres": [
-        "Comédia",
-      ],
-      "id": "tt9006713",
-      "imdbRating": null,
-      "imdbUrl": "https://www.imdb.com/title/tt9006713/",
-      "imdbVotes": 2500,
-      "onlyGuesses": true,
-      "position": 2,
-      "poster": null,
-      "runtimeMinutes": 99,
-      "synopsis": null,
-      "title": "Pé na Estrada",
-      "titlePt": null,
-      "utility": {
-        "bruno": null,
-      },
-      "year": 2018,
-    },
-    {
-      "coverage": {
-        "attendees": 1,
-        "withFact": 0,
-        "withoutFact": [
-          "bruno",
-        ],
-      },
-      "evidence": {
-        "bruno": [
-          {
-            "contribution": 0,
-            "date": null,
-            "factId": null,
-            "kind": "guess",
-            "person": "bruno",
-            "source": null,
-            "strength": "weak",
-            "text": "sem fato",
-          },
-        ],
-      },
-      "filmLines": [
-        {
-          "contribution": 0,
+          "contribution": 0.081,
           "date": "2021-12-30",
           "factId": "parecido:386ac601554b",
           "kind": "review",
@@ -464,60 +465,6 @@ exports[`the whole output, as recorded > similar to ["tt9006701"] 1`] = `
       },
       "year": 2017,
     },
-    {
-      "coverage": {
-        "attendees": 1,
-        "withFact": 0,
-        "withoutFact": [
-          "bruno",
-        ],
-      },
-      "evidence": {
-        "bruno": [
-          {
-            "contribution": 0,
-            "date": null,
-            "factId": null,
-            "kind": "guess",
-            "person": "bruno",
-            "source": null,
-            "strength": "weak",
-            "text": "sem fato",
-          },
-        ],
-      },
-      "filmLines": [
-        {
-          "contribution": 0,
-          "date": "2023-10-13",
-          "factId": "parecido:8468abfc8875",
-          "kind": "review",
-          "person": null,
-          "source": "MovieLens ml-32m",
-          "strength": "weak",
-          "text": "parecido com Escrever Cartas: family, writers",
-        },
-      ],
-      "genres": [
-        "Drama",
-        "Família",
-      ],
-      "id": "tt9006716",
-      "imdbRating": null,
-      "imdbUrl": "https://www.imdb.com/title/tt9006716/",
-      "imdbVotes": 1500,
-      "onlyGuesses": true,
-      "position": 4,
-      "poster": null,
-      "runtimeMinutes": 102,
-      "synopsis": null,
-      "title": "Tinta e Papel",
-      "titlePt": null,
-      "utility": {
-        "bruno": null,
-      },
-      "year": 2020,
-    },
   ],
   "moods": [],
   "rule": {
@@ -527,7 +474,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701"] 1`] = `
   "vetoes": [],
   "warnings": [
     "TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse",
-    "só 4 parecidos com Escrever Cartas passaram nas Restrições",
+    "só 3 parecidos com Escrever Cartas passaram nas Restrições",
   ],
 }
 `;
@@ -557,7 +504,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701,tt9006711"] 1`] 
         "tt9006701",
         "tt9006711",
       ],
-      "removed": 82,
+      "removed": 83,
       "titles": [
         "Escrever Cartas",
         "Mesa de Domingo",
@@ -590,34 +537,45 @@ exports[`the whole output, as recorded > similar to ["tt9006701,tt9006711"] 1`] 
       },
       "filmLines": [
         {
-          "contribution": 0,
+          "contribution": 0.3,
           "date": "2023-10-13",
-          "factId": "parecido:c83c23b35b33",
+          "factId": "parecido:8468abfc8875",
           "kind": "review",
           "person": null,
           "source": "MovieLens ml-32m",
           "strength": "weak",
-          "text": "parecido com Escrever Cartas: das 500 pessoas que deram 8 ou mais a ele, 10% fizeram o mesmo com este",
+          "text": "parecido com Escrever Cartas: family, writers",
+        },
+        {
+          "contribution": 0,
+          "date": "2023-10-13",
+          "factId": "parecido:978036be9f74",
+          "kind": "review",
+          "person": null,
+          "source": "MovieLens ml-32m",
+          "strength": "weak",
+          "text": "parecido com Mesa de Domingo: family, writers",
         },
       ],
       "genres": [
-        "Comédia",
+        "Drama",
+        "Família",
       ],
-      "id": "tt9006713",
+      "id": "tt9006716",
       "imdbRating": null,
-      "imdbUrl": "https://www.imdb.com/title/tt9006713/",
-      "imdbVotes": 2500,
+      "imdbUrl": "https://www.imdb.com/title/tt9006716/",
+      "imdbVotes": 1500,
       "onlyGuesses": true,
       "position": 1,
       "poster": null,
-      "runtimeMinutes": 99,
+      "runtimeMinutes": 102,
       "synopsis": null,
-      "title": "Pé na Estrada",
+      "title": "Tinta e Papel",
       "titlePt": null,
       "utility": {
         "bruno": null,
       },
-      "year": 2018,
+      "year": 2020,
     },
     {
       "coverage": {
@@ -653,7 +611,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701,tt9006711"] 1`] 
           "text": "parecido com Escrever Cartas: family",
         },
         {
-          "contribution": 0,
+          "contribution": 0.0833,
           "date": "2021-12-30",
           "factId": "parecido:4d3cecd048c2",
           "kind": "review",
@@ -682,70 +640,6 @@ exports[`the whole output, as recorded > similar to ["tt9006701,tt9006711"] 1`] 
       },
       "year": 2017,
     },
-    {
-      "coverage": {
-        "attendees": 1,
-        "withFact": 0,
-        "withoutFact": [
-          "bruno",
-        ],
-      },
-      "evidence": {
-        "bruno": [
-          {
-            "contribution": 0,
-            "date": null,
-            "factId": null,
-            "kind": "guess",
-            "person": "bruno",
-            "source": null,
-            "strength": "weak",
-            "text": "sem fato",
-          },
-        ],
-      },
-      "filmLines": [
-        {
-          "contribution": 0,
-          "date": "2023-10-13",
-          "factId": "parecido:8468abfc8875",
-          "kind": "review",
-          "person": null,
-          "source": "MovieLens ml-32m",
-          "strength": "weak",
-          "text": "parecido com Escrever Cartas: family, writers",
-        },
-        {
-          "contribution": 0,
-          "date": "2023-10-13",
-          "factId": "parecido:978036be9f74",
-          "kind": "review",
-          "person": null,
-          "source": "MovieLens ml-32m",
-          "strength": "weak",
-          "text": "parecido com Mesa de Domingo: family, writers",
-        },
-      ],
-      "genres": [
-        "Drama",
-        "Família",
-      ],
-      "id": "tt9006716",
-      "imdbRating": null,
-      "imdbUrl": "https://www.imdb.com/title/tt9006716/",
-      "imdbVotes": 1500,
-      "onlyGuesses": true,
-      "position": 3,
-      "poster": null,
-      "runtimeMinutes": 102,
-      "synopsis": null,
-      "title": "Tinta e Papel",
-      "titlePt": null,
-      "utility": {
-        "bruno": null,
-      },
-      "year": 2020,
-    },
   ],
   "moods": [],
   "rule": {
@@ -755,7 +649,7 @@ exports[`the whole output, as recorded > similar to ["tt9006701,tt9006711"] 1`] 
   "vetoes": [],
   "warnings": [
     "TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse",
-    "só 3 parecidos com Escrever Cartas e Mesa de Domingo passaram nas Restrições",
+    "só 2 parecidos com Escrever Cartas e Mesa de Domingo passaram nas Restrições",
   ],
 }
 `;
@@ -812,7 +706,7 @@ exports[`the whole output, as recorded > similar to ["tt9006702"] 1`] = `
       },
       "filmLines": [
         {
-          "contribution": 0,
+          "contribution": 0.2571,
           "date": "2023-10-13",
           "factId": "parecido:f6d9eca9b840",
           "kind": "review",
@@ -907,7 +801,7 @@ exports[`the whole output, as recorded > similar to ["tt9006720"] 1`] = `
       },
       "filmLines": [
         {
-          "contribution": 0,
+          "contribution": 0.3,
           "date": "2026-11-20",
           "factId": "parecido:757ba6c7f43c",
           "kind": "review",
@@ -1009,7 +903,61 @@ exports[`the whole output, as recorded > the cut and its warning 1`] = `
       },
       "filmLines": [
         {
-          "contribution": 0,
+          "contribution": 0.3,
+          "date": "2023-10-13",
+          "factId": "parecido:8468abfc8875",
+          "kind": "review",
+          "person": null,
+          "source": "MovieLens ml-32m",
+          "strength": "weak",
+          "text": "parecido com Escrever Cartas: family, writers",
+        },
+      ],
+      "genres": [
+        "Drama",
+        "Família",
+      ],
+      "id": "tt9006716",
+      "imdbRating": null,
+      "imdbUrl": "https://www.imdb.com/title/tt9006716/",
+      "imdbVotes": 1500,
+      "onlyGuesses": true,
+      "position": 1,
+      "poster": null,
+      "runtimeMinutes": 102,
+      "synopsis": null,
+      "title": "Tinta e Papel",
+      "titlePt": null,
+      "utility": {
+        "bruno": null,
+      },
+      "year": 2020,
+    },
+    {
+      "coverage": {
+        "attendees": 1,
+        "withFact": 0,
+        "withoutFact": [
+          "bruno",
+        ],
+      },
+      "evidence": {
+        "bruno": [
+          {
+            "contribution": 0,
+            "date": null,
+            "factId": null,
+            "kind": "guess",
+            "person": "bruno",
+            "source": null,
+            "strength": "weak",
+            "text": "sem fato",
+          },
+        ],
+      },
+      "filmLines": [
+        {
+          "contribution": 0.2946,
           "date": "2023-10-13",
           "factId": "parecido:df153a75797e",
           "kind": "review",
@@ -1028,7 +976,7 @@ exports[`the whole output, as recorded > the cut and its warning 1`] = `
       "imdbUrl": "https://www.imdb.com/title/tt9006711/",
       "imdbVotes": 3000,
       "onlyGuesses": true,
-      "position": 1,
+      "position": 2,
       "poster": null,
       "runtimeMinutes": 104,
       "synopsis": null,
@@ -1063,7 +1011,7 @@ exports[`the whole output, as recorded > the cut and its warning 1`] = `
       },
       "filmLines": [
         {
-          "contribution": 0,
+          "contribution": 0.081,
           "date": "2021-12-30",
           "factId": "parecido:386ac601554b",
           "kind": "review",
@@ -1081,7 +1029,7 @@ exports[`the whole output, as recorded > the cut and its warning 1`] = `
       "imdbUrl": "https://www.imdb.com/title/tt9006712/",
       "imdbVotes": 2000,
       "onlyGuesses": true,
-      "position": 2,
+      "position": 3,
       "poster": null,
       "runtimeMinutes": 95,
       "synopsis": null,
@@ -1091,60 +1039,6 @@ exports[`the whole output, as recorded > the cut and its warning 1`] = `
         "bruno": null,
       },
       "year": 2017,
-    },
-    {
-      "coverage": {
-        "attendees": 1,
-        "withFact": 0,
-        "withoutFact": [
-          "bruno",
-        ],
-      },
-      "evidence": {
-        "bruno": [
-          {
-            "contribution": 0,
-            "date": null,
-            "factId": null,
-            "kind": "guess",
-            "person": "bruno",
-            "source": null,
-            "strength": "weak",
-            "text": "sem fato",
-          },
-        ],
-      },
-      "filmLines": [
-        {
-          "contribution": 0,
-          "date": "2023-10-13",
-          "factId": "parecido:8468abfc8875",
-          "kind": "review",
-          "person": null,
-          "source": "MovieLens ml-32m",
-          "strength": "weak",
-          "text": "parecido com Escrever Cartas: family, writers",
-        },
-      ],
-      "genres": [
-        "Drama",
-        "Família",
-      ],
-      "id": "tt9006716",
-      "imdbRating": null,
-      "imdbUrl": "https://www.imdb.com/title/tt9006716/",
-      "imdbVotes": 1500,
-      "onlyGuesses": true,
-      "position": 3,
-      "poster": null,
-      "runtimeMinutes": 102,
-      "synopsis": null,
-      "title": "Tinta e Papel",
-      "titlePt": null,
-      "utility": {
-        "bruno": null,
-      },
-      "year": 2020,
     },
   ],
   "moods": [],

@@ -14,7 +14,7 @@ import {
   type Recommendation,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
-import { engineRecommendation, film } from './support.ts'
+import { engineRecommendation, film, weightsWith } from './support.ts'
 
 const all = (fixture: Fixture, ...attendees: string[]) =>
   engineRecommendation(fixture, {
@@ -277,5 +277,42 @@ describe('the neighbourhood path', () => {
         'das 600 pessoas que deram 8 ou mais a ele, 25% fizeram o mesmo com este',
       ),
     ).toBe(true)
+  })
+})
+
+describe('the neighbourhood path reads the lift (#519)', () => {
+  // Of 600 who gave 4+ to Sala de Espera, 240 (40%) also gave it to
+  // Arrasa-Quarteirão and to Sessão da Meia-Noite. 40% of everyone who
+  // rated Arrasa-Quarteirão gave it 4+ (lift 1.0); 16% of those who rated
+  // Sessão da Meia-Noite did (lift 2.5).
+  const anaLoves = async (fixture: Fixture) => {
+    await fixture.ok(personCreate({ name: 'Ana', slug: 'ana' }))
+    await fixture.ok(
+      personState({
+        person: 'ana',
+        text: 'ama Sala de Espera',
+        target: 'tt9051901',
+        reaction: 'love',
+      }),
+    )
+    // The three have 900 votes: Candidates only here, so the recorded
+    // outputs stay; every Candidate, so the blockbuster cannot fall off.
+    return engineRecommendation(
+      fixture,
+      { attendees: ['ana'], count: 200 },
+      weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'),
+    )
+  }
+
+  test('the niche film gets strong Evidence and the blockbuster with the same share none', async () => {
+    const out = await anaLoves(useFixture())
+
+    const niche = one(out, 'Sessão da Meia-Noite', 'ana')
+    expect(niche?.strength).toBe('strong')
+    // The line keeps the share; only the Força reads the lift.
+    expect(niche?.text).toBe(
+      'disse que ama Sala de Espera (2016); das 600 pessoas que deram 8 ou mais a ele, 40% fizeram o mesmo com este',
+    )
+    expect(reviews(out, 'Arrasa-Quarteirão', 'ana')).toEqual([])
   })
 })

@@ -213,6 +213,29 @@ function* spreadRows(
   }
 }
 
+/** The histogram's bins of 4, 4.5 and 5 (`HIGH_RATING` and up). */
+const HIGH_STEP = Math.round(HIGH_RATING * 2) - 1
+
+/** `(film, ratings, high)` of each film with a rating: how many ratings it
+ * has and how many are 4 or more, its base rate (`altas_movielens`, #519). */
+function* highShareRows(
+  films: readonly string[],
+  spread: Int32Array,
+): Generator<readonly [string, number, number]> {
+  for (const [index, film] of films.entries()) {
+    const counts = spread.subarray(
+      index * RATING_STEPS,
+      (index + 1) * RATING_STEPS,
+    )
+    const total = counts.reduce((sum, count) => sum + count, 0)
+    if (total === 0) continue
+    const high = counts
+      .subarray(HIGH_STEP)
+      .reduce((sum, count) => sum + count, 0)
+    yield [film, total, high]
+  }
+}
+
 /** Ratings in typed arrays that grow: ml-32m's sample holds millions. */
 class TasteRatings {
   private users = new Int32Array(1 << 16)
@@ -373,6 +396,10 @@ const writeRatings = (
     yield* db.runMany(
       'INSERT INTO entropia_movielens VALUES (?, ?, ?)',
       spreadRows(films, scan.spread),
+    )
+    yield* db.runMany(
+      'INSERT INTO altas_movielens VALUES (?, ?, ?)',
+      highShareRows(films, scan.spread),
     )
   })
 

@@ -57,6 +57,16 @@ export const readHome = createServerFn({ method: 'GET' })
     return appHome(context.owner)
   })
 
+/** Her open Sessões from before today, which Nova Sessão asks about
+ * first (#546), and today, to name their day. */
+export const readStaleSessions = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appStale } = await import('#/platform/setup-guide')
+    return appStale(context.owner.person)
+  })
+
 /** What the "Nova Sessão" form offers (`requestOptions`). */
 export const readRequestOptions = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])

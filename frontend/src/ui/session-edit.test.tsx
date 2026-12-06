@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The edit form of an open Session (#372): filled with the current
 // version, posting to its route, and the pages with no form.
 import { cleanup, render, screen } from '@testing-library/react'
@@ -16,12 +16,19 @@ const PAGE = {
     request: 'algo bom',
     moods: ['leve'],
     maxDuration: 120,
+    minDuration: 90,
     noSlow: true,
     minRating: 8,
     similar: ['tt9006701'],
   },
   moods: ['leve', 'tenso'],
   noMoods: ['leve', 'tenso'],
+  attendees: ['bruno', 'teo'],
+  people: [
+    { person: 'bruno', name: 'Bruno', owner: true },
+    { person: 'iara', name: 'Iara', owner: false },
+    { person: 'teo', name: 'Teo', owner: false },
+  ],
 }
 
 it('is filled with the current version and posts to the Session’s edit', () => {
@@ -35,6 +42,9 @@ it('is filled with the current version and posts to the Session’s edit', () =>
   expect(
     screen.getByLabelText(new RegExp(SESSION_EDIT.form.duration)),
   ).toHaveProperty('value', '120')
+  expect(
+    screen.getByLabelText(new RegExp(SESSION_EDIT.form.minDuration)),
+  ).toHaveProperty('value', '90')
   expect(
     screen.getByRole('checkbox', { name: SESSION_EDIT.form.noSlow }),
   ).toHaveProperty('checked', true)
@@ -61,8 +71,20 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   expect(form.closest('form')?.querySelector('details')?.open).toBe(true)
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
-    ok: { moods: [], withPeople: ['Q9000006'] },
+    ok: { moods: [], withPeople: ['Q9000006'], attendees: ['bruno', 'teo'] },
   })
+})
+
+it('checks the Presentes it was given, among every Pessoa (#548)', () => {
+  const { container } = render(<SessionEditScreen id={ID} page={PAGE} />)
+  const checked = (name: string) =>
+    screen.getByRole('checkbox', { name: new RegExp(name) })
+  expect(checked('Bruno')).toHaveProperty('checked', true)
+  expect(checked('Iara')).toHaveProperty('checked', false)
+  expect(checked('Teo')).toHaveProperty('checked', true)
+  expect(
+    container.querySelector('input[name="presentes-campo"]'),
+  ).toHaveProperty('value', 'sim')
 })
 
 it('says why the form was refused', () => {

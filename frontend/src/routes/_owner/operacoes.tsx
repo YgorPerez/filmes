@@ -4,6 +4,7 @@ import {
   consultSql,
   isOperationsNotice,
   isOperationsRefusal,
+  replayAsked,
 } from '#/content/operations-form'
 import { readFlagsQueue } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
@@ -17,12 +18,13 @@ export const Route = createFileRoute('/_owner/operacoes')({
   staticData: { wide: true },
   validateSearch: (search) => ({
     sql: consultSql(search.sql),
+    repetir: replayAsked(search.repetir) ? ('sim' as const) : undefined,
     feito: isOperationsNotice(search.feito) ? search.feito : undefined,
     erro: isOperationsRefusal(search.erro) ? search.erro : undefined,
     // The answers to the Denúncias (#604).
     ...moderationSearch(search),
   }),
-  loaderDeps: ({ search }) => ({ sql: search.sql }),
+  loaderDeps: ({ search }) => ({ sql: search.sql, repetir: search.repetir }),
   beforeLoad: ({ context }) => {
     if (!context.owner.admin) throw notFound()
   },

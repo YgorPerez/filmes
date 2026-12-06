@@ -4,12 +4,14 @@ import type { HomeShelves } from '#/platform/shelves'
 import { Ask, Guide, Latest, NoSession } from './home-parts'
 import { isGuiding } from './setup-steps'
 import { Shelves, ShelvesLoading } from './shelves'
+import { StaleSessions } from './stale-sessions'
 
 // The home in the Locadora de bairro (DESIGN.md, Home): the counter where
 // the Dono asks for a film, her Prateleiras under it (#654), the latest
 // Sessão she was in with its pending Feedback (or, with none and no guide,
-// where it will show), and the setup guide while a step is pending. No
-// list of screens: the tabs are the way to every other one (map #218).
+// where it will show), and the setup guide while a step is pending. Before
+// all, "Como foi?" for each open Sessão from before today (#546). No list
+// of screens: the tabs are the way to every other one (map #218).
 
 /** The shelves once the engine has ranked them. */
 function LoadedShelves({ shelves }: { shelves: Promise<HomeShelves> }) {
@@ -32,6 +34,7 @@ export function Home({
   const guiding = setup !== null && isGuiding(setup)
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-2xl">
+      <StaleSessions sessions={home.stale} today={home.today} back="/" />
       <Ask />
       {reminder}
       {shelves && (
@@ -45,6 +48,7 @@ export function Home({
           person={home.person}
           today={home.today}
           covers={home.covers}
+          asked={home.stale.some((s) => s.id === home.latest?.id)}
         />
       ) : (
         !guiding && <NoSession />

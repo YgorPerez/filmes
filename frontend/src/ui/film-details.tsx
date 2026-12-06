@@ -1,0 +1,301 @@
+import type {
+  CastMember,
+  DetailEntity,
+  FilmCrew,
+  FilmDetails as Details,
+} from '@filmes/engine'
+import { useId, type ReactNode } from 'react'
+import { AgeRating } from './age-rating'
+import { FILM_DETAILS } from './film-details.copy'
+import { FoldRow } from './kit/fold-row'
+
+// The Ficha técnica (#561): what the Catalog knows of a film beyond its
+// card, from the engine's `filmDetails` (#558). A row only for what is
+// known, never "desconhecido"; a film with nothing known shows nothing.
+// Each person links to her page (`/nome/<QID>`); countries, languages,
+// studios and distributors are plain words. The cast is a row of round
+// photos, the initials where there is none, with the character below.
+// Tags are quiet chips, outlined and without a dot, so a tag never reads
+// as a genre.
+//
+// Two densities: `full` for the film page and the film sheet; `compact`
+// for the Cartaz's card, one line of country · language · the top 3 of
+// the cast, and the rest behind the "Ficha técnica" fold. The card has
+// its own duration chip and ClassInd badge, so the compact form leaves
+// them out.
+
+type Density = 'full' | 'compact'
+
+interface Row {
+  readonly label: string
+  readonly content: ReactNode
+}
+
+const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = [
+  'director',
+  'writer',
+  'cinematography',
+  'producer',
+  'music',
+]
+
+const PERSON_LINK =
+  'text-ink underline decoration-rule underline-offset-3 hover:decoration-ink'
+
+const personHref = (id: string) => `/nome/${encodeURIComponent(id)}`
+
+/** "AR" of "Ana Ribeira": the first and the last word's initials. */
+const initialsOf = (name: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  const ends = words.length > 1 ? [words[0]!, words.at(-1)!] : words
+  return ends.map((word) => word[0]!.toLocaleUpperCase('pt-BR')).join('')
+}
+
+const names = (list: ReadonlyArray<{ readonly name: string }>) =>
+  list.map(({ name }) => name).join(', ')
+
+/** People, each a link to her page when she has a QID. */
+function People({ list }: { list: ReadonlyArray<DetailEntity> }) {
+  return list.map((person, index) => (
+    <span key={person.id || person.name}>
+      {index > 0 && ', '}
+      {person.id ? (
+        <a href={personHref(person.id)} className={PERSON_LINK}>
+          {person.name}
+        </a>
+      ) : (
+        person.name
+      )}
+    </span>
+  ))
+}
+
+/** The label for one or for many, as the list needs. */
+const counted = (
+  [one, many]: readonly [string, string],
+  list: ReadonlyArray<unknown>,
+) => (list.length > 1 ? many : one)
+
+const wordsRow = (
+  label: readonly [string, string],
+  list: ReadonlyArray<DetailEntity>,
+): Row[] =>
+  list.length > 0 ? [{ label: counted(label, list), content: names(list) }] : []
+
+const crewRows = (crew: FilmCrew): Row[] =>
+  CREW_ROLES.flatMap((role) =>
+    crew[role].length > 0
+      ? [
+          {
+            label: FILM_DETAILS.crew[role],
+            content: <People list={crew[role]} />,
+          },
+        ]
+      : [],
+  )
+
+/** The facts of a film, the cast and tags apart. The compact form leaves
+ * out what its line and the card already say. */
+function rowsOf(details: Details, density: Density): Row[] {
+  const full = density === 'full'
+  return [
+    ...(full && details.runtime
+      ? [{ label: FILM_DETAILS.runtime, content: details.runtime }]
+      : []),
+    ...(full && details.ageRating
+      ? [
+          {
+            label: FILM_DETAILS.ageRating,
+            content: <AgeRating rating={details.ageRating} />,
+          },
+        ]
+      : []),
+    ...(full ? wordsRow(FILM_DETAILS.countries, details.countries) : []),
+    ...(full
+      ? wordsRow(FILM_DETAILS.languages, details.originalLanguages)
+      : []),
+    ...crewRows(details.crew),
+    ...wordsRow(FILM_DETAILS.studios, details.studios),
+    ...wordsRow(FILM_DETAILS.distributors, details.distributors),
+  ]
+}
+
+function Facts({ rows }: { rows: Row[] }) {
+  if (rows.length === 0) return null
+  return (
+    <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-lg gap-y-sm text-meta">
+      {rows.map(({ label, content }) => (
+        <div key={label} className="contents">
+          <dt className="font-display text-meta-strong text-ink-2">{label}</dt>
+          <dd className="min-w-0 break-words text-ink">{content}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Face({ member }: { member: CastMember }) {
+  const ring = 'size-14 shrink-0 rounded-round border border-rule'
+  return member.photo ? (
+    <img
+      src={member.photo}
+      alt=""
+      loading="lazy"
+      className={`${ring} bg-surface-2 object-cover`}
+    />
+  ) : (
+    <span
+      aria-hidden="true"
+      className={`${ring} inline-flex items-center justify-center bg-surface-2 font-display text-row-title text-ink-2`}
+    >
+      {initialsOf(member.name)}
+    </span>
+  )
+}
+
+function CastItem({ member }: { member: CastMember }) {
+  const body = (
+    <>
+      <Face member={member} />
+      <span className="font-display text-meta-strong break-words text-ink">
+        {member.name}
+      </span>
+    </>
+  )
+  return (
+    <li className="flex w-22 shrink-0 flex-col items-center gap-2xs text-center">
+      {member.id ? (
+        <a
+          href={personHref(member.id)}
+          className="flex flex-col items-center gap-2xs rounded-cover hover:underline"
+        >
+          {body}
+        </a>
+      ) : (
+        body
+      )}
+      {member.character && (
+        <span className="text-source break-words text-ink-2">
+          {member.character}
+        </span>
+      )}
+    </li>
+  )
+}
+
+/** The cast, a row that scrolls sideways. In the compact form, inside a
+ * card whose title is an h3, its label is no heading (#572). */
+function Cast({
+  cast,
+  density,
+}: {
+  cast: ReadonlyArray<CastMember>
+  density: Density
+}) {
+  const heading = useId()
+  if (cast.length === 0) return null
+  const Label = density === 'full' ? 'h3' : 'p'
+  return (
+    <div className="flex flex-col gap-xs">
+      <Label id={heading} className="font-display text-meta-strong text-ink-2">
+        {FILM_DETAILS.cast}
+      </Label>
+      <ul
+        aria-labelledby={heading}
+        className="-mx-2xs flex gap-md overflow-x-auto px-2xs pb-xs"
+      >
+        {cast.map((member) => (
+          <CastItem key={member.id || member.name} member={member} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Tags({ tags }: { tags: Details['tags'] }) {
+  if (tags.length === 0) return null
+  return (
+    <ul aria-label={FILM_DETAILS.tags} className="flex flex-wrap gap-xs">
+      {tags.map(({ label }) => (
+        <li
+          key={label}
+          className="rounded-pill border border-rule px-2.25 py-1.25 font-display text-chip text-ink-2"
+        >
+          {label}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The rows, the cast and the tags, or null when there is none. */
+function body(details: Details, density: Density): ReactNode {
+  const rows = rowsOf(details, density)
+  if (
+    rows.length === 0 &&
+    details.cast.length === 0 &&
+    details.tags.length === 0
+  )
+    return null
+  return (
+    <>
+      <Facts rows={rows} />
+      <Cast cast={details.cast} density={density} />
+      <Tags tags={details.tags} />
+    </>
+  )
+}
+
+/** "Brasil · português · Ana, Bruno, Celso", or "" when none is known. */
+const compactLine = (details: Details) =>
+  [
+    names(details.countries),
+    names(details.originalLanguages),
+    names(details.cast.slice(0, 3)),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+function Compact({ details }: { details: Details }) {
+  const line = compactLine(details)
+  const rest = body(details, 'compact')
+  if (!line && !rest) return null
+  return (
+    <div className="flex flex-col gap-2xs">
+      {line && <p className="text-meta break-words text-ink-2">{line}</p>}
+      {rest && (
+        <FoldRow summary={FILM_DETAILS.heading} rule={Boolean(line)}>
+          {rest}
+        </FoldRow>
+      )}
+    </div>
+  )
+}
+
+function Full({ details }: { details: Details }) {
+  const heading = useId()
+  const content = body(details, 'full')
+  if (!content) return null
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-lg">
+      <h2 id={heading} className="font-display text-row-title">
+        {FILM_DETAILS.heading}
+      </h2>
+      {content}
+    </section>
+  )
+}
+
+export function FilmDetails({
+  details,
+  density = 'full',
+}: {
+  details: Details
+  density?: Density
+}) {
+  return density === 'compact' ? (
+    <Compact details={details} />
+  ) : (
+    <Full details={details} />
+  )
+}

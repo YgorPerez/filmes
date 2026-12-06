@@ -33,6 +33,13 @@ export default defineConfig({
     // The stories run in a Chrome (`vitest.stories.config.ts`).
     exclude: ['src/**/*.browser.test.tsx'],
     environment: 'node',
+    // The DOM tests (`@vitest-environment happy-dom`) run with reduced
+    // motion, so a Voto counts at once; a test that wants the animation
+    // stubs `matchMedia`.
+    environmentOptions: {
+      happyDOM: { settings: { device: { prefersReducedMotion: 'reduce' } } },
+    },
+    setupFiles: ['./vitest.setup.ts'],
     // The deploy tests run real ssh/rsync fakes and the engine tests read the
     // fixture; they pass 5 s when other sessions load this machine.
     testTimeout: 30_000,
