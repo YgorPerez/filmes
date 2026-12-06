@@ -1,8 +1,9 @@
 /** Why `/entrar` shows a refusal: the `recusa` of its query, which the
  * server's `/auth/*` redirects write (`platform/auth.ts`). */
 export const LOGIN_REFUSALS = [
-  // The Google email is on no Pessoa who is Dono.
-  'nao-dono',
+  // A Pessoa already has the Google e-mail and is not this account's: only
+  // a claim gives it to her (#497, #518).
+  'reivindicar',
   // The attempt expired or was already used (old tab, another browser).
   'expirou',
   // Google refused, did not answer, or the email is not verified.

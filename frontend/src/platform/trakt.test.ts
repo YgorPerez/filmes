@@ -9,18 +9,18 @@ import {
 import { makeEngine, TRAKT_REVOKED } from '@filmes/engine'
 import { Auth } from './auth'
 import { appEngine } from './engine'
-import { ownersFromEngine } from './owners'
+import { accountsFromEngine, ownersFromEngine } from './owners'
 import { peopleDirectory } from './people-directory'
 import { Trakt, traktConnection } from './trakt'
 import { handleTraktRequest, traktLink, traktPage } from './trakt-page'
 
 const ORIGIN = 'https://cinema.example'
-const ACCOUNT = { person: 'iara', email: 'iara@example.org' }
+const ACCOUNT = { person: 'vera', email: 'vera@example.org' }
 
 type Clock = { now: number }
 
-/** Iara signs in with Google for `/trakt`: her browser's cookie and her
- * verified identity. */
+/** Vera, a Dono, signs in with Google and comes to `/trakt`: her
+ * browser's cookie and her verified identity. */
 async function signIn(fixture: Fixture, clock: Clock) {
   const databasePath = join(fixture.root, 'auth.sqlite')
   const engine = makeEngine(fixture.vars)
@@ -31,16 +31,20 @@ async function signIn(fixture: Fixture, clock: Clock) {
     clientSecret: 'google-secret-test',
     databasePath,
     owners: ownersFromEngine(engine),
-    personByEmail: (email) => peopleDirectory(engine).byEmail(email),
+    accounts: accountsFromEngine(engine),
     now: () => clock.now,
     fetch: async (input) =>
       (input instanceof Request ? input.url : input.toString()).endsWith(
         '/token',
       )
         ? Response.json({ access_token: 'google-access-test' })
-        : Response.json({ email: ACCOUNT.email, email_verified: true }),
+        : Response.json({
+            sub: 'google-vera',
+            email: ACCOUNT.email,
+            email_verified: true,
+          }),
   })
-  const login = await auth.handle(new Request(`${ORIGIN}/auth/trakt-google`))
+  const login = await auth.handle(new Request(`${ORIGIN}/auth/google`))
   const state = new URL(login!.headers.get('Location')!).searchParams.get(
     'state',
   )
@@ -50,12 +54,12 @@ async function signIn(fixture: Fixture, clock: Clock) {
       headers: { Cookie: browser },
     }),
   )
-  expect(authenticated?.headers.get('Location')).toBe('/trakt')
+  expect(authenticated?.headers.get('Location')).toBe('/')
   const cookie = authenticated!.headers.getSetCookie()[0]!.split(';')[0]!
   const request = new Request(`${ORIGIN}/trakt`, {
     headers: { Cookie: cookie },
   })
-  expect(await auth.current(request)).toBeNull()
+  expect((await auth.current(request))?.person).toBe(ACCOUNT.person)
   const verified = auth.verifiedSession(request)!
   const identity = { ...ACCOUNT, sessionHash: verified.hash }
   return { cookie, identity, databasePath }
@@ -450,7 +454,7 @@ test('the app reads Trakt from its environment and only for a verified Pessoa', 
   expect(await handleTraktRequest(new Request(`${ORIGIN}/trakt`))).toBeNull()
   expect(await page({})).toEqual({ status: 'login' })
   expect((await connect({}))?.headers.get('Location')).toBe('/trakt')
-  expect(await page()).toEqual({ status: 'disconnected', name: 'Iara' })
+  expect(await page()).toEqual({ status: 'disconnected', name: 'Vera' })
   expect(new URL((await connect())!.headers.get('Location')!).origin).toBe(
     'https://auth.trakt.tv',
   )
@@ -458,7 +462,7 @@ test('the app reads Trakt from its environment and only for a verified Pessoa', 
   const { callback } = await begin()
   fetchToken.mockResolvedValueOnce(issued('original'))
   await trakt.handle(callback, identity)
-  expect(await page()).toEqual({ status: 'connected', name: 'Iara' })
+  expect(await page()).toEqual({ status: 'connected', name: 'Vera' })
 
   await expectTokens(env)
 
@@ -471,38 +475,38 @@ test('the app reads Trakt from its environment and only for a verified Pessoa', 
 async function expectNoToken(env: NodeJS.ProcessEnv, noClient: boolean) {
   const engine = traktConnection(env, () => peopleDirectory(appEngine()))
   expect(engine === undefined).toBe(noClient)
-  const token = await engine?.accessToken('iara', new AbortController().signal)
+  const token = await engine?.accessToken('vera', new AbortController().signal)
   expect(token ?? null).toBeNull()
 }
 
-/** The engine's Trakt gives Iara's token, once she connected, and no one
+/** The engine's Trakt gives Vera's token, once she connected, and no one
  * else's. */
 async function expectTokens(env: NodeJS.ProcessEnv) {
   const engine = traktConnection(env, () => peopleDirectory(appEngine()))!
   expect(engine.clientId).toBe('public-test')
   const signal = new AbortController().signal
-  expect(await engine.accessToken('iara', signal)).toBe('trakt-access-original')
-  expect(await engine.accessToken('vera', signal)).toBeNull()
+  expect(await engine.accessToken('vera', signal)).toBe('trakt-access-original')
+  expect(await engine.accessToken('bruno', signal)).toBeNull()
   expect(await engine.accessToken('ninguem', signal)).toBeNull()
-  expect(await engine.accessToken('../people/iara', signal)).toBeNull()
+  expect(await engine.accessToken('../people/vera', signal)).toBeNull()
 }
 
-/** The import page's word (#269), once Iara connected: whether the server
+/** The import page's word (#269), once Vera connected: whether the server
  * reads Trakt at all, and whether she connected hers. */
 async function expectTraktLinks(env: NodeJS.ProcessEnv) {
-  expect(await traktLink('iara')).toEqual({ available: true, connected: true })
-  expect(await traktLink('vera', env)).toEqual({
+  expect(await traktLink('vera')).toEqual({ available: true, connected: true })
+  expect(await traktLink('bruno', env)).toEqual({
     available: true,
     connected: false,
   })
   expect(
-    await traktLink('iara', { ...env, FILMES_TRAKT_TOKEN_KEY: '' }),
+    await traktLink('vera', { ...env, FILMES_TRAKT_TOKEN_KEY: '' }),
   ).toEqual({
     available: true,
     connected: false,
   })
   expect(
-    await traktLink('iara', { ...env, FILMES_TRAKT_CLIENT_ID: '' }),
+    await traktLink('vera', { ...env, FILMES_TRAKT_CLIENT_ID: '' }),
   ).toEqual({
     available: false,
     connected: false,
