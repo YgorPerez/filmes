@@ -304,7 +304,7 @@ test('takes the ids by property from the WDQS when QLever gives incomplete JSON'
     readFileSync(join(folder, 'wikidata-ids.json'), 'utf8'),
   ) as { results: { bindings: Array<{ p: { value: string } }> } }
   writeFileSync(join(folder, 'wikidata-ids.json'), '{"results":{"bindings":[')
-  for (const property of ['P345', 'P4947', 'P6127', 'P4983', 'P577'])
+  for (const property of ['P345', 'P4947', 'P6127', 'P4983', 'P577', 'P4835'])
     writeFileSync(
       join(folder, `wikidata-ids-${property}.json`),
       JSON.stringify({
@@ -326,7 +326,7 @@ test('takes the ids by property from the WDQS when QLever gives incomplete JSON'
     Object.entries(dumps)
       .filter(([name]) => name.startsWith('wikidata-ids-'))
       .map(([, dump]) => dump['source']),
-  ).toEqual(['WDQS', 'WDQS', 'WDQS', 'WDQS', 'WDQS'])
+  ).toEqual(['WDQS', 'WDQS', 'WDQS', 'WDQS', 'WDQS', 'WDQS'])
   expect(
     await rows(
       catalog,
@@ -825,6 +825,7 @@ test('a group QLever fails is asked to the WDQS by property', async () => {
     'wikidata-ids-P6127.json.gz',
     'wikidata-ids-P4983.json.gz',
     'wikidata-ids-P577.json.gz',
+    'wikidata-ids-P4835.json.gz',
   ])
   expect(events).toContainEqual({
     progress: 7.1,
