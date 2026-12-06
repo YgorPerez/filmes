@@ -82,6 +82,10 @@ export interface RecommendSessionRequest extends RecommendRequest {
   readonly request?: string | null
   /** Comments from the Cartaz reply that triggered this redo. */
   readonly refillComments?: ReadonlyArray<string>
+  /** Films a tag Restrição took out that the Dono brings back (#538): on a
+   * refazer they join the Exceções and come in after the screen's films,
+   * one place more each. */
+  readonly bringBack?: ReadonlyArray<string>
 }
 
 export interface SessionRecommendation extends Recommendation {

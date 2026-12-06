@@ -832,6 +832,10 @@ export {
   type BillboardTonight,
   type BillboardAskRequest,
 } from './billboard/model.ts'
+export type {
+  BillboardRemoved,
+  BillboardRemovedFilm,
+} from './billboard/removed.ts'
 export {
   RATING_QUEUE_LIMIT,
   RATING_QUEUE_LIMIT_MAX,
