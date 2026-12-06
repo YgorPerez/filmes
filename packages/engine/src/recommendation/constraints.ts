@@ -63,6 +63,7 @@ export const CONSTRAINT_ORDER = [
   'series_order', // serie_na_ordem (#165, after Python left)
   'min_rating', // nota mínima (#648)
   'min_votes', // votos mínimos (#648)
+  'with_person', // com fulano (#649)
 ] as const
 export type ConstraintName = (typeof CONSTRAINT_ORDER)[number]
 

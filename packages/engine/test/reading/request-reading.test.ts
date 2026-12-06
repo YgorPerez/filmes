@@ -120,6 +120,45 @@ describe('each kind of field alone', () => {
     expect((await read(fixture, 'nota 6')).request).toEqual({})
   })
 
+  test.each([
+    ['um do Helena Prado', 'Q9000001'],
+    ['uma da Helena', 'Q9000001'],
+    ['com a Rita Lobo', 'Q9001902'],
+    ['dirigido por Helena Prado', 'Q9000001'],
+  ])('Com fulano: "%s" is %s', async (text, id) => {
+    expect(await fields(useFixture(), text)).toEqual({ withPeople: [id] })
+  })
+
+  test('Com fulano reads as its Restrição, beside the other items', async () => {
+    const reading = await read(useFixture(), 'um da Helena Prado até 2h')
+
+    expect(reading.request).toEqual({
+      withPeople: ['Q9000001'],
+      maxDuration: 120,
+    })
+    expect(reading.understood[0]).toEqual({
+      field: 'withPeople',
+      words: 'da Helena Prado',
+      label: 'com Helena Prado',
+      request: { withPeople: ['Q9000001'] },
+    })
+  })
+
+  test('a name of two people of the Catálogo is not understood, never guessed', async () => {
+    // Two directors are called Lia Moura in the fixture.
+    const reading = await read(useFixture(), 'um da Lia Moura')
+
+    expect(reading.request).toEqual({})
+    expect(reading.ambiguities).toEqual([])
+    expect(reading.notUnderstood).toEqual(['Lia Moura'])
+  })
+
+  test("a Pessoa's name stays a Presente", async () => {
+    expect(await fields(useFixture(), 'com a Iara')).toEqual({
+      attendees: ['iara'],
+    })
+  })
+
   test('"muito conhecido" stays the Clima of popularity', async () => {
     expect(await fields(useFixture(), 'muito conhecido')).toEqual({
       moods: ['conhecido'],
@@ -697,6 +736,15 @@ describe('the Acrescentar', () => {
       similar: ['tt9001904'],
       noSad: true,
     })
+  })
+
+  test('other people of Com fulano replace the ones there (#649)', () => {
+    expect(
+      withAddition(
+        { attendees: ['bruno'], withPeople: ['Q9000001'] },
+        { withPeople: ['Q9001902'] },
+      ),
+    ).toEqual({ attendees: ['bruno'], withPeople: ['Q9001902'] })
   })
 
   test('keeps the year range and the Parecido it does not name', () => {

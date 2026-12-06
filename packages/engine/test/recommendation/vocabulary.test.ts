@@ -51,5 +51,6 @@ test("the Restrições' order is the Python modules', in English, then the ones 
     'series_order',
     'min_rating',
     'min_votes',
+    'with_person',
   ])
 })

@@ -24,6 +24,7 @@ export type ReadField =
   | 'noMoods'
   | 'onlyMoods'
   | 'minRating'
+  | 'withPeople'
   | 'similar'
   | 'count'
   | 'by'
@@ -50,6 +51,7 @@ export type ReadFields = Partial<
     | 'noMoods'
     | 'onlyMoods'
     | 'minRating'
+    | 'withPeople'
     | 'similar'
   >
 >
