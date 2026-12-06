@@ -217,9 +217,9 @@ interface SatisfactionAfter {
 
 /** The satisfaction of the Presentes right after each of `sessions` that
  * has Feedback and a chosen film, as the Regra would have weighed it then:
- * the history up to that Session. The oldest first. With `household`,
- * the history is only that Casa's Sessions, as a Session of the Casa reads
- * it (#492): each of them is one, so the Casa always has one there. */
+ * the history up to that Session. The oldest first. With `household`, the
+ * history is that Casa's Sessions only (#626), as a Session of the Casa
+ * reads it right after one of them (#492). */
 export const satisfactionHistory = (
   db: Connection,
   attendees: ReadonlyArray<string>,
