@@ -1,4 +1,5 @@
-import { ChartTable, formatNumber } from './chart-table'
+import { ChartTable } from './chart-table'
+import { formatNumber } from './format-number'
 
 // Columns (#611): one per period ("Filmes por mês", "por semana"), its
 // height its share of the tallest, the number over it and the label under.

@@ -1,4 +1,4 @@
-import { formatNumber } from './chart-table'
+import { formatNumber } from './format-number'
 
 // A stat as a number and what it counts ("1.234 filmes", "86 horas"), for
 // the top of a stats page (#611). The number is text: nothing to hide.

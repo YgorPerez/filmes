@@ -1,4 +1,4 @@
-import { formatNumber } from './chart-table'
+import { formatNumber } from './format-number'
 import { FilmCover } from './film-cover'
 
 // A ranking (#611): each row a label, a bar as long as its share of the

@@ -1,4 +1,5 @@
-import { ChartTable, formatNumber } from './chart-table'
+import { ChartTable } from './chart-table'
+import { formatNumber } from './format-number'
 import { Avatar } from './person'
 
 // A line per Presente over time (#611): "Satisfação nas últimas Sessões",

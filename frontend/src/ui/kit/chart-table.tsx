@@ -2,8 +2,7 @@
 // itself is `aria-hidden`, so every value it shows is a cell here. Hidden
 // from the eye unless `visible`.
 
-/** A number as the page writes it: pt-BR, "1.234" and "0,5". */
-export const formatNumber = (value: number) => value.toLocaleString('pt-BR')
+import { formatNumber } from './format-number'
 
 /** A cell: a number is written in pt-BR, a text as it is. */
 const cellText = (cell: string | number) =>
@@ -38,11 +37,11 @@ export function ChartTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map(([first = '', ...rest], index) => (
-            <tr key={index}>
+          {rows.map(([first = '', ...rest]) => (
+            <tr key={String(first)}>
               <th scope="row">{cellText(first)}</th>
               {rest.map((cell, column) => (
-                <td key={column}>{cellText(cell)}</td>
+                <td key={head[column + 1] ?? column}>{cellText(cell)}</td>
               ))}
             </tr>
           ))}
