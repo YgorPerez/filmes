@@ -15,13 +15,14 @@ import {
 import { useFixture } from './fixture.ts'
 
 /** Codes of what Python never did: a Sessão excluída (map #369), a
- * Programa pessoal (#634), a Casa (#485) and a Pessoa not among the
- * Presentes of a Session (#579). */
+ * Programa pessoal (#634), a Casa (#485), a Pessoa not among the
+ * Presentes of a Session (#579) and a film on no Lista do filmes (#564). */
 const ENGINE_ONLY_CODES = [
   'deleted_session',
   'unknown_program',
   'unknown_household',
   'not_found',
+  'unknown_watchlist',
 ]
 
 const readDatabase = Effect.gen(function* () {

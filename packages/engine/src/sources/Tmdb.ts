@@ -97,7 +97,6 @@ const RELEASE_PAGES = 10
 
 /** TMDB's two lists of films in Brazil's cinemas: now and soon. */
 export type ReleaseList = 'now_playing' | 'upcoming'
-
 /** Where to watch changes more often than the rest of the card. */
 const PROVIDERS: SourceProfile = { ...POSTERS, validityDays: 7 }
 

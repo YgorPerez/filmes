@@ -1,0 +1,101 @@
+// `browse_catalog` (#555): the Galeria (#554) for the chat, with genres,
+// countries and languages named in Portuguese or by id.
+import assert from 'node:assert/strict'
+import { describe, test } from 'vite-plus/test'
+import { useFixture } from '../../engine/test/fixture.ts'
+import { connect } from './connect.ts'
+
+const ids = (page: { films: Array<{ id: string }> }) =>
+  page.films.map((f) => f.id)
+
+describe('browse_catalog', () => {
+  test('filters by genre names in Portuguese or as the IMDb writes them', async () => {
+    const c = await connect(useFixture(), 'bruno', {}, { admin: false })
+
+    const names = (await c.client.listTools()).tools.map((t) => t.name)
+    const page = await c.ok('browse_catalog', {
+      genres: ['romance', 'Ficção Cientifica'],
+    })
+    const byId = await c.ok('browse_catalog', { genres: ['Sci-Fi'] })
+
+    assert.ok(names.includes('browse_catalog'))
+    assert.deepEqual(ids(page), ['tt9000102', 'tt9000105', 'tt9004804'])
+    assert.equal(page.total, 3)
+    assert.equal(page.next, null)
+    assert.deepEqual(page.films[1].genres, [
+      'Aventura',
+      'Ficção científica',
+      'Suspense',
+    ])
+    assert.deepEqual(ids(byId), ['tt9000105'])
+  })
+
+  test('a country and a language by name or by Wikidata item', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const country = await c.ok('browse_catalog', { country: 'portugal' })
+    const countryId = await c.ok('browse_catalog', { country: 'Q9055402' })
+    const language = await c.ok('browse_catalog', { language: 'Espanhol' })
+
+    assert.deepEqual(ids(country), ['tt9000102', 'tt9000402'])
+    assert.deepEqual(ids(countryId), ['tt9000102', 'tt9000402'])
+    assert.deepEqual(ids(language), ['tt9000301', 'tt9000302'])
+  })
+
+  test('the cursor gives the next page, with no repeat', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const first = await c.ok('browse_catalog', { minVotes: 50000, limit: 2 })
+    const second = await c.ok('browse_catalog', {
+      minVotes: 50000,
+      limit: 2,
+      cursor: first.next,
+    })
+
+    assert.deepEqual(ids(first), ['tt9000601', 'tt9000701'])
+    assert.deepEqual(ids(second), ['tt9000103', 'tt9000602'])
+    assert.equal(second.total, 4)
+    assert.equal(second.next, null)
+  })
+
+  test('an unknown genre, country or language is invalid_usage', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const genre = await c.error('browse_catalog', { genres: ['Faroeste x'] })
+    const country = await c.error('browse_catalog', { country: 'Atlântida' })
+    const language = await c.error('browse_catalog', { language: 'élfico' })
+
+    assert.equal(genre.error.code, 'invalid_usage')
+    assert.match(genre.error.message, /Faroeste x/)
+    assert.equal(country.error.code, 'invalid_usage')
+    assert.equal(language.error.code, 'invalid_usage')
+  })
+
+  test('the shelves (#658): the top rated, and a list or an award outside the config is refused', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const top = await c.ok('browse_catalog', { topRated: true, sort: 'rating' })
+    const list = await c.error('browse_catalog', { curatedList: 'Q1' })
+    const award = await c.ok('browse_catalog', {
+      award: 'Q179808',
+      awardStatus: 'nominated',
+    })
+
+    // The fixture's two films with 25.000 votes and a rating.
+    assert.deepEqual(ids(top), ['tt9000104', 'tt9003401'])
+    assert.equal(list.error.code, 'invalid_usage')
+    // The Palme d'Or is in the config: no film of the fixture has it.
+    assert.equal(award.total, 0)
+  })
+
+  test("'unseen' is about the logged-in Dono when no Pessoa is named", async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const all = await c.ok('browse_catalog', { limit: 60 })
+    const unseen = await c.ok('browse_catalog', { seen: 'unseen', limit: 60 })
+    const seen = await c.ok('browse_catalog', { seen: 'seen', limit: 60 })
+
+    assert.ok(seen.total > 0)
+    assert.equal(unseen.total + seen.total, all.total)
+  })
+})
