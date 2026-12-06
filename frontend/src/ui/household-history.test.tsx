@@ -14,7 +14,9 @@ const history = HOUSEHOLD.history!
 
 describe('HouseholdHistorySection', () => {
   it('says each member’s Satisfação over the Casa’s Sessions', () => {
-    render(<HouseholdHistorySection history={history} />)
+    render(
+      <HouseholdHistorySection household="casa-do-bruno" history={history} />,
+    )
     const list = screen.getByRole('list', {
       name: 'Satisfação nas Sessões da Casa',
     })
@@ -30,7 +32,9 @@ describe('HouseholdHistorySection', () => {
   })
 
   it('links each Session, the latest first, with the film and the reactions', () => {
-    render(<HouseholdHistorySection history={history} />)
+    render(
+      <HouseholdHistorySection household="casa-do-bruno" history={history} />,
+    )
     const links = within(
       screen.getByRole('list', { name: 'Sessões da Casa' }),
     ).getAllByRole('link')
@@ -47,26 +51,45 @@ describe('HouseholdHistorySection', () => {
       'Não viram nadasex, 6 nov · Bruno não gostou',
     ])
   })
+
+  it('links the Casa’s Retrospectivas on offer (#625)', () => {
+    render(
+      <HouseholdHistorySection household="casa-do-bruno" history={history} />,
+    )
+    expect(
+      screen
+        .getByRole('link', { name: 'Retrospectiva de 2025' })
+        .getAttribute('href'),
+    ).toBe('/casas/casa-do-bruno/retrospectiva/2025')
+  })
 })
 
 describe('HouseholdHistorySection, more', () => {
   it('says when no Session started from the Casa, and when nobody reacted yet', () => {
     const { rerender } = render(
-      <HouseholdHistorySection history={{ sessions: [], satisfaction: [] }} />,
+      <HouseholdHistorySection
+        household="casa-do-bruno"
+        history={{ sessions: [], satisfaction: [], reviewYears: [] }}
+      />,
     )
     expect(
       screen.getByText(/Nenhuma Sessão saiu desta Casa ainda/),
     ).toBeTruthy()
     rerender(
       <HouseholdHistorySection
-        history={{ sessions: history.sessions.slice(0, 1), satisfaction: [] }}
+        household="casa-do-bruno"
+        history={{
+          sessions: history.sessions.slice(0, 1),
+          satisfaction: [],
+          reviewYears: [],
+        }}
       />,
     )
     expect(screen.getByText(/Ninguém disse ainda o que achou/)).toBeTruthy()
   })
 
   it('says when the Sessions did not open', () => {
-    render(<HouseholdHistorySection history={null} />)
+    render(<HouseholdHistorySection household="casa-do-bruno" history={null} />)
     expect(screen.getByRole('alert').textContent).toContain('não abriram')
   })
 

@@ -35,6 +35,15 @@ it('names the group and counts its Sessions', () => {
     ).toBe(value)
 })
 
+it('links the group’s Retrospectivas on offer (#625)', () => {
+  render(<GroupStatsScreen slugs={['bruno', 'iara']} page={TWO} />)
+  expect(
+    screen
+      .getByRole('link', { name: 'Retrospectiva de 2025' })
+      .getAttribute('href'),
+  ).toBe('/estatisticas/retrospectiva/2025?p=bruno,iara')
+})
+
 it('lists each Filme escolhido with the reactions and who pulled it', () => {
   render(<GroupStatsScreen slugs={['bruno', 'iara']} page={TWO} />)
   const chosen = region('Filmes escolhidos')
