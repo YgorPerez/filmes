@@ -17,7 +17,9 @@
 // poster, Portuguese title, synopsis) is rebuilt from the database and the
 // TMDB, which answers from the cache; so is the trailer (#289), a YouTube
 // link only when TMDB has one, and the synopsis falls back to the English
-// overview when TMDB has no pt-BR one (#385). The sources' attributions stay out, as in
+// overview when TMDB has no pt-BR one (#385); where to watch it in Brazil
+// (#478) is there only when TMDB knows the film, all kinds empty when it
+// has no entry for Brazil. The sources' attributions stay out, as in
 // the Markdown answer (the Dono's decision of 2026-11-21).
 //
 // In a version redone with `keep` (#59), a film that came in is `new`, and
@@ -94,6 +96,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
+import type { WatchProviders } from '../sources/WatchProviders.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { pyInt } from '../compat/fact-id.ts'
 import { additionsOf } from '../sessions/history.ts'
@@ -234,6 +237,9 @@ export interface BillboardFilm {
   /** The official trailer on YouTube (pt-BR, else English); absent with
    * none. */
   readonly trailer?: string
+  /** Where to watch it in Brazil (#478); absent when TMDB did not answer
+   * or does not know the film. */
+  readonly watchProviders?: WatchProviders
   readonly imdbRating: number | null
   /** "7,5", or null. */
   readonly imdbRatingText: string | null
@@ -921,6 +927,7 @@ const filmCard = (
     const tmdb = yield* Tmdb
     const trailer = yield* tmdb.trailer(film.id)
     const synopsis = yield* tmdb.synopsis(film.id)
+    const watchProviders = yield* tmdb.watchProviders(film.id)
     const recorded = listed.get(film.id)
     const labels = (key: string) =>
       listOf(recorded?.get(key)).filter((label) => typeof label === 'string')
@@ -954,6 +961,7 @@ const filmCard = (
       poster: header.poster ? header.poster.replace('/w185/', '/w500/') : null,
       imdbUrl: header.imdbUrl,
       ...(trailer !== null && { trailer }),
+      ...(watchProviders !== null && { watchProviders }),
       imdbRating: header.imdbRating,
       imdbRatingText:
         header.imdbRating === null ? null : imdbRatingLabel(header.imdbRating),
