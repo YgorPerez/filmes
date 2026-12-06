@@ -134,6 +134,8 @@ describe('parseSessionRequest', () => {
         ['sem-lento', 'sim'],
         ['sem-tristeza', 'sim'],
         ['sem-climas', 'assustador, '],
+        ['nota-minima', '7.5'],
+        ['votos-minimos', '50000'],
         ['serie', 'todos'],
       ]),
     ).toEqual({
@@ -155,6 +157,8 @@ describe('parseSessionRequest', () => {
         noSlow: true,
         noSad: true,
         noMoods: ['assustador'],
+        minRating: 7.5,
+        minVotes: 50000,
         seriesOrder: 'all',
       } satisfies SessionRequestForm,
     })
@@ -222,6 +226,9 @@ describe('parseSessionRequest, on what is missing or wrong', () => {
     ['anos', [...BASIC, ['desde', '90']]],
     ['crianca', [...BASIC, ['crianca', '18']]],
     ['parecido', [...BASIC, ['parecido', 'Casa Cheia']]],
+    ['nota', [...BASIC, ['nota-minima', '8.3']]],
+    ['nota', [...BASIC, ['nota-minima', '6']]],
+    ['votos', [...BASIC, ['votos-minimos', '500']]],
   ])('refuses %s', (refused, fields) => {
     expect(parseSessionRequest(form(fields))).toEqual({ refused })
   })
@@ -670,6 +677,8 @@ describe('repeatDraft', () => {
         request: null,
         maxDuration: 120,
         noSlow: true,
+        minRating: 8,
+        minVotes: 10000,
         similar: ['tt1'],
       }),
     ).toEqual({
@@ -680,6 +689,8 @@ describe('repeatDraft', () => {
         count: 5,
         maxDuration: 120,
         noSlow: true,
+        minRating: 8,
+        minVotes: 10000,
       },
       reading: null,
     })

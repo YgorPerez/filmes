@@ -231,6 +231,32 @@ describe('recommend', () => {
     assert.ok(!titles(output).includes('Dia de Feira'))
   })
 
+  test('minRating and minVotes drop the films below them', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      minRating: 7.5,
+      minVotes: 1000,
+    })
+
+    // Only Obra-Prima (8,5, 1.000 votes) has that rating in the fixture.
+    assert.deepEqual(titles(output), ['Obra-Prima'])
+    assert.equal(output.constraints.min_rating.rating, 7.5)
+  })
+
+  test('a minRating off the 0,5 steps is refused before the engine', async () => {
+    const { call } = await connect(useFixture())
+
+    assert.match(
+      failureText(
+        await call('recommend', { attendees: ['dono'], minRating: 8.3 }),
+      ),
+      /minRating/,
+    )
+  })
+
   test('a child with no age means rating L', async () => {
     const { ok } = await connect(useFixture())
 

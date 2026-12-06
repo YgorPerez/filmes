@@ -61,6 +61,8 @@ export type SessionRequestForm = {
   noSad?: boolean
   noMoods?: string[]
   onlyMoods?: string[]
+  minRating?: number
+  minVotes?: number
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
 }
 
@@ -78,6 +80,9 @@ export const SESSION_REQUEST_REFUSALS = [
   'duracao',
   'anos',
   'crianca',
+  // A Nota mínima off the engine's steps, or votes out of its range (#648).
+  'nota',
+  'votos',
   // "Parecido com" holds something that is not an IMDb id, or a film the
   // Catálogo does not have.
   'parecido',
@@ -161,6 +166,22 @@ function attendeesAndRule(form: FormData) {
 
 const YEARS = [1870, 2100] as const
 
+/** The Nota mínima's choices (#648), the engine's steps above the floor:
+ * 7 is the floor every film already has. */
+export const MIN_RATINGS = [7.5, 8, 8.5, 9, 9.5] as const
+
+/** The votes' range (#648), the engine's. */
+export const MIN_VOTES_RANGE = [1000, 1_000_000] as const
+
+/** The Nota mínima chosen, one of `MIN_RATINGS`, or `nota`. */
+function minRating(form: FormData): number | undefined {
+  const text = field(form, 'nota-minima')
+  if (text === undefined) return undefined
+  const value = Number(text)
+  if (!MIN_RATINGS.some((rating) => rating === value)) throw new Refused('nota')
+  return value
+}
+
 function years(form: FormData) {
   const since = integer(form, 'desde', YEARS, 'anos')
   const until = integer(form, 'ate', YEARS, 'anos')
@@ -208,6 +229,8 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
+    minRating: minRating(form),
+    minVotes: integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
     seriesOrder: seriesOrder(form),
   })
 
@@ -281,6 +304,10 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
+    minRating: loose(() => minRating(form)),
+    minVotes: loose(() =>
+      integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
+    ),
     seriesOrder: seriesOrder(form),
   })
 }

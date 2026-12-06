@@ -10,6 +10,7 @@ import { childReader } from './child.ts'
 import { countReader } from './count.ts'
 import { durationReader } from './duration.ts'
 import { languageReader } from './language.ts'
+import { minRatingReader } from './min-rating.ts'
 import { moodsReader } from './moods.ts'
 import { noMoodsReader } from './no-moods.ts'
 import { onlyMoodsReader } from './only-moods.ts'
@@ -33,6 +34,7 @@ export const READERS: ReadonlyArray<Reader> = [
   noSadReader,
   noMoodsReader,
   onlyMoodsReader,
+  minRatingReader,
   countReader,
   similarReader,
   presetReader,
