@@ -13,6 +13,7 @@ import { Icon } from './kit/icon'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { Alert, Notice, Submit, TextField } from './person-parts'
 import { Button } from './shadcn/button'
+import { FilmTitle } from './kit/film-title'
 
 /** What the last decision did, and on which film (`item`, to take it
  * back, and its `title`). */
@@ -351,19 +352,14 @@ function Suggestion({
         />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2xs">
-        <a
+        <FilmTitle
+          title={candidate.title}
+          year={candidate.year}
+          original={candidate.originalTitle}
           href={candidate.link}
-          rel="noreferrer"
-          target="_blank"
-          className="font-display text-row-title text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
-        >
-          {label}
-        </a>
-        {candidate.originalTitle && (
-          <span className="text-meta text-ink-2">
-            {QUEUE.original(candidate.originalTitle)}
-          </span>
-        )}
+          newTab
+          titleClassName="font-display text-row-title text-ink [&_a]:decoration-rule [&_a]:underline-offset-3 [&_a:hover]:decoration-ink"
+        />
         {details && <span className="text-meta">{details}</span>}
         {candidate.overview ? (
           <p className="line-clamp-2 text-meta text-ink-2">

@@ -33,6 +33,7 @@ import {
 } from './rating-draft'
 import { RatingDisc } from './person-marks'
 import { RATINGS } from './ratings.copy'
+import { FilmTitle } from './kit/film-title'
 import { buttonVariants } from './kit/button-variants'
 import { Button } from './shadcn/button'
 
@@ -843,18 +844,14 @@ function CardDetails({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-sm">
       <div className="flex flex-col gap-2xs">
-        <h2
-          ref={titleRef}
+        <FilmTitle
+          as="h2"
+          titleRef={titleRef}
           tabIndex={-1}
-          className="font-display text-title outline-none"
-        >
-          {shown}
-        </h2>
-        {original && (
-          <p className="text-meta font-light text-ink-2">
-            {RATINGS.original(original)}
-          </p>
-        )}
+          title={shown}
+          original={original}
+          titleClassName="font-display text-title outline-none"
+        />
       </div>
       <Meta
         parts={[
