@@ -180,52 +180,82 @@ export function Latest({
           ))}
         </ol>
       )}
-      {tonight ? (
-        <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-          <a
-            href={sessionPath(s.id)}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {latest.billboard}
-          </a>
-          <a
-            href={feedbackPath(s.id)}
-            className={buttonVariants({ variant: 'link' })}
-          >
-            {latest.feedback}
-          </a>
-        </div>
-      ) : s.open ? (
-        <div className="flex flex-col items-start gap-md rounded-field bg-card-stock p-lg text-card-stock-ink">
-          <p className="font-hand text-hand-large leading-tight">
-            {latest.open}
-          </p>
-          <p className="text-evidence text-pretty">{latest.openText}</p>
-          <a
-            href={feedbackPath(s.id)}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {latest.feedback}
-          </a>
-        </div>
-      ) : (
-        <p className="text-meta text-ink-2">
-          {s.chosen ? latest.chosen(s.chosen.title) : latest.nothing}
-        </p>
-      )}
-      <a
-        href={repeatPath(s.id)}
-        className="flex min-h-touch items-center gap-sm border-t border-dashed border-rule pt-md text-link text-ink no-underline"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="font-display text-meta-strong">{latest.again}</span>{' '}
-          <span className="text-ink-2">
-            {latest.againWhat(who, s.constraints)}
-          </span>
-        </span>
-        <RowArrow className="shrink-0" />
-      </a>
+      <LatestNext session={s} tonight={tonight} />
+      <LatestAgain session={s} who={who} />
     </section>
+  )
+}
+
+/** What comes next for the latest Sessão: on its night, the Cartaz and
+ * the Feedback; from the next day, the card-stock box asking for the
+ * Feedback while it is open; once told, the film they saw. */
+function LatestNext({
+  session: s,
+  tonight,
+}: {
+  session: LatestSession
+  tonight: boolean
+}) {
+  const { latest } = HOME
+  if (tonight)
+    return (
+      <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+        <a
+          href={sessionPath(s.id)}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {latest.billboard}
+        </a>
+        <a
+          href={feedbackPath(s.id)}
+          className={buttonVariants({ variant: 'link' })}
+        >
+          {latest.feedback}
+        </a>
+      </div>
+    )
+  if (s.open)
+    return (
+      <div className="flex flex-col items-start gap-md rounded-field bg-card-stock p-lg text-card-stock-ink">
+        <p className="font-hand text-hand-large leading-tight">{latest.open}</p>
+        <p className="text-evidence text-pretty">{latest.openText}</p>
+        <a
+          href={feedbackPath(s.id)}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {latest.feedback}
+        </a>
+      </div>
+    )
+  return (
+    <p className="text-meta text-ink-2">
+      {s.chosen ? latest.chosen(s.chosen.title) : latest.nothing}
+    </p>
+  )
+}
+
+/** The same request again. */
+function LatestAgain({
+  session: s,
+  who,
+}: {
+  session: LatestSession
+  who: ReturnType<typeof attendeesOf>
+}) {
+  const { latest } = HOME
+  return (
+    <a
+      href={repeatPath(s.id)}
+      className="flex min-h-touch items-center gap-sm border-t border-dashed border-rule pt-md text-link text-ink no-underline"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="font-display text-meta-strong">{latest.again}</span>{' '}
+        <span className="text-ink-2">
+          {latest.againWhat(who, s.constraints)}
+        </span>
+      </span>
+      <RowArrow className="shrink-0" />
+    </a>
   )
 }
 
