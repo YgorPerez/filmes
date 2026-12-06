@@ -2,7 +2,7 @@
 // its seasons, from its Episódios.
 
 import { Effect } from 'effect'
-import { num } from '../sqlite/row.ts'
+import { num, numOrNull } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
 /** How many seasons show `id` has with episodes, the specials (season 0)
@@ -18,6 +18,33 @@ export const showSeasons = (
       id,
     )
     .pipe(Effect.map((row) => (row === undefined ? 0 : num(row, 'n'))))
+
+/** What a card says of a title's kind (#510): a show's last year and
+ * seasons; a film has neither. */
+export interface TitleSpan {
+  readonly kind: 'film' | 'show'
+  /** The year a show ended; null for a film or a show still running. */
+  readonly endYear: number | null
+  /** A show's seasons with episodes, season 0 left out; null for a film. */
+  readonly seasons: number | null
+}
+
+/** The span of title `id`, of `kind`. */
+export const titleSpan = (
+  db: Connection,
+  id: string,
+  kind: 'film' | 'show',
+): Effect.Effect<TitleSpan, SqliteError> =>
+  kind === 'film'
+    ? Effect.succeed({ kind, endYear: null, seasons: null })
+    : Effect.gen(function* () {
+        const row = yield* db.get('SELECT ano_fim FROM filmes WHERE id = ?', id)
+        return {
+          kind,
+          endYear: row === undefined ? null : numOrNull(row, 'ano_fim'),
+          seasons: yield* showSeasons(db, id),
+        }
+      })
 
 /** A show as its Cartaz card says it: "série · 3 temporadas · episódios
  * de ~45 min". */

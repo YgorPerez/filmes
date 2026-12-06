@@ -18,6 +18,18 @@
 //     sinopse-<id>-en-US           GET /movie/<id>?language=en-US, for the English synopsis
 //                                  of a film with no pt-BR one, with the same id
 //
+// A Série de TV [show] (#510) has the same /find, which answers it in
+// `tv_results` instead of `movie_results`; its trailer and English synopsis
+// come from /tv/<id> under their own keys (a TMDB tv id and a movie id may
+// be the same number), and so does its age rating:
+//
+//     videos-tv-<id>               GET /tv/<id>/videos?language=pt-BR&include_video_language=pt,en
+//     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
+//     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
+//
+// Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs
+// anyway gives the same id.
+//
 // The search takes the title as the export gave it; the hash tells apart
 // titles with the same slug. The import and the card are two profiles of the
 // one API, as in the Python (`TMDB` and `CapasTMDB`): each is switched off
@@ -191,10 +203,27 @@ const detailsOf = (answer: CachedAnswer | undefined): FilmDetails | null => {
   }
 }
 
-/** The TMDB id of the film a /find answered. */
-const foundId = (answer: CachedAnswer | undefined) => {
+/** What a /find answered: a film's entry, else a show's. */
+interface Found {
+  /** The path's prefix of its endpoints. */
+  readonly path: '/movie' | '/tv'
+  /** The prefix of its keys besides the /find's. */
+  readonly prefix: '' | 'tv-'
+  readonly entry: unknown
+}
+
+const foundOf = (answer: CachedAnswer | undefined): Found | undefined => {
   const [film] = list(field(answer?.body, 'movie_results'))
-  const id = field(film, 'id')
+  if (film !== undefined) return { path: '/movie', prefix: '', entry: film }
+  const [show] = list(field(answer?.body, 'tv_results'))
+  return show === undefined
+    ? undefined
+    : { path: '/tv', prefix: 'tv-', entry: show }
+}
+
+/** The TMDB id of what a /find answered. */
+const idOf = (found: Found | undefined) => {
+  const id = field(found?.entry, 'id')
   return Number.isSafeInteger(id) ? String(id) : undefined
 }
 
@@ -228,14 +257,41 @@ const overviewOf = (body: unknown) =>
   pyStrip(text(field(body, 'overview'))) || null
 
 const cardOf = (answer: CachedAnswer | undefined): Card => {
-  const [film] = list(field(answer?.body, 'movie_results'))
-  const poster = field(film, 'poster_path')
-  const title = field(film, 'title')
+  const found = foundOf(answer)
+  const entry = found?.entry
+  const poster = field(entry, 'poster_path')
+  const title = field(entry, found?.path === '/tv' ? 'name' : 'title')
   return {
     poster: truthy(poster) ? `${IMAGES}${String(poster)}` : null,
     titlePt: truthy(title) ? String(title) : null,
-    overview: overviewOf(film),
+    overview: overviewOf(entry),
   }
+}
+
+/** A show's age rating as TMDB gives it, for one country. */
+interface TmdbAgeRating {
+  /** ISO 3166-1: BR or US. */
+  readonly country: 'BR' | 'US'
+  /** "16", "TV-14". */
+  readonly label: string
+  /** The day it was fetched. */
+  readonly date: string
+  readonly factId: string
+}
+
+/** The BR rating of a /tv/<id>/content_ratings answer, else the US one. */
+const contentRatingOf = (
+  answer: CachedAnswer | undefined,
+  factId: string,
+): TmdbAgeRating | undefined => {
+  const ratings = list(field(answer?.body, 'results'))
+  for (const country of ['BR', 'US'] as const) {
+    const rated = ratings.find((r) => field(r, 'iso_3166_1') === country)
+    const label = pyStrip(text(field(rated, 'rating')))
+    if (label !== '')
+      return { country, label, date: answer?.fetchedOn ?? '', factId }
+  }
+  return undefined
 }
 
 export class Tmdb extends Context.Service<
@@ -279,6 +335,11 @@ export class Tmdb extends Context.Service<
     readonly trailer: (
       tconst: string,
     ) => Effect.Effect<string | null, SourceError, Run>
+    /** A show's content rating, BR first, then US; `undefined` for a
+     * film, with no answer or with neither. */
+    readonly contentRating: (
+      tconst: string,
+    ) => Effect.Effect<TmdbAgeRating | undefined, SourceError, Run>
     /** The pt-BR overview of the card's lookup, else the English one of
      * the film it gave; `null` with no answer or no overview. */
     readonly synopsis: (
@@ -346,27 +407,43 @@ export class Tmdb extends Context.Service<
         card: (tconst) => Effect.map(find(tconst), cardOf),
         trailer: (tconst) =>
           Effect.gen(function* () {
-            const id = foundId(yield* find(tconst))
-            if (id === undefined) return null
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found === undefined || id === undefined) return null
             return trailerOf(
-              yield* ask(POSTERS, `videos-${id}`, `/movie/${id}/videos`, {
-                language: 'pt-BR',
-                include_video_language: 'pt,en',
-              }),
+              yield* ask(
+                POSTERS,
+                `videos-${found.prefix}${id}`,
+                `${found.path}/${id}/videos`,
+                { language: 'pt-BR', include_video_language: 'pt,en' },
+              ),
+            )
+          }),
+        contentRating: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined) return undefined
+            const key = `classificacao-tv-${id}`
+            return contentRatingOf(
+              yield* ask(POSTERS, key, `/tv/${id}/content_ratings`),
+              `${POSTERS.folder}:${key}`,
             )
           }),
         synopsis: (tconst) =>
           Effect.gen(function* () {
-            const found = yield* find(tconst)
-            const [film] = list(field(found?.body, 'movie_results'))
-            const pt = overviewOf(film)
+            const found = foundOf(yield* find(tconst))
+            const pt = overviewOf(found?.entry)
             if (pt !== null) return { text: pt, language: 'pt' as const }
-            const id = foundId(found)
-            if (id === undefined) return null
+            const id = idOf(found)
+            if (found === undefined || id === undefined) return null
             const en = overviewOf(
-              (yield* ask(POSTERS, `sinopse-${id}-en-US`, `/movie/${id}`, {
-                language: 'en-US',
-              }))?.body,
+              (yield* ask(
+                POSTERS,
+                `sinopse-${found.prefix}${id}-en-US`,
+                `${found.path}/${id}`,
+                { language: 'en-US' },
+              ))?.body,
             )
             return en === null ? null : { text: en, language: 'en' as const }
           }),
