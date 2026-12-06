@@ -62,10 +62,10 @@ import {
   ratingsFromEngine,
   tasteSummaryOf,
 } from './ratings'
-import { traktLink } from './trakt'
+import { traktLink } from './trakt-page'
 
 /** Whoever is logged in, as the login reads her (`appPoster`). */
-type LoggedIn = ReturnType<typeof appPoster>['owner']
+type LoggedIn = Awaited<ReturnType<typeof appPoster>>['owner']
 
 /** A TMDB suggestion for a queued film, as the page shows it. */
 export type QueueSuggestion = {
@@ -452,6 +452,8 @@ function importRefusal(
     case 'unknown_import':
     case 'ambiguous_import':
       return 'item'
+    case 'quota_exceeded':
+      return 'limite-imports'
     default:
       logEngineError(outcome)
       return failureOf(outcome)
@@ -572,19 +574,19 @@ const appImports = () => importsFromEngine(appEngine())
 export const appImportsPage = async (person: string, viewer: string) => {
   const page = await importsPage(person, viewer, appImports())
   return page && page !== 'unknown'
-    ? { ...page, traktLink: traktLink(page.person) }
+    ? { ...page, traktLink: await traktLink(page.person) }
     : page
 }
 
 export const appQueuePage = () => queuePage(appImports())
 
-export const serveImportAction = (request: Request, person: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveImportAction = async (request: Request, person: string) => {
+  const { owner, origin } = await appPoster(request)
   return importAction(request, person, owner, appImports(), origin)
 }
 
-export const serveQueueAction = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveQueueAction = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return queueAction(request, owner, appImports(), origin)
 }
 
@@ -612,7 +614,7 @@ export const appTasteSummary = (owner: { person: string }) =>
   tasteSummaryOf(owner, appRatings())
 
 /** Pronto's route for the app: the logged-in Dono, the process's engine. */
-export const serveRate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveRate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return rateAction(request, owner, appRatings(), origin)
 }

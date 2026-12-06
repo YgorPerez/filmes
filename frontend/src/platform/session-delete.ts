@@ -10,7 +10,7 @@ const backTo = (value: FormDataEntryValue | null) =>
   typeof value === 'string' && BACK.has(value) ? value : SESSIONS_PATH
 
 export async function serveSessionDeletion(request: Request, id: string) {
-  const { owner, origin } = appPoster(request)
+  const { owner, origin } = await appPoster(request)
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
 

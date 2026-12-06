@@ -1,0 +1,121 @@
+// The Link de reivindicação on the app (#521, map #458): a keeper makes it
+// on `/pessoas/<slug>/entregar`, and whoever opens `/reivindicar?chave=...`
+// sees the Pessoa's name and signs in with Google to become her. The engine
+// keeps the token's hash and says whether it still works; on top, the key
+// carries an HMAC with the Session link's key (`session-link.ts`), so a key
+// the app never issued is refused before the engine reads anything. The
+// key rides in the query, which the Nginx log leaves out, as the Session
+// link's does. Server only.
+
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import {
+  claimByLink,
+  readClaimLink,
+  type ClaimByLink,
+  type ClaimLinkRead,
+  type Engine,
+  type GoogleIdentity,
+} from '@filmes/engine'
+import { CLAIM_PATH, claimPagePath } from '#/content/claim-link-address'
+import { MY_TASTE } from '#/content/paths'
+import { appLinkEngine, logEngineError } from './engine'
+import { serverEnv } from './server-env'
+import { signingKey } from './session-link'
+
+const KEY_SHAPE = /^[\w-]{43}\.[\w-]{43}$/u
+
+const sign = (token: string, key: Uint8Array) =>
+  createHmac('sha256', key)
+    .update('claim-link:v1\0')
+    .update(token)
+    .digest('base64url')
+
+/** The link's key: the engine's token and its signature. */
+export function signed(token: string, database: string): string | null {
+  const key = signingKey(database, true)
+  return key === null ? null : `${token}.${sign(token, key)}`
+}
+
+/** The engine's token inside a key the app issued, or null. */
+function verifiedToken(
+  chave: string | undefined,
+  database: string,
+): string | null {
+  if (chave === undefined || !KEY_SHAPE.test(chave)) return null
+  const [token = '', signature = ''] = chave.split('.')
+  const key = signingKey(database, false)
+  return key !== null &&
+    timingSafeEqual(Buffer.from(signature), Buffer.from(sign(token, key)))
+    ? token
+    : null
+}
+
+/** What `/reivindicar` shows: the Pessoa, or why the link gives none. */
+export async function claimPage(
+  chave: string | undefined,
+  engine: Engine,
+  database: string,
+): Promise<ClaimLinkRead | null> {
+  const token = verifiedToken(chave, database)
+  if (token === null) return { status: 'unknown' }
+  const read = await engine.run(readClaimLink(token))
+  if (read.exitCode === 0) return read.output
+  logEngineError(read)
+  return null
+}
+
+/** The Google login came back for a claim: the account becomes the
+ * Pessoa, or the reason it does not; null when the engine failed. */
+async function claimWithLink(
+  chave: string,
+  identity: GoogleIdentity,
+  engine: Engine,
+  database: string,
+): Promise<ClaimByLink | null> {
+  const token = verifiedToken(chave, database)
+  if (token === null) return { kind: 'refused', reason: 'unknown' }
+  const done = await engine.run(claimByLink({ token, identity }))
+  if (done.exitCode === 0) return done.output
+  logEngineError(done)
+  return null
+}
+
+/** The address a keeper sends: the public page with the signed key. */
+export const claimAddress = (chave: string, origin: string) =>
+  new URL(`${CLAIM_PATH}?chave=${chave}`, origin).href
+
+/** The login's claims, on the process's engine with no Conta. */
+export const claimsFromEngine = (engine: Engine, database: string) => ({
+  claim: (chave: string, identity: GoogleIdentity) =>
+    claimWithLink(chave, identity, engine, database),
+})
+
+/** Where the login goes after a claim: her own page, signed in as the
+ * account (`account`), or back to the link's page with the reason. A link
+ * that stopped working shows why by itself. */
+export function claimLanding(
+  chave: string,
+  done: ClaimByLink | null,
+):
+  | { location: string; account: string; email: string }
+  | { location: string; account: null } {
+  if (done === null)
+    return { location: '/entrar?recusa=indisponivel', account: null }
+  if (done.kind === 'account')
+    return {
+      location: MY_TASTE,
+      account: done.account,
+      email: done.login.email,
+    }
+  const refusal =
+    done.reason === 'has_ratings'
+      ? 'notas'
+      : done.reason === 'email_taken'
+        ? 'email'
+        : undefined
+  return { location: claimPagePath(chave, refusal), account: null }
+}
+
+/** `/reivindicar` for the app: no Conta, as the Session link. */
+export const appClaimPage = (chave: string | undefined) =>
+  claimPage(chave, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)

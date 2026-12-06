@@ -4,8 +4,6 @@
 // no release date), the media franchise Universo Estelar and the Díptico dos
 // Lados, two films with the same date. Rosa saw Cais 2 only; Teo saw nothing.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   billboardModel,
@@ -17,7 +15,7 @@ import {
   type RecommendSessionRequest,
   type SessionRecommendation,
 } from '../../../src/index.ts'
-import { useFixture, type Fixture } from '../../fixture.ts'
+import { doc, useFixture, type Fixture } from '../../fixture.ts'
 import { engineRecommendation, titles } from '../support.ts'
 
 const CAIS = 'tt9016501'
@@ -158,7 +156,7 @@ const open = (
   fixture.ok(recommendSession({ count: 100, ...request }))
 
 const stored = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   const front = yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as { context: { constraints?: Array<Record<string, unknown>> } }

@@ -38,7 +38,7 @@ import {
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
 import type { SessionLinkSearch } from '#/content/session-link-address'
 import { ownVotePath } from '#/content/session-votes-address'
-import { appEngine, logEngineError } from './engine'
+import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Note, type Notes } from './notes'
 import {
@@ -336,28 +336,28 @@ export const appSessionLink = (
 ) =>
   resolveSessionLink(
     search,
-    appEngine(),
+    appLinkEngine(),
     serverEnv().AUTH_DATABASE_PATH,
     viewer,
   )
 
 /** A link issued for a Session that closed since (#275), for the app. */
 export const appClosedSessionLink = (search: SessionLinkSearch) =>
-  closedSessionLink(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+  closedSessionLink(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The group swipe's deck (#182), for the app, as `viewer` opens it. */
 export const appVoteDeck = (
   search: SessionLinkSearch & { fora?: string | undefined },
   viewer: string | null,
-) => voteDeck(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+) => voteDeck(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */
-export const serveVotes = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveVotes = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return voteAction(
     request,
-    appEngine(),
+    appLinkEngine(),
     serverEnv().AUTH_DATABASE_PATH,
     origin,
     owner?.person ?? null,
@@ -365,8 +365,8 @@ export const serveVotes = (request: Request) => {
 }
 
 /** The reply's route for the app. */
-export const serveReply = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveReply = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return replyAction(request, owner, id, appBillboards(), appNotes(), origin)
 }
 
@@ -374,21 +374,21 @@ export const serveReply = (request: Request, id: string) => {
 
 /** The Perguntas par a par page of a Link da Sessão, for the app. */
 export const appPairwisePage = (search: SessionLinkSearch) =>
-  pairwisePage(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+  pairwisePage(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a Presente's answer, for the app. */
 export const servePairwiseAnswer = (request: Request) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return pairwiseAnswerAction(
     request,
-    appEngine(),
+    appLinkEngine(),
     AUTH_DATABASE_PATH,
     APP_ORIGIN,
   )
 }
 
 /** The route of the Dono's decision on the answers, for the app. */
-export const servePairwiseDecision = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const servePairwiseDecision = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return pairwiseDecisionAction(request, owner, id, appEngine(), origin)
 }

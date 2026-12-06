@@ -15,7 +15,7 @@ import {
   type EngineServices,
   type Run,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 
 const IARA = { name: 'Iara', email: 'iara@example.org' }
@@ -52,7 +52,8 @@ const errorOf = async <A, E>(
 }
 
 describe('recordSeenBatch', () => {
-  test('20 films in one call are 20 Já vistos in one commit, and unseen removes them', async () => {
+  // One commit is git's: on `sqlite`, one transaction (data-store tests).
+  test.skipIf(onSqlite)('20 films in one call are 20 Já vistos in one commit, and unseen removes them', async () => {
     const fixture = useFixture()
     git(fixture, 'init', '--quiet', '-b', 'master')
     git(fixture, 'add', '--all')

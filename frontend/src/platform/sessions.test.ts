@@ -330,6 +330,8 @@ describe('sessionRequestAction refusing', () => {
     ['invalid_usage', '--idioma vazio', 'pedido'],
     ['unknown_person', 'não há Pessoa', 'pessoa'],
     ['ambiguous_person', 'duas Pessoas', 'pessoa'],
+    ['quota_exceeded', 'já tem 30 Sessões abertas', 'limite-sessoes'],
+    ['rate_limited', 'muitas gravações', 'indisponivel'],
     ['missing_database', 'sem banco', 'falha'],
     ['outdated_database', 'outro schema', 'falha'],
     ['internal', 'SqliteError: no such column: par_a_par', 'falha'],
