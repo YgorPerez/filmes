@@ -24,7 +24,7 @@ export const readQueue = createServerFn({ method: 'GET' })
 
 /** A mapped CSV's preview (#645): its first rows resolved, nothing
  * written. A POST, for the file's text. */
-export const previewCsvFile = createServerFn({ method: 'POST' })
+const previewCsvFile = createServerFn({ method: 'POST' })
   .middleware([ownerMiddleware])
   .validator(csvPreviewRequest)
   .handler(async ({ context, data }) => {

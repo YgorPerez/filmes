@@ -72,10 +72,7 @@ const COLUMNS = ['imdb', 'title', 'year', 'date', 'rating'] as const
 /** The mapping, checked against the header: `invalid_usage` when it names
  * no film, a column the file lacks, a Nota without its scale or a kind
  * that does not exist. */
-export const checkMapping = (
-  mapping: CsvMapping,
-  header: readonly string[],
-): void => {
+const checkMapping = (mapping: CsvMapping, header: readonly string[]): void => {
   if (!CSV_FILE_KINDS.includes(mapping.kind))
     throw usage('o tipo do CSV é Notas, Já vistos ou Watchlist')
   if (!mapping.imdb && !mapping.title)
@@ -110,11 +107,11 @@ const delimiterOf = (text: string): string => {
 }
 
 /** A reader over the text, with its delimiter. */
-export const csvReader = (text: string): CsvDictReader =>
+const csvReader = (text: string): CsvDictReader =>
   new CsvDictReader(text, delimiterOf(text))
 
 /** The header's columns; `invalid_file` when the text is no CSV. */
-export const csvHeader = (name: string, text: string): string[] => {
+const csvHeader = (name: string, text: string): string[] => {
   try {
     return [...(csvReader(text).fieldnames ?? [])]
   } catch (error) {
@@ -141,7 +138,7 @@ const ratingOf = (cell: string, scale: CsvScale, where: string): number => {
 }
 
 /** The Nota on the Notas' 0.5 to 5, to the nearest half. */
-export const toNota = (rating: number, scale: CsvScale): number =>
+const toNota = (rating: number, scale: CsvScale): number =>
   Math.max(0.5, Math.round((rating / scale) * 10) / 2)
 
 const DMY = /^([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4})$/
