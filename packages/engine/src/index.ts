@@ -900,21 +900,6 @@ export {
   type SetProfilePublicResult,
 } from './social/profile.ts'
 export {
-  listClone,
-  listCreate,
-  listDelete,
-  listEdit,
-  listGet,
-  listsOf,
-  type FilmListItemInput,
-  type FilmListItemJson,
-  type FilmListJson,
-  type ListCreateInput,
-  type ListEditInput,
-  type ListGetInput,
-  type ListsOfInput,
-} from './social/lists.ts'
-export {
   DIARY_PAGE_SIZE,
   WRITEUP_MAX,
   diaryAdd,
@@ -932,6 +917,49 @@ export {
   type DiaryRemoveResult,
 } from './social/diary.ts'
 export type { DiaryEntry } from './social/diary-file.ts'
+export {
+  listClone,
+  listCreate,
+  listDelete,
+  listEdit,
+  listGet,
+  listsOf,
+  type FilmListItemInput,
+  type FilmListItemJson,
+  type FilmListJson,
+  type ListCreateInput,
+  type ListEditInput,
+  type ListGetInput,
+  type ListsOfInput,
+} from './social/lists.ts'
+export {
+  heart,
+  unheart,
+  type HeartInput,
+  type HeartResult,
+} from './social/hearts.ts'
+export {
+  COMMENT_MAX,
+  COMMENT_PAGE_SIZE,
+  comment,
+  commentEdit,
+  commentRemove,
+  publicComments,
+  type CommentEditInput,
+  type CommentInput,
+  type CommentPage,
+  type CommentRemoveInput,
+  type CommentRemoveResult,
+  type CommentsInput,
+  type PublicCommentJson,
+} from './social/comments.ts'
+export type { PublicComment } from './social/comment-file.ts'
+export {
+  socialCounts,
+  type SocialCount,
+  type SocialCountsInput,
+} from './social/social-counts.ts'
+export { socialTarget } from './social/targets.ts'
 export {
   FOLLOW_PAGE_SIZE,
   follow,

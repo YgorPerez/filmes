@@ -590,6 +590,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Seguir (#597).
   self_follow: 'indisponivel',
   no_account: 'indisponivel',
+  // Not met on create: a Curtida or a Comentário público (#601).
+  invalid_target: 'indisponivel',
+  self_heart: 'indisponivel',
   // Past the Conta's quota of Pessoas (#527); the others are not met on
   // create.
   people_quota: 'limite-pessoas',
@@ -599,7 +602,6 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   self_block: 'indisponivel',
   self_flag: 'indisponivel',
   not_admin: 'indisponivel',
-  invalid_target: 'indisponivel',
   invalid_reason: 'indisponivel',
   text_required: 'indisponivel',
   text_too_long: 'indisponivel',
