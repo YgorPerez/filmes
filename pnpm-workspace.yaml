@@ -28,7 +28,7 @@ catalog:
   # The workspace's Vite is the Vite+ core, and Vitest is the one it brings
   # (`vp toolchain`). The three go up together.
   vite: npm:@voidzero-dev/vite-plus-core@1.3.0
-  vite-plus: 1.3.0
+  vite-plus: 1.5.1
   vitest: 5.0.5
 
 # Packages whose post-install script may run. pnpm blocks the ones not on the
