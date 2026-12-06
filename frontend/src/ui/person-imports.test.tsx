@@ -509,6 +509,23 @@ describe('PersonImportsScreen', () => {
     ).toBe(
       'O ZIP do Trakt entrou: entraram 1 Nota nova e 1 Já visto novo. 2 filmes ficaram de fora: o Catálogo do filmes não tem.',
     )
+    // Séries de TV and episodes count apart from the films (#514).
+    expect(
+      COPY.notices.trakt({
+        facts: 1,
+        ratings: 1,
+        seen: 0,
+        shows: 2,
+        episodes: 5,
+      }),
+    ).toBe(
+      'O ZIP do Trakt entrou: entraram 1 Nota nova. Séries de TV: entraram 2 séries e 5 episódios.',
+    )
+    expect(
+      COPY.notices.trakt({ facts: 0, ratings: 0, seen: 0, episodes: 1 }),
+    ).toBe(
+      'O ZIP do Trakt entrou: nada novo, esses filmes já estavam aqui. Séries de TV: entraram 1 episódio.',
+    )
     expect(COPY.notices.rss({ facts: 5, ratings: 0, seen: 3 })).toBe(
       'Perfil do Letterboxd lido: entraram 3 Já vistos novos.',
     )

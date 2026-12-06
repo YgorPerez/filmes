@@ -161,6 +161,10 @@ export type ImportDone = {
   watchlist?: number
   /** Trakt, IMDb, Simkl or TV Time films the Catalog could not resolve. */
   outside?: number
+  /** Trakt (#514): Séries de TV with a new Nota or on the watchlist, and
+   * episodes new in her history, apart from the films. */
+  shows?: number
+  episodes?: number
 }
 
 export type QueueDone = {
@@ -278,6 +282,8 @@ function runImport(
         (r) => ({
           ...filed('trakt', r),
           outside: r.unresolved.length,
+          shows: sum(r.newShowFacts),
+          episodes: r.episodes.new,
         }),
       )
     case 'imdb':
@@ -526,6 +532,8 @@ export async function importAction(
       iguais: done.repeated || undefined,
       lista: done.watchlist || undefined,
       fora: done.outside,
+      series: done.shows || undefined,
+      episodios: done.episodes || undefined,
     })}`,
   )
 }

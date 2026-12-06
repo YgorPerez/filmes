@@ -24,7 +24,13 @@ describe('the Imports routes', () => {
     ).toEqual({ mudaram: 1, mudou: 'Maré Baixa~9~1', iguais: 2 })
     expect(
       doneOf(
-        importsSearch({ feito: 'trakt', notas: '1', mudou: 'Maré Baixa~9~1' }),
+        importsSearch({
+          feito: 'trakt',
+          notas: '1',
+          mudou: 'Maré Baixa~9~1',
+          series: '2',
+          episodios: '5',
+        }),
       ),
     ).toEqual({
       notice: 'trakt',
@@ -36,6 +42,8 @@ describe('the Imports routes', () => {
       repeated: 0,
       watchlist: 0,
       outside: undefined,
+      shows: 2,
+      episodes: 5,
     })
     expect(
       person({ feito: '<b>', erro: 'x', novos: -1, fora: 'muitos' }),
