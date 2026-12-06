@@ -113,6 +113,8 @@ Para brincar com a fixture, os testes já montam o banco: `useFixture()` no Vite
 
 As fontes sob demanda leem a chave de `FILMES_OMDB_CHAVE`, `FILMES_DDD_CHAVE` e `FILMES_TMDB_CHAVE`; sem chave, a Recomendação sai com um aviso em `warnings`. As respostas ficam 30 dias em `FILMES_CACHE` (ou `<banco>-cache.sqlite`), que o `rebuild` não apaga. Com `FILMES_GRAVACOES=tests/fixture/gravacoes`, as fontes leem respostas gravadas em vez da rede, como nos testes. Falha passageira é tentada até 3 vezes; se persistir, a fonte fica desligada até o fim da execução.
 
+Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São Paulo o backup da noite (`packages/engine/src/data/nightly.ts`, #480): uma cópia `VACUUM INTO` do users.sqlite na pasta (as 7 mais novas e, antes delas, a mais nova de 4 semanas), o export para o clone do filmes-dados num commit "nightly export <data>" com as mensagens de `changes` desde o último, e o push pela fila de sempre, com o banner do admin quando falha.
+
 Um erro do motor sai como `{"error": {"code", "message"}}`, com código de saída diferente de 0; código 2 é uso inválido (`invalid_usage`).
 
 ## Pull requests
