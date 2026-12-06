@@ -301,6 +301,7 @@ export const VERSION_EXTRAS = [
   'shortfall',
   'warnings',
   'engine_order',
+  'removed',
 ] as const
 
 /** The version at the top of the frontmatter, shaped as an item of
