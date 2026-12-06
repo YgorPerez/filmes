@@ -642,6 +642,7 @@ export {
   type SkipSetupInput,
   type SkipSetupResult,
 } from './people/setup.ts'
+export { fewRatings, type FewRatingsRequest } from './people/rating-scale.ts'
 export {
   peopleCounts,
   personDelete,
