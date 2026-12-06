@@ -320,9 +320,7 @@ export async function appCartazPage(
     voteLink:
       sessionLink && ownerAttends ? ownVotePath(sessionLink, viewer) : null,
     nominateLink:
-      sessionLink && ownerAttends
-        ? ownNominatePath(sessionLink, viewer)
-        : null,
+      sessionLink && ownerAttends ? ownNominatePath(sessionLink, viewer) : null,
   }
 }
 

@@ -41,7 +41,10 @@ export function NominateInvite({ href }: { href: string }) {
       </p>
       <a
         href={href}
-        className={buttonVariants({ variant: 'option', className: 'self-start' })}
+        className={buttonVariants({
+          variant: 'option',
+          className: 'self-start',
+        })}
       >
         {NOMINATE.invite}
       </a>
@@ -147,7 +150,10 @@ export function NominatePage({
       {answer && <NominateResults answer={answer} link={link} />}
       <a
         href={back}
-        className={buttonVariants({ variant: 'option', className: 'self-start' })}
+        className={buttonVariants({
+          variant: 'option',
+          className: 'self-start',
+        })}
       >
         {NOMINATE.back}
       </a>
