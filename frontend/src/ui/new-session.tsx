@@ -18,7 +18,7 @@ import type {
 } from '#/platform/sessions'
 import { searchTagsFor } from '#/content/tag-search'
 import { DjPanel, DjSummary, usePanel } from './dj-panel'
-import { startingTags } from './tag-picker'
+import { startingTags } from './tag-chips'
 import { ImportsFrame } from './imports'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'

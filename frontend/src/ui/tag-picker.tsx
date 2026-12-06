@@ -4,6 +4,7 @@ import type { TagAnswer } from '#/platform/catalog-search'
 import { FIELD } from './kit/field'
 import { Icon } from './kit/icon'
 import { Option } from './kit/option'
+import { labelOf, type TagChip, type TagChips } from './tag-chips'
 import { TAG_PICKER } from './tag-picker.copy'
 
 // The tag picker (#588, map #455): "Subgênero ou tag" in the Painel. The
@@ -14,82 +15,27 @@ import { TAG_PICKER } from './tag-picker.copy'
 // posts `tags` and, for "só", `so-tags`. Before the JavaScript the popular
 // tags are checkboxes that post `tags`, and the sentence reads any other.
 
-/** A chosen tag: its English name (what the engine takes), how it reads,
- * and whether only its films stay. */
-export type TagChip = {
-  readonly name: string
-  readonly label: string
-  readonly only: boolean
-}
-
-/** How a tag reads: its pt-BR label, else its name. */
-const labelOf = (tag: Pick<TagMatch, 'name' | 'label'>) => tag.label ?? tag.name
-
-/** The chips a request asked for, labelled by the popular tags when one
- * of them is the tag. */
-export function startingTags(
-  asked: { tags?: readonly string[]; onlyTags?: readonly string[] },
-  popular: readonly PopularTag[],
-): TagChip[] {
-  const only = new Set(asked.onlyTags)
-  const names = [...new Set([...(asked.tags ?? []), ...only])]
-  return names.map((name) => {
-    const known = popular.find((tag) => tag.name === name)
-    return { name, label: known ? labelOf(known) : name, only: only.has(name) }
-  })
-}
-
-/** The summary line's items for the chips: "heist", "só time loop". */
-export const tagsSummary = (chips: readonly TagChip[]) =>
-  chips.map((chip) =>
-    chip.only ? TAG_PICKER.onlyItem(chip.label) : chip.label,
-  )
-
-/** The chips' state, as the Painel keeps it. */
-export function useTagChips(initial: () => TagChip[]) {
-  const [chips, setChips] = useState(initial)
-  return {
-    chips,
-    add: (tag: Pick<TagMatch, 'name' | 'label'>) =>
-      setChips((now) =>
-        now.some((chip) => chip.name === tag.name)
-          ? now
-          : [...now, { name: tag.name, label: labelOf(tag), only: false }],
-      ),
-    remove: (name: string) =>
-      setChips((now) => now.filter((chip) => chip.name !== name)),
-    setOnly: (name: string, only: boolean) =>
-      setChips((now) =>
-        now.map((chip) => (chip.name === name ? { ...chip, only } : chip)),
-      ),
-  }
-}
-
-export type TagChips = ReturnType<typeof useTagChips>
-
 const DEBOUNCE_MS = 300
 const MIN_LENGTH = 2
 
 /** The answer to what the field holds, searched once the Dono stops
- * typing; null with nothing to search. */
+ * typing; null with nothing to search, and "curta" under 2 letters. */
 function useTagSearch(
   query: string,
   search: (text: string) => Promise<TagAnswer>,
 ) {
-  const [answer, setAnswer] = useState<TagAnswer | null>(null)
+  const text = query.trim()
+  const short = text.length < MIN_LENGTH
+  const [found, setFound] = useState<TagAnswer | null>(null)
   const [searching, setSearching] = useState(false)
   const latest = useRef(0)
   useEffect(() => {
-    const text = query.trim()
     const run = ++latest.current
-    const land = (found: TagAnswer | null) => {
+    if (short) return
+    const land = (answer: TagAnswer) => {
       if (run !== latest.current) return
-      setAnswer(found)
+      setFound(answer)
       setSearching(false)
-    }
-    if (text.length < MIN_LENGTH) {
-      land(text === '' ? null : { query: text, refused: 'curta' })
-      return
     }
     const timer = setTimeout(() => {
       setSearching(true)
@@ -98,8 +44,14 @@ function useTagSearch(
       )
     }, DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [query, search])
-  return { answer, searching }
+  }, [text, short, search])
+  if (text === '') return { answer: null, searching: false }
+  if (short)
+    return {
+      answer: { query: text, refused: 'curta' } as TagAnswer,
+      searching: false,
+    }
+  return { answer: found, searching }
 }
 
 /** The two halves of a chip's mode: "puxa" and "só". */

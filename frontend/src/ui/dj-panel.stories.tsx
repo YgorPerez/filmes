@@ -6,7 +6,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { DjPanel, DjSummary, usePanel } from './dj-panel'
 import { DJ_PANEL } from './dj-panel.copy'
 import { ERA, POPULARITY } from './dj-panel.fixture'
-import { startingTags } from './tag-picker'
+import { startingTags } from './tag-chips'
 import { POPULAR_TAGS, searchFixtureTags } from './tag-picker.fixture'
 
 const MOODS = ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido']
