@@ -3,6 +3,8 @@
 // rating, read from the rebuilt SQLite, and from TMDB's extras (#563) the
 // cast with photos and characters, the BR certification when Wikidata has
 // no ClassInd, and the backdrop, and its top own tags in Portuguese (#565).
+// The extras `update` prefetched for the Candidatos (#568) are read from
+// `tmdb_extras`; only the other films ask TMDB.
 // Computed when a screen asks, never saved in a Session.
 
 import { Effect } from 'effect'
@@ -24,6 +26,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
 import { tagLabels, type TagLabels } from './tag-labels.ts'
+import { storedExtras } from './tmdb-extras.ts'
 import {
   CLASSIND,
   CLASSIND_BADGES,
@@ -366,11 +369,14 @@ export const filmDetails = (
     const tmdb = yield* Tmdb
     const labels = yield* tagLabels
     const found = yield* sqlite.read((db) =>
-      Effect.forEach(request.films, (film) => catalogDetails(db, film, labels)),
+      Effect.forEach(request.films, (film) =>
+        Effect.all([catalogDetails(db, film, labels), storedExtras(db, film)]),
+      ),
     )
-    return yield* Effect.forEach(found, (details) =>
-      Effect.map(tmdb.extras(details.id), (extras) =>
-        withExtras(details, extras),
+    return yield* Effect.forEach(found, ([details, stored]) =>
+      Effect.map(
+        stored === undefined ? tmdb.extras(details.id) : Effect.succeed(stored),
+        (extras) => withExtras(details, extras),
       ),
     )
   })

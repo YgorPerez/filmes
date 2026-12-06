@@ -350,11 +350,13 @@ SELECT DISTINCT ?item ?p ?valor${EXTRA_VARIABLES[group] ?? ''} WHERE {
     ?item ?p ?valor .
 }`
 
-/** `consulta_rotulos`: the labels and language codes of some items. */
+/** `consulta_rotulos`: the labels and language codes of some items; the
+ * `pt-br` label is a source of the Brazilian title (#467). */
 export const labelsQuery = (items: readonly string[]): string => `${PREFIXES}
-SELECT ?valor ?pt ?en ?mul ?codigo WHERE {
+SELECT ?valor ?pt ?ptbr ?en ?mul ?codigo WHERE {
     VALUES ?valor { ${items.map((item) => `wd:${item}`).join(' ')} }
     OPTIONAL { ?valor rdfs:label ?pt FILTER(LANG(?pt) = "pt") }
+    OPTIONAL { ?valor rdfs:label ?ptbr FILTER(LANG(?ptbr) = "pt-br") }
     OPTIONAL { ?valor rdfs:label ?en FILTER(LANG(?en) = "en") }
     OPTIONAL { ?valor rdfs:label ?mul FILTER(LANG(?mul) = "mul") }
     OPTIONAL { ?valor wdt:P218 ?codigo }

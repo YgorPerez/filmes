@@ -3,6 +3,7 @@
         "vars": [
             "valor",
             "pt",
+            "ptbr",
             "en",
             "mul",
             "codigo"
@@ -136,6 +137,11 @@
                     "value": "A Lista de Schindler",
                     "xml:lang": "pt"
                 },
+                "ptbr": {
+                    "type": "literal",
+                    "value": "Lista de Schindler, A",
+                    "xml:lang": "pt-br"
+                },
                 "en": {
                     "type": "literal",
                     "value": "Schindler's List",
@@ -189,12 +195,33 @@
                     "value": "Prohibited for children under 16",
                     "xml:lang": "en"
                 }
+            },
+            {
+                "valor": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q83495"
+                },
+                "pt": {
+                    "type": "literal",
+                    "value": "The Matrix",
+                    "xml:lang": "pt"
+                },
+                "ptbr": {
+                    "type": "literal",
+                    "value": "Matrix",
+                    "xml:lang": "pt-br"
+                },
+                "en": {
+                    "type": "literal",
+                    "value": "The Matrix",
+                    "xml:lang": "en"
+                }
             }
         ]
     },
     "meta": {
         "query-time-ms": 17,
-        "result-size-total": 11,
+        "result-size-total": 12,
         "warnings": []
     }
 }
