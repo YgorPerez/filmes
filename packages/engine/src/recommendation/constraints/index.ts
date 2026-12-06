@@ -30,6 +30,10 @@ import { similarModule, type SimilarRequest } from './similar.ts'
 import { triggerModule, type TriggerRequest } from './trigger.ts'
 import { unseenModule, type UnseenRequest } from './unseen.ts'
 import { yearModule, type YearRequest } from './year.ts'
+import {
+  watchlistOnlyModule,
+  type WatchlistOnlyRequest,
+} from './watchlist-only.ts'
 
 /** What a request can ask of the Restrições: each file's part. */
 export type ConstraintRequest = YearRequest &
@@ -45,7 +49,8 @@ export type ConstraintRequest = YearRequest &
   NoMoodRequest &
   OnlyMoodRequest &
   SeriesOrderRequest &
-  OnlyOursRequest
+  OnlyOursRequest &
+  WatchlistOnlyRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
 export const CONSTRAINT_MODULES: ReadonlyArray<
@@ -65,6 +70,7 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   onlyMoodModule,
   seriesOrderModule,
   onlyOursModule,
+  watchlistOnlyModule,
 ]
 
 type Modules<R> = ReadonlyArray<ConstraintModule<R>>
