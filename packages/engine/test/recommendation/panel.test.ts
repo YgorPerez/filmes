@@ -37,11 +37,13 @@ describe('a broken panel.toml', () => {
   const PANEL = readFileSync(join(ROOT, 'config/panel.toml'), 'utf8')
   const POPULARITY = PANEL.slice(
     PANEL.indexOf('[popularity]'),
-    PANEL.indexOf(']\n', PANEL.indexOf('steps', PANEL.indexOf('[popularity]'))) + 2,
+    PANEL.indexOf(
+      ']\n',
+      PANEL.indexOf('steps', PANEL.indexOf('[popularity]')),
+    ) + 2,
   )
 
-  const refusal = async (text: string) => {
-    const fixture = useFixture()
+  const refusal = async (fixture: Fixture, text: string) => {
     writeFileSync(join(fixture.config, 'panel.toml'), text)
     const out = await fixture.run(panelSliders)
     expect(out.exitCode).not.toBe(0)
@@ -50,19 +52,23 @@ describe('a broken panel.toml', () => {
 
   test('refuses a slider the engine does not have', async () => {
     expect(
-      await refusal(`${PANEL}\n[loudness]\nlabel = "x"\ndefault = 3\nsteps = []\n`),
+      await refusal(
+        useFixture(),
+        `${PANEL}\n[loudness]\nlabel = "x"\ndefault = 3\nsteps = []\n`,
+      ),
     ).toContain("a régua 'loudness' não existe no motor")
   })
 
   test('refuses a missing slider', async () => {
-    expect(await refusal(PANEL.replace(POPULARITY, ''))).toContain(
-      "falta a régua 'popularity'",
-    )
+    expect(
+      await refusal(useFixture(), PANEL.replace(POPULARITY, '')),
+    ).toContain("falta a régua 'popularity'")
   })
 
   test('refuses a slider without 5 steps', async () => {
     expect(
       await refusal(
+        useFixture(),
         PANEL.replace(
           POPULARITY,
           POPULARITY.replace(/ {2}\{ label = "bem desconhecido".*\n/, ''),
@@ -74,7 +80,11 @@ describe('a broken panel.toml', () => {
   test('refuses a default step outside 1 to 5', async () => {
     expect(
       await refusal(
-        PANEL.replace(POPULARITY, POPULARITY.replace('default = 3', 'default = 6')),
+        useFixture(),
+        PANEL.replace(
+          POPULARITY,
+          POPULARITY.replace('default = 3', 'default = 6'),
+        ),
       ),
     ).toContain("o passo padrão de 'popularity' vai de 1 a 5")
   })
