@@ -1,3 +1,4 @@
+import { MY_LISTS } from '#/content/list-form'
 import type { ProfileNotice } from '#/content/profile'
 import { buttonVariants } from './kit/button-variants'
 import { Alert, Notice } from './kit/status'
@@ -57,6 +58,9 @@ export function ProfileSwitch({
           className={buttonVariants({ variant: 'link' })}
         >
           {text.see}
+        </a>
+        <a href={MY_LISTS} className={buttonVariants({ variant: 'link' })}>
+          {text.lists}
         </a>
       </div>
     </Slip>

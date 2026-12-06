@@ -66,6 +66,8 @@ describe('ProfileScreen', () => {
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([
+      ['2 seguidores', '/u/ana/seguidores'],
+      ['segue 3', '/u/ana/seguindo'],
       // The title opens the entry's page (#602).
       ['O Farol de Areia', '/u/ana/diario/2026-11-20-1'],
       ['Mais recentes', '/u/ana'],

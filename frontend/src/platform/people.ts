@@ -593,6 +593,11 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Curtida or a Comentário público (#601).
   invalid_target: 'indisponivel',
   self_heart: 'indisponivel',
+  // Past the Conta's quota of Pessoas (#527); the others are not met on
+  // create.
+  people_quota: 'limite-pessoas',
+  sessions_quota: 'indisponivel',
+  imports_quota: 'indisponivel',
   // Not met on create: Moderação (#603).
   self_block: 'indisponivel',
   self_flag: 'indisponivel',

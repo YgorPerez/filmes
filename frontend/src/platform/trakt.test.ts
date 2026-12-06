@@ -9,7 +9,7 @@ import {
 import { makeEngine, TRAKT_REVOKED } from '@filmes/engine'
 import { Auth } from './auth'
 import { appEngine } from './engine'
-import { accountsFromEngine, ownersFromEngine } from './owners'
+import { accountsFromEngine } from './owners'
 import { peopleDirectory } from './people-directory'
 import { Trakt, traktConnection } from './trakt'
 import { handleTraktRequest, traktLink, traktPage } from './trakt-page'
@@ -30,7 +30,6 @@ async function signIn(fixture: Fixture, clock: Clock) {
     clientId: 'google-test',
     clientSecret: 'google-secret-test',
     databasePath,
-    owners: ownersFromEngine(engine),
     accounts: accountsFromEngine(engine),
     now: () => clock.now,
     fetch: async (input) =>
