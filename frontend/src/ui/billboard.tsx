@@ -34,6 +34,7 @@ import {
 import { AskRequest } from './billboard-ask'
 import { ReplyBar, ReplyBox, type BarPlace } from './billboard-reply'
 import { askedParts } from './billboard-request'
+import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
 import { buttonVariants } from './kit/button-variants'
 import { SessionQr } from './session-qr'
@@ -597,6 +598,11 @@ function Shelf({
             : BILLBOARD.empty}
         </p>
       )}
+      <RemovedStrip
+        billboard={billboard}
+        bringBack={marks.bringBack ?? []}
+        onChange={(bringBack) => change({ ...marks, bringBack })}
+      />
       <AskRequest
         billboard={billboard}
         marks={marks}

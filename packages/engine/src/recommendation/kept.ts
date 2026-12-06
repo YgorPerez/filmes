@@ -162,13 +162,23 @@ export interface RegenerateOptions {
   readonly replacing: Constraint | undefined
   readonly newMood: boolean
   readonly preservePositions: boolean
+  /** Films brought back past a tag Restrição (#538): kept, after the
+   * screen's films. */
+  readonly bringBack?: ReadonlyArray<string>
 }
 
 /** What stays and what was on the screen of the Session's current version,
  * and the warnings of the kept films that were not on it (`preparar`). */
 export const prepareRegenerate = (
   front: YamlMapping,
-  { keep, swapped, replacing, newMood, preservePositions }: RegenerateOptions,
+  {
+    keep,
+    swapped,
+    replacing,
+    newMood,
+    preservePositions,
+    bringBack = [],
+  }: RegenerateOptions,
 ): { readonly regenerate: Regenerate; readonly warnings: string[] } => {
   const version = currentVersion(front)
   const screen = shownFilms(version)
@@ -182,10 +192,16 @@ export const prepareRegenerate = (
   const attendees = yamlToJson(version.get('attendees') ?? null)
   const stored = storedBet(version)
   const bet = stored?.get('id')
-  const kept = keep.flatMap((id) => {
-    const position = positions.get(id)
-    return position === undefined ? [] : [[id, position] as const]
-  })
+  const last = Math.max(0, ...positions.values())
+  const kept = [
+    ...keep.flatMap((id) => {
+      const position = positions.get(id)
+      return position === undefined ? [] : [[id, position] as const]
+    }),
+    ...bringBack
+      .filter((id) => !positions.has(id))
+      .map((id, i) => [id, last + i + 1] as const),
+  ]
   const sums = preservePositions
     ? undefined
     : rankSums(
