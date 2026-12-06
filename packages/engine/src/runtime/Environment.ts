@@ -32,8 +32,11 @@
 //     FILMES_SQLITE_MMAP_MB  how much of the derived SQLite each connection
 //                          maps into memory, in MB (default 256; 0 turns it
 //                          off). The VPS has less RAM than the file (#889)
+//     FILMES_RESULT_CACHE_MB  how much memory the cache of heavy read
+//                          results may take, in MB (default 32; 0 turns it
+//                          off; #890)
 //
-// The last seven came after the Python engine (which never committed), so
+// The last eight came after the Python engine (which never committed), so
 // they are named in English like the app's `FILMES_DATABASE`. Environment
 // only, never local.toml: only the VPS pushes (ADR 0005).
 //
@@ -51,6 +54,10 @@ import { Weights } from './Weights.ts'
 /** The derived database's default `mmap_size`, in MB: moderate, as the
  * VPS has 3.9 GB of RAM for a database larger than that (#889). */
 const DEFAULT_MMAP_MB = 256
+
+/** The default bound of `ResultCache`, in MB: small, beside the database's
+ * map on a VPS of 3.9 GB (#890). */
+const DEFAULT_RESULT_CACHE_MB = 32
 
 /** The environment variables, as `process.env` gives them. */
 export type Vars = Readonly<Record<string, string | undefined>>
@@ -193,6 +200,9 @@ export interface EnvironmentShape {
   /** `FILMES_SQLITE_MMAP_MB` in bytes: the `mmap_size` of each connection
    * to the derived database (#889). */
   readonly sqliteMmapBytes: number
+  /** `FILMES_RESULT_CACHE_MB` in bytes: the bound of `ResultCache` (#890);
+   * 0 turns it off. */
+  readonly resultCacheBytes: number
   /** `FILMES_HOJE` when set. Code asks `Run` (or `Today`) for today, never
    * this. */
   readonly fixedToday: string | undefined
@@ -323,6 +333,14 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
       `FILMES_SQLITE_MMAP_MB inválido: '${mmap}' (um número de MB)`,
     )
 
+  const resultCache =
+    get('FILMES_RESULT_CACHE_MB') ?? String(DEFAULT_RESULT_CACHE_MB)
+  if (!/^\d{1,5}$/u.test(resultCache))
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_RESULT_CACHE_MB inválido: '${resultCache}' (um número de MB)`,
+    )
+
   const pinned = get('FILMES_HOJE')
   const today = pinned === undefined ? undefined : yield* checkToday(pinned)
 
@@ -336,6 +354,7 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     dataStore,
     maintenance: maintenance === '1',
     sqliteMmapBytes: Number(mmap) * 1024 * 1024,
+    resultCacheBytes: Number(resultCache) * 1024 * 1024,
     fixedToday: today,
     path: pathIn(paths),
     readConfig: (name, schema) =>

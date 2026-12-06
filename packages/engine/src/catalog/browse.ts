@@ -8,6 +8,7 @@
 // (keyset paging: `id` breaks every tie).
 
 import { Effect } from 'effect'
+import { cachedRead } from '../runtime/ResultCache.ts'
 import { resolvePerson } from '../people/people.ts'
 import { moodMembership } from '../recommendation/constraints/only-mood.ts'
 import { readMoods, resolveMoods, type Mood } from '../recommendation/moods.ts'
@@ -430,7 +431,7 @@ const servicesPage = (
  * award outside the config, a service that is
  * not a TMDB provider id or a cursor that is not this sort's, and
  * `unknown_person` on a name of no one. */
-export const browseCatalog = (
+const computeBrowseCatalog = (
   request: BrowseRequest,
 ): Effect.Effect<
   BrowsePage,
@@ -489,7 +490,7 @@ const options = (
  * the IMDb genres, the countries and the original languages, labelled in
  * Portuguese, the Climas, and the shelves: the curated lists, the awards
  * and the top rated (#658). */
-export const browseOptions: Effect.Effect<
+const computeBrowseOptions: Effect.Effect<
   BrowseOptions,
   EngineError | SqliteError,
   Sqlite | Environment
@@ -523,3 +524,27 @@ export const browseOptions: Effect.Effect<
     }),
   )
 })
+
+/** One page of the Galeria, from the cache of results when the data did
+ * not change (#890). Per viewer only when a filter reads a Pessoa's Já
+ * vistos or watchlist. Fails as `computeBrowseCatalog`. */
+export const browseCatalog = (request: BrowseRequest) =>
+  cachedRead(
+    'browseCatalog',
+    request,
+    {
+      perViewer:
+        request.person !== undefined ||
+        request.seen !== undefined ||
+        request.onWatchlist === true,
+    },
+    computeBrowseCatalog(request),
+  )
+
+/** The Galeria's filter values, from the cache of results (#890). */
+export const browseOptions = cachedRead(
+  'browseOptions',
+  null,
+  { perViewer: false },
+  computeBrowseOptions,
+)

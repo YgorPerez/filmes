@@ -23,6 +23,7 @@ import { AccountAccess } from './AccountAccess.ts'
 import { EngineError, type ErrorCode, type ErrorReason } from './EngineError.ts'
 import { Environment, type Vars } from './Environment.ts'
 import { Owner } from './Owner.ts'
+import { ResultCache } from './ResultCache.ts'
 import { Run } from './Run.ts'
 import { Today } from './Today.ts'
 
@@ -38,6 +39,7 @@ export type EngineServices =
   | Tmdb
   | Transport
   | ShelfCache
+  | ResultCache
 
 /** The on-demand sources, sharing one cache connection and one transport
  * (the network, or `FILMES_GRAVACOES`). */
@@ -76,6 +78,7 @@ export const engineLayer = (
         dataStoreLayer.pipe(Layer.provideMerge(Sqlite.layer)),
         sourcesLayer,
         ShelfCache.layer,
+        ResultCache.layer,
       ),
     ),
     Layer.provideMerge(Environment.layerFrom(vars)),
