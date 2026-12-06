@@ -53,12 +53,14 @@ interface Night {
 /** The fixture's filmes-dados committed and pushed to a bare remote, and
  * imported into a users.sqlite of the test's own: the VPS after the
  * cutover. */
-const nightOn = async (fixture: Fixture): Promise<Night> => {
+const nightOn = async (fixture: Fixture, history = false): Promise<Night> => {
   const remote = join(fixture.root, 'remote.git')
   git(fixture.root, 'init', '--quiet', '--bare', '-b', 'master', remote)
   git(fixture.data, 'init', '--quiet', '-b', 'master')
   git(fixture.data, 'add', '--all')
   git(fixture.data, 'commit', '--quiet', '-m', 'initial')
+  if (history)
+    git(fixture.data, 'commit', '--quiet', '--allow-empty', '-m', 'second')
   git(fixture.data, 'remote', 'add', 'origin', remote)
   git(fixture.data, 'push', '--quiet', '-u', 'origin', 'master')
   const backups = join(fixture.root, 'backups')
@@ -127,6 +129,28 @@ describe('the nightly export to filmes-dados', () => {
     expect(second).toMatchObject({ commit: null, changes: 0 })
     // The same day's copy is replaced.
     expect(readdirSync(backups)).toEqual(['users-2026-11-20.sqlite'])
+  })
+
+  test('a clone with history and nothing new still ends as one root commit with the same tree (#917)', async () => {
+    const fixture = useFixture()
+    const { remote, vars } = await nightOn(fixture, true)
+    const tree = git(fixture.data, 'rev-parse', 'HEAD^{tree}').trim()
+
+    const night = await fixture.ok(nightlyBackup, vars)
+
+    expect(night.commit).not.toBeNull()
+    expect(night).toMatchObject({ push: { failures: 0 } })
+    expect(git(fixture.data, 'rev-list', '--all').trim()).toBe(night.commit)
+    expect(git(remote, 'rev-list', '--all').trim()).toBe(night.commit)
+    expect(git(remote, 'rev-parse', 'master^{tree}').trim()).toBe(tree)
+    expect(remoteLog(remote)[0]).toMatch(
+      /^filmes <>\|nightly export 2026-11-20\|/,
+    )
+
+    const again = await fixture.ok(nightlyBackup, vars)
+
+    expect(again.commit).toBeNull()
+    expect(git(remote, 'rev-list', '--all').trim()).toBe(night.commit)
   })
 
   test('the next night replaces the commit, listing only its own changes', async () => {
