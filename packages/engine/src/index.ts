@@ -56,6 +56,11 @@ export {
   type ExportResult,
 } from './export/export.ts'
 export { IMDB_HEADER } from './export/imdb.ts'
+export {
+  exportMyData,
+  type MyData,
+  type MyDataInput,
+} from './export/my-data.ts'
 export { resolveAttendees } from './recommendation/attendees.ts'
 export {
   attributionsOf,
@@ -415,6 +420,7 @@ export {
   type Markdown,
 } from './data/markdown.ts'
 export { formatRating, readRating, type ReadRating } from './data/rating.ts'
+export { accountLimits, type Limits } from './data/limits.ts'
 export {
   isMapping,
   isPyDate,
@@ -617,6 +623,7 @@ export {
   signIn,
   type GoogleIdentity,
   type SignIn,
+  type SignInOptions,
 } from './people/accounts.ts'
 export type { AccessRole, PersonAccess } from './data/accounts.ts'
 export {
@@ -992,3 +999,20 @@ export {
   type ProfileHideInput,
   type UnhideInput,
 } from './social/moderation.ts'
+export {
+  blocking,
+  flagQueue,
+  type BlockedPerson,
+  type FlagView,
+} from './social/moderation-views.ts'
+export {
+  FEED_PAGE_SIZE,
+  feed,
+  type FeedDiaryEntry,
+  type FeedFilm,
+  type FeedInput,
+  type FeedItem,
+  type FeedList,
+  type FeedPage,
+  type FeedPerson,
+} from './social/feed.ts'

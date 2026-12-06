@@ -299,6 +299,8 @@ export const PERSON = {
       'tem-import': `${name} tem histórico importado: tire as importações antes de remover.`,
       'em-sessao': `${name} está numa Sessão: o arquivo fica, para a Sessão continuar lendo o gosto.`,
       exportar: 'Não deu para gerar o CSV agora. Tente de novo daqui a pouco.',
+      'meus-dados':
+        'Não deu para montar o arquivo dos seus dados agora. Tente de novo daqui a pouco.',
       indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
       falha:
         'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
