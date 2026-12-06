@@ -42,6 +42,18 @@ describe('recommend', () => {
     }
   })
 
+  test('the same request again returns the Session it opened, with reused (#547)', async () => {
+    const { ok } = await connect(useFixture())
+    const request = { attendees: ['dono', 'iara'], request: 'algo leve' }
+
+    const first = await ok('recommend', request)
+    const again = await ok('recommend', request)
+
+    assert.equal(first.reused, undefined)
+    assert.equal(again.reused, true)
+    assert.deepEqual(again.session, first.session)
+  })
+
   test('a short list says whose similar films ran out and what came in', async () => {
     const { ok } = await connect(useFixture())
 
@@ -187,6 +199,59 @@ describe('recommend', () => {
     // The Dono of the fixture has no watchlist: nothing passes.
     assert.ok(output.constraints.watchlist_only.removed > 0)
     assert.deepEqual(titles(output), [])
+  })
+
+  test('removed lists the sad film with its tag, and exceptions brings it back (#537)', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      noSad: true,
+    })
+    assert.ok(
+      output.removed.some(
+        (r: { filmId: string; constraint: string; tag: string }) =>
+          r.filmId === 'tt9000601' &&
+          r.constraint === 'no_sad' &&
+          r.tag === 'sad',
+      ),
+    )
+
+    const back = await ok('recommend', {
+      attendees: ['dono'],
+      session: output.session.id,
+      noSad: true,
+      exceptions: ['tt9000601'],
+    })
+    assert.ok(titles(back).includes('Pequenos Milagres'))
+  })
+
+  test('minDuration drops the film shorter than the minimum', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      minDuration: 100,
+    })
+
+    assert.equal(output.constraints.min_duration.minMinutes, 100)
+    assert.ok(output.constraints.min_duration.removed > 0)
+    assert.ok(!titles(output).includes('Maré Baixa')) // 98 min
+  })
+
+  test('noViolence reaches the engine as nada violento (#539)', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      noViolence: true,
+    })
+
+    // The violent films of the fixture have 900 votes: none is a Candidato.
+    assert.deepEqual(output.constraints.no_violence, { removed: 0 })
   })
 
   test('keep leaves the kept film in its place and says what left', async () => {

@@ -6,12 +6,15 @@
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
 // it on a phone's case, and four Presentes; where to watch it, and no
 // offer in Brazil (#482); a film a Presente nominated (#506); a film on
-// the Lista da Casa, with its "Queremos ver" pill (#502).
+// the Lista da Casa, with its "Queremos ver" pill (#502); the ClassInd
+// badge and the compact Ficha técnica, its fold opened, and a film with
+// neither (#572).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { BillboardCard } from './billboard-card'
 import { MODEL } from './billboard.fixture'
+import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 import type { FilmMarks } from './billboard-marks'
 import type { BillboardPerson } from '@filmes/engine'
 import { NO_OFFER, WITH_LOGOS } from './watch-providers.fixture'
@@ -460,4 +463,34 @@ export const WhereToWatch: Story = {
 /** TMDB knows it, with no offer in Brazil. */
 export const NowhereToWatch: Story = {
   args: { film: { ...FILM, watchProviders: NO_OFFER } },
+}
+
+/** The ClassInd in the chips and the compact Ficha técnica, its fold
+ * opened: the crew, the cast with photos and the tags (#572). */
+export const WithDetails: Story = {
+  args: { film: { ...FILM, details: FULL_DETAILS } },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement)
+    await expect(
+      card.getByRole('img', { name: 'Classificação indicativa: 14 anos' }),
+    ).toBeVisible()
+    await expect(
+      card.getByText(
+        'Brasil, França · português brasileiro · Ana Ribeira, Bruno Seixas, Celso Duna',
+      ),
+    ).toBeVisible()
+    await userEvent.click(card.getByText('Ficha técnica'))
+    await expect(card.getByText('Direção')).toBeVisible()
+    await expect(card.getByText('Dora Maré')).toBeVisible()
+  },
+}
+
+/** A film the Catálogo knows nothing more of: no badge, no Ficha. */
+export const WithoutDetails: Story = {
+  args: { film: { ...FILM, details: EMPTY_DETAILS } },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement)
+    await expect(card.queryByRole('img', { name: /Classificação/ })).toBeNull()
+    await expect(card.queryByText('Ficha técnica')).toBeNull()
+  },
 }

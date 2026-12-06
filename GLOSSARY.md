@@ -79,13 +79,27 @@ Um passo do Guia de início que o Dono pulou. Fica no frontmatter do arquivo del
 Um limite que vale só numa Sessão, como "tem criança" ou "sem legenda". Tira o filme antes de qualquer ordenação, como o Veto.
 _Evitar_: filtro, veto da sessão
 
+**Exceção** [exception, `exceptions`]:
+Um filme que a Sessão traz de volta por cima das Restrições de tag (nada triste, nada lento, nada violento, nada de um Clima): ele passa por todas elas, mas não por um Veto nem pelo "só filmes que ninguém viu". Fica em `contexto.restricoes` da versão e os refazeres a herdam.
+_Evitar_: liberado, perdão
+
+**Trazer de volta** [bring back, `bringBack`]:
+O gesto do Cartaz que pede um filme que uma Restrição de tag tirou da versão (`trazer:` no texto do Cartaz). O refazer o põe nas Exceções e o acrescenta depois dos filmes da tela; o resto fica.
+_Evitar_: desfazer, restaurar
+
 **Série na ordem** [series order, `series_order`; modo [mode: `previous`, `all`, `off`]]:
 A Restrição, ligada por padrão, que tira a continuação de uma série de filmes quando algum Presente não viu o filme antes dela. A série é a do Wikidata com classe "série de filmes"; franquia (Marvel, Star Wars) não conta. A ordem vem da data de estreia, e data igual ou ausente não põe um filme antes do outro. Três modos: só se viram o anterior (o padrão), só se viram todos os anteriores, ou tanto faz. O filme só sai; o anterior não é empurrado para a lista.
 _Evitar_: sequência, franquia, saga
 
+**Duração mínima** [minimum duration, `min_duration`, `minDuration`]:
+A Restrição que tira o filme mais curto que o tempo pedido ("nada curto", "filme longo", "pelo menos 2h"). O filme sem duração no Catálogo passa, ao contrário da duração máxima, e uma lista curta nunca a afrouxa.
+
 **Nada de um Clima** [no mood, `no_mood`, `noMoods`]:
 A Restrição que tira os filmes de um Clima que o Dono não quer hoje ("nada de terror", "sem comédia"): um dos gêneros do Clima ou uma das tags dele com o mínimo do Veto por grupo. O Clima puxa a ordem; esta só tira. Um Clima de popularidade não entra: "nada muito conhecido" é o Clima desconhecido.
 _Evitar_: clima negativo, anticlima
+
+**Nada violento** [no violence, `no_violence`, `noViolence`]:
+A Restrição que tira o filme violento ("nada violento", "sem tiroteio", "sem sangue"), de qualquer gênero: uma das tags do grupo `violent` de `config/tag_vetoes.toml` com o mínimo do Veto por grupo. O mesmo grupo serve de alvo de Veto, que é como ela passa de uma Sessão para outra.
 
 **Só de um Clima** [only mood, `only_mood`, `onlyMoods`]:
 A Restrição que deixa só os filmes de um Clima ("só terror", "só comédia"): um dos gêneros do IMDb do Clima (o assustador é Horror) ou, no Clima sem gênero do IMDb, uma Tag própria dele. O Clima pedido assim também puxa a ordem. Um Clima de popularidade não tira nada.
@@ -116,6 +130,15 @@ Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só
 
 **Catálogo** [catalog, `Catalog`]:
 Todos os filmes que o sistema conhece.
+
+**Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
+O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
+
+**Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
+O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
+
+**Título original** [original title, `originalTitle`, `titulo_original`]:
+O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês.
 
 **Candidato** [candidate, `Candidate`]:
 Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.
@@ -186,6 +209,14 @@ _Evitar_: parser, interpretação
 **Trocado** [swapped, `swapped`]:
 Um filme que o Dono tirou da tela de uma versão: o Trocar do Cartaz, o não de um Presente no Voto e, ao refazer, o que ele mandou trocar e o que não ficou como Mantido. Fica fora da Sessão até o fim.
 _Evitar_: descartado, rejeitado
+
+**Trocado recente** [recent swap, `recentSwaps`, `[recent_swaps]`]:
+Um filme Trocado por escolha noutra Sessão recente com algum Presente de hoje. Desce na ordem da Regra, com a linha "trocado em 2 Sessões recentes", e não vira Aposta; nunca sai da lista e não é Fato (#522).
+_Evitar_: rejeitado antes
+
+**Época do grupo** [group era, `groupEra`, `[era]`]:
+O ano a partir do qual os Presentes costumam ver filmes: o percentil 10 dos anos dos filmes a que deram Nota ou Já visto, ou 1970 com menos de 20 deles. O filme de antes dela desce na ordem da Regra, com a linha "mais antigo do que o grupo costuma ver"; nunca sai da lista e não é Fato. Uma Restrição de ano a substitui (#536).
+_Evitar_: década preferida
 
 **Falta** [shortfall, `shortfall`; `asked`, `found`, `similar`, `relaxed`]:
 O que a versão da Sessão guarda quando passaram menos filmes do que o pedido: quantos foram pedidos, quantos vieram, os títulos do Parecido cujos filmes acabaram e o que o motor afrouxou para encher a lista (#358). O Cartaz a diz numa faixa no topo ("Acabaram os parecidos com Home Alone; entraram 3 de antes de 1990"), e o `recommend` do MCP a devolve. Lista cheia sem nada afrouxado não tem Falta (#357, mapa #355).

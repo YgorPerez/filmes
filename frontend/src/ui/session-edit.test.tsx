@@ -16,12 +16,19 @@ const PAGE = {
     request: 'algo bom',
     moods: ['leve'],
     maxDuration: 120,
+    minDuration: 90,
     noSlow: true,
     similar: ['tt9006701'],
   },
   moods: ['leve', 'tenso'],
   noMoods: ['leve', 'tenso'],
   ours: TO_PICK,
+  attendees: ['bruno', 'teo'],
+  people: [
+    { person: 'bruno', name: 'Bruno', owner: true },
+    { person: 'iara', name: 'Iara', owner: false },
+    { person: 'teo', name: 'Teo', owner: false },
+  ],
 }
 
 it('is filled with the current version and posts to the Session’s edit', () => {
@@ -35,6 +42,9 @@ it('is filled with the current version and posts to the Session’s edit', () =>
   expect(
     screen.getByLabelText(new RegExp(SESSION_EDIT.form.duration)),
   ).toHaveProperty('value', '120')
+  expect(
+    screen.getByLabelText(new RegExp(SESSION_EDIT.form.minDuration)),
+  ).toHaveProperty('value', '90')
   expect(
     screen.getByRole('checkbox', { name: SESSION_EDIT.form.noSlow }),
   ).toHaveProperty('checked', true)
@@ -93,6 +103,18 @@ it('without a Casa, marks the services the Session asked in the picker', () => {
     'checked',
     false,
   )
+})
+
+it('checks the Presentes it was given, among every Pessoa (#548)', () => {
+  const { container } = render(<SessionEditScreen id={ID} page={PAGE} />)
+  const checked = (name: string) =>
+    screen.getByRole('checkbox', { name: new RegExp(name) })
+  expect(checked('Bruno')).toHaveProperty('checked', true)
+  expect(checked('Iara')).toHaveProperty('checked', false)
+  expect(checked('Teo')).toHaveProperty('checked', true)
+  expect(
+    container.querySelector('input[name="presentes-campo"]'),
+  ).toHaveProperty('value', 'sim')
 })
 
 it('says why the form was refused', () => {

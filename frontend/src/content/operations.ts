@@ -1,19 +1,24 @@
 import { createServerFn } from '@tanstack/react-start'
-import { consultSql } from './operations-form'
+import { consultSql, replayAsked } from './operations-form'
 import { ownerMiddleware, requireAdmin, requireOwner } from './owner'
 
 /** What `/operacoes` shows (`operationsPage`), with the console's answer
- * when the query has `sql`. Only an admin: the page gate does not protect
+ * when the query has `sql` and the replay of the Sessions with
+ * `repetir=sim`. Only an admin: the page gate does not protect
  * a server function. */
 export const readOperationsPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((data: unknown) => ({
-    sql: consultSql((data as { sql?: unknown } | undefined)?.sql),
-  }))
+  .validator((data: unknown) => {
+    const query = data as { sql?: unknown; repetir?: unknown } | undefined
+    return {
+      sql: consultSql(query?.sql),
+      replay: replayAsked(query?.repetir),
+    }
+  })
   .handler(async ({ context, data }) => {
     requireAdmin(context.owner)
     const { appOperationsPage } = await import('#/platform/operations')
-    return appOperationsPage(data.sql)
+    return appOperationsPage(data.sql, data.replay)
   })
 
 /** The evaluation's progress, which the page reads again while it runs. */

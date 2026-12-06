@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import {
   makeEngine,
   recommendSession,
+  type Billboard,
   type ErrorCode,
   type Outcome,
 } from '@filmes/engine'
@@ -340,6 +341,46 @@ describe('billboardsFromEngine', () => {
   }, 60_000) // real git commits: slow on a loaded machine
 })
 
+describe('billboardsFromEngine brings a film back (#538)', () => {
+  it('redoes with the film a tag Restrição took out, at the end, and the strip no longer lists it', async () => {
+    const fixture = useFixture()
+    commitAll(fixture.data)
+    const engine = makeEngine(fixture.vars)
+    const sad = 'tt9000601'
+    const removedIds = (model: Billboard) =>
+      (model.removed ?? []).flatMap((g) => g.films.map((f) => f.id))
+    try {
+      const opened = await engine.run(
+        recommendSession({ attendees: ['bruno'], noSad: true }),
+        { owner: 'bruno' },
+      )
+      if (opened.exitCode !== 0) throw new Error('not opened')
+      const id = opened.output.session.id
+      const before = opened.output.films.map((f) => f.id)
+      const billboards = billboardsFromEngine(engine)
+      const made = await billboards.model(id)
+      if (made.exitCode !== 0) throw new Error('no model')
+      expect(removedIds(made.output.model)).toContain(sad)
+
+      const back = await billboards.answer(
+        id,
+        `#cartaz ${id} v1\ntrazer: ${sad}\n`,
+        'bruno',
+      )
+      expect(back).toMatchObject({ exitCode: 0, output: { regenerated: true } })
+
+      const redone = await billboards.model(id)
+      if (redone.exitCode !== 0) throw new Error('no model')
+      const { model } = redone.output
+      expect(model.version).toBe(2)
+      expect(model.films.map((f) => f.id)).toEqual([...before, sad])
+      expect(removedIds(model)).not.toContain(sad)
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000) // real git commits: slow on a loaded machine
+})
+
 describe('billboardsFromEngine with Climas', () => {
   it('redoes with the Climas the Dono chose on the Cartaz', async () => {
     const fixture = useFixture()
@@ -377,13 +418,13 @@ describe('billboardsFromEngine with Climas', () => {
   }, 60_000) // real git commits: slow on a loaded machine
 })
 
-/** A Session of Bruno's 3 films, by the fixture's ranking tt9000104
- * (1h44), tt9000105 (1h57) and tt9000203 (1h49). */
+/** A Session of Bruno's 4 films, by the fixture's ranking tt9000104
+ * (1h44), tt9000203 (1h49), tt9000403 (1h40) and tt9000105 (1h57). */
 const openedOfBruno = async (fixture: Fixture, since?: number) => {
   commitAll(fixture.data)
   const engine = makeEngine(fixture.vars)
   const made = await engine.run(
-    recommendSession({ attendees: ['bruno'], count: 3, since }),
+    recommendSession({ attendees: ['bruno'], count: 4, since }),
     { owner: 'bruno' },
   )
   if (made.exitCode !== 0) throw new Error('not opened')
@@ -428,8 +469,9 @@ describe('billboardsFromEngine reads the acrescentar into the request', () => {
       expect(redone.attendees.map((a) => a.slug)).toEqual(['bruno', 'iara'])
       expect(redone.films.filter((f) => !f.new).map((f) => f.id)).toEqual([
         'tt9000104',
-        'tt9000105',
         'tt9000203',
+        'tt9000403',
+        'tt9000105',
       ])
     } finally {
       await engine.dispose()
@@ -456,7 +498,8 @@ describe('billboardsFromEngine reads the acrescentar into the request', () => {
         redone.films.filter((f) => !f.new).map((f) => [f.position, f.id]),
       ).toEqual([
         [1, 'tt9000104'],
-        [3, 'tt9000203'],
+        [2, 'tt9000203'],
+        [3, 'tt9000403'],
       ])
     } finally {
       await engine.dispose()
@@ -485,7 +528,7 @@ describe('billboardsFromEngine leaves out of the acrescentar', () => {
       })
       const redone = await model()
       expect(redone.version).toBe(2)
-      expect(redone.films).toHaveLength(3)
+      expect(redone.films).toHaveLength(4)
       expect(redone.attendees.map((a) => a.slug)).toEqual(['bruno'])
     } finally {
       await engine.dispose()
@@ -548,8 +591,8 @@ describe('billboardsFromEngine reads Parecidos and years in the acrescentar', ()
         },
       })
       expect((await model()).dropped.map((d) => [d.id, d.reason])).toEqual([
-        ['tt9000105', 'até 2021'],
         ['tt9000203', 'até 2021'],
+        ['tt9000105', 'até 2021'],
       ])
     } finally {
       await engine.dispose()
@@ -564,7 +607,7 @@ describe('billboardsFromEngine with an acrescentar it cannot read', () => {
     try {
       const long = 'leve '.repeat(120).trim()
 
-      const done = await add(long, '2 tt9000105 · trocar\n')
+      const done = await add(long, '4 tt9000105 · trocar\n')
 
       expect(done).toEqual({
         exitCode: 0,

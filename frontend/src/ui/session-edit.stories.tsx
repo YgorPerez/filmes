@@ -15,12 +15,19 @@ const meta = {
         request: 'algo bom',
         moods: ['leve'],
         maxDuration: 120,
+        minDuration: 90,
         noSlow: true,
         similar: ['tt9006701'],
       },
       moods: ['leve', 'tenso', 'terror', 'conhecido', 'desconhecido'],
       noMoods: ['leve', 'tenso', 'terror'],
       ours: TO_PICK,
+      attendees: ['bruno', 'iara'],
+      people: [
+        { person: 'bruno', name: 'Bruno', owner: true },
+        { person: 'iara', name: 'Iara', owner: false },
+        { person: 'teo', name: 'Teo', owner: false },
+      ],
     },
   },
 } satisfies Meta<typeof SessionEditScreen>
@@ -33,6 +40,7 @@ export const Filled: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByLabelText(/O pedido/)).toHaveValue('algo bom')
+    await expect(page.getByRole('checkbox', { name: /Iara/ })).toBeChecked()
     await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()
@@ -58,6 +66,11 @@ export const OnlyOursFromHousehold: Story = {
     page: {
       id: '2026-11-20-iara',
       fields: { moods: [], onlyOurs: { services: [8, 1899] } },
+      attendees: ['bruno', 'iara'],
+      people: [
+        { person: 'bruno', name: 'Bruno', owner: true },
+        { person: 'iara', name: 'Iara', owner: false },
+      ],
       moods: ['leve', 'tenso'],
       noMoods: ['leve', 'tenso'],
       ours: FROM_HOUSEHOLD,

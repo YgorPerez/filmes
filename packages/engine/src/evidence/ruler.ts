@@ -16,7 +16,6 @@ export const HIGH_RATING = 4.0
 export const STATED_YEARS = 2
 export const SEEN_STRENGTH: Strength = 'strong'
 export const MIN_NEIGHBOR_BASE = 30
-export const MIN_NEIGHBOR_PERCENT = 25
 
 /** One level down; weak stays weak. */
 export const weaken = (strength: Strength): Strength =>
@@ -250,6 +249,43 @@ export const LINK_CEILING: Readonly<Record<string, Strength>> = {
 export const linkStrength = (strength: Strength, predicate: string): Strength =>
   weaker(strength, LINK_CEILING[predicate] ?? 'strong')
 
+/** The content links whose Evidence needs an IMDb genre in common
+ * between the seed and the Candidate (#535). */
+const GENRE_CAPPED_LINKS: ReadonlySet<string> = new Set([
+  'director',
+  'writer',
+  'cast',
+  'cinematography',
+  'producer',
+])
+
+const DOCUMENTARY = 'Documentary'
+
+/** Whether two films share an IMDb genre. A documentary and a film that is
+ * not one share none, whatever else they share. A film without IMDb genres
+ * shares one with any film: there is nothing to tell them apart. */
+export const sharesGenre = (
+  a: ReadonlyArray<string>,
+  b: ReadonlyArray<string>,
+): boolean => {
+  if (a.length === 0 || b.length === 0) return true
+  if (a.includes(DOCUMENTARY) !== b.includes(DOCUMENTARY)) return false
+  return a.some((genre) => b.includes(genre))
+}
+
+/** On a person link (director, writer, cast, cinematography, producer), a
+ * Candidate with no IMDb genre in common with the seeds gives weak at most
+ * (the Dono's decision of 2026-12-06, #535): Scorsese's music documentaries
+ * said nothing to a light romance. `shares` is whether any seed shares one. */
+export const genreStrength = (
+  strength: Strength,
+  predicate: string,
+  shares: boolean,
+): Strength =>
+  shares || !GENRE_CAPPED_LINKS.has(predicate)
+    ? strength
+    : weaker(strength, 'weak')
+
 /** The strength after the Pessoa's Ajuste [adjustment] to the link: `none`
  * removes the Evidence (null), `low` drops one level, `normal` and `high`
  * leave it (`high` only changes the weight). */
@@ -261,28 +297,55 @@ export const adjustedStrength = (
   return level === 'low' ? weaken(strength) : strength
 }
 
+/** How many MovieLens raters a film has, and how many gave it 4+ (its base
+ * rate, `altas_movielens`, #519). */
+export interface HighShare {
+  readonly rated: number
+  readonly high: number
+}
+
 /** Item-item neighbourhood review: of `base` people who gave 4+ to the seed
- * film, `both` also gave 4+ to the Candidate.
+ * film, `both` also gave 4+ to the Candidate, whose own base rate is
+ * `candidate` (#519).
  *
- * Strong with a base of 500+ and 60% or more, moderate with 100+ and 40%,
- * weak with 30+ and 25%; below that, no Evidence. Never above `ceiling`,
- * the seed's strength. The share is compared in integers. */
+ * The Força reads the lift, the share both / base over the Candidate's
+ * base rate: a film nearly everyone loves has a high share from any seed.
+ * Strong with a base of 500+ and a lift of `lifts.strong`, moderate with
+ * 100+ and `lifts.moderate`, weak with 30+ and `lifts.weak`; below that,
+ * or without the Candidate's base rate, no Evidence. Never above
+ * `ceiling`, the seed's strength. The lift is compared in integers. */
 export const neighborStrength = (
   base: number,
   both: number,
+  candidate: HighShare | null,
+  lifts: NeighborLifts,
   ceiling: Strength,
 ): Strength | null => {
+  if (candidate === null || both <= 0) return null
   const steps: ReadonlyArray<readonly [Strength, number, number]> = [
-    ['strong', 500, 60],
-    ['moderate', 100, 40],
-    ['weak', MIN_NEIGHBOR_BASE, MIN_NEIGHBOR_PERCENT],
+    ['strong', 500, lifts.strong],
+    ['moderate', 100, lifts.moderate],
+    ['weak', MIN_NEIGHBOR_BASE, lifts.weak],
   ]
-  for (const [strength, minBase, percent] of steps) {
-    if (base >= minBase && 100 * both >= percent * base) {
+  for (const [strength, minBase, lift] of steps) {
+    // (both / base) / (high / rated) >= lift, in integers: the cuts
+    // have two decimals at most.
+    if (
+      base >= minBase &&
+      100 * both * candidate.rated >=
+        Math.round(100 * lift) * base * candidate.high
+    ) {
       return weaker(strength, ceiling)
     }
   }
   return null
+}
+
+/** The lift cuts of `[neighbors]` in `weights.toml` (#519). */
+export interface NeighborLifts {
+  readonly strong: number
+  readonly moderate: number
+  readonly weak: number
 }
 
 /** A MovieLens `tags.csv` review: strong with 10+ distinct users, moderate
@@ -355,6 +418,15 @@ export const curatedListStrength = (): Strength => 'strong'
  * aggregator's own number: exact metadata. The bonus size comes from the
  * score, not from the strength. */
 export const criticsStrength = (): Strength => 'strong'
+
+/** A film Trocado in recent Sessions (#522): what the Sessions recorded,
+ * exact. The penalty's size comes from how many Sessions, not from the
+ * strength. */
+export const recentSwapStrength = (): Strength => 'strong'
+
+/** A film older than the group's era (#536): the Catálogo's year against
+ * the Presentes' own, exact. The penalty is fixed, not from the strength. */
+export const groupEraStrength = (): Strength => 'strong'
 
 /** The "parecido com X" line of a similar request: the project's reading
  * of tags and neighbours, weak. Not a Fact, and adds to nothing. */

@@ -32,8 +32,10 @@ import {
   test,
 } from './support'
 
+/** Opens a new Session from the form: "Recomendar", or "Abrir outra" when
+ * the Dono already has an open Session of today (#548). */
 const ask = (page: Page) =>
-  page.getByRole('button', { name: 'Recomendar' }).click()
+  page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
 
 /** The id of the Session whose page is open. */
 /** A Clima asked, apart from the same chip under "Nada de" (#346). */
@@ -1155,6 +1157,42 @@ test('the Dono edits the request from the Session page and the Session is redone
     version: 2,
     request: 'algo curto',
     constraints: ['até 2h', 'nada lento'],
+  })
+})
+
+test('a new Session offers to continue today’s open one, which gets a new version (#548)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  await openIdAsBruno({ attendees: ['bruno', 'iara'], count: 3 })
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await page.getByLabel('Em uma frase', { exact: false }).fill('algo leve')
+  const go = page.getByRole('button', { name: 'Continuar nela' })
+  await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toBeVisible()
+  const id = (await go.getAttribute('value')) ?? ''
+  const before = await sessionFile(id)
+  await snap(page, info, 'sessoes-nova-continuar')
+  await go.click()
+
+  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`))
+  const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
+  await expect(form.getByRole('checkbox', { name: 'Teo' })).toBeChecked()
+  await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
+    'algo leve',
+  )
+  await form.getByRole('button', { name: 'Salvar e refazer' }).click()
+
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?$`),
+  )
+  expect(await sessionFile(id)).toMatchObject({
+    version: (before?.version ?? 0) + 1,
+    request: 'algo leve',
+    attendees: expect.arrayContaining(['bruno', 'iara', 'teo']),
   })
 })
 

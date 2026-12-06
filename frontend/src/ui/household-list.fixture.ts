@@ -36,6 +36,8 @@ const match = (id: string, title: string, year: number) => ({
   rating: 7.4,
   directors: [],
   exact: false,
+  brTitle: null,
+  originalTitle: null,
 })
 
 export const SEARCHED: SearchAnswer = {
