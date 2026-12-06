@@ -35,8 +35,14 @@ const TABS: readonly Tab[] = [
   // What the Pessoas she follows leave public (#599).
   { key: 'feed', href: '/feed', icon: 'feed' },
   { key: 'people', href: '/pessoas', icon: 'people' },
-  // `/trakt` is reached from Meu gosto's imports (#274).
-  { key: 'taste', href: '/meu-gosto', icon: 'taste', also: ['/trakt'] },
+  // `/trakt` is reached from Meu gosto's imports (#274), `/listas` from
+  // its Perfil card (#596).
+  {
+    key: 'taste',
+    href: '/meu-gosto',
+    icon: 'taste',
+    also: ['/trakt', '/listas'],
+  },
 ]
 
 const under = (path: string, root: string) =>
