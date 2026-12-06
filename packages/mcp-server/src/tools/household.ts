@@ -1,16 +1,20 @@
 import {
   addHouseholdMember,
   createHousehold,
+  householdProgress,
   listHouseholds,
+  markHouseholdEpisodes,
   readHousehold,
   removeHouseholdMember,
   setHouseholdServices,
   streamingServices,
+  unmarkHouseholdEpisodes,
 } from '@filmes/engine'
 import { z } from 'zod'
 import {
   asRequestOwner,
   defineTool,
+  imdbId,
   invalidUsage,
   personName,
 } from '../tool.ts'
@@ -23,14 +27,58 @@ const ACTIONS = [
   'remove_member',
   'services',
   'set_services',
+  'progress',
+  'mark_episodes',
+  'unmark_episodes',
 ] as const
+
+type Input = {
+  action: (typeof ACTIONS)[number]
+  household: string
+  show?: string | undefined
+  upTo?: string | undefined
+  date?: string | undefined
+  episodes?: string[] | undefined
+}
+
+/** The Progresso da Casa (#526): read it, mark "pela Casa", undo. */
+const episodeAction = (i: Input) => {
+  if (i.action === 'progress')
+    return asRequestOwner(householdProgress({ household: i.household }))
+  if (i.action === 'mark_episodes')
+    return i.show === undefined || i.upTo === undefined
+      ? invalidUsage('mark_episodes precisa de show e upTo')
+      : asRequestOwner(
+          markHouseholdEpisodes({
+            household: i.household,
+            show: i.show,
+            upTo: i.upTo,
+            ...(i.date !== undefined && { date: i.date }),
+          }),
+        )
+  return i.show === undefined || i.episodes === undefined
+    ? invalidUsage('unmark_episodes precisa de show e episodes')
+    : asRequestOwner(
+        unmarkHouseholdEpisodes({
+          household: i.household,
+          show: i.show,
+          episodes: i.episodes,
+        }),
+      )
+}
+
+const EPISODE_ACTIONS = new Set<string>([
+  'progress',
+  'mark_episodes',
+  'unmark_episodes',
+])
 
 /** A Casa's slug: never a path nor an option. */
 const householdSlug = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug da Casa, como list devolve')
   .describe(
-    'list, read, add_member, remove_member, set_services: o slug da Casa (`household` de list)',
+    'list, read, add_member, remove_member, set_services, progress, mark_episodes, unmark_episodes: o slug da Casa (`household` de list)',
   )
 
 export default defineTool({
@@ -52,12 +100,18 @@ export default defineTool({
     'sem o TMDB, a Casa só perde Serviço). Cada gravação é um commit em nome do Dono. ' +
     'Devolve a Casa (`household`, `name`, `members`, `createdBy`, `createdOn`, `defaults`, `services`), `households` ou `services`. ' +
     '`defaults` são os padrões da Casa (os campos de um Programa: moods, noMoods, child, maxDuration, since, until, language, unseen, noSlow, noSad, e onlyOurs: {}, o Só o que temos com os Serviços da Casa), ' +
-    'que o `recommend` com `household` usa; o Dono os edita no app, na página da Casa.',
+    'que o `recommend` com `household` usa; o Dono os edita no app, na página da Casa. ' +
+    'O Progresso da Casa é onde ela parou em cada Série de TV: o episódio mais adiantado visto numa Sessão com todos os membros, ' +
+    'ou marcado "pela Casa". `progress` dá as séries em andamento (`shows`, cada uma com `last`, `next`, `date`, `source` e `by`) e as terminadas (`finished`); ' +
+    '`mark_episodes` marca pela Casa todos os episódios de `show` até `upTo`, na Casa e no histórico de cada membro (o episódio que ela já tinha fica como estava), ' +
+    'com `date` o dia em que viram (sem ela, "sem data"), e devolve `marked` e `progress`; ' +
+    '`unmark_episodes` desfaz uma marcação, com os `episodes` que o `marked` dela deu.',
   input: z.object({
     action: z
       .enum(ACTIONS)
       .describe(
-        'list (listar), read (ver), create (criar), add_member (pôr membro), remove_member (tirar membro), services (Serviços do Brasil) ou set_services (Serviços da Casa)',
+        'list (listar), read (ver), create (criar), add_member (pôr membro), remove_member (tirar membro), services (Serviços do Brasil), set_services (Serviços da Casa), ' +
+          'progress (onde a Casa parou em cada série), mark_episodes (marcar episódios pela Casa) ou unmark_episodes (desfazer a marcação)',
       ),
     household: householdSlug.optional(),
     name: z
@@ -79,6 +133,24 @@ export default defineTool({
       .describe(
         'set_services: os ids do TMDB dos Serviços da Casa (`id` de services), a lista inteira; [] tira todos',
       ),
+    show: imdbId
+      .optional()
+      .describe('mark_episodes, unmark_episodes: a Série de TV (tt...)'),
+    upTo: imdbId
+      .optional()
+      .describe(
+        'mark_episodes: o último episódio que viram (tt...); marca todos até ele',
+      ),
+    date: z
+      .string()
+      .optional()
+      .describe(
+        'mark_episodes: AAAA-MM-DD, o dia em que viram; sem ela, "sem data"',
+      ),
+    episodes: z
+      .array(imdbId)
+      .optional()
+      .describe('unmark_episodes: os episódios do `marked` da marcação'),
   }),
   run: (i) => {
     switch (i.action) {
@@ -97,6 +169,8 @@ export default defineTool({
       default: {
         if (i.household === undefined)
           return invalidUsage(`${i.action} precisa de household`)
+        if (EPISODE_ACTIONS.has(i.action))
+          return episodeAction({ ...i, household: i.household })
         if (i.action === 'read')
           return asRequestOwner(readHousehold({ household: i.household }))
         if (i.action === 'set_services')
