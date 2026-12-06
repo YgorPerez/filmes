@@ -41,6 +41,7 @@ const OPTIONS: RequestOptions = {
     },
     { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 } },
   ],
+  today: null,
 }
 
 function show() {
@@ -595,5 +596,33 @@ describe('the bar by Recomendar (#272)', () => {
     expect(
       screen.getByText(`${copy.alone} · com criança · + 1 limite`),
     ).toBeTruthy()
+  })
+})
+
+describe('today’s open Session (#548)', () => {
+  const TODAY = {
+    id: '2026-11-20-iara',
+    attendees: [
+      { person: 'bruno', name: 'Bruno', owner: true },
+      { person: 'iara', name: 'Iara', owner: false },
+    ],
+  }
+
+  it('offers to continue in it, or to open another', () => {
+    render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
+    expect(screen.getByText(copy.today(['Iara']))).toBeTruthy()
+    const go = screen.getByRole('button', { name: copy.continueToday })
+    expect(go.getAttribute('name')).toBe('continuar')
+    expect(go.getAttribute('value')).toBe(TODAY.id)
+    expect(screen.getByRole('button', { name: copy.another })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: copy.submit })).toBeNull()
+  })
+
+  it('offers nothing with no open Session of today', () => {
+    render(<NewSession options={OPTIONS} />)
+    expect(
+      screen.queryByRole('button', { name: copy.continueToday }),
+    ).toBeNull()
+    expect(screen.getByRole('button', { name: copy.submit })).toBeTruthy()
   })
 })

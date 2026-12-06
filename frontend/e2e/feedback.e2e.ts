@@ -217,6 +217,36 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   expect(told?.reactions.find((r) => r.person === 'bruno')?.rating).toBe(6)
 })
 
+test('the home asks how a Session from before today went; "Não vimos nada" removes it (#546)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one stale Session for both')
+  const { id } = (
+    await engineRun(
+      (engine) =>
+        engine.run(recommendSession({ attendees: ['dono'], count: 3 }), {
+          owner: 'bruno',
+        }),
+      { FILMES_HOJE: '2026-11-19' },
+    )
+  ).session
+  await loginAsBruno(page)
+
+  const asked = page.getByRole('region', { name: 'Sessões para contar' })
+  const card = asked
+    .getByRole('article')
+    .filter({ has: page.locator(`a[href="/sessoes/${id}/contar"]`) })
+  await expect(card.getByRole('heading')).toHaveText(
+    'Como foi a Sessão de Ontem?',
+  )
+  await snap(page, info, 'inicio-como-foi')
+  await card.getByRole('button', { name: 'Não vimos nada' }).click()
+
+  await expect(page).toHaveURL(/\/$/)
+  await expect(card).toHaveCount(0)
+  expect(await stillOpen(id)).toBe(false)
+})
+
 test.describe('without the JavaScript', () => {
   test.use({ javaScriptEnabled: false })
 

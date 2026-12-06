@@ -1,4 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react'
+import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
@@ -14,6 +15,7 @@ import type { PageReading } from '#/platform/reading'
 import type {
   NewSessionDraft,
   RequestOptions,
+  TodaySession,
   SessionPreset,
 } from '#/platform/sessions'
 import { ImportsFrame } from './imports'
@@ -37,6 +39,7 @@ import {
   TextField,
 } from './person-parts'
 import { SESSIONS, spoken } from './sessions.copy'
+import { StaleSessions } from './stale-sessions'
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -399,6 +402,8 @@ const similarHref =
  * folded until it is needed, the Catálogo search (`search`) fills
  * "Parecido com" (`similar`). `draft` is the form "Ler" filled, kept in the
  * note `note`: the form comes back with it. */
+const NO_STALE = { sessions: [], today: null }
+
 export function NewSession({
   options,
   refusal,
@@ -407,6 +412,7 @@ export function NewSession({
   draft = null,
   note,
   attendees,
+  stale = NO_STALE,
 }: {
   options: RequestOptions | null
   refusal?: SessionRequestRefusal
@@ -417,6 +423,8 @@ export function NewSession({
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
    * (#272). */
   attendees?: readonly string[]
+  /** Her open Sessões from before today: asked about first (#546). */
+  stale?: { sessions: readonly StaleSession[]; today: string | null }
 }) {
   const { form } = SESSIONS
   // The films of the draft, then the ones "Usar" took since.
@@ -427,6 +435,11 @@ export function NewSession({
   return (
     <ImportsFrame back={SESSIONS.back} backTo="/sessoes">
       <h1 className="font-display text-counter-title">{form.title}</h1>
+      <StaleSessions
+        sessions={stale.sessions}
+        today={stale.today}
+        back="/sessoes/nova"
+      />
       {options === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
@@ -546,7 +559,7 @@ function NewSessionForm({
         />
         <Details options={options} asked={asked} refused={refused} />
       </div>
-      <RecommendBar night={night} busy={busy} />
+      <RecommendBar night={night} busy={busy} today={options.today} />
     </form>
   )
 }
@@ -626,23 +639,54 @@ function Details({
 }
 
 /** Recomendar stays a thumb away, above the tabs, with the night so far
- * (#272). */
+ * (#272). With an open Session of today (`today`, #548), the bar offers
+ * to continue in it ("Continuar nela", to its edit filled with this form)
+ * or to open another. */
 function RecommendBar({
   night,
   busy,
+  today,
 }: {
   night: readonly string[] | null
   busy: string | null
+  today: TodaySession | null
 }) {
   const { form } = SESSIONS
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
-      <p className="min-w-0 font-display text-label text-ink-2 uppercase">
-        {night?.join(' · ')}
-      </p>
-      <Submit variant="primary" disabled={busy !== null} className="shrink-0">
-        {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
-      </Submit>
+    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col gap-sm rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+      {today && (
+        <p className="text-ink">
+          {form.today(
+            today.attendees.filter((p) => !p.owner).map((p) => p.name),
+          )}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-md">
+        <p className="min-w-0 font-display text-label text-ink-2 uppercase">
+          {night?.join(' · ')}
+        </p>
+        {today ? (
+          <div className="flex shrink-0 gap-sm">
+            <Submit disabled={busy !== null}>{form.another}</Submit>
+            <Submit
+              variant="primary"
+              name="continuar"
+              value={today.id}
+              disabled={busy !== null}
+            >
+              {form.continueToday}
+            </Submit>
+          </div>
+        ) : (
+          <Submit
+            variant="primary"
+            disabled={busy !== null}
+            className="shrink-0"
+          >
+            {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
+          </Submit>
+        )}
+      </div>
     </div>
   )
 }
