@@ -2,7 +2,7 @@
 // and one with a Spoiler folded), one empty, and her own closed Perfil.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { DiaryEntryJson } from '@filmes/engine'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowButton } from './follow-button'
 import { ProfileScreen } from './profile'
 import { PROFILE } from './profile.copy'
@@ -39,8 +39,7 @@ const meta = {
       counts: { diary: 3, lists: 0, followers: 0, following: 0 },
     },
     diary: {
-      page: 1,
-      pages: 2,
+      more: true,
       entries: [
         entry('2026-11-20-2', 'O Farol de Areia', {
           rating: 9,
@@ -56,6 +55,7 @@ const meta = {
         entry('2026-11-19-1', 'Quermesse', { watched: null }),
       ],
     },
+    more: { more: fn(), loading: false, failed: false },
   },
 } satisfies Meta<typeof ProfileScreen>
 
@@ -77,26 +77,24 @@ export const WithEntries: Story = {
     await userEvent.click(page.getByText(PROFILE.diary.spoiler))
     await expect(spoiler).toBeVisible()
     await expect(
-      page.getByRole('link', { name: PROFILE.diary.older }),
-    ).toHaveAttribute('href', '/u/ana?pagina=2')
+      page.getByRole('button', { name: PROFILE.diary.pages.more }),
+    ).toBeVisible()
   },
 }
 
-export const SecondPage: Story = {
+/** Every entry is on the page: no button. */
+export const LastPage: Story = {
   args: {
     diary: {
-      page: 2,
-      pages: 2,
+      more: false,
       entries: [entry('2026-11-01-1', 'Fronteira', { rating: 10 })],
     },
   },
   play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
     await expect(
-      page.getByRole('link', { name: PROFILE.diary.newer }),
-    ).toHaveAttribute('href', '/u/ana')
-    await expect(
-      page.queryByRole('link', { name: PROFILE.diary.older }),
+      within(canvasElement).queryByRole('button', {
+        name: PROFILE.diary.pages.more,
+      }),
     ).toBeNull()
   },
 }
@@ -110,13 +108,13 @@ export const NoEntries: Story = {
       public: true,
       counts: { diary: 0, lists: 0, followers: 0, following: 0 },
     },
-    diary: { page: 1, pages: 1, entries: [] },
+    diary: { more: false, entries: [] },
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText(PROFILE.diary.empty)).toBeVisible()
     await expect(
-      page.queryByRole('navigation', { name: PROFILE.diary.pages }),
+      page.queryByRole('button', { name: PROFILE.diary.pages.more }),
     ).toBeNull()
   },
 }
@@ -131,8 +129,7 @@ export const OwnClosed: Story = {
       counts: { diary: 1, lists: 0, followers: 0, following: 0 },
     },
     diary: {
-      page: 1,
-      pages: 1,
+      more: false,
       entries: [
         entry('2026-11-20-1', 'O Farol de Areia', {
           visibility: 'private',

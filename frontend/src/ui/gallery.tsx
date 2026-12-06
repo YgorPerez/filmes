@@ -24,19 +24,22 @@ import {
 } from './gallery-watchlist'
 import { buttonVariants } from './kit/button-variants'
 import { useHydrated } from './kit/fetch-form'
+import { MoreButton, type MorePages } from './kit/more-button'
 import { PageHead } from './kit/page-head'
+import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 
 // The Galeria (#556, map #452): the whole Catálogo as a grid of tapes,
-// each opening the film's page (`/filme/<id>`, #472), and the filters. All
-// of it lives in the address, so a filtered Galeria is a link: the filters
-// are a GET form and "Mais filmes" a link to one more page, which work
-// without the JavaScript and by keyboard. With it (`onSearch`), a change of
-// filter applies at once. The count stays in sight: on the phone it sits
-// in a strip that sticks to the top with the button that opens the
-// filters in a sheet; from 900px the filters are a column at the left.
-// Above them, "Filmes" and "Séries" (#531): two links, since a page is of
-// one kind, which keep the other filters; the filters form carries the
-// kind along.
+// each opening the film's page (`/filme/<id>`, #472), and the filters. The
+// filters live in the address, so a filtered Galeria is a link, and a
+// change of filter applies at once. The grid grows as it scrolls (#894):
+// the next page comes when its end nears the screen, and only the rows
+// near the screen are drawn. "Mais filmes" at the foot asks for the page
+// by hand, by keyboard, and puts the focus on its first poster. The count
+// stays in sight: on the phone it sits in a strip that sticks to the top
+// with the button that opens the filters in a sheet; from 900px the
+// filters are a column at the left. Above them, "Filmes" and "Séries"
+// (#531): two links, since a page is of one kind, which keep the other
+// filters; the filters form carries the kind along.
 
 /** The words of the page's kind: films or Séries de TV (#531). */
 const wordsOf = (search: GallerySearch) =>
@@ -58,13 +61,33 @@ const wordsOf = (search: GallerySearch) =>
 const kindOnly = (search: GallerySearch): { tipo?: 'serie' } =>
   search.tipo === undefined ? {} : { tipo: search.tipo }
 
-/** The anchor of the `n`th poster, from 1: "Mais filmes" lands there. */
+/** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
 const posterAnchor = (n: number) => `filme-${n}`
+
+/** The grid's columns, as its classes lay them out. */
+const COLUMNS: GridColumns = [
+  { from: 0, count: 3 },
+  { from: 560, count: 4 },
+  { from: 1040, count: 5 },
+]
+
+/** A row of posters before it is measured: the 2:3 tape and its lines. */
+const POSTER_ROW = 260
+
+/** "Mais filmes" (or "Mais séries", `more`), or "Procurar mais" when the
+ * streaming filter stopped at the reach before the page was full (#559). */
+const moreWords = (stopped: boolean, more: string) => ({
+  more: stopped ? GALLERY.lookMore : more,
+  loading: GALLERY.loadingMore,
+  failed: GALLERY.moreFailed,
+  retry: GALLERY.retry,
+})
 
 function Grid({
   films,
   label,
   focusOn,
+  onEnd,
   seen,
   lists,
   live,
@@ -89,19 +112,24 @@ function Grid({
   /** The poster whose link takes the focus once it is on the page: the
    * first one "Mais filmes" added. */
   focusOn: number | null
+  /** The end of the grid nears the screen. */
+  onEnd?: () => void
 }) {
   useEffect(() => {
     if (focusOn === null || focusOn > films.length) return
     document.querySelector<HTMLElement>(`#${posterAnchor(focusOn)} a`)?.focus()
   }, [films, focusOn])
   return (
-    <ul
-      aria-label={label}
+    <VirtualGrid
+      items={films}
+      keyOf={(film) => film.id}
+      columns={COLUMNS}
+      estimateRow={POSTER_ROW}
+      onEnd={onEnd}
+      label={label}
       className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
-    >
-      {films.map((film, i) => (
+      renderItem={(film, i) => (
         <GalleryPoster
-          key={film.id}
           film={film}
           n={i + 1}
           anchor={posterAnchor(i + 1)}
@@ -124,8 +152,8 @@ function Grid({
               : undefined
           }
         />
-      ))}
-    </ul>
+      )}
+    />
   )
 }
 
@@ -235,34 +263,6 @@ function Empty({
   )
 }
 
-/** "Mais filmes", or "Procurar mais" when the streaming filter stopped at
- * the reach before the page was full (#559). */
-function MoreLink({
-  href,
-  go,
-  stopped,
-  more,
-}: {
-  href: string
-  go?: () => void
-  stopped: boolean
-  /** "Mais filmes" or "Mais séries". */
-  more: string
-}) {
-  return (
-    <GoLink
-      href={href}
-      go={go}
-      className={buttonVariants({
-        variant: 'option',
-        className: 'self-center',
-      })}
-    >
-      {stopped ? GALLERY.lookMore : more}
-    </GoLink>
-  )
-}
-
 function Unavailable() {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl py-3xl">
@@ -322,7 +322,7 @@ function Results({
   gallery,
   search,
   go,
-  focusOn,
+  more,
   seen,
   lists,
   live,
@@ -331,8 +331,8 @@ function Results({
 }: {
   gallery: GalleryView
   search: GallerySearch
-  go?: (next: GallerySearch, focus?: number | null) => void
-  focusOn: number | null
+  go?: (next: GallerySearch) => void
+  more?: MorePages
   seen: SeenMarks
   lists: WatchlistMarks
   live: {
@@ -343,8 +343,13 @@ function Results({
   sessions: ReadonlyArray<NominationSession> | undefined
   nominations: Nominations
 }) {
+  const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
   const words = wordsOf(search)
+  // Scrolling asks for the next page, but not past a streaming page that
+  // stopped at the reach (each looks up 200 films), nor again after one
+  // that failed: those wait for the button.
+  const auto = more && !stopped && !more.failed ? more.more : undefined
   return (
     <section aria-label={words.list} className="flex min-w-0 flex-col gap-xl">
       <CountBar gallery={gallery} search={search} />
@@ -360,6 +365,7 @@ function Results({
           films={gallery.films}
           label={words.list}
           focusOn={focusOn}
+          onEnd={auto}
           seen={seen}
           lists={lists}
           live={live}
@@ -367,41 +373,17 @@ function Results({
           nominations={nominations}
         />
       )}
-      {gallery.more && (
-        <NextPage
-          search={search}
-          firstNew={gallery.films.length + 1}
-          go={go}
-          stopped={stopped}
-          more={words.more}
+      {gallery.more && more && (
+        <MoreButton
+          more={more}
+          words={moreWords(stopped, words.more)}
+          onMore={() => {
+            setFocusOn(gallery.films.length + 1)
+            more.more()
+          }}
         />
       )}
     </section>
-  )
-}
-
-/** "Mais filmes": one more page, the focus on its first poster. */
-function NextPage({
-  search,
-  firstNew,
-  go,
-  stopped,
-  more,
-}: {
-  search: GallerySearch
-  firstNew: number
-  go: ((next: GallerySearch, focus?: number | null) => void) | undefined
-  stopped: boolean
-  more: string
-}) {
-  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
-  return (
-    <MoreLink
-      href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
-      go={go && (() => go(nextPage, firstNew))}
-      stopped={stopped}
-      more={more}
-    />
   )
 }
 
@@ -421,7 +403,7 @@ function KindSwitch({
   return (
     <nav aria-label={GALLERY.kinds} className="flex gap-xs">
       {kinds.map(([label, tipo]) => {
-        const next = { ...search, tipo, paginas: undefined }
+        const next = { ...search, tipo }
         const current = search.tipo === tipo
         return (
           <GoLink
@@ -444,6 +426,7 @@ function KindSwitch({
 
 export function GalleryScreen({
   gallery,
+  more,
   search,
   onSearch,
   sendSeen,
@@ -453,10 +436,11 @@ export function GalleryScreen({
 }: {
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
+  /** The next page; none, the grid holds what it has. */
+  more?: MorePages
   search: GallerySearch
-  /** With the JavaScript: goes to the Galeria of `next` (and to the
-   * poster `hash`) without loading the page again. */
-  onSearch?: (next: GallerySearch, hash?: string) => void
+  /** Goes to the Galeria of `next` without loading the page again. */
+  onSearch?: (next: GallerySearch) => void
   /** Posts a poster's Já vi (#562); none, no "Já vi". */
   sendSeen?: SendSeen
   /** Posts a poster's "Quero ver" (#566); none, no toggle. */
@@ -466,41 +450,33 @@ export function GalleryScreen({
   /** Posts a poster's Indicação (#567); none, no Session rows. */
   sendNominate?: SendNominate
 }) {
-  const [focusOn, setFocusOn] = useState<number | null>(null)
   const { live, seen, lists, nominations } = usePosterActions(
     sendSeen,
     sendWatchlist,
     sendNominate,
   )
   if (gallery === null) return <Unavailable />
-  const go =
-    onSearch &&
-    ((next: GallerySearch, focus: number | null = null) => {
-      setFocusOn(focus)
-      if (focus === null) onSearch(next)
-      else onSearch(next, posterAnchor(focus))
-    })
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY.title} lead={GALLERY.lead} />
-      <KindSwitch search={search} go={go && ((next) => go(next))} />
+      <KindSwitch search={search} go={onSearch} />
       <GalleryShelves
         search={search}
         topRated={gallery.options.topRated.size}
-        go={go && ((next) => go(next))}
+        go={onSearch}
       />
       <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
         <GalleryFilters
           options={gallery.options}
           search={search}
           keep={kindOnly(search)}
-          onSearch={go && ((next) => go(next))}
+          onSearch={onSearch}
         />
         <Results
           gallery={gallery}
           search={search}
-          go={go}
-          focusOn={focusOn}
+          go={onSearch}
+          more={more}
           seen={seen}
           lists={lists}
           live={live}

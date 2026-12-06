@@ -13,4 +13,3 @@ pesquisa-relacionamentos opens every `src/ui/` piece in Storybook and fails `pnp
 
 - A new piece needs a story in the same PR.
 - The story imports count in fallow's fan-in. Where a type is all a story needs, it derives it from the piece's props (`ComponentProps<typeof X>`) instead of importing it from `#/platform/*`, which keeps the server modules under the coupling threshold.
-- The Cartaz's MCP Apps view scans only its own files for classes (`src/mcp-view/view.css`), and leaves the stories out, so the generated view stays byte for byte the same.

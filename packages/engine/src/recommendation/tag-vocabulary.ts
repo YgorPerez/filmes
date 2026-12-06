@@ -92,8 +92,14 @@ interface Building {
 
 type Field = 'genome' | 'movielens' | 'genres' | 'imdbGenres'
 
-/** Every Tag, in name order. */
+/** Every Tag, in name order, read from the Catálogo once per database
+ * file (`Connection.memo`, #888): a search reads it on every keystroke. */
 export const vocabulary = (
+  db: Connection,
+): Effect.Effect<ReadonlyArray<Tag>, EngineError | SqliteError, Environment> =>
+  db.memo('tag-vocabulary', readVocabulary(db))
+
+const readVocabulary = (
   db: Connection,
 ): Effect.Effect<ReadonlyArray<Tag>, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {

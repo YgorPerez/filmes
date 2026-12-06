@@ -19,7 +19,7 @@ type Rule = {
 }
 
 /** The `frontend/src/` folders, each with its role. */
-const APP_FOLDERS = ['content', 'fonts', 'mcp-view', 'platform', 'routes', 'ui']
+const APP_FOLDERS = ['content', 'fonts', 'platform', 'routes', 'ui']
 
 /** The loose files at the root of `frontend/src/`: the ones TanStack Start
  * and Vite look for there, and the one TanStack Router generates. */

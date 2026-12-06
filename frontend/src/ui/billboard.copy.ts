@@ -1,6 +1,4 @@
-// The Cartaz's words, for the app and for the MCP Apps view (#111).
-
-import { askedParts, isDuration } from './billboard-request'
+// The Cartaz's words (#111).
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`
@@ -174,36 +172,6 @@ export const BILLBOARD = {
 
   reply: {
     title: 'Responder',
-    /** What was marked, by name, one line per kind, for the inline card
-     * (#277): "Trocar: Cais 2", "Já vi: Fronteira (Iara)". */
-    marked: (m: {
-      swap: readonly string[]
-      never: readonly string[]
-      seen: readonly { title: string; people: readonly string[] }[]
-      rewatch?: readonly { title: string; people: readonly string[] }[]
-      stars: readonly { title: string; stars: number }[]
-      comments: readonly string[]
-      addition: string
-      moods: readonly string[] | null
-      bringBack?: readonly string[]
-      panel?: readonly string[] | null
-    }) =>
-      [
-        m.swap.length > 0 && `Trocar: ${andList(m.swap)}`,
-        m.never.length > 0 && `Nunca mais: ${andList(m.never)}`,
-        m.seen.length > 0 &&
-          `Já vi: ${m.seen.map((s) => `${s.title} (${andList(s.people)})`).join(', ')}`,
-        m.rewatch?.length &&
-          `Reveria: ${m.rewatch.map((s) => `${s.title} (${andList(s.people)})`).join(', ')}`,
-        m.stars.length > 0 &&
-          `Estrelas: ${m.stars.map((s) => `${s.title} ${s.stars}★`).join(', ')}`,
-        m.comments.length > 0 && `Comentário: ${andList(m.comments)}`,
-        m.addition !== '' && `Acrescentar: “${m.addition}”`,
-        m.moods !== null &&
-          `Clima: ${m.moods.length > 0 ? m.moods.join(', ') : 'nenhum'}`,
-        m.bringBack?.length && `Trazer de volta: ${andList(m.bringBack)}`,
-        m.panel != null && BILLBOARD_PANEL_CHOSEN(m.panel),
-      ].filter((item): item is string => typeof item === 'string'),
     bar: 'O que você marcou',
     addition: 'Acrescentar',
     additionHint: 'contexto da noite ou gosto: “chegou a Ana”, “só 1h30”',
@@ -220,12 +188,7 @@ export const BILLBOARD = {
     /** The Painel chosen, in bold in the bar: "Painel: Desconhecido". */
     panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
-    /** Enviar once this very reply went: nothing new to send (#277). */
-    sent: 'Enviado ✓',
-    retry: 'Tentar de novo',
-    clear: 'Limpar',
-    copy: 'Copiar pro chat',
-    output: 'texto pra colar no chat',
+    sending: 'Enviando…',
     nothing: 'Nada marcado ainda.',
     /** The bar's left side before any mark. */
     hint: 'Marque Já vi, Trocar ou estrelas',
@@ -235,12 +198,9 @@ export const BILLBOARD = {
       `Não entendi ${words.map((w) => `“${w}”`).join(', ')}. Enviar assim deixa isso só como anotação.`,
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
-    copied: 'Copiado. Cole no chat.',
-    select:
-      'Não deu pra copiar sozinho: o texto está selecionado na caixa, copie e cole no chat.',
     kept: 'O que você marcar fica guardado neste navegador, mesmo trocando de aba.',
     noScript:
-      'Sem JavaScript as marcações não saem daqui: responda no chat ou ative o JavaScript.',
+      'Sem JavaScript as marcações não saem daqui: ative o JavaScript para enviar.',
     /** What was marked, in a sentence: "1 Trocar, 1 Já vi e estrelas em
      * 2 filmes". Empty with nothing marked. */
     summary: (
@@ -272,79 +232,5 @@ export const BILLBOARD = {
           (counts.bringBack ?? 0) > 0 && `${counts.bringBack} Trazer de volta`,
         ].filter((item): item is string => typeof item === 'string'),
       ),
-  },
-
-  // The MCP Apps view (`mcp-view/`): Enviar goes to `answer_billboard`
-  // through the host, then asks the chat to follow up.
-  view: {
-    /** The legend's row of the Presentes, for a screen reader. */
-    attendees: 'Presentes',
-    loading: 'Montando o Cartaz…',
-    /** The view's one h1, for a screen reader: "Cartaz: Vocês dois". */
-    heading: (who: string) => `Cartaz: ${who}`,
-    list: (kind: TitleKind = 'film') => NOUN[kind].list,
-    mark: 'Marcar',
-    open: 'Ver o Cartaz',
-    markAgain: 'Marcar de novo',
-    sentTitle: 'Enviado',
-    /** The small tag at the end of an inline row (#277). */
-    tag: { swap: 'Trocar', seen: 'Já vi', chosen: 'Escolhido' },
-    /** A Session with its Feedback, on the inline card (#277). */
-    closed: 'Sessão fechada',
-    chosen: (kind: TitleKind = 'film') => `${NOUN[kind].chosen}:`,
-    /** "v2" beside the label, from the second version on. */
-    version: (n: number) => `v${n}`,
-    /** What a regenerate changed, on the inline card: "Saiu: Cais 2
-     * (trocado) · entrou: Fronteira". */
-    changes: (
-      dropped: readonly { title: string; reason: string }[],
-      entered: readonly string[],
-    ) =>
-      [
-        dropped.length > 0 &&
-          `Saiu: ${dropped.map((d) => `${d.title} (${d.reason})`).join(', ')}`,
-        entered.length > 0 && `entrou: ${andList(entered)}`,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    /** No film passed: the limits the Dono asked for, out of the request's
-     * parts (none: the minimum IMDb rating alone), and what to say to
-     * Claude (#277). */
-    empty: (parts: readonly string[], kind: TitleKind = 'film') => {
-      const limits = askedParts(parts)
-      const passed =
-        limits.length === 0
-          ? `${NOUN[kind].none} passou neste pedido.`
-          : limits.length === 1
-            ? `${NOUN[kind].none} passou no limite ${limits[0]}.`
-            : `${NOUN[kind].none} passou nos limites deste pedido (${limits.join(' · ')}).`
-      const ask =
-        limits.length === 0
-          ? 'Peça outro no chat.'
-          : limits.some(isDuration)
-            ? 'Peça no chat com mais tempo ou menos limites.'
-            : 'Peça no chat com menos limites.'
-      return `${passed} ${ask}`
-    },
-    /** A host without fullscreen shows the Cartaz inline: it opens whole
-     * from here (#277). */
-    seeAll: 'Ver o Cartaz inteiro',
-    sending: 'Enviando…',
-    recorded: 'Anotado.',
-    /** Enviar's tool call went and the engine refused it. */
-    failed: (code: string | null) =>
-      code === 'closed_session'
-        ? 'Essa Sessão já foi fechada: não dá pra mandar marcações. Peça uma nova no chat.'
-        : code === 'unknown_session'
-          ? 'Não achei essa Sessão. Peça a lista de novo no chat.'
-          : 'Não consegui enviar. Tente de novo ou copie pro chat.',
-    /** The host cannot call the tool from here. */
-    unavailable: 'Não dá pra enviar por aqui. Toque em Copiar e cole no chat.',
-    /** The `billboard` result was an error: never the engine's own words,
-     * which may carry the server's paths. */
-    error: (code: string | null) =>
-      code === 'unknown_session'
-        ? 'Não achei essa Sessão. Peça a lista de novo no chat.'
-        : 'Não consegui montar o Cartaz. Peça a lista de novo no chat.',
   },
 } as const

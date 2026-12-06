@@ -189,6 +189,7 @@ function Highlight({
       <FilmCover
         poster={covers[choice.film] ?? null}
         title={title}
+        sizes="200px"
         className="w-full max-w-[200px]"
       />
       <p className="flex flex-col gap-2xs">

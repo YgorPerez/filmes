@@ -19,6 +19,7 @@ import { ContentNotesSection } from './content-notes'
 import { useContentNotesLoader } from './content-notes-loader'
 import { WatchProvidersBlock } from './watch-providers'
 import { FilmTitle } from './kit/film-title'
+import { TmdbImage } from './kit/tmdb-image'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
 // page. The synopsis, the chips, the IMDb with its votes (a link), the
@@ -88,8 +89,11 @@ export function FilmSheet({
           {SHEET.close}
         </button>
         {film.details?.backdrop && (
-          <img
+          <TmdbImage
             src={film.details.backdrop}
+            kind="backdrop"
+            sizes="(min-width: 640px) 592px, 100vw"
+            load="eager"
             alt=""
             className="aspect-video w-full rounded-panel bg-surface-2 object-cover"
           />
@@ -98,7 +102,8 @@ export function FilmSheet({
           <FilmCover
             poster={film.poster}
             title={film.title}
-            eager
+            sizes="(min-width: 560px) 160px, 112px"
+            load="priority"
             className="w-full self-start"
           />
           <div className="flex min-w-0 flex-col gap-sm">

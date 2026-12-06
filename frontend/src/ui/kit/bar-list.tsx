@@ -61,6 +61,7 @@ function Row({
           small
           poster={item.poster}
           title={item.label}
+          sizes="40px"
           className="w-10"
         />
       )}

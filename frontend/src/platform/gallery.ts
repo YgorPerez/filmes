@@ -1,7 +1,7 @@
-// The Galeria (#556, map #452): the pages of `browseCatalog` the query asks
-// for, each film with the Portuguese title and the cover of its TMDB card
-// (`filmCards`, on demand and cached), and the choices of the filters.
-// Server only.
+// The Galeria (#556, map #452): one page of `browseCatalog` at a time, from
+// the cursor the last one gave (#894), each film with the Portuguese title
+// and the cover of its TMDB card (`filmCards`, on demand and cached), and on
+// the first page the choices of the filters. Server only.
 
 import {
   browseCatalog,
@@ -10,8 +10,6 @@ import {
   personSeenOf,
   personWatchlistOf,
   type BrowseOptions,
-  type BrowsePage,
-  type BrowseRequest,
   type BrowseStreaming,
   type Engine,
   type Outcome,
@@ -42,18 +40,31 @@ export interface GalleryFilm {
   readonly watchlist: string | null
 }
 
-export interface GalleryView {
-  /** The pages from the first to `paginas`, in order. */
+/** One page of the Galeria: what the app's infinite query holds. */
+export interface GalleryPage {
   readonly films: ReadonlyArray<GalleryFilm>
   /** How many films pass the filters. */
   readonly total: number
-  /** Whether "Mais filmes" has a page to add. */
-  readonly more: boolean
+  /** The cursor of the next page, or null on the last. */
+  readonly next: string | null
   /** Under a streaming service (#559): how many films the pages looked
-   * at, and whether the last stopped at the reach before it was full
-   * ("Procurar mais"). */
+   * at so far, and whether this one stopped at the reach before it was
+   * full ("Procurar mais"). */
   readonly streaming?: BrowseStreaming
   /** What the engine says about the filters (the streaming one off). */
+  readonly warnings?: ReadonlyArray<string>
+  /** The choices of the filters, on the first page only. */
+  readonly options?: BrowseOptions
+}
+
+/** The pages the Galeria holds, as the screen shows them. */
+export interface GalleryView {
+  /** The pages from the first, in order. */
+  readonly films: ReadonlyArray<GalleryFilm>
+  readonly total: number
+  /** Whether there is a page to add. */
+  readonly more: boolean
+  readonly streaming?: BrowseStreaming
   readonly warnings?: ReadonlyArray<string>
   readonly options: BrowseOptions
 }
@@ -86,57 +97,25 @@ function knownMoods(
   }
 }
 
-/** The pages from the first to `paginas`, or null when the engine fails. */
-async function pagesOf(
-  engine: Engine,
-  owner: { readonly owner: string },
-  request: BrowseRequest,
-  count: number,
-): Promise<BrowsePage[] | null> {
-  const pages: BrowsePage[] = []
-  let cursor: string | undefined
-  for (let n = 0; n < count; n++) {
-    const page = valueOf(
-      await engine.run(browseCatalog({ ...request, cursor }), owner),
-    )
-    if (page === null) return null
-    pages.push(page)
-    if (page.next === null) break
-    cursor = page.next
-  }
-  return pages
-}
-
-/** How far the streaming filter looked, from the last page, and the
- * pages' warnings, each once. */
-function streamingOf(
-  pages: ReadonlyArray<BrowsePage>,
-): Pick<GalleryView, 'streaming' | 'warnings'> {
-  const streaming = pages.at(-1)?.streaming
-  const warnings = [...new Set(pages.flatMap((page) => page.warnings ?? []))]
-  return {
-    ...(streaming !== undefined && { streaming }),
-    ...(warnings.length > 0 && { warnings }),
-  }
-}
-
-/** The Galeria `search` asks for, as the Pessoa `person` (who looks) sees
- * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in
- * the rating mode, #569), or null when the engine cannot run here. */
+/** The page of the Galeria `search` asks for after `cursor` (the first
+ * without one), as the Pessoa `person` (who looks) sees it, "Já vi" and
+ * "Na minha lista" about `subject` (whoever looks, but in the rating mode,
+ * #569), or null when the engine cannot run here. */
 export async function galleryPage(
   engine: Engine,
   person: string,
   search: GallerySearch,
-  subject: string = person,
-): Promise<GalleryView | null> {
+  { subject = person, cursor }: { subject?: string; cursor?: string } = {},
+): Promise<GalleryPage | null> {
   const owner = { owner: person }
   const options = valueOf(await engine.run(browseOptions, owner))
   if (options === null) return null
   const request = browseRequestOf(knownMoods(search, options), subject)
-  const pages = await pagesOf(engine, owner, request, search.paginas ?? 1)
-  if (pages === null) return null
-  const films = pages.flatMap((page) => page.films)
-  const ids = films.map((film) => film.id)
+  const page = valueOf(
+    await engine.run(browseCatalog({ ...request, cursor }), owner),
+  )
+  if (page === null) return null
+  const ids = page.films.map((film) => film.id)
   const about = { person: subject, films: ids }
   const [cards, seen, lists] = await Promise.all([
     engine.run(filmCards(ids), owner).then(valueOf),
@@ -145,7 +124,7 @@ export async function galleryPage(
   ])
   const cardOf = new Map(cards?.map((card) => [card.id, card]))
   return {
-    films: films.map((film) => ({
+    films: page.films.map((film) => ({
       id: film.id,
       title: cardOf.get(film.id)?.title ?? film.title,
       year: film.year,
@@ -154,13 +133,18 @@ export async function galleryPage(
       seen: seen?.[film.id] ?? null,
       watchlist: lists?.[film.id] ?? null,
     })),
-    total: pages[0]?.total ?? 0,
-    more: pages.at(-1)?.next != null,
-    ...streamingOf(pages),
-    options,
+    total: page.total,
+    next: page.next,
+    ...(page.streaming !== undefined && { streaming: page.streaming }),
+    ...(page.warnings !== undefined &&
+      page.warnings.length > 0 && { warnings: page.warnings }),
+    ...(cursor === undefined && { options }),
   }
 }
 
-/** The Galeria for the app, as the logged-in Dono sees it. */
-export const appGallery = (person: string, search: GallerySearch) =>
-  galleryPage(appEngine(), person, search)
+/** The Galeria page for the app, as the logged-in Dono sees it. */
+export const appGallery = (
+  person: string,
+  search: GallerySearch,
+  cursor?: string,
+) => galleryPage(appEngine(), person, search, { cursor })

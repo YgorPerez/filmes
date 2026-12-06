@@ -237,6 +237,7 @@ function Poster({
     <FilmCover
       poster={covers[film.filmId] ?? null}
       title={titleOf(film)}
+      sizes="200px"
       className="w-full max-w-[200px]"
     />
   )
@@ -296,6 +297,7 @@ function Top({
               small
               poster={covers[film.filmId] ?? null}
               title={titleOf(film)}
+              sizes="56px"
               className="w-14"
             />
             <span className="flex min-w-0 flex-col gap-2xs">

@@ -1,7 +1,7 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
-import { chosenMoods, hasMarks, type Marks } from './billboard-marks'
+import { chosenMoods, type Marks } from './billboard-marks'
 import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import { FIELD } from './kit/field'
@@ -9,124 +9,27 @@ import { Option } from './kit/option'
 
 // The reply's pieces (DESIGN.md, Botão principal, Acrescentar and Barra
 // de envio): the acrescentar box after the last film, with the Clima chips
-// (#179) folded under "Mudar o clima" and, on the web, Copiar pro chat
-// under it; and the bar that follows the Dono down the Cartaz with what she
-// marked, the status line and Enviar (the screen's one orange button). In
-// Claude, Copiar shows in the bar only when Enviar could not go (#277).
-// The Cartaz (`billboard.tsx`) places them.
+// (#179) folded under "Mudar o clima"; and the bar that follows the Dono
+// down the Cartaz with what she marked, the status line and Enviar (the
+// screen's one orange button). The Cartaz (`billboard.tsx`) places them.
 
 const { reply } = BILLBOARD
 
-/** Enviar: the form's submit on the web; without `onSend` there is no
- * other way. In the MCP Apps view a plain button, since a sandboxed frame
- * without `allow-forms` (the host's) never fires a submit. */
-export function SendButton({
-  onSend,
-  className,
-  sending = false,
-  sent = false,
-  retry = false,
-}: {
-  sending?: boolean
-  /** This very reply went already: nothing to send until a mark changes
-   * (#277). */
-  sent?: boolean
-  /** The last try failed. */
-  retry?: boolean
-  onSend?: () => void
-  className?: string
-}) {
+/** Enviar: the form's submit. */
+function SendButton({ sending = false }: { sending?: boolean }) {
   return (
-    <button
-      type={onSend ? 'button' : 'submit'}
-      onClick={onSend}
-      disabled={sent}
-      className={buttonVariants({
-        className: `${className ?? ''} disabled:cursor-default disabled:bg-surface-2 disabled:text-ink-2`,
-      })}
-    >
-      {sending
-        ? BILLBOARD.view.sending
-        : sent
-          ? reply.sent
-          : retry
-            ? reply.retry
-            : reply.send}
+    <button type="submit" className={buttonVariants({ className: 'shrink-0' })}>
+      {sending ? reply.sending : reply.send}
     </button>
   )
 }
 
-export function Status({ message }: { message: string }) {
+function Status({ message }: { message: string }) {
   return message ? (
     <p role="status" className="text-meta text-pretty">
       {message}
     </p>
   ) : null
-}
-
-/** Puts the text on the clipboard, or says it could not. */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    return false
-  }
-}
-
-/** Copiar pro chat, and the box with the text selected when the clipboard
- * refused it. */
-export function Copy({
-  text,
-  onMessage,
-}: {
-  text: string
-  onMessage: (message: string) => void
-}) {
-  const [manual, setManual] = useState<string | null>(null)
-  const output = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
-    if (manual === null) return
-    output.current?.focus()
-    output.current?.select()
-  }, [manual])
-
-  const copy = async () => {
-    if (!hasMarks(text)) {
-      onMessage(reply.nothing)
-      return
-    }
-    if (await copyText(text)) {
-      setManual(null)
-      onMessage(reply.copied)
-    } else {
-      setManual(text)
-      onMessage(reply.select)
-    }
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => void copy()}
-        className={buttonVariants({ variant: 'option' })}
-      >
-        {reply.copy}
-      </button>
-      {manual !== null && (
-        <textarea
-          ref={output}
-          readOnly
-          aria-label={reply.output}
-          value={manual}
-          rows={4}
-          className={`${FIELD} basis-full font-mono text-url`}
-        />
-      )}
-    </>
-  )
 }
 
 /** The Clima chips: the version's on, and a tap asks for another Clima,
@@ -186,8 +89,8 @@ function MoodChips({
   )
 }
 
-/** The acrescentar box, after the last film: the acrescentar, the Clima
- * chips and Copiar pro chat. */
+/** The acrescentar box, after the last film: the acrescentar and the
+ * Clima chips. */
 export function ReplyBox({
   billboard,
   marks,
@@ -233,9 +136,6 @@ export function ReplyBox({
         <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
       )}
       {panel}
-      {/* No Copiar pro chat here: the web sends the reply itself (#272),
-          and in Claude, Copiar shows in the bar when Enviar cannot go
-          (#277). */}
       {kept && <p className="text-meta text-ink-2">{reply.kept}</p>}
       <noscript>
         <p className="text-meta text-ink-2">{reply.noScript}</p>
@@ -244,28 +144,18 @@ export function ReplyBox({
   )
 }
 
-/** Where the bar sticks: `tabs` flush on the app's bottom tabs on a
- * phone and on the window's bottom from 900px (the web), `foot` at the
- * bottom of the frame, full width (Claude's fullscreen), `end` at the
- * bottom of a frame the host sizes to the content, where sticking does
- * nothing. */
-export type BarPlace = 'tabs' | 'foot' | 'end'
-
-const BAR: Record<BarPlace, string> = {
-  tabs: 'bottom-[calc(68px+env(safe-area-inset-bottom))] rounded-t-panel border-x border-t min-[900px]:bottom-0',
-  // Above the box the host lays over its foot (`--host-inset-bottom`, from
-  // the host's safe area, #277); `env()` is 0 inside a frame.
-  foot: 'bottom-0 border-t px-2xl pb-[max(10px,var(--host-inset-bottom,0px),env(safe-area-inset-bottom))]',
-  end: 'bottom-0 rounded-panel border',
-}
+/** Flush on the app's bottom tabs on a phone, on the window's bottom
+ * from 900px. */
+const BAR =
+  'bottom-[calc(68px+env(safe-area-inset-bottom))] rounded-t-panel border-x border-t min-[900px]:bottom-0'
 
 type Unread = { words: readonly string[]; onEdit: () => void }
 
 /** The acrescentar's words the reading did not take: send it as it is,
  * or edit it (#272). */
-function Unread({ unread, column }: { unread: Unread; column: string }) {
+function Unread({ unread }: { unread: Unread }) {
   return (
-    <div role="alert" className={`flex flex-col gap-sm py-2xs ${column}`}>
+    <div role="alert" className="flex flex-col gap-sm py-2xs">
       <p className="text-meta text-pretty text-ink">
         {reply.unread(unread.words)}
       </p>
@@ -326,14 +216,7 @@ type ReplyBarProps = {
    * bold, as the Climas (#495). */
   panel?: readonly string[] | null
   message: string
-  onSend?: () => void
-  place: BarPlace
   sending?: boolean
-  sent?: boolean
-  retry?: boolean
-  /** The text for Copiar, beside the status, when Enviar could not go. */
-  copy?: string | null
-  onMessage?: (message: string) => void
   /** The acrescentar's words the reading did not take: the bar asks
    * whether to send it as it is (#272). */
   unread?: Unread
@@ -347,43 +230,23 @@ export function ReplyBar({
   moods = null,
   panel = null,
   message,
-  onSend,
-  place,
   sending,
-  sent,
-  retry,
-  copy,
-  onMessage,
   unread,
 }: ReplyBarProps) {
-  // In Claude's fullscreen the bar spans the frame and its content keeps
-  // the Cartaz's column (#277).
-  const column = place === 'foot' ? 'mx-auto w-full max-w-[688px]' : ''
   return (
     <section
       aria-label={reply.bar}
-      className={`sticky z-10 flex flex-col gap-2xs border-rule bg-surface px-lg py-sm ${BAR[place]}`}
+      className={`sticky z-10 flex flex-col gap-2xs border-rule bg-surface px-lg py-sm ${BAR}`}
     >
       {unread ? (
-        <Unread unread={unread} column={column} />
+        <Unread unread={unread} />
       ) : (
-        <div className={`flex items-center justify-between gap-md ${column}`}>
+        <div className="flex items-center justify-between gap-md">
           <Marked summary={summary} moods={moods} panel={panel} />
-          <SendButton
-            onSend={onSend}
-            sending={sending}
-            sent={sent}
-            retry={retry}
-            className="shrink-0"
-          />
+          <SendButton sending={sending} />
         </div>
       )}
-      {(message || copy) && (
-        <div className={`flex flex-wrap items-center gap-sm ${column}`}>
-          <Status message={message} />
-          {copy && onMessage && <Copy text={copy} onMessage={onMessage} />}
-        </div>
-      )}
+      <Status message={message} />
     </section>
   )
 }

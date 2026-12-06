@@ -1,14 +1,11 @@
 // The Galeria's query (#556, map #452): every filter lives in the address,
-// so a filtered Galeria is a link, and "Mais filmes" is a link to one more
-// page (`paginas`), which works without the JavaScript and by keyboard.
-// What the query says becomes `browseCatalog`'s request. Client-safe.
+// so a filtered Galeria is a link. The pages are not in it: the app adds
+// them as the grid scrolls (#894). What the query says becomes
+// `browseCatalog`'s request. Client-safe.
 
 import type { BrowseRequest, BrowseSort } from '@filmes/engine'
 
 export const GALLERY_PATH = '/galeria'
-
-/** The most pages "Mais filmes" reaches in one address. */
-export const MAX_PAGES = 20
 
 export const GALLERY_SORTS = ['votos', 'nota', 'ano', 'titulo'] as const
 export type GallerySort = (typeof GALLERY_SORTS)[number]
@@ -21,7 +18,7 @@ const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
 }
 
 /** The query as the route keeps it: only what differs from the plain
- * Galeria (the default order, the first page). */
+ * Galeria (the default order). */
 export type GallerySearch = {
   /** The Séries de TV (#531); films when absent. A page is of one kind. */
   readonly tipo?: 'serie'
@@ -51,8 +48,6 @@ export type GallerySearch = {
   /** Only "Os 250 de maior nota" (#658). */
   readonly maior_nota?: 'sim'
   readonly ordem?: GallerySort
-  /** How many pages the grid shows, from the first. */
-  readonly paginas?: number
 }
 
 /** The keys in the order a link writes them. */
@@ -72,7 +67,6 @@ const KEYS = [
   'premio',
   'maior_nota',
   'ordem',
-  'paginas',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 
 /** A number from the URL (a string) or from the router (already a number). */
@@ -172,13 +166,6 @@ function votes(value: unknown) {
   return n !== undefined && Number.isInteger(n) && n > 0 ? n : undefined
 }
 
-function pages(value: unknown) {
-  const n = numberOf(value)
-  return n !== undefined && Number.isInteger(n) && n > 1
-    ? Math.min(n, MAX_PAGES)
-    : undefined
-}
-
 const sort = (value: unknown) =>
   GALLERY_SORTS.find((s) => s === value && s !== 'votos')
 
@@ -204,7 +191,6 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     premio: award(search.premio),
     maior_nota: search.maior_nota === 'sim' ? 'sim' : undefined,
     ordem: sort(search.ordem),
-    paginas: pages(search.paginas),
   }
   return Object.fromEntries(
     Object.entries(read).filter(([, value]) => value !== undefined),
@@ -255,9 +241,6 @@ export function galleryHref(search: GallerySearch): string {
   return text === '' ? GALLERY_PATH : `${GALLERY_PATH}?${text}`
 }
 
-/** How many filters the query turns on: not the kind, the order nor the
- * page. */
+/** How many filters the query turns on: not the kind nor the order. */
 export const filtersOn = (search: GallerySearch) =>
-  Object.keys(search).filter(
-    (key) => key !== 'tipo' && key !== 'ordem' && key !== 'paginas',
-  ).length
+  Object.keys(search).filter((key) => key !== 'tipo' && key !== 'ordem').length

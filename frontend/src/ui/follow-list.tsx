@@ -1,26 +1,43 @@
-import type { FollowList } from '@filmes/engine'
+import type { FollowPerson } from '@filmes/engine'
 import { shortDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
+import type { MorePages } from './kit/more-button'
 import { PageHead } from './kit/page-head'
+import { PagedList } from './kit/paged-list'
 import { FOLLOW_LIST } from './follow.copy'
 
 // `/u/<handle>/seguidores` and `/u/<handle>/seguindo` (#599, map #459):
-// who follows a Perfil, or whom it follows, newest first and 50 a page,
-// each name a link to her Perfil with the day the follow began. The engine
+// who follows a Perfil, or whom it follows, newest first, growing as it
+// scrolls (#895), each name a link to her Perfil with the day the follow began. The engine
 // already left out every Perfil the visitor may not see.
 
 export type FollowListSide = 'followers' | 'following'
+
+/** The people on the pages read so far (#895). */
+export type FollowListView = {
+  /** How many the visitor may see, over every page. */
+  readonly total: number
+  readonly people: readonly FollowPerson[]
+  /** Whether a page comes after the last one read. */
+  readonly more: boolean
+}
+
+/** A name before it is measured: one line and its margins. */
+const PERSON_ROW = 64
 
 export function FollowListScreen({
   side,
   handle,
   name,
   list,
+  more,
 }: {
   side: FollowListSide
   handle: string
   name: string
-  list: FollowList
+  list: FollowListView
+  /** The next page; none, the list holds what it has. */
+  more?: MorePages
 }) {
   const copy = FOLLOW_LIST[side]
   return (
@@ -40,12 +57,18 @@ export function FollowListScreen({
       {list.people.length === 0 ? (
         <p className="text-ink-2">{copy.empty(name)}</p>
       ) : (
-        <ul className="flex flex-col">
-          {list.people.map((person) => (
-            <li
-              key={person.handle}
-              className="flex flex-wrap items-baseline justify-between gap-x-md border-t border-rule py-lg"
-            >
+        <PagedList
+          items={list.people}
+          keyOf={(person) => person.handle}
+          itemId={(person) => `pessoa-${person.handle}`}
+          label={copy.title(name)}
+          itemClassName="flex flex-wrap items-baseline justify-between gap-x-md border-t border-rule py-lg"
+          estimateRow={PERSON_ROW}
+          more={more}
+          hasMore={list.more}
+          words={FOLLOW_LIST.pages}
+          renderItem={(person) => (
+            <>
               <a
                 href={`/u/${person.handle}`}
                 className="font-display text-row-title text-ink underline-offset-3 hover:underline"
@@ -55,43 +78,10 @@ export function FollowListScreen({
               <span className="text-meta text-ink-2 tabular-nums">
                 {FOLLOW_LIST.since(shortDate(person.since))}
               </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(list.page > 1 || list.more) && (
-        <Pages side={side} handle={handle} page={list.page} more={list.more} />
+            </>
+          )}
+        />
       )}
     </main>
-  )
-}
-
-function Pages({
-  side,
-  handle,
-  page,
-  more,
-}: {
-  side: FollowListSide
-  handle: string
-  page: number
-  more: boolean
-}) {
-  const path = `/u/${handle}/${side === 'followers' ? 'seguidores' : 'seguindo'}`
-  const at = (n: number) => (n === 1 ? path : `${path}?pagina=${n}`)
-  const link = buttonVariants({ variant: 'option' })
-  return (
-    <nav aria-label={FOLLOW_LIST.pages} className="flex flex-wrap gap-md">
-      {page > 1 && (
-        <a href={at(page - 1)} rel="prev" className={link}>
-          {FOLLOW_LIST.newer}
-        </a>
-      )}
-      {more && (
-        <a href={at(page + 1)} rel="next" className={link}>
-          {FOLLOW_LIST.older}
-        </a>
-      )}
-    </nav>
   )
 }

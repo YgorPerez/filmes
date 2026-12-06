@@ -3,7 +3,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
   type RefObject,
 } from 'react'
 import {
@@ -22,7 +21,10 @@ import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { buttonVariants } from './kit/button-variants'
 import { PageHead } from './kit/page-head'
+import { GALLERY_SIZES } from './gallery-poster'
 import { PosterCover, TapeCase } from './kit/tape-case'
+import { MoreButton, type MorePages } from './kit/more-button'
+import { VirtualGrid } from './kit/virtual-grid'
 import { RatingPending, type PendingDraft } from './rating-pending'
 import { RatingStrip } from './rating-strip'
 
@@ -32,9 +34,20 @@ import { RatingStrip } from './rating-strip'
 // goes to the draft, which "Pronto" writes in one commit. "Não vi" is no
 // Fact: the film leaves the grid for that Pessoa in this browser only
 // (localStorage, so the page works without it). Leaving with a draft asks
-// first: the browser's own question here, the route's for its links.
+// first: the browser's own question here, the route's for its links. The
+// grid grows as it scrolls, as the Galeria's (#894).
 
 type Film = GalleryView['films'][number]
+
+/** The grid's columns, as its classes lay them out (the Galeria's). */
+const RATING_COLUMNS = [
+  { from: 0, count: 3 },
+  { from: 560, count: 4 },
+  { from: 1040, count: 5 },
+]
+
+/** A row of posters before it is measured. */
+const RATING_ROW = 230
 
 const hiddenKey = (person: string) => `filmes-galeria-nao-vi:${person}`
 
@@ -100,7 +113,7 @@ function Poster({
 }) {
   const name = GALLERY.poster(film.title, film.year)
   return (
-    <li className="flex min-w-0 flex-col">
+    <div className="flex min-w-0 flex-col">
       <button
         type="button"
         aria-expanded={open}
@@ -114,7 +127,13 @@ function Poster({
           className={`w-full transition-transform group-hover:-translate-y-0.5 ${open ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
           cover={
             <>
-              <PosterCover src={film.poster} title={film.title} alt="" lazy />
+              <PosterCover
+                src={film.poster}
+                title={film.title}
+                alt=""
+                sizes={GALLERY_SIZES}
+                load="lazy"
+              />
               {mark !== undefined && (
                 <span className="absolute right-xs bottom-xs rounded-pill bg-sticker-orange px-sm font-display text-label text-on-sticker uppercase">
                   {GALLERY_RATING.marked(mark)}
@@ -128,38 +147,7 @@ function Poster({
         </span>
         <span className="text-meta text-ink-2 tabular-nums">{film.year}</span>
       </button>
-    </li>
-  )
-}
-
-/** A link that, with the JavaScript (`go`), goes there without loading
- * the page again. */
-function GoLink({
-  href,
-  go,
-  children,
-}: {
-  href: string
-  go?: () => void
-  children: ReactNode
-}) {
-  return (
-    <a
-      href={href}
-      onClick={
-        go &&
-        ((event) => {
-          event.preventDefault()
-          go()
-        })
-      }
-      className={buttonVariants({
-        variant: 'option',
-        className: 'self-center',
-      })}
-    >
-      {children}
-    </a>
+    </div>
   )
 }
 
@@ -217,27 +205,32 @@ function Grid({
   draft,
   open,
   onOpen,
+  onEnd,
 }: {
   films: readonly Film[]
   draft: PendingDraft
   open: Film | null
   onOpen: (film: Film) => void
+  onEnd?: () => void
 }) {
   return (
-    <ul
-      aria-label={GALLERY.films}
+    <VirtualGrid
+      items={films}
+      keyOf={(film) => film.id}
+      columns={RATING_COLUMNS}
+      estimateRow={RATING_ROW}
+      onEnd={onEnd}
+      label={GALLERY.films}
       className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
-    >
-      {films.map((film) => (
+      renderItem={(film) => (
         <Poster
-          key={film.id}
           film={film}
           mark={draft[film.id]}
           open={open?.id === film.id}
           onOpen={() => onOpen(film)}
         />
-      ))}
-    </ul>
+      )}
+    />
   )
 }
 
@@ -313,10 +306,12 @@ function Films({
   films,
   state,
   more,
+  hasMore,
 }: {
   films: readonly Film[]
   state: ReturnType<typeof useDraft>
-  more: ReactNode
+  more?: MorePages
+  hasMore: boolean
 }) {
   return (
     <section
@@ -331,9 +326,21 @@ function Films({
           draft={state.draft}
           open={state.open}
           onOpen={state.setOpen}
+          onEnd={more && !more.failed ? more.more : undefined}
         />
       )}
-      {more}
+      {hasMore && more && (
+        <MoreButton
+          more={more}
+          words={{
+            more: GALLERY.more,
+            loading: GALLERY.loadingMore,
+            failed: GALLERY.moreFailed,
+            retry: GALLERY.retry,
+          }}
+          onMore={more.more}
+        />
+      )}
     </section>
   )
 }
@@ -341,14 +348,16 @@ function Films({
 function RatingPage({
   view,
   gallery,
+  more,
   search,
   onSearch,
   onPending,
 }: {
   view: Page
   gallery: GalleryView
+  more?: MorePages
   search: RatingModeSearch
-  onSearch?: (next: RatingModeSearch, hash?: string) => void
+  onSearch?: (next: RatingModeSearch) => void
   onPending?: (count: number) => void
 }) {
   const state = useDraft(onPending)
@@ -360,7 +369,6 @@ function RatingPage({
       const { visto: _v, ...rest } = next
       onSearch({ ...rest, ...keep })
     })
-  const nextPage = { ...keep, ...filters, paginas: (search.paginas ?? 1) + 1 }
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
@@ -378,16 +386,8 @@ function RatingPage({
         <Films
           films={gallery.films.filter((film) => !hidden.has(film.id))}
           state={state}
-          more={
-            gallery.more && (
-              <GoLink
-                href={ratingModeHref(nextPage)}
-                go={go && (() => go(nextPage))}
-              >
-                {GALLERY.more}
-              </GoLink>
-            )
-          }
+          more={more}
+          hasMore={gallery.more}
         />
       </div>
       <Foot
@@ -401,21 +401,27 @@ function RatingPage({
 
 export function GalleryRatingScreen({
   view,
+  gallery,
+  more,
   search,
   onSearch,
   onPending,
 }: {
+  /** The first page's: whose taste, or why not. */
   view: RatingModeView
+  /** The Galeria the pages hold; null when the engine cannot run here. */
+  gallery: GalleryView | null
+  /** The next page; none, the grid holds what it has. */
+  more?: MorePages
   search: RatingModeSearch
-  /** With the JavaScript: goes to the rating mode of `next` without
-   * loading the page again. */
-  onSearch?: (next: RatingModeSearch, hash?: string) => void
+  /** Goes to the rating mode of `next` without loading the page again. */
+  onSearch?: (next: RatingModeSearch) => void
   /** How many films the draft holds, for the route's leave question. */
   onPending?: (count: number) => void
 }) {
   if (view.kind === 'refused')
     return <Plain title={GALLERY_RATING.refusals[view.reason]} />
-  if (view.kind === 'unavailable' || view.gallery === null)
+  if (view.kind === 'unavailable' || gallery === null)
     return (
       <Plain
         title={GALLERY_RATING.unavailable}
@@ -425,7 +431,8 @@ export function GalleryRatingScreen({
   return (
     <RatingPage
       view={view}
-      gallery={view.gallery}
+      gallery={gallery}
+      more={more}
       search={search}
       onSearch={onSearch}
       onPending={onPending}

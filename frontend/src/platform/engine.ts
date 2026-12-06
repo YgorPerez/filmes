@@ -17,6 +17,7 @@ import {
 import { peopleDirectory } from './people-directory'
 import { requestAccount } from './request-scope'
 import { serverEnv } from './server-env'
+import { timedEngine } from './server-timing'
 import { traktConnection } from './trakt'
 
 /** The engine's variables from the server's. */
@@ -63,13 +64,14 @@ export const asSessionLink = (base: Engine): Engine => ({
 let app: Engine | undefined
 let link: Engine | undefined
 
-/** The process's engine, as the request's Conta. */
+/** The process's engine, as the request's Conta, each call timed into
+ * the request's `Server-Timing` (#888). */
 export const appEngine = (): Engine =>
-  (app ??= asRequestAccount(processEngine()))
+  (app ??= timedEngine(asRequestAccount(processEngine())))
 
-/** The process's engine, for the links. */
+/** The process's engine, for the links, timed as `appEngine`. */
 export const appLinkEngine = (): Engine =>
-  (link ??= asSessionLink(processEngine()))
+  (link ??= timedEngine(asSessionLink(processEngine())))
 
 /** Reloads filmes-dados into the live database (#104): the database
  * `db:publish` swapped in was built from an older filmes-dados than the one

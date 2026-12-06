@@ -8,6 +8,7 @@
 // both counts once.
 
 import { Effect } from 'effect'
+import { cachedRead } from '../runtime/ResultCache.ts'
 import { searchKey } from '../catalog/search-key.ts'
 import {
   GENOME_MIN_RELEVANCE,
@@ -68,9 +69,34 @@ const countsOf = (
     return counts
   })
 
+/** Every tag that backs a Candidato, most first; on a tie, by name. Read
+ * from the Catálogo once per database file (`Connection.memo`, #888): the
+ * count reads millions of rows, and Nova Sessão asks for it on each
+ * visit. */
+const rankedTags = (
+  db: Connection,
+  weights: Weights,
+): Effect.Effect<
+  ReadonlyArray<PopularTag>,
+  EngineError | SqliteError,
+  Environment
+> =>
+  db.memo(
+    'popular-tags',
+    Effect.gen(function* () {
+      const counts = yield* countsOf(db, weights)
+      const tags = (yield* vocabulary(db)).flatMap((tag) => {
+        const films = counts.get(searchKey(tag.name)) ?? 0
+        return films > 0 ? [{ name: tag.name, label: tag.label, films }] : []
+      })
+      tags.sort((a, b) => b.films - a.films)
+      return tags
+    }),
+  )
+
 /** `popularTags`: the tags that back the most Candidatos, most first; on a
  * tie, by name. A tag `tag_labels.toml` hides is left out. */
-export const popularTags = (
+const computePopularTags = (
   request: PopularTagsRequest = {},
 ): Effect.Effect<
   { readonly tags: ReadonlyArray<PopularTag> },
@@ -85,15 +111,16 @@ export const popularTags = (
         `o limite das tags populares vai de 1 a ${POPULAR_TAGS_MAX}`,
       )
     const { weights } = yield* Environment
-    return yield* (yield* Sqlite).read((db) =>
-      Effect.gen(function* () {
-        const counts = yield* countsOf(db, weights)
-        const tags = (yield* vocabulary(db)).flatMap((tag) => {
-          const films = counts.get(searchKey(tag.name)) ?? 0
-          return films > 0 ? [{ name: tag.name, label: tag.label, films }] : []
-        })
-        tags.sort((a, b) => b.films - a.films)
-        return { tags: tags.slice(0, limit) }
-      }),
-    )
+    const tags = yield* (yield* Sqlite).read((db) => rankedTags(db, weights))
+    return { tags: tags.slice(0, limit) }
   })
+
+/** `popularTags`, from the cache of results when the data did not change
+ * (#890). */
+export const popularTags = (request: PopularTagsRequest = {}) =>
+  cachedRead(
+    'popularTags',
+    request,
+    { perViewer: false },
+    computePopularTags(request),
+  )

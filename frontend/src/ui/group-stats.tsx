@@ -186,6 +186,7 @@ export function Chosen({
                 small
                 title={c.title ?? copy.untitled}
                 poster={covers[c.film] ?? null}
+                sizes="40px"
               />
               <div className="flex min-w-0 flex-col gap-2xs">
                 <a

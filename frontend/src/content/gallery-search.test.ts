@@ -7,7 +7,6 @@ import {
   filtersOn,
   galleryHref,
   gallerySearch,
-  MAX_PAGES,
 } from './gallery-search'
 
 describe('gallerySearch', () => {
@@ -23,7 +22,6 @@ describe('gallerySearch', () => {
         visto: 'nao',
         lista: 'sim',
         ordem: 'titulo',
-        paginas: 3,
       }),
     ).toEqual({
       genero: 'Drama',
@@ -35,7 +33,6 @@ describe('gallerySearch', () => {
       visto: 'nao',
       lista: 'sim',
       ordem: 'titulo',
-      paginas: 3,
     })
   })
 
@@ -51,12 +48,11 @@ describe('gallerySearch', () => {
         visto: 'talvez',
         lista: 'nao',
         ordem: 'acaso',
-        paginas: '0',
       }),
     ).toEqual({})
-    expect(gallerySearch({ paginas: 500 })).toEqual({ paginas: MAX_PAGES })
-    // The default order and the first page say nothing.
-    expect(gallerySearch({ ordem: 'votos', paginas: '1' })).toEqual({})
+    // The default order says nothing, and the pages are not in the address
+    // (#894): an old link with `paginas` opens the first.
+    expect(gallerySearch({ ordem: 'votos', paginas: '3' })).toEqual({})
   })
 })
 
@@ -102,18 +98,16 @@ describe('browseRequestOf', () => {
 describe('galleryHref', () => {
   it('writes the query back in a fixed order, the plain Galeria with none', () => {
     expect(galleryHref({})).toBe('/galeria')
-    expect(
-      galleryHref({ visto: 'nao', genero: 'Drama', paginas: 2, nota: 7.5 }),
-    ).toBe('/galeria?genero=Drama&nota=7.5&visto=nao&paginas=2')
+    expect(galleryHref({ visto: 'nao', genero: 'Drama', nota: 7.5 })).toBe(
+      '/galeria?genero=Drama&nota=7.5&visto=nao',
+    )
   })
 })
 
 describe('filtersOn', () => {
-  it('counts the filters, not the order nor the page', () => {
+  it('counts the filters, not the order', () => {
     expect(filtersOn({})).toBe(0)
-    expect(
-      filtersOn({ genero: 'Drama', visto: 'nao', ordem: 'ano', paginas: 3 }),
-    ).toBe(2)
+    expect(filtersOn({ genero: 'Drama', visto: 'nao', ordem: 'ano' })).toBe(2)
   })
 })
 

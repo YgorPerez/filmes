@@ -32,6 +32,8 @@ export class Run extends Context.Service<
      * ends. */
     readonly disableSource: (source: string) => Effect.Effect<void>
     readonly isSourceDisabled: (source: string) => Effect.Effect<boolean>
+    /** How many sources are off so far. */
+    readonly disabledSources: Effect.Effect<number>
     /** Counts one more failure of a recorded answer (`source`, `key`) and
      * gives how many there were before it. */
     readonly countRecordedFailure: (
@@ -57,6 +59,7 @@ export class Run extends Context.Service<
           Ref.update(disabled, (set) => new Set([...set, source])),
         isSourceDisabled: (source) =>
           Effect.map(Ref.get(disabled), (set) => set.has(source)),
+        disabledSources: Effect.map(Ref.get(disabled), (set) => set.size),
         countRecordedFailure: (source, key) =>
           Ref.modify(recordedFailures, (counts) => {
             const id = `${source}\0${key}`

@@ -10,16 +10,16 @@
 -- por filme. A proporção é ambos / base; guardar as duas contagens evita
 -- arredondar na fronteira.
 CREATE TABLE vizinhos (
-    fato_id    TEXT PRIMARY KEY,
+    fato_id    TEXT NOT NULL,
     filme_id   TEXT NOT NULL,              -- X: o filme da Nota-semente
     vizinho_id TEXT NOT NULL,              -- Y: o filme sugerido
     base       INTEGER NOT NULL CHECK (base > 0),                  -- usuários que deram 4+ a X
     ambos      INTEGER NOT NULL CHECK (ambos BETWEEN 0 AND base),  -- desses, os que deram 4+ a Y
     fonte      TEXT NOT NULL,              -- "MovieLens ml-32m"
     data       TEXT NOT NULL,              -- data do dataset (2023-10-13)
-    UNIQUE (filme_id, vizinho_id),
+    PRIMARY KEY (filme_id, vizinho_id),
     CHECK (vizinho_id <> filme_id)
-);
+) WITHOUT ROWID;
 
 -- A taxa de base de cada filme no MovieLens (#519): de <avaliacoes> pessoas que
 -- deram nota a ele, <altas> deram 4 ou mais. A força da vizinhança lê o lift,
@@ -33,14 +33,14 @@ CREATE TABLE altas_movielens (
 
 -- tags.csv do MovieLens, agregado: quantos usuários distintos deram a tag ao filme.
 CREATE TABLE tags_movielens (
-    fato_id  TEXT PRIMARY KEY,
+    fato_id  TEXT NOT NULL,
     filme_id TEXT NOT NULL,
     tag      TEXT NOT NULL,                -- em minúsculas, sem espaço nas pontas
     usuarios INTEGER NOT NULL CHECK (usuarios > 0),
     fonte    TEXT NOT NULL,                -- "MovieLens ml-32m"
     data     TEXT NOT NULL,                -- data do dataset (2023-10-13)
-    UNIQUE (filme_id, tag)
-);
+    PRIMARY KEY (filme_id, tag)
+) WITHOUT ROWID;
 CREATE INDEX tags_movielens_por_tag ON tags_movielens(tag);
 
 -- ratings.csv do MovieLens, agregado: quantas notas de cada valor (0,5 a 5) a
@@ -52,6 +52,8 @@ CREATE TABLE notas_movielens (
 );
 
 -- Tag Genome 2021: relevância prevista (0 a 1) de cada tag para cada filme.
+-- Só durante a carga: no fim, `compact/10_genoma.sql` a troca pela view
+-- `genoma` sobre tabelas compactas (#891).
 CREATE TABLE genoma (
     fato_id    TEXT PRIMARY KEY,
     filme_id   TEXT NOT NULL,
