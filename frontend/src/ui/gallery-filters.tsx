@@ -5,6 +5,7 @@ import {
   filtersOn,
   galleryHref,
   gallerySearch,
+  moodsOf,
   type GallerySearch,
 } from '#/content/gallery-search'
 import type { GalleryView } from '#/platform/gallery'
@@ -26,16 +27,21 @@ const DECADES = Array.from({ length: 11 }, (_, i) => 2020 - i * 10)
 const RATINGS = [6, 7, 7.5, 8, 8.5]
 const VOTES = [1000, 10000, 100000, 500000]
 
-/** The query a filters form says, back on the first page. */
-const searchOf = (form: HTMLFormElement) =>
-  gallerySearch(
+/** The query a filters form says, back on the first page: a name the form
+ * sends more than once (a Clima per chip) as the list of its values. */
+function searchOf(form: HTMLFormElement) {
+  const fields: Record<string, string[]> = {}
+  for (const [key, value] of new FormData(form))
+    (fields[key] ??= []).push(typeof value === 'string' ? value : '')
+  return gallerySearch(
     Object.fromEntries(
-      [...new FormData(form)].map(([key, value]) => [
+      Object.entries(fields).map(([key, values]) => [
         key,
-        typeof value === 'string' ? value : '',
+        values.length === 1 ? values[0] : values,
       ]),
     ),
   )
+}
 
 /** The values of a fixed list, with the address's own when it is not one
  * of them (a link may say `nota=6.5`). */
@@ -147,6 +153,37 @@ function SelectFields({
     },
   ]
   return fields.map((field) => <Select key={field.name} {...field} />)
+}
+
+/** The Climas as chips, the new Session's (#557): a film of any of the
+ * checked ones. */
+function MoodFields({
+  moods,
+  search,
+}: {
+  moods: readonly string[]
+  search: GallerySearch
+}) {
+  const chosen = new Set(moodsOf(search))
+  return (
+    <fieldset className="flex flex-col gap-xs">
+      <legend className="mb-xs font-display text-field-label">
+        {GALLERY.mood}
+      </legend>
+      <div className="flex flex-wrap gap-xs">
+        {moods.map((mood) => (
+          <Option
+            key={mood}
+            name="clima"
+            value={mood}
+            defaultChecked={chosen.has(mood)}
+          >
+            {mood}
+          </Option>
+        ))}
+      </div>
+    </fieldset>
+  )
 }
 
 const SEEN = [
@@ -299,6 +336,7 @@ export function GalleryFilters({
         <SheetHead />
         <Kept keep={keep} />
         <SelectFields options={options} search={search} />
+        <MoodFields moods={options.moods} search={search} />
         {marks && <MarkFields search={search} />}
         <FormFoot cleared={filtersOn(search) > 0 ? cleared : null} />
       </form>

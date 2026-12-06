@@ -1,5 +1,5 @@
 // The Galeria (#554): the whole Catálogo, filtered and paged, on the
-// fixture's 94 films. The nota-7 floor of the Candidatos does not apply.
+// fixture's 96 films. The nota-7 floor of the Candidatos does not apply.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   BROWSE_SORTS,
@@ -8,6 +8,7 @@ import {
   importLetterboxd,
   type BrowseRequest,
 } from '../src/index.ts'
+import { engineRecommendation, weightsWith } from './recommendation/support.ts'
 import { zipOf } from './imports/zip.ts'
 import { useFixture, type Fixture } from './fixture.ts'
 
@@ -34,7 +35,7 @@ test('with no filter, the most voted films of the whole Catálogo first, 24 a pa
 
   const page = await fixture.ok(browseCatalog({}))
 
-  expect(page.total).toBe(94)
+  expect(page.total).toBe(96)
   expect(page.films).toHaveLength(24)
   expect(page.films.slice(0, 3).map((f) => f.id)).toEqual([
     'tt9000601',
@@ -133,6 +134,82 @@ test('filters combine with AND', async () => {
     'tt9000104',
   ])
   expect(page.total).toBe(3)
+})
+
+describe('Clima (#557)', () => {
+  test("'assustador' keeps the IMDb Horror film, not the creepy thriller", async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(browseCatalog({ moods: ['assustador'] }))
+
+    // Grito no Sótão is Horror; Rastro Frio is a Thriller whose own MovieLens tags are
+    // creepy and scary, and Porão Escuro a horror film only in Wikidata.
+    expect(page.films.map((f) => f.title)).toEqual(['Grito no Sótão'])
+  })
+
+  test('the same films as "Só de um Clima" among the Candidatos', async () => {
+    const fixture = useFixture()
+    // The 900-vote films (Grito no Sótão, Rastro Frio) become Candidatos.
+    const vars = weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900')
+    const recommended = async (onlyMoods?: string[]) =>
+      new Set(
+        (
+          await engineRecommendation(
+            fixture,
+            {
+              attendees: ['dono'],
+              count: 200,
+              ...(onlyMoods && { onlyMoods }),
+            },
+            vars,
+          )
+        ).films.map((f) => f.id),
+      )
+    const candidates = await recommended()
+
+    for (const mood of ['assustador', 'tenso', 'pra rir', 'leve', 'ação']) {
+      const browsed = (await walk(fixture, { moods: [mood], limit: 60 })).ids
+      const kept = [...(await recommended([mood]))].sort()
+
+      expect({ mood, any: kept.length > 0 }).toEqual({ mood, any: true })
+      expect({
+        mood,
+        ids: browsed.filter((id) => candidates.has(id)).sort(),
+      }).toEqual({ mood, ids: kept })
+    }
+  })
+
+  test('two Climas keep the films of either, and names match without accents', async () => {
+    const fixture = useFixture()
+
+    const either = await walk(fixture, { moods: ['Assustador', 'tenso'] })
+
+    expect(either.ids).toContain('tt9055701')
+    expect(either.ids).toContain('tt9055702')
+  })
+
+  test("'conhecido' and 'desconhecido' split the Catálogo at the [popularity] midpoint", async () => {
+    const fixture = useFixture()
+
+    const known = await walk(fixture, { moods: ['conhecido'], limit: 60 })
+    const unknown = await walk(fixture, { moods: ['desconhecido'], limit: 60 })
+
+    // 31,623 votes, between 1,000 and 1,000,000 on a log scale: Maré Baixa
+    // has 32,000, Ponte Aérea 22,000.
+    expect(known.ids).toContain('tt9000102')
+    expect(unknown.ids).toContain('tt9000201')
+    expect(known.total + unknown.total).toBe(96)
+    expect(known.ids.filter((id) => unknown.ids.includes(id))).toEqual([])
+  })
+
+  test('a name outside the vocabulary fails', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(browseCatalog({ moods: ['xpto'] }))
+
+    expect(errorOf(outcome).code).toBe('invalid_usage')
+    expect(errorOf(outcome).message).toContain("o Clima 'xpto'")
+  })
 })
 
 describe('for a Pessoa', () => {
@@ -251,10 +328,10 @@ describe('sort', () => {
 
       const walked = await walk(fixture, { sort, limit: 7 })
 
-      expect(walked.total).toBe(94)
+      expect(walked.total).toBe(96)
       expect(second.next).toBeNull()
       expect(walked.ids).toEqual(whole)
-      expect(new Set(walked.ids).size).toBe(94)
+      expect(new Set(walked.ids).size).toBe(96)
     },
   )
 
@@ -302,7 +379,10 @@ test('browseOptions: the genres, countries and languages in the Catálogo, with 
     { id: 'Comedy', label: 'Comédia', films: 5 },
     { id: 'Family', label: 'Família', films: 4 },
   ])
-  expect(options.genres).toHaveLength(9)
+  expect(options.genres).toHaveLength(10)
+  // The Climas of moods.toml, in the file's order, as the new Session's.
+  expect(options.moods.slice(0, 3)).toEqual(['leve', 'pra rir', 'tenso'])
+  expect(options.moods).toContain('conhecido')
   expect(options.countries).toEqual([
     { id: 'Q9055401', label: 'Brasil', films: 3 },
     { id: 'Q9055402', label: 'Portugal', films: 2 },

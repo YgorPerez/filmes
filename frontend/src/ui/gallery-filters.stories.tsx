@@ -33,3 +33,18 @@ export const FromALink: Story = {
     ).toBeVisible()
   },
 }
+
+/** The Climas as chips (#557), two of them checked by the link. */
+export const Climas: Story = {
+  args: { search: { clima: 'assustador,pra rir' } },
+  play: async ({ canvasElement }) => {
+    if (window.innerWidth < 900) return
+    const form = within(canvasElement).getByRole('search', { name: 'Filtros' })
+    await expect(
+      within(form).getByRole('checkbox', { name: 'assustador' }),
+    ).toBeChecked()
+    await expect(
+      within(form).getByRole('checkbox', { name: 'leve' }),
+    ).not.toBeChecked()
+  },
+}
