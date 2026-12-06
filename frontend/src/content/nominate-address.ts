@@ -31,7 +31,6 @@ export const nominateSearch = (search: Record<string, unknown>) => ({
   erro: search.erro === 1 || search.erro === '1' ? (1 as const) : undefined,
 })
 
-export type NominateSearch = ReturnType<typeof nominateSearch>
 
 /** The Indicação of the link `sessionLink` as `person`: the Dono's, from
  * her Cartaz. The link opens it as her only while she is logged in. */
