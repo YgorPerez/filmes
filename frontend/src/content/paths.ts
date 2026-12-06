@@ -39,6 +39,10 @@ export const importsPath = (person: string, self: boolean) =>
 export const statsPath = (person: string) =>
   `/pessoas/${slug(person)}/estatisticas`
 
+/** Her Retrospectiva of a year (#624). */
+export const yearInReviewPath = (person: string, year: number) =>
+  `/pessoas/${slug(person)}/retrospectiva/${year}`
+
 /** The download of her Notas as the IMDb CSV. */
 export const imdbCsvPath = (person: string) =>
   `/exportar/imdb.csv?pessoa=${slug(person)}`
