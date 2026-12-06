@@ -832,4 +832,34 @@ describe('the daily Avisos', () => {
     render(<Operations page={page()} readEvaluation={never} />)
     expect(avisos().getByText('Nenhum envio ainda.')).toBeTruthy()
   })
+
+  it('count one of each in the singular, and a run without failures plainly', () => {
+    const run = {
+      date: '2026-11-20',
+      started_at: '2026-11-20T15:00:00.000Z',
+      finished_at: '2026-11-20T15:00:04.000Z',
+      sent: 1,
+      dropped: 0,
+      failed: 1,
+    }
+    render(
+      <Operations page={page({ notifications: run })} readEvaluation={never} />,
+    )
+    expect(
+      avisos().getByText('1 enviado · 0 aparelhos tirados · 1 falha'),
+    ).toBeTruthy()
+    cleanup()
+    render(
+      <Operations
+        page={page({
+          notifications: { ...run, sent: 4, dropped: 1, failed: 0 },
+        })}
+        readEvaluation={never}
+      />,
+    )
+    const counts = avisos().getByText(
+      '4 enviados · 1 aparelho tirado · 0 falhas',
+    )
+    expect(counts.className).not.toContain('font-semibold')
+  })
 })

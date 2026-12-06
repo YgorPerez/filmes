@@ -424,6 +424,23 @@ describe('the page', () => {
     expect(page.notifications).toEqual(run)
   })
 
+  it('shows nothing it could not read, and logs why', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const ops = fake({
+      pushStatus: async () => failure('internal'),
+      schema: async () => failure('internal'),
+      notificationRun: async () => failure('internal'),
+    })
+    const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+    expect(page).toMatchObject({
+      push: null,
+      schema: null,
+      notifications: null,
+    })
+    expect(log).toHaveBeenCalledTimes(3)
+    log.mockRestore()
+  })
+
   it('shows the latest report of the folder', async () => {
     const folder = join(useFixture().root, 'avaliacoes')
     mkdirSync(folder)
