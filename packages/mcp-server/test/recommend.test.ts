@@ -2,9 +2,9 @@
 // on the engine.
 
 import assert from 'node:assert/strict'
-import { readMoods } from '@filmes/engine'
+import { panelSliders, readMoods } from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
-import { MOODS } from '../src/tools/recommend.ts'
+import { MOODS, PANEL } from '../src/tools/recommend.ts'
 import { useFixture } from '../../engine/test/fixture.ts'
 import { connect, failureText } from './connect.ts'
 
@@ -74,6 +74,56 @@ describe('recommend', () => {
     assert.deepEqual(output.rule, { name: 'by', person: 'iara' })
     assert.equal(output.films[0].title, 'Inverno em Lisboa')
     assert.deepEqual(Object.keys(output.films[0].evidence), ['bruno', 'iara'])
+  })
+
+  test('the Painel in the schema is the engine panel, each step named (#503)', async () => {
+    const { client, fixture } = await connect(useFixture())
+    const { tools } = await client.listTools()
+    const panel = tools.find((t) => t.name === 'recommend')!.inputSchema
+      .properties!['panel'] as {
+      properties: Record<string, { description: string }>
+    }
+    const sliders = await fixture.ok(panelSliders)
+
+    assert.deepEqual(
+      PANEL,
+      sliders.map((s) => ({
+        name: s.name,
+        label: s.label,
+        defaultStep: s.defaultStep,
+        steps: s.steps.map((step) => step.label),
+      })),
+    )
+    assert.deepEqual(
+      Object.keys(panel.properties),
+      sliders.map((s) => s.name),
+    )
+    assert.match(
+      panel.properties['popularity']!.description,
+      /4 desconhecido, 5 bem desconhecido/,
+    )
+  })
+
+  test('a panel step is kept in the version and the billboard gives it (#503)', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      panel: { era: 5 },
+    })
+
+    const { billboard } = await ok('billboard', { session: output.session.id })
+    assert.deepEqual(billboard.panel, { era: 5 })
+  })
+
+  test('a step out of 1 to 5 or a slider the Painel lacks is invalid_usage (#503)', async () => {
+    const { error } = await connect(useFixture())
+
+    for (const panel of [{ era: 6 }, { era: 0 }, { mood: 2 }]) {
+      const refused = await error('recommend', { attendees: ['dono'], panel })
+      assert.equal(refused.error.code, 'invalid_usage')
+      assert.match(refused.error.message, /vai de 1 a 5|não tem a régua/)
+    }
   })
 
   test('the Climas in the description are the engine vocabulary', async () => {
