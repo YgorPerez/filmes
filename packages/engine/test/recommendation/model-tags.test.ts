@@ -147,3 +147,30 @@ test('a model tag from 0.5 counts in the Parecido like the genome, with no theme
   ).toEqual(['parecido com Dia de Feira', 'parecido com Dia de Feira'])
   expect(allLines(fromModel)).toContain('parecido com Noite Escura')
 })
+
+test('a show reads its model tags like a film without a genome (#511)', async () => {
+  const fixture = useFixture()
+  const catalog = join(fixture.root, 'catalog')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  // The tone the shows' batch gives Estação Norte: heartwarming 0.8, of the
+  // leve Clima.
+  appendFileSync(
+    join(catalog, 'tags_do_modelo.csv'),
+    'filme_id,tag,confianca\ntt9050703,heartwarming,0.8\n',
+  )
+  await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
+  const shows = (moods: ReadonlyArray<string>) =>
+    engineRecommendation(fixture, {
+      attendees: ['teo'],
+      count: 10,
+      kind: 'show',
+      moods: [...moods],
+    })
+
+  const plain = await shows([])
+  const light = await shows(['leve'])
+
+  expect(titles(plain).at(-1)).toBe('Estação Norte')
+  expect(titles(light)[0]).toBe('Estação Norte')
+  expect(allLines(light).filter((text) => text.includes('Clima'))).toEqual([])
+})
