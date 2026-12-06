@@ -10,6 +10,7 @@ import { childReader } from './child.ts'
 import { countReader } from './count.ts'
 import { durationReader } from './duration.ts'
 import { kindReader } from './kind.ts'
+import { householdReader } from './household.ts'
 import { languageReader } from './language.ts'
 import { moodsReader } from './moods.ts'
 import { noMoodsReader } from './no-moods.ts'
@@ -43,11 +44,12 @@ export const READERS: ReadonlyArray<Reader> = [
   noViolenceReader,
   noSadReader,
   noMoodsReader,
+  tagsReader,
   onlyOursReader,
   watchlistOnlyReader,
-  tagsReader,
   countReader,
   similarReader,
   presetReader,
   panelReader,
+  householdReader,
 ]

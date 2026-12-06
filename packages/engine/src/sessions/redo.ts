@@ -17,6 +17,7 @@ import { Effect } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
+import { checkOpenSessionsQuota } from '../data/limits.ts'
 import { syncAttendeesTrakt } from '../imports/trakt-sync.ts'
 import {
   isMapping,
@@ -56,7 +57,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
-import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { attendingOwner } from './attending-owner.ts'
 import { recordBetMarks } from './bet-record.ts'
 import { syncSession } from './database.ts'
@@ -89,6 +90,7 @@ import {
   setNominations,
   storedNominations,
 } from './nominations.ts'
+import { withHousehold } from './household.ts'
 import { reusableSession, type ReusedSession } from './reuse.ts'
 import { readRefillComments, refillConstraints } from './refill-comments.ts'
 import { sessionRedoRequest } from './redo-request.ts'
@@ -113,6 +115,16 @@ export const openSessionFront = (
       )
     return frontmatter
   })
+
+/** The Casa the Session is of (`household:`, #489), whose Lista da Casa
+ * pulls the order of each redo (#502) and whose Sessions make its
+ * Satisfação window (#492). */
+const householdOf = (front: YamlMapping): { readonly household?: string } => {
+  const stored = front.get('household')
+  return typeof stored === 'string' && stored !== ''
+    ? { household: stored }
+    : {}
+}
 
 /** The Restrições the current version stored (`context.constraints`). */
 /** The Dono's words the current version kept: a refazer without words of
@@ -353,8 +365,8 @@ const prepareRedo = (
       swapped,
       replacing,
       newMood,
-      newPanel,
       bringBack: start.bringBack,
+      newPanel,
       // An edit of the Session keeps each Mantido at its own number.
       preservePositions: start.expectedVersion !== undefined,
       nominations: start.nominations,
@@ -438,14 +450,15 @@ const sessionRequest = (
       {
         ...request,
         request: request.request ?? storedRequest(front),
+        ...householdOf(front),
         count: size === undefined ? size : size + back.length,
         // A refazer keeps the list's kind (#512).
         kind,
-        // A refazer without a Painel keeps the version's (#481).
-        panel: request.panel ?? storedPanel(front),
         ...(back.length > 0 && {
           exceptions: [...(request.exceptions ?? []), ...back],
         }),
+        // A refazer without a Painel keeps the version's (#481).
+        panel: request.panel ?? storedPanel(front),
       },
       storedIn(front),
     )
@@ -498,18 +511,11 @@ const refuseNomination = (
     : engineError('invalid_usage', refused.reason, 'nomination_refused')
 }
 
-/** `recomendar`: the Recomendação, and the Session it opens or, with
- * `session`, redoes. */
-const recommendInSession = (
-  request: RecommendSessionRequest,
-  expectedVersion?: number,
-): Effect.Effect<
-  SessionRecommendation,
-  EngineError | SqliteError | GitError,
-  EngineServices | Run
-> =>
+/** The request's `keep` and `session`, refused when they do not go
+ * together; a new Session within the Conta's quota (#527), before the
+ * work. */
+const checkSessionRequest = (request: RecommendSessionRequest) =>
   Effect.gen(function* () {
-    const requested = yield* requestCount(request)
     const keep = requestIds(request.keep)
     if (keep.length > 0 && !request.session)
       return yield* engineError(
@@ -522,6 +528,46 @@ const recommendInSession = (
         'invalid_usage',
         'só se indica filme para uma Sessão aberta',
       )
+    if (session === undefined) yield* checkOpenSessionsQuota
+    return { keep, session }
+  })
+
+/** The Session's id for the Aposta's draws (#178): the one redone, or an
+ * open one the request repeats (#547, handed to `found`), or a new one. */
+const sessionIdOf =
+  (
+    session: string | undefined,
+    asking: RecommendSessionRequest,
+    found: (reused: ReusedSession | undefined) => void,
+  ) =>
+  (db: Connection, attendees: ReadonlyArray<string>) =>
+    session !== undefined
+      ? Effect.succeed(session)
+      : Effect.gen(function* () {
+          const reused = yield* reusableSession({
+            owner: (yield* requestOwners(db))[0] ?? null,
+            attendees,
+            request: asking.request || null,
+            rule: asking.rule ?? (asking.by ? 'by' : 'default'),
+          })
+          found(reused)
+          return reused?.id ?? (yield* nextSessionId(db, attendees))
+        })
+
+/** `recomendar`: the Recomendação, and the Session it opens or, with
+ * `session`, redoes. */
+const recommendInSession = (
+  given: RecommendSessionRequest,
+  expectedVersion?: number,
+): Effect.Effect<
+  SessionRecommendation,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
+  Effect.gen(function* () {
+    const { request, household } = yield* withHousehold(given)
+    const requested = yield* requestCount(request)
+    const { keep, session } = yield* checkSessionRequest(request)
     const { today } = yield* Run
     // A new Session reads the Presentes' Trakt first (#269).
     const synced =
@@ -548,6 +594,8 @@ const recommendInSession = (
     const rankedWithRelaxed = yield* rankRequest(
       {
         ...asking,
+        // The Casa by its slug; a redo carries its Session's.
+        ...(household !== undefined && { household: household.slug }),
         ...(refillMoods !== undefined && { refillMoods }),
         relax: true,
         recordRemoved: true,
@@ -555,18 +603,9 @@ const recommendInSession = (
       count,
       refillOnly === undefined ? asked : [...asked, ...refillOnly],
       regenerate,
-      session !== undefined
-        ? () => Effect.succeed(session)
-        : (db, attendees) =>
-            Effect.gen(function* () {
-              reused = yield* reusableSession({
-                owner: (yield* requestOwners(db))[0] ?? null,
-                attendees,
-                request: asking.request || null,
-                rule: asking.rule ?? (asking.by ? 'by' : 'default'),
-              })
-              return reused?.id ?? (yield* nextSessionId(db, attendees))
-            }),
+      sessionIdOf(session, asking, (found) => {
+        reused = found
+      }),
     )
     const { relaxed, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
@@ -601,7 +640,7 @@ const recommendInSession = (
           )
         : reused?.versioned
           ? yield* currentRef(reused.id)
-          : yield* openSession(stored, context, reused?.id)
+          : yield* openSession(stored, context, household?.slug, reused?.id)
     return { ...recommendation, session: ref, ...(reused && { reused: true }) }
   })
 

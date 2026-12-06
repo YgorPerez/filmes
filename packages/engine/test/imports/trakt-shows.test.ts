@@ -116,7 +116,7 @@ describe('importTrakt with Séries de TV', () => {
     expect(shows.map((s) => [s.show, s.last.code, s.next.code])).toEqual([
       [VILA, 'T1E2', 'T2E1'],
     ])
-    const file = readFileSync(join(fixture.data, 'episodes/teo.md'), 'utf8')
+    const file = fixture.docs.read('episodes/teo.md')
     expect(file).toContain(
       '- 2025-03-02 · Trakt de Teo · Vila Serena (tt9050701) · T1E2 A Maré Volta (tt9050712)\n',
     )

@@ -24,7 +24,7 @@ import {
   type BillboardState,
   type SessionRecommendation,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const open = async (fixture: Fixture, ...attendees: string[]) => {
   const out = await fixture.ok(
@@ -47,7 +47,7 @@ const view = (fixture: Fixture, person: string) =>
   fixture.ok(personView(person))
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>
@@ -340,9 +340,9 @@ describe('cartaz responder (test_cartaz_responder)', () => {
       },
     ])
     // The date goes plain, as Python's date object.
-    expect(
-      readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8'),
-    ).toContain('- date: 2026-11-20\n')
+    expect(fixture.docs.read(doc('sessions', `${id}.md`))).toContain(
+      '- date: 2026-11-20\n',
+    )
     expect(out.addition).toBe('chegou a Ana, algo leve')
     expect(out.comments).toEqual([
       {
@@ -604,8 +604,8 @@ describe('cartaz responder (test_cartaz_responder)', () => {
   test('Já vi of someone who was not there is an error and nothing is written', async () => {
     const fixture = useFixture()
     const { id, f } = await open(fixture, 'iara')
-    const file = join(fixture.data, 'people', 'iara.md')
-    const before = readFileSync(file, 'utf8')
+    const file = doc('people', 'iara.md')
+    const before = fixture.docs.read(file)
 
     const outcome = await fixture.run(
       answerBillboard({
@@ -615,7 +615,7 @@ describe('cartaz responder (test_cartaz_responder)', () => {
     )
 
     expect(outcome.exitCode).toBe(2)
-    expect(readFileSync(file, 'utf8')).toBe(before)
+    expect(fixture.docs.read(file)).toBe(before)
   })
 })
 
@@ -711,8 +711,8 @@ describe('cartaz responder (test_cartaz_responder)', () => {
     const { id, f } = await open(fixture, 'iara')
     const outside = 'tt9000101'
     expect(f.map((x) => x.id)).not.toContain(outside)
-    const file = join(fixture.data, 'people', 'iara.md')
-    const before = readFileSync(file, 'utf8')
+    const file = doc('people', 'iara.md')
+    const before = fixture.docs.read(file)
 
     const out = await answer(
       fixture,
@@ -720,7 +720,7 @@ describe('cartaz responder (test_cartaz_responder)', () => {
       `#cartaz ${id} v1\n6 ${outside} · já vi: iara · trocar · estrelas: 3 · comentário: oi\n`,
     )
 
-    expect(readFileSync(file, 'utf8')).toBe(before)
+    expect(fixture.docs.read(file)).toBe(before)
     expect([out.seen, out.stars, out.comments]).toEqual([[], [], []])
     expect(out.regenerate).toBe(false)
     expect(front(fixture, id)['replies']).toBeUndefined()

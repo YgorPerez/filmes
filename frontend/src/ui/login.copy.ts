@@ -10,19 +10,24 @@ export const LOGIN = {
   taglineLabel: 'Filme pra hoje, pra sala toda.',
   /** What the visitor gets, not the button again. */
   lead: 'Sua lista da noite e as suas Sessões ficam aqui.',
-  /** Who gets in, before a failed trip to Google says it. */
+  /** Who gets in: anyone with Google (#497). */
   access:
-    'Só entra quem já está em Pessoas como Dono. Peça a quem já usa para pôr o seu e-mail.',
+    'Qualquer conta Google entra: na primeira vez, o filmes cria a sua Pessoa, ou passa a você a que já tem o seu e-mail.',
   google: 'Entrar com Google',
   otherAccount: 'Usar outra conta Google',
   /** Sign-in is off on this server: the quiet way to try it again. */
   retry: 'Tentar de novo',
+  /** After "Excluir minha conta" (#606). */
+  deleted:
+    'Sua conta foi excluída. Se entrar de novo com o mesmo Google, você começa uma conta nova, vazia.',
   refusals: {
-    'nao-dono':
-      'Este e-mail do Google não tem acesso ao filmes. Entre com outra conta, ou peça a quem já entra no filmes para dar acesso a este e-mail na sua página em Pessoas.',
+    reivindicar:
+      'Já existe uma Pessoa no filmes com este e-mail do Google, e ela já é de outra conta. Entre com a conta Google que você usou antes, ou com outra.',
     expirou: 'Este pedido para entrar venceu ou já foi usado. Entre de novo.',
     google: 'O Google não confirmou sua entrada. Tente de novo.',
     indisponivel: 'A entrada com Google está indisponível. Tente mais tarde.',
+    'muitas-contas':
+      'Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.',
   } satisfies Record<LoginRefusal, string>,
 } as const
 
@@ -38,8 +43,7 @@ export const TRAKT_SCREEN = {
   /** One name for the action, on every page (#348). */
   connect: 'Conectar o Trakt',
   unavailable: 'A conexão com o Trakt está indisponível.',
-  login:
-    'Entre com o e-mail cadastrado no filmes para conectar sua conta do Trakt.',
+  login: 'Entre com a sua conta Google para conectar sua conta do Trakt.',
   connected:
     'Sua conta está conectada: o filmes lê seu histórico a cada Sessão nova e envia o filme escolhido. Ao desconectar, ele deixa de ler e de enviar e apaga os dados de acesso. O que já entrou no seu gosto e seu histórico no Trakt ficam como estão.',
   does: [
@@ -64,7 +68,7 @@ export const TRAKT_SCREEN = {
   notEndorsed:
     'O filmes usa o Trakt e não é endossado nem certificado pelo Trakt.',
   errors: {
-    login: 'Entre com o e-mail cadastrado no filmes.',
+    login: 'Entre com a sua conta Google.',
     trakt: 'O Trakt não concluiu a conexão. Tente de novo.',
     consentimento:
       'Marque a caixa para autorizar a leitura e o envio ao Trakt.',

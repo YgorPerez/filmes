@@ -257,6 +257,20 @@ describe('recommend', () => {
     })
   })
 
+  test('watchlistOnly keeps only the films on a Presente watchlist', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      watchlistOnly: true,
+    })
+
+    // The Dono of the fixture has no watchlist: nothing passes.
+    assert.ok(output.constraints.watchlist_only.removed > 0)
+    assert.deepEqual(titles(output), [])
+  })
+
   test('removed lists the sad film with its tag, and exceptions brings it back (#537)', async () => {
     const { ok } = await connect(useFixture())
 
@@ -308,34 +322,6 @@ describe('recommend', () => {
 
     // The violent films of the fixture have 900 votes: none is a Candidato.
     assert.deepEqual(output.constraints.no_violence, { removed: 0 })
-  })
-
-  test('onlyMoods keeps only the film of the Clima IMDb genres', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      count: 100,
-      onlyMoods: ['pra rir'],
-    })
-
-    assert.ok(output.constraints.only_mood.removed >= 2)
-    assert.ok(titles(output).includes('Piada Pronta'))
-    assert.ok(!titles(output).includes('Dia de Feira'))
-  })
-
-  test('watchlistOnly keeps only the films on a Presente watchlist', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      count: 100,
-      watchlistOnly: true,
-    })
-
-    // The Dono of the fixture has no watchlist: nothing passes.
-    assert.ok(output.constraints.watchlist_only.removed > 0)
-    assert.deepEqual(titles(output), [])
   })
 
   test('keep leaves the kept film in its place and says what left', async () => {

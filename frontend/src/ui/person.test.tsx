@@ -161,6 +161,7 @@ const IARA: PersonPage = {
     {
       filmId: 'tt9000401',
       title: 'Fronteira',
+      originalTitle: null,
       rating: 4,
       date: '2025-08-30',
       source: 'Letterboxd da Iara',
@@ -1114,6 +1115,9 @@ describe('the Notas section', () => {
     expect(
       within(notes).queryByRole('link', { name: PERSON.notes.rate }),
     ).toBeNull()
+    expect(
+      within(notes).queryByRole('link', { name: PERSON.notes.diary }),
+    ).toBeNull()
     await userEvent.setup().click(within(notes).getByText(PERSON.notes.list(1)))
     expect(within(notes).getByText(/Fronteira/)).toBeTruthy()
   })
@@ -1152,6 +1156,7 @@ describe('the Notas section', () => {
     ).toBeTruthy()
     const notes = section(PERSON.notes.title)
     expect(link(notes, PERSON.notes.rate)).toBe('/meu-gosto/notas')
+    expect(link(notes, PERSON.notes.diary)).toBe('/diario')
     expect(link(notes, PERSON.notes.import)).toBe('/meu-gosto/importar')
     expect(link(notes, PERSON.notes.download)).toBe(
       '/exportar/imdb.csv?pessoa=bruno',
@@ -1481,87 +1486,86 @@ describe('Meu gosto in the second person', () => {
   })
 })
 
-describe('Meu gosto in the second person', () => {
-  it('says a Letterboxd tag in words', () => {
-    render(
-      <PersonScreen
-        slug="bruno"
-        page={{
-          ...MY_PAGE,
-          stated: [{ ...IARA.stated[1]!, text: 'tag: chuva' }],
-        }}
-      />,
-    )
-    expect(screen.getByText('Marcou com a tag “chuva”')).toBeTruthy()
-    expect(screen.queryByText(/tag: chuva/)).toBeNull()
-  })
+// Meu gosto in the second person:
+it('says a Letterboxd tag in words', () => {
+  render(
+    <PersonScreen
+      slug="bruno"
+      page={{
+        ...MY_PAGE,
+        stated: [{ ...IARA.stated[1]!, text: 'tag: chuva' }],
+      }}
+    />,
+  )
+  expect(screen.getByText('Marcou com a tag “chuva”')).toBeTruthy()
+  expect(screen.queryByText(/tag: chuva/)).toBeNull()
+})
 
-  it('shows the empty Já vistos as a slip with its add fold, and says the Ajustes are all normal', () => {
-    render(<PersonScreen slug="bruno" page={MY_PAGE} />)
-    const seen = section(PERSON.seen.title)
-    expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
-    expect(within(seen).getByText(PERSON.seen.add)).toBeTruthy()
-    expect(
-      within(section(PERSON.adjustments.title)).getByText(
-        PERSON.adjustments.noneChanged,
-      ),
-    ).toBeTruthy()
-    expect(
-      within(section(PERSON.adjustments.title)).getByText(
-        PERSON.adjustments.ownLead,
-      ),
-    ).toBeTruthy()
-  })
+it('shows the empty Já vistos as a slip with its add fold, and says the Ajustes are all normal', () => {
+  render(<PersonScreen slug="bruno" page={MY_PAGE} />)
+  const seen = section(PERSON.seen.title)
+  expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
+  expect(within(seen).getByText(PERSON.seen.add)).toBeTruthy()
+  expect(
+    within(section(PERSON.adjustments.title)).getByText(
+      PERSON.adjustments.noneChanged,
+    ),
+  ).toBeTruthy()
+  expect(
+    within(section(PERSON.adjustments.title)).getByText(
+      PERSON.adjustments.ownLead,
+    ),
+  ).toBeTruthy()
+})
 
-  it('leaves her site Notas out of Já vistos', () => {
-    render(<PersonScreen slug="bruno" page={MY_PAGE} />)
-    const seen = section(PERSON.seen.title)
-    expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
-  })
+it('leaves her site Notas out of Já vistos', () => {
+  render(<PersonScreen slug="bruno" page={MY_PAGE} />)
+  const seen = section(PERSON.seen.title)
+  expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
+})
 
-  it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#569)', () => {
-    const page: PersonPage = {
-      ...MY_PAGE,
-      seen: [
-        ...MY_PAGE.seen,
-        {
-          film: 'tt9000702',
-          title: 'A Última Estação',
-          rating: null,
-          date: '2026-11-20',
-          source: RATING_SCREEN_SOURCE,
-          factId: 'vistos:10',
-        },
-      ],
-    }
-    render(<PersonScreen slug="bruno" page={page} />)
-    const seen = section(PERSON.seen.title)
-    expect(within(seen).getByText('A Última Estação')).toBeTruthy()
-    expect(within(seen).queryByText('Fronteira')).toBeNull()
-  })
-
-  it('names the next step after ten Notas', () => {
-    const setup = (done: boolean): MyStart => ({
-      mcpUrl: 'https://filmes.example/mcp',
-      setup: {
-        ratings: 10,
-        fewRatings: true,
-        steps: SETUP_STEPS.map((step) => ({
-          step,
-          done: step !== 'connector' || done,
-          skipped: false,
-        })),
+it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#569)', () => {
+  const page: PersonPage = {
+    ...MY_PAGE,
+    seen: [
+      ...MY_PAGE.seen,
+      {
+        film: 'tt9000702',
+        title: 'A Última Estação',
+        rating: null,
+        date: '2026-11-20',
+        source: RATING_SCREEN_SOURCE,
+        factId: 'vistos:10',
       },
-    })
-    const rated = { ...MY_PAGE, ratings: TEN_RATINGS }
-    expect(glanceSteps(setup(false), rated)).toEqual([
-      PERSON.glance.steps.connector,
-    ])
-    expect(
-      glanceSteps(setup(true), { ...rated, openQuestions: IARA.openQuestions }),
-    ).toEqual([PERSON.glance.steps.questions])
-    expect(glanceSteps(setup(true), rated)).toEqual([PERSON.glance.steps.ask])
+    ],
+  }
+  render(<PersonScreen slug="bruno" page={page} />)
+  const seen = section(PERSON.seen.title)
+  expect(within(seen).getByText('A Última Estação')).toBeTruthy()
+  expect(within(seen).queryByText('Fronteira')).toBeNull()
+})
+
+it('names the next step after ten Notas', () => {
+  const setup = (done: boolean): MyStart => ({
+    mcpUrl: 'https://filmes.example/mcp',
+    setup: {
+      ratings: 10,
+      fewRatings: true,
+      steps: SETUP_STEPS.map((step) => ({
+        step,
+        done: step !== 'connector' || done,
+        skipped: false,
+      })),
+    },
   })
+  const rated = { ...MY_PAGE, ratings: TEN_RATINGS }
+  expect(glanceSteps(setup(false), rated)).toEqual([
+    PERSON.glance.steps.connector,
+  ])
+  expect(
+    glanceSteps(setup(true), { ...rated, openQuestions: IARA.openQuestions }),
+  ).toEqual([PERSON.glance.steps.questions])
+  expect(glanceSteps(setup(true), rated)).toEqual([PERSON.glance.steps.ask])
 })
 
 describe('Meu gosto in the second person', () => {
@@ -1680,6 +1684,33 @@ const IARA_OWN: PersonPage = {
 }
 
 describe('Meu gosto with little in it', () => {
+  it('shows who keeps her, after a claim, and what taking one away did', () => {
+    render(
+      <PersonScreen
+        slug="iara"
+        page={{ ...IARA_OWN, keepers: [{ person: 'bruno', name: 'Bruno' }] }}
+        notice="cuidador-tirado"
+        spot="cuidam"
+      />,
+    )
+    const fold = document.getElementById('cuidam')!
+    expect(fold.hasAttribute('open')).toBe(true)
+    expect(within(fold).getByText('Bruno')).toBeTruthy()
+    expect(fold.textContent).toContain(
+      PERSON.notices('Iara')['cuidador-tirado'],
+    )
+  })
+
+  it('has no keepers fold on another Pessoa’s page', () => {
+    render(
+      <PersonScreen
+        slug="iara"
+        page={{ ...IARA, keepers: [{ person: 'bruno', name: 'Bruno' }] }}
+      />,
+    )
+    expect(document.getElementById('cuidam')).toBeNull()
+  })
+
   it('says nothing was said, lists no contents and says where her Trakt stands', () => {
     render(<PersonScreen slug="iara" page={IARA_OWN} trakt="disconnected" />)
     expect(screen.getByText(PERSON.glance.nothingSaid)).toBeTruthy()

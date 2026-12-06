@@ -224,6 +224,8 @@ export const PERSON_IMPORTS = {
     'trakt-off':
       'Este site ainda não lê o Trakt. Use o ZIP do Trakt, em De outro site.',
     'trakt-fonte': 'O Trakt não respondeu agora. Tente de novo daqui a pouco.',
+    'limite-imports':
+      'Sua conta já fez o máximo de imports de hoje. Tente de novo amanhã.',
     indisponivel: 'Não deu para importar agora. Tente de novo daqui a pouco.',
     falha:
       'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',

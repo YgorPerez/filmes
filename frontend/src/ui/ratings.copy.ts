@@ -20,7 +20,6 @@ export const RATINGS = {
   scaleHigh: 'adorei · 10',
   notSeen: 'Não vi',
   /** The film on the card, in words. */
-  original: (title: string) => `Título original: ${title}`,
   directedBy: (names: readonly string[]) => `Direção: ${names.join(', ')}`,
   runtime: minutes,
   poster: (title: string) => `Cartaz de ${title}`,

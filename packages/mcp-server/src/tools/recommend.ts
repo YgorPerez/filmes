@@ -1,13 +1,13 @@
 import {
   recommendSession,
   SERIES_ORDER_MODES,
-  withWatchProviders,
   sessionAsksRequest,
+  withWatchProviders,
 } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { withFilmFacts } from '../film-facts.ts'
-import { defineTool, imdbId, sessionId } from '../tool.ts'
+import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
 import { withSeenCheck } from './record-seen.ts'
 
 /** The Climas of `config/moods.toml`; a test keeps them equal. */
@@ -25,6 +25,12 @@ export const MOODS = [
   'desconhecido',
 ]
 
+/** `result` with `askRequest: true` when the two versions before the
+ * Session's current one had every film Trocado or Já vi (#549). */
+export const withAskRequest = <A extends object>(result: A, session: string) =>
+  Effect.map(sessionAsksRequest(session), (asks) =>
+    asks ? { ...result, askRequest: true as const } : result,
+  )
 /** The Painel of `config/panel.toml`, each step's label in order; a test
  * keeps it equal to `panelSliders`. */
 export const PANEL = [
@@ -95,13 +101,6 @@ export const PANEL = [
  * engine's message. */
 const panelStep = z.number()
 
-/** `result` with `askRequest: true` when the two versions before the
- * Session's current one had every film Trocado or Já vi (#549). */
-export const withAskRequest = <A extends object>(result: A, session: string) =>
-  Effect.map(sessionAsksRequest(session), (asks) =>
-    asks ? { ...result, askRequest: true as const } : result,
-  )
-
 const person = z
   .string()
   .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
@@ -120,7 +119,8 @@ export default defineTool({
     'Cada filme em `films` traz `utility` (por Presente, 0 a 1, ou null quando não há Fato) e `evidence` agrupada por Presente ' +
     '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
     'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
-    '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy` e `link`; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
+    '`title` (o título brasileiro; sem ele, o do TMDB em pt-BR; sem os dois, o original), `originalTitle` (o original quando difere de `title`, senão null), ' +
+    '`synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy` e `link`; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
     '`coverage` ({withFact, attendees, withoutFact: slugs}), `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela) ' +
     'e `cast` (os 3 primeiros do elenco; o resto da Ficha técnica vem de `film_details`). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
     '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation}): ' +
@@ -170,7 +170,19 @@ export default defineTool({
     attendees: z
       .array(person)
       .min(1)
-      .describe('Presentes da Sessão, ex.: ["dono", "ana"]'),
+      .optional()
+      .describe(
+        'Presentes da Sessão, ex.: ["dono", "ana"]; sem eles, só com household, que põe os membros da Casa',
+      ),
+    household: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'Sessão nova a partir de uma Casa (slug ou nome; "lá em casa" é a Casa do Dono, `household` list): sem attendees, ' +
+          'os membros dela são os Presentes, e cada padrão dela (Climas, Nada de, criança, duração, anos, idioma, só inédito, ' +
+          'nada lento, nada triste) vale quando o pedido não dá o campo; o que o pedido dá vence. A Sessão guarda a Casa. Sem session',
+      ),
     kind: z
       .enum(['film', 'show'])
       .optional()
@@ -344,13 +356,6 @@ export default defineTool({
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
       ),
-    watchlistOnly: z
-      .boolean()
-      .optional()
-      .describe(
-        '"das nossas listas", "da watchlist": fica só o filme que está na watchlist de algum Presente ' +
-          '(Letterboxd, Trakt, Simkl ou TV Time, a do import mais recente); o filme que ela já viu sai da lista dela',
-      ),
     tags: z
       .array(z.string())
       .min(1)
@@ -369,6 +374,13 @@ export default defineTool({
         '"só heist", "só enemies to lovers": as únicas tags. Fica só o filme que uma delas sustenta, ' +
           'pelas mesmas regras de `tags`. Nunca afrouxa; se faltar filme, `shortfall.tags` diz qual acabou. ' +
           'Ponha a mesma tag em tags para ela também puxar a ordem',
+      ),
+    watchlistOnly: z
+      .boolean()
+      .optional()
+      .describe(
+        '"das nossas listas", "da watchlist": fica só o filme que está na watchlist de algum Presente ' +
+          '(Letterboxd, Trakt, Simkl ou TV Time, a do import mais recente); o filme que ela já viu sai da lista dela',
       ),
     similar: z
       .array(imdbId)
@@ -407,21 +419,6 @@ export default defineTool({
           'all ("só se viram todos os anteriores") ou off ("tanto faz"). Só com pedido do Dono. Com session, ' +
           'fica nos refazeres seguintes sem repetir; mudar no meio da Sessão vale para os filmes que entram e tira o mantido que não passa',
       ),
-    onlyOurs: z
-      .object({
-        services: z
-          .array(z.number().int().positive())
-          .describe(
-            'os ids dos provedores no TMDB (Netflix 8, Prime Video 119, Disney+ 337, Max 1899, Globoplay 307, ' +
-              'Apple TV+ 350, Paramount+ 531, Mubi 11); vazio, com session, tira o filtro que a Sessão trazia',
-          ),
-      })
-      .optional()
-      .describe(
-        '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
-          'grátis ou com anúncios (aluguel e compra não contam). Filme sem dado do Brasil não se confirma e sai. ' +
-          'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
-      ),
     panel: z
       .object(
         Object.fromEntries(
@@ -450,6 +447,23 @@ export default defineTool({
           'Com session, fica nos refazeres seguintes sem repetir; um Painel diferente do da versão ' +
           '(`{}` volta tudo ao padrão) troca a lista inteira. Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
       ),
+    onlyOurs: z
+      .object({
+        services: z
+          .array(z.number().int().positive())
+          .optional()
+          .describe(
+            'os ids dos provedores no TMDB (Netflix 8, Prime Video 119, Disney+ 337, Max 1899, Globoplay 307, ' +
+              'Apple TV+ 350, Paramount+ 531, Mubi 11); para "só o que temos" numa Sessão nova com household, deixe de fora: ' +
+              'valem os `services` da Casa; vazio, com session, tira o filtro que a Sessão trazia',
+          ),
+      })
+      .optional()
+      .describe(
+        '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
+          'grátis ou com anúncios (aluguel e compra não contam). Filme sem dado do Brasil não se confirma e sai. ' +
+          'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
+      ),
     noSimilar: z
       .boolean()
       .optional()
@@ -457,10 +471,13 @@ export default defineTool({
         'com session: tira o filtro de parecido que a Sessão trazia (o Dono pediu outra coisa)',
       ),
   }),
-  run: ({ child, childAge, request, ...rest }) =>
+  run: ({ child, childAge, request, attendees, ...rest }) =>
     Effect.gen(function* () {
+      if (attendees === undefined && rest.household === undefined)
+        return yield* invalidUsage('informe attendees ou household')
       const output = yield* recommendSession({
         ...rest,
+        attendees: attendees ?? [],
         request: request ?? null,
         ...(childAge !== undefined
           ? { child: childAge }

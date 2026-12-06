@@ -17,9 +17,9 @@ const OPTIONS = {
   moods: [],
   noMoods: [],
   presets: [],
+  today: null,
   sliders: [POPULARITY],
   popularTags: POPULAR_TAGS,
-  today: null,
 }
 
 const SEARCH = {

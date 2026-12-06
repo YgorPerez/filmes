@@ -11,6 +11,7 @@ import { RowArrow } from './kit/row-arrow'
 import { ShelfLabel } from './kit/shelf-label'
 import { PriceSticker } from './kit/sticker'
 import { buttonVariants } from './kit/button-variants'
+import { FilmTitle } from './kit/film-title'
 
 // The home's parts as the Locadora de bairro draws them (DESIGN.md, Home):
 // the counter where the Dono asks for a film, the latest Sessão's stub and
@@ -120,9 +121,11 @@ function Tape({
       >
         <TapeCover src={cover} />
         <PriceSticker compact>{n}</PriceSticker>
-        <span className="min-w-0 flex-1 truncate font-display text-row-title">
-          {film.title}
-        </span>
+        <FilmTitle
+          title={film.title}
+          className="flex-1"
+          titleClassName="truncate font-display text-row-title"
+        />
         <RowArrow className="shrink-0" />
       </a>
     </li>
@@ -312,10 +315,19 @@ function Skip({ step }: { step: GuideStep['step'] }) {
 /** How long "Copiado" stays on the button. */
 const COPIED_FOR_MS = 3000
 
-/** Puts the address on the clipboard and says where to paste it; when the
- * browser refuses, says how to copy it by hand. Meu gosto's connector
- * section has it too. */
-export function CopyAddress({ url, label }: { url: string; label: string }) {
+/** Puts the address on the clipboard and says where to paste it
+ * (`pasted`, the connector's by default); when the browser refuses, says
+ * how to copy it by hand. Meu gosto's connector section and Contar como
+ * foi's Como foi links (#581) have it too. */
+export function CopyAddress({
+  url,
+  label,
+  pasted = HOME.guide.pasteIt,
+}: {
+  url: string
+  label: string
+  pasted?: string
+}) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   useEffect(() => {
     if (state !== 'copied') return
@@ -342,7 +354,7 @@ export function CopyAddress({ url, label }: { url: string; label: string }) {
       </button>
       <span role="status" className="basis-full text-meta empty:hidden">
         {state === 'copied'
-          ? HOME.guide.pasteIt
+          ? pasted
           : state === 'failed'
             ? HOME.guide.copyFailed
             : ''}

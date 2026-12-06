@@ -83,7 +83,7 @@ export async function toggleWatchlistAction(
 }
 
 /** The "Quero ver" for the app, as the logged-in Dono. */
-export const serveToggleWatchlist = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveToggleWatchlist = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return toggleWatchlistAction(request, owner, appEngine(), origin)
 }

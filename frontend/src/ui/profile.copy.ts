@@ -1,0 +1,51 @@
+// The words of the Perfil (#594): `/u/<handle>` and Meu gosto's switch.
+
+/** "1 entrada", "3 entradas". */
+const count = (n: number, one: string, many: string) =>
+  `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
+
+export const PROFILE = {
+  memberSince: (date: string) => `No filmes desde ${date}`,
+  counts: {
+    label: 'Em números',
+    diary: (n: number) => count(n, 'filme no Diário', 'filmes no Diário'),
+    lists: (n: number) => count(n, 'Lista', 'Listas'),
+    followers: (n: number) => count(n, 'seguidor', 'seguidores'),
+    following: (n: number) => `segue ${n.toLocaleString('pt-BR')}`,
+  },
+  closed: 'Seu Perfil está fechado: só você vê esta página.',
+  diary: {
+    title: 'Diário',
+    empty: 'Nenhum filme no Diário ainda.',
+    forgotten: 'não lembra quando',
+    rating: (n: number) => `${n}/10`,
+    ratingLabel: (n: number) => `nota ${n} de 10`,
+    rewatched: 'revisto',
+    spoiler: 'Resenha com spoiler: mostrar',
+    pages: 'Páginas do Diário',
+    newer: 'Mais recentes',
+    older: 'Anteriores',
+    page: (page: number, pages: number) => `página ${page} de ${pages}`,
+    reactions: (hearts: number, comments: number) =>
+      `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
+  },
+  entry: {
+    of: 'Diário de',
+    private: 'Entrada privada: só você a vê, e ninguém curte nem comenta.',
+  },
+} as const
+
+export const PROFILE_SWITCH = {
+  title: 'Perfil público',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. Nunca o e-mail, as Notas dos imports nem as Sessões.',
+  on: 'Aberto',
+  off: 'Fechado',
+  switchLabel: 'Perfil público',
+  see: 'Ver meu perfil',
+  lists: 'Suas Listas',
+  notices: {
+    aberto: 'Seu Perfil está aberto: qualquer pessoa com o link o vê.',
+    fechado: 'Seu Perfil está fechado: só você o vê.',
+    falha: 'Não deu para mudar o Perfil agora. Tente de novo daqui a pouco.',
+  },
+} as const

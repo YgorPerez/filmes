@@ -51,6 +51,7 @@ const page = (over: Partial<OperationsPage> = {}): OperationsPage => ({
   consult: null,
   replay: null,
   schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
+  notifications: null,
   ...over,
 })
 
@@ -811,5 +812,90 @@ describe('the replay of the Sessions (#553)', () => {
       '2026-11-22-iara-lorenzo3812.40040%',
       '2026-11-29-lorenzo11.204.0000%',
     ])
+  })
+})
+
+describe('the daily Avisos', () => {
+  const avisos = () =>
+    within(screen.getByRole('region', { name: OPERATIONS.notifications.title }))
+
+  it('say when the last run went and how many were sent, dropped and failed', () => {
+    render(
+      <Operations
+        page={page({
+          notifications: {
+            date: '2026-11-20',
+            started_at: '2026-11-20T15:00:00.000Z',
+            finished_at: '2026-11-20T15:00:04.000Z',
+            sent: 3,
+            dropped: 1,
+            failed: 2,
+          },
+        })}
+        readEvaluation={never}
+      />,
+    )
+    expect(
+      avisos().getByText('Último envio em 20 nov 2026, 12:00.'),
+    ).toBeTruthy()
+    expect(
+      avisos().getByText('3 enviados · 1 aparelho tirado · 2 falhas'),
+    ).toBeTruthy()
+  })
+
+  it('say a run that never ended, and that none ran yet', () => {
+    render(
+      <Operations
+        page={page({
+          notifications: {
+            date: '2026-11-20',
+            started_at: '2026-11-20T15:00:00.000Z',
+            finished_at: null,
+            sent: 0,
+            dropped: 0,
+            failed: 0,
+          },
+        })}
+        readEvaluation={never}
+      />,
+    )
+    expect(
+      avisos().getByText(
+        'O envio de 20 nov 2026, 12:00 começou e não terminou. O de amanhã tenta de novo.',
+      ),
+    ).toBeTruthy()
+    cleanup()
+    render(<Operations page={page()} readEvaluation={never} />)
+    expect(avisos().getByText('Nenhum envio ainda.')).toBeTruthy()
+  })
+
+  it('count one of each in the singular, and a run without failures plainly', () => {
+    const run = {
+      date: '2026-11-20',
+      started_at: '2026-11-20T15:00:00.000Z',
+      finished_at: '2026-11-20T15:00:04.000Z',
+      sent: 1,
+      dropped: 0,
+      failed: 1,
+    }
+    render(
+      <Operations page={page({ notifications: run })} readEvaluation={never} />,
+    )
+    expect(
+      avisos().getByText('1 enviado · 0 aparelhos tirados · 1 falha'),
+    ).toBeTruthy()
+    cleanup()
+    render(
+      <Operations
+        page={page({
+          notifications: { ...run, sent: 4, dropped: 1, failed: 0 },
+        })}
+        readEvaluation={never}
+      />,
+    )
+    const counts = avisos().getByText(
+      '4 enviados · 1 aparelho tirado · 0 falhas',
+    )
+    expect(counts.className).not.toContain('font-semibold')
   })
 })

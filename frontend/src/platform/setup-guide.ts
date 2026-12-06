@@ -203,7 +203,7 @@ export const appMyStart = (owner: Owner) =>
   startData(owner, appSetupGuide(appConnected), serverEnv().APP_ORIGIN)
 
 /** The skip form's route for the app. */
-export const serveSetupSkip = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveSetupSkip = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return setupSkipAction(request, owner, appSetupGuide(appConnected), origin)
 }

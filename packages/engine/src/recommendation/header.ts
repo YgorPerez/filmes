@@ -1,12 +1,14 @@
 // The card header of each recommended film: the IMDb link, the genres, the
-// poster, the Portuguese title and the synopsis (`recomendacao/cabecalho.py`).
+// poster, the titles and the synopsis (`recomendacao/cabecalho.py`).
 //
 // Presentation fields, outside the Evidence: not a Motivo, no strength, and
 // the verifier does not look at them. Poster, title and synopsis come from
 // one TMDB lookup in pt-BR, only for the films returned; without a key or
-// on a failure they are null and the source warns once.
+// on a failure they are null and the source warns once. The title follows
+// the display rule of `catalog/title.ts` (#470).
 
 import { Effect } from 'effect'
+import { filmTitles } from '../catalog/title.ts'
 import { genreInPortuguese } from '../catalog/genres.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/whitespace.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -21,7 +23,10 @@ export interface FilmHeader {
   /** The IMDb genres in Portuguese, in the IMDb's order. */
   readonly genres: ReadonlyArray<string>
   readonly poster: string | null
-  readonly titlePt: string | null
+  /** The Brazilian title, else TMDB's pt-BR one, else the original. */
+  readonly title: string
+  /** The original title when it differs from `title`. */
+  readonly originalTitle: string | null
   /** The first sentence of the TMDB overview. */
   readonly synopsis: string | null
   readonly imdbRating: number | null
@@ -89,7 +94,7 @@ export const filmHeader = (
       imdbUrl: `https://www.imdb.com/title/${film.id}/`,
       genres: genres.map((row) => genreInPortuguese(text(row, 'genero'))),
       poster: card.poster,
-      titlePt: card.titlePt,
+      ...filmTitles(film, card.titlePt),
       synopsis: firstSentence(card.overview),
       imdbRating: film.imdbRating,
       imdbVotes: film.votes,

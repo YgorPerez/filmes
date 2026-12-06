@@ -12,3 +12,13 @@ export const readFilmPage = createServerFn({ method: 'GET' })
     const { appFilmPage } = await import('#/platform/film-page')
     return appFilmPage(data, context.owner)
   })
+
+/** "Amigos que viram" on `/filme/<id>` (#600), for the logged-in Dono. */
+export const readFriendsWatched = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appFriendsWatched } = await import('#/platform/film-page')
+    return appFriendsWatched(data, context.owner)
+  })

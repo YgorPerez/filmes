@@ -57,7 +57,7 @@ describe('the card header', () => {
   test('a film with no poster, or one the TMDB does not find, has none and no warning', async () => {
     const out = await askAll(useFixture(), TMDB)
 
-    expect(film(out, 'Sal e Ferrugem').poster).toBeNull() // found, no poster
+    expect(film(out, 'Sal & Ferrugem').poster).toBeNull() // found, no poster
     expect(film(out, 'Cidade de Vidro').poster).toBeNull() // not found
     expect(out.warnings).toEqual([])
   })
@@ -73,7 +73,12 @@ describe('the card header', () => {
     expect(warning).toContain('TMDB')
     expect(warning).toContain('FILMES_TMDB_CHAVE')
     expect(warning).toContain('sem capa')
-    const blank = { poster: null, titlePt: null, synopsis: null }
+    const blank = {
+      poster: null,
+      title: '',
+      originalTitle: null,
+      synopsis: null,
+    }
     expect(withoutKey.films.map((f) => ({ ...f, ...blank }))).toEqual(
       withKey.films.map((f) => ({ ...f, ...blank })),
     )
@@ -102,12 +107,13 @@ describe('the card header', () => {
     const out = await ask(useFixture(), TMDB)
 
     const hours = film(out, 'As Horas Lentas')
-    expect(hours.titlePt).toBe('As Horas Lentas')
+    expect(hours.originalTitle).toBeNull()
     expect(hours.synopsis).toBe(
       'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
     )
-    const salt = film(out, 'Sal e Ferrugem')
-    expect(salt.titlePt).toBe('Sal & Ferrugem')
+    // With no Brazilian title in the Catálogo, TMDB's comes first (#470).
+    const salt = film(out, 'Sal & Ferrugem')
+    expect(salt.originalTitle).toBe('Sal e Ferrugem')
     // "Dr." does not end the sentence.
     expect(salt.synopsis).toBe(
       'O Dr. Lemos embarca num cargueiro velho atrás de um sinal que vem do fundo do mar!',
@@ -118,19 +124,16 @@ describe('the card header', () => {
     const out = await askAll(useFixture(), TMDB)
 
     const opening = film(out, 'Noite de Estreia') // found, empty overview
-    expect([opening.titlePt, opening.synopsis]).toEqual([
-      'Noite de Estreia',
-      null,
-    ])
+    expect([opening.originalTitle, opening.synopsis]).toEqual([null, null])
     const glass = film(out, 'Cidade de Vidro') // not found
-    expect([glass.titlePt, glass.synopsis]).toEqual([null, null])
+    expect([glass.originalTitle, glass.synopsis]).toEqual([null, null])
   })
 
-  test('without the TMDB key the title and synopsis are null', async () => {
+  test('without the TMDB key the title is the Catálogo’s and the synopsis null', async () => {
     const out = await ask(useFixture(), { FILMES_GRAVACOES: RECORDINGS })
 
     expect(
-      out.films.every((f) => f.titlePt === null && f.synopsis === null),
+      out.films.every((f) => f.originalTitle === null && f.synopsis === null),
     ).toBe(true)
     expect(film(out, 'As Horas Lentas').title).toBe('As Horas Lentas')
   })

@@ -5,6 +5,7 @@ import { expect, within } from 'storybook/test'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
+import { FROM_HOUSEHOLD, OFFERED } from './only-ours.fixture'
 import { SESSIONS } from './sessions.copy'
 
 const meta = {
@@ -34,6 +35,16 @@ const meta = {
       ],
       sliders: [POPULARITY],
       popularTags: POPULAR_TAGS,
+      households: [
+        {
+          household: 'casa-do-bruno',
+          name: 'Casa do Bruno',
+          members: ['bruno', 'iara'],
+          memberNames: ['Bruno', 'Iara'],
+          defaults: { moods: ['leve'], noSad: true },
+          services: [],
+        },
+      ],
       today: null,
     },
   },
@@ -182,6 +193,65 @@ export const Show: Story = {
   },
 }
 
+/** From a Casa with Serviços, Só o que temos on (#500). */
+export const OnlyOursFromHousehold: Story = {
+  args: {
+    options: {
+      ...meta.args.options,
+      households: [
+        {
+          household: 'casa-do-bruno',
+          name: 'Casa do Bruno',
+          members: ['bruno', 'iara'],
+          memberNames: ['Bruno', 'Iara'],
+          defaults: {},
+          services: FROM_HOUSEHOLD.household?.services ?? [],
+        },
+      ],
+      services: OFFERED,
+    },
+    draft: {
+      fields: {
+        attendees: ['bruno', 'iara'],
+        household: 'casa-do-bruno',
+        onlyOurs: {},
+      },
+      reading: null,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('checkbox', { name: 'Só o que temos' }),
+    ).toBeChecked()
+    await expect(
+      canvas.getByText('Netflix e Max, da Casa do Bruno'),
+    ).toBeVisible()
+  },
+}
+
+/** No Casa: the chip opens the picker for this Session (#500). */
+export const OnlyOursPicked: Story = {
+  args: {
+    options: { ...meta.args.options, services: OFFERED },
+    refusal: 'servicos',
+    draft: {
+      fields: { attendees: ['bruno'], onlyOurs: {} },
+      reading: null,
+    },
+  },
+}
+
 export const Refused: Story = { args: { refusal: 'presentes' } }
+
+/** Past the Conta's open Sessions (#527): the form says so. */
+export const OverQuota: Story = {
+  args: { refusal: 'limite-sessoes' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(SESSIONS.refusals['limite-sessoes']),
+    ).toBeVisible()
+  },
+}
 
 export const Unavailable: Story = { args: { options: null } }

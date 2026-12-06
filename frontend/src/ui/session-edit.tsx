@@ -74,6 +74,35 @@ function SessionEditForm({
 /** The request, the Climas, the duration and, under "Mais opções", the
  * Restrições, the similar and the Série na ordem. `open`: the fold comes
  * open, as after a refusal. */
+/** The maximum and the minimum (#540) duration, as the Session asked. */
+function Durations({
+  asked,
+}: {
+  asked: Exclude<SessionEditPage, string>['fields']
+}) {
+  const { form } = SESSION_EDIT
+  return (
+    <Section id="duracao" title={form.time}>
+      <TextField
+        name="duracao"
+        type="number"
+        min={1}
+        label={form.duration}
+        hint={form.durationHint}
+        defaultValue={inputValue(asked.maxDuration)}
+      />
+      <TextField
+        name="duracao-min"
+        type="number"
+        min={1}
+        label={form.minDuration}
+        hint={form.durationHint}
+        defaultValue={inputValue(asked.minDuration)}
+      />
+    </Section>
+  )
+}
+
 function EditFields({
   page,
   open,
@@ -92,30 +121,22 @@ function EditFields({
         defaultValue={asked.request}
       />
       <Moods moods={page.moods} asked={asked} />
-      <Section id="duracao" title={form.time}>
-        <TextField
-          name="duracao"
-          type="number"
-          min={1}
-          label={form.duration}
-          hint={form.durationHint}
-          defaultValue={inputValue(asked.maxDuration)}
-        />
-        <TextField
-          name="duracao-min"
-          type="number"
-          min={1}
-          label={form.minDuration}
-          hint={form.durationHint}
-          defaultValue={inputValue(asked.minDuration)}
-        />
-      </Section>
+      <Durations asked={asked} />
       <Disclosure
         summary={form.details}
-        open={open || (asked.similar?.length ?? 0) > 0}
+        open={
+          open ||
+          (asked.similar?.length ?? 0) > 0 ||
+          asked.onlyOurs !== undefined
+        }
       >
         <div className="flex flex-col gap-3xl">
-          <Constraints asked={asked} noMoods={page.noMoods} />
+          <Constraints
+            asked={asked}
+            noMoods={page.noMoods}
+            ours={page.ours}
+            sendHousehold
+          />
           <TextField
             name="parecido"
             label={form.similar}

@@ -99,7 +99,9 @@ async function writeOwnTaste(page: Page, dono: Dono) {
   const form = area.getByRole('form', { name: 'Acrescentar Declarado' })
   await form.getByLabel('O que foi dito').fill(`a ${dono.name} gosta de drama`)
   await form.getByRole('button', { name: 'Gravar' }).click()
-  await expect(notice(page)).toHaveText('Declarado gravado.')
+  // The notice shows in the section that posted; Meu gosto has other
+  // statuses (the Avisos switch, #582).
+  await expect(area.getByRole('status')).toHaveText('Declarado gravado.')
   await expect(area).toContainText(`a ${dono.name} gosta de drama`)
 }
 
@@ -291,10 +293,11 @@ test("the admin's own page offers no way out", async ({ page }, info) => {
 
 test('a Dono who is not admin sees no Acesso', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the projects share the copy')
-  await addPerson('Odete')
+  // Vera keeps her, as when she adds a Pessoa herself (#516).
+  await addPerson('Otília', 'vera')
   await loginAs(page, 'vera@example.org')
-  await page.goto('/pessoas/odete')
-  await expect(page.getByRole('heading', { name: 'Odete' })).toBeVisible()
+  await page.goto('/pessoas/otilia')
+  await expect(page.getByRole('heading', { name: 'Otília' })).toBeVisible()
   await expect(section(page, 'Acesso')).toHaveCount(0)
   await snap(page, info, 'access-not-admin')
 })

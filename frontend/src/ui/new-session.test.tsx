@@ -20,6 +20,7 @@ import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
+import { OFFERED } from './only-ours.fixture'
 
 // The screen's own props: the test leaves the server module alone.
 type Props = ComponentProps<typeof NewSession>
@@ -292,79 +293,77 @@ describe('the Nova Sessão form, the Série and refusals', () => {
 const slider = () =>
   screen.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' })
 
-describe('the Nova Sessão form, its Painel', () => {
-  it('posts the step the Dono moved a slider to', () => {
-    const { form } = show()
-    fireEvent.change(slider(), { target: { value: '4' } })
-    expect(posted(form)).toEqual({
-      ok: {
-        attendees: ['bruno'],
-        rule: 'default',
-        moods: [],
-        panel: { popularity: 4 },
-      },
-    })
+// the Nova Sessão form, its Painel:
+it('posts the step the Dono moved a slider to', () => {
+  const { form } = show()
+  fireEvent.change(slider(), { target: { value: '4' } })
+  expect(posted(form)).toEqual({
+    ok: {
+      attendees: ['bruno'],
+      rule: 'default',
+      moods: [],
+      panel: { popularity: 4 },
+    },
   })
+})
 
-  it('reads each step by its label, the default marked', () => {
-    show()
-    expect(slider().getAttribute('aria-valuetext')).toBe('Tanto faz')
-    fireEvent.change(slider(), { target: { value: '5' } })
-    expect(slider().getAttribute('aria-valuetext')).toBe('Bem desconhecido')
-  })
+it('reads each step by its label, the default marked', () => {
+  show()
+  expect(slider().getAttribute('aria-valuetext')).toBe('Tanto faz')
+  fireEvent.change(slider(), { target: { value: '5' } })
+  expect(slider().getAttribute('aria-valuetext')).toBe('Bem desconhecido')
+})
 
-  it('sums up the steps off the default and the Climas above Recomendar', async () => {
-    const { user } = show()
-    const line = () =>
-      screen.getByRole('link', { name: /^Painel:/u }).textContent
-    expect(line()).toBe(DJ_PANEL.allDefault)
-    fireEvent.change(slider(), { target: { value: '4' } })
-    await user.click(
-      within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
-        'checkbox',
-        { name: 'leve' },
-      ),
-    )
-    expect(line()).toBe('Desconhecido · leve')
-  })
+it('sums up the steps off the default and the Climas above Recomendar', async () => {
+  const { user } = show()
+  const line = () => screen.getByRole('link', { name: /^Painel:/u }).textContent
+  expect(line()).toBe(DJ_PANEL.allDefault)
+  fireEvent.change(slider(), { target: { value: '4' } })
+  await user.click(
+    within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
+      'checkbox',
+      { name: 'leve' },
+    ),
+  )
+  expect(line()).toBe('Desconhecido · leve')
+})
 
-  it('shows conhecido and desconhecido as the two ends of the slider', async () => {
-    const { user, form } = show()
-    const chips = screen.getByRole('group', { name: DJ_PANEL.moods })
-    expect(within(chips).queryByRole('checkbox', { name: 'conhecido' })).toBe(
-      null,
-    )
-    await user.click(screen.getByRole('button', { name: 'desconhecido' }))
-    expect(slider()).toHaveProperty('value', '4')
-    await user.click(screen.getByRole('button', { name: 'conhecido' }))
-    expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 2 } } })
-    // Pressed again, the end lets go: the slider is back at its default.
-    await user.click(screen.getByRole('button', { name: 'conhecido' }))
-    expect(posted(form)).toEqual({
-      ok: { attendees: ['bruno'], rule: 'default', moods: [] },
-    })
+it('shows conhecido and desconhecido as the two ends of the slider', async () => {
+  const { user, form } = show()
+  const chips = screen.getByRole('group', { name: DJ_PANEL.moods })
+  expect(within(chips).queryByRole('checkbox', { name: 'conhecido' })).toBe(
+    null,
+  )
+  await user.click(screen.getByRole('button', { name: 'desconhecido' }))
+  expect(slider()).toHaveProperty('value', '4')
+  await user.click(screen.getByRole('button', { name: 'conhecido' }))
+  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 2 } } })
+  // Pressed again, the end lets go: the slider is back at its default.
+  await user.click(screen.getByRole('button', { name: 'conhecido' }))
+  expect(posted(form)).toEqual({
+    ok: { attendees: ['bruno'], rule: 'default', moods: [] },
   })
+})
 
-  it('starts at the step a Clima of the draft names, and at the draft’s panel', () => {
-    let form = showDraft({
-      ...DRAFT,
-      fields: { attendees: ['bruno'], moods: ['leve', 'desconhecido'] },
-    })
-    expect(posted(form)).toEqual({
-      ok: {
-        attendees: ['bruno'],
-        rule: 'default',
-        moods: ['leve'],
-        panel: { popularity: 4 },
-      },
-    })
-    cleanup()
-    form = showDraft({
-      ...DRAFT,
-      fields: { attendees: ['bruno'], panel: { popularity: 1 } },
-    })
-    expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 1 } } })
+it('starts at the step a Clima of the draft names, and at the draft’s panel', () => {
+  let form = showDraft({
+    ...DRAFT,
+    fields: { attendees: ['bruno'], moods: ['leve', 'desconhecido'] },
   })
+  expect(posted(form)).toEqual({
+    ok: {
+      attendees: ['bruno'],
+      rule: 'default',
+      moods: ['leve'],
+      panel: { popularity: 4 },
+    },
+  })
+  cleanup()
+  form = showDraft({
+    ...DRAFT,
+    fields: { attendees: ['bruno'], panel: { popularity: 1 } },
+  })
+  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 1 } } })
 })
 
 describe('the Nova Sessão form, its start', () => {
@@ -710,6 +709,18 @@ describe('the bar by Recomendar (#272)', () => {
     )
   })
 
+  it('says só de a Clima (#444)', async () => {
+    const { user } = show()
+    await user.click(screen.getByText(copy.details))
+    await user.click(
+      within(screen.getByRole('group', { name: copy.onlyMoods })).getByRole(
+        'checkbox',
+        { name: 'tenso' },
+      ),
+    )
+    expect(screen.getByText(/só tenso/u).textContent).toContain('só tenso')
+  })
+
   it('says só das listas (#504)', async () => {
     const { user } = show()
     await user.click(screen.getByText(copy.details))
@@ -718,7 +729,9 @@ describe('the bar by Recomendar (#272)', () => {
       'só das listas',
     )
   })
+})
 
+describe('the bar by Recomendar (#272), the Restrições', () => {
   it('says the minimum duration, alone and with the maximum (#540)', async () => {
     const { user, form } = show()
     await user.type(
@@ -750,6 +763,83 @@ describe('the bar by Recomendar (#272)', () => {
     expect(
       screen.getByText(`${copy.alone} · com criança · + 1 limite`),
     ).toBeTruthy()
+  })
+})
+
+const CASA = {
+  household: 'casa-do-bruno',
+  name: 'Casa do Bruno',
+  members: ['bruno', 'iara'],
+  memberNames: ['Bruno', 'Iara'],
+  defaults: {},
+  services: [OFFERED[0]!, OFFERED[3]!],
+}
+const WITH_CASA: RequestOptions = {
+  ...OPTIONS,
+  households: [CASA],
+  services: OFFERED,
+}
+const chip = () => screen.getByRole('checkbox', { name: 'Só o que temos' })
+
+describe('Só o que temos (#500)', () => {
+  it('from a Casa with services, names them and leaves them to the Casa', async () => {
+    render(
+      <NewSession
+        options={WITH_CASA}
+        draft={{
+          fields: { attendees: ['bruno'], household: 'casa-do-bruno' },
+          reading: null,
+        }}
+      />,
+    )
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const user = userEvent.setup()
+    await user.click(screen.getByText(copy.details))
+    expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
+    await user.click(chip())
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { household: 'casa-do-bruno', onlyOurs: {} },
+    })
+    expect(screen.getByText(/só no que vocês têm/)).toBeTruthy()
+  })
+
+  it('with no Casa, posts the services marked for this Session', async () => {
+    render(<NewSession options={{ ...OPTIONS, services: OFFERED }} />)
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const user = userEvent.setup()
+    await user.click(screen.getByText(copy.details))
+    await user.click(chip())
+    await user.click(screen.getByRole('checkbox', { name: 'Globoplay' }))
+    await user.click(screen.getByRole('checkbox', { name: 'MUBI' }))
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { onlyOurs: { services: [307, 11] } },
+    })
+  })
+})
+
+describe('Só o que temos (#500), from a draft', () => {
+  it('with no Casa and no service marked, refuses it', async () => {
+    const { user, form } = show()
+    await user.click(screen.getByText(copy.details))
+    await user.click(chip())
+    expect(posted(form)).toEqual({ refused: 'servicos' })
+  })
+
+  it('comes on, and Mais opções open, for a draft that asked it', () => {
+    render(
+      <NewSession
+        options={{ ...OPTIONS, services: OFFERED }}
+        draft={{
+          fields: { attendees: ['bruno'], onlyOurs: { services: [8] } },
+          reading: null,
+        }}
+      />,
+    )
+    expect(chip()).toHaveProperty('checked', true)
+    expect(screen.getByRole('checkbox', { name: 'Netflix' })).toHaveProperty(
+      'checked',
+      true,
+    )
   })
 })
 

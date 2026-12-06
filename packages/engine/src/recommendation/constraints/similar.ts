@@ -50,6 +50,7 @@ import {
   type StoredConstraint,
 } from '../constraints.ts'
 import { mainThemes, measure, pairValue, type Pair } from '../similarity.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 export interface SimilarRequest {
   /** `--parecido`: IMDb ids; an item may hold several separated by
@@ -89,7 +90,7 @@ const line = (
       source: 'IMDb',
       date: textOrNull(reference, 'data_imdb'),
     }
-  const title = text(reference, 'titulo')
+  const title = text(reference, 'exibido')
   return makeEvidence({
     person: null,
     filmId,
@@ -110,7 +111,10 @@ const readReferences = (db: Connection, films: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const references = new Map<string, Row>()
     for (const id of films) {
-      const row = yield* db.get('SELECT * FROM filmes WHERE id = ?', id)
+      const row = yield* db.get(
+        `SELECT *, ${displayTitleSql('filmes')} AS exibido FROM filmes WHERE id = ?`,
+        id,
+      )
       if (row === undefined)
         return yield* engineError(
           'invalid_usage',
@@ -185,7 +189,7 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
       Effect.gen(function* () {
         const { db } = context
         const references = yield* readReferences(db, films)
-        titles = [...references.values()].map((row) => text(row, 'titulo'))
+        titles = [...references.values()].map((row) => text(row, 'exibido'))
         const { pairs, ordered } = yield* orderBySimilarity(
           db,
           references,

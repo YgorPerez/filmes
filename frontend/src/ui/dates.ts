@@ -17,6 +17,21 @@ const MONTHS = [
   'dez',
 ] as const
 
+const MONTH_NAMES = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+] as const
+
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})/
@@ -53,4 +68,12 @@ export function weekdayDate(iso: string): string {
   const { year, month, day } = parts
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]
   return `${weekday}, ${day} ${MONTHS[month - 1]}`
+}
+
+/** "20 de dezembro de 2026": a date a promise names (#606). */
+export function longDate(iso: string): string {
+  const parts = partsOf(iso)
+  if (!parts) return iso
+  const { year, month, day } = parts
+  return `${day} de ${MONTH_NAMES[month - 1]} de ${year}`
 }

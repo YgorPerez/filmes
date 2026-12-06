@@ -49,6 +49,7 @@
 // Recomendação, in that order and numbered from 1: the list the Dono sees.
 // `billboard` then records them in `shown` (`sessao.mostrar`).
 
+import { presenteName } from '../sessions/anonymise.ts'
 import { Effect } from 'effect'
 import { pyFixed, pyRepr, pyRound } from '../compat/number.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
@@ -274,6 +275,8 @@ export interface BillboardFilm {
   readonly critics?: ReadonlyArray<string>
   /** "indicado por Teo" (#506), saved with the version. */
   readonly nomination?: string
+  /** "na lista da Casa (Iara pôs)" (#502), saved with the version. */
+  readonly householdList?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -388,6 +391,9 @@ export interface Billboard {
   /** Only on a Session of Séries de TV, whose Cartaz says série where a
    * film Session says filme (#804). */
   readonly kind?: 'show'
+  /** The Casa the Session is of (#489), by slug: the Cartaz puts a film on
+   * its Lista (#502). */
+  readonly household?: string
   /** Nada agradou? (#549): only when the two versions before this one had
    * every film Trocado or Já vi; the Cartaz asks for a new request above
    * the list, with the Programas' names as chips beside the Climas. */
@@ -483,7 +489,7 @@ export const billboardPeople = (
 ): ReadonlyArray<BillboardPerson> => {
   const listed = attendees.map((slug) => ({
     slug,
-    name: names.get(slug) ?? slug,
+    name: presenteName(slug, names),
   }))
   return listed.map(({ slug, name }, position) => {
     const others = listed
@@ -1030,13 +1036,13 @@ const filmCard = (
     const curatedLists = labels('curated_lists')
     const critics = labels('critics')
     const nomination = recorded?.get('nomination')
+    const householdList = recorded?.get('household_list')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
     const seen = Object.entries(film.evidence)
       .filter(([, evidence]) => evidence.some(isSeen))
       .map(([person]) => person)
-    const title = header.titlePt || row.title
     const isShow = row.kind === 'show'
     const chips = [
       ...(row.year ? [String(row.year)] : []),
@@ -1048,9 +1054,8 @@ const filmCard = (
     const card: Card = {
       position: film.position,
       id: film.id,
-      title,
-      originalTitle:
-        header.titlePt && header.titlePt !== row.title ? row.title : null,
+      title: header.title,
+      originalTitle: header.originalTitle,
       new: pyTruthy(recorded?.get('new') ?? false),
       bet: pyTruthy(recorded?.get('bet') ?? false),
       ...(isCautiousBet(recorded) && {
@@ -1073,6 +1078,7 @@ const filmCard = (
       ...(curatedLists.length > 0 && { curatedLists }),
       ...(critics.length > 0 && { critics }),
       ...(typeof nomination === 'string' && { nomination }),
+      ...(typeof householdList === 'string' && { householdList }),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(film, input.relayedByYou),
@@ -1103,7 +1109,7 @@ const chosenWithoutCard = (
     const header = yield* filmHeader(db, row)
     return {
       id: feedback.chosen,
-      title: header.titlePt || row.title,
+      title: header.title,
       year: row.year,
       reactions: reactionsOf(
         predictionsOf(listed.get(feedback.chosen), attendees),
@@ -1250,6 +1256,9 @@ export const billboardModel = (
           ...(tonight !== null && { tonight }),
           ...(storedKind(front.get('context')) === 'show' && {
             kind: 'show' as const,
+          }),
+          ...(typeof front.get('household') === 'string' && {
+            household: front.get('household') as string,
           }),
           ...(asksRequest(front) && {
             askRequest: { presets: (yield* readPresets).map((p) => p.name) },

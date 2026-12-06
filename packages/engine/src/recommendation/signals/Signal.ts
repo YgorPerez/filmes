@@ -14,9 +14,9 @@ import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import type { Candidate } from '../candidates.ts'
 import type { Mood } from '../moods.ts'
+import type { Level, Link } from '../../evidence/strength.ts'
 import type { Tag } from '../tag-vocabulary.ts'
 import type { SliderName } from '../panel/index.ts'
-import type { Level, Link } from '../../evidence/strength.ts'
 
 /** What the signals get (Python's `Rodada`). */
 export interface Round {
@@ -41,6 +41,9 @@ export interface Round {
   /** Each Presente's Escala, read once for the round: every signal reads
    * her Notas on the same scale. */
   readonly scales: ReadonlyMap<string, RatingScale>
+  /** The Lista da Casa of the Session's Casa (#502): film → the name of
+   * who put it there. */
+  readonly householdList?: ReadonlyMap<string, string>
   /** The request speaks of the year (a year Restrição; the Novo ↔
    * Clássico slider of map #455 too): the Época do grupo stays off. */
   readonly yearAsked?: boolean

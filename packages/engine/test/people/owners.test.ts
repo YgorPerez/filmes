@@ -4,9 +4,6 @@
 // in its Feedback, and signs the commit. With no login (a script, the
 // tests), the first Dono by slug, Bruno.
 
-import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   billboard,
@@ -18,22 +15,16 @@ import {
   resolvePerson,
   yamlToJson,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const VERA = { owner: 'vera' }
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as {
     owner: string
     feedback: { reactions: { person: string; relayed?: boolean }[] }
   }
-}
-
-const gitIn = (cwd: string, ...args: string[]) => {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
-  if (result.status !== 0) throw new Error(result.stderr)
-  return result.stdout
 }
 
 describe('two Donos', () => {
@@ -144,24 +135,10 @@ describe('two Donos', () => {
 describe('two Donos', () => {
   test('the logged-in Dono signs the commit', async () => {
     const fixture = useFixture()
-    gitIn(fixture.data, 'init', '--quiet', '-b', 'master')
-    gitIn(fixture.data, 'add', '--all')
-    gitIn(
-      fixture.data,
-      '-c',
-      'user.name=x',
-      '-c',
-      'user.email=x@x',
-      'commit',
-      '--quiet',
-      '-m',
-      'initial',
-    )
+    const changes = fixture.trackChanges()
 
     await fixture.ok(recommendSession({ attendees: ['dono'] }), {}, VERA)
 
-    expect(gitIn(fixture.data, 'log', '-1', '--format=%an <%ae>').trim()).toBe(
-      'Vera <vera@example.org>',
-    )
+    expect(changes()[0]?.author).toBe('Vera <vera@example.org>')
   })
 })

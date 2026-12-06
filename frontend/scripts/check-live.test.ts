@@ -43,6 +43,7 @@ const LIVE: Record<string, Answer> = {
   '/': { body: PAGE },
   '/assets/main-Df81kZ.js': { type: JS, body: 'export {}' },
   '/assets/estilo-B3x_9a.css': { type: CSS, body: 'body{}' },
+  '/saude': { type: 'text/plain; charset=utf-8', body: 'ok\n' },
   'http /': {
     status: 301,
     headers: { location: 'https://cinema.temestudo.cloud/?x=1' },
@@ -87,6 +88,7 @@ describe('checkLive', () => {
         'cinema.temestudo.cloud: / arrives as text/html;charset=utf-8',
         'cinema.temestudo.cloud: /assets/estilo-B3x_9a.css arrives as text/css; charset=utf-8',
         'cinema.temestudo.cloud: /assets/main-Df81kZ.js arrives as text/javascript; charset=utf-8',
+        'cinema.temestudo.cloud: /saude says ok (database and user data)',
         'cinema.temestudo.cloud: http://cinema.temestudo.cloud/?x=1 leads to https://cinema.temestudo.cloud/?x=1',
       ],
     })
@@ -159,6 +161,25 @@ describe('checkLive, on what the page cites and answers', () => {
     const r = await check({ ...LIVE, '/': { status: 502, body: PAGE } })
 
     expect(!r.ok && r.reason).toContain('/ answered 502')
+  })
+
+  it('fails if /saude says the user data does not answer (#483)', async () => {
+    const r = await check({
+      ...LIVE,
+      '/saude': { status: 503, type: 'text/plain', body: 'sem-dados\n' },
+    })
+
+    expect(!r.ok && r.reason).toContain(
+      '/saude answered 503 sem-dados: the database or the user data does not answer',
+    )
+  })
+
+  it('fails if /saude is not there', async () => {
+    const { '/saude': _, ...withoutHealth } = LIVE
+
+    const r = await check(withoutHealth)
+
+    expect(!r.ok && r.reason).toContain('/saude answered 404 not found')
   })
 
   it('fails if http does not lead to https with the query', async () => {

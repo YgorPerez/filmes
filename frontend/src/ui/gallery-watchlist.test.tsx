@@ -4,7 +4,7 @@
 // the service where she removes it in place of the toggle.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type { SeenAnswer } from '#/content/gallery-seen'
 import type { WatchlistAnswer } from '#/content/gallery-watchlist'
 import type { GalleryView } from '#/platform/gallery'
@@ -65,85 +65,84 @@ const screenWith = (sendWatchlist?: ReturnType<typeof answering>) =>
     />,
   )
 
-describe('the Galeria’s Quero ver', () => {
-  it('marks the films on her lists', () => {
-    screenWith(answering())
+// the Galeria’s Quero ver:
+it('marks the films on her lists', () => {
+  screenWith(answering())
 
-    expect(
-      within(item('Sal & Ferrugem')).getByText('Na minha lista'),
-    ).toBeTruthy()
-    expect(
-      within(item('Jardim Suspenso')).getByText('Na minha lista'),
-    ).toBeTruthy()
-    expect(
-      within(item('As Horas Lentas')).queryByText('Na minha lista'),
-    ).toBeNull()
-  })
+  expect(
+    within(item('Sal & Ferrugem')).getByText('Na minha lista'),
+  ).toBeTruthy()
+  expect(
+    within(item('Jardim Suspenso')).getByText('Na minha lista'),
+  ).toBeTruthy()
+  expect(
+    within(item('As Horas Lentas')).queryByText('Na minha lista'),
+  ).toBeNull()
+})
 
-  it('puts a film on her list and takes it off, from the “…” menu', async () => {
-    const send = answering({ watchlist: 'filmes' }, { watchlist: null })
-    screenWith(send)
+it('puts a film on her list and takes it off, from the “…” menu', async () => {
+  const send = answering({ watchlist: 'filmes' }, { watchlist: null })
+  screenWith(send)
 
-    expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('false')
-    await userEvent.click(toggle('As Horas Lentas'))
-    expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('true')
-    expect(
-      within(item('As Horas Lentas')).getByText('Na minha lista'),
-    ).toBeTruthy()
+  expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('false')
+  await userEvent.click(toggle('As Horas Lentas'))
+  expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('true')
+  expect(
+    within(item('As Horas Lentas')).getByText('Na minha lista'),
+  ).toBeTruthy()
 
-    await userEvent.click(toggle('As Horas Lentas'))
-    expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('false')
-    expect(
-      within(item('As Horas Lentas')).queryByText('Na minha lista'),
-    ).toBeNull()
-    expect(sent(send)).toEqual([
-      [
-        ['filme', 'tt9000104'],
-        ['lista', 'sim'],
-      ],
-      [
-        ['filme', 'tt9000104'],
-        ['lista', 'nao'],
-      ],
-    ])
-  })
+  await userEvent.click(toggle('As Horas Lentas'))
+  expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('false')
+  expect(
+    within(item('As Horas Lentas')).queryByText('Na minha lista'),
+  ).toBeNull()
+  expect(sent(send)).toEqual([
+    [
+      ['filme', 'tt9000104'],
+      ['lista', 'sim'],
+    ],
+    [
+      ['filme', 'tt9000104'],
+      ['lista', 'nao'],
+    ],
+  ])
+})
 
-  it('names the service of a film only an import brought, with no toggle', () => {
-    screenWith(answering())
+it('names the service of a film only an import brought, with no toggle', () => {
+  screenWith(answering())
 
-    expect(
-      within(item('Jardim Suspenso')).queryByRole('button', {
-        name: 'Quero ver',
-      }),
-    ).toBeNull()
-    expect(
-      within(item('Jardim Suspenso')).getByText('Na sua lista do Letterboxd'),
-    ).toBeTruthy()
-    expect(
-      within(item('Jardim Suspenso')).getByText(
-        'Para tirar, tire no Letterboxd.',
-      ),
-    ).toBeTruthy()
-    expect(toggle('Sal & Ferrugem').getAttribute('aria-pressed')).toBe('true')
-  })
+  expect(
+    within(item('Jardim Suspenso')).queryByRole('button', {
+      name: 'Quero ver',
+    }),
+  ).toBeNull()
+  expect(
+    within(item('Jardim Suspenso')).getByText('Na sua lista do Letterboxd'),
+  ).toBeTruthy()
+  expect(
+    within(item('Jardim Suspenso')).getByText(
+      'Para tirar, tire no Letterboxd.',
+    ),
+  ).toBeTruthy()
+  expect(toggle('Sal & Ferrugem').getAttribute('aria-pressed')).toBe('true')
+})
 
-  it('says why when nothing was written, and leaves the toggle as it was', async () => {
-    screenWith(answering({ error: 'indisponivel' }))
+it('says why when nothing was written, and leaves the toggle as it was', async () => {
+  screenWith(answering({ error: 'indisponivel' }))
 
-    await userEvent.click(toggle('As Horas Lentas'))
+  await userEvent.click(toggle('As Horas Lentas'))
 
-    expect(screen.getByRole('status').textContent).toBe(
-      'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    )
-    expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('false')
-  })
+  expect(screen.getByRole('status').textContent).toBe(
+    'Não deu para gravar agora. Tente de novo daqui a pouco.',
+  )
+  expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('false')
+})
 
-  it('has no toggle before the script', () => {
-    render(<GalleryScreen gallery={GALLERY} search={{}} />)
+it('has no toggle before the script', () => {
+  render(<GalleryScreen gallery={GALLERY} search={{}} />)
 
-    expect(screen.queryByRole('button', { name: 'Quero ver' })).toBeNull()
-    expect(
-      within(item('Sal & Ferrugem')).getByText('Na minha lista'),
-    ).toBeTruthy()
-  })
+  expect(screen.queryByRole('button', { name: 'Quero ver' })).toBeNull()
+  expect(
+    within(item('Sal & Ferrugem')).getByText('Na minha lista'),
+  ).toBeTruthy()
 })

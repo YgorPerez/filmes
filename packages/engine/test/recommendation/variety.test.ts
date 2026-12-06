@@ -1,9 +1,9 @@
 // The slider Parecidos entre si ↔ Variados (#491): the λ of the
 // Diversidade (MMR, #177), 1.0 at the default step (off, as `[diversity]
 // lambda`), down to 0.8. It only reorders; `diversity.test.ts` explains the
-// fixture's numbers: in Bruno's top 5, Sal e Ferrugem (0.7195, its Helena
-// link weak since #535) is a Helena Prado film like As Horas Lentas
-// (Parecença 0.5); the other three are by other directors (0).
+// fixture's numbers: in Bruno's top 5, Sal e Ferrugem is a Helena Prado
+// film like As Horas Lentas (Parecença 0.5); the other three are by other
+// directors (0).
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -56,8 +56,8 @@ describe('the slider Parecidos entre si ↔ Variados', () => {
     const fixture = useFixture()
     const out = await ask(fixture, { panel: { variety: 5 } })
 
-    // λ 0.8, as in diversity.test.ts: Sal e Ferrugem (0.8 × 0.7195 − 0.2 ×
-    // 0.5 = 0.476) loses the fourth place to Vento Norte (0.569) and the
+    // λ 0.8, as in diversity.test.ts: Sal e Ferrugem (0.8 × 0.7195 − 0.2
+    // × 0.5 = 0.476) loses the fourth place to Vento Norte (0.569) and the
     // fifth to A Casa das Marés (0.555), out of the five.
     expect(titles(out)).toEqual([
       'As Horas Lentas',

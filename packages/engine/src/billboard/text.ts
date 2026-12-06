@@ -18,12 +18,12 @@
 // - `clima: <name>, <name>` comes next, only when the Dono changed the
 //   Climas on the Cartaz: the ones she chose, in the vocabulary's order;
 //   `clima: nenhum` when she took them all off.
+// - `trazer: <IMDb id>, <IMDb id>` comes next, only when the Dono brought
+//   back films a tag Restrição took out (#538), in the order she did.
 // - `painel: <slider> <step>, ...` comes next, only when the Dono moved the
 //   Painel on the Cartaz (#495): each slider off its default, by its name
 //   in code, with the step (1 to 5), in the panel's order; `painel: padrão`
 //   when she put every slider back to its default.
-// - `trazer: <IMDb id>, <IMDb id>` comes next, only when the Dono brought
-//   back films a tag Restrição took out (#538), in the order she did.
 // - One line per marked film, in screen order: `<position> <IMDb id>`, then
 //   the marks joined by ` · `, always in this order:
 //   - `já vi: <slug>, <slug>=<nota>, ...`: each marked Pessoa, with
@@ -82,12 +82,12 @@ export interface BillboardState {
   /** The Climas the Dono chose, when she changed them; absent or null
    * when she left the version's. */
   readonly moods?: ReadonlyArray<string> | null
-  /** The Painel's steps off the default the Dono chose, when she moved a
-   * slider (#495); absent or null when she left the version's. */
-  readonly panel?: Readonly<Record<string, number>> | null
   /** The films a tag Restrição took out that the Dono brings back
    * (#538), by IMDb id. */
   readonly bringBack?: ReadonlyArray<string>
+  /** The Painel's steps off the default the Dono chose, when she moved a
+   * slider (#495); absent or null when she left the version's. */
+  readonly panel?: Readonly<Record<string, number>> | null
   readonly films: ReadonlyArray<BillboardMarks>
 }
 
@@ -109,14 +109,14 @@ export const billboardText = (state: BillboardState): string => {
     lines.push(
       `clima: ${state.moods.length > 0 ? state.moods.map(oneLine).join(', ') : NO_MOOD}`,
     )
+  if (state.bringBack?.length)
+    lines.push(`trazer: ${state.bringBack.join(', ')}`)
   if (state.panel) {
     const steps = Object.entries(state.panel)
     lines.push(
       `painel: ${steps.length > 0 ? steps.map(([name, step]) => `${name} ${step}`).join(', ') : DEFAULT_PANEL}`,
     )
   }
-  if (state.bringBack?.length)
-    lines.push(`trazer: ${state.bringBack.join(', ')}`)
   for (const film of state.films) {
     const parts: string[] = []
     const seen = state.attendees.filter((p) => film.seen.includes(p))
