@@ -6,7 +6,7 @@ import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { resolvePerson } from '../people/people.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
+import { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { filmSet, type StatsPeriod } from './film-set.ts'
 import { sections } from './sections/index.ts'
@@ -33,9 +33,10 @@ export const personStats = (
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
+    const { weights } = yield* Environment
     const computed = yield* (yield* Sqlite).read((db) =>
       Effect.flatMap(filmSet(db, person.slug, request.period), (set) =>
-        sections(db, set),
+        sections(db, set, weights.stats),
       ),
     )
     return { person: person.slug, period: request.period, ...computed }

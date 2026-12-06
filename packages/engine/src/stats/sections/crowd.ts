@@ -4,10 +4,10 @@
 
 import { Effect } from 'effect'
 import { pyRound } from '../../compat/number.ts'
-import { Environment } from '../../runtime/Environment.ts'
-import type { Connection, Row } from '../../sqlite/Sqlite.ts'
+import type { Connection, Row, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull, text } from '../../sqlite/row.ts'
 import { asJson, type FilmSet } from '../film-set.ts'
+import type { RankingTuning } from '../ranking.ts'
 import { SCALE_RATINGS } from './ratings.ts'
 
 export interface CrowdFilm {
@@ -77,9 +77,11 @@ const summary = (films: ReadonlyArray<CrowdFilm>, top: number): StatsCrowd => {
   }
 }
 
-export const crowd = (db: Connection, set: FilmSet) =>
-  Effect.gen(function* () {
-    const { weights } = yield* Environment
-    const rows = yield* db.all(CROWD, set.person, asJson(set.films))
-    return summary(rows.map(crowdFilm), weights.stats.top)
-  })
+export const crowd = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsCrowd, SqliteError> =>
+  Effect.map(db.all(CROWD, set.person, asJson(set.films)), (rows) =>
+    summary(rows.map(crowdFilm), tuning.top),
+  )

@@ -132,6 +132,7 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
         },
       },
       "stats": {
+        "maxFilms": 10,
         "minFilmsHighestRated": 3,
         "top": 10,
       },
@@ -600,6 +601,7 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
         },
       },
       "stats": {
+        "maxFilms": 10,
         "minFilmsHighestRated": 3,
         "top": 10,
       },
@@ -2361,6 +2363,7 @@ Foram testados 411 conjuntos. A ordem usa a média do Recall@50 entre as amostra
         },
       },
       "stats": {
+        "maxFilms": 10,
         "minFilmsHighestRated": 3,
         "top": 10,
       },
