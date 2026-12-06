@@ -7,6 +7,7 @@ import {
   resolvePerson,
   type CompareStats,
   type Engine,
+  yearsInReview,
   type PersonStats,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
@@ -14,6 +15,8 @@ import { appEngine, logEngineError } from './engine'
 export interface StatsPage {
   readonly name: string
   readonly stats: PersonStats
+  /** The years of her Retrospectivas on offer, the latest first (#624). */
+  readonly reviewYears: ReadonlyArray<number>
 }
 
 /** Her page, `'unknown'` when no Pessoa has that name, or null when the
@@ -22,9 +25,10 @@ export async function statsPage(
   engine: Engine,
   person: string,
 ): Promise<StatsPage | 'unknown' | null> {
-  const [who, stats] = await Promise.all([
+  const [who, stats, years] = await Promise.all([
     engine.run(resolvePerson(person)),
     engine.run(personStats({ person, period: 'all' })),
+    engine.run(yearsInReview({ person })),
   ])
   if (who.exitCode !== 0) {
     if (who.output.error.code === 'unknown_person') return 'unknown'
@@ -35,7 +39,11 @@ export async function statsPage(
     logEngineError(stats)
     return null
   }
-  return { name: who.output.name, stats: stats.output }
+  return {
+    name: who.output.name,
+    stats: stats.output,
+    reviewYears: years.exitCode === 0 ? years.output : [],
+  }
 }
 
 /** Her page for the app, on the process's engine. */

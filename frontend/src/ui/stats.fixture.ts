@@ -91,6 +91,7 @@ const buckets = (counts: readonly number[]) =>
 /** Bruno: hundreds of films, Notas all over, every ranking filled. */
 export const FULL: StatsPage = {
   name: 'Bruno',
+  reviewYears: [2025, 2024],
   stats: {
     ...NOTHING,
     person: 'bruno',
@@ -164,6 +165,7 @@ export const FULL: StatsPage = {
 /** Quim: four films, two Notas: nothing has enough for "Maior nota". */
 export const FEW: StatsPage = {
   name: 'Quim',
+  reviewYears: [],
   stats: {
     ...NOTHING,
     person: 'quim',
@@ -185,4 +187,8 @@ export const FEW: StatsPage = {
 }
 
 /** Iara: nothing seen yet. */
-export const EMPTY: StatsPage = { name: 'Iara', stats: NOTHING }
+export const EMPTY: StatsPage = {
+  name: 'Iara',
+  stats: NOTHING,
+  reviewYears: [],
+}
