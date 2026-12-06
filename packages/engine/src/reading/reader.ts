@@ -22,6 +22,7 @@ export type ReadField =
   | 'noSad'
   | 'noMoods'
   | 'onlyMoods'
+  | 'onlyOurs'
   | 'watchlistOnly'
   | 'similar'
   | 'count'
@@ -48,6 +49,7 @@ export type ReadFields = Partial<
     | 'noSad'
     | 'noMoods'
     | 'onlyMoods'
+    | 'onlyOurs'
     | 'watchlistOnly'
     | 'similar'
   >
