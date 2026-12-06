@@ -35,7 +35,7 @@ import {
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { openAuthDatabase } from './auth-database'
-import { linkWanted, type WantedList } from './household-list'
+import { linkWanted, type WantedList } from './household-list-wanted'
 import { fromThisSite } from './same-site'
 import { attendeeSlugs } from './session-fields'
 

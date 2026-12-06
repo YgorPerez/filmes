@@ -40,7 +40,9 @@ describe('HouseholdServicesSection', () => {
     ])
     expect(screen.getByText('dados: JustWatch')).toBeTruthy()
   })
+})
 
+describe('HouseholdServicesSection (2)', () => {
   it('shows the 12 most common as toggles, and the rest by search', () => {
     render(
       <HouseholdServicesSection

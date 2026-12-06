@@ -88,7 +88,9 @@ describe('HouseholdDefaultsSection', () => {
       screen.getByRole('checkbox', { name: 'Só o que temos' }),
     ).toHaveProperty('checked', true)
   })
+})
 
+describe('HouseholdDefaultsSection, saving', () => {
   it('says when there are none, when saved, refused, and when the Climas cannot load', () => {
     const { rerender } = render(
       <HouseholdDefaultsSection

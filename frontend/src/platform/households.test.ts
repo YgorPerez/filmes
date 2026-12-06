@@ -164,7 +164,9 @@ describe('the Casa pages over the engine', () => {
     )
     expect(await householdsList(households, BRUNO)).toHaveLength(1)
   })
+})
 
+describe('the Casa pages over the engine, more', () => {
   it('says why the engine refused, by its reason', async () => {
     const households = useFixtureHouseholds()
     const act = async (fields: [string, string][], owner = BRUNO) =>
