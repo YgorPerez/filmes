@@ -24,8 +24,11 @@
 //                          (filmes-dados, the default) or `sqlite` (#465)
 //     FILMES_USERS_DB      users.sqlite, for the sqlite store  [paths] users
 //                          (default: <database stem>-users.sqlite beside it)
+//     FILMES_BACKUPS       the nightly `VACUUM INTO` copies of users.sqlite
+//                          (#480); set, with the sqlite store, the nightly
+//                          backup and export run      [paths] backups
 //
-// The last four came after the Python engine (which never committed), so
+// The last five came after the Python engine (which never committed), so
 // they are named in English like the app's `FILMES_DATABASE`. Environment
 // only, never local.toml: only the VPS pushes (ADR 0005).
 //
@@ -52,6 +55,7 @@ const PATH_VARIABLES = {
   recordings: 'FILMES_GRAVACOES',
   evaluations: 'FILMES_AVALIACOES',
   users: 'FILMES_USERS_DB',
+  backups: 'FILMES_BACKUPS',
 } as const
 
 /** Where `DataStore` keeps the user data (`FILMES_DATA_STORE`). */
@@ -93,6 +97,7 @@ const LocalToml = Schema.Struct({
       recordings: Schema.optionalKey(Schema.String),
       evaluations: Schema.optionalKey(Schema.String),
       users: Schema.optionalKey(Schema.String),
+      backups: Schema.optionalKey(Schema.String),
     }),
   ),
 })

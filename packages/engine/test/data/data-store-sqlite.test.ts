@@ -239,7 +239,21 @@ describe('DataStore over users.sqlite', () => {
     expect(existsSync(join(fixture.root, 'filmes-users.sqlite'))).toBe(true)
   })
 
-  test('has no push queue', async () => {
+  test('pushes nothing without a remote', async () => {
+    const { fixture, vars } = useSqlite()
+    expect(
+      await fixture.ok(
+        store((s) => s.status),
+        vars,
+      ),
+    ).toMatchObject({
+      enabled: false,
+      pending: 0,
+      alert: false,
+    })
+  })
+
+  test('with a remote, the push queue is the clone of filmes-dados', async () => {
     const { fixture, vars } = useSqlite()
     expect(
       await fixture.ok(
@@ -249,7 +263,7 @@ describe('DataStore over users.sqlite', () => {
           FILMES_DATA_REMOTE: join(fixture.root, 'remote.git'),
         },
       ),
-    ).toMatchObject({ enabled: false, pending: 0, alert: false })
+    ).toMatchObject({ enabled: true, pending: 0 })
   })
 
   test('another FILMES_DATA_STORE is invalid_config', async () => {
