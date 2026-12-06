@@ -244,55 +244,6 @@ describe('avaliar', () => {
 })
 
 describe('avaliar', () => {
-  test(
-    'the grid tries three values per weight and keeps the config',
-    { timeout: 300_000 },
-    async () => {
-      const fixture = useFixture()
-      const weights = join(fixture.root, 'weights.toml')
-      cpSync(join(fixture.config, 'weights.toml'), weights)
-      const before = readFileSync(weights)
-
-      const result = await evaluated(fixture, { FILMES_PESOS: weights }, true)
-      const grid = result.grid!
-      const values = grid.values as Record<string, Record<string, unknown[]>>
-      // 27 sets of multipliers; the seven path weights vary one at a time
-      // (1 current set + 7 × 2 variations); the cut's N (3, 8 and 10 besides
-      // 5) and the Decaimento's half-life (2.5, 10 and 20 years besides 5)
-      // vary alone, with the rest as the config has it.
-      expect(Object.keys(values['path.weight']!).sort()).toEqual([
-        'cast',
-        'cinematography',
-        'director',
-        'genre',
-        'producer',
-        'series',
-        'writer',
-      ])
-      expect(grid.combinations).toBe(27 * 15 + 3 + 3)
-      for (const section of ['path.weight', 'strength.multiplier'])
-        for (const tried of Object.values(values[section]!))
-          expect(tried).toHaveLength(3)
-      expect(values['utility']).toEqual({ maxEvidence: [3, 5, 8, 10] })
-      expect(values['rating_decay']).toEqual({
-        halfLifeYears: [2.5, 5, 10, 20],
-      })
-      const best = grid.best as Array<{
-        weights: Record<string, Record<string, number>>
-      }>
-      expect(best).toHaveLength(3)
-      for (const entry of best) {
-        expect(entry.weights['utility']).toHaveProperty('maxEvidence')
-        expect(entry.weights['rating_decay']).toHaveProperty('halfLifeYears')
-      }
-      expect(readFileSync(weights)).toEqual(before)
-      expect(await fixture.ok(openSessions)).toEqual({ sessions: [] })
-      expect(readFileSync(result.file, 'utf8')).toContain('## Grade de pesos')
-    },
-  )
-})
-
-describe('avaliar', () => {
   test('measures a Pessoa whose Notas came from an IMDb CSV (#285)', async () => {
     const fixture = useFixture()
     await fixture.ok(
@@ -407,6 +358,40 @@ describe('avaliar', () => {
   })
 })
 
+/** The grid tries three values per weight and keeps the config. */
+const expectGridShape = (grid: NonNullable<Evaluation['grid']>) => {
+  const values = grid.values as Record<string, Record<string, unknown[]>>
+  // 27 sets of multipliers; the seven path weights vary one at a time (1
+  // current set + 7 × 2 variations); the cut's N (3, 8 and 10 besides 5) and
+  // the Decaimento's half-life (2.5, 10 and 20 years besides 5) vary alone,
+  // with the rest as the config has it.
+  expect(Object.keys(values['path.weight']!).sort()).toEqual([
+    'cast',
+    'cinematography',
+    'director',
+    'genre',
+    'producer',
+    'series',
+    'writer',
+  ])
+  expect(grid.combinations).toBe(27 * 15 + 3 + 3)
+  for (const section of ['path.weight', 'strength.multiplier'])
+    for (const tried of Object.values(values[section]!))
+      expect(tried).toHaveLength(3)
+  expect(values['utility']).toEqual({ maxEvidence: [3, 5, 8, 10] })
+  expect(values['rating_decay']).toEqual({
+    halfLifeYears: [2.5, 5, 10, 20],
+  })
+  const best = grid.best as Array<{
+    weights: Record<string, Record<string, number>>
+  }>
+  expect(best).toHaveLength(3)
+  for (const entry of best) {
+    expect(entry.weights['utility']).toHaveProperty('maxEvidence')
+    expect(entry.weights['rating_decay']).toHaveProperty('halfLifeYears')
+  }
+}
+
 /** The report's YAML blocks, parsed, and the text around them. */
 const splitReport = (text: string) => {
   const blocks: unknown[] = []
@@ -435,11 +420,16 @@ describe('avaliar, as recorded', () => {
     })
   })
 
+  // The grid ranks every Pessoa for each of its 411 weight sets: the file
+  // runs it once, and this test checks both the recorded output and how the
+  // grid is made.
   test(
     'the grid gives the recorded best weights and report',
     { timeout: 600_000 },
     async () => {
       const fixture = useFixture()
+      const weights = join(fixture.config, 'weights.toml')
+      const before = readFileSync(weights)
       const { result, report } = await evaluatedWithReport(fixture, true)
 
       expectRecorded(fixture, {
@@ -447,6 +437,10 @@ describe('avaliar, as recorded', () => {
         prose: report.prose,
         best: report.blocks[2],
       })
+      expectGridShape(result.grid!)
+      expect(readFileSync(weights)).toEqual(before)
+      expect(await fixture.ok(openSessions)).toEqual({ sessions: [] })
+      expect(report.prose).toContain('## Grade de pesos')
     },
   )
 })
