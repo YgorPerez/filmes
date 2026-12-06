@@ -7,7 +7,7 @@
 // Fields (PT, as the other forms): `presentes` (repeated, slugs), `regra`
 // (`padrao` | `media` | `de`) and `de` (a slug), `climas` (repeated),
 // `quantos`, `pedido` (the Dono's words), and the Restrições: `duracao`
-// (minutes), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
+// and `duracao-min` (minutes, #540), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
 // `sem-lento`, `sem-violencia` (#539), `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
 // Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
@@ -50,6 +50,7 @@ export type SessionRequestForm = {
   count?: number
   request?: string
   maxDuration?: number
+  minDuration?: number
   since?: number
   until?: number
   language?: string
@@ -77,6 +78,7 @@ export const SESSION_REQUEST_REFUSALS = [
   // A number field holds something else, or out of its range.
   'quantos',
   'duracao',
+  'duracao-min',
   'anos',
   'crianca',
   // "Parecido com" holds something that is not an IMDb id, or a film the
@@ -199,6 +201,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     count: integer(form, 'quantos', [1, 50], 'quantos'),
     request: field(form, 'pedido'),
     maxDuration: integer(form, 'duracao', [1, 1000], 'duracao'),
+    minDuration: integer(form, 'duracao-min', [1, 1000], 'duracao-min'),
     ...years(form),
     language: field(form, 'idioma'),
     child: integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
@@ -272,6 +275,9 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     count: loose(() => integer(form, 'quantos', [1, 50], 'quantos')),
     request: field(form, 'pedido'),
     maxDuration: loose(() => integer(form, 'duracao', [1, 1000], 'duracao')),
+    minDuration: loose(() =>
+      integer(form, 'duracao-min', [1, 1000], 'duracao-min'),
+    ),
     since: loose(() => integer(form, 'desde', YEARS, 'anos')),
     until: loose(() => integer(form, 'ate', YEARS, 'anos')),
     language: field(form, 'idioma'),

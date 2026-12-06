@@ -96,6 +96,14 @@ function EditFields({
           hint={form.durationHint}
           defaultValue={inputValue(asked.maxDuration)}
         />
+        <TextField
+          name="duracao-min"
+          type="number"
+          min={1}
+          label={form.minDuration}
+          hint={form.durationHint}
+          defaultValue={inputValue(asked.minDuration)}
+        />
       </Section>
       <Disclosure
         summary={form.details}

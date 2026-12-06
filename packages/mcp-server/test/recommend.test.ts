@@ -204,6 +204,20 @@ describe('recommend', () => {
     assert.ok(!titles(output).includes('Drama Juvenil'))
   })
 
+  test('minDuration drops the film shorter than the minimum', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      minDuration: 100,
+    })
+
+    assert.equal(output.constraints.min_duration.minMinutes, 100)
+    assert.ok(output.constraints.min_duration.removed > 0)
+    assert.ok(!titles(output).includes('Maré Baixa')) // 98 min
+  })
+
   test('noViolence reaches the engine as nada violento (#539)', async () => {
     const { ok } = await connect(useFixture())
 
