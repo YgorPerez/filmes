@@ -81,6 +81,7 @@ Os filmes de Lia Moura, Tomás Reis, Beatriz Sá e Jorge Amaral não ligam a Not
 | 40 | Os mesmos 8 filmes ao contrário do Bruno; 1 em 601 e 5 em 701 | Vizinho distante: só entra com `k` 4 ou mais |
 | 50 | 5 em 101, 4,5 em 102, 1 em 601 | Divide só 2 filmes com o Bruno |
 | 60 | Como o Bruno em 101, 202 e 501, ao contrário em 401 (a Nota dele de 2019); 3 em 701 | Divide 4 filmes com o Bruno: com o Decaimento, a Nota velha pesa menos e ele entra entre os 3 mais próximos (`min_shared` 4) |
+| 210, 220 e 230 | As da Rosa em 5501, 5502 e 5503, quase iguais às dela; 5 em Curta Luminoso, Arquivo Vivo, Noite de Lobos e Riso Solto (`tt90528NN`) | Os vizinhos da Rosa com `min_shared` 3, para o que a Aposta pode ser (#528). Não dividem filme com o Bruno |
 
 Ninguém divide 10 filmes com o Bruno, o `min_shared` de `config/weights.toml`, então os outros testes não veem esse caminho. Os testes dele baixam `k` e `min_shared`.
 
@@ -122,6 +123,8 @@ Tags, genome e gênero (`tags_movielens.csv`, `genoma.csv`, `test_clima.py`). To
 Outro Dia Qualquer tem mais votos. Sua tag e seu escore ficam abaixo dos pisos, então ele fica à frente dos demais quando empatam sem bônus.
 
 Filmes `tt90530NN`, para o Clima com gênero do IMDb nas tags (#530): Trincheira Fria (53001, Drama e War) e Cerco Noturno (53002, Thriller) têm "tense" 0,95 no genoma, e só o segundo é tenso; Labirinto de Espelhos (53003, Action e Sci-Fi) tem "twist ending" 0,95 e "mindfuck" 0,92, fora do pra pensar; O Peso do Silêncio (53004, Drama) tem "philosophical" 0,9, que o sustenta. Os quatro têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
+
+Filmes `tt90528NN`, para o que a Aposta pode ser (#528): Curta Luminoso (52801, Comedy e Drama, 1h10), Arquivo Vivo (52802, Comedy e Documentary), Noite de Lobos (52803, Horror) e Riso Solto (52804, Comedy) são as Apostas da Rosa pelos vizinhos 210, 220 e 230, e a semente `rosa-68` os sorteia nessa ordem. Contrarregra (52805, Comedy), de Clara Bastos, a diretora das Notas dela, entra na lista e a faz de comédia. Os cinco têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
 
 O gênero comédia usa o QID real (`Q157443`), porque o vocabulário de Climas (`config/climas.toml`) aponta para QIDs reais. Tags e QIDs da fixture têm de existir nos vocabulários de `config/`; trocar uma tag de lá pode quebrar `test_clima.py`.
 
