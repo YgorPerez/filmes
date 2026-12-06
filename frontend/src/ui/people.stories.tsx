@@ -70,6 +70,21 @@ export const CreateRefused: Story = {
   },
 }
 
+/** Past the Conta's quota of Pessoas (#527): the form says so. */
+export const CreateOverQuota: Story = {
+  args: {
+    create: {
+      refusal: 'limite-pessoas',
+      typed: { name: 'Farias', aliases: '', owner: false, email: '' },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(PEOPLE.create.refusals['limite-pessoas']),
+    ).toBeVisible()
+  },
+}
+
 export const NoOne: Story = { args: { people: [], self: undefined } }
 
 export const Gone: Story = { args: { people: PEOPLE_LIST, gone: 'pessoa' } }

@@ -11,7 +11,8 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { parseAction, type PersonAction } from '#/content/person-action'
 import type { NewPersonForm } from '#/content/person-create'
-import { ownersFromEngine, type Owner } from './owners'
+import type { Owner } from './owners'
+import { peopleDirectory } from './people-directory'
 import {
   ownerAuthor,
   peopleFromEngine,
@@ -482,6 +483,8 @@ describe('personCreateAction', () => {
     ['invalid_usage', 'invalid_email', 'email'],
     ['invalid_usage', 'email_not_owner', 'email'],
     ['invalid_usage', 'email_taken', 'email-usado'],
+    ['quota_exceeded', 'people_quota', 'limite-pessoas'],
+    ['rate_limited', undefined, 'indisponivel'],
     ['invalid_usage', undefined, 'indisponivel'],
     ['missing_database', undefined, 'falha'],
   ])('says why the engine refused: %s %s', async (code, reason, refusal) => {
@@ -901,7 +904,10 @@ const useAccessForm = () => {
       ? response.headers.get('Location')
       : response.status
   }
-  const owners = ownersFromEngine(engine)
+  const directory = peopleDirectory(engine)
+  const owners = {
+    ownerByEmail: (email: string) => directory.byEmail(email, true),
+  }
   return { fixture, engine, people, send, owners }
 }
 
