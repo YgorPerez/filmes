@@ -15,6 +15,7 @@ const NONE = {
   stated: 0,
   seen: 0,
   groupPicks: 0,
+  watchlist: 0,
   imports: 0,
   programs: 0,
 }

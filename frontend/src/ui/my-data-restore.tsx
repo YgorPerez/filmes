@@ -15,6 +15,7 @@ const KINDS = [
   'seen',
   'imports',
   'stated',
+  'watchlist',
   'vetoes',
   'adjustments',
   'groupPicks',

@@ -20,6 +20,8 @@ import {
   recordSeenBatch,
   restoreMyData,
   signIn,
+  personWatchlistOf,
+  watchlistAdd,
   type RunOptions,
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
@@ -46,7 +48,8 @@ const signUp = async (fixture: Fixture, name: string) => {
 type Conta = Awaited<ReturnType<typeof signUp>>
 
 /** Ana's taste: a Veto, an Ajuste, a Declarado, Notas and a Já visto of
- * the rating screen, an IMDb import, a Programa and a Session. */
+ * the rating screen, an IMDb import, a Programa, a film on her Lista do
+ * filmes and a Session. */
 const withTaste = async (fixture: Fixture, ana: Conta) => {
   const { person, as, author } = ana
   await fixture.ok(
@@ -98,6 +101,7 @@ const withTaste = async (fixture: Fixture, ana: Conta) => {
     {},
     as,
   )
+  await fixture.ok(watchlistAdd({ person, film: 'tt9000701', author }), {}, as)
   await fixture.ok(recommendSession({ attendees: [person], count: 3 }), {}, as)
   // An Escolha de grupo, as the Link da Sessão writes it (#415).
   const file = `people/${person}.md`
@@ -157,6 +161,7 @@ describe('restoreMyData', () => {
       stated: 1,
       seen: 2,
       groupPicks: 1,
+      watchlist: 1,
       imports: 1,
       programs: 1,
     })
@@ -167,9 +172,18 @@ describe('restoreMyData', () => {
     expect(programs.filter((p) => p.own).map((p) => p.name)).toEqual([
       'Sexta leve',
     ])
-    expect(fixture.docs.read(`people/${beto.person}.md`)).toContain(
-      GROUP_PICK,
-    )
+    const file = fixture.docs.read(`people/${beto.person}.md`)
+    expect(file).toContain(GROUP_PICK)
+    // Her Lista do filmes comes in as hers.
+    expect(
+      await fixture.ok(
+        personWatchlistOf({ person: beto.person, films: ['tt9000701'] }),
+        {},
+        beto.as,
+      ),
+    ).toEqual({ tt9000701: 'filmes' })
+    expect(file).toContain(`added_by: ${beto.person}`)
+    expect(file).not.toContain('added_by: ana')
   })
 
   test('restoring twice adds nothing, and what she had stays as it was', async () => {
@@ -354,4 +368,3 @@ describe('restoreMyData', () => {
     ).toBe('unknown_version')
   })
 })
-

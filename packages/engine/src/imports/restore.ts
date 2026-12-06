@@ -2,13 +2,15 @@
 // (#605) brought back into a Conta. It reads the manifest's version and
 // takes only the taste of the package's own Pessoa (`self` in
 // `account.json`): her Vetos, Ajustes, Declarados, Já vistos with their
-// Notas, Escolhas de grupo, her imports and her Programas. They go into
+// Notas, Escolhas de grupo, her Lista do filmes (#564), her imports and
+// her Programas. They go into
 // the restoring Conta's own Pessoa and nowhere else; Sessions, the
 // Pessoas she kept and the social documents stay out, counted in
 // `ignored`.
 //
 // Merge, never replace: an item she already has stays as it is. A Veto is
-// the same by its target, an Ajuste by its elo, an import by its kind and
+// the same by its target, an Ajuste by its elo, a Lista do filmes entry by
+// its film (it comes in as hers), an import by its kind and
 // hash, a Programa by its name (folded); the other items by their fato_id
 // as her file would give it. Everything is one change (`dryRun` writes
 // nothing and gives the same counts).
@@ -54,6 +56,8 @@ export interface RestoreCounts {
   /** Já vistos, with or without a Nota. */
   readonly seen: number
   readonly groupPicks: number
+  /** Films of her Lista do filmes (#564). */
+  readonly watchlist: number
   readonly imports: number
   readonly programs: number
 }
@@ -91,7 +95,10 @@ interface Package {
   readonly zip: Zip
   readonly account: string
   readonly self: string
-  readonly files: ReadonlyArray<{ readonly path: string; readonly kind: string }>
+  readonly files: ReadonlyArray<{
+    readonly path: string
+    readonly kind: string
+  }>
 }
 
 const jsonOf = (zip: Zip, name: string): unknown => {
@@ -175,6 +182,7 @@ const zero = (): Record<keyof RestoreCounts, number> => ({
   stated: 0,
   seen: 0,
   groupPicks: 0,
+  watchlist: 0,
   imports: 0,
   programs: 0,
 })
@@ -204,8 +212,11 @@ const mergeBody = (merge: Merge, from: Person) =>
       for (const item of yield* items(from, section)) {
         if (!tally(merge, kind, !hers.has(idOf(item)))) continue
         hers.add(idOf(item))
-        merge.person = (yield* addItem(merge.person, section, item as never))
-          .person
+        merge.person = (yield* addItem(
+          merge.person,
+          section,
+          item as never,
+        )).person
       }
     }
   })
@@ -259,10 +270,15 @@ const merged = (pack: Package, hers: Person) =>
     const adjustments = from.adjustments.filter((a) =>
       tally(merge, 'adjustments', !links.has(a.link)),
     )
+    const films = new Set(hers.watchlist.map((e) => e.film))
+    const watchlist = from.watchlist
+      .filter((e) => tally(merge, 'watchlist', !films.has(e.film)))
+      .map((e) => ({ ...e, addedBy: hers.slug }))
     merge.person = {
       ...merge.person,
       vetoes: [...hers.vetoes, ...vetoes],
       adjustments: [...hers.adjustments, ...adjustments],
+      watchlist: [...hers.watchlist, ...watchlist],
     }
     yield* mergeBody(merge, from)
     mergeImports(merge, from, pack.zip)
@@ -301,9 +317,7 @@ export const restoreMyData = (input: RestoreInput) =>
       ignored: ignoredOf(pack),
     })
     if (input.dryRun === true)
-      return report(
-        (yield* merged(pack, yield* readPersonBySlug(slug))).merge,
-      )
+      return report((yield* merged(pack, yield* readPersonBySlug(slug))).merge)
     const store = yield* DataStore
     const merge = yield* store.transactionFiles(
       {
