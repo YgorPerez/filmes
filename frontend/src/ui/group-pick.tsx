@@ -47,6 +47,7 @@ function GroupCard({
             <FilmCover
               poster={film.poster}
               title={film.title}
+              sizes="100px"
               small
               className="w-full"
             />

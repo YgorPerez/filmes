@@ -5,7 +5,7 @@ import { LOST } from './lost.copy'
 // The pages for an address that leads nowhere (DESIGN.md, Página perdida,
 // #268): a 404 and the error of a page that failed to open, in the shop's
 // voice, with the way back. Inside the app shell they are only the page;
-// outside it (no Dono, or the guest pages) `OutsideShell` (`shell.tsx`)
+// outside it (no Dono, or the guest pages) `OutsideShell` (`outside-shell.tsx`)
 // adds the case-black bar with "filmes" and the footer, and the way in is
 // Entrar. Neither says why the address leads nowhere (a page only an admin
 // opens is a 404 like any other).

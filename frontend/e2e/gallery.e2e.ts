@@ -1,7 +1,7 @@
 // The Galeria (#556) over the build and the fixture's 117 films, as Bruno:
-// a genre and "Não vi" narrow it and go into the address, "Mais filmes"
-// adds the next page, and a poster opens the film's page. Once with the
-// JavaScript and once without it. The rating mode (#569) and the poster's
+// a genre and "Não vi" narrow it and go into the address, the grid grows as
+// it scrolls and draws only the rows near the screen (#894), and a poster
+// opens the film's page. The filters also work without the JavaScript. The rating mode (#569) and the poster's
 // Já vi (#562), "Quero ver" (#566) and Indicação (#567) write for Pessoas
 // of their own test.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
@@ -40,11 +40,12 @@ const farolIsOut = (page: Page) =>
     page.getByRole('link', { name: 'O Farol de Areia (2012)' }),
   ).toHaveCount(0)
 
-/** "Mais filmes" from the first page adds the second. */
-async function morePosters(page: Page) {
-  await page.goto('/galeria')
-  await page.getByRole('link', { name: 'Mais filmes' }).click()
-  await expect(posters(page)).toHaveCount(48)
+/** Scrolls down a screen at a time until `done` holds. */
+async function scrollUntil(page: Page, done: () => Promise<void>) {
+  await expect(async () => {
+    await page.mouse.wheel(0, 600)
+    await done()
+  }).toPass({ timeout: 30_000 })
 }
 
 test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', async ({
@@ -55,7 +56,6 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
 
   await expect(page).toHaveURL(/\/galeria$/)
   await expect(page.getByText('117 filmes')).toBeVisible()
-  await expect(posters(page)).toHaveCount(24)
   await expect(
     page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
   ).toBeVisible()
@@ -79,11 +79,23 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('117 filmes')
   await farolIsOut(page)
 
-  await morePosters(page)
-  await expect(page).toHaveURL(/\/galeria\?paginas=2#filme-25$/)
-  await expect(posters(page).nth(24).getByRole('link')).toBeFocused()
+  await page.goto('/galeria')
+  await expect(posters(page).first()).toBeVisible()
+  // Scrolling brings the pages one after the other, up to the last, with
+  // nothing in the address; the grid draws only the rows near the screen.
+  await scrollUntil(page, () =>
+    expect(
+      page.getByRole('button', { name: /Mais filmes|Carregando/ }),
+    ).toHaveCount(0, { timeout: 1000 }),
+  )
+  await expect(page).toHaveURL(/\/galeria$/)
+  await expect(
+    page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
+  ).toHaveCount(0)
+  expect(await posters(page).count()).toBeLessThan(117)
+  await snap(page, info, 'galeria-fim')
 
-  await posters(page).first().getByRole('link').click()
+  await posters(page).last().getByRole('link').first().click()
   await expect(page).toHaveURL(/\/filme\/tt\d+$/)
 })
 
@@ -274,12 +286,14 @@ test('a poster nominates a film for her open Session', async ({
   const film = wider.films.find((f) => !shown.has(f.id))
   if (!film) throw new Error('Expected a film off the Session')
   await loginAs(page, email)
-  // The whole fixture fits in four pages.
-  await page.goto('/galeria?paginas=4')
+  await page.goto('/galeria')
 
   const poster = posters(page).filter({
     has: page.locator(`a[href="/filme/${film.id}"]`),
   })
+  // The grid grows as it scrolls: down to the film.
+  await scrollUntil(page, () => expect(poster).toBeVisible({ timeout: 500 }))
+  await poster.scrollIntoViewIfNeeded()
   const row = poster.getByRole('button', { name: /^Sessão de / })
   // Before the page hydrates, the menu has no Session rows yet.
   await expect(async () => {
@@ -300,7 +314,7 @@ test('a poster nominates a film for her open Session', async ({
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })
 
-  test('the filters are a form and “Mais filmes” a link', async ({ page }) => {
+  test('the filters are a form', async ({ page }) => {
     await loginAsBruno(page)
     await page.goto('/galeria')
 
@@ -312,7 +326,5 @@ test.describe('without JavaScript', () => {
     await expect(page).toHaveURL(/\/galeria\?.*genero=Drama/)
     await expect(page).toHaveURL(/visto=nao/)
     await farolIsOut(page)
-
-    await morePosters(page)
   })
 })

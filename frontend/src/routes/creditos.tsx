@@ -2,7 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { readCredits } from '#/content/credits'
 import { Credits } from '#/ui/credits'
 import { CREDITS_PATH } from '#/ui/kit/site-footer'
-import { AppShell, OutsideShell } from '#/ui/shell'
+import { OutsideShell } from '#/ui/outside-shell'
+import { AppShell } from '#/ui/shell'
 
 // The sources' credits (#292), open to anyone: the footer of every page
 // links here. A Dono reads them in the app shell, with no tab marked, so

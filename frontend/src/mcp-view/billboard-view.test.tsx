@@ -946,7 +946,8 @@ describe('mountView, Mostrar QR (#396)', () => {
       app.onhostcontextchanged?.({ displayMode: 'fullscreen' }),
     )
     expect(within(root).getAllByRole('article')).toHaveLength(2)
-    const dialog = within(root).getByRole('dialog', {
+    // The dialog loads on the first "Mostrar QR" (#898).
+    const dialog = await within(root).findByRole('dialog', {
       name: 'Entrem pelo celular',
     })
     // With the code to type on /participar (#646).

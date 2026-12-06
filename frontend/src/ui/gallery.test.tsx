@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // The Galeria as the Dono browses it (#556): the posters, the count, the
-// filters (a plain GET form, read back by the route's own parser) and
-// "Mais filmes", a link to one more page.
+// filters (a plain GET form, read back by the route's own parser), and the
+// next page, which the grid asks for as its end comes in sight or "Mais
+// filmes" asks for by hand (#894).
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -56,6 +57,13 @@ const GALLERY: GalleryView = {
 
 const grid = () => screen.getByRole('list', { name: 'Filmes' })
 
+/** The route's next page: nothing on the way, nothing failed. */
+const nextPage = (state: { loading?: boolean; failed?: boolean } = {}) => ({
+  more: vi.fn<() => void>(),
+  loading: state.loading ?? false,
+  failed: state.failed ?? false,
+})
+
 /** The filters form. jsdom has no media query: it always sees the phone's
  * closed sheet (a popover), so the form and its controls count as hidden. */
 const filters = () =>
@@ -79,21 +87,53 @@ it('shows each film as a poster that opens its page, with the year and the IMDb'
   expect(screen.getByText('1.234 filmes')).toBeTruthy()
 })
 
-it('links “Mais filmes” to one more page, landing on the first new poster', () => {
+it('asks for the next page once the end of the grid is in sight', () => {
+  const more = nextPage()
+  render(<GalleryScreen gallery={GALLERY} more={more} search={{}} />)
+
+  expect(more.more).toHaveBeenCalled()
+})
+
+it('asks for the next page by “Mais filmes”, and has none on the last page', async () => {
+  const more = nextPage({ failed: true })
   const { rerender } = render(
-    <GalleryScreen gallery={GALLERY} search={{ genero: 'Drama' }} />,
+    <GalleryScreen
+      gallery={GALLERY}
+      more={more}
+      search={{ genero: 'Drama' }}
+    />,
+  )
+  // A page that failed waits for the button, which says why.
+  expect(more.more).not.toHaveBeenCalled()
+  expect(screen.getByRole('status').textContent).toBe(
+    'Não deu para trazer mais filmes.',
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+  expect(more.more).toHaveBeenCalledOnce()
+
+  rerender(
+    <GalleryScreen
+      gallery={GALLERY}
+      more={nextPage({ loading: true })}
+      search={{ genero: 'Drama' }}
+    />,
   )
   expect(
-    screen.getByRole('link', { name: 'Mais filmes' }).getAttribute('href'),
-  ).toBe('/galeria?genero=Drama&paginas=2#filme-3')
+    screen
+      .getByRole('button', { name: 'Carregando mais filmes…' })
+      .getAttribute('aria-disabled'),
+  ).toBe('true')
 
   rerender(
     <GalleryScreen
       gallery={{ ...GALLERY, more: false }}
+      more={nextPage()}
       search={{ genero: 'Drama' }}
     />,
   )
-  expect(screen.queryByRole('link', { name: 'Mais filmes' })).toBeNull()
+  expect(
+    screen.queryByRole('button', { name: /Mais filmes|Carregando/ }),
+  ).toBeNull()
 })
 
 it('has every filter in a GET form to the Galeria, with what the address says', () => {
@@ -148,15 +188,9 @@ it('keeps a vote count the address asks for outside the choices', () => {
   ).toBeTruthy()
 })
 
-it('with the JavaScript, applies the filters at once and goes back to the first page', async () => {
-  const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
-  render(
-    <GalleryScreen
-      gallery={GALLERY}
-      search={{ paginas: 3 }}
-      onSearch={onSearch}
-    />,
-  )
+it('with the JavaScript, applies the filters at once', async () => {
+  const onSearch = vi.fn<(next: GallerySearch) => void>()
+  render(<GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />)
   const form = filters()
 
   await userEvent.selectOptions(within(form).getByLabelText('Gênero'), 'Drama')
@@ -171,7 +205,7 @@ it('with the JavaScript, applies the filters at once and goes back to the first 
 })
 
 it('has the Climas as chips, checked by the address, that narrow the Galeria at once', async () => {
-  const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
+  const onSearch = vi.fn<(next: GallerySearch) => void>()
   render(
     <GalleryScreen
       gallery={GALLERY}
@@ -192,7 +226,7 @@ it('has the Climas as chips, checked by the address, that narrow the Galeria at 
 })
 
 it('keeps the control the Dono changed, and starts over when the address changes elsewhere', async () => {
-  const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
+  const onSearch = vi.fn<(next: GallerySearch) => void>()
   const { rerender } = render(
     <GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />,
   )
@@ -230,7 +264,7 @@ it('says when no film passes, with a way back to the whole Galeria', () => {
 })
 
 it('has the streaming services as chips, checked by the address (#559)', async () => {
-  const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
+  const onSearch = vi.fn<(next: GallerySearch) => void>()
   render(
     <GalleryScreen
       gallery={GALLERY}
@@ -255,17 +289,25 @@ describe('under a streaming service (#559)', () => {
     streaming: { looked: 200, stopped },
   })
 
-  it('says how far it looked in place of the count, and “Procurar mais” looks further', () => {
-    render(<GalleryScreen gallery={looked(true)} search={{ servico: '8' }} />)
+  it('says how far it looked in place of the count, and only “Procurar mais” looks further', async () => {
+    const more = nextPage()
+    render(
+      <GalleryScreen
+        gallery={looked(true)}
+        more={more}
+        search={{ servico: '8' }}
+      />,
+    )
 
     expect(
       screen.getByText('Procurei nos 200 mais votados com esses filtros'),
     ).toBeTruthy()
     expect(screen.queryByText('1.234 filmes')).toBeNull()
-    expect(
-      screen.getByRole('link', { name: 'Procurar mais' }).getAttribute('href'),
-    ).toBe('/galeria?servico=8&paginas=2#filme-3')
-    expect(screen.queryByRole('link', { name: 'Mais filmes' })).toBeNull()
+    // Each look asks TMDB for 200 films: scrolling does not.
+    expect(more.more).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Mais filmes' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Procurar mais' }))
+    expect(more.more).toHaveBeenCalledOnce()
   })
 
   it('names the order it looked in', () => {
@@ -282,15 +324,24 @@ describe('under a streaming service (#559)', () => {
   })
 
   it('a full page is “Mais filmes”, as without the filter', () => {
-    render(<GalleryScreen gallery={looked(false)} search={{ servico: '8' }} />)
+    const more = nextPage()
+    render(
+      <GalleryScreen
+        gallery={looked(false)}
+        more={more}
+        search={{ servico: '8' }}
+      />,
+    )
 
-    expect(screen.getByRole('link', { name: 'Mais filmes' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Mais filmes' })).toBeTruthy()
+    expect(more.more).toHaveBeenCalled()
   })
 
   it('with nothing found yet, says so and still looks further', () => {
     render(
       <GalleryScreen
         gallery={{ ...looked(true), films: [] }}
+        more={nextPage()}
         search={{ servico: '8' }}
       />,
     )
@@ -298,7 +349,7 @@ describe('under a streaming service (#559)', () => {
     expect(
       screen.getByText('Nenhum filme nesses serviços até aqui.'),
     ).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Procurar mais' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Procurar mais' })).toBeTruthy()
   })
 
   it('shows the engine’s warning when the filter is off', () => {

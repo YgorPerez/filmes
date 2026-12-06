@@ -8,7 +8,7 @@ import { Avatar } from './kit/person'
 import { CREDITS_PATH, SiteFooter } from './kit/site-footer'
 import { Alert } from './kit/status'
 import { NotFound } from './lost'
-import { OPERATIONS } from './operations.copy'
+import { BAR, Brand, OutsideShell } from './outside-shell'
 import { SHELL } from './shell.copy'
 
 // The app shell (DESIGN.md, Barra do topo e abas): the case-black top bar
@@ -22,8 +22,8 @@ import { SHELL } from './shell.copy'
 // `/entrar` and the Cartaz's MCP Apps view do not. The bar and the footer
 // share the page's column (720px, or 1040px for a `wide` page), so at the
 // desktop "filmes", the page and the footer start on one left edge.
-// `OutsideShell` is the frame of a page with no Dono: the bar with
-// "filmes" alone, the page and the footer.
+// `OutsideShell` (`outside-shell.tsx`) is the frame of a page with no
+// Dono: the bar with "filmes" alone, the page and the footer.
 
 type Tab = {
   key: keyof typeof SHELL.items
@@ -130,19 +130,18 @@ function Tabs({ path, place }: { path: string; place: 'top' | 'bottom' }) {
 /** The strip under the top bar while pushes keep failing (`alert`, after
  * three in a row), for an admin: `surface-2`, ink and the alert icon. */
 function PushStrip({ status, wide }: { status: PushStatus; wide: boolean }) {
-  const copy = OPERATIONS.push
   return (
     <div className="border-b border-rule bg-surface-2 text-ink">
       <Alert
         strip
         className={`mx-auto px-2xl py-md text-meta ${wide ? 'max-w-[720px] min-[900px]:max-w-[1040px]' : 'max-w-[720px]'}`}
       >
-        {copy.banner(status.pending, status.failures)}{' '}
+        {SHELL.pushBanner(status.pending, status.failures)}{' '}
         <a
           href="/operacoes#envio"
           className="font-semibold text-ink underline underline-offset-3"
         >
-          {copy.bannerLink}
+          {SHELL.pushBannerLink}
         </a>
       </Alert>
     </div>
@@ -252,21 +251,6 @@ function AccountMenu({
   )
 }
 
-/** "filmes", leading home, in the 44px link of the bar. */
-function Brand() {
-  return (
-    <a
-      href="/"
-      aria-label={SHELL.home}
-      className="inline-flex min-h-touch items-center font-display text-brand text-case-ink no-underline"
-    >
-      {SHELL.brand}
-    </a>
-  )
-}
-
-const BAR = 'mx-auto flex min-h-[56px] items-center px-2xl py-2xs'
-
 /** Every Dono page: the top bar, the push strip for an admin, the page,
  * the footer, and the tabs. `path` is the page's, to mark its tab (`""`
  * marks none). `wide`: the page's column is 1040px from 900px (Meu gosto,
@@ -310,43 +294,6 @@ export function AppShell({
         />
       </div>
       <Tabs path={path} place="bottom" />
-    </div>
-  )
-}
-
-/** A page with no Dono (the 404 and the error outside the shell,
- * `/creditos` logged out): the case-black bar with "filmes" leading home,
- * over the page, in the 720px column, and the footer. The page carries its
- * own way in, so the bar has no Entrar. `path` is the page's, so the
- * footer knows when it is on the credits. */
-export function OutsideShell({
-  path = '',
-  signIn = false,
-  children,
-}: {
-  path?: string
-  /** "Entrar" at the bar's right, for a public page a visitor reads
-   * (the Perfil, #594). */
-  signIn?: boolean
-  children: ReactNode
-}) {
-  return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="bg-case text-case-ink">
-        <div className={`${BAR} max-w-[720px] justify-between`}>
-          <Brand />
-          {signIn && (
-            <a
-              href="/entrar"
-              className="inline-flex min-h-touch items-center font-display text-control text-case-ink underline underline-offset-3"
-            >
-              {SHELL.signIn}
-            </a>
-          )}
-        </div>
-      </header>
-      {children}
-      <SiteFooter current={path === CREDITS_PATH} />
     </div>
   )
 }
