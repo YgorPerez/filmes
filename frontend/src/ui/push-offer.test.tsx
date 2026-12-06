@@ -6,6 +6,8 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import type { SessionLinkView } from '#/platform/session-link'
+import { reminderLink } from './push-client'
 import { PushOffer } from './push-offer'
 import { PUSH_OFFER as COPY } from './push-offer.copy'
 
@@ -152,4 +154,87 @@ it('does not show where the browser has no push', async () => {
   await act(async () => {})
   expect(screen.queryByText(COPY.title)).toBeNull()
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('says it failed when the server refuses the key or the browser the subscription', async () => {
+  const { pushManager } = stubBrowser()
+  pushManager.subscribe.mockRejectedValueOnce(new Error('AbortError'))
+  render(<PushOffer link={LINK} />)
+  await userEvent.click(await yes())
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    COPY.failure.failed,
+  )
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 500 })),
+  )
+  await userEvent.click(await yes())
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: COPY.yes })).toHaveProperty(
+      'disabled',
+      false,
+    ),
+  )
+  expect(screen.getByRole('alert').textContent).toBe(COPY.failure.failed)
+})
+
+it('stays hidden when the server cannot say whose this browser is', async () => {
+  stubBrowser({ endpoint: PHONE })
+  const fetch = vi.fn<() => Promise<Response>>(
+    async () => new Response(null, { status: 503 }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  render(<PushOffer link={LINK} />)
+  await waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  await act(async () => {})
+  expect(screen.queryByText(COPY.title)).toBeNull()
+})
+
+const TEO = {
+  person: 'teo',
+  name: 'Teo',
+  initial: 'T',
+  color: 1,
+  owner: false,
+}
+const film = (id: string, mine: 'yes' | 'no' | null) => ({
+  position: 1,
+  id,
+  title: id,
+  new: false,
+  card: null,
+  mine,
+})
+const VIEW: SessionLinkView = {
+  session: LINK.sessao,
+  version: 1,
+  date: '2026-11-20',
+  owner: 'Bruno',
+  attendees: [TEO],
+  selected: TEO,
+  shelf: [],
+  films: [film('tt1', 'yes'), film('tt2', 'no')],
+  left: [],
+  questions: 0,
+}
+
+it('offers the reminder once her Votos are in or Hoje é este is out', () => {
+  expect(reminderLink(VIEW, LINK.chave)).toEqual(LINK)
+  const waiting = { ...VIEW, films: [film('tt1', 'yes'), film('tt2', null)] }
+  expect(reminderLink(waiting, LINK.chave)).toBeNull()
+  expect(reminderLink({ ...VIEW, films: [] }, LINK.chave)).toBeNull()
+  const tonight = { film: 'tt1', title: 'tt1', reason: null, confirmed: false }
+  expect(reminderLink({ ...waiting, tonight }, LINK.chave)).toEqual(LINK)
+})
+
+it('offers it on the swipe only right after she sent her Votos', () => {
+  const waiting = { ...VIEW, films: [film('tt1', null)] }
+  expect(reminderLink(waiting, LINK.chave, { sent: true })).toEqual(LINK)
+  expect(reminderLink(VIEW, LINK.chave, { sent: false })).toBeNull()
+})
+
+it('offers it to no one the link did not choose', () => {
+  expect(reminderLink(undefined, LINK.chave)).toBeNull()
+  expect(reminderLink({ ...VIEW, selected: null }, LINK.chave)).toBeNull()
+  expect(reminderLink(VIEW, undefined, { sent: true })).toBeNull()
 })

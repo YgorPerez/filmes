@@ -3,6 +3,7 @@
 // Dono, through `/participar/avisos`; the link never subscribes anyone
 // else.
 import { execFileSync } from 'node:child_process'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { makeEngine, recommendSession } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
@@ -133,4 +134,50 @@ test('refuses another site and a body it cannot read', async () => {
   )
   expect((await act({ action: 'status', presente: 'teo' })).status).toBe(400)
   expect((await pushSettings('teo', engine))?.devices).toEqual([])
+})
+
+test('answers it is unavailable when her file cannot be read', async () => {
+  const fixture = useFixture()
+  const { act } = await linkSession(fixture)
+  rmSync(join(fixture.data, 'people', 'teo.md'))
+  const status = { action: 'status', presente: 'teo', endpoint: PHONE.endpoint }
+  expect((await act(status)).status).toBe(503)
+  const on = { action: 'subscribe', presente: 'teo', subscription: PHONE }
+  expect((await act(on)).status).toBe(503)
+})
+
+test('a Session with no Dono on file still subscribes her, from a browser that does not say what it is', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine(fixture.vars)
+  const database = join(fixture.root, 'auth.sqlite')
+  const opened = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'teo'], count: 1 }),
+  )
+  const url = await issueSessionLink(
+    opened.session.id,
+    'bruno',
+    engine,
+    database,
+    ORIGIN,
+  )
+  if (!url) throw new Error('Expected a Session link')
+  const { sessao, chave } = Object.fromEntries(new URL(url).searchParams)
+  const response = await linkPushAction(
+    new Request(`${ORIGIN}/participar/avisos`, {
+      method: 'POST',
+      headers: { origin: ORIGIN, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sessao,
+        chave,
+        presente: 'teo',
+        action: 'subscribe',
+        subscription: PHONE,
+      }),
+    }),
+    engine,
+    database,
+    ORIGIN,
+  )
+  expect(await response.json()).toEqual({ subscribed: true })
+  expect((await pushSettings('teo', engine))?.devices).toHaveLength(1)
 })

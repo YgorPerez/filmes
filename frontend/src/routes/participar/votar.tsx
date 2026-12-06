@@ -2,6 +2,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { pairwisePath } from '#/content/pairwise-address'
 import { readVoteDeck } from '#/content/session-link'
 import { voteSearch } from '#/content/session-votes-address'
+import { reminderLink } from '#/ui/push-client'
 import { PushOffer } from '#/ui/push-offer'
 import { VoteScreen } from '#/ui/session-votes'
 
@@ -38,9 +39,10 @@ function VoteRoute() {
           participation.selected.person,
         )
       : null
-  const selected = participation?.selected
   // Right after she sent her Votos (#583).
-  const remind = search.feito && !search.erro && selected && search.chave
+  const remind = reminderLink(participation, search.chave, {
+    sent: search.feito !== undefined && search.erro === undefined,
+  })
   return (
     <>
       <VoteScreen
@@ -51,15 +53,7 @@ function VoteRoute() {
         questions={questions}
         voter={participation?.selected ?? null}
       />
-      {remind && participation && search.chave && (
-        <PushOffer
-          link={{
-            sessao: participation.session,
-            chave: search.chave,
-            presente: selected.person,
-          }}
-        />
-      )}
+      {remind && <PushOffer link={remind} />}
     </>
   )
 }
