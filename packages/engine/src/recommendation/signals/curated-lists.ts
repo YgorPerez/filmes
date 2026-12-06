@@ -10,7 +10,7 @@ import { curatedListStrength } from '../../evidence/ruler.ts'
 import { Environment } from '../../runtime/Environment.ts'
 import type { Signal } from './Signal.ts'
 
-const CuratedListsToml = Schema.Record(
+export const CuratedListsToml = Schema.Record(
   Schema.String,
   Schema.Struct({
     label: Schema.String,
