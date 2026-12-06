@@ -212,9 +212,15 @@ const catalogDetails = (
   film: string,
 ): Effect.Effect<CatalogDetails, EngineError | SqliteError> =>
   Effect.gen(function* () {
-    const row = yield* db.get('SELECT duracao_min FROM filmes WHERE id = ?', film)
+    const row = yield* db.get(
+      'SELECT duracao_min FROM filmes WHERE id = ?',
+      film,
+    )
     if (row === undefined)
-      return yield* engineError('unknown_target', `${film} não está no Catálogo`)
+      return yield* engineError(
+        'unknown_target',
+        `${film} não está no Catálogo`,
+      )
     const minutes = numOrNull(row, 'duracao_min')
     const edges = yield* edgesOf(db, film)
     const role = (name: Role) => edges.get(name) ?? []

@@ -131,7 +131,7 @@ test('with TMDB, the cast comes with photos and characters, matched to the Catá
   })
 })
 
-test('with no ClassInd in Wikidata, the age rating is TMDB\'s BR certification', async () => {
+test("with no ClassInd in Wikidata, the age rating is TMDB's BR certification", async () => {
   const fixture = useFixture()
 
   const [details] = await fixture.ok(
@@ -148,7 +148,7 @@ test('with no ClassInd in Wikidata, the age rating is TMDB\'s BR certification',
   })
 })
 
-test('an empty TMDB answer leaves the Catálogo\'s Ficha', async () => {
+test("an empty TMDB answer leaves the Catálogo's Ficha", async () => {
   const fixture = useFixture()
 
   const [withTmdb] = await fixture.ok(
@@ -161,7 +161,7 @@ test('an empty TMDB answer leaves the Catálogo\'s Ficha', async () => {
   expect(withTmdb?.attributions).toEqual([])
 })
 
-test('without the TMDB key, the Catálogo\'s Ficha and the card\'s warning once', async () => {
+test("without the TMDB key, the Catálogo's Ficha and the card's warning once", async () => {
   const fixture = useFixture()
 
   const { details, warnings } = await fixture.ok(
