@@ -16,6 +16,7 @@ import { reloadSimkl } from '../imports/simkl.ts'
 import { reloadTrakt } from '../imports/trakt.ts'
 import { reloadPeople } from '../people/facts.ts'
 import { reloadSessions } from '../sessions/database.ts'
+import { reloadFollows } from '../social/follows.ts'
 
 export interface DataReload {
   /** The Pessoas loaded, by slug. */
@@ -24,11 +25,12 @@ export interface DataReload {
   readonly sessions: readonly string[]
 }
 
-/** Reloads the database's rows from filmes-dados: every Pessoa, her
- * Letterboxd, Trakt, IMDb and Simkl imports, and every Session. Each step is its own
+/** Reloads the database's rows from filmes-dados: every Pessoa, whom she
+ * follows, her Letterboxd, Trakt, IMDb and Simkl imports, and every Session. Each step is its own
  * write; the app holds its requests until the last one ends. */
 export const reloadData = Effect.gen(function* () {
   const people = yield* reloadPeople
+  yield* reloadFollows
   yield* reloadLetterboxd
   yield* reloadTrakt
   yield* reloadImdb
