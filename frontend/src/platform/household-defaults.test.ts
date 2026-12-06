@@ -1,7 +1,7 @@
 // A Casa's Padrões (#489): the form's post sets the defaults as the Dono,
 // over the engine on the fixture.
 import { makeEngine, readHousehold, type Outcome } from '@filmes/engine'
-import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
+import { expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   householdDefaultsSearch,
@@ -58,117 +58,110 @@ const send = (
     ORIGIN,
   ).then((r) => r.headers.get('Location'))
 
-describe('the Padrões form', () => {
-  it('saves the defaults as the Dono and goes back to the Casa saying so', async () => {
-    const engine = useEngine()
-    const port = householdDefaultsFromEngine(engine)
-    expect(
-      await send(port, [
-        ['climas', 'leve'],
-        ['climas', 'pra rir'],
-        ['sem-climas', 'assustador'],
-        ['crianca', '0'],
-        ['duracao', '110'],
-        ['desde', '1990'],
-        ['idioma', 'pt'],
-        ['sem-tristeza', 'sim'],
-        ['sem-lento', 'sim'],
-        ['sem-ja-visto', 'sim'],
-      ]),
-    ).toBe('/casas/casa-do-bruno?padroes=salvos#padroes')
-    const read = await engine.run(
-      readHousehold({ household: 'casa-do-bruno' }),
-      { owner: 'bruno' },
-    )
-    expect(read.exitCode === 0 && read.output.defaults).toEqual({
-      moods: ['leve', 'pra rir'],
-      noMoods: ['assustador'],
-      child: 0,
-      maxDuration: 110,
-      since: 1990,
-      language: 'pt',
-      unseen: true,
-      noSlow: true,
-      noSad: true,
-    })
-    // Nothing marked: no defaults.
-    expect(await send(port, [])).toBe(
-      '/casas/casa-do-bruno?padroes=salvos#padroes',
-    )
+it('saves the defaults as the Dono and goes back to the Casa saying so', async () => {
+  const engine = useEngine()
+  const port = householdDefaultsFromEngine(engine)
+  expect(
+    await send(port, [
+      ['climas', 'leve'],
+      ['climas', 'pra rir'],
+      ['sem-climas', 'assustador'],
+      ['crianca', '0'],
+      ['duracao', '110'],
+      ['desde', '1990'],
+      ['idioma', 'pt'],
+      ['sem-tristeza', 'sim'],
+      ['sem-lento', 'sim'],
+      ['sem-ja-visto', 'sim'],
+    ]),
+  ).toBe('/casas/casa-do-bruno?padroes=salvos#padroes')
+  const read = await engine.run(readHousehold({ household: 'casa-do-bruno' }), {
+    owner: 'bruno',
   })
-
-  it('refuses what Nova Sessão refuses, and what the engine refuses', async () => {
-    const port = householdDefaultsFromEngine(useEngine())
-    expect(await send(port, [['duracao', 'muito']])).toBe(
-      '/casas/casa-do-bruno?padroes-erro=duracao#padroes',
-    )
-    expect(
-      await send(port, [
-        ['desde', '2000'],
-        ['ate', '1990'],
-      ]),
-    ).toBe('/casas/casa-do-bruno?padroes-erro=anos#padroes')
-    expect(await send(port, [['climas', 'inventado']])).toBe(
-      '/casas/casa-do-bruno?padroes-erro=pedido#padroes',
-    )
+  expect(read.exitCode === 0 && read.output.defaults).toEqual({
+    moods: ['leve', 'pra rir'],
+    noMoods: ['assustador'],
+    child: 0,
+    maxDuration: 110,
+    since: 1990,
+    language: 'pt',
+    unseen: true,
+    noSlow: true,
+    noSad: true,
   })
+  // Nothing marked: no defaults.
+  expect(await send(port, [])).toBe(
+    '/casas/casa-do-bruno?padroes=salvos#padroes',
+  )
+})
 
-  it('sends a Dono outside the Casa to the list, and refuses who is not logged in', async () => {
-    const port = householdDefaultsFromEngine(useEngine())
-    expect(await send(port, [['climas', 'leve']], VERA)).toBe(
-      '/casas?erro=casa',
-    )
-    expect(await send(port, [['climas', 'leve']], null)).toMatch(/^\/entrar/)
+it('refuses what Nova Sessão refuses, and what the engine refuses', async () => {
+  const port = householdDefaultsFromEngine(useEngine())
+  expect(await send(port, [['duracao', 'muito']])).toBe(
+    '/casas/casa-do-bruno?padroes-erro=duracao#padroes',
+  )
+  expect(
+    await send(port, [
+      ['desde', '2000'],
+      ['ate', '1990'],
+    ]),
+  ).toBe('/casas/casa-do-bruno?padroes-erro=anos#padroes')
+  expect(await send(port, [['climas', 'inventado']])).toBe(
+    '/casas/casa-do-bruno?padroes-erro=pedido#padroes',
+  )
+})
+
+it('sends a Dono outside the Casa to the list, and refuses who is not logged in', async () => {
+  const port = householdDefaultsFromEngine(useEngine())
+  expect(await send(port, [['climas', 'leve']], VERA)).toBe('/casas?erro=casa')
+  expect(await send(port, [['climas', 'leve']], null)).toMatch(/^\/entrar/)
+})
+
+it('says the engine failed, and logs why', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const broken: HouseholdDefaultsPort = {
+    choices: async () =>
+      ({
+        exitCode: 1,
+        output: { error: { code: 'missing_database', message: 'sem banco' } },
+      }) as Outcome<never>,
+    set: async () =>
+      ({
+        exitCode: 1,
+        output: { error: { code: 'invalid_data', message: 'quebrado' } },
+      }) as Outcome<never>,
+  }
+  expect(await send(broken, [['climas', 'leve']])).toMatch(
+    /^\/casas\/casa-do-bruno\?padroes-erro=(falha|indisponivel)#padroes$/,
+  )
+  expect(await defaultsChoices(broken)).toBeNull()
+  expect(log).toHaveBeenCalled()
+  log.mockRestore()
+})
+
+it('offers every Clima, and the ones "Nada de" can turn away', async () => {
+  const choices = await defaultsChoices(
+    householdDefaultsFromEngine(useEngine()),
+  )
+  expect(choices?.moods).toContain('conhecido')
+  expect(choices?.noMoods).toContain('assustador')
+  expect(choices?.noMoods).not.toContain('conhecido')
+})
+
+it('reads a refusal of a field the form does not have as the request’s', () => {
+  expect(parseHouseholdDefaults(form([['quantos', 'x']]))).toEqual({
+    refused: 'pedido',
   })
-
-  it('says the engine failed, and logs why', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const broken: HouseholdDefaultsPort = {
-      choices: async () =>
-        ({
-          exitCode: 1,
-          output: { error: { code: 'missing_database', message: 'sem banco' } },
-        }) as Outcome<never>,
-      set: async () =>
-        ({
-          exitCode: 1,
-          output: { error: { code: 'invalid_data', message: 'quebrado' } },
-        }) as Outcome<never>,
-    }
-    expect(await send(broken, [['climas', 'leve']])).toMatch(
-      /^\/casas\/casa-do-bruno\?padroes-erro=(falha|indisponivel)#padroes$/,
-    )
-    expect(await defaultsChoices(broken)).toBeNull()
-    expect(log).toHaveBeenCalled()
-    log.mockRestore()
-  })
-
-  it('offers every Clima, and the ones "Nada de" can turn away', async () => {
-    const choices = await defaultsChoices(
-      householdDefaultsFromEngine(useEngine()),
-    )
-    expect(choices?.moods).toContain('conhecido')
-    expect(choices?.noMoods).toContain('assustador')
-    expect(choices?.noMoods).not.toContain('conhecido')
+  expect(parseHouseholdDefaults(form([['crianca', '40']]))).toEqual({
+    refused: 'crianca',
   })
 })
 
-describe('the Padrões’ form and query', () => {
-  it('reads a refusal of a field the form does not have as the request’s', () => {
-    expect(parseHouseholdDefaults(form([['quantos', 'x']]))).toEqual({
-      refused: 'pedido',
-    })
-    expect(parseHouseholdDefaults(form([['crianca', '40']]))).toEqual({
-      refused: 'crianca',
-    })
-  })
-
-  it('keeps only what it knows of the query', () => {
-    expect(
-      householdDefaultsSearch({ padroes: 'salvos', 'padroes-erro': 'anos' }),
-    ).toEqual({ padroes: 'salvos', 'padroes-erro': 'anos' })
-    expect(
-      householdDefaultsSearch({ padroes: 'x', 'padroes-erro': 'x' }),
-    ).toEqual({ padroes: undefined, 'padroes-erro': undefined })
-  })
+it('keeps only what it knows of the query', () => {
+  expect(
+    householdDefaultsSearch({ padroes: 'salvos', 'padroes-erro': 'anos' }),
+  ).toEqual({ padroes: 'salvos', 'padroes-erro': 'anos' })
+  expect(
+    householdDefaultsSearch({ padroes: 'x', 'padroes-erro': 'x' }),
+  ).toEqual({ padroes: undefined, 'padroes-erro': undefined })
 })

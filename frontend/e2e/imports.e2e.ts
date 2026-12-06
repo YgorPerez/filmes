@@ -348,31 +348,41 @@ test('the Dono maps another CSV, sees its preview and imports it', async ({
   await page.goto('/importar/celia')
 
   const form = page.getByRole('form', { name: 'Outro CSV' })
-  await form.locator('input[type=file]').setInputFiles({
+  const file = {
     name: 'planilha.csv',
     mimeType: 'text/csv',
+    // The film outside the Catálogo has its IMDb id: by its title alone it
+    // would wait in the queue, which the desktop's Letterboxd test needs
+    // empty when it decides Olga's films.
     buffer: Buffer.from(
       [
-        'Título;Ano;Nota;Data',
-        'O Farol de Areia;2012;8;05/03/2025',
-        'Maré Baixa;2016;10;2025-03-06',
-        'Um Filme Que Ninguém Fez;1999;7;2025-03-07',
+        'Título;Ano;Nota;Data;IMDb',
+        'O Farol de Areia;2012;8;05/03/2025;',
+        'Maré Baixa;2016;10;2025-03-06;',
+        'Um Filme Que Ninguém Fez;1999;7;2025-03-07;tt0000001',
       ].join('\n'),
     ),
-  })
-  await expect(
-    form.getByRole('combobox', { name: 'Título', exact: true }),
-  ).toHaveValue('Título')
+  }
+  // A file picked before the page hydrates is never read on a busy machine:
+  // pick it again until its columns show.
+  await expect(async () => {
+    await form.locator('input[type=file]').setInputFiles(file)
+    await expect(
+      form.getByRole('combobox', { name: 'Título', exact: true }),
+    ).toHaveValue('Título', { timeout: 1000 })
+  }).toPass()
   await form.getByRole('button', { name: 'Ver a prévia' }).click()
   const preview = form.getByRole('table')
   await expect(preview).toContainText('O Farol de Areia (2012)')
-  await expect(preview).toContainText('vai para a fila')
+  await expect(preview).toContainText('fora do Catálogo')
   await snap(page, info, 'importar-csv-previa', form)
   // The preview wrote nothing.
   expect((await importsOf('celia')).imports).toEqual([])
 
   await form.getByRole('button', { name: 'Importar', exact: true }).click()
-  await expect(notice(page)).toHaveText('O CSV entrou: entraram 2 Notas novas.')
+  await expect(notice(page)).toHaveText(
+    'O CSV entrou: entraram 2 Notas novas. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+  )
   await expect(section(page, RESULTS)).toContainText('Outro CSV: 2 Notas')
   await snap(page, info, 'importar-csv')
   expect((await importsOf('celia')).csv).toMatchObject({ ratings: 2 })
@@ -530,33 +540,38 @@ test('a name no Pessoa has says so', async ({ page }) => {
 })
 
 // The rating screen (#144), the Import's twin for a Dona with no Letterboxd
-// nor Trakt: she gives Notas from her Fila and from the search, passes a
-// film over, and Pronto writes them to her file in one go. Each project has
-// its own Dona, so the other tests never see her Notas.
-test('a Dona with no history rates from the Fila and the search, then Pronto', async ({
+// nor Trakt: the guide sends her to the Galeria's rating mode (#571), and
+// Dar notas keeps the search, where she rates two films and Pronto writes
+// them to her file in one go. Each project has its own Dona, so the other
+// tests never see her Notas.
+test('a Dona with no history is sent to the rating mode, and rates from the search', async ({
   page,
 }, info) => {
   const slug = `nina-${info.project.name}`
   const email = `${slug}@example.org`
   await addOwner(`Nina ${info.project.name}`, email)
   await loginAs(page, email)
-  await page.getByRole('link', { name: 'Dar notas' }).click()
-  await expect(page).toHaveURL(/\/meu-gosto\/notas$/)
+  await page.getByRole('link', { name: 'Avaliar o que já vi' }).click()
+  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+
+  await page.goto('/meu-gosto/notas')
+  await expect(
+    page.getByRole('link', { name: 'Avaliar o que já vi' }),
+  ).toHaveAttribute('href', '/galeria/avaliar')
+  await snap(page, info, 'notas')
 
   const card = page.getByRole('article', { name: 'Filme para dar Nota' })
-  await expect(card.getByRole('heading')).toHaveText('Pequenos Milagres')
-  await snap(page, info, 'notas')
-  await card.getByRole('button', { name: 'Nota 8' }).click()
-  await expect(card.getByRole('heading')).toHaveText('Casa Cheia')
-  await card.getByRole('button', { name: 'Não vi' }).click()
-  await expect(card.getByRole('heading')).not.toHaveText('Casa Cheia')
-
   const search = section(page, 'Buscar no Catálogo')
-  await search.getByRole('searchbox').fill('fronteira')
-  await search.getByRole('button', { name: 'Buscar' }).click()
-  await page.getByRole('link', { name: 'Dar nota a Fronteira (2008)' }).click()
-  await expect(card.getByRole('heading')).toHaveText('Fronteira')
-  await card.getByRole('button', { name: 'Nota 6' }).click()
+  const rate = async (query: string, film: string, rating: number) => {
+    await search.getByRole('searchbox').fill(query)
+    await search.getByRole('button', { name: 'Buscar' }).click()
+    await page.getByRole('link', { name: `Dar nota a ${film}` }).click()
+    await expect(card.getByRole('heading')).toHaveText(film.split(' (')[0]!)
+    await card.getByRole('button', { name: `Nota ${rating}` }).click()
+    await expect(card).toHaveCount(0)
+  }
+  await rate('fronteira', 'Fronteira (2008)', 6)
+  await rate('milagres', 'Pequenos Milagres (2019)', 8)
 
   const mine = section(page, 'Ainda não gravadas')
   await expect(mine.getByRole('listitem')).toHaveCount(2)
@@ -570,7 +585,9 @@ test('a Dona with no history rates from the Fila and the search, then Pronto', a
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(section(page, 'Ainda não gravadas')).toHaveCount(0)
   await page.getByRole('button', { name: 'Dar mais notas' }).click()
-  await expect(card.getByRole('heading')).not.toHaveText('Pequenos Milagres')
+  await expect(
+    page.getByRole('link', { name: 'Avaliar o que já vi' }),
+  ).toBeVisible()
   const view = await engineRun((engine) => engine.run(personView(slug)))
   expect(
     (view.ratings ?? [])
