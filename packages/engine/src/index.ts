@@ -891,3 +891,15 @@ export {
   type SetProfilePublicInput,
   type SetProfilePublicResult,
 } from './social/profile.ts'
+export {
+  FOLLOW_PAGE_SIZE,
+  follow,
+  followers,
+  following,
+  unfollow,
+  type FollowInput,
+  type FollowList,
+  type FollowListInput,
+  type FollowPerson,
+  type FollowResult,
+} from './social/follows.ts'
