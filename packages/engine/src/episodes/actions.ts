@@ -22,6 +22,7 @@ import {
 } from '../people/actions.ts'
 import { resolvePerson } from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { Transport } from '../sources/Source.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import {
   Sqlite,
@@ -31,6 +32,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { syncEpisodes } from './facts.ts'
 import { readHistory, writeHistory, type WatchedEpisode } from './history.ts'
+import { sendEpisodesToTrakt, type EpisodesDue } from './trakt.ts'
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
@@ -227,10 +229,22 @@ const ratingOf = (rating: number | undefined, count: number) => {
   return Effect.succeed(rating)
 }
 
-/** Marks the episodes as watched by the Pessoa. */
+/** Marks the episodes as watched by the Pessoa, then sends what is new to
+ * her Trakt (#533). */
 export const markEpisodes = (
   input: MarkEpisodesInput,
-): Effect.Effect<MarkEpisodesResult, PersonWriteError, PersonServices> =>
+): Effect.Effect<
+  MarkEpisodesResult,
+  PersonWriteError,
+  PersonServices | Transport
+> =>
+  Effect.gen(function* () {
+    const { result, person, due } = yield* writeMarking(input)
+    const warnings = yield* sendEpisodesToTrakt(person, due)
+    return warnings.length > 0 ? { ...result, warnings } : result
+  })
+
+const writeMarking = (input: MarkEpisodesInput) =>
   writePerson(input, `episódios ${input.person}: ${input.show}`, (maybeDb) =>
     Effect.gen(function* () {
       const db = yield* required(maybeDb)
@@ -240,11 +254,13 @@ export const markEpisodes = (
       const rating = yield* ratingOf(input.rating, episodes.length)
       const source = yield* sourceOf(input.source ?? 'conversa com o Dono')
       const date = yield* dateOf(input.date)
-      const history = [...(yield* readHistory(person.slug))]
+      const lines = [...(yield* readHistory(person.slug))]
       const marked: EpisodeJson[] = []
       const already: EpisodeJson[] = []
+      const history: WatchedEpisode[] = []
+      const ratings: WatchedEpisode[] = []
       for (const e of episodes) {
-        const at = history.findIndex((h) => h.episode === e.episode)
+        const at = lines.findIndex((h) => h.episode === e.episode)
         const line: WatchedEpisode = {
           date,
           undated: input.date === undefined,
@@ -256,23 +272,30 @@ export const markEpisodes = (
           rating,
         }
         if (at === -1) {
-          history.push(line)
+          lines.push(line)
           marked.push(e)
+          history.push(line)
+          if (rating !== null) ratings.push(line)
           continue
         }
         already.push(e)
-        if (rating !== null) history[at] = { ...history[at]!, rating }
+        const before = lines[at]!
+        if (rating === null || before.rating === rating) continue
+        lines[at] = { ...before, rating }
+        ratings.push(lines[at]!)
       }
-      yield* writeHistory(person.slug, history)
+      yield* writeHistory(person.slug, lines)
       yield* syncEpisodes(db, person.slug)
       const shows = yield* progressIn(db, person.slug)
-      return {
+      const result: MarkEpisodesResult = {
         person: person.slug,
         show: input.show,
         marked,
         already,
         progress: shows.find((s) => s.show === input.show) ?? null,
       }
+      const due: EpisodesDue = { history, ratings }
+      return { result, person, due }
     }),
   )
 
