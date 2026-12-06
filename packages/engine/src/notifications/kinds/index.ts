@@ -3,9 +3,13 @@
 import { engineError } from '../../runtime/EngineError.ts'
 import { Effect } from 'effect'
 import type { NotificationKind } from '../Notification.ts'
+import { invite } from './invite.ts'
 import { reminder } from './reminder.ts'
 
-export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [reminder]
+export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
+  reminder,
+  invite,
+]
 
 /** The kind by name; an unknown one is `invalid_usage`. */
 export const notificationKind = (name: string) => {
