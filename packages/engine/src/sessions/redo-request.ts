@@ -70,6 +70,9 @@ const fromStored = (
     case 'no_slow':
       request.noSlow = true
       break
+    case 'no_violence':
+      request.noViolence = true
+      break
     case 'no_sad':
       request.noSad = true
       break

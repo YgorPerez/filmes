@@ -196,7 +196,7 @@ describe('a catalog the schema does not take is refused and the database stays',
     [
       'a blank line, which binds no value',
       (catalog) => appendFileSync(join(catalog, 'generos_imdb.csv'), '\n'),
-      `generos_imdb.csv, linha 46: Incorrect number of bindings supplied. The current statement uses 3, and there are 0 supplied.`,
+      `generos_imdb.csv, linha 49: Incorrect number of bindings supplied. The current statement uses 3, and there are 0 supplied.`,
     ],
     [
       'a row SQLite refuses',
