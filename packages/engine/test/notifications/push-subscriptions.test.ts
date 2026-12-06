@@ -27,129 +27,128 @@ const laptop: NewPushSubscription = {
   device: 'Firefox no Windows',
 }
 
-describe('Inscrição de aviso', () => {
-  test('subscribing lists it with today’s date and every Aviso kind', async () => {
-    const fixture = useFixture()
-    await fixture.ok(subscribePush('iara', phone))
+// Inscrição de aviso:
+test('subscribing lists it with today’s date and every Aviso kind', async () => {
+  const fixture = useFixture()
+  await fixture.ok(subscribePush('iara', phone))
 
-    expect(await fixture.ok(pushSubscriptions('iara'))).toEqual([
-      { ...phone, created_on: '2026-11-20', kinds: null },
-    ])
-    expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([])
-    const file = JSON.parse(fixture.docs.read('push/iara.json'))
-    expect(file).toEqual([
-      {
-        endpoint: phone.endpoint,
-        keys: phone.keys,
-        created_on: '2026-11-20',
-        device: phone.device,
-      },
-    ])
+  expect(await fixture.ok(pushSubscriptions('iara'))).toEqual([
+    { ...phone, created_on: '2026-11-20', kinds: null },
+  ])
+  expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([])
+  const file = JSON.parse(fixture.docs.read('push/iara.json'))
+  expect(file).toEqual([
+    {
+      endpoint: phone.endpoint,
+      keys: phone.keys,
+      created_on: '2026-11-20',
+      device: phone.device,
+    },
+  ])
+})
+
+test('the same endpoint replaces its keys and keeps her kinds', async () => {
+  const fixture = useFixture()
+  await fixture.ok(subscribePush('iara', phone), {
+    FILMES_HOJE: '2026-11-18',
   })
+  await fixture.ok(subscribePush('iara', laptop))
+  await fixture.ok(setPushKinds('iara', phone.endpoint, ['reminder']))
+  const renewed = { ...phone, keys: { p256dh: 'BNew', auth: 'newAuth' } }
+  await fixture.ok(subscribePush('iara', renewed))
 
-  test('the same endpoint replaces its keys and keeps her kinds', async () => {
-    const fixture = useFixture()
-    await fixture.ok(subscribePush('iara', phone), {
-      FILMES_HOJE: '2026-11-18',
-    })
-    await fixture.ok(subscribePush('iara', laptop))
-    await fixture.ok(setPushKinds('iara', phone.endpoint, ['reminder']))
-    const renewed = { ...phone, keys: { p256dh: 'BNew', auth: 'newAuth' } }
-    await fixture.ok(subscribePush('iara', renewed))
+  expect(await fixture.ok(pushSubscriptions('iara'))).toEqual([
+    { ...renewed, created_on: '2026-11-18', kinds: ['reminder'] },
+    { ...laptop, created_on: '2026-11-20', kinds: null },
+  ])
+})
 
-    expect(await fixture.ok(pushSubscriptions('iara'))).toEqual([
-      { ...renewed, created_on: '2026-11-18', kinds: ['reminder'] },
-      { ...laptop, created_on: '2026-11-20', kinds: null },
-    ])
+test('subscribing the endpoint for another Pessoa moves it', async () => {
+  const fixture = useFixture()
+  await fixture.ok(subscribePush('iara', phone))
+  await fixture.ok(setPushKinds('iara', phone.endpoint, []))
+  await fixture.ok(subscribePush('bruno', phone))
+
+  expect(await fixture.ok(pushSubscriptions('iara'))).toEqual([])
+  expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([
+    { ...phone, created_on: '2026-11-20', kinds: null },
+  ])
+  expect(fixture.docs.exists('push/iara.json')).toBe(false)
+})
+
+test('unsubscribing takes only her endpoint', async () => {
+  const fixture = useFixture()
+  await fixture.ok(subscribePush('iara', phone))
+  await fixture.ok(subscribePush('iara', laptop))
+  await fixture.ok(unsubscribePush('iara', phone.endpoint))
+  await fixture.ok(unsubscribePush('bruno', laptop.endpoint))
+
+  expect(
+    (await fixture.ok(pushSubscriptions('iara'))).map((s) => s.endpoint),
+  ).toEqual([laptop.endpoint])
+})
+
+test('a gone endpoint is dropped from whoever has it', async () => {
+  const fixture = useFixture()
+  await fixture.ok(subscribePush('iara', phone))
+  await fixture.ok(subscribePush('bruno', laptop))
+  await fixture.ok(dropPushSubscription(laptop.endpoint))
+  await fixture.ok(dropPushSubscription('https://push.example/unknown'))
+
+  expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([])
+  expect(await fixture.ok(pushSubscriptions('iara'))).toHaveLength(1)
+})
+
+test('kinds are checked, and only her own endpoint takes them', async () => {
+  const fixture = useFixture()
+  await fixture.ok(subscribePush('iara', phone))
+
+  const unknownKind = await fixture.run(
+    setPushKinds('iara', phone.endpoint, ['party']),
+  )
+  expect(unknownKind.output).toMatchObject({
+    error: { code: 'invalid_usage' },
   })
-
-  test('subscribing the endpoint for another Pessoa moves it', async () => {
-    const fixture = useFixture()
-    await fixture.ok(subscribePush('iara', phone))
-    await fixture.ok(setPushKinds('iara', phone.endpoint, []))
-    await fixture.ok(subscribePush('bruno', phone))
-
-    expect(await fixture.ok(pushSubscriptions('iara'))).toEqual([])
-    expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([
-      { ...phone, created_on: '2026-11-20', kinds: null },
-    ])
-    expect(fixture.docs.exists('push/iara.json')).toBe(false)
+  const notHers = await fixture.run(
+    setPushKinds('bruno', phone.endpoint, ['reminder']),
+  )
+  expect(notHers.output).toMatchObject({ error: { code: 'not_found' } })
+  const subscribeUnknown = await fixture.run(
+    subscribePush('iara', { ...laptop, kinds: ['party'] }),
+  )
+  expect(subscribeUnknown.output).toMatchObject({
+    error: { code: 'invalid_usage' },
   })
+})
 
-  test('unsubscribing takes only her endpoint', async () => {
-    const fixture = useFixture()
-    await fixture.ok(subscribePush('iara', phone))
-    await fixture.ok(subscribePush('iara', laptop))
-    await fixture.ok(unsubscribePush('iara', phone.endpoint))
-    await fixture.ok(unsubscribePush('bruno', laptop.endpoint))
+test('a null kinds takes every kind, a list only its own', async () => {
+  const fixture = useFixture()
+  const all = await fixture.ok(subscribePush('iara', phone))
+  const none = await fixture.ok(setPushKinds('iara', phone.endpoint, []))
 
-    expect(
-      (await fixture.ok(pushSubscriptions('iara'))).map((s) => s.endpoint),
-    ).toEqual([laptop.endpoint])
+  expect(takesKind(all, 'reminder')).toBe(true)
+  expect(takesKind(none, 'reminder')).toBe(false)
+})
+
+test('a file that is not a list of them is invalid_data', async () => {
+  const fixture = useFixture()
+  fixture.docs.write('push/iara.json', '[{"endpoint": 1}]')
+
+  expect((await fixture.run(pushSubscriptions('iara'))).output).toMatchObject({
+    error: { code: 'invalid_data' },
   })
+})
 
-  test('a gone endpoint is dropped from whoever has it', async () => {
-    const fixture = useFixture()
-    await fixture.ok(subscribePush('iara', phone))
-    await fixture.ok(subscribePush('bruno', laptop))
-    await fixture.ok(dropPushSubscription(laptop.endpoint))
-    await fixture.ok(dropPushSubscription('https://push.example/unknown'))
-
-    expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([])
-    expect(await fixture.ok(pushSubscriptions('iara'))).toHaveLength(1)
-  })
-
-  test('kinds are checked, and only her own endpoint takes them', async () => {
-    const fixture = useFixture()
-    await fixture.ok(subscribePush('iara', phone))
-
-    const unknownKind = await fixture.run(
-      setPushKinds('iara', phone.endpoint, ['party']),
-    )
-    expect(unknownKind.output).toMatchObject({
-      error: { code: 'invalid_usage' },
-    })
-    const notHers = await fixture.run(
-      setPushKinds('bruno', phone.endpoint, ['reminder']),
-    )
-    expect(notHers.output).toMatchObject({ error: { code: 'not_found' } })
-    const subscribeUnknown = await fixture.run(
-      subscribePush('iara', { ...laptop, kinds: ['party'] }),
-    )
-    expect(subscribeUnknown.output).toMatchObject({
-      error: { code: 'invalid_usage' },
-    })
-  })
-
-  test('a null kinds takes every kind, a list only its own', async () => {
-    const fixture = useFixture()
-    const all = await fixture.ok(subscribePush('iara', phone))
-    const none = await fixture.ok(setPushKinds('iara', phone.endpoint, []))
-
-    expect(takesKind(all, 'reminder')).toBe(true)
-    expect(takesKind(none, 'reminder')).toBe(false)
-  })
-
-  test('a file that is not a list of them is invalid_data', async () => {
-    const fixture = useFixture()
-    fixture.docs.write('push/iara.json', '[{"endpoint": 1}]')
-
-    expect((await fixture.run(pushSubscriptions('iara'))).output).toMatchObject(
-      { error: { code: 'invalid_data' } },
-    )
-  })
-
-  test('a missing Pessoa is not_found', async () => {
-    const fixture = useFixture()
-    const outcomes = [
-      await fixture.run(subscribePush('ninguem', phone)),
-      await fixture.run(pushSubscriptions('ninguem')),
-      await fixture.run(unsubscribePush('ninguem', phone.endpoint)),
-      await fixture.run(setPushKinds('ninguem', phone.endpoint, [])),
-    ]
-    for (const { output } of outcomes)
-      expect(output).toMatchObject({ error: { code: 'not_found' } })
-  })
+test('a missing Pessoa is not_found', async () => {
+  const fixture = useFixture()
+  const outcomes = [
+    await fixture.run(subscribePush('ninguem', phone)),
+    await fixture.run(pushSubscriptions('ninguem')),
+    await fixture.run(unsubscribePush('ninguem', phone.endpoint)),
+    await fixture.run(setPushKinds('ninguem', phone.endpoint, [])),
+  ]
+  for (const { output } of outcomes)
+    expect(output).toMatchObject({ error: { code: 'not_found' } })
 })
 
 describe('deviceLabel', () => {

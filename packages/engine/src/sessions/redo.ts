@@ -57,7 +57,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
-import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { attendingOwner } from './attending-owner.ts'
 import { recordBetMarks } from './bet-record.ts'
 import { syncSession } from './database.ts'
@@ -500,6 +500,49 @@ const refuseNomination = (
     : engineError('invalid_usage', refused.reason, 'nomination_refused')
 }
 
+/** The request's `keep` and `session`, refused when they do not go
+ * together; a new Session within the Conta's quota (#527), before the
+ * work. */
+const checkSessionRequest = (request: RecommendSessionRequest) =>
+  Effect.gen(function* () {
+    const keep = requestIds(request.keep)
+    if (keep.length > 0 && !request.session)
+      return yield* engineError(
+        'invalid_usage',
+        '--manter só vale com --sessao: são os filmes da versão anterior que ficam',
+      )
+    const session = request.session || undefined
+    if (request.nominate !== undefined && session === undefined)
+      return yield* engineError(
+        'invalid_usage',
+        'só se indica filme para uma Sessão aberta',
+      )
+    if (session === undefined) yield* checkOpenSessionsQuota
+    return { keep, session }
+  })
+
+/** The Session's id for the Aposta's draws (#178): the one redone, or an
+ * open one the request repeats (#547, handed to `found`), or a new one. */
+const sessionIdOf =
+  (
+    session: string | undefined,
+    asking: RecommendSessionRequest,
+    found: (reused: ReusedSession | undefined) => void,
+  ) =>
+  (db: Connection, attendees: ReadonlyArray<string>) =>
+    session !== undefined
+      ? Effect.succeed(session)
+      : Effect.gen(function* () {
+          const reused = yield* reusableSession({
+            owner: (yield* requestOwners(db))[0] ?? null,
+            attendees,
+            request: asking.request || null,
+            rule: asking.rule ?? (asking.by ? 'by' : 'default'),
+          })
+          found(reused)
+          return reused?.id ?? (yield* nextSessionId(db, attendees))
+        })
+
 /** `recomendar`: the Recomendação, and the Session it opens or, with
  * `session`, redoes. */
 const recommendInSession = (
@@ -513,20 +556,7 @@ const recommendInSession = (
   Effect.gen(function* () {
     const { request, household } = yield* withHousehold(given)
     const requested = yield* requestCount(request)
-    const keep = requestIds(request.keep)
-    if (keep.length > 0 && !request.session)
-      return yield* engineError(
-        'invalid_usage',
-        '--manter só vale com --sessao: são os filmes da versão anterior que ficam',
-      )
-    const session = request.session || undefined
-    if (request.nominate !== undefined && session === undefined)
-      return yield* engineError(
-        'invalid_usage',
-        'só se indica filme para uma Sessão aberta',
-      )
-    // A new Session within the Conta's quota (#527), before the work.
-    if (session === undefined) yield* checkOpenSessionsQuota
+    const { keep, session } = yield* checkSessionRequest(request)
     const { today } = yield* Run
     // A new Session reads the Presentes' Trakt first (#269).
     const synced =
@@ -562,18 +592,9 @@ const recommendInSession = (
       count,
       refillOnly === undefined ? asked : [...asked, ...refillOnly],
       regenerate,
-      session !== undefined
-        ? () => Effect.succeed(session)
-        : (db, attendees) =>
-            Effect.gen(function* () {
-              reused = yield* reusableSession({
-                owner: (yield* requestOwners(db))[0] ?? null,
-                attendees,
-                request: asking.request || null,
-                rule: asking.rule ?? (asking.by ? 'by' : 'default'),
-              })
-              return reused?.id ?? (yield* nextSessionId(db, attendees))
-            }),
+      sessionIdOf(session, asking, (found) => {
+        reused = found
+      }),
     )
     const { relaxed, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)

@@ -91,320 +91,314 @@ const scene = async (fixture: Fixture) => {
   }
 }
 
-describe('hearts', () => {
-  test('a heart is idempotent, counted, and undone', async () => {
-    const fixture = useFixture()
-    const { beto, carla, review, list } = await scene(fixture)
+// hearts:
+test('a heart is idempotent, counted, and undone', async () => {
+  const fixture = useFixture()
+  const { beto, carla, review, list } = await scene(fixture)
 
-    const first = await fixture.ok(heart({ target: review }), {}, beto.as)
-    const again = await fixture.ok(heart({ target: review }), {}, beto.as)
-    await fixture.ok(heart({ target: review }), {}, carla.as)
-    await fixture.ok(heart({ target: list }), {}, beto.as)
+  const first = await fixture.ok(heart({ target: review }), {}, beto.as)
+  const again = await fixture.ok(heart({ target: review }), {}, beto.as)
+  await fixture.ok(heart({ target: review }), {}, carla.as)
+  await fixture.ok(heart({ target: list }), {}, beto.as)
 
-    expect(first).toEqual({ target: review, hearted: true, new: true })
-    expect(again).toEqual({ target: review, hearted: true, new: false })
-    expect(fixture.docs.read('hearts/beto.md')).toContain(review)
-    expect(
-      await fixture.ok(
-        socialCounts({ targets: [review, list], viewer: 'beto' }),
-      ),
-    ).toEqual([
-      { target: review, hearts: 2, comments: 0, hearted: true },
-      { target: list, hearts: 1, comments: 0, hearted: true },
-    ])
-    expect(
-      await fixture.ok(socialCounts({ targets: [review], viewer: null })),
-    ).toEqual([{ target: review, hearts: 2, comments: 0, hearted: false }])
+  expect(first).toEqual({ target: review, hearted: true, new: true })
+  expect(again).toEqual({ target: review, hearted: true, new: false })
+  expect(fixture.docs.read('hearts/beto.md')).toContain(review)
+  expect(
+    await fixture.ok(socialCounts({ targets: [review, list], viewer: 'beto' })),
+  ).toEqual([
+    { target: review, hearts: 2, comments: 0, hearted: true },
+    { target: list, hearts: 1, comments: 0, hearted: true },
+  ])
+  expect(
+    await fixture.ok(socialCounts({ targets: [review], viewer: null })),
+  ).toEqual([{ target: review, hearts: 2, comments: 0, hearted: false }])
 
-    const undone = await fixture.ok(unheart({ target: review }), {}, beto.as)
-    const twice = await fixture.ok(unheart({ target: review }), {}, beto.as)
+  const undone = await fixture.ok(unheart({ target: review }), {}, beto.as)
+  const twice = await fixture.ok(unheart({ target: review }), {}, beto.as)
 
-    expect(undone).toEqual({ target: review, hearted: false, new: true })
-    expect(twice.new).toBe(false)
-    expect(
-      rows(
-        fixture.database,
-        'SELECT person, target, since FROM hearts ORDER BY person, target',
-      ),
-    ).toEqual([
-      { person: 'beto', target: list, since: FIXTURE_TODAY },
-      { person: 'carla', target: review, since: FIXTURE_TODAY },
-    ])
-  })
-
-  test('only a public item she sees takes a heart, never her own', async () => {
-    const fixture = useFixture()
-    const { ana, beto, entryId, review } = await scene(fixture)
-    const hidden = await fixture.ok(
-      diaryAdd({ film: 'tt9000102', visibility: 'private' }),
-      {},
-      ana.as,
-    )
-
-    for (const target of [
-      `diary:${hidden.id}`,
-      'diary:2026-01-01-9',
-      'list:0123456789',
-    ])
-      expect(await failure(fixture.run(heart({ target }), {}, beto.as))).toBe(
-        'not_found',
-      )
-    // Her own private entry is no target either.
-    expect(
-      await failure(
-        fixture.run(heart({ target: `diary:${hidden.id}` }), {}, ana.as),
-      ),
-    ).toBe('not_found')
-    for (const target of ['profile:ana', 'diary', 'review:x'])
-      expect(await failure(fixture.run(heart({ target }), {}, beto.as))).toBe(
-        'invalid_usage/invalid_target',
-      )
-    expect(
-      await failure(fixture.run(heart({ target: review }), {}, ana.as)),
-    ).toBe('invalid_usage/self_heart')
-    expect(await failure(fixture.run(heart({ target: review })))).toBe(
-      'invalid_usage/no_account',
-    )
-
-    // An entry made private takes no more hearts; the one it had stays.
-    await fixture.ok(heart({ target: review }), {}, beto.as)
-    await fixture.ok(
-      diaryEdit({ id: entryId, visibility: 'private' }),
-      {},
-      ana.as,
-    )
-    expect(
-      await failure(
-        fixture.run(socialCounts({ targets: [review], viewer: 'beto' })),
-      ),
-    ).toBe('not_found')
-    expect(
-      await fixture.ok(socialCounts({ targets: [review], viewer: 'ana' })),
-    ).toEqual([{ target: review, hearts: 1, comments: 0, hearted: false }])
-  })
-
-  test('a closed Perfil’s hearts count only for her', async () => {
-    const fixture = useFixture()
-    const { beto, carla, review } = await scene(fixture)
-    await fixture.ok(heart({ target: review }), {}, beto.as)
-    await fixture.ok(heart({ target: review }), {}, carla.as)
-
-    await fixture.ok(
-      setProfilePublic({ person: 'beto', public: false }),
-      {},
-      beto.as,
-    )
-
-    const count = async (viewer: string | null) =>
-      (await fixture.ok(socialCounts({ targets: [review], viewer })))[0]
-    expect(await count(null)).toMatchObject({ hearts: 1 })
-    expect(await count('beto')).toMatchObject({ hearts: 2, hearted: true })
-  })
+  expect(undone).toEqual({ target: review, hearted: false, new: true })
+  expect(twice.new).toBe(false)
+  expect(
+    rows(
+      fixture.database,
+      'SELECT person, target, since FROM hearts ORDER BY person, target',
+    ),
+  ).toEqual([
+    { person: 'beto', target: list, since: FIXTURE_TODAY },
+    { person: 'carla', target: review, since: FIXTURE_TODAY },
+  ])
 })
 
-describe('public comments', () => {
-  test('a comment is a document, listed oldest first, edited by its author', async () => {
-    const fixture = useFixture()
-    const { ana, beto, carla, review, entryId } = await scene(fixture)
+test('only a public item she sees takes a heart, never her own', async () => {
+  const fixture = useFixture()
+  const { ana, beto, entryId, review } = await scene(fixture)
+  const hidden = await fixture.ok(
+    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
+    {},
+    ana.as,
+  )
 
-    const first = await fixture.ok(
-      comment({ target: review, text: '  Que   final! ' }),
-      {},
-      beto.as,
+  for (const target of [
+    `diary:${hidden.id}`,
+    'diary:2026-01-01-9',
+    'list:0123456789',
+  ])
+    expect(await failure(fixture.run(heart({ target }), {}, beto.as))).toBe(
+      'not_found',
     )
-    const second = await fixture.ok(
-      comment({ target: review, text: 'Concordo.' }),
-      {},
-      carla.as,
+  // Her own private entry is no target either.
+  expect(
+    await failure(
+      fixture.run(heart({ target: `diary:${hidden.id}` }), {}, ana.as),
+    ),
+  ).toBe('not_found')
+  for (const target of ['profile:ana', 'diary', 'review:x'])
+    expect(await failure(fixture.run(heart({ target }), {}, beto.as))).toBe(
+      'invalid_usage/invalid_target',
     )
-    const reply = await fixture.ok(
-      comment({ target: review, text: 'Obrigada!' }),
-      {},
-      ana.as,
-    )
+  expect(
+    await failure(fixture.run(heart({ target: review }), {}, ana.as)),
+  ).toBe('invalid_usage/self_heart')
+  expect(await failure(fixture.run(heart({ target: review })))).toBe(
+    'invalid_usage/no_account',
+  )
 
-    expect(first).toEqual({
-      id: `${FIXTURE_TODAY}-1`,
-      target: review,
-      author: 'beto',
-      name: 'Beto',
-      text: 'Que   final!',
-      written: FIXTURE_TODAY,
-      edited: null,
-    })
-    expect(
-      fixture.docs.read(`comments/diary/${entryId}/${FIXTURE_TODAY}-1.md`),
-    ).toContain('Que   final!')
+  // An entry made private takes no more hearts; the one it had stays.
+  await fixture.ok(heart({ target: review }), {}, beto.as)
+  await fixture.ok(
+    diaryEdit({ id: entryId, visibility: 'private' }),
+    {},
+    ana.as,
+  )
+  expect(
+    await failure(
+      fixture.run(socialCounts({ targets: [review], viewer: 'beto' })),
+    ),
+  ).toBe('not_found')
+  expect(
+    await fixture.ok(socialCounts({ targets: [review], viewer: 'ana' })),
+  ).toEqual([{ target: review, hearts: 1, comments: 0, hearted: false }])
+})
 
-    const edited = await fixture.ok(
-      commentEdit({ id: first.id, text: 'Que final.' }),
-      {},
-      beto.as,
-    )
-    expect(edited).toMatchObject({ text: 'Que final.', edited: FIXTURE_TODAY })
-    expect(
-      await failure(
-        fixture.run(commentEdit({ id: first.id, text: 'x' }), {}, ana.as),
+test('a closed Perfil’s hearts count only for her', async () => {
+  const fixture = useFixture()
+  const { beto, carla, review } = await scene(fixture)
+  await fixture.ok(heart({ target: review }), {}, beto.as)
+  await fixture.ok(heart({ target: review }), {}, carla.as)
+
+  await fixture.ok(
+    setProfilePublic({ person: 'beto', public: false }),
+    {},
+    beto.as,
+  )
+
+  const count = async (viewer: string | null) =>
+    (await fixture.ok(socialCounts({ targets: [review], viewer })))[0]
+  expect(await count(null)).toMatchObject({ hearts: 1 })
+  expect(await count('beto')).toMatchObject({ hearts: 2, hearted: true })
+})
+
+// public comments:
+test('a comment is a document, listed oldest first, edited by its author', async () => {
+  const fixture = useFixture()
+  const { ana, beto, carla, review, entryId } = await scene(fixture)
+
+  const first = await fixture.ok(
+    comment({ target: review, text: '  Que   final! ' }),
+    {},
+    beto.as,
+  )
+  const second = await fixture.ok(
+    comment({ target: review, text: 'Concordo.' }),
+    {},
+    carla.as,
+  )
+  const reply = await fixture.ok(
+    comment({ target: review, text: 'Obrigada!' }),
+    {},
+    ana.as,
+  )
+
+  expect(first).toEqual({
+    id: `${FIXTURE_TODAY}-1`,
+    target: review,
+    author: 'beto',
+    name: 'Beto',
+    text: 'Que   final!',
+    written: FIXTURE_TODAY,
+    edited: null,
+  })
+  expect(
+    fixture.docs.read(`comments/diary/${entryId}/${FIXTURE_TODAY}-1.md`),
+  ).toContain('Que   final!')
+
+  const edited = await fixture.ok(
+    commentEdit({ id: first.id, text: 'Que final.' }),
+    {},
+    beto.as,
+  )
+  expect(edited).toMatchObject({ text: 'Que final.', edited: FIXTURE_TODAY })
+  expect(
+    await failure(
+      fixture.run(commentEdit({ id: first.id, text: 'x' }), {}, ana.as),
+    ),
+  ).toBe('not_found')
+
+  const page = await fixture.ok(
+    publicComments({ target: review, viewer: null }),
+  )
+  expect(page).toMatchObject({ target: review, page: 1, total: 3 })
+  expect(page.more).toBe(false)
+  expect(page.comments.map((c) => c.id)).toEqual([
+    first.id,
+    second.id,
+    reply.id,
+  ])
+  expect(page.comments[0]?.text).toBe('Que final.')
+  expect(
+    await fixture.ok(socialCounts({ targets: [review], viewer: null })),
+  ).toEqual([{ target: review, hearts: 0, comments: 3, hearted: false }])
+})
+
+test('a comment on a private item is not found', async () => {
+  const fixture = useFixture()
+  const { ana, beto } = await scene(fixture)
+  const hidden = await fixture.ok(
+    listCreate({ title: 'Só minha', visibility: 'private' }),
+    {},
+    ana.as,
+  )
+  const target = `list:${hidden.id}`
+
+  expect(
+    await failure(fixture.run(comment({ target, text: 'Oi' }), {}, beto.as)),
+  ).toBe('not_found')
+  expect(
+    await failure(fixture.run(comment({ target, text: 'Oi' }), {}, ana.as)),
+  ).toBe('not_found')
+  expect(
+    await failure(fixture.run(publicComments({ target, viewer: 'beto' }))),
+  ).toBe('not_found')
+  expect(fixture.docs.exists('comments')).toBe(false)
+})
+
+test('the text is required and up to 2,000 letters', async () => {
+  const fixture = useFixture()
+  const { beto, review } = await scene(fixture)
+
+  expect(
+    await failure(
+      fixture.run(comment({ target: review, text: '  ' }), {}, beto.as),
+    ),
+  ).toBe('invalid_usage/text_required')
+  expect(
+    await failure(
+      fixture.run(
+        comment({ target: review, text: 'a'.repeat(2001) }),
+        {},
+        beto.as,
       ),
-    ).toBe('not_found')
-
-    const page = await fixture.ok(
-      publicComments({ target: review, viewer: null }),
-    )
-    expect(page).toMatchObject({ target: review, page: 1, total: 3 })
-    expect(page.more).toBe(false)
-    expect(page.comments.map((c) => c.id)).toEqual([
-      first.id,
-      second.id,
-      reply.id,
-    ])
-    expect(page.comments[0]?.text).toBe('Que final.')
-    expect(
-      await fixture.ok(socialCounts({ targets: [review], viewer: null })),
-    ).toEqual([{ target: review, hearts: 0, comments: 3, hearted: false }])
-  })
-
-  test('a comment on a private item is not found', async () => {
-    const fixture = useFixture()
-    const { ana, beto } = await scene(fixture)
-    const hidden = await fixture.ok(
-      listCreate({ title: 'Só minha', visibility: 'private' }),
-      {},
-      ana.as,
-    )
-    const target = `list:${hidden.id}`
-
-    expect(
-      await failure(fixture.run(comment({ target, text: 'Oi' }), {}, beto.as)),
-    ).toBe('not_found')
-    expect(
-      await failure(fixture.run(comment({ target, text: 'Oi' }), {}, ana.as)),
-    ).toBe('not_found')
-    expect(
-      await failure(fixture.run(publicComments({ target, viewer: 'beto' }))),
-    ).toBe('not_found')
-    expect(fixture.docs.exists('comments')).toBe(false)
-  })
-
-  test('the text is required and up to 2,000 letters', async () => {
-    const fixture = useFixture()
-    const { beto, review } = await scene(fixture)
-
-    expect(
-      await failure(
-        fixture.run(comment({ target: review, text: '  ' }), {}, beto.as),
+    ),
+  ).toBe('invalid_usage/text_too_long')
+  expect(
+    await failure(
+      fixture.run(publicComments({ target: review, viewer: null, page: 0 })),
+    ),
+  ).toBe('invalid_usage')
+  expect(
+    await failure(
+      fixture.run(
+        comment({ target: review, text: 'a'.repeat(2000) }),
+        {},
+        beto.as,
       ),
-    ).toBe('invalid_usage/text_required')
-    expect(
-      await failure(
-        fixture.run(
-          comment({ target: review, text: 'a'.repeat(2001) }),
-          {},
-          beto.as,
-        ),
-      ),
-    ).toBe('invalid_usage/text_too_long')
-    expect(
-      await failure(
-        fixture.run(publicComments({ target: review, viewer: null, page: 0 })),
-      ),
-    ).toBe('invalid_usage')
-    expect(
-      await failure(
-        fixture.run(
-          comment({ target: review, text: 'a'.repeat(2000) }),
-          {},
-          beto.as,
-        ),
-      ),
-    ).toBe('ok')
-  })
+    ),
+  ).toBe('ok')
+})
 
-  test('the item’s author removes anyone’s comment; others only their own', async () => {
-    const fixture = useFixture()
-    const { ana, beto, carla, list } = await scene(fixture)
-    const betos = await fixture.ok(
-      comment({ target: list, text: 'Boa lista' }),
-      {},
-      beto.as,
+test('the item’s author removes anyone’s comment; others only their own', async () => {
+  const fixture = useFixture()
+  const { ana, beto, carla, list } = await scene(fixture)
+  const betos = await fixture.ok(
+    comment({ target: list, text: 'Boa lista' }),
+    {},
+    beto.as,
+  )
+  const carlas = await fixture.ok(
+    comment({ target: list, text: 'Falta um' }),
+    {},
+    carla.as,
+  )
+
+  expect(
+    await failure(fixture.run(commentRemove({ id: betos.id }), {}, carla.as)),
+  ).toBe('not_found')
+  expect(await fixture.ok(commentRemove({ id: betos.id }), {}, ana.as)).toEqual(
+    { id: betos.id, removed: true },
+  )
+  expect(
+    await fixture.ok(commentRemove({ id: carlas.id }), {}, carla.as),
+  ).toEqual({ id: carlas.id, removed: true })
+  expect(
+    await failure(fixture.run(commentRemove({ id: carlas.id }), {}, carla.as)),
+  ).toBe('not_found')
+  expect(
+    (await fixture.ok(publicComments({ target: list, viewer: null }))).total,
+  ).toBe(0)
+  expect(rows(fixture.database, 'SELECT id FROM public_comments')).toEqual([])
+})
+
+test('a closed Perfil’s comments show only to her', async () => {
+  const fixture = useFixture()
+  const { beto, carla, review } = await scene(fixture)
+  await fixture.ok(comment({ target: review, text: 'Um' }), {}, beto.as)
+  await fixture.ok(comment({ target: review, text: 'Dois' }), {}, carla.as)
+  await fixture.ok(
+    setProfilePublic({ person: 'beto', public: false }),
+    {},
+    beto.as,
+  )
+
+  const authors = async (viewer: string | null) =>
+    (await fixture.ok(publicComments({ target: review, viewer }))).comments.map(
+      (c) => c.author,
     )
-    const carlas = await fixture.ok(
-      comment({ target: list, text: 'Falta um' }),
-      {},
-      carla.as,
-    )
+  expect(await authors(null)).toEqual(['carla'])
+  expect(await authors('beto')).toEqual(['beto', 'carla'])
+})
 
-    expect(
-      await failure(fixture.run(commentRemove({ id: betos.id }), {}, carla.as)),
-    ).toBe('not_found')
-    expect(
-      await fixture.ok(commentRemove({ id: betos.id }), {}, ana.as),
-    ).toEqual({ id: betos.id, removed: true })
-    expect(
-      await fixture.ok(commentRemove({ id: carlas.id }), {}, carla.as),
-    ).toEqual({ id: carlas.id, removed: true })
-    expect(
-      await failure(
-        fixture.run(commentRemove({ id: carlas.id }), {}, carla.as),
-      ),
-    ).toBe('not_found')
-    expect(
-      (await fixture.ok(publicComments({ target: list, viewer: null }))).total,
-    ).toBe(0)
-    expect(rows(fixture.database, 'SELECT id FROM public_comments')).toEqual([])
+test('a comment is a target of its own for moderation', async () => {
+  const fixture = useFixture()
+  const { beto, review } = await scene(fixture)
+  const said = await fixture.ok(
+    comment({ target: review, text: 'Um' }),
+    {},
+    beto.as,
+  )
+
+  expect(await fixture.ok(socialTarget(`comment:${said.id}`))).toEqual({
+    owner: 'beto',
+    visibility: 'public',
+    hidden: false,
+    target: `comment:${said.id}`,
   })
-
-  test('a closed Perfil’s comments show only to her', async () => {
-    const fixture = useFixture()
-    const { beto, carla, review } = await scene(fixture)
-    await fixture.ok(comment({ target: review, text: 'Um' }), {}, beto.as)
-    await fixture.ok(comment({ target: review, text: 'Dois' }), {}, carla.as)
-    await fixture.ok(
-      setProfilePublic({ person: 'beto', public: false }),
-      {},
-      beto.as,
-    )
-
-    const authors = async (viewer: string | null) =>
-      (
-        await fixture.ok(publicComments({ target: review, viewer }))
-      ).comments.map((c) => c.author)
-    expect(await authors(null)).toEqual(['carla'])
-    expect(await authors('beto')).toEqual(['beto', 'carla'])
+  expect(await fixture.ok(socialTarget(review))).toMatchObject({
+    owner: 'ana',
+    target: review,
   })
+  expect(await fixture.ok(socialTarget('comment:2026-01-01-1'))).toBeNull()
+  expect(await fixture.ok(socialTarget('perfil:ana'))).toBeNull()
+})
 
-  test('a comment is a target of its own for moderation', async () => {
-    const fixture = useFixture()
-    const { beto, review } = await scene(fixture)
-    const said = await fixture.ok(
-      comment({ target: review, text: 'Um' }),
-      {},
-      beto.as,
-    )
+test('a kid or a guest has no Conta to comment with', async () => {
+  const fixture = useFixture()
+  const { ana, review } = await scene(fixture)
+  await fixture.ok(personCreate({ name: 'Lia', author: AUTHOR }), {}, ana.as)
 
-    expect(await fixture.ok(socialTarget(`comment:${said.id}`))).toEqual({
-      owner: 'beto',
-      visibility: 'public',
-      hidden: false,
-      target: `comment:${said.id}`,
-    })
-    expect(await fixture.ok(socialTarget(review))).toMatchObject({
-      owner: 'ana',
-      target: review,
-    })
-    expect(await fixture.ok(socialTarget('comment:2026-01-01-1'))).toBeNull()
-    expect(await fixture.ok(socialTarget('perfil:ana'))).toBeNull()
-  })
-
-  test('a kid or a guest has no Conta to comment with', async () => {
-    const fixture = useFixture()
-    const { ana, review } = await scene(fixture)
-    await fixture.ok(personCreate({ name: 'Lia', author: AUTHOR }), {}, ana.as)
-
-    expect(
-      await failure(fixture.run(comment({ target: review, text: 'Oi' }))),
-    ).toBe('invalid_usage/no_account')
-  })
+  expect(
+    await failure(fixture.run(comment({ target: review, text: 'Oi' }))),
+  ).toBe('invalid_usage/no_account')
 })
 
 describe('the derived tables', () => {
