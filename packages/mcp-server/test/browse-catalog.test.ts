@@ -71,6 +71,23 @@ describe('browse_catalog', () => {
     assert.equal(language.error.code, 'invalid_usage')
   })
 
+  test('the shelves (#658): the top rated, and a list or an award outside the config is refused', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const top = await c.ok('browse_catalog', { topRated: true, sort: 'rating' })
+    const list = await c.error('browse_catalog', { curatedList: 'Q1' })
+    const award = await c.ok('browse_catalog', {
+      award: 'Q179808',
+      awardStatus: 'nominated',
+    })
+
+    // The fixture's two films with 25.000 votes and a rating.
+    assert.deepEqual(ids(top), ['tt9000104', 'tt9003401'])
+    assert.equal(list.error.code, 'invalid_usage')
+    // The Palme d'Or is in the config: no film of the fixture has it.
+    assert.equal(award.total, 0)
+  })
+
   test("'unseen' is about the logged-in Dono when no Pessoa is named", async () => {
     const c = await connect(useFixture(), 'bruno')
 

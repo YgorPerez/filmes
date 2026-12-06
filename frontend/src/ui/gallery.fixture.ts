@@ -55,6 +55,15 @@ export const GALLERY_OPTIONS: GalleryView['options'] = {
     { id: 307, name: 'Globoplay' },
     { id: 11, name: 'Mubi' },
   ],
+  curatedLists: [
+    { id: 'Q1204187', label: 'Criterion Collection', films: 1400 },
+    { id: 'Q42369', label: 'Competição de Cannes', films: 900 },
+  ],
+  awards: [
+    { id: 'Q102427', label: 'Oscar de melhor filme', won: 96, nominated: 590 },
+    { id: 'Q179808', label: 'Palma de Ouro', won: 75, nominated: 1200 },
+  ],
+  topRated: { size: 250, minVotes: 25000 },
 }
 
 export const GALLERY_PAGE: GalleryView = {

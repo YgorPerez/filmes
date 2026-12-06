@@ -57,6 +57,13 @@ export {
   type BrowseSort,
 } from './catalog/browse.ts'
 export {
+  AWARD_STATUSES,
+  type AwardOption,
+  type AwardStatus,
+  type CuratedListOption,
+  type TopRatedOption,
+} from './catalog/browse-shelves.ts'
+export {
   type BrowseService,
   type BrowseStreaming,
 } from './catalog/browse-streaming.ts'
