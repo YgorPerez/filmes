@@ -1,6 +1,7 @@
 // What a screen shows so a Pessoa knows a film before she rates it (#274):
-// the Catalog's year, runtime and directors, and from one TMDB lookup in
-// pt-BR the poster, the Portuguese title and the synopsis. Without a key or
+// the Catalog's year, runtime and directors, the titles by the display rule
+// of `title.ts`, and from one TMDB lookup in pt-BR the poster, the
+// Portuguese title and the synopsis. Without a key or
 // on a failure those three are null and the source warns once, as on the
 // Cartaz's card header.
 
@@ -8,6 +9,7 @@ import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import type { Run } from '../runtime/Run.ts'
+import { filmTitles } from './title.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import { numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -19,14 +21,11 @@ export interface FilmCardRequest {
 
 export interface FilmCard {
   readonly id: string
-  /** The Catalog's title. */
+  /** The Brazilian title, else TMDB's pt-BR one, else the original
+   * (`catalog/title.ts`). */
   readonly title: string
-  /** The Brazilian title TMDB gives, when it differs from the Catalog's. */
-  readonly titlePt: string | null
-  /** The Catalog's Brazilian title, by source priority (#466), or null. */
-  readonly brTitle: string | null
-  /** IMDb's original title. */
-  readonly originalTitle: string
+  /** The original title when it differs from `title`. */
+  readonly originalTitle: string | null
   readonly year: number | null
   /** In minutes. */
   readonly runtime: number | null
@@ -64,9 +63,9 @@ export const filmCard = (
         )
         return {
           id: text(row, 'id'),
-          title: text(row, 'titulo'),
           brTitle: textOrNull(row, 'titulo_br'),
-          originalTitle: text(row, 'titulo_original'),
+          originalTitle:
+            textOrNull(row, 'titulo_original') ?? text(row, 'titulo'),
           year: numOrNull(row, 'ano'),
           runtime: numOrNull(row, 'duracao_min'),
           directors: directors.map((d) => text(d, 'rotulo')),
@@ -81,9 +80,10 @@ export const filmCard = (
     const card = yield* (yield* Tmdb).card(found.id)
     const fromTmdb =
       card.poster !== null || card.titlePt !== null || card.overview !== null
+    const { brTitle, originalTitle, ...rest } = found
     return {
-      ...found,
-      titlePt: card.titlePt === found.title ? null : card.titlePt,
+      ...rest,
+      ...filmTitles({ brTitle, originalTitle }, card.titlePt),
       poster: card.poster,
       synopsis: card.overview,
       attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],

@@ -18,6 +18,7 @@ const QUEUE: RatingQueue = {
     {
       id: 'tt9000601',
       title: 'Pequenos Milagres',
+      originalTitle: null,
       year: 2019,
       genres: ['Comédia', 'Drama'],
       directors: ['Lia Couto'],
@@ -26,6 +27,7 @@ const QUEUE: RatingQueue = {
     {
       id: 'tt9000602',
       title: 'Casa Cheia',
+      originalTitle: null,
       year: 2021,
       genres: [],
       directors: [],
@@ -34,6 +36,7 @@ const QUEUE: RatingQueue = {
     {
       id: 'tt9000701',
       title: 'Deserto Branco',
+      originalTitle: null,
       year: 2015,
       genres: [],
       directors: [],
@@ -45,9 +48,7 @@ const QUEUE: RatingQueue = {
 const CARD: FilmCard = {
   id: 'tt9000601',
   title: 'Pequenos Milagres',
-  titlePt: null,
-  brTitle: null,
-  originalTitle: 'Pequenos Milagres',
+  originalTitle: null,
   year: 2019,
   runtime: 96,
   directors: ['Lia Couto'],

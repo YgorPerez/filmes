@@ -27,6 +27,7 @@ import {
 } from './file.ts'
 import type { RuleName } from '../recommendation/rule.ts'
 import type { DataStore } from '../data/DataStore.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** A Regra's name as `sessoes.regra` keeps it. */
 export const DB_RULES: Readonly<Record<RuleName, string>> = {
@@ -166,7 +167,7 @@ const insertOwnerFacts = (
     for (const c of comments(id, front, owners))
       yield* db.run(
         `INSERT INTO declarados (fato_id, pessoa, data, fonte, especifico, reacao, alvo, rotulo, texto, sessao)
-         VALUES (?, ?, ?, ?, 1, ?, ?, (SELECT titulo FROM filmes WHERE id = ?), ?, ?)`,
+         VALUES (?, ?, ?, ?, 1, ?, ?, (SELECT ${displayTitleSql('filmes')} FROM filmes WHERE id = ?), ?, ?)`,
         c.factId,
         c.person,
         c.date,

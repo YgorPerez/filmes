@@ -155,7 +155,7 @@ Abra com um bloco de citação (\`> \`) que o Dono possa corrigir: os Presentes,
 
 Um bloco por filme, na ordem devolvida, com uma linha em branco entre as partes:
 
-1. \`### <position>. <titlePt>\` (sem \`titlePt\`, \`title\`; quando diferirem, acrescente \` *(<title>)*\`). Com \`onlyGuesses\`, termine com \` — sem fato que o sustente\`.
+1. \`### <position>. <title>\` (com \`originalTitle\`, acrescente \` *(<originalTitle>)*\`). Com \`onlyGuesses\`, termine com \` — sem fato que o sustente\`.
 2. \`![capa](<poster>)\`, quando vier.
 3. A ficha numa linha, partes separadas por \` · \`: \`year\`, a duração (\`1h44\`, \`2h00\` ou \`45min\`), os \`genres\`, \`★ <imdbRating>\` com vírgula decimal, \`<imdbVotes> votos\` com ponto no milhar, \`[IMDb](<imdbUrl>)\` e \`previsto: Você 8,3, Ana 7,1\`, como em "O Cartaz". Pule a parte nula.
 4. A \`synopsis\` em itálico, quando vier.

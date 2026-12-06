@@ -130,7 +130,6 @@ export interface PredictedRating {
 export interface RecommendedFilm extends FilmHeader {
   readonly position: number
   readonly id: string
-  readonly title: string
   readonly year: number | null
   readonly runtimeMinutes: number | null
   readonly coverage: {
@@ -1045,7 +1044,6 @@ const recommendedFilm = (
     return {
       position,
       id: film.id,
-      title: film.title,
       year: film.year,
       runtimeMinutes: film.runtimeMinutes,
       ...(yield* filmHeader(r.db, film)),
@@ -1113,7 +1111,7 @@ const recommendation = (
             lines.map((e) => e.source),
           ),
         ),
-        ...films.filter((f) => f.poster || f.titlePt).map(() => 'TMDB'),
+        ...films.filter((f) => f.poster || f.synopsis).map(() => 'TMDB'),
       ]),
       ...(regenerate !== undefined && {
         kept: films.filter((f) => r.kept(f.id)).map((f) => f.id),
