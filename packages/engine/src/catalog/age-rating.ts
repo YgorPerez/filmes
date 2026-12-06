@@ -18,6 +18,10 @@
 // A Série de TV [show] (#510) takes TMDB's content rating: BR on the
 // ClassInd row, else US on the TV Parental Guidelines', by the same rule
 // (TV-Y7 and TV-PG are 10, TV-14 is 14 and TV-MA, 17 and up, is 18).
+//
+// TMDB's BR certification (#568) is ClassInd's own scale, loaded only for a
+// film with no Wikidata ClassInd. Like EIRIN and CNC, its "livre" counts as
+// no information: TMDB's L is often a blank the distributor left.
 
 import { casefold, pyStrip } from '../compat/index.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/whitespace.ts'
@@ -27,6 +31,13 @@ export type AgeRating = (typeof AGE_SCALE)[number]
 
 /** Wikidata's ClassInd property. */
 export const CLASSIND = 'P3216'
+/** The `propriedade` of TMDB's BR certification in `classificacoes`. */
+export const TMDB_CLASSIND = 'TMDB-BR'
+/** The properties on ClassInd's own scale, which beat any other system. */
+export const CLASSIND_PROPERTIES: ReadonlySet<string> = new Set([
+  CLASSIND,
+  TMDB_CLASSIND,
+])
 /** Wikidata's MPA property; OMDb's `Rated` is read with its row. */
 export const MPA = 'P1657'
 
@@ -42,6 +53,18 @@ const AGE_SYSTEMS: ReadonlyArray<
       l: 'L',
       al: 'L',
       livre: 'L',
+      '6': '6',
+      '10': '10',
+      '12': '12',
+      '14': '14',
+      '16': '16',
+      '18': '18',
+    },
+  ],
+  [
+    TMDB_CLASSIND,
+    'ClassInd',
+    {
       '6': '6',
       '10': '10',
       '12': '12',
@@ -190,4 +213,26 @@ export const convertTmdbRating = (
   const key = normalize(label, system)
   const rating = Object.hasOwn(TV_PARENTAL, key) ? TV_PARENTAL[key] : undefined
   return rating === undefined ? undefined : [system, rating]
+}
+
+/** ClassInd's badges. A "6" rounds up to 10, as every age conversion does,
+ * so the badge never lets a younger child in. */
+export type ClassIndRating = 'L' | '10' | '12' | '14' | '16' | '18'
+
+/** The badges, mildest first. */
+export const CLASSIND_BADGES: ReadonlyArray<ClassIndRating> = [
+  'L',
+  '10',
+  '12',
+  '14',
+  '16',
+  '18',
+]
+
+/** A ClassInd label ("ClassInd 14", "L", "AL") as a badge, or `null` when
+ * the table does not take it. */
+export const classIndBadge = (label: string): ClassIndRating | null => {
+  const converted = convertRating(CLASSIND, label)
+  if (converted === undefined) return null
+  return converted[1] === '6' ? '10' : converted[1]
 }

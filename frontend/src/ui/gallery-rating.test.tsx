@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Galeria's rating mode as the Dono uses it (#569): whose taste, the
 // strip a tap opens (and the digits), the draft Pronto posts, "Não vi"
 // kept in this browser, and the question before leaving with a draft.

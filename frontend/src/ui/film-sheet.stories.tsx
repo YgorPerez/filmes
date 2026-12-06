@@ -1,9 +1,11 @@
 // A film's full sheet (#377): the public facts and "Por que", as a guest
 // (her own lines) and as the Dono (everyone's); with where to watch it
-// (#482).
+// (#482); the backdrop and the Ficha técnica from the link's card (#573),
+// and a film the Catálogo knows nothing more of.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmSheet } from './film-sheet'
+import { FILM_DETAILS } from './film-details.copy'
 import { GUEST_DECK, OWNER_DECK } from './session-votes.fixture'
 import { WITH_LOGOS } from './watch-providers.fixture'
 
@@ -13,6 +15,7 @@ const named = {
   title: film.title,
   originalTitle: film.card?.originalTitle ?? null,
   poster: film.card?.poster ?? null,
+  details: film.card?.details ?? null,
 }
 
 const meta = {
@@ -35,6 +38,25 @@ export const Guest: Story = {
       within(canvasElement.ownerDocument.body).getByRole('dialog'),
     )
     await expect(dialog.getByText('Por que você vai gostar')).toBeVisible()
+    await expect(
+      dialog.getByRole('heading', { name: FILM_DETAILS.heading }),
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole('img', { name: 'Classificação indicativa: 14 anos' }),
+    ).toBeVisible()
+  },
+}
+
+/** A film the Catálogo knows nothing more of: no backdrop, no Ficha. */
+export const WithoutDetails: Story = {
+  args: { film: { ...named, details: null } },
+  play: async ({ canvasElement }) => {
+    const dialog = within(
+      within(canvasElement.ownerDocument.body).getByRole('dialog'),
+    )
+    await expect(
+      dialog.queryByRole('heading', { name: FILM_DETAILS.heading }),
+    ).toBeNull()
   },
 }
 

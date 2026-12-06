@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Continuar assistindo (#520): the next episode of each show, "Vi" and the
 // sheet posting the episode to mark, the finished shows on her page, and
 // what the last form did with its undo.

@@ -1,4 +1,7 @@
+import type { ClassIndRating, FilmDetails } from '@filmes/engine'
 import type { SessionLinkView } from '#/platform/session-link'
+import backdrop from './fixture-posters/tt9000101-backdrop.svg?url'
+import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 
 // A Link da Sessão as the stories and tests see it: Bruno opened the
 // Session for Iara and Quim; Iara is the one looking.
@@ -10,6 +13,7 @@ const card = (
   duration: string,
   genres: string[],
   synopsis: string,
+  details: FilmDetails = { ...EMPTY_DETAILS, id },
 ) => ({
   id,
   title,
@@ -25,6 +29,22 @@ const card = (
   poster: null,
   imdbRating: '7,6',
   synopsis,
+  ageRating: details.ageRating,
+  details,
+})
+
+/** A Ficha técnica with everything, the backdrop too, and `rating`; its
+ * cast shares no name with a Presente. */
+const known = (
+  id: string,
+  rating: ClassIndRating,
+  withBackdrop = false,
+): FilmDetails => ({
+  ...FULL_DETAILS,
+  id,
+  cast: FULL_DETAILS.cast.filter((member) => !member.name.startsWith('Bruno')),
+  ageRating: rating,
+  backdrop: withBackdrop ? backdrop : null,
 })
 
 export const PEOPLE = [
@@ -47,6 +67,7 @@ export const FILMS: SessionLinkView['films'] = [
       '1h44',
       ['Drama', 'Mistério'],
       'Uma faroleira descobre que a ilha onde vive está afundando.',
+      known('tt9000101', '14', true),
     ),
   },
   {
@@ -62,6 +83,7 @@ export const FILMS: SessionLinkView['films'] = [
       '1h38',
       ['Comédia', 'Família'],
       'Três irmãos tentam salvar a padaria do avô em um verão.',
+      known('tt9000601', 'L'),
     ),
   },
   {

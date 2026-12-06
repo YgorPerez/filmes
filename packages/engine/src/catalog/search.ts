@@ -6,15 +6,19 @@
 // to any Dono: `consult` is the admin's.
 //
 // Matching ignores case, accents and punctuation (`searchKey`, also the SQL
-// function `search_key`). The closest names come first: the whole name, then
-// a name that starts with the query, then a word that does, then anywhere;
-// among equals, the film with more IMDb votes, the entity with more films.
+// function `search_key`), on every title of a film (Brazilian, original,
+// akas: `titulos`) and on an entity's label. A trigram index the rebuild
+// makes (`23_busca`) finds a key with the query anywhere; a query shorter
+// than a trigram matches the key's start (#469). The closest names come
+// first: the whole name, then a name that starts with the query, then a
+// word that does, then anywhere, a film by its best-matching title; among
+// equals, the film with more IMDb votes, the entity with more films.
 
 import { showSeasons } from './shows.ts'
 import { Effect } from 'effect'
 import type { Link } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { num, numOrNull, text } from '../sqlite/row.ts'
+import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import {
   Sqlite,
   type Connection,
@@ -34,7 +38,7 @@ export const SEARCH_KINDS = [
 ] as const
 export type SearchKind = (typeof SEARCH_KINDS)[number]
 /** The kinds a Wikidata entity answers. */
-type EntityKind = Exclude<SearchKind, 'film' | 'show'>
+export type EntityKind = Exclude<SearchKind, 'film' | 'show'>
 
 /** Matches per kind when the request names no limit, and the most it may. */
 export const SEARCH_LIMIT = 8
@@ -57,11 +61,15 @@ export interface FilmRef {
 }
 
 export interface FilmMatch extends FilmRef {
+  /** The Brazilian title (`filmes.titulo_br`), if the Catálogo has one. */
+  readonly brTitle: string | null
+  /** IMDb's original title. */
+  readonly originalTitle: string | null
   readonly votes: number
   readonly rating: number | null
   /** The directors' labels, in name order. */
   readonly directors: ReadonlyArray<string>
-  /** Its title is the whole query, folded, or the query is its id: a list
+  /** One of its titles is the whole query, folded, or the query is its id: a list
    * that mixes kinds puts the exact ones first (#447). */
   readonly exact: boolean
 }
@@ -103,7 +111,8 @@ export interface CatalogSearch {
   readonly series: ReadonlyArray<EntityMatch>
 }
 
-const ENTITY_LINKS: Readonly<Record<EntityKind, Link[]>> = {
+/** The links that make an entity of each kind (`rotulos_busca.tipo`). */
+export const ENTITY_LINKS: Readonly<Record<EntityKind, Link[]>> = {
   person: ['director', 'writer', 'cast'],
   genre: ['genre'],
   series: ['series'],
@@ -122,6 +131,24 @@ const ENTITY_ID = /^Q\d+$/u
 const RANK = `CASE WHEN k = ?1 THEN 0 WHEN instr(k, ?1) = 1 THEN 1
   WHEN instr(' ' || k, ' ' || ?1) > 0 THEN 2 ELSE 3 END`
 
+/** The trigram tokenizer finds nothing in a shorter query. */
+const TRIGRAM = 3
+
+/** The rows of `keys` (`titulos_busca` or `rotulos_busca`, each with its
+ * `chave` as `k`) whose key has the query `?1`: through the trigram index
+ * `<keys>_fts`, whose MATCH takes `?5` (`matchOf`), or, below a trigram,
+ * the keys that start with it, through the index on `chave`. */
+const keysWith = (keys: string, key: string): string =>
+  key.length >= TRIGRAM
+    ? `SELECT r.*, r.chave AS k FROM ${keys}_fts JOIN ${keys} r
+       ON r.rowid = ${keys}_fts.rowid WHERE ${keys}_fts MATCH ?5`
+    : `SELECT r.*, r.chave AS k FROM ${keys} r
+       WHERE r.chave >= ?5 AND r.chave < ?5 || char(1114111)`
+
+/** `?5` of `keysWith`: the key as one FTS phrase (a key has no quote). */
+const matchOf = (key: string): string =>
+  key.length >= TRIGRAM ? `"${key}"` : key
+
 const filmRef = (row: Row): FilmRef => ({
   id: text(row, 'id'),
   title: text(row, 'titulo'),
@@ -137,35 +164,81 @@ const directorsOf = (db: Connection, film: string) =>
     )
     .pipe(Effect.map((rows) => rows.map((row) => text(row, 'rotulo'))))
 
-/** The `filmes` rows of one kind of Título that match the query. */
-const searchTitles = (
+type TitleKind = 'film' | 'show'
+
+interface Found {
+  readonly row: Row
+  readonly exact: boolean
+}
+
+const FILM_COLUMNS =
+  'id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original'
+
+/** The Títulos of one kind with a title that has `key`, each once, by its best-matching
+ * title's rank, then votes: the rows come by title, best first, so the
+ * first of a film is its best; more are read while films repeat. Ranking
+ * every hit without grouping keeps a common word ("the") fast. */
+const bestTitles = (
+  db: Connection,
+  kind: TitleKind,
+  key: string,
+  year: number | null,
+  limit: number,
+  read = limit * 4,
+): Effect.Effect<Found[], SqliteError> =>
+  Effect.gen(function* () {
+    const hits = yield* db.all(
+      `SELECT filme_id, ${RANK} AS posicao FROM (${keysWith('titulos_busca', key)})
+       WHERE (?2 IS NULL OR ano = ?2)
+         AND EXISTS (SELECT 1 FROM filmes f WHERE f.id = filme_id AND f.kind = ?6)
+       ORDER BY posicao, votos DESC, filme_id LIMIT ?3`,
+      key,
+      year,
+      read,
+      null,
+      matchOf(key),
+      kind,
+    )
+    const best = new Map<string, number>()
+    for (const hit of hits)
+      if (!best.has(text(hit, 'filme_id')))
+        best.set(text(hit, 'filme_id'), num(hit, 'posicao'))
+    if (best.size < limit && hits.length === read)
+      return yield* bestTitles(db, kind, key, year, limit, read * 4)
+    const films = [...best].slice(0, limit)
+    const rows = yield* db.all(
+      `SELECT ${FILM_COLUMNS} FROM filmes
+       WHERE id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(films.map(([id]) => id)),
+    )
+    const byId = new Map(rows.map((row) => [text(row, 'id'), row]))
+    return films.flatMap(([id, rank]) => {
+      const row = byId.get(id)
+      return row ? [{ row, exact: rank === 0 }] : []
+    })
+  })
+
+/** The rows of one kind of Título that match the query: by id, or by
+ * its best-matching title. */
+const findTitles = (
   db: Connection,
   query: string,
-  kind: 'film' | 'show',
+  kind: TitleKind,
   limit: number,
-): Effect.Effect<ReadonlyArray<Row>, SqliteError> => {
-  const trimmed = query.trim()
-  const matched = WITH_YEAR.exec(trimmed)
-  const year = matched ? Number(matched[2]) : null
-  const key = searchKey(matched ? String(matched[1]) : trimmed)
-  return FILM_ID.test(trimmed)
-    ? db.all(
-        'SELECT *, 1 AS exato FROM filmes WHERE id = ? AND kind = ?',
-        trimmed,
-        kind,
-      )
-    : db.all(
-        `SELECT *, k = ?1 AS exato FROM (
-           SELECT *, search_key(titulo) AS k FROM filmes
-           WHERE kind = ?4 AND instr(search_key(titulo), ?1) > 0
-             AND (?2 IS NULL OR ano = ?2))
-         ORDER BY ${RANK}, votos DESC, id LIMIT ?3`,
-        key,
-        year,
-        limit,
-        kind,
-      )
-}
+): Effect.Effect<Found[], SqliteError> =>
+  Effect.gen(function* () {
+    const trimmed = query.trim()
+    const matched = WITH_YEAR.exec(trimmed)
+    const year = matched ? Number(matched[2]) : null
+    const key = searchKey(matched ? String(matched[1]) : trimmed)
+    return FILM_ID.test(trimmed)
+      ? (yield* db.all(
+          `SELECT ${FILM_COLUMNS} FROM filmes WHERE id = ? AND kind = ?`,
+          trimmed,
+          kind,
+        )).map((row) => ({ row, exact: true }))
+      : yield* bestTitles(db, kind, key, year, limit)
+  })
 
 const searchFilms = (
   db: Connection,
@@ -173,15 +246,17 @@ const searchFilms = (
   limit: number,
 ): Effect.Effect<FilmMatch[], SqliteError> =>
   Effect.gen(function* () {
-    const rows = yield* searchTitles(db, query, 'film', limit)
-    return yield* Effect.forEach(rows, (row) =>
+    const found = yield* findTitles(db, query, 'film', limit)
+    return yield* Effect.forEach(found, ({ row, exact }) =>
       directorsOf(db, text(row, 'id')).pipe(
         Effect.map((directors): FilmMatch => ({
           ...filmRef(row),
+          brTitle: textOrNull(row, 'titulo_br'),
+          originalTitle: textOrNull(row, 'titulo_original'),
           votes: num(row, 'votos'),
           rating: numOrNull(row, 'nota_imdb'),
           directors,
-          exact: num(row, 'exato') === 1,
+          exact,
         })),
       ),
     )
@@ -193,8 +268,8 @@ const searchShows = (
   limit: number,
 ): Effect.Effect<ShowMatch[], SqliteError> =>
   Effect.gen(function* () {
-    const rows = yield* searchTitles(db, query, 'show', limit)
-    return yield* Effect.forEach(rows, (row) =>
+    const found = yield* findTitles(db, query, 'show', limit)
+    return yield* Effect.forEach(found, ({ row, exact }) =>
       showSeasons(db, text(row, 'id')).pipe(
         Effect.map((seasons): ShowMatch => ({
           ...filmRef(row),
@@ -202,7 +277,7 @@ const searchShows = (
           seasons,
           votes: num(row, 'votos'),
           rating: numOrNull(row, 'nota_imdb'),
-          exact: num(row, 'exato') === 1,
+          exact,
         })),
       ),
     )
@@ -226,67 +301,76 @@ const searchEntities = (
 ): Effect.Effect<EntityMatch[], SqliteError> =>
   Effect.gen(function* () {
     const trimmed = query.trim()
+    const key = searchKey(trimmed)
     const predicates = JSON.stringify(
       ENTITY_LINKS[kind].map((link) => LINK_PREDICATE[link]),
     )
-    const linked = `SELECT count(DISTINCT a.filme_id) FROM arestas a
-      WHERE a.entidade_id = e.id
-        AND a.predicado IN (SELECT value FROM json_each(?2))`
     const rows = ENTITY_ID.test(trimmed)
       ? yield* db.all(
-          `SELECT e.id, e.rotulo, (${linked}) AS n, 1 AS exato FROM entidades e
-           WHERE e.id = ?1 AND (${linked}) > 0`,
+          `SELECT r.entidade_id AS id, e.rotulo, r.filmes, 0 AS posicao
+           FROM rotulos_busca r JOIN entidades e ON e.id = r.entidade_id
+           WHERE r.entidade_id = ? AND r.tipo = ?`,
           trimmed,
-          predicates,
+          kind,
         )
       : yield* db.all(
-          // A label that has the query ranks by itself; an entity only an
-          // IMDb genre's name finds, by that name.
-          `SELECT id, rotulo, n, k = ?1 AS exato FROM (
-             SELECT e.id, e.rotulo, (${linked}) AS n,
-               CASE WHEN instr(search_key(e.rotulo), ?1) > 0
-                 THEN search_key(e.rotulo)
-                 ELSE (SELECT value ->> 1 FROM json_each(?4)
-                       WHERE value ->> 0 = e.id) END AS k
-             FROM entidades e WHERE instr(search_key(e.rotulo), ?1) > 0
-               OR e.id IN (SELECT value ->> 0 FROM json_each(?4)))
-           WHERE n > 0 ORDER BY ${RANK}, n DESC, id LIMIT ?3`,
-          searchKey(trimmed),
-          predicates,
+          // A label that has the query ranks by itself; an entity an IMDb
+          // genre's name finds, by that name too: the better counts.
+          `SELECT b.*, e.rotulo FROM (
+           SELECT entidade_id AS id, filmes, min(${RANK}) AS posicao FROM (
+             SELECT entidade_id, k, filmes
+             FROM (${keysWith('rotulos_busca', key)}) WHERE tipo = ?2
+             UNION ALL
+             SELECT r.entidade_id, j.value ->> 1, r.filmes FROM json_each(?4) j
+             JOIN rotulos_busca r ON r.entidade_id = j.value ->> 0
+               AND r.tipo = ?2)
+           GROUP BY entidade_id ORDER BY posicao, filmes DESC, id LIMIT ?3) b
+           JOIN entidades e ON e.id = b.id
+           ORDER BY b.posicao, b.filmes DESC, b.id`,
+          key,
+          kind,
           limit,
-          JSON.stringify(
-            kind === 'genre' ? imdbGenreAliases(searchKey(trimmed)) : [],
-          ),
+          JSON.stringify(kind === 'genre' ? imdbGenreAliases(key) : []),
+          matchOf(key),
         )
     return yield* Effect.forEach(rows, (row) =>
-      Effect.gen(function* () {
-        const id = text(row, 'id')
-        const links = yield* db.all(
-          'SELECT DISTINCT predicado FROM arestas WHERE entidade_id = ?',
-          id,
-        )
-        const known = yield* db.all(
-          `SELECT DISTINCT f.id, f.titulo, f.ano, f.votos FROM arestas a
-           JOIN filmes f ON f.id = a.filme_id
-           WHERE a.entidade_id = ?1
-             AND a.predicado IN (SELECT value FROM json_each(?2))
-           ORDER BY f.votos DESC, f.id LIMIT 2`,
-          id,
-          predicates,
-        )
-        const has = new Set(links.map((l) => LINK_OF.get(text(l, 'predicado'))))
-        return {
-          id,
-          label: text(row, 'rotulo'),
-          links: (Object.keys(LINK_PREDICATE) as Link[]).filter((link) =>
-            has.has(link),
-          ),
-          filmCount: num(row, 'n'),
-          knownFor: known.map(filmRef),
-          exact: num(row, 'exato') === 1,
-        }
-      }),
+      entityMatch(db, row, predicates),
     )
+  })
+
+/** An entity the search found (`id`, `rotulo`, `filmes`, `posicao`), with
+ * its links and the films it is best known for. */
+const entityMatch = (
+  db: Connection,
+  row: Row,
+  predicates: string,
+): Effect.Effect<EntityMatch, SqliteError> =>
+  Effect.gen(function* () {
+    const id = text(row, 'id')
+    const links = yield* db.all(
+      'SELECT DISTINCT predicado FROM arestas WHERE entidade_id = ?',
+      id,
+    )
+    const known = yield* db.all(
+      `SELECT DISTINCT f.id, f.titulo, f.ano, f.votos FROM arestas a
+       JOIN filmes f ON f.id = a.filme_id
+       WHERE a.entidade_id = ?1
+         AND a.predicado IN (SELECT value FROM json_each(?2))
+       ORDER BY f.votos DESC, f.id LIMIT 2`,
+      id,
+      predicates,
+    )
+    const has = new Set(links.map((l) => LINK_OF.get(text(l, 'predicado'))))
+    return {
+      id,
+      label: text(row, 'rotulo'),
+      links: (Object.keys(LINK_PREDICATE) as Link[]).filter((link) =>
+        has.has(link),
+      ),
+      filmCount: num(row, 'filmes'),
+      knownFor: known.map(filmRef),
+      exact: num(row, 'posicao') === 0,
+    }
   })
 
 /** Searches the Catálogo for `query` (a name, "Título (ano)", a tt… or a

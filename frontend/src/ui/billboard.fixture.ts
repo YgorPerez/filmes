@@ -2,8 +2,34 @@
 // (the Dono) and Iara, a redone version with one film that came in and one
 // that left. The fixture's films and texts (`tests/fixture`).
 
-import type { Billboard } from '@filmes/engine'
+import type { Billboard, FilmDetails } from '@filmes/engine'
 import { ERA, POPULARITY, VARIETY } from './dj-panel.fixture'
+import { EMPTY_DETAILS } from './film-details.fixture'
+
+const entity = (id: string, name: string) => ({ id, name })
+
+/** As Horas Lentas' Ficha técnica (#572): ClassInd 12, Portuguese, and a
+ * cast from TMDB, the second actor with no Catálogo match. */
+const HOURS_DETAILS: FilmDetails = {
+  ...EMPTY_DETAILS,
+  id: 'tt9000104',
+  runtime: '1h44',
+  countries: [entity('Q155', 'Brasil')],
+  originalLanguages: [entity('Q5146', 'português')],
+  crew: {
+    ...EMPTY_DETAILS.crew,
+    director: [entity('Q9000001', 'Helena Prado')],
+  },
+  cast: [
+    { id: 'Q9000011', name: 'Marta Lume', photo: null, character: 'Ilda' },
+    { id: null, name: 'Caio Pena', photo: null, character: 'o relojoeiro' },
+    { id: 'Q9000013', name: 'Lia Torres', photo: null, character: null },
+    { id: 'Q9000014', name: 'Nuno Brás', photo: null, character: null },
+  ],
+  ageRating: '12',
+  ageRatingSource: 'Wikidata',
+  tags: [{ tag: 'clocks', label: 'relógios' }],
+}
 
 export const MODEL: Billboard = {
   session: '2026-11-20-iara',
@@ -81,6 +107,7 @@ export const MODEL: Billboard = {
       predictedRatings: [
         { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
       ],
+      details: HOURS_DETAILS,
     },
     {
       position: 2,
@@ -109,6 +136,7 @@ export const MODEL: Billboard = {
       seen: [],
       coverage: 'Fato sobre 1 de 2',
       predictedRatings: [],
+      details: { ...EMPTY_DETAILS, id: 'tt9000105' },
     },
   ],
   sections: [
@@ -164,6 +192,14 @@ export const CHOSEN_OUTSIDE: Billboard = {
     id: 'tt9000106',
     title: 'Curta da Madrugada',
     year: 2010,
+    details: {
+      ...EMPTY_DETAILS,
+      id: 'tt9000106',
+      countries: [entity('Q155', 'Brasil')],
+      originalLanguages: [entity('Q5146', 'português')],
+      ageRating: '16',
+      ageRatingSource: 'TMDB',
+    },
     reactions: [
       {
         person: 'bruno',

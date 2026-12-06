@@ -31,3 +31,14 @@ tags = [
 label = "lento"
 imdb_genres = []
 tags = ["slow", "slow paced", "meditative", "contemplative", "boring"]
+
+[violent]
+# Decisão do Dono de 2026-12-05 (#539): também é a lista do `noViolence`, a Restrição
+# "nada violento" da Sessão. A duda achou Cães de Aluguel "muita violência e tiro sem
+# sentido". Vale para qualquer gênero.
+label = "violento"
+imdb_genres = []
+tags = [
+    "violence", "violent", "brutal", "brutality", "gore", "bloody", "gunfight", "shootout",
+    "gratuitous violence", "graphic violence", "torture",
+]

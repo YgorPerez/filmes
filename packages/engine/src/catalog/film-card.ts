@@ -9,7 +9,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import type { Run } from '../runtime/Run.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
-import { numOrNull, text } from '../sqlite/row.ts'
+import { numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { titleSpan, type TitleSpan } from './shows.ts'
 
@@ -24,6 +24,10 @@ export interface FilmCard extends TitleSpan {
   readonly title: string
   /** The Brazilian title TMDB gives, when it differs from the Catalog's. */
   readonly titlePt: string | null
+  /** The Catalog's Brazilian title, by source priority (#466), or null. */
+  readonly brTitle: string | null
+  /** IMDb's original title. */
+  readonly originalTitle: string
   readonly year: number | null
   /** In minutes. */
   readonly runtime: number | null
@@ -50,7 +54,7 @@ export const filmCard = (
     const found = yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const row = yield* db.get(
-          'SELECT id, titulo, ano, duracao_min, kind FROM filmes WHERE id = ?',
+          'SELECT id, titulo, titulo_original, titulo_br, ano, duracao_min, kind FROM filmes WHERE id = ?',
           request.film,
         )
         if (row === undefined) return undefined
@@ -62,6 +66,8 @@ export const filmCard = (
         return {
           id: text(row, 'id'),
           title: text(row, 'titulo'),
+          brTitle: textOrNull(row, 'titulo_br'),
+          originalTitle: text(row, 'titulo_original'),
           year: numOrNull(row, 'ano'),
           runtime: numOrNull(row, 'duracao_min'),
           directors: directors.map((d) => text(d, 'rotulo')),

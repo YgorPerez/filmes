@@ -53,5 +53,8 @@ test("the Restrições' order is the Python modules', in English, then the ones 
     'watchlist_only',
     'tag',
     'only_tag',
+    'no_violence',
+    'min_duration',
+    'exceptions',
   ])
 })

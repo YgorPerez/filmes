@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Who watches, in Nova Sessão and in Editar Presentes: a Presente below the
 // ruler's minimum gets a link to the rating mode next to her name (#571).
 import { cleanup, render, screen } from '@testing-library/react'

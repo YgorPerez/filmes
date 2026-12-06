@@ -128,7 +128,17 @@ interface BasicsScan {
  * `adults` instead, each title's genres to `genres` and each episode of a
  * rated title to `episodes`. */
 function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
-  for (const [film, type, title, adult, year, end, runtime, names] of rows) {
+  for (const [
+    film,
+    type,
+    title,
+    original,
+    adult,
+    year,
+    end,
+    runtime,
+    names,
+  ] of rows) {
     if (type === EPISODE) {
       const place = scan.placeById.get(film!)
       if (place !== undefined)
@@ -163,6 +173,7 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
     yield [
       film!,
       title!,
+      original === NULL ? null : original!,
       optionalInt(year!),
       optionalInt(runtime!),
       rated[1],
@@ -203,6 +214,7 @@ export const loadImdb = (
         'tconst',
         'titleType',
         'primaryTitle',
+        'originalTitle',
         'isAdult',
         'startYear',
         'endYear',
@@ -211,8 +223,8 @@ export const loadImdb = (
       ]),
       (rows) =>
         db.runMany(
-          `INSERT INTO filmes (id, titulo, ano, duracao_min, votos, nota_imdb, data_imdb, data_votos_imdb, kind, ano_fim)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO filmes (id, titulo, titulo_original, ano, duracao_min, votos, nota_imdb, data_imdb, data_votos_imdb, kind, ano_fim)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           filmRows(scan, rows),
         ),
     )

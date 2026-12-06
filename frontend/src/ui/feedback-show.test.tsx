@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Contar of a Sessão of séries (#523): it asks up to which episode
 // they watched, starting at the one the night starts at, and says série
 // and episódio where it says film.

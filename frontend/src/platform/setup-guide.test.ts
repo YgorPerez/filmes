@@ -103,6 +103,7 @@ describe('homeData', () => {
       mcpUrl: 'http://localhost/mcp',
       today: null,
       covers: {},
+      stale: [],
     })
   })
 
@@ -123,6 +124,28 @@ describe('homeData', () => {
 })
 
 describe('homeData, on the shelf and a failing engine', () => {
+  it('asks the shelf for her stale Sessões (#546)', async () => {
+    const stale = [
+      {
+        id: '2026-11-18-1',
+        date: '2026-11-18',
+        attendees: ['bruno'],
+        tonight: null,
+      },
+    ]
+    const people: string[] = []
+    const home = await homeData(BRUNO, fakeSource().source, [], ORIGIN, {
+      today: async () => '2026-11-20',
+      covers: async () => ({}),
+      stale: async (person) => {
+        people.push(person)
+        return stale
+      },
+    })
+    expect(people).toEqual(['bruno'])
+    expect(home.stale).toEqual(stale)
+  })
+
   it('asks the shelf for today and for the covers of the latest Sessão only', async () => {
     const asked: string[][] = []
     const home = await homeData(
@@ -136,6 +159,7 @@ describe('homeData, on the shelf and a failing engine', () => {
           asked.push([...films])
           return { tt1: 'https://image.example/tt1.jpg' }
         },
+        stale: async () => [],
       },
     )
     expect(home.today).toBe('2026-11-20')
@@ -157,6 +181,7 @@ describe('homeData, on the shelf and a failing engine', () => {
       mcpUrl: null,
       today: null,
       covers: {},
+      stale: [],
     })
   })
 })
