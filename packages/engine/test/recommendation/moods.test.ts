@@ -344,7 +344,7 @@ describe('the Clima gated by IMDb genre (#530)', () => {
   const askLow = (fixture: Fixture, moods: string[]) =>
     engineRecommendation(
       fixture,
-      { attendees: ['dono'], count: 100, moods },
+      { attendees: ['dono'], count: 200, moods },
       weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'),
     )
 
