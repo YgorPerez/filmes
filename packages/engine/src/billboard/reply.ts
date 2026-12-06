@@ -42,6 +42,11 @@
 //   is redone with them: `moods` says which, and `keep` is empty. It is the
 //   night's context, not taste, so nothing about it is written here.
 //
+// - Trazer de volta (`trazer: <id>, ...`, #538): films a tag Restrição took
+//   out of the current version's top (its `removed`, #537) that the Dono
+//   brings back. A film that is not there is skipped, with a warning. Only
+//   `bringBack` says so: the redo puts them in the Session's Exceções.
+//
 // It regenerates nothing. It returns what regenerating needs: `regenerate`
 // (a film dropped or acrescentar came), `keep` (the ids that stay, in
 // screen order), `dropped` (with the cause), `addition` and `comments` as
@@ -121,6 +126,7 @@ const HEADER = new RegExp(
 )
 const ADDITION = new RegExp(`^${S}*acrescentar:${S}*(.*?)${S}*$`, 'u')
 const MOOD = new RegExp(`^${S}*clima:${S}*(.*?)${S}*$`, 'u')
+const BRING_BACK = new RegExp(`^${S}*trazer:${S}*(.*?)${S}*$`, 'u')
 const FILM = new RegExp(
   `^${S}*(${D}+)${S}+(tt${D}+)((?:${S}+·${S}+.*)?)${S}*$`,
   'u',
@@ -155,6 +161,8 @@ export interface ReadReply {
   readonly addition: string | null
   /** The Climas of the `clima:` line, `[]` for `nenhum`; null without it. */
   readonly moods: ReadonlyArray<string> | null
+  /** The ids of the `trazer:` line (#538); empty without it. */
+  readonly bringBack: ReadonlyArray<string>
   readonly films: ReadonlyArray<ReadMarks>
 }
 
@@ -249,6 +257,7 @@ export const readReply = (
       )
     let addition: string | null = null
     let moods: string[] | null = null
+    let bringBack: string[] = []
     const films: ReadMarks[] = []
     for (const line of lines.slice(start + 1)) {
       if (!pyStrip(line)) continue
@@ -263,6 +272,11 @@ export const readReply = (
           .split(',')
           .map(pyStrip)
           .filter((name) => name !== '' && name !== NO_MOOD)
+        continue
+      }
+      const back = BRING_BACK.exec(line)
+      if (back && films.length === 0) {
+        bringBack = markNames(group(back, 1))
         continue
       }
       const film = FILM.exec(line)
@@ -280,6 +294,7 @@ export const readReply = (
       version: digits(group(header, 2)),
       addition,
       moods,
+      bringBack,
       films,
     }
   })
@@ -341,6 +356,9 @@ export interface BillboardReply {
   readonly addition: string | null
   /** The Climas to redo with, when the Dono changed them; null when not. */
   readonly moods: ReadonlyArray<string> | null
+  /** The films to bring back past the tag Restrições (#538): the redo
+   * passes them as `bringBack`. */
+  readonly bringBack: ReadonlyArray<string>
   readonly comments: ReadonlyArray<FilmNote>
   readonly stars: ReadonlyArray<FilmNote>
   readonly seen: ReadonlyArray<ReplySeen>
@@ -871,9 +889,11 @@ const replyResult = (input: {
   readonly swap: ReadonlySet<string>
   readonly vetoes: ReadonlyArray<NeverAgainVeto>
   readonly moods: string[] | null
+  readonly bringBack: ReadonlyArray<string>
   readonly warnings: ReadonlyArray<string>
 }): BillboardReply => {
-  const { id, read, opened, films, screen, seen, swap, moods } = input
+  const { id, read, opened, films, screen, seen, swap, moods, bringBack } =
+    input
   const sawIt = new Map<string, string[]>()
   for (const s of seen)
     sawIt.set(s.film, [...(sawIt.get(s.film) ?? []), s.person])
@@ -897,11 +917,16 @@ const replyResult = (input: {
     session: { id, file: sessionRelative(id) },
     version: read.version,
     currentVersion: opened.currentNumber,
-    regenerate: dropped.length > 0 || read.addition !== null || moods !== null,
+    regenerate:
+      dropped.length > 0 ||
+      read.addition !== null ||
+      moods !== null ||
+      bringBack.length > 0,
     keep: moods === null ? keep : [],
     dropped,
     addition: read.addition,
     moods,
+    bringBack,
     comments: films.flatMap((m) =>
       m.comment === null ? [] : [{ ...note(m), comment: m.comment }],
     ),
@@ -931,6 +956,27 @@ const filmsOnVersion = (
   return read.films.filter((m) => ofVersion.has(m.id))
 }
 
+/** The films of the `trazer:` line the current version's tag Restrições
+ * took out (#538); the others are warned about. A Veto is never lifted. */
+const broughtBack = (
+  read: ReadReply,
+  current: YamlMapping,
+  warnings: string[],
+): string[] => {
+  const removed = new Set(
+    listOf(current.get('removed')).flatMap((item) => {
+      const json = yamlToJson(item) as Record<string, unknown>
+      return json['constraint'] === 'veto' ? [] : [String(json['filmId'])]
+    }),
+  )
+  for (const film of read.bringBack)
+    if (!removed.has(film))
+      warnings.push(
+        `trazer ${film} ignorado: nenhuma Restrição tirou o filme da versão ${pyStrValue(current.get('version') ?? null)}`,
+      )
+  return [...new Set(read.bringBack.filter((film) => removed.has(film)))]
+}
+
 /** What `answerBillboard` has read before the write. */
 interface ReplyInput {
   readonly db: Connection | null
@@ -955,6 +1001,7 @@ const recordReply = (input: ReplyInput) =>
     const warnings: string[] = [...(chosen?.warnings ?? [])]
     const moods = changedMoods(current, chosen?.moods)
     const films = filmsOnVersion(read, version, warnings)
+    const bringBack = broughtBack(read, current, warnings)
     if (owner === undefined && films.some((m) => m.never))
       return yield* invalid('nunca mais sem um Dono para o Veto')
 
@@ -1012,6 +1059,7 @@ const recordReply = (input: ReplyInput) =>
       swap,
       vetoes,
       moods,
+      bringBack,
       warnings,
     })
   })

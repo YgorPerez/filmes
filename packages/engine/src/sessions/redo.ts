@@ -264,6 +264,7 @@ const prepareRedo = (
   front: YamlMapping,
   start: {
     readonly keep: ReadonlyArray<string>
+    readonly bringBack: ReadonlyArray<string>
     readonly asking: RecommendSessionRequest
     readonly asked: ReadonlyArray<Constraint>
     readonly expectedVersion: number | undefined
@@ -303,6 +304,7 @@ const prepareRedo = (
       swapped,
       replacing,
       newMood,
+      bringBack: start.bringBack,
       // An edit of the Session keeps each Mantido at its own number.
       preservePositions: start.expectedVersion !== undefined,
     })
@@ -322,6 +324,15 @@ const sparedKept = (
   if (!asked.some((c) => c.byTag && !before.has(c.name))) return []
   const yes = yesFromEveryVoter(front)
   return keep.filter((id) => yes.has(id))
+}
+
+/** The films to bring back (#538) that are not on the current screen. */
+const newOnScreen = (
+  front: YamlMapping,
+  bringBack: ReadonlyArray<string> | undefined,
+): ReadonlyArray<string> => {
+  const screen = new Set(shownFilms(currentVersion(front)).map((f) => f.id))
+  return [...new Set(bringBack ?? [])].filter((id) => !screen.has(id))
 }
 
 /** How many films the current version shows: a refazer without a count
@@ -359,11 +370,16 @@ const sessionRequest = (
         warnings: [],
       }
     const front = yield* openSessionFront(session)
+    const back = newOnScreen(front, request.bringBack)
+    const size = request.count ?? sizeOf(front)
     const asking = inheritConstraints(
       {
         ...request,
         request: request.request ?? storedRequest(front),
-        count: request.count ?? sizeOf(front),
+        count: size === undefined ? size : size + back.length,
+        ...(back.length > 0 && {
+          exceptions: [...(request.exceptions ?? []), ...back],
+        }),
       },
       storedIn(front),
     )
@@ -373,6 +389,7 @@ const sessionRequest = (
     const asked = yield* readAsked(askingSpared)
     const redo = yield* prepareRedo(front, {
       keep,
+      bringBack: back,
       asking: askingSpared,
       asked,
       expectedVersion,

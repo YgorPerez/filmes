@@ -118,6 +118,7 @@ import {
 import { authorFor } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
 import { asksRequest } from '../sessions/ask-request.ts'
+import { removedStrip, type BillboardRemoved } from './removed.ts'
 import { readPresets } from '../recommendation/presets.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 
@@ -329,6 +330,9 @@ export interface Billboard {
    * (#357): "Acabaram os parecidos com Home Alone; entraram 3 de antes de
    * 1990". Absent with a full list. */
   readonly shortfall?: string
+  /** What the tag Restrições took out of the top, by Restrição (#538), for
+   * "Trazer de volta"; only while the Session is open and something was. */
+  readonly removed?: ReadonlyArray<BillboardRemoved>
   readonly films: ReadonlyArray<BillboardFilm>
   /** The films by Motivo, in order: every film in one section. None in a
    * Session from before #183. */
@@ -1109,6 +1113,7 @@ export const billboardModel = (
         const shortfall = storedShortfall(
           yamlToJson(front.get('shortfall') ?? null),
         )
+        const removed = isOpen(front) ? yield* removedStrip(db, front) : []
         const chosenBlock =
           feedback === null || cards.some((c) => c.id === feedback.chosen)
             ? null
@@ -1138,6 +1143,7 @@ export const billboardModel = (
           ...(shortfall !== undefined && {
             shortfall: shortfallText(shortfall),
           }),
+          ...(removed.length > 0 && { removed }),
           films: cards,
           sections: withReasons
             ? sectionsOf(cards, reasons, people, films)
