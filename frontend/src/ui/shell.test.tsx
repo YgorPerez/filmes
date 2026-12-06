@@ -230,7 +230,7 @@ it('leaves the footer link unmarked on any other page', () => {
   ).toBeNull()
 })
 
-it('puts the bar, the strip and the footer on the page’s column, wide or not', () => {
+it('puts the strip and the footer on the page’s column, and the bar at 1040px', () => {
   /** The max-width classes of a strip's inner column. */
   const column = (el: Element | null) =>
     (el?.firstElementChild?.className ?? '')
@@ -238,10 +238,14 @@ it('puts the bar, the strip and the footer on the page’s column, wide or not',
       .filter((c) => c.includes('max-w-'))
   for (const wide of [false, true]) {
     show({ admin: true, alert: ALERT, wide })
-    const bar = column(screen.getByRole('banner'))
-    expect(bar).toEqual(column(screen.getByRole('contentinfo')))
-    expect(bar).toEqual(column(screen.getByRole('alert').parentElement))
-    expect(bar.join(' ').includes('1040px')).toBe(wide)
+    const footer = column(screen.getByRole('contentinfo'))
+    expect(footer).toEqual(column(screen.getByRole('alert').parentElement))
+    expect(footer.join(' ').includes('1040px')).toBe(wide)
+    // Five tabs, the search and the avatar need more than 720px.
+    expect(column(screen.getByRole('banner'))).toEqual([
+      'max-w-[720px]',
+      'min-[900px]:max-w-[1040px]',
+    ])
     cleanup()
   }
 })
