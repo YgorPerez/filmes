@@ -1,6 +1,8 @@
 // Each story opens in a real Chrome (`vitest.stories.config.ts`), on mobile
 // and on desktop, and breaks if it throws, if its `play` fails or if it
-// writes an error or warning to the console. Runs with `pnpm test:stories`,
+// writes an error or warning to the console; a story with
+// `parameters: { axe: true }` also breaks on an axe violation in either
+// theme (`axe.ts`). Runs with `pnpm test:stories`,
 // outside `pnpm test`: the browser is heavy.
 import { composeStories } from '@storybook/react-vite'
 import {
@@ -12,6 +14,7 @@ import {
   vi,
   type MockInstance,
 } from 'vite-plus/test'
+import { axeBothThemes } from './axe'
 
 const MODULES = import.meta.glob<Parameters<typeof composeStories>[0]>(
   '../../**/*.stories.tsx',
@@ -46,10 +49,12 @@ const FILES = Object.entries(MODULES)
 
 describe.each(FILES)('%s', (_file, mod) => {
   const stories = Object.entries(composeStories(mod)) as Array<
-    [string, { run: () => Promise<void> }]
+    [string, { run: () => Promise<void>; parameters: { axe?: boolean } }]
   >
   it.each(stories)('%s', async (_name, story) => {
     await story.run()
+    const violations = story.parameters.axe ? await axeBothThemes() : []
+    expect(violations).toEqual([])
     expect([...errors.mock.calls, ...warnings.mock.calls].map(asText)).toEqual(
       [],
     )
