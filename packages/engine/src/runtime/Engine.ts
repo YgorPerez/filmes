@@ -7,6 +7,7 @@
 
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
+import { nightlyLayer } from '../data/nightly.ts'
 import { sqliteDataStore } from '../data/SqliteStore.ts'
 import { DoesTheDogDie } from '../sources/DoesTheDogDie.ts'
 import { Omdb } from '../sources/Omdb.ts'
@@ -53,15 +54,22 @@ const dataStoreLayer = Layer.unwrap(
 )
 
 /** The process-wide services, from the environment variables. The store
- * shares the one `Sqlite` (and so its write lock). */
+ * shares the one `Sqlite` (and so its write lock). With the sqlite store
+ * and a backup folder, the nightly backup runs for as long as the engine
+ * (`nightly.ts`). */
 export const engineLayer = (
   vars: Vars,
 ): Layer.Layer<EngineServices, EngineError> =>
-  Layer.mergeAll(
-    Today.layer,
-    dataStoreLayer.pipe(Layer.provideMerge(Sqlite.layer)),
-    sourcesLayer,
-  ).pipe(Layer.provideMerge(Environment.layerFrom(vars)))
+  nightlyLayer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Today.layer,
+        dataStoreLayer.pipe(Layer.provideMerge(Sqlite.layer)),
+        sourcesLayer,
+      ),
+    ),
+    Layer.provideMerge(Environment.layerFrom(vars)),
+  )
 
 export interface ErrorOutput {
   readonly error: {
