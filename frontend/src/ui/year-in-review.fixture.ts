@@ -7,6 +7,7 @@ import farol from './fixture-posters/tt9000101.svg?url'
 import milagres from './fixture-posters/tt9000601.svg?url'
 import deserto from './fixture-posters/tt9000701.svg?url'
 import cafe from './fixture-posters/tt9000801.svg?url'
+import { BRUNO_SHOWS_2025, NO_SHOWS } from './stats.fixture'
 
 const film = (
   filmId: string,
@@ -42,6 +43,7 @@ const NOTHING: YearInReview = {
   repeats: { first: 0, repeats: 0 },
   released: { inYear: 0, earlier: 0 },
   streak: null,
+  shows: NO_SHOWS,
   sessions: 0,
   favouriteChoice: null,
 }
@@ -84,6 +86,7 @@ export const FULL_YEAR: YearInReviewPage = {
     repeats: { first: 112, repeats: 8 },
     released: { inYear: 14, earlier: 98 },
     streak: { weeks: 23, start: '2025-03-03', end: '2025-08-09' },
+    shows: BRUNO_SHOWS_2025,
     sessions: 7,
     favouriteChoice: {
       session: '2025-06-20-bruno-iara',
@@ -123,5 +126,12 @@ export const THIN_YEAR: YearInReviewPage = {
 export const EMPTY_REVIEW: YearInReviewPage = {
   name: 'Iara',
   review: NOTHING,
+  covers: {},
+}
+
+/** Lia's 2025: no film, only episodes (#629). */
+export const SHOWS_ONLY_YEAR: YearInReviewPage = {
+  name: 'Lia',
+  review: { ...NOTHING, person: 'lia', shows: BRUNO_SHOWS_2025 },
   covers: {},
 }

@@ -1,5 +1,10 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { readStatsPage, searchYear } from '#/content/stats'
+import {
+  kindSearch,
+  readStatsPage,
+  searchKind,
+  searchYear,
+} from '#/content/stats'
 import { UnknownPerson } from '#/ui/person'
 import { StatsScreen } from '#/ui/stats'
 
@@ -7,7 +12,10 @@ import { StatsScreen } from '#/ui/stats'
 // Pessoa with the slug is a 404. `?ano=2025` is a year's tab (#621); an
 // address without a year, or with something else, is all time.
 export const Route = createFileRoute('/_owner/pessoas/$pessoa/estatisticas')({
-  validateSearch: (search) => ({ ano: searchYear(search.ano) ?? undefined }),
+  validateSearch: (search) => ({
+    ano: searchYear(search.ano) ?? undefined,
+    tipo: kindSearch(search.tipo),
+  }),
   loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
   loader: async ({ params, deps }) => {
     const page = await readStatsPage({
@@ -24,5 +32,13 @@ function StatsRoute() {
   const { pessoa } = Route.useParams()
   const { owner } = Route.useRouteContext()
   const { page } = Route.useLoaderData()
-  return <StatsScreen slug={pessoa} own={pessoa === owner.person} page={page} />
+  const kind = searchKind(Route.useSearch().tipo)
+  return (
+    <StatsScreen
+      slug={pessoa}
+      own={pessoa === owner.person}
+      page={page}
+      kind={kind}
+    />
+  )
 }

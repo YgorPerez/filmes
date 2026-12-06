@@ -6,7 +6,7 @@ import type {
   YearInReview,
   YearStory,
 } from '@filmes/engine'
-import { statsPath } from '#/content/paths'
+import { statsPath, yearInReviewPath, type StatsKind } from '#/content/paths'
 import type { YearInReviewPage } from '#/platform/year-in-review'
 import { shortDate } from './dates'
 import { ImportsFrame } from './imports'
@@ -15,6 +15,9 @@ import { PageHead } from './kit/page-head'
 import { Slip } from './kit/slip'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './person-parts'
+import { hasShows } from './stats-shows'
+import { StatsKindTabs } from './stats-tabs'
+import { STATS } from './stats.copy'
 import { YEAR_IN_REVIEW } from './year-in-review.copy'
 
 // A Pessoa's Retrospectiva (#624, map #586), at
@@ -22,7 +25,8 @@ import { YEAR_IN_REVIEW } from './year-in-review.copy'
 // bottom in one narrow column, the poster as its image (DESIGN.md, Fita):
 // the numbers, the first film, the milestones, her top 5, who appeared
 // most, the year in numbers, her Sessions, and the last film. Her Perfil
-// (#627) tells the same story without her Sessions.
+// (#627) tells the same story without her Sessions. "Filmes / Séries /
+// Tudo" (#629) picks the films, her Séries de TV of the year, or both.
 
 type Covers = YearInReviewPage['covers']
 
@@ -35,6 +39,7 @@ export function YearInReviewScreen({
   own,
   year,
   page,
+  kind = 'films',
 }: {
   slug: string
   /** Meu gosto's Dono looking at her own. */
@@ -42,22 +47,77 @@ export function YearInReviewScreen({
   year: number
   /** Null when the engine cannot run here. */
   page: YearInReviewPage | null
+  /** What the story counts (#629); the films unless said. */
+  kind?: StatsKind
 }) {
   const name = page?.name ?? slug
   return (
-    <ImportsFrame back={YEAR_IN_REVIEW.back} backTo={statsPath(slug)}>
+    <ImportsFrame
+      back={YEAR_IN_REVIEW.back}
+      backTo={statsPath(slug, null, kind)}
+    >
       <PageHead
         title={YEAR_IN_REVIEW.title(own, name, year)}
         lead={YEAR_IN_REVIEW.lead(own, name, year)}
       />
       {page === null ? (
         <Alert>{YEAR_IN_REVIEW.unavailable}</Alert>
-      ) : page.review.totals.viewings === 0 ? (
-        <p className="text-ink-2">{YEAR_IN_REVIEW.empty(own, name, year)}</p>
       ) : (
-        <YearStoryView review={page.review} covers={page.covers} />
+        <ReviewBody
+          review={page.review}
+          covers={page.covers}
+          kind={kind}
+          kindHref={(k) => yearInReviewPath(slug, year, k)}
+          empty={(k) =>
+            k === 'shows'
+              ? YEAR_IN_REVIEW.shows.empty(own, name, year)
+              : YEAR_IN_REVIEW.empty(own, name, year)
+          }
+        />
       )}
     </ImportsFrame>
+  )
+}
+
+/** Whether the story has anything of the kind to tell. */
+export const reviewHas = (review: YearStory, kind: StatsKind) =>
+  kind === 'films'
+    ? review.totals.viewings > 0
+    : kind === 'shows'
+      ? hasShows(review.shows)
+      : review.totals.viewings > 0 || hasShows(review.shows)
+
+/** The kind switch, once she has a Série de TV in the year, and the story
+ * of the kind, or what it says without one. */
+export function ReviewBody({
+  review,
+  covers,
+  kind,
+  kindHref,
+  empty,
+  children,
+}: {
+  review: ShownReview
+  covers: Covers
+  kind: StatsKind
+  kindHref: (kind: StatsKind) => string
+  empty: (kind: StatsKind) => string
+  /** Over the story when it has one: the Perfil's share (#628). */
+  children?: React.ReactNode
+}) {
+  const switchable = kind !== 'films' || hasShows(review.shows)
+  return (
+    <>
+      {switchable && <StatsKindTabs current={kind} href={kindHref} />}
+      {reviewHas(review, kind) ? (
+        <>
+          {children}
+          <YearStoryView review={review} covers={covers} kind={kind} />
+        </>
+      ) : (
+        <p className="text-ink-2">{empty(kind)}</p>
+      )}
+    </>
   )
 }
 
@@ -65,9 +125,37 @@ export function YearInReviewScreen({
 export function YearStoryView({
   review,
   covers,
+  kind = 'films',
 }: {
   review: ShownReview
   covers: Covers
+  /** The films, her shows of the year (#629), or both. */
+  kind?: StatsKind
+}) {
+  if (kind === 'shows')
+    return (
+      <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2xl">
+        <ShowsChapter shows={review.shows} />
+      </div>
+    )
+  return (
+    <FilmsStory review={review} covers={covers}>
+      {kind === 'all' && hasShows(review.shows) && (
+        <ShowsChapter shows={review.shows} />
+      )}
+    </FilmsStory>
+  )
+}
+
+/** Her films of the year, with her shows (#629) before the last film. */
+function FilmsStory({
+  review,
+  covers,
+  children,
+}: {
+  review: ShownReview
+  covers: Covers
+  children: React.ReactNode
 }) {
   const copy = YEAR_IN_REVIEW
   return (
@@ -104,6 +192,7 @@ export function YearStoryView({
           covers={covers}
         />
       )}
+      {children}
       {review.last && (
         <Chapter id="ultimo" title={copy.last}>
           <Poster film={review.last} covers={covers} />
@@ -315,6 +404,66 @@ function Sessions({
               {shortDate(choice.date)}
             </span>
           </p>
+        </div>
+      )}
+    </Chapter>
+  )
+}
+
+/** Her Séries de TV of the year (#629): episodes, hours, the shows
+ * started, the most watched and those she finished. */
+function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
+  const copy = YEAR_IN_REVIEW.shows
+  const hours = Math.round(shows.minutes / 60)
+  return (
+    <Chapter id="series" title={copy.title}>
+      <ul className="flex flex-col gap-sm text-body text-ink">
+        <li>{copy.lead(shows.episodes, shows.shows)}</li>
+        <li>{copy.hours(hours)}</li>
+        <li>{copy.started(shows.started)}</li>
+      </ul>
+      {shows.mostWatched.length > 0 && (
+        <div className="flex flex-col gap-xs">
+          <p className="font-display text-meta-strong text-ink">{copy.most}</p>
+          <ol className="flex flex-col gap-sm">
+            {shows.mostWatched.slice(0, 5).map((show, i) => (
+              <li key={show.showId} className="flex items-baseline gap-md">
+                <span className="w-6 font-display text-counter-title text-ink tabular-nums">
+                  {i + 1}
+                </span>
+                <span className="flex min-w-0 flex-col gap-2xs">
+                  <span className="text-body text-ink">
+                    {STATS.shows.label(
+                      show.title ?? show.showId,
+                      show.year,
+                      show.endYear,
+                    )}
+                  </span>
+                  <span className="text-meta text-ink-2 tabular-nums">
+                    {copy.episodes(show.episodes)}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {shows.finished.length > 0 && (
+        <div className="flex flex-col gap-xs">
+          <p className="font-display text-meta-strong text-ink">
+            {copy.finished}
+          </p>
+          <ul className="flex flex-col gap-2xs text-body text-ink">
+            {shows.finished.map((show) => (
+              <li key={show.showId}>
+                {show.title ?? show.showId}
+                <span className="text-meta text-ink-2 tabular-nums">
+                  {' · '}
+                  {shortDate(show.date, Number(show.date.slice(0, 4)))}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </Chapter>

@@ -32,6 +32,7 @@ import {
 } from './ranking.ts'
 import { calendar, type StatsCalendar } from './sections/calendar.ts'
 import { crew } from './sections/crew.ts'
+import { shows, type StatsShows } from './sections/shows.ts'
 
 /** Every this-many Assistidas of the year is a milestone, as Letterboxd. */
 const MILESTONE_EVERY = 50
@@ -85,6 +86,8 @@ export interface YearInReview {
   readonly repeats: StatsCalendar['repeats']
   readonly released: NonNullable<StatsCalendar['released']>
   readonly streak: StatsCalendar['streak']
+  /** Her Séries de TV of the year (#629), apart from the films above. */
+  readonly shows: StatsShows
   /** Sessions of the year she was among the Presentes of. */
   readonly sessions: number
   /** The Filme escolhido of the year she liked most; null when she liked
@@ -100,8 +103,12 @@ export const offered = (year: number, today: string): boolean =>
  * is what her Perfil shows (#627). */
 export type YearStory = Omit<YearInReview, 'sessions' | 'favouriteChoice'>
 
-const YEARS = `SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) AS ano
-  FROM assistidas WHERE pessoa = ?1 AND ${NOT_SHOW} ORDER BY ano DESC`
+/** Her years with a film's Assistida or a dated episode (#629). */
+const YEARS = `SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) AS ano FROM (
+    SELECT data FROM assistidas WHERE pessoa = ?1 AND ${NOT_SHOW}
+    UNION ALL
+    SELECT data FROM episodios_vistos WHERE pessoa = ?1 AND NOT sem_data
+  ) ORDER BY ano DESC`
 
 /** The years on offer for her slug. */
 export const yearsOnOffer = (slug: string) =>
@@ -114,7 +121,7 @@ export const yearsOnOffer = (slug: string) =>
   })
 
 /** The years of her Retrospectivas on offer, the latest first: every year
- * she has an Assistida in, the current one from December 1st. */
+ * she has an Assistida or a dated episode in, the current one from December 1st. */
 export const yearsInReview = (request: { readonly person: string }) =>
   Effect.flatMap(resolvePerson(request.person), (person) =>
     yearsOnOffer(person.slug),
@@ -193,6 +200,7 @@ const fromDatabase = (
       repeats: days.repeats,
       released: days.released ?? { inYear: 0, earlier: 0 },
       streak: days.streak,
+      shows: yield* shows(db, set, tuning),
     }
   })
 

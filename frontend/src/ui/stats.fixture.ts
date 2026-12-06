@@ -57,6 +57,20 @@ const EMPTY_CREW: PersonStats['crew'] = {
   studios: EMPTY_RANKING,
 }
 
+export const NO_SHOWS: PersonStats['shows'] = {
+  shows: 0,
+  episodes: 0,
+  minutes: 0,
+  withoutDuration: 0,
+  started: 0,
+  finished: [],
+  months: [],
+  years: [],
+  mostWatched: [],
+  creators: EMPTY_RANKING,
+  genres: EMPTY_RANKING,
+}
+
 const NOTHING: PersonStats = {
   person: 'iara',
   period: 'all',
@@ -78,6 +92,7 @@ const NOTHING: PersonStats = {
   mostWatchedFilms: [],
   crowd: CROWD,
   themes: { tags: EMPTY_RANKING, moods: EMPTY_RANKING },
+  shows: NO_SHOWS,
   progress: {
     lists: [],
     awards: [],
@@ -352,4 +367,74 @@ export const EMPTY_YEAR: StatsPage = {
       years: [2022, 2024, 2025],
     },
   },
+}
+
+const show = (
+  showId: string,
+  title: string,
+  year: number,
+  endYear: number | null,
+  episodes: number,
+): PersonStats['shows']['mostWatched'][number] => ({
+  showId,
+  title,
+  year,
+  endYear,
+  episodes,
+  minutes: episodes * 45,
+  rating: null,
+})
+
+/** Bruno's Séries de TV of all time (#629): three shows, one finished. */
+export const BRUNO_SHOWS: PersonStats['shows'] = {
+  shows: 3,
+  episodes: 64,
+  minutes: 2_910,
+  withoutDuration: 2,
+  started: 3,
+  finished: [{ showId: 'tt9050701', title: 'Vila Serena', date: '2025-03-02' }],
+  months: [],
+  years: [
+    { year: 2023, episodes: 12 },
+    { year: 2024, episodes: 30 },
+    { year: 2025, episodes: 22 },
+  ],
+  mostWatched: [
+    show('tt9050701', 'Vila Serena', 2019, 2022, 40),
+    show('tt9050702', 'O Vale Calado', 2023, 2023, 16),
+    show('tt9050703', 'Estação Norte', 2015, null, 8),
+  ],
+  creators: ranking([item('Marta Kovač', 2, 8.5)]),
+  genres: ranking([item('Drama', 3, 8), item('Mistério', 1, null)]),
+}
+
+/** Bruno with his films and his shows. */
+export const WITH_SHOWS: StatsPage = {
+  ...FULL,
+  stats: { ...FULL.stats, shows: BRUNO_SHOWS },
+}
+
+/** Lia: no film, only episodes. */
+export const ONLY_SHOWS: StatsPage = {
+  name: 'Lia',
+  reviewYears: [2024],
+  stats: { ...NOTHING, person: 'lia', shows: BRUNO_SHOWS },
+}
+
+/** Bruno's shows of 2025 (#629): a month by month, one show finished. */
+export const BRUNO_SHOWS_2025: PersonStats['shows'] = {
+  ...BRUNO_SHOWS,
+  shows: 2,
+  episodes: 22,
+  minutes: 990,
+  withoutDuration: 0,
+  started: 1,
+  months: [6, 4, 2, 0, 0, 3, 7, 0, 0, 0, 0, 0].map((episodes, i) => ({
+    month: `2025-${String(i + 1).padStart(2, '0')}`,
+    episodes,
+  })),
+  mostWatched: [
+    show('tt9050701', 'Vila Serena', 2019, 2022, 12),
+    show('tt9050702', 'O Vale Calado', 2023, 2023, 10),
+  ],
 }

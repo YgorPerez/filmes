@@ -67,6 +67,25 @@ export const YEAR_IN_REVIEW = {
     favourite: 'O Filme escolhido de que mais gostou',
     liked: 'gostou',
   },
+  /** Her Séries de TV of the year (#629). */
+  shows: {
+    title: 'Séries do ano',
+    lead: (episodes: number, shows: number) =>
+      `${episodes === 1 ? '1 episódio' : `${count(episodes)} episódios`} de ${shows === 1 ? '1 série' : `${count(shows)} séries`}.`,
+    hours: (n: number) =>
+      n === 1 ? '1 hora de episódios.' : `${count(n)} horas de episódios.`,
+    started: (n: number) =>
+      n === 1
+        ? '1 série começada no ano.'
+        : `${count(n)} séries começadas no ano.`,
+    most: 'As mais vistas',
+    episodes: (n: number) => (n === 1 ? '1 episódio' : `${count(n)} episódios`),
+    finished: 'Terminou',
+    empty: (own: boolean, name: string, year: number) =>
+      own
+        ? `Nenhum episódio com data de quando você viu em ${year}.`
+        : `Nenhum episódio com data de quando ${name} viu em ${year}.`,
+  },
   /** The link from a year's tab of the Estatísticas (#621). */
   link: {
     year: (year: number) => `Retrospectiva de ${year}`,

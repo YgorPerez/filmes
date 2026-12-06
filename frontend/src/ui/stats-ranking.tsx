@@ -23,10 +23,13 @@ export function RankingSlip({
   id,
   title,
   ranking,
+  unit = 'filmes',
 }: {
   id: string
   title: string
   ranking: StatsRanking
+  /** What the counts count: "filmes", or "séries" (#629). */
+  unit?: string
 }) {
   const [view, setView] = useState<View>('watched')
   const items = view === 'watched' ? ranking.mostWatched : ranking.highestRated
@@ -49,7 +52,7 @@ export function RankingSlip({
         <BarList
           caption={
             view === 'watched'
-              ? STATS.watchedCaption(title)
+              ? STATS.watchedCaption(title, unit)
               : STATS.ratedCaption(title)
           }
           items={bars(items, view)}

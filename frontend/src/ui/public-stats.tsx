@@ -1,10 +1,14 @@
 import type { PublicStats } from '@filmes/engine'
-import { publicStatsPath, publicYearInReviewPath } from '#/content/paths'
+import {
+  publicStatsPath,
+  publicYearInReviewPath,
+  type StatsKind,
+} from '#/content/paths'
 import { ImportsFrame } from './imports'
 import { PageHead } from './kit/page-head'
 import { Alert } from './person-parts'
 import { PUBLIC_STATS } from './public-stats.copy'
-import { StatsSections } from './stats'
+import { PeriodTabs, StatsBody, tabYears } from './stats'
 import { StatsYearTabs, type StatsLinks } from './stats-tabs'
 import { STATS } from './stats.copy'
 
@@ -23,10 +27,13 @@ const PUBLIC_LINKS: StatsLinks = {
 export function PublicStatsScreen({
   handle,
   page,
+  kind = 'films',
 }: {
   handle: string
   /** Null when the engine cannot run here. */
   page: PublicStats | null
+  /** What the page counts (#629); the films unless said. */
+  kind?: StatsKind
 }) {
   const name = page?.name ?? handle
   const year = page === null || page.period === 'all' ? null : page.period.year
@@ -37,24 +44,38 @@ export function PublicStatsScreen({
         lead={STATS.lead(false, name, year)}
       />
       {page !== null && (
-        <StatsYearTabs
-          slug={handle}
-          years={page.calendar.years}
-          current={year}
-          reviewYears={page.reviewYears}
-          links={PUBLIC_LINKS}
-        />
+        <PeriodTabs
+          stats={page}
+          kind={kind}
+          kindHref={(k) => publicStatsPath(handle, year, k)}
+        >
+          <StatsYearTabs
+            slug={handle}
+            years={tabYears(page)}
+            current={year}
+            reviewYears={page.reviewYears}
+            kind={kind}
+            links={PUBLIC_LINKS}
+          />
+        </PeriodTabs>
       )}
       {page === null ? (
         <Alert>{STATS.unavailable}</Alert>
-      ) : page.totals.films > 0 ? (
-        <StatsSections stats={{ ...page, person: page.handle }} year={year} />
       ) : (
-        <p className="text-ink-2">
-          {year === null
-            ? PUBLIC_STATS.empty(name)
-            : STATS.emptyYear(false, name, year)}
-        </p>
+        <StatsBody
+          stats={{ ...page, person: page.handle }}
+          year={year}
+          kind={kind}
+          own={false}
+          name={name}
+          noFilms={
+            <p className="text-ink-2">
+              {year === null
+                ? PUBLIC_STATS.empty(name)
+                : STATS.emptyYear(false, name, year)}
+            </p>
+          }
+        />
       )}
     </ImportsFrame>
   )

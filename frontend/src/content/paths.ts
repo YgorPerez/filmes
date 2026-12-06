@@ -9,6 +9,26 @@
 
 const slug = (value: string) => encodeURIComponent(value)
 
+/** What the Estatísticas and the Retrospectiva count (#629): the films,
+ * the Séries de TV, or both. */
+export type StatsKind = 'films' | 'shows' | 'all'
+
+/** The address word of each kind; the films are the page without one. */
+export const KIND_PARAM: Readonly<Record<StatsKind, string | null>> = {
+  films: null,
+  shows: 'series',
+  all: 'tudo',
+}
+
+/** `?ano=2025&tipo=series`, the parts that are not the default. */
+const query = (year: number | null, kind: StatsKind) => {
+  const parts = [
+    year === null ? null : `ano=${year}`,
+    KIND_PARAM[kind] === null ? null : `tipo=${KIND_PARAM[kind]}`,
+  ].filter((part) => part !== null)
+  return parts.length === 0 ? '' : `?${parts.join('&')}`
+}
+
 export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`
@@ -37,20 +57,32 @@ export const importsPath = (person: string, self: boolean) =>
 
 /** Her Estatísticas (#620), the Dono's own too; with a year, its tab
  * (#621). */
-export const statsPath = (person: string, year: number | null = null) =>
-  `/pessoas/${slug(person)}/estatisticas${year === null ? '' : `?ano=${year}`}`
+export const statsPath = (
+  person: string,
+  year: number | null = null,
+  kind: StatsKind = 'films',
+) => `/pessoas/${slug(person)}/estatisticas${query(year, kind)}`
 
-/** Her Retrospectiva of a year (#624). */
-export const yearInReviewPath = (person: string, year: number) =>
-  `/pessoas/${slug(person)}/retrospectiva/${year}`
+/** Her Retrospectiva of a year (#624); with a kind, its switch (#629). */
+export const yearInReviewPath = (
+  person: string,
+  year: number,
+  kind: StatsKind = 'films',
+) => `/pessoas/${slug(person)}/retrospectiva/${year}${query(null, kind)}`
 
 /** Her Estatísticas on her Perfil (#627); with a year, its tab. */
-export const publicStatsPath = (handle: string, year: number | null = null) =>
-  `/u/${slug(handle)}/estatisticas${year === null ? '' : `?ano=${year}`}`
+export const publicStatsPath = (
+  handle: string,
+  year: number | null = null,
+  kind: StatsKind = 'films',
+) => `/u/${slug(handle)}/estatisticas${query(year, kind)}`
 
 /** Her Retrospectiva of a year on her Perfil (#627). */
-export const publicYearInReviewPath = (handle: string, year: number) =>
-  `/u/${slug(handle)}/retrospectiva/${year}`
+export const publicYearInReviewPath = (
+  handle: string,
+  year: number,
+  kind: StatsKind = 'films',
+) => `/u/${slug(handle)}/retrospectiva/${year}${query(null, kind)}`
 
 /** Her Retrospectiva's share image (#628): the link's preview (`og`) or a
  * phone's story. */
