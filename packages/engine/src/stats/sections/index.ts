@@ -14,6 +14,7 @@ import { decades } from './decades.ts'
 import { genres } from './genres.ts'
 import { languages } from './languages.ts'
 import { mostWatchedFilms } from './most-watched.ts'
+import type { ListInView } from '../progress/film-lists.ts'
 import type { ProgressConfig } from '../progress/lists.ts'
 import { progress } from './progress.ts'
 import { ratings } from './ratings.ts'
@@ -26,6 +27,7 @@ export const sections = (
   set: FilmSet,
   tuning: RankingTuning,
   config: ProgressConfig,
+  filmLists: ReadonlyArray<ListInView>,
 ) =>
   Effect.all({
     totals: totals(db, set),
@@ -38,6 +40,6 @@ export const sections = (
     crew: crew(db, set, tuning),
     mostWatchedFilms: mostWatchedFilms(db, set, tuning),
     crowd: crowd(db, set, tuning),
-    progress: progress(db, set, tuning, config),
+    progress: progress(db, set, tuning, config, filmLists),
     themes: themes(db, set, tuning),
   })
