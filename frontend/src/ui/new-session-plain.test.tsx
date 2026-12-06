@@ -6,6 +6,8 @@
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
@@ -14,6 +16,7 @@ const OPTIONS = {
   moods: [],
   noMoods: [],
   presets: [],
+  sliders: [POPULARITY],
 }
 
 const SEARCH = {
@@ -69,4 +72,21 @@ it('posts the search and links each “Usar”, before the JavaScript', () => {
   )
   expect(similar?.value).toBe('tt9000101')
   expect(doc.body.textContent).toContain(SESSIONS.form.similarHint)
+})
+
+it('posts the Painel’s sliders, and its line links to it, before the JavaScript', () => {
+  const doc = page(renderToString(<NewSession options={OPTIONS} />))
+  const range = doc.querySelector<HTMLInputElement>(
+    'input[type="range"][name="painel-popularity"]',
+  )
+  expect(range?.value).toBe('3')
+  expect(
+    doc.querySelector<HTMLInputElement>(
+      'input[name="painel-popularity-padrao"]',
+    )?.value,
+  ).toBe('3')
+  const line = doc.querySelector('a[href="#painel"]')
+  expect(line?.textContent).toBe(DJ_PANEL.allDefault)
+  expect(doc.getElementById('painel')?.className).not.toContain('hidden')
+  expect(doc.body.textContent).not.toContain(DJ_PANEL.done)
 })
