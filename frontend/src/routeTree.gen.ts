@@ -17,6 +17,7 @@ import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
+import { Route as OwnerBuscarRouteImport } from './routes/_owner/buscar'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
@@ -46,6 +47,7 @@ import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/i
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FeedbackSessaoEnviarRouteImport } from './routes/feedback/$sessao/enviar'
+import { Route as FilmeIdAcaoRouteImport } from './routes/filme/$id/acao'
 import { Route as ImportarPessoaIndexRouteImport } from './routes/importar/$pessoa/index'
 import { Route as ImportarPessoaAcaoRouteImport } from './routes/importar/$pessoa/acao'
 import { Route as ParticiparImportarIndexRouteImport } from './routes/participar/importar/index'
@@ -108,6 +110,11 @@ const TraktRoute = TraktRouteImport.update({
 const OwnerIndexRoute = OwnerIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerBuscarRoute = OwnerBuscarRouteImport.update({
+  id: '/buscar',
+  path: '/buscar',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
@@ -256,6 +263,11 @@ const FeedbackSessaoEnviarRoute = FeedbackSessaoEnviarRouteImport.update({
   path: '/feedback/$sessao/enviar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FilmeIdAcaoRoute = FilmeIdAcaoRouteImport.update({
+  id: '/filme/$id/acao',
+  path: '/filme/$id/acao',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ImportarPessoaIndexRoute = ImportarPessoaIndexRouteImport.update({
   id: '/importar/$pessoa/',
   path: '/importar/$pessoa/',
@@ -396,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/buscar': typeof OwnerBuscarRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -421,6 +434,7 @@ export interface FileRoutesByFullPath {
   '/nome/$id': typeof OwnerNomeIdRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
@@ -456,6 +470,7 @@ export interface FileRoutesByTo {
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/buscar': typeof OwnerBuscarRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -482,6 +497,7 @@ export interface FileRoutesByTo {
   '/nome/$id': typeof OwnerNomeIdRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
@@ -520,6 +536,7 @@ export interface FileRoutesById {
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/_owner/buscar': typeof OwnerBuscarRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -546,6 +563,7 @@ export interface FileRoutesById {
   '/_owner/nome/$id': typeof OwnerNomeIdRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
@@ -585,6 +603,7 @@ export interface FileRouteTypes {
     | '/reivindicar'
     | '/saude'
     | '/trakt'
+    | '/buscar'
     | '/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -610,6 +629,7 @@ export interface FileRouteTypes {
     | '/nome/$id'
     | '/sessoes/nova'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
@@ -645,6 +665,7 @@ export interface FileRouteTypes {
     | '/reivindicar'
     | '/saude'
     | '/trakt'
+    | '/buscar'
     | '/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -671,6 +692,7 @@ export interface FileRouteTypes {
     | '/nome/$id'
     | '/sessoes/nova'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
@@ -708,6 +730,7 @@ export interface FileRouteTypes {
     | '/reivindicar'
     | '/saude'
     | '/trakt'
+    | '/_owner/buscar'
     | '/_owner/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -734,6 +757,7 @@ export interface FileRouteTypes {
     | '/_owner/nome/$id'
     | '/_owner/sessoes/nova'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
@@ -785,6 +809,7 @@ export interface RootRouteChildren {
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
   FeedbackSessaoEnviarRoute: typeof FeedbackSessaoEnviarRoute
+  FilmeIdAcaoRoute: typeof FilmeIdAcaoRoute
   ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
   PessoasPessoaAcaoRoute: typeof PessoasPessoaAcaoRoute
   PessoasPessoaReivindicacaoRoute: typeof PessoasPessoaReivindicacaoRoute
@@ -857,6 +882,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof OwnerIndexRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/buscar': {
+      id: '/_owner/buscar'
+      path: '/buscar'
+      fullPath: '/buscar'
+      preLoaderRoute: typeof OwnerBuscarRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/operacoes': {
@@ -1062,6 +1094,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeedbackSessaoEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/filme/$id/acao': {
+      id: '/filme/$id/acao'
+      path: '/filme/$id/acao'
+      fullPath: '/filme/$id/acao'
+      preLoaderRoute: typeof FilmeIdAcaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/importar/$pessoa/': {
       id: '/importar/$pessoa/'
       path: '/importar/$pessoa'
@@ -1234,6 +1273,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface OwnerRouteChildren {
+  OwnerBuscarRoute: typeof OwnerBuscarRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerFilmeIdRoute: typeof OwnerFilmeIdRoute
@@ -1254,6 +1294,7 @@ interface OwnerRouteChildren {
 }
 
 const OwnerRouteChildren: OwnerRouteChildren = {
+  OwnerBuscarRoute: OwnerBuscarRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerIndexRoute: OwnerIndexRoute,
   OwnerFilmeIdRoute: OwnerFilmeIdRoute,
@@ -1326,6 +1367,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
   FeedbackSessaoEnviarRoute: FeedbackSessaoEnviarRoute,
+  FilmeIdAcaoRoute: FilmeIdAcaoRoute,
   ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,
   PessoasPessoaAcaoRoute: PessoasPessoaAcaoRoute,
   PessoasPessoaReivindicacaoRoute: PessoasPessoaReivindicacaoRoute,

@@ -995,7 +995,6 @@ const filmCard = (
     const seen = Object.entries(film.evidence)
       .filter(([, evidence]) => evidence.some(isSeen))
       .map(([person]) => person)
-    const title = header.titlePt || row.title
     const chips = [
       ...(row.year ? [String(row.year)] : []),
       ...(row.runtimeMinutes ? [sessionDuration(row.runtimeMinutes)] : []),
@@ -1004,9 +1003,8 @@ const filmCard = (
     const card: Card = {
       position: film.position,
       id: film.id,
-      title,
-      originalTitle:
-        header.titlePt && header.titlePt !== row.title ? row.title : null,
+      title: header.title,
+      originalTitle: header.originalTitle,
       new: pyTruthy(recorded?.get('new') ?? false),
       bet: pyTruthy(recorded?.get('bet') ?? false),
       ...(isCautiousBet(recorded) && {
@@ -1054,7 +1052,7 @@ const chosenWithoutCard = (
     const header = yield* filmHeader(db, row)
     return {
       id: feedback.chosen,
-      title: header.titlePt || row.title,
+      title: header.title,
       year: row.year,
       reactions: reactionsOf(
         predictionsOf(listed.get(feedback.chosen), attendees),

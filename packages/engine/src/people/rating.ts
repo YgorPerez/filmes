@@ -23,6 +23,7 @@ import {
 } from './actions.ts'
 import { writeSeenBatch } from './seen-batch.ts'
 import type { DataStore } from '../data/DataStore.ts'
+import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
 
 /** Films in the Fila when the request names no limit, and the most it may. */
 export const RATING_QUEUE_LIMIT = 50
@@ -40,6 +41,8 @@ export interface RatingQueueRequest {
 }
 
 export interface QueueFilm extends FilmRef {
+  /** The original title when it differs from `title` (#470). */
+  readonly originalTitle: string | null
   /** Its IMDb genres, in Portuguese, in the IMDb's order. */
   readonly genres: ReadonlyArray<string>
   /** The directors' labels, in name order, so she knows the film. */
@@ -56,6 +59,7 @@ export interface RatingQueue {
 }
 
 type PoolFilm = FilmRef & {
+  readonly originalTitle: string | null
   readonly genre: string | null
   readonly runtime: number | null
 }
@@ -154,7 +158,7 @@ export const ratingQueue = (
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const rows = yield* db.all(
-          `SELECT f.id, f.titulo, f.ano, f.duracao_min,
+          `SELECT f.id, ${titleColumnsSql('f')}, f.ano, f.duracao_min,
                   (SELECT genero FROM generos_imdb g WHERE g.filme_id = f.id AND g.ordem = 1) AS genero
            FROM filmes f
            WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?)
@@ -166,7 +170,7 @@ export const ratingQueue = (
         const order = varied(
           rows.map((row) => ({
             id: text(row, 'id'),
-            title: text(row, 'titulo'),
+            ...titlesOfRow(row),
             year: numOrNull(row, 'ano'),
             runtime: numOrNull(row, 'duracao_min'),
             genre: row.genero === null ? null : text(row, 'genero'),
@@ -184,9 +188,10 @@ export const ratingQueue = (
         return {
           person: person.slug,
           rated: Number(rated?.n ?? 0),
-          films: order.map(({ id, title, year, runtime }) => ({
+          films: order.map(({ id, title, originalTitle, year, runtime }) => ({
             id,
             title,
+            originalTitle,
             year,
             genres: genres.get(id) ?? [],
             directors: directors.get(id) ?? [],

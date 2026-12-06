@@ -68,6 +68,7 @@ import {
   type StatementReaction,
   type Veto,
 } from './Person.ts'
+import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
 
 /** What a `pessoa` action needs. */
 export type PersonServices = Environment | Sqlite | Run | DataStore
@@ -148,7 +149,10 @@ export interface SeenJson {
 /** A Nota in force (view `notas_vigentes`). */
 export interface RatingJson {
   readonly filmId: string
+  /** The display title (`catalog/title.ts`); null out of the Catálogo. */
   readonly title: string | null
+  /** The original title when it differs from `title`. */
+  readonly originalTitle: string | null
   readonly rating: number
   readonly date: string
   readonly source: string
@@ -378,7 +382,7 @@ export const importedStated = (db: Connection, slug: string, today: string) =>
 const ratingsOf = (db: Connection, slug: string) =>
   Effect.map(
     db.all(
-      `SELECT n.filme_id, f.titulo, n.nota, n.data, n.fonte, n.tipo, n.fato_id
+      `SELECT n.filme_id, f.id AS no_catalogo, ${titleColumnsSql('f')}, n.nota, n.data, n.fonte, n.tipo, n.fato_id
        FROM notas_vigentes n LEFT JOIN filmes f ON f.id = n.filme_id
        WHERE n.pessoa = ? ORDER BY n.data DESC, n.filme_id`,
       slug,
@@ -386,7 +390,9 @@ const ratingsOf = (db: Connection, slug: string) =>
     (rows) =>
       rows.map((row): RatingJson => ({
         filmId: String(row.filme_id),
-        title: row.titulo === null ? null : String(row.titulo),
+        ...(row.no_catalogo === null
+          ? { title: null, originalTitle: null }
+          : titlesOfRow(row)),
         rating: Number(row.nota),
         date: String(row.data),
         source: String(row.fonte),
