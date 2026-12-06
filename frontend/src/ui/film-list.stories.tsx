@@ -1,0 +1,115 @@
+// A Lista as anyone sees it (`/u/<handle>/lista/<id>`): numbered with
+// posters and notes, to another Pessoa who may copy it, to her with
+// "Editar", and empty; and the shelf of her Listas on the Perfil.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { FilmListJson } from '@filmes/engine'
+import { expect, within } from 'storybook/test'
+import { FilmListScreen, ListShelf } from './film-list'
+import { FILM_LIST } from './film-list.copy'
+import farol from './fixture-posters/tt9000101.svg?url'
+import milagres from './fixture-posters/tt9000601.svg?url'
+
+const LIST: FilmListJson = {
+  id: 'farois-1',
+  owner: 'ana',
+  title: 'Faróis e marés',
+  description: 'Filmes de mar, na ordem em que eu reveria.',
+  ranked: true,
+  visibility: 'public',
+  createdOn: '2026-11-20',
+  editedOn: '2026-11-20',
+  clonedFrom: null,
+  items: [
+    {
+      film: 'tt9000101',
+      title: 'O Farol de Areia',
+      year: 2012,
+      note: 'O farol no fim, e a areia que não para.',
+    },
+    { film: 'tt9000601', title: 'Os Milagres', year: 2019, note: null },
+    {
+      film: 'tt9000102',
+      title: 'Maré Baixa, um título bem mais comprido que os outros',
+      year: 2015,
+      note: 'Sem pôster: o título fica na capa.',
+    },
+  ],
+}
+
+const meta = {
+  component: FilmListScreen,
+  parameters: { layout: 'fullscreen' },
+  args: {
+    list: LIST,
+    name: 'Ana',
+    covers: { tt9000101: farol, tt9000601: milagres, tt9000102: null },
+    viewer: 'visitor',
+  },
+} satisfies Meta<typeof FilmListScreen>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Visitor: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { level: 1, name: LIST.title }),
+    ).toBeVisible()
+    await expect(page.getByText('1º')).toBeVisible()
+    await expect(page.getByText(/O farol no fim/)).toBeVisible()
+    await expect(page.queryByRole('button')).toBeNull()
+  },
+}
+
+export const AnotherPessoa: Story = {
+  args: { viewer: 'other', list: { ...LIST, ranked: false } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('button', { name: FILM_LIST.clone }),
+    ).toBeVisible()
+    await expect(page.queryByText('1º')).toBeNull()
+  },
+}
+
+export const Hers: Story = {
+  args: { viewer: 'owner', list: { ...LIST, visibility: 'private' } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('link', { name: FILM_LIST.edit }),
+    ).toHaveAttribute('href', '/listas/farois-1')
+    await expect(page.getByText(FILM_LIST.private)).toBeVisible()
+  },
+}
+
+export const Empty: Story = {
+  args: { list: { ...LIST, items: [], description: null } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(FILM_LIST.empty)).toBeVisible()
+  },
+}
+
+export const Shelf: StoryObj<typeof ListShelf> = {
+  render: () => (
+    <div className="mx-auto max-w-[720px] px-2xl py-3xl">
+      <ListShelf
+        lists={[
+          LIST,
+          { ...LIST, id: 'b', title: 'Para rever', ranked: false, items: [] },
+        ]}
+        href={(list) => `/u/ana/lista/${list.id}`}
+        more={{ href: '/listas', text: FILM_LIST.shelf.mine }}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('link', { name: 'Para rever' }),
+    ).toHaveAttribute('href', '/u/ana/lista/b')
+    await expect(page.getByText('0 filmes')).toBeVisible()
+  },
+}
