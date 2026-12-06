@@ -56,6 +56,11 @@ export {
   type ExportResult,
 } from './export/export.ts'
 export { IMDB_HEADER } from './export/imdb.ts'
+export {
+  exportMyData,
+  type MyData,
+  type MyDataInput,
+} from './export/my-data.ts'
 export { resolveAttendees } from './recommendation/attendees.ts'
 export {
   attributionsOf,

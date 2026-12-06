@@ -46,6 +46,7 @@ import {
   useRefusedInPlace,
   type Target,
 } from './person-parts'
+import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
 import { CompatibilitySection } from './person-compatibility'
 import { StrengthDots } from './person-marks'
@@ -327,6 +328,7 @@ function OwnColumns({
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
+        <MyDataDownload />
       </div>
     </>
   )
