@@ -43,6 +43,10 @@ export const statsPath = (person: string) =>
 export const yearInReviewPath = (person: string, year: number) =>
   `/pessoas/${slug(person)}/retrospectiva/${year}`
 
+/** Her taste beside another Pessoa's (#622). */
+export const comparePath = (person: string, other: string) =>
+  `/pessoas/${slug(person)}/comparar/${slug(other)}`
+
 /** The download of her Notas as the IMDb CSV. */
 export const imdbCsvPath = (person: string) =>
   `/exportar/imdb.csv?pessoa=${slug(person)}`
