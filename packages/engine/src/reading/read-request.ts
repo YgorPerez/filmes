@@ -93,7 +93,8 @@ const LISTS = [
 ] as const
 
 /** `part` over `into`: a list joined to the one there, in order and each
- * value once; any other field, `part`'s when it has one. How a reading's
+ * value once; the Painel slider by slider; any other field, `part`'s when
+ * it has one. How a reading's
  * items make its request, and how the web puts a reading on a request. */
 export const mergeReadFields = <R extends ReadFields>(
   into: R,
@@ -105,7 +106,9 @@ export const mergeReadFields = <R extends ReadFields>(
     const added = part[key]
     if (before && added) lists[key] = [...new Set([...before, ...added])]
   }
-  return { ...into, ...part, ...lists }
+  const panel = into.panel &&
+    part.panel && { panel: { ...into.panel, ...part.panel } }
+  return { ...into, ...part, ...lists, ...panel }
 }
 
 /** The Pessoas by each key they answer to, and the Dono. */

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import {
   makeEngine,
   recommendSession,
+  sessionRedoRequest,
   type ErrorCode,
   type Outcome,
 } from '@filmes/engine'
@@ -551,6 +552,47 @@ describe('billboardsFromEngine reads Parecidos and years in the acrescentar', ()
         ['tt9000105', 'até 2021'],
         ['tt9000203', 'até 2021'],
       ])
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000) // real git commits: slow on a loaded machine
+})
+
+describe('billboardsFromEngine reads the Painel in the acrescentar', () => {
+  it('redoes with the step it read, the other sliders kept', async () => {
+    const fixture = useFixture()
+    commitAll(fixture.data)
+    const engine = makeEngine(fixture.vars)
+    try {
+      const made = await engine.run(
+        recommendSession({ attendees: ['bruno'], count: 3, panel: { era: 4 } }),
+        { owner: 'bruno' },
+      )
+      if (made.exitCode !== 0) throw new Error('not opened')
+      const id = made.output.session.id
+
+      const done = await billboardsFromEngine(engine).answer(
+        id,
+        `#cartaz ${id} v1\nacrescentar: mais desconhecido\n`,
+        'bruno',
+      )
+
+      expect(done).toMatchObject({
+        exitCode: 0,
+        output: {
+          regenerated: true,
+          note: {
+            reading: {
+              understood: ['Conhecido ↔ Desconhecido: desconhecido'],
+              notUnderstood: [],
+            },
+          },
+        },
+      })
+      expect(await engine.run(sessionRedoRequest(id))).toMatchObject({
+        exitCode: 0,
+        output: { panel: { era: 4, popularity: 4 } },
+      })
     } finally {
       await engine.dispose()
     }
