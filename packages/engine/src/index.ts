@@ -697,6 +697,7 @@ export {
   type SkipSetupInput,
   type SkipSetupResult,
 } from './people/setup.ts'
+export { fewRatings, type FewRatingsRequest } from './people/rating-scale.ts'
 export {
   peopleCounts,
   personDelete,
@@ -832,6 +833,12 @@ export {
   type PreviewRow,
   type PreviewStatus,
 } from './imports/csv-mapped.ts'
+export {
+  importNetflix,
+  type NetflixFactCounts,
+  type NetflixImport,
+  type NetflixImportInput,
+} from './imports/netflix.ts'
 export {
   CSV_FILE_KINDS,
   CSV_SCALES,

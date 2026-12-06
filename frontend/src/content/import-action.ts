@@ -26,7 +26,9 @@ export type ImportAction =
 
 /** What the engine runs: the upload once its service is known. */
 export type ImportRun =
-  | ({ kind: 'letterboxd' | 'trakt' | 'imdb' | 'simkl' | 'tvtime' } & Upload)
+  | ({
+      kind: 'letterboxd' | 'trakt' | 'imdb' | 'simkl' | 'tvtime' | 'netflix'
+    } & Upload)
   | Exclude<ImportAction, { kind: 'upload' }>
 
 /** What the Dono decides on the queue. */
@@ -203,6 +205,8 @@ const IMPORT_NOTICES = [
   'imdb',
   'simkl',
   'tvtime',
+  // Her Netflix viewing history (#644): `series` episodes left out.
+  'netflix',
   // A CSV of anywhere, as she mapped it (#645).
   'csv',
   // The same file again: kept once, nothing new.
@@ -222,7 +226,7 @@ const IMPORT_REFUSALS = [
   'pedido',
   // No file, or a file its service's reader refused.
   'arquivo',
-  // A file of none of Letterboxd, Trakt, IMDb, Simkl or TV Time.
+  // A file of none of Letterboxd, Trakt, IMDb, Simkl, TV Time or Netflix.
   'origem',
   'grande',
   // The RSS without the Pessoa's yes.

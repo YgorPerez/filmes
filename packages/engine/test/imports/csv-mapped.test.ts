@@ -242,4 +242,100 @@ describe('importMappedCsv', () => {
       },
     })
   })
+  test.each<[CsvMapping, string, string, string]>([
+    [
+      { ...RATINGS, title: 'Nome' },
+      'Título;Ano;Nota;Data\n',
+      'invalid_usage',
+      'o CSV não tem a coluna Nome',
+    ],
+    [
+      { kind: 'ratings', title: 'Título' },
+      'Título;Ano;Nota;Data\n',
+      'invalid_usage',
+      'um CSV de Notas precisa da coluna da nota',
+    ],
+    [
+      { kind: 'seen', title: 'Título', rating: 'Nota' },
+      'Título;Ano;Nota;Data\n',
+      'invalid_usage',
+      'diga a escala da nota: 1 a 5, 1 a 10 ou 0 a 100',
+    ],
+    [
+      RATINGS,
+      '"Título"x;Ano;Nota;Data\n',
+      'invalid_file',
+      'x.csv: CSV inválido',
+    ],
+    [
+      RATINGS,
+      'Título;Ano;Nota;Data\n"Fronteira"x;2008;8;2025-01-01\n',
+      'invalid_file',
+      'x.csv: CSV inválido',
+    ],
+    [
+      RATINGS,
+      'Título;Ano;Nota;Data\nFronteira;2008;8;ontem\n',
+      'invalid_file',
+      'x.csv, linha 2: data inválida (ontem)',
+    ],
+    [
+      RATINGS,
+      'Título;Ano;Nota;Data\nFronteira;08;8;2025-01-01\n',
+      'invalid_file',
+      'x.csv, linha 2: ano inválido (08)',
+    ],
+    [
+      { ...RATINGS, scale: 100 },
+      'Título;Ano;Nota;Data\nFronteira;2008;101;2025-01-01\n',
+      'invalid_file',
+      'x.csv, linha 2: nota fora da escala de 0 a 100',
+    ],
+    [
+      { kind: 'seen', imdb: 'ID' },
+      // A row without an id is a blank line of the spreadsheet; one with
+      // something else in the id column is refused.
+      'ID;Data\n;2025-01-01\nFronteira;2025-01-01\n',
+      'invalid_file',
+      'x.csv, linha 3: Fronteira não é um ID do IMDb (tt…)',
+    ],
+  ])(
+    'a mapping or a file that does not fit is refused: %j',
+    async (mapping, text, code, message) => {
+      const fixture = useFixture()
+      const refused = await fixture.run(
+        importMappedCsv({
+          person: 'vera',
+          original: 'x.csv',
+          content: bytes(text),
+          mapping,
+          author: AUTHOR,
+          dryRun: true,
+        }),
+      )
+      expect(refused).toMatchObject({ output: { error: { code, message } } })
+    },
+  )
+
+  test('a file saved in the Windows encoding is read as such', async () => {
+    const fixture = useFixture()
+    const latin1 = Uint8Array.from(
+      'Título;Ano;Nota;Data\nMaré Baixa;2015;9;2025-03-06\n',
+      (char) => char.charCodeAt(0),
+    )
+    const done = await fixture.ok(
+      importMappedCsv({
+        person: 'vera',
+        original: 'x.csv',
+        content: latin1,
+        mapping: RATINGS,
+        author: AUTHOR,
+        dryRun: true,
+      }),
+    )
+    expect(done.dryRun).toBe(true)
+    expect(
+      done.dryRun && done.preview.rows.map((r) => [r.title, r.film?.id]),
+    ).toEqual([['Maré Baixa', 'tt9000102']])
+  })
 })

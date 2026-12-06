@@ -27,12 +27,13 @@ import {
 import { tvTimeFactCounts, tvTimeLeftOut } from './tvtime.ts'
 import { csvLeftOut } from './csv-mapped.ts'
 import { CSV_KIND } from './csv-mapped-file.ts'
+import { netflixFactCounts, type NetflixFactCounts } from './netflix.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
 /** An import recorded in the Pessoa's file. */
 export interface ImportRecord {
   /** `letterboxd`, `letterboxd-rss`, `trakt`, `imdb`, `simkl`, `tvtime`
-   * or `csv`. */
+   * `csv` or `netflix`. */
   readonly kind: string
   /** The kept copy, relative to filmes-dados: `removeImport` takes it. */
   readonly file: string
@@ -56,6 +57,9 @@ export interface PersonImports {
   /** Her generic CSVs' Fatos (#645); their queued films are in
    * `letterboxd` too. */
   readonly csv: FactCounts
+  /** Her Netflix Já vistos (#644), with the series rows her newest file
+   * left out; its queued titles are in `letterboxd` too. */
+  readonly netflix: NetflixFactCounts
   /** What each of the other sites gave, film by film, the way the notice
    * of its import counts (#274). */
   readonly films: Readonly<Record<FilmSource, SourceFilms>>
@@ -65,7 +69,13 @@ export interface PersonImports {
 }
 
 /** The sites whose Fatos `films` counts by film. */
-export type FilmSource = 'trakt' | 'imdb' | 'simkl' | 'tvtime' | 'csv'
+export type FilmSource =
+  | 'trakt'
+  | 'imdb'
+  | 'simkl'
+  | 'tvtime'
+  | 'csv'
+  | 'netflix'
 
 /** A site's films (#274): with a Nota from it, seen in it without one, and
  * only on its watchlist. A rated film is not a Já visto too, though some
@@ -151,12 +161,14 @@ export const personImports = (
           simkl: yield* simklFactCounts(db, person.slug),
           tvtime: yield* tvTimeFactCounts(db, person.slug),
           csv: yield* countFacts(db, person.slug, CSV_KIND),
+          netflix: yield* netflixFactCounts(db, person),
           films: {
             trakt: yield* sourceFilms(db, person.slug, 'trakt'),
             imdb: yield* sourceFilms(db, person.slug, 'imdb'),
             simkl: yield* sourceFilms(db, person.slug, 'simkl'),
             tvtime: yield* sourceFilms(db, person.slug, 'tvtime'),
             csv: yield* sourceFilms(db, person.slug, 'csv'),
+            netflix: yield* sourceFilms(db, person.slug, 'netflix'),
           },
           leftOut: {
             trakt: yield* traktLeftOut(db, person),
@@ -164,6 +176,8 @@ export const personImports = (
             simkl: yield* simklLeftOut(db, person),
             tvtime: yield* tvTimeLeftOut(db, person),
             csv: yield* csvLeftOut(db, person),
+            // Its titles have no id: none is left out, all are queued.
+            netflix: [],
           },
         }
       }),

@@ -375,6 +375,8 @@ Filmes `tt90284NN`, com entidades `Q90284NN`, para o caminho de conteúdo por fo
 | Luz Rasante (9028401) | fotografia, Íris Penha (Q9028401) | Contraluz (9028403) |
 | Bilheteria (9028402) | produtor, Nestor Gil (Q9028402) | Contraluz (9028403) |
 
+`netflix/NetflixViewingHistory.csv` é o "Atividade de visualização" da Netflix (#644), como uma conta brasileira o baixa: `Title,Date`, título em português, data dia/mês/ano. O Farol de Areia duas vezes e "Mare baixa" (Maré Baixa, sem acento) resolvem pelo título; Reprise tem dois filmes e vai para a fila; os dois episódios de Ruas Vazias são série e ficam de fora. Os testes importam para a Vera.
+
 ### Clima na Galeria (#557)
 
 Filmes `tt90557NN`, para o filtro de Clima da Galeria, que usa o mesmo teste do "Só de um Clima" (#444). Os dois têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas.

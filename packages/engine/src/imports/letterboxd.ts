@@ -72,6 +72,7 @@ import {
   csvLetterboxdRows,
   decodeCsvDocument,
 } from './csv-mapped-file.ts'
+import { NETFLIX_KIND, readNetflixHistory } from './netflix-history.ts'
 import { withLatestWatchlist } from './watchlist.ts'
 import { tasteChange, tasteSnapshot, type TasteChange } from './taste-change.ts'
 
@@ -87,9 +88,14 @@ export type ResolutionPath = (typeof RESOLUTION_PATHS)[number]
 const FACT_TABLES = ['notas', 'ja_visto', 'declarados', 'watchlist'] as const
 
 /** How the `fato_id` of the Fatos this loader writes starts: its own, the
- * TV Time import's (#300) and the generic CSV's (#645), whose films go
- * through the same chain. */
-const FACT_KINDS = [LETTERBOXD_KIND, TVTIME_KIND, CSV_KIND] as const
+ * TV Time import's (#300), the generic CSV's (#645) and the Netflix
+ * history's (#644), whose films go through the same chain. */
+const FACT_KINDS = [
+  LETTERBOXD_KIND,
+  TVTIME_KIND,
+  CSV_KIND,
+  NETFLIX_KIND,
+] as const
 type FactTable = (typeof FACT_TABLES)[number]
 
 /** A film's state in `itens_letterboxd.situacao` (the database's values). */
@@ -565,8 +571,9 @@ const tmdbIdOf = (rows: readonly LetterboxdRow[]): string | null =>
 
 /** The rows of the Pessoa's ZIPs, then those of her RSS copies, so the
  * ZIP's Fonte wins on a repeated Fato (`linhas_da_pessoa`), then those of
- * her TV Time backups (#300) and of her generic CSVs (#645), each file
- * name's newest. The watchlist is the latest ZIP's that has
+ * her TV Time backups (#300), of her generic CSVs (#645), each file
+ * name's newest, and of her newest Netflix history (#644), which holds
+ * every viewing of the profile. The watchlist is the latest ZIP's that has
  * one (`withLatestWatchlist`), and the latest backup's. */
 export const personLetterboxdRows = (
   person: Person,
@@ -596,12 +603,19 @@ export const personLetterboxdRows = (
     const csvs = yield* storedImports(person, CSV_KIND, (path, content) =>
       attempt(() => decodeCsvDocument(basename(path), content)),
     )
+    const netflix = yield* storedImports(
+      person,
+      NETFLIX_KIND,
+      (path, content) =>
+        attempt(() => readNetflixHistory(basename(path), content).rows),
+    )
     const isWatchlist = (row: LetterboxdRow) => row.file === 'watchlist'
     return [
       ...withLatestWatchlist(zips, isWatchlist),
       ...feeds.flat(),
       ...withLatestWatchlist(backups, isWatchlist),
       ...(yield* attempt(() => csvLetterboxdRows(csvs))),
+      ...(netflix.at(-1) ?? []),
     ]
   })
 
