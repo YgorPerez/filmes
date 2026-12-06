@@ -5,6 +5,7 @@
 
 import { ageRatings } from './age-ratings.ts'
 import { csvTables } from './csv-tables.ts'
+import { filmLists } from './film-lists.ts'
 import { diary } from './diary.ts'
 import { filmSeries } from './film-series.ts'
 import { follows } from './follows.ts'
@@ -35,4 +36,5 @@ export const STEPS: ReadonlyArray<Step> = [
   ageRatings,
   similarity,
   tasteScales,
+  filmLists,
 ]

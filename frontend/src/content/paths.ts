@@ -39,6 +39,15 @@ export const importsPath = (person: string, self: boolean) =>
 export const imdbCsvPath = (person: string) =>
   `/exportar/imdb.csv?pessoa=${slug(person)}`
 
+/** "Baixar meus dados" (#605): the ZIP of everything her Conta holds. */
+export const MY_DATA_ZIP = '/meus-dados.zip'
+
 /** The download of her Notas and Já vistos as the CSV Letterboxd imports. */
 export const letterboxdCsvPath = (person: string) =>
   `/exportar/letterboxd.csv?pessoa=${slug(person)}`
+
+/** Her Diário (#593): the entries, and the form that registers a film. */
+export const DIARY_PATH = '/diario'
+
+/** Where the Diário's forms post. */
+export const DIARY_SEND_PATH = `${DIARY_PATH}/enviar`
