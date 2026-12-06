@@ -67,6 +67,6 @@ test('connect, the add-on by its token, and the next-day question', async ({
 
   await asked.getByLabel('Nota de 1 a 10').selectOption('9')
   await asked.getByRole('button', { name: 'Gravar nota' }).click()
-  await expect(notice(page)).toContainText('Nota gravada')
+  await expect(notice(page).filter({ hasText: 'Nota gravada' })).toBeVisible()
   await expect(asked.getByText(/Casa Cheia/)).toHaveCount(0)
 })
