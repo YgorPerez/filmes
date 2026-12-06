@@ -225,6 +225,7 @@ describe('editSessionRequest', () => {
       maxDuration: 130,
       minDuration: 80,
       noSlow: true,
+      noViolence: true,
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
@@ -240,6 +241,7 @@ describe('editSessionRequest', () => {
       maxDuration: 130,
       minDuration: 80,
       noSlow: true,
+      noViolence: true,
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })

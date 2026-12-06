@@ -47,7 +47,7 @@ export default defineTool({
     'Quando passam menos filmes que o pedido, `shortfall` diz quantos foram pedidos e vieram (`asked`, `found`), os títulos do Parecido ' +
     'cujos filmes acabaram (`similar`) e o que foi afrouxado para encher a lista (`relaxed`, com `text`); a Sessão o guarda e o Cartaz o mostra numa faixa. ' +
     'Presentes por slug, nome ou apelido; "dono" é o Dono. ' +
-    'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, parecido) tiram filmes antes da ordenação; ' +
+    'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, nada violento, parecido) tiram filmes antes da ordenação; ' +
     '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
     'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
     'e da Satisfação, quando um Presente que saiu das Sessões recentes menos satisfeito fez o filme subir. ' +
@@ -207,6 +207,12 @@ export default defineTool({
       .optional()
       .describe(
         '"nada lento": tira filme com tag de ritmo lento no MovieLens (slow, slow paced, meditative, contemplative, boring)',
+      ),
+    noViolence: z
+      .boolean()
+      .optional()
+      .describe(
+        '"nada violento", "sem tiroteio", "sem sangue": tira filme com tag de violência no MovieLens ou nas Tags do modelo (violence, gore, shootout, torture...), de qualquer gênero',
       ),
     noMoods: z
       .array(z.string())

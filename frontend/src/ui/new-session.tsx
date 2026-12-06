@@ -263,7 +263,7 @@ const detailsAsked = (asked: Asked) =>
     asked.child,
     asked.by,
   ].some((value) => value !== undefined) ||
-  Boolean(asked.unseen || asked.noSlow || asked.noSad) ||
+  Boolean(asked.unseen || asked.noSlow || asked.noViolence || asked.noSad) ||
   (asked.noMoods?.length ?? 0) > 0 ||
   (asked.onlyMoods?.length ?? 0) > 0 ||
   (asked.triggers?.length ?? 0) > 0 ||
@@ -301,6 +301,7 @@ function limitsOf(data: FormData): string[] {
     onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
     noMoods.length > 0 ? night.noMoods(noMoods) : null,
     data.has('sem-lento') ? night.noSlow : null,
+    data.has('sem-violencia') ? night.noViolence : null,
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-ja-visto') ? night.unseen : null,
     child === '' ? null : night.child(child),
@@ -341,6 +342,7 @@ function presetSummary(fields: SessionPreset['fields']): string {
     fields.until === undefined ? null : said.until(fields.until),
     fields.language === undefined ? null : said.language(fields.language),
     fields.noSlow ? night.noSlow : null,
+    fields.noViolence ? night.noViolence : null,
     fields.noSad ? night.noSad : null,
     fields.unseen ? night.unseen : null,
   ]
@@ -919,6 +921,9 @@ function OnOff({ asked }: { asked: Asked }) {
       </Option>
       <Option name="sem-lento" defaultChecked={asked.noSlow}>
         {form.noSlow}
+      </Option>
+      <Option name="sem-violencia" defaultChecked={asked.noViolence}>
+        {form.noViolence}
       </Option>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {form.noSad}

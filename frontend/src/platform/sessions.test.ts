@@ -133,6 +133,7 @@ describe('parseSessionRequest', () => {
         ['parecido', 'tt9000101, tt9000601'],
         ['sem-ja-visto', 'sim'],
         ['sem-lento', 'sim'],
+        ['sem-violencia', 'sim'],
         ['sem-tristeza', 'sim'],
         ['sem-climas', 'assustador, '],
         ['serie', 'todos'],
@@ -155,6 +156,7 @@ describe('parseSessionRequest', () => {
         similar: ['tt9000101', 'tt9000601'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
         noMoods: ['assustador'],
         seriesOrder: 'all',
@@ -673,6 +675,7 @@ describe('repeatDraft', () => {
         request: null,
         maxDuration: 120,
         noSlow: true,
+        noViolence: true,
         similar: ['tt1'],
       }),
     ).toEqual({
@@ -683,6 +686,7 @@ describe('repeatDraft', () => {
         count: 5,
         maxDuration: 120,
         noSlow: true,
+        noViolence: true,
       },
       reading: null,
     })

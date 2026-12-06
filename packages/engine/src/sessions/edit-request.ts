@@ -39,6 +39,7 @@ export type SessionRequestEdit = Pick<
   | 'similar'
   | 'unseen'
   | 'noSlow'
+  | 'noViolence'
   | 'noSad'
   | 'noMoods'
   | 'onlyMoods'
@@ -63,6 +64,7 @@ const EDIT_FIELDS = [
   'triggers',
   'unseen',
   'noSlow',
+  'noViolence',
   'noSad',
   'noMoods',
   'onlyMoods',
