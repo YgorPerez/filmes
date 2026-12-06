@@ -30,7 +30,7 @@ export default defineConfig({
       '**/package.json/**',
       '**/vite.config.*/**',
       '**/tests/fixture/**',
-      '**/engine/src/rebuild/schema/*.sql',
+      '**/engine/src/rebuild/schema/**/*.sql',
       '**/config/*.{toml,json}',
     ],
     coverage: {
