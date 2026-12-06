@@ -1,0 +1,91 @@
+// The public pages' loaders (#594, #596): a Perfil or a Lista the engine
+// says is unknown is the 404, an engine that cannot run is the error page,
+// and what it found is the page. The server functions are faked: their own
+// tests run the engine.
+import { isNotFound } from '@tanstack/react-router'
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { Route as Profile } from '#/routes/u/$handle/index'
+import { Route as PublicList } from '#/routes/u/$handle/lista/$id'
+
+const answers = vi.hoisted(() => ({
+  profile: null as unknown,
+  list: null as unknown,
+  follow: null as unknown,
+}))
+
+vi.mock('#/content/profile', async (original) => ({
+  ...(await original<object>()),
+  readProfilePage: () => Promise.resolve(answers.profile),
+}))
+vi.mock('#/content/follows', async (original) => ({
+  ...(await original<object>()),
+  readFollowState: () => Promise.resolve(answers.follow),
+}))
+vi.mock('#/content/lists', async (original) => ({
+  ...(await original<object>()),
+  readPublicList: () => Promise.resolve(answers.list),
+}))
+
+type Loader = (context: object) => Promise<unknown>
+const loaderOf = (route: { options: { loader?: unknown } }) =>
+  route.options.loader as Loader
+
+/** What a loader threw, or `undefined` when it returned. */
+async function thrown(load: Promise<unknown>) {
+  try {
+    await load
+    return undefined
+  } catch (error) {
+    return error
+  }
+}
+
+beforeEach(() => {
+  answers.profile = null
+  answers.list = null
+  answers.follow = null
+})
+
+describe('the Perfil’s loader', () => {
+  const load = () =>
+    loaderOf(Profile)({ params: { handle: 'vera' }, deps: { page: 1 } })
+
+  it('reads the page the query asks, the first without one', () => {
+    const deps = Profile.options.loaderDeps as (context: object) => object
+    expect(deps({ search: { pagina: 3 } })).toEqual({ page: 3 })
+    expect(deps({ search: {} })).toEqual({ page: 1 })
+  })
+
+  it('is the 404 for an unknown Perfil and the error page without the engine', async () => {
+    answers.profile = 'unknown'
+    expect(isNotFound(await thrown(load()))).toBe(true)
+    answers.profile = null
+    expect(await thrown(load())).toEqual(new Error('profile unavailable'))
+  })
+
+  it('gives the Perfil with the follow button’s state', async () => {
+    answers.profile = { profile: { handle: 'vera' } }
+    answers.follow = { following: true }
+    expect(await load()).toEqual({
+      page: { profile: { handle: 'vera' } },
+      follow: { following: true },
+    })
+  })
+})
+
+describe('the public Lista’s loader', () => {
+  const load = () =>
+    loaderOf(PublicList)({ params: { handle: 'vera', id: '0a1b2c3d4e' } })
+
+  it('is the 404 for a Lista she cannot see and the error page without the engine', async () => {
+    answers.list = 'unknown'
+    expect(isNotFound(await thrown(load()))).toBe(true)
+    answers.list = null
+    expect(await thrown(load())).toEqual(new Error('list unavailable'))
+  })
+
+  it('gives the Lista', async () => {
+    answers.list = { list: { id: '0a1b2c3d4e' } }
+    expect(await load()).toEqual({ list: { id: '0a1b2c3d4e' } })
+  })
+})

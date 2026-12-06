@@ -17,6 +17,9 @@ export const LOGIN = {
   otherAccount: 'Usar outra conta Google',
   /** Sign-in is off on this server: the quiet way to try it again. */
   retry: 'Tentar de novo',
+  /** After "Excluir minha conta" (#606). */
+  deleted:
+    'Sua conta foi excluída. Se entrar de novo com o mesmo Google, você começa uma conta nova, vazia.',
   refusals: {
     reivindicar:
       'Já existe uma Pessoa no filmes com este e-mail do Google. Peça a quem cuida dela para passá-la a você, ou entre com outra conta.',
