@@ -1,9 +1,10 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import type { ReactNode } from 'react'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD, titleKind } from './billboard.copy'
 import { ChosenReactions } from './billboard-chosen'
 import { INLINE_CARD } from './billboard-frame'
 import { Icon } from './billboard-icons'
+import { useTitleKind } from './billboard-kind'
 import { Copy, SendButton, Status } from './billboard-reply'
 import { askedParts } from './billboard-request'
 import { ShortfallStrip } from './billboard-shortfall'
@@ -79,11 +80,12 @@ function InlineFilms({
   tags: Readonly<Record<string, readonly RowTag[]>>
 }) {
   const { view } = BILLBOARD
+  const kind = useTitleKind()
   const chosen = new Set(
     Object.keys(tags).filter((id) => tags[id]?.includes('chosen')),
   )
   return (
-    <ol aria-label={view.list} className="flex flex-col gap-2xs">
+    <ol aria-label={view.list(kind)} className="flex flex-col gap-2xs">
       {films.map((film) => (
         <li
           key={film.id}
@@ -238,7 +240,7 @@ function Closed({
         {chosen && (
           <>
             {' · '}
-            {view.chosen}{' '}
+            {view.chosen(titleKind(billboard))}{' '}
             <strong className="font-display font-bold text-ink">
               {chosen.title}
             </strong>
@@ -340,7 +342,7 @@ export function InlineBillboard({
       <Standing billboard={billboard} />
       {empty ? (
         <p className="flex items-start gap-sm text-ink">
-          {view.empty(billboard.request.parts)}
+          {view.empty(billboard.request.parts, titleKind(billboard))}
         </p>
       ) : (
         <InlineFilms films={billboard.films} tags={rowTags(billboard, tags)} />

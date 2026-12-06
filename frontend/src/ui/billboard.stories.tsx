@@ -72,6 +72,16 @@ export const ClosedChosenWithoutCard: Story = {
   },
 }
 
+/** A show Sessão (#804): the marks say série where a film's say filme. */
+export const Show: Story = {
+  args: { billboard: { ...LOCAL, kind: 'show' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('group', { name: 'Já vi a série 1' }),
+    ).toBeVisible()
+  },
+}
+
 export const Empty: Story = {
   args: { billboard: { ...LOCAL, films: [], sections: [], dropped: [] } },
 }
