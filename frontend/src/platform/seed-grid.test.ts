@@ -90,9 +90,15 @@ describe('the server functions’ input', () => {
         filmId: 'tt9000101',
         shown: ['tt9000102'],
       }),
-    ).toEqual({ attendees: ['bruno'], filmId: 'tt9000101', shown: ['tt9000102'] })
+    ).toEqual({
+      attendees: ['bruno'],
+      filmId: 'tt9000101',
+      shown: ['tt9000102'],
+    })
     const six = Array.from({ length: 6 }, (_, i) => `tt100000${i}`)
-    expect(() => seedGridParams({ attendees: ['bruno'], picked: six })).toThrow()
+    expect(() =>
+      seedGridParams({ attendees: ['bruno'], picked: six }),
+    ).toThrow()
     expect(() => seedGridParams({ attendees: ['../x'] })).toThrow()
     expect(() => seedGridParams(null)).toThrow()
     expect(() =>
