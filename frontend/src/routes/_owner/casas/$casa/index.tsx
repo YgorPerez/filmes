@@ -8,6 +8,7 @@ import {
   householdListSearch,
   readHouseholdListSection,
 } from '#/content/household-list'
+import { readHouseholdStats } from '#/content/household-stats'
 import { readHouseholdPage } from '#/content/households'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/lost'
@@ -25,16 +26,17 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
   loader: async ({ params, deps }) => {
     // The Lista da Casa (#502) beside the Casa: null for a Casa she is
     // not in, which is the 404 anyway.
-    const [household, choices, collection, list] = await Promise.all([
+    const [household, choices, collection, list, stats] = await Promise.all([
       readHouseholdPage({ data: params.casa }),
       readDefaultsChoices(),
       readHouseholdCollection({ data: params.casa }),
       readHouseholdListSection({
         data: { household: params.casa, query: deps.buscar },
       }),
+      readHouseholdStats({ data: params.casa }),
     ])
     if (household === 'unknown') throw notFound()
-    return { household, choices, collection, list }
+    return { household, choices, collection, list, stats }
   },
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
@@ -52,7 +54,7 @@ function HouseholdRoute() {
     buscar,
   } = Route.useSearch()
   const { owner } = Route.useRouteContext()
-  const { household, choices, collection, list } = Route.useLoaderData()
+  const { household, choices, collection, list, stats } = Route.useLoaderData()
   return (
     <HouseholdScreen
       household={household}
@@ -70,6 +72,7 @@ function HouseholdRoute() {
         refusal: collectionRefusal,
       }}
       list={{ section: list, query: buscar ?? '', notice: lista }}
+      stats={stats}
     />
   )
 }

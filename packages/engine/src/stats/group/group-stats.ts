@@ -2,9 +2,13 @@
 // Presentes include every Pessoa asked and that the viewer may see, what
 // the group did together. Computed on request from the Session files.
 // The Climas and Restrições count once per Session, from any version.
+// A Casa's stats (#626) take its members and the Sessions started from it
+// (`household:`), whoever came, and its Satisfação reads the Casa's window
+// of #492.
 
 import { Effect } from 'effect'
 import { yamlToJson, type YamlMapping } from '../../data/yaml.ts'
+import { readHousehold } from '../../households/households.ts'
 import { resolvePerson } from '../../people/people.ts'
 import { engineError } from '../../runtime/EngineError.ts'
 import { readableReactions, type ReportLevel } from '../../sessions/facts.ts'
@@ -30,7 +34,10 @@ export type GroupPeriod = StatsPeriod
 
 export interface GroupStatsRequest {
   /** Slugs, names or nicknames, or "dono". */
-  readonly people: ReadonlyArray<string>
+  readonly people?: ReadonlyArray<string>
+  /** A Casa's slug, in place of `people` (#626): its members over
+   * its own Sessions. */
+  readonly household?: string
   readonly period?: GroupPeriod
 }
 
@@ -102,13 +109,47 @@ const slugsOf = (names: ReadonlyArray<string>) =>
     return [...new Set(slugs)]
   })
 
-const groupSessions = (people: ReadonlyArray<string>, period: GroupPeriod) =>
+/** Whose Sessions: every Pessoa of `people` among the Presentes, or the
+ * Casa's own. */
+interface Group {
+  readonly people: ReadonlyArray<string>
+  /** The Casa's slug; null for `people`. */
+  readonly household: string | null
+}
+
+const inGroup = (group: Group, summary: SessionSummary): boolean => {
+  if (group.household !== null)
+    return summary.household?.household === group.household
+  const attendees = attendeesOf(summary)
+  return group.people.every((p) => attendees.includes(p))
+}
+
+/** The group asked: exactly one of `people` and `household`. A Casa is
+ * read as `readHousehold` reads it, so to a Dono outside it it does not
+ * exist (`unknown_household`). */
+const groupOf = (request: GroupStatsRequest) =>
+  Effect.gen(function* () {
+    if (request.household === undefined)
+      return {
+        people: yield* slugsOf(request.people ?? []),
+        household: null,
+      } satisfies Group
+    if (request.people !== undefined)
+      return yield* engineError(
+        'invalid_usage',
+        'diga as Pessoas ou a Casa, não as duas',
+      )
+    const casa = yield* readHousehold({ household: request.household })
+    return { people: casa.members, household: casa.household } satisfies Group
+  })
+
+const groupSessions = (group: Group, period: GroupPeriod) =>
   Effect.gen(function* () {
     const mayView = yield* sessionAccess
     const found: GroupSession[] = []
     for (const summary of (yield* listSessions).sessions) {
       const attendees = attendeesOf(summary)
-      if (!people.every((p) => attendees.includes(p))) continue
+      if (!inGroup(group, summary)) continue
       if (!inPeriod(summary.date, period) || !mayView(attendees)) continue
       found.push({
         summary,
@@ -173,11 +214,13 @@ const meanVersions = (sessions: ReadonlyArray<GroupSession>): number =>
           100,
       ) / 100
 
-/** The group stats of `people` over `period` (all time by default). */
+/** The group stats of `people`, or of a Casa, over `period` (all time by
+ * default). */
 export const groupStats = (request: GroupStatsRequest) =>
   Effect.gen(function* () {
-    const people = yield* slugsOf(request.people)
-    const sessions = yield* groupSessions(people, request.period ?? 'all')
+    const group = yield* groupOf(request)
+    const { people } = group
+    const sessions = yield* groupSessions(group, request.period ?? 'all')
     const chosen = sessions.flatMap(choiceOf)
     return {
       people,
@@ -194,6 +237,7 @@ export const groupStats = (request: GroupStatsRequest) =>
       satisfaction: yield* satisfactionOverTime(
         people,
         new Set(sessions.map((s) => s.summary.id)),
+        group.household,
       ),
       bets: yield* betHitRates(
         people,
