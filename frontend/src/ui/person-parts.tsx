@@ -35,6 +35,7 @@ import { Alert, Notice, PostFailed } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
 import { Button } from './shadcn/button'
 import { FilmTitle } from './kit/film-title'
+import { foundTitle } from './search-items'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms
@@ -651,6 +652,10 @@ function LinkButton({
 const filmText = (film: FilmRef) =>
   film.year === null ? film.title : `${film.title} (${film.year})`
 
+/** A found film as its results say it: the Brazilian title first (#479). */
+const foundText = (film: FilmMatch) =>
+  filmText({ ...film, title: foundTitle(film).title })
+
 /** The ID, selected whole with one tap, to copy into a field. */
 function Id({ id }: { id: string }) {
   return (
@@ -724,7 +729,7 @@ function FilmItem({ film, pick, onPick, pickAs }: Pick & { film: FilmMatch }) {
       />
     )
   const { votes } = CATALOG_SEARCH
-  const title = filmText(film)
+  const title = foundText(film)
   return (
     <Item
       actions={
@@ -739,7 +744,7 @@ function FilmItem({ film, pick, onPick, pickAs }: Pick & { film: FilmMatch }) {
     >
       <span className="flex flex-wrap items-center gap-sm">
         <FilmTitle
-          title={film.title}
+          {...foundTitle(film)}
           year={film.year}
           titleClassName="font-semibold"
         />{' '}
@@ -761,7 +766,7 @@ function CardFilmItem({
   card,
 }: Pick & { film: FilmMatch; card: NonNullable<PickWords['card']> }) {
   const { votes } = CATALOG_SEARCH
-  const title = filmText(film)
+  const title = foundText(film)
   const rating = card.rated(film.id)
   return (
     <Item
@@ -776,7 +781,7 @@ function CardFilmItem({
       }
     >
       <FilmTitle
-        title={film.title}
+        {...foundTitle(film)}
         year={film.year}
         titleClassName="font-semibold"
       />
@@ -1115,6 +1120,8 @@ const TARGET_RESULTS = 5
 type TargetOption = Target & {
   name: string
   title: string
+  /** A film's original title, when it differs from `title`. */
+  original?: string | null
   meta: string
   rank: number
 }
@@ -1141,9 +1148,10 @@ function TargetResults({
   const options: TargetOption[] = [
     ...films.map((film) => ({
       id: film.id,
-      label: PERSON.targetChip(filmText(film), PERSON.filmKind),
-      name: filmText(film),
-      title: filmText(film),
+      label: PERSON.targetChip(foundText(film), PERSON.filmKind),
+      name: foundText(film),
+      title: foundText(film),
+      original: foundTitle(film).original,
       meta: [PERSON.filmKind, film.directors.join(', '), votes(film.votes)]
         .filter((part) => part !== '')
         .join(' · '),
@@ -1182,6 +1190,7 @@ function TargetResults({
               >
                 <FilmTitle
                   title={option.title}
+                  original={option.original}
                   titleClassName="font-semibold"
                 />
                 <span className="text-meta text-ink-2">{option.meta}</span>
@@ -1447,7 +1456,7 @@ function useFilmLabels(
             answer && 'found' in answer
               ? answer.found.films.find((f) => f.id === id)
               : undefined
-          if (live && film) onLabel(id, filmText(film))
+          if (live && film) onLabel(id, foundText(film))
         },
         () => undefined,
       )
