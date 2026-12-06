@@ -249,6 +249,10 @@ function Header({
         </p>
       )}
       <Chips film={film} />
+      {/* Who put the film forward (#506): no Fato, only who asked. */}
+      {film.nomination && (
+        <p className="font-display text-meta text-ink">{film.nomination}</p>
+      )}
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
           {[

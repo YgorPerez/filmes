@@ -285,6 +285,7 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
+export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
 export {
   guestImportAuthor,
   joinSession,
