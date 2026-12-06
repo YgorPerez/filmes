@@ -183,7 +183,7 @@ export async function appOwnPrograms(viewer: string) {
 }
 
 /** Meu gosto's Programas route for the app. */
-export const servePrograms = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const servePrograms = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return programsAction(request, owner, appPrograms(), origin)
 }

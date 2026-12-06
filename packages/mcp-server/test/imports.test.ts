@@ -4,7 +4,7 @@
 // the tools; the IMDb CSV is text, and goes through the tool (#285), as does Simkl's
 // backup JSON (#299). TMDB answers from the recordings; nothing touches the network.
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { importLetterboxd, importTrakt, type Vars } from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
@@ -185,7 +185,7 @@ describe('import', () => {
       stated: 0,
       watchlist: 0,
     })
-    assert.equal(existsSync(join(fixture.data, imported.file)), false)
+    assert.equal(fixture.docs.exists(imported.file), false)
     assert.equal(
       (await c.error('import', { person: 'teo', remove: imported.file })).error
         .code,

@@ -55,6 +55,23 @@ const migrations: readonly string[] = [
     scope TEXT NOT NULL, resource TEXT NOT NULL, email TEXT,
     denied INTEGER NOT NULL DEFAULT 0, polled_at INTEGER NOT NULL DEFAULT 0,
     expires_at INTEGER NOT NULL) STRICT;`,
+  // The account of a web session (#497): the gate is the account, which
+  // Google's `sub` names, and no longer the e-mail. A session from before
+  // has none and finds it by its e-mail.
+  `ALTER TABLE web_sessions ADD COLUMN account TEXT;`,
+  // The sign-ups of the last hour (#527), by the hash of the client's IP:
+  // the login callback refuses a new account past `[sign_ups]
+  // per_hour_per_ip` of `config/limits.toml`, and drops each row an hour
+  // after it was written.
+  `CREATE TABLE sign_ups (ip_hash TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+  CREATE INDEX sign_ups_ip ON sign_ups (ip_hash, at);`,
+  // The MCP connector on accounts (#524): a grant keeps its account, and so
+  // do the code and the device code that lead to one. `email` stays, NOT
+  // NULL, for the image of before during a deploy. A grant from before has
+  // none: its e-mail finds the account once, and the grant keeps it.
+  `ALTER TABLE oauth_codes ADD COLUMN account TEXT;
+  ALTER TABLE oauth_grants ADD COLUMN account TEXT;
+  ALTER TABLE oauth_device_codes ADD COLUMN account TEXT;`,
 ]
 
 export const tokenHash = (token: string) =>

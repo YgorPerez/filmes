@@ -3,7 +3,7 @@
 // tests/fixture/imdb/vera.csv, three films of the Catálogo and a TV
 // episode outside it.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -61,7 +61,7 @@ describe('importImdb', () => {
     expect(report.newFile).toBe(true)
     const sha = createHash('sha256').update(VERA_CSV).digest('hex')
     expect(report.file).toBe(`imports/vera/imdb-${sha}.csv`)
-    expect(readFileSync(join(fixture.data, report.file))).toEqual(VERA_CSV)
+    expect(fixture.docs.bytes(report.file)).toEqual(VERA_CSV)
     expect(report.facts).toEqual({ ratings: 3, watchlist: 0 })
     expect(report.newFacts).toEqual({ ratings: 3, watchlist: 0 })
     expect(report.outsideCatalog).toEqual([
@@ -171,7 +171,7 @@ describe('importImdb', () => {
     expect((await fixture.run(importCsv(csv))).output).toEqual({
       error: { code: 'invalid_file', message },
     })
-    expect(existsSync(join(fixture.data, 'imports/vera'))).toBe(false)
+    expect(fixture.docs.exists('imports/vera')).toBe(false)
   })
 
   test('bytes that are not UTF-8 are invalid_file', async () => {
@@ -209,7 +209,7 @@ describe('personImports', () => {
       watchlist: 0,
     })
     expect(await ratingsOf(fixture, 'vera')).toEqual([])
-    expect(existsSync(join(fixture.data, file))).toBe(false)
+    expect(fixture.docs.exists(file)).toBe(false)
   })
 })
 

@@ -53,6 +53,18 @@ export const JoinNameTaken: Story = {
   },
 }
 
+/** The Session Dono's Conta is at its quota of Pessoas (#527). */
+export const JoinOverQuota: Story = {
+  render: () => (
+    <GuestJoin session="s" token="k" owner="Bruno" refusal="limite" />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(GUEST_JOIN.refusals.limite),
+    ).toBeVisible()
+  },
+}
+
 export const TasteInvite: Story = {
   render: () => <GuestTasteInvite href="/participar/importar" />,
 }

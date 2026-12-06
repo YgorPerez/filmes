@@ -11,7 +11,8 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { parseAction, type PersonAction } from '#/content/person-action'
 import type { NewPersonForm } from '#/content/person-create'
-import { ownersFromDataRepo, type Owner } from './owners'
+import type { Owner } from './owners'
+import { peopleDirectory } from './people-directory'
 import {
   ownerAuthor,
   peopleFromEngine,
@@ -482,6 +483,8 @@ describe('personCreateAction', () => {
     ['invalid_usage', 'invalid_email', 'email'],
     ['invalid_usage', 'email_not_owner', 'email'],
     ['invalid_usage', 'email_taken', 'email-usado'],
+    ['quota_exceeded', 'people_quota', 'limite-pessoas'],
+    ['rate_limited', undefined, 'indisponivel'],
     ['invalid_usage', undefined, 'indisponivel'],
     ['missing_database', undefined, 'falha'],
   ])('says why the engine refused: %s %s', async (code, reason, refusal) => {
@@ -901,7 +904,10 @@ const useAccessForm = () => {
       ? response.headers.get('Location')
       : response.status
   }
-  const owners = ownersFromDataRepo(fixture.data)
+  const directory = peopleDirectory(engine)
+  const owners = {
+    ownerByEmail: (email: string) => directory.byEmail(email, true),
+  }
   return { fixture, engine, people, send, owners }
 }
 
@@ -909,14 +915,14 @@ describe('access (#166)', () => {
   it('lets an admin make a Pessoa a Dono, who is not admin', async () => {
     const { fixture, engine, send, owners } = useAccessForm()
     try {
-      expect(owners.ownerByEmail('quim@example.org')).toBeNull()
+      expect(await owners.ownerByEmail('quim@example.org')).toBeNull()
       expect(
         await send(ADMIN, 'quim', {
           acao: 'dar-acesso',
           email: 'Quim@Example.org',
         }),
       ).toBe('/pessoas/quim?feito=acesso-dado&em=acesso#acesso')
-      expect(owners.ownerByEmail('quim@example.org')).toEqual({
+      expect(await owners.ownerByEmail('quim@example.org')).toEqual({
         person: 'quim',
         name: 'Quim',
         email: 'quim@example.org',
@@ -944,8 +950,8 @@ describe('access (#166)', () => {
       expect(await grant('vera', 'v@example.org')).toBe(
         '/pessoas/vera?erro=ja-dono&em=acesso#acesso',
       )
-      expect(owners.ownerByEmail('quim@x')).toBeNull()
-      expect(owners.ownerByEmail('v@example.org')).toBeNull()
+      expect(await owners.ownerByEmail('quim@x')).toBeNull()
+      expect(await owners.ownerByEmail('v@example.org')).toBeNull()
     } finally {
       await engine.dispose()
     }
@@ -963,8 +969,10 @@ describe('access (#166)', () => {
         }),
       ).toBe(403)
       expect(await send(BRUNO, 'vera', { acao: 'tirar-acesso' })).toBe(403)
-      expect(owners.ownerByEmail('quim@example.org')).toBeNull()
-      expect(owners.ownerByEmail('vera@example.org')?.person).toBe('vera')
+      expect(await owners.ownerByEmail('quim@example.org')).toBeNull()
+      expect((await owners.ownerByEmail('vera@example.org'))?.person).toBe(
+        'vera',
+      )
     } finally {
       await engine.dispose()
     }
@@ -976,11 +984,13 @@ describe('access (#166)', () => {
       expect(await send(ADMIN, 'bruno', { acao: 'tirar-acesso' })).toBe(
         '/meu-gosto?erro=proprio-acesso&em=acesso#acesso',
       )
-      expect(owners.ownerByEmail('bruno@example.org')?.person).toBe('bruno')
+      expect((await owners.ownerByEmail('bruno@example.org'))?.person).toBe(
+        'bruno',
+      )
       expect(await send(ADMIN, 'vera', { acao: 'tirar-acesso' })).toBe(
         '/pessoas/vera?feito=acesso-tirado&em=acesso#acesso',
       )
-      expect(owners.ownerByEmail('vera@example.org')).toBeNull()
+      expect(await owners.ownerByEmail('vera@example.org')).toBeNull()
       const page = await personPage('vera', people, ADMIN)
       expect(page).toMatchObject({ owner: false, access: { email: null } })
     } finally {

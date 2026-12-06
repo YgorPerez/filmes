@@ -17,6 +17,7 @@ import { Effect } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
+import { checkOpenSessionsQuota } from '../data/limits.ts'
 import { syncAttendeesTrakt } from '../imports/trakt-sync.ts'
 import {
   isMapping,
@@ -384,6 +385,8 @@ const recommendInSession = (
         '--manter só vale com --sessao: são os filmes da versão anterior que ficam',
       )
     const session = request.session || undefined
+    // A new Session within the Conta's quota (#527), before the work.
+    if (session === undefined) yield* checkOpenSessionsQuota
     // A new Session reads the Presentes' Trakt first (#269).
     const synced =
       session === undefined

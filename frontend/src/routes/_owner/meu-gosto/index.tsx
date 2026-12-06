@@ -1,34 +1,56 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readQueue } from '#/content/imports'
+import { readMyModeration } from '#/content/moderation'
+import { moderationSearch } from '#/content/moderation-form'
 import { isProgramAnswer } from '#/content/programs'
 import { readMyPrograms } from '#/content/programs-page'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readMyStart, readPersonPage } from '#/content/people'
+import { profileNotice, readProfileSwitch } from '#/content/profile'
 import { readStremioPanel } from '#/content/stremio-page'
 import { readTraktPage } from '#/content/trakt'
+import { BlockedPeople } from '#/ui/blocked-people'
+import { HiddenNotice } from '#/ui/hidden-notice'
+import { ModerationStatus } from '#/ui/moderation-status'
 import { PersonScreen } from '#/ui/person'
+import { ProfileSwitch } from '#/ui/profile-switch'
 import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218): her Notas,
 // what the setup guide left (the connector, the skipped steps), then her
-// taste (#222).
+// taste (#222), the switch of her Perfil (#594) and, at the foot, whom she
+// blocks and, when an admin hid her Perfil, the notice (#604).
 export const Route = createFileRoute('/_owner/meu-gosto/')({
   staticData: { wide: true },
-  validateSearch: (search) => ({
+  validateSearch: (search: Record<string, unknown>) => ({
     ...personSearch(search),
+    ...moderationSearch(search),
+    perfil: profileNotice(search.perfil),
     // What her "Programas" did (#635).
     programa: isProgramAnswer(search.programa) ? search.programa : undefined,
   }),
   loader: async ({ context }) => {
-    const [page, start, trakt, queue, taste, programs, stremio] =
+    const [
+      page,
+      start,
+      trakt,
+      queue,
+      taste,
+      profile,
+      moderation,
+      programs,
+      stremio,
+    ] =
       await Promise.all([
         readPersonPage({ data: context.owner.person }),
         readMyStart(),
         readTraktPage(),
         readQueue(),
         readTasteSummary(),
+        readProfileSwitch(),
+        readMyModeration(),
         readMyPrograms(),
         readStremioPanel({ data: context.owner.person }),
       ])
@@ -45,6 +67,8 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
           : null,
       pending,
       taste,
+      profile,
+      moderation,
       programs,
       stremio,
     }
@@ -54,17 +78,19 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
 
 function MyTasteRoute() {
   const { owner } = Route.useRouteContext()
+  const search = Route.useSearch()
+  const { feito, erro, em, campo, editar, item, perfil, programa } = search
   const {
-    feito,
-    erro,
-    em,
-    campo,
-    editar,
-    item,
-    programa,
-    stremio: said,
-  } = Route.useSearch()
-  const { page, start, trakt, pending, taste, programs, stremio } =
+    page,
+    start,
+    trakt,
+    pending,
+    taste,
+    profile,
+    moderation,
+    programs,
+    stremio,
+  } =
     Route.useLoaderData()
   return (
     <PersonScreen
@@ -74,6 +100,15 @@ function MyTasteRoute() {
       trakt={trakt}
       pending={pending}
       taste={taste}
+      profile={
+        profile && (
+          <ProfileSwitch
+            handle={profile.handle}
+            open={profile.public}
+            notice={perfil}
+          />
+        )
+      }
       notice={feito}
       refusal={erro}
       spot={em}
@@ -82,8 +117,20 @@ function MyTasteRoute() {
       saved={item}
       programs={<ProgramList programs={programs} answer={programa} />}
       stremio={
-        <StremioSection slug={owner.person} panel={stremio} answer={said} />
+        <StremioSection
+          slug={owner.person}
+          panel={stremio}
+          answer={search.stremio}
+        />
       }
-    />
+      banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
+    >
+      <BlockedPeople people={moderation.blocked}>
+        <ModerationStatus
+          notice={search.moderacao}
+          refusal={search['moderacao-erro']}
+        />
+      </BlockedPeople>
+    </PersonScreen>
   )
 }

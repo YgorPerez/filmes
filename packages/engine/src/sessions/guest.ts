@@ -25,8 +25,10 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import { checkPeopleQuota } from '../data/limits.ts'
 import { syncPerson } from '../people/facts.ts'
 import { createPerson, readPeople } from '../people/people.ts'
+import { keepFor } from '../people/visibility.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { sessionOwner } from './feedback.ts'
@@ -118,7 +120,15 @@ export const joinSession = (request: JoinSessionRequest) =>
     const front = yield* openSessionFront(session)
     const author = yield* authorFor(yield* sessionOwner(session))
     const again = yield* guestNamed(front, name)
-    const person = again?.slug ?? (yield* createGuest(session, name, author))
+    let person = again?.slug
+    if (person === undefined) {
+      // The Session Dono's Conta keeps her (#516), within its quota (#527).
+      const owner = front.get('owner')
+      const keeper = typeof owner === 'string' ? owner : null
+      yield* checkPeopleQuota(keeper)
+      person = yield* createGuest(session, name, author)
+      yield* keepFor(keeper, person)
+    }
     const current = yield* openSessionFront(session)
     const attendees = sessionAttendees(current)
     if (attendees.includes(person)) return { person, redone: null }
