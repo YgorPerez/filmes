@@ -15,10 +15,7 @@ import type {
 } from '../constraints.ts'
 import { childModule, type ChildRequest } from './child.ts'
 import { durationModule, type DurationRequest } from './duration.ts'
-import {
-  minDurationModule,
-  type MinDurationRequest,
-} from './min-duration.ts'
+import { minDurationModule, type MinDurationRequest } from './min-duration.ts'
 import { languageModule, type LanguageRequest } from './language.ts'
 import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
 import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
