@@ -14,6 +14,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { POST_FAILED } from './kit/status'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
@@ -51,6 +53,7 @@ const OPTIONS = {
   moods: [],
   noMoods: [],
   presets: [],
+  sliders: [POPULARITY],
 }
 
 beforeEach(() => {
@@ -218,4 +221,19 @@ it('keeps the id of a film it cannot name', async () => {
   expect(
     screen.getByRole('button', { name: CATALOG_SEARCH.remove('tt0000000') }),
   ).toBeTruthy()
+})
+
+it('opens the Painel from its line, and Pronto or Esc closes it', async () => {
+  render(<NewSession options={OPTIONS} />)
+  const user = userEvent.setup()
+  const panel = document.getElementById('painel')
+  expect(panel?.className).toContain('max-[899px]:hidden')
+  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  expect(panel?.className).toContain('max-[899px]:fixed')
+  expect(document.activeElement).toBe(panel)
+  await user.click(screen.getByRole('button', { name: DJ_PANEL.done }))
+  expect(panel?.className).toContain('max-[899px]:hidden')
+  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  await user.keyboard('{Escape}')
+  expect(panel?.className).toContain('max-[899px]:hidden')
 })

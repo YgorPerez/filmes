@@ -2,6 +2,7 @@
 // "Ler" read, refused, and without the engine.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { POPULARITY } from './dj-panel.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
@@ -29,6 +30,7 @@ const meta = {
         },
         { name: 'Encontro', fields: { moods: ['tenso'], unseen: true } },
       ],
+      sliders: [POPULARITY],
     },
   },
 } satisfies Meta<typeof NewSession>

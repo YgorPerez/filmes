@@ -11,7 +11,9 @@
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
 // `sem-lento`, `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
 // Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
-// `todos` | `tanto-faz`, the Série na ordem, #165).
+// `todos` | `tanto-faz`, the Série na ordem, #165). The Painel (#493): one
+// `painel-<slider>` per slider, its step from 1 to 5, next to
+// `painel-<slider>-padrao`, its default step, which the request leaves out.
 
 import { all, field, oneOf, within } from './form-fields'
 
@@ -62,6 +64,9 @@ export type SessionRequestForm = {
   noMoods?: string[]
   onlyMoods?: string[]
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
+  /** The Painel's steps off the default, by slider (the engine's
+   * `Panel`). */
+  panel?: Readonly<Record<string, number>>
 }
 
 /** Why not, in `?erro=`. */
@@ -184,6 +189,28 @@ function seriesOrder(form: FormData) {
     : SERIES_ORDER_CHOICES[choice]
 }
 
+const PANEL = 'painel-'
+const DEFAULT = '-padrao'
+
+/** The field of a slider's step, and the one of its default step. */
+export const panelField = (slider: string) => `${PANEL}${slider}`
+export const panelDefaultField = (slider: string) =>
+  `${PANEL}${slider}${DEFAULT}`
+
+/** The Painel's steps off the default (#493); undefined when every
+ * slider is at its default. A step outside 1 to 5 is `pedido`. */
+function panelOf(form: FormData): Record<string, number> | undefined {
+  const steps: Record<string, number> = {}
+  for (const name of new Set(form.keys())) {
+    if (!name.startsWith(PANEL) || name.endsWith(DEFAULT)) continue
+    const step = integer(form, name, [1, 5], 'pedido')
+    if (step === undefined) continue
+    if (field(form, `${name}${DEFAULT}`) === String(step)) continue
+    steps[name.slice(PANEL.length)] = step
+  }
+  return Object.keys(steps).length > 0 ? steps : undefined
+}
+
 /** Drops the absent fields, so the request holds only what was asked. */
 const present = <T extends object>(value: T): T =>
   Object.fromEntries(
@@ -209,6 +236,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
     seriesOrder: seriesOrder(form),
+    panel: panelOf(form),
   })
 
 function read(form: FormData): SessionRequestForm {
@@ -282,5 +310,6 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
     seriesOrder: seriesOrder(form),
+    panel: loose(() => panelOf(form)),
   })
 }

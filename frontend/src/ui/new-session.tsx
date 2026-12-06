@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
@@ -16,6 +16,7 @@ import type {
   RequestOptions,
   SessionPreset,
 } from '#/platform/sessions'
+import { DjPanel, DjSummary, usePanel } from './dj-panel'
 import { ImportsFrame } from './imports'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
@@ -305,8 +306,8 @@ function presetSummary(fields: SessionPreset['fields']): string {
 }
 
 /** The night the form asks for so far, as the shelf label would say it:
- * who ("você", "vocês dois"), the duration, the Climas and the
- * Restrições. */
+ * who ("você", "vocês dois"), the duration and the Restrições; the
+ * Climas go on the Painel's line (#493). */
 function nightOf(data: FormData, options: RequestOptions): string[] {
   const people = data.getAll('presentes').map(String)
   const one = options.people.find((p) => p.person === people[0])
@@ -321,7 +322,6 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
   return [
     who,
     durationOf(Number(data.get('duracao'))),
-    ...data.getAll('climas').map(String),
     ...limitsOf(data),
   ].filter((item): item is string => item !== null)
 }
@@ -409,18 +409,27 @@ const startingFields = (
 
 /** The night the form asks for so far, kept as the Dono changes it: on
  * the bar by Recomendar (#272). */
-function useNight(options: RequestOptions) {
+function useNight(options: RequestOptions, asked: Asked) {
   const [night, setNight] = useState<string[] | null>(null)
-  const listen = (event: FormEvent<HTMLFormElement>) =>
-    setNight(nightOf(new FormData(event.currentTarget), options))
-  // What the form starts with, once it is in the page.
-  const start = useCallback(
-    (form: HTMLFormElement | null) => {
-      if (form) setNight(nightOf(new FormData(form), options))
+  const [moods, setMoods] = useState<readonly string[]>(asked.moods ?? [])
+  const read = useCallback(
+    (form: HTMLFormElement) => {
+      const data = new FormData(form)
+      setNight(nightOf(data, options))
+      setMoods(data.getAll('climas').map(String))
     },
     [options],
   )
-  return { night, listen, start }
+  const listen = (event: FormEvent<HTMLFormElement>) =>
+    read(event.currentTarget)
+  // What the form starts with, once it is in the page.
+  const start = useCallback(
+    (form: HTMLFormElement | null) => {
+      if (form) read(form)
+    },
+    [read],
+  )
+  return { night, moods, listen, start }
 }
 
 function NewSessionForm({
@@ -451,7 +460,13 @@ function NewSessionForm({
   )
   const { onSubmit, busy, failed } = useFetchForm(onAnswer)
   const films = useChosenFilms(similar)
-  const { night, listen, start } = useNight(options)
+  const { night, moods, listen, start } = useNight(options, asked)
+  const panel = usePanel(options.sliders, asked.panel, asked.moods)
+  const said = refused && (
+    <div ref={alert}>
+      <Alert>{SESSIONS.refusals[refused]}</Alert>
+    </div>
+  )
   return (
     <form
       ref={start}
@@ -462,19 +477,7 @@ function NewSessionForm({
       onChange={listen}
       className="flex flex-col gap-3xl"
     >
-      {/* Enter in any field sends the form, as before "Ler" came above:
-          the first submit button is the one Enter presses. With a search
-          not run yet in its field, the server searches instead
-          (`searchAsked`). */}
-      <button type="submit" name="tecla" value="enter" hidden>
-        {form.submit}
-      </button>
-      {note && <input type="hidden" name="nota" value={note} />}
-      {refused && (
-        <div ref={alert}>
-          <Alert>{SESSIONS.refusals[refused]}</Alert>
-        </div>
-      )}
+      <FormHead note={note}>{said}</FormHead>
       <PostFailed failed={failed} />
       <Sentence
         text={asked.request}
@@ -486,27 +489,18 @@ function NewSessionForm({
       />
       <AttendeeOptions people={options.people} selected={asked.attendees} />
       <Presets presets={options.presets} busy={busy} />
-      <Moods moods={options.moods} asked={asked} />
-      <Section id="duracao" title={form.time}>
-        <div className={grid}>
-          <TextField
-            name="duracao"
-            type="number"
-            min={1}
-            label={form.duration}
-            hint={form.durationHint}
-            defaultValue={inputValue(asked.maxDuration)}
-          />
-        </div>
-      </Section>
+      <DjPanel
+        id="painel"
+        sliders={options.sliders}
+        moods={options.moods}
+        chosen={asked.moods}
+        panel={panel}
+        live={live}
+      />
+      <Duration minutes={asked.maxDuration} />
       <div className="flex flex-col gap-sm">
         <Similar
-          open={
-            search !== null ||
-            similar !== undefined ||
-            refused === 'parecido' ||
-            films.chosen.length > 0
-          }
+          open={similarOpen(search, similar, refused, films.chosen)}
           search={search}
           similar={similar}
           pick={pick}
@@ -514,8 +508,65 @@ function NewSessionForm({
         />
         <Details options={options} asked={asked} refused={refused} />
       </div>
-      <RecommendBar night={night} busy={busy} />
+      <RecommendBar night={night} busy={busy}>
+        <DjSummary
+          panel="painel"
+          sliders={options.sliders}
+          steps={panel.steps}
+          moods={moods}
+          onOpen={live ? panel.onOpen : undefined}
+        />
+      </RecommendBar>
     </form>
+  )
+}
+
+/** The form's first lines: the hidden Enter button, the note "Ler" left
+ * and the refusal (`children`). */
+function FormHead({ note, children }: { note?: string; children: ReactNode }) {
+  return (
+    <>
+      {/* Enter in any field sends the form, as before "Ler" came above:
+          the first submit button is the one Enter presses. With a search
+          not run yet in its field, the server searches instead
+          (`searchAsked`). */}
+      <button type="submit" name="tecla" value="enter" hidden>
+        {SESSIONS.form.submit}
+      </button>
+      {note && <input type="hidden" name="nota" value={note} />}
+      {children}
+    </>
+  )
+}
+
+/** "Parecido com" comes open with a search, a film or a refusal about
+ * it. */
+const similarOpen = (
+  search: SearchAnswer | null,
+  similar: string | undefined,
+  refused: SessionRequestRefusal | undefined,
+  chosen: readonly ChosenFilm[],
+) =>
+  search !== null ||
+  similar !== undefined ||
+  refused === 'parecido' ||
+  chosen.length > 0
+
+function Duration({ minutes }: { minutes: number | undefined }) {
+  const { form } = SESSIONS
+  return (
+    <Section id="duracao" title={form.time}>
+      <div className={grid}>
+        <TextField
+          name="duracao"
+          type="number"
+          min={1}
+          label={form.duration}
+          hint={form.durationHint}
+          defaultValue={inputValue(minutes)}
+        />
+      </div>
+    </Section>
   )
 }
 
@@ -552,19 +603,25 @@ function Details({
 function RecommendBar({
   night,
   busy,
+  children,
 }: {
   night: readonly string[] | null
   busy: string | null
+  /** The Painel's line, above the rest (#493). */
+  children: ReactNode
 }) {
   const { form } = SESSIONS
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
-      <p className="min-w-0 font-display text-label text-ink-2 uppercase">
-        {night?.join(' · ')}
-      </p>
-      <Submit variant="primary" disabled={busy !== null} className="shrink-0">
-        {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
-      </Submit>
+    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+      {children}
+      <div className="flex items-center justify-between gap-md">
+        <p className="min-w-0 font-display text-label text-ink-2 uppercase">
+          {night?.join(' · ')}
+        </p>
+        <Submit variant="primary" disabled={busy !== null} className="shrink-0">
+          {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
+        </Submit>
+      </div>
     </div>
   )
 }

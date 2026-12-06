@@ -15,6 +15,8 @@ import {
   readPeople,
   listSessions,
   mergeReadFields,
+  panelSliders,
+  type PanelSlider,
   readMoods,
   readPresets,
   readRequest,
@@ -77,13 +79,14 @@ export type SessionPreset = Preset
 
 /** What the form offers: every Pessoa (the logged-in Dono first, and
  * checked), the Climas, the Climas "Nada de" can turn away (all but those
- * of popularity, which have nothing to remove by, #387) and the
- * Programas. */
+ * of popularity, which have nothing to remove by, #387), the Programas
+ * and the Painel's sliders (#493). */
 export type RequestOptions = {
   people: SessionPerson[]
   moods: string[]
   noMoods: string[]
   presets: readonly SessionPreset[]
+  sliders: readonly PanelSlider[]
 }
 
 /** What the screens and the form need from the engine. */
@@ -171,10 +174,13 @@ export function sessionsFromEngine(
       if (moods.exitCode !== 0) return moods
       const presets = await run(readPresets)
       if (presets.exitCode !== 0) return presets
+      const sliders = await run(panelSliders)
+      if (sliders.exitCode !== 0) return sliders
       return ok({
         people: known.output,
         ...moodChoices(moods.output),
         presets: presets.output,
+        sliders: sliders.output,
       })
     },
     presets: () => run(readPresets),
