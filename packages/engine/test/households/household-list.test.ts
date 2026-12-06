@@ -3,8 +3,6 @@
 // on the Regra's score and the line "na lista da Casa (X pôs)", which is
 // not a Fato and changes nobody's utility.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
   addToHouseholdList,
@@ -66,9 +64,7 @@ test('a member puts films on the list, the latest first, and takes them off', as
       expect.objectContaining({ film: JARDIM, addedBy: 'bruno' }),
     ],
   })
-  expect(
-    readFileSync(join(fixture.data, 'households', `${CASA}.md`), 'utf8'),
-  ).toContain(
+  expect(fixture.docs.read(`households/${CASA}.md`)).toContain(
     `list:\n- {film: ${JARDIM}, added_by: bruno, added_on: 2026-11-20}\n`,
   )
 
@@ -226,9 +222,9 @@ test('the Session records its Casa, its redo keeps it, and the Cartaz says the l
       household: CASA,
     }),
   )
-  const file = join(fixture.data, opened.session.file)
-  expect(readFileSync(file, 'utf8')).toContain(`household: ${CASA}\n`)
-  expect(readFileSync(file, 'utf8')).toContain(
+  const file = opened.session.file
+  expect(fixture.docs.read(file)).toContain(`household: ${CASA}\n`)
+  expect(fixture.docs.read(file)).toContain(
     'household_list: na lista da Casa (Iara pôs)',
   )
 
@@ -249,9 +245,9 @@ test('the Session records its Casa, its redo keeps it, and the Cartaz says the l
 
 test('a list written by hand reads, and one that is not a list refuses', async () => {
   const fixture = useFixture()
-  const file = join(fixture.data, 'households', `${CASA}.md`)
-  const head = readFileSync(file, 'utf8').replace(/---\n$/, '')
-  writeFileSync(
+  const file = `households/${CASA}.md`
+  const head = fixture.docs.read(file).replace(/---\n$/, '')
+  fixture.docs.write(
     file,
     `${head}list:\n- {film: tt0000001, added_by: quem-saiu, added_on: '2026-11-02'}\n---\n`,
   )
@@ -275,7 +271,7 @@ test('a list written by hand reads, and one that is not a list refuses', async (
     ],
   })
 
-  writeFileSync(file, `${head}list: [tt9000301]\n---\n`)
+  fixture.docs.write(file, `${head}list: [tt9000301]\n---\n`)
   expect(
     await errorOf(
       fixture.run(readHouseholdList({ household: CASA }), undefined, AS_BRUNO),

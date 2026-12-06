@@ -1,7 +1,5 @@
 // A Casa's Serviços (#494): the streaming services of Brazil, from TMDB's
 // provider list (JustWatch's data), and the ones a Casa says it has.
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
   JUSTWATCH_ATTRIBUTION,
@@ -103,9 +101,9 @@ test('sets and reads a Casa’s services, in the order given, each once', async 
       )
     ).services,
   ).toEqual([307, 8])
-  expect(
-    readFileSync(join(fixture.data, 'households', 'casa-do-bruno.md'), 'utf8'),
-  ).toContain('created_on: 2026-11-01\nservices: [307, 8]\n')
+  expect(fixture.docs.read('households/casa-do-bruno.md')).toContain(
+    'created_on: 2026-11-01\nservices: [307, 8]\n',
+  )
 })
 
 test('refuses a provider id that is no service of Brazil, and writes nothing', async () => {
@@ -139,13 +137,15 @@ test('refuses a provider id that is no service of Brazil, and writes nothing', a
 
 test('without TMDB, a Casa keeps or drops the services it has but gains none', async () => {
   const fixture = useFixture()
-  const file = join(fixture.data, 'households', 'casa-do-bruno.md')
-  writeFileSync(
+  const file = 'households/casa-do-bruno.md'
+  fixture.docs.write(
     file,
-    readFileSync(file, 'utf8').replace(
-      'created_on: 2026-11-01\n',
-      'created_on: 2026-11-01\nservices: [8, 307]\n',
-    ),
+    fixture.docs
+      .read(file)
+      .replace(
+        'created_on: 2026-11-01\n',
+        'created_on: 2026-11-01\nservices: [8, 307]\n',
+      ),
   )
   expect(
     (
@@ -191,13 +191,15 @@ test('a Dono who is not a member sets no services', async () => {
 
 test('a services key that is no list of ids is invalid data', async () => {
   const fixture = useFixture()
-  const file = join(fixture.data, 'households', 'casa-do-bruno.md')
-  writeFileSync(
+  const file = 'households/casa-do-bruno.md'
+  fixture.docs.write(
     file,
-    readFileSync(file, 'utf8').replace(
-      'created_on: 2026-11-01\n',
-      'created_on: 2026-11-01\nservices: [netflix]\n',
-    ),
+    fixture.docs
+      .read(file)
+      .replace(
+        'created_on: 2026-11-01\n',
+        'created_on: 2026-11-01\nservices: [netflix]\n',
+      ),
   )
   expect(
     (
