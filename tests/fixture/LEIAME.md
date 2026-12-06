@@ -373,5 +373,6 @@ Os testes de `packages/engine/test/stats/` contam à mão as Estatísticas do Br
 - Totais: 11 filmes, 1.186 minutos (112 + 98 + 121 + 101 + 95 + 126 + 110 + 118 + 105 + 92 + 108), 5 diretores (01 a 05) e 2 países. Os países são arestas `pais` só para isso: Brasil (`Q9061001`) em O Farol de Areia (101), Maré Baixa (102) e Inverno em Lisboa (402); Portugal (`Q9061002`) em Fronteira (401) e Inverno em Lisboa (402). O `pais` não é caminho de conteúdo, então não muda Recomendação nenhuma.
 - Notas de 1 a 10: 2 (501), 4 (503), 7 (303), 8 quatro vezes (103, 202, 301, 402), 9 duas (102, 201) e 10 duas (101, 401); média 83 / 11.
 - Décadas: 2000 com 1 filme (401, média 10), 2010 com 9 (média 69 / 9) e 2020 com 1 (503, média 4).
+- Contra o IMDb (#616): os filmes do Bruno não têm nota do IMDb, então a seção sai vazia. O teste dá Notas à Olga em As Horas Lentas (9, IMDb 7,4: +1,6), Sombra Morna (4, IMDb 6,5: −2,5), Obra-Prima (10, IMDb 8,5: +1,5), Quase Igual (6, IMDb 6,5: −0,5) e O Farol de Areia (8, sem nota do IMDb, fora): média +0,025, metade acima do IMDb.
 
 Rolo Perdido (`tt9061001`, 1975) não tem duração e tem 0 votos, para nunca ser Candidato: o teste o marca como Já visto da Olga e ele conta à parte, "sem duração".
