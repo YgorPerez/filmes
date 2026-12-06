@@ -1,7 +1,7 @@
 // Imports (map #72, W5): a Pessoa's Letterboxd and Trakt exports, her
 // IMDb ratings CSV (#285), her Simkl backup (#299), her TV Time backup
-// (#300), her Letterboxd RSS, and the resolution queue the Letterboxd and
-// TV Time imports share.
+// (#300), her Netflix viewing history (#644), her Letterboxd RSS, and the
+// resolution queue the Letterboxd, TV Time and Netflix imports share.
 // The pages read through `Imports`; a Pessoa's forms post to
 // `/importar/<slug>/acao` and the queue's to `/fila/acao`, which run as the
 // logged-in Dono (the commit's author) and go back with what happened.
@@ -14,6 +14,8 @@ import {
   exportSource,
   importImdb,
   importLetterboxd,
+  importMappedCsv,
+  importNetflix,
   importLetterboxdRss,
   importSimkl,
   importTrakt,
@@ -25,6 +27,7 @@ import {
   syncTrakt,
   viewQueueDetailed,
   type Author,
+  type CsvPreview,
   type Engine,
   type ErrorOutput,
   type Outcome,
@@ -49,6 +52,7 @@ import {
   type QueueNotice,
   type QueueRefusal,
 } from '#/content/import-action'
+import type { CsvPreviewAnswer, CsvPreviewRequest } from '#/content/csv-map'
 import { importsPath, QUEUE_PATH } from '#/content/paths'
 import { queueFrom } from '#/content/queue-search'
 import { appEngine, logEngineError } from './engine'
@@ -62,10 +66,10 @@ import {
   ratingsFromEngine,
   tasteSummaryOf,
 } from './ratings'
-import { traktLink } from './trakt'
+import { traktLink } from './trakt-page'
 
 /** Whoever is logged in, as the login reads her (`appPoster`). */
-type LoggedIn = ReturnType<typeof appPoster>['owner']
+type LoggedIn = Awaited<ReturnType<typeof appPoster>>['owner']
 
 /** A TMDB suggestion for a queued film, as the page shows it. */
 export type QueueSuggestion = {
@@ -161,6 +165,8 @@ export type ImportDone = {
   watchlist?: number
   /** Trakt, IMDb, Simkl or TV Time films the Catalog could not resolve. */
   outside?: number
+  /** Netflix: the series episodes the file left out (#644). */
+  series?: number
 }
 
 export type QueueDone = {
@@ -182,6 +188,8 @@ export interface Imports {
     author: Author,
   ): Promise<Outcome<ImportDone>>
   decide(action: QueueAction, author: Author): Promise<Outcome<QueueDone>>
+  /** A mapped CSV's first rows resolved, nothing written (#645). */
+  preview(request: CsvPreviewRequest): Promise<Outcome<CsvPreview>>
 }
 
 const map = async <A, B>(
@@ -314,6 +322,26 @@ function runImport(
           outside: r.outsideCatalog.length,
         }),
       )
+    case 'netflix':
+      return map(
+        run(importNetflix({ person, ...upload(action), author })),
+        (r) => ({ ...filed('netflix', r), series: r.series }),
+      )
+    case 'csv':
+      return map(
+        run(
+          importMappedCsv({
+            person,
+            ...upload(action),
+            mapping: action.mapping,
+            author,
+          }),
+        ),
+        (r): ImportDone =>
+          r.dryRun
+            ? { notice: 'csv', facts: 0 }
+            : { ...filed('csv', r), outside: r.outsideCatalog.length },
+      )
     case 'remove':
       return map(
         run(removeImport({ file: action.file, person, author })),
@@ -384,7 +412,37 @@ export function importsFromEngine(engine: Engine): Imports {
     queue: () => queueOf(run),
     run: (person, action, author) => runImport(run, person, action, author),
     decide: (action, author) => runDecision(run, action, author),
+    preview: ({ person, original, text, mapping }) =>
+      map(
+        run(
+          importMappedCsv({
+            person,
+            original,
+            content: new TextEncoder().encode(text),
+            mapping,
+            // A dry run commits nothing: no one signs it.
+            author: { name: '', email: '' },
+            dryRun: true,
+          }),
+        ),
+        (r) => r.preview,
+      ),
   }
+}
+
+/** The preview the mapper shows, or the engine's reason in its words: a
+ * column the file lacks, a Nota off its scale (#645). */
+export async function csvPreview(
+  request: CsvPreviewRequest,
+  imports: Imports,
+): Promise<CsvPreviewAnswer> {
+  const done = await imports.preview(request)
+  if (done.exitCode === 0) return { ok: true, preview: done.output }
+  const { code, message } = done.output.error
+  if (code === 'invalid_file' || code === 'invalid_usage')
+    return { ok: false, message }
+  logEngineError(done)
+  return { ok: false, message: 'Não deu para ler o CSV agora.' }
 }
 
 /** What a page shows, or null (logged) when the engine cannot run here. */
@@ -411,7 +469,8 @@ export async function importsPage(
 }
 
 /** The upload once its service is known by what the file holds; null when
- * it is none of Letterboxd's, Trakt's, IMDb's, Simkl's or TV Time's. */
+ * it is none of Letterboxd's, Trakt's, IMDb's, Simkl's, TV Time's or
+ * Netflix's. */
 function runOf(action: ImportAction): ImportRun | null {
   if (action.kind !== 'upload') return action
   const source = exportSource(action.content)
@@ -452,6 +511,8 @@ function importRefusal(
     case 'unknown_import':
     case 'ambiguous_import':
       return 'item'
+    case 'quota_exceeded':
+      return 'limite-imports'
     default:
       logEngineError(outcome)
       return failureOf(outcome)
@@ -480,7 +541,7 @@ const query = (fields: Record<string, string | number | undefined>) => {
 }
 
 /** `POST /importar/<slug>/acao`: a Letterboxd, Trakt, Simkl or TV Time ZIP,
- * the IMDb CSV or the Simkl JSON (multipart, told apart by what it holds), the RSS (only with the Pessoa's consent,
+ * the IMDb or Netflix CSV or the Simkl JSON (multipart, told apart by what it holds), the RSS (only with the Pessoa's consent,
  * which the engine does not ask; on her own page the Dono answers for
  * herself), or removing an import; as the logged-in Dono, who signs the
  * commit. */
@@ -526,6 +587,7 @@ export async function importAction(
       iguais: done.repeated || undefined,
       lista: done.watchlist || undefined,
       fora: done.outside,
+      series: done.series || undefined,
     })}`,
   )
 }
@@ -572,19 +634,22 @@ const appImports = () => importsFromEngine(appEngine())
 export const appImportsPage = async (person: string, viewer: string) => {
   const page = await importsPage(person, viewer, appImports())
   return page && page !== 'unknown'
-    ? { ...page, traktLink: traktLink(page.person) }
+    ? { ...page, traktLink: await traktLink(page.person) }
     : page
 }
 
 export const appQueuePage = () => queuePage(appImports())
 
-export const serveImportAction = (request: Request, person: string) => {
-  const { owner, origin } = appPoster(request)
+export const appCsvPreview = (request: CsvPreviewRequest) =>
+  csvPreview(request, appImports())
+
+export const serveImportAction = async (request: Request, person: string) => {
+  const { owner, origin } = await appPoster(request)
   return importAction(request, person, owner, appImports(), origin)
 }
 
-export const serveQueueAction = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveQueueAction = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return queueAction(request, owner, appImports(), origin)
 }
 
@@ -612,7 +677,7 @@ export const appTasteSummary = (owner: { person: string }) =>
   tasteSummaryOf(owner, appRatings())
 
 /** Pronto's route for the app: the logged-in Dono, the process's engine. */
-export const serveRate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveRate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return rateAction(request, owner, appRatings(), origin)
 }

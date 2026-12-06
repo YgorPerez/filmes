@@ -12,12 +12,14 @@ const NAMES: readonly IconName[] = [
   'tools',
   'copy',
   'chart',
+  'share',
   'arrow',
   'plus',
   'upload',
   'check',
   'close',
   'alert',
+  'search',
 ]
 
 const meta = {

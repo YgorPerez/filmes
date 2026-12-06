@@ -1,0 +1,207 @@
+// @vitest-environment jsdom
+// The Galeria's rating mode as the Dono uses it (#569): whose taste, the
+// strip a tap opens (and the digits), the draft Pronto posts, "Não vi"
+// kept in this browser, and the question before leaving with a draft.
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { parseRatingMode } from '#/content/gallery-rating'
+import type { RatingModeView } from '#/platform/gallery-rating'
+import { GALLERY_PAGE } from './gallery.fixture'
+import { GalleryRatingScreen } from './gallery-rating'
+
+afterEach(() => {
+  cleanup()
+  window.localStorage.clear()
+})
+
+const TEO: RatingModeView = {
+  kind: 'page',
+  person: 'teo',
+  name: 'Teo',
+  self: false,
+  rated: 8,
+  needed: 20,
+  gallery: GALLERY_PAGE,
+}
+
+const poster = (name: string | RegExp) =>
+  within(screen.getByRole('list', { name: 'Filmes' })).getByRole('button', {
+    name,
+  })
+
+const strip = () => screen.getByRole('group', { name: /^Nota de / })
+
+const pronto = () => screen.getByRole('button', { name: 'Pronto' })
+
+const posted = () =>
+  parseRatingMode(new FormData(pronto().closest('form') as HTMLFormElement))
+
+describe('GalleryRatingScreen', () => {
+  it('says whose taste and how many Notas of the ruler’s minimum she has', () => {
+    render(<GalleryRatingScreen view={TEO} search={{ pessoa: 'teo' }} />)
+
+    expect(screen.getByText('Avaliando como Teo')).toBeTruthy()
+    expect(
+      screen.getByText('8 de 20 para a régua ler o gosto dela'),
+    ).toBeTruthy()
+    expect(screen.getByText('0 notas')).toBeTruthy()
+    // The phone's button that opens the filters.
+    expect(screen.getByRole('button', { name: 'Filtros' })).toBeTruthy()
+    expect(pronto()).toHaveProperty('disabled', true)
+  })
+
+  it('rates by tap and by the digits, and Pronto posts the draft with the page’s query', async () => {
+    render(
+      <GalleryRatingScreen
+        view={TEO}
+        search={{ pessoa: 'teo', genero: 'Drama' }}
+      />,
+    )
+
+    await userEvent.click(poster('Pequenos Milagres (2019)'))
+    await userEvent.click(
+      within(strip()).getByRole('button', { name: 'Nota 8' }),
+    )
+    await userEvent.click(poster('Noite de Estreia (2022)'))
+    await userEvent.keyboard('0')
+    await userEvent.click(poster('A Ponte (2016)'))
+    await userEvent.click(
+      within(strip()).getByRole('button', { name: 'Vi, sem nota' }),
+    )
+
+    expect(poster('Pequenos Milagres (2019), nota 8')).toBeTruthy()
+    expect(poster('Noite de Estreia (2022), nota 10')).toBeTruthy()
+    expect(screen.getByText('2 notas · 1 vista sem nota')).toBeTruthy()
+    expect(pronto().closest('form')?.getAttribute('action')).toBe(
+      '/galeria/avaliar/enviar?genero=Drama&pessoa=teo',
+    )
+    expect(posted()).toEqual({
+      ratings: [
+        { film: 'tt9000601', rating: 8 },
+        { film: 'tt9000701', rating: 10 },
+      ],
+      seen: ['tt9000801'],
+    })
+  })
+})
+
+describe('GalleryRatingScreen: “Não vi” and leaving', () => {
+  it('hides a “Não vi” film for that Pessoa in this browser, and Esc closes the strip', async () => {
+    const { unmount } = render(
+      <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo' }} />,
+    )
+
+    await userEvent.click(poster('Pequenos Milagres (2019)'))
+    await userEvent.click(
+      within(strip()).getByRole('button', { name: 'Não vi' }),
+    )
+    expect(
+      screen.queryByRole('button', { name: /^Pequenos Milagres/ }),
+    ).toBeNull()
+    await userEvent.click(poster('A Ponte (2016)'))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: /^Nota de / })).toBeNull()
+    unmount()
+
+    render(<GalleryRatingScreen view={TEO} search={{ pessoa: 'teo' }} />)
+    expect(
+      screen.queryByRole('button', { name: /^Pequenos Milagres/ }),
+    ).toBeNull()
+    cleanup()
+    render(
+      <GalleryRatingScreen
+        view={{ ...TEO, person: 'iara', name: 'Iara' }}
+        search={{ pessoa: 'iara' }}
+      />,
+    )
+    expect(poster('Pequenos Milagres (2019)')).toBeTruthy()
+  })
+
+  it('asks before the page goes away with a draft, and not once Pronto is on its way', async () => {
+    const onPending = vi.fn<(count: number) => void>()
+    render(
+      <GalleryRatingScreen
+        view={TEO}
+        search={{ pessoa: 'teo' }}
+        onPending={onPending}
+      />,
+    )
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+
+    expect(leave()).toBe(false)
+    await userEvent.click(poster('Pequenos Milagres (2019)'))
+    await userEvent.keyboard('7')
+    expect(leave()).toBe(true)
+    expect(onPending).toHaveBeenLastCalledWith(1)
+
+    const form = pronto().closest('form') as HTMLFormElement
+    form.addEventListener('submit', (event) => event.preventDefault())
+    await userEvent.click(pronto())
+    expect(leave()).toBe(false)
+    expect(onPending).toHaveBeenLastCalledWith(0)
+  })
+})
+
+describe('GalleryRatingScreen: answers and refusals', () => {
+  it('says what Pronto came back with', () => {
+    const { rerender } = render(
+      <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo', feito: 6 }} />,
+    )
+    expect(screen.getByRole('status').textContent).toBe('6 filmes gravados.')
+
+    rerender(
+      <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo', feito: 1 }} />,
+    )
+    expect(screen.getByRole('status').textContent).toBe('1 filme gravado.')
+
+    rerender(
+      <GalleryRatingScreen
+        view={TEO}
+        search={{ pessoa: 'teo', erro: 'alvo' }}
+      />,
+    )
+    expect(screen.getByRole('status').textContent).toBe(
+      'Um dos filmes não está no Catálogo. Nada foi gravado.',
+    )
+  })
+
+  it('rates for herself, and the filters stay on the rating mode', () => {
+    render(
+      <GalleryRatingScreen
+        view={{ ...TEO, person: 'bruno', name: 'Bruno', self: true, rated: 23 }}
+        search={{}}
+      />,
+    )
+
+    expect(screen.getByText('Avaliando o seu gosto')).toBeTruthy()
+    expect(screen.getByText('23 notas: a régua já lê o seu gosto')).toBeTruthy()
+    const form = screen.getByRole('search', { name: 'Filtros', hidden: true })
+    expect(form.getAttribute('action')).toBe('/galeria/avaliar')
+    expect(
+      within(form).queryByRole('radio', { name: 'Não vi', hidden: true }),
+    ).toBeNull()
+    expect(
+      screen.getByRole('link', { name: 'Mais filmes' }).getAttribute('href'),
+    ).toBe('/galeria/avaliar?paginas=2')
+  })
+
+  it('refuses another Dono, and says when the engine cannot run', () => {
+    const { rerender } = render(
+      <GalleryRatingScreen
+        view={{ kind: 'refused', reason: 'dono' }}
+        search={{ pessoa: 'vera' }}
+      />,
+    )
+    expect(
+      screen.getByText('Esta Pessoa é Dona: ela mesma avalia os filmes dela.'),
+    ).toBeTruthy()
+
+    rerender(<GalleryRatingScreen view={{ kind: 'unavailable' }} search={{}} />)
+    expect(screen.getByText('Não deu para abrir os filmes agora.')).toBeTruthy()
+  })
+})

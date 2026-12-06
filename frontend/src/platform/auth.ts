@@ -1,7 +1,9 @@
-// The web login and the Dono gate. Only a Google email on a Pessoa who is Dono
-// gets a session (map #72), and the gate runs again on every request: the
-// session keeps the email, and `current` looks the Owner up in filmes-dados
-// each time.
+// The web login and the Dono gate. Any verified Google login is an account
+// (#497, ADR 0010), Dono of her own Pessoa: the first one makes the account
+// and the Pessoa, and lands on the home's setup guide. The gate is the
+// account and runs again on every request: the session keeps the account,
+// and `current` asks the engine for its Pessoa each time (#464), so a Pessoa
+// who stops being Dono is out at once.
 //
 // Routes, all under `/auth/`:
 //   GET  /auth/google    starts the Google login
@@ -11,6 +13,9 @@
 // A refusal goes back to `/entrar?recusa=<code>` (`LoginRefusal`).
 
 import { randomBytes } from 'node:crypto'
+import type { ClaimByLink, GoogleIdentity } from '@filmes/engine'
+import { isClaimKey } from '#/content/claim-link-address'
+import { claimLanding, claimsFromEngine } from './claim-link'
 import { openAuthDatabase, tokenHash as hash } from './auth-database'
 import {
   GoogleLogin,
@@ -18,9 +23,10 @@ import {
   stubEndpoints,
   type GoogleEndpoints,
 } from './google-login'
+import { appEngine, appLinkEngine } from './engine'
 import { OAuthServer } from './oauth-server'
-import { ownersFromDataRepo, type Owner, type OwnerDirectory } from './owners'
-import { peopleFromDataRepo } from './people-directory'
+import { accountsFromEngine, type AccountDirectory, type Owner } from './owners'
+import { setRequestAccount } from './request-scope'
 import { serverEnv } from './server-env'
 import type { LoginRefusal } from '#/content/login-refusal'
 
@@ -31,14 +37,28 @@ export type AuthOptions = {
   clientId?: string
   clientSecret?: string
   databasePath: string
-  owners: OwnerDirectory
-  personByEmail?: (email: string) => Owner | null
+  /** The accounts, of the web login and of the MCP connector's (#524). */
+  accounts: AccountDirectory
+  /** The Link de reivindicação's claim (#521); without it, off. */
+  claims?: {
+    claim(chave: string, identity: GoogleIdentity): Promise<ClaimByLink | null>
+  }
   endpoints?: GoogleEndpoints
   fetch?: typeof fetch
   now?: () => number
 }
 
 const SESSION_SECONDS = 30 * 24 * 60 * 60
+const HOUR = 60 * 60 * 1000
+
+/** The hash of the client's IP: the last address of `X-Forwarded-For`, the
+ * one Nginx appends (`nginx/filmes.conf`), since the client may write the
+ * ones before it. Without the header (no Nginx in front), one bucket. */
+function clientIpHash(request: Request) {
+  const forwarded = request.headers.get('x-forwarded-for') ?? ''
+  const ip = forwarded.split(',').at(-1)?.trim() || 'local'
+  return hash(ip)
+}
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
 function redirect(location: string, cookies: string[] = []) {
@@ -97,7 +117,7 @@ export class Auth {
             origin,
             google: this.google,
             database: () => this.database(),
-            owners: options.owners,
+            accounts: options.accounts,
             now: this.now,
           })
         : null
@@ -112,29 +132,45 @@ export class Auth {
     return `${this.sessionName}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${this.secure ? '; Secure' : ''}`
   }
 
-  /** A verified Google email under a live login cookie. */
-  verifiedSession(request: Request): { email: string; hash: string } | null {
+  /** The live login cookie's account (null for a session from before
+   * accounts), its e-mail and the cookie's hash. Not a gate: `current` is. */
+  verifiedSession(
+    request: Request,
+  ): { email: string; account: string | null; hash: string } | null {
     const token = readCookie(request, this.sessionName)
     if (!token || !this.google) return null
     const sessionHash = hash(token)
     const db = this.database()
-    let email: unknown
+    let row: Record<string, unknown> | undefined
     try {
-      email = db
+      row = db
         .prepare(
-          'SELECT email FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
+          'SELECT email, account FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
         )
-        .get(sessionHash, this.now())?.email
+        .get(sessionHash, this.now())
     } finally {
       db.close()
     }
-    return typeof email === 'string' ? { email, hash: sessionHash } : null
+    if (typeof row?.email !== 'string') return null
+    return {
+      email: row.email,
+      account: typeof row.account === 'string' ? row.account : null,
+      hash: sessionHash,
+    }
   }
 
-  /** The Dono of this request, or null. */
-  current(request: Request): Owner | null {
+  /** The Dono of this request: the session's account and its own Pessoa,
+   * or null. */
+  async current(request: Request): Promise<Owner | null> {
     const login = this.verifiedSession(request)
-    return login ? this.options.owners.ownerByEmail(login.email) : null
+    if (!login) return null
+    const account =
+      login.account ?? (await this.options.accounts.idByEmail(login.email))
+    if (!account) return null
+    const owner = await this.options.accounts.login(account)
+    // The rest of the request runs as her Conta (#516).
+    if (owner) setRequestAccount(account)
+    return owner
   }
 
   /** The answer for a `/auth/*` request, or null for any other path. */
@@ -142,11 +178,7 @@ export class Auth {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/auth/')) return null
     if (url.pathname === '/auth/google' && request.method === 'GET')
-      return this.google?.start('web') ?? refused('indisponivel')
-    if (url.pathname === '/auth/trakt-google' && request.method === 'GET')
-      return this.options.personByEmail && this.google
-        ? this.google.start('trakt')
-        : redirect('/trakt?erro=login')
+      return this.start(url.searchParams.get('reivindicar'))
     if (url.pathname === '/auth/callback' && request.method === 'GET')
       return this.callback(request)
     if (url.pathname === '/auth/logout' && request.method === 'POST')
@@ -154,6 +186,14 @@ export class Auth {
         ? this.logout(request)
         : plain(403, 'Abra o filmes neste site e tente de novo.')
     return plain(404, 'Página não encontrada.')
+  }
+
+  /** The web login, or the claim of a Link de reivindicação (#521). */
+  private start(chave: string | null) {
+    if (!this.google) return refused('indisponivel')
+    return isClaimKey(chave) && this.options.claims
+      ? this.google.start('claim', chave)
+      : this.google.start('web')
   }
 
   private async callback(request: Request) {
@@ -164,25 +204,83 @@ export class Auth {
       return refused(result.reason === 'expired' ? 'expirou' : 'google', [
         clear,
       ])
-    // The MCP connector's login (`oauth-server.ts`) answers its client,
-    // with the same Dono gate.
+    const ip = clientIpHash(request)
+    const signIn = (identity: GoogleIdentity) => this.signIn(identity, ip)
+    // The MCP connector's login (`oauth-server.ts`) answers its client; it
+    // makes the account too, as below, under the same limit.
     if (result.purpose === 'mcp' && this.oauth)
-      return this.oauth.resume(result.email, result.payload, clear)
-    if (result.purpose === 'trakt') {
-      if (!this.options.personByEmail?.(result.email))
-        return redirect('/trakt?erro=login', [clear])
-      return redirect('/trakt', [
-        this.createSession(request, result.email),
-        clear,
-      ])
-    }
+      return this.oauth.resume(result, result.payload, clear, signIn)
+    if (result.purpose === 'claim') return this.claim(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
-    if (!this.options.owners.ownerByEmail(result.email))
-      return refused('nao-dono', [clear])
-    return redirect('/', [this.createSession(request, result.email), clear])
+    const signed = await signIn(result)
+    if (!signed) return refused('indisponivel', [clear])
+    if (signed.kind === 'claim') return refused('reivindicar', [clear])
+    if (signed.kind === 'limited') return refused('muitas-contas', [clear])
+    return redirect('/', [
+      this.createSession(request, signed.login.email, signed.account),
+      clear,
+    ])
   }
 
-  private createSession(request: Request, email: string) {
+  /** A Link de reivindicação's login (#521): the account becomes the
+   * Pessoa and lands on her page, or goes back to the link with why not. */
+  private async claim(
+    request: Request,
+    identity: GoogleIdentity & { payload: string },
+    clear: string,
+  ) {
+    const done =
+      (await this.options.claims?.claim(identity.payload, identity)) ?? null
+    const landing = claimLanding(identity.payload, done)
+    return landing.account === null
+      ? redirect(landing.location, [clear])
+      : redirect(landing.location, [
+          this.createSession(request, landing.email, landing.account),
+          clear,
+        ])
+  }
+
+  /** The login's account, made only while the client's IP may still make
+   * one this hour (#527), and then counted: the web login's and the MCP
+   * connector's alike. */
+  private async signIn(identity: GoogleIdentity, ip: string) {
+    const signed = await this.options.accounts.signIn(identity, {
+      newAccounts: await this.signUpsLeft(ip),
+    })
+    if (signed?.kind === 'account' && signed.created) this.countSignUp(ip)
+    return signed
+  }
+
+  /** Whether the client's IP may still make a new account this hour
+   * (#527); the rows older than an hour go first. */
+  private async signUpsLeft(ip: string) {
+    const limit = await this.options.accounts.signUpsPerHour()
+    if (limit === null) return false
+    const db = this.database()
+    try {
+      db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
+      const row = db
+        .prepare('SELECT COUNT(*) AS n FROM sign_ups WHERE ip_hash = ?')
+        .get(ip)
+      return Number(row?.n ?? 0) < limit
+    } finally {
+      db.close()
+    }
+  }
+
+  private countSignUp(ip: string) {
+    const db = this.database()
+    try {
+      db.prepare('INSERT INTO sign_ups (ip_hash, at) VALUES (?, ?)').run(
+        ip,
+        this.now(),
+      )
+    } finally {
+      db.close()
+    }
+  }
+
+  private createSession(request: Request, email: string, account: string) {
     const token = randomBytes(32).toString('base64url')
     const previous = readCookie(request, this.sessionName)
     const db = this.database()
@@ -194,15 +292,47 @@ export class Auth {
         db.prepare('DELETE FROM web_sessions WHERE token_hash = ?').run(
           hash(previous),
         )
-      db.prepare('INSERT INTO web_sessions VALUES (?, ?, ?)').run(
-        hash(token),
-        email,
-        this.now() + SESSION_SECONDS * 1000,
-      )
+      db.prepare(
+        'INSERT INTO web_sessions (token_hash, email, expires_at, account) VALUES (?, ?, ?, ?)',
+      ).run(hash(token), email, this.now() + SESSION_SECONDS * 1000, account)
     } finally {
       db.close()
     }
     return this.cookie(token, SESSION_SECONDS)
+  }
+
+  /** A deleted Conta (#606): every login of it, its MCP grants and their
+   * tokens, and the Trakt attempts of the Pessoas that went leave
+   * auth.sqlite, whose WAL is then emptied. The cookie that clears this
+   * browser's. */
+  eraseAccount(gone: {
+    account: string
+    email: string
+    people: readonly string[]
+  }) {
+    const db = this.database()
+    try {
+      db.exec('BEGIN IMMEDIATE')
+      db.prepare('DELETE FROM web_sessions WHERE account = ? OR email = ?').run(
+        gone.account,
+        gone.email,
+      )
+      // Each keeps its account since #524; one from before, only the e-mail.
+      for (const table of ['oauth_grants', 'oauth_codes', 'oauth_device_codes'])
+        db.prepare(
+          `DELETE FROM ${table} WHERE account = ? OR (account IS NULL AND email = ?)`,
+        ).run(gone.account, gone.email)
+      for (const person of gone.people) {
+        db.prepare('DELETE FROM trakt_attempts WHERE person = ?').run(person)
+        db.prepare('DELETE FROM trakt_grants WHERE person = ?').run(person)
+      }
+      db.exec('COMMIT')
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK')
+      db.close()
+    }
+    return this.cookie('', 0)
   }
 
   private logout(request: Request) {
@@ -221,8 +351,8 @@ export class Auth {
   }
 }
 
-/** The app's Auth, from the environment (`server-env.ts`). Read on each call,
- * as the Pessoas are. */
+/** The app's Auth, from the environment (`server-env.ts`). Read on each call;
+ * the Pessoas come from the process's engine. */
 export function authFromEnvironment(variables = process.env) {
   const env = serverEnv(variables)
   // A stand-in for Google, for the e2e only: honoured on a local origin, so
@@ -238,10 +368,8 @@ export function authFromEnvironment(variables = process.env) {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath: env.AUTH_DATABASE_PATH,
-    owners: ownersFromDataRepo(env.DATA_REPO_PATH),
-    personByEmail: env.FILMES_TRAKT_CLIENT_ID
-      ? peopleFromDataRepo(env.DATA_REPO_PATH).byEmail
-      : undefined,
+    accounts: accountsFromEngine(appEngine()),
+    claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     endpoints: stub,
   })
 }

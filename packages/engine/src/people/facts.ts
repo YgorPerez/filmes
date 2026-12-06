@@ -17,6 +17,7 @@ import type { Kind, Link } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { readPeople } from './people.ts'
+import { DELETE_WATCHLIST, insertWatchlist } from './watchlist.ts'
 import {
   items,
   type Adjustment,
@@ -30,6 +31,7 @@ import {
 } from './Person.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import type { DataStore } from '../data/DataStore.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** An Ajuste's elo, as the database keeps it. */
 export const DB_LINKS: Readonly<Record<Link, string>> = {
@@ -150,7 +152,7 @@ export const seenId = (slug: string, seen: Seen): string =>
     ratingValue(seen.rating),
   )
 
-const groupPickId = (slug: string, pick: GroupPick): string =>
+export const groupPickId = (slug: string, pick: GroupPick): string =>
   factId(
     'escolhas_de_grupo',
     slug,
@@ -179,7 +181,10 @@ export const targetLabel = (
 ): Effect.Effect<string, EngineError | SqliteError> =>
   Effect.flatMap(
     target.startsWith('tt')
-      ? db.get('SELECT titulo AS label FROM filmes WHERE id = ?', target)
+      ? db.get(
+          `SELECT ${displayTitleSql('filmes')} AS label FROM filmes WHERE id = ?`,
+          target,
+        )
       : db.get('SELECT rotulo AS label FROM entidades WHERE id = ?', target),
     (row) =>
       row === undefined
@@ -366,6 +371,7 @@ export const loadPerson = (
     yield* insertStatements(db, person)
     yield* insertSeen(db, person)
     yield* insertGroupPicks(db, person)
+    yield* insertWatchlist(db, person)
   })
 
 /** The Pessoa tables that came after databases already built: a sync
@@ -408,6 +414,7 @@ const deleteRows = (db: Connection, slug: string | null) => {
       `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%')`,
       `DELETE FROM ja_visto WHERE ${of}fato_id LIKE 'vistos:%'`,
       `DELETE FROM declarados WHERE ${of}fato_id LIKE 'declarados:%'`,
+      DELETE_WATCHLIST(slug !== null),
       ...[
         'vetos',
         'ajustes',

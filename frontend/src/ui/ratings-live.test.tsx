@@ -1,9 +1,9 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The rating screen with the JavaScript in (#240): Pronto posts by `fetch`,
 // the page goes where the route answers through the router, and the
 // draft hears the answer without a reload. The server's side is faked at
 // its edge, `fetch`, answering `{ to }` as `answerFetch` does.
-import type { RatingQueue } from '@filmes/engine'
+import type { FilmCard, RatingQueue } from '@filmes/engine'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -21,6 +21,7 @@ import { RATINGS } from './ratings.copy'
 const film = (id: string, title: string, year: number) => ({
   id,
   title,
+  originalTitle: null,
   year,
   genres: [],
   directors: [],
@@ -34,6 +35,19 @@ const QUEUE: RatingQueue = {
     film('tt9000601', 'Pequenos Milagres', 2019),
     film('tt9000602', 'Casa Cheia', 2021),
   ],
+}
+
+/** The film picked in the search, on the card. */
+const PICKED: FilmCard = {
+  id: 'tt9000601',
+  title: 'Pequenos Milagres',
+  originalTitle: null,
+  year: 2019,
+  runtime: null,
+  directors: [],
+  poster: null,
+  synopsis: null,
+  attributions: [],
 }
 
 beforeEach(() => localStorage.clear())
@@ -52,6 +66,8 @@ function renderRouted() {
           <RatingScreen
             queue={QUEUE}
             search={null}
+            film={PICKED.id}
+            picked={PICKED}
             written={writtenCount(search.feito)}
             refusal={isRatingRefusal(search.erro) ? search.erro : undefined}
           />
@@ -72,7 +88,7 @@ const answering = (to: string) =>
 it('writes the Notas by fetch, and the draft lets them go', async () => {
   const answered = answering('/meu-gosto/notas?feito=1')
   vi.stubGlobal('fetch', answered)
-  // jsdom lays nothing out: the notice scrolls into view in a browser.
+  // happy-dom lays nothing out: the notice scrolls into view in a browser.
   const scrolled = vi.fn<() => void>()
   Element.prototype.scrollIntoView = scrolled
   const router = renderRouted()
@@ -124,4 +140,47 @@ it('says it is writing while Pronto runs, and takes no second post', async () =>
   expect(writing.disabled).toBe(true)
   writing.form?.requestSubmit()
   expect(answered).toHaveBeenCalledOnce()
+})
+
+const GODFATHER_SEARCH = {
+  query: 'poderoso chefao',
+  found: {
+    query: 'poderoso chefao',
+    films: [
+      {
+        id: 'tt0068646',
+        title: 'The Godfather',
+        brTitle: 'O Poderoso Chefão',
+        originalTitle: 'The Godfather',
+        year: 1972,
+        votes: 2100000,
+        rating: null,
+        directors: ['Francis Ford Coppola'],
+        exact: true,
+      },
+    ],
+    people: [],
+    genres: [],
+    series: [],
+  },
+}
+
+it('finds a film by its Brazilian title and rates it under that title (#479)', () => {
+  render(<RatingScreen queue={QUEUE} search={GODFATHER_SEARCH} />)
+  expect(
+    screen.getByRole('link', {
+      name: RATINGS.pickLabel('O Poderoso Chefão (1972)'),
+    }),
+  ).toBeTruthy()
+  expect(screen.getByText('The Godfather')).toBeTruthy()
+  cleanup()
+
+  render(
+    <RatingScreen queue={QUEUE} search={GODFATHER_SEARCH} film="tt0068646" />,
+  )
+  const filmCard = within(screen.getByRole('article'))
+  expect(filmCard.getByRole('heading', { level: 2 }).textContent).toBe(
+    'O Poderoso Chefão',
+  )
+  expect(filmCard.getByText('The Godfather')).toBeTruthy()
 })

@@ -1,0 +1,159 @@
+import type { PredictionBreakdown } from '@filmes/engine'
+import { useId, useState } from 'react'
+import type { LoadPredictionBreakdown } from './prediction-breakdown-loader'
+import { BREAKDOWN } from './prediction-breakdown.copy'
+
+// "Como chegamos nisso" (#651): how a Presente's Nota prevista came about,
+// under the "previsto" line of the Cartaz's card and of the film sheet.
+// How many taste neighbours rated the film, where they sit on her scale,
+// the films they share with her, and the number before and after the
+// Calibração, with what it does for her. The neighbours are anonymous.
+// Loaded when a name opens the panel: the engine stores none of it.
+
+/** The panel's lines, for a breakdown already loaded. `who` is "Você"
+ * or her name. */
+export function PredictionBreakdownPanel({
+  breakdown,
+  who,
+}: {
+  breakdown: PredictionBreakdown
+  who: string
+}) {
+  const { prediction } = breakdown
+  return (
+    <div className="flex flex-col gap-xs border-l-2 border-rule pl-md">
+      <p className="font-display text-label text-ink-2 uppercase">
+        {BREAKDOWN.title}
+      </p>
+      {prediction === null ? (
+        <p className="text-evidence text-ink-2">{BREAKDOWN.none}</p>
+      ) : (
+        <ul className="flex flex-col gap-xs text-evidence tabular-nums">
+          <li>{BREAKDOWN.raters(breakdown.raters, breakdown.neighbors)}</li>
+          <li>
+            {BREAKDOWN.spread(
+              who,
+              prediction.spread.min,
+              prediction.spread.median,
+              prediction.spread.max,
+            )}
+          </li>
+          <li>{BREAKDOWN.shared(who, prediction.sharedFilms)}</li>
+          <li>{BREAKDOWN.steps(prediction.raw, prediction.value)}</li>
+          <li>
+            {BREAKDOWN.calibration(
+              who,
+              prediction.calibration.films,
+              prediction.calibration.shift,
+            )}
+          </li>
+        </ul>
+      )}
+    </div>
+  )
+}
+
+type Loaded =
+  | { state: 'loading' | 'failed' }
+  | { state: 'done'; breakdown: PredictionBreakdown }
+
+/** Which Presente's panel is open and what it loaded: one at a time, a
+ * second tap on her name closes it. Loads when it opens, from the tap. */
+function useBreakdown(load: LoadPredictionBreakdown | null) {
+  const [shown, setShown] = useState<{
+    person: string
+    loaded: Loaded
+  } | null>(null)
+  const toggle = (person: string, film: string) => {
+    if (load === null) return
+    if (shown?.person === person) {
+      setShown(null)
+      return
+    }
+    setShown({ person, loaded: { state: 'loading' } })
+    const settle = (loaded: Loaded) =>
+      setShown((now) => (now?.person === person ? { person, loaded } : now))
+    load(person, film).then(
+      (breakdown) =>
+        settle(breakdown ? { state: 'done', breakdown } : { state: 'failed' }),
+      () => settle({ state: 'failed' }),
+    )
+  }
+  return { shown, toggle }
+}
+
+/** The open panel: loading, failed, or the breakdown. */
+function BreakdownSection({
+  loaded,
+  who,
+  id,
+}: {
+  loaded: Loaded
+  who: string
+  /** For the name that opens it (`aria-controls`). */
+  id: string
+}) {
+  return (
+    <div id={id}>
+      {loaded.state === 'done' ? (
+        <PredictionBreakdownPanel breakdown={loaded.breakdown} who={who} />
+      ) : (
+        <p role="status" className="text-meta text-ink-2">
+          {loaded.state === 'failed' ? BREAKDOWN.failed : BREAKDOWN.loading}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** One Presente's Nota prevista on the line. */
+export type PredictedEntry = {
+  slug: string
+  /** "Você" or her name. */
+  label: string
+  /** "8,3". */
+  text: string
+}
+
+/** The "previsto" line where each name and number opens her panel below
+ * it. */
+export function ExplainedPredicted({
+  title,
+  entries,
+  film,
+  load,
+}: {
+  title: string
+  entries: readonly PredictedEntry[]
+  film: string
+  load: LoadPredictionBreakdown
+}) {
+  const { shown, toggle } = useBreakdown(load)
+  const panel = useId()
+  const open = entries.find((e) => e.slug === shown?.person)
+  return (
+    <div className="flex flex-col gap-sm">
+      <p className="text-meta text-ink-2 tabular-nums">
+        {title}
+        {entries.map((entry) => (
+          <span key={entry.slug}>
+            {' · '}
+            <button
+              type="button"
+              aria-expanded={shown?.person === entry.slug}
+              aria-controls={shown?.person === entry.slug ? panel : undefined}
+              aria-label={BREAKDOWN.open(entry.label, entry.text)}
+              onClick={() => toggle(entry.slug, film)}
+              className="relative cursor-pointer underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
+            >
+              {entry.label} {entry.text}
+            </button>
+          </span>
+        ))}
+      </p>
+      {shown && open && (
+        <BreakdownSection loaded={shown.loaded} who={open.label} id={panel} />
+      )}
+    </div>
+  )
+}

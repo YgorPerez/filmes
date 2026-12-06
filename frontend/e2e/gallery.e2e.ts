@@ -1,0 +1,318 @@
+// The Galeria (#556) over the build and the fixture's 117 films, as Bruno:
+// a genre and "Não vi" narrow it and go into the address, "Mais filmes"
+// adds the next page, and a poster opens the film's page. Once with the
+// JavaScript and once without it. The rating mode (#569) and the poster's
+// Já vi (#562), "Quero ver" (#566) and Indicação (#567) write for Pessoas
+// of their own test.
+// `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
+
+import { recommend, recommendSession } from '@filmes/engine'
+import { type Page } from '@playwright/test'
+import {
+  addOwner,
+  addPerson,
+  engineRun,
+  expect,
+  loginAs,
+  loginAsBruno,
+  notice,
+  section,
+  snap,
+  tab,
+  test,
+} from './support'
+
+const posters = (page: Page) =>
+  page.getByRole('list', { name: 'Filmes' }).getByRole('listitem')
+
+const filters = (page: Page) => page.getByRole('search', { name: 'Filtros' })
+
+/** The filters: a sheet behind a button on the phone, a column from 900px. */
+async function openFilters(page: Page) {
+  const button = page.getByRole('button', { name: /^Filtros/ })
+  if (await button.isVisible()) await button.click()
+  await expect(filters(page)).toBeVisible()
+}
+
+/** Bruno gave a Nota to O Farol de Areia, a Drama: "Não vi" leaves it out. */
+const farolIsOut = (page: Page) =>
+  expect(
+    page.getByRole('link', { name: 'O Farol de Areia (2012)' }),
+  ).toHaveCount(0)
+
+/** "Mais filmes" from the first page adds the second. */
+async function morePosters(page: Page) {
+  await page.goto('/galeria')
+  await page.getByRole('link', { name: 'Mais filmes' }).click()
+  await expect(posters(page)).toHaveCount(48)
+}
+
+test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await tab(page, 'Galeria').click()
+
+  await expect(page).toHaveURL(/\/galeria$/)
+  await expect(page.getByText('117 filmes')).toBeVisible()
+  await expect(posters(page)).toHaveCount(24)
+  await expect(
+    page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
+  ).toBeVisible()
+  await snap(page, info, 'galeria')
+
+  await openFilters(page)
+  // A change before the page hydrates goes nowhere on a busy machine (the
+  // form only applies by its button then): choose again until it lands.
+  await expect(async () => {
+    const genre = filters(page).getByLabel('Gênero')
+    await genre.selectOption('')
+    await genre.selectOption('Drama')
+    await expect(page).toHaveURL(/[?&]genero=Drama(&|$)/, { timeout: 1000 })
+  }).toPass()
+  await filters(page).getByRole('radio', { name: 'Não vi' }).check()
+  await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
+  await snap(page, info, 'galeria-filtros')
+  const close = filters(page).getByRole('button', { name: 'Fechar' })
+  if (await close.isVisible()) await close.click()
+
+  await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('117 filmes')
+  await farolIsOut(page)
+
+  await morePosters(page)
+  await expect(page).toHaveURL(/\/galeria\?paginas=2#filme-25$/)
+  await expect(posters(page).nth(24).getByRole('link')).toBeFocused()
+
+  await posters(page).first().getByRole('link').click()
+  await expect(page).toHaveURL(/\/filme\/tt\d+$/)
+})
+
+// The editorial shelves (#658): a link of the row opens the Galeria with
+// its filter in the address, and the filters say it. The fixture has two
+// films with 25.000 votes and a rating, and none with the Palme d'Or.
+test('a shelf opens the filtered Galeria with the filter in the address', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/galeria')
+  const shelves = page.getByRole('navigation', { name: 'Prateleiras' })
+
+  await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
+  await expect(page).toHaveURL(/\/galeria\?maior_nota=sim&ordem=nota$/)
+  await expect(page.getByText('2 filmes')).toBeVisible()
+  await expect(posters(page).first().getByRole('link')).toHaveAccessibleName(
+    'As Horas Lentas (2021)',
+  )
+  await expect(
+    shelves.getByRole('link', { name: 'Os 250 de maior nota' }),
+  ).toHaveAttribute('aria-current', 'page')
+  await snap(page, info, 'galeria-prateleira')
+
+  await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
+  await expect(page).toHaveURL(/\/galeria\?premio=Q179808$/)
+  await expect(page.getByText('Nenhum filme com esses filtros.')).toBeVisible()
+  await openFilters(page)
+  await expect(filters(page).getByLabel('Prêmio')).toHaveValue('Q179808')
+})
+
+// The rating mode (#569): Bruno rates for a Pessoa of this test alone, who
+// has no Nota (each project has its own, as they share the server): five
+// Notas and one "Vi, sem nota", written by one Pronto, show on her page.
+test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto', async ({
+  page,
+}, info) => {
+  const name = `Alex ${info.project.name}`
+  const slug = `alex-${info.project.name}`
+  await addPerson(name)
+  await loginAsBruno(page)
+  await page.goto(`/galeria/avaliar?pessoa=${slug}`)
+
+  await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
+  await expect(
+    page.getByText('0 de 20 para a régua ler o gosto dela'),
+  ).toBeVisible()
+  const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  const titles: string[] = []
+  // Tapped before the page hydrates, a poster does nothing: tap again.
+  for (const [i, key] of ['8', '7', '9', '0', '5'].entries()) {
+    const label = (await buttons.nth(i).getAttribute('aria-label')) ?? ''
+    titles.push(label.replace(/ \(\d{4}\)$/, ''))
+    await expect(async () => {
+      await buttons.nth(i).click()
+      await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+        timeout: 1000,
+      })
+    }).toPass()
+    await page.keyboard.press(key)
+  }
+  const seen = (
+    (await buttons.nth(5).getAttribute('aria-label')) ?? ''
+  ).replace(/ \(\d{4}\)$/, '')
+  await buttons.nth(5).click()
+  await page.getByRole('button', { name: 'Vi, sem nota' }).click()
+  await expect(page.getByText('5 notas · 1 vista sem nota')).toBeVisible()
+  await snap(page, info, 'galeria-avaliar')
+
+  await page.getByRole('button', { name: 'Pronto' }).click()
+  await expect(notice(page)).toHaveText('6 filmes gravados.')
+  await expect(
+    page.getByText('5 de 20 para a régua ler o gosto dela'),
+  ).toBeVisible()
+
+  await page.goto(`/pessoas/${slug}`)
+  await section(page, 'Notas').getByText('Ver as 5 Notas').click()
+  for (const title of titles)
+    await expect(section(page, 'Notas').getByText(title)).toBeVisible()
+  await expect(section(page, 'Já vistos').getByText(seen)).toBeVisible()
+})
+
+// The poster's Já vi (#562): a Dono of this test alone (each project has
+// its own, as they share the server) rates a film she has not seen 8 from
+// the grid. The poster wears the stamp, Meu gosto lists the Nota, and with
+// "Não vi" on, the film leaves the grid on reload.
+test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
+  page,
+}, info) => {
+  const email = `gal-${info.project.name}@example.org`
+  await addOwner(`Gal ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/galeria?visto=nao')
+
+  const poster = posters(page).first()
+  const label =
+    (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
+  const title = label.replace(/ \(\d{4}\)$/, '')
+  // Before the page hydrates, the poster has no Já vi yet.
+  await expect(async () => {
+    await poster.getByRole('button', { name: /^Já vi/ }).click()
+    await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+  await page.getByRole('button', { name: 'Nota 8' }).click()
+  // The write is a commit to filmes-dados: slow on a busy machine.
+  await expect(poster.getByText('Já vi · 8')).toBeVisible({ timeout: 15_000 })
+  await expect(poster.getByRole('button', { name: 'Desfazer' })).toBeVisible()
+  await snap(page, info, 'galeria-ja-vi')
+
+  await page.reload()
+  await expect(page.getByRole('link', { name: label })).toHaveCount(0)
+
+  await page.goto('/meu-gosto')
+  await section(page, 'Notas').getByText('Ver a Nota').click()
+  const row = section(page, 'Notas').getByRole('listitem').filter({
+    hasText: title,
+  })
+  await expect(row.getByText('nota 8')).toBeVisible()
+})
+
+// "Quero ver" (#566): a Dono of this test alone puts the first film of the
+// grid on her Lista do filmes from the poster's "…" menu; "Na minha lista"
+// shows it; taking it off, it leaves that filter.
+test('“Quero ver” puts a film on her list and takes it off', async ({
+  page,
+}, info) => {
+  const email = `lia-${info.project.name}@example.org`
+  await addOwner(`Lia ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/galeria')
+
+  const poster = posters(page).first()
+  const label =
+    (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
+  const toggle = poster.getByRole('button', { name: 'Quero ver' })
+  // Before the page hydrates, the menu has no toggle yet.
+  await expect(async () => {
+    await poster.locator('summary').click()
+    await expect(toggle).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await toggle.click()
+  // The write is a commit to filmes-dados: slow on a busy machine.
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true', {
+    timeout: 15_000,
+  })
+  await expect(poster.getByText('Na minha lista')).toBeVisible()
+  await snap(page, info, 'galeria-quero-ver')
+
+  await page.goto('/galeria?lista=sim')
+  await expect(posters(page)).toHaveCount(1)
+  const listed = posters(page).first()
+  await expect(listed.getByRole('link', { name: label })).toBeVisible()
+  const off = listed.getByRole('button', { name: 'Quero ver' })
+  await expect(async () => {
+    await listed.locator('summary').click()
+    await expect(off).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await off.click()
+  await expect(off).toHaveAttribute('aria-pressed', 'false', {
+    timeout: 15_000,
+  })
+
+  await page.reload()
+  await expect(page.getByRole('link', { name: label })).toHaveCount(0)
+})
+
+// The Indicação (#567): a Dono of this test alone opens a Session, and
+// from the whole grid nominates a film that passes for her but is not on
+// it; the Cartaz says she nominated it.
+test('a poster nominates a film for her open Session', async ({
+  page,
+}, info) => {
+  const name = `Nina ${info.project.name}`
+  const slug = `nina-${info.project.name}`
+  const email = `${slug}@example.org`
+  await addOwner(name, email)
+  const opened = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: ['dono'], count: 2 }), {
+      owner: slug,
+    }),
+  )
+  const wider = await engineRun((engine) =>
+    engine.run(recommend({ attendees: [slug], count: 6 })),
+  )
+  const shown = new Set(opened.films.map((f) => f.id))
+  const film = wider.films.find((f) => !shown.has(f.id))
+  if (!film) throw new Error('Expected a film off the Session')
+  await loginAs(page, email)
+  // The whole fixture fits in four pages.
+  await page.goto('/galeria?paginas=4')
+
+  const poster = posters(page).filter({
+    has: page.locator(`a[href="/filme/${film.id}"]`),
+  })
+  const row = poster.getByRole('button', { name: /^Sessão de / })
+  // Before the page hydrates, the menu has no Session rows yet.
+  await expect(async () => {
+    await poster.locator('summary').click()
+    await expect(row).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await row.click()
+  // The redo is a commit to filmes-dados: slow on a busy machine.
+  await expect(page.getByRole('status')).toHaveText(/ entrou na Sessão\.$/, {
+    timeout: 15_000,
+  })
+  await snap(page, info, 'galeria-indicar')
+
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await expect(page.getByText(`indicado por ${name}`)).toBeVisible()
+})
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('the filters are a form and “Mais filmes” a link', async ({ page }) => {
+    await loginAsBruno(page)
+    await page.goto('/galeria')
+
+    await openFilters(page)
+    await filters(page).getByLabel('Gênero').selectOption('Drama')
+    await filters(page).getByRole('radio', { name: 'Não vi' }).check()
+    await filters(page).getByRole('button', { name: 'Aplicar filtros' }).click()
+
+    await expect(page).toHaveURL(/\/galeria\?.*genero=Drama/)
+    await expect(page).toHaveURL(/visto=nao/)
+    await farolIsOut(page)
+
+    await morePosters(page)
+  })
+})

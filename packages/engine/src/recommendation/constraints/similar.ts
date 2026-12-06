@@ -5,13 +5,20 @@
 // references it is the mean over them (a reference the film has nothing in
 // common with counts 0). Among the films that pass the other Restrições,
 // the IMDb minimum and the Vetos, only the `[similar] candidates` most
-// similar pass. A reference never comes in. The Regra orders the matches.
+// similar pass. A reference never comes in. The Regra orders the matches, with the
+// Parecença's bonus.
 //
 // Each film that passes carries, per reference it has something in common
 // with, the line "parecido com X: tags em comum; vizinho do MovieLens; mesmo
 // diretor", cited from what comes first (the Wikidata edge when it is only
 // the director). The line is no Fato: it adds to nobody's utility, and a
-// film with only it is still "só palpites". If fewer pass than asked, the
+// film with only it is still "só palpites". The line of the closest
+// reference adds `[similar] order_weight` × that Parecença to the Regra's
+// score, as the Clima's does (#534), so the similarity orders too.
+//
+// A film passes only if it shares an IMDb genre with some reference it has
+// something in common with (#534); a film or reference with no IMDb genre
+// is not held back by that. If fewer pass than asked, the
 // list comes out shorter, with a warning; the Session's Recomendação relaxes
 // it instead (#358): the films that are not similar fill the places after
 // the similar ones. Nothing is written to any Pessoa.
@@ -43,6 +50,7 @@ import {
   type StoredConstraint,
 } from '../constraints.ts'
 import { mainThemes, measure, pairValue, type Pair } from '../similarity.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 export interface SimilarRequest {
   /** `--parecido`: IMDb ids; an item may hold several separated by
@@ -66,6 +74,7 @@ const line = (
   referenceId: string,
   filmId: string,
   pair: Pair,
+  base: number,
 ): Evidence => {
   const themes = mainThemes(pair)
   const parts: string[] = []
@@ -81,7 +90,7 @@ const line = (
       source: 'IMDb',
       date: textOrNull(reference, 'data_imdb'),
     }
-  const title = text(reference, 'titulo')
+  const title = text(reference, 'exibido')
   return makeEvidence({
     person: null,
     filmId,
@@ -91,7 +100,7 @@ const line = (
     strength: similarStrength(),
     kind: 'review',
     factId: factId('parecido', referenceId, filmId),
-    base: 0,
+    base,
     countsAsFact: false,
   })
 }
@@ -102,7 +111,10 @@ const readReferences = (db: Connection, films: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const references = new Map<string, Row>()
     for (const id of films) {
-      const row = yield* db.get('SELECT * FROM filmes WHERE id = ?', id)
+      const row = yield* db.get(
+        `SELECT *, ${displayTitleSql('filmes')} AS exibido FROM filmes WHERE id = ?`,
+        id,
+      )
       if (row === undefined)
         return yield* engineError(
           'invalid_usage',
@@ -112,6 +124,11 @@ const readReferences = (db: Connection, films: ReadonlyArray<string>) =>
     }
     return references
   })
+
+/** Whether the pair shares an IMDb genre (#534); a pair where one side
+ * has no IMDb genre has no `genre` source and is not held back. */
+const sharesGenre = (pair: Pair): boolean =>
+  (pair.sources.get('genre') ?? 1) > 0
 
 /** The pairs and the order by mean similarity among the remaining Candidates. */
 const orderBySimilarity = (
@@ -125,10 +142,17 @@ const orderBySimilarity = (
     const pairs = new Map<string, Map<string, Pair>>()
     for (const id of references.keys())
       pairs.set(id, yield* measure(db, id, config, model, alive.keys()))
+    const sharing = new Set(
+      [...pairs.values()].flatMap((ofReference) =>
+        [...ofReference]
+          .filter(([, pair]) => sharesGenre(pair))
+          .map(([id]) => id),
+      ),
+    )
     const values = new Map<string, number>()
     for (const ofReference of pairs.values())
       for (const [filmId, pair] of ofReference)
-        if (!references.has(filmId))
+        if (!references.has(filmId) && sharing.has(filmId))
           values.set(
             filmId,
             (values.get(filmId) ?? 0) +
@@ -165,7 +189,7 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
       Effect.gen(function* () {
         const { db } = context
         const references = yield* readReferences(db, films)
-        titles = [...references.values()].map((row) => text(row, 'titulo'))
+        titles = [...references.values()].map((row) => text(row, 'exibido'))
         const { pairs, ordered } = yield* orderBySimilarity(
           db,
           references,
@@ -173,14 +197,31 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
           context.weights.model_tags,
           alive,
         )
+        const { weights } = context
         const verdicts = new Map<string, Pass>()
         for (const filmId of ordered) {
-          const lines: Evidence[] = []
-          for (const [referenceId, reference] of references) {
+          const ofFilm = [...references].flatMap(([referenceId, reference]) => {
             const pair = pairs.get(referenceId)?.get(filmId)
-            if (pair) lines.push(line(reference, referenceId, filmId, pair))
-          }
-          verdicts.set(filmId, pass(lines))
+            return pair ? [{ referenceId, reference, pair }] : []
+          })
+          const value = ({ pair }: { pair: Pair }) =>
+            pairValue(pair, weights.similar.weight)
+          const closest = ofFilm.reduce((a, b) => (value(b) > value(a) ? b : a))
+          // The closest reference's line carries the order bonus (#534):
+          // its contribution is `order_weight` × that Parecença.
+          const bonus = (similar: Pair) =>
+            similar === closest.pair
+              ? (weights.similar.order_weight * value(closest)) /
+                weights.strength.multiplier[similarStrength()]
+              : 0
+          verdicts.set(
+            filmId,
+            pass(
+              ofFilm.map(({ referenceId, reference, pair }) =>
+                line(reference, referenceId, filmId, pair, bonus(pair)),
+              ),
+            ),
+          )
         }
         return verdicts
       }),
@@ -192,6 +233,10 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
     },
   }
 }
+
+/** The Parecido's warning of a short list: the Session's Falta says it. */
+export const isShortSimilarWarning = (warning: string): boolean =>
+  /^só \d+ parecidos? com .+ passa(?:ram|ou) nas Restrições$/.test(warning)
 
 export const similarModule: ConstraintModule<SimilarRequest> = {
   name: 'similar',

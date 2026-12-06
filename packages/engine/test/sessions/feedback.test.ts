@@ -10,8 +10,6 @@
 // Where Python rebuilt the database, these reload the Sessions
 // (`reloadSessions`).
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -31,7 +29,7 @@ import {
   type RecommendSessionRequest,
   type Vars,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const open = async (
   fixture: Fixture,
@@ -56,11 +54,10 @@ const errorOf = async (
   return [exitCode, (output as { error: { code: string } }).error.code]
 }
 
-const sessionFile = (fixture: Fixture, id: string) =>
-  join(fixture.data, 'sessions', `${id}.md`)
+const sessionFile = (id: string) => doc('sessions', `${id}.md`)
 
 const readFile = (fixture: Fixture, id: string) => {
-  const text = readFileSync(sessionFile(fixture, id), 'utf8')
+  const text = fixture.docs.read(sessionFile(id))
   const end = text.indexOf('\n---', 4)
   return {
     text,
@@ -85,8 +82,7 @@ const execute = (fixture: Fixture, sql: string) =>
   )
 
 const writeSessionFile = (fixture: Fixture, id: string, text: string) => {
-  mkdirSync(join(fixture.data, 'sessions'), { recursive: true })
-  writeFileSync(sessionFile(fixture, id), text)
+  fixture.docs.write(sessionFile(id), text)
 }
 
 // For the Bruno, Noite de Estreia comes 3rd: As Horas Lentas, Sal e
@@ -147,7 +143,7 @@ describe('feedback', () => {
 
     const after = readFile(fixture, id)
     expect(after.front.chosen).toBe('tt9000203')
-    expect(after.front.chosen_in_recommendation).toBe(3)
+    expect(after.front.chosen_in_recommendation).toBe(2)
     expect(after.text).toContain('\n  recorded_on: 2026-11-21\n')
     expect(after.front.feedback.reactions).toEqual([
       { person: 'bruno', kind: 'rating', rating: 4 },
@@ -190,7 +186,7 @@ describe('feedback', () => {
       id: 'tt9000203',
       title: 'Noite de Estreia',
       year: 2022,
-      position: 3,
+      position: 2,
     })
     expect(out.withoutReaction).toEqual([])
     const source = 'Feedback da Sessão 2026-11-20'
@@ -475,7 +471,7 @@ describe('feedback', () => {
     )
 
     expect(exitCode).not.toBe(0)
-    expect(readFileSync(sessionFile(fixture, id), 'utf8')).toBe(opened)
+    expect(fixture.docs.read(sessionFile(id))).toBe(opened)
     expect((await fixture.ok(openSessions)).sessions[0]?.id).toBe(id)
   })
 
@@ -556,9 +552,9 @@ describe('feedback', () => {
   test('the films the Dono saw give the chosen film its shown position', async () => {
     const fixture = useFixture()
     const id = await open(fixture, { attendees: ['dono'] })
-    const file = readFileSync(sessionFile(fixture, id), 'utf8')
-    writeFileSync(
-      sessionFile(fixture, id),
+    const file = fixture.docs.read(sessionFile(id))
+    fixture.docs.write(
+      sessionFile(id),
       file.replace(
         '\nchosen:',
         '\nshown:\n- {position: 1, id: tt9000101, title: O Farol de Areia}\n- {position: 2, id: tt9000302, title: Vento Norte}\nchosen:',

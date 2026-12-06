@@ -91,7 +91,7 @@ describe('importTrakt', () => {
     expect(report.attributions).toEqual([TRAKT_ATTRIBUTION])
     const sha = createHash('sha256').update(zip).digest('hex')
     expect(report.file).toBe(`imports/teo/trakt-${sha}.zip`)
-    expect(readFileSync(join(fixture.data, report.file))).toEqual(zip)
+    expect(fixture.docs.bytes(report.file)).toEqual(zip)
     expect(
       await query(
         fixture,
@@ -241,7 +241,7 @@ describe('importTrakt', () => {
         },
       },
     })
-    expect(existsSync(join(fixture.data, 'imports/teo'))).toBe(false)
+    expect(fixture.docs.exists('imports/teo')).toBe(false)
   })
 
   test('the watched-movies summary counts when there is no history', async () => {
@@ -404,8 +404,8 @@ describe('removeImport', () => {
     expect(removed.person).toBe('olga')
     expect(removed.removed).toMatchObject({ file: rss, kind: 'letterboxd-rss' })
     expect(removed.removedFacts.ratings).toBeGreaterThanOrEqual(1)
-    expect(existsSync(join(fixture.data, rss))).toBe(false)
-    expect(existsSync(join(fixture.data, zip))).toBe(true)
+    expect(fixture.docs.exists(rss)).toBe(false)
+    expect(fixture.docs.exists(zip)).toBe(true)
     expect(
       (await fixture.ok(personView('olga'))).imports.map(
         (i) => (i as { file: string }).file,
@@ -442,7 +442,7 @@ describe('removeImport', () => {
       watchlist: 0,
     })
     expect((await fixture.ok(personView('teo'))).imports).toEqual([])
-    expect(existsSync(join(fixture.data, file))).toBe(false)
+    expect(fixture.docs.exists(file)).toBe(false)
     expect(
       await query(
         fixture,
@@ -468,7 +468,7 @@ describe('removeImport', () => {
         },
       },
     })
-    expect(existsSync(join(fixture.data, file))).toBe(true)
+    expect(fixture.docs.exists(file)).toBe(true)
     expect((await fixture.ok(personView('teo'))).imports).toHaveLength(1)
   })
 })
@@ -519,7 +519,7 @@ describe('removeImport', () => {
           'o banco ainda não tem o import do Letterboxd. Rode `reconstruir`.',
       },
     })
-    expect(existsSync(join(fixture.data, file))).toBe(true)
+    expect(fixture.docs.exists(file)).toBe(true)
     expect((await fixture.run(importZip(traktZip()))).exitCode).toBe(1)
   })
 })

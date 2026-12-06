@@ -14,6 +14,7 @@ import { NeverAgainButton } from './never-again'
 import { FilmCover } from './kit/film-cover'
 import type { Undone } from './vote-order'
 import { VOTES } from './session-votes.copy'
+import { FilmTitle } from './kit/film-title'
 
 // The Ordem (#379): after the deck, with two or more yes films, she puts her
 // sim films in the order she wants them, the one she wants most first. A
@@ -116,9 +117,11 @@ export function VoteRanking({
       {sheet && (
         <FilmSheet
           film={{
+            id: sheet.id,
             title: sheet.title,
             originalTitle: sheet.card?.originalTitle ?? null,
             poster: sheet.card?.poster ?? null,
+            details: sheet.card?.details ?? null,
           }}
           sheet={sheet.sheet}
           people={people}
@@ -178,10 +181,15 @@ function RankFilm({
         small
         className="w-full"
       />
-      <span className="min-w-0 font-display text-row-title text-balance">
-        <span className="text-ink-2 tabular-nums">{`${place}.`}</span>{' '}
-        {film.title}
-      </span>
+      <FilmTitle
+        title={film.title}
+        before={
+          <>
+            <span className="text-ink-2 tabular-nums">{`${place}.`}</span>{' '}
+          </>
+        }
+        titleClassName="font-display text-row-title text-balance"
+      />
     </button>
   )
 }

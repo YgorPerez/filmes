@@ -5,6 +5,7 @@
 // a series with a single film in the Catalog.
 
 import { Effect } from 'effect'
+import { displayTitleSql } from '../../catalog/title.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { numOrNull, text } from '../../sqlite/row.ts'
 import { asJson, type FilmSet } from '../film-set.ts'
@@ -33,7 +34,7 @@ export interface StatsSeries {
 }
 
 const SERIES = `
-SELECT DISTINCT a.entidade_id AS serie, e.rotulo, a.filme_id, f.titulo, f.ano,
+SELECT DISTINCT a.entidade_id AS serie, e.rotulo, a.filme_id, ${displayTitleSql('f')} AS titulo, f.ano,
        a.filme_id IN (SELECT value FROM json_each(?1)) AS visto
 FROM arestas a
 JOIN filmes f ON f.id = a.filme_id

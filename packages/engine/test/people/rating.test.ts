@@ -1,47 +1,20 @@
 // The rating screen (#144): the Fila de Notas a Dono with no history rates
 // from, and the Notas she gives there, written in one commit.
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   consult,
   filmCard,
   personRate,
   personRatingsOf,
+  personSeenOf,
+  ratingProgress,
   ratingQueue,
   tasteSummary,
 } from '../../src/index.ts'
 import { RECORDINGS } from '../sources/support.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture } from '../fixture.ts'
 
 const IARA = { name: 'Iara', email: 'iara@example.org' }
-
-/** git in filmes-dados, with none of the caller's `GIT_*`. */
-const git = (fixture: Fixture, ...args: string[]): string => {
-  const env: Record<string, string | undefined> = {}
-  for (const [name, value] of Object.entries(process.env))
-    if (!name.startsWith('GIT_')) env[name] = value
-  return execFileSync('git', args, {
-    cwd: fixture.data,
-    encoding: 'utf8',
-    env: {
-      ...env,
-      GIT_AUTHOR_NAME: 'Setup',
-      GIT_AUTHOR_EMAIL: 'setup@example.org',
-      GIT_COMMITTER_NAME: 'Setup',
-      GIT_COMMITTER_EMAIL: 'setup@example.org',
-      GIT_CONFIG_NOSYSTEM: '1',
-    },
-  })
-}
-
-/** The fixture's data as a repository with one commit. */
-const repository = (fixture: Fixture) => {
-  git(fixture, 'init', '--quiet', '-b', 'master')
-  git(fixture, 'add', '--all')
-  git(fixture, 'commit', '--quiet', '-m', 'initial')
-}
 
 describe('the Fila de Notas', () => {
   test('the films with the most IMDb votes, never two of a decade in a row', async () => {
@@ -63,6 +36,7 @@ describe('the Fila de Notas', () => {
     expect(queue.films[4]).toEqual({
       id: 'tt9000103',
       title: 'Cidade de Vidro',
+      originalTitle: null,
       year: 2018,
       genres: ['Crime', 'Drama'],
       directors: expect.any(Array),
@@ -107,7 +81,7 @@ describe('the Fila de Notas', () => {
 describe('the Notas of the rating screen', () => {
   test('go to her file in one commit, on the scale of 1 to 10', async () => {
     const fixture = useFixture()
-    repository(fixture)
+    const changes = fixture.trackChanges()
 
     const result = await fixture.ok(
       personRate({
@@ -121,11 +95,10 @@ describe('the Notas of the rating screen', () => {
     )
 
     expect(result).toEqual({ person: 'teo', added: 2 })
-    expect(git(fixture, 'log', '--format=%an|%s').trim().split('\n')).toEqual([
-      'Iara|pessoa notas teo: 2',
-      'Setup|initial',
+    expect(changes()).toEqual([
+      { author: 'Iara <iara@example.org>', message: 'pessoa notas teo: 2' },
     ])
-    const file = readFileSync(join(fixture.data, 'people', 'teo.md'), 'utf8')
+    const file = fixture.docs.read(doc('people', 'teo.md'))
     expect(file).toContain('Pequenos Milagres')
     expect(file).toContain('Deserto Branco')
     const rows = await fixture.ok(
@@ -154,10 +127,103 @@ describe('the Notas of the rating screen', () => {
   })
 })
 
+describe("the Galeria's rating mode (#569)", () => {
+  test('writes the Notas and the films seen without one in one commit', async () => {
+    const fixture = useFixture()
+    const changes = fixture.trackChanges()
+
+    const result = await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [{ film: 'tt9000601', rating: 8 }],
+        seen: ['tt9000702', 'tt9000601'],
+        author: IARA,
+      }),
+    )
+
+    // A film with a Nota and in `seen` is one Já visto, with the Nota.
+    expect(result).toEqual({ person: 'teo', added: 2 })
+    expect(changes()).toEqual([
+      { author: 'Iara <iara@example.org>', message: 'pessoa notas teo: 2' },
+    ])
+    const rows = await fixture.ok(
+      consult(
+        "SELECT DISTINCT j.filme_id, n.nota FROM ja_vistos j LEFT JOIN notas n ON n.pessoa = j.pessoa AND n.filme_id = j.filme_id WHERE j.pessoa = 'teo' AND j.filme_id IN ('tt9000601', 'tt9000702') ORDER BY j.filme_id",
+      ),
+    )
+    expect(rows.rows).toEqual([
+      ['tt9000601', 4],
+      ['tt9000702', null],
+    ])
+  })
+
+  test('tells the Galeria (#562) which films she has seen, with the Nota in force or none', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [{ film: 'tt9000601', rating: 8 }],
+        seen: ['tt9000702'],
+      }),
+    )
+
+    expect(
+      await fixture.ok(
+        personSeenOf({
+          person: 'teo',
+          films: ['tt9000601', 'tt9000702', 'tt9000701', 'tt9000601'],
+        }),
+      ),
+    ).toEqual({ tt9000601: 8, tt9000702: 'seen' })
+    expect(
+      await fixture.ok(personSeenOf({ person: 'teo', films: [] })),
+    ).toEqual({})
+  })
+
+  test('says whose taste it is and how many Notas she has of the 20 the ruler reads', async () => {
+    const fixture = useFixture()
+
+    expect(await fixture.ok(ratingProgress({ person: 'Teo' }))).toEqual({
+      person: 'teo',
+      name: 'Teo',
+      owner: false,
+      rated: 0,
+      needed: 20,
+    })
+    await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [
+          { film: 'tt9000601', rating: 8 },
+          { film: 'tt9000701', rating: 3 },
+        ],
+        seen: ['tt9000702'],
+      }),
+    )
+    // A film seen without a Nota is no Nota.
+    expect(await fixture.ok(ratingProgress({ person: 'teo' }))).toMatchObject({
+      rated: 2,
+    })
+    expect(await fixture.ok(ratingProgress({ person: 'vera' }))).toMatchObject({
+      owner: true,
+    })
+  })
+
+  test('takes films seen without a Nota alone', async () => {
+    const fixture = useFixture()
+
+    const result = await fixture.ok(
+      personRate({ person: 'teo', ratings: [], seen: ['tt9000702'] }),
+    )
+
+    expect(result).toEqual({ person: 'teo', added: 1 })
+  })
+})
+
 describe('the Notas of the rating screen', () => {
   test('refuses a Nota off the scale and a film not in the Catálogo, writing nothing', async () => {
     const fixture = useFixture()
-    const before = readFileSync(join(fixture.data, 'people', 'teo.md'), 'utf8')
+    const before = fixture.docs.read(doc('people', 'teo.md'))
 
     const off = await fixture.run(
       personRate({
@@ -181,9 +247,7 @@ describe('the Notas of the rating screen', () => {
       output: { error: { code: 'unknown_target' } },
     })
     expect(none).toMatchObject({ output: { error: { code: 'invalid_usage' } } })
-    expect(readFileSync(join(fixture.data, 'people', 'teo.md'), 'utf8')).toBe(
-      before,
-    )
+    expect(fixture.docs.read(doc('people', 'teo.md'))).toBe(before)
   })
 })
 
@@ -199,7 +263,7 @@ describe('the film card', () => {
     expect(card).toMatchObject({
       id: 'tt9000601',
       title: 'Pequenos Milagres',
-      titlePt: null,
+      originalTitle: null,
       year: 2019,
       runtime: 96,
       poster: 'https://image.tmdb.org/t/p/w185/pEqUeNoSmIlAgReS9601.jpg',

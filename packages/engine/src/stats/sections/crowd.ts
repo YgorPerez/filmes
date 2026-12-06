@@ -3,6 +3,7 @@
 // "rated higher / lower". A film without an IMDb rating is out.
 
 import { Effect } from 'effect'
+import { displayTitleSql } from '../../catalog/title.ts'
 import { pyRound } from '../../compat/number.ts'
 import type { Connection, Row, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull, text } from '../../sqlite/row.ts'
@@ -35,7 +36,7 @@ export interface StatsCrowd {
 }
 
 const CROWD = `
-SELECT f.id, f.titulo, f.ano, f.nota_imdb, r.nota
+SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.nota_imdb, r.nota
 FROM (${SCALE_RATINGS}) r JOIN filmes f ON f.id = r.filme_id
 WHERE f.nota_imdb IS NOT NULL
 `

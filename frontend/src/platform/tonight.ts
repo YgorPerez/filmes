@@ -41,7 +41,7 @@ function refusalOf(outcome: { output: ErrorOutput }): ReplyRefusal {
 }
 
 /** The Confirmar's route for the app. */
-export const serveTonight = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveTonight = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return tonightAction(request, owner, id, appEngine(), origin)
 }

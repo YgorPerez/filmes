@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The resolution queue as the Dono works it: what each card says, and what
 // each form posts (`parseQueue`, the same reader the route uses).
 import { cleanup, render, screen, within } from '@testing-library/react'
@@ -96,7 +96,7 @@ describe('QueueScreen', () => {
     expect(within(lost).queryByText(QUEUE.candidates)).toBeNull()
     const wind = card('Vento Norte (2020)')
     expect(within(wind).getByText(QUEUE.candidates)).toBeTruthy()
-    expect(within(wind).getByText(QUEUE.original('Nordwind'))).toBeTruthy()
+    expect(within(wind).getByText('Nordwind')).toBeTruthy()
     // The twins told apart: a poster and a synopsis.
     expect(
       within(wind).getByRole('img', {
@@ -243,6 +243,8 @@ describe('QueueScreen, the Catálogo search', () => {
                   votes: 3000,
                   rating: 7.1,
                   directors: ['Ana Reis'],
+                  brTitle: null,
+                  originalTitle: null,
                   exact: false,
                 },
               ],

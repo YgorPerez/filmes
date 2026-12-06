@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import {
   importImdb,
   importLetterboxdRss,
+  importNetflix,
   importSimkl,
   importTvTime,
   removeImport,
@@ -19,11 +20,16 @@ export default defineTool({
   description:
     'Importa o RSS público do Letterboxd de uma Pessoa (`letterboxdRss`, o usuário dela: as ~50 entradas recentes do ' +
     'diário viram Notas e Já vistos), o CSV de avaliações do IMDb dela (`imdbCsv`, o texto do arquivo "Your Ratings" > ' +
-    'Export: cada filme do Catálogo vira Nota e Já visto, a nota de 1 a 10 lida na Escala dela), o backup do Simkl dela ' +
+    'Export: cada filme do Catálogo vira Nota e Já visto, a nota de 1 a 10 lida na Escala dela; ou o da Watchlist ' +
+    'dela, cujos filmes vão para a watchlist, e a Watchlist mais recente substitui a anterior), o backup do Simkl dela ' +
     '(`simklJson`, o texto do SimklBackup.json: filmes e filmes de anime com nota viram Notas, os completed sem nota ' +
     'Já vistos e os plantowatch a watchlist; séries ficam de fora), o backup do TV Time ' +
     'dela pelo TV Time Liberator (`tvtimeJson`, o texto do movies.json de dentro do tv-time-export.zip; cada filme ' +
-    'assistido vira Já visto, a nota vira Nota, e o que ela queria ver vai para a watchlist), ou tira um import ' +
+    'assistido vira Já visto, a nota vira Nota, e o que ela queria ver vai para a watchlist), o histórico da Netflix ' +
+    'dela (`netflixCsv`, o texto do NetflixViewingHistory.csv que o perfil baixa em Conta > Atividade de visualização: ' +
+    'cada filme vira Já visto do dia, sem Nota; episódios de série ficam de fora e são contados em `series`; o título ' +
+    'que um só filme do Catálogo tem vira esse filme, e o resto vai para import_queue; o histórico mais recente ' +
+    'substitui o anterior), ou tira um import ' +
     '(`remove`: o registro na Pessoa, o arquivo guardado e os Fatos que só ele trazia). Uma coisa por chamada. O RSS só ' +
     'com o consentimento da própria Pessoa: pergunte a ela, pelo Dono, antes de baixar, e mande `consent: true` só com o ' +
     'sim; sem ele, nada é baixado. O ZIP do Letterboxd, o do Trakt e o gdpr-data.zip do TV Time sobem só pelo app ' +
@@ -32,7 +38,7 @@ export default defineTool({
     'com os que esperam o Dono em import_queue, Fatos novos); no CSV do IMDb, os Fatos novos e `outsideCatalog` (títulos ' +
     'que o Catálogo não tem, como séries); no backup do Simkl, os Fatos novos, `resolved` e `unresolved` (filmes que ' +
     'nem o ID do IMDb nem o do TMDB acharam no Catálogo); no TV Time, os Fatos novos, `queue` ' +
-    '(filme sem ID do IMDb, para import_queue) e `outsideCatalog`; com remove, o import tirado e os Fatos que saíram. Usuário ou arquivo errado ' +
+    '(filme sem ID do IMDb, para import_queue) e `outsideCatalog`; na Netflix, os Fatos novos, `series` e `queue`; com remove, o import tirado e os Fatos que saíram. Usuário ou arquivo errado ' +
     'é erro com código.',
   input: z.object({
     person: personName(
@@ -48,7 +54,7 @@ export default defineTool({
       .min(1)
       .optional()
       .describe(
-        'o texto inteiro do CSV de avaliações do IMDb que a Pessoa mandou',
+        'o texto inteiro do CSV de avaliações ou da Watchlist do IMDb que a Pessoa mandou',
       ),
     simklJson: z
       .string()
@@ -63,6 +69,13 @@ export default defineTool({
       .optional()
       .describe(
         'o texto inteiro do movies.json do TV Time Liberator que a Pessoa mandou (de dentro do tv-time-export.zip); o gdpr-data.zip do TV Time não, que sobe só pelo app',
+      ),
+    netflixCsv: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'o texto inteiro do NetflixViewingHistory.csv que a Pessoa mandou (colunas Title e Date)',
       ),
     consent: z
       .literal(true)
@@ -86,11 +99,12 @@ export default defineTool({
         i.imdbCsv,
         i.simklJson,
         i.tvtimeJson,
+        i.netflixCsv,
         i.remove,
       ].filter((value) => value !== undefined)
       if (asked.length !== 1)
         return yield* invalidUsage(
-          'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson ou remove, um só',
+          'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson, netflixCsv ou remove, um só',
         )
       if (i.remove !== undefined)
         return yield* removeImport({ file: i.remove, person, author })
@@ -121,6 +135,16 @@ export default defineTool({
           person,
           original: 'movies.json',
           content: new TextEncoder().encode(i.tvtimeJson),
+          author,
+        })
+      }
+      if (i.netflixCsv !== undefined) {
+        if (person === undefined)
+          return yield* invalidUsage('o histórico da Netflix precisa de person')
+        return yield* importNetflix({
+          person,
+          original: 'NetflixViewingHistory.csv',
+          content: new TextEncoder().encode(i.netflixCsv),
           author,
         })
       }

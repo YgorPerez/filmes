@@ -1,6 +1,7 @@
-// The Falta strip at the top of the Cartaz (#357): the similar films ran
-// out, something was relaxed to fill the list (#358), and nothing with a
-// full list.
+// The strip at the top of the Cartaz: the Falta (#357), when the similar
+// films ran out or something was relaxed to fill the list (#358), then the
+// Recomendação's warnings (#550), and nothing with a full list and no
+// warning.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { ShortfallStrip } from './billboard-shortfall'
@@ -36,6 +37,23 @@ export const Relaxed: Story = {
       shortfall:
         'Acabaram os parecidos com Esqueceram de Mim; entraram 3 de antes de 1990.',
     },
+  },
+}
+
+export const Warnings: Story = {
+  args: {
+    billboard: {
+      ...MODEL,
+      shortfall: 'Só 4 filmes passaram nas Restrições, dos 10 pedidos.',
+      warnings: [
+        'Lopo tem o Veto "nunca vê romance", mas o pedido é romântico: o Veto não vale nesta Recomendação',
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('note')).toHaveTextContent(
+      'o Veto não vale nesta Recomendação',
+    )
   },
 }
 

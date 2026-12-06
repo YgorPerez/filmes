@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   makeEngine,
+  signIn,
   type ErrorCode,
   type ErrorReason,
   type Outcome,
@@ -11,7 +12,8 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { parseAction, type PersonAction } from '#/content/person-action'
 import type { NewPersonForm } from '#/content/person-create'
-import { ownersFromDataRepo, type Owner } from './owners'
+import type { Owner } from './owners'
+import { peopleDirectory } from './people-directory'
 import {
   ownerAuthor,
   peopleFromEngine,
@@ -174,6 +176,10 @@ const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
     { acao: 'dar-acesso', email: ' iara@example.org ' },
     { kind: 'grant', email: 'iara@example.org' },
   ],
+  [
+    { acao: 'tirar-cuidador', cuidador: 'bruno' },
+    { kind: 'dropKeeper', keeper: 'bruno' },
+  ],
   [{ acao: 'tirar-acesso' }, { kind: 'revoke' }],
 ]
 
@@ -203,6 +209,8 @@ describe('parseAction', () => {
     { acao: 'editar', tipo: 'veto', id: 'vetos:1', texto: '' },
     { acao: 'editar', tipo: 'seen', id: 'vistos:1', nota: '7' },
     { acao: 'dar-acesso', email: '  ' },
+    { acao: 'tirar-cuidador' },
+    { acao: 'tirar-cuidador', cuidador: '../bruno' },
   ])('refuses the form %j', (fields) => {
     expect(parseAction(form(fields))).toBeNull()
   })
@@ -235,8 +243,10 @@ function fakePeople(
     }),
     taste: async () => failure('unknown_person'),
     compatibility: async () => failure('unknown_person'),
+    progress: async () => failure('unknown_person'),
     tagGroups: async () => ({ exitCode: 0, output: [] }),
     email: async () => ({ exitCode: 0, output: null }),
+    keepers: async () => ({ exitCode: 0, output: [] }),
     act: async (person, action, owner) => {
       acted.push({ person, action, owner })
       return outcome
@@ -482,6 +492,8 @@ describe('personCreateAction', () => {
     ['invalid_usage', 'invalid_email', 'email'],
     ['invalid_usage', 'email_not_owner', 'email'],
     ['invalid_usage', 'email_taken', 'email-usado'],
+    ['quota_exceeded', 'people_quota', 'limite-pessoas'],
+    ['rate_limited', undefined, 'indisponivel'],
     ['invalid_usage', undefined, 'indisponivel'],
     ['missing_database', undefined, 'falha'],
   ])('says why the engine refused: %s %s', async (code, reason, refusal) => {
@@ -595,7 +607,11 @@ describe('peopleFromEngine', () => {
       if (page === null || page === 'unknown') throw new Error(String(page))
       expect(page.openQuestions.map((q) => q.label)).toEqual(['Helena Prado'])
       expect(page.ratings?.length).toBe(4)
-      expect(page.tagGroups.map((g) => g.key)).toEqual(['silly_comedy', 'slow'])
+      expect(page.tagGroups.map((g) => g.key)).toEqual([
+        'silly_comedy',
+        'slow',
+        'violent',
+      ])
       expect(page).not.toHaveProperty('imports')
       expect(page.imported).toBe(false)
       expect(page.likes?.person).toBe('quim')
@@ -616,6 +632,13 @@ describe('peopleFromEngine', () => {
         name: 'Bruno',
         admin: false,
       })
+      // Quim has 4 Notas, fewer than 20, and is no Dono (#571).
+      expect(page.ratingMode).toBe(true)
+      // Vera is a Dono, who rates for herself; Bruno's own page is Meu gosto.
+      const vera = await personPage('vera', people, BRUNO)
+      expect(vera !== null && vera !== 'unknown' && vera.ratingMode).toBe(false)
+      const own = await personPage('bruno', people, BRUNO)
+      expect(own !== null && own !== 'unknown' && own.ratingMode).toBe(false)
     } finally {
       await engine.dispose()
     }
@@ -901,7 +924,10 @@ const useAccessForm = () => {
       ? response.headers.get('Location')
       : response.status
   }
-  const owners = ownersFromDataRepo(fixture.data)
+  const directory = peopleDirectory(engine)
+  const owners = {
+    ownerByEmail: (email: string) => directory.byEmail(email, true),
+  }
   return { fixture, engine, people, send, owners }
 }
 
@@ -909,14 +935,14 @@ describe('access (#166)', () => {
   it('lets an admin make a Pessoa a Dono, who is not admin', async () => {
     const { fixture, engine, send, owners } = useAccessForm()
     try {
-      expect(owners.ownerByEmail('quim@example.org')).toBeNull()
+      expect(await owners.ownerByEmail('quim@example.org')).toBeNull()
       expect(
         await send(ADMIN, 'quim', {
           acao: 'dar-acesso',
           email: 'Quim@Example.org',
         }),
       ).toBe('/pessoas/quim?feito=acesso-dado&em=acesso#acesso')
-      expect(owners.ownerByEmail('quim@example.org')).toEqual({
+      expect(await owners.ownerByEmail('quim@example.org')).toEqual({
         person: 'quim',
         name: 'Quim',
         email: 'quim@example.org',
@@ -944,8 +970,8 @@ describe('access (#166)', () => {
       expect(await grant('vera', 'v@example.org')).toBe(
         '/pessoas/vera?erro=ja-dono&em=acesso#acesso',
       )
-      expect(owners.ownerByEmail('quim@x')).toBeNull()
-      expect(owners.ownerByEmail('v@example.org')).toBeNull()
+      expect(await owners.ownerByEmail('quim@x')).toBeNull()
+      expect(await owners.ownerByEmail('v@example.org')).toBeNull()
     } finally {
       await engine.dispose()
     }
@@ -963,8 +989,10 @@ describe('access (#166)', () => {
         }),
       ).toBe(403)
       expect(await send(BRUNO, 'vera', { acao: 'tirar-acesso' })).toBe(403)
-      expect(owners.ownerByEmail('quim@example.org')).toBeNull()
-      expect(owners.ownerByEmail('vera@example.org')?.person).toBe('vera')
+      expect(await owners.ownerByEmail('quim@example.org')).toBeNull()
+      expect((await owners.ownerByEmail('vera@example.org'))?.person).toBe(
+        'vera',
+      )
     } finally {
       await engine.dispose()
     }
@@ -976,11 +1004,13 @@ describe('access (#166)', () => {
       expect(await send(ADMIN, 'bruno', { acao: 'tirar-acesso' })).toBe(
         '/meu-gosto?erro=proprio-acesso&em=acesso#acesso',
       )
-      expect(owners.ownerByEmail('bruno@example.org')?.person).toBe('bruno')
+      expect((await owners.ownerByEmail('bruno@example.org'))?.person).toBe(
+        'bruno',
+      )
       expect(await send(ADMIN, 'vera', { acao: 'tirar-acesso' })).toBe(
         '/pessoas/vera?feito=acesso-tirado&em=acesso#acesso',
       )
-      expect(owners.ownerByEmail('vera@example.org')).toBeNull()
+      expect(await owners.ownerByEmail('vera@example.org')).toBeNull()
       const page = await personPage('vera', people, ADMIN)
       expect(page).toMatchObject({ owner: false, access: { email: null } })
     } finally {
@@ -1001,6 +1031,70 @@ describe('access (#166)', () => {
       await engine.dispose()
     }
   }, 60_000)
+})
+
+const IARA_OWNER: Owner = {
+  person: 'iara',
+  name: 'Iara',
+  email: 'iara@example.org',
+  admin: false,
+}
+
+describe('her keepers (#518)', () => {
+  it('shows them on her own page only, and takes one away', async () => {
+    const { engine, people, send } = useAccessForm()
+    try {
+      const signUp = (sub: string, email: string) =>
+        engine.run(signIn({ sub, email, name: null }))
+      await signUp('g-bruno', 'bruno@example.org')
+      expect((await signUp('g-iara', 'iara@example.org')).output).toMatchObject(
+        { kind: 'account', login: { person: 'iara' } },
+      )
+
+      expect(await personPage('iara', people, IARA_OWNER)).toMatchObject({
+        keepers: [{ person: 'bruno', name: 'Bruno' }],
+      })
+      expect(await personPage('iara', people, BRUNO)).not.toHaveProperty(
+        'keepers',
+      )
+      expect(
+        await send(IARA_OWNER, 'iara', {
+          acao: 'tirar-cuidador',
+          cuidador: 'bruno',
+        }),
+      ).toBe('/meu-gosto?feito=cuidador-tirado&em=cuidam#cuidam')
+      expect(
+        await send(IARA_OWNER, 'iara', {
+          acao: 'tirar-cuidador',
+          cuidador: 'bruno',
+        }),
+      ).toBe('/meu-gosto?feito=igual&em=cuidam#cuidam')
+      expect(await personPage('iara', people, IARA_OWNER)).toMatchObject({
+        keepers: [],
+      })
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000)
+
+  it('leaves them out when the engine cannot say', async () => {
+    const engine = makeEngine(useFixture().vars)
+    const people = peopleFromEngine(engine)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const page = await personPage(
+        'iara',
+        { ...people, keepers: async () => failure('missing_config') },
+        IARA_OWNER,
+      )
+      expect(page).not.toBeNull()
+      expect(page).not.toHaveProperty('keepers')
+      expect(log).toHaveBeenCalledTimes(1)
+    } finally {
+      log.mockRestore()
+      await engine.dispose()
+    }
+  })
 })
 
 describe('setupGuideFromEngine', () => {
@@ -1025,6 +1119,7 @@ describe('setupGuideFromEngine', () => {
           { step: 'connector', done: true, skipped: false },
         ],
         ratings: 0,
+        fewRatings: true,
         complete: false,
       },
     })
@@ -1142,4 +1237,23 @@ describe('the pages, when part of the engine fails', () => {
     expect(response.headers.get('Location')).toBe('/pessoas/iara?erro=pedido')
     expect(acted).toEqual([])
   })
+})
+
+describe('peopleFromEngine', () => {
+  it('sets her Favoritos and her page shows them in her order (#660)', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const people = peopleFromEngine(engine)
+      const films = ['tt9000103', 'tt9000101']
+      expect(
+        await people.act('iara', { kind: 'favorites', films }, BRUNO),
+      ).toEqual({ exitCode: 0, output: 'gravado' })
+      const page = await personPage('iara', people, BRUNO)
+      if (page === null || page === 'unknown') throw new Error(String(page))
+      expect(page.favorites.map((f) => f.film)).toEqual(films)
+    } finally {
+      await engine.dispose()
+    }
+  }, 30_000)
 })

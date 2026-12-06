@@ -17,7 +17,12 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, Notice, PostFailed } from './kit/status'
+import { linkContentNotes } from '#/content/content-notes'
+import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
+import { ContentNotesLoader } from './content-notes-loader'
+import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { FilmSheet } from './film-sheet'
+import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
 import { LinkFilmList, VotedActions, VoteRule } from './session-link'
 import { PARTICIPATION } from './session-link.copy'
@@ -562,9 +567,11 @@ function DeckSheet({
   return (
     <FilmSheet
       film={{
+        id: film.id,
         title: film.title,
         originalTitle: film.card?.originalTitle ?? null,
         poster: film.card?.poster ?? null,
+        details: film.card?.details ?? null,
       }}
       sheet={film.sheet}
       people={people}
@@ -573,6 +580,7 @@ function DeckSheet({
     >
       <div className="sticky bottom-0 flex flex-col gap-md rounded-panel bg-case py-md">
         <RewatchToggle on={rewatch} onChange={onRewatch} />
+        <SheetWantedToggle film={film.id} />
         <VoteButtons labelled cast={cast} />
         <NeverAgainButton onPress={() => cast('never')} />
       </div>
@@ -1542,35 +1550,39 @@ export function VoteScreen({
   )
   const voting = screen === 'vote' && deck !== null
   return (
-    <section aria-labelledby="votar" className="flex flex-col gap-lg">
-      {!voting && header('cards')}
-      {screen === 'stuck' && <BackToList home={home} plain />}
-      {screen === 'none' && <BackToList home={home} plain={false} />}
-      {screen === 'vote' && deck && (
-        <VoteCards
-          key={`${deck.version}:${deck.films.map((f) => f.id).join(',')}:${mudar}`}
-          deck={deck}
-          revote={mudar}
-          action={votePath('votos', link)}
-          onSubmit={onSubmit}
-          sending={busy !== null}
-          header={header}
-          exit={home}
-          voter={voter}
-        />
-      )}
-      {screen === 'results' && deck && (
-        <VoteResults
-          deck={deck}
-          sent={sent}
-          links={{
-            deck: votePath('votar', link),
-            revote: votePath('votar', link, { mudar: true }),
-            questions,
-          }}
-          owner={owner}
-        />
-      )}
-    </section>
+    <ContentNotesLoader value={linkContentNotes(link)}>
+      <PredictionBreakdownLoader value={linkPredictionBreakdown(link)}>
+        <section aria-labelledby="votar" className="flex flex-col gap-lg">
+          {!voting && header('cards')}
+          {screen === 'stuck' && <BackToList home={home} plain />}
+          {screen === 'none' && <BackToList home={home} plain={false} />}
+          {screen === 'vote' && deck && (
+            <VoteCards
+              key={`${deck.version}:${deck.films.map((f) => f.id).join(',')}:${mudar}`}
+              deck={deck}
+              revote={mudar}
+              action={votePath('votos', link)}
+              onSubmit={onSubmit}
+              sending={busy !== null}
+              header={header}
+              exit={home}
+              voter={voter}
+            />
+          )}
+          {screen === 'results' && deck && (
+            <VoteResults
+              deck={deck}
+              sent={sent}
+              links={{
+                deck: votePath('votar', link),
+                revote: votePath('votar', link, { mudar: true }),
+                questions,
+              }}
+              owner={owner}
+            />
+          )}
+        </section>
+      </PredictionBreakdownLoader>
+    </ContentNotesLoader>
   )
 }

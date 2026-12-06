@@ -85,6 +85,7 @@ const IARA: PersonPage = {
       factId: 'vistos:1',
     },
   ],
+  favorites: [],
   openQuestions: [
     {
       text: 'a Iara curte terror?',
@@ -107,6 +108,7 @@ const IARA: PersonPage = {
     {
       filmId: 'tt9000401',
       title: 'Fronteira',
+      originalTitle: null,
       rating: 4,
       date: '2025-08-30',
       source: 'Letterboxd da Iara',
@@ -138,6 +140,7 @@ const WITH_HISTORY: PersonPage = {
   ratings: Array.from({ length: 30 }, (_, i) => ({
     filmId: `tt90004${String(i + 1).padStart(2, '0')}`,
     title: i === 0 ? 'Fronteira' : `Filme ${i + 1}`,
+    originalTitle: null,
     rating: 3 + (i % 5) / 2,
     date: '2025-08-30',
     source: 'Letterboxd da Iara',
@@ -179,6 +182,18 @@ export const AnotherPerson: Story = {
   },
 }
 
+/** Below the ruler's minimum: the rating mode for her (#571). */
+export const AnotherPersonBelowMinimum: Story = {
+  args: { page: { ...IARA, ratingMode: true } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', {
+        name: PERSON.notes.ratingMode('Iara'),
+      }),
+    ).toHaveAttribute('href', '/galeria/avaliar?pessoa=iara')
+  },
+}
+
 /** With her own Escala, what she rates above her median, under the Notas
  * (#404). */
 export const AnotherPersonWithTasteAnalysis: Story = {
@@ -201,6 +216,7 @@ export const MyTaste: Story = {
     start: {
       setup: {
         ratings: 30,
+        fewRatings: false,
         steps: STEPS.map((step) => ({
           step,
           done: step === 'taste',
@@ -229,6 +245,18 @@ export const MyTasteWithQueue: Story = {
       genres: ['Drama', 'Crime', 'Romance'],
       directors: ['Helena Prado', 'Rui Tavares'],
     },
+  },
+}
+
+/** She claimed her Pessoa (#518): Vera, who kept her, still does. */
+export const MyTasteWithKeepers: Story = {
+  args: {
+    ...MyTaste.args,
+    page: { ...OWN, keepers: [{ person: 'vera', name: 'Vera' }] },
+    spot: 'cuidam',
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('Vera')).toBeVisible()
   },
 }
 

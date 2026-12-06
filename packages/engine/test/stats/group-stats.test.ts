@@ -3,7 +3,7 @@
 // many Sessions, the Filmes escolhidos, who Puxou a escolha, the films
 // most Trocado and the Climas and Restrições asked most.
 
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   castVotes,
   deleteSession,
@@ -111,111 +111,108 @@ const history = async (fixture: Fixture) => {
   return { first, second, chosen: [f[3]!, pulled], swapped }
 }
 
-describe('groupStats', () => {
-  test('counts the Sessions every Pessoa asked was in, and the films chosen', async () => {
-    const fixture = useFixture()
-    const { first, second, chosen } = await history(fixture)
+// groupStats:
+test('counts the Sessions every Pessoa asked was in, and the films chosen', async () => {
+  const fixture = useFixture()
+  const { first, second, chosen } = await history(fixture)
 
-    const stats = await fixture.ok(
-      groupStats({ people: ['bruno', 'iara'] }),
-      undefined,
-      AS_BRUNO,
-    )
+  const stats = await fixture.ok(
+    groupStats({ people: ['bruno', 'iara'] }),
+    undefined,
+    AS_BRUNO,
+  )
 
-    expect(stats.sessions).toBe(2)
-    expect(stats.withFeedback).toBe(2)
-    expect(stats.versionsPerSession).toBe(1.5)
-    expect(
-      stats.chosen.map(({ session, film, reactions }) => ({
-        session,
-        film,
-        reactions,
-      })),
-    ).toEqual([
-      { session: second.session.id, film: chosen[1], reactions: [] },
-      {
-        session: first.session.id,
-        film: chosen[0],
-        reactions: [
-          { person: 'bruno', rating: 8, reaction: null },
-          { person: 'iara', rating: 9, reaction: null },
-        ],
-      },
-    ])
-  })
-
-  test('Puxou a escolha: an Ordem with the chosen film first, else the highest utility', async () => {
-    const fixture = useFixture()
-    const { first, second } = await history(fixture)
-
-    const stats = await fixture.ok(
-      groupStats({ people: ['iara', 'bruno'] }),
-      undefined,
-      AS_BRUNO,
-    )
-
-    expect(
-      Object.fromEntries(stats.chosen.map((c) => [c.session, c.pickedBy])),
-    ).toEqual({ [first.session.id]: ['iara'], [second.session.id]: ['bruno'] })
-    expect(stats.pickedBy).toEqual([
-      { name: 'bruno', count: 1 },
-      { name: 'iara', count: 1 },
-    ])
-  })
-
-  test('the films most Trocado, with whom, and the Climas and Restrições asked', async () => {
-    const fixture = useFixture()
-    const { swapped } = await history(fixture)
-
-    const stats = await fixture.ok(
-      groupStats({ people: ['bruno', 'iara'] }),
-      undefined,
-      AS_BRUNO,
-    )
-
-    expect(stats.mostSwapped[0]).toMatchObject({
-      film: swapped,
-      count: 2,
-      by: [
-        { name: 'iara', count: 1 },
-        { name: 'teo', count: 1 },
+  expect(stats.sessions).toBe(2)
+  expect(stats.withFeedback).toBe(2)
+  expect(stats.versionsPerSession).toBe(1.5)
+  expect(
+    stats.chosen.map(({ session, film, reactions }) => ({
+      session,
+      film,
+      reactions,
+    })),
+  ).toEqual([
+    { session: second.session.id, film: chosen[1], reactions: [] },
+    {
+      session: first.session.id,
+      film: chosen[0],
+      reactions: [
+        { person: 'bruno', rating: 8, reaction: null },
+        { person: 'iara', rating: 9, reaction: null },
       ],
-    })
-    expect(stats.moods).toEqual([{ name: 'leve', count: 2 }])
-    expect(stats.constraints).toEqual([{ name: 'até 2h', count: 1 }])
+    },
+  ])
+})
+
+test('Puxou a escolha: an Ordem with the chosen film first, else the highest utility', async () => {
+  const fixture = useFixture()
+  const { first, second } = await history(fixture)
+
+  const stats = await fixture.ok(
+    groupStats({ people: ['iara', 'bruno'] }),
+    undefined,
+    AS_BRUNO,
+  )
+
+  expect(
+    Object.fromEntries(stats.chosen.map((c) => [c.session, c.pickedBy])),
+  ).toEqual({ [first.session.id]: ['iara'], [second.session.id]: ['bruno'] })
+  expect(stats.pickedBy).toEqual([
+    { name: 'bruno', count: 1 },
+    { name: 'iara', count: 1 },
+  ])
+})
+
+test('the films most Trocado, with whom, and the Climas and Restrições asked', async () => {
+  const fixture = useFixture()
+  const { swapped } = await history(fixture)
+
+  const stats = await fixture.ok(
+    groupStats({ people: ['bruno', 'iara'] }),
+    undefined,
+    AS_BRUNO,
+  )
+
+  expect(stats.mostSwapped[0]).toMatchObject({
+    film: swapped,
+    count: 2,
+    by: [
+      { name: 'iara', count: 1 },
+      { name: 'teo', count: 1 },
+    ],
   })
+  expect(stats.moods).toEqual([{ name: 'leve', count: 2 }])
+  expect(stats.constraints).toEqual([{ name: 'até 2h', count: 1 }])
+})
 
-  test('a Pessoa who is not a Dono sees only the Sessions she was in', async () => {
-    const fixture = useFixture()
-    await history(fixture)
+test('a Pessoa who is not a Dono sees only the Sessions she was in', async () => {
+  const fixture = useFixture()
+  await history(fixture)
 
-    const asTeo = await fixture.ok(
-      groupStats({ people: ['bruno'] }),
+  const asTeo = await fixture.ok(groupStats({ people: ['bruno'] }), undefined, {
+    owner: 'teo',
+  })
+  const asVera = await fixture.ok(
+    groupStats({ people: ['bruno'] }),
+    undefined,
+    { owner: 'vera' },
+  )
+
+  expect(asTeo.sessions).toBe(2)
+  expect(asVera.sessions).toBe(3)
+})
+
+test('a year keeps only its Sessions', async () => {
+  const fixture = useFixture()
+  await history(fixture)
+
+  const of = (year: number) =>
+    fixture.ok(
+      groupStats({ people: ['bruno', 'iara'], period: { year } }),
       undefined,
-      { owner: 'teo' },
-    )
-    const asVera = await fixture.ok(
-      groupStats({ people: ['bruno'] }),
-      undefined,
-      { owner: 'vera' },
+      AS_BRUNO,
     )
 
-    expect(asTeo.sessions).toBe(2)
-    expect(asVera.sessions).toBe(3)
-  })
-
-  test('a year keeps only its Sessions', async () => {
-    const fixture = useFixture()
-    await history(fixture)
-
-    const of = (year: number) =>
-      fixture.ok(
-        groupStats({ people: ['bruno', 'iara'], period: { year } }),
-        undefined,
-        AS_BRUNO,
-      )
-
-    expect((await of(2026)).sessions).toBe(2)
-    expect((await of(2025)).sessions).toBe(0)
-  })
+  expect((await of(2026)).sessions).toBe(2)
+  expect((await of(2025)).sessions).toBe(0)
 })

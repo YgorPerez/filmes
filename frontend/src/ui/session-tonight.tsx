@@ -1,6 +1,11 @@
+import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler } from 'react'
+import { AgeRating } from './age-rating'
+import { FilmDetails } from './film-details'
 import { buttonVariants } from './kit/button-variants'
 import { TONIGHT } from './session-tonight.copy'
+import { WatchProvidersBlock } from './watch-providers'
+import { FilmTitle } from './kit/film-title'
 
 /** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
  * without who is still voting. */
@@ -10,22 +15,28 @@ export type TonightFilm = {
   /** Its Motivo; null with none. */
   reason: string | null
   confirmed: boolean
+  /** Where to watch it in Brazil (#482); absent when TMDB did not answer
+   * or does not know the film. */
+  watchProviders?: WatchProviders
 }
 
 type Ask = string | (() => void)
 
-type Confirm = {
+/** Where Confirmar posts tonight's film (`filme`), and how in the app. */
+export type Confirm = {
   action: string
   post?: { onSubmit: FormEventHandler<HTMLFormElement>; busy: string | null }
 }
 
 /** Hoje é este (#398), on the Session's page and on the Link da Sessão:
- * tonight's film, the first of the group order, with its Motivo. Once
+ * tonight's film, the first of the group order, with its Motivo and,
+ * where the Cartaz has them, its ClassInd and compact Ficha técnica
+ * (#572). Once
  * everyone voted (or the Dono asked: `shown`), the suggestion, with
  * Confirmar for a Dono among the Presentes (`confirm`, posted with
  * `filme`); before, who is still voting and, for the Dono, the way to ask
  * (`ask`). Confirmed, the film, that the Votos closed and "conte como
- * foi" (`feedback`). */
+ * foi" (`feedback`). Both say where to watch it (#482). */
 export function SessionTonight({
   tonight,
   waiting,
@@ -33,6 +44,7 @@ export function SessionTonight({
   confirm = null,
   ask = null,
   feedback = null,
+  details = null,
 }: {
   tonight: TonightFilm
   /** The names of the Presentes who have not voted yet. */
@@ -46,6 +58,9 @@ export function SessionTonight({
   ask?: Ask | null
   /** "Contar como foi"; null where there is none. */
   feedback?: string | null
+  /** The film's Ficha técnica, as its card on the Cartaz has it (#572);
+   * null where there is none (the Link da Sessão). */
+  details?: Details | null
 }) {
   if (!tonight.confirmed && !shown)
     return <Waiting waiting={waiting} ask={ask} />
@@ -58,12 +73,19 @@ export function SessionTonight({
       <h2 id="hoje-e-este" className="text-meta text-ink-2">
         {heading}
       </h2>
-      <p className="font-display text-step-title text-balance">
-        {tonight.title}
-      </p>
+      <div className="flex items-center gap-sm">
+        <FilmTitle
+          as="p"
+          title={tonight.title}
+          titleClassName="font-display text-step-title text-balance"
+        />
+        {details?.ageRating && <AgeRating rating={details.ageRating} />}
+      </div>
       <p className="text-ink-2">
         {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
       </p>
+      <WatchProvidersBlock providers={tonight.watchProviders} />
+      {details && <FilmDetails details={details} density="compact" />}
       {tonight.confirmed ? (
         <Closed feedback={feedback} />
       ) : (
@@ -154,7 +176,8 @@ function Closed({ feedback }: { feedback: string | null }) {
   )
 }
 
-function ConfirmForm({
+/** Confirmar: posts `film` as tonight's film, under `label`. */
+export function ConfirmForm({
   confirm,
   film,
   label,

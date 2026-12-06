@@ -18,10 +18,11 @@ import { filmText, groupPickText } from '../../evidence/wording.ts'
 import { numOrNull, text } from '../../sqlite/row.ts'
 import { neighborEvidence } from './neighbors.ts'
 import { candidatesJson, type Signal } from './Signal.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 /** Each pick's films, with their titles, in order. */
 const PICKS = `
-SELECT e.fato_id, e.filme_id, e.ordem, COALESCE(f.titulo, e.filme_id) AS titulo, f.ano
+SELECT e.fato_id, e.filme_id, e.ordem, COALESCE(${displayTitleSql('f')}, e.filme_id) AS titulo, f.ano
 FROM escolhas_de_grupo e LEFT JOIN filmes f ON f.id = e.filme_id
 WHERE e.pessoa = ?
 ORDER BY e.data DESC, e.fato_id, e.ordem
@@ -29,8 +30,10 @@ ORDER BY e.data DESC, e.fato_id, e.ordem
 
 /** The neighbours of the seed films that are Candidates. */
 const NEIGHBORS = `
-SELECT v.filme_id AS semente, v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data
+SELECT v.filme_id AS semente, v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data,
+       a.avaliacoes, a.altas
 FROM vizinhos v
+LEFT JOIN altas_movielens a ON a.filme_id = v.vizinho_id
 WHERE v.filme_id IN (SELECT value FROM json_each(?1))
   AND +v.vizinho_id IN (SELECT value FROM json_each(?2))
 ORDER BY v.vizinho_id, v.fato_id

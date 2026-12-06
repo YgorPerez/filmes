@@ -1,11 +1,13 @@
 import type { CSSProperties, RefObject } from 'react'
 import { Fragment, useId } from 'react'
 import type { VoteDeck } from '#/platform/session-votes'
+import { AgeRating } from './age-rating'
 import { Icon } from './kit/icon'
 import { NewSticker, Sticker } from './kit/sticker'
 import { PosterCover } from './kit/tape-case'
 import { VOTES } from './session-votes.copy'
 import { GROW, type useSwipe, type Vote } from './vote-swipe'
+import { FilmTitle } from './kit/film-title'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of
 // 2026-11-28: Tinder's card): the whole poster at the deck's width, with
@@ -16,7 +18,7 @@ import { GROW, type useSwipe, type Vote } from './vote-swipe'
 
 type Film = VoteDeck['films'][number]
 
-/** "2012 · 1h44 · IMDb 7,6": the year, the runtime and the IMDb
+/** "2012 · 1h44 · IMDb 7,6", after the ClassInd badge: the year, the runtime and the IMDb
  * rating. */
 function cardFacts(film: Film): string[] {
   const { card } = film
@@ -154,7 +156,7 @@ export function VoteCard({
 }
 
 /** The card's words over the poster's foot: NOVO, the title, the original
- * title, the public facts and her own Nota prevista. */
+ * title, the ClassInd badge, the public facts and her own Nota prevista. */
 function CardText({
   film,
   titleId,
@@ -173,30 +175,31 @@ function CardText({
           title, which keeps the column's whole width for its three
           lines (round 3 of #420). */}
       {film.new && <NewSticker className="mb-2xs self-start" />}
-      <h2
+      <FilmTitle
+        as="h2"
         id={titleId}
-        ref={heading}
+        titleRef={heading}
         tabIndex={heading ? -1 : undefined}
-        className="line-clamp-3 min-w-0 font-display text-page-title text-balance outline-none"
-      >
-        {film.title}
-      </h2>
-      {film.card?.originalTitle && (
-        <p className="truncate font-body text-meta text-case-ink-2">
-          {film.card.originalTitle}
+        title={film.title}
+        original={film.card?.originalTitle}
+        titleClassName="line-clamp-3 min-w-0 font-display text-page-title text-balance outline-none"
+        originalClassName="truncate text-case-ink-2"
+      />
+      {/* The ClassInd badge (#573) and the public facts, then her own
+          Nota prevista on its line: the facts line stays short and never
+          wraps into a dot (rounds 2 to 5 of #420). Each fact stays
+          whole. */}
+      <div className="flex items-center gap-sm">
+        {film.card?.ageRating && <AgeRating rating={film.card.ageRating} />}
+        <p className="font-body text-meta text-case-ink tabular-nums">
+          {cardFacts(film).map((fact, i) => (
+            <Fragment key={fact}>
+              {i > 0 && ' · '}
+              <span className="whitespace-nowrap">{fact}</span>
+            </Fragment>
+          ))}
         </p>
-      )}
-      {/* The public facts, then her own Nota prevista on its line:
-          the facts line stays short and never wraps into a dot
-          (rounds 2 to 5 of #420). Each fact stays whole. */}
-      <p className="font-body text-meta text-case-ink tabular-nums">
-        {cardFacts(film).map((fact, i) => (
-          <Fragment key={fact}>
-            {i > 0 && ' · '}
-            <span className="whitespace-nowrap">{fact}</span>
-          </Fragment>
-        ))}
-      </p>
+      </div>
       {prediction && (
         <p className="font-body text-meta text-case-ink tabular-nums">
           {prediction}

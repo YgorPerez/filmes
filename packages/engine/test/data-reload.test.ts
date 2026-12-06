@@ -1,12 +1,14 @@
 // The start-up reload (#104): a database built before some writes, reloaded
 // from filmes-dados, holds the same rows as a fresh rebuild of that
-// filmes-dados. The writes go through the engine (Pessoa actions, a Trakt
-// import and its removal, a Session), as the app makes them on the VPS.
+// filmes-dados. The writes go through the engine (Pessoa actions, the
+// Lista do filmes, a Trakt import and its removal, a Session), as the app
+// makes them on the VPS.
 import { readFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  diaryAdd,
   importTrakt,
   personCreate,
   personSeen,
@@ -15,6 +17,7 @@ import {
   recommendSession,
   reloadData,
   removeImport,
+  watchlistAdd,
 } from '../src/index.ts'
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
 import { zipOf } from './imports/zip.ts'
@@ -94,9 +97,18 @@ describe('reloadData', () => {
     await fixture.ok(
       personSeen({ person: 'olga', film: 'tt9000102', rating: '4' }),
     )
+    await fixture.ok(
+      watchlistAdd({ person: 'olga', film: 'tt9000301', addedBy: 'bruno' }),
+    )
     const { session } = await fixture.ok(
       recommendSession({ attendees: ['dono', 'bruno'] }),
     )
+    await fixture.ok(
+      diaryAdd({ film: 'tt9000103', rating: 7, writeup: 'Vidro.' }),
+      {},
+      { owner: 'bruno' },
+    )
+    await fixture.ok(diaryAdd({ film: 'tt9000104' }), {}, { owner: 'bruno' })
 
     const reload = await fixture.ok(reloadData, { FILMES_BANCO: before })
 

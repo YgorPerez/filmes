@@ -8,15 +8,99 @@ Cada termo traz, entre colchetes, o nome que ele tem no código, em inglês ([AD
 
 **Pessoa** [person, `Person`]:
 Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com ele.
-_Evitar_: usuário, amigo, perfil
+_Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
 **Dono** [owner, `owner`]:
-A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Pode haver mais de um (#131); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
+A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
 _Evitar_: usuário, admin
 
-**Acesso** [access, `grantAccess`, `revokeAccess`]:
-O e-mail do Google que faz uma Pessoa ser Dono e entrar no site e no conector. Um admin dá o Acesso a uma Pessoa que já existe e o tira na página dela; sem ele, o próximo pedido da conta é recusado, e o gosto dela fica (#166).
-_Evitar_: conta, permissão
+**Conta** [account, `Account`]:
+Quem entra no site e no conector com o Google, identificada pelo `sub` do Google, não pelo e-mail. O cadastro é aberto: criar a Conta cria também a Pessoa dela, de quem ela é Dono (`self`). A Conta fica em `users.sqlite` ([ADR 0010](docs/adr/0010-user-data-in-sqlite-on-the-vps.md)).
+_Evitar_: usuário, login, perfil
+
+**Acesso** [access, `PersonAccess`; papel [role: `self`, `keeper`]]:
+Quais Contas veem e editam uma Pessoa: `self` é a Conta que é ela, `keeper` uma Conta que cuida dela (quem a criou, como o Dono da Sessão de um convidado, ou um Dono de antes do cadastro aberto). Uma Sessão fica visível para quem tem Acesso ao Dono dela e para a Conta `self` de cada Presente (#516). Antes do cadastro aberto, o Acesso era o e-mail que um admin dava a uma Pessoa para ela ser Dono (`grantAccess`, `revokeAccess`, #166).
+_Evitar_: permissão, compartilhamento
+
+**Reivindicar** [claim, `claim`]:
+Uma Conta passar a ser a Pessoa (`self`) que já existia sem Conta, um convidado ou alguém que um Dono descreveu: pelo e-mail verificado igual no cadastro (#518) ou por um Link de reivindicação (#521). Quem cuidava dela continua `keeper`, e ela pode tirá-lo. Uma Conta cuja Pessoa já tem Notas não reivindica outra.
+_Evitar_: vincular, mesclar
+
+**Link de reivindicação** [claim link, `ClaimLink`]:
+O link assinado que um `keeper` faz para alguém Reivindicar uma Pessoa: vale uma vez, por 7 dias, e pode ser revogado (#521).
+_Evitar_: convite
+
+**Exclusão da conta** [account deletion, `deleteMyAccount`; Apagamento [erasure, `erasures`]]:
+A Conta apaga a si mesma, de vez (LGPD art. 18, #606): a Pessoa dela, as Pessoas que só ela cuida, as Sessões em que só elas estavam, a Conta e os Acessos. Cada documento apagado deixa em `erasures` só o hash do caminho, para uma cópia restaurada esquecê-la de novo.
+
+**Pessoa excluída** [deleted Pessoa, `pessoa-excluida`]:
+Quem fica no lugar de uma Pessoa da Exclusão da conta numa Sessão que outra Conta vê: conta como Presente, sem nome, reações nem Votos.
+_Evitar_: anônimo
+
+## Lado público
+
+**Perfil** [profile, `Profile`]:
+A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no filmes, as entradas do Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Nunca mostra o e-mail, os Vetos, os Relatos, os Ajustes, os Declarados, as Sessões e seus Presentes, a Nota prevista nem as Notas de um Import. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
+_Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
+
+**Visibilidade** [visibility, `canSee`; item social [social item, `SocialItem`]; quem olha [viewer, `Viewer`]]:
+A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma entrada do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
+_Evitar_: permissão, privacidade
+
+**Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
+O registro, que a própria Pessoa faz, de cada vez que viu um filme: o filme, a data (ou "não lembro"), uma Nota se quiser, se foi uma revisão, a Resenha se quiser, o Spoiler e se a entrada é pública ou só dela. Cada entrada é também um Já visto com o Diário como Fonte, e a Nota dela é uma Nota como as outras; mudar ou apagar a entrada muda ou apaga esse Fato.
+_Evitar_: histórico, log
+
+**Revisão** [rewatched, `rewatched`]:
+A marca, numa entrada do Diário, de que a Pessoa já tinha visto o filme antes. A revisão é uma entrada a mais, com o próprio Já visto; se as duas têm Nota, vale a mais recente, e a Evidência continua com uma linha só. Não é o Já vi, mas reveria [rewatch], que diz que ela veria de novo.
+_Evitar_: rewatch (é o Já vi, mas reveria), reprise
+
+**Resenha** [writeup, `writeup`]:
+O texto que a Pessoa escreve numa entrada do Diário sobre o filme. Não é Evidência nem tem Força: o motor lê a Nota da entrada, não o texto.
+_Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário
+
+**Spoiler** [spoiler, `spoiler`]:
+A marca de que uma Resenha conta o que acontece no filme. Quem lê vê a Resenha escondida até pedir para abrir.
+
+**Lista** [film list, `FilmList`]:
+Uma coleção de filmes que a Pessoa monta e nomeia, numerada ou não, com uma nota de texto por filme, pública ou só dela. Copiar a Lista de outra Pessoa cria uma cópia privada que lembra de onde veio. Não é Evidência.
+_Evitar_: watchlist (é a lista de para ver de um serviço), lista curada (é a do Criterion e dos festivais), coleção
+
+**Seguir** [follow, `follow`; seguidores [followers]; quem ela segue [following]]:
+Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público, e só com a própria Conta.
+_Evitar_: amizade, adicionar
+
+**Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
+O que chega de quem a Pessoa segue: as entradas públicas do Diário, no dia em que foram escritas, e as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, das mais novas para as mais velhas. Notas de um Import e o que acontece nas Sessões nunca entram.
+_Evitar_: timeline, mural
+
+**Amigos que viram** [friends watched, `friendsWatched`]:
+Na página de um filme, a entrada mais recente do Diário sobre ele de cada Pessoa que quem olha segue, das que ela pode ver, com a média das Notas quando há duas ou mais. "Amigo" aqui é só quem ela segue, sem reciprocidade.
+_Evitar_: amigos (fora deste bloco é Seguir)
+
+**Curtida** [heart, `heart`]:
+O coração que uma Pessoa dá a uma entrada do Diário ou a uma Lista de outra.
+_Evitar_: like, gostei (são Reações)
+
+**Comentário público** [public comment, `PublicComment`]:
+O que uma Pessoa escreve embaixo de uma entrada do Diário ou de uma Lista pública, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
+_Evitar_: comentário (é o que um Presente diz no Feedback), resposta
+
+**Alvo** [target, `target`]:
+Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma entrada do Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
+_Evitar_: objeto, referência
+
+**Denúncia** [flag, `flag`]:
+O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras. Nomeia o alvo [target] (`profile:beto`) e um motivo de uma lista fixa (spam, assédio, ódio, conteúdo sexual, spoiler, outro), com texto. Fica aberta até um admin a dispensar ou ocultar o alvo (#603).
+_Evitar_: relato (é o que o Dono diz do gosto de outra Pessoa), reclamação
+
+**Bloqueio** [block, `block`]:
+O que uma Pessoa faz para não ter mais contato com outra. Vale nos dois sentidos: nenhuma das duas vê o Perfil, o Diário, as Listas e os Comentários públicos da outra, nem a segue, curte ou comenta, e quem seguia a outra deixa de seguir.
+_Evitar_: silenciar, veto (é sobre filmes)
+
+**Oculto** [hidden, `hidden`]:
+O que um admin tirou de vista depois de uma Denúncia ou por conta própria, um item ou o Perfil inteiro, com quem, quando e por quê. Some para todos, menos para quem o escreveu, que o vê com um aviso, e para os admins. O Perfil Oculto leva junto todos os itens dela (#603).
+_Evitar_: apagado, removido
 
 ## Sessão
 
@@ -28,14 +112,33 @@ _Evitar_: pedido, noite, rolê
 Sessão que saiu da lista, da Satisfação e do Histórico de apostas. Só um Dono entre os Presentes a exclui. Com Fatos da Sessão, ele escolhe entre Manter o gosto e Apagar tudo. Manter o gosto deixa o arquivo com `deleted_on`, e os Fatos que guardam o gosto continuam valendo com a Sessão como Fonte. Apagar tudo tira o arquivo, os Fatos da Sessão e o Já visto e o Declarado marcados no Cartaz, e deixa no lugar do arquivo o marcador `<id>.deleted`, que reserva o ID. O Link da Sessão avisa da exclusão nos dois casos (#370).
 
 **Link da Sessão** [session link, `sessionLink`]:
-O endereço que o Dono da Sessão compartilha com os Presentes. Cada Presente se identifica pelo nome e pode participar enquanto a Sessão estiver aberta, sem login. O link dá acesso aos filmes da versão atual e às interações da Sessão, sem expor o gosto das Pessoas (#180).
+O endereço que o Dono da Sessão compartilha com os Presentes. Cada Presente se identifica pelo nome e pode participar enquanto a Sessão estiver aberta, sem login. O link dá acesso aos filmes da versão atual e às interações da Sessão, sem expor o gosto das Pessoas, nem o de quem tem Perfil público (#180, mapa #459).
+
+**Código da Sessão** [join code, `join_code`, `joinCode`, `sessionByCode`]:
+Seis letras e números de uma Sessão aberta, que se digitam em `/participar` no lugar do Link da Sessão (numa TV, num celular emprestado) e levam a ele. Sem letras que se confundem (I, L, O, 0, 1), sem diferença de maiúscula, único entre as Sessões abertas. A Sessão contada ou excluída o libera (#646).
 
 **Convidado do link** [guest, `guests`, `joinSession`]:
 Quem entrou na Sessão pelo "Não estou na lista" do Link da Sessão: deu o nome, virou Pessoa no filmes-dados e Presente da Sessão, que é refeita com ela. A Sessão guarda o slug dela em `guests:`. Só ela, enquanto a Sessão está aberta e ela continua entre os Presentes, traz o próprio Letterboxd ou Trakt pelo link, sem o sim do Dono; o Dono pode tirá-la dos Presentes depois (#399).
 
 **Presentes** [attendees, `attendees`]:
-As Pessoas de uma Sessão. Não existe grupo guardado: cada Sessão tem os seus Presentes.
+As Pessoas de uma Sessão. Cada Sessão tem os seus Presentes; uma Sessão pode começar de uma Casa, que os traz preenchidos, e o Dono tira ou põe quem quiser (#489).
 _Evitar_: grupo, turma
+
+**Casa** [household, `Household`; `household:` na Sessão, `defaults:` dos padrões]:
+Um grupo de Pessoas com nome que dura entre as Sessões, como "Casa da Iara" ou "Amigos do vôlei". Uma Pessoa pode estar em várias. Qualquer Dono que é membro a cuida (nome, membros, Serviços, padrões); quem não é membro não a vê; o último Dono não sai, e excluir a Casa guarda as Sessões dela (#485). Os padrões dela são os campos de um Programa e enchem a Sessão nova como um, e o pedido vence (#489). Numa Sessão da Casa, a Satisfação só conta as Sessões dela (#492).
+_Evitar_: grupo, turma, família
+
+**Serviço** [streaming service, `StreamingService`]:
+Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
+_Evitar_: plataforma, assinatura, provedor
+
+**Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:
+Os filmes que uma Casa tem em disco (DVD, Blu-ray) ou em arquivo, cada um com o formato. Qualquer Dono membro a edita. O Só o que temos deixa passar o filme da Coleção mesmo sem oferta no Brasil, com a linha "na coleção da Casa"; não é Fato e não soma utilidade (#656).
+_Evitar_: acervo, biblioteca, estante
+
+**Onde assistir** [watch providers, `watchProviders`; tipo [kind: assinatura `flatrate`, grátis `free`, com anúncios `ads`, aluguel `rent`, compra `buy`]]:
+As ofertas de um filme no Brasil, do TMDB com dados da JustWatch: por assinatura, grátis, com anúncios, aluguel e compra, com o link para a página do TMDB que leva à JustWatch. Pedido sob demanda e guardado 7 dias. Filme que o TMDB conhece sem nada no Brasil tem todos os tipos vazios e nenhum link; filme que o TMDB não conhece, ou sem a chave, não tem (#478). No Cartaz, na ficha do filme e em Hoje é este, um bloco com uma linha por tipo (grátis e com anúncios juntos), a logo de cada Serviço e "dados: JustWatch" (#482).
+_Evitar_: disponibilidade, streaming, onde ver
 
 **Veto** [veto, `Veto`]:
 A recusa permanente de uma Pessoa a um tipo de filme, como "Leo nunca vê terror". Vale em toda Sessão em que ela está entre os Presentes e tira o filme antes de qualquer ordenação. O alvo é um filme, uma entidade (gênero, diretor, ator) ou um grupo de tags com nome, como "comédia boba".
@@ -67,17 +170,54 @@ Um passo do Guia de início que o Dono pulou. Fica no frontmatter do arquivo del
 Um limite que vale só numa Sessão, como "tem criança" ou "sem legenda". Tira o filme antes de qualquer ordenação, como o Veto.
 _Evitar_: filtro, veto da sessão
 
+**Exceção** [exception, `exceptions`]:
+Um filme que a Sessão traz de volta por cima das Restrições de tag (nada triste, nada lento, nada violento, nada de um Clima): ele passa por todas elas, mas não por um Veto nem pelo "só filmes que ninguém viu". Fica em `contexto.restricoes` da versão e os refazeres a herdam.
+_Evitar_: liberado, perdão
+
+**Trazer de volta** [bring back, `bringBack`]:
+O gesto do Cartaz que pede um filme que uma Restrição de tag tirou da versão (`trazer:` no texto do Cartaz). O refazer o põe nas Exceções e o acrescenta depois dos filmes da tela; o resto fica.
+_Evitar_: desfazer, restaurar
+
 **Série na ordem** [series order, `series_order`; modo [mode: `previous`, `all`, `off`]]:
 A Restrição, ligada por padrão, que tira a continuação de uma série de filmes quando algum Presente não viu o filme antes dela. A série é a do Wikidata com classe "série de filmes"; franquia (Marvel, Star Wars) não conta. A ordem vem da data de estreia, e data igual ou ausente não põe um filme antes do outro. Três modos: só se viram o anterior (o padrão), só se viram todos os anteriores, ou tanto faz. O filme só sai; o anterior não é empurrado para a lista.
 _Evitar_: sequência, franquia, saga
+
+**Duração mínima** [minimum duration, `min_duration`, `minDuration`]:
+A Restrição que tira o filme mais curto que o tempo pedido ("nada curto", "filme longo", "pelo menos 2h"). O filme sem duração no Catálogo passa, ao contrário da duração máxima, e uma lista curta nunca a afrouxa.
 
 **Nada de um Clima** [no mood, `no_mood`, `noMoods`]:
 A Restrição que tira os filmes de um Clima que o Dono não quer hoje ("nada de terror", "sem comédia"): um dos gêneros do Clima ou uma das tags dele com o mínimo do Veto por grupo. O Clima puxa a ordem; esta só tira. Um Clima de popularidade não entra: "nada muito conhecido" é o Clima desconhecido.
 _Evitar_: clima negativo, anticlima
 
+**Nada violento** [no violence, `no_violence`, `noViolence`]:
+A Restrição que tira o filme violento ("nada violento", "sem tiroteio", "sem sangue"), de qualquer gênero: uma das tags do grupo `violent` de `config/tag_vetoes.toml` com o mínimo do Veto por grupo. O mesmo grupo serve de alvo de Veto, que é como ela passa de uma Sessão para outra.
+
 **Só de um Clima** [only mood, `only_mood`, `onlyMoods`]:
 A Restrição que deixa só os filmes de um Clima ("só terror", "só comédia"): um dos gêneros do IMDb do Clima (o assustador é Horror) ou, no Clima sem gênero do IMDb, uma Tag própria dele. O Clima pedido assim também puxa a ordem. Um Clima de popularidade não tira nada.
 _Evitar_: só clima, filtro de gênero
+
+**Tag pedida** [tag, `tag`, `tags`; vocabulário de tags [tag vocabulary, `searchTags`]]:
+Uma tag ou subgênero fora dos Climas que o pedido nomeia ("tipo enemies to lovers", "com a tag heist"). O vocabulário junta, pelo nome sem acento nem maiúscula, as tags do Tag Genome, as do MovieLens com usuários bastantes e os gêneros do Wikidata e do IMDb, com o rótulo em português quando há um. A tag sustenta o filme como a do Clima (Tag própria, aresta de gênero) e só puxa a ordem; nunca é Fato.
+_Evitar_: palavra-chave, etiqueta
+
+**Só de uma tag** [only tag, `only_tag`, `onlyTags`]:
+A Restrição que deixa só os filmes que uma das tags pedidas sustenta ("só heist"). Nunca afrouxa: a Falta diz qual tag acabou.
+_Evitar_: filtro de tag
+
+**Nota mínima** [min rating, `min_rating`, `minRating`]:
+A Restrição que tira o filme abaixo de uma nota do IMDb acima do piso de 7 que todo Candidato já tem ("só coisa nota 8", "bem avaliado"), de 7,5 a 9,5, de meio em meio ponto. Filme sem nota sai.
+_Evitar_: filtro de nota, nota de corte
+
+**Votos mínimos** [min votes, `min_votes`, `minVotes`]:
+A Restrição que tira o filme com menos votos no IMDb do que o pedido, acima do piso de 1.000. Não é o Clima conhecido, que só puxa a ordem.
+_Evitar_: popularidade mínima
+
+**Com fulano** [with person, `with_person`, `withPeople`]:
+A Restrição que deixa só os filmes com uma das pessoas pedidas ("algo do Kubrick", "um com a Fernanda Torres") na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. Não é o Parecido, que olha o filme, nem o Ajuste, que é gosto.
+_Evitar_: filtro de elenco, filtro de diretor
+**Só o que temos** [only ours, `only_ours`, `onlyOurs`]:
+A Restrição que deixa só os filmes que um dos Serviços da Casa tem no Brasil por assinatura, grátis ou com anúncios ("só o que temos", "só na Netflix"); aluguel e compra não contam. Filme sem dado do Brasil, ou além do alcance de 200, não se confirma e sai. Os refazeres a herdam, e ela nunca afrouxa (#496). Numa Sessão da Casa, o filme da Coleção dela também passa (#656).
+_Evitar_: filtro de streaming, disponível
 
 **Clima** [mood, `Mood`]:
 O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido; `popularity`) é uma medida do filme, os votos do IMDb.
@@ -92,14 +232,40 @@ O tom de um filme que não tem genoma, lido do enredo da Wikipedia ou da sinopse
 _Evitar_: tags da IA, tags geradas
 
 **Programa** [preset, `Preset`]:
-Um nome fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") com Climas e Restrições, para uma noite que se repete. Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
+Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só ela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
 _Evitar_: preset, modelo, atalho
+
+**Painel** [panel, `Panel`, `panelSliders`]:
+As réguas de 5 passos do pedido, como as do DJ do Wave (mapa #455): Conhecido ↔ Desconhecido, Leve ↔ Pesado e as que vierem. Cada régua [slider, `SliderName`] de `config/panel.toml` dá o rótulo e o número de cada passo e o passo padrão; o número só empurra a ordem, nunca tira filme. A versão da Sessão guarda em `context.panel` só os passos fora do padrão (#481).
+_Evitar_: DJ, filtros, sliders
+
+**Grade de sementes** [seed grid, `seedGrid`, `SeedTile`, `expandSeed`]:
+Os até 24 filmes de "filmes como o de hoje" que o Dono escolhe para virar as referências do Parecido, até 5 (mapa #455). Vêm das Notas de percentil mais alto e da Watchlist dos Presentes, cada um seguido do filme de maior Parecença que nenhum Presente viu ("novo pra vocês", `newToThem`); o resto, e tudo quando ninguém tem Nota, são os Candidatos mais votados. Escolher um filme abre os 3 mais parecidos que a grade ainda não mostra. Só Candidatos, com os Vetos dos Presentes (#498).
+_Evitar_: grid, sementes do DJ
 
 **Contexto** [context, `context`]:
 Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só para a Sessão; o que diz como uma Pessoa é sempre (Veto, Declarado, Relato) é gosto, e só é gravado com um sim do Dono.
 
 **Catálogo** [catalog, `Catalog`]:
 Todos os filmes que o sistema conhece.
+
+**Lançamento** [release, `Release`, `releases`]:
+Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. Pode estar fora do Catálogo, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
+
+**Prateleira** [shelf, `Shelf`, `shelves`]:
+Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
+**Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
+O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
+
+**Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
+O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
+
+**Título original** [original title, `originalTitle`, `titulo_original`]:
+O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês.
+
+**Galeria** [gallery, `browseCatalog`]:
+O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota (as prateleiras, #658) e, para uma Pessoa, visto ou não e na Watchlist. Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
+_Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Candidato** [candidate, `Candidate`]:
 Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.
@@ -143,6 +309,10 @@ _Evitar_: rodada, tentativa
 Um filme da versão anterior que o Dono quer na próxima. Ao regerar, ocupa um dos números dos Mantidos, na ordem das Ordens dos Presentes, e só as vagas ganham filme novo. Na edição da Sessão (dos Presentes ou do pedido), cada Mantido fica no próprio número. Sai por Restrição ou Veto do pedido refeito, ou por estar abaixo da nota mínima do IMDb, nunca por gosto novo. O que sai da versão anterior vira uma saída, com o motivo: Já visto, trocado, a Restrição, o Veto ou a nota mínima.
 _Evitar_: fixado, travado
 
+**Indicação** [nomination, `nomination`; `nominations:` na Sessão]:
+O filme que um Presente põe na Sessão aberta: o Dono pelo Cartaz, os outros pelo Link da Sessão. No refazer, entra como um Mantido logo depois dos outros, com a linha "indicado por X", se passa nos Vetos de todos os Presentes, nas Restrições e na nota mínima do IMDb; se não passa, é recusada com o motivo. Uma aberta por Presente na Sessão. Não é Fato nem grava gosto (#506).
+_Evitar_: sugestão, voto
+
 **Cartaz** [billboard, `Billboard`]:
 A Recomendação mostrada como página no T3 Code. Ele responde: em cada filme o Dono marca Já vi, Trocar, estrelas e comentário, e embaixo, depois do último filme, acrescenta contexto ou gosto; o botão Copiar pro chat junta tudo num texto que começa com `#cartaz <sessao> v<n>`, e o Dono cola no chat. Estrelas e comentário medem a Recomendação e ficam na Sessão, sem mexer no gosto; só o Trocar troca filme.
 _Evitar_: formulário, painel
@@ -167,6 +337,14 @@ _Evitar_: parser, interpretação
 Um filme que o Dono tirou da tela de uma versão: o Trocar do Cartaz, o não de um Presente no Voto e, ao refazer, o que ele mandou trocar e o que não ficou como Mantido. Fica fora da Sessão até o fim.
 _Evitar_: descartado, rejeitado
 
+**Trocado recente** [recent swap, `recentSwaps`, `[recent_swaps]`]:
+Um filme Trocado por escolha noutra Sessão recente com algum Presente de hoje. Desce na ordem da Regra, com a linha "trocado em 2 Sessões recentes", e não vira Aposta; nunca sai da lista e não é Fato (#522).
+_Evitar_: rejeitado antes
+
+**Época do grupo** [group era, `groupEra`, `[era]`]:
+O ano a partir do qual os Presentes costumam ver filmes: o percentil 10 dos anos dos filmes a que deram Nota ou Já visto, ou 1970 com menos de 20 deles. O filme de antes dela desce na ordem da Regra, com a linha "mais antigo do que o grupo costuma ver"; nunca sai da lista e não é Fato. Uma Restrição de ano a substitui (#536).
+_Evitar_: década preferida
+
 **Falta** [shortfall, `shortfall`; `asked`, `found`, `similar`, `relaxed`]:
 O que a versão da Sessão guarda quando passaram menos filmes do que o pedido: quantos foram pedidos, quantos vieram, os títulos do Parecido cujos filmes acabaram e o que o motor afrouxou para encher a lista (#358). O Cartaz a diz numa faixa no topo ("Acabaram os parecidos com Home Alone; entraram 3 de antes de 1990"), e o `recommend` do MCP a devolve. Lista cheia sem nada afrouxado não tem Falta (#357, mapa #355).
 _Evitar_: aviso, erro
@@ -186,6 +364,10 @@ _Evitar_: ranking, classificação, preferência
 **Hoje é este** [tonight, `tonight`, `confirmTonight`]:
 O filme da noite numa Sessão aberta: o primeiro da ordem do grupo, sem o que os Votos e os vi do swipe tiraram, com o Motivo dele (o título da seção do Cartaz). Quando todos os Presentes mandaram os Votos, o Cartaz e o Link da Sessão o sugerem; antes, um Dono entre os Presentes pode pedir a sugestão com os Votos de agora. Um Dono entre os Presentes confirma: a Sessão guarda o filme em `tonight`, os Votos fecham e o "Contar como foi" começa com ele como Filme escolhido. Não é Feedback: a Sessão continua aberta, e o Feedback pode dizer outro filme (#398).
 _Evitar_: escolha do grupo, vencedor
+
+**Todos toparam** [all yes, `allYes`]:
+Um filme da lista atual de uma Sessão aberta a que todos os Presentes mandaram sim pelos Votos (o envio, não o swipe em andamento), e que ninguém trocou nem marcou como visto. Aparece na hora no Cartaz e no Link da Sessão ("Todos toparam Cais 2"), antes de todos ordenarem; com vários, o primeiro da ordem do grupo. Um Dono entre os Presentes o confirma ali como Hoje é este. Sai dos Votos, nada novo é gravado, e não muda a ordem nem fecha os Votos (#647).
+_Evitar_: match, unanimidade
 
 **Saída** [dropped, `dropped`; causa: `seen`, `swapped`, `constraint`, `veto`, `min_rating`, `mood`]:
 Um filme da versão anterior que não está na nova, com a causa. A causa `mood` é de quem caiu porque o Dono pediu outro Clima: o filme continua elegível na Sessão. A causa não é Motivo: Motivo é por que um filme está na Recomendação.
@@ -220,6 +402,18 @@ _Evitar_: opinião, review
 O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece como Motivo, mas não é Veto: rever um filme continua possível, e só sai se o Dono pedir como Restrição ou se o Já vi foi marcado na Sessão que está sendo refeita. Com um Já vi, mas reveria da Pessoa sobre o filme, não pesa.
 _Evitar_: assistido, histórico
 
+**Favorito** [favorite, `favoritesSet`]:
+Um dos até 4 filmes que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660).
+_Evitar_: preferido, top 4
+
+**Abertura no Stremio** [stremio_open, `stremioOpened`]:
+O registro de que uma Pessoa abriu um filme no Stremio pelo add-on dela (o pedido de legendas que o Stremio faz ao começar a tocar): o filme e a data, em `stremio/<slug>.json` do filmes-dados. Não é Fato nem Já visto e não mexe na Recomendação; o mesmo filme aberto de novo em menos de 7 dias não gera outra (#698).
+_Evitar_: scrobble, play
+
+**Pergunta do Stremio** [stremio_question, `stremioQuestions`]:
+Uma Abertura no Stremio do dia anterior até 7 dias atrás que ninguém respondeu: "Você viu X ontem? Dê uma nota". A Nota grava o Já visto com a Nota, na data da Abertura; "Não vi" fecha sem gravar; um Já visto do filme a partir daquela data a fecha calada (#698).
+_Evitar_: Lembrete (que é o aviso por push do mapa #457)
+
 **Já vi, mas reveria** [rewatch, `rewatch`; `reveria:` no texto do Cartaz]:
 O que um Presente diz de um filme que já viu e veria de novo: no Cartaz, por Presente, e na ficha do filme do swipe. Grava um Já visto sem Nota e um Declarado específico dele sobre o filme, "já vi, mas reveria", sem reação: não soma nada a favor, só tira o peso contra do Já visto. Enquanto esse Declarado existe, os Já vistos dele daquele filme não pesam contra, não tiram o filme com "Só filmes que ninguém viu" e não contam como Já vi na Sessão: o filme fica na lista. Sem Nota, não é fracasso no Histórico de apostas. No swipe vai junto com o Voto dele, e o de um convidado espera o sim do Dono como o Vi e gostei (#401).
 _Evitar_: rever, revisto
@@ -232,6 +426,32 @@ _Evitar_: sessão, visualização, assistido
 A Assistida de um filme que a Pessoa já tinha visto: com o Rewatch do diário ou do RSS do Letterboxd, o `rewatch` do TV Time ou uma Assistida anterior do mesmo filme. Conta como mais uma Assistida no ano e soma a duração às horas (#609, mapa #586).
 _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
+## Avisos
+
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão ou um filme, com um tipo: o Lembrete, o Convite ou o Chegou. Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou, que não é de Sessão, guarda na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`) ou a página do filme (`film`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+_Evitar_: notificação, alerta, push
+
+**Lembrete** [reminder, `reminder`, `reminded`]:
+O Aviso do dia seguinte: um dia depois da última atividade de uma Sessão, cada Presente sem reação no Feedback recebe um, uma vez por Sessão e nunca mais (`reminded:` no arquivo da Sessão, com a data); se o envio perdeu o dia, ainda vale até três dias depois. Com filme, vai a cada Presente sem reação, "Como foi <filme>?", e leva à página Como foi. Sem filme, vai só aos Donos entre os Presentes, "O que vocês viram ontem?", e leva ao Contar como foi. Sessão excluída e "não vimos nada" ficam de fora (#580).
+_Evitar_: lembrança, cobrança
+
+**Convite** [invite, `invite`, `invited`]:
+O Aviso de que uma Sessão começou com a Pessoa: quando um Dono abre a Sessão, cada Presente recebe um na hora; quando um Dono acrescenta Presentes pelo Editar Presentes, só quem entrou. Nunca o Dono que abriu a Sessão nem o que age, e uma vez por Sessão (`invited:` no arquivo da Sessão, com a data), então o refazer não convida ninguém. "<Dono> abriu uma Sessão com você", e leva ao Link da Sessão com ela escolhida (#585).
+_Evitar_: chamado, convocação
+
+**Chegou** [arrival, `arrival`, `arrivals`]:
+O Aviso de que um filme da Watchlist de alguém da Casa chegou a um dos Serviços dela: por assinatura, grátis ou com anúncios, onde na última conferência não estava. Vai a cada membro, "Sal e Ferrugem chegou na Netflix", e leva à página do filme; uma vez por filme e Casa, nunca mais (`arrivals:` no arquivo da Casa, com a data). A primeira conferência de um filme só anota o que viu (#657).
+_Evitar_: alerta de chegada, disponível
+
+**Inscrição de aviso** [push subscription, `pushSubscription`]:
+Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).
+_Evitar_: assinatura, device, token
+
+**Como foi** [quick reaction, `quickReaction`, `addReaction`]:
+A página em que um Presente dá a Nota do filme da Sessão em um toque (`/como-foi/<sessao>/<pessoa>`), aberta pelo Lembrete ou por um link copiado da página do Feedback, sem login: a chave do Link da Sessão a assina, e ela vale 14 dias. A Nota vira a reação dela no Feedback, como se viesse do formulário; "Não vi" não grava nada (#579, #581).
+_Evitar_: avaliação rápida, nota rápida
+
 ## Evidência
 
 **Fato** [fact, `Fact`]:
@@ -239,11 +459,11 @@ Um dado guardado no banco, com Fonte e data. Ex.: Ana deu 4,5 a Paddington 2 em 
 _Evitar_: dado, sinal
 
 **Fonte** [source, `source`]:
-De onde um Fato veio: uma base pública, o export de uma Pessoa, uma resposta de questionário, uma descrição do Dono ou o Feedback de uma Sessão.
+De onde um Fato veio: uma base pública, o export de uma Pessoa, uma resposta de questionário, uma descrição do Dono, o Feedback de uma Sessão ou o Diário da própria Pessoa.
 _Evitar_: origem
 
-**Import** [import, `import`; tipo [kind: `letterboxd`, `letterboxd-rss`, `trakt`, `trakt-api`, `imdb`, `simkl`, `tvtime`]]:
-Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações do IMDb, o backup do Simkl, o do TV Time, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
+**Import** [import, `import`; tipo [kind: `letterboxd`, `letterboxd-rss`, `trakt`, `trakt-api`, `imdb`, `simkl`, `tvtime`, `csv`]]:
+Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações ou da Watchlist do IMDb, o backup do Simkl, o do TV Time, o histórico de visualização da Netflix, um CSV de qualquer lugar com as colunas que ela mapeou, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
 _Evitar_: upload; "sincronização" para o Import de um arquivo (o termo vale só para a Leitura do Trakt)
 
 **Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`]:
@@ -258,11 +478,11 @@ O que o filmes grava no Trakt de cada Presente com Conexão com o Trakt, depois 
 _Evitar_: sincronização (é a Leitura do Trakt, no sentido contrário), export
 
 **Fila de resolução** [resolution queue, `queue`]:
-Os filmes de um Import do Letterboxd ou do TV Time que o filmes não achou no Catálogo sozinho e esperam o Dono: confirmar com o tconst, o link do IMDb ou o do TMDB, ou descartar com um motivo. A fila é uma só para todas as Pessoas, e a decisão vale para quem tem o filme.
+Os filmes de um Import do Letterboxd, do TV Time ou de um CSV mapeado que o filmes não achou no Catálogo sozinho e esperam o Dono: confirmar com o tconst, o link do IMDb ou o do TMDB, ou descartar com um motivo. A fila é uma só para todas as Pessoas, e a decisão vale para quem tem o filme.
 _Evitar_: pendências
 
 **Fila de Notas** [rating queue, `ratingQueue`]:
-Os filmes que a tela de notas oferece a um Dono sem Import, um de cada vez, para ele dar Nota ou dizer "não vi": os de mais votos no IMDb que ele não viu, variando a década e o gênero. Cada Nota dada ali vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto".
+Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que a Pessoa não viu, os de mais votos primeiro, para o Dono avaliar por ela ou por uma Pessoa que não é Dono. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". A tela de notas de Meu gosto não mostra mais um filme de cada vez: ela leva ao modo de avaliar e guarda só a busca, para dar Nota a um filme. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
 _Evitar_: questionário
 
 **Pergunta par a par** [pairwise question, `PairwiseQuestion`]:
@@ -305,6 +525,10 @@ _Evitar_: seleção, coleção (para o conjunto das listas)
 **Nota da crítica** [critics' score, `critics`]:
 O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.
 
+**Nota de conteúdo** [content note, `ContentNote`; o conjunto de um filme, `contentNotes`]:
+O que o Does the Dog Die diz de um filme num dos temas de `config/content_notes.toml` ("um cachorro morre", "abuso sexual", "sustos"): sim, não ou incerto, com os votos, pela mesma regra do Gatilho. O nome do tema vem citado como o site escreve. Só informa: não é Fato, não vira Evidência e não mexe na ordem; quem tira filme por um tema é o Gatilho, Restrição da Sessão (#638).
+_Evitar_: aviso de gatilho, classificação (que é a etária)
+
 **Nota** [rating, `Rating`]:
 A avaliação que uma Pessoa deu a um filme, sempre dita com o nome de quem deu.
 _Evitar_: nota própria, nota de amigo, rating
@@ -327,7 +551,15 @@ _Evitar_: envelhecimento, validade
 O que uma Pessoa disse sobre o próprio gosto ou sobre um filme, por exemplo num questionário ou numa review que ela escreveu.
 
 **Watchlist** [watchlist, `watchlist`]:
-Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl ou no TV Time. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. Vale a watchlist do import mais recente que traz uma.
+Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl, no TV Time, no IMDb ou no próprio filmes, a Lista do filmes. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. De cada serviço vale a watchlist do import mais recente que traz uma. A Lista do filmes fica no arquivo da Pessoa (`watchlist:`), cada entrada com a data e quem a pôs; ela (ou um Dono por ela) põe e tira filmes no filmes, e nenhum import a substitui. Um filme que veio de um import se tira no serviço de onde veio (#564).
+
+**Só das listas** [watchlist only, `watchlist_only`, `watchlistOnly`]:
+A Restrição que deixa só os filmes da Watchlist de algum Presente ("das nossas listas", "da watchlist"). O filme que ela já viu sai da lista dela, mas fica se estiver na de outro Presente. Numa Sessão de Casa, a Lista da Casa conta como mais uma lista. Os refazeres a herdam, e ela nunca afrouxa (#504).
+_Evitar_: só watchlist, lista de desejos
+
+**Lista da Casa** [household list, `householdList`]:
+Os filmes que a Casa quer ver ("queremos ver"), que qualquer membro põe e tira. Nas Sessões da Casa, cada um ganha um bônus na pontuação da Regra, com a linha "na lista da Casa (X pôs)"; não é Fato nem muda a utilidade de ninguém (#502).
+_Evitar_: watchlist da casa, favoritos
 
 **Relato** [report, `report`]:
 O que o Dono disse sobre o gosto de outra Pessoa, como "Leo odeia filme lento". Vale menos que a própria Pessoa dizendo.
@@ -335,6 +567,7 @@ _Evitar_: descrição, declarado
 
 **Review** [review, `review`]:
 Um sinal tirado de opiniões de terceiros, que não estão entre as Pessoas, como as tags de uma base pública ou quantos estranhos que gostaram de um filme gostaram de outro.
+_Evitar_: resenha (é o texto do Diário)
 
 **Vizinhos de gosto** [taste neighbors, `tasteNeighbors`]:
 Os usuários do MovieLens mais perto do gosto de uma Pessoa: os que, nos filmes que ela também viu, deram notas no mesmo percentil que as dela, cada um lido na própria escala. Quantos e com quantos filmes em comum ficam em `[taste_neighbors]` de `config/weights.toml`. O que eles deram a um Candidato é uma Review ("23 pessoas de gosto parecido deram 8,6 de 10 em média a este filme"), com Força pela régua: quantos o viram, quanto concordam e quanto dividem com ela.

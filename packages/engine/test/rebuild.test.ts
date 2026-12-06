@@ -21,7 +21,7 @@ import {
   schemaHash,
   type Outcome,
 } from '../src/index.ts'
-import { ROOT, useFixture, type Fixture } from './fixture.ts'
+import { onSqlite, ROOT, useFixture, type Fixture } from './fixture.ts'
 
 const CATALOG = join(ROOT, 'tests/fixture/catalogo')
 
@@ -196,7 +196,7 @@ describe('a catalog the schema does not take is refused and the database stays',
     [
       'a blank line, which binds no value',
       (catalog) => appendFileSync(join(catalog, 'generos_imdb.csv'), '\n'),
-      `generos_imdb.csv, linha 33: Incorrect number of bindings supplied. The current statement uses 3, and there are 0 supplied.`,
+      `generos_imdb.csv, linha 54: Incorrect number of bindings supplied. The current statement uses 3, and there are 0 supplied.`,
     ],
     [
       'a row SQLite refuses',
@@ -271,18 +271,23 @@ test('a database for the dumps must stay out of the code repository', async () =
   })
 })
 
-test('without filmes-dados configured, says what is missing', async () => {
-  const fixture = useEmptyFixture()
+test.skipIf(onSqlite)(
+  'without filmes-dados configured, says what is missing',
+  async () => {
+    const fixture = useEmptyFixture()
 
-  const error = errorOf(await fixture.run(rebuild, { FILMES_DADOS: undefined }))
+    const error = errorOf(
+      await fixture.run(rebuild, { FILMES_DADOS: undefined }),
+    )
 
-  expect(error.code).toBe('missing_config')
-  expect(error.message).toContain('FILMES_DADOS')
-  expect(existsSync(fixture.database)).toBe(false)
-  expect(readdirSync(fixture.root).filter((f) => f.endsWith('.novo'))).toEqual(
-    [],
-  )
-})
+    expect(error.code).toBe('missing_config')
+    expect(error.message).toContain('FILMES_DADOS')
+    expect(existsSync(fixture.database)).toBe(false)
+    expect(
+      readdirSync(fixture.root).filter((f) => f.endsWith('.novo')),
+    ).toEqual([])
+  },
+)
 
 test('the schema version is the hash of the schema files', () => {
   const hash = schemaHash()

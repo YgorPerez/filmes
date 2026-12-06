@@ -1,0 +1,44 @@
+# The whole suite, every night, on every open `spec/*`: a PR into a spec
+# runs only what its diff affects (`pr.yml`), so this is where a spec finds
+# out about what the import graph did not see, before its PR into `master`.
+# An open spec is a `spec/*` branch not yet merged into `master`.
+name: Nightly
+
+'on':
+  schedule:
+    # 06:00 UTC, 03:00 in Brasília.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  specs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      branches: ${{ steps.list.outputs.branches }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Open specs
+        id: list
+        run: |
+          branches=$(git branch -r --no-merged origin/master --format='%(refname:lstrip=3)' 'origin/spec/*' \
+            | jq -Rnc '[inputs | select(length > 0)]')
+          echo "branches=$branches" | tee -a "$GITHUB_OUTPUT"
+
+  suite:
+    needs: specs
+    if: needs.specs.outputs.branches != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJSON(needs.specs.outputs.branches) }}
+    uses: ./.github/workflows/pr.yml
+    with:
+      ref: ${{ matrix.branch }}

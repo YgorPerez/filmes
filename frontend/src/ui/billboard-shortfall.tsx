@@ -1,18 +1,24 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
 
-/** The Falta [shortfall] strip at the top of the Cartaz (#357): fewer
- * films passed than asked, or a Restrição was relaxed to fill the list,
- * and the engine says which ("Acabaram os parecidos com Home Alone;
- * entraram 3 de antes de 1990"), so the list never shrinks in silence.
- * Nothing with a full list or once the Session is closed. */
+/** The strip at the top of the Cartaz: the Falta [shortfall] (#357), when
+ * fewer films passed than asked or a Restrição was relaxed to fill the list
+ * ("Acabaram os parecidos com Home Alone; entraram 3 de antes de 1990"),
+ * and then the Recomendação's warnings, each once (#550): a Veto the
+ * request lifted, a Clima outside the vocabulary, a source without its key.
+ * Nothing without either, or once the Session is closed. */
 export function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
-  if (!billboard.open || !billboard.shortfall) return null
+  const warnings = billboard.warnings ?? []
+  if (!billboard.open || (!billboard.shortfall && warnings.length === 0))
+    return null
   return (
-    <p
+    <div
       role="note"
-      className="rounded-card border border-rule bg-surface px-md py-sm text-meta text-pretty text-ink"
+      className="flex flex-col gap-xs rounded-card border border-rule bg-surface px-md py-sm text-meta text-pretty text-ink"
     >
-      {billboard.shortfall}
-    </p>
+      {billboard.shortfall && <p>{billboard.shortfall}</p>}
+      {warnings.map((warning) => (
+        <p key={warning}>{warning}</p>
+      ))}
+    </div>
   )
 }

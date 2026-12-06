@@ -2,15 +2,13 @@
 // the app's Cartaz regenerates with it after a reply, adding `keep`. No
 // Python twin (in the chat, Claude repeats the flags).
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   recommendSession,
   sessionRedoRequest,
   type RecommendSessionRequest,
 } from '../../src/index.ts'
-import { useFixture } from '../fixture.ts'
+import { doc, useFixture } from '../fixture.ts'
 
 const ASKED: RecommendSessionRequest = {
   attendees: ['dono', 'iara'],
@@ -20,15 +18,21 @@ const ASKED: RecommendSessionRequest = {
   moods: ['leve'],
   request: 'algo leve',
   maxDuration: 130,
+  minDuration: 80,
   since: 1990,
   child: 7,
   language: 'pt',
   triggers: ['spider'],
   unseen: true,
   noSlow: true,
+  noViolence: true,
   noSad: true,
   noMoods: ['tenso'],
   onlyMoods: ['pra rir'],
+  tags: ['enemies to lovers'],
+  onlyTags: ['enemies to lovers', 'funny'],
+  minRating: 7.5,
+  minVotes: 5000,
   similar: ['tt9000104'],
 }
 
@@ -51,6 +55,7 @@ describe('sessionRedoRequest', () => {
       moods: ['leve'],
       request: 'algo leve',
       maxDuration: 130,
+      minDuration: 80,
       since: 1990,
       until: undefined,
       child: 7,
@@ -58,9 +63,14 @@ describe('sessionRedoRequest', () => {
       triggers: ['spider'],
       unseen: true,
       noSlow: true,
+      noViolence: true,
       noSad: true,
       noMoods: ['tenso'],
       onlyMoods: ['pra rir'],
+      tags: ['enemies to lovers'],
+      onlyTags: ['enemies to lovers', 'funny'],
+      minRating: 7.5,
+      minVotes: 5000,
     })
     // Redone with it, the Session keeps every Restrição it had.
     const redone = await fixture.ok(recommendSession(request))
@@ -77,9 +87,9 @@ describe('sessionRedoRequest', () => {
       recommendSession({ attendees: ['dono'], child: 0 }),
     )
     const id = opened.session.id
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const text = readFileSync(file, 'utf8')
-    writeFileSync(
+    const file = doc('sessions', `${id}.md`)
+    const text = fixture.docs.read(file)
+    fixture.docs.write(
       file,
       text.replace(
         '  constraints:\n',

@@ -5,6 +5,7 @@
 // rated films. Each item keeps the films behind it.
 
 import { Effect } from 'effect'
+import { displayTitleSql } from '../catalog/title.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 import { numOrNull, text, textOrNull } from '../sqlite/row.ts'
@@ -48,7 +49,7 @@ export type RankingTuning = Weights['stats']
 export type Links = string
 
 const linked = (links: Links) => `
-SELECT l.filme_id, l.chave, l.rotulo, f.titulo, f.ano, r.nota
+SELECT l.filme_id, l.chave, l.rotulo, ${displayTitleSql('f')} AS titulo, f.ano, r.nota
 FROM (${links}) l
 LEFT JOIN filmes f ON f.id = l.filme_id
 LEFT JOIN (${SCALE_RATINGS}) r ON r.filme_id = l.filme_id

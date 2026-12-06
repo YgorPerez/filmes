@@ -1,10 +1,10 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The app shell around every Dono page: the top bar with the avatar's
-// menu, the four tabs in their two places, and the push strip for an admin.
+// menu, the six tabs in their two places, and the push strip for an admin.
 import type { PushStatus } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { AppShell, OutsideShell } from './shell'
+import { AppShell, OutsideShell, PublicNotFound, PublicShell } from './shell'
 
 afterEach(cleanup)
 
@@ -62,7 +62,7 @@ describe('AppShell', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
-  it('has the four tabs in both places', () => {
+  it('has the six tabs in both places', () => {
     show({ admin: true })
     const bars = tabBars()
     expect(bars).toHaveLength(2)
@@ -74,9 +74,22 @@ describe('AppShell', () => {
       ).toEqual([
         ['Início', '/'],
         ['Sessões', '/sessoes'],
+        ['Galeria', '/galeria'],
+        ['Feed', '/feed'],
         ['Pessoas', '/pessoas'],
         ['Meu gosto', '/meu-gosto'],
       ])
+  })
+
+  it('has the Catálogo search in the bar, a GET to /buscar', () => {
+    show()
+    const search = within(screen.getByRole('banner')).getByRole('search', {
+      name: 'Buscar filmes e pessoas',
+    })
+    expect(search.getAttribute('action')).toBe('/buscar')
+    expect(
+      within(search).getByRole('combobox', { name: 'Buscar filmes e pessoas' }),
+    ).toHaveProperty('name', 'q')
   })
 
   it('opens the menu from the avatar, with Sair by POST', () => {
@@ -118,8 +131,11 @@ describe('AppShell, the tabs and the menu', () => {
     ['/', 'Início'],
     ['/sessoes/2026-11-20-1', 'Sessões'],
     ['/sessoes/2026-11-20-1/contar', 'Sessões'],
+    ['/galeria', 'Galeria'],
     ['/pessoas/vera', 'Pessoas'],
     ['/pessoas/vera/importar', 'Pessoas'],
+    ['/casas', 'Pessoas'],
+    ['/casas/casa-do-bruno', 'Pessoas'],
     ['/meu-gosto', 'Meu gosto'],
     ['/meu-gosto/fila', 'Meu gosto'],
   ])('marks the tab of %s', (path, tab) => {
@@ -137,6 +153,23 @@ describe('AppShell, the tabs and the menu', () => {
     show({ path: '/operacoes', admin: true })
     for (const bar of tabBars())
       expect(within(bar).queryByRole('link', { current: 'page' })).toBeNull()
+    expect(
+      screen
+        .getByRole('button', { name: 'Sua conta: Bruno' })
+        .getAttribute('aria-current'),
+    ).toBe('page')
+  })
+
+  it('puts the Lançamentos in the menu for any Dono, marked on its page', () => {
+    show({ path: '/lancamentos' })
+    const menu = menuOf(screen.getByRole('button', { name: /Sua conta/ }))
+    const link = within(menu).getByRole('link', {
+      name: 'Lançamentos',
+      hidden: true,
+    })
+
+    expect(link).toHaveProperty('pathname', '/lancamentos')
+    expect(link.getAttribute('aria-current')).toBe('page')
     expect(
       screen
         .getByRole('button', { name: 'Sua conta: Bruno' })
@@ -241,17 +274,36 @@ describe('OutsideShell', () => {
         .getAttribute('aria-current'),
     ).toBeNull()
   })
+})
 
-  it('marks the footer link as the current page on the credits', () => {
+describe('PublicShell and PublicNotFound', () => {
+  const BRUNO = { name: 'Bruno', admin: false, email: 'bruno@example.org' }
+
+  it('frames a public page with Entrar for a visitor, and in the app for a Dono', () => {
     render(
-      <OutsideShell path="/creditos">
-        <main>a página</main>
-      </OutsideShell>,
+      <PublicShell owner={null}>
+        <main>o perfil</main>
+      </PublicShell>,
     )
-    expect(
-      screen
-        .getByRole('link', { name: 'Créditos das fontes' })
-        .getAttribute('aria-current'),
-    ).toBe('page')
+    expect(screen.getByRole('link', { name: 'Entrar' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Seções' })).toBeNull()
+    cleanup()
+    render(
+      <PublicShell owner={BRUNO}>
+        <main>o perfil</main>
+      </PublicShell>,
+    )
+    expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull()
+    expect(screen.getAllByRole('navigation', { name: 'Seções' })).toHaveLength(
+      2,
+    )
+  })
+
+  it('says the page is not there, in either frame', () => {
+    for (const owner of [null, BRUNO]) {
+      render(<PublicNotFound owner={owner} />)
+      expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
+      cleanup()
+    }
   })
 })

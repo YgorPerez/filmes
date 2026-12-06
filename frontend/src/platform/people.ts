@@ -5,6 +5,7 @@
 // what happened. Server only.
 
 import {
+  favoritesSet,
   grantAccess,
   peopleCounts,
   personAdjust,
@@ -13,6 +14,7 @@ import {
   personEdit,
   personSessions,
   personCreate,
+  personKeepers,
   personQuestions,
   personRemove,
   personReport,
@@ -21,8 +23,10 @@ import {
   personState,
   personVeto,
   personView,
-  readPeople,
+  readVisiblePeople,
+  ratingProgress,
   readTagGroups,
+  removeKeeper,
   resolvePerson,
   revokeAccess,
   setupGuide,
@@ -33,9 +37,13 @@ import {
   type Engine,
   type ErrorOutput,
   type ErrorReason,
+  type Level,
+  type Link,
+  type Keeper,
   type Outcome,
   type PersonSessions,
   type PersonView,
+  type RatingProgress,
   type SetupGuide,
   type SetupStep,
   type SkipSetupResult,
@@ -64,7 +72,9 @@ import {
 } from '#/content/person-create'
 import type { CatalogScope } from '#/content/catalog-search'
 import { personPath } from '#/content/paths'
-import { catalogSearch } from './catalog-search'
+import { adjustmentPreview } from './adjustment-preview'
+import { catalogSearch, tagSearch } from './catalog-search'
+import { seedExpansion, seedTiles } from './seed-grid'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
@@ -105,6 +115,12 @@ export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
   /** How close each other Pessoa rates the films both rated (#403); null
    * when the engine could not read it (the page does without). */
   compatibility: Compatibility | null
+  /** On her own page only (#518): the Contas that keep her, which she may
+   * take away; absent elsewhere, or when the engine could not say. */
+  keepers?: Keeper[]
+  /** She is no Dono and has fewer Notas than the ruler's minimum: the
+   * Dono who looks may rate for her in the rating mode (#571). */
+  ratingMode?: boolean
 }
 
 /** What the screens and the actions need from the engine. */
@@ -116,7 +132,11 @@ export interface People {
   taste(person: string): Promise<Outcome<TasteSummary>>
   /** Her Compatibilidade with each other Pessoa (#403). */
   compatibility(person: string): Promise<Outcome<Compatibility>>
+  /** Her Notas on her scale against the ruler's minimum (#571). */
+  progress(person: string): Promise<Outcome<RatingProgress>>
   tagGroups(): Promise<Outcome<TagGroupChoice[]>>
+  /** The Contas that keep her (#518): only she asks. */
+  keepers(person: string): Promise<Outcome<Keeper[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
   email(person: string): Promise<Outcome<string | null>>
   /** Runs the action on the Pessoa as the logged-in Dono, who signs the
@@ -157,7 +177,7 @@ const newOrSame = (added: boolean): PersonNotice =>
 export function peopleFromEngine(engine: Engine): People {
   return {
     list: () =>
-      chain(engine.run(readPeople), (people) =>
+      chain(engine.run(readVisiblePeople), (people) =>
         map(engine.run(peopleCounts), (counts) =>
           people.map(({ slug, name, aliases, owner }, i) => ({
             person: slug,
@@ -176,6 +196,8 @@ export function peopleFromEngine(engine: Engine): People {
     sessions: (person) => engine.run(personSessions(person)),
     taste: (person) => engine.run(tasteSummary({ person })),
     compatibility: (person) => engine.run(personCompatibility({ person })),
+    keepers: (person) => map(engine.run(personKeepers(person)), (k) => [...k]),
+    progress: (person) => engine.run(ratingProgress({ person })),
 
     email: (person) => map(engine.run(resolvePerson(person)), (p) => p.email),
     create: (input, owner) =>
@@ -292,6 +314,16 @@ function changeFile(
       return access(run, by, action)
     case 'delete':
       return map(run(personDelete(by)), (): PersonNotice => 'removida')
+    case 'dropKeeper':
+      return map(
+        run(removeKeeper({ person: by.person, keeper: action.keeper })),
+        (r): PersonNotice => (r.removed ? 'cuidador-tirado' : 'igual'),
+      )
+    case 'favorites':
+      return map(
+        run(favoritesSet({ ...by, films: action.films })),
+        (): PersonNotice => 'gravado',
+      )
   }
 }
 
@@ -423,11 +455,12 @@ export async function personPage(
     logEngineError(view)
     return null
   }
-  const [groups, sessions, taste, compatibility] = await Promise.all([
+  const [groups, sessions, taste, compatibility, progress] = await Promise.all([
     people.tagGroups(),
     people.sessions(person),
     people.taste(person),
     people.compatibility(person),
+    people.progress(person),
   ])
   if (groups.exitCode !== 0) {
     logEngineError(groups)
@@ -441,19 +474,42 @@ export async function personPage(
   if (compatibility.exitCode !== 0) logEngineError(compatibility)
   const { imports, warning: _warning, ...page } = view.output
   const viewer = { person: owner.person, name: owner.name, admin: owner.admin }
+  const keepers =
+    page.person === owner.person
+      ? await keepersOf(page.person, people)
+      : undefined
   const read = {
     ...page,
+    ...(keepers && { keepers }),
     tagGroups: groups.output,
     viewer,
     sessions: sessions.output,
     imported: imports.length > 0,
     likes: taste.exitCode === 0 ? taste.output : null,
     compatibility: compatibility.exitCode === 0 ? compatibility.output : null,
+    ratingMode: progress.exitCode === 0 && callsRatingMode(progress.output),
   }
   if (!owner.admin) return read
   const access = await accessOf(page.person, people)
   return access && { ...read, access }
 }
+
+/** Her keepers, for her own page; undefined when the engine cannot say
+ * (the page does without). */
+async function keepersOf(
+  person: string,
+  people: People,
+): Promise<Keeper[] | undefined> {
+  const keepers = await people.keepers(person)
+  if (keepers.exitCode === 0) return keepers.output
+  logEngineError(keepers)
+  return undefined
+}
+
+/** A Pessoa no Dono, below the ruler's minimum: her page links to the
+ * rating mode for her (#571). A Dono rates for herself, on Meu gosto. */
+const callsRatingMode = (progress: RatingProgress) =>
+  !progress.owner && progress.rated < progress.needed
 
 /** Her e-mail, for an admin's Acesso section; null when the engine
  * cannot run here. */
@@ -583,6 +639,48 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_required: 'nome',
   name_too_long: 'nome',
   not_guest: 'indisponivel',
+  // Not met on create: a Programa pessoal (#634).
+  program_name_taken: 'indisponivel',
+  empty_program: 'indisponivel',
+  // Not met on create: taking an imported film off the Lista do filmes (#564).
+  imported_watchlist: 'indisponivel',
+  nomination_refused: 'indisponivel',
+  // Not met on create: more than 4 Favoritos (#660).
+  too_many_favorites: 'indisponivel',
+  // Not met on create: managing a Casa (#485).
+  not_owner: 'indisponivel',
+  not_member: 'indisponivel',
+  last_owner: 'indisponivel',
+  // Not met on create: a Casa's Serviços (#494).
+  unknown_service: 'indisponivel',
+  // Not met on create: deleting one's Conta (#606).
+  wrong_handle: 'indisponivel',
+  git_store: 'indisponivel',
+  // Not met on create: closing a Perfil not her own (#591).
+  not_self: 'indisponivel',
+  // Not met on create: a Lista over its films (#595).
+  too_many_films: 'indisponivel',
+  // Not met on create: a Seguir (#597).
+  self_follow: 'indisponivel',
+  no_account: 'indisponivel',
+  // Not met on create: a Curtida or a Comentário público (#601).
+  invalid_target: 'indisponivel',
+  self_heart: 'indisponivel',
+  // Past the Conta's quota of Pessoas (#527); the others are not met on
+  // create.
+  people_quota: 'limite-pessoas',
+  sessions_quota: 'indisponivel',
+  imports_quota: 'indisponivel',
+  // Not met on create: Moderação (#603).
+  self_block: 'indisponivel',
+  self_flag: 'indisponivel',
+  not_admin: 'indisponivel',
+  invalid_reason: 'indisponivel',
+  text_required: 'indisponivel',
+  text_too_long: 'indisponivel',
+  // Not met on create: Restaurar de um pacote (#642).
+  not_my_data: 'indisponivel',
+  unknown_version: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
@@ -678,7 +776,8 @@ export const appSetupGuide = (connected: (email: string) => boolean) =>
 
 // --- the app's -----------------------------------------------------------------
 
-const appPeople = () => peopleFromEngine(appEngine())
+/** `People` over the process's engine. */
+export const appPeople = () => peopleFromEngine(appEngine())
 
 /** The list for the app. */
 export const appPeopleList = () => peopleList(appPeople())
@@ -689,14 +788,14 @@ export const appPersonPage = (person: string, owner: Owner) =>
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const servePersonAction = (request: Request, person: string) => {
-  const { owner, origin } = appPoster(request)
+export const servePersonAction = async (request: Request, person: string) => {
+  const { owner, origin } = await appPoster(request)
   return personAction(request, person, owner, appPeople(), origin)
 }
 
 /** The create route for the app. */
-export const servePersonCreate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const servePersonCreate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return personCreateAction(request, owner, appPeople(), origin)
 }
 
@@ -704,3 +803,22 @@ export const servePersonCreate = (request: Request) => {
  * Pessoa page's first, and Nova Sessão's and Feedback's. */
 export const appCatalogSearch = (query: string, scope: CatalogScope) =>
   catalogSearch(appEngine().run, query, scope)
+
+/** The preview of an Ajuste for the app's Pessoa page (#544). */
+export const appAdjustmentPreview = (
+  person: string,
+  link: Link,
+  level: Level,
+) => adjustmentPreview(appEngine().run, person, link, level)
+
+/** The tag picker's search for Nova Sessão (#588). */
+export const appTagSearch = (query: string) => tagSearch(appEngine().run, query)
+
+/** The Grade de sementes for Nova Sessão (#499). */
+export const appSeedTiles = (request: Parameters<typeof seedTiles>[1]) =>
+  seedTiles(appEngine().run, request)
+
+/** The 3 tiles a picked tile opens (#499). */
+export const appSeedExpansion = (
+  request: Parameters<typeof seedExpansion>[1],
+) => seedExpansion(appEngine().run, request)

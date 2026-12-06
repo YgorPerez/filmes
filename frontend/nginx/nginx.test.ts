@@ -70,16 +70,39 @@ describe('the access_log format', () => {
     expect(format).not.toMatch(VARIABLES_WITH_QUERY)
   })
 
+  /** The log's path for `uri`: the map's regexes in order, the first that
+   * matches, with its named captures put in the value. */
+  const logPath = (uri: string) => {
+    const [map] = named(ofLog, 'map')
+    for (const rule of (map.children ?? []).filter((d) =>
+      d.name.startsWith('~'),
+    )) {
+      const found = uri.match(new RegExp(rule.name.slice(1)))
+      if (found)
+        return rule.args[0].replace(
+          /\$(\w+)/g,
+          (_, name: string) => found.groups?.[name] ?? '',
+        )
+    }
+    return '-'
+  }
+
   test("the log's path is the request cut before the first ?", () => {
     const [map] = named(ofLog, 'map')
     expect(map.args).toEqual(['$request_uri', '$filmes_path'])
-    const [rule] = (map.children ?? []).filter((d) => d.name.startsWith('~'))
-    const regex = new RegExp(rule.name.slice(1))
-    const capture = rule.args[0].slice(1)
-    const path = (uri: string) => uri.match(regex)?.groups?.[capture]
-    expect(path('/oauth/callback?code=abc&state=x')).toBe('/oauth/callback')
-    expect(path('/?q=terror')).toBe('/')
-    expect(path('/sessoes')).toBe('/sessoes')
+    expect(logPath('/oauth/callback?code=abc&state=x')).toBe('/oauth/callback')
+    expect(logPath('/?q=terror')).toBe('/')
+    expect(logPath('/sessoes')).toBe('/sessoes')
+  })
+
+  test('a Stremio add-on path leaves its token out (#698)', () => {
+    expect(logPath('/stremio/s3cr3tT0ken/manifest.json')).toBe(
+      '/stremio/-/manifest.json',
+    )
+    expect(logPath('/stremio/s3cr3tT0ken/subtitles/movie/tt1.json?x=1')).toBe(
+      '/stremio/-/subtitles/movie/tt1.json',
+    )
+    expect(logPath('/stremio/s3cr3tT0ken')).toBe('/stremio/-')
   })
 })
 
@@ -172,6 +195,24 @@ describe('the cinema.temestudo.cloud vhost, its uploads and files', () => {
     expect(Number(timeout?.args[0]?.replace(/s$/, ''))).toBeGreaterThanOrEqual(
       300,
     )
+  })
+
+  test('the service worker and the manifest always go back to the app (#576)', () => {
+    const https = servers.find((s) =>
+      named(s.children, 'listen').some((l) => l.args.includes('ssl')),
+    )
+    const pwa = named(https?.children, 'location').find(
+      (l) => l.args[0] === '~' && new RegExp(l.args[1]).test('/sw.js'),
+    )
+    const pattern = new RegExp(pwa?.args[1] ?? '^$')
+    expect(pattern.test('/manifest.webmanifest')).toBe(true)
+    expect(pattern.test('/sw.jsx')).toBe(false)
+    expect(named(pwa?.children, 'include').map((d) => d.args[0])).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
+    expect(named(pwa?.children, 'add_header').map((d) => d.args)).toEqual([
+      ['Cache-Control', 'no-cache', 'always'],
+    ])
   })
 
   test('the deploy installs every file here, each under a filmes name', () => {

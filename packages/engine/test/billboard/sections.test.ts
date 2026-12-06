@@ -3,8 +3,6 @@
 // each film's Motivo, written when the Recomendação is made, because the
 // body loses the sign of each Evidence.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   billboardModel,
@@ -17,7 +15,7 @@ import {
   type RecommendSessionRequest,
   type SessionRecommendation,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 
 /** Bruno's taste neighbours on (k 3, 5 films shared): Pequenos Milagres is
@@ -31,11 +29,10 @@ const recommend = (
 ): Promise<SessionRecommendation> =>
   fixture.ok(recommendSession(request), tasteOn(fixture))
 
-const sessionFile = (fixture: Fixture, id: string) =>
-  join(fixture.data, 'sessions', `${id}.md`)
+const sessionFile = (id: string) => doc('sessions', `${id}.md`)
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(sessionFile(fixture, id), 'utf8')
+  const text = fixture.docs.read(sessionFile(id))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>
@@ -47,16 +44,15 @@ const editReasons = (
   id: string,
   change: (reason: unknown, index: number) => string | null,
 ) => {
-  const file = sessionFile(fixture, id)
+  const file = sessionFile(id)
   let index = 0
-  const text = readFileSync(file, 'utf8').replace(
-    /\n {2}reason:(?: null|(?:\n {4}.*)+)/gu,
-    (match) => {
+  const text = fixture.docs
+    .read(file)
+    .replace(/\n {2}reason:(?: null|(?:\n {4}.*)+)/gu, (match) => {
       const replacement = change(match, index++)
       return replacement === null ? '' : `\n  reason: ${replacement}`
-    },
-  )
-  writeFileSync(file, text)
+    })
+  fixture.docs.write(file, text)
 }
 
 const sections = (model: Billboard) =>
@@ -243,9 +239,12 @@ describe('the Cartaz by Motivo', () => {
     )
 
     expect(sections(model)).toEqual([
-      ['Porque você gosta de Helena Prado', false, [1, 2]],
-      ['Porque você gosta de Otávio Lins', false, [3]],
-      ['Porque você gosta de Rui Tavares', false, [4]],
+      ['Porque você gosta de Helena Prado', false, [1]],
+      ['Porque você gosta de Otávio Lins', false, [2]],
+      ['Porque você gosta de Rui Tavares', false, [3]],
+      // Sal e Ferrugem shares no IMDb genre with Bruno's Helena dramas: her
+      // link is weak there (#535), and it comes after the others.
+      ['Porque você gosta de Helena Prado', true, [4]],
       ['Aposta', false, [5]],
       ['Porque você gosta de Marta Quintal', false, [6]],
       ['Porque você gostou de O Farol de Areia (2012)', false, [7]],
@@ -264,12 +263,13 @@ describe('the Cartaz by Motivo', () => {
   test('the shown films are grouped in the order the Dono sees them', async () => {
     const fixture = useFixture()
     const session = await recommend(fixture, { attendees: ['dono'] })
-    const [first, second, third] = session.films
+    // The fourth, Sal e Ferrugem, is Helena Prado's like the first.
+    const [first, second, , fourth] = session.films
 
     const model = await fixture.ok(
       billboardModel({
         session: session.session.id,
-        shown: [second!.id, first!.id, third!.id],
+        shown: [fourth!.id, first!.id, second!.id],
       }),
     )
 

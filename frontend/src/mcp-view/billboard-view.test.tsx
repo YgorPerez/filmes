@@ -1,18 +1,11 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Cartaz's MCP Apps view (#111) with a fake host: what it shows for the
 // `billboard` tool's result, Enviar through `answer_billboard` and the
 // message the chat receives, the host's theme and fullscreen. The bundled file in
 // a real frame-like page is `scripts/billboard-view.test.ts`.
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  afterEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from '../ui/billboard.fixture'
 import { SEND_STATUS } from '../ui/billboard-send.copy'
 import { TONIGHT } from '../ui/session-tonight.copy'
@@ -510,6 +503,24 @@ describe('the chat follow-up message, for the Dono and her Climas', () => {
   })
 })
 
+describe('the Painel the Dono moved (#495)', () => {
+  it('goes in the context as painel:, and the list is redone whole', () => {
+    const painel = (panel: Record<string, number>) =>
+      replyMessage({ ...REPLY, keep: [], panel }, people)
+    expect(
+      painel({ popularity: 5, era: 4 })?.context.split('\n').slice(1),
+    ).toEqual(['refazer · manter: nenhum', 'painel: popularity 5, era 4'])
+    expect(painel({ popularity: 5 })?.text).toContain(
+      'Mexi no Painel. Refaz a lista?',
+    )
+    expect(painel({})?.context.split('\n').slice(1)).toEqual([
+      'refazer · manter: nenhum',
+      'painel: padrão',
+    ])
+    expect(painel({})?.text).toContain('Voltei o Painel ao padrão.')
+  })
+})
+
 describe('the chat follow-up message, for others who saw it', () => {
   it('others who saw it, by name or slug, and films without a title', () => {
     const message = replyMessage(
@@ -588,6 +599,19 @@ describe('the chat follow-up message, alone, none or long', () => {
     expect(long?.text).toHaveLength(8000)
     expect(long?.text.endsWith(`\n${TAG}`)).toBe(true)
     expect(long?.context).toHaveLength(8000)
+  })
+
+  it('a film brought back is said by title, and its id goes to the context (#538)', () => {
+    const message = replyMessage(
+      { ...REPLY, dropped: [], keep: [], bringBack: ['tt9000601'] },
+      people,
+      false,
+      new Map([['tt9000601', 'Pequenos Milagres']]),
+    )
+    expect(message?.text.split('\n')[0]).toBe(
+      'Traz de volta Pequenos Milagres. Refaz a lista?',
+    )
+    expect(message?.context).toContain('trazer de volta: tt9000601')
   })
 
   it('a second send of the version says it replaces the first', () => {
@@ -896,16 +920,6 @@ describe('mountView, Mostrar QR (#396)', () => {
   })
 
   it('inline, asks for the fullscreen and keeps the code open in it', async () => {
-    // jsdom has no modal dialog; Chrome opens it in session-qr.stories.tsx.
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-      configurable: true,
-      value(this: HTMLDialogElement) {
-        this.setAttribute('open', '')
-      },
-    })
-    onTestFinished(() => {
-      Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
-    })
     const app = fakeApp({
       displayMode: 'inline',
       availableDisplayModes: ['inline', 'fullscreen'],
@@ -916,7 +930,12 @@ describe('mountView, Mostrar QR (#396)', () => {
     )
     await act(async () =>
       app.ontoolresult?.(
-        json({ session: MODEL.session, billboard: MODEL, sessionLink }),
+        json({
+          session: MODEL.session,
+          billboard: MODEL,
+          sessionLink,
+          joinCode: 'K7P3XM',
+        }),
       ),
     )
 
@@ -927,8 +946,15 @@ describe('mountView, Mostrar QR (#396)', () => {
       app.onhostcontextchanged?.({ displayMode: 'fullscreen' }),
     )
     expect(within(root).getAllByRole('article')).toHaveLength(2)
+    const dialog = within(root).getByRole('dialog', {
+      name: 'Entrem pelo celular',
+    })
+    // With the code to type on /participar (#646).
     expect(
-      within(root).getByRole('dialog', { name: 'Entrem pelo celular' }),
+      within(dialog).getByLabelText('Código da Sessão: K 7 P 3 X M'),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText(/cinema\.example\/participar/u),
     ).toBeTruthy()
     root.remove()
   })
@@ -941,6 +967,7 @@ const TONIGHT_FILM = {
   reason: 'Porque você e Iara gostam de Rui Tavares',
   confirmed: false,
   waiting: [] as string[],
+  allYes: [] as string[],
 }
 const withTonight = (more: Partial<typeof TONIGHT_FILM>) =>
   json({
@@ -952,6 +979,19 @@ const confirmed = json({
   session: { id: MODEL.session, file: 'sessions/x.md' },
   film: TONIGHT_FILM.film,
   title: TONIGHT_FILM.title,
+})
+
+it('Hoje é este (#572): the compact Ficha técnica of tonight’s film', () => {
+  render(
+    <BillboardView
+      result={withTonight({ film: 'tt9000104', title: 'As Horas Lentas' })}
+      host={fakeHost(confirmed)}
+    />,
+  )
+  const tonight = within(screen.getByRole('region', { name: 'Hoje é este?' }))
+  expect(
+    tonight.getByText('Brasil · português · Marta Lume, Caio Pena, Lia Torres'),
+  ).toBeTruthy()
 })
 
 it('Hoje é este (#398): suggests the group order’s first film with its Motivo, and Confirmar records it and tells the chat', async () => {
@@ -1026,4 +1066,36 @@ it('Hoje é este (#398): confirmed: the film and that the Votos closed, with no 
   )
   expect(screen.getByRole('region', { name: 'Hoje é este' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
+})
+
+it('Todos toparam (#647): the film every Presente said yes to, and Confirmar records that one', async () => {
+  const host = fakeHost(
+    json({
+      session: { id: MODEL.session, file: 'sessions/x.md' },
+      film: 'tt9000104',
+      title: 'As Horas Lentas',
+    }),
+  )
+  render(
+    <BillboardView
+      result={withTonight({ allYes: ['tt9000104'] })}
+      host={host}
+    />,
+  )
+  const banner = within(
+    screen.getByRole('region', { name: 'Todos toparam As Horas Lentas' }),
+  )
+
+  await userEvent
+    .setup()
+    .click(banner.getByRole('button', { name: 'Confirmar' }))
+
+  expect(host.callTool).toHaveBeenCalledWith('confirm_tonight', {
+    session: MODEL.session,
+    film: 'tt9000104',
+  })
+  expect(host.sendMessage).toHaveBeenCalledWith('Hoje é este: As Horas Lentas.')
+  const tonight = within(screen.getByRole('region', { name: 'Hoje é este' }))
+  expect(tonight.getByText('As Horas Lentas')).toBeTruthy()
+  expect(screen.queryByText(/Todos toparam/u)).toBeNull()
 })

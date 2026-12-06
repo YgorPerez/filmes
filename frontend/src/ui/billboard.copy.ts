@@ -11,6 +11,10 @@ const andList = (items: readonly string[]) =>
     ? items.join('')
     : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
 
+/** "Painel: Desconhecido · Até 1999", or "Painel: tudo no padrão". */
+const BILLBOARD_PANEL_CHOSEN = (steps: readonly string[]) =>
+  `Painel: ${steps.length > 0 ? steps.join(' · ') : 'tudo no padrão'}`
+
 export const BILLBOARD = {
   label: 'Cartaz',
   dropped: 'Saiu da prateleira:',
@@ -141,6 +145,8 @@ export const BILLBOARD = {
       comments: readonly string[]
       addition: string
       moods: readonly string[] | null
+      bringBack?: readonly string[]
+      panel?: readonly string[] | null
     }) =>
       [
         m.swap.length > 0 && `Trocar: ${andList(m.swap)}`,
@@ -155,6 +161,8 @@ export const BILLBOARD = {
         m.addition !== '' && `Acrescentar: “${m.addition}”`,
         m.moods !== null &&
           `Clima: ${m.moods.length > 0 ? m.moods.join(', ') : 'nenhum'}`,
+        m.bringBack?.length && `Trazer de volta: ${andList(m.bringBack)}`,
+        m.panel != null && BILLBOARD_PANEL_CHOSEN(m.panel),
       ].filter((item): item is string => typeof item === 'string'),
     bar: 'O que você marcou',
     addition: 'Acrescentar',
@@ -166,6 +174,11 @@ export const BILLBOARD = {
     /** The Climas chosen, in bold in the bar: "Clima: leve, pra rir". */
     moodsChosen: (moods: readonly string[]) =>
       `Clima: ${moods.length > 0 ? moods.join(', ') : 'nenhum'}`,
+    /** The fold the Painel sits in (#495). */
+    panelOpen: 'Mexer no Painel (refaz a lista)',
+    panelHint: 'Outro Painel refaz a lista inteira',
+    /** The Painel chosen, in bold in the bar: "Painel: Desconhecido". */
+    panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
     /** Enviar once this very reply went: nothing new to send (#277). */
     sent: 'Enviado ✓',
@@ -199,6 +212,7 @@ export const BILLBOARD = {
       comments: number
       addition: boolean
       mood: boolean
+      bringBack?: number
     }) =>
       andList(
         [
@@ -212,6 +226,7 @@ export const BILLBOARD = {
             plural(counts.comments, 'comentário', 'comentários'),
           counts.addition && 'o acrescentar',
           counts.mood && 'outro Clima',
+          (counts.bringBack ?? 0) > 0 && `${counts.bringBack} Trazer de volta`,
         ].filter((item): item is string => typeof item === 'string'),
       ),
   },

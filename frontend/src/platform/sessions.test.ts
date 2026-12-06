@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   makeEngine,
+  recommendSession,
   REQUEST_READING_MAX_LENGTH,
   type ErrorCode,
   type Outcome,
@@ -24,6 +25,7 @@ import {
   sessionPage,
   sessionRequestAction,
   sessionsFromEngine,
+  type Invite,
   type SessionItem,
   type Sessions,
 } from './sessions'
@@ -113,7 +115,9 @@ describe('parseSessionRequest', () => {
       ok: { seriesOrder: 'off' },
     })
   })
+})
 
+describe('parseSessionRequest, the Restrições', () => {
   it('reads every Restrição into the engine’s request', () => {
     expect(
       parse([
@@ -124,6 +128,7 @@ describe('parseSessionRequest', () => {
         ['quantos', '4'],
         ['pedido', ' eu e a Iara '],
         ['duracao', '110'],
+        ['duracao-min', '80'],
         ['desde', '1990'],
         ['ate', '2010'],
         ['idioma', 'pt'],
@@ -132,8 +137,12 @@ describe('parseSessionRequest', () => {
         ['parecido', 'tt9000101, tt9000601'],
         ['sem-ja-visto', 'sim'],
         ['sem-lento', 'sim'],
+        ['sem-violencia', 'sim'],
         ['sem-tristeza', 'sim'],
+        ['so-das-listas', 'sim'],
         ['sem-climas', 'assustador, '],
+        ['nota-minima', '7.5'],
+        ['votos-minimos', '50000'],
         ['serie', 'todos'],
       ]),
     ).toEqual({
@@ -145,6 +154,7 @@ describe('parseSessionRequest', () => {
         count: 4,
         request: 'eu e a Iara',
         maxDuration: 110,
+        minDuration: 80,
         since: 1990,
         until: 2010,
         language: 'pt',
@@ -153,10 +163,48 @@ describe('parseSessionRequest', () => {
         similar: ['tt9000101', 'tt9000601'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
         noMoods: ['assustador'],
+        minRating: 7.5,
+        minVotes: 50000,
+        watchlistOnly: true,
         seriesOrder: 'all',
       } satisfies SessionRequestForm,
+    })
+  })
+})
+
+describe('parseSessionRequest, the Com field (#650)', () => {
+  it('takes the people chosen, by QID, once each', () => {
+    expect(parse([['com', 'Q9000001, Q9000002,Q9000001']])).toEqual({
+      ok: {
+        attendees: ['bruno', 'iara'],
+        rule: 'default',
+        moods: [],
+        withPeople: ['Q9000001', 'Q9000002'],
+      },
+    })
+  })
+})
+
+describe('parseSessionRequest, the tag picker (#588)', () => {
+  it('pulls every chip and keeps only the films of the "só" ones', () => {
+    expect(
+      parse([
+        ['tags', 'heist'],
+        ['tags', 'time loop'],
+        ['so-tags', 'time loop'],
+        ['tags', 'heist'],
+      ]),
+    ).toEqual({
+      ok: {
+        attendees: ['bruno', 'iara'],
+        rule: 'default',
+        moods: [],
+        tags: ['heist', 'time loop'],
+        onlyTags: ['time loop'],
+      },
     })
   })
 })
@@ -218,10 +266,15 @@ describe('parseSessionRequest, on what is missing or wrong', () => {
     ['quantos', [...BASIC, ['quantos', '0']]],
     ['quantos', [...BASIC, ['quantos', '2,5']]],
     ['duracao', [...BASIC, ['duracao', '-3']]],
+    ['duracao-min', [...BASIC, ['duracao-min', '0']]],
     ['anos', [...BASIC, ['desde', '2010'], ['ate', '1990']]],
     ['anos', [...BASIC, ['desde', '90']]],
     ['crianca', [...BASIC, ['crianca', '18']]],
     ['parecido', [...BASIC, ['parecido', 'Casa Cheia']]],
+    ['com', [...BASIC, ['com', 'Kubrick']]],
+    ['nota', [...BASIC, ['nota-minima', '8.3']]],
+    ['nota', [...BASIC, ['nota-minima', '6']]],
+    ['votos', [...BASIC, ['votos-minimos', '500']]],
   ])('refuses %s', (refused, fields) => {
     expect(parseSessionRequest(form(fields))).toEqual({ refused })
   })
@@ -270,6 +323,34 @@ describe('sessionRequestAction', () => {
   })
 })
 
+describe('“Continuar nela” in sessionRequestAction (#548)', () => {
+  it('opens nothing: goes to the edit of today’s Session with the form in a note', async () => {
+    const { sessions, open } = fake()
+    const notes = new Notes()
+    const response = await act(
+      post([
+        ...BASIC,
+        ['presentes', 'teo'],
+        ['pedido', 'algo leve'],
+        ['climas', 'leve'],
+        ['continuar', '2026-11-20-iara'],
+      ]),
+      sessions,
+      BRUNO,
+      notes,
+    )
+    const location = response.headers.get('Location') ?? ''
+    expect(location).toMatch(/^\/sessoes\/2026-11-20-iara\/pedido\?nota=/)
+    expect(open).not.toHaveBeenCalled()
+    const token = /nota=([\w-]+)$/.exec(location)?.[1]
+    expect(notes.recall(token)?.form).toMatchObject({
+      attendees: ['bruno', 'iara', 'teo'],
+      request: 'algo leve',
+      moods: ['leve'],
+    })
+  })
+})
+
 describe('sessionRequestAction refusing', () => {
   it('sends who is not logged in to the login, and refuses another site', async () => {
     const { sessions, open } = fake()
@@ -294,8 +375,11 @@ describe('sessionRequestAction refusing', () => {
   it.each<[ErrorCode, string, string]>([
     ['invalid_usage', '--parecido tt1: filme fora do Catálogo', 'parecido'],
     ['invalid_usage', '--idioma vazio', 'pedido'],
+    ['unknown_target', "'Q9000001' não está no Catálogo", 'com'],
     ['unknown_person', 'não há Pessoa', 'pessoa'],
     ['ambiguous_person', 'duas Pessoas', 'pessoa'],
+    ['quota_exceeded', 'já tem 30 Sessões abertas', 'limite-sessoes'],
+    ['rate_limited', 'muitas gravações', 'indisponivel'],
     ['missing_database', 'sem banco', 'falha'],
     ['outdated_database', 'outro schema', 'falha'],
     ['internal', 'SqliteError: no such column: par_a_par', 'falha'],
@@ -670,7 +754,11 @@ describe('repeatDraft', () => {
         request: null,
         maxDuration: 120,
         noSlow: true,
+        minRating: 8,
+        minVotes: 10000,
+        noViolence: true,
         similar: ['tt1'],
+        withPeople: ['Q9000001'],
       }),
     ).toEqual({
       fields: {
@@ -680,9 +768,25 @@ describe('repeatDraft', () => {
         count: 5,
         maxDuration: 120,
         noSlow: true,
+        minRating: 8,
+        minVotes: 10000,
+        withPeople: ['Q9000001'],
+        noViolence: true,
       },
       reading: null,
     })
+  })
+})
+
+describe('repeatDraft, the tags (#588)', () => {
+  it('asks again for the tags the Sessão asked', () => {
+    expect(
+      repeatDraft({
+        attendees: ['bruno'],
+        tags: ['heist', 'time loop'],
+        onlyTags: ['time loop'],
+      }).fields,
+    ).toMatchObject({ tags: ['heist', 'time loop'], onlyTags: ['time loop'] })
   })
 })
 
@@ -740,6 +844,15 @@ const expectFreshFixture = async (sessions: Sessions) => {
   expect(options?.noMoods).toContain('assustador')
   expect(options?.noMoods).not.toContain('conhecido')
   expect(options?.presets.map((p) => p.name)).toContain('Encontro')
+  expect(options?.today).toBeNull()
+  // The Painel's sliders, as `panel.toml` gives them (#493).
+  expect(options?.sliders.map((s) => s.name)).toContain('popularity')
+  // The tags the picker suggests, those of the most Candidatos (#588).
+  expect(options?.popularTags[0]).toEqual({
+    name: 'feel-good',
+    label: 'alto astral',
+    films: 4,
+  })
   expect(await sessionList(sessions)).toEqual([])
 }
 
@@ -749,7 +862,8 @@ describe('sessionsFromEngine', () => {
     commitAll(fixture.data)
     const engine = makeEngine(fixture.vars)
     try {
-      const sessions = sessionsFromEngine(engine)
+      const invite = vi.fn<Invite>()
+      const sessions = sessionsFromEngine(engine, null, invite)
       await expectFreshFixture(sessions)
 
       const parsed = parseSessionRequest(
@@ -768,6 +882,7 @@ describe('sessionsFromEngine', () => {
         exitCode: 0,
         output: { id: '2026-11-20-iara', warnings: expect.any(Array) },
       })
+      expect(invite).toHaveBeenCalledWith('2026-11-20-iara', 'bruno')
       const log = execFileSync('git', ['log', '-1', '--format=%an <%ae>|%s'], {
         cwd: fixture.data,
         encoding: 'utf8',
@@ -790,6 +905,87 @@ describe('sessionsFromEngine', () => {
         constraints: ['até 2h10'],
       })
       expect(page !== 'unknown' && page?.recommendation).toHaveLength(2)
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000) // a real git commit: slow on a loaded machine
+})
+
+describe('sessionsFromEngine, today’s open Session (#548)', () => {
+  it('offers the open Session of today the Dono is in', async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'iara'], count: 2 }),
+      {},
+      { owner: 'bruno' },
+    )
+    const engine = makeEngine(fixture.vars)
+    try {
+      const options = await requestOptions(sessionsFromEngine(engine, 'bruno'))
+      expect(options?.today).toEqual({
+        id: opened.session.id,
+        attendees: [
+          { person: 'bruno', name: 'Bruno', owner: true },
+          { person: 'iara', name: 'Iara', owner: false },
+        ],
+      })
+    } finally {
+      await engine.dispose()
+    }
+  })
+})
+
+describe('sessionsFromEngine, the rating mode for each Presente (#571)', () => {
+  it('marks who is below the minimum and may be rated for by the Dono who looks', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const people = async (viewer: string | null) =>
+        Object.fromEntries(
+          (
+            (await requestOptions(sessionsFromEngine(engine, viewer)))
+              ?.people ?? []
+          ).map((p) => [p.person, p.ratingMode ?? false]),
+        )
+      // Every Pessoa of the fixture has fewer than 20 Notas. A Dono rates
+      // only for herself: Vera is no one's to rate for but hers.
+      expect(await people('bruno')).toEqual({
+        bruno: true,
+        iara: true,
+        quim: true,
+        rosa: true,
+        teo: true,
+        vera: false,
+      })
+      expect((await people(null)).bruno).toBe(false)
+    } finally {
+      await engine.dispose()
+    }
+  })
+})
+
+describe('sessionsFromEngine, the Painel (#493)', () => {
+  it('opens a Session whose version keeps the step the form moved', async () => {
+    const fixture = useFixture()
+    commitAll(fixture.data)
+    const engine = makeEngine(fixture.vars)
+    try {
+      const parsed = parseSessionRequest(
+        form([
+          ['presentes', 'bruno'],
+          ['quantos', '3'],
+          ['painel-popularity', '4'],
+          ['painel-popularity-padrao', '3'],
+        ]),
+      )
+      if (!('ok' in parsed)) throw new Error(parsed.refused)
+      const opened = await sessionsFromEngine(engine).open(parsed.ok, 'bruno')
+      if (opened.exitCode !== 0) throw new Error(opened.output.error.message)
+      const file = readFileSync(
+        join(fixture.data, 'sessions', `${opened.output.id}.md`),
+        'utf8',
+      )
+      expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
     } finally {
       await engine.dispose()
     }

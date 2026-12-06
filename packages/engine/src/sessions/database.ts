@@ -27,6 +27,7 @@ import {
 } from './file.ts'
 import type { RuleName } from '../recommendation/rule.ts'
 import type { DataStore } from '../data/DataStore.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** A Regra's name as `sessoes.regra` keeps it. */
 export const DB_RULES: Readonly<Record<RuleName, string>> = {
@@ -42,6 +43,7 @@ const SESSION_TABLES = [
   'declarados',
   'sessao_presentes',
   'sessao_recomendacao',
+  'sessao_casa',
 ] as const
 
 /** A frontmatter scalar as sqlite3 binds it: an int as an integer, text
@@ -97,6 +99,13 @@ const insertSession = (
         ? pyStrValue(feedback.get('recorded_on') ?? null)
         : null,
     )
+    const household = front.get('household')
+    if (typeof household === 'string' && household !== '')
+      yield* db.run(
+        'INSERT INTO sessao_casa (sessao, casa) VALUES (?, ?)',
+        id,
+        household,
+      )
     const attendees = front.get('attendees')
     for (const person of isSequence(attendees) ? attendees : [])
       yield* db.run(
@@ -166,7 +175,7 @@ const insertOwnerFacts = (
     for (const c of comments(id, front, owners))
       yield* db.run(
         `INSERT INTO declarados (fato_id, pessoa, data, fonte, especifico, reacao, alvo, rotulo, texto, sessao)
-         VALUES (?, ?, ?, ?, 1, ?, ?, (SELECT titulo FROM filmes WHERE id = ?), ?, ?)`,
+         VALUES (?, ?, ?, ?, 1, ?, ?, (SELECT ${displayTitleSql('filmes')} FROM filmes WHERE id = ?), ?, ?)`,
         c.factId,
         c.person,
         c.date,
@@ -199,6 +208,22 @@ export const clearSession = (db: Connection, id: string) =>
     for (const table of SESSION_TABLES)
       yield* db.run(`DELETE FROM ${table} WHERE sessao = ?`, id)
     yield* db.run('DELETE FROM sessoes WHERE id = ?', id)
+  })
+
+/** Clears the rows of every Session the database has and `ids` lacks
+ * (#606): one erased with its Dono's Conta leaves no file nor marker. */
+export const dropAbsentSessions = (db: Connection, ids: readonly string[]) =>
+  Effect.gen(function* () {
+    const keep = new Set(ids)
+    const found = new Set<string>()
+    for (const table of [...SESSION_TABLES, 'sessoes'])
+      for (const row of yield* db.all(
+        table === 'sessoes'
+          ? 'SELECT id AS sessao FROM sessoes'
+          : `SELECT DISTINCT sessao FROM ${table} WHERE sessao IS NOT NULL`,
+      ))
+        found.add(String(row['sessao']))
+    for (const id of found) if (!keep.has(id)) yield* clearSession(db, id)
   })
 
 /** Replaces one Session's rows with its frontmatter's. Deleted Sessions

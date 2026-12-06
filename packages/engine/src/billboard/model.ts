@@ -17,7 +17,9 @@
 // poster, Portuguese title, synopsis) is rebuilt from the database and the
 // TMDB, which answers from the cache; so is the trailer (#289), a YouTube
 // link only when TMDB has one, and the synopsis falls back to the English
-// overview when TMDB has no pt-BR one (#385). The sources' attributions stay out, as in
+// overview when TMDB has no pt-BR one (#385); where to watch it in Brazil
+// (#478) is there only when TMDB knows the film, all kinds empty when it
+// has no entry for Brazil. The sources' attributions stay out, as in
 // the Markdown answer (the Dono's decision of 2026-11-21).
 //
 // In a version redone with `keep` (#59), a film that came in is `new`, and
@@ -47,6 +49,7 @@
 // Recomendação, in that order and numbered from 1: the list the Dono sees.
 // `billboard` then records them in `shown` (`sessao.mostrar`).
 
+import { presenteName } from '../sessions/anonymise.ts'
 import { Effect } from 'effect'
 import { pyFixed, pyRepr, pyRound } from '../compat/number.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
@@ -81,6 +84,11 @@ import {
 } from '../recommendation/constraints/series-order.ts'
 import { filmHeader, firstSentence } from '../recommendation/header.ts'
 import { readMoods } from '../recommendation/moods.ts'
+import {
+  panelSliders,
+  type Panel,
+  type PanelSlider,
+} from '../recommendation/panel.ts'
 import type { DropCause } from '../recommendation/kept.ts'
 import {
   readLine,
@@ -94,6 +102,8 @@ import { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
+import type { WatchProviders } from '../sources/WatchProviders.ts'
+import { filmDetails, type FilmDetails } from '../catalog/film-details.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { pyInt } from '../compat/fact-id.ts'
 import { additionsOf } from '../sessions/history.ts'
@@ -117,6 +127,10 @@ import {
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
+import { storedWarnings } from '../sessions/warnings.ts'
+import { asksRequest } from '../sessions/ask-request.ts'
+import { removedStrip, type BillboardRemoved } from './removed.ts'
+import { readPresets } from '../recommendation/presets.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 
 /** The person colours of the design (`person-1` to `person-6`), by the
@@ -211,6 +225,8 @@ export interface BillboardChosen {
   readonly year: number | null
   /** As on a card's `reactions`. */
   readonly reactions: ReadonlyArray<BillboardReaction>
+  /** As on a card's `details`. */
+  readonly details: FilmDetails
 }
 
 export interface BillboardFilm {
@@ -234,6 +250,9 @@ export interface BillboardFilm {
   /** The official trailer on YouTube (pt-BR, else English); absent with
    * none. */
   readonly trailer?: string
+  /** Where to watch it in Brazil (#478); absent when TMDB did not answer
+   * or does not know the film. */
+  readonly watchProviders?: WatchProviders
   readonly imdbRating: number | null
   /** "7,5", or null. */
   readonly imdbRatingText: string | null
@@ -249,6 +268,13 @@ export interface BillboardFilm {
   /** The critics' score saved with the version: "93% no Rotten
    * Tomatoes". */
   readonly critics?: ReadonlyArray<string>
+  /** "indicado por Teo" (#506), saved with the version. */
+  readonly nomination?: string
+  /** "na lista da Casa (Iara pôs)" (#502), saved with the version. */
+  readonly householdList?: string
+  /** "na coleção da Casa" (#656): Só o que temos let it in from the Casa's
+   * Coleção; saved with the version. */
+  readonly collection?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -270,6 +296,9 @@ export interface BillboardFilm {
   /** Only on the chosen film of a Session with Feedback, in the
    * Presentes' order: a Presente with neither is left out. */
   readonly reactions?: ReadonlyArray<BillboardReaction>
+  /** The film's Ficha técnica (#572), read with the Cartaz, never saved
+   * in the Session. */
+  readonly details: FilmDetails
   /** The stars and comments the Dono gave it in any version of the
    * Session (#272): they stay in sight after a redo and once the Session
    * is closed. Absent with none. */
@@ -298,6 +327,12 @@ export interface BillboardTonight {
    * voted, and the suggestion shows by itself; otherwise only a Dono who
    * asks for it sees it. */
   readonly waiting: ReadonlyArray<string>
+  /** Todos toparam (#647): the films every Presente sent a yes to, in the
+   * group order; they show at once. Empty once confirmed. */
+  readonly allYes: ReadonlyArray<string>
+  /** Where to watch it in Brazil, its card's (#482); absent without a
+   * card or where the card has none. */
+  readonly watchProviders?: WatchProviders
 }
 
 /** A run of neighbouring films with the same Motivo, under its title. */
@@ -327,6 +362,14 @@ export interface Billboard {
    * (#357): "Acabaram os parecidos com Home Alone; entraram 3 de antes de
    * 1990". Absent with a full list. */
   readonly shortfall?: string
+  /** The version's Recomendação warnings, each once (#550): a Veto the
+   * request lifted, a Clima outside the vocabulary, a source without its
+   * key. The Cartaz says them under the Falta while the Session is open.
+   * Absent without any. */
+  readonly warnings?: ReadonlyArray<string>
+  /** What the tag Restrições took out of the top, by Restrição (#538), for
+   * "Trazer de volta"; only while the Session is open and something was. */
+  readonly removed?: ReadonlyArray<BillboardRemoved>
   readonly films: ReadonlyArray<BillboardFilm>
   /** The films by Motivo, in order: every film in one section. None in a
    * Session from before #183. */
@@ -335,6 +378,10 @@ export interface Billboard {
   readonly moods: ReadonlyArray<string>
   /** Every Clima of the vocabulary, in its order: the Cartaz's chips. */
   readonly moodChoices: ReadonlyArray<string>
+  /** The Painel the version asked, its steps off the default (#495). */
+  readonly panel: Panel
+  /** Every slider of the Painel, in its order: the Cartaz's panel. */
+  readonly panelSliders: ReadonlyArray<PanelSlider>
   /** The Session is still open: it can take a reply. */
   readonly open: boolean
   /** Only when the Session has Feedback and its chosen film has no card. */
@@ -342,6 +389,18 @@ export interface Billboard {
   /** Only while the Session is open, once a Presente voted or a Dono
    * confirmed tonight's film (#398). */
   readonly tonight?: BillboardTonight
+  /** The Casa the Session is of (#489), by slug: the Cartaz puts a film on
+   * its Lista (#502). */
+  readonly household?: string
+  /** Nada agradou? (#549): only when the two versions before this one had
+   * every film Trocado or Já vi; the Cartaz asks for a new request above
+   * the list, with the Programas' names as chips beside the Climas. */
+  readonly askRequest?: BillboardAskRequest
+}
+
+export interface BillboardAskRequest {
+  /** Every Programa of `presets.toml`, in its order. */
+  readonly presets: ReadonlyArray<string>
 }
 
 export interface BillboardRequestInput {
@@ -353,6 +412,12 @@ export interface BillboardRequestInput {
    * film, in the Session's order; absent, everyone's (#377). The group
    * swipe shows a Presente only her own. */
   readonly viewers?: ReadonlyArray<string>
+}
+
+/** The version's warnings, as the model carries them (#550). */
+const warningsOf = (front: YamlMapping) => {
+  const warnings = storedWarnings(yamlToJson(front.get('warnings') ?? null))
+  return warnings.length > 0 ? { warnings } : {}
 }
 
 /** `cartaz`: the model, how many films it has and the warnings. */
@@ -397,6 +462,14 @@ const mappings = (value: YamlValue | undefined): ReadonlyArray<YamlMapping> =>
 const textOf = (value: YamlValue | undefined): string | null =>
   value !== undefined && pyTruthy(value) ? pyStrValue(value) : null
 
+/** The Painel a context kept, its steps off the default (#481). */
+const storedPanel = (context: YamlValue | undefined): Panel => {
+  const panel = get(context, 'panel')
+  return panel !== undefined && isMapping(panel)
+    ? (yamlToJson(panel) as Panel)
+    : {}
+}
+
 const texts = (value: YamlValue | undefined): string[] =>
   listOf(value).map((v) => pyStrValue(v))
 
@@ -414,7 +487,7 @@ export const billboardPeople = (
 ): ReadonlyArray<BillboardPerson> => {
   const listed = attendees.map((slug) => ({
     slug,
-    name: names.get(slug) ?? slug,
+    name: presenteName(slug, names),
   }))
   return listed.map(({ slug, name }, position) => {
     const others = listed
@@ -554,15 +627,22 @@ const requestOf = (
         max_minutes: Number(yamlToJson(max)),
       }) ?? '',
     )
-  parts.push(`nota ${numberText(minRating)}+ no IMDb`)
-  parts.push(...texts(get(context, 'moods')))
   // A stored Restrição that no longer exists (an old Session's no_repeat)
   // does not show, nor the one the Session turns on by itself
   // (`out_of_session`): the Dono did not ask for it (#277).
   const stored = mappings(get(context, 'constraints')).map(
     (item) => yamlToJson(item) as StoredConstraint,
   )
+  // A Nota mínima asked (#648) says itself where the floor would.
+  const asked = stored.find((item) => item.name === 'min_rating')
+  parts.push(
+    asked
+      ? (askedConstraintLabel(asked) ?? '')
+      : `nota ${numberText(minRating)}+ no IMDb`,
+  )
+  parts.push(...texts(get(context, 'moods')))
   for (const item of stored) {
+    if (item === asked) continue
     const label = askedConstraintLabel(item)
     if (label) parts.push(label)
   }
@@ -840,19 +920,23 @@ const sectionsOf = (
  * `sections`. */
 const tonightCard = (
   tonight: Tonight | null,
-  cards: ReadonlyArray<Pick<BillboardFilm, 'id' | 'title'>>,
+  cards: ReadonlyArray<Pick<BillboardFilm, 'id' | 'title' | 'watchProviders'>>,
   sections: ReadonlyArray<BillboardSection>,
 ): BillboardTonight | null => {
   if (tonight === null) return null
   const section = sections.find((s) => s.films.includes(tonight.film))
+  const card = cards.find((c) => c.id === tonight.film)
   return {
     film: tonight.film,
-    title:
-      cards.find((card) => card.id === tonight.film)?.title ?? tonight.title,
+    title: card?.title ?? tonight.title,
     reason:
       section === undefined || section.kind === 'other' ? null : section.title,
     confirmed: tonight.confirmed,
     waiting: tonight.waiting,
+    allYes: tonight.allYes,
+    ...(card?.watchProviders !== undefined && {
+      watchProviders: card.watchProviders,
+    }),
   }
 }
 
@@ -893,6 +977,35 @@ const visibleTo = (
   ),
 })
 
+/** A card before its Ficha técnica, which is read after the cards. */
+type Card = Omit<BillboardFilm, 'details'>
+type ChosenBlock = Omit<BillboardChosen, 'details'>
+type ModelWithoutDetails = Omit<Billboard, 'films' | 'chosen'> & {
+  readonly films: ReadonlyArray<Card>
+  readonly chosen?: ChosenBlock
+}
+
+/** The Ficha técnica of each card and of the chosen film's block (#572):
+ * catalog facts and TMDB's extras, read now, never saved. */
+const withDetails = (model: ModelWithoutDetails) =>
+  Effect.gen(function* () {
+    const { chosen, ...rest } = model
+    const ids = [
+      ...model.films.map((film) => film.id),
+      ...(chosen === undefined ? [] : [chosen.id]),
+    ]
+    const fichas = yield* filmDetails({ films: ids })
+    const ficha = (i: number) => fichas[i] as FilmDetails
+    const films = model.films.map((film, i) => ({ ...film, details: ficha(i) }))
+    return {
+      ...rest,
+      films,
+      ...(chosen !== undefined && {
+        chosen: { ...chosen, details: ficha(films.length) },
+      }),
+    } satisfies Billboard
+  })
+
 /** One film's card on the Cartaz; a film outside the Catálogo is
  * `invalid_data`. */
 const filmCard = (
@@ -921,30 +1034,32 @@ const filmCard = (
     const tmdb = yield* Tmdb
     const trailer = yield* tmdb.trailer(film.id)
     const synopsis = yield* tmdb.synopsis(film.id)
+    const watchProviders = yield* tmdb.watchProviders(film.id)
     const recorded = listed.get(film.id)
     const labels = (key: string) =>
       listOf(recorded?.get(key)).filter((label) => typeof label === 'string')
     const awards = labels('awards')
     const curatedLists = labels('curated_lists')
     const critics = labels('critics')
+    const nomination = recorded?.get('nomination')
+    const householdList = recorded?.get('household_list')
+    const collection = recorded?.get('collection')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
     const seen = Object.entries(film.evidence)
       .filter(([, evidence]) => evidence.some(isSeen))
       .map(([person]) => person)
-    const title = header.titlePt || row.title
     const chips = [
       ...(row.year ? [String(row.year)] : []),
       ...(row.runtimeMinutes ? [sessionDuration(row.runtimeMinutes)] : []),
       ...header.genres,
     ]
-    const card: BillboardFilm = {
+    const card: Card = {
       position: film.position,
       id: film.id,
-      title,
-      originalTitle:
-        header.titlePt && header.titlePt !== row.title ? row.title : null,
+      title: header.title,
+      originalTitle: header.originalTitle,
       new: pyTruthy(recorded?.get('new') ?? false),
       bet: pyTruthy(recorded?.get('bet') ?? false),
       ...(isCautiousBet(recorded) && {
@@ -954,6 +1069,7 @@ const filmCard = (
       poster: header.poster ? header.poster.replace('/w185/', '/w500/') : null,
       imdbUrl: header.imdbUrl,
       ...(trailer !== null && { trailer }),
+      ...(watchProviders !== null && { watchProviders }),
       imdbRating: header.imdbRating,
       imdbRatingText:
         header.imdbRating === null ? null : imdbRatingLabel(header.imdbRating),
@@ -962,6 +1078,9 @@ const filmCard = (
       ...(awards.length > 0 && { awards }),
       ...(curatedLists.length > 0 && { curatedLists }),
       ...(critics.length > 0 && { critics }),
+      ...(typeof nomination === 'string' && { nomination }),
+      ...(typeof householdList === 'string' && { householdList }),
+      ...(typeof collection === 'string' && { collection }),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(film, input.relayedByYou),
@@ -985,18 +1104,14 @@ const chosenWithoutCard = (
   feedback: Told,
   listed: ReadonlyMap<string, YamlMapping>,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<
-  BillboardChosen | null,
-  EngineError | SqliteError,
-  Tmdb | Run
-> =>
+): Effect.Effect<ChosenBlock | null, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
     const row = yield* catalogFilm(db, feedback.chosen)
     if (row === undefined) return null
     const header = yield* filmHeader(db, row)
     return {
       id: feedback.chosen,
-      title: header.titlePt || row.title,
+      title: header.title,
       year: row.year,
       reactions: reactionsOf(
         predictionsOf(listed.get(feedback.chosen), attendees),
@@ -1072,7 +1187,7 @@ export const billboardModel = (
             given: readableReactions(id, front),
             comments: feedbackComments(front),
           }
-    return yield* (yield* Sqlite).read((db) =>
+    const model = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const names = new Map(
           (yield* db.all('SELECT slug, nome FROM pessoas')).map((row) => [
@@ -1082,7 +1197,7 @@ export const billboardModel = (
         )
         const people = billboardPeople(attendees, names, owner)
         const notes = notesOf(front)
-        const cards: BillboardFilm[] = []
+        const cards: Card[] = []
         for (const film of films) {
           const card = yield* filmCard(db, {
             id,
@@ -1098,6 +1213,7 @@ export const billboardModel = (
         const shortfall = storedShortfall(
           yamlToJson(front.get('shortfall') ?? null),
         )
+        const removed = isOpen(front) ? yield* removedStrip(db, front) : []
         const chosenBlock =
           feedback === null || cards.some((c) => c.id === feedback.chosen)
             ? null
@@ -1127,18 +1243,29 @@ export const billboardModel = (
           ...(shortfall !== undefined && {
             shortfall: shortfallText(shortfall),
           }),
+          ...warningsOf(front),
+          ...(removed.length > 0 && { removed }),
           films: cards,
           sections: withReasons
             ? sectionsOf(cards, reasons, people, films)
             : [],
           moods: texts(get(front.get('context'), 'moods')),
           moodChoices: (yield* readMoods).map((m) => m.name),
+          panel: storedPanel(front.get('context')),
+          panelSliders: yield* panelSliders,
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
+          ...(typeof front.get('household') === 'string' && {
+            household: front.get('household') as string,
+          }),
+          ...(asksRequest(front) && {
+            askRequest: { presets: (yield* readPresets).map((p) => p.name) },
+          }),
         }
       }),
     )
+    return yield* withDetails(model)
   })
 
 /** Records in `shown` the films the Dono saw, in screen order

@@ -8,8 +8,13 @@ import {
 } from '#/content/feedback-form'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import type { FeedbackAttendee, FeedbackPage } from '#/platform/feedback'
+import type {
+  FeedbackAttendee,
+  FeedbackPage,
+  QuickLink,
+} from '#/platform/feedback'
 import { FEEDBACK } from './feedback.copy'
+import { CopyAddress } from './home-parts'
 import { ImportsFrame } from './imports'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
@@ -26,6 +31,7 @@ import {
   Submit,
   TextField,
 } from './person-parts'
+import { QUICK_REACTION } from './quick-reaction.copy'
 import { names } from './session-names'
 import { sessionLabel } from './billboard-request'
 import {
@@ -34,6 +40,7 @@ import {
   PersonAvatar,
   NightRequest,
 } from './session-parts'
+import { FilmTitle } from './kit/film-title'
 
 type FeedbackScreenProps = {
   session: string
@@ -104,6 +111,9 @@ export function FeedbackScreen({
             editAttendees={editAttendees}
             nothing={nothing}
           />
+          {!correcting && page.quickLinks && page.quickLinks.length > 0 && (
+            <QuickLinks links={page.quickLinks} />
+          )}
         </>
       )}
     </ImportsFrame>
@@ -547,7 +557,10 @@ function ShelfOptions({
         <Option key={item.id} {...radio(item.id)}>
           <span className="flex items-center gap-md">
             <PriceSticker compact>{item.position}</PriceSticker>
-            <span className="font-display text-row-title">{item.title}</span>
+            <FilmTitle
+              title={item.title}
+              titleClassName="font-display text-row-title"
+            />
             <Stars stars={page.stars[item.id]} />
           </span>
         </Option>
@@ -560,7 +573,10 @@ function ShelfOptions({
       {page.earlier.map((item) => (
         <Option key={item.id} {...radio(item.id)}>
           <span className="flex items-center gap-md">
-            <span className="font-display text-row-title">{item.title}</span>
+            <FilmTitle
+              title={item.title}
+              titleClassName="font-display text-row-title"
+            />
             <Stars stars={page.stars[item.id]} />
           </span>
         </Option>
@@ -742,6 +758,27 @@ function Satisfaction({ page }: { page: FeedbackPage }) {
               ],
         )}
       </Items>
+    </Section>
+  )
+}
+
+/** The Como foi link of each other Presente (#581): copied and sent, it
+ * gives her Nota in one tap, without push and without an account. */
+function QuickLinks({ links }: { links: ReadonlyArray<QuickLink> }) {
+  const { share } = QUICK_REACTION
+  return (
+    <Section id="como-foi" title={share.title} lead={share.lead}>
+      <ul className="flex flex-col gap-md">
+        {links.map(({ person, name, url }) => (
+          <li key={person} className="flex flex-wrap items-center gap-sm">
+            <CopyAddress
+              url={url}
+              label={share.copy(name)}
+              pasted={share.pasted(name)}
+            />
+          </li>
+        ))}
+      </ul>
     </Section>
   )
 }

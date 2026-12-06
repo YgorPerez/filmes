@@ -93,10 +93,15 @@ async function addTwoVetoes(page: Page) {
 }
 
 async function castAdjustmentToNothing(page: Page) {
-  // The cast Ajuste down to nothing: a tap saves it, "gravado" beside it.
+  // The cast Ajuste down to nothing: a tap shows what it does to her top
+  // 10 first (#544), "Salvar" saves it, "gravado" beside it.
   await refine(page)
   const cast = () => page.getByRole('group', { name: /^Ajuste de elenco/ })
   await cast().getByText('nada', { exact: true }).click()
+  const preview = page
+    .locator('#ajuste-cast')
+    .getByRole('region', { name: 'O que muda no top 10' })
+  await preview.getByRole('button', { name: 'Salvar' }).click()
   await expect(cast().getByRole('status')).toHaveText('Ajuste gravado')
   await expect(cast().getByRole('radio', { name: 'nada' })).toBeChecked()
 }

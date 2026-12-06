@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { recommend, recommendSession } from '@filmes/engine'
+import { billboard, recommend, recommendSession } from '@filmes/engine'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
   addPerson,
@@ -164,7 +164,7 @@ bet_marks: [{person: bruno, film: tt9000105, kind: swapped, rating: null, date: 
   writeFileSync(
     weights,
     readFileSync(weights, 'utf8').replace(
-      'min_success_rate = 0.25',
+      'min_success_rate = 0.3',
       'min_success_rate = 0.0',
     ),
   )
@@ -393,6 +393,43 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
   await snap(page, info, 'cartaz-anotado')
 })
 
+test('a slider moved on the Cartaz redoes the Session with that Painel (#495)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Pessoa per project')
+  await addPerson('Tito')
+  const id = await openSession('tito', 4)
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${id}`)
+  await expect(cards(page)).toHaveCount(4)
+  await hydrated(page)
+  // Every step at its default: no line on top.
+  await expect(page.getByRole('link', { name: /^Painel:/ })).toHaveCount(0)
+  await snap(page, info, 'cartaz-painel-padrao')
+
+  await page.getByText('Mexer no Painel').click()
+  await page.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }).fill('5')
+  await expect(
+    page.getByRole('link', { name: /^Painel: Bem desconhecido/ }),
+  ).toBeVisible()
+  await snap(page, info, 'cartaz-painel')
+
+  await page.getByRole('button', { name: 'Enviar' }).click()
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?$`),
+  )
+  await expect(page.getByText(/^Refeito:/)).toBeVisible()
+  const { billboard: redone } = await engineRun((engine) =>
+    engine.run(billboard({ session: id }), { owner: 'bruno' }),
+  )
+  expect(redone.version).toBe(2)
+  expect(redone.panel).toEqual({ popularity: 5 })
+  await expect(
+    page.getByRole('link', { name: /^Painel: Bem desconhecido/ }),
+  ).toBeVisible()
+  await snap(page, info, 'cartaz-painel-refeito')
+})
+
 // Pequenos Milagres, which Bruno's taste neighbours in the fixture's sample
 // rated (#174): with k = 3 and min_shared = 5 they predict 8,3 for him, which the
 // Calibration against his own Notas (#210) lifts to 8,8.
@@ -425,13 +462,23 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
   await snap(page, info, 'cartaz-nota-prevista-card', card(page, at))
 
   // Under "Por que", the line of each one's Nota prevista; the name opens
-  // how many taste neighbours back it (#326).
-  const hint = 'pela nota de 3 pessoas de gosto parecido'
-  const name = card(page, at).getByRole('button', { name: `Você: ${hint}` })
+  // "Como chegamos nisso" (#651). The panel is computed when it opens, by
+  // the app, which keeps the default weights where nobody has taste
+  // neighbours: the Session recorded 8,8 with them on, the panel finds none.
+  const name = card(page, at).getByRole('button', {
+    name: 'Você 8,8: como chegamos nisso',
+  })
   await expect(card(page, at).locator('p', { hasText: 'previsto' })).toHaveText(
     /^previsto · Você 8,8/,
     { useInnerText: true },
   )
   await name.click()
-  await expect(card(page, at).getByText(hint)).toBeVisible()
+  await expect(name).toHaveAttribute('aria-expanded', 'true')
+  await expect(card(page, at).getByText('Como chegamos nisso')).toBeVisible()
+  await expect(
+    card(page, at).getByText(
+      'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
+    ),
+  ).toBeVisible()
+  await snap(page, info, 'cartaz-como-chegamos-nisso', card(page, at))
 })

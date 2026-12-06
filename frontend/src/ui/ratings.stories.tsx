@@ -1,6 +1,6 @@
-// The rating screen: one film of the Fila de Notas at a time, with what
-// each tap did, the bar with Pronto, the search that picks another, and
-// what Pronto wrote.
+// The rating screen: the way to the Galeria's rating mode where the Fila's
+// card was (#571), the film picked in the search with what each tap did,
+// the bar with Pronto, and what Pronto wrote.
 import type { FilmCard, RatingQueue } from '@filmes/engine'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
@@ -18,6 +18,7 @@ const QUEUE: RatingQueue = {
     {
       id: 'tt9000601',
       title: 'Pequenos Milagres',
+      originalTitle: null,
       year: 2019,
       genres: ['Comédia', 'Drama'],
       directors: ['Lia Couto'],
@@ -26,6 +27,7 @@ const QUEUE: RatingQueue = {
     {
       id: 'tt9000602',
       title: 'Casa Cheia',
+      originalTitle: null,
       year: 2021,
       genres: [],
       directors: [],
@@ -34,6 +36,7 @@ const QUEUE: RatingQueue = {
     {
       id: 'tt9000701',
       title: 'Deserto Branco',
+      originalTitle: null,
       year: 2015,
       genres: [],
       directors: [],
@@ -45,7 +48,7 @@ const QUEUE: RatingQueue = {
 const CARD: FilmCard = {
   id: 'tt9000601',
   title: 'Pequenos Milagres',
-  titlePt: null,
+  originalTitle: null,
   year: 2019,
   runtime: 96,
   directors: ['Lia Couto'],
@@ -67,6 +70,8 @@ const SEARCH: SearchAnswer = {
         votes: 40000,
         rating: 7.2,
         directors: ['Rui Tavares'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],
@@ -87,27 +92,27 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-export const NextInQueue: Story = {
+/** No film picked: the way to the rating mode, and the search. */
+export const ToTheRatingMode: Story = {
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByRole('heading', {
-        level: 1,
-        name: RATINGS.title,
+      within(canvasElement).getByRole('link', {
+        name: RATINGS.ratingMode.link,
       }),
-    ).toBeVisible()
+    ).toHaveAttribute('href', '/galeria/avaliar')
   },
 }
 
-/** With the card's synopsis, as the route's loader gives it. */
+/** A film picked, with the card's synopsis, as the route's loader gives
+ * it. */
 export const WithSynopsis: Story = {
-  args: {
-    loadCard: (id) => Promise.resolve(id === CARD.id ? CARD : null),
-  },
+  args: { film: CARD.id, picked: CARD },
 }
 
-/** A Nota given: its disc sticks on with "Voltar ao anterior", the next
- * film comes, and the bar counts it. */
+/** A Nota given: its disc sticks on with "Voltar ao anterior", the card
+ * gives way to the rating mode, and the bar counts it. */
 export const AfterATap: Story = {
+  args: { film: CARD.id, picked: CARD },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Nota 8' }))
@@ -120,9 +125,10 @@ export const AfterATap: Story = {
   },
 }
 
-/** Ten reached: said once, the card behind "Continuar dando notas". */
+/** Ten reached: said once, the rating mode behind "Continuar dando
+ * notas". */
 export const GoalReached: Story = {
-  args: { queue: { ...QUEUE, rated: 9 } },
+  args: { queue: { ...QUEUE, rated: 9 }, film: CARD.id, picked: CARD },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Nota 8' }))

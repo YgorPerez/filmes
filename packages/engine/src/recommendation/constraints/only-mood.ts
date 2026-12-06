@@ -34,33 +34,77 @@ export interface OnlyMoodRequest {
 
 const marks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
 
-/** The films among `within` (a JSON array of film IDs) of one of the
- * Climas; the Estatísticas count a Clima's films by it too (#618). */
-export const moodFilms = (
-  db: Connection,
+type Query = readonly [string, ReadonlyArray<string | number>]
+
+const own = (alias: string, source: string, limit: number) =>
+  `EXISTS (SELECT 1 FROM posicoes_das_tags p WHERE p.fonte = '${source}' AND p.filme_id = ${alias}.filme_id AND p.tag = ${alias}.tag AND p.posicao <= ${limit})`
+
+/** A query of the ids of the films of one of the Climas (none of
+ * popularity), with its parameters: the membership test of "Só de um Clima",
+ * which the Galeria's Clima filter shares (#557). With `within`, a JSON array
+ * of ids, only among those. */
+export const moodMembership = (
   moods: ReadonlyArray<Mood>,
   weights: Weights,
+  within?: string,
+): {
+  readonly sql: string
+  readonly params: ReadonlyArray<string | number>
+} => {
+  const genres = [...new Set(moods.flatMap((mood) => mood.imdbGenres))]
+  const tags = [
+    ...new Set(
+      moods
+        .filter((mood) => mood.imdbGenres.length === 0)
+        .flatMap((mood) => mood.tags),
+    ),
+  ]
+  const among =
+    within === undefined
+      ? ''
+      : ' AND +filme_id IN (SELECT value FROM json_each(?))'
+  const withinParams = within === undefined ? [] : [within]
+  const queries: Array<[string, ReadonlyArray<string | number>]> = []
+  if (genres.length > 0)
+    queries.push([
+      `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(genres)})${among}`,
+      [...genres, ...withinParams],
+    ])
+  if (tags.length > 0)
+    queries.push(
+      [
+        `SELECT filme_id FROM genoma g WHERE relevancia >= ? AND tag IN (${marks(tags)})${among} AND ${own('g', 'genoma', weights.mood.genome_own_tags)}`,
+        [GENOME_MIN_RELEVANCE, ...tags, ...withinParams],
+      ],
+      [
+        `SELECT filme_id FROM tags_movielens t WHERE usuarios >= ? AND tag IN (${marks(tags)})${among} AND ${own('t', 'tags_movielens', weights.mood.movielens_own_tags)}`,
+        [MOVIELENS_TAG_MIN_USERS, ...tags, ...withinParams],
+      ],
+      [
+        `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)})${among}`,
+        [weights.model_tags.min_removal, ...tags, ...withinParams],
+      ],
+    )
+  if (queries.length === 0)
+    return { sql: 'SELECT NULL AS filme_id WHERE 0', params: [] }
+  return {
+    sql: queries.map(([sql]) => sql).join(' UNION '),
+    params: queries.flatMap(([, params]) => params),
+  }
+}
+
+/** The queries for the films among `within` (a JSON list) that one of
+ * `tags` backs as one of their own (#439), or as a Tag do modelo from
+ * `min_removal`: what keeps a film in "só de um Clima" and in "só de uma
+ * tag" (#587). None without tags. */
+export const ownTagQueries = (
+  tags: ReadonlyArray<string>,
   within: string,
-): Effect.Effect<Set<string>, SqliteError> =>
-  Effect.gen(function* () {
-    const genres = [...new Set(moods.flatMap((mood) => mood.imdbGenres))]
-    const tags = [
-      ...new Set(
-        moods
-          .filter((mood) => mood.imdbGenres.length === 0)
-          .flatMap((mood) => mood.tags),
-      ),
-    ]
-    const own = (alias: string, source: string, limit: number) =>
-      `EXISTS (SELECT 1 FROM posicoes_das_tags p WHERE p.fonte = '${source}' AND p.filme_id = ${alias}.filme_id AND p.tag = ${alias}.tag AND p.posicao <= ${limit})`
-    const queries: Array<[string, ReadonlyArray<string | number>]> = []
-    if (genres.length > 0)
-      queries.push([
-        `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(genres)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
-        [...genres, within],
-      ])
-    if (tags.length > 0)
-      queries.push(
+  weights: Weights,
+): ReadonlyArray<Query> =>
+  tags.length === 0
+    ? []
+    : [
         [
           `SELECT filme_id FROM genoma g WHERE relevancia >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?)) AND ${own('g', 'genoma', weights.mood.genome_own_tags)}`,
           [GENOME_MIN_RELEVANCE, ...tags, within],
@@ -73,12 +117,33 @@ export const moodFilms = (
           `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
           [weights.model_tags.min_removal, ...tags, within],
         ],
-      )
+      ]
+
+/** The films any of `queries` gives. */
+export const filmsOf = (
+  db: Connection,
+  queries: ReadonlyArray<Query>,
+): Effect.Effect<Set<string>, SqliteError> =>
+  Effect.gen(function* () {
     const out = new Set<string>()
     for (const [sql, params] of queries)
       for (const row of yield* db.all(sql, ...params))
         out.add(text(row, 'filme_id'))
     return out
+  })
+
+/** The films among `within` (a JSON array of film IDs) of one of the
+ * Climas; the Estatísticas count a Clima's films by it too (#618). */
+export const moodFilms = (
+  db: Connection,
+  moods: ReadonlyArray<Mood>,
+  weights: Weights,
+  within: string,
+): Effect.Effect<Set<string>, SqliteError> =>
+  Effect.gen(function* () {
+    const { sql, params } = moodMembership(moods, weights, within)
+    const rows = yield* db.all(sql, ...params)
+    return new Set(rows.map((row) => text(row, 'filme_id')))
   })
 
 /** "só assustador", "só pra rir ou romântico". */

@@ -8,7 +8,8 @@
 // mesmo com este" (on the 1 to 10 scale, #272). A Nota under 8 of 10
 // that her percentile reads for her says so, and the share says "deram 8
 // ou mais a este" (`wording.ts`, #272). The
-// strength comes from the base and the share, capped by the seed's
+// strength comes from the base and the lift (the share over the
+// Candidate's base rate of 4+, #519), capped by the seed's
 // strength; a Nota seed's Decaimento (`decay.ts`) scales the weight. A
 // stated rating opens the line as on the content path and has
 // the stated seed strength. A rating against is not a seed: liking Y when
@@ -34,10 +35,12 @@ import type { Strength } from '../../evidence/strength.ts'
 import type { Row } from '../../sqlite/Sqlite.ts'
 import { kindOf } from '../../sqlite/vocabulary.ts'
 import { candidatesJson, scaleOf, type Round, type Signal } from './Signal.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 /** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
- * `ambos`, `fonte`, `data`) for a seed of strength `seed`, or none when
- * its base and share say too little. `line` writes it from the base and
+ * `ambos`, `fonte`, `data`, and the Candidate's `avaliacoes` and `altas`
+ * from `altas_movielens`) for a seed of strength `seed`, or none when its
+ * base and lift say too little (#519). `line` writes it from the base and
  * the share; `decay` scales the weight. The Escolha de grupo's seeds
  * (`group-pick.ts`) go through it too. */
 export const neighborEvidence = (
@@ -50,7 +53,15 @@ export const neighborEvidence = (
 ) => {
   const base = num(row, 'base')
   const both = num(row, 'ambos')
-  const strength = neighborStrength(base, both, seed)
+  const rated = numOrNull(row, 'avaliacoes')
+  const { lift_strong, lift_moderate, lift_weak } = round.weights.neighbors
+  const strength = neighborStrength(
+    base,
+    both,
+    rated === null ? null : { rated, high: num(row, 'altas') },
+    { strong: lift_strong, moderate: lift_moderate, weak: lift_weak },
+    seed,
+  )
   if (strength === null) return []
   return [
     makeEvidence({
@@ -72,10 +83,12 @@ export const neighborEvidence = (
  * the Candidates as a membership test. */
 const NEIGHBORS = `
 SELECT v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data,
-       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo, f.titulo, f.ano
+       a.avaliacoes, a.altas,
+       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo, ${displayTitleSql('f')} AS titulo, f.ano
 FROM notas_vigentes n
 JOIN vizinhos v ON v.filme_id = n.filme_id
 JOIN filmes f   ON f.id = n.filme_id
+LEFT JOIN altas_movielens a ON a.filme_id = v.vizinho_id
 WHERE n.pessoa = ?1 AND +v.vizinho_id IN (SELECT value FROM json_each(?2))
 ORDER BY v.vizinho_id, v.fato_id
 `

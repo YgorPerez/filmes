@@ -59,6 +59,34 @@ export const Open: Story = {
   },
 }
 
+/** The Como foi link of each other Presente, to copy and send (#581). */
+export const QuickLinks: Story = {
+  args: {
+    page: {
+      ...PAGE,
+      quickLinks: [
+        {
+          person: 'iara',
+          name: 'Iara',
+          url: 'https://cinema.example/como-foi/s/iara?chave=k',
+        },
+        {
+          person: 'quim',
+          name: 'Quim',
+          url: 'https://cinema.example/como-foi/s/quim?chave=k',
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', {
+        name: 'Copiar link de Iara',
+      }),
+    ).toBeVisible()
+  },
+}
+
 /** What the Cartaz knew (#272): the starred film comes chosen, with its
  * stars, and the films that left the shelf are there too. */
 export const FromTheCartaz: Story = {
@@ -96,6 +124,8 @@ export const WithSearch: Story = {
             votes: 12000,
             rating: null,
             directors: ['Helena Prado'],
+            brTitle: null,
+            originalTitle: null,
             exact: false,
           },
         ],

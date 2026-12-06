@@ -1,7 +1,13 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The "Nova Sessão" form as the Dono fills it: what it posts is what the
 // server reads (`parseSessionRequest`, the same reader the route uses).
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
@@ -10,13 +16,18 @@ import {
   SESSION_REQUEST_REFUSALS,
 } from '#/content/session-request'
 import { CATALOG_SEARCH } from './catalog-search.copy'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
+import { OFFERED } from './only-ours.fixture'
 
 // The screen's own props: the test leaves the server module alone.
 type Props = ComponentProps<typeof NewSession>
 type RequestOptions = NonNullable<Props['options']>
 type NewSessionDraft = NonNullable<Props['draft']>
 import { SESSIONS } from './sessions.copy'
+import { WITH_PEOPLE } from './with-people.copy'
 
 afterEach(cleanup)
 
@@ -26,8 +37,10 @@ const OPTIONS: RequestOptions = {
     { person: 'iara', name: 'Iara', owner: false },
     { person: 'quim', name: 'Quim', owner: false },
   ],
-  moods: ['leve', 'pra rir', 'tenso', 'conhecido'],
+  moods: ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido'],
   noMoods: ['leve', 'pra rir', 'tenso'],
+  sliders: [POPULARITY],
+  popularTags: POPULAR_TAGS,
   presets: [
     {
       name: 'Noite com as crianças',
@@ -38,9 +51,12 @@ const OPTIONS: RequestOptions = {
         maxDuration: 110,
         noSad: true,
       },
+      own: false,
     },
-    { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 } },
+    { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 }, own: false },
+    { name: 'Sexta leve', fields: { language: 'pt' }, own: true },
   ],
+  today: null,
 }
 
 function show() {
@@ -84,7 +100,7 @@ describe('the Nova Sessão form, what it posts', () => {
       'iara',
     )
     await user.click(
-      within(screen.getByRole('region', { name: copy.moods })).getByRole(
+      within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
         'checkbox',
         { name: 'pra rir' },
       ),
@@ -111,8 +127,12 @@ describe('the Nova Sessão form, what it posts', () => {
     )
     await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
+    await user.click(screen.getByRole('checkbox', { name: copy.noViolence }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
+    await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
     await user.click(noMood('tenso'))
+    await user.selectOptions(screen.getByLabelText(copy.minRating), '8')
+    await user.selectOptions(screen.getByLabelText(copy.minVotes), '100000')
     await user.click(
       screen.getByRole('radio', { name: copy.seriesOrders.todos }),
     )
@@ -133,19 +153,102 @@ describe('the Nova Sessão form, what it posts', () => {
         triggers: ['animal morre'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
         noMoods: ['tenso'],
+        minRating: 8,
+        minVotes: 100000,
+        watchlistOnly: true,
         seriesOrder: 'all',
       },
     })
   })
+
+  it('offers the Nota mínima from 7,5 to 9,5 and says it on the bar', async () => {
+    const { user } = show()
+    await user.click(screen.getByText(copy.details))
+    const select = screen.getByLabelText(copy.minRating)
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual([copy.minRatingNone, '7,5+', '8+', '8,5+', '9+', '9,5+'])
+
+    await user.selectOptions(select, '8.5')
+
+    expect(screen.getByText(/nota 8,5\+/)).toBeTruthy()
+  })
+
+  it('comes open with a Nota mínima or votes asked, and keeps an odd vote count', () => {
+    render(
+      <NewSession
+        options={OPTIONS}
+        draft={{
+          fields: {
+            attendees: ['bruno'],
+            moods: [],
+            minRating: 9,
+            minVotes: 2500,
+          },
+          reading: null,
+        }}
+      />,
+    )
+    expect(screen.getByLabelText(copy.minRating)).toHaveProperty('value', '9')
+    expect(screen.getByLabelText(copy.minVotes)).toHaveProperty('value', '2500')
+  })
+})
+
+describe('the Nova Sessão form, Com (#650)', () => {
+  it('comes open with the people the name page sent, and posts them', () => {
+    render(<NewSession options={OPTIONS} withPeople="Q9000006" />)
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const fold = screen.getByText(WITH_PEOPLE.fold).closest('details')
+
+    expect(fold?.open).toBe(true)
+    expect(posted(form as HTMLFormElement)).toEqual({
+      ok: {
+        attendees: ['bruno'],
+        rule: 'default',
+        moods: [],
+        withPeople: ['Q9000006'],
+      },
+    })
+  })
+
+  it('keeps the people a draft asked, and stays folded with none', () => {
+    render(
+      <NewSession
+        options={OPTIONS}
+        draft={{
+          fields: { attendees: ['bruno'], withPeople: ['Q9000001'] },
+          reading: null,
+        }}
+      />,
+    )
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { withPeople: ['Q9000001'] },
+    })
+    cleanup()
+    show()
+    expect(screen.getByText(WITH_PEOPLE.fold).closest('details')?.open).toBe(
+      false,
+    )
+  })
 })
 
 describe('the Nova Sessão form, Mais opções (#346)', () => {
-  it('gives the three on/off Restrições one pill shape', async () => {
+  it('gives the on/off Restrições one pill shape', async () => {
     const { user } = show()
     await user.click(screen.getByText(copy.details))
-    const shapes = [copy.unseen, copy.noSlow, copy.noSad].map(
+    const shapes = [
+      copy.unseen,
+      copy.noSlow,
+      copy.noViolence,
+      copy.noSad,
+      copy.watchlistOnly,
+    ].map(
       (name) =>
         screen.getByRole('checkbox', { name }).closest('label')?.className,
     )
@@ -232,6 +335,82 @@ describe('the Nova Sessão form, the Série and refusals', () => {
   })
 })
 
+const slider = () =>
+  screen.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' })
+
+// the Nova Sessão form, its Painel:
+it('posts the step the Dono moved a slider to', () => {
+  const { form } = show()
+  fireEvent.change(slider(), { target: { value: '4' } })
+  expect(posted(form)).toEqual({
+    ok: {
+      attendees: ['bruno'],
+      rule: 'default',
+      moods: [],
+      panel: { popularity: 4 },
+    },
+  })
+})
+
+it('reads each step by its label, the default marked', () => {
+  show()
+  expect(slider().getAttribute('aria-valuetext')).toBe('Tanto faz')
+  fireEvent.change(slider(), { target: { value: '5' } })
+  expect(slider().getAttribute('aria-valuetext')).toBe('Bem desconhecido')
+})
+
+it('sums up the steps off the default and the Climas above Recomendar', async () => {
+  const { user } = show()
+  const line = () => screen.getByRole('link', { name: /^Painel:/u }).textContent
+  expect(line()).toBe(DJ_PANEL.allDefault)
+  fireEvent.change(slider(), { target: { value: '4' } })
+  await user.click(
+    within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
+      'checkbox',
+      { name: 'leve' },
+    ),
+  )
+  expect(line()).toBe('Desconhecido · leve')
+})
+
+it('shows conhecido and desconhecido as the two ends of the slider', async () => {
+  const { user, form } = show()
+  const chips = screen.getByRole('group', { name: DJ_PANEL.moods })
+  expect(within(chips).queryByRole('checkbox', { name: 'conhecido' })).toBe(
+    null,
+  )
+  await user.click(screen.getByRole('button', { name: 'desconhecido' }))
+  expect(slider()).toHaveProperty('value', '4')
+  await user.click(screen.getByRole('button', { name: 'conhecido' }))
+  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 2 } } })
+  // Pressed again, the end lets go: the slider is back at its default.
+  await user.click(screen.getByRole('button', { name: 'conhecido' }))
+  expect(posted(form)).toEqual({
+    ok: { attendees: ['bruno'], rule: 'default', moods: [] },
+  })
+})
+
+it('starts at the step a Clima of the draft names, and at the draft’s panel', () => {
+  let form = showDraft({
+    ...DRAFT,
+    fields: { attendees: ['bruno'], moods: ['leve', 'desconhecido'] },
+  })
+  expect(posted(form)).toEqual({
+    ok: {
+      attendees: ['bruno'],
+      rule: 'default',
+      moods: ['leve'],
+      panel: { popularity: 4 },
+    },
+  })
+  cleanup()
+  form = showDraft({
+    ...DRAFT,
+    fields: { attendees: ['bruno'], panel: { popularity: 1 } },
+  })
+  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 1 } } })
+})
+
 describe('the Nova Sessão form, its start', () => {
   it('starts with the Presentes of “Pedir filme de novo com essa turma”', () => {
     render(<NewSession options={OPTIONS} attendees={['iara', 'quim']} />)
@@ -263,6 +442,8 @@ const MARE = {
         votes: 32000,
         rating: null,
         directors: ['Helena Prado'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],
@@ -334,6 +515,7 @@ const DRAFT: NewSessionDraft = {
     similar: ['tt9001904'],
     unseen: true,
     noSlow: true,
+    noViolence: true,
     noSad: true,
   },
   reading: {
@@ -385,6 +567,44 @@ describe('the Programas (#402)', () => {
       ),
     ).toBeTruthy()
     expect(region.getByText('tenso · desde 1990')).toBeTruthy()
+  })
+
+  it('tags her own Programas after the fixed ones (#635)', () => {
+    show()
+    const region = within(screen.getByRole('region', { name: copy.presets }))
+    const chips = region.getAllByRole('button').map((b) => b.textContent)
+    expect(chips).toEqual(['Noite com as crianças', 'Encontro', 'Sexta leve'])
+    expect(region.getByText('seu · idioma pt')).toBeTruthy()
+  })
+
+  it('folds “Salvar como Programa” under the form, its button posting it', () => {
+    const { form } = show()
+    const button = screen.getByRole('button', {
+      name: 'Salvar Programa',
+      hidden: true,
+    }) as HTMLButtonElement
+    expect([button.form, button.name, button.value]).toEqual([
+      form,
+      'salvar-programa',
+      'sim',
+    ])
+    expect(
+      (
+        screen.getByRole('textbox', {
+          name: /Nome do Programa/,
+          hidden: true,
+        }) as HTMLInputElement
+      ).name,
+    ).toBe('programa-nome')
+  })
+
+  it('opens the fold with the refusal under the name, and says when it saved', () => {
+    render(<NewSession options={OPTIONS} refusal="programa-usado" />)
+    const name = screen.getByRole('textbox', { name: /Nome do Programa/ })
+    expect(name.getAttribute('aria-invalid')).toBe('true')
+    cleanup()
+    render(<NewSession options={OPTIONS} programSaved />)
+    expect(screen.getByText(/Programa salvo/)).toBeTruthy()
   })
 
   it('shows no Programas when there are none', () => {
@@ -531,6 +751,16 @@ describe('“Mais opções”', () => {
     cleanup()
     showDraft({ ...DRAFT, fields: { seriesOrder: 'all' } })
     expect(details().open).toBe(true)
+    cleanup()
+    showDraft({ ...DRAFT, fields: { watchlistOnly: true } })
+    expect(details().open).toBe(true)
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: copy.watchlistOnly,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true)
   })
 
   it('comes open for a refusal about a field under it, and only then', () => {
@@ -551,14 +781,54 @@ describe('the bar by Recomendar (#272)', () => {
     showDraft(DRAFT)
     const bar = screen.getByText(/nada lento/u)
     expect(bar.textContent).toBe(
-      'Iara · até 2h · leve · nada lento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
+      'Iara · até 2h · nada lento · nada violento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
     )
     const user = userEvent.setup()
     await user.click(noMood('pra rir'))
     await user.click(noMood('tenso'))
     expect(bar.textContent).toContain(
-      'leve · nada pra rir nem tenso · nada lento',
+      'até 2h · nada pra rir nem tenso · nada lento',
     )
+  })
+
+  it('says só de a Clima (#444)', async () => {
+    const { user } = show()
+    await user.click(screen.getByText(copy.details))
+    await user.click(
+      within(screen.getByRole('group', { name: copy.onlyMoods })).getByRole(
+        'checkbox',
+        { name: 'tenso' },
+      ),
+    )
+    expect(screen.getByText(/só tenso/u).textContent).toContain('só tenso')
+  })
+
+  it('says só das listas (#504)', async () => {
+    const { user } = show()
+    await user.click(screen.getByText(copy.details))
+    await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
+    expect(screen.getByText(/só das listas/u).textContent).toContain(
+      'só das listas',
+    )
+  })
+})
+
+describe('the bar by Recomendar (#272), the Restrições', () => {
+  it('says the minimum duration, alone and with the maximum (#540)', async () => {
+    const { user, form } = show()
+    await user.type(
+      screen.getByLabelText(copy.minDuration, { exact: false }),
+      '90',
+    )
+    expect(screen.getByText(`${copy.alone} · pelo menos 1h30`)).toBeTruthy()
+    await user.type(
+      screen.getByLabelText(copy.duration, { exact: false }),
+      '120',
+    )
+    expect(screen.getByText(`${copy.alone} · de 1h30 a 2h`)).toBeTruthy()
+    expect(posted(form)).toMatchObject({
+      ok: { minDuration: 90, maxDuration: 120 },
+    })
   })
 
   it('says a child with no age, and one limit', async () => {
@@ -575,5 +845,110 @@ describe('the bar by Recomendar (#272)', () => {
     expect(
       screen.getByText(`${copy.alone} · com criança · + 1 limite`),
     ).toBeTruthy()
+  })
+})
+
+const CASA = {
+  household: 'casa-do-bruno',
+  name: 'Casa do Bruno',
+  members: ['bruno', 'iara'],
+  memberNames: ['Bruno', 'Iara'],
+  defaults: {},
+  services: [OFFERED[0]!, OFFERED[3]!],
+}
+const WITH_CASA: RequestOptions = {
+  ...OPTIONS,
+  households: [CASA],
+  services: OFFERED,
+}
+const chip = () => screen.getByRole('checkbox', { name: 'Só o que temos' })
+
+describe('Só o que temos (#500)', () => {
+  it('from a Casa with services, names them and leaves them to the Casa', async () => {
+    render(
+      <NewSession
+        options={WITH_CASA}
+        draft={{
+          fields: { attendees: ['bruno'], household: 'casa-do-bruno' },
+          reading: null,
+        }}
+      />,
+    )
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const user = userEvent.setup()
+    await user.click(screen.getByText(copy.details))
+    expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
+    await user.click(chip())
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { household: 'casa-do-bruno', onlyOurs: {} },
+    })
+    expect(screen.getByText(/só no que vocês têm/)).toBeTruthy()
+  })
+
+  it('with no Casa, posts the services marked for this Session', async () => {
+    render(<NewSession options={{ ...OPTIONS, services: OFFERED }} />)
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const user = userEvent.setup()
+    await user.click(screen.getByText(copy.details))
+    await user.click(chip())
+    await user.click(screen.getByRole('checkbox', { name: 'Globoplay' }))
+    await user.click(screen.getByRole('checkbox', { name: 'MUBI' }))
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { onlyOurs: { services: [307, 11] } },
+    })
+  })
+})
+
+describe('Só o que temos (#500), from a draft', () => {
+  it('with no Casa and no service marked, refuses it', async () => {
+    const { user, form } = show()
+    await user.click(screen.getByText(copy.details))
+    await user.click(chip())
+    expect(posted(form)).toEqual({ refused: 'servicos' })
+  })
+
+  it('comes on, and Mais opções open, for a draft that asked it', () => {
+    render(
+      <NewSession
+        options={{ ...OPTIONS, services: OFFERED }}
+        draft={{
+          fields: { attendees: ['bruno'], onlyOurs: { services: [8] } },
+          reading: null,
+        }}
+      />,
+    )
+    expect(chip()).toHaveProperty('checked', true)
+    expect(screen.getByRole('checkbox', { name: 'Netflix' })).toHaveProperty(
+      'checked',
+      true,
+    )
+  })
+})
+
+describe('today’s open Session (#548)', () => {
+  const TODAY = {
+    id: '2026-11-20-iara',
+    attendees: [
+      { person: 'bruno', name: 'Bruno', owner: true },
+      { person: 'iara', name: 'Iara', owner: false },
+    ],
+  }
+
+  it('offers to continue in it, or to open another', () => {
+    render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
+    expect(screen.getByText(copy.today(['Iara']))).toBeTruthy()
+    const go = screen.getByRole('button', { name: copy.continueToday })
+    expect(go.getAttribute('name')).toBe('continuar')
+    expect(go.getAttribute('value')).toBe(TODAY.id)
+    expect(screen.getByRole('button', { name: copy.another })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: copy.submit })).toBeNull()
+  })
+
+  it('offers nothing with no open Session of today', () => {
+    render(<NewSession options={OPTIONS} />)
+    expect(
+      screen.queryByRole('button', { name: copy.continueToday }),
+    ).toBeNull()
+    expect(screen.getByRole('button', { name: copy.submit })).toBeTruthy()
   })
 })
