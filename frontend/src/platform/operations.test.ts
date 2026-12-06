@@ -114,6 +114,7 @@ function fake(over: Partial<Operations> = {}): Operations {
     pushStatus: async () => ok(STATUS),
     people: async () => ok([{ slug: 'bruno', name: 'Bruno' }]),
     push: async () => ok(STATUS),
+    notificationRun: async () => ok(null),
     evaluationsFolder: async () => failure('missing_config'),
     evaluate: async () => ok(EVALUATION),
     ...over,
@@ -405,7 +406,22 @@ describe('the page', () => {
       },
       consult: null,
       schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
+      notifications: null,
     })
+  })
+
+  it('shows the daily Avisos’ last run', async () => {
+    const run = {
+      date: '2026-11-20',
+      started_at: '2026-11-20T15:00:00.000Z',
+      finished_at: '2026-11-20T15:00:02.000Z',
+      sent: 2,
+      dropped: 1,
+      failed: 0,
+    }
+    const ops = fake({ notificationRun: async () => ok(run) })
+    const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+    expect(page.notifications).toEqual(run)
   })
 
   it('shows the latest report of the folder', async () => {
