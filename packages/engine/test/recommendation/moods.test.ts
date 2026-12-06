@@ -367,7 +367,12 @@ describe('the Clima gated by IMDb genre (#530)', () => {
     const out = await askLow(useFixture(), ['pra pensar'])
 
     expect(lines(out, 'Labirinto de Espelhos')).toEqual([])
-    expect(lines(out, 'O Peso do Silêncio')).toEqual([
+    // From 1963, it also carries the Época do grupo's line (#536).
+    expect(
+      lines(out, 'O Peso do Silêncio').filter(([text]) =>
+        text?.startsWith('Clima'),
+      ),
+    ).toEqual([
       [
         'Clima pra pensar: relevância 0,90 da tag "philosophical" para o filme no Tag Genome',
         'moderate',
