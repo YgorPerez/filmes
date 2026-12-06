@@ -14,6 +14,10 @@
 //   films. So EIRIN and CNC count only when they restrict.
 //
 // A label outside the table also counts as no information.
+//
+// A Série de TV [show] (#510) takes TMDB's content rating: BR on the
+// ClassInd row, else US on the TV Parental Guidelines', by the same rule
+// (TV-Y7 and TV-PG are 10, TV-14 is 14 and TV-MA, 17 and up, is 18).
 
 import { casefold, pyStrip } from '../compat/index.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/whitespace.ts'
@@ -161,5 +165,29 @@ export const convertRating = (
   const [, system, table] = entry
   const key = normalize(label, system)
   const rating = Object.hasOwn(table, key) ? table[key] : undefined
+  return rating === undefined ? undefined : [system, rating]
+}
+
+/** The US system TMDB gives a show's rating in. */
+const TV_PARENTAL: Readonly<Record<string, AgeRating>> = {
+  'tv-y': 'L',
+  'tv-g': 'L',
+  'tv-y7': '10',
+  'tv-y7-fv': '10',
+  'tv-pg': '10',
+  'tv-14': '14',
+  'tv-ma': '18',
+}
+
+/** [system, rating] of a show's TMDB content rating, BR on ClassInd's row
+ * and US on the TV Parental Guidelines'; `undefined` off the tables. */
+export const convertTmdbRating = (
+  country: 'BR' | 'US',
+  label: string,
+): readonly [string, AgeRating] | undefined => {
+  if (country === 'BR') return convertRating(CLASSIND, label)
+  const system = 'TV Parental Guidelines'
+  const key = normalize(label, system)
+  const rating = Object.hasOwn(TV_PARENTAL, key) ? TV_PARENTAL[key] : undefined
   return rating === undefined ? undefined : [system, rating]
 }
