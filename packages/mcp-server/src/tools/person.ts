@@ -14,6 +14,7 @@ import {
   personState,
   personVeto,
   personView,
+  favoritesSet,
   programRemove,
   programSave,
   REMOVABLE,
@@ -36,6 +37,7 @@ const ACTIONS = [
   'edit',
   'program_save',
   'program_remove',
+  'favorites',
 ] as const
 
 /** What each action cannot go without. */
@@ -53,6 +55,7 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   edit: ['person', 'edit'],
   program_save: ['program'],
   program_remove: ['program'],
+  favorites: ['person', 'films'],
 }
 
 /** Not an option, not blank. */
@@ -106,7 +109,7 @@ const input = z.object({
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
-        'program_save (salvar um Programa do Dono) ou program_remove (tirar um Programa do Dono)',
+        'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono) ou favorites (Favoritos)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -228,6 +231,12 @@ const input = z.object({
       'edit: o item a corrigir; text, film, entity, group, reaction, source e rating mandados trocam o que ele tem, o resto fica',
     ),
   program: program.optional(),
+  films: z
+    .array(z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos'))
+    .optional()
+    .describe(
+      'favorites: os Favoritos da Pessoa, até 4 filmes (tt...) na ordem dela; a lista inteira substitui a anterior, e vazia tira todos',
+    ),
   clear: z
     .array(z.enum(['target', 'reaction', 'rating']))
     .optional()
@@ -361,6 +370,8 @@ const run = (i: Input) =>
           ...(previous !== undefined && { previous }),
         })
       }
+      case 'favorites':
+        return yield* favoritesSet({ author, person, films: i.films! })
       case 'program_remove':
         return yield* programRemove({ author, name: i.program!.name })
       case 'edit':
@@ -403,7 +414,8 @@ export default defineTool({
     'source, o filme não muda) e clear para tirar alvo, reação ou Nota; o item mantém a data e ganha "editado" com a data ' +
     'de hoje; o que veio de import ou do Feedback não se edita. ' +
     'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
-    'program_remove: tira um Programa dele pelo nome. Falta de campo é erro invalid_usage. ' +
+    'program_remove: tira um Programa dele pelo nome. ' +
+    'favorites: grava os Favoritos da Pessoa (films, até 4, na ordem dela), que aparecem na página dela e não mexem na Recomendação. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',
   input,
   run,

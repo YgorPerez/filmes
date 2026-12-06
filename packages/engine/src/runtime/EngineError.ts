@@ -119,6 +119,8 @@ const ERROR_REASONS = [
   // she sees has (folded), and one with neither Clima nor Restrição.
   'program_name_taken',
   'empty_program',
+  // More than 4 Favoritos (#660, `invalid_usage`).
+  'too_many_favorites',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

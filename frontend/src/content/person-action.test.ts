@@ -2,6 +2,8 @@
 // the ficha that posted, the refused field, the notice and the refusal.
 import { describe, expect, it } from 'vite-plus/test'
 import {
+  formProblem,
+  parseAction,
   personSearch,
   problemParam,
   readProblemParam,
@@ -24,6 +26,7 @@ describe('spotOf', () => {
     [{ acao: 'remover', tipo: 'report' }, 'relatos'],
     [{ acao: 'remover' }, 'vetos'],
     [{ acao: 'remover-pessoa' }, 'remover-pessoa'],
+    [{ acao: 'favoritos' }, 'favoritos'],
     [{ acao: 'outra' }, undefined],
     [{}, undefined],
   ])('sends %o back to %s', (fields, spot) => {
@@ -81,5 +84,45 @@ describe('personSearch', () => {
       campo: undefined,
     })
     expect(personSearch({ em: 7 }).em).toBeUndefined()
+  })
+})
+
+describe('Favoritos (#660)', () => {
+  it('reads the new order, with a film added at the end', () => {
+    expect(
+      parseAction(
+        form({
+          acao: 'favoritos',
+          filmes: 'tt9000103,tt9000101',
+          adicionar: 'sim',
+          filme: 'tt9000102',
+        }),
+      ),
+    ).toEqual({
+      kind: 'favorites',
+      films: ['tt9000103', 'tt9000101', 'tt9000102'],
+    })
+  })
+
+  it('reads an empty list as none', () => {
+    expect(parseAction(form({ acao: 'favoritos', filmes: '' }))).toEqual({
+      kind: 'favorites',
+      films: [],
+    })
+  })
+
+  it.each<Record<string, string>>([
+    { filmes: 'tt1,tt2,tt3,tt4', adicionar: 'sim', filme: 'tt5' },
+    { filmes: 'tt1,Q2' },
+    { filmes: 'tt1', adicionar: 'sim' },
+  ])('refuses %o', (fields) => {
+    expect(parseAction(form({ acao: 'favoritos', ...fields }))).toBeNull()
+  })
+
+  it('marks the film field when the add form has none', () => {
+    expect(formProblem(form({ acao: 'favoritos', adicionar: 'sim' }))).toEqual({
+      field: 'filme',
+      problem: 'required',
+    })
   })
 })
