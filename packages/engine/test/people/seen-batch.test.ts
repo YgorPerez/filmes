@@ -2,7 +2,6 @@
 // the Quem já viu? list of a Session, the Candidates most likely to reach
 // it for each Presente with fewer Notas than `[rating_percentile]
 // min_ratings`.
-import { execFileSync } from 'node:child_process'
 import type { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -20,28 +19,6 @@ import { weightsWith } from '../recommendation/support.ts'
 
 const IARA = { name: 'Iara', email: 'iara@example.org' }
 
-/** git in filmes-dados, with none of the caller's `GIT_*`. */
-const git = (fixture: Fixture, ...args: string[]): string => {
-  const env: Record<string, string | undefined> = {}
-  for (const [name, value] of Object.entries(process.env))
-    if (!name.startsWith('GIT_')) env[name] = value
-  return execFileSync('git', args, {
-    cwd: fixture.data,
-    encoding: 'utf8',
-    env: {
-      ...env,
-      GIT_AUTHOR_NAME: 'Setup',
-      GIT_AUTHOR_EMAIL: 'setup@example.org',
-      GIT_COMMITTER_NAME: 'Setup',
-      GIT_COMMITTER_EMAIL: 'setup@example.org',
-      GIT_CONFIG_NOSYSTEM: '1',
-    },
-  })
-}
-
-const commits = (fixture: Fixture) =>
-  git(fixture, 'log', '--format=%an|%s').trim().split('\n')
-
 const errorOf = async <A, E>(
   fixture: Fixture,
   effect: Effect.Effect<A, E, EngineServices | Run>,
@@ -54,9 +31,7 @@ const errorOf = async <A, E>(
 describe('recordSeenBatch', () => {
   test('20 films in one call are 20 Já vistos in one commit, and unseen removes them', async () => {
     const fixture = useFixture()
-    git(fixture, 'init', '--quiet', '-b', 'master')
-    git(fixture, 'add', '--all')
-    git(fixture, 'commit', '--quiet', '-m', 'initial')
+    const changes = fixture.trackChanges()
     const before = await fixture.ok(
       recommend({ attendees: ['teo'], count: 40, unseen: true }),
     )
@@ -74,9 +49,11 @@ describe('recordSeenBatch', () => {
     )
 
     expect(result).toEqual({ person: 'teo', added: 20 })
-    expect(commits(fixture)).toEqual([
-      'Iara|pessoa visto em lote teo: 20',
-      'Setup|initial',
+    expect(changes()).toEqual([
+      {
+        author: 'Iara <iara@example.org>',
+        message: 'pessoa visto em lote teo: 20',
+      },
     ])
     const view = await fixture.ok(personView('teo'))
     const seen = view.seen.filter((s) => films.includes(s.film))
