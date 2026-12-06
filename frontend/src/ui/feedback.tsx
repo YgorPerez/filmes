@@ -34,6 +34,7 @@ import {
   PersonAvatar,
   NightRequest,
 } from './session-parts'
+import { FilmTitle } from './kit/film-title'
 
 type FeedbackScreenProps = {
   session: string
@@ -547,7 +548,10 @@ function ShelfOptions({
         <Option key={item.id} {...radio(item.id)}>
           <span className="flex items-center gap-md">
             <PriceSticker compact>{item.position}</PriceSticker>
-            <span className="font-display text-row-title">{item.title}</span>
+            <FilmTitle
+              title={item.title}
+              titleClassName="font-display text-row-title"
+            />
             <Stars stars={page.stars[item.id]} />
           </span>
         </Option>
@@ -560,7 +564,10 @@ function ShelfOptions({
       {page.earlier.map((item) => (
         <Option key={item.id} {...radio(item.id)}>
           <span className="flex items-center gap-md">
-            <span className="font-display text-row-title">{item.title}</span>
+            <FilmTitle
+              title={item.title}
+              titleClassName="font-display text-row-title"
+            />
             <Stars stars={page.stars[item.id]} />
           </span>
         </Option>

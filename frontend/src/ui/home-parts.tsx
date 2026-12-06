@@ -10,6 +10,7 @@ import { RowArrow } from './kit/row-arrow'
 import { ShelfLabel } from './kit/shelf-label'
 import { PriceSticker } from './kit/sticker'
 import { buttonVariants } from './kit/button-variants'
+import { FilmTitle } from './kit/film-title'
 
 // The home's parts as the Locadora de bairro draws them (DESIGN.md, Home):
 // the counter where the Dono asks for a film, the latest Sessão's stub and
@@ -119,9 +120,11 @@ function Tape({
       >
         <TapeCover src={cover} />
         <PriceSticker compact>{n}</PriceSticker>
-        <span className="min-w-0 flex-1 truncate font-display text-row-title">
-          {film.title}
-        </span>
+        <FilmTitle
+          title={film.title}
+          className="flex-1"
+          titleClassName="truncate font-display text-row-title"
+        />
         <RowArrow className="shrink-0" />
       </a>
     </li>
