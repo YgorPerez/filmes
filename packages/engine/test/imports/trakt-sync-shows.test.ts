@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   importTrakt,
   makeEngine,
@@ -83,112 +83,111 @@ const EPISODES = [
   ['tt9050723', '2025-04-03', 'Trakt de Teo', 10],
 ]
 
-describe('syncTrakt with Séries de TV', () => {
-  test('brings the show Notas, the show watchlist and the episode history', async () => {
-    const fixture = useFixture()
-    const synced = await sync(fixture, 'teo_trakt')
-    expect(synced).toMatchObject({
-      exitCode: 0,
-      output: {
-        newFacts: { ratings: 2, seen: 1, watchlist: 0 },
-        newShowFacts: { ratings: 1, watchlist: 1 },
-        shows: { resolved: 2 },
-        episodes: { new: 5, rated: 4, unresolved: [] },
-      },
-    })
-    expect(synced.output).not.toHaveProperty('warnings')
-    expect(await showNotas(fixture)).toEqual([
-      [VILA, 4.5, '2025-03-10', 'Trakt de Teo', 'trakt:'],
-      [VALE, 4, '2025-04-03', 'Trakt de Teo', 'notas_de_episodios:'],
-    ])
-    expect(await history(fixture)).toEqual(EPISODES)
-    expect(await showWatchlist(fixture)).toEqual([['tt9050703', '2025-06-01']])
-    const shows = (await fixture.ok(progress({ person: 'teo' }))).shows
-    expect(shows.map((s) => [s.show, s.next.code])).toEqual([[VILA, 'T2E1']])
-
-    // Read again: nothing new; a rebuild keeps the show Notas.
-    const again = await sync(fixture, 'teo_trakt')
-    expect(again).toMatchObject({
-      output: {
-        newFile: false,
-        newShowFacts: { ratings: 0, watchlist: 0 },
-        episodes: { new: 0, rated: 0 },
-      },
-    })
-    await fixture.ok(reloadTrakt)
-    expect(await showNotas(fixture)).toHaveLength(2)
-    expect(await showWatchlist(fixture)).toHaveLength(1)
+// syncTrakt with Séries de TV:
+test('brings the show Notas, the show watchlist and the episode history', async () => {
+  const fixture = useFixture()
+  const synced = await sync(fixture, 'teo_trakt')
+  expect(synced).toMatchObject({
+    exitCode: 0,
+    output: {
+      newFacts: { ratings: 2, seen: 1, watchlist: 0 },
+      newShowFacts: { ratings: 1, watchlist: 1 },
+      shows: { resolved: 2 },
+      episodes: { new: 5, rated: 4, unresolved: [] },
+    },
   })
+  expect(synced.output).not.toHaveProperty('warnings')
+  expect(await showNotas(fixture)).toEqual([
+    [VILA, 4.5, '2025-03-10', 'Trakt de Teo', 'trakt:'],
+    [VALE, 4, '2025-04-03', 'Trakt de Teo', 'notas_de_episodios:'],
+  ])
+  expect(await history(fixture)).toEqual(EPISODES)
+  expect(await showWatchlist(fixture)).toEqual([['tt9050703', '2025-06-01']])
+  const shows = (await fixture.ok(progress({ person: 'teo' }))).shows
+  expect(shows.map((s) => [s.show, s.next.code])).toEqual([[VILA, 'T2E1']])
 
-  test('a later ZIP with the same shows and episodes adds no Fato', async () => {
-    const fixture = useFixture()
-    await sync(fixture, 'teo_trakt')
-    const notas = await showNotas(fixture)
-    const zip = zipOf(
-      [
-        'ratings-movies.json',
-        'watched-history-1.json',
-        'watched-history-2.json',
-        'ratings-shows.json',
-        'ratings-episodes.json',
-        'watchlist-shows.json',
-      ].map(
-        (name) =>
-          [`trakt-export/${name}`, readFileSync(join(TRAKT, name))] as const,
-      ),
-    )
-    const imported = await fixture.ok(
-      importTrakt({
-        person: 'teo',
-        original: 'trakt.zip',
-        content: zip,
-        author: AUTHOR,
-      }),
-    )
-    expect(imported.newShowFacts).toEqual({ ratings: 0, watchlist: 0 })
-    expect(imported.episodes).toMatchObject({ new: 0, rated: 0 })
-    expect(imported.newFacts).toEqual({ ratings: 0, seen: 0, watchlist: 0 })
-    expect(await showNotas(fixture)).toEqual(notas)
-    expect(await history(fixture)).toEqual(EPISODES)
+  // Read again: nothing new; a rebuild keeps the show Notas.
+  const again = await sync(fixture, 'teo_trakt')
+  expect(again).toMatchObject({
+    output: {
+      newFile: false,
+      newShowFacts: { ratings: 0, watchlist: 0 },
+      episodes: { new: 0, rated: 0 },
+    },
   })
+  await fixture.ok(reloadTrakt)
+  expect(await showNotas(fixture)).toHaveLength(2)
+  expect(await showWatchlist(fixture)).toHaveLength(1)
+})
 
-  test('a failing episode endpoint is a warning: the films load, the shows stay as they were', async () => {
-    const fixture = useFixture()
-    const failed = await sync(fixture, 'teo_sem_episodios')
-    expect(failed).toMatchObject({
-      exitCode: 0,
-      output: {
-        newFacts: { ratings: 2, seen: 1, watchlist: 0 },
-        // The show lists that answered still come.
-        newShowFacts: { ratings: 1, watchlist: 1 },
-        episodes: { new: 4, rated: 4 },
-        warnings: [SHOWS_FAILED],
-      },
-    })
-    expect(failed.output).not.toHaveProperty('revoked')
-    // Only the rated episodes came; T1E2 of Vila Serena, watched without
-    // a rating, waits for the history.
-    expect((await history(fixture)).map(([id]) => id)).toEqual([
-      'tt9050711',
-      'tt9050721',
-      'tt9050722',
-      'tt9050723',
-    ])
+test('a later ZIP with the same shows and episodes adds no Fato', async () => {
+  const fixture = useFixture()
+  await sync(fixture, 'teo_trakt')
+  const notas = await showNotas(fixture)
+  const zip = zipOf(
+    [
+      'ratings-movies.json',
+      'watched-history-1.json',
+      'watched-history-2.json',
+      'ratings-shows.json',
+      'ratings-episodes.json',
+      'watchlist-shows.json',
+    ].map(
+      (name) =>
+        [`trakt-export/${name}`, readFileSync(join(TRAKT, name))] as const,
+    ),
+  )
+  const imported = await fixture.ok(
+    importTrakt({
+      person: 'teo',
+      original: 'trakt.zip',
+      content: zip,
+      author: AUTHOR,
+    }),
+  )
+  expect(imported.newShowFacts).toEqual({ ratings: 0, watchlist: 0 })
+  expect(imported.episodes).toMatchObject({ new: 0, rated: 0 })
+  expect(imported.newFacts).toEqual({ ratings: 0, seen: 0, watchlist: 0 })
+  expect(await showNotas(fixture)).toEqual(notas)
+  expect(await history(fixture)).toEqual(EPISODES)
+})
 
-    // Read again with the history back: it comes; a later failure keeps
-    // the history the snapshot had, so nothing leaves.
-    await sync(fixture, 'teo_trakt')
-    expect(await history(fixture)).toEqual(EPISODES)
-    const notas = await showNotas(fixture)
-    const again = await sync(fixture, 'teo_sem_episodios')
-    expect(again).toMatchObject({
-      output: {
-        newShowFacts: { ratings: 0, watchlist: 0 },
-        episodes: { new: 0, rated: 0 },
-        warnings: [SHOWS_FAILED],
-      },
-    })
-    expect(await showNotas(fixture)).toEqual(notas)
-    expect(await history(fixture)).toEqual(EPISODES)
+test('a failing episode endpoint is a warning: the films load, the shows stay as they were', async () => {
+  const fixture = useFixture()
+  const failed = await sync(fixture, 'teo_sem_episodios')
+  expect(failed).toMatchObject({
+    exitCode: 0,
+    output: {
+      newFacts: { ratings: 2, seen: 1, watchlist: 0 },
+      // The show lists that answered still come.
+      newShowFacts: { ratings: 1, watchlist: 1 },
+      episodes: { new: 4, rated: 4 },
+      warnings: [SHOWS_FAILED],
+    },
   })
+  expect(failed.output).not.toHaveProperty('revoked')
+  // Only the rated episodes came; T1E2 of Vila Serena, watched without
+  // a rating, waits for the history.
+  expect((await history(fixture)).map(([id]) => id)).toEqual([
+    'tt9050711',
+    'tt9050721',
+    'tt9050722',
+    'tt9050723',
+  ])
+
+  // Read again with the history back: it comes; a later failure keeps
+  // the history the snapshot had, so nothing leaves.
+  await sync(fixture, 'teo_trakt')
+  expect(await history(fixture)).toEqual(EPISODES)
+  const notas = await showNotas(fixture)
+  const again = await sync(fixture, 'teo_sem_episodios')
+  expect(again).toMatchObject({
+    output: {
+      newShowFacts: { ratings: 0, watchlist: 0 },
+      episodes: { new: 0, rated: 0 },
+      warnings: [SHOWS_FAILED],
+    },
+  })
+  expect(await showNotas(fixture)).toEqual(notas)
+  expect(await history(fixture)).toEqual(EPISODES)
 })

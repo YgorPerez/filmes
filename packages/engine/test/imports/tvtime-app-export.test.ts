@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   exportSource,
   importTvTime,
@@ -93,155 +93,149 @@ const withoutRatings = (facts: Awaited<ReturnType<typeof imported>>) => ({
   episodes: facts.episodes.map(([id, day]) => [id, day, null]),
 })
 
-describe('importTvTime, the app export', () => {
-  test('gives what the Liberator backup of the same account gives, without ratings', async () => {
-    const liberator = useFixture()
-    const fromLiberator = await importFile(
-      liberator,
-      'tv-time-export.zip',
-      LIBERATOR_ZIP,
-    )
-    const app = useFixture()
-    const report = await importFile(app, 'tvtime-export.zip', APP_ZIP)
+// importTvTime, the app export:
+test('gives what the Liberator backup of the same account gives, without ratings', async () => {
+  const liberator = useFixture()
+  const fromLiberator = await importFile(
+    liberator,
+    'tv-time-export.zip',
+    LIBERATOR_ZIP,
+  )
+  const app = useFixture()
+  const report = await importFile(app, 'tvtime-export.zip', APP_ZIP)
 
-    expect(await imported(app)).toEqual(
-      withoutRatings(await imported(liberator)),
-    )
-    expect(report.newFacts).toEqual({
-      ...fromLiberator.newFacts,
-      ratings: 0,
-    })
-    expect(report.queue.map((i) => [i.name, i.year])).toEqual([
-      ['Filme Perdido', null],
-    ])
-    expect(report.outsideCatalog).toEqual(fromLiberator.outsideCatalog)
-    expect(report.shows).toEqual(fromLiberator.shows)
-    expect(report.episodes).toEqual({ ...fromLiberator.episodes, rated: 0 })
+  expect(await imported(app)).toEqual(withoutRatings(await imported(liberator)))
+  expect(report.newFacts).toEqual({
+    ...fromLiberator.newFacts,
+    ratings: 0,
   })
+  expect(report.queue.map((i) => [i.name, i.year])).toEqual([
+    ['Filme Perdido', null],
+  ])
+  expect(report.outsideCatalog).toEqual(fromLiberator.outsideCatalog)
+  expect(report.shows).toEqual(fromLiberator.shows)
+  expect(report.episodes).toEqual({ ...fromLiberator.episodes, rated: 0 })
 })
 
-describe('importTvTime, the app export again and kept', () => {
-  test('the same export again adds no Fato, and the kept copy is the Liberator shape without the account', async () => {
-    const fixture = useFixture()
-    const report = await importFile(fixture, 'tvtime-export.zip', APP_ZIP)
-    const facts = await imported(fixture)
+// importTvTime, the app export again and kept:
+test('the same export again adds no Fato, and the kept copy is the Liberator shape without the account', async () => {
+  const fixture = useFixture()
+  const report = await importFile(fixture, 'tvtime-export.zip', APP_ZIP)
+  const facts = await imported(fixture)
 
-    const again = await importFile(fixture, 'outro.zip', APP_ZIP)
-    expect(again.newFile).toBe(false)
-    expect(again.newFacts).toEqual({
-      ratings: 0,
-      seen: 0,
-      stated: 0,
-      watchlist: 0,
-    })
-    expect(again.newShowFacts).toEqual({ watchlist: 0 })
-    expect(again.episodes).toMatchObject({ new: 0, rated: 0 })
-    expect(await imported(fixture)).toEqual(facts)
-
-    const kept = new Zip(fixture.docs.bytes(report.file))
-    expect(kept.names()).toEqual(['movies.json', 'shows.json'])
-    const text = kept
-      .names()
-      .map((member) => kept.read(member).toString('utf8'))
-      .join('\n')
-    for (const decoy of ['CONTA-NAO-LER', 'uuid'])
-      expect(text).not.toContain(decoy)
-
-    // Offline, from the kept copy.
-    await fixture.ok(reloadData)
-    expect(await imported(fixture)).toEqual(facts)
+  const again = await importFile(fixture, 'outro.zip', APP_ZIP)
+  expect(again.newFile).toBe(false)
+  expect(again.newFacts).toEqual({
+    ratings: 0,
+    seen: 0,
+    stated: 0,
+    watchlist: 0,
   })
+  expect(again.newShowFacts).toEqual({ watchlist: 0 })
+  expect(again.episodes).toMatchObject({ new: 0, rated: 0 })
+  expect(await imported(fixture)).toEqual(facts)
+
+  const kept = new Zip(fixture.docs.bytes(report.file))
+  expect(kept.names()).toEqual(['movies.json', 'shows.json'])
+  const text = kept
+    .names()
+    .map((member) => kept.read(member).toString('utf8'))
+    .join('\n')
+  for (const decoy of ['CONTA-NAO-LER', 'uuid'])
+    expect(text).not.toContain(decoy)
+
+  // Offline, from the kept copy.
+  await fixture.ok(reloadData)
+  expect(await imported(fixture)).toEqual(facts)
 })
 
-describe('importTvTime, the app export in other shapes', () => {
-  test('the JSON, zipped, gives what the CSVs give', async () => {
-    const csv = useFixture()
-    await importFile(csv, 'tvtime-export.zip', APP_ZIP)
-    const json = useFixture()
-    await importFile(
-      json,
-      'tvtime-export.zip',
-      zipOf([
-        ['tvtime-movies.json', appJson('movies.json')],
-        ['tvtime-series.json', appJson('shows.json')],
+// importTvTime, the app export in other shapes:
+test('the JSON, zipped, gives what the CSVs give', async () => {
+  const csv = useFixture()
+  await importFile(csv, 'tvtime-export.zip', APP_ZIP)
+  const json = useFixture()
+  await importFile(
+    json,
+    'tvtime-export.zip',
+    zipOf([
+      ['tvtime-movies.json', appJson('movies.json')],
+      ['tvtime-series.json', appJson('shows.json')],
+    ]),
+  )
+  expect(await imported(json)).toEqual(await imported(csv))
+})
+
+test.each([
+  ['tvtime-series-episodes.csv', 'episodes'],
+  ['tvtime-movies.csv', 'seen'],
+] as const)('%s sent alone is a backup', async (file, part) => {
+  const alone = useFixture()
+  await importFile(alone, 'qualquer-nome.csv', appFile(file))
+  const all = useFixture()
+  await importFile(all, 'tvtime-export.zip', APP_ZIP)
+  expect((await imported(alone))[part]).toEqual((await imported(all))[part])
+})
+
+test('the series JSON sent alone is a backup', async () => {
+  const fixture = useFixture()
+  const report = await importFile(
+    fixture,
+    'tvtime-series.json',
+    new TextEncoder().encode(appJson('shows.json')),
+  )
+  expect(report.episodes.new).toBe(3)
+})
+
+test('a film with no IMDb id waits in the queue with its year', async () => {
+  const fixture = useFixture()
+  const movies = [
+    'uuid,tvdb_id,imdb_id,title,year,created_at,watched_at,is_watched,rewatch_count',
+    'x,900999,,Filme Perdido,2011,2022-12-25T18:00:00Z,2022-12-25T18:00:00Z,true,0',
+  ].join('\n')
+  const report = await importFile(
+    fixture,
+    'tvtime-export.zip',
+    zipOf([['tvtime-movies.csv', movies]]),
+  )
+  expect(report.queue.map((i) => [i.name, i.year])).toEqual([
+    ['Filme Perdido', 2011],
+  ])
+})
+
+test('a CSV without the columns it needs is invalid_file', async () => {
+  const fixture = useFixture()
+  const outcome = await fixture.run(
+    importTvTime({
+      person: 'vera',
+      original: 'tvtime-export.zip',
+      content: zipOf([
+        ['tvtime-series-episodes.csv', 'series_tvdb_id,title\n1,X\n'],
       ]),
-    )
-    expect(await imported(json)).toEqual(await imported(csv))
-  })
-
-  test.each([
-    ['tvtime-series-episodes.csv', 'episodes'],
-    ['tvtime-movies.csv', 'seen'],
-  ] as const)('%s sent alone is a backup', async (file, part) => {
-    const alone = useFixture()
-    await importFile(alone, 'qualquer-nome.csv', appFile(file))
-    const all = useFixture()
-    await importFile(all, 'tvtime-export.zip', APP_ZIP)
-    expect((await imported(alone))[part]).toEqual((await imported(all))[part])
-  })
-
-  test('the series JSON sent alone is a backup', async () => {
-    const fixture = useFixture()
-    const report = await importFile(
-      fixture,
-      'tvtime-series.json',
-      new TextEncoder().encode(appJson('shows.json')),
-    )
-    expect(report.episodes.new).toBe(3)
-  })
-
-  test('a film with no IMDb id waits in the queue with its year', async () => {
-    const fixture = useFixture()
-    const movies = [
-      'uuid,tvdb_id,imdb_id,title,year,created_at,watched_at,is_watched,rewatch_count',
-      'x,900999,,Filme Perdido,2011,2022-12-25T18:00:00Z,2022-12-25T18:00:00Z,true,0',
-    ].join('\n')
-    const report = await importFile(
-      fixture,
-      'tvtime-export.zip',
-      zipOf([['tvtime-movies.csv', movies]]),
-    )
-    expect(report.queue.map((i) => [i.name, i.year])).toEqual([
-      ['Filme Perdido', 2011],
-    ])
-  })
-
-  test('a CSV without the columns it needs is invalid_file', async () => {
-    const fixture = useFixture()
-    const outcome = await fixture.run(
-      importTvTime({
-        person: 'vera',
-        original: 'tvtime-export.zip',
-        content: zipOf([
-          ['tvtime-series-episodes.csv', 'series_tvdb_id,title\n1,X\n'],
-        ]),
-        author: AUTHOR,
-      }),
-    )
-    expect(outcome.output).toEqual({
-      error: {
-        code: 'invalid_file',
-        message:
-          'tvtime-export.zip: tvtime-series-episodes.csv sem as colunas season, episode, is_watched',
-      },
-    })
+      author: AUTHOR,
+    }),
+  )
+  expect(outcome.output).toEqual({
+    error: {
+      code: 'invalid_file',
+      message:
+        'tvtime-export.zip: tvtime-series-episodes.csv sem as colunas season, episode, is_watched',
+    },
   })
 })
 
-describe('exportSource, the app export', () => {
-  test.each([
-    ['its ZIP', zipOf(files('app-export'))],
-    ['a CSV alone', appFile('tvtime-series.csv')],
-    ['the movies JSON alone', new TextEncoder().encode(appJson('movies.json'))],
-  ])('%s is TV Time', (_, content) => {
-    expect(exportSource(content)).toBe('tvtime')
-  })
+// exportSource, the app export:
+test.each([
+  ['its ZIP', zipOf(files('app-export'))],
+  ['a CSV alone', appFile('tvtime-series.csv')],
+  ['the movies JSON alone', new TextEncoder().encode(appJson('movies.json'))],
+])('%s is TV Time', (_, content) => {
+  expect(exportSource(content)).toBe('tvtime')
+})
 
-  test.each([
-    ['another JSON list', '[{"id": 1}]'],
-    ['a JSON object', '{"id": {"tvdb": 1}}'],
-    ['a CSV with a NUL', 'tvdb_id,imdb_id\0,title\n'],
-  ])('%s is not', (_, text) => {
-    expect(exportSource(new TextEncoder().encode(text))).toBeNull()
-  })
+test.each([
+  ['another JSON list', '[{"id": 1}]'],
+  ['a JSON object', '{"id": {"tvdb": 1}}'],
+  ['a CSV with a NUL', 'tvdb_id,imdb_id\0,title\n'],
+])('%s is not', (_, text) => {
+  expect(exportSource(new TextEncoder().encode(text))).toBeNull()
 })
