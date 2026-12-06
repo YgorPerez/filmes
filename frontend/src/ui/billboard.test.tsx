@@ -756,6 +756,89 @@ describe('the marks, Nunca mais (#400)', () => {
   })
 })
 
+describe('the Painel on the Cartaz (#495)', () => {
+  const slider = (name: RegExp) => screen.getByRole('slider', { name })
+  const summary = () => screen.queryByRole('link', { name: /^Painel:/ })
+
+  it('no line on top while every step is at its default', () => {
+    render(<Billboard billboard={MODEL} action="/x" />)
+    expect(summary()).toBeNull()
+  })
+
+  it('a step off the default puts the line on top, and a slider moved goes in the text', () => {
+    render(
+      <Billboard
+        billboard={{ ...MODEL, panel: { popularity: 4 } }}
+        action="/x"
+      />,
+    )
+    expect(summary()?.textContent).toBe('Desconhecido')
+    expect(slider(/Conhecido ↔ Desconhecido/)).toHaveProperty('value', '4')
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+
+    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '5' } })
+    expect(text()).toBe(
+      '#cartaz 2026-11-20-iara v2\npainel: popularity 4, era 5\n',
+    )
+    expect(summary()?.textContent).toBe('Desconhecido · Bem clássico')
+    // The bar says the Painel in bold, since it redoes the whole list.
+    expect(
+      screen.getByText('Painel: Desconhecido · Bem clássico').tagName,
+    ).toBe('STRONG')
+
+    // Every slider back to its default is another Painel too.
+    fireEvent.change(slider(/Conhecido ↔ Desconhecido/), {
+      target: { value: '3' },
+    })
+    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '3' } })
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
+    expect(summary()).toBeNull()
+  })
+
+  it('a slider whose default is an end step reads from there', () => {
+    render(<Billboard billboard={MODEL} action="/x" />)
+    expect(slider(/Variados/)).toHaveProperty('value', '1')
+
+    fireEvent.change(slider(/Variados/), { target: { value: '3' } })
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: variety 3\n')
+
+    // Back to the version's: nothing to ask.
+    fireEvent.change(slider(/Variados/), { target: { value: '1' } })
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+  })
+
+  it('the line on top opens the fold', async () => {
+    const user = userEvent.setup()
+    render(
+      <Billboard
+        billboard={{ ...MODEL, panel: { popularity: 4 } }}
+        action="/x"
+      />,
+    )
+    const fold = document.getElementById('painel') as HTMLDetailsElement
+    expect(fold.open).toBe(false)
+    await user.click(summary()!)
+    expect(fold.open).toBe(true)
+  })
+
+  it('the moved Painel comes back after a reload', () => {
+    localStorage.setItem(KEY, JSON.stringify({ panel: { era: 5, volume: 2 } }))
+    render(<Billboard billboard={MODEL} action="/x" />)
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: era 5\n')
+  })
+
+  it('a closed Session shows no Painel', () => {
+    render(
+      <Billboard
+        billboard={{ ...CLOSED, panel: { popularity: 4 } }}
+        action="/x"
+      />,
+    )
+    expect(summary()).toBeNull()
+    expect(screen.queryByRole('slider')).toBeNull()
+  })
+})
+
 describe('the marks, Climas and Todos', () => {
   it('the Clima chips start at the version’s and ask for another in the text', async () => {
     const user = userEvent.setup()
@@ -1309,6 +1392,7 @@ describe('parseMarks', () => {
     expect(marks).toEqual({
       addition: '',
       moods: null,
+      panel: null,
       films: {
         tt9000104: {
           seen: ['iara'],
@@ -1348,7 +1432,7 @@ describe('parseMarks', () => {
 
 describe('parseMarks, what does not read', () => {
   it('gives none for what does not read', () => {
-    const none = { addition: '', moods: null, films: {} }
+    const none = { addition: '', moods: null, panel: null, films: {} }
     expect(parseMarks(store('{'), MODEL)).toEqual(none)
     expect(parseMarks(store('[]'), MODEL)).toEqual(none)
     expect(parseMarks(store('{"films": 1}'), MODEL)).toEqual(none)

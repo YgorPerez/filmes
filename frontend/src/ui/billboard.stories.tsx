@@ -2,9 +2,10 @@
 // reactions, on its card or, without one, in a block above the cards),
 // without sections, empty, short of films (#357),
 // and in the MCP Apps view's inline and fullscreen layouts, and in a host
-// without fullscreen; "Mostrar QR" with the Link da Sessão (#396).
+// without fullscreen; "Mostrar QR" with the Link da Sessão (#396); the
+// Painel off its default on top, on the page and in Claude (#495).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 
@@ -35,10 +36,37 @@ type Story = StoryObj<typeof meta>
 export const Page: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // Every step of the Painel at its default: no line on top (#495).
+    await expect(canvas.queryByRole('link', { name: /^Painel:/ })).toBeNull()
     await expect(
       canvas.getByRole('heading', { name: '1 As Horas Lentas' }),
     ).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Enviar' })).toBeVisible()
+  },
+}
+
+/** A step off the default: its line on top, which opens the Painel's
+ * fold above Enviar (#495). With every step at the default, `Page` has no
+ * line. */
+export const PanelOffDefault: Story = {
+  args: { billboard: { ...LOCAL, panel: { popularity: 4, era: 5 } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const line = canvas.getByRole('link', { name: /^Painel:/ })
+    await expect(line).toHaveTextContent('Desconhecido · Bem clássico')
+    await userEvent.click(line)
+    await expect(
+      canvas.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }),
+    ).toBeVisible()
+  },
+}
+
+export const PanelOffDefaultFullscreen: Story = {
+  args: {
+    billboard: { ...LOCAL, panel: { popularity: 4 } },
+    action: undefined,
+    onSend: fn(),
+    layout: 'fullscreen',
   },
 }
 

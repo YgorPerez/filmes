@@ -253,6 +253,24 @@ export default defineTool({
           'all ("só se viram todos os anteriores") ou off ("tanto faz"). Só com pedido do Dono. Com session, ' +
           'fica nos refazeres seguintes sem repetir; mudar no meio da Sessão vale para os filmes que entram e tira o mantido que não passa',
       ),
+    panel: z
+      .record(
+        z.string(),
+        z.union([
+          z.literal(1),
+          z.literal(2),
+          z.literal(3),
+          z.literal(4),
+          z.literal(5),
+        ]),
+      )
+      .optional()
+      .describe(
+        'o Painel: um passo de 1 a 5 por régua, pelo nome em código dela (as réguas e os passos estão em `panelSliders` do `billboard`). ' +
+          'Só empurra a ordem, nunca tira filme. Com session, fica nos refazeres seguintes sem repetir; ' +
+          'um Painel diferente do da versão (voltar tudo ao padrão também) troca a lista inteira. ' +
+          'Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
+      ),
     noSimilar: z
       .boolean()
       .optional()
