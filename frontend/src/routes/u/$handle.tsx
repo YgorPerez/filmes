@@ -1,57 +1,94 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { moderationSearch, profilePath } from '#/content/moderation-form'
-import { readProfile } from '#/content/moderation'
-import { shortDate } from '#/ui/dates'
+import {
+  PROFILE_HEADERS,
+  profilePageNumber,
+  readProfilePage,
+} from '#/content/profile'
+import { moderationSearch } from '#/content/moderation-form'
 import { HiddenNotice } from '#/ui/hidden-notice'
-import { PageHead } from '#/ui/kit/page-head'
+import { NotFound } from '#/ui/lost'
 import { ModerationStatus } from '#/ui/moderation-status'
+import { ProfileScreen } from '#/ui/profile'
 import { ProfileModeration } from '#/ui/profile-moderation'
 import { AppShell, OutsideShell } from '#/ui/shell'
 
-// A public Perfil (#591), as whoever looks sees it, with Denunciar and
-// Bloquear (#604). A stand-in for the Perfil page of #594, which replaces
-// this file and keeps the one line of `ProfileModeration`. Not indexed; a
-// Perfil she does not see (closed, hidden, blocked, unknown) is a 404.
+// A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
+// a visitor reads it in the bar with "filmes" and Entrar, a Dono in the app
+// shell with no tab marked. A closed Perfil, a Pessoa without her own Conta
+// and an unknown handle are the same 404. Never indexed (`noindex`, in the
+// head and the header). Denunciar and Bloquear (#604) post to
+// `/moderacao/acao`, which comes back here with `?moderacao=`.
 export const Route = createFileRoute('/u/$handle')({
-  validateSearch: moderationSearch,
-  loader: async ({ params }) => {
-    const profile = await readProfile({ data: params.handle })
-    if (profile === null) throw notFound()
-    return profile
+  validateSearch: (search: Record<string, unknown>) => ({
+    pagina:
+      search.pagina === undefined
+        ? undefined
+        : profilePageNumber(search.pagina),
+    ...moderationSearch(search),
+  }),
+  loaderDeps: ({ search }) => ({ page: search.pagina ?? 1 }),
+  loader: async ({ params, deps }) => {
+    const page = await readProfilePage({
+      data: { handle: params.handle, page: deps.page },
+    })
+    if (page === 'unknown') throw notFound()
+    // The engine cannot run here: the page that failed to open.
+    if (page === null) throw new Error('profile unavailable')
+    return { page }
   },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  headers: () => PROFILE_HEADERS,
+  notFoundComponent: ProfileNotFound,
   component: ProfileRoute,
 })
 
+/** The pt-BR 404, in the frame of whoever looks. */
+function ProfileNotFound() {
+  const { owner } = Route.useRouteContext()
+  if (!owner)
+    return (
+      <OutsideShell>
+        <NotFound owner={false} />
+      </OutsideShell>
+    )
+  return (
+    <AppShell owner={owner} path="" alert={null}>
+      <NotFound />
+    </AppShell>
+  )
+}
+
 function ProfileRoute() {
   const { owner } = Route.useRouteContext()
-  const profile = Route.useLoaderData()
+  const { page } = Route.useLoaderData()
   const search = Route.useSearch()
+  const { profile } = page
   const viewer = owner?.person ?? null
-  const page = (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-xl px-2xl py-3xl">
-      <ModerationStatus
-        notice={search.moderacao}
-        refusal={search['moderacao-erro']}
-      />
-      {profile.hidden && (
-        <HiddenNotice
-          hidden={profile.hidden}
-          forAdmin={viewer !== profile.handle}
-        />
-      )}
-      <PageHead
-        title={profile.name}
-        lead={`no filmes desde ${shortDate(profile.memberSince)}`}
-      />
-      <ProfileModeration profile={profile} viewer={viewer} />
-    </main>
+  const screen = (
+    <ProfileScreen
+      profile={profile}
+      diary={page.diary}
+      notice={
+        <>
+          <ModerationStatus
+            notice={search.moderacao}
+            refusal={search['moderacao-erro']}
+          />
+          {profile.hidden && (
+            <HiddenNotice
+              hidden={profile.hidden}
+              forAdmin={viewer !== profile.handle}
+            />
+          )}
+        </>
+      }
+      moderation={<ProfileModeration profile={profile} viewer={viewer} />}
+    />
   )
-  const path = profilePath(profile.handle)
-  if (!owner) return <OutsideShell path={path}>{page}</OutsideShell>
+  if (!owner) return <OutsideShell signIn>{screen}</OutsideShell>
   return (
-    <AppShell owner={owner} path={path} alert={null}>
-      {page}
+    <AppShell owner={owner} path="" alert={null}>
+      {screen}
     </AppShell>
   )
 }

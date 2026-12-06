@@ -1,9 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
-import { ownerMiddleware, pathSlug, requireAdmin, requireOwner } from './owner'
+import { ownerMiddleware, requireAdmin, requireOwner } from './owner'
 
 // What the Moderação screens read (#604, map #459): the admins' queue in
-// Operações, her Bloqueados and her own Perfil's notice in Meu gosto, and
-// a Perfil as the one logged in (or nobody) sees it.
+// Operações, her Bloqueados and her own Perfil's notice in Meu gosto.
 
 /** The open Denúncias; only an admin. */
 export const readFlagsQueue = createServerFn({ method: 'GET' })
@@ -26,14 +25,4 @@ export const readMyModeration = createServerFn({ method: 'GET' })
       appProfile(person, person),
     ])
     return { blocked, hidden: profile?.hidden ?? null }
-  })
-
-/** The Perfil at the handle, as whoever is logged in sees it; null when
- * she does not see it. */
-export const readProfile = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(pathSlug)
-  .handler(async ({ context, data }) => {
-    const { appProfile } = await import('#/platform/moderation')
-    return appProfile(data, context.owner?.person ?? null)
   })
