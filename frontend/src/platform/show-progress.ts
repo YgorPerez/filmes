@@ -177,7 +177,7 @@ export async function showAction(
 
 // --- the app's -----------------------------------------------------------------
 
-function showShelfFromEngine(engine: Engine): ShowShelf {
+export function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
     progress: (person) => engine.run(progress({ person })),
     episodes: (show) => engine.run(showEpisodes({ show })),

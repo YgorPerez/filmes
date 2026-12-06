@@ -212,6 +212,18 @@ describe('feedbackAction refusing', () => {
     expect(record).not.toHaveBeenCalled()
   })
 
+  it('refuses an episode that is not an IMDb id (#523)', async () => {
+    const { feedback, record } = fake()
+    const response = await act(
+      post({ filme: 'tt9050701', 'episodio.tt9050701': 'T1E2' }),
+      feedback,
+    )
+    expect(response.headers.get('Location')).toBe(
+      '/sessoes/2026-11-20-quim/contar?erro=pedido',
+    )
+    expect(record).not.toHaveBeenCalled()
+  })
+
   it.each<[ErrorCode, string]>([
     ['closed_session', '/sessoes/2026-11-20-quim/contar?erro=fechada'],
     ['unknown_film', '/sessoes/2026-11-20-quim/contar?erro=desconhecido'],
@@ -373,6 +385,12 @@ describe('the pages', () => {
     expect(await feedbackPage(SESSION.id, broken)).toBe(null)
     const noSatisfaction = fake({ satisfaction: failure('internal') }).feedback
     expect(await feedbackPage(SESSION.id, noSatisfaction)).toBe(null)
+    const show = { ...SESSION, kind: 'show' as const }
+    const noEpisodes = fake({
+      sessions: { exitCode: 0, output: [show] },
+    }).feedback
+    noEpisodes.episodes = async () => failure('internal')
+    expect(await feedbackPage(SESSION.id, noEpisodes)).toBe(null)
     expect(log).toHaveBeenCalledWith(
       'engine: missing_database: mensagem de missing_database',
     )
