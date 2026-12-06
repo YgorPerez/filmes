@@ -21,7 +21,9 @@ export const SignIn: Story = {
   },
 }
 
-export const NotAnOwner: Story = { args: { refusal: 'nao-dono' } }
+export const AlreadySomeonesPessoa: Story = {
+  args: { refusal: 'reivindicar' },
+}
 
 export const Expired: Story = { args: { refusal: 'expirou' } }
 

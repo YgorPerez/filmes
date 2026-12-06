@@ -610,6 +610,15 @@ export {
   type PersonLogin,
 } from './people/logins.ts'
 export {
+  accountAccess,
+  accountIdByEmail,
+  accountLogin,
+  signIn,
+  type GoogleIdentity,
+  type SignIn,
+} from './people/accounts.ts'
+export type { AccessRole, PersonAccess } from './data/accounts.ts'
+export {
   grantAccess,
   revokeAccess,
   type AccessResult,
