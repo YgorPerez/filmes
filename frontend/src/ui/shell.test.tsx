@@ -120,6 +120,8 @@ describe('AppShell, the tabs and the menu', () => {
     ['/sessoes/2026-11-20-1/contar', 'Sessões'],
     ['/pessoas/vera', 'Pessoas'],
     ['/pessoas/vera/importar', 'Pessoas'],
+    ['/casas', 'Pessoas'],
+    ['/casas/casa-do-bruno', 'Pessoas'],
     ['/meu-gosto', 'Meu gosto'],
     ['/meu-gosto/fila', 'Meu gosto'],
   ])('marks the tab of %s', (path, tab) => {

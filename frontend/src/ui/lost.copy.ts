@@ -18,6 +18,14 @@ export const LOST = {
     home: 'Ir para o início',
     sessions: 'Ver todas as Sessões',
   },
+  /** A Casa the Dono is not in looks the same as one that does not exist
+   * (#485): the page never says which. */
+  householdNotFound: {
+    title: 'Essa Casa não está na prateleira',
+    lead: 'Ela pode ter sido excluída, você pode não estar nela, ou o endereço veio cortado.',
+    home: 'Ir para o início',
+    sessions: 'Ver as Casas',
+  },
   error: {
     title: 'A fita enroscou',
     lead: 'Esta página não abriu: o site teve um problema, e ele ficou registrado no log do servidor. Tente de novo; se continuar, volte ao início.',
