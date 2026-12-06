@@ -2,7 +2,7 @@
 // of the services, as a subscription, free or with ads, stays. Recorded
 // TMDB offers (tests/fixture/gravacoes/tmdb): As Horas Lentas is on Netflix
 // and Claro video (subscription), free on Pluto TV, for rent and to buy on
-// Apple TV; Sal e Ferrugem and Noite de Estreia have no Brazilian offer;
+// Apple TV; Sal & Ferrugem and Noite de Estreia have no Brazilian offer;
 // TMDB does not know the others.
 
 import { Effect } from 'effect'
@@ -62,12 +62,12 @@ describe('só o que temos', () => {
     const fixture = useFixture()
     const before = titles(await all(fixture))
     expect(before).toEqual(
-      expect.arrayContaining(['Sal e Ferrugem', 'Noite de Estreia']),
+      expect.arrayContaining(['Sal & Ferrugem', 'Noite de Estreia']),
     )
 
     const after = titles(await all(fixture, [NETFLIX, 73]))
 
-    expect(after).not.toContain('Sal e Ferrugem') // Tubi only in the US
+    expect(after).not.toContain('Sal & Ferrugem') // Tubi only in the US
     expect(after).not.toContain('Noite de Estreia')
   })
 
