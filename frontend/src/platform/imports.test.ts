@@ -514,6 +514,7 @@ describe('importAction', () => {
     ['missing_rss', '/pessoas/teo/importar?erro=rss'],
     ['source_unavailable', '/pessoas/teo/importar?erro=fonte'],
     ['unknown_import', '/pessoas/teo/importar?erro=item'],
+    ['quota_exceeded', '/pessoas/teo/importar?erro=limite-imports'],
     ['unknown_person', '/pessoas?erro=pessoa'],
     ['outdated_database', '/pessoas/teo/importar?erro=falha'],
   ])('says why the engine refused: %s', async (code, location) => {

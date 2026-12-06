@@ -34,8 +34,8 @@ export function formPoster<Owner>(
 
 /** Who posted a form to the app, and the site's origin it must come from:
  * what `formPoster` checks, for a route's `serve…` function. */
-export const appPoster = (request: Request) => ({
-  owner: currentOwner(request),
+export const appPoster = async (request: Request) => ({
+  owner: await currentOwner(request),
   origin: serverEnv().APP_ORIGIN,
 })
 

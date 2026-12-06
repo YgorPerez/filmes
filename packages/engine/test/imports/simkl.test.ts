@@ -2,7 +2,7 @@
 // gives, alone or in its ZIP. Vera has no Nota in the fixture; her backup
 // is tests/fixture/simkl/SimklBackup.json (see the fixture's LEIAME).
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -88,7 +88,7 @@ describe('importSimkl', () => {
     expect(report.newFile).toBe(true)
     const sha = createHash('sha256').update(BACKUP).digest('hex')
     expect(report.file).toBe(`imports/vera/simkl-${sha}.json`)
-    expect(readFileSync(join(fixture.data, report.file))).toEqual(BACKUP)
+    expect(fixture.docs.bytes(report.file)).toEqual(BACKUP)
     expect(report.resolved).toEqual({ imdb: 4, tmdb: 1 })
     expect(report.unresolved).toEqual([
       {
@@ -133,9 +133,9 @@ describe('importSimkl', () => {
     ])
     expect(report.attributions).toEqual([TMDB_ATTRIBUTION])
     expect(await factsOf(fixture)).toEqual(WITH_RIO_ABAIXO)
-    expect(
-      readFileSync(join(fixture.data, 'people/vera.md'), 'utf8'),
-    ).toContain("tmdb: {'9101': tt9000303}")
+    expect(fixture.docs.read('people/vera.md')).toContain(
+      "tmdb: {'9101': tt9000303}",
+    )
 
     await fixture.ok(reloadData, TMDB_OFF)
     expect(await factsOf(fixture)).toEqual(WITH_RIO_ABAIXO)
@@ -233,7 +233,7 @@ describe('importSimkl', () => {
     expect((await fixture.run(importBackup(json))).output).toEqual({
       error: { code: 'invalid_file', message },
     })
-    expect(existsSync(join(fixture.data, 'imports/vera'))).toBe(false)
+    expect(fixture.docs.exists('imports/vera')).toBe(false)
   })
 
   test('a ZIP without the backup is invalid_file', async () => {
@@ -282,7 +282,7 @@ describe('personImports', () => {
       seen: [],
       watchlist: [],
     })
-    expect(existsSync(join(fixture.data, file))).toBe(false)
+    expect(fixture.docs.exists(file)).toBe(false)
   })
 })
 

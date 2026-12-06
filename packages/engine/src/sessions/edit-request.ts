@@ -47,9 +47,9 @@ export type SessionRequestEdit = Pick<
   | 'noSad'
   | 'noMoods'
   | 'onlyMoods'
-  | 'watchlistOnly'
   | 'tags'
   | 'onlyTags'
+  | 'watchlistOnly'
   | 'seriesOrder'
   | 'onlyOurs'
   | 'panel'
@@ -81,9 +81,9 @@ const EDIT_FIELDS = [
   'noSad',
   'noMoods',
   'onlyMoods',
-  'watchlistOnly',
   'tags',
   'onlyTags',
+  'watchlistOnly',
 ] as const satisfies ReadonlyArray<keyof SessionRequestEdit>
 
 /** What the edit form starts with: the current version's request and
@@ -104,8 +104,12 @@ export const sessionRequestEditDraft = (id: string) =>
     const mode = SERIES_ORDER_MODES.find(
       (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
     )
+    const household = front.get('household')
     const draft: SessionRequestEdit & {
       readonly attendees: ReadonlyArray<string>
+      /** The Casa the Session started from (#489), whose services Só o
+       * que temos sends (#500). */
+      readonly household?: string
     } = {
       ...(Object.fromEntries(
         EDIT_FIELDS.filter((key) => asked[key] !== undefined).map((key) => [
@@ -125,6 +129,7 @@ export const sessionRequestEditDraft = (id: string) =>
         services.length > 0 && {
           onlyOurs: { services: services.map(Number) },
         }),
+      ...(typeof household === 'string' && household !== '' && { household }),
     }
     return draft
   })

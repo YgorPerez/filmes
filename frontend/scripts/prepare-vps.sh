@@ -7,10 +7,11 @@
 #
 # The VPS already serves temestudo.cloud and saude.temestudo.cloud, so this
 # script only adds: the `/opt/filmes` folders (the volume with `db/` for the
-# database versions and room for `auth.sqlite`), a temporary vhost on port 80
+# database versions, `backups/` for the nightly copies of users.sqlite, and
+# room for `auth.sqlite` and `users.sqlite`), a temporary vhost on port 80
 # that only serves certbot's challenge for cinema.temestudo.cloud, and that
-# certificate, by webroot. It installs Docker, Nginx and certbot only when one
-# is missing, never upgrades them, and touches no other site's file, port or
+# certificate, by webroot, and the VAPID key for web push in `app.env`. It
+# installs Docker, Nginx and certbot only when one is missing, never upgrades them, and touches no other site's file, port or
 # container. The real vhost comes with the first deploy (`vps.ts`). It can run
 # again: what is already done stays as it is.
 set -euo pipefail
@@ -39,9 +40,25 @@ fi
 
 install -d -m 755 "$ROOT" "$ACME" /var/log/nginx/filmes /etc/nginx/filmes
 # The volume the container mounts at /data, owned by the image's `node`
-# user (UID 1000). The deploy also ensures it.
-install -d -m 750 "$ROOT/data" "$ROOT/data/db"
-chown 1000:1000 "$ROOT/data" "$ROOT/data/db"
+# user (UID 1000). The deploy also ensures it, and pins users.sqlite at
+# /data/users.sqlite in app.env (ADR 0010, #483).
+install -d -m 750 "$ROOT/data" "$ROOT/data/db" "$ROOT/data/backups"
+chown 1000:1000 "$ROOT/data" "$ROOT/data/db" "$ROOT/data/backups"
+
+# The VAPID key for web push (ADR 0011, #577), made once into the app's
+# environment, which only root reads and each swap passes to the container.
+# Never printed: a new key would orphan every browser's subscription.
+APP_ENV=$ROOT/app.env
+if grep -q '^FILMES_VAPID_CHAVE=' "$APP_ENV" 2>/dev/null; then
+  echo "The VAPID key already exists in $APP_ENV."
+else
+  command -v openssl >/dev/null || { echo "The VPS has no openssl for the VAPID key." >&2; exit 1; }
+  ( umask 077
+    VAPID=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
+      | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
+    printf 'FILMES_VAPID_CHAVE=%s\n' "$VAPID" >> "$APP_ENV" )
+  echo "VAPID key generated into $APP_ENV."
+fi
 
 if [ -f "$CERT" ]; then
   echo "The certificate for $HOST already exists."

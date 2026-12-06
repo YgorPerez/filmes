@@ -79,3 +79,25 @@ export const watchProvidersOf = (body: unknown): WatchProviders => {
     buy: offersOf(brazil, 'buy'),
   }
 }
+
+/** A streaming service of Brazil, as a Casa says it has one (#494). */
+export type StreamingService = WatchProvider
+
+const brazilPriority = (offer: unknown) => {
+  const value = field(field(offer, 'display_priorities'), 'BR')
+  return typeof value === 'number' ? value : priority(offer)
+}
+
+/** The services of a `/watch/providers/movie?watch_region=BR` answer, the
+ * most common in Brazil first (TMDB's Brazilian display priority), each
+ * once. */
+export const streamingServicesOf = (
+  body: unknown,
+): ReadonlyArray<StreamingService> =>
+  [...list(field(body, 'results'))]
+    .sort((a, b) => brazilPriority(a) - brazilPriority(b))
+    .map(providerOf)
+    .filter((provider) => provider !== undefined)
+    .filter(
+      (provider, i, all) => all.findIndex((p) => p.id === provider.id) === i,
+    )

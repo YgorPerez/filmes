@@ -22,26 +22,37 @@ export type ShowFormWhere = (typeof WHERE)[number]
 
 /** What a marking form asks: every episode of the show up to `upTo` (with
  * `now`, "Vi": the one she just watched, dated today), or taking out the
- * ones a marking just marked (the undo). */
-export type ShowAction =
-  | { kind: 'mark'; person: string; show: string; upTo: string; now: boolean }
-  | { kind: 'undo'; person: string; show: string; episodes: string[] }
+ * ones a marking just marked (the undo). Whose list it is the form says
+ * apart: a Pessoa's (`ShowAction`) or a Casa's (#526, its address). */
+export type ShowMarking =
+  | { kind: 'mark'; show: string; upTo: string; now: boolean }
+  | { kind: 'undo'; show: string; episodes: string[] }
 
-/** The form's action, or null when a field is missing or wrong. */
-export function parseShowAction(form: FormData): ShowAction | null {
-  const person = field(form, 'pessoa')
+/** A marking of a Pessoa's list. */
+export type ShowAction = ShowMarking & { person: string }
+
+/** The form's marking, or null when a field is missing or wrong. */
+export function parseShowMarking(form: FormData): ShowMarking | null {
   const show = field(form, 'serie')
-  if (!person || !show || !EPISODE.test(show)) return null
+  if (!show || !EPISODE.test(show)) return null
   if (field(form, 'acao') === 'desfazer') {
     const episodes = all(form, 'episodio')
     return episodes.length > 0 && episodes.every((e) => EPISODE.test(e))
-      ? { kind: 'undo', person, show, episodes }
+      ? { kind: 'undo', show, episodes }
       : null
   }
   const upTo = field(form, 'ate')
   return upTo && EPISODE.test(upTo)
-    ? { kind: 'mark', person, show, upTo, now: field(form, 'agora') === 'sim' }
+    ? { kind: 'mark', show, upTo, now: field(form, 'agora') === 'sim' }
     : null
+}
+
+/** The form's action on her list, or null when a field is missing or
+ * wrong. */
+export function parseShowAction(form: FormData): ShowAction | null {
+  const person = field(form, 'pessoa')
+  const marking = parseShowMarking(form)
+  return person && marking ? { ...marking, person } : null
 }
 
 /** The page the form names (`voltar`); her page by default. */

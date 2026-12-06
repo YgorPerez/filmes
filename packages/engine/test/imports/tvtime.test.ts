@@ -142,7 +142,7 @@ describe('importTvTime, the GDPR export', () => {
     const fixture = useFixture()
     const report = await importZip(fixture, GDPR_ZIP)
 
-    const kept = unzipped(readFileSync(join(fixture.data, report.file)))
+    const kept = unzipped(fixture.docs.bytes(report.file))
     expect(report.file).toMatch(/^imports\/vera\/tvtime-[0-9a-f]{64}\.zip$/)
     expect(kept.names).toEqual([
       'gdpr-data/ratings-live-votes.csv',
@@ -274,11 +274,11 @@ describe('importTvTime, the Liberator export', () => {
     ])
     expect(watchlist).toEqual([['tt9000301', '2024-10-05', 'TV Time de Vera']])
 
-    const kept = unzipped(readFileSync(join(fixture.data, report.file)))
+    const kept = unzipped(fixture.docs.bytes(report.file))
     expect(kept.names).toEqual(['movies.json', 'shows.json'])
     expect(kept.text).not.toContain('LISTA-NAO-LER')
     // Without TV Time's own ids: the IMDb id and what the reader takes.
-    const movies = new Zip(readFileSync(join(fixture.data, report.file)))
+    const movies = new Zip(fixture.docs.bytes(report.file))
       .read('movies.json')
       .toString('utf8')
     expect(movies).not.toContain('tvdb')

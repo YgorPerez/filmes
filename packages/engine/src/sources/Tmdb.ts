@@ -6,7 +6,7 @@
 // (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
 // `api_key`, or the v4 read token, sent in the header).
 //
-// Ten requests, each one cache entry and one recording file:
+// Eleven requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -18,6 +18,10 @@
 //                                  for the trailer, with the TMDB id the /find gave
 //     sinopse-<id>-en-US           GET /movie/<id>?language=en-US, for the English synopsis
 //                                  of a film with no pt-BR one, with the same id
+//     provedores-<id>-BR           GET /movie/<id>/watch/providers, where to watch it,
+//                                  with the same id (`WatchProviders.ts`)
+//     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
+//                                  the streaming services of Brazil a Casa picks from (#494)
 //     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  for what tells two films of the same title apart
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
@@ -25,8 +29,6 @@
 //                                  &include_image_language=pt,null,en, for the Ficha técnica's
 //                                  cast photos, BR certification and backdrop (#563),
 //                                  with the id the /find gave
-//     provedores-<id>-BR           GET /movie/<id>/watch/providers, where to watch it,
-//                                  with the same id (`WatchProviders.ts`)
 //
 // A Série de TV [show] (#510) has the same /find, which answers it in
 // `tv_results` instead of `movie_results`; its trailer and English synopsis
@@ -50,7 +52,7 @@
 // titles with the same slug. The import and the card are two profiles of the
 // one API, as in the Python (`TMDB` and `CapasTMDB`): each is switched off
 // on its own and warns with its own consequence; the trailer, the
-// synopsis, the extras and where to watch belong to the card. The trailer is the official one on YouTube, in pt-BR if there is
+// synopsis, where to watch and the extras belong to the card. The trailer is the official one on YouTube, in pt-BR if there is
 // one, else in English: a link, never a player. The synopsis is the pt-BR
 // overview, else the English one. TMDB's terms ask for
 // `TMDB_ATTRIBUTION` wherever its data shows.
@@ -72,7 +74,12 @@ import {
   type Transport,
 } from './Source.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
-import { watchProvidersOf, type WatchProviders } from './WatchProviders.ts'
+import {
+  streamingServicesOf,
+  watchProvidersOf,
+  type StreamingService,
+  type WatchProviders,
+} from './WatchProviders.ts'
 
 export const TMDB_NAME = 'TMDB'
 export const TMDB_ATTRIBUTION = {
@@ -492,6 +499,13 @@ export class Tmdb extends Context.Service<
     readonly watchProviders: (
       tconst: string,
     ) => Effect.Effect<WatchProviders | null, SourceError, Run>
+    /** The streaming services of Brazil, the most common first; null with
+     * no answer. Cached 7 days, as where to watch. */
+    readonly streamingServices: Effect.Effect<
+      ReadonlyArray<StreamingService> | null,
+      SourceError,
+      Run
+    >
     /** Cast, BR certification, backdrop and BR titles, from the card's
      * lookup and the film's extras; `null` with no answer. */
     readonly extras: (
@@ -625,6 +639,14 @@ export class Tmdb extends Context.Service<
             )
             return answer === undefined ? null : watchProvidersOf(answer.body)
           }),
+        streamingServices: Effect.map(
+          ask(PROVIDERS, 'provedores-filme-BR', '/watch/providers/movie', {
+            watch_region: 'BR',
+            language: 'pt-BR',
+          }),
+          (answer) =>
+            answer === undefined ? null : streamingServicesOf(answer.body),
+        ),
         extras: (tconst) =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(tconst))

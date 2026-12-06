@@ -4,6 +4,7 @@
 // projects run at once on the same copy, so each one has its own Dono.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen there.
 
+import type { Page } from '@playwright/test'
 import { markEpisodes } from '@filmes/engine'
 import {
   addOwner,
@@ -17,6 +18,10 @@ import {
 } from './support'
 
 const VILA = 'tt9050701'
+
+// Meu gosto has the push setting's own status too.
+const showNotice = (page: Page) =>
+  notice(page).filter({ hasText: 'Vila Serena' })
 
 test('a Dono halfway through a show marks the next episode', async ({
   page,
@@ -49,11 +54,13 @@ test('a Dono halfway through a show marks the next episode', async ({
     .getByLabel('Último episódio visto')
     .selectOption({ label: 'E1 · Despedida' })
   await mine.getByRole('button', { name: 'Marcar até aqui' }).click()
-  await expect(notice(page)).toContainText('Vila Serena: 2 episódios marcados.')
+  await expect(showNotice(page)).toContainText(
+    'Vila Serena: 2 episódios marcados.',
+  )
   await expect(mine.getByText('Terminou em T3E1')).toBeVisible()
   await snap(page, info, 'continuar-assistindo-pessoa', mine)
 
   await mine.getByRole('button', { name: /^Desfazer/ }).click()
-  await expect(notice(page)).toContainText('Vila Serena: desfeito.')
+  await expect(showNotice(page)).toContainText('Vila Serena: desfeito.')
   await expect(mine.getByText('T2E2 a seguir')).toBeVisible()
 })

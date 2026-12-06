@@ -39,7 +39,7 @@ import {
   sessionLinkPath,
   sessionLinkSearch,
 } from '#/content/session-link-address'
-import { appEngine, logEngineError } from './engine'
+import { appLinkEngine, logEngineError } from './engine'
 import { failureOf, seeOther } from './form-post'
 import { importsFromEngine } from './imports'
 import { fromThisSite } from './same-site'
@@ -54,6 +54,7 @@ function joinRefusal(outcome: { output: ErrorOutput }): JoinRefusal {
   if (reason === 'name_required' || reason === 'invalid_slug') return 'nome'
   if (reason === 'reserved_name' || code === 'person_exists') return 'existe'
   if (reason === 'name_too_long') return 'longo'
+  if (code === 'quota_exceeded') return 'limite'
   logEngineError(outcome)
   return 'falha'
 }
@@ -211,11 +212,21 @@ export async function guestImportAction(
 /** "Não estou na lista"'s route, for the app. */
 export const serveGuestJoin = (request: Request) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return guestJoinAction(request, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return guestJoinAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 /** A guest's import route, for the app. */
 export const serveGuestImport = (request: Request) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return guestImportAction(request, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return guestImportAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }

@@ -140,9 +140,9 @@ const HEADER = new RegExp(
 )
 const ADDITION = new RegExp(`^${S}*acrescentar:${S}*(.*?)${S}*$`, 'u')
 const MOOD = new RegExp(`^${S}*clima:${S}*(.*?)${S}*$`, 'u')
+const BRING_BACK = new RegExp(`^${S}*trazer:${S}*(.*?)${S}*$`, 'u')
 const PANEL = new RegExp(`^${S}*painel:${S}*(.*?)${S}*$`, 'u')
 const PANEL_STEP = new RegExp(`^(${NOT_S}+)${S}+(${D}+)$`, 'u')
-const BRING_BACK = new RegExp(`^${S}*trazer:${S}*(.*?)${S}*$`, 'u')
 const FILM = new RegExp(
   `^${S}*(${D}+)${S}+(tt${D}+)((?:${S}+·${S}+.*)?)${S}*$`,
   'u',
@@ -177,11 +177,11 @@ export interface ReadReply {
   readonly addition: string | null
   /** The Climas of the `clima:` line, `[]` for `nenhum`; null without it. */
   readonly moods: ReadonlyArray<string> | null
+  /** The ids of the `trazer:` line (#538); empty without it. */
+  readonly bringBack: ReadonlyArray<string>
   /** Each `<slider> <step>` of the `painel:` line, as it came, `[]` for
    * `padrão`; null without it (#495). */
   readonly panel: ReadonlyArray<string> | null
-  /** The ids of the `trazer:` line (#538); empty without it. */
-  readonly bringBack: ReadonlyArray<string>
   readonly films: ReadonlyArray<ReadMarks>
 }
 
@@ -261,6 +261,47 @@ const readMarks = (
     }
   })
 
+/** What the lines above the films say. */
+type ReplyHead = {
+  addition: string | null
+  moods: string[] | null
+  bringBack: string[]
+  panel: string[] | null
+}
+
+/** A list line: its names, without the blanks and `none`. */
+const namesOf = (line: string, none: string) =>
+  line
+    .split(',')
+    .map(pyStrip)
+    .filter((name) => name !== '' && name !== none)
+
+/** Reads a line above the films into `head` (each kind once, the bring
+ * back the last); false when it is none of them. */
+const readHeadLine = (line: string, head: ReplyHead) => {
+  const added = ADDITION.exec(line)
+  if (added && head.addition === null) {
+    head.addition = pyJoinWords(group(added, 1)) || null
+    return true
+  }
+  const mood = MOOD.exec(line)
+  if (mood && head.moods === null) {
+    head.moods = namesOf(group(mood, 1), NO_MOOD)
+    return true
+  }
+  const back = BRING_BACK.exec(line)
+  if (back) {
+    head.bringBack = markNames(group(back, 1))
+    return true
+  }
+  const moved = PANEL.exec(line)
+  if (moved && head.panel === null) {
+    head.panel = namesOf(group(moved, 1), DEFAULT_PANEL)
+    return true
+  }
+  return false
+}
+
 /** Reads the pasted text (`ler`); a text with no `#cartaz` line is
  * `invalid_usage`. */
 export const readReply = (
@@ -274,39 +315,16 @@ export const readReply = (
       return yield* invalid(
         "o texto não é de cartaz: falta a linha '#cartaz <sessão> v<n>'",
       )
-    let addition: string | null = null
-    let moods: string[] | null = null
-    let panel: string[] | null = null
-    let bringBack: string[] = []
+    const head: ReplyHead = {
+      addition: null,
+      moods: null,
+      bringBack: [],
+      panel: null,
+    }
     const films: ReadMarks[] = []
     for (const line of lines.slice(start + 1)) {
       if (!pyStrip(line)) continue
-      const added = ADDITION.exec(line)
-      if (added && addition === null && films.length === 0) {
-        addition = pyJoinWords(group(added, 1)) || null
-        continue
-      }
-      const mood = MOOD.exec(line)
-      if (mood && moods === null && films.length === 0) {
-        moods = group(mood, 1)
-          .split(',')
-          .map(pyStrip)
-          .filter((name) => name !== '' && name !== NO_MOOD)
-        continue
-      }
-      const moved = PANEL.exec(line)
-      if (moved && panel === null && films.length === 0) {
-        panel = group(moved, 1)
-          .split(',')
-          .map(pyStrip)
-          .filter((step) => step !== '' && step !== DEFAULT_PANEL)
-        continue
-      }
-      const back = BRING_BACK.exec(line)
-      if (back && films.length === 0) {
-        bringBack = markNames(group(back, 1))
-        continue
-      }
+      if (films.length === 0 && readHeadLine(line, head)) continue
       const film = FILM.exec(line)
       if (film === null) break
       films.push(
@@ -320,10 +338,7 @@ export const readReply = (
     return {
       session: group(header, 1),
       version: digits(group(header, 2)),
-      addition,
-      moods,
-      panel,
-      bringBack,
+      ...head,
       films,
     }
   })
@@ -385,12 +400,12 @@ export interface BillboardReply {
   readonly addition: string | null
   /** The Climas to redo with, when the Dono changed them; null when not. */
   readonly moods: ReadonlyArray<string> | null
-  /** The Painel to redo with, its steps off the default, when the Dono
-   * moved it (#495); null when not. */
-  readonly panel: Panel | null
   /** The films to bring back past the tag Restrições (#538): the redo
    * passes them as `bringBack`. */
   readonly bringBack: ReadonlyArray<string>
+  /** The Painel to redo with, its steps off the default, when the Dono
+   * moved it (#495); null when not. */
+  readonly panel: Panel | null
   readonly comments: ReadonlyArray<FilmNote>
   readonly stars: ReadonlyArray<FilmNote>
   readonly seen: ReadonlyArray<ReplySeen>
@@ -965,12 +980,12 @@ const replyResult = (input: {
   readonly swap: ReadonlySet<string>
   readonly vetoes: ReadonlyArray<NeverAgainVeto>
   readonly moods: string[] | null
-  readonly panel: Panel | null
   readonly bringBack: ReadonlyArray<string>
+  readonly panel: Panel | null
   readonly warnings: ReadonlyArray<string>
 }): BillboardReply => {
-  const { id, read, opened, films, screen, seen, swap, moods, panel } = input
-  const { bringBack } = input
+  const { id, read, opened, films, screen, seen, swap, moods } = input
+  const { bringBack, panel } = input
   const wholeList = moods !== null || panel !== null
   const sawIt = new Map<string, string[]>()
   for (const s of seen)
@@ -1004,8 +1019,8 @@ const replyResult = (input: {
     dropped,
     addition: read.addition,
     moods,
-    panel,
     bringBack,
+    panel,
     comments: films.flatMap((m) =>
       m.comment === null ? [] : [{ ...note(m), comment: m.comment }],
     ),
@@ -1152,8 +1167,8 @@ const recordReply = (input: ReplyInput) =>
       swap,
       vetoes,
       moods,
-      panel,
       bringBack,
+      panel,
       warnings,
     })
   })

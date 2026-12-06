@@ -215,6 +215,8 @@ export const SESSIONS = {
       noSad: 'nada triste',
       unseen: 'nada repetido',
       watchlistOnly: 'só das listas',
+      /** As the Cartaz's top says it (#500). */
+      onlyOurs: 'só no que vocês têm',
       child: (age: string) =>
         age === '0' ? 'com criança' : `com criança de ${age} anos`,
       /** The years, the language and the triggers, counted. */
@@ -312,9 +314,13 @@ export const SESSIONS = {
     crianca: 'A idade da criança vai de 0 a 17.',
     parecido:
       '“Parecido com” leva IDs do IMDb (tt…) de filmes do Catálogo, separados por vírgula.',
+    servicos:
+      'Marque pelo menos um serviço em “Só o que temos”, ou desligue o filtro.',
     pessoa:
       'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',
     pedido: 'Um valor do formulário não vale. Confira e peça de novo.',
+    'limite-sessoes':
+      'Sua conta já tem o máximo de Sessões abertas. Conte como foi ou exclua uma antes de abrir outra.',
     indisponivel: 'Não deu para recomendar agora. Tente de novo daqui a pouco.',
     falha:
       'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',

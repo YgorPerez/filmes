@@ -342,8 +342,6 @@ function Results({
   sessions: ReadonlyArray<NominationSession> | undefined
   nominations: Nominations
 }) {
-  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
-  const firstNew = gallery.films.length + 1
   const stopped = gallery.streaming?.stopped === true
   const words = wordsOf(search)
   return (
@@ -369,14 +367,40 @@ function Results({
         />
       )}
       {gallery.more && (
-        <MoreLink
-          href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
-          go={go && (() => go(nextPage, firstNew))}
+        <NextPage
+          search={search}
+          firstNew={gallery.films.length + 1}
+          go={go}
           stopped={stopped}
           more={words.more}
         />
       )}
     </section>
+  )
+}
+
+/** "Mais filmes": one more page, the focus on its first poster. */
+function NextPage({
+  search,
+  firstNew,
+  go,
+  stopped,
+  more,
+}: {
+  search: GallerySearch
+  firstNew: number
+  go: ((next: GallerySearch, focus?: number | null) => void) | undefined
+  stopped: boolean
+  more: string
+}) {
+  const nextPage = { ...search, paginas: (search.paginas ?? 1) + 1 }
+  return (
+    <MoreLink
+      href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
+      go={go && (() => go(nextPage, firstNew))}
+      stopped={stopped}
+      more={more}
+    />
   )
 }
 

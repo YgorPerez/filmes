@@ -189,8 +189,8 @@ function billboardState(model: Billboard, marks: Marks): BillboardState {
     attendees: model.attendees.map((p) => p.slug),
     addition: marks.addition,
     moods: otherMoods(model, marks),
-    panel: otherPanel(model, marks),
     bringBack: marks.bringBack ?? [],
+    panel: otherPanel(model, marks),
     films: model.films.map((film) => {
       const m = marksOf(marks, film.id)
       const ratings: Record<string, number> = {}
@@ -272,19 +272,9 @@ export function markedFilms(model: Billboard, marks: Marks) {
       .map((f) => f.film.title),
     addition: marks.addition.trim(),
     moods: otherMoods(model, marks),
-    panel: movedPanelWords(model, marks),
     bringBack: broughtBack(model, marks),
+    panel: movedPanelWords(model, marks),
   }
-}
-
-/** The labels of the Painel the Dono moved to, when it is not the
- * version's; null when it is. */
-export function movedPanelWords(
-  model: Billboard,
-  marks: Marks,
-): string[] | null {
-  const moved = otherPanel(model, marks)
-  return moved === null ? null : panelWords(model, moved)
 }
 
 /** The titles of the films marked to come back, in the strip's order. */
@@ -298,6 +288,16 @@ function broughtBack(model: Billboard, marks: Marks) {
 /** Every film the version's tag Restrições took out (#538). */
 export const removedFilms = (model: Billboard) =>
   (model.removed ?? []).flatMap((group) => group.films)
+
+/** The labels of the Painel the Dono moved to, when it is not the
+ * version's; null when it is. */
+export function movedPanelWords(
+  model: Billboard,
+  marks: Marks,
+): string[] | null {
+  const moved = otherPanel(model, marks)
+  return moved === null ? null : panelWords(model, moved)
+}
 
 // --- the browser's storage ---------------------------------------------------
 

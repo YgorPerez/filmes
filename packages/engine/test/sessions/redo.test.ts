@@ -13,8 +13,6 @@
 // #97), as the Python tests paste them; the Cartaz's own checks (the "saiu"
 // line, the top of the page) are in test/billboard/model.test.ts.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -37,7 +35,7 @@ import {
   type SessionRecommendation,
   type YamlValue,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const ESCREVER_CARTAS = 'tt9006701'
 const ESTRADA_AFORA = 'tt9006702'
@@ -54,7 +52,7 @@ const recommend = async (
 const ids = (out: Out) => out.films.map((f) => f.id)
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   const end = text.indexOf('\n---', 4)
   return {
     text,
@@ -541,11 +539,12 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
     // minimum rating showed it at 2.
     const fixture = useFixture()
     const { first, id } = await openAlone(fixture)
-    const file = join(fixture.data, 'sessions', `${id}.md`)
+    const file = doc('sessions', `${id}.md`)
     const swapped = first.films[1]!
-    writeFileSync(
+    fixture.docs.write(
       file,
-      readFileSync(file, 'utf8')
+      fixture.docs
+        .read(file)
         .replace(`id: ${swapped.id}`, 'id: tt9003401')
         .replace(`title: ${swapped.title}`, 'title: Sombra Morna'),
     )

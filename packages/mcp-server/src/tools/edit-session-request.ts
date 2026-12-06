@@ -20,13 +20,13 @@ const fields = recommend.input.pick({
   noViolence: true,
   noMoods: true,
   onlyMoods: true,
-  watchlistOnly: true,
   tags: true,
   onlyTags: true,
+  watchlistOnly: true,
   similar: true,
   seriesOrder: true,
-  panel: true,
   exceptions: true,
+  panel: true,
 })
 
 export default defineTool({

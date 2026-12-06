@@ -8,6 +8,8 @@ import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
 import { NominateInvite } from '#/ui/nominate'
 import { LinkSeenCheck } from '#/ui/seen-check'
+import { reminderLink } from '#/ui/push-client'
+import { PushOffer } from '#/ui/push-offer'
 import { LinkFilms } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
@@ -38,6 +40,8 @@ function SessionLinkFilms() {
   const { seenCheck } = Route.useLoaderData()
   const selected = participation?.selected
   if (!participation || !selected || !search.chave) return null
+  // Once her Votos are in, or Hoje é este is out (#583).
+  const remind = reminderLink(participation, search.chave)
   return (
     <>
       <LinkSeenCheck
@@ -57,24 +61,40 @@ function SessionLinkFilms() {
           selected.person,
         )}
       />
-      {/* Any Presente puts a film forward (#506), until Hoje é este. */}
+      {remind && <PushOffer link={remind} />}
+      <Invites
+        participation={participation}
+        chave={search.chave}
+        person={selected.person}
+        guest={selected.guest}
+      />
+    </>
+  )
+}
+
+/** What a Presente of the link may add: a film (#506), until Hoje é
+ * este, and, as a guest, her own Letterboxd or Trakt (#399). */
+function Invites({
+  participation,
+  chave,
+  person,
+  guest,
+}: {
+  participation: { session: string; tonight?: { confirmed: boolean } | null }
+  chave: string
+  person: string
+  guest?: boolean
+}) {
+  return (
+    <>
       {!participation.tonight?.confirmed && (
         <NominateInvite
-          href={nominatePath(
-            participation.session,
-            search.chave,
-            selected.person,
-          )}
+          href={nominatePath(participation.session, chave, person)}
         />
       )}
-      {/* A guest brings her own Letterboxd or Trakt (#399). */}
-      {selected.guest && (
+      {guest && (
         <GuestTasteInvite
-          href={guestImportPath(
-            participation.session,
-            search.chave,
-            selected.person,
-          )}
+          href={guestImportPath(participation.session, chave, person)}
         />
       )}
     </>

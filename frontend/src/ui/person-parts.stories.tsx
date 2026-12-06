@@ -31,14 +31,16 @@ const FOUND: SearchAnswer = {
     films: [
       {
         id: 'tt9000401',
-        title: 'Fronteira',
+        // The Catálogo names it in English; the results show the Brazilian
+        // title over it (#479).
+        title: 'Frontier',
         year: 2008,
         votes: 40000,
         rating: 7.2,
         directors: ['Rui Tavares'],
-        brTitle: null,
-        originalTitle: null,
-        exact: false,
+        brTitle: 'Fronteira',
+        originalTitle: 'Frontier',
+        exact: true,
       },
       {
         id: 'tt9001903',

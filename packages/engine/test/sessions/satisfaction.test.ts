@@ -15,8 +15,6 @@
 // - Asfalto Quente pleases Quim and not Bruno; A Volta do Mar pleases Bruno
 //   and Quim little.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   satisfactionNow,
@@ -28,7 +26,7 @@ import {
   type RecommendSessionRequest,
   type Vars,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 
 /** The IMDb bonus of As Horas Lentas (7,4) would change the order without
@@ -368,12 +366,11 @@ const writeSession = (
   ratings: Array<[string, number]>,
   chosen = 'tt9000601',
 ) => {
-  mkdirSync(join(fixture.data, 'sessions'), { recursive: true })
   const lines = ratings
     .map(([p, n]) => `    - {person: ${p}, kind: rating, rating: ${n}}\n`)
     .join('')
-  writeFileSync(
-    join(fixture.data, 'sessions', `${id}.md`),
+  fixture.docs.write(
+    doc('sessions', `${id}.md`),
     `---\ndate: ${date}\nattendees: [${attendees.join(', ')}]\n` +
       'context: {request: null, max_duration: null, moods: [], constraints: []}\n' +
       `rule: {name: default}\nchosen: ${chosen}\nchosen_in_recommendation: null\n` +

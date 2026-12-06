@@ -381,6 +381,25 @@ export const leaving = (
   return { dropped, keep }
 }
 
+/** Whether the Ordens change the order of what stays; `newRanking` is
+ * whether this envio changed hers, which a tie leaves for the redo's Regra
+ * to break. */
+const reorders = (
+  front: Parameters<typeof rankSums>[0],
+  keep: readonly string[],
+  newRanking: boolean,
+) => {
+  const sums = rankSums(front, keep)
+  return (
+    sums !== undefined &&
+    (orderByRanking(keep, sums, (film) => film).some(
+      (film, i) => film !== keep[i],
+    ) ||
+      // Only the redo knows the Regra that breaks a tie.
+      (hasTie(sums) && newRanking))
+  )
+}
+
 /** Records the Votos and gestures inside the write. `owner` is the
  * Session's Dono, whose gestures go into her file now. */
 const recordVotes = (
@@ -425,14 +444,11 @@ const recordVotes = (
       yield* writeSession(id, front, session.body)
 
     const { dropped, keep } = leaving(front, screen)
-    const sums = rankSums(front, keep)
-    const reordered =
-      sums !== undefined &&
-      (orderByRanking(keep, sums, (film) => film).some(
-        (film, i) => film !== keep[i],
-      ) ||
-        // Only the redo knows the Regra that breaks a tie.
-        (hasTie(sums) && cast.size > 0 && ranking.join() !== before.join()))
+    const reordered = reorders(
+      front,
+      keep,
+      cast.size > 0 && ranking.join() !== before.join(),
+    )
     const result: CastVotes = {
       session: { id, file: sessionRelative(id) },
       version: request.version,

@@ -11,7 +11,6 @@
 import { Effect } from 'effect'
 import { Run } from '../../runtime/Run.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
-import { text } from '../../sqlite/row.ts'
 import {
   filmsJson,
   pass,
@@ -22,6 +21,7 @@ import {
 import type { Candidate } from '../candidates.ts'
 import { readMoods, resolveMoods, type Mood } from '../moods.ts'
 import type { TagMinimums } from '../vetoes.ts'
+import { text } from '../../sqlite/row.ts'
 
 export interface NoMoodRequest {
   /** The Climas turned away, by name. */

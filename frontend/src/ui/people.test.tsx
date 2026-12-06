@@ -40,6 +40,8 @@ describe('PeopleList', () => {
     expect(html).toContain(PEOPLE.aliases(['eu']))
     expect(html.match(new RegExp(`>${PEOPLE.owner}<`, 'g'))).toHaveLength(1)
     expect(html).not.toContain('role="alert"')
+    // The Casas live under the Pessoas (#487).
+    expect(html).toContain('href="/casas"')
   })
 })
 

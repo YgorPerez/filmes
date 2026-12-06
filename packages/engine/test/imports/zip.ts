@@ -63,3 +63,25 @@ export const zipOf = (
   end.writeUInt32LE(offset, 16)
   return Buffer.concat([...locals, directory, end])
 }
+
+/** The members of a ZIP of stored (uncompressed) members, by name, read
+ * from the central directory. */
+export const unzipStored = (zip: Uint8Array): Map<string, Buffer> => {
+  const data = Buffer.from(zip)
+  const end = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
+  const count = data.readUInt16LE(end + 10)
+  let at = data.readUInt32LE(end + 16)
+  const members = new Map<string, Buffer>()
+  for (let i = 0; i < count; i++) {
+    const size = data.readUInt32LE(at + 20)
+    const nameLength = data.readUInt16LE(at + 28)
+    const extra = data.readUInt16LE(at + 30) + data.readUInt16LE(at + 32)
+    const local = data.readUInt32LE(at + 42)
+    const name = data.toString('utf8', at + 46, at + 46 + nameLength)
+    const start =
+      local + 30 + data.readUInt16LE(local + 26) + data.readUInt16LE(local + 28)
+    members.set(name, data.subarray(start, start + size))
+    at += 46 + nameLength + extra
+  }
+  return members
+}
