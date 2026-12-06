@@ -18,6 +18,7 @@ import { durationModule, type DurationRequest } from './duration.ts'
 import { languageModule, type LanguageRequest } from './language.ts'
 import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
 import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
+import { onlyOursModule, type OnlyOursRequest } from './only-ours.ts'
 import { noSadModule, type NoSadRequest } from './no-sad.ts'
 import { noSlowModule, type NoSlowRequest } from './no-slow.ts'
 import {
@@ -31,6 +32,10 @@ import { onlyTagModule, type OnlyTagRequest } from './only-tag.ts'
 import { triggerModule, type TriggerRequest } from './trigger.ts'
 import { unseenModule, type UnseenRequest } from './unseen.ts'
 import { yearModule, type YearRequest } from './year.ts'
+import {
+  watchlistOnlyModule,
+  type WatchlistOnlyRequest,
+} from './watchlist-only.ts'
 
 /** What a request can ask of the Restrições: each file's part. */
 export type ConstraintRequest = YearRequest &
@@ -47,7 +52,9 @@ export type ConstraintRequest = YearRequest &
   OnlyMoodRequest &
   SeriesOrderRequest &
   TagRequest &
-  OnlyTagRequest
+  OnlyTagRequest &
+  OnlyOursRequest &
+  WatchlistOnlyRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
 export const CONSTRAINT_MODULES: ReadonlyArray<
@@ -68,6 +75,8 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   seriesOrderModule,
   tagModule,
   onlyTagModule,
+  onlyOursModule,
+  watchlistOnlyModule,
 ]
 
 type Modules<R> = ReadonlyArray<ConstraintModule<R>>
