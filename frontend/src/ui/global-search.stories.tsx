@@ -1,9 +1,12 @@
 // The top bar's search box (#476), on the case's black as in the bar: the
 // list it offers as the Dono types, walked with the arrows. The search is
-// the fixture's answer, whatever is typed.
+// the fixture's answer, whatever is typed. Focused and empty, the last
+// searches and opened films this browser kept (#659), or nothing.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { GlobalSearch } from './global-search'
+import { forgetRecent, remember } from './recent-searches'
+import { queryItem } from './search-items'
 import { SEARCH_ANSWER } from './search-results.fixture'
 
 const meta = {
@@ -25,7 +28,37 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-export const Empty: Story = {}
+/** No history: focused and empty, nothing opens. */
+export const Empty: Story = {
+  beforeEach: () => forgetRecent(),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByRole('combobox'))
+    await expect(page.queryByRole('listbox')).toBeNull()
+  },
+}
+
+/** With history: the last searches and opened films, and "Limpar". */
+export const Recent: Story = {
+  beforeEach: () => {
+    forgetRecent()
+    remember({
+      key: 'tt9000401',
+      href: '/filme/tt9000401',
+      title: 'Fronteira (2008)',
+      meta: 'Frontier · Rui Tavares',
+    })
+    remember(queryItem('helena prado'))
+    return forgetRecent
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByRole('combobox'))
+    const list = await page.findByRole('listbox', { name: 'Buscas recentes' })
+    await expect(within(list).getAllByRole('option')).toHaveLength(2)
+    await expect(page.getByRole('button', { name: 'Limpar' })).toBeVisible()
+  },
+}
 
 export const Suggestions: Story = {
   play: async ({ canvasElement, args }) => {
