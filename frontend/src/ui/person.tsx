@@ -46,6 +46,7 @@ import {
   useRefusedInPlace,
   type Target,
 } from './person-parts'
+import { ClaimLinkRow } from './claim-link'
 import { MyStartSections, type MyStart } from './my-start'
 import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
@@ -292,6 +293,7 @@ function PersonColumns({
         page={page}
         open={posted !== undefined && REFINE.has(posted)}
       />
+      {!own && !page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
       {own && page.keepers && (
         <KeepersFold
           slug={slug}
