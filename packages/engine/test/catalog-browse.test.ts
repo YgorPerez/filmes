@@ -1,5 +1,5 @@
 // The Galeria (#554): the whole Catálogo, filtered and paged, on the
-// fixture's 96 films. The nota-7 floor of the Candidatos does not apply.
+// fixture's 117 films. The nota-7 floor of the Candidatos does not apply.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   BROWSE_SORTS,
@@ -35,7 +35,7 @@ test('with no filter, the most voted films of the whole Catálogo first, 24 a pa
 
   const page = await fixture.ok(browseCatalog({}))
 
-  expect(page.total).toBe(96)
+  expect(page.total).toBe(117)
   expect(page.films).toHaveLength(24)
   expect(page.films.slice(0, 3).map((f) => f.id)).toEqual([
     'tt9000601',
@@ -66,8 +66,9 @@ describe('each filter alone', () => {
       ['tt9000102', ['Drama', 'Romance']],
       ['tt9000105', ['Aventura', 'Ficção científica', 'Suspense']],
       ['tt9004804', ['Romance']],
+      ['tt9053003', ['Ação', 'Ficção científica']],
     ])
-    expect(page.total).toBe(3)
+    expect(page.total).toBe(4)
     expect(page.next).toBeNull()
   })
 
@@ -142,9 +143,9 @@ describe('Clima (#557)', () => {
 
     const page = await fixture.ok(browseCatalog({ moods: ['assustador'] }))
 
-    // Grito no Sótão is Horror; Rastro Frio is a Thriller whose own MovieLens tags are
+    // Grito no Sótão and Noite de Lobos are Horror; Rastro Frio is a Thriller whose own MovieLens tags are
     // creepy and scary, and Porão Escuro a horror film only in Wikidata.
-    expect(page.films.map((f) => f.title)).toEqual(['Grito no Sótão'])
+    expect(page.films.map((f) => f.title)).toEqual(['Noite de Lobos', 'Grito no Sótão'])
   })
 
   test('the same films as "Só de um Clima" among the Candidatos', async () => {
@@ -198,7 +199,7 @@ describe('Clima (#557)', () => {
     // has 32,000, Ponte Aérea 22,000.
     expect(known.ids).toContain('tt9000102')
     expect(unknown.ids).toContain('tt9000201')
-    expect(known.total + unknown.total).toBe(96)
+    expect(known.total + unknown.total).toBe(117)
     expect(known.ids.filter((id) => unknown.ids.includes(id))).toEqual([])
   })
 
@@ -220,6 +221,7 @@ describe('for a Pessoa', () => {
     expect(await ids(fixture, { ...pt, seen: 'unseen' })).toEqual([
       'tt9000104',
       'tt9000105',
+      'tt9055801',
     ])
     expect(await ids(fixture, { ...pt, seen: 'seen' })).toEqual([
       'tt9000103',
@@ -328,10 +330,10 @@ describe('sort', () => {
 
       const walked = await walk(fixture, { sort, limit: 7 })
 
-      expect(walked.total).toBe(96)
+      expect(walked.total).toBe(117)
       expect(second.next).toBeNull()
       expect(walked.ids).toEqual(whole)
-      expect(new Set(walked.ids).size).toBe(96)
+      expect(new Set(walked.ids).size).toBe(117)
     },
   )
 
@@ -340,8 +342,8 @@ describe('sort', () => {
 
     const walked = await walk(fixture, { genres: ['Drama'], limit: 4 })
 
-    expect(walked.total).toBe(14)
-    expect(new Set(walked.ids).size).toBe(14)
+    expect(walked.total).toBe(18)
+    expect(new Set(walked.ids).size).toBe(18)
   })
 })
 
@@ -375,21 +377,22 @@ test('browseOptions: the genres, countries and languages in the Catálogo, with 
   const options = await fixture.ok(browseOptions)
 
   expect(options.genres.slice(0, 3)).toEqual([
-    { id: 'Drama', label: 'Drama', films: 14 },
-    { id: 'Comedy', label: 'Comédia', films: 5 },
-    { id: 'Family', label: 'Família', films: 4 },
+    { id: 'Drama', label: 'Drama', films: 18 },
+    { id: 'Comedy', label: 'Comédia', films: 9 },
+    { id: 'Action', label: 'Ação', films: 4 },
   ])
-  expect(options.genres).toHaveLength(10)
+  expect(options.genres).toHaveLength(13)
   // The Climas of moods.toml, in the file's order, as the new Session's.
   expect(options.moods.slice(0, 3)).toEqual(['leve', 'pra rir', 'tenso'])
   expect(options.moods).toContain('conhecido')
   expect(options.countries).toEqual([
     { id: 'Q9055401', label: 'Brasil', films: 3 },
     { id: 'Q9055402', label: 'Portugal', films: 2 },
+    { id: 'Q9055806', label: 'Terra Firme', films: 1 },
   ])
   expect(options.languages).toEqual([
-    { id: 'Q5146', label: 'português', films: 6 },
-    { id: 'Q1860', label: 'inglês', films: 4 },
+    { id: 'Q5146', label: 'português', films: 7 },
+    { id: 'Q1860', label: 'inglês', films: 5 },
     { id: 'Q1321', label: 'espanhol', films: 2 },
   ])
 })

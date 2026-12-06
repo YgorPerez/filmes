@@ -2,8 +2,8 @@
 // Diversidade (MMR, #177), 1.0 at the default step (off, as `[diversity]
 // lambda`), down to 0.8. It only reorders; `diversity.test.ts` explains the
 // fixture's numbers: in Bruno's top 5, Sal e Ferrugem is a Helena Prado
-// film like As Horas Lentas above it (Parecença 0.5); the other three are
-// by other directors (0).
+// film like As Horas Lentas (Parecença 0.5); the other three are by other
+// directors (0).
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -19,9 +19,9 @@ const ask = (fixture: Fixture, request: Partial<RecommendRequest>) =>
 
 const BY_RULE = [
   'As Horas Lentas',
-  'Sal e Ferrugem',
   'Noite de Estreia',
   'A Volta do Mar',
+  'Sal e Ferrugem',
   'Vento Norte',
 ]
 
@@ -56,16 +56,15 @@ describe('the slider Parecidos entre si ↔ Variados', () => {
     const fixture = useFixture()
     const out = await ask(fixture, { panel: { variety: 5 } })
 
-    // λ 0.8, as in diversity.test.ts: Sal e Ferrugem (0.8 × 0.947 − 0.2 ×
-    // 0.5 = 0.658) gives the second place to Noite de Estreia (0.688). The
-    // mean Parecença of the top 5 drops: the 0.5 pair is no longer
-    // adjacent at the top.
+    // λ 0.8, as in diversity.test.ts: Sal e Ferrugem (0.8 × 0.7195 − 0.2
+    // × 0.5 = 0.476) loses the fourth place to Vento Norte (0.569) and the
+    // fifth to A Casa das Marés (0.555), out of the five.
     expect(titles(out)).toEqual([
       'As Horas Lentas',
       'Noite de Estreia',
-      'Sal e Ferrugem',
       'A Volta do Mar',
       'Vento Norte',
+      'A Casa das Marés',
     ])
     // The same films, the utility still the Regra's.
     expect(out.films[1]?.utility).toEqual({ bruno: 0.8604 })
@@ -86,14 +85,14 @@ describe('the slider Parecidos entre si ↔ Variados', () => {
 
     expect(opened.panel).toEqual({ variety: 5 })
     expect(redone.panel).toEqual({ variety: 5 })
-    // As in diversity.test.ts with λ 0.8: Cidade de Vidro, a Helena film
+    // As in diversity.test.ts with λ 0.8: Sal e Ferrugem, a Helena film
     // like the kept one, falls out of the five.
     expect(titles(redone)).toEqual([
       'As Horas Lentas',
-      'A Casa das Marés',
       'Fronteira II',
       'Maré Cheia',
       'Luz de Inverno',
+      'Silêncio no Lago',
     ])
   })
 })

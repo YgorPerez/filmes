@@ -2,8 +2,6 @@
 // the default in `context.panel`, a refazer without a panel keeps them, and
 // another panel replaces the whole list, as another Clima does (#179).
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   parseYaml,
@@ -27,7 +25,7 @@ const recommend = async (
   ) as SessionRecommendation
 
 const context = (fixture: Fixture, id: string): Record<string, unknown> => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(`sessions/${id}.md`)
   const front = yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, Record<string, unknown>>

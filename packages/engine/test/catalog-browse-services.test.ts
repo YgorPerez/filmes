@@ -39,7 +39,7 @@ describe('a service filter', () => {
 
     expect(netflix.films.map((f) => f.id)).toEqual([HOURS])
     expect(pluto.films.map((f) => f.id)).toEqual([HOURS])
-    expect(netflix.streaming).toEqual({ looked: 96, stopped: false })
+    expect(netflix.streaming).toEqual({ looked: 117, stopped: false })
     expect(netflix.next).toBeNull()
     expect(netflix.warnings).toEqual([])
   })
@@ -96,7 +96,7 @@ describe('a service filter', () => {
     expect(page.films.map((f) => f.id)).toEqual([HOURS])
     expect(page.streaming).toEqual({ looked: 13, stopped: false })
     expect(after.films).toEqual([])
-    expect(after.streaming).toEqual({ looked: 96, stopped: false })
+    expect(after.streaming).toEqual({ looked: 117, stopped: false })
     expect(after.next).toBeNull()
   })
 

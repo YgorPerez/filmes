@@ -33,6 +33,9 @@ export const ERROR_CODES = [
   'unknown_session',
   'closed_session',
   'deleted_session',
+  // A Pessoa not among a Session's Presentes (#579), or a public page
+  // (#591) that is not there for the viewer: not public, not claimed, or
+  // unknown.
   'not_found',
   'unknown_target',
   'unknown_film',
@@ -46,9 +49,6 @@ export const ERROR_CODES = [
   'unknown_import',
   'ambiguous_import',
   'internal',
-  // A public page (#591) that is not there for the viewer: not public, not
-  // claimed, or unknown.
-  'not_found',
   // What `person remove` cannot find or tell apart, by what it removes.
   'unknown_stated',
   'ambiguous_stated',

@@ -3,8 +3,6 @@
 // adds or replaces only hers in a told Session. Her reaction is a Nota as
 // the form's is: the same Fato, Satisfação and Histórico de apostas.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -25,7 +23,7 @@ const open = async (fixture: Fixture, attendees: string[]) => {
 }
 
 const sessionText = (fixture: Fixture, id: string) =>
-  readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  fixture.docs.read(`sessions/${id}.md`)
 
 const front = (fixture: Fixture, id: string) => {
   const text = sessionText(fixture, id)
