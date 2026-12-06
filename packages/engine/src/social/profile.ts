@@ -20,6 +20,8 @@ import { existingUsers } from '../people/visibility.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
+import { followCounts } from './follows.ts'
 import { visibilityFor, type Viewer } from './visibility.ts'
 
 export interface PublicProfileInput {
@@ -36,8 +38,8 @@ export interface PublicProfile {
   readonly memberSince: string
   /** `false` only for her: a closed Perfil is seen by no one else. */
   readonly public: boolean
-  /** What the Perfil lists: the Diário (#592), Listas (#595) and follows
-   * (#597) fill them; until then, zero. */
+  /** What the Perfil lists, as the viewer may see it: the Diário (#592)
+   * and Listas (#595) fill theirs; until then, zero. */
   readonly counts: {
     readonly diary: number
     readonly lists: number
@@ -59,7 +61,11 @@ const accountOf = (handle: string) =>
 /** The Perfil `viewer` may see at `handle`. */
 export const publicProfile = (
   input: PublicProfileInput,
-): Effect.Effect<PublicProfile, EngineError, DataStore | Environment> =>
+): Effect.Effect<
+  PublicProfile,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const account = yield* accountOf(input.handle)
     if (account === null) return yield* notFound(input.handle)
@@ -72,12 +78,13 @@ export const publicProfile = (
       !rule.canSee({ owner: person.slug, visibility: 'public', hidden: false })
     )
       return yield* notFound(input.handle)
+    const follows = yield* followCounts(rule, person.slug)
     return {
       handle: person.slug,
       name: person.name,
       memberSince: account.createdOn,
       public: person.profile.public,
-      counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      counts: { diary: 0, lists: 0, ...follows },
     }
   })
 
