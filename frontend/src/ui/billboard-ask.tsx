@@ -1,6 +1,7 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { ASK } from './billboard-ask.copy'
+import { withPreset } from './billboard-ask-preset'
 import { chosenMoods, type Marks } from './billboard-marks'
 import { FIELD } from './kit/field'
 import { Option } from './kit/option'
@@ -17,15 +18,6 @@ type Props = {
   marks: Marks
   onAddition: (text: string) => void
   onMoods: (moods: string[]) => void
-}
-
-/** The box with the Programa's name in it, or out of it. */
-export function withPreset(text: string, preset: string, on: boolean) {
-  const without = text
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part !== '' && part !== preset)
-  return (on ? [...without, preset] : without).join(', ')
 }
 
 function Chips({
