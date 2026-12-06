@@ -37,7 +37,7 @@ describe('hasConnector', () => {
       "INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', 0)",
     ).run()
     db.prepare(
-      "INSERT INTO oauth_grants VALUES ('g', 'c', 'Bruno@Example.org', 'mcp', 'r', 0)",
+      "INSERT INTO oauth_grants (grant_id, client_id, email, scope, resource, created_at) VALUES ('g', 'c', 'Bruno@Example.org', 'mcp', 'r', 0)",
     ).run()
     expect(hasConnector(db, 'bruno@example.org')).toBe(true)
     expect(hasConnector(db, 'vera@example.org')).toBe(false)
