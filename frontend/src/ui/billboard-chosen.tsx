@@ -6,6 +6,7 @@ import type {
 import { BILLBOARD } from './billboard.copy'
 import { CHOSEN } from './billboard-chosen.copy'
 import { Avatar } from './kit/person'
+import { FilmTitle } from './kit/film-title'
 
 // The chosen film on a closed Cartaz (#264): below "Por que", opened by
 // the same dashed rule, one line per Presente with the Nota prevista the
@@ -126,9 +127,12 @@ export function ChosenFilm({
       <h2 id={id} className="font-display text-label text-ink-2 uppercase">
         {CHOSEN.title}
       </h2>
-      <p className="font-display text-title">
-        {CHOSEN.film(chosen.title, chosen.year)}
-      </p>
+      <FilmTitle
+        as="p"
+        title={chosen.title}
+        year={chosen.year}
+        titleClassName="font-display text-title"
+      />
       {chosen.reactions.length > 0 && (
         <Lines reactions={chosen.reactions} people={people} />
       )}

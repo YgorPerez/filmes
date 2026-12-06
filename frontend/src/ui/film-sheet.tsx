@@ -13,6 +13,7 @@ import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
 import { FilmCover } from './kit/film-cover'
 import { SHEET } from './film-sheet.copy'
+import { FilmTitle } from './kit/film-title'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
 // page. The synopsis, the chips, the IMDb with its votes and the trailer
@@ -81,12 +82,13 @@ export function FilmSheet({
             className="w-full self-start"
           />
           <div className="flex min-w-0 flex-col gap-sm">
-            <h2 id={heading} className="font-display text-title text-balance">
-              {film.title}
-            </h2>
-            {film.originalTitle && (
-              <p className="text-meta text-ink-2">{film.originalTitle}</p>
-            )}
+            <FilmTitle
+              as="h2"
+              id={heading}
+              title={film.title}
+              original={film.originalTitle}
+              titleClassName="font-display text-title text-balance"
+            />
             {sheet && <SheetChips sheet={sheet} />}
           </div>
         </div>

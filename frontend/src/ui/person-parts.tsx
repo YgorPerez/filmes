@@ -33,6 +33,7 @@ import { Icon } from './kit/icon'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
 import { Button } from './shadcn/button'
+import { FilmTitle } from './kit/film-title'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms
@@ -736,7 +737,12 @@ function FilmItem({ film, pick, onPick, pickAs }: Pick & { film: FilmMatch }) {
       }
     >
       <span className="flex flex-wrap items-center gap-sm">
-        <span className="font-semibold">{title}</span> <Id id={film.id} />
+        <FilmTitle
+          title={film.title}
+          year={film.year}
+          titleClassName="font-semibold"
+        />{' '}
+        <Id id={film.id} />
       </span>
       <Meta parts={[film.directors.join(', '), votes(film.votes)]} />
     </Item>
@@ -768,7 +774,11 @@ function CardFilmItem({
         />
       }
     >
-      <span className="font-semibold">{title}</span>
+      <FilmTitle
+        title={film.title}
+        year={film.year}
+        titleClassName="font-semibold"
+      />
       <Meta
         parts={[
           film.directors.length > 0 ? card.directedBy(film.directors) : null,
@@ -1169,7 +1179,10 @@ function TargetResults({
                 onClick={() => onPick({ id: option.id, label: option.label })}
                 className="flex min-h-touch w-full cursor-pointer flex-col items-start justify-center gap-0.5 px-lg py-sm text-left text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
               >
-                <span className="font-semibold">{option.title}</span>
+                <FilmTitle
+                  title={option.title}
+                  titleClassName="font-semibold"
+                />
                 <span className="text-meta text-ink-2">{option.meta}</span>
               </button>
             </li>

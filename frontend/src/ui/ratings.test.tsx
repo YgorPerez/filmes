@@ -189,9 +189,7 @@ describe('the rating screen', () => {
       />,
     )
     expect((await card().findByRole('heading')).textContent).toBe('Milagrinhos')
-    expect(
-      await card().findByText(RATINGS.original('Pequenos Milagres')),
-    ).toBeTruthy()
+    expect(await card().findByText('Pequenos Milagres')).toBeTruthy()
     expect(card().getByText('Uma costureira reabre o cinema.')).toBeTruthy()
     expect(
       card().getByRole('img', { name: RATINGS.poster('Milagrinhos') }),
