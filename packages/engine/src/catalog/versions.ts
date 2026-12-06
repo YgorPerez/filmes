@@ -24,6 +24,8 @@ export const IMDB_BASICS = 'title.basics.tsv.gz'
 export const IMDB_RATINGS = 'title.ratings.tsv.gz'
 /** Optional: a manifest from before #35 does not have it. */
 export const IMDB_PRINCIPALS = 'title.principals.tsv.gz'
+/** Optional: the titles of each film, the Brazilian one among them (#467). */
+export const IMDB_AKAS = 'title.akas.tsv.gz'
 export const LABELS = 'wikidata-rotulos.json.gz'
 export const MOVIELENS = 'ml-32m.zip'
 export const GENOME = 'genome_2021.zip'
@@ -31,6 +33,9 @@ export const GENOME = 'genome_2021.zip'
 export const ML_LATEST = 'ml-latest.zip'
 /** Optional, made by `pnpm model-tags` and pinned by `update` (#390). */
 export const MODEL_TAGS = 'model-tags.jsonl.gz'
+/** Optional: the TMDB pt-BR titles of the Candidatos, prefetched by
+ * `update` (#468). Never committed: TMDB's data is not ours to share. */
+export const TMDB_TITLES = 'tmdb-titulos-pt-br.jsonl.gz'
 const GROUPLENS = [MOVIELENS, GENOME]
 
 /** One pinned dump. */
@@ -93,9 +98,11 @@ const checkNames = (names: ReadonlySet<string>): void => {
   let rest = difference(names, [
     ...required,
     IMDB_PRINCIPALS,
+    IMDB_AKAS,
     ML_LATEST,
     COMPETITIONS,
     MODEL_TAGS,
+    TMDB_TITLES,
   ])
   if (!subset(required, names))
     throw new Invalid('faltam os dumps do IMDb ou os rótulos do Wikidata')

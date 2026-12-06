@@ -17,9 +17,10 @@ export default defineTool({
   session: true,
   description:
     'Busca no Catálogo pelo nome, sem ligar para acento nem maiúscula, e devolve os IDs que as outras ferramentas ' +
-    'pedem: `films` ({id tt..., title, year, votes, rating, directors, exact}), `people` (diretor, roteirista, ator), ' +
+    'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou outro conhecido. ' +
+    '`films` ({id tt..., title, brTitle, originalTitle, year, votes, rating, directors, exact}), `people` (diretor, roteirista, ator), ' +
     '`genres` e `series` ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
-    '`exact` diz que o nome inteiro é a busca (num gênero, o nome dele no IMDb também vale: "Terror"). O nome inteiro ' +
+    '`exact` diz que o nome inteiro (num filme, um dos títulos) é a busca (num gênero, o nome dele no IMDb também vale: "Terror"). O nome inteiro ' +
     'vem antes, depois o começo do nome, depois o começo de uma palavra; entre iguais, o mais votado. "Título (ano)" ' +
     'filtra pelo ano; um tt... ou Q... acha esse ID. Serve a qualquer Pessoa: o tt... vai no `similar` da ' +
     'Recomendação, no Já visto e no Feedback, e o Q... é o alvo de Declarado, Veto e Ajuste em `person`.',

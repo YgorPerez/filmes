@@ -10,11 +10,13 @@ import { imdb, letterboxd, simkl, trakt } from './imports.ts'
 import { modelTags } from './model-tags.ts'
 import { people } from './people.ts'
 import { realCatalog } from './real-catalog.ts'
+import { searchIndex } from './search-index.ts'
 import { sessions } from './sessions.ts'
 import { similarity } from './similarity.ts'
 import { subgenres } from './subgenres.ts'
 import { tasteScales } from './taste-scales.ts'
 import { titles } from './titles.ts'
+import { tmdbTitles } from './tmdb-titles.ts'
 import type { Step } from './Step.ts'
 
 export const STEPS: ReadonlyArray<Step> = [
@@ -24,7 +26,9 @@ export const STEPS: ReadonlyArray<Step> = [
   subgenres,
   csvTables,
   filmSeries,
+  tmdbTitles,
   titles,
+  searchIndex,
   letterboxd,
   trakt,
   imdb,
