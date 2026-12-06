@@ -33,6 +33,7 @@ import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
+import { Route as SeriesMarcarRouteImport } from './routes/series/marcar'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
@@ -183,6 +184,11 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
   id: '/votos',
   path: '/votos',
   getParentRoute: () => ParticiparRoute,
+} as any)
+const SeriesMarcarRoute = SeriesMarcarRouteImport.update({
+  id: '/series/marcar',
+  path: '/series/marcar',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   id: '/meu-gosto/',
@@ -362,6 +368,7 @@ export interface FileRoutesByFullPath {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/series/marcar': typeof SeriesMarcarRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -415,6 +422,7 @@ export interface FileRoutesByTo {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/series/marcar': typeof SeriesMarcarRoute
   '/': typeof OwnerIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
@@ -472,6 +480,7 @@ export interface FileRoutesById {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/series/marcar': typeof SeriesMarcarRoute
   '/_owner/': typeof OwnerIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
@@ -530,6 +539,7 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/series/marcar'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -583,6 +593,7 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/series/marcar'
     | '/'
     | '/exportar'
     | '/feedback'
@@ -639,6 +650,7 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/series/marcar'
     | '/_owner/'
     | '/exportar/'
     | '/feedback/'
@@ -692,6 +704,7 @@ export interface RootRouteChildren {
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
+  SeriesMarcarRoute: typeof SeriesMarcarRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
@@ -881,6 +894,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/participar/votos'
       preLoaderRoute: typeof ParticiparVotosRouteImport
       parentRoute: typeof ParticiparRoute
+    }
+    '/series/marcar': {
+      id: '/series/marcar'
+      path: '/series/marcar'
+      fullPath: '/series/marcar'
+      preLoaderRoute: typeof SeriesMarcarRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_owner/meu-gosto/': {
       id: '/_owner/meu-gosto/'
@@ -1173,6 +1193,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
+  SeriesMarcarRoute: SeriesMarcarRoute,
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,
