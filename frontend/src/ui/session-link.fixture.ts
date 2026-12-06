@@ -14,7 +14,10 @@ const card = (
   id,
   title,
   originalTitle: null,
+  kind: 'film' as const,
   year,
+  endYear: null,
+  seasons: null,
   duration,
   genres,
   // No network in the stories: the tape shows the title, as without a
