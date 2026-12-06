@@ -35,9 +35,10 @@ export const personPath = (person: string, self: boolean) =>
 export const importsPath = (person: string, self: boolean) =>
   `${personPath(person, self)}/importar`
 
-/** Her Estatísticas (#620), the Dono's own too. */
-export const statsPath = (person: string) =>
-  `/pessoas/${slug(person)}/estatisticas`
+/** Her Estatísticas (#620), the Dono's own too; with a year, its tab
+ * (#621). */
+export const statsPath = (person: string, year: number | null = null) =>
+  `/pessoas/${slug(person)}/estatisticas${year === null ? '' : `?ano=${year}`}`
 
 /** Her Retrospectiva of a year (#624). */
 export const yearInReviewPath = (person: string, year: number) =>

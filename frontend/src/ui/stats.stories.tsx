@@ -1,9 +1,9 @@
 // A Pessoa's Estatísticas page (#620): many films, few Notas, nothing seen,
-// her own, and the engine out.
+// her own, a year and a year without films (#621), and the engine out.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { StatsScreen } from './stats'
-import { EMPTY, FEW, FULL } from './stats.fixture'
+import { EMPTY, EMPTY_YEAR, FEW, FULL, YEAR } from './stats.fixture'
 
 const meta = {
   component: StatsScreen,
@@ -24,6 +24,10 @@ export const Full: Story = {
     await expect(genres.getByText('Documentário')).toBeVisible()
   },
 }
+
+export const AYear: Story = { args: { page: YEAR } }
+
+export const AYearWithoutFilms: Story = { args: { page: EMPTY_YEAR } }
 
 export const FewNotas: Story = { args: { slug: 'quim', page: FEW } }
 

@@ -5,13 +5,53 @@ const count = (n: number) => n.toLocaleString('pt-BR')
 /** A mean on 1 to 10 with one decimal at most: "8,3". */
 export const oneDecimal = (value: number) => Math.round(value * 10) / 10
 
+const MONTHS = [
+  'jan.',
+  'fev.',
+  'mar.',
+  'abr.',
+  'mai.',
+  'jun.',
+  'jul.',
+  'ago.',
+  'set.',
+  'out.',
+  'nov.',
+  'dez.',
+] as const
+
+/** A month of `YYYY-MM`, short: "jan.". */
+export const monthName = (month: string) =>
+  MONTHS[Number(month.slice(5, 7)) - 1] ?? month
+
+/** A day of `YYYY-MM-DD`: "5 de jan. de 2025". */
+const dayName = (date: string) =>
+  `${Number(date.slice(8, 10))} de ${monthName(date)} de ${date.slice(0, 4)}`
+
+/** A signed difference to one place: "+1,2", "−0,4", "0". */
+const signed = (value: number) => {
+  const text = Math.abs(oneDecimal(value)).toLocaleString('pt-BR')
+  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text
+}
+
+const films = (n: number) => (n === 1 ? '1 filme' : `${count(n)} filmes`)
+
 export const STATS = {
   title: (own: boolean, name: string) =>
     own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
-  lead: (own: boolean, name: string) =>
+  lead: (own: boolean, name: string, year: number | null) => {
+    const when = year === null ? 'de todos os tempos' : `em ${year}`
+    return own
+      ? `Os filmes que você ${year === null ? 'já viu' : 'viu'}, ${when}: quantos, quanto tempo, como você dá nota e o que mais aparece.`
+      : `Os filmes que ${name} ${year === null ? 'já viu' : 'viu'}, ${when}: quantos, quanto tempo, como dá nota e o que mais aparece.`
+  },
+  /** The year tabs (#621). */
+  tabs: { label: 'Período', all: 'Tudo' },
+  /** A year tab without an Assistida. */
+  emptyYear: (own: boolean, name: string, year: number) =>
     own
-      ? 'Os filmes que você já viu, de todos os tempos: quantos, quanto tempo, como você dá nota e o que mais aparece.'
-      : `Os filmes que ${name} já viu, de todos os tempos: quantos, quanto tempo, como dá nota e o que mais aparece.`,
+      ? `Você não tem nenhum filme visto com data em ${year}.`
+      : `${name} não tem nenhum filme visto com data em ${year}.`,
   back: (own: boolean, name: string) => (own ? '← Meu gosto' : `← ${name}`),
   unavailable:
     'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
@@ -71,6 +111,68 @@ export const STATS = {
     `${title} de maior nota, pela média de 1 a 10`,
   /** No item has enough rated films for "Maior nota". */
   fewRated: 'Nenhum tem filmes com Nota suficientes para entrar aqui ainda.',
+  calendar: {
+    title: 'Calendário',
+    streak: (weeks: number) =>
+      weeks === 1
+        ? 'semana na maior sequência'
+        : 'semanas seguidas, a maior sequência',
+    streakSpan: (start: string, end: string) =>
+      `A maior sequência de semanas com filme foi de ${dayName(start)} a ${dayName(end)}.`,
+    busyDays: (n: number) =>
+      n === 1 ? 'dia com 2 ou mais filmes' : 'dias com 2 ou mais filmes',
+    first: (n: number) => (n === 1 ? 'primeira vez' : 'primeiras vezes'),
+    repeats: (n: number) => (n === 1 ? 'Reprise' : 'Reprises'),
+    inYear: (year: number) => `lançados em ${year}`,
+    earlier: 'lançados antes',
+    heat: (year: number) => `Filmes por dia em ${year}`,
+    months: 'Filmes por mês',
+    monthsHead: ['Mês', 'Filmes'] as const,
+    years: 'Filmes por ano',
+    yearsHead: ['Ano', 'Filmes'] as const,
+    weeks: 'Filmes por semana',
+    weeksHead: ['Semana', 'Filmes'] as const,
+    weekdays: 'Filmes por dia da semana',
+    weekdaysHead: ['Dia', 'Filmes'] as const,
+    weekdayNames: ['seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.', 'dom.'],
+  },
+  crowd: {
+    title: 'Contra o IMDb',
+    lead: (n: number, mean: number, shareAbove: number) =>
+      `Em ${films(n)} com Nota e nota do IMDb, a Nota fica em média ${signed(mean)} da do IMDb, e ${Math.round(shareAbove * 100)}% delas acima.`,
+    above: 'Mais acima do IMDb',
+    below: 'Mais abaixo do IMDb',
+    row: (rating: number, imdb: number, difference: number) =>
+      `${count(rating)} · IMDb ${imdb.toLocaleString('pt-BR')} · ${signed(difference)}`,
+  },
+  progress: {
+    title: 'Progresso',
+    lead: (year: number | null) =>
+      year === null
+        ? 'Quantos filmes de cada lista do Catálogo foram vistos.'
+        : `Quantos filmes de cada lista do Catálogo foram vistos em ${year}.`,
+    lists: 'Listas',
+    /** A curated list's label is a line of the film ("na Criterion
+     * Collection"); here it names the list: "Criterion Collection". */
+    listName: (label: string) => {
+      const name = label.replace(/^n[ao]s? /, '')
+      return name.charAt(0).toUpperCase() + name.slice(1)
+    },
+    awards: 'Ganhadores',
+    topRated: (n: number) => `As ${count(n)} maiores notas do IMDb`,
+    of: (seen: number, total: number) => `${count(seen)} de ${count(total)}`,
+    series: 'Séries de filmes',
+    complete: 'completa',
+    missing: (title: string) => `falta ${title}`,
+    watchlist: 'Watchlist',
+    watchlistLead: (
+      current: number,
+      listed: number,
+      seen: number,
+      year: number | null,
+    ) =>
+      `${films(current)} na lista agora. Dos ${films(listed)} que já estiveram nela, ${count(seen)} ${seen === 1 ? 'foi visto' : 'foram vistos'}${year === null ? '' : ` em ${year}`}.`,
+  },
   /** The link from her page. */
   link: (own: boolean, name: string) =>
     own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
