@@ -249,6 +249,14 @@ _Evitar_: assistido, histórico
 Um dos até 4 filmes que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660).
 _Evitar_: preferido, top 4
 
+**Abertura no Stremio** [stremio_open, `stremioOpened`]:
+O registro de que uma Pessoa abriu um filme no Stremio pelo add-on dela (o pedido de legendas que o Stremio faz ao começar a tocar): o filme e a data, em `stremio/<slug>.json` do filmes-dados. Não é Fato nem Já visto e não mexe na Recomendação; o mesmo filme aberto de novo em menos de 7 dias não gera outra (#698).
+_Evitar_: scrobble, play
+
+**Pergunta do Stremio** [stremio_question, `stremioQuestions`]:
+Uma Abertura no Stremio do dia anterior até 7 dias atrás que ninguém respondeu: "Você viu X ontem? Dê uma nota". A Nota grava o Já visto com a Nota, na data da Abertura; "Não vi" fecha sem gravar; um Já visto do filme a partir daquela data a fecha calada (#698).
+_Evitar_: Lembrete (que é o aviso por push do mapa #457)
+
 **Já vi, mas reveria** [rewatch, `rewatch`; `reveria:` no texto do Cartaz]:
 O que um Presente diz de um filme que já viu e veria de novo: no Cartaz, por Presente, e na ficha do filme do swipe. Grava um Já visto sem Nota e um Declarado específico dele sobre o filme, "já vi, mas reveria", sem reação: não soma nada a favor, só tira o peso contra do Já visto. Enquanto esse Declarado existe, os Já vistos dele daquele filme não pesam contra, não tiram o filme com "Só filmes que ninguém viu" e não contam como Já vi na Sessão: o filme fica na lista. Sem Nota, não é fracasso no Histórico de apostas. No swipe vai junto com o Voto dele, e o de um convidado espera o sim do Dono como o Vi e gostei (#401).
 _Evitar_: rever, revisto
