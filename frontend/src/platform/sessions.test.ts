@@ -167,6 +167,19 @@ describe('parseSessionRequest', () => {
   })
 })
 
+describe('parseSessionRequest, the Com field (#650)', () => {
+  it('takes the people chosen, by QID, once each', () => {
+    expect(parse([['com', 'Q9000001, Q9000002,Q9000001']])).toEqual({
+      ok: {
+        attendees: ['bruno', 'iara'],
+        rule: 'default',
+        moods: [],
+        withPeople: ['Q9000001', 'Q9000002'],
+      },
+    })
+  })
+})
+
 describe('parseSessionRequest, the Nada de chips (#346)', () => {
   it('takes each Clima checked under Nada de, once', () => {
     expect(
@@ -228,6 +241,7 @@ describe('parseSessionRequest, on what is missing or wrong', () => {
     ['anos', [...BASIC, ['desde', '90']]],
     ['crianca', [...BASIC, ['crianca', '18']]],
     ['parecido', [...BASIC, ['parecido', 'Casa Cheia']]],
+    ['com', [...BASIC, ['com', 'Kubrick']]],
     ['nota', [...BASIC, ['nota-minima', '8.3']]],
     ['nota', [...BASIC, ['nota-minima', '6']]],
     ['votos', [...BASIC, ['votos-minimos', '500']]],
@@ -303,6 +317,7 @@ describe('sessionRequestAction refusing', () => {
   it.each<[ErrorCode, string, string]>([
     ['invalid_usage', '--parecido tt1: filme fora do Catálogo', 'parecido'],
     ['invalid_usage', '--idioma vazio', 'pedido'],
+    ['unknown_target', "'Q9000001' não está no Catálogo", 'com'],
     ['unknown_person', 'não há Pessoa', 'pessoa'],
     ['ambiguous_person', 'duas Pessoas', 'pessoa'],
     ['missing_database', 'sem banco', 'falha'],
@@ -682,6 +697,7 @@ describe('repeatDraft', () => {
         minRating: 8,
         minVotes: 10000,
         similar: ['tt1'],
+        withPeople: ['Q9000001'],
       }),
     ).toEqual({
       fields: {
@@ -693,6 +709,7 @@ describe('repeatDraft', () => {
         noSlow: true,
         minRating: 8,
         minVotes: 10000,
+        withPeople: ['Q9000001'],
       },
       reading: null,
     })

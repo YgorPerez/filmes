@@ -22,6 +22,8 @@ const PERSON_ACTIONS = [
   'tirar-acesso',
   // Takes out a Pessoa made by mistake (#273).
   'remover-pessoa',
+  // Her Favoritos, the whole list in its new order (#660).
+  'favoritos',
 ] as const
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
@@ -60,6 +62,7 @@ export type PersonAction =
   | { kind: 'grant'; email: string }
   | { kind: 'revoke' }
   | { kind: 'delete' }
+  | { kind: 'favorites'; films: string[] }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
 const LINKS = [
@@ -206,6 +209,24 @@ const grant: Reader = (form) => {
   return email ? { kind: 'grant', email } : null
 }
 
+/** The most Favoritos a Pessoa has, as the engine's `FAVORITES_MAX`. */
+export const FAVORITES_MAX = 4
+
+/** Her Favoritos (#660): `filmes`, the list in its new order, and with
+ * `adicionar` the film of the add form (`filme`) at the end. */
+const favorites: Reader = (form) => {
+  const films = (field(form, 'filmes') ?? '').split(',').filter(Boolean)
+  if (field(form, 'adicionar') !== undefined) {
+    const film = field(form, 'filme')
+    if (film === undefined) return null
+    films.push(film)
+  }
+  if (films.length > FAVORITES_MAX) return null
+  return films.every((film) => /^tt\d+$/.test(film))
+    ? { kind: 'favorites', films }
+    : null
+}
+
 const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   declarar: statement('state'),
   relatar: statement('report'),
@@ -219,6 +240,7 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   'dar-acesso': grant,
   'tirar-acesso': () => ({ kind: 'revoke' }),
   'remover-pessoa': () => ({ kind: 'delete' }),
+  favoritos: favorites,
 }
 
 /** An action only an admin may take: giving or taking a Pessoa's access. */
@@ -294,6 +316,12 @@ const PROBLEMS: Partial<
     field(form, 'texto') ? null : { field: 'texto', problem: 'required' },
   'dar-acesso': (form) =>
     field(form, 'email') ? null : { field: 'email', problem: 'required' },
+  favoritos: (form) => {
+    if (field(form, 'adicionar') === undefined) return null
+    const film = field(form, 'filme')
+    if (!film) return { field: 'filme', problem: 'required' }
+    return /^tt\d+$/.test(film) ? null : { field: 'filme', problem: 'film' }
+  },
 }
 
 /** The first field of the form that its action would refuse, or null: the
@@ -352,6 +380,7 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
   'dar-acesso': 'acesso',
   'tirar-acesso': 'acesso',
   'remover-pessoa': 'remover-pessoa',
+  favoritos: 'favoritos',
 }
 
 /** Where on her page the form's answer goes (#273): the id of the ficha

@@ -17,6 +17,7 @@ type Props = ComponentProps<typeof NewSession>
 type RequestOptions = NonNullable<Props['options']>
 type NewSessionDraft = NonNullable<Props['draft']>
 import { SESSIONS } from './sessions.copy'
+import { WITH_PEOPLE } from './with-people.copy'
 
 afterEach(cleanup)
 
@@ -38,8 +39,10 @@ const OPTIONS: RequestOptions = {
         maxDuration: 110,
         noSad: true,
       },
+      own: false,
     },
-    { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 } },
+    { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 }, own: false },
+    { name: 'Sexta leve', fields: { language: 'pt' }, own: true },
   ],
 }
 
@@ -178,6 +181,45 @@ describe('the Nova Sessão form, what it posts', () => {
     )
     expect(screen.getByLabelText(copy.minRating)).toHaveProperty('value', '9')
     expect(screen.getByLabelText(copy.minVotes)).toHaveProperty('value', '2500')
+  })
+})
+
+describe('the Nova Sessão form, Com (#650)', () => {
+  it('comes open with the people the name page sent, and posts them', () => {
+    render(<NewSession options={OPTIONS} withPeople="Q9000006" />)
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const fold = screen.getByText(WITH_PEOPLE.fold).closest('details')
+
+    expect(fold?.open).toBe(true)
+    expect(posted(form as HTMLFormElement)).toEqual({
+      ok: {
+        attendees: ['bruno'],
+        rule: 'default',
+        moods: [],
+        withPeople: ['Q9000006'],
+      },
+    })
+  })
+
+  it('keeps the people a draft asked, and stays folded with none', () => {
+    render(
+      <NewSession
+        options={OPTIONS}
+        draft={{
+          fields: { attendees: ['bruno'], withPeople: ['Q9000001'] },
+          reading: null,
+        }}
+      />,
+    )
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { withPeople: ['Q9000001'] },
+    })
+    cleanup()
+    show()
+    expect(screen.getByText(WITH_PEOPLE.fold).closest('details')?.open).toBe(
+      false,
+    )
   })
 })
 
@@ -430,6 +472,44 @@ describe('the Programas (#402)', () => {
       ),
     ).toBeTruthy()
     expect(region.getByText('tenso · desde 1990')).toBeTruthy()
+  })
+
+  it('tags her own Programas after the fixed ones (#635)', () => {
+    show()
+    const region = within(screen.getByRole('region', { name: copy.presets }))
+    const chips = region.getAllByRole('button').map((b) => b.textContent)
+    expect(chips).toEqual(['Noite com as crianças', 'Encontro', 'Sexta leve'])
+    expect(region.getByText('seu · idioma pt')).toBeTruthy()
+  })
+
+  it('folds “Salvar como Programa” under the form, its button posting it', () => {
+    const { form } = show()
+    const button = screen.getByRole('button', {
+      name: 'Salvar Programa',
+      hidden: true,
+    }) as HTMLButtonElement
+    expect([button.form, button.name, button.value]).toEqual([
+      form,
+      'salvar-programa',
+      'sim',
+    ])
+    expect(
+      (
+        screen.getByRole('textbox', {
+          name: /Nome do Programa/,
+          hidden: true,
+        }) as HTMLInputElement
+      ).name,
+    ).toBe('programa-nome')
+  })
+
+  it('opens the fold with the refusal under the name, and says when it saved', () => {
+    render(<NewSession options={OPTIONS} refusal="programa-usado" />)
+    const name = screen.getByRole('textbox', { name: /Nome do Programa/ })
+    expect(name.getAttribute('aria-invalid')).toBe('true')
+    cleanup()
+    render(<NewSession options={OPTIONS} programSaved />)
+    expect(screen.getByText(/Programa salvo/)).toBeTruthy()
   })
 
   it('shows no Programas when there are none', () => {

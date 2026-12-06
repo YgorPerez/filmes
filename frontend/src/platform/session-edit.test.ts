@@ -9,7 +9,12 @@ import { sessionEditPage, sessionEditsFromEngine } from './session-edit'
 import { sessionEditAction } from './sessions'
 
 const ORIGIN = 'http://localhost'
-const BRUNO = { person: 'bruno' }
+const BRUNO = {
+  person: 'bruno',
+  name: 'Bruno',
+  email: 'bruno@example.org',
+  admin: false,
+}
 
 const open = async (fixture: Fixture, attendees: string[]) =>
   (
@@ -100,7 +105,7 @@ const sendEdit = (
   sessionEditAction(
     post(id, fields),
     id,
-    { person },
+    { person, name: person, email: `${person}@example.org`, admin: false },
     edits,
     new Notes(),
     ORIGIN,
