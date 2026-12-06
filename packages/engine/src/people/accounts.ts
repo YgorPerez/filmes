@@ -3,9 +3,11 @@
 //
 // - A `sub` with an account is that account; the e-mail Google gives now
 //   replaces the old one, and the account stays.
-// - A new `sub` whose e-mail is a Dono's of before sign-up links to her
-//   Pessoa and keeps every Pessoa of the moment (`keeper`), so "Vários
-//   Donos" stays as it was for them. Only while no account is her yet.
+// - A new `sub` whose e-mail is a Dono's of before sign-up, or one an admin
+//   made Dono (`grantAccess`), links to her Pessoa and keeps the Pessoas of
+//   before sign-up (`keeper`), so "Vários Donos" stays as it was for them:
+//   every Pessoa no sign-up account has Acesso to (#815). Only while no
+//   account is her yet.
 // - A new `sub` whose e-mail a Pessoa has otherwise (not Dono, or already an
 //   account) is left to the claim tickets (#518): `claim`, no account.
 // - Any other gets a new Pessoa, named by Google, `owner: true`, with the
@@ -23,6 +25,7 @@ import {
   accountBySub,
   grantRole,
   insertAccount,
+  keptBeforeSignUp,
   personTaken,
   readAccounts,
   updateEmail,
@@ -63,8 +66,18 @@ export type SignIn =
     }
   /** A Pessoa already has the e-mail: only a claim gives her an account. */
   | { readonly kind: 'claim' }
+  /** This login would make a new account, and the caller allowed none:
+   * the sign-ups of her IP this hour (#527). */
+  | { readonly kind: 'limited' }
 
 const CLAIM: SignIn = { kind: 'claim' }
+
+export interface SignInOptions {
+  /** Whether this login may make a new account and her Pessoa (#527): the
+   * login callback says no past `[sign_ups] per_hour_per_ip`. An account
+   * that exists, and a Dono of before sign-up, log in all the same. */
+  readonly newAccounts?: boolean
+}
 
 /** The login of a Pessoa read from her file, if she is Dono. */
 const loginOf = (person: Person, email: string): PersonLogin | null =>
@@ -147,7 +160,8 @@ const newAccount = (
   person,
 })
 
-/** The account of a Dono of before sign-up, keeper of every Pessoa. */
+/** The account of a Dono of before sign-up, keeper of every Pessoa no
+ * sign-up account has Acesso to. */
 const linkOwner = (identity: GoogleIdentity, email: string, slug: string) =>
   Effect.gen(function* () {
     const { today } = yield* Run
@@ -156,9 +170,11 @@ const linkOwner = (identity: GoogleIdentity, email: string, slug: string) =>
       if (personTaken(db, slug) || accountByEmail(db, email) !== null)
         return null
       const created = newAccount(identity, email, today, slug)
-      insertAccount(db, created)
-      for (const other of people)
-        if (other !== slug) grantRole(db, created.id, other, 'keeper')
+      const kept = people.filter(
+        (other) => other !== slug && keptBeforeSignUp(db, other),
+      )
+      insertAccount(db, created, true)
+      for (const other of kept) grantRole(db, created.id, other, 'keeper')
       return created
     })
     if (account === null) return CLAIM
@@ -191,7 +207,10 @@ const signUp = (identity: GoogleIdentity, email: string) =>
   })
 
 /** The account of this Google login, made at the first one. */
-export const signIn = (identity: GoogleIdentity) =>
+export const signIn = (
+  identity: GoogleIdentity,
+  { newAccounts = true }: SignInOptions = {},
+) =>
   Effect.gen(function* () {
     const email = normalizeEmail(identity.email)
     const known = yield* readAccounts((db) => accountBySub(db, identity.sub))
@@ -205,6 +224,7 @@ export const signIn = (identity: GoogleIdentity) =>
     const owner = yield* ownerByEmail(email)
     if (owner !== null) return yield* linkOwner(identity, email, owner.person)
     if ((yield* personByEmail(email)) !== null) return CLAIM
+    if (!newAccounts) return { kind: 'limited' } satisfies SignIn
     return yield* signUp(identity, email)
   })
 

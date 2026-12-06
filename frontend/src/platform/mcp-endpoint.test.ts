@@ -34,6 +34,7 @@ import { accountsFromEngine } from './owners'
 /** Accounts for an Auth that never logs anyone in. */
 const NO_ACCOUNTS = {
   signIn: async () => null,
+  signUpsPerHour: async () => null,
   login: async () => null,
   idByEmail: async () => null,
 }
