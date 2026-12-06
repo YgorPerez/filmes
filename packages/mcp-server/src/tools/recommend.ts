@@ -1,4 +1,9 @@
-import { recommendSession, SERIES_ORDER_MODES } from '@filmes/engine'
+import {
+  recommendSession,
+  SERIES_ORDER_MODES,
+  withWatchProviders,
+} from '@filmes/engine'
+import { Effect } from 'effect'
 import { z } from 'zod'
 import { defineTool, imdbId, sessionId } from '../tool.ts'
 
@@ -16,6 +21,76 @@ export const MOODS = [
   'conhecido',
   'desconhecido',
 ]
+
+/** The Painel of `config/panel.toml`, each step's label in order; a test
+ * keeps it equal to `panelSliders`. */
+export const PANEL = [
+  {
+    name: 'popularity',
+    label: 'Conhecido ↔ Desconhecido',
+    defaultStep: 3,
+    steps: [
+      'bem conhecido',
+      'conhecido',
+      'tanto faz',
+      'desconhecido',
+      'bem desconhecido',
+    ],
+  },
+  {
+    name: 'tone',
+    label: 'Leve ↔ Pesado',
+    defaultStep: 3,
+    steps: ['bem leve', 'mais leve', 'tanto faz', 'mais pesado', 'bem pesado'],
+  },
+  {
+    name: 'era',
+    label: 'Novo ↔ Clássico',
+    defaultStep: 3,
+    steps: [
+      'de 2015 pra cá',
+      'de 2000 pra cá',
+      'tanto faz',
+      'até 1999',
+      'até 1979',
+    ],
+  },
+  {
+    name: 'request',
+    label: 'Pedido ↔ Gosto',
+    defaultStep: 3,
+    steps: ['mais o pedido', 'pedido', 'equilibrado', 'gosto', 'mais o gosto'],
+  },
+  {
+    name: 'discovery',
+    label: 'Conhecido do gosto ↔ Descoberta',
+    defaultStep: 3,
+    steps: [
+      'só o conhecido',
+      '10% de apostas',
+      '20% de apostas',
+      '40% de apostas',
+      '60% de apostas',
+    ],
+  },
+  {
+    name: 'variety',
+    label: 'Parecidos entre si ↔ Variados',
+    defaultStep: 1,
+    steps: [
+      'tanto faz',
+      'um pouco variados',
+      'variados',
+      'bem variados',
+      'o mais variados',
+    ],
+  },
+] as const
+
+/** A step of the Painel. Its range, and a slider the Painel lacks, are
+ * the engine's to refuse, so they come back as `invalid_usage` with the
+ * engine's message. */
+const panelStep = z.number()
 
 const person = z
   .string()
@@ -35,7 +110,7 @@ export default defineTool({
     'Cada filme em `films` traz `utility` (por Presente, 0 a 1, ou null quando não há Fato) e `evidence` agrupada por Presente ' +
     '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
     'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
-    '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
+    '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy` e `link`; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
     'e `coverage` ({withFact, attendees, withoutFact: slugs}). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
     '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation}): ' +
     '`value` é a calibrada pelas Notas da própria Pessoa, a que o Cartaz mostra; `raw` é a dos vizinhos antes da Calibração. ' +
@@ -140,6 +215,17 @@ export default defineTool({
         'com session: filmes que o Dono trocou, gravados como Trocados da Sessão antes de refazer; não voltam mais nela. ' +
           '"Nenhum desses, quero outros" no chat: passe todos os da tela',
       ),
+    nominate: z
+      .object({
+        person: person.describe('o Presente que indica (slug)'),
+        film: imdbId.describe('o filme indicado (tt... do IMDb)'),
+      })
+      .optional()
+      .describe(
+        'com session: um Presente indica um filme para a Sessão. Se passa nos Vetos de todos e nas Restrições, entra logo depois ' +
+          'dos mantidos (sem tirar nenhum) com a linha "indicado por X" em `filmLines` e `nominatedBy` no filme; não é Fato nem grava gosto. ' +
+          'Se não passa, nada muda e o erro diz por quê. Uma indicação aberta por Presente na Sessão: a nova substitui a dela, e os refazeres seguintes a mantêm',
+      ),
     refillComments: z
       .array(z.string())
       .optional()
@@ -225,6 +311,32 @@ export default defineTool({
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
       ),
+    watchlistOnly: z
+      .boolean()
+      .optional()
+      .describe(
+        '"das nossas listas", "da watchlist": fica só o filme que está na watchlist de algum Presente ' +
+          '(Letterboxd, Trakt, Simkl ou TV Time, a do import mais recente); o filme que ela já viu sai da lista dela',
+      ),
+    tags: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"tipo enemies to lovers", "com a tag heist", "um road movie": tags ou subgêneros que puxam a ordem, ' +
+          'pelo nome em inglês ou pelo rótulo em português que `search_tags` devolve. Cada tag que sustenta o filme ' +
+          '(Tag própria no Tag Genome ou no MovieLens, gênero do Wikidata ou do IMDb) soma um bônus como o do Clima ' +
+          'e põe a linha "tag: X"; não tira filme e não conta como Fato. Fora do vocabulário, o motor avisa',
+      ),
+    onlyTags: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        '"só heist", "só enemies to lovers": as únicas tags. Fica só o filme que uma delas sustenta, ' +
+          'pelas mesmas regras de `tags`. Nunca afrouxa; se faltar filme, `shortfall.tags` diz qual acabou. ' +
+          'Ponha a mesma tag em tags para ela também puxar a ordem',
+      ),
     similar: z
       .array(imdbId)
       .min(1)
@@ -243,6 +355,49 @@ export default defineTool({
           'all ("só se viram todos os anteriores") ou off ("tanto faz"). Só com pedido do Dono. Com session, ' +
           'fica nos refazeres seguintes sem repetir; mudar no meio da Sessão vale para os filmes que entram e tira o mantido que não passa',
       ),
+    onlyOurs: z
+      .object({
+        services: z
+          .array(z.number().int().positive())
+          .describe(
+            'os ids dos provedores no TMDB (Netflix 8, Prime Video 119, Disney+ 337, Max 1899, Globoplay 307, ' +
+              'Apple TV+ 350, Paramount+ 531, Mubi 11); vazio, com session, tira o filtro que a Sessão trazia',
+          ),
+      })
+      .optional()
+      .describe(
+        '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
+          'grátis ou com anúncios (aluguel e compra não contam). Filme sem dado do Brasil não se confirma e sai. ' +
+          'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
+      ),
+    panel: z
+      .object(
+        Object.fromEntries(
+          PANEL.map((slider) => [
+            slider.name,
+            panelStep
+              .optional()
+              .describe(
+                `${slider.label}: ${slider.steps
+                  .map(
+                    (label, i) =>
+                      `${i + 1} ${label}${i + 1 === slider.defaultStep ? ' (padrão)' : ''}`,
+                  )
+                  .join(', ')}`,
+              ),
+          ]),
+        ),
+      )
+      .catchall(panelStep)
+      .optional()
+      .describe(
+        'o Painel: um passo de 1 a 5 por régua, só nas réguas que o Dono mexeu; a que falta fica no padrão. ' +
+          'Só empurra a ordem, nunca tira filme. Traduza o pedido em passos: "mais desconhecido" é popularity 4, ' +
+          '"bem desconhecido" popularity 5; "mais leve" tone 2, "bem pesado" tone 5; "algo recente" era 2, "clássico" era 4, ' +
+          '"bem antigo" era 5; "me surpreende" discovery 4, "sem arriscar" discovery 1; "variados" variety 3. ' +
+          'Com session, fica nos refazeres seguintes sem repetir; um Painel diferente do da versão ' +
+          '(`{}` volta tudo ao padrão) troca a lista inteira. Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
+      ),
     noSimilar: z
       .boolean()
       .optional()
@@ -251,13 +406,16 @@ export default defineTool({
       ),
   }),
   run: ({ child, childAge, request, ...rest }) =>
-    recommendSession({
-      ...rest,
-      request: request ?? null,
-      ...(childAge !== undefined
-        ? { child: childAge }
-        : child
-          ? { child: 0 }
-          : {}),
+    Effect.gen(function* () {
+      const recommendation = yield* recommendSession({
+        ...rest,
+        request: request ?? null,
+        ...(childAge !== undefined
+          ? { child: childAge }
+          : child
+            ? { child: 0 }
+            : {}),
+      })
+      return yield* withWatchProviders(recommendation)
     }),
 })

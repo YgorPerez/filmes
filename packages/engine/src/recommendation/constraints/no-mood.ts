@@ -11,7 +11,6 @@
 import { Effect } from 'effect'
 import { Run } from '../../runtime/Run.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
-import { text } from '../../sqlite/row.ts'
 import {
   filmsJson,
   pass,
@@ -21,6 +20,7 @@ import {
 import type { Candidate } from '../candidates.ts'
 import { readMoods, resolveMoods, type Mood } from '../moods.ts'
 import type { TagMinimums } from '../vetoes.ts'
+import { filmsOf } from './only-mood.ts'
 
 export interface NoMoodRequest {
   /** The Climas turned away, by name. */
@@ -58,11 +58,7 @@ const marked = (
         [...genres, within],
       ],
     ]
-    const out = new Set<string>()
-    for (const [sql, params] of queries)
-      for (const row of yield* db.all(sql, ...params))
-        out.add(text(row, 'filme_id'))
-    return out
+    return yield* filmsOf(db, queries)
   })
 
 /** A Clima of popularity has no tags or genres to remove by (#387): it

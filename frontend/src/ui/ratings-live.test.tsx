@@ -3,7 +3,7 @@
 // the page goes where the route answers through the router, and the
 // draft hears the answer without a reload. The server's side is faked at
 // its edge, `fetch`, answering `{ to }` as `answerFetch` does.
-import type { RatingQueue } from '@filmes/engine'
+import type { FilmCard, RatingQueue } from '@filmes/engine'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -36,6 +36,22 @@ const QUEUE: RatingQueue = {
   ],
 }
 
+/** The film picked in the search, on the card. */
+const PICKED: FilmCard = {
+  id: 'tt9000601',
+  title: 'Pequenos Milagres',
+  titlePt: null,
+  kind: 'film',
+  year: 2019,
+  endYear: null,
+  seasons: null,
+  runtime: null,
+  directors: [],
+  poster: null,
+  synopsis: null,
+  attributions: [],
+}
+
 beforeEach(() => localStorage.clear())
 afterEach(() => {
   cleanup()
@@ -52,6 +68,8 @@ function renderRouted() {
           <RatingScreen
             queue={QUEUE}
             search={null}
+            film={PICKED.id}
+            picked={PICKED}
             written={writtenCount(search.feito)}
             refusal={isRatingRefusal(search.erro) ? search.erro : undefined}
           />

@@ -1,6 +1,7 @@
 // The Cartaz's Acrescentar on the web (#184): which items of its reading
 // go into the redo request, and how. Presentes and Climas are added; a
 // Restrição is added or replaces the same one (the year range as a whole);
+// a step of the Painel replaces its slider's, the other sliders kept;
 // a Parecido replaces the one there; a Programa is its Climas and
 // Restrições, each as above (#402). How many films, the Regra and "de"
 // are not read from an Acrescentar: their words come back not understood.
@@ -21,8 +22,11 @@ export const ADDITION_FIELDS: ReadonlyArray<ReadField> = [
   'noSad',
   'noMoods',
   'onlyMoods',
+  'watchlistOnly',
+  'tags',
   'similar',
   'preset',
+  'panel',
 ]
 
 /** The redo request `asked` with what an Acrescentar read. */

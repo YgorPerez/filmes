@@ -41,12 +41,14 @@ import {
   storedConstraints,
 } from '../recommendation/constraints/index.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
+import type { Panel } from '../recommendation/panel.ts'
 import { filmReason } from '../recommendation/reason.ts'
 import type {
   Recommendation,
   RecommendRequest,
 } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/critics.ts'
+import { NOMINATION_SOURCE } from '../recommendation/nomination.ts'
 import { AWARDS_TABLE } from '../recommendation/signals/awards.ts'
 import { CURATED_LISTS_TABLE } from '../recommendation/signals/curated-lists.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -83,6 +85,9 @@ export interface RecommendSessionRequest extends RecommendRequest {
   readonly request?: string | null
   /** Comments from the Cartaz reply that triggered this redo. */
   readonly refillComments?: ReadonlyArray<string>
+  /** A Presente nominates a film for the open Session (#506): it enters
+   * after the Mantidos, or the redo is refused with the reason. */
+  readonly nominate?: { readonly person: string; readonly film: string }
 }
 
 export interface SessionRecommendation extends Recommendation {
@@ -108,13 +113,15 @@ const toYaml = (value: unknown): YamlValue => {
 }
 
 /** The request's context, as the Session keeps it (`_contexto`): the
- * request, the duration, the accepted Climas and the other Restrições, and
- * `kind: show` on a Session of Séries de TV (#512; films write none). */
+ * request, the duration, the accepted Climas, the other Restrições, the
+ * Painel's steps off the default and `kind: show` on a Session of Séries de
+ * TV (#512; films write none). */
 export const sessionContext = (
   request: string | null,
   moods: ReadonlyArray<string>,
   constraints: ReadonlyArray<Constraint>,
   kind: TitleKind = 'film',
+  panel?: Panel,
 ): YamlValue => {
   const duration = constraints.find((c) => c.name === 'duration')
   const maxDuration = duration?.toJson()['maxMinutes'] ?? null
@@ -124,6 +131,9 @@ export const sessionContext = (
     moods,
     constraints: storedConstraints(constraints),
     ...(kind === 'show' && { kind }),
+    // Only the steps off the default (#481), and nothing when all are.
+    panel:
+      panel !== undefined && Object.keys(panel).length > 0 ? panel : undefined,
   })
 }
 
@@ -157,6 +167,10 @@ export const recommendationFields = (
           const critics = f.filmLines
             .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
             .map((line) => line.text)
+          // "indicado por Teo" (#506), as the Cartaz shows it.
+          const nomination = f.filmLines.find(
+            (line) => line.source === NOMINATION_SOURCE,
+          )?.text
           return {
             position: f.position,
             id: f.id,
@@ -171,6 +185,7 @@ export const recommendationFields = (
             ...(awards.length > 0 && { awards }),
             ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
             ...(critics.length > 0 && { critics }),
+            ...(nomination !== undefined && { nomination }),
             // The Nota prevista the Cartaz shows (#175), kept with the
             // version so an old version's Cartaz does not move when the
             // neighbours do. Only the calibrated value (#210).

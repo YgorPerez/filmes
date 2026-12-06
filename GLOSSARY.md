@@ -79,6 +79,18 @@ _Evitar_: clima negativo, anticlima
 A Restrição que deixa só os filmes de um Clima ("só terror", "só comédia"): um dos gêneros do IMDb do Clima (o assustador é Horror) ou, no Clima sem gênero do IMDb, uma Tag própria dele. O Clima pedido assim também puxa a ordem. Um Clima de popularidade não tira nada.
 _Evitar_: só clima, filtro de gênero
 
+**Só o que temos** [only ours, `only_ours`, `onlyOurs`]:
+A Restrição que deixa só os filmes que um dos serviços de streaming do grupo tem no Brasil por assinatura, grátis ou com anúncios ("só o que temos", "só na Netflix"); aluguel e compra não contam. Filme sem dado do Brasil não se confirma e sai. Nunca afrouxa.
+_Evitar_: filtro de streaming, disponível
+
+**Tag pedida** [tag, `tag`, `tags`; vocabulário de tags [tag vocabulary, `searchTags`]]:
+Uma tag ou subgênero fora dos Climas que o pedido nomeia ("tipo enemies to lovers", "com a tag heist"). O vocabulário junta, pelo nome sem acento nem maiúscula, as tags do Tag Genome, as do MovieLens com usuários bastantes e os gêneros do Wikidata e do IMDb, com o rótulo em português quando há um. A tag sustenta o filme como a do Clima (Tag própria, aresta de gênero) e só puxa a ordem; nunca é Fato.
+_Evitar_: palavra-chave, etiqueta
+
+**Só de uma tag** [only tag, `only_tag`, `onlyTags`]:
+A Restrição que deixa só os filmes que uma das tags pedidas sustenta ("só heist"). Nunca afrouxa: a Falta diz qual tag acabou.
+_Evitar_: filtro de tag
+
 **Clima** [mood, `Mood`]:
 O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido; `popularity`) é uma medida do filme, os votos do IMDb.
 _Evitar_: desejo, mood, preferência
@@ -94,6 +106,14 @@ _Evitar_: tags da IA, tags geradas
 **Programa** [preset, `Preset`]:
 Um nome fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") com Climas e Restrições, para uma noite que se repete. Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
 _Evitar_: preset, modelo, atalho
+
+**Painel** [panel, `Panel`, `panelSliders`]:
+As réguas de 5 passos do pedido, como as do DJ do Wave (mapa #455): Conhecido ↔ Desconhecido, Leve ↔ Pesado e as que vierem. Cada régua [slider, `SliderName`] de `config/panel.toml` dá o rótulo e o número de cada passo e o passo padrão; o número só empurra a ordem, nunca tira filme. A versão da Sessão guarda em `context.panel` só os passos fora do padrão (#481).
+_Evitar_: DJ, filtros, sliders
+
+**Grade de sementes** [seed grid, `seedGrid`, `SeedTile`, `expandSeed`]:
+Os até 24 filmes de "filmes como o de hoje" que o Dono escolhe para virar as referências do Parecido, até 5 (mapa #455). Vêm das Notas de percentil mais alto e da Watchlist dos Presentes, cada um seguido do filme de maior Parecença que nenhum Presente viu ("novo pra vocês", `newToThem`); o resto, e tudo quando ninguém tem Nota, são os Candidatos mais votados. Escolher um filme abre os 3 mais parecidos que a grade ainda não mostra. Só Candidatos, com os Vetos dos Presentes (#498).
+_Evitar_: grid, sementes do DJ
 
 **Contexto** [context, `context`]:
 Tudo o que o pedido diz além dos Presentes: as Restrições e o Clima. Vale só para a Sessão; o que diz como uma Pessoa é sempre (Veto, Declarado, Relato) é gosto, e só é gravado com um sim do Dono.
@@ -117,6 +137,10 @@ Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu
 
 **Progresso** [progress, `ShowProgress`]:
 Onde uma Pessoa está numa Série de TV: o Episódio visto mais adiante por temporada e número, sem a temporada 0, e o próximo Episódio do Catálogo depois dele. A série sem próximo acabou e sai do Progresso (a página da Pessoa a lista à parte, #520); a que só tem especiais vistos não começou (#513).
+
+**Galeria** [gallery, `browseCatalog`]:
+O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb e, para uma Pessoa, visto ou não e na Watchlist. Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
+_Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Candidato** [candidate, `Candidate`]:
 Um Título do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação. Uma Recomendação só tem Candidatos de um `kind`: filmes, ou Séries de TV quando o pedido é de série (#512).
@@ -159,6 +183,10 @@ _Evitar_: rodada, tentativa
 **Mantido** [kept, `kept`]:
 Um filme da versão anterior que o Dono quer na próxima. Ao regerar, ocupa um dos números dos Mantidos, na ordem das Ordens dos Presentes, e só as vagas ganham filme novo. Na edição da Sessão (dos Presentes ou do pedido), cada Mantido fica no próprio número. Sai por Restrição ou Veto do pedido refeito, ou por estar abaixo da nota mínima do IMDb, nunca por gosto novo. O que sai da versão anterior vira uma saída, com o motivo: Já visto, trocado, a Restrição, o Veto ou a nota mínima.
 _Evitar_: fixado, travado
+
+**Indicação** [nomination, `nomination`; `nominations:` na Sessão]:
+O filme que um Presente põe na Sessão aberta: o Dono pelo Cartaz, os outros pelo Link da Sessão. No refazer, entra como um Mantido logo depois dos outros, com a linha "indicado por X", se passa nos Vetos de todos os Presentes, nas Restrições e na nota mínima do IMDb; se não passa, é recusada com o motivo. Uma aberta por Presente na Sessão. Não é Fato nem grava gosto.
+_Evitar_: sugestão, voto
 
 **Cartaz** [billboard, `Billboard`]:
 A Recomendação mostrada como página no T3 Code. Ele responde: em cada filme o Dono marca Já vi, Trocar, estrelas e comentário, e embaixo, depois do último filme, acrescenta contexto ou gosto; o botão Copiar pro chat junta tudo num texto que começa com `#cartaz <sessao> v<n>`, e o Dono cola no chat. Estrelas e comentário medem a Recomendação e ficam na Sessão, sem mexer no gosto; só o Trocar troca filme.
@@ -271,7 +299,7 @@ Os filmes de um Import do Letterboxd ou do TV Time que o filmes não achou no Ca
 _Evitar_: pendências
 
 **Fila de Notas** [rating queue, `ratingQueue`]:
-Os filmes que a tela de notas oferece a um Dono sem Import, um de cada vez, para ele dar Nota ou dizer "não vi": os de mais votos no IMDb que ele não viu, variando a década e o gênero. Cada Nota dada ali vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto".
+Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que a Pessoa não viu, os de mais votos primeiro, para o Dono avaliar por ela ou por uma Pessoa que não é Dono. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". A tela de notas de Meu gosto não mostra mais um filme de cada vez: ela leva ao modo de avaliar e guarda só a busca, para dar Nota a um filme. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
 _Evitar_: questionário
 
 **Pergunta par a par** [pairwise question, `PairwiseQuestion`]:
@@ -336,7 +364,11 @@ _Evitar_: envelhecimento, validade
 O que uma Pessoa disse sobre o próprio gosto ou sobre um filme, por exemplo num questionário ou numa review que ela escreveu.
 
 **Watchlist** [watchlist, `watchlist`]:
-Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl ou no TV Time. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. Vale a watchlist do import mais recente que traz uma.
+Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl, no TV Time ou no próprio filmes, a Lista do filmes. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. De cada serviço vale a watchlist do import mais recente que traz uma. A Lista do filmes fica no arquivo da Pessoa (`watchlist:`), cada entrada com a data e quem a pôs; ela (ou um Dono por ela) põe e tira filmes no filmes, e nenhum import a substitui. Um filme que veio de um import se tira no serviço de onde veio (#564).
+
+**Só das listas** [watchlist only, `watchlist_only`, `watchlistOnly`]:
+A Restrição que deixa só os filmes da Watchlist de algum Presente ("das nossas listas", "da watchlist"). O filme que ela já viu sai da lista dela, mas fica se estiver na de outro Presente.
+_Evitar_: só watchlist, lista de desejos
 
 **Relato** [report, `report`]:
 O que o Dono disse sobre o gosto de outra Pessoa, como "Leo odeia filme lento". Vale menos que a própria Pessoa dizendo.

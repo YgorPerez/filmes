@@ -147,6 +147,8 @@ export const PERSON = {
   },
   notes: {
     title: 'Notas',
+    /** A Pessoa she keeps, below the ruler's minimum (#571). */
+    ratingMode: (name: string) => `Avaliar o que ${name} já viu`,
     predictionError: (error: number, films: number) => {
       const rounded = Math.round(error * 10) / 10
       const points = rounded < 2 ? 'ponto' : 'pontos'

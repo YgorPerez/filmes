@@ -4,6 +4,7 @@
 import type { Tool } from '../tool.ts'
 import answerBillboard from './answer-billboard.ts'
 import billboard from './billboard.ts'
+import browseCatalog from './browse-catalog.ts'
 import confirmTonight from './confirm-tonight.ts'
 import consult from './consult.ts'
 import deleteSession from './delete-session.ts'
@@ -18,6 +19,7 @@ import person from './person.ts'
 import recommend from './recommend.ts'
 import recordFeedback from './record-feedback.ts'
 import searchCatalog from './search-catalog.ts'
+import searchTags from './search-tags.ts'
 import verifyAnswer from './verify-answer.ts'
 
 export const TOOLS: ReadonlyArray<Tool> = [
@@ -32,6 +34,8 @@ export const TOOLS: ReadonlyArray<Tool> = [
   editSessionRequest,
   deleteSession,
   searchCatalog,
+  browseCatalog,
+  searchTags,
   person,
   importTool,
   importQueue,

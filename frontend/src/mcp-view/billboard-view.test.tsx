@@ -510,6 +510,24 @@ describe('the chat follow-up message, for the Dono and her Climas', () => {
   })
 })
 
+describe('the Painel the Dono moved (#495)', () => {
+  it('goes in the context as painel:, and the list is redone whole', () => {
+    const painel = (panel: Record<string, number>) =>
+      replyMessage({ ...REPLY, keep: [], panel }, people)
+    expect(
+      painel({ popularity: 5, era: 4 })?.context.split('\n').slice(1),
+    ).toEqual(['refazer · manter: nenhum', 'painel: popularity 5, era 4'])
+    expect(painel({ popularity: 5 })?.text).toContain(
+      'Mexi no Painel. Refaz a lista?',
+    )
+    expect(painel({})?.context.split('\n').slice(1)).toEqual([
+      'refazer · manter: nenhum',
+      'painel: padrão',
+    ])
+    expect(painel({})?.text).toContain('Voltei o Painel ao padrão.')
+  })
+})
+
 describe('the chat follow-up message, for others who saw it', () => {
   it('others who saw it, by name or slug, and films without a title', () => {
     const message = replyMessage(

@@ -14,11 +14,15 @@ import { languageReader } from './language.ts'
 import { moodsReader } from './moods.ts'
 import { noMoodsReader } from './no-moods.ts'
 import { onlyMoodsReader } from './only-moods.ts'
+import { onlyOursReader } from './only-ours.ts'
 import { noSadReader } from './no-sad.ts'
 import { noSlowReader } from './no-slow.ts'
+import { panelReader } from './panel.ts'
 import { presetReader } from './preset.ts'
 import { similarReader } from './similar.ts'
+import { tagsReader } from './tags.ts'
 import { unseenReader } from './unseen.ts'
+import { watchlistOnlyReader } from './watchlist-only.ts'
 import { yearReader } from './year.ts'
 
 export const READERS: ReadonlyArray<Reader> = [
@@ -35,7 +39,11 @@ export const READERS: ReadonlyArray<Reader> = [
   noSadReader,
   noMoodsReader,
   onlyMoodsReader,
+  onlyOursReader,
+  watchlistOnlyReader,
+  tagsReader,
   countReader,
   similarReader,
   presetReader,
+  panelReader,
 ]

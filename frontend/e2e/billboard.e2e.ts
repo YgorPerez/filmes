@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { recommend, recommendSession } from '@filmes/engine'
+import { billboard, recommend, recommendSession } from '@filmes/engine'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
   addPerson,
@@ -391,6 +391,43 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
     card(page, 1).getByRole('img', { name: /estrelas/ }),
   ).toHaveCount(0)
   await snap(page, info, 'cartaz-anotado')
+})
+
+test('a slider moved on the Cartaz redoes the Session with that Painel (#495)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Pessoa per project')
+  await addPerson('Tito')
+  const id = await openSession('tito', 4)
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${id}`)
+  await expect(cards(page)).toHaveCount(4)
+  await hydrated(page)
+  // Every step at its default: no line on top.
+  await expect(page.getByRole('link', { name: /^Painel:/ })).toHaveCount(0)
+  await snap(page, info, 'cartaz-painel-padrao')
+
+  await page.getByText('Mexer no Painel').click()
+  await page.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }).fill('5')
+  await expect(
+    page.getByRole('link', { name: /^Painel: Bem desconhecido/ }),
+  ).toBeVisible()
+  await snap(page, info, 'cartaz-painel')
+
+  await page.getByRole('button', { name: 'Enviar' }).click()
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?$`),
+  )
+  await expect(page.getByText(/^Refeito:/)).toBeVisible()
+  const { billboard: redone } = await engineRun((engine) =>
+    engine.run(billboard({ session: id }), { owner: 'bruno' }),
+  )
+  expect(redone.version).toBe(2)
+  expect(redone.panel).toEqual({ popularity: 5 })
+  await expect(
+    page.getByRole('link', { name: /^Painel: Bem desconhecido/ }),
+  ).toBeVisible()
+  await snap(page, info, 'cartaz-painel-refeito')
 })
 
 // Pequenos Milagres, which Bruno's taste neighbours in the fixture's sample

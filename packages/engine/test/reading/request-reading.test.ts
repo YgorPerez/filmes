@@ -192,6 +192,18 @@ describe('each kind of field alone', () => {
   })
 
   test.each([
+    'das nossas listas',
+    'da watchlist',
+    'só da nossa lista',
+    'da lista de quem quer ver',
+  ])('só das listas: "%s"', async (text) => {
+    const reading = await read(useFixture(), text)
+
+    expect(reading.request).toEqual({ watchlistOnly: true })
+    expect(reading.understood.map((i) => i.label)).toEqual(['só das listas'])
+  })
+
+  test.each([
     ['5 filmes', 5],
     ['só 3', 3],
     ['três filmes', 3],
@@ -486,6 +498,53 @@ describe('the whole sentence', () => {
     })
   })
 
+  test('"só o que temos" asks for the Casa’s services; "só na Netflix", for that one (#496)', async () => {
+    const fixture = useFixture()
+
+    const ours = await read(fixture, 'só o que temos, nada lento')
+    expect(ours.request).toEqual({ onlyOurs: {}, noSlow: true })
+    expect(ours.understood.map((i) => [i.field, i.words, i.label])).toEqual([
+      ['onlyOurs', 'só o que temos', 'só no que vocês têm'],
+      ['noSlow', 'nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'somente o que a gente tem')).toEqual({
+      onlyOurs: {},
+    })
+
+    const netflix = await read(fixture, 'só na Netflix')
+    expect(netflix.request).toEqual({ onlyOurs: { services: [8] } })
+    expect(netflix.understood.map((i) => i.label)).toEqual(['só Netflix'])
+    expect(await fields(fixture, 'só na netflix e só no prime video')).toEqual({
+      onlyOurs: { services: [8, 119] },
+    })
+    expect(await fields(fixture, 'Netflix')).toEqual({})
+  })
+
+  test('a tag of the vocabulary after "tipo", "com a tag" or "só" (#587)', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'tipo enemies to lovers, nada lento')
+    expect(reading.request).toEqual({
+      tags: ['enemies to lovers'],
+      noSlow: true,
+    })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['tipo enemies to lovers', 'tag enemies to lovers'],
+      ['nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'com a tag Feel Good Movie')).toEqual({
+      tags: ['feel good movie'],
+    })
+    expect(await fields(fixture, 'só enemies to lovers')).toEqual({
+      onlyTags: ['enemies to lovers'],
+      tags: ['enemies to lovers'],
+    })
+    expect(await fields(fixture, 'só terror')).toEqual({
+      onlyMoods: ['assustador'],
+      moods: ['assustador'],
+    })
+  })
+
   test('a Clima of popularity turned away is its opposite', async () => {
     const fixture = useFixture()
 
@@ -611,6 +670,129 @@ describe('the whole sentence', () => {
         },
       },
     })
+  })
+})
+
+describe('the Painel in words', () => {
+  test.each([
+    [
+      'algo bem conhecido',
+      { popularity: 1 },
+      'Conhecido ↔ Desconhecido: bem conhecido',
+    ],
+    [
+      'um mais famoso',
+      { popularity: 2 },
+      'Conhecido ↔ Desconhecido: conhecido',
+    ],
+    [
+      'algo mais desconhecido',
+      { popularity: 4 },
+      'Conhecido ↔ Desconhecido: desconhecido',
+    ],
+    [
+      'algo bem desconhecido',
+      { popularity: 5 },
+      'Conhecido ↔ Desconhecido: bem desconhecido',
+    ],
+    ['algo bem leve', { tone: 1 }, 'Leve ↔ Pesado: bem leve'],
+    ['algo mais leve', { tone: 2 }, 'Leve ↔ Pesado: mais leve'],
+    ['algo pesado', { tone: 4 }, 'Leve ↔ Pesado: mais pesado'],
+    ['algo bem pesado', { tone: 5 }, 'Leve ↔ Pesado: bem pesado'],
+    ['um lançamento', { era: 1 }, 'Novo ↔ Clássico: de 2015 pra cá'],
+    ['algo recente', { era: 2 }, 'Novo ↔ Clássico: de 2000 pra cá'],
+    ['um clássico', { era: 4 }, 'Novo ↔ Clássico: até 1999'],
+    ['algo antigo', { era: 4 }, 'Novo ↔ Clássico: até 1999'],
+    ['algo bem antigo', { era: 5 }, 'Novo ↔ Clássico: até 1979'],
+    [
+      'sem arriscar',
+      { discovery: 1 },
+      'Conhecido do gosto ↔ Descoberta: só o conhecido',
+    ],
+    [
+      'me surpreenda',
+      { discovery: 4 },
+      'Conhecido do gosto ↔ Descoberta: 40% de apostas',
+    ],
+    [
+      'arrisca',
+      { discovery: 4 },
+      'Conhecido do gosto ↔ Descoberta: 40% de apostas',
+    ],
+    [
+      'filmes variados',
+      { variety: 3 },
+      'Parecidos entre si ↔ Variados: variados',
+    ],
+    [
+      'bem variados',
+      { variety: 4 },
+      'Parecidos entre si ↔ Variados: bem variados',
+    ],
+  ])('"%s" puts the slider on its step', async (text, panel, label) => {
+    const reading = await read(useFixture(), text)
+
+    expect(reading.request).toEqual({ panel })
+    expect(reading.understood.map((i) => i.label)).toEqual([label])
+    expect(reading.notUnderstood).toEqual([])
+  })
+
+  test('the Climas keep their own words', async () => {
+    const reading = await read(useFixture(), 'algo desconhecido e leve')
+
+    expect(reading.request).toEqual({ moods: ['desconhecido', 'leve'] })
+  })
+
+  test.each(['nada clássico', 'não quero nada pesado', 'sem nada recente'])(
+    '"%s" is not read as that end',
+    async (text) => {
+      const reading = await read(useFixture(), text)
+
+      expect(reading.request).toEqual({})
+      expect(reading.understood).toEqual([])
+    },
+  )
+
+  test('several sliders in one sentence, the last step of each', async () => {
+    expect(
+      await fields(
+        useFixture(),
+        'um clássico mais desconhecido, bem pesado, ou melhor, bem antigo',
+      ),
+    ).toEqual({ panel: { era: 5, popularity: 4, tone: 5 } })
+  })
+
+  test('a slider the Painel does not have is invalid_config', async () => {
+    const fixture = useFixture()
+    breakVocabulary(fixture, /\[panel\.variety\]/, '[panel.volume]')
+
+    expect(await fixture.run(readRequest({ text: 'algo' }))).toMatchObject({
+      output: { error: { code: 'invalid_config' } },
+    })
+  })
+
+  test('a step outside 1 to 5 is invalid_config', async () => {
+    const fixture = useFixture()
+    breakVocabulary(
+      fixture,
+      /\n2 = \["um pouco variado"/,
+      '\n6 = ["um pouco variado"',
+    )
+
+    expect(await fixture.run(readRequest({ text: 'algo' }))).toMatchObject({
+      output: { error: { code: 'invalid_config' } },
+    })
+  })
+
+  test('an Acrescentar sets a step over the panel asked, the other sliders kept', async () => {
+    const reading = await useFixture().ok(
+      readRequest({ text: 'mais desconhecido', fields: ADDITION_FIELDS }),
+      {},
+    )
+
+    expect(
+      withAddition({ panel: { era: 4, popularity: 2 } }, reading.request),
+    ).toEqual({ panel: { era: 4, popularity: 4 } })
   })
 })
 

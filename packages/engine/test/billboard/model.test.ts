@@ -320,6 +320,22 @@ describe('the Cartaz model', () => {
       'desconhecido',
     ])
   })
+
+  test('the Cartaz has the version’s Painel and every slider for it (#495)', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      panel: { popularity: 5, era: 3 },
+    })
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.panel).toEqual({ popularity: 5 })
+    expect(model.panelSliders.map((s) => s.name)).toContain('popularity')
+    expect(model.panelSliders[0]?.steps).toHaveLength(5)
+  })
 })
 
 describe('the Cartaz model', () => {

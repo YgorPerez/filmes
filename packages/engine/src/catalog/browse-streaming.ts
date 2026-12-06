@@ -1,0 +1,172 @@
+// The Galeria's streaming filter (#559, map #452). Where a film is offered
+// in Brazil is asked per film, on demand and cached 7 days (#478), so it
+// cannot be a WHERE over the whole Catálogo: the engine walks the other
+// filters' result in the page's order, asks each film's offers and keeps
+// the ones a service offers by subscription, free or with ads, as Só o que
+// temos does (#496); rent and buy do not count. A page stops when it is
+// full or after `[watch_providers] reach` films looked at, and the cursor
+// goes on from the last film looked at. Without the TMDB key the filter is
+// off, with a warning.
+
+import { Effect, Schema } from 'effect'
+import { Environment } from '../runtime/Environment.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import { Tmdb } from '../sources/Tmdb.ts'
+import type { WatchProviders } from '../sources/WatchProviders.ts'
+import type { SqliteError } from '../sqlite/Sqlite.ts'
+
+/** A streaming service the Galeria can filter by. */
+export interface BrowseService {
+  /** TMDB's provider id. */
+  readonly id: number
+  readonly name: string
+}
+
+/** How far a page under the streaming filter looked. */
+export interface BrowseStreaming {
+  /** Films looked at from the first page to this one. */
+  readonly looked: number
+  /** Whether this page stopped at the reach before it was full: there may
+   * be more on the next. */
+  readonly stopped: boolean
+}
+
+const STREAMING_OFF =
+  'O filtro de streaming não vale agora: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.'
+
+/** The asked services, each once, or null with none. Fails
+ * `invalid_usage` on one that is not a TMDB provider id. */
+export const servicesOf = (
+  services: ReadonlyArray<number> | undefined,
+): Effect.Effect<ReadonlySet<number> | null, EngineError> =>
+  services === undefined || services.length === 0
+    ? Effect.succeed(null)
+    : services.every((id) => Number.isSafeInteger(id) && id > 0)
+      ? Effect.succeed(new Set(services))
+      : engineError(
+          'invalid_usage',
+          'services: cada serviço é o id de um provedor do TMDB',
+        )
+
+/** Whether the filter can run: without the TMDB key it warns and is off. */
+export const streamingOn: Effect.Effect<boolean, never, Environment | Run> =
+  Effect.gen(function* () {
+    const { sourceKeys } = yield* Environment
+    if (sourceKeys.FILMES_TMDB_CHAVE !== undefined) return true
+    yield* (yield* Run).warn(STREAMING_OFF)
+    return false
+  })
+
+const onService = (
+  offers: WatchProviders | null,
+  services: ReadonlySet<number>,
+) =>
+  offers !== null &&
+  [...offers.flatrate, ...offers.free, ...offers.ads].some((offer) =>
+    services.has(offer.id),
+  )
+
+/** A film's place in the order, where the next page starts after. */
+export interface Position {
+  readonly key: number | string
+  readonly id: string
+}
+
+/** A film the walk looks at, with its place in the order. */
+export interface WalkRow {
+  readonly id: string
+  readonly position: Position
+}
+
+export interface Walk<Row> {
+  readonly kept: ReadonlyArray<Row>
+  /** Where the next page starts after, or null at the end. */
+  readonly next: Position | null
+  readonly looked: number
+  readonly stopped: boolean
+}
+
+/** The films asked in one batch. */
+const BATCH = 24
+
+/** Looks at `rows` in order, keeping those `offers` put on one of
+ * `services`, until `room` are kept: the kept, how many were looked at,
+ * and whether some were left unlooked. */
+function scan<Row>(
+  rows: ReadonlyArray<Row>,
+  offers: ReadonlyArray<WatchProviders | null>,
+  services: ReadonlySet<number>,
+  room: number,
+) {
+  const kept: Row[] = []
+  let looked = 0
+  while (looked < rows.length && kept.length < room) {
+    const row = rows[looked]
+    if (row !== undefined && onService(offers[looked] ?? null, services))
+      kept.push(row)
+    looked += 1
+  }
+  return { kept, looked, left: looked < rows.length }
+}
+
+/** Walks the films after `from` (`fetch` gives up to `n` of them in the
+ * order) and keeps those on one of `services`, until `limit` are kept or
+ * `reach` were looked at. */
+export const walkServices = <Row extends WalkRow, E, R>(
+  services: ReadonlySet<number>,
+  bounds: { readonly limit: number; readonly reach: number },
+  from: Position | null,
+  fetch: (after: Position | null, n: number) => Effect.Effect<Row[], E, R>,
+): Effect.Effect<Walk<Row>, E | EngineError | SqliteError, R | Tmdb | Run> =>
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb
+    const kept: Row[] = []
+    let at = from
+    let looked = 0
+    let more = true
+    while (more && kept.length < bounds.limit && looked < bounds.reach) {
+      const n = Math.min(BATCH, bounds.reach - looked)
+      const rows = yield* fetch(at, n)
+      const offers = yield* Effect.forEach(
+        rows,
+        (row) => tmdb.watchProviders(row.id),
+        { concurrency: ON_DEMAND_CONCURRENCY },
+      )
+      const batch = scan(rows, offers, services, bounds.limit - kept.length)
+      kept.push(...batch.kept)
+      looked += batch.looked
+      at = rows[batch.looked - 1]?.position ?? at
+      more = rows.length === n || batch.left
+    }
+    return {
+      kept,
+      next: more ? at : null,
+      looked,
+      stopped: more && kept.length < bounds.limit,
+    }
+  })
+
+const Services = Schema.Struct({
+  only_ours: Schema.Struct({
+    services: Schema.Record(Schema.String, Schema.Int),
+  }),
+})
+
+/** The services the Leitura do pedido knows (`[only_ours.services]` of
+ * `request_reading.toml`), by provider id, with the first name each has. */
+export const browseServices: Effect.Effect<
+  ReadonlyArray<BrowseService>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
+  const file = yield* (yield* Environment).readConfig(
+    'request_reading',
+    Services,
+  )
+  const named = new Map<number, string>()
+  for (const [name, id] of Object.entries(file.only_ours.services))
+    if (!named.has(id)) named.set(id, name)
+  return [...named].map(([id, name]) => ({ id, name }))
+})

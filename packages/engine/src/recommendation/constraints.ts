@@ -13,8 +13,8 @@
 //   returns `{}` when it does not use it). `pending` is for a Restrição that
 //   needs an on-demand source (OMDb, Does the Dog Die): the film enters the
 //   order and is resolved only if it reaches the top `[constraints]
-//   on_demand_reach` (`consult` true); after that, `resolve` decides without
-//   asking.
+//   on_demand_reach` (`consult` true), or of its own `reach`; after that,
+//   `resolve` decides without asking.
 // - A film missing from `evaluate`'s answer is out.
 // - A Restrição with a `candidateLimit` runs after the other local filters.
 //   It returns matches in preference order and cuts after resolving their
@@ -61,6 +61,10 @@ export const CONSTRAINT_ORDER = [
   'no_mood', // nada de um Clima (#272, after Python left)
   'only_mood', // só de um Clima (#444)
   'series_order', // serie_na_ordem (#165, after Python left)
+  'only_ours', // só o que temos (#496)
+  'watchlist_only', // só das listas (#504)
+  'tag', // tag pedida (#587): pulls, removes nothing
+  'only_tag', // só de uma tag (#587)
 ] as const
 export type ConstraintName = (typeof CONSTRAINT_ORDER)[number]
 
@@ -170,6 +174,9 @@ export interface Constraint {
     films: ReadonlyMap<string, Candidate>,
   ) => ConstraintEffect<ReadonlyMap<string, Verdict>>
   readonly candidateLimit?: (weights: Weights) => number
+  /** The places that ask its source, when not `[constraints]
+   * on_demand_reach` (Só o que temos asks further, #496). */
+  readonly reach?: (weights: Weights) => number
   /** Only called for a film `evaluate` left pending. */
   readonly resolve?: (
     context: ConstraintContext,
@@ -237,17 +244,20 @@ export interface ConstraintSet {
    * the later its Restrição is in `RELAX_ORDER`: it comes after. */
   readonly tierOf: (filmId: string) => number
   /** The first `count` items of the order whose film passes the on-demand
-   * Restrições. Only the films in the first `reach` places ask a source;
-   * for the others, `resolve` decides without asking. */
+   * Restrições. Only the films in the first `reach` places (or a
+   * Restrição's own `reach`) ask a source; for the others, `resolve`
+   * decides without asking. */
   readonly approve: <A>(
     ordered: ReadonlyArray<A>,
     count: number,
     reach: number,
     filmOf: (item: A) => Candidate,
   ) => ConstraintEffect<ReadonlyArray<A>>
+  /** Whether the film passes its pending Restrições, at `place` in the
+   * order (0 for a film that always asks: a kept one). */
   readonly passesOnDemand: (
     film: Candidate,
-    consult: boolean,
+    place: number,
   ) => ConstraintEffect<boolean>
   /** The Restrições' warnings about the finished list. */
   readonly listWarnings: (found: number, count: number) => ReadonlyArray<string>
@@ -308,15 +318,17 @@ const countDrop = (
 const warmOnDemand = (
   context: ConstraintContext,
   state: SetState,
-  films: ReadonlyArray<Candidate>,
+  films: ReadonlyArray<readonly [Candidate, number]>,
+  reach: number,
 ): ConstraintEffect<void> =>
   Effect.forEach(
     films,
-    (film) =>
+    ([film, place]) =>
       Effect.forEach(
         state.pending.get(film.id) ?? [],
         (constraint) =>
-          constraint.resolve === undefined
+          constraint.resolve === undefined ||
+          place >= reachOf(context, constraint, reach)
             ? Effect.void
             : Effect.asVoid(constraint.resolve(context, film, true)),
         { discard: true },
@@ -324,9 +336,17 @@ const warmOnDemand = (
     { concurrency: ON_DEMAND_CONCURRENCY, discard: true },
   )
 
+/** The places where `constraint` asks its source: its own reach, or the
+ * one given. */
+const reachOf = (
+  context: ConstraintContext,
+  constraint: Constraint,
+  reach: number = context.weights.constraints.on_demand_reach,
+) => constraint.reach?.(context.weights) ?? reach
+
 const passesOnDemandIn =
-  (context: ConstraintContext, state: SetState) =>
-  (film: Candidate, consult: boolean): ConstraintEffect<boolean> =>
+  (context: ConstraintContext, state: SetState, reach?: number) =>
+  (film: Candidate, place: number): ConstraintEffect<boolean> =>
     Effect.gen(function* () {
       const found: Evidence[] = []
       for (const constraint of state.pending.get(film.id) ?? []) {
@@ -334,7 +354,11 @@ const passesOnDemandIn =
           throw new TypeError(
             `the constraint ${constraint.name} left a film pending and cannot resolve it`,
           )
-        const verdict = yield* constraint.resolve(context, film, consult)
+        const verdict = yield* constraint.resolve(
+          context,
+          film,
+          place < reachOf(context, constraint, reach),
+        )
         if (verdict._tag === 'Drop') {
           countDrop(state, constraint, verdict, film.id)
           return false
@@ -357,7 +381,6 @@ const limitVerdicts = (
 ) =>
   Effect.gen(function* () {
     const passesOnDemand = passesOnDemandIn(context, state)
-    const reach = context.weights.constraints.on_demand_reach
     const selected = new Map<string, Pass>()
     let position = 0
     for (const [filmId, verdict] of verdicts) {
@@ -369,10 +392,10 @@ const limitVerdicts = (
         verdict._tag === 'Drop'
       )
         continue
-      const consult = position < reach || kept(filmId)
+      const place = kept(filmId) ? 0 : position
       position++
       if (state.pending.has(filmId)) {
-        const passes = yield* passesOnDemand(film, consult)
+        const passes = yield* passesOnDemand(film, place)
         state.pending.delete(filmId)
         if (!passes) {
           alive.delete(filmId)
@@ -519,21 +542,28 @@ export const makeConstraintSet = (
     approve: (ordered, count, reach, filmOf) =>
       Effect.gen(function* () {
         const approved: (typeof ordered)[number][] = []
+        const passes = passesOnDemandIn(context, state, reach)
+        const furthest = Math.max(
+          reach,
+          ...constraints.map((c) => reachOf(context, c, reach)),
+        )
         let warmed = 0
         for (const [position, item] of ordered.entries()) {
           if (approved.length === count) break
           // The next films the list still needs are all asked whatever
           // they answer, so they ask the source at once (#438).
-          if (position >= warmed && position < reach) {
-            warmed = Math.min(position + count - approved.length, reach)
+          if (position >= warmed && position < furthest) {
+            warmed = Math.min(position + count - approved.length, furthest)
             yield* warmOnDemand(
               context,
               state,
-              ordered.slice(position, warmed).map(filmOf),
+              ordered
+                .slice(position, warmed)
+                .map((next, i) => [filmOf(next), position + i] as const),
+              reach,
             )
           }
-          if (yield* passesOnDemand(filmOf(item), position < reach))
-            approved.push(item)
+          if (yield* passes(filmOf(item), position)) approved.push(item)
         }
         return approved
       }),

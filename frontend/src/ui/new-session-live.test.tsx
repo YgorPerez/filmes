@@ -14,6 +14,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { POST_FAILED } from './kit/status'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
@@ -46,11 +49,19 @@ vi.mock('./kit/film-search', () => ({
   },
 }))
 
+// The Grade de sementes's server functions (#499), answered from its
+// fixture.
+vi.mock('#/content/seed-grid', async () => ({
+  seedLoaders: (await import('./seed-grid.fixture')).fixtureLoaders(),
+}))
+
 const OPTIONS = {
   people: [{ person: 'bruno', name: 'Bruno', owner: true }],
   moods: [],
   noMoods: [],
   presets: [],
+  sliders: [POPULARITY],
+  popularTags: POPULAR_TAGS,
 }
 
 beforeEach(() => {
@@ -72,7 +83,10 @@ it('searches a whole IMDb id as it is typed, and Enter there sends nothing', asy
   form().addEventListener('submit', sent)
 
   await user.click(screen.getByText(SESSIONS.form.searchFold))
-  await user.type(screen.getByRole('searchbox'), 'tt9000102{Enter}')
+  await user.type(
+    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    'tt9000102{Enter}',
+  )
 
   expect(
     await screen.findByRole('button', { name: 'Usar Maré Baixa (2015)' }),
@@ -124,7 +138,10 @@ it('names the films that came by id, and searches nothing under 2 letters', asyn
     }),
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
-  await user.type(screen.getByRole('searchbox'), 'm')
+  await user.type(
+    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    'm',
+  )
   expect(searched).toEqual(['tt9000102'])
 })
 
@@ -177,7 +194,12 @@ it.each([
 
 it('says the search failed when the server fails it', async () => {
   render(<NewSession options={OPTIONS} />)
-  await userEvent.setup().type(screen.getByRole('searchbox'), 'tt0000000')
+  await userEvent
+    .setup()
+    .type(
+      screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+      'tt0000000',
+    )
 
   expect((await screen.findByRole('alert')).textContent).toBe(
     CATALOG_SEARCH.refusals.indisponivel,
@@ -218,4 +240,32 @@ it('keeps the id of a film it cannot name', async () => {
   expect(
     screen.getByRole('button', { name: CATALOG_SEARCH.remove('tt0000000') }),
   ).toBeTruthy()
+})
+
+it('opens the Painel from its line, and Pronto or Esc closes it', async () => {
+  render(<NewSession options={OPTIONS} />)
+  const user = userEvent.setup()
+  const panel = document.getElementById('painel')
+  expect(panel?.className).toContain('max-[899px]:hidden')
+  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  expect(panel?.className).toContain('max-[899px]:fixed')
+  expect(document.activeElement).toBe(panel)
+  await user.click(screen.getByRole('button', { name: DJ_PANEL.done }))
+  expect(panel?.className).toContain('max-[899px]:hidden')
+  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  await user.keyboard('{Escape}')
+  expect(panel?.className).toContain('max-[899px]:hidden')
+})
+
+it('two tiles of the grid go to "Parecido com", and the Painel’s line names them (#499)', async () => {
+  render(<NewSession options={OPTIONS} attendees={['bruno']} />)
+  const user = userEvent.setup()
+  await user.click(
+    await screen.findByRole('button', { name: /^O Farol de Areia/u }),
+  )
+  await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
+  expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
+  expect(screen.getByRole('link', { name: /^Painel:/u }).textContent).toContain(
+    'parecidos com O Farol de Areia (2012) e Maré Baixa (2015)',
+  )
 })

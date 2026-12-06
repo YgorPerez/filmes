@@ -346,6 +346,9 @@ export const imdbRatingStrength = (): Strength => 'strong'
  * the bonus already grows with the votes. */
 export const popularityStrength = (): Strength => 'strong'
 
+/** A film's year, for the slider Novo ↔ Clássico, is exact metadata. */
+export const eraStrength = (): Strength => 'strong'
+
 /** A Wikidata award or nomination is exact metadata. */
 export const awardStrength = (): Strength => 'strong'
 
@@ -432,3 +435,7 @@ export const isOlderThan = (
         (day.month === limit.month && day.day < limit.day)))
   )
 }
+
+/** "indicado por X" (#506) says who put the film forward: a fact of the
+ * Session, as exact as an award. It weighs nothing on the order. */
+export const nominationStrength = (): Strength => 'strong'

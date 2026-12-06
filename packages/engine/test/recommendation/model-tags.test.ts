@@ -12,7 +12,7 @@
 // (Thriller; suspense 0.65, funny 0.45). More votes from the first to the
 // last.
 
-import { appendFileSync, cpSync, readFileSync } from 'node:fs'
+import { appendFileSync, cpSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
@@ -22,24 +22,7 @@ import {
   type RecommendRequest,
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
-import { engineRecommendation, titles } from './support.ts'
-
-/** Rebuilds the fixture over a catalog copy with the six films. */
-const addModelTags = async (fixture: Fixture): Promise<void> => {
-  const catalog = join(fixture.root, 'catalog')
-  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
-  for (const file of ['filmes.csv', 'generos_imdb.csv', 'tags_do_modelo.csv']) {
-    const csv = readFileSync(
-      join(ROOT, 'tests/fixture/model_tags', file),
-      'utf8',
-    )
-    appendFileSync(
-      join(catalog, file),
-      file === 'tags_do_modelo.csv' ? csv : csv.slice(csv.indexOf('\n') + 1),
-    )
-  }
-  await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
-}
+import { addModelTags, engineRecommendation, titles } from './support.ts'
 
 const ask = (
   fixture: Fixture,

@@ -1,5 +1,5 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import { chosenMoods, hasMarks, type Marks } from './billboard-marks'
 import { buttonVariants } from './kit/button-variants'
@@ -194,12 +194,15 @@ export function ReplyBox({
   kept,
   onAddition,
   onMoods,
+  panel,
 }: {
   billboard: BillboardModel
   marks: Marks
   kept: boolean
   onAddition: (text: string) => void
   onMoods: (moods: string[]) => void
+  /** The Painel's fold, under the Climas (#495). */
+  panel?: ReactNode
 }) {
   return (
     <section
@@ -229,6 +232,7 @@ export function ReplyBox({
       {billboard.moodChoices.length > 0 && (
         <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
       )}
+      {panel}
       {/* No Copiar pro chat here: the web sends the reply itself (#272),
           and in Claude, Copiar shows in the bar when Enviar cannot go
           (#277). */}
@@ -286,25 +290,29 @@ function Unread({ unread, column }: { unread: Unread; column: string }) {
   )
 }
 
-/** What was marked, and the Climas chosen in bold. */
+/** What was marked, and the Climas and the Painel chosen in bold. */
 function Marked({
   summary,
   moods,
+  panel,
 }: {
   summary: string
   moods: readonly string[] | null
+  panel: readonly string[] | null
 }) {
+  const chosen = [
+    moods !== null && reply.moodsChosen(moods),
+    panel !== null && reply.panelChosen(panel),
+  ].filter((item): item is string => typeof item === 'string')
   return (
     <p className="min-w-0 text-meta text-ink-2">
-      {summary || (moods === null ? reply.hint : '')}
-      {moods !== null && (
-        <>
-          {summary !== '' && ' · '}
-          <strong className="font-bold text-ink">
-            {reply.moodsChosen(moods)}
-          </strong>
-        </>
-      )}
+      {summary || (chosen.length === 0 ? reply.hint : '')}
+      {chosen.map((item, i) => (
+        <span key={item}>
+          {(summary !== '' || i > 0) && ' · '}
+          <strong className="font-bold text-ink">{item}</strong>
+        </span>
+      ))}
     </p>
   )
 }
@@ -314,6 +322,9 @@ type ReplyBarProps = {
   /** The Climas the Dono chose, when they are not the version's: in bold,
    * since they redo the whole list (#277). */
   moods?: readonly string[] | null
+  /** The Painel's steps the Dono chose, when it is not the version's: in
+   * bold, as the Climas (#495). */
+  panel?: readonly string[] | null
   message: string
   onSend?: () => void
   place: BarPlace
@@ -334,6 +345,7 @@ type ReplyBarProps = {
 export function ReplyBar({
   summary,
   moods = null,
+  panel = null,
   message,
   onSend,
   place,
@@ -356,7 +368,7 @@ export function ReplyBar({
         <Unread unread={unread} column={column} />
       ) : (
         <div className={`flex items-center justify-between gap-md ${column}`}>
-          <Marked summary={summary} moods={moods} />
+          <Marked summary={summary} moods={moods} panel={panel} />
           <SendButton
             onSend={onSend}
             sending={sending}

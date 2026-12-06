@@ -55,6 +55,7 @@ export type FilmSheet = Pick<
   BillboardFilm,
   | 'imdbUrl'
   | 'trailer'
+  | 'watchProviders'
   | 'imdbRatingText'
   | 'votesText'
   | 'chips'
@@ -101,6 +102,9 @@ export async function filmSheets(
 const sheetOf = (film: BillboardFilm): FilmSheet => ({
   imdbUrl: film.imdbUrl,
   ...(film.trailer !== undefined && { trailer: film.trailer }),
+  ...(film.watchProviders !== undefined && {
+    watchProviders: film.watchProviders,
+  }),
   imdbRatingText: film.imdbRatingText,
   votesText: film.votesText,
   chips: film.chips,
@@ -191,7 +195,10 @@ async function shownTitles(
 /** One Session's Votos and redo at a time, in this process. */
 const queues = new Map<string, Promise<unknown>>()
 
-function oneAtATime<A>(session: string, task: () => Promise<A>): Promise<A> {
+export function oneAtATime<A>(
+  session: string,
+  task: () => Promise<A>,
+): Promise<A> {
   const run = (queues.get(session) ?? Promise.resolve()).then(task, task)
   const settled = run.catch(() => undefined)
   queues.set(session, settled)
