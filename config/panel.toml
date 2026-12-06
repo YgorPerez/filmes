@@ -60,3 +60,18 @@ steps = [
 weight = 0.1
 new_from = [2000, 2015]
 classic_until = [1999, 1979]
+
+# Pedido ↔ Gosto (#490): o número multiplica todo bônus do pedido (os Climas
+# e as tags pedidas, e as linhas das outras réguas). Os bônus do próprio
+# filme (nota do IMDb, prêmios, listas curadas, crítica, para ver em grupo
+# ou sozinho) não mudam, nem a utilidade, os Vetos e as Restrições.
+[request]
+label = "Pedido ↔ Gosto"
+default = 3
+steps = [
+  { label = "mais o pedido", value = 2 },
+  { label = "pedido", value = 1.5 },
+  { label = "equilibrado", value = 1 },
+  { label = "gosto", value = 0.5 },
+  { label = "mais o gosto", value = 0.25 },
+]
