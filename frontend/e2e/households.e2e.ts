@@ -138,7 +138,8 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   )
   await snap(page, info, 'sessoes-nova-casa')
 
-  await page.getByRole('button', { name: 'Recomendar' }).click()
+  // "Abrir outra" when the Dono already has an open Session of today (#548).
+  await page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
   await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
   const id = decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
