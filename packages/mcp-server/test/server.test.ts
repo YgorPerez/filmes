@@ -28,6 +28,7 @@ describe('the server', () => {
         'search_catalog',
         'content_notes',
         'releases',
+        'shelves',
         'person',
         'import',
         'import_queue',
