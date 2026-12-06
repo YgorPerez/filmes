@@ -69,6 +69,7 @@ export const HOUSEHOLD: HouseholdPage = {
     offered: STREAMING_SERVICES,
   },
   history: {
+    reviewYears: [2025],
     satisfaction: [
       { person: 'bruno', name: 'Bruno', value: 0.4444, sessions: 2 },
       { person: 'iara', name: 'Iara', value: 1, sessions: 2 },
