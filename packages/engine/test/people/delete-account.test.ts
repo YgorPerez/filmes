@@ -15,11 +15,13 @@ import {
   billboard,
   block,
   castVotes,
+  comment,
   diaryAdd,
   dismissFlag,
   flag,
   follow,
   followers,
+  heart,
   hide,
   listCreate,
   profileHide,
@@ -471,6 +473,115 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
         list.id,
       ),
     ]).toEqual([])
+  })
+
+  test('her Curtidas and Comentários públicos go, and those others left on her items too', async () => {
+    const fixture = useFixture()
+    const user = async (sub: string, name: string, isAdmin = false) => {
+      const { account, person } = await signUp(fixture, sub, name)
+      if (isAdmin) {
+        const path = `people/${person}.md`
+        fixture.docs.write(
+          path,
+          fixture.docs.read(path).replace(/^---\n/u, '---\nadmin: true\n'),
+        )
+      }
+      return { account, owner: person } satisfies RunOptions
+    }
+    const ana = await user('ana', 'Ana', true)
+    const beto = await user('beto', 'Beto')
+    const carla = await user('carla', 'Carla')
+    const hers = await fixture.ok(
+      diaryAdd({ film: 'tt9000101', writeup: 'O farol' }),
+      {},
+      ana,
+    )
+    const list = await fixture.ok(
+      listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
+      {},
+      ana,
+    )
+    const his = await fixture.ok(
+      diaryAdd({ film: 'tt9000102', writeup: 'A ponte' }),
+      {},
+      beto,
+    )
+    const herEntry = `diary:${hers.id}`
+    const herList = `list:${list.id}`
+    const hisEntry = `diary:${his.id}`
+    // Beto and Carla on her items; Ana and Carla on his.
+    await fixture.ok(heart({ target: herEntry }), {}, beto)
+    await fixture.ok(heart({ target: herList }), {}, carla)
+    await fixture.ok(heart({ target: hisEntry }), {}, carla)
+    await fixture.ok(heart({ target: hisEntry }), {}, ana)
+    const onHers = await fixture.ok(
+      comment({ target: herEntry, text: 'Lindo' }),
+      {},
+      beto,
+    )
+    await fixture.ok(comment({ target: herList, text: 'Boa lista' }), {}, carla)
+    const herSaying = await fixture.ok(
+      comment({ target: hisEntry, text: 'Ana aqui' }),
+      {},
+      ana,
+    )
+    const carlas = await fixture.ok(
+      comment({ target: hisEntry, text: 'Spam' }),
+      {},
+      carla,
+    )
+    // 000001 on her comment, 000002 on Beto's comment on her entry;
+    // 000003 on Carla's, which Ana hides as admin.
+    for (const [target, as] of [
+      [`comment:${herSaying.id}`, carla],
+      [`comment:${onHers.id}`, carla],
+      [`comment:${carlas.id}`, beto],
+    ] as const)
+      await fixture.ok(flag({ target, reason: 'spam' }), {}, as)
+    await fixture.ok(
+      hide({ target: `comment:${herSaying.id}`, reason: 'x' }),
+      {},
+      ana,
+    )
+    await fixture.ok(
+      hide({ target: `comment:${carlas.id}`, reason: 'spam' }),
+      {},
+      ana,
+    )
+
+    const before = join(fixture.root, 'before.sqlite')
+    copyFileSync(fixture.database, before)
+    await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, ana)
+    const reactions = () => [
+      ...rows(fixture.database, 'SELECT person, target FROM hearts'),
+      ...rows(fixture.database, 'SELECT id FROM public_comments'),
+    ]
+    const after = reactions()
+    // A database built before the deletion comes back on the next deploy.
+    copyFileSync(before, fixture.database)
+    await fixture.ok(reloadData)
+    expect(reactions()).toEqual(after)
+
+    expect(fixture.docs.exists('hearts/ana.md')).toBe(false)
+    expect(fixture.docs.read('hearts/beto.md')).not.toContain(herEntry)
+    const carlaHearts = fixture.docs.read('hearts/carla.md')
+    expect(carlaHearts).not.toContain(herList)
+    expect(carlaHearts).toContain(hisEntry)
+    expect(fixture.docs.list('comments')).toEqual([
+      `comments/diary/${his.id}/${carlas.id}.md`,
+    ])
+    for (const id of ['000001', '000002'])
+      expect(fixture.docs.exists(`moderation/flags/${id}.md`)).toBe(false)
+    const kept = fixture.docs.read('moderation/flags/000003.md')
+    expect(kept).toContain('resolved_by: pessoa-excluida')
+    const hidden = fixture.docs.read('moderation/hidden.md')
+    expect(hidden).not.toContain(herSaying.id)
+    expect(hidden).toContain(`comment:${carlas.id}`)
+    expect(hidden).toContain('by: pessoa-excluida')
+    expect(after).toEqual([
+      { person: 'carla', target: hisEntry },
+      { id: carlas.id },
+    ])
   })
 
   test('another Pessoa’s file that names her says "Pessoa excluída"', async () => {
