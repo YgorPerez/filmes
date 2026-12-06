@@ -33,6 +33,7 @@ import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
+import { Route as OwnerFilmeIdRouteImport } from './routes/_owner/filme/$id'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
@@ -183,6 +184,11 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
   id: '/votos',
   path: '/votos',
   getParentRoute: () => ParticiparRoute,
+} as any)
+const OwnerFilmeIdRoute = OwnerFilmeIdRouteImport.update({
+  id: '/filme/$id',
+  path: '/filme/$id',
+  getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   id: '/meu-gosto/',
@@ -368,6 +374,7 @@ export interface FileRoutesByFullPath {
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
+  '/filme/$id': typeof OwnerFilmeIdRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -422,6 +429,7 @@ export interface FileRoutesByTo {
   '/importar': typeof ImportarIndexRoute
   '/notas': typeof NotasIndexRoute
   '/participar': typeof ParticiparIndexRoute
+  '/filme/$id': typeof OwnerFilmeIdRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -479,6 +487,7 @@ export interface FileRoutesById {
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
+  '/_owner/filme/$id': typeof OwnerFilmeIdRoute
   '/_owner/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/_owner/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -536,6 +545,7 @@ export interface FileRouteTypes {
     | '/importar/'
     | '/notas/'
     | '/participar/'
+    | '/filme/$id'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
     | '/meu-gosto/notas'
@@ -590,6 +600,7 @@ export interface FileRouteTypes {
     | '/importar'
     | '/notas'
     | '/participar'
+    | '/filme/$id'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
     | '/meu-gosto/notas'
@@ -646,6 +657,7 @@ export interface FileRouteTypes {
     | '/importar/'
     | '/notas/'
     | '/participar/'
+    | '/_owner/filme/$id'
     | '/_owner/meu-gosto/fila'
     | '/_owner/meu-gosto/importar'
     | '/_owner/meu-gosto/notas'
@@ -882,6 +894,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParticiparVotosRouteImport
       parentRoute: typeof ParticiparRoute
     }
+    '/_owner/filme/$id': {
+      id: '/_owner/filme/$id'
+      path: '/filme/$id'
+      fullPath: '/filme/$id'
+      preLoaderRoute: typeof OwnerFilmeIdRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/meu-gosto/': {
       id: '/_owner/meu-gosto/'
       path: '/meu-gosto'
@@ -1098,6 +1117,7 @@ declare module '@tanstack/react-router' {
 interface OwnerRouteChildren {
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
+  OwnerFilmeIdRoute: typeof OwnerFilmeIdRoute
   OwnerMeuGostoFilaRoute: typeof OwnerMeuGostoFilaRoute
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
@@ -1115,6 +1135,7 @@ interface OwnerRouteChildren {
 const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerIndexRoute: OwnerIndexRoute,
+  OwnerFilmeIdRoute: OwnerFilmeIdRoute,
   OwnerMeuGostoFilaRoute: OwnerMeuGostoFilaRoute,
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
