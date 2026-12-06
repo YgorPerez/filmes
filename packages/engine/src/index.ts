@@ -880,3 +880,31 @@ export type {
   TasteFilm,
   TasteItem,
 } from './people/taste-analysis.ts'
+export {
+  canSee,
+  isPublic,
+  visibilityFor,
+  type SocialItem,
+  type Viewer,
+  type Visibility,
+} from './social/visibility.ts'
+export {
+  publicProfile,
+  setProfilePublic,
+  type PublicProfile,
+  type PublicProfileInput,
+  type SetProfilePublicInput,
+  type SetProfilePublicResult,
+} from './social/profile.ts'
+export {
+  FOLLOW_PAGE_SIZE,
+  follow,
+  followers,
+  following,
+  unfollow,
+  type FollowInput,
+  type FollowList,
+  type FollowListInput,
+  type FollowPerson,
+  type FollowResult,
+} from './social/follows.ts'
