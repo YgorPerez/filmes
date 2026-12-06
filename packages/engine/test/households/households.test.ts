@@ -97,6 +97,16 @@ test('a Pessoa who is not a Dono manages no Casa', async () => {
   })
 })
 
+test("never gives a Casa the slug of the app's new-Casa page", async () => {
+  const fixture = useFixture()
+  const made = await fixture.ok(
+    createHousehold({ name: 'Nova' }),
+    undefined,
+    AS_BRUNO,
+  )
+  expect(made.household).toBe('nova-2')
+})
+
 test('creates a Casa with its creator in it, renames it and deletes it, keeping its Sessions', async () => {
   const fixture = useFixture()
   const created = await fixture.ok(
