@@ -26,7 +26,14 @@ const FILM = {
 }
 const found = (films: (typeof FILM)[]) => ({
   query: 'cais',
-  found: { query: 'cais', films, people: [], genres: [], series: [], shows: [] },
+  found: {
+    query: 'cais',
+    films,
+    people: [],
+    genres: [],
+    series: [],
+    shows: [],
+  },
 })
 
 describe('NominatePage', () => {
