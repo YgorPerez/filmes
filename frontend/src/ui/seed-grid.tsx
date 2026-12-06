@@ -3,7 +3,7 @@ import type { SeedLoaders } from '#/content/seed-grid'
 import type { GridTile } from '#/platform/seed-grid'
 import { FilmCover } from './kit/film-cover'
 import { Icon } from './kit/icon'
-import type { ChosenFilm } from './person-parts'
+import type { ChosenFilm } from './film-lookup'
 import { SEED_GRID } from './seed-grid.copy'
 
 // The Grade de sementes (#499, map #455): "filmes como o de hoje", poster

@@ -3,7 +3,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { LoadFailed, NotFound } from './lost'
-import { AppShell, OutsideShell } from './shell'
+import { OutsideShell } from './outside-shell'
+import { AppShell } from './shell'
 
 const meta = {
   component: NotFound,

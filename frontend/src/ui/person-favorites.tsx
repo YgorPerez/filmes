@@ -3,7 +3,8 @@ import { FAVORITES_MAX } from '#/content/person-action'
 import type { FavoriteJson } from '@filmes/engine'
 import { FoldRow } from './kit/fold-row'
 import { Slip } from './kit/slip'
-import { ActionForm, Submit, TargetField } from './person-parts'
+import { ActionForm, Submit } from './person-parts'
+import { TargetField } from './film-lookup'
 import { FAVORITES } from './person-favorites.copy'
 
 // Favoritos on the Pessoa page (#660): up to 4 films she picked, in her
