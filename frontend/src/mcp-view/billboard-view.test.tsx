@@ -954,6 +954,19 @@ const confirmed = json({
   title: TONIGHT_FILM.title,
 })
 
+it('Hoje é este (#572): the compact Ficha técnica of tonight’s film', () => {
+  render(
+    <BillboardView
+      result={withTonight({ film: 'tt9000104', title: 'As Horas Lentas' })}
+      host={fakeHost(confirmed)}
+    />,
+  )
+  const tonight = within(screen.getByRole('region', { name: 'Hoje é este?' }))
+  expect(
+    tonight.getByText('Brasil · português · Marta Lume, Caio Pena, Lia Torres'),
+  ).toBeTruthy()
+})
+
 it('Hoje é este (#398): suggests the group order’s first film with its Motivo, and Confirmar records it and tells the chat', async () => {
   const host = fakeHost(confirmed)
   render(<BillboardView result={withTonight({})} host={host} />)
