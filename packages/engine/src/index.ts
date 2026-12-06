@@ -63,6 +63,12 @@ export {
 } from './catalog/film-card.ts'
 export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
 export {
+  watchProviders,
+  withWatchProviders,
+  type FilmWatchProviders,
+  type WatchProvidersRequest,
+} from './catalog/watch-providers.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
@@ -572,6 +578,14 @@ export {
   type FilmDetails,
   type Synopsis,
 } from './sources/Tmdb.ts'
+export {
+  JUSTWATCH_ATTRIBUTION,
+  JUSTWATCH_NAME,
+  WATCH_PROVIDER_KINDS,
+  type WatchProvider,
+  type WatchProviderKind,
+  type WatchProviders,
+} from './sources/WatchProviders.ts'
 export {
   personAdjust,
   personQuestions,
