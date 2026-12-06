@@ -409,7 +409,9 @@ describe('the rating screen and the Notas she has (#274)', () => {
     const user = userEvent.setup()
     const { rerender } = render(<RatingScreen queue={QUEUE} search={null} />)
     for (const rating of [3, 4, 5, 6, 7]) {
-      rerender(<Picked card={picked(`tt90010${rating}`, `Filme ${rating}`, 2000)} />)
+      rerender(
+        <Picked card={picked(`tt90010${rating}`, `Filme ${rating}`, 2000)} />,
+      )
       await user.click(card().getByRole('button', { name: `Nota ${rating}` }))
     }
     const bar = screen.getByRole('region', { name: RATINGS.bar })

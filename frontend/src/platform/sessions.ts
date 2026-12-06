@@ -184,7 +184,9 @@ export function sessionsFromEngine(
       if (presets.exitCode !== 0) return presets
       return ok({
         people: known.output.map((p) =>
-          rateable.output.has(p.person) ? { ...p, ratingMode: true as const } : p,
+          rateable.output.has(p.person)
+            ? { ...p, ratingMode: true as const }
+            : p,
         ),
         ...moodChoices(moods.output),
         presets: presets.output,

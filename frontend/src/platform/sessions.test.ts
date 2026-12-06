@@ -803,8 +803,10 @@ describe('sessionsFromEngine, the rating mode for each Presente (#571)', () => {
     try {
       const people = async (viewer: string | null) =>
         Object.fromEntries(
-          ((await requestOptions(sessionsFromEngine(engine, viewer)))?.people ?? [])
-            .map((p) => [p.person, p.ratingMode ?? false]),
+          (
+            (await requestOptions(sessionsFromEngine(engine, viewer)))
+              ?.people ?? []
+          ).map((p) => [p.person, p.ratingMode ?? false]),
         )
       // Every Pessoa of the fixture has fewer than 20 Notas. A Dono rates
       // only for herself: Vera is no one's to rate for but hers.

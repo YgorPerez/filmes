@@ -70,7 +70,9 @@ const guiding = (
   state: Parameters<typeof steps>[0] = {},
   ratings = 4,
   fewRatings = true,
-): Partial<HomeData> => ({ setup: { steps: steps(state), ratings, fewRatings } })
+): Partial<HomeData> => ({
+  setup: { steps: steps(state), ratings, fewRatings },
+})
 
 const link = (name: string | RegExp) => screen.getByRole('link', { name })
 const href = (name: string | RegExp) => link(name).getAttribute('href')

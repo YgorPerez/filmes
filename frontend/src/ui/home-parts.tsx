@@ -593,14 +593,7 @@ function FoldedConnector({ mcpUrl }: { mcpUrl: string | null }) {
 
 /** A skipped step: its title with "pulado · Retomar" on one line, the
  * whole line opening it again; open, "Retomar" reads "Fechar". */
-function Skipped({
-  step,
-  n,
-  person,
-  mcpUrl,
-  ratings,
-  fewRatings,
-}: StepProps) {
+function Skipped({ step, n, person, mcpUrl, ratings, fewRatings }: StepProps) {
   const { guide } = HOME
   const copy = guide.steps[step.step]
   return (

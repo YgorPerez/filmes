@@ -29,7 +29,11 @@ export const SkippedTaste: Story = {
 export const ConnectorDone: Story = {
   args: {
     start: {
-      setup: setupOf({ taste: 'done', import: 'done', connector: 'done' }, 30, false),
+      setup: setupOf(
+        { taste: 'done', import: 'done', connector: 'done' },
+        30,
+        false,
+      ),
       mcpUrl: MCP_URL,
     },
   },
