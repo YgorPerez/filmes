@@ -595,6 +595,14 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   people_quota: 'limite-pessoas',
   sessions_quota: 'indisponivel',
   imports_quota: 'indisponivel',
+  // Not met on create: Moderação (#603).
+  self_block: 'indisponivel',
+  self_flag: 'indisponivel',
+  not_admin: 'indisponivel',
+  invalid_target: 'indisponivel',
+  invalid_reason: 'indisponivel',
+  text_required: 'indisponivel',
+  text_too_long: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
