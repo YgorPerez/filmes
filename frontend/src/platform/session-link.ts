@@ -28,12 +28,15 @@ import {
   type WatchProviders,
   type YamlMapping,
 } from '@filmes/engine'
+import { field } from '#/content/form-fields'
 import {
   sessionLinkPath,
+  sessionLinkSearch,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { openAuthDatabase } from './auth-database'
 import { linkWanted, type WantedList } from './household-list'
+import { fromThisSite } from './same-site'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
@@ -401,4 +404,22 @@ export async function resolveSessionLink(
         }
       : { films: [], left: [], questions: 0 }),
   }
+}
+
+/** A form posted from the link with its Presente: 403 from another site,
+ * else the form and the link's address it names (still unchecked; the
+ * caller revalidates it with `resolveSessionLink`). */
+export async function linkPost(
+  request: Request,
+  origin: string | undefined,
+): Promise<Response | { form: FormData; search: SessionLinkSearch }> {
+  if (!fromThisSite(request, origin))
+    return new Response('Origem recusada', { status: 403 })
+  const form = await request.formData()
+  const search = sessionLinkSearch({
+    sessao: field(form, 'sessao'),
+    chave: field(form, 'chave'),
+    presente: field(form, 'presente'),
+  })
+  return { form, search }
 }
