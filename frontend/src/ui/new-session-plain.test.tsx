@@ -14,6 +14,7 @@ const OPTIONS = {
   moods: [],
   noMoods: [],
   presets: [],
+  today: null,
 }
 
 const SEARCH = {

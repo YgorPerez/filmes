@@ -27,6 +27,7 @@ import type { Weights } from '../runtime/Weights.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { targetOf } from '../sqlite/vocabulary.ts'
+import type { TagRemoval } from './constraints.ts'
 
 export interface TagGroup {
   /** How it reads, in Portuguese ("comédia boba"). */
@@ -173,14 +174,15 @@ const entityPaths = (
 export type TagMinimums = Pick<Weights, 'tag_vetoes' | 'model_tags'>
 
 /** The films a tag group takes: an IMDb genre of the group and a tag at
- * the minimums. `key` is the group's English key.
- * `within`, a JSON list of film ids, limits the answer to those films. */
-export const markedByGroup = (
+ * the minimums, each with the first tag found (#537). `key` is the group's
+ * English key. `within`, a JSON list of film ids, limits the answer to
+ * those films. */
+export const taggedByGroup = (
   db: Connection,
   key: string,
   minimums: TagMinimums,
   within?: string,
-): Effect.Effect<Set<string>, EngineError | SqliteError, Environment> =>
+): Effect.Effect<Map<string, string>, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const group = (yield* readTagGroups).get(key)
     if (group === undefined) {
@@ -191,28 +193,20 @@ export const markedByGroup = (
     }
     const tags = group.tags.map((tag) => tag.toLowerCase())
     const scope = scopeOf(within)
-    const marked = yield* column(
-      db,
-      'filme_id',
-      `SELECT filme_id FROM genoma WHERE relevancia >= ? AND tag IN (${marks(tags)})${scope.test}`,
-      [minimums.tag_vetoes.min_relevance, ...tags, ...scope.params],
-    )
-    for (const [sql, minimum] of [
-      [
-        `SELECT filme_id FROM tags_movielens WHERE usuarios >= ? AND tag IN (${marks(tags)})${scope.test}`,
-        minimums.tag_vetoes.min_users,
-      ],
-      [
-        `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)})${scope.test}`,
-        minimums.model_tags.min_removal,
-      ],
+    const marked = new Map<string, string>()
+    for (const [table, measure, minimum] of [
+      ['genoma', 'relevancia', minimums.tag_vetoes.min_relevance],
+      ['tags_movielens', 'usuarios', minimums.tag_vetoes.min_users],
+      ['tags_do_modelo', 'confianca', minimums.model_tags.min_removal],
     ] as const)
-      for (const film of yield* column(db, 'filme_id', sql, [
+      for (const row of yield* db.all(
+        `SELECT filme_id, tag FROM ${table} WHERE ${measure} >= ? AND tag IN (${marks(tags)})${scope.test} ORDER BY filme_id, ${measure} DESC, tag`,
         minimum,
         ...tags,
         ...scope.params,
-      ]))
-        marked.add(film)
+      ))
+        if (!marked.has(text(row, 'filme_id')))
+          marked.set(text(row, 'filme_id'), text(row, 'tag'))
     if (group.imdbGenres.length === 0) return marked
     const ofGenre = yield* column(
       db,
@@ -220,7 +214,7 @@ export const markedByGroup = (
       `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(group.imdbGenres)})${scope.walk}`,
       [...group.imdbGenres, ...scope.params],
     )
-    return new Set([...marked].filter((film) => ofGenre.has(film)))
+    return new Map([...marked].filter(([film]) => ofGenre.has(film)))
   })
 
 /** A Veto the request contradicts, which removed nothing. */
@@ -244,13 +238,20 @@ export const applyVetoes = <A>(
     readonly remaining: ReadonlyMap<string, A>
     readonly acted: ReadonlyArray<VetoReport>
     readonly lifted: ReadonlyArray<LiftedVeto>
+    /** Film → the tag of the Veto by tag group that removed it (#537). */
+    readonly removedByTag: ReadonlyMap<string, TagRemoval>
   },
   EngineError | SqliteError,
   Environment
 > =>
   Effect.gen(function* () {
     if (attendees.length === 0)
-      return { remaining: candidates, acted: [], lifted: [] }
+      return {
+        remaining: candidates,
+        acted: [],
+        lifted: [],
+        removedByTag: new Map(),
+      }
     const vetoes = yield* db.all(
       `SELECT pessoa, texto, alvo, rotulo FROM vetos WHERE pessoa IN (${marks(attendees)}) ORDER BY pessoa, data, fato_id`,
       ...attendees,
@@ -258,6 +259,7 @@ export const applyVetoes = <A>(
     const remaining = new Map(candidates)
     const acted: VetoReport[] = []
     const liftedVetoes: LiftedVeto[] = []
+    const removedByTag = new Map<string, TagRemoval>()
     // Only the Candidates can be removed, so SQL looks at no other film.
     const within = JSON.stringify([...candidates.keys()])
     for (const veto of vetoes) {
@@ -270,8 +272,11 @@ export const applyVetoes = <A>(
         })
         continue
       }
+      const tagged = isTagGroup(target)
+        ? yield* taggedByGroup(db, target, minimums, within)
+        : new Map<string, string>()
       const paths: Paths = isTagGroup(target)
-        ? [['tags', yield* markedByGroup(db, target, minimums, within)]]
+        ? [['tags', new Set(tagged.keys())]]
         : yield* entityPaths(db, target, scopeOf(within))
       const byPath: Partial<Record<VetoPath, number>> = {}
       const removed = new Set<string>()
@@ -282,7 +287,12 @@ export const applyVetoes = <A>(
         byPath[path] = added.length
         for (const film of added) removed.add(film)
       }
-      for (const film of removed) remaining.delete(film)
+      for (const film of removed) {
+        remaining.delete(film)
+        const tag = tagged.get(film)
+        if (tag !== undefined)
+          removedByTag.set(film, { constraint: 'veto', tag })
+      }
       if (removed.size > 0)
         acted.push({
           person: text(veto, 'pessoa'),
@@ -293,5 +303,5 @@ export const applyVetoes = <A>(
           byPath,
         })
     }
-    return { remaining, acted, lifted: liftedVetoes }
+    return { remaining, acted, lifted: liftedVetoes, removedByTag }
   })
