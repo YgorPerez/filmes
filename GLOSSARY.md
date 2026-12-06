@@ -71,6 +71,10 @@ _Evitar_: filtro, veto da sessão
 Um filme que a Sessão traz de volta por cima das Restrições de tag (nada triste, nada lento, nada violento, nada de um Clima): ele passa por todas elas, mas não por um Veto nem pelo "só filmes que ninguém viu". Fica em `contexto.restricoes` da versão e os refazeres a herdam.
 _Evitar_: liberado, perdão
 
+**Trazer de volta** [bring back, `bringBack`]:
+O gesto do Cartaz que pede um filme que uma Restrição de tag tirou da versão (`trazer:` no texto do Cartaz). O refazer o põe nas Exceções e o acrescenta depois dos filmes da tela; o resto fica.
+_Evitar_: desfazer, restaurar
+
 **Série na ordem** [series order, `series_order`; modo [mode: `previous`, `all`, `off`]]:
 A Restrição, ligada por padrão, que tira a continuação de uma série de filmes quando algum Presente não viu o filme antes dela. A série é a do Wikidata com classe "série de filmes"; franquia (Marvel, Star Wars) não conta. A ordem vem da data de estreia, e data igual ou ausente não põe um filme antes do outro. Três modos: só se viram o anterior (o padrão), só se viram todos os anteriores, ou tanto faz. O filme só sai; o anterior não é empurrado para a lista.
 _Evitar_: sequência, franquia, saga

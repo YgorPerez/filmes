@@ -590,6 +590,19 @@ describe('the chat follow-up message, alone, none or long', () => {
     expect(long?.context).toHaveLength(8000)
   })
 
+  it('a film brought back is said by title, and its id goes to the context (#538)', () => {
+    const message = replyMessage(
+      { ...REPLY, dropped: [], keep: [], bringBack: ['tt9000601'] },
+      people,
+      false,
+      new Map([['tt9000601', 'Pequenos Milagres']]),
+    )
+    expect(message?.text.split('\n')[0]).toBe(
+      'Traz de volta Pequenos Milagres. Refaz a lista?',
+    )
+    expect(message?.context).toContain('trazer de volta: tt9000601')
+  })
+
   it('a second send of the version says it replaces the first', () => {
     const again = replyMessage(REPLY, people, true)
     expect(again?.text.split('\n')[0]).toBe(

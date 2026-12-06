@@ -5,7 +5,8 @@
 // acrescentar came or the Dono chose other Climas, the Recomendação is
 // redone with the films that stay (`recommendSession` with `keep`, from the
 // request the current version asked, `sessionRedoRequest`, and the Climas
-// the reply chose). The page then shows the new version: the
+// the reply chose, with the films the Dono brought back past a tag
+// Restrição, #538). The page then shows the new version: the
 // kept films at their number, and on top how many left and came in.
 //
 // The acrescentar is read by the Leitura do pedido (#200) and what it
@@ -116,7 +117,7 @@ export function billboardsFromEngine(
         owner,
       })
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
-      const { keep, moods, dropped, warnings, addition, comments } =
+      const { keep, moods, dropped, warnings, addition, comments, bringBack } =
         reply.output
       const read =
         addition === null
@@ -141,6 +142,7 @@ export function billboardsFromEngine(
       const regenerate =
         dropped.length > 0 ||
         moods !== null ||
+        bringBack.length > 0 ||
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
@@ -154,6 +156,8 @@ export function billboardsFromEngine(
         recommendSession({
           ...(reading ? withAddition(chosen, reading.request) : chosen),
           keep: [keep.join(',')],
+          // Trazer de volta (#538): the films come in at the end.
+          ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
           refillComments: comments.flatMap(({ comment }) => comment ?? []),
         }),
         { owner },
