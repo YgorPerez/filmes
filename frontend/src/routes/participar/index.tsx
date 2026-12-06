@@ -8,6 +8,8 @@ import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
 import { LinkSeenCheck } from '#/ui/seen-check'
 import { NominateInvite } from '#/ui/nominate'
+import { reminderLink } from '#/ui/push-client'
+import { PushOffer } from '#/ui/push-offer'
 import { LinkFilms } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
@@ -38,6 +40,8 @@ function SessionLinkFilms() {
   const { seenCheck } = Route.useLoaderData()
   const selected = participation?.selected
   if (!participation || !selected || !search.chave) return null
+  // Once her Votos are in, or Hoje é este is out (#583).
+  const remind = reminderLink(participation, search.chave)
   return (
     <>
       <LinkSeenCheck
@@ -67,6 +71,7 @@ function SessionLinkFilms() {
           )}
         />
       )}
+      {remind && <PushOffer link={remind} />}
       {/* A guest brings her own Letterboxd or Trakt (#399). */}
       {selected.guest && (
         <GuestTasteInvite

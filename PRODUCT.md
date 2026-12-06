@@ -58,7 +58,9 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 - O guia da home nunca bloqueia: dá para pedir filme desde o primeiro login.
 - Operações (`consult`, `evaluate`) só para `admin: true`.
 - Onde assistir no Brasil está no escopo: as ofertas de cada filme (assinatura, grátis, com anúncios, aluguel e compra), com um link para fora, e os Serviços de cada Casa, que o Só o que temos usa. Tocar o filme e alerta de preço ficam fora (mapa #456).
-- Fora do escopo: outras línguas, notificações.
+- O app web é um PWA: instala na tela inicial do celular e mostra uma página própria quando está sem rede.
+- Avisos por push estão no escopo (mapa #457): cada Pessoa liga os dela, por navegador, em Meu gosto ou pelo Link da Sessão, e nenhum vai sem esse sim. Só em português. O primeiro é o Lembrete do dia seguinte, que leva à página Como foi.
+- Fora do escopo: outras línguas.
 - Atribuição das fontes: o mínimo que os termos de cada uma pedem, numa página de Créditos (`/creditos`) aberta a qualquer um e ligada do rodapé de toda página. Nada nos cards, a não ser "dados: JustWatch" no bloco Onde assistir, que os termos da JustWatch pedem onde o dado aparece. Decisão do Dono, mapa #279 (#292); a exceção é do mapa #456 (#482).
 - A decidir: o nome que aparece na tela (o repo se chama `filmes`; o domínio é `cinema.finalsend.com.br`).
 
