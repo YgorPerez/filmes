@@ -2,6 +2,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { pairwisePath } from '#/content/pairwise-address'
 import { readVoteDeck } from '#/content/session-link'
 import { voteSearch } from '#/content/session-votes-address'
+import { PushOffer } from '#/ui/push-offer'
 import { VoteScreen } from '#/ui/session-votes'
 
 // The group swipe (#182): the chosen Presente votes on the films of the
@@ -37,14 +38,28 @@ function VoteRoute() {
           participation.selected.person,
         )
       : null
+  const selected = participation?.selected
+  // Right after she sent her Votos (#583).
+  const remind = search.feito && !search.erro && selected && search.chave
   return (
-    <VoteScreen
-      deck={Route.useLoaderData()}
-      search={search}
-      home={home}
-      owner={participation?.owner ?? null}
-      questions={questions}
-      voter={participation?.selected ?? null}
-    />
+    <>
+      <VoteScreen
+        deck={Route.useLoaderData()}
+        search={search}
+        home={home}
+        owner={participation?.owner ?? null}
+        questions={questions}
+        voter={participation?.selected ?? null}
+      />
+      {remind && participation && search.chave && (
+        <PushOffer
+          link={{
+            sessao: participation.session,
+            chave: search.chave,
+            presente: selected.person,
+          }}
+        />
+      )}
+    </>
   )
 }
