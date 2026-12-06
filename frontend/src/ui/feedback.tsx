@@ -27,10 +27,10 @@ import {
   Item,
   Items,
   Section,
-  SessionFilmLookup,
   Submit,
   TextField,
 } from './person-parts'
+import { SessionFilmLookup } from './film-lookup'
 import { QUICK_REACTION } from './quick-reaction.copy'
 import { names } from './session-names'
 import { sessionLabel } from './billboard-request'

@@ -99,6 +99,7 @@ O gancho de push (`node scripts/install-hooks.ts`, uma vez por clone) roda a aud
 - Rode a menor prova do que você mudou antes da suíte inteira: o teste do arquivo que você mexeu, depois o `check`.
 - Teste o comportamento, não a fiação. Um teste que precisa de timer ou sleep para passar está errado.
 - Uma supressão nova (`oxlint-disable`, `@ts-expect-error`) leva o motivo no mesmo comentário e cabe no teto, que é zero.
+- **Peso do JavaScript.** O que o `__root.tsx` importa e o que cada rota deixa fora do componente (`validateSearch`, `beforeLoad`, `head`, `staticData`) vai no pedaço de entrada, carregado em toda página, `/entrar` também: ali, só módulos pequenos (o `OutsideShell` de `ui/outside-shell.tsx`, não o `AppShell`). O bundler divide por módulo, então um arquivo de `src/ui/` usado por muitas telas fica leve; o que pesa e só algumas usam fica em arquivo próprio (`film-lookup.tsx` fora do `person-parts.tsx`, `dj-panel-parts.tsx` fora do `dj-panel.tsx`), e o diálogo que só abre num toque entra com `lazy` (o QR em `session-qr-dialog.tsx`). O service worker guarda `/assets/*` e `/fonts/*` no cache da versão, no primeiro pedido. Decisão do agente de 2026-12-06 (#898, mapa #887).
 
 ## Rodar o motor
 
