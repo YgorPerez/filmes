@@ -1,4 +1,5 @@
 import { useState, type MouseEvent } from 'react'
+import { publicListPath } from '#/content/list-form'
 import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
@@ -91,7 +92,7 @@ function Card({ item }: { item: FeedCard }) {
   const href =
     item.kind === 'diary'
       ? `/u/${person.handle}#diario-${item.entry.id}`
-      : `/u/${person.handle}`
+      : publicListPath(person.handle, item.list.id)
   return (
     <li className="grid grid-cols-[64px_1fr] gap-lg border-t border-rule py-lg">
       <FilmCover poster={item.poster} title={title} small className="w-full" />
