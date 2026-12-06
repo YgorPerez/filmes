@@ -234,6 +234,18 @@ export const MyTasteWithQueue: Story = {
   },
 }
 
+/** She claimed her Pessoa (#518): Vera, who kept her, still does. */
+export const MyTasteWithKeepers: Story = {
+  args: {
+    ...MyTaste.args,
+    page: { ...OWN, keepers: [{ person: 'vera', name: 'Vera' }] },
+    spot: 'cuidam',
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('Vera')).toBeVisible()
+  },
+}
+
 export const MyTasteWithTrakt: Story = {
   args: { ...MyTaste.args, trakt: 'connected' },
 }

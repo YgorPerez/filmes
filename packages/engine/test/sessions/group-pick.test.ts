@@ -5,7 +5,7 @@
 // an Escolha de grupo in her file, and its films are weak seeds of the
 // MovieLens neighbourhood: no Nota, no Já visto.
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -23,7 +23,7 @@ import {
   recommendSession,
   recordFeedback,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 
 /** Groups over the fixture's films: the repo's are real films, which the
@@ -176,10 +176,7 @@ describe('answerGroupPick', () => {
     expect(
       await fixture.ok(groupPickQuestion({ session, person: 'quim' })),
     ).not.toBeNull()
-    const file = readFileSync(
-      join(fixture.data, 'sessions', `${session}.md`),
-      'utf8',
-    )
+    const file = fixture.docs.read(doc('sessions', `${session}.md`))
     expect(file).toContain('group_picks:')
     expect(await rows(fixture, 'SELECT * FROM escolhas_de_grupo')).toEqual([])
   })
@@ -353,10 +350,7 @@ describe('decidePairwise', () => {
     ).toEqual({ person: 'teo', added: 0 })
     expect((await fixture.ok(resolvePerson('teo'))).body).toBe(before.body)
     expect(await fixture.ok(pairwiseAnswers(session))).toEqual([])
-    const file = readFileSync(
-      join(fixture.data, 'sessions', `${session}.md`),
-      'utf8',
-    )
+    const file = fixture.docs.read(doc('sessions', `${session}.md`))
     expect(file).toContain('discarded_on')
   })
 
@@ -423,10 +417,7 @@ labels = ["praia", "vento", "sal"]
       {},
       { owner: 'bruno' },
     )
-    const file = readFileSync(
-      join(fixture.data, 'sessions', `${session.id}.md`),
-      'utf8',
-    )
+    const file = fixture.docs.read(doc('sessions', `${session.id}.md`))
     expect(file).toMatch(
       /group_picks:\n- person: quim\n {2}groups: \[noise\]\n {2}date: '2026-11-20'\n {2}discarded_on: '2026-11-20'\n/u,
     )

@@ -133,7 +133,7 @@ export async function filmAction(
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveFilmAction = (request: Request, film: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveFilmAction = async (request: Request, film: string) => {
+  const { owner, origin } = await appPoster(request)
   return filmAction(request, film, owner, appPeople(), origin)
 }

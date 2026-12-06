@@ -5,6 +5,9 @@
 // comes from filmes-dados before it serves: the loading steps of a rebuild
 // (Python's `10_pessoas`, `31_letterboxd`, `32_trakt`, `40_sessoes`, and
 // `33_imdb` since #285, `34_simkl` since #299), in that order, over the rows the build put there.
+// Every step reads through `DataStore`, so on the sqlite store (#465) the
+// reload also heals a crash between users.sqlite's COMMIT and the derived
+// database's.
 
 import { Effect } from 'effect'
 import { reloadImdb } from '../imports/imdb.ts'

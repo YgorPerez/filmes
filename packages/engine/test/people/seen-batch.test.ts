@@ -15,7 +15,7 @@ import {
   type EngineServices,
   type Run,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 
 const IARA = { name: 'Iara', email: 'iara@example.org' }
@@ -52,49 +52,53 @@ const errorOf = async <A, E>(
 }
 
 describe('recordSeenBatch', () => {
-  test('20 films in one call are 20 Já vistos in one commit, and unseen removes them', async () => {
-    const fixture = useFixture()
-    git(fixture, 'init', '--quiet', '-b', 'master')
-    git(fixture, 'add', '--all')
-    git(fixture, 'commit', '--quiet', '-m', 'initial')
-    const before = await fixture.ok(
-      recommend({ attendees: ['teo'], count: 40, unseen: true }),
-    )
-    const films = before.films.slice(0, 20).map((f) => f.id)
-    expect(films).toHaveLength(20)
+  // One commit is git's: on `sqlite`, one transaction (data-store tests).
+  test.skipIf(onSqlite)(
+    '20 films in one call are 20 Já vistos in one commit, and unseen removes them',
+    async () => {
+      const fixture = useFixture()
+      git(fixture, 'init', '--quiet', '-b', 'master')
+      git(fixture, 'add', '--all')
+      git(fixture, 'commit', '--quiet', '-m', 'initial')
+      const before = await fixture.ok(
+        recommend({ attendees: ['teo'], count: 40, unseen: true }),
+      )
+      const films = before.films.slice(0, 20).map((f) => f.id)
+      expect(films).toHaveLength(20)
 
-    const result = await fixture.ok(
-      recordSeenBatch({
-        person: 'teo',
-        films: films.map((film, i) =>
-          i === 0 ? { film, rating: 8 } : { film },
-        ),
-        author: IARA,
-      }),
-    )
+      const result = await fixture.ok(
+        recordSeenBatch({
+          person: 'teo',
+          films: films.map((film, i) =>
+            i === 0 ? { film, rating: 8 } : { film },
+          ),
+          author: IARA,
+        }),
+      )
 
-    expect(result).toEqual({ person: 'teo', added: 20 })
-    expect(commits(fixture)).toEqual([
-      'Iara|pessoa visto em lote teo: 20',
-      'Setup|initial',
-    ])
-    const view = await fixture.ok(personView('teo'))
-    const seen = view.seen.filter((s) => films.includes(s.film))
-    expect(seen).toHaveLength(20)
-    expect(new Set(seen.map((s) => [s.source, s.date].join('|')))).toEqual(
-      new Set(['Quem já viu?|2026-11-20']),
-    )
-    // A Nota of 1 to 10 goes on the scale of 5; the others have none.
-    expect(seen.find((s) => s.film === films[0])?.rating).toBe(4)
-    expect(seen.filter((s) => s.rating === null)).toHaveLength(19)
-    const after = await fixture.ok(
-      recommend({ attendees: ['teo'], count: 40, unseen: true }),
-    )
-    expect(after.films.map((f) => f.id)).not.toContain(films[0])
-    expect(
-      after.films.map((f) => f.id).filter((id) => films.includes(id)),
-    ).toEqual([])
-  })
+      expect(result).toEqual({ person: 'teo', added: 20 })
+      expect(commits(fixture)).toEqual([
+        'Iara|pessoa visto em lote teo: 20',
+        'Setup|initial',
+      ])
+      const view = await fixture.ok(personView('teo'))
+      const seen = view.seen.filter((s) => films.includes(s.film))
+      expect(seen).toHaveLength(20)
+      expect(new Set(seen.map((s) => [s.source, s.date].join('|')))).toEqual(
+        new Set(['Quem já viu?|2026-11-20']),
+      )
+      // A Nota of 1 to 10 goes on the scale of 5; the others have none.
+      expect(seen.find((s) => s.film === films[0])?.rating).toBe(4)
+      expect(seen.filter((s) => s.rating === null)).toHaveLength(19)
+      const after = await fixture.ok(
+        recommend({ attendees: ['teo'], count: 40, unseen: true }),
+      )
+      expect(after.films.map((f) => f.id)).not.toContain(films[0])
+      expect(
+        after.films.map((f) => f.id).filter((id) => films.includes(id)),
+      ).toEqual([])
+    },
+  )
 
   test('a film already seen is not new again', async () => {
     const fixture = useFixture()

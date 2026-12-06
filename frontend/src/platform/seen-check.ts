@@ -140,8 +140,8 @@ export const appLinkSeenCheck = (search: SessionLinkSearch) =>
   linkSeenCheck(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of the Dono's marks, for the app. */
-export const serveSeenCheck = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveSeenCheck = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return seenCheckAction(request, owner, id, appEngine(), origin)
 }
 

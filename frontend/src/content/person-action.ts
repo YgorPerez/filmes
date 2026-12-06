@@ -22,6 +22,8 @@ const PERSON_ACTIONS = [
   'tirar-acesso',
   // Takes out a Pessoa made by mistake (#273).
   'remover-pessoa',
+  // Her own page: a Conta that keeps her loses it (#518).
+  'tirar-cuidador',
 ] as const
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
@@ -60,6 +62,7 @@ export type PersonAction =
   | { kind: 'grant'; email: string }
   | { kind: 'revoke' }
   | { kind: 'delete' }
+  | { kind: 'dropKeeper'; keeper: string }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
 export const LINKS = [
@@ -206,6 +209,14 @@ const grant: Reader = (form) => {
   return email ? { kind: 'grant', email } : null
 }
 
+/** The keeper by her own Pessoa's slug (#518). */
+const dropKeeper: Reader = (form) => {
+  const keeper = field(form, 'cuidador')
+  return keeper && /^[\w-]+$/.test(keeper)
+    ? { kind: 'dropKeeper', keeper }
+    : null
+}
+
 const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   declarar: statement('state'),
   relatar: statement('report'),
@@ -219,6 +230,7 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   'dar-acesso': grant,
   'tirar-acesso': () => ({ kind: 'revoke' }),
   'remover-pessoa': () => ({ kind: 'delete' }),
+  'tirar-cuidador': dropKeeper,
 }
 
 /** An action only an admin may take: giving or taking a Pessoa's access. */
@@ -352,6 +364,7 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
   'dar-acesso': 'acesso',
   'tirar-acesso': 'acesso',
   'remover-pessoa': 'remover-pessoa',
+  'tirar-cuidador': 'cuidam',
 }
 
 /** Where on her page the form's answer goes (#273): the id of the ficha
@@ -424,6 +437,8 @@ export const PERSON_NOTICES = [
   'acesso-tirado',
   // She was taken out (#273): the answer goes to `/pessoas`.
   'removida',
+  // A Conta no longer keeps her (#518).
+  'cuidador-tirado',
 ] as const
 export type PersonNotice = (typeof PERSON_NOTICES)[number]
 

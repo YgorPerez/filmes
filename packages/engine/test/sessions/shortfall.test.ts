@@ -3,8 +3,6 @@
 // and found, and the Cartaz says it in a strip at its top, so the list never
 // shrinks in silence. The relax of #358 adds what was relaxed to it.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
   billboard,
@@ -13,7 +11,7 @@ import {
   yamlToJson,
   type RecommendSessionRequest,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const ESCREVER_CARTAS = 'tt9006701'
 const ESTRADA_AFORA = 'tt9006702'
@@ -25,7 +23,7 @@ const recommend = (fixture: Fixture, request: RecommendSessionRequest) =>
   fixture.ok(recommendSession(request))
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>
@@ -181,13 +179,15 @@ test('with something relaxed, the strip says what came in (#358)', async () => {
     maxDuration: 80,
     count: 10,
   })
-  const file = join(fixture.data, 'sessions', `${out.session.id}.md`)
-  writeFileSync(
+  const file = doc('sessions', `${out.session.id}.md`)
+  fixture.docs.write(
     file,
-    readFileSync(file, 'utf8').replace(
-      'relaxed: []',
-      'relaxed: [{constraint: year, films: 3, text: de antes de 1990}]',
-    ),
+    fixture.docs
+      .read(file)
+      .replace(
+        'relaxed: []',
+        'relaxed: [{constraint: year, films: 3, text: de antes de 1990}]',
+      ),
   )
 
   const cartaz = await fixture.ok(billboard({ session: out.session.id }))
@@ -228,13 +228,10 @@ test.each([
       attendees: ['dono'],
       count: 3,
     })
-    const file = join(fixture.data, session.file)
-    writeFileSync(
+    const file = session.file
+    fixture.docs.write(
       file,
-      readFileSync(file, 'utf8').replace(
-        /^---\n/,
-        `---\nshortfall: ${stored}\n`,
-      ),
+      fixture.docs.read(file).replace(/^---\n/, `---\nshortfall: ${stored}\n`),
     )
 
     const cartaz = await fixture.ok(billboard({ session: session.id }))
