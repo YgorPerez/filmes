@@ -112,7 +112,20 @@ describe('galleryPage', () => {
         year: 2021,
         rating: '7,4',
         poster: 'https://image.tmdb.org/t/p/w342/hOrAsLeNtAs9104.jpg',
+        seen: null,
       })
+    })
+  })
+
+  it('stamps the films the one who looks has seen with her Nota (#562)', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (engine) => {
+      const page = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const byId = new Map(page?.films.map((f) => [f.id, f]))
+
+      // Bruno gave O Farol de Areia a 5 of 5 on Letterboxd.
+      expect(byId.get('tt9000101')?.seen).toBe(10)
+      expect(byId.get('tt9000104')?.seen).toBeNull()
     })
   })
 

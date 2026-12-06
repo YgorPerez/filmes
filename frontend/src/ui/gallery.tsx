@@ -8,9 +8,11 @@ import {
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilters } from './gallery-filters'
 import { GALLERY } from './gallery.copy'
+import { GalleryPoster, SeenSheet } from './gallery-poster'
+import { useSeenMarks, type SeenMarks, type SendSeen } from './gallery-seen'
 import { buttonVariants } from './kit/button-variants'
+import { useHydrated } from './kit/fetch-form'
 import { PageHead } from './kit/page-head'
-import { PosterCover, TapeCase } from './kit/tape-case'
 
 // The Galeria (#556, map #452): the whole Catálogo as a grid of tapes,
 // each opening the film's page (`/filme/<id>`, #472), and the filters. All
@@ -21,55 +23,19 @@ import { PosterCover, TapeCase } from './kit/tape-case'
 // in a strip that sticks to the top with the button that opens the
 // filters in a sheet; from 900px the filters are a column at the left.
 
-/** The address of a film's page. */
-const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
-
 /** The anchor of the `n`th poster, from 1: "Mais filmes" lands there. */
 const posterAnchor = (n: number) => `filme-${n}`
-
-function Poster({
-  film,
-  n,
-}: {
-  film: GalleryView['films'][number]
-  n: number
-}) {
-  return (
-    <li id={posterAnchor(n)} className="flex min-w-0 flex-col">
-      <a
-        href={filmPath(film.id)}
-        aria-label={GALLERY.poster(film.title, film.year)}
-        className="group flex flex-col gap-xs rounded-case no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-      >
-        <TapeCase
-          className="w-full transition-transform group-hover:-translate-y-0.5"
-          cover={
-            <PosterCover
-              src={film.poster}
-              title={film.title}
-              alt=""
-              lazy={n > 12}
-            />
-          }
-        />
-        <span className="line-clamp-2 font-display text-meta-strong text-ink">
-          {film.title}
-        </span>
-        <span className="text-meta text-ink-2 tabular-nums">
-          {film.year !== null && <span>{film.year}</span>}
-          {film.year !== null && film.rating !== null && ' · '}
-          {film.rating !== null && <span>{GALLERY.imdb(film.rating)}</span>}
-        </span>
-      </a>
-    </li>
-  )
-}
 
 function Grid({
   films,
   focusOn,
+  seen,
+  live,
 }: {
   films: GalleryView['films']
+  seen: SeenMarks
+  /** The script is on and can post a Já vi. */
+  live: boolean
   /** The poster whose link takes the focus once it is on the page: the
    * first one "Mais filmes" added. */
   focusOn: number | null
@@ -84,7 +50,20 @@ function Grid({
       className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
     >
       {films.map((film, i) => (
-        <Poster key={film.id} film={film} n={i + 1} />
+        <GalleryPoster
+          key={film.id}
+          film={film}
+          n={i + 1}
+          anchor={posterAnchor(i + 1)}
+          mark={seen.markOf(film)}
+          open={seen.open?.id === film.id}
+          onSeen={live ? () => seen.setOpen(film) : undefined}
+          onUndo={
+            seen.undoOf(film).length > 0
+              ? () => void seen.undo(film)
+              : undefined
+          }
+        />
       ))}
     </ul>
   )
@@ -159,6 +138,7 @@ export function GalleryScreen({
   gallery,
   search,
   onSearch,
+  sendSeen,
 }: {
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
@@ -166,8 +146,12 @@ export function GalleryScreen({
   /** With the JavaScript: goes to the Galeria of `next` (and to the
    * poster `hash`) without loading the page again. */
   onSearch?: (next: GallerySearch, hash?: string) => void
+  /** Posts a poster's Já vi (#562); none, no "Já vi". */
+  sendSeen?: SendSeen
 }) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
+  const live = useHydrated() && sendSeen !== undefined
+  const seen = useSeenMarks(sendSeen)
   if (gallery === null) return <Unavailable />
   const go =
     onSearch &&
@@ -204,7 +188,12 @@ export function GalleryScreen({
               </GoLink>
             </div>
           ) : (
-            <Grid films={gallery.films} focusOn={focusOn} />
+            <Grid
+              films={gallery.films}
+              focusOn={focusOn}
+              seen={seen}
+              live={live}
+            />
           )}
           {gallery.more && (
             <GoLink
@@ -220,6 +209,13 @@ export function GalleryScreen({
           )}
         </section>
       </div>
+      <SeenSheet
+        film={seen.open}
+        mark={seen.open && seen.markOf(seen.open)}
+        refused={seen.refused && GALLERY.seenRefusals[seen.refused]}
+        onSay={(said) => seen.open && void seen.say(seen.open, said)}
+        onClose={() => seen.setOpen(null)}
+      />
     </main>
   )
 }
