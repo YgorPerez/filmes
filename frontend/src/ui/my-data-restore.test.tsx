@@ -94,3 +94,23 @@ it('without a preview, asks for the ZIP, and says what the last post did', () =>
   )
   expect(screen.getByRole('form', { name: MY_DATA_RESTORE.title })).toBeTruthy()
 })
+
+it('counts in the singular and the plural', () => {
+  render(
+    <RestorePackage
+      token={TOKEN}
+      preview={{
+        ...REPORT,
+        kept: { ...NONE, seen: 3 },
+        ignored: { sessions: 1, people: 1, social: 1 },
+      }}
+    />,
+  )
+  expect(screen.getByText(MY_DATA_RESTORE.kept(3))).toBeTruthy()
+  expect(screen.getByText(MY_DATA_RESTORE.ignored(1, 2)).textContent).toContain(
+    '1 Sessão do pacote não volta',
+  )
+  expect(MY_DATA_RESTORE.ignored(0, 1)).toBe(
+    '1 arquivo de outras Pessoas, do Diário, das Listas e de quem você segue não volta.',
+  )
+})
