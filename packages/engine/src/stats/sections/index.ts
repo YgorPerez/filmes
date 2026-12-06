@@ -5,6 +5,7 @@
 import { Effect } from 'effect'
 import type { Connection } from '../../sqlite/Sqlite.ts'
 import type { FilmSet } from '../film-set.ts'
+import { calendar } from './calendar.ts'
 import { decades } from './decades.ts'
 import { ratings } from './ratings.ts'
 import { totals } from './totals.ts'
@@ -15,4 +16,5 @@ export const sections = (db: Connection, set: FilmSet) =>
     totals: totals(db, set),
     ratings: ratings(db, set),
     decades: decades(db, set),
+    calendar: calendar(db, set),
   })

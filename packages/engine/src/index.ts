@@ -869,7 +869,13 @@ export {
   type PersonStats,
   type PersonStatsRequest,
 } from './stats/person-stats.ts'
-export type { FilmSet, StatsPeriod } from './stats/film-set.ts'
+export type { FilmSet, StatsPeriod, Viewing } from './stats/film-set.ts'
 export type { StatsTotals } from './stats/sections/totals.ts'
 export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'
 export type { StatsDecade } from './stats/sections/decades.ts'
+export type {
+  StatsCalendar,
+  StatsMonth,
+  StatsStreak,
+  StatsWeek,
+} from './stats/sections/calendar.ts'
