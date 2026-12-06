@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vp test run",
-    "test:coverage": "vp test run --coverage",
+    "test:coverage": "vp test run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-durations.json",
     "fallow": "fallow dead-code && fallow dupes && fallow health --coverage coverage/coverage-final.json --min-score 90"
   },
   "dependencies": {

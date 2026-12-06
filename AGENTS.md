@@ -85,7 +85,11 @@ Uma peça nova em `frontend/src/ui/` leva uma história no mesmo PR (`frontend/l
 
 O e2e do app (Playwright) faz o build, sobe o app com um Google falso (`frontend/e2e/fake-google.ts`) e as Pessoas da fixture; o CI roda no job `build`.
 
-Precisa de pnpm e Node 24, que roda `.ts` direto, sem build. O CI do PR (`.github/workflows/pr.yml`) roda o `check` e o `build` com o e2e.
+Precisa de pnpm e Node 24, que roda `.ts` direto, sem build. O CI do PR (`.github/workflows/pr.yml`) depende do alvo:
+
+- **PR para um `spec/*`:** só o que o diff afeta, pelo plano de `scripts/affected.ts`: formato, lint e tipos, a auditoria de supressões, o Vitest `--changed` nas pastas que o plano escolhe (tudo, quando o diff mexe no lockfile, num config ou no CI) e os specs de e2e da área que mudou (a tabela `E2E_BY_AREA`), sempre com o `login.e2e.ts` de fumaça. O harness do e2e, o núcleo do motor, o `config/` e a fixture rodam o e2e inteiro. Sem piso de cobertura, fallow nem React Doctor.
+- **PR para o `master`:** o `pnpm check` inteiro e o e2e inteiro, como antes.
+- **Toda noite** (`.github/workflows/nightly.yml`): a suíte inteira em cada `spec/*` ainda não mesclado no `master`.
 
 O gancho de push (`node scripts/install-hooks.ts`, uma vez por clone) roda a auditoria de supressões e só os testes do que o push mudou. O teto de supressões é zero (`.github/suppression-ceiling.json`).
 

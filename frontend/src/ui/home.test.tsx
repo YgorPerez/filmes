@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The home after the layout pass (#219, map #218): the counter to ask for
 // a film first, the latest Sessão with its Feedback, and the setup guide as
 // one list of three steps while a step is pending.

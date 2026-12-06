@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // A guest on the Link da Sessão (#399): "Não estou na lista" and the page
 // that brings her Letterboxd or Trakt.
 import { cleanup, render, screen } from '@testing-library/react'

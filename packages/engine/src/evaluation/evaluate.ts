@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { Clock, Effect } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
 import { prepareSelection } from '../recommendation/candidates.ts'
-import { Environment } from '../runtime/Environment.ts'
+import { Environment, type EnvironmentShape } from '../runtime/Environment.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { Run } from '../runtime/Run.ts'
@@ -223,6 +223,31 @@ const makeTicker = (total: number, progress: Progress) =>
     return ticker
   })
 
+/** `env`, with each config file read once for the whole run, as the weights
+ * already are: a ranking reads several of them, and the grid ranks every
+ * measured Pessoa for each of its hundreds of weight sets. A failed read is
+ * not kept. */
+const readingConfigOnce = (env: EnvironmentShape): EnvironmentShape => {
+  const read = new Map<string, Map<unknown, unknown>>()
+  return {
+    ...env,
+    readConfig: (name, schema) =>
+      Effect.suspend(() => {
+        const bySchema = read.get(name) ?? new Map<unknown, unknown>()
+        read.set(name, bySchema)
+        return bySchema.has(schema)
+          ? Effect.succeed(bySchema.get(schema) as (typeof schema)['Type'])
+          : env
+              .readConfig(name, schema)
+              .pipe(
+                Effect.tap((value) =>
+                  Effect.sync(() => void bySchema.set(schema, value)),
+                ),
+              )
+      }),
+  }
+}
+
 /** `_medir`: the current weights, then (with the grid) every combination. */
 const measureAll = (
   db: Connection,
@@ -247,6 +272,7 @@ const measureAll = (
     const ticker = yield* makeTicker(total, progress)
     const advance = ticker.advance
 
+    const env = readingConfigOnce(yield* Environment)
     const measureWith = (config: Weights) =>
       Effect.gen(function* () {
         return {
@@ -259,7 +285,7 @@ const measureAll = (
             similarity,
           }),
         }
-      })
+      }).pipe(Effect.provideService(Environment, env))
 
     const current = yield* measureWith(weights)
     if (!withGrid || space === null) return { current, grid: null }
