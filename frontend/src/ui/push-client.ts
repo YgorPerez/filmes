@@ -5,6 +5,7 @@
 
 import { LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/push'
 import type { PushSettingsView } from '#/platform/push'
+import type { SessionLinkView } from '#/platform/session-link'
 
 /** Why turning push on did not go: she said no (`denied`), the server has
  * no VAPID key yet (`off`), or anything else (`failed`). */
@@ -95,6 +96,23 @@ export async function turnOn(): Promise<PushSettingsView> {
 
 /** The Session link and the Presente it chose (#583). */
 export type PushLink = { sessao: string; chave: string; presente: string }
+
+/** The link "Quer um lembrete" offers for, or null while it does not show:
+ * right after she sent her Votos (`sent`, the swipe's), or else once her
+ * Voto is on every film of the screen or Hoje é este is out. */
+export function reminderLink(
+  view: SessionLinkView | null | undefined,
+  chave: string | undefined,
+  { sent }: { sent?: boolean } = {},
+): PushLink | null {
+  const presente = view?.selected?.person
+  if (!view || !presente || !chave) return null
+  const due =
+    sent ??
+    (view.tonight !== undefined ||
+      (view.films.length > 0 && view.films.every((f) => f.mine !== null)))
+  return due ? { sessao: view.session, chave, presente } : null
+}
 
 async function sendForLink(link: PushLink, body: object): Promise<boolean> {
   const response = await fetch(LINK_PUSH_PATH, {

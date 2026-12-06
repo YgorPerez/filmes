@@ -243,3 +243,54 @@ it('takes another of her devices out of the list', async () => {
     expect(posts).toEqual([{ action: 'unsubscribe', endpoint: LAPTOP }]),
   )
 })
+
+it('says it failed when the server refuses the change', async () => {
+  stubBrowser()
+  render(<PushSettings initial={NONE} />)
+  const toggle = await screen.findByRole('switch', { name: COPY.switch })
+  await waitFor(() => expect(toggle.hasAttribute('disabled')).toBe(false))
+  const fetch = vi.fn<(url: string) => Promise<Response>>(async (url) =>
+    url === '/avisos/chave'
+      ? Response.json({ publicKey: 'BAEC' })
+      : new Response(null, { status: 500 }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  await userEvent.click(toggle)
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    COPY.failure.failed,
+  )
+  // The server did not store it: this browser is still not on her list.
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+})
+
+it('tells an iPad, which says it is a Mac, to install the app first', async () => {
+  vi.stubGlobal('navigator', {
+    userAgent:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15',
+    maxTouchPoints: 5,
+  })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  render(<PushSettings initial={NONE} />)
+  expect((await screen.findByRole('alert')).textContent).toBe(COPY.install)
+})
+
+it('says it failed when this browser already dropped its subscription', async () => {
+  const { pushManager } = stubBrowser('granted')
+  await pushManager.subscribe()
+  render(
+    <PushSettings
+      initial={{ ...NONE, devices: [device(PHONE, 'Chrome no Android')] }}
+    />,
+  )
+  const remove = await screen.findByRole('button', {
+    name: COPY.removeLabel('Chrome no Android'),
+  })
+  await waitFor(() =>
+    expect(screen.getByText(`Chrome no Android (${COPY.here})`)).toBeTruthy(),
+  )
+  pushManager.getSubscription = async () => null
+  await userEvent.click(remove)
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    COPY.failure.failed,
+  )
+})
