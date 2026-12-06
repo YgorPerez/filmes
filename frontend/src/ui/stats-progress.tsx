@@ -5,9 +5,11 @@ import { STATS } from './stats.copy'
 
 // The progress of the Estatísticas (#621), Letterboxd's "n de N": each
 // curated list and the top rated, the winners of each prize, the Séries de
-// filmes she completed or almost did, and her watchlist.
+// filmes she completed or almost did, and her watchlist, which her Perfil
+// leaves out (#627).
 
-type Progress = PersonStats['progress']
+type Progress = Omit<PersonStats['progress'], 'watchlist'> &
+  Partial<Pick<PersonStats['progress'], 'watchlist'>>
 
 interface Row {
   readonly key: string
@@ -81,7 +83,7 @@ export function ProgressSlip({
     lists.length === 0 &&
     progress.awards.length === 0 &&
     series.length === 0 &&
-    watchlist.listed === 0
+    (watchlist?.listed ?? 0) === 0
   )
     return null
   return (
@@ -89,7 +91,7 @@ export function ProgressSlip({
       <Rows title={copy.lists} rows={lists} />
       <Rows title={copy.awards} rows={progress.awards} />
       <Rows title={copy.series} rows={series} />
-      {watchlist.listed > 0 && (
+      {watchlist !== undefined && watchlist.listed > 0 && (
         <div className="flex flex-col gap-sm">
           <h3 className="font-display text-meta-strong text-ink">
             {copy.watchlist}

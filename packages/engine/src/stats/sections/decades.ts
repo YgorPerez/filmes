@@ -6,7 +6,7 @@ import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull } from '../../sqlite/row.ts'
 import { asJson, type FilmSet } from '../film-set.ts'
-import { SCALE_RATINGS } from './ratings.ts'
+import { scaleRatings } from './ratings.ts'
 
 export interface StatsDecade {
   /** Its first year: 1990 for the 1990s. */
@@ -18,12 +18,12 @@ export interface StatsDecade {
   readonly mean: number | null
 }
 
-const DECADES = `
+const DECADES = (set: FilmSet) => `
 SELECT f.ano / 10 * 10 AS decada, count(*) AS filmes,
        count(r.nota) AS notas, avg(r.nota) AS media
 FROM json_each(?2) j
 JOIN filmes f ON f.id = j.value
-LEFT JOIN (${SCALE_RATINGS}) r ON r.filme_id = j.value
+LEFT JOIN (${scaleRatings(set)}) r ON r.filme_id = j.value
 WHERE f.ano IS NOT NULL
 GROUP BY decada ORDER BY decada
 `
@@ -32,7 +32,7 @@ export const decades = (
   db: Connection,
   set: FilmSet,
 ): Effect.Effect<ReadonlyArray<StatsDecade>, SqliteError> =>
-  Effect.map(db.all(DECADES, set.person, asJson(set.films)), (rows) =>
+  Effect.map(db.all(DECADES(set), set.person, asJson(set.films)), (rows) =>
     rows.map((row) => {
       const mean = numOrNull(row, 'media')
       return {

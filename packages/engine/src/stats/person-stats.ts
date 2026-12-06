@@ -10,7 +10,7 @@ import { resolvePerson } from '../people/people.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
-import { filmSet, type StatsPeriod } from './film-set.ts'
+import { filmSet, type StatsPeriod, type StatsScope } from './film-set.ts'
 import { sections } from './sections/index.ts'
 
 export interface PersonStatsRequest {
@@ -24,6 +24,28 @@ export type PersonStats = {
   readonly period: StatsPeriod
 } & Effect.Success<ReturnType<typeof sections>>
 
+/** Every section of her film set for the period, in the scope. */
+export const statsSections = (
+  slug: string,
+  period: StatsPeriod,
+  scope: StatsScope,
+) =>
+  Effect.gen(function* () {
+    const environment = yield* Environment
+    const config = {
+      curatedLists: yield* environment.readConfig(
+        'curated_lists',
+        CuratedListsToml,
+      ),
+      awards: yield* environment.readConfig('awards', AwardsToml),
+    }
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.flatMap(filmSet(db, slug, period, scope), (set) =>
+        sections(db, set, environment.weights.stats, config),
+      ),
+    )
+  })
+
 /** Her stats for the period. Fails `unknown_person` on a name of no one,
  * as her page does. */
 export const personStats = (
@@ -35,18 +57,6 @@ export const personStats = (
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
-    const environment = yield* Environment
-    const config = {
-      curatedLists: yield* environment.readConfig(
-        'curated_lists',
-        CuratedListsToml,
-      ),
-      awards: yield* environment.readConfig('awards', AwardsToml),
-    }
-    const computed = yield* (yield* Sqlite).read((db) =>
-      Effect.flatMap(filmSet(db, person.slug, request.period), (set) =>
-        sections(db, set, environment.weights.stats, config),
-      ),
-    )
+    const computed = yield* statsSections(person.slug, request.period, 'own')
     return { person: person.slug, period: request.period, ...computed }
   })
