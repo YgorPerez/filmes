@@ -735,11 +735,13 @@ function SessionBillboard({
   sent,
   unread,
   sessionLink,
+  joinCode,
 }: {
   id: string
   open: boolean
   shelf: CartazPage['billboard']
   sessionLink: CartazPage['sessionLink']
+  joinCode: CartazPage['joinCode']
   post: {
     onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
     busy: string | null
@@ -762,6 +764,7 @@ function SessionBillboard({
       // Closed, the label is above the tape given back (#346).
       request={open}
       sessionLink={sessionLink}
+      joinCode={joinCode}
       after={
         open && (
           <p className="flex flex-wrap items-center gap-sm text-ink-2">
@@ -873,6 +876,7 @@ function SessionView({
           }
           unread={unreadOf(asking, editing, unreadWords, setEditing)}
           sessionLink={page.sessionLink}
+          joinCode={page.joinCode}
         />
       </ClosedShelf>
     </>

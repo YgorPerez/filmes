@@ -341,6 +341,13 @@ export {
   type Tonight,
 } from './sessions/tonight.ts'
 export {
+  JOIN_CODE_ALPHABET,
+  JOIN_CODE_LENGTH,
+  sessionByCode,
+  type JoinCodeMatch,
+} from './sessions/join-code.ts'
+export { sessionJoinCode } from './sessions/join-code-on-demand.ts'
+export {
   castVotes,
   votedBy,
   latestVotes,
