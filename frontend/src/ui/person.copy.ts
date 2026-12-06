@@ -281,6 +281,8 @@ export const PERSON = {
       'acesso-dado': `Acesso dado: ${name} já entra no site e no conector com esse e-mail.`,
       'acesso-tirado': `Acesso tirado: ${name} não entra mais. O gosto continua aqui.`,
       removida: 'Pessoa removida.',
+      'cuidador-tirado':
+        'Pronto: essa conta não vê mais a sua Pessoa nem as suas Notas.',
     }) satisfies Record<PersonNotice, string>,
   refusals: (name: string) =>
     ({

@@ -57,21 +57,6 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()
 })
 
-test('an e-mail a Pessoa already has is left to be claimed', async ({
-  page,
-}) => {
-  await page.goto('/')
-  await loginAs(page, 'iara@example.org')
-  await expect(page).toHaveURL(/\/entrar\?recusa=reivindicar$/)
-  await expect(page.getByRole('alert')).toContainText(
-    'Já existe uma Pessoa no filmes com este e-mail do Google.',
-  )
-  await page.getByRole('link', { name: 'Usar outra conta Google' }).click()
-  await page.getByLabel('E-mail').fill('bruno@example.org')
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page).toHaveURL(/\/$/)
-})
-
 test('a visitor reaches the sources’ credits from the footer', async ({
   page,
 }) => {

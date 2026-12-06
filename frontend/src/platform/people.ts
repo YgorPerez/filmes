@@ -13,6 +13,7 @@ import {
   personEdit,
   personSessions,
   personCreate,
+  personKeepers,
   personQuestions,
   personRemove,
   personReport,
@@ -23,6 +24,7 @@ import {
   personView,
   readVisiblePeople,
   readTagGroups,
+  removeKeeper,
   resolvePerson,
   revokeAccess,
   setupGuide,
@@ -33,6 +35,7 @@ import {
   type Engine,
   type ErrorOutput,
   type ErrorReason,
+  type Keeper,
   type Outcome,
   type PersonSessions,
   type PersonView,
@@ -105,6 +108,9 @@ export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
   /** How close each other Pessoa rates the films both rated (#403); null
    * when the engine could not read it (the page does without). */
   compatibility: Compatibility | null
+  /** On her own page only (#518): the Contas that keep her, which she may
+   * take away; absent elsewhere, or when the engine could not say. */
+  keepers?: Keeper[]
 }
 
 /** What the screens and the actions need from the engine. */
@@ -117,6 +123,8 @@ export interface People {
   /** Her Compatibilidade with each other Pessoa (#403). */
   compatibility(person: string): Promise<Outcome<Compatibility>>
   tagGroups(): Promise<Outcome<TagGroupChoice[]>>
+  /** The Contas that keep her (#518): only she asks. */
+  keepers(person: string): Promise<Outcome<Keeper[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
   email(person: string): Promise<Outcome<string | null>>
   /** Runs the action on the Pessoa as the logged-in Dono, who signs the
@@ -176,6 +184,7 @@ export function peopleFromEngine(engine: Engine): People {
     sessions: (person) => engine.run(personSessions(person)),
     taste: (person) => engine.run(tasteSummary({ person })),
     compatibility: (person) => engine.run(personCompatibility({ person })),
+    keepers: (person) => map(engine.run(personKeepers(person)), (k) => [...k]),
 
     email: (person) => map(engine.run(resolvePerson(person)), (p) => p.email),
     create: (input, owner) =>
@@ -292,6 +301,11 @@ function changeFile(
       return access(run, by, action)
     case 'delete':
       return map(run(personDelete(by)), (): PersonNotice => 'removida')
+    case 'dropKeeper':
+      return map(
+        run(removeKeeper({ person: by.person, keeper: action.keeper })),
+        (r): PersonNotice => (r.removed ? 'cuidador-tirado' : 'igual'),
+      )
   }
 }
 
@@ -441,8 +455,13 @@ export async function personPage(
   if (compatibility.exitCode !== 0) logEngineError(compatibility)
   const { imports, warning: _warning, ...page } = view.output
   const viewer = { person: owner.person, name: owner.name, admin: owner.admin }
+  const keepers =
+    page.person === owner.person
+      ? await keepersOf(page.person, people)
+      : undefined
   const read = {
     ...page,
+    ...(keepers && { keepers }),
     tagGroups: groups.output,
     viewer,
     sessions: sessions.output,
@@ -453,6 +472,18 @@ export async function personPage(
   if (!owner.admin) return read
   const access = await accessOf(page.person, people)
   return access && { ...read, access }
+}
+
+/** Her keepers, for her own page; undefined when the engine cannot say
+ * (the page does without). */
+async function keepersOf(
+  person: string,
+  people: People,
+): Promise<Keeper[] | undefined> {
+  const keepers = await people.keepers(person)
+  if (keepers.exitCode === 0) return keepers.output
+  logEngineError(keepers)
+  return undefined
 }
 
 /** Her e-mail, for an admin's Acesso section; null when the engine
