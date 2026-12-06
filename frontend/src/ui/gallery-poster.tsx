@@ -17,10 +17,7 @@ import { RatingStrip } from './rating-strip'
 // (#569): without it, no "Já vi"; the menu is a `<details>` and works.
 
 /** The address of a film's page. */
-export const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
-
-/** The anchor of the `n`th poster, from 1: "Mais filmes" lands there. */
-export const posterAnchor = (n: number) => `filme-${n}`
+const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
 
 type Mark = number | 'seen' | null
 
@@ -93,6 +90,7 @@ function Row({
 export function GalleryPoster({
   film,
   n,
+  anchor,
   mark,
   open = false,
   onSeen,
@@ -101,6 +99,8 @@ export function GalleryPoster({
   film: GalleryFilm
   /** Its place in the grid, from 1. */
   n: number
+  /** Its id, where "Mais filmes" lands. */
+  anchor?: string
   /** The stamp: her Nota, `seen` without one, or null. */
   mark: Mark
   /** Its strip is open. */
@@ -111,7 +111,7 @@ export function GalleryPoster({
   onUndo?: () => void
 }) {
   return (
-    <li id={posterAnchor(n)} className="flex min-w-0 flex-col gap-2xs">
+    <li id={anchor} className="flex min-w-0 flex-col gap-2xs">
       <a
         href={filmPath(film.id)}
         aria-label={GALLERY.poster(film.title, film.year)}
