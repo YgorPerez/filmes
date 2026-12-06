@@ -26,6 +26,13 @@ CREATE TABLE sessao_recomendacao (
     PRIMARY KEY (sessao, posicao)
 );
 
+-- A Casa de onde a Sessão saiu (household: no arquivo, #489): a Satisfação de uma
+-- Sessão da Casa lê só as Sessões dela (#492). Sem linha, a Sessão não tem Casa.
+CREATE TABLE sessao_casa (
+    sessao TEXT PRIMARY KEY REFERENCES sessoes(id),
+    casa   TEXT NOT NULL
+);
+
 -- Cada reação do Feedback é um Fato. A de Tipo nota tem o mesmo fato_id da linha
 -- que ela gera em notas; a de Tipo relato só existe aqui.
 -- valor é a reação de 0 a 1 que a Satisfação usa: (nota - 0,5) / 4,5, ou 1 / 0,5 / 0.

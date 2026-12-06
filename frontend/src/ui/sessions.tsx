@@ -31,6 +31,8 @@ import { Icon } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { SessionDelete } from './session-delete'
+import { NOMINATE } from './nominate.copy'
+import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { ShareSessionLink } from './session-link-share'
 import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
@@ -77,6 +79,11 @@ function RowState({ session: s }: { session: SessionItem }) {
     <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-meta text-ink-2">
       <SessionDate date={s.date} />
       {s.version > 1 && <span>· {list.version(s.version)}</span>}
+      {s.household && (
+        <span>
+          · {s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}
+        </span>
+      )}
       <span
         className={`rounded-pill border px-sm font-display text-label uppercase ${
           s.open ? 'border-ink text-ink' : 'border-rule text-ink-2'
@@ -358,6 +365,14 @@ function HeadActions({ page }: { page: CartazPage }) {
           >
             <Icon name="people" />
             {SESSIONS.editAttendees.title}
+          </a>
+        </li>
+      )}
+      {page.nominateLink && (
+        <li>
+          <a href={page.nominateLink} className={MENU_ROW}>
+            <Icon name="film" />
+            {NOMINATE.invite}
           </a>
         </li>
       )}

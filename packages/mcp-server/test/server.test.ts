@@ -27,6 +27,7 @@ describe('the server', () => {
         'search_catalog',
         'search_tags',
         'person',
+        'household',
         'import',
         'import_queue',
         'export',

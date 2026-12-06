@@ -7,6 +7,8 @@ export const PEOPLE = {
   title: 'Pessoas',
   lead: 'Quem assiste com você e o que o filmes sabe de cada gosto.',
   myTaste: 'Meu gosto',
+  /** The way to the Casas (#487). */
+  households: 'Ver as Casas',
   owner: 'Dono',
   aliases: (aliases: readonly string[]) => `também ${aliases.join(', ')}`,
   empty: 'Nenhuma Pessoa ainda. Acrescente quem assiste com você.',

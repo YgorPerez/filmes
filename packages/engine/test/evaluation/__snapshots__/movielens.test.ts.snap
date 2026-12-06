@@ -408,6 +408,9 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "k": 1,
         "maxEvidence": 5,
       },
+      "watchProviders": {
+        "reach": 200,
+      },
     },
   },
 }
@@ -846,6 +849,9 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "k": 1,
         "maxEvidence": 5,
       },
+      "watchProviders": {
+        "reach": 200,
+      },
     },
   },
 }
@@ -1281,6 +1287,9 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "utility": {
         "k": 1,
         "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
       },
     },
   },

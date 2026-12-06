@@ -11,6 +11,7 @@ import editAttendees from './edit-attendees.ts'
 import editSessionRequest from './edit-session-request.ts'
 import evaluate from './evaluate.ts'
 import exportTool from './export.ts'
+import household from './household.ts'
 import importQueue from './import-queue.ts'
 import importTool from './import.ts'
 import openSessions from './open-sessions.ts'
@@ -35,6 +36,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   searchCatalog,
   searchTags,
   person,
+  household,
   importTool,
   importQueue,
   exportTool,
