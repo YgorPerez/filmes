@@ -67,6 +67,7 @@ describe('the Estatísticas page', () => {
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
     ).toEqual([
+      'Retrospectiva',
       'Notas',
       'Décadas',
       'Gêneros',
@@ -125,5 +126,21 @@ describe('the Estatísticas page', () => {
     expect(
       screen.getByText(/Não deu para ler as estatísticas agora/),
     ).toBeTruthy()
+  })
+})
+
+describe('the way to her Retrospectivas (#624)', () => {
+  it('links each year on offer, the latest first', () => {
+    render(<StatsScreen slug="bruno" own={false} page={FULL} />)
+    const links = within(region('Retrospectiva')).getAllByRole('link')
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['2025', '/pessoas/bruno/retrospectiva/2025'],
+      ['2024', '/pessoas/bruno/retrospectiva/2024'],
+    ])
+  })
+
+  it('has no Retrospectiva without a year on offer', () => {
+    render(<StatsScreen slug="quim" own={false} page={FEW} />)
+    expect(screen.queryByRole('region', { name: 'Retrospectiva' })).toBeNull()
   })
 })
