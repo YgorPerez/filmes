@@ -49,6 +49,9 @@ describe('FeedScreen', () => {
     expect(
       screen.getByRole('link', { name: 'Caio mudou uma Lista' }),
     ).toBeTruthy()
+    expect(
+      screen.getByRole('link', { name: 'Ver a Lista' }).getAttribute('href'),
+    ).toBe(`/u/${list.person.handle}/lista/${list.list.id}`)
   })
 
   it('hints how to follow when it is empty, with no one suggested', () => {

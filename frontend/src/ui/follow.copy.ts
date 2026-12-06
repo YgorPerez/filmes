@@ -53,7 +53,7 @@ export const FEED = {
     `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
   ranked: 'numerada',
   seeEntry: 'Ver no Perfil',
-  seeList: 'Ver o Perfil',
+  seeList: 'Ver a Lista',
   more: 'Carregar mais',
   loading: 'Carregando…',
   failed: 'Não deu para carregar mais agora. Tente de novo.',

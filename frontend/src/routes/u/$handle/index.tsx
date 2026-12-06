@@ -5,6 +5,9 @@ import {
   profilePageNumber,
   readProfilePage,
 } from '#/content/profile'
+import { MY_LISTS, publicListPath } from '#/content/list-form'
+import { ListShelf } from '#/ui/film-list'
+import { FILM_LIST } from '#/ui/film-list.copy'
 import { moderationSearch } from '#/content/moderation-form'
 import { FollowButton } from '#/ui/follow-button'
 import { HiddenNotice } from '#/ui/hidden-notice'
@@ -62,6 +65,17 @@ function ProfileRoute() {
       <ProfileScreen
         profile={profile}
         diary={page.diary}
+        lists={
+          <ListShelf
+            lists={page.lists}
+            href={(list) => publicListPath(profile.handle, list.id)}
+            more={
+              viewer === profile.handle
+                ? { href: MY_LISTS, text: FILM_LIST.shelf.mine }
+                : undefined
+            }
+          />
+        }
         follow={
           follow && (
             <FollowButton
