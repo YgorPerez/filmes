@@ -143,6 +143,50 @@ function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
   )
 }
 
+/** No film on the page, and the way back to the whole Galeria; under a
+ * streaming service that stopped at the reach, none found yet. */
+function Empty({ stopped, go }: { stopped: boolean; go?: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-md">
+      <p className="font-display text-row-title">
+        {stopped ? GALLERY.emptySoFar : GALLERY.empty}
+      </p>
+      <GoLink
+        href={GALLERY_PATH}
+        go={go}
+        className={buttonVariants({ variant: 'option' })}
+      >
+        {GALLERY.clear}
+      </GoLink>
+    </div>
+  )
+}
+
+/** "Mais filmes", or "Procurar mais" when the streaming filter stopped at
+ * the reach before the page was full (#559). */
+function MoreLink({
+  href,
+  go,
+  stopped,
+}: {
+  href: string
+  go?: () => void
+  stopped: boolean
+}) {
+  return (
+    <GoLink
+      href={href}
+      go={go}
+      className={buttonVariants({
+        variant: 'option',
+        className: 'self-center',
+      })}
+    >
+      {stopped ? GALLERY.lookMore : GALLERY.more}
+    </GoLink>
+  )
+}
+
 function Unavailable() {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl py-3xl">
@@ -197,20 +241,10 @@ export function GalleryScreen({
           <CountBar gallery={gallery} search={search} />
           <Warnings warnings={gallery.warnings ?? []} />
           {gallery.films.length === 0 ? (
-            <div className="flex flex-col items-start gap-md">
-              <p className="font-display text-row-title">
-                {gallery.streaming?.stopped === true
-                  ? GALLERY.emptySoFar
-                  : GALLERY.empty}
-              </p>
-              <GoLink
-                href={GALLERY_PATH}
-                go={go && (() => go({}))}
-                className={buttonVariants({ variant: 'option' })}
-              >
-                {GALLERY.clear}
-              </GoLink>
-            </div>
+            <Empty
+              stopped={gallery.streaming?.stopped === true}
+              go={go && (() => go({}))}
+            />
           ) : (
             <Grid
               films={gallery.films}
@@ -220,18 +254,11 @@ export function GalleryScreen({
             />
           )}
           {gallery.more && (
-            <GoLink
+            <MoreLink
               href={`${galleryHref(nextPage)}#${posterAnchor(firstNew)}`}
               go={go && (() => go(nextPage, firstNew))}
-              className={buttonVariants({
-                variant: 'option',
-                className: 'self-center',
-              })}
-            >
-              {gallery.streaming?.stopped === true
-                ? GALLERY.lookMore
-                : GALLERY.more}
-            </GoLink>
+              stopped={gallery.streaming?.stopped === true}
+            />
           )}
         </section>
       </div>
