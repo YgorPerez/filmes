@@ -63,7 +63,9 @@ describe('the Moderação forms', () => {
     )
     expect(parseModeration(form({ acao: 'apagar' }))).toBeUndefined()
   })
+})
 
+describe('an admin’s Ocultar of an item', () => {
   it('read an admin’s Ocultar of an item, with the reason its author reads', () => {
     expect(
       parseModeration(

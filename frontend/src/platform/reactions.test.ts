@@ -89,30 +89,40 @@ const act = async (
     : response.status
 }
 
+/** The scene, with Beto's Curtida and comment on Ana's entry. */
+const reacted = async (fixture: Fixture) => {
+  const scened = await scene(fixture)
+  const { beto, back, target } = scened
+  const hearted = await act(fixture, beto.owner, {
+    acao: 'curtir',
+    alvo: target,
+    voltar: back,
+  })
+  const commented = await act(fixture, beto.owner, {
+    acao: 'comentar',
+    alvo: target,
+    texto: 'Que farol!',
+    voltar: back,
+  })
+  const seen = await withEngine(fixture, (engine) =>
+    reactionsOf(engine, target, 'beto'),
+  )
+  return {
+    ...scened,
+    hearted,
+    commented,
+    seen,
+    id: seen?.comments[0]?.id ?? '',
+  }
+}
+
 describe('Curtidas and comments', () => {
-  it('hearts, comments, edits and removes, and the page reads them back', async () => {
+  it('hearts and comments, and the page reads them back', async () => {
     const fixture = useFixture()
-    const { ana, beto, back, target } = await scene(fixture)
+    const { back, target, hearted, commented, seen } = await reacted(fixture)
 
-    expect(
-      await act(fixture, beto.owner, {
-        acao: 'curtir',
-        alvo: target,
-        voltar: back,
-      }),
-    ).toBe(`${back}#curtidas`)
-    expect(
-      await act(fixture, beto.owner, {
-        acao: 'comentar',
-        alvo: target,
-        texto: 'Que farol!',
-        voltar: back,
-      }),
-    ).toBe(`${back}?reacao=comentado#comentarios`)
-
-    const seen = await withEngine(fixture, (engine) =>
-      reactionsOf(engine, target, 'beto'),
-    )
+    expect(hearted).toBe(`${back}#curtidas`)
+    expect(commented).toBe(`${back}?reacao=comentado#comentarios`)
     expect(seen).toMatchObject({
       target,
       owner: 'ana',
@@ -123,10 +133,16 @@ describe('Curtidas and comments', () => {
       more: false,
       comments: [{ author: 'beto', name: 'Beto', text: 'Que farol!' }],
     })
-    const id = seen?.comments[0]?.id ?? ''
     expect(
       await withEngine(fixture, (engine) => reactionsOf(engine, target, null)),
     ).toMatchObject({ viewer: null, hearts: 1, hearted: false, total: 1 })
+  })
+})
+
+describe('what happens to a comment', () => {
+  it('edits, takes the heart back and removes', async () => {
+    const fixture = useFixture()
+    const { ana, beto, back, target, id } = await reacted(fixture)
 
     expect(
       await act(fixture, beto.owner, {
@@ -174,7 +190,9 @@ describe('Curtidas and comments', () => {
       ),
     ).toMatchObject({ hearts: 0, hearted: false, total: 0, comments: [] })
   })
+})
 
+describe('what Curtidas and comments refuse', () => {
   it('refuses a heart on her own, an empty comment and a private item', async () => {
     const fixture = useFixture()
     const { ana, beto, secret, back, target } = await scene(fixture)
@@ -413,6 +431,30 @@ describe('when the engine fails', () => {
       ),
     ).toMatchObject({ hearts: 0, hearted: false, viewer: 'beto' })
 
+    expect(log).toHaveBeenCalledTimes(1)
+    log.mockRestore()
+  })
+
+  it('says a post failed, and logs it', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const owner: Owner = {
+      person: 'beto',
+      name: 'Beto',
+      email: 'beto@example.org',
+      admin: false,
+    }
+    const back = '/u/ana/diario/2026-11-20-1'
+
+    const response = await reactionAction(
+      post({ acao: 'curtir', alvo: 'diary:2026-11-20-1', voltar: back }),
+      owner,
+      scripted(failed('invalid_data')),
+      ORIGIN,
+    )
+
+    expect(response.headers.get('Location')).toBe(
+      `${back}?reacao=indisponivel#curtidas`,
+    )
     expect(log).toHaveBeenCalledTimes(1)
     log.mockRestore()
   })

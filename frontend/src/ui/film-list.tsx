@@ -38,44 +38,8 @@ export function FilmListScreen({
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
       <header className="flex flex-col gap-lg">
         <PageHead title={list.title} lead={list.description ?? undefined} />
-        <p className="flex flex-wrap gap-x-xl gap-y-xs text-meta text-ink-2 tabular-nums">
-          <span>
-            {FILM_LIST.by}{' '}
-            <a
-              href={`/u/${encodeURIComponent(list.owner)}`}
-              className="text-ink underline underline-offset-3"
-            >
-              {name}
-            </a>
-          </span>
-          <span>{FILM_LIST.films(list.items.length)}</span>
-          {list.ranked && <span>{FILM_LIST.ranked}</span>}
-          {list.visibility === 'private' && <span>{FILM_LIST.private}</span>}
-        </p>
-        {viewer === 'owner' && (
-          <a
-            href={listEditorPath(list.id)}
-            className={`${buttonVariants({ variant: 'option' })} self-start`}
-          >
-            {FILM_LIST.edit}
-          </a>
-        )}
-        {viewer === 'other' && (
-          <form
-            method="post"
-            action={LIST_ACTIONS.clone}
-            className="flex flex-col items-start gap-xs"
-          >
-            <input type="hidden" name="id" value={list.id} />
-            <button
-              type="submit"
-              className={buttonVariants({ variant: 'option' })}
-            >
-              {FILM_LIST.clone}
-            </button>
-            <span className="text-meta text-ink-2">{FILM_LIST.cloneLead}</span>
-          </form>
-        )}
+        <ListMeta list={list} name={name} />
+        <ListActions id={list.id} viewer={viewer} />
       </header>
       {list.items.length === 0 ? (
         <p className="text-ink-2">{FILM_LIST.empty}</p>
@@ -108,6 +72,60 @@ export function FilmListScreen({
       )}
       {reactions}
     </main>
+  )
+}
+
+/** Whose it is, how many films, numbered, private. */
+function ListMeta({ list, name }: { list: FilmListJson; name: string }) {
+  return (
+    <p className="flex flex-wrap gap-x-xl gap-y-xs text-meta text-ink-2 tabular-nums">
+      <span>
+        {FILM_LIST.by}{' '}
+        <a
+          href={`/u/${encodeURIComponent(list.owner)}`}
+          className="text-ink underline underline-offset-3"
+        >
+          {name}
+        </a>
+      </span>
+      <span>{FILM_LIST.films(list.items.length)}</span>
+      {list.ranked && <span>{FILM_LIST.ranked}</span>}
+      {list.visibility === 'private' && <span>{FILM_LIST.private}</span>}
+    </p>
+  )
+}
+
+/** "Editar esta Lista" for her, "Copiar para mim" for another Pessoa,
+ * nothing for a visitor. */
+function ListActions({
+  id,
+  viewer,
+}: {
+  id: string
+  viewer: 'owner' | 'other' | 'visitor'
+}) {
+  if (viewer === 'owner')
+    return (
+      <a
+        href={listEditorPath(id)}
+        className={`${buttonVariants({ variant: 'option' })} self-start`}
+      >
+        {FILM_LIST.edit}
+      </a>
+    )
+  if (viewer === 'visitor') return null
+  return (
+    <form
+      method="post"
+      action={LIST_ACTIONS.clone}
+      className="flex flex-col items-start gap-xs"
+    >
+      <input type="hidden" name="id" value={id} />
+      <button type="submit" className={buttonVariants({ variant: 'option' })}>
+        {FILM_LIST.clone}
+      </button>
+      <span className="text-meta text-ink-2">{FILM_LIST.cloneLead}</span>
+    </form>
   )
 }
 
