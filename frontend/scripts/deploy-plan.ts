@@ -574,3 +574,15 @@ export function databaseRollbackPlan({
     },
   ]
 }
+
+/** What `db:pull` asks the VPS before fetching: the live database's version,
+ * its size and the schema stamp in its header (`PRAGMA user_version`, the
+ * 4 big-endian bytes at offset 60), on one line. Reads only. */
+export function liveDatabaseProbe(paths: VpsPaths = ON_VPS) {
+  return String.raw`DB=$(cat db-live 2>/dev/null || true)
+[ -n "$DB" ] || { echo "No database is live on the VPS: publish one first (pnpm db:publish --build)." >&2; exit 1; }
+FILE="${paths.data}/db/$DB.sqlite"
+[ -f "$FILE" ] || { echo "The VPS does not have the database $DB." >&2; exit 1; }
+echo "$DB $(stat -c %s "$FILE") $(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr -d ' ')"
+`
+}
