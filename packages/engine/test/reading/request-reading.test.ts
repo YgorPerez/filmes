@@ -201,6 +201,16 @@ describe('each kind of field alone', () => {
     ])
   })
 
+  test.each(['nada violento', 'sem violência', 'sem tiroteio', 'sem sangue'])(
+    '"%s" is nada violento (#539)',
+    async (text) => {
+      const reading = await read(useFixture(), `algo pra hoje, ${text}`)
+
+      expect(reading.request).toEqual({ noViolence: true })
+      expect(reading.understood.map((i) => i.label)).toEqual(['nada violento'])
+    },
+  )
+
   test.each([
     ['5 filmes', 5],
     ['só 3', 3],

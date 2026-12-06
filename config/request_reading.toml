@@ -150,6 +150,10 @@ phrases = ["que ninguém viu", "ninguém viu", "nada repetido", "sem repetir", "
 [no_slow]
 phrases = ["nada lento", "sem nada lento", "nada parado", "nada arrastado"]
 
+[no_violence]
+# #539: a duda não quer "tiro sem sentido".
+phrases = ["nada violento", "sem violência", "nada de violência", "sem tiroteio", "nada de tiroteio", "sem sangue", "nada sangrento"]
+
 [no_sad]
 phrases = ["nada triste", "sem tristeza", "nada deprimente", "nada de chorar"]
 

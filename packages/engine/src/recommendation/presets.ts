@@ -23,6 +23,7 @@ export type PresetFields = Partial<
     | 'language'
     | 'unseen'
     | 'noSlow'
+    | 'noViolence'
     | 'noSad'
   >
 >
@@ -42,6 +43,7 @@ const PresetToml = Schema.Struct({
   language: Schema.optionalKey(Schema.String),
   unseen: Schema.optionalKey(Schema.Boolean),
   no_slow: Schema.optionalKey(Schema.Boolean),
+  no_violence: Schema.optionalKey(Schema.Boolean),
   no_sad: Schema.optionalKey(Schema.Boolean),
 })
 
@@ -83,6 +85,7 @@ const presetOf = (
         language: toml.language,
         unseen: toml.unseen,
         noSlow: toml.no_slow,
+        noViolence: toml.no_violence,
         noSad: toml.no_sad,
       }).filter(([, field]) => field !== undefined),
     )

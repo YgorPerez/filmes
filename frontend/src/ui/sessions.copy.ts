@@ -196,6 +196,7 @@ export const SESSIONS = {
       noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
       onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
       noSlow: 'nada lento',
+      noViolence: 'nada violento',
       noSad: 'nada triste',
       unseen: 'nada repetido',
       child: (age: string) =>
@@ -247,6 +248,7 @@ export const SESSIONS = {
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
     unseen: 'Só filmes que ninguém viu',
     noSlow: 'Nada lento',
+    noViolence: 'Nada violento',
     noSad: 'Nada triste',
     /** The Climas turned away (#272): “nada de terror”. */
     noMoods: 'Nada de',

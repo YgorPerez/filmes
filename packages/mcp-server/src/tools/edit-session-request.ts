@@ -17,6 +17,7 @@ const fields = recommend.input.pick({
   unseen: true,
   noSad: true,
   noSlow: true,
+  noViolence: true,
   noMoods: true,
   onlyMoods: true,
   similar: true,

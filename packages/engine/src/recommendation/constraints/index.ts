@@ -21,6 +21,7 @@ import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
 import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
 import { noSadModule, type NoSadRequest } from './no-sad.ts'
 import { noSlowModule, type NoSlowRequest } from './no-slow.ts'
+import { noViolenceModule, type NoViolenceRequest } from './no-violence.ts'
 import {
   outOfSessionModule,
   type OutOfSessionRequest,
@@ -41,6 +42,7 @@ export type ConstraintRequest = YearRequest &
   SimilarRequest &
   UnseenRequest &
   NoSlowRequest &
+  NoViolenceRequest &
   NoSadRequest &
   NoMoodRequest &
   OnlyMoodRequest &
@@ -64,6 +66,7 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   noMoodModule,
   onlyMoodModule,
   seriesOrderModule,
+  noViolenceModule,
   minDurationModule,
 ]
 

@@ -9,7 +9,7 @@
 // `quantos`, `pedido` (the Dono's words), and the Restrições: `duracao`
 // and `duracao-min` (minutes, #540), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
-// `sem-lento`, `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
+// `sem-lento`, `sem-violencia` (#539), `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
 // Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
 // `todos` | `tanto-faz`, the Série na ordem, #165).
 
@@ -59,6 +59,7 @@ export type SessionRequestForm = {
   similar?: string[]
   unseen?: boolean
   noSlow?: boolean
+  noViolence?: boolean
   noSad?: boolean
   noMoods?: string[]
   onlyMoods?: string[]
@@ -208,6 +209,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     similar: similar(form),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
+    noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
@@ -284,6 +286,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     similar: list(form, 'parecido'),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
+    noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
