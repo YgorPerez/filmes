@@ -4,7 +4,7 @@ import { LEVELS, LINKS } from './person-action'
 import { oneOf } from './form-fields'
 
 /** What the preview of an Ajuste asks: whose, which link, which level. */
-export type AdjustmentPreviewAsk = {
+type AdjustmentPreviewAsk = {
   person: string
   link: (typeof LINKS)[number]
   level: (typeof LEVELS)[number]
