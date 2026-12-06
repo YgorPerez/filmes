@@ -565,6 +565,13 @@ export {
   type VetoInput,
   type VetoResult,
 } from './people/taste.ts'
+export {
+  PREVIEW_SIZE,
+  previewAdjustment,
+  type AdjustmentPreview,
+  type AdjustmentPreviewFilm,
+  type AdjustmentPreviewInput,
+} from './people/adjustment-preview.ts'
 export { type NeverAgainVeto } from './people/never-again.ts'
 export {
   personRemove,

@@ -110,7 +110,11 @@ import {
 import { readRatingScale } from '../people/rating-scale.ts'
 import { SIGNALS } from './signals/index.ts'
 import { predictRatings } from './taste-neighbors.ts'
-import { scaleOf, type Round } from './signals/Signal.ts'
+import {
+  scaleOf,
+  type AdjustmentOverride,
+  type Round,
+} from './signals/Signal.ts'
 import { individualUtility } from './utility.ts'
 import { applyVetoes, type VetoReport } from './vetoes.ts'
 
@@ -212,6 +216,8 @@ export interface RankOptions {
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
   readonly relax?: boolean
+  /** One Pessoa's link at an unsaved level (the preview of an Ajuste). */
+  readonly adjustment?: AdjustmentOverride
 }
 
 type Key = readonly PyOrderable[]
@@ -361,6 +367,9 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       scales,
       ...(options.session !== undefined && { session: options.session }),
       yearAsked: (options.constraints ?? []).some((c) => c.name === 'year'),
+      ...(options.adjustment !== undefined && {
+        adjustment: options.adjustment,
+      }),
     }
     return {
       db,

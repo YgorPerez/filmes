@@ -47,6 +47,11 @@ import {
   type Target,
 } from './person-parts'
 import { MyStartSections, type MyStart } from './my-start'
+import { usePreviewedPick } from './adjustment-preview'
+import {
+  AdjustmentPreviewer,
+  type PreviewAdjustment,
+} from './adjustment-previewer'
 import { CompatibilitySection } from './person-compatibility'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
@@ -160,6 +165,9 @@ type PersonScreenProps = {
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
   saved?: string
+  /** With the JavaScript, the preview of an Ajuste before it is saved
+   * (#544). */
+  previewAdjustment?: PreviewAdjustment
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -186,6 +194,7 @@ export function PersonScreen({
   taste = null,
   editing,
   saved,
+  previewAdjustment,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
@@ -206,18 +215,20 @@ export function PersonScreen({
           value={{ spot, notice, refusal, problem, name: page.name, own }}
         >
           <ActionForms name={page.name}>
-            <EditingItem initial={editing} saved={saved}>
-              <PersonHeader slug={slug} page={page} own={own} />
-              <PersonColumns
-                slug={slug}
-                page={page}
-                own={own}
-                start={start}
-                trakt={trakt}
-                pending={pending}
-                taste={taste}
-              />
-            </EditingItem>
+            <AdjustmentPreviewer.Provider value={previewAdjustment}>
+              <EditingItem initial={editing} saved={saved}>
+                <PersonHeader slug={slug} page={page} own={own} />
+                <PersonColumns
+                  slug={slug}
+                  page={page}
+                  own={own}
+                  start={start}
+                  trakt={trakt}
+                  pending={pending}
+                  taste={taste}
+                />
+              </EditingItem>
+            </AdjustmentPreviewer.Provider>
           </ActionForms>
         </PostedAt.Provider>
       )}
@@ -1224,8 +1235,8 @@ function Adjustments({ slug, page }: Part) {
 }
 
 /** One Ajuste: its four levels. With the JavaScript, a tap on a level
- * saves it, and "gravado" shows beside it; before, "Mudar" posts the
- * form. */
+ * shows what it does to her top 10 first, and "Salvar" saves it (#544);
+ * "gravado" then shows beside it. Before, "Mudar" posts the form. */
 function AdjustmentForm({
   slug,
   link,
@@ -1233,11 +1244,13 @@ function AdjustmentForm({
   current,
 }: {
   slug: string
-  link: string
+  link: PersonPage['adjustments'][number]['link']
   legend: string
   current?: PersonPage['adjustments'][number]
 }) {
   const hydrated = useHydrated()
+  const level = current?.level ?? 'normal'
+  const { pick, panel, shown } = usePreviewedPick(link, level, PERSON.levels)
   const { spot, notice } = useContext(PostedAt)
   const stale = useRefusedInPlace()
   const saved =
@@ -1254,10 +1267,11 @@ function AdjustmentForm({
       <LevelPicker
         legend={legend}
         saved={saved}
-        level={current?.level ?? 'normal'}
-        onPick={hydrated ? (form) => form?.requestSubmit() : undefined}
+        level={shown}
+        onPick={hydrated ? pick : undefined}
       />
       {!hydrated && <Submit className="">{PERSON.adjustments.change}</Submit>}
+      {panel}
     </ActionForm>
   )
 }
