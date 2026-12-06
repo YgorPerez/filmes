@@ -8,7 +8,7 @@ import {
   setHouseholdDefaults,
   type Engine,
 } from '@filmes/engine'
-import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
+import { expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
@@ -83,144 +83,140 @@ async function postForm(sessions: Sessions, fields: [string, string][]) {
   return { location, draft: newSessionDraft(token ?? undefined, notes) }
 }
 
-describe('a Casa’s chip on Nova Sessão', () => {
-  it('fills the Presentes with the members and marks the Padrões on top, keeping the Casa', async () => {
-    const sessions = sessionsFromEngine(
-      await engineWithDefaults(useFixture()),
-      'bruno',
-    )
-    const { draft } = await postForm(sessions, [
-      ['presentes', 'bruno'],
-      ['climas', 'tenso'],
-      ['usar-casa', 'casa-do-bruno'],
-    ])
-    expect(draft?.fields).toEqual({
-      attendees: ['bruno', 'iara', 'teo'],
-      rule: 'default',
-      moods: ['tenso', 'leve'],
-      maxDuration: 120,
-      noSad: true,
-      household: 'casa-do-bruno',
-    })
-  })
-
-  it('"Sem Casa" takes the Casa away, and a Casa she is not in leaves the form', async () => {
-    const sessions = sessionsFromEngine(
-      await engineWithDefaults(useFixture()),
-      'bruno',
-    )
-    const cleared = await postForm(sessions, [
-      ['presentes', 'bruno'],
-      ['casa', 'casa-do-bruno'],
-      ['usar-casa', ''],
-    ])
-    expect(cleared.draft?.fields).toEqual({
-      attendees: ['bruno'],
-      rule: 'default',
-      moods: [],
-    })
-    const unknown = await postForm(sessions, [
-      ['presentes', 'bruno'],
-      ['usar-casa', 'outra-casa'],
-    ])
-    expect(unknown.draft?.fields).toEqual({
-      attendees: ['bruno'],
-      rule: 'default',
-      moods: [],
-    })
-  })
-
-  it('"Ler" reads "lá em casa" as the Casa: its members join, the sentence wins', async () => {
-    const sessions = sessionsFromEngine(
-      await engineWithDefaults(useFixture()),
-      'bruno',
-    )
-    const { draft } = await postForm(sessions, [
-      ['presentes', 'bruno'],
-      ['presentes', 'quim'],
-      ['pedido', 'lá em casa, até 1h30'],
-      ['ler', 'sim'],
-    ])
-    expect(draft?.fields).toMatchObject({
-      attendees: ['bruno', 'quim', 'iara', 'teo'],
-      moods: ['leve'],
-      noSad: true,
-      maxDuration: 90,
-      household: 'casa-do-bruno',
-    })
-    expect(draft?.reading?.understood).toContain('Casa: Casa do Bruno')
-  })
-
-  it('says why when the Casas cannot be read', async () => {
-    const sessions = sessionsFromEngine(
-      await engineWithDefaults(useFixture()),
-      'bruno',
-    )
-    const broken: Sessions = {
-      ...sessions,
-      households: async () => ({
-        exitCode: 1,
-        output: { error: { code: 'invalid_data', message: 'quebrado' } },
-      }),
-    }
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { location } = await postForm(broken, [
-      ['presentes', 'bruno'],
-      ['usar-casa', 'casa-do-bruno'],
-    ])
-    expect(location).toBe('/sessoes/nova?erro=indisponivel')
-    log.mockRestore()
+it('fills the Presentes with the members and marks the Padrões on top, keeping the Casa', async () => {
+  const sessions = sessionsFromEngine(
+    await engineWithDefaults(useFixture()),
+    'bruno',
+  )
+  const { draft } = await postForm(sessions, [
+    ['presentes', 'bruno'],
+    ['climas', 'tenso'],
+    ['usar-casa', 'casa-do-bruno'],
+  ])
+  expect(draft?.fields).toEqual({
+    attendees: ['bruno', 'iara', 'teo'],
+    rule: 'default',
+    moods: ['tenso', 'leve'],
+    maxDuration: 120,
+    noSad: true,
+    household: 'casa-do-bruno',
   })
 })
 
-describe('a Session opened from a Casa', () => {
-  it('offers the Dono’s Casas, records the one the form was filled from and names it in the list', async () => {
-    const engine = await engineWithDefaults(useFixture())
-    const sessions = sessionsFromEngine(engine, 'bruno')
-    expect((await requestOptions(sessions))?.households).toEqual([
-      {
-        household: 'casa-do-bruno',
-        name: 'Casa do Bruno',
-        members: ['bruno', 'iara', 'teo'],
-        memberNames: ['Bruno', 'Iara', 'Teo'],
-        defaults: { moods: ['leve'], noSad: true, maxDuration: 120 },
-      },
-    ])
-    expect(
-      (await requestOptions(sessionsFromEngine(engine)))?.households,
-    ).toEqual([])
-
-    // The Dono took "nada triste" off: the Casa does not put it back.
-    const parsed = parseSessionRequest(
-      (() => {
-        const body = new FormData()
-        for (const p of ['bruno', 'iara', 'teo']) body.append('presentes', p)
-        body.append('climas', 'leve')
-        body.append('quantos', '3')
-        body.append('casa', 'casa-do-bruno')
-        return body
-      })(),
-    )
-    if (!('ok' in parsed)) throw new Error(parsed.refused)
-    expect(parsed.ok.household).toBe('casa-do-bruno')
-    const opened = await sessions.open(parsed.ok, 'bruno')
-    if (opened.exitCode !== 0) throw new Error(JSON.stringify(opened))
-
-    const listed = await sessionList(sessions)
-    expect(listed?.[0]).toMatchObject({
-      household: { name: 'Casa do Bruno', deleted: false },
-      moods: ['leve'],
-      constraints: [],
-    })
-    // Another Dono, not in it, sees no Casa on it.
-    expect(
-      (await sessionList(sessionsFromEngine(engine, 'vera')))?.[0]?.household,
-    ).toBeNull()
-
-    await engine.run(deleteHousehold({ household: 'casa-do-bruno' }), AS_BRUNO)
-    expect((await sessionList(sessions))?.[0]?.household).toEqual({
-      name: null,
-      deleted: true,
-    })
-  }, 60_000) // a real git commit: slow on a loaded machine
+it('"Sem Casa" takes the Casa away, and a Casa she is not in leaves the form', async () => {
+  const sessions = sessionsFromEngine(
+    await engineWithDefaults(useFixture()),
+    'bruno',
+  )
+  const cleared = await postForm(sessions, [
+    ['presentes', 'bruno'],
+    ['casa', 'casa-do-bruno'],
+    ['usar-casa', ''],
+  ])
+  expect(cleared.draft?.fields).toEqual({
+    attendees: ['bruno'],
+    rule: 'default',
+    moods: [],
+  })
+  const unknown = await postForm(sessions, [
+    ['presentes', 'bruno'],
+    ['usar-casa', 'outra-casa'],
+  ])
+  expect(unknown.draft?.fields).toEqual({
+    attendees: ['bruno'],
+    rule: 'default',
+    moods: [],
+  })
 })
+
+it('"Ler" reads "lá em casa" as the Casa: its members join, the sentence wins', async () => {
+  const sessions = sessionsFromEngine(
+    await engineWithDefaults(useFixture()),
+    'bruno',
+  )
+  const { draft } = await postForm(sessions, [
+    ['presentes', 'bruno'],
+    ['presentes', 'quim'],
+    ['pedido', 'lá em casa, até 1h30'],
+    ['ler', 'sim'],
+  ])
+  expect(draft?.fields).toMatchObject({
+    attendees: ['bruno', 'quim', 'iara', 'teo'],
+    moods: ['leve'],
+    noSad: true,
+    maxDuration: 90,
+    household: 'casa-do-bruno',
+  })
+  expect(draft?.reading?.understood).toContain('Casa: Casa do Bruno')
+})
+
+it('says why when the Casas cannot be read', async () => {
+  const sessions = sessionsFromEngine(
+    await engineWithDefaults(useFixture()),
+    'bruno',
+  )
+  const broken: Sessions = {
+    ...sessions,
+    households: async () => ({
+      exitCode: 1,
+      output: { error: { code: 'invalid_data', message: 'quebrado' } },
+    }),
+  }
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { location } = await postForm(broken, [
+    ['presentes', 'bruno'],
+    ['usar-casa', 'casa-do-bruno'],
+  ])
+  expect(location).toBe('/sessoes/nova?erro=indisponivel')
+  log.mockRestore()
+})
+
+it('offers the Dono’s Casas, records the one the form was filled from and names it in the list', async () => {
+  const engine = await engineWithDefaults(useFixture())
+  const sessions = sessionsFromEngine(engine, 'bruno')
+  expect((await requestOptions(sessions))?.households).toEqual([
+    {
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      members: ['bruno', 'iara', 'teo'],
+      memberNames: ['Bruno', 'Iara', 'Teo'],
+      defaults: { moods: ['leve'], noSad: true, maxDuration: 120 },
+    },
+  ])
+  expect(
+    (await requestOptions(sessionsFromEngine(engine)))?.households,
+  ).toEqual([])
+
+  // The Dono took "nada triste" off: the Casa does not put it back.
+  const parsed = parseSessionRequest(
+    (() => {
+      const body = new FormData()
+      for (const p of ['bruno', 'iara', 'teo']) body.append('presentes', p)
+      body.append('climas', 'leve')
+      body.append('quantos', '3')
+      body.append('casa', 'casa-do-bruno')
+      return body
+    })(),
+  )
+  if (!('ok' in parsed)) throw new Error(parsed.refused)
+  expect(parsed.ok.household).toBe('casa-do-bruno')
+  const opened = await sessions.open(parsed.ok, 'bruno')
+  if (opened.exitCode !== 0) throw new Error(JSON.stringify(opened))
+
+  const listed = await sessionList(sessions)
+  expect(listed?.[0]).toMatchObject({
+    household: { name: 'Casa do Bruno', deleted: false },
+    moods: ['leve'],
+    constraints: [],
+  })
+  // Another Dono, not in it, sees no Casa on it.
+  expect(
+    (await sessionList(sessionsFromEngine(engine, 'vera')))?.[0]?.household,
+  ).toBeNull()
+
+  await engine.run(deleteHousehold({ household: 'casa-do-bruno' }), AS_BRUNO)
+  expect((await sessionList(sessions))?.[0]?.household).toEqual({
+    name: null,
+    deleted: true,
+  })
+}, 60_000) // a real git commit: slow on a loaded machine
