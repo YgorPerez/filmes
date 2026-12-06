@@ -8,8 +8,6 @@
 // Branco "tearjerker" 0.6 in the Tag Genome; Fim de Tarde has the Holocaust
 // as Wikidata theme (see no-sad.test.ts).
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
   castVotes,
@@ -20,7 +18,7 @@ import {
   yamlToJson,
   type RecommendSessionRequest,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const PEQUENOS_MILAGRES = 'tt9000601'
 const DESERTO_BRANCO = 'tt9000701'
@@ -32,7 +30,7 @@ const ids = (out: { films: ReadonlyArray<{ id: string }> }) =>
   out.films.map((film) => film.id)
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>

@@ -1,35 +1,12 @@
 // The `person` tool (#110): the old MCP's pessoa.test and remover.test (the
 // `pessoa` part), through an SDK client on the engine fixture.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, test } from 'vite-plus/test'
-import { useFixture } from '../../engine/test/fixture.ts'
+import { doc, useFixture } from '../../engine/test/fixture.ts'
 import { connect, failureText, type Connected } from './connect.ts'
 
 const person = (c: Connected, args: Record<string, unknown>) =>
   c.ok('person', args)
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', args, { cwd, encoding: 'utf8' })
-
-/** The fixture's filmes-dados as a git repo, so each write is a commit. */
-const asRepo = (data: string) => {
-  git(data, 'init', '--quiet', '-b', 'master')
-  git(data, 'add', '--all')
-  git(
-    data,
-    '-c',
-    'user.name=fixture',
-    '-c',
-    'user.email=fixture@example.org',
-    'commit',
-    '--quiet',
-    '-m',
-    'initial',
-  )
-}
 
 describe('person', () => {
   test('creates, states, reports, vetoes and shows a Pessoa', async () => {
@@ -296,7 +273,7 @@ describe('person', () => {
 
   test('"dono" is the logged-in Pessoa, and she signs every write', async () => {
     const fixture = useFixture()
-    asRepo(fixture.data)
+    const changes = fixture.trackChanges()
     const c = await connect(fixture, 'iara')
 
     const view = await person(c, { action: 'view', person: 'dono' })
@@ -308,27 +285,24 @@ describe('person', () => {
 
     assert.equal(view.person, 'iara')
     assert.equal(
-      git(fixture.data, 'log', '-1', '--format=%an <%ae>|%s').trim(),
+      `${changes()[0]?.author}|${changes()[0]?.message}`,
       'Iara <iara@example.org>|pessoa declarar dono: gosto de drama',
     )
   })
 
   test('without a login, the Dono of the data signs', async () => {
     const fixture = useFixture()
-    asRepo(fixture.data)
+    const changes = fixture.trackChanges()
     const c = await connect(fixture)
 
     await person(c, { action: 'state', person: 'dono', text: 'gosto de drama' })
 
-    assert.equal(
-      git(fixture.data, 'log', '-1', '--format=%an <%ae>').trim(),
-      'Bruno <bruno@example.org>',
-    )
+    assert.equal(changes()[0]?.author, 'Bruno <bruno@example.org>')
   })
 
   test('create makes a Dono with her e-mail, signed by the logged-in Dono; without the e-mail, no', async () => {
     const fixture = useFixture()
-    asRepo(fixture.data)
+    const changes = fixture.trackChanges()
     const c = await connect(fixture, 'bruno')
 
     const refused = await c.error('person', {
@@ -355,11 +329,11 @@ describe('person', () => {
       owner: true,
     })
     assert.match(
-      readFileSync(join(fixture.data, 'people', 'luana.md'), 'utf8'),
+      fixture.docs.read(doc('people', 'luana.md')),
       /^email: luana@example\.org$/m,
     )
     assert.equal(
-      git(fixture.data, 'log', '-1', '--format=%an <%ae>|%s').trim(),
+      `${changes()[0]?.author}|${changes()[0]?.message}`,
       'Bruno <bruno@example.org>|pessoa criar Luana',
     )
   })
@@ -367,13 +341,13 @@ describe('person', () => {
   test('with no Dono in the data, the engine signs; create makes the slug', async () => {
     const fixture = useFixture()
     for (const slug of ['bruno', 'vera']) {
-      const file = join(fixture.data, 'people', `${slug}.md`)
-      writeFileSync(
+      const file = doc('people', `${slug}.md`)
+      fixture.docs.write(
         file,
-        readFileSync(file, 'utf8').replace(/^owner: true\n/m, ''),
+        fixture.docs.read(file).replace(/^owner: true\n/m, ''),
       )
     }
-    asRepo(fixture.data)
+    const changes = fixture.trackChanges()
     const c = await connect(fixture)
 
     const created = await person(c, { action: 'create', name: 'Zé Lima' })
@@ -384,10 +358,7 @@ describe('person', () => {
       aliases: [],
       owner: false,
     })
-    assert.equal(
-      git(fixture.data, 'log', '-1', '--format=%an <%ae>').trim(),
-      'filmes <>',
-    )
+    assert.equal(changes()[0]?.author, 'filmes <>')
   })
 
   test('edits a Já visto in place: a new Nota, the date kept, and clear takes the Nota', async () => {
