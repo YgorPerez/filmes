@@ -4,6 +4,7 @@
 // the engine.
 
 import { field, oneOf, within } from './form-fields'
+import { isStremioAnswer } from './stremio'
 
 /** The form's `acao`, one per `pessoa` action the page offers. */
 const PERSON_ACTIONS = [
@@ -525,6 +526,8 @@ export const personSearch = (search: Record<string, unknown>) => ({
   editar: factIdParam(search.editar),
   // The item an edit just saved (#330): its fato_id, marked on the page.
   item: factIdParam(search.item),
+  // What her Stremio ficha did (#698).
+  stremio: isStremioAnswer(search.stremio) ? search.stremio : undefined,
 })
 
 /** A Relato's source when the form gives none: who told it, since several
