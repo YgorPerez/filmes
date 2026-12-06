@@ -73,8 +73,9 @@ const APP_ENV = 'app.env'
  * first deploy of map #458, and the user data after the cutover. */
 const USERS_DB = '/data/users.sqlite'
 
-/** Where the cutover writes the filmes-dados commit it imported, in the
- * volume, for the empty diff after the first nightly export. */
+/** Where the cutover writes the filmes-dados commit it imported and that
+ * commit's tree, in the volume, for the empty diff after the first nightly
+ * export. */
 const CUTOVER_HEAD = 'cutover-head'
 
 /** The bundled `data-store.ts` in the image (`vite.ops.config.ts`). */
@@ -656,7 +657,7 @@ echo "$DB $(stat -c %s "$FILE") $(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr
 //                refuses every write, reads go on
 //   pull         the clone of filmes-dados clean and in step with its remote
 //   import       `data:import` of the clone into users.sqlite, with the
-//                commit it came from kept in `cutover-head`
+//                commit and tree it came from kept in `cutover-head`
 //   sqlite       FILMES_DATA_STORE=sqlite in app.env, still in maintenance,
 //                and a swap
 //   nightly      the nightly backup and export once by hand; the clone must
@@ -729,21 +730,22 @@ echo "Before: filmes-dados at $(git -C "$CLONE" rev-parse --short HEAD), $BEFORE
 OUT=$(${OPS} import "$CLONE" "$VOLUME/users.sqlite") || { echo "data:import refused: $OUT" >&2; exit 1; }
 IMPORTED=$(echo "$OUT" | sed -n 's/.*"files":\([0-9]*\).*/\1/p')
 [ "$IMPORTED" = "$BEFORE" ] || { echo "users.sqlite took $IMPORTED documents of $BEFORE files: run the rollback's export before anything else." >&2; exit 1; }
-echo "$HEAD" > "$VOLUME/${CUTOVER_HEAD}"
+echo "$HEAD $(git -C "$CLONE" rev-parse "$HEAD^{tree}")" > "$VOLUME/${CUTOVER_HEAD}"
 echo "After: users.sqlite has $IMPORTED documents, from $(git -C "$CLONE" rev-parse --short HEAD)."`
 
-/** The nightly by hand, then the empty diff: the nightly commits only when
- * the export's tree is not HEAD's, so the clone must still be at the
- * imported commit, with nothing outside a commit. (After a commit, its
- * `gc` may have pruned the imported one: HEADs are compared, not trees.) */
+/** The nightly by hand, then the empty diff: the nightly replaces a HEAD
+ * with history by one root commit even when nothing changed (#917), so the
+ * clone must hold the imported tree, with nothing outside a commit. Trees
+ * are compared, from `cutover-head`: the `gc` after the push may have
+ * pruned the imported commit. */
 const NIGHTLY = String.raw`[ -f "$VOLUME/${CUTOVER_HEAD}" ] || { echo "No import to compare with: run the import step first." >&2; exit 1; }
-IMPORTED=$(cat "$VOLUME/${CUTOVER_HEAD}")
+read -r IMPORTED TREE < "$VOLUME/${CUTOVER_HEAD}"
 OUT=$(${OPS} nightly) || { echo "The nightly failed: $OUT" >&2; exit 1; }
 echo "Nightly: $OUT"
 [ -z "$(git -C "$CLONE" status --porcelain)" ] || { echo "The export left changes outside a commit in filmes-dados." >&2; exit 1; }
-HEAD=$(git -C "$CLONE" rev-parse HEAD)
-[ "$HEAD" = "$IMPORTED" ] || { echo "The export is not the imported filmes-dados: the nightly committed $(git -C "$CLONE" rev-parse --short HEAD) over the imported $(echo "$IMPORTED" | cut -c1-7). Roll back (maintenance, export, git)." >&2; exit 1; }
-echo "Empty diff: the export is the tree imported from $(git -C "$CLONE" rev-parse --short "$IMPORTED"), $(files) files."`
+NOW=$(git -C "$CLONE" rev-parse "HEAD^{tree}")
+[ "$NOW" = "$TREE" ] || { echo "The export is not the imported filmes-dados: the nightly committed the tree $(echo "$NOW" | cut -c1-7) at $(git -C "$CLONE" rev-parse --short HEAD), not the tree $(echo "$TREE" | cut -c1-7) imported from $(echo "$IMPORTED" | cut -c1-7). Roll back (maintenance, export, git)." >&2; exit 1; }
+echo "Empty diff: the export is the tree imported from $(echo "$IMPORTED" | cut -c1-7), $(files) files."`
 
 /** users.sqlite back into the clone, as one commit by the engine's author,
  * pushed with a lease on what the remote had (the nightly export replaces

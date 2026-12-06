@@ -398,7 +398,10 @@ describe.skipIf(NO_BASH)('the cutover to users.sqlite (#483)', () => {
 
     vps.store('pull')
     vps.store('import')
-    expect(vps.read(join(vps.paths.data, 'cutover-head'))).toBe(`${head}\n`)
+    const tree = git(vps.clone, 'rev-parse', 'HEAD^{tree}').trim()
+    expect(vps.read(join(vps.paths.data, 'cutover-head'))).toBe(
+      `${head} ${tree}\n`,
+    )
 
     vps.store('sqlite')
     expect(vps.envFile('filmes-app')).toContain('FILMES_DATA_STORE=sqlite\n')
@@ -417,8 +420,15 @@ describe.skipIf(NO_BASH)('the cutover to users.sqlite (#483)', () => {
     expect(vps.log.filter((l) => /files|documents|diff/.test(l))).toEqual([
       `filmes-dados at ${short}, in step with its remote: 2 files (it was 0 commits behind).`,
       `Before: filmes-dados at ${short}, 2 files.\nAfter: users.sqlite has 2 documents, from ${short}.`,
-      `Nightly: {"commit":null}\nEmpty diff: the export is the tree imported from ${short}, 2 files.`,
+      expect.stringMatching(
+        new RegExp(
+          `^Nightly: \\{"commit":"[0-9a-f]{40}"\\}\\nEmpty diff: the export is the tree imported from ${short}, 2 files\\.$`,
+        ),
+      ),
     ])
+    // The nightly made a new root over the imported commit (#917).
+    expect(git(vps.clone, 'rev-parse', 'HEAD').trim()).not.toBe(head)
+    expect(git(vps.clone, 'rev-parse', 'HEAD^{tree}').trim()).toBe(tree)
     expect(
       vps
         .calls()
@@ -481,11 +491,12 @@ describe.skipIf(NO_BASH)('the cutover to users.sqlite (#483)', () => {
     const vps = onGit()
     vps.store('import')
     vps.breakWith('nightly-differs')
-    const imported = git(vps.clone, 'rev-parse', '--short', 'HEAD').trim()
+    const imported = git(vps.clone, 'rev-parse', 'HEAD').trim().slice(0, 7)
+    const tree = git(vps.clone, 'rev-parse', 'HEAD^{tree}').trim().slice(0, 7)
 
     expect(() => vps.store('nightly')).toThrow(
       new RegExp(
-        `the nightly committed [0-9a-f]{7} over the imported ${imported}\\. Roll back \\(maintenance, export, git\\)\\.`,
+        `the nightly committed the tree [0-9a-f]{7} at [0-9a-f]{7,}, not the tree ${tree} imported from ${imported}\\. Roll back \\(maintenance, export, git\\)\\.`,
       ),
     )
   })
