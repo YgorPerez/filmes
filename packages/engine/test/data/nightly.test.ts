@@ -6,7 +6,7 @@
 // picks its store itself (the sqlite one), so it runs on the `git` project
 // only.
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -324,5 +324,36 @@ describe('when the nightly runs', () => {
 
   test('at 04:00 sharp, waits for the next day', () => {
     expect(nightlyDelay(at('2026-11-20T04:00:00-03:00'))).toBe(24 * HOUR)
+  })
+
+  test('the wait for 04:00 does not keep the process up once its work ends (#483)', () => {
+    const fixture = useFixture()
+    const vars = {
+      ...fixture.vars,
+      FILMES_DATA_STORE: 'sqlite',
+      FILMES_USERS_DB: join(fixture.root, 'waiting-users.sqlite'),
+      FILMES_BACKUPS: join(fixture.root, 'waiting-backups'),
+    }
+    const index = join(import.meta.dirname, '../../src/index.ts')
+    // An app's process after its server closed: the engine is never
+    // disposed, and only the nightly schedule is left.
+    const script = [
+      `import { makeEngine, storeAnswers } from ${JSON.stringify(index)}`,
+      'const engine = makeEngine(JSON.parse(process.env.ENGINE_VARS))',
+      'process.stdout.write(String((await engine.run(storeAnswers)).exitCode))',
+    ].join('\n')
+
+    const child = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', script],
+      {
+        env: { ...process.env, ENGINE_VARS: JSON.stringify(vars) },
+        encoding: 'utf8',
+        timeout: 20_000,
+      },
+    )
+
+    expect(child.stdout.trim()).toBe('0')
+    expect(child.status).toBe(0)
   })
 })

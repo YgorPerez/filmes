@@ -48,9 +48,10 @@ case "$1" in
       shift
     done ;;
   run)
-    shift; NAME=; PORT=; IMAGE=; ENV_FILE=; VOLUME=; VARS=
+    shift; NAME=; PORT=; IMAGE=; ENV_FILE=; VOLUME=; VARS=; RM=
     while [ $# -gt 0 ]; do
       case "$1" in
+        --rm) RM=1; shift ;;
         --name) NAME=$2; shift 2 ;;
         -e) VARS="$VARS$2
 "; shift 2 ;;
@@ -63,6 +64,15 @@ case "$1" in
       esac
     done
     grep -qxF "$IMAGE" "$E/images" || { echo "Unable to find image $IMAGE" >&2; exit 125; }
+    if [ -n "$RM" ]; then
+      # A throwaway container: its command runs here, with the env file, and
+      # the volume's folder in VOLUME; node is the fake ops script.
+      shift
+      echo "$IMAGE" >> "$E/throwaway"
+      HOST_VOLUME=${'$'}{VOLUME%%:*}
+      exec env -i PATH="$PATH" STATE="$E" HOME="$E" GIT_CONFIG_NOSYSTEM=1 \
+        $( [ -z "$ENV_FILE" ] || grep -v '^#' "$ENV_FILE" ) VOLUME="$HOST_VOLUME" "$@"
+    fi
     [ ! -f "$C/$NAME" ] || { echo "Conflict: $NAME already exists" >&2; exit 125; }
     echo "$IMAGE" > "$C/$NAME"; echo "$PORT" > "$C/$NAME.port"; echo "$VOLUME" > "$C/$NAME.volume"
     if [ -n "$ENV_FILE" ]; then cp "$ENV_FILE" "$C/$NAME.env"; fi
@@ -101,6 +111,33 @@ done
 exit 7
 `
 
+/** The bundled `data-store.mjs` in a throwaway container: records the call
+ * and answers like the engine with counts from the folder. \`import\`
+ * refuses a second import, as the engine refuses a users.sqlite with
+ * documents; \`nightly\` adds a file to the clone when the test asked for a
+ * diff; \`export\` writes what the test put in \`$STATE/exported\`. */
+const NODE = String.raw`#!/usr/bin/env bash
+echo "node $*" >> "$STATE/calls"
+case "$2" in
+  import)
+    [ ! -f "$4" ] || { echo '{"error":{"code":"invalid_usage","message":"users.sqlite já tem documentos"}}'; exit 2; }
+    N=$(git -C "$3" ls-files | wc -l | tr -d ' ')
+    if [ -f "$STATE/import-short" ]; then N=$((N - 1)); fi
+    echo imported > "$4"
+    echo "{\"files\":$N,\"head\":\"$(git -C "$3" rev-parse HEAD)\"}" ;;
+  nightly)
+    if [ -f "$STATE/nightly-differs" ]; then
+      echo other > "$VOLUME/filmes-dados/extra.md"
+      git -C "$VOLUME/filmes-dados" add --all
+      GIT_AUTHOR_NAME=filmes GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME=filmes GIT_COMMITTER_EMAIL= git -C "$VOLUME/filmes-dados" commit --quiet -m 'nightly export'
+    fi
+    echo '{"commit":null}' ;;
+  export)
+    if [ -f "$STATE/exported" ]; then cp "$STATE/exported" "$4/exported.md"; fi
+    echo '{"files":1,"written":1,"removed":0}' ;;
+esac
+`
+
 const NGINX = String.raw`#!/usr/bin/env bash
 echo "nginx $*" >> "$STATE/calls"
 if [ -f "$STATE/nginx-refuses" ]; then
@@ -136,7 +173,13 @@ exec /usr/bin/install "${'$'}{ARGS[@]}"
 `
 
 /** What the VPS has, or comes to have, before the next script. */
-type Fault = 'app-does-not-answer' | 'nginx-refuses' | 'schema-does-not-match'
+type Fault =
+  | 'app-does-not-answer'
+  | 'nginx-refuses'
+  | 'schema-does-not-match'
+  // The cutover's ops script (`NODE`).
+  | 'import-short'
+  | 'nightly-differs'
 
 /** What temestudo already has on the VPS: a path from the root and its
  * content. */
@@ -203,6 +246,7 @@ export function fakeVps() {
     install: INSTALL,
     df: DF,
     rsync: RECORD,
+    node: NODE,
   }
   for (const [name, text] of Object.entries(programs)) {
     writeFileSync(join(bin, name), text)
@@ -255,12 +299,19 @@ export function fakeVps() {
   const variables = (name: string) =>
     (read(join(state, 'c', `${name}.vars`)) ?? '').split('\n').filter(Boolean)
 
+  /** The `--env-file` a container was started with, as it was then. */
+  const envFile = (name: string) => read(join(state, 'c', `${name}.env`))
+
   return {
     vps,
     paths,
     read,
     container,
     variables,
+    envFile,
+    /** The images throwaway containers (`--rm`) ran, in order. */
+    throwaway: () =>
+      (read(join(state, 'throwaway')) ?? '').split('\n').filter(Boolean),
     /** temestudo's files, by path from the root, with what they hold now. */
     neighbour: () =>
       Object.fromEntries(

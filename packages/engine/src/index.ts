@@ -401,6 +401,7 @@ export {
   ENGINE_AUTHOR,
   pushNow,
   pushStatus,
+  storeAnswers,
   type Author,
   type DataStoreShape,
   type PushStatus,

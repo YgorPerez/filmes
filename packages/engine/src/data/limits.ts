@@ -7,6 +7,12 @@
 // Pessoa) is never refused; a run with no Conta (a script, the start-up
 // reload, the Session link) has no bucket.
 //
+// With `FILMES_MAINTENANCE=1` (the cutover to users.sqlite, #483) the same
+// wrapper refuses every transaction, admin and script included, with
+// `maintenance`: the store is being copied, and a write would be lost. The
+// start-up reload writes only the derived database, so the app still comes
+// up and serves reads.
+//
 // The buckets live in the process, by the clock (`Clock`, so a test runs on
 // the TestClock): a restart, or the other container of a blue-green swap,
 // starts them full. The quotas, which must survive both, are counted from the
@@ -99,6 +105,11 @@ const take = (
   return true
 }
 
+const inMaintenance = engineError(
+  'maintenance',
+  'O filmes está em manutenção e não grava nada agora. Tente de novo em alguns minutos.',
+)
+
 const refused = (perMinute: number) =>
   engineError(
     'rate_limited',
@@ -106,7 +117,7 @@ const refused = (perMinute: number) =>
   )
 
 /** The store underneath, with each transaction of a Conta admitted by her
- * bucket first. */
+ * bucket first, and none in maintenance. */
 export const limitWrites: Layer.Layer<
   DataStore,
   never,
@@ -118,6 +129,7 @@ export const limitWrites: Layer.Layer<
     const env = yield* Environment
     const buckets = new Map<string, Bucket>()
     const admit = Effect.gen(function* () {
+      if (env.maintenance) return yield* inMaintenance
       const access = yield* AccountAccess
       if (access === null) return
       const { writes } = yield* env.readConfig('limits', Limits)

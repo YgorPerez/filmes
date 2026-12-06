@@ -247,3 +247,11 @@ export const pushNow: Effect.Effect<PushStatus, never, DataStore> = Effect.gen(
     return yield* (yield* DataStore).push
   },
 )
+
+/** Whether the store answers a read (`/saude`, #483): how many documents
+ * `people/` has. A missing folder answers 0; an unreadable users.sqlite
+ * fails. */
+export const storeAnswers: Effect.Effect<number, EngineError, DataStore> =
+  Effect.gen(function* () {
+    return (yield* (yield* DataStore).list('people')).length
+  })

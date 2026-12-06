@@ -16,6 +16,7 @@ import {
   personCreate,
   recommendSession,
   signIn,
+  storeAnswers,
   type RunOptions,
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
@@ -184,6 +185,44 @@ describe('write limits', () => {
       }).pipe(Effect.provide(TestClock.layer())),
     )
     expect(codes).toEqual(Array(25).fill('ok'))
+  })
+})
+
+describe('maintenance (#483)', () => {
+  test('FILMES_MAINTENANCE=1 refuses every write, a script included, and reads go on', async () => {
+    const fixture = useFixture()
+    const before = await fixture.ok(storeAnswers)
+    const on = { FILMES_MAINTENANCE: '1' }
+
+    const write = await fixture.run(
+      personCreate({ name: 'Durante', author: AUTHOR }),
+      on,
+    )
+
+    expect(write.output).toEqual({
+      error: {
+        code: 'maintenance',
+        message:
+          'O filmes está em manutenção e não grava nada agora. Tente de novo em alguns minutos.',
+      },
+    })
+    expect(await fixture.run(storeAnswers, on)).toEqual({
+      exitCode: 0,
+      output: before,
+    })
+    expect(await fixture.ok(storeAnswers)).toBe(before)
+    expect(
+      codeOf(
+        await fixture.run(personCreate({ name: 'Depois', author: AUTHOR })),
+      ),
+    ).toBe('ok')
+  })
+
+  test('FILMES_MAINTENANCE takes only 0 or 1', async () => {
+    const fixture = useFixture()
+    expect(
+      codeOf(await fixture.run(storeAnswers, { FILMES_MAINTENANCE: 'sim' })),
+    ).toBe('invalid_config')
   })
 })
 
