@@ -37,7 +37,11 @@ export const FULL_DETAILS: FilmDetails = {
   ],
   ageRating: '14',
   ageRatingSource: 'Wikidata',
-  tags: [{ label: 'praia' }, { label: 'amizade' }, { label: 'melancólico' }],
+  tags: [
+    { tag: 'beach', label: 'praia' },
+    { tag: 'friendship', label: 'amizade' },
+    { tag: 'melancholic', label: 'melancólico' },
+  ],
   backdrop: null,
   attributions: [],
 }
