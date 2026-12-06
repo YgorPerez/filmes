@@ -17,6 +17,9 @@
 //     services: [8, 307]
 //     list:
 //     - {film: tt9000301, added_by: iara, added_on: 2026-11-20}
+//     episodes:
+//     - {show: tt9050701, episode: tt9050712, date: 2026-11-20, source: Sessão 2026-11-20-bruno}
+//     - {show: tt9050701, episode: tt9050713, date: 2026-11-21, source: pela Casa, by: iara}
 //     ---
 //
 // `defaults` (#489) are the Programa fields of `presets.toml`, with its
@@ -24,8 +27,11 @@
 // started from the Casa takes; absent when there are none. `services` are
 // its Serviços (#494), TMDB provider ids, absent with none. `list` is the
 // Lista da Casa (#502), the films the Casa wants to see, in the order they
-// went in; it is written only when it has a film. The keys this version
-// does not know are kept as they are and written back after these.
+// went in; it is written only when it has a film. `episodes` is where the
+// Casa stopped in each Série de TV (#526, `episodes.ts`): one entry per
+// night watched with every member, or marked "pela Casa", in the order they
+// came; written only when it has one. The keys this version does not know
+// are kept as they are and written back after these.
 
 import { Effect } from 'effect'
 import { pyInt } from '../compat/fact-id.ts'
@@ -65,6 +71,23 @@ export interface HouseholdListEntry {
   readonly addedOn: string
 }
 
+/** An episode the Casa watched together (#526): a show Sessão with every
+ * member (`source` is the Sessão's Fonte), or a marking "pela Casa" (`by`
+ * is the member who marked it). */
+export interface HouseholdEpisode {
+  /** The Série de TV (tt...). */
+  readonly show: string
+  /** The furthest episode of that night or marking (tt...). */
+  readonly episode: string
+  /** `YYYY-MM-DD`. */
+  readonly date: string
+  readonly source: string
+  readonly by: string | null
+}
+
+/** The Fonte of a marking made for the whole Casa. */
+export const BY_HOUSEHOLD = 'pela Casa'
+
 export interface Household {
   readonly slug: string
   readonly name: string
@@ -80,6 +103,8 @@ export interface Household {
   readonly services: readonly number[]
   /** The Lista da Casa (#502), in the order the films went in. */
   readonly list: readonly HouseholdListEntry[]
+  /** Where the Casa stopped in each show (#526), in the order they came. */
+  readonly episodes: readonly HouseholdEpisode[]
   /** The frontmatter keys this version does not read, kept for the
    * next write. */
   readonly rest: YamlMapping
@@ -93,6 +118,7 @@ const KNOWN = new Set([
   'defaults',
   'services',
   'list',
+  'episodes',
 ])
 
 const invalid = (message: string) => engineError('invalid_data', message)
@@ -112,6 +138,18 @@ const listEntry = (value: YamlValue): HouseholdListEntry | null => {
   return film === null || addedBy === null || addedOn === null
     ? null
     : { film, addedBy, addedOn }
+}
+
+/** An entry of `episodes`, or null when it is not one. */
+const episodeEntry = (value: YamlValue): HouseholdEpisode | null => {
+  if (!isMapping(value)) return null
+  const show = text(value.get('show'))
+  const episode = text(value.get('episode'))
+  const date = dateText(value.get('date'))
+  const source = text(value.get('source'))
+  return show === null || episode === null || date === null || source === null
+    ? null
+    : { show, episode, date, source, by: text(value.get('by')) }
 }
 
 /** The Casa of a document's text; `file` names it in the errors. */
@@ -155,6 +193,12 @@ const decodeHousehold = (
       return yield* invalid(
         `${file}: list precisa ser uma lista de {film, added_by, added_on}: ${pyReprValue(list)}`,
       )
+    const watched = frontmatter.get('episodes') ?? []
+    const episodes = isSequence(watched) ? watched.map(episodeEntry) : [null]
+    if (episodes.some((e) => e === null))
+      return yield* invalid(
+        `${file}: episodes precisa ser uma lista de {show, episode, date, source}: ${pyReprValue(watched)}`,
+      )
     return {
       slug,
       name,
@@ -166,6 +210,7 @@ const decodeHousehold = (
       ),
       services: ids,
       list: entries.filter((e): e is HouseholdListEntry => e !== null),
+      episodes: episodes.filter((e): e is HouseholdEpisode => e !== null),
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
   })
@@ -227,6 +272,28 @@ const defaultsEntry = (
   return entries.length === 0 ? [] : [['defaults', new Map(entries)]]
 }
 
+/** The `episodes:` entry, none when the Casa has none. */
+const episodesEntry = (
+  episodes: readonly HouseholdEpisode[],
+): ReadonlyArray<readonly [string, YamlValue]> =>
+  episodes.length === 0
+    ? []
+    : [
+        [
+          'episodes',
+          episodes.map(
+            (e) =>
+              new Map<string, YamlValue>([
+                ['show', e.show],
+                ['episode', e.episode],
+                ['date', pyDate(e.date)],
+                ['source', e.source],
+                ...(e.by === null ? [] : [['by', e.by] as const]),
+              ]),
+          ),
+        ],
+      ]
+
 /** Writes the Casa's document. */
 export const writeHousehold = (
   household: Household,
@@ -261,6 +328,7 @@ export const writeHousehold = (
                 ] as const,
               ]
             : []),
+          ...episodesEntry(household.episodes),
           ...household.rest,
         ]),
       ),

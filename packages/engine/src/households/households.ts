@@ -165,6 +165,7 @@ export const createHousehold = (
             defaults: {},
             services: [],
             list: [],
+            episodes: [],
             rest: new Map(),
           }
           yield* writeHousehold(household)

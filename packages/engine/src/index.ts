@@ -469,6 +469,16 @@ export {
   type MemberSatisfaction,
 } from './households/history.ts'
 export {
+  householdProgress,
+  markHouseholdEpisodes,
+  unmarkHouseholdEpisodes,
+  type HouseholdProgressResult,
+  type HouseholdShowProgress,
+  type MarkHouseholdEpisodesInput,
+  type MarkHouseholdEpisodesResult,
+  type UnmarkHouseholdEpisodesInput,
+} from './households/episodes.ts'
+export {
   castVotes,
   votedBy,
   latestVotes,
