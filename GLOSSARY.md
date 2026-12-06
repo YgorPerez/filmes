@@ -48,6 +48,10 @@ _Evitar_: grupo, turma, família
 Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
 _Evitar_: plataforma, assinatura, provedor
 
+**Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:
+Os filmes que uma Casa tem em disco (DVD, Blu-ray) ou em arquivo, cada um com o formato. Qualquer Dono membro a edita. O Só o que temos deixa passar o filme da Coleção mesmo sem oferta no Brasil, com a linha "na coleção da Casa"; não é Fato e não soma utilidade (#656).
+_Evitar_: acervo, biblioteca, estante
+
 **Onde assistir** [watch providers, `watchProviders`; tipo [kind: assinatura `flatrate`, grátis `free`, com anúncios `ads`, aluguel `rent`, compra `buy`]]:
 As ofertas de um filme no Brasil, do TMDB com dados da JustWatch: por assinatura, grátis, com anúncios, aluguel e compra, com o link para a página do TMDB que leva à JustWatch. Pedido sob demanda e guardado 7 dias. Filme que o TMDB conhece sem nada no Brasil tem todos os tipos vazios e nenhum link; filme que o TMDB não conhece, ou sem a chave, não tem (#478). No Cartaz, na ficha do filme e em Hoje é este, um bloco com uma linha por tipo (grátis e com anúncios juntos), a logo de cada Serviço e "dados: JustWatch" (#482).
 _Evitar_: disponibilidade, streaming, onde ver
@@ -106,7 +110,7 @@ _Evitar_: popularidade mínima
 A Restrição que deixa só os filmes com uma das pessoas pedidas ("algo do Kubrick", "um com a Fernanda Torres") na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. Não é o Parecido, que olha o filme, nem o Ajuste, que é gosto.
 _Evitar_: filtro de elenco, filtro de diretor
 **Só o que temos** [only ours, `only_ours`, `onlyOurs`]:
-A Restrição que deixa só os filmes que um dos Serviços da Casa tem no Brasil por assinatura, grátis ou com anúncios ("só o que temos", "só na Netflix"); aluguel e compra não contam. Filme sem dado do Brasil, ou além do alcance de 200, não se confirma e sai. Os refazeres a herdam, e ela nunca afrouxa (#496).
+A Restrição que deixa só os filmes que um dos Serviços da Casa tem no Brasil por assinatura, grátis ou com anúncios ("só o que temos", "só na Netflix"); aluguel e compra não contam. Filme sem dado do Brasil, ou além do alcance de 200, não se confirma e sai. Os refazeres a herdam, e ela nunca afrouxa (#496). Numa Sessão da Casa, o filme da Coleção dela também passa (#656).
 _Evitar_: filtro de streaming, disponível
 
 **Clima** [mood, `Mood`]:

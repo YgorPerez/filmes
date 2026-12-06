@@ -6,6 +6,7 @@ import {
 } from '#/content/household-form'
 import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
 import { shortDate } from './dates'
+import { HouseholdCollectionSection } from './household-collection'
 import { HouseholdDefaultsSection } from './household-defaults'
 import { HouseholdServicesSection } from './household-services'
 import { HOUSEHOLDS } from './households.copy'
@@ -22,7 +23,7 @@ import { Alert, Notice } from './kit/status'
 // bottom, renaming and deleting it. The page is the anchor the next tickets
 // add sections to, each a section component of its own placed between the
 // members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
-// Serviços (#494), Lista da Casa (#502) and Sessões (#492).
+// Serviços (#494), Coleção (#656), Lista da Casa (#502) and Sessões (#492).
 
 const page = HOUSEHOLDS.page
 
@@ -289,6 +290,7 @@ export function HouseholdScreen({
   notice,
   refusal,
   defaults,
+  collection,
 }: {
   household: HouseholdPage | null
   self: string
@@ -298,6 +300,11 @@ export function HouseholdScreen({
   defaults?: Omit<
     ComponentProps<typeof HouseholdDefaultsSection>,
     'slug' | 'defaults'
+  >
+  /** The Coleção and what its forms heard back (#656). */
+  collection?: Omit<
+    ComponentProps<typeof HouseholdCollectionSection>,
+    'household'
   >
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
@@ -341,6 +348,12 @@ export function HouseholdScreen({
             household={household.household}
             services={household.services}
           />
+          {collection && (
+            <HouseholdCollectionSection
+              household={household.household}
+              {...collection}
+            />
+          )}
           <Manage household={household} refusal={refusal} />
         </>
       )}

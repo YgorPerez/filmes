@@ -1,4 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import { householdCollectionSearch } from '#/content/household-collection'
+import { readHouseholdCollection } from '#/content/household-collection-read'
 import { householdDefaultsSearch } from '#/content/household-defaults'
 import { readDefaultsChoices } from '#/content/household-defaults-read'
 import { householdSearch } from '#/content/household-form'
@@ -12,14 +14,16 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
   validateSearch: (search: Record<string, unknown>) => ({
     ...householdSearch(search),
     ...householdDefaultsSearch(search),
+    ...householdCollectionSearch(search),
   }),
   loader: async ({ params }) => {
-    const [household, choices] = await Promise.all([
+    const [household, choices, collection] = await Promise.all([
       readHouseholdPage({ data: params.casa }),
       readDefaultsChoices(),
+      readHouseholdCollection({ data: params.casa }),
     ])
     if (household === 'unknown') throw notFound()
-    return { household, choices }
+    return { household, choices, collection }
   },
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
@@ -31,9 +35,11 @@ function HouseholdRoute() {
     erro,
     padroes,
     'padroes-erro': defaultsRefusal,
+    colecao,
+    'colecao-erro': collectionRefusal,
   } = Route.useSearch()
   const { owner } = Route.useRouteContext()
-  const { household, choices } = Route.useLoaderData()
+  const { household, choices, collection } = Route.useLoaderData()
   return (
     <HouseholdScreen
       household={household}
@@ -44,6 +50,11 @@ function HouseholdRoute() {
         choices,
         saved: padroes === 'salvos',
         refusal: defaultsRefusal,
+      }}
+      collection={{
+        films: collection,
+        notice: colecao,
+        refusal: collectionRefusal,
       }}
     />
   )
