@@ -1057,3 +1057,75 @@ describe('the text the Cartaz copies (test_cartaz_responde)', () => {
     )
   })
 })
+
+describe('cartaz responder: a seen comment is the Dono’s Já vi (#545)', () => {
+  test.each([
+    { comment: 'já vi', rating: null },
+    { comment: 'Já vimos!', rating: null },
+    { comment: 'já assisti', rating: null },
+    { comment: 'já vi, 8', rating: 4 },
+  ])(
+    'the comment "$comment" takes the film off as seen and records her Já visto',
+    async ({ comment, rating }) => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture, 'iara')
+      const film = f[1]!.id
+
+      const out = await answer(
+        fixture,
+        id,
+        `#cartaz ${id} v1\n2 ${film} · comentário: ${comment}\n`,
+      )
+
+      expect(out.dropped).toEqual([
+        expect.objectContaining({ id: film, cause: 'seen', people: ['bruno'] }),
+      ])
+      expect(out.comments).toEqual([])
+      expect(
+        (await view(fixture, 'bruno')).seen
+          .filter((s) => s.film === film)
+          .map((s) => s.rating),
+      ).toEqual([rating])
+      expect(
+        (await view(fixture, 'iara')).seen.some((s) => s.film === film),
+      ).toBe(false)
+    },
+  )
+
+  test('a comment that says more than that stays a comment', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture, 'iara')
+    const film = f[1]!.id
+
+    const out = await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\n2 ${film} · comentário: já vi mas quero rever\n`,
+    )
+
+    expect(out.dropped).toEqual([])
+    expect(out.comments).toEqual([
+      expect.objectContaining({ id: film, comment: 'já vi mas quero rever' }),
+    ])
+    expect(
+      (await view(fixture, 'bruno')).seen.some((s) => s.film === film),
+    ).toBe(false)
+  })
+
+  test('with the Já vi of others, the Dono joins them', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture, 'iara')
+    const film = f[1]!.id
+
+    const out = await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\n2 ${film} · já vi: iara=6 · comentário: vi, 9\n`,
+    )
+
+    expect(out.seen.map((s) => [s.person, s.rating])).toEqual([
+      ['iara', 3],
+      ['bruno', 4.5],
+    ])
+  })
+})
