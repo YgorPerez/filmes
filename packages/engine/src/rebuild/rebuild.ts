@@ -4,6 +4,9 @@
 // half-built database. The write lock is held throughout: a write that
 // landed during the build would be lost by the swap.
 //
+// After the steps, `schema/compact/` moves the load's biggest tables into a
+// smaller shape and a VACUUM gives the freed pages back (#891).
+//
 // The file comes out in WAL mode (#125), so a long read (`evaluate`) never
 // blocks a write. The mode is switched after the build, not before: in WAL
 // the one big transaction would first go whole into the `-wal`. Closing the
@@ -30,7 +33,7 @@ import {
   type Connection,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { applySchema } from './schema.ts'
+import { applyCompaction, applySchema } from './schema.ts'
 import { STEPS } from './steps/index.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
@@ -69,7 +72,11 @@ const build = (db: Connection) =>
     yield* applySchema(db)
     yield* db.exec('BEGIN')
     for (const step of STEPS) yield* step.load(db)
+    yield* applyCompaction(db)
     yield* db.exec('COMMIT')
+    // The compaction dropped the load's big tables: without this their pages
+    // stay in the file as free space (#891).
+    yield* db.exec('VACUUM')
     const tables = yield* countTables(db)
     yield* db.exec('PRAGMA journal_mode = WAL')
     return tables

@@ -91,6 +91,39 @@ test('loads the Donos from filmes-dados', async () => {
   ])
 })
 
+test('the genome reads as loaded, from compact tables and no free pages (#891)', async () => {
+  const fixture = useEmptyFixture()
+
+  await fixture.ok(rebuild)
+
+  expect(
+    await rows(
+      fixture,
+      "SELECT * FROM genoma WHERE filme_id = 'tt9001103' AND tag = 'feel-good'",
+    ),
+  ).toEqual([
+    [
+      'genoma:cd6879d4afbb',
+      'tt9001103',
+      'feel-good',
+      0.85,
+      'Tag Genome 2021',
+      '2021-12-30',
+    ],
+  ])
+  expect(
+    await rows(fixture, "SELECT type FROM sqlite_master WHERE name = 'genoma'"),
+  ).toEqual([['view']])
+  const db = new DatabaseSync(fixture.database, { readOnly: true })
+  try {
+    expect(db.prepare('PRAGMA freelist_count').get()).toEqual({
+      freelist_count: 0,
+    })
+  } finally {
+    db.close()
+  }
+})
+
 test('says where the database is and how many rows each table has', async () => {
   const fixture = useEmptyFixture()
 
@@ -293,7 +326,7 @@ test('the schema version is the hash of the schema files', () => {
   const hash = schemaHash()
   expect(
     SCHEMA_VERSION,
-    `schema/*.sql changed: put ${hash} in rebuild/schema-version.ts, and publish the database with the deploy`,
+    `schema/**/*.sql changed: put ${hash} in rebuild/schema-version.ts, and publish the database with the deploy`,
   ).toBe(hash)
 })
 
