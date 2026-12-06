@@ -42,6 +42,7 @@ export {
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
+export { personIds } from './catalog/person-name.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   filmCard,
