@@ -9,6 +9,7 @@ import {
   personView,
   recommendSession,
   recordFeedback,
+  recordSeenBatch,
   seenCheck,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
@@ -85,7 +86,28 @@ describe('answerSeenCheck', () => {
     expect(answered.redone!.films.map((f) => f.id)).not.toContain(film)
   })
 
-  test('nothing new seen redoes nothing', async () => {
+  test('a film on the screen she had already seen leaves too', async () => {
+    const fixture = useFixture()
+    const opened = await open(fixture)
+    const film = opened.films[0]!.id
+    const answer = {
+      session: opened.session.id,
+      person: 'teo',
+      films: [{ film }],
+    }
+    await fixture.ok(recordSeenBatch(answer), own(fixture))
+
+    const answered = await fixture.ok(
+      answerSeenCheck(answer),
+      own(fixture),
+      OWNER,
+    )
+
+    expect(answered.added).toBe(0)
+    expect(answered.redone!.films.map((f) => f.id)).not.toContain(film)
+  })
+
+  test('nothing new seen and nothing on the screen redoes nothing', async () => {
     const fixture = useFixture()
     const opened = await open(fixture)
     const film = opened.films[0]!.id
@@ -129,4 +151,21 @@ describe('answerSeenCheck', () => {
     )
     expect(closed.exitCode).not.toBe(0)
   })
+})
+
+test('marking every film on the screen redoes the whole list without them', async () => {
+  const fixture = useFixture()
+  const opened = await open(fixture)
+  const shown = opened.films.map((f) => f.id)
+  const answered = await fixture.ok(
+    answerSeenCheck({
+      session: opened.session.id,
+      person: 'teo',
+      films: shown.map((film) => ({ film })),
+    }),
+    own(fixture),
+  )
+  const now = answered.redone!.films.map((f) => f.id)
+  expect(now).toHaveLength(3)
+  for (const film of shown) expect(now).not.toContain(film)
 })

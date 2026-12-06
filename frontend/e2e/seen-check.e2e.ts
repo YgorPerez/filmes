@@ -1,7 +1,7 @@
 // Quem já viu? (#543) over the build, on this file's fixture copy: Teo has
 // no Notas, so the Session's page asks which of the likely films he has
-// seen. On the desktop the Dono marks three for him; on the phone Teo
-// marks three himself through the Link da Sessão. Either way the next
+// seen. On the desktop the Dono marks three for him; on the phone Quim,
+// with no Notas either, marks three himself through the Link da Sessão. Either way the next
 // version has none of them. `E2E_SCREENSHOTS=<folder>` saves the grid
 // before and the Cartaz after.
 
@@ -9,9 +9,9 @@ import { billboardModel, recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
 import { engineRun, expect, loginAsBruno, snap, test } from './support'
 
-const openWithTeo = () =>
+const openWith = (person: string) =>
   engineRun((engine) =>
-    engine.run(recommendSession({ attendees: ['dono', 'teo'], count: 3 }), {
+    engine.run(recommendSession({ attendees: ['dono', person], count: 3 }), {
       owner: 'bruno',
     }),
   )
@@ -65,7 +65,7 @@ test('the Dono marks three films Teo has seen and the next version has none of t
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one Session per project')
-  const opened = await openWithTeo()
+  const opened = await openWith('teo')
   const session = opened.session.id
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
@@ -89,29 +89,30 @@ test('the Dono marks three films Teo has seen and the next version has none of t
   await snap(page, info, 'quem-ja-viu-depois')
 })
 
-test('Teo marks three films on the Session link and the next version has none of them', async ({
+test('Quim marks three films on the Session link and the next version has none of them', async ({
   page,
   browser,
 }, info) => {
   test.skip(info.project.name !== 'mobile', 'one Session per project')
-  const opened = await openWithTeo()
+  // Not Teo: the desktop's marks would leave his grid without these films.
+  const opened = await openWith('quim')
   const session = opened.session.id
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
-  const href = await linkFor(page, 'teo')
+  const href = await linkFor(page, 'quim')
 
   const guest = await browser.newContext()
   try {
-    const teo = await guest.newPage()
-    await teo.goto(href)
-    const grid = teo.getByRole('form', { name: 'Filmes que Teo já viu' })
+    const quim = await guest.newPage()
+    await quim.goto(href)
+    const grid = quim.getByRole('form', { name: 'Filmes que Quim já viu' })
     await expect(grid).toBeVisible()
-    await snap(teo, info, 'quem-ja-viu-link-antes')
+    await snap(quim, info, 'quem-ja-viu-link-antes')
 
     await markAndSend(grid, opened.films)
 
-    await expect(teo).toHaveURL(/vistos=feito/u)
-    await expect(teo.getByRole('status').first()).toContainText(
+    await expect(quim).toHaveURL(/vistos=feito/u)
+    await expect(quim.getByRole('status').first()).toContainText(
       'Já vistos gravados',
     )
     await expect(grid).toHaveCount(0)
@@ -119,7 +120,7 @@ test('Teo marks three films on the Session link and the next version has none of
       session,
       opened.films.map((f) => f.id),
     )
-    await snap(teo, info, 'quem-ja-viu-link-depois')
+    await snap(quim, info, 'quem-ja-viu-link-depois')
   } finally {
     await guest.close()
   }
