@@ -42,6 +42,12 @@ import { sessionDuration } from '../sessions/file.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import { criticsLines } from '../recommendation/critics.ts'
 import { filmDetails, type FilmDetails } from './film-details.ts'
+import {
+  showPageProgress,
+  titleKindPart,
+  type ShowPageProgress,
+  type ShowSeason,
+} from './show-page.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 
@@ -119,10 +125,18 @@ export interface FilmPageViewer {
   } | null
   /** Her Evidence on the film, the strongest first; empty: "sem fato". */
   readonly lines: ReadonlyArray<FilmPageLine>
+  /** Her place in a Série de TV (#529); null on a film. */
+  readonly progress: ShowPageProgress | null
 }
 
 export interface FilmPage {
   readonly id: string
+  /** A film or a Série de TV (#529): the page serves both. */
+  readonly kind: 'film' | 'show'
+  /** The year a show ended; null for a film or a show still running. */
+  readonly endYear: number | null
+  /** A show's seasons with their episodes; empty for a film. */
+  readonly seasons: ReadonlyArray<ShowSeason>
   /** The Brazilian title (`titulo_br`), else TMDB's pt-BR title, else
    * the original. */
   readonly title: string
@@ -361,8 +375,11 @@ const viewerOf = (
         evidence.push(...(yield* signal.forPerson(round, person)))
     const prediction = (yield* predictRatings(round, person)).get(id)
     const ten = rating === undefined ? null : num(rating, 'nota') * 2
+    const kind = round.candidates.get(id)?.kind
     return {
       person,
+      progress:
+        kind === 'show' ? yield* showPageProgress(db, person, id) : null,
       rating:
         rating === undefined || ten === null
           ? null
@@ -462,6 +479,7 @@ const catalogPage = (
           trailer !== null
         return {
           id: film.id,
+          ...(yield* titleKindPart(db, film)),
           title,
           originalTitle:
             searchKey(names.original) === searchKey(title)

@@ -1,6 +1,6 @@
 // The film page (#472): a film the Dono never rated, with her Nota
 // prevista; one she rated, with her Veto and Declarado; the 404; and the
-// engine that failed. With the backdrop and without the critics (#570).
+// engine that failed. A Série de TV's page with its seasons (#529). With the backdrop and without the critics (#570).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmScreen, UnknownFilm } from './film-page'
@@ -8,6 +8,7 @@ import {
   FILM_PAGE_BACKDROP,
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
+  SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
 
 const meta = {
@@ -71,4 +72,17 @@ export const Unavailable: Story = { args: { page: null } }
 
 export const Unknown: Story = {
   render: () => <UnknownFilm />,
+}
+
+/** A Série de TV (#529): the year range, the seasons and her progress. */
+export const Show: Story = {
+  args: { page: SHOW_PAGE_SAMPLE },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Estação Norte' }),
+    ).toBeVisible()
+    await expect(page.getByText('2015–')).toBeVisible()
+    await expect(page.getByText(/^A seguir: T2E1/u)).toBeVisible()
+  },
 }
