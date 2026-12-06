@@ -3,6 +3,7 @@ import { Route as Send } from '#/routes/diario/enviar'
 import { Route as Screen } from '#/routes/_owner/diario/index'
 
 describe('the Diário routes', () => {
+  // An old `?pagina=` is dropped: the list opens at the first page (#895).
   it('keeps only what the page knows in the query', () => {
     const search = Screen.options.validateSearch as (search: object) => object
     expect(
@@ -20,7 +21,6 @@ describe('the Diário routes', () => {
       buscar: 'farol',
       filme: 'tt9000101',
       editar: '2026-11-20-1',
-      pagina: 2,
     })
     expect(
       search({
@@ -36,7 +36,6 @@ describe('the Diário routes', () => {
       buscar: undefined,
       filme: undefined,
       editar: undefined,
-      pagina: undefined,
     })
   })
 

@@ -1,0 +1,106 @@
+import { DIARY_PAGE_SIZE } from '#/content/diary-form'
+import { readMyDiary } from '#/content/diary'
+import { readFeedPage } from '#/content/feed'
+import { readFollowList } from '#/content/follows'
+import { readProfileDiary, readProfilePage } from '#/content/profile'
+import type { DiaryList } from '@filmes/engine'
+import type { FeedScreenPage } from '#/platform/feed'
+import type { FollowListPage, FollowSide } from '#/platform/follows'
+import type { ProfileDiaryPage, ProfilePage } from '#/platform/profile'
+import { cursorListQuery } from './kit/infinite-list'
+
+// The lists of the Diário, the Feed, the Perfil and Seguir as TanStack
+// Query holds them (#895, map #887): one infinite query each, which the
+// route's loader fills and the screen grows as it scrolls. The Feed pages
+// by the engine's cursor; the others by page number, which is the cursor
+// here. Client-safe.
+
+/** The page number a cursor holds; the first without one. */
+const pageOf = (cursor: string | undefined) =>
+  cursor === undefined ? 1 : Number(cursor)
+
+/** The cursor of the page after `page`, when `more`. */
+const after = (page: number, more: boolean) => (more ? String(page + 1) : null)
+
+/** The logged-in Pessoa's Feed. */
+export const feedQuery = () =>
+  cursorListQuery(
+    ['feed'],
+    (before) => readFeedPage({ data: { before } }),
+    (page: FeedScreenPage) => page.next,
+  )
+
+/** The logged-in Dono's Diário (`/diario`). */
+export const myDiaryQuery = () =>
+  cursorListQuery(
+    ['diario'],
+    (cursor) => readMyDiary({ data: { page: pageOf(cursor) } }),
+    (list: DiaryList) =>
+      after(list.page, list.page * DIARY_PAGE_SIZE < list.total),
+  )
+
+/** The Perfil at `handle`: the first page is the whole Perfil, the
+ * others only its Diário. */
+export const profileQuery = (handle: string) =>
+  cursorListQuery<ProfilePage | ProfileDiaryPage | 'unknown'>(
+    ['perfil', handle],
+    (cursor) =>
+      cursor === undefined
+        ? readProfilePage({ data: { handle, page: 1 } })
+        : readProfileDiary({ data: { handle, page: pageOf(cursor) } }),
+    (page) =>
+      page === 'unknown'
+        ? null
+        : after(page.diary.page, page.diary.page < page.diary.pages),
+  )
+
+/** Who follows the Perfil at `handle`, or whom it follows. */
+export const followListQuery = (handle: string, side: FollowSide) =>
+  cursorListQuery<FollowListPage | 'unknown'>(
+    ['seguir', handle, side],
+    (cursor) =>
+      readFollowList({ data: { handle, side, page: pageOf(cursor) } }),
+    (page) =>
+      page === 'unknown' ? null : after(page.list.page, page.list.more),
+  )
+
+/** The follow list the pages hold: whose it is (the first page's) and the
+ * people in order; null when the first could not be read. */
+export function followListView(
+  pages: ReadonlyArray<FollowListPage | 'unknown' | null>,
+) {
+  const first = pages[0]
+  if (first === undefined || first === null || first === 'unknown') return null
+  const read = pages.filter((page) => page !== null && page !== 'unknown')
+  return {
+    profile: first.profile,
+    list: {
+      total: first.list.total,
+      people: read.flatMap((page) => page.list.people),
+      more: read.at(-1)?.list.more ?? false,
+    },
+  }
+}
+
+/** The Perfil the pages hold: the first page's Perfil and Listas, and
+ * her Diário on every page read; null when the first could not be read. */
+export function profileView(
+  pages: ReadonlyArray<ProfilePage | ProfileDiaryPage | 'unknown' | null>,
+) {
+  const first = pages[0]
+  if (first === undefined || first === null || first === 'unknown') return null
+  if (!('profile' in first)) return null
+  const read = pages.filter((page) => page !== null && page !== 'unknown')
+  const last = read.at(-1)?.diary
+  return {
+    profile: first.profile,
+    lists: first.lists,
+    diary: {
+      entries: read.flatMap((page) => page.diary.entries),
+      counts: Object.fromEntries(
+        read.flatMap((page) => Object.entries(page.diary.counts)),
+      ),
+      more: last !== undefined && last.page < last.pages,
+    },
+  }
+}

@@ -2,6 +2,7 @@
 // says is unknown is the 404, an engine that cannot run is the error page,
 // and what it found is the page. The server functions are faked: their own
 // tests run the engine.
+import { QueryClient } from '@tanstack/react-query'
 import { isNotFound } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Route as Profile } from '#/routes/u/$handle/index'
@@ -14,9 +15,15 @@ const answers = vi.hoisted(() => ({
   reactions: null as unknown,
 }))
 
+const readProfilePage = vi.hoisted(() =>
+  vi.fn<(input: { data: object }) => Promise<unknown>>(() =>
+    Promise.resolve(answers.profile),
+  ),
+)
+
 vi.mock('#/content/profile', async (original) => ({
   ...(await original<object>()),
-  readProfilePage: () => Promise.resolve(answers.profile),
+  readProfilePage,
 }))
 vi.mock('#/content/follows', async (original) => ({
   ...(await original<object>()),
@@ -52,13 +59,20 @@ beforeEach(() => {
 })
 
 describe('the Perfil’s loader', () => {
+  // Each load is a new visit: its own query client, as a page load has.
   const load = () =>
-    loaderOf(Profile)({ params: { handle: 'vera' }, deps: { page: 1 } })
+    loaderOf(Profile)({
+      params: { handle: 'vera' },
+      context: { queryClient: new QueryClient() },
+    })
 
-  it('reads the page the query asks, the first without one', () => {
-    const deps = Profile.options.loaderDeps as (context: object) => object
-    expect(deps({ search: { pagina: 3 } })).toEqual({ page: 3 })
-    expect(deps({ search: {} })).toEqual({ page: 1 })
+  it('reads the first page, whatever the address says (#895)', async () => {
+    answers.profile = { profile: { handle: 'vera' } }
+    readProfilePage.mockClear()
+    await load()
+    expect(readProfilePage).toHaveBeenCalledWith({
+      data: { handle: 'vera', page: 1 },
+    })
   })
 
   it('is the 404 for an unknown Perfil and the error page without the engine', async () => {
@@ -68,13 +82,10 @@ describe('the Perfil’s loader', () => {
     expect(await thrown(load())).toEqual(new Error('profile unavailable'))
   })
 
-  it('gives the Perfil with the follow button’s state', async () => {
+  it('gives the follow button’s state, the Perfil in its query', async () => {
     answers.profile = { profile: { handle: 'vera' } }
     answers.follow = { following: true }
-    expect(await load()).toEqual({
-      page: { profile: { handle: 'vera' } },
-      follow: { following: true },
-    })
+    expect(await load()).toEqual({ follow: { following: true } })
   })
 })
 

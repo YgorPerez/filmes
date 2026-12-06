@@ -83,10 +83,20 @@ function useListPlace(list: RefObject<HTMLElement | null>) {
     }
     // A browser without the observer (a test's DOM) measures once.
     if (typeof ResizeObserver === 'undefined') return measure()
-    const observer = new ResizeObserver(measure)
+    // Measured in the next frame, not in the observer's callback: a new
+    // place resizes the list, and resizing inside the callback is the
+    // browser's "ResizeObserver loop" error.
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(measure)
+    })
     observer.observe(document.body)
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [list])
   return place
 }
@@ -127,6 +137,9 @@ class WindowRows {
       count: options.count,
       estimateSize: () => options.estimateRow,
       overscan: OVERSCAN,
+      // Rows measured in the next frame: a row that grows inside the
+      // observer's callback is the browser's "ResizeObserver loop" error.
+      useAnimationFrameWithResizeObserver: true,
       scrollMargin: options.scrollMargin,
       gap: options.gap,
       enabled: options.enabled,
@@ -204,8 +217,8 @@ export function VirtualGrid<T>({
   /** The `<ul>`'s classes: the grid, its columns and gaps. */
   className: string
   itemClassName?: string
-  /** The `<li>`'s id, by index. */
-  itemId?: (index: number) => string
+  /** The `<li>`'s id, by index and item. */
+  itemId?: (index: number, item: T) => string
   /** An `<ol>`: the order of the items is what the list says. */
   ordered?: boolean
 }) {
@@ -249,7 +262,7 @@ export function VirtualGrid<T>({
         return (
           <li
             key={keyOf(item)}
-            id={itemId?.(index)}
+            id={itemId?.(index, item)}
             data-index={rowStart ? index / count : undefined}
             ref={rowStart && hydrated ? measure : undefined}
             className={mergeClasses('min-w-0', itemClassName)}
