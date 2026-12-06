@@ -28,6 +28,9 @@ function fieldsetDisabled(form: HTMLFormElement) {
 
 // happy-dom posts the controls of a disabled fieldset; a browser leaves
 // them out. The form's data is built with them turned off for the moment.
+// Its `requestSubmit()` with no button also gives the form itself as the
+// submit event's submitter, which `new FormData(form, submitter)` refuses;
+// a browser gives null.
 if (typeof HTMLFormElement !== 'undefined') {
   const Base = globalThis.FormData
   globalThis.FormData = class extends Base {
@@ -35,7 +38,7 @@ if (typeof HTMLFormElement !== 'undefined') {
       const off = form ? fieldsetDisabled(form) : []
       for (const control of off) control.disabled = true
       try {
-        super(form, submitter)
+        super(form, submitter === form ? null : submitter)
       } finally {
         for (const control of off) control.disabled = false
       }
