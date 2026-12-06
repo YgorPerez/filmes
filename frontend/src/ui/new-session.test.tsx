@@ -38,8 +38,10 @@ const OPTIONS: RequestOptions = {
         maxDuration: 110,
         noSad: true,
       },
+      own: false,
     },
-    { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 } },
+    { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 }, own: false },
+    { name: 'Sexta leve', fields: { language: 'pt' }, own: true },
   ],
 }
 
@@ -423,6 +425,44 @@ describe('the Programas (#402)', () => {
       ),
     ).toBeTruthy()
     expect(region.getByText('tenso · desde 1990')).toBeTruthy()
+  })
+
+  it('tags her own Programas after the fixed ones (#635)', () => {
+    show()
+    const region = within(screen.getByRole('region', { name: copy.presets }))
+    const chips = region.getAllByRole('button').map((b) => b.textContent)
+    expect(chips).toEqual(['Noite com as crianças', 'Encontro', 'Sexta leve'])
+    expect(region.getByText('seu · idioma pt')).toBeTruthy()
+  })
+
+  it('folds “Salvar como Programa” under the form, its button posting it', () => {
+    const { form } = show()
+    const button = screen.getByRole('button', {
+      name: 'Salvar Programa',
+      hidden: true,
+    }) as HTMLButtonElement
+    expect([button.form, button.name, button.value]).toEqual([
+      form,
+      'salvar-programa',
+      'sim',
+    ])
+    expect(
+      (
+        screen.getByRole('textbox', {
+          name: /Nome do Programa/,
+          hidden: true,
+        }) as HTMLInputElement
+      ).name,
+    ).toBe('programa-nome')
+  })
+
+  it('opens the fold with the refusal under the name, and says when it saved', () => {
+    render(<NewSession options={OPTIONS} refusal="programa-usado" />)
+    const name = screen.getByRole('textbox', { name: /Nome do Programa/ })
+    expect(name.getAttribute('aria-invalid')).toBe('true')
+    cleanup()
+    render(<NewSession options={OPTIONS} programSaved />)
+    expect(screen.getByText(/Programa salvo/)).toBeTruthy()
   })
 
   it('shows no Programas when there are none', () => {

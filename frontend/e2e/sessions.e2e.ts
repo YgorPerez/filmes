@@ -189,6 +189,49 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page.getByLabel('Criança')).toHaveValue('7')
 })
 
+test('the Dono saves the form as a Programa, taps it on a new form and manages it on Meu gosto (#635)', async ({
+  page,
+}, info) => {
+  // Each project its own name: the two share the fixture copy.
+  const name = `Sexta ${info.project.name}`
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await mood(page, 'leve').check()
+  await page.getByLabel('Duração máxima', { exact: false }).fill('100')
+  await page.getByText('Salvar como Programa', { exact: true }).click()
+  await page.getByLabel('Nome do Programa', { exact: false }).fill(name)
+  await page.getByRole('button', { name: 'Salvar Programa' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?programa=salvo&nota=[\w-]+$/)
+  await expect(page.getByText(/Programa salvo/)).toBeVisible()
+  await snap(page, info, 'sessoes-nova-programa-salvo')
+
+  // A fresh form: her Programa is a chip after the fixed ones, and it
+  // fills the form.
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const programs = page.getByRole('region', { name: 'Programas' })
+  const chip = programs
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name }) })
+  await expect(chip).toContainText('seu · leve · até 1h40')
+  await chip.getByRole('button', { name }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(mood(page, 'leve')).toBeChecked()
+  await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '100',
+  )
+
+  // Meu gosto lists it, and takes it out.
+  await page.goto('/meu-gosto')
+  const mine = page.getByRole('region', { name: 'Programas' })
+  await expect(mine.getByText(name, { exact: true })).toBeVisible()
+  await snap(page, info, 'meu-gosto-programas')
+  await mine.getByRole('button', { name: `Tirar o Programa ${name}` }).click()
+  await expect(mine.getByRole('status')).toHaveText('Programa tirado.')
+  await expect(mine.getByText(name, { exact: true })).toHaveCount(0)
+})
+
 test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', async ({
   page,
 }) => {
