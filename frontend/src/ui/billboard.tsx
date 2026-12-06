@@ -14,14 +14,10 @@ import { BillboardCard, EvidenceLine } from './billboard-card'
 import { CardWantedForms } from './household-list-toggle'
 import { InReplyForm } from './household-list-wanted'
 import { ChosenFilm } from './billboard-chosen'
-import { linesOnTop } from './billboard-closed'
-import { InlineBillboard, Standing, type RowTag } from './billboard-inline'
 import {
-  emptyMarks,
   forgetMarks,
   hasMarks,
   markCounts,
-  markedFilms,
   movedPanelWords,
   marksOf,
   withSwap,
@@ -35,20 +31,19 @@ import {
   type Marks,
 } from './billboard-marks'
 import { AskRequest } from './billboard-ask'
-import { ReplyBar, ReplyBox, type BarPlace } from './billboard-reply'
+import { ReplyBar, ReplyBox } from './billboard-reply'
 import { askedParts } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
-import { buttonVariants } from './kit/button-variants'
 import { SessionQr } from './session-qr'
-import { Dropped, Legend, PeopleLegend } from './billboard-top'
+import { Dropped, Legend } from './billboard-top'
 import {
   BillboardPanel,
   BillboardPanelSummary,
   PANEL_ID,
 } from './billboard-panel'
 import { BILLBOARD } from './billboard.copy'
-import { HandNote, ShelfLabel } from './kit/shelf-label'
+import { ShelfLabel } from './kit/shelf-label'
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
 // the request on the shelf label, the legend, what left the previous
@@ -60,24 +55,8 @@ import { HandNote, ShelfLabel } from './kit/shelf-label'
 // renders the engine's `billboardModel` and builds the text
 // `answerBillboard` reads (`billboardText`).
 //
-// Nothing of the app here, so the MCP Apps view (#111) renders the same
-// component: on the web Enviar posts the text to `action`; in the view,
-// `onSend` gets it. The view picks the layout (DESIGN.md, Dentro do
-// Claude): `inline` is the compact card in the conversation, `fullscreen`
-// the one to mark films in, with the shelf label fixed on top. The marks live here, so
-// they survive the switch between the two. A reply that went is not sent
-// again: Enviar reads "Enviado ✓" until a mark changes (#277).
-
-type Layout = 'page' | 'inline' | 'fullscreen'
-
-/** What became of an Enviar in the view: the status line, whether the
- * reply went, and, when it did not, whether Copiar is the way out (the
- * host cannot send) or a new try may do. */
-export type SendOutcome = {
-  readonly message: string
-  readonly sent: boolean
-  readonly copy?: boolean
-}
+// Enviar posts the text to `action`. The chat has no Cartaz of its own: the
+// MCP sends the Dono the Link da Sessão, and she answers here (#899).
 
 type Props = {
   billboard: BillboardModel
@@ -88,14 +67,8 @@ type Props = {
     busy: boolean
     sending: boolean
   }
-  /** Gets the text instead of the post: the MCP Apps view. What its
-   * promise gives is the outcome. */
-  onSend?: (text: string) => void | Promise<SendOutcome>
   /** The marks of this version were sent: forget the kept ones. */
   sent?: boolean
-  layout?: Layout
-  /** Marcar on the inline card: asks the host for the fullscreen. */
-  onExpand?: () => void
   /** The acrescentar's words the web's reading did not take (#272): the
    * bar asks before anything is sent. `onEdit` puts the Dono back in the
    * acrescentar. */
@@ -152,29 +125,12 @@ function useMarks(
 }
 
 /** The shelf label of the night and the Dono's note. */
-export function BillboardRequest({
-  billboard,
-  compact = false,
-  single = false,
-}: {
-  billboard: BillboardModel
-  compact?: boolean | 'narrow'
-  /** One line with the version, and the Dono's words left to the body:
-   * the fixed top of Claude's fullscreen (#277). */
-  single?: boolean
-}) {
+export function BillboardRequest({ billboard }: { billboard: BillboardModel }) {
   return (
     <ShelfLabel
-      compact={compact}
-      single={single}
-      tag={
-        single && billboard.version > 1
-          ? BILLBOARD.view.version(billboard.version)
-          : undefined
-      }
       items={[billboard.request.who, ...askedParts(billboard.request.parts)]}
-      note={single ? null : billboard.request.speech}
-      added={single ? [] : billboard.request.additions}
+      note={billboard.request.speech}
+      added={billboard.request.additions}
     />
   )
 }
@@ -189,90 +145,24 @@ function useReplyMarks(billboard: BillboardModel, sent: boolean) {
   return { message, setMessage, marks, change, canKeep }
 }
 
-/** Why a hand-over that did not go failed: Copiar, or a new try. */
-const failureOf = (outcome: SendOutcome) => {
-  if (outcome.sent) return null
-  return outcome.copy ? 'copy' : 'retry'
-}
-
-/** Enviar: the web form posts only a reply; the view hands the text over
- * instead, once per reply. `isSent` while the text is the one that went;
- * `failure` says why the last try did not. */
-function useSend({
-  text,
-  onSend,
-  post,
-  setMessage,
-}: {
-  text: string
-  onSend: Props['onSend']
-  post: Props['post']
-  setMessage: (message: string) => void
-}) {
-  const [sentText, setSentText] = useState<string | null>(null)
-  const [failure, setFailure] = useState<'retry' | 'copy' | null>(null)
-  const [busy, setBusy] = useState(false)
-  const isSent = sentText === text
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    if (onSend === undefined && hasMarks(text)) {
+/** Enviar posts only a reply: with no mark, the status line says so. */
+const submitOf =
+  (text: string, post: Props['post'], setMessage: (m: string) => void) =>
+  (event: FormEvent<HTMLFormElement>) => {
+    if (hasMarks(text)) {
       post?.onSubmit(event)
       return
     }
     event.preventDefault()
-    if (onSend === undefined) setMessage(BILLBOARD.reply.nothing)
+    setMessage(BILLBOARD.reply.nothing)
   }
-  const send = (handOver: NonNullable<Props['onSend']>) => () => {
-    if (!hasMarks(text)) {
-      setMessage(BILLBOARD.reply.nothing)
-      return
-    }
-    if (isSent || busy) return
-    const going = text
-    const outcome = handOver(going)
-    if (!outcome) return
-    setBusy(true)
-    setMessage(BILLBOARD.view.sending)
-    void outcome.then((o) => {
-      setBusy(false)
-      setMessage(o.message)
-      setFailure(failureOf(o))
-      if (o.sent) setSentText(going)
-    })
-  }
-  return { submit, onSendClick: onSend && send(onSend), isSent, failure }
-}
-
-/** The tags on the inline card's rows: what each film was marked with
- * (#277). */
-function rowTags(billboard: BillboardModel, marks: Marks) {
-  const tags: Record<string, RowTag[]> = {}
-  for (const film of billboard.films) {
-    const own = marksOf(marks, film.id)
-    const kinds: RowTag[] = []
-    if (own.swap) kinds.push('swap')
-    if (own.seen.length > 0) kinds.push('seen')
-    if (kinds.length > 0) tags[film.id] = kinds
-  }
-  return tags
-}
-
-/** Where the bar sits: the web has the app's tabs at the bottom of a
- * phone; Claude's fullscreen, its own foot; a frame sized to the content,
- * nothing. */
-function barPlace(fullscreen: boolean, viewed: boolean): BarPlace {
-  if (fullscreen) return 'foot'
-  return viewed ? 'end' : 'tabs'
-}
 
 /** The "Mostrar QR" dialog's node, while the Session is open and the Dono
- * has its link (#396). Its state lives here, with the marks, so the code
- * stays open when the inline card asks the host for the fullscreen
- * (`expand`). */
+ * has its link (#396). */
 function useQrDialog(
   billboard: BillboardModel,
   url: string | null | undefined,
   code: string | null | undefined,
-  expand: (() => void) | undefined,
 ): ReactNode {
   const [open, setOpen] = useState(false)
   if (!url || !billboard.open) return null
@@ -281,10 +171,7 @@ function useQrDialog(
       url={url}
       code={code ?? null}
       open={open}
-      onOpen={() => {
-        setOpen(true)
-        expand?.()
-      }}
+      onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
     />
   )
@@ -319,63 +206,35 @@ function usePanelFold(marks: Marks) {
 function useBillboard({
   billboard,
   sent = false,
-  onSend,
   post,
   sessionLink,
   joinCode,
-  layout,
-  onExpand,
 }: Props) {
   const { message, setMessage, marks, change, canKeep } = useReplyMarks(
     billboard,
     sent,
   )
   const text = replyText(billboard, marks)
-  const sending = useSend({ text, onSend, post, setMessage })
-  const qr = useQrDialog(
-    billboard,
-    sessionLink,
-    joinCode,
-    layout === 'inline' ? onExpand : undefined,
-  )
-  const copy = sending.failure === 'copy' ? text : null
+  const qr = useQrDialog(billboard, sessionLink, joinCode)
   const panel = usePanelFold(marks)
   return {
     panel,
     message,
-    setMessage,
     marks,
     change,
     canKeep,
     text,
-    copy,
     qr,
-    ...sending,
+    submit: submitOf(text, post, setMessage),
   }
 }
 
 type Reply = ReturnType<typeof useBillboard>
 
 export function Billboard(props: Props) {
-  const { billboard, layout = 'page', onExpand } = props
+  const { billboard } = props
   const reply = useBillboard(props)
   const { marks } = reply
-  if (layout === 'inline' && onExpand)
-    return (
-      <InlineBillboard
-        billboard={billboard}
-        marked={BILLBOARD.reply.marked(markedFilms(billboard, marks))}
-        tags={rowTags(billboard, marks)}
-        sent={reply.isSent}
-        message={reply.message}
-        copy={reply.copy}
-        onMessage={reply.setMessage}
-        onExpand={onExpand}
-        onSend={reply.onSendClick}
-        onClear={() => reply.change(emptyMarks())}
-        qr={reply.qr}
-      />
-    )
   const replying = billboard.open && billboard.films.length > 0
   const body = <BillboardBody {...props} reply={reply} replying={replying} />
   if (!replying) return body
@@ -395,20 +254,16 @@ export function Billboard(props: Props) {
   )
 }
 
-/** The page, the fullscreen or the MCP Apps view: the shelf, and the bar
- * while the Dono can answer. */
+/** The page: the shelf, and the bar while the Dono can answer. */
 function BillboardBody({
   billboard,
-  onSend,
   post,
-  layout = 'page',
   unread,
   after,
   request = true,
   reply,
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
-  const fullscreen = layout === 'fullscreen'
   const { marks, qr } = reply
   const panelLine = replying && (
     <BillboardPanelSummary
@@ -423,65 +278,31 @@ function BillboardBody({
     <ReplyBar
       {...barMarks(billboard, marks)}
       message={reply.message}
-      onSend={reply.onSendClick}
-      place={barPlace(fullscreen, onSend !== undefined)}
       sending={post?.sending}
-      sent={reply.isSent}
-      retry={reply.failure === 'retry'}
-      copy={reply.copy}
-      onMessage={reply.setMessage}
       unread={unread}
     />
   )
-  const shelf = (
-    <Shelf
-      billboard={billboard}
-      marks={marks}
-      change={reply.change}
-      canKeep={reply.canKeep}
-      viewed={onSend !== undefined}
-      panel={reply.panel}
-    />
-  )
-  if (fullscreen)
-    return (
-      <FullscreenBody billboard={billboard} bar={bar} qr={qr} panel={panelLine}>
-        {shelf}
-      </FullscreenBody>
-    )
   return (
     <div className="flex flex-col gap-2xl">
-      <BillboardTop
+      <PageTop
         billboard={billboard}
-        shelf={shelf}
+        shelf={
+          <Shelf
+            billboard={billboard}
+            marks={marks}
+            change={reply.change}
+            canKeep={reply.canKeep}
+            panel={reply.panel}
+          />
+        }
         qr={qr}
         panel={panelLine}
-        view={onSend !== undefined}
         after={after}
         request={request}
       />
       {bar}
     </div>
   )
-}
-
-/** The top of the page (the web) or of the MCP Apps view. */
-function BillboardTop({
-  view,
-  after,
-  request,
-  ...top
-}: {
-  billboard: BillboardModel
-  shelf: ReactNode
-  qr: ReactNode
-  panel: ReactNode
-  view: boolean
-  after: ReactNode
-  request: boolean
-}) {
-  if (view) return <ViewTop {...top} />
-  return <PageTop {...top} after={after} request={request} />
 }
 
 /** The answer as a form: the text and the acrescentar go hidden, and the
@@ -518,75 +339,6 @@ function ReplyForm({
         </fieldset>
       )}
     </form>
-  )
-}
-
-/** The fullscreen: the request fixed on top, the Dono's words, what left
- * (or, once closed, that it is and the Filme escolhido, as inline), the
- * Presentes and the shelf, the bar at the foot. */
-function FullscreenBody({
-  billboard,
-  bar,
-  qr,
-  panel,
-  children,
-}: {
-  billboard: BillboardModel
-  bar: ReactNode
-  qr: ReactNode
-  /** The Painel's line, while a step is off its default (#495). */
-  panel: ReactNode
-  children: ReactNode
-}) {
-  const speech = billboard.request.speech
-  return (
-    <Fullscreen
-      top={<BillboardRequest billboard={billboard} compact single />}
-      foot={bar}
-    >
-      {speech && (
-        <div className="flex">
-          <HandNote compact>{speech}</HandNote>
-        </div>
-      )}
-      {billboard.request.additions.map((words) => (
-        <div key={words} className="flex">
-          <HandNote compact tilt="right">{`+ ${words}`}</HandNote>
-        </div>
-      ))}
-      {qr && <div className="flex">{qr}</div>}
-      {panel}
-      <Standing billboard={billboard} block />
-      {billboard.films.length > 0 && (
-        <PeopleLegend billboard={billboard} named={linesOnTop(billboard)} />
-      )}
-      {children}
-    </Fullscreen>
-  )
-}
-
-/** Claude without fullscreen: no page head names the Presentes; what left,
- * or the closed Session's lines, come under the request, as inline. */
-function ViewTop({
-  billboard,
-  shelf,
-  qr,
-  panel,
-}: {
-  billboard: BillboardModel
-  shelf: ReactNode
-  qr: ReactNode
-  panel: ReactNode
-}) {
-  return (
-    <>
-      <BillboardRequest billboard={billboard} compact="narrow" />
-      {qr && <div className="flex">{qr}</div>}
-      {panel}
-      <Standing billboard={billboard} block />
-      <PeopleLegend billboard={billboard} named={linesOnTop(billboard)} />
-      <Capped>{shelf}</Capped>
-    </>
   )
 }
 
@@ -633,7 +385,6 @@ function Shelf({
   marks,
   change,
   canKeep,
-  viewed,
   panel,
 }: {
   billboard: BillboardModel
@@ -641,21 +392,11 @@ function Shelf({
   change: (next: Marks) => void
   canKeep: boolean
   panel: ReturnType<typeof usePanelFold>
-  /** In the MCP Apps view, inline, fullscreen or without one: under a
-   * head that says where the version stands (`Standing`), as the web's
-   * page is not. */
-  viewed: boolean
 }) {
   const empty = billboard.films.length === 0
   return (
     <>
-      {empty && (
-        <p className="text-ink-2">
-          {viewed
-            ? BILLBOARD.view.empty(billboard.request.parts)
-            : BILLBOARD.empty}
-        </p>
-      )}
+      {empty && <p className="text-ink-2">{BILLBOARD.empty}</p>}
       <RemovedStrip
         billboard={billboard}
         bringBack={marks.bringBack ?? []}
@@ -668,13 +409,7 @@ function Shelf({
         onMoods={(moods) => change({ ...marks, moods })}
       />
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
-      <Cards
-        billboard={billboard}
-        marks={marks}
-        change={change}
-        reactionsOnTop={viewed && linesOnTop(billboard)}
-        trailerInPlace={!viewed}
-      />
+      <Cards billboard={billboard} marks={marks} change={change} />
       {billboard.open && !empty && !billboard.askRequest && (
         <ReplyBox
           billboard={billboard}
@@ -754,21 +489,11 @@ type CardsProps = {
   billboard: BillboardModel
   marks: Marks
   change: (next: Marks) => void
-  /** The head says the chosen film's lines (#351). */
-  reactionsOnTop: boolean
-  /** Not in the MCP Apps view, which loads no frame (#636). */
-  trailerInPlace: boolean
 }
 
 /** A card per film, under the section of its Motivo when there are
  * sections. */
-function Cards({
-  billboard,
-  marks,
-  change,
-  reactionsOnTop,
-  trailerInPlace,
-}: CardsProps) {
+function Cards({ billboard, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
   const card = (film: Film) => (
     <BillboardCard
@@ -777,8 +502,6 @@ function Cards({
       people={billboard.attendees}
       first={film === billboard.films[0]}
       level={grouped ? 3 : 2}
-      reactionsOnTop={reactionsOnTop}
-      trailerInPlace={trailerInPlace}
       marks={billboard.open ? marksOf(marks, film.id) : undefined}
       onChange={
         billboard.open ? filmChange(billboard, marks, change, film) : undefined
@@ -870,74 +593,6 @@ function Section({
       )}
       {children}
     </section>
-  )
-}
-
-/** Claude's fullscreen: the request fixed on top, one line, the Dono's
- * words, the legend and the shelf scrolling, the bar fixed at the foot,
- * above the host's message box (its safe area, `--host-inset-*`); with
- * no bar, the content ends above that box. The content keeps the web's
- * column, centred (#277). */
-function Fullscreen({
-  top,
-  foot,
-  children,
-}: {
-  top: ReactNode
-  foot: ReactNode
-  children: ReactNode
-}) {
-  const column = 'mx-auto w-full max-w-[720px] px-2xl'
-  return (
-    <div className="flex min-h-dvh flex-col bg-ground">
-      <header className="sticky top-[var(--host-inset-top,0px)] z-10 border-b border-rule bg-ground py-sm">
-        <div className={column}>{top}</div>
-      </header>
-      <div className={`flex flex-1 flex-col gap-2xl py-2xl ${column}`}>
-        {children}
-      </div>
-      {/* With no bar (a closed or an empty Cartaz), the end of the shelf
-          clears the host's message box by itself (#277). */}
-      {!foot && (
-        <div aria-hidden="true" className="h-(--host-inset-bottom) shrink-0" />
-      )}
-      {foot}
-    </div>
-  )
-}
-
-/** A host without fullscreen sizes the frame to the content: the shelf is
- * capped there, with "Ver o Cartaz inteiro", so the bar stays in reach
- * (#277). */
-function Capped({ children }: { children: ReactNode }) {
-  const [whole, setWhole] = useState(false)
-  const [cut, setCut] = useState(false)
-  if (whole) return <>{children}</>
-  return (
-    <div className="relative flex flex-col gap-2xl">
-      <div
-        ref={(box) => {
-          if (box) setCut(box.scrollHeight > box.clientHeight)
-        }}
-        className="flex max-h-[880px] flex-col gap-2xl overflow-hidden"
-      >
-        {children}
-      </div>
-      {cut && (
-        // Narrow, the shelf sits on the frame's floor, not on the ground
-        // (`billboard-view.tsx`).
-        <div className="absolute inset-x-0 bottom-0 flex justify-center border-t border-rule bg-view-floor pt-md min-[560px]:bg-ground">
-          <button
-            type="button"
-            aria-expanded={false}
-            onClick={() => setWhole(true)}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {BILLBOARD.view.seeAll}
-          </button>
-        </div>
-      )}
-    </div>
   )
 }
 

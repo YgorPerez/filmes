@@ -52,9 +52,9 @@ export function mcpHandler(engine: () => Engine): McpHttpHandler {
     // `mcpRequest` passes a verified token on every request.
     if (!owner || !account)
       throw new Error('MCP request without a verified account')
-    // A non-admin's server has no `consult` nor `evaluate` at all. The
-    // Cartaz's view loads the fonts from the app's address, and its
-    // "Mostrar QR" shows the Link da Sessão the app signs (#396).
+    // A non-admin's server has no `consult` nor `evaluate` at all.
+    // `recommend` and `billboard` give the Dono the Link da Sessão the app
+    // signs (#396), to open the Cartaz in the app (#899).
     const { APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv()
     return createMcpServer({
       engine: engine(),
@@ -64,7 +64,6 @@ export function mcpHandler(engine: () => Engine): McpHttpHandler {
       oauthScope: MCP_SCOPE,
       ...(ctx.authInfo?.extra?.chatgpt === true && { tools: SESSION_TOOLS }),
       ...(APP_ORIGIN && {
-        appOrigin: APP_ORIGIN,
         sessionLink: (session: string) =>
           signedSessionLink(session, AUTH_DATABASE_PATH, APP_ORIGIN),
       }),
