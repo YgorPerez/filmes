@@ -415,6 +415,7 @@ export {
   type Markdown,
 } from './data/markdown.ts'
 export { formatRating, readRating, type ReadRating } from './data/rating.ts'
+export { accountLimits, type Limits } from './data/limits.ts'
 export {
   isMapping,
   isPyDate,
@@ -617,6 +618,7 @@ export {
   signIn,
   type GoogleIdentity,
   type SignIn,
+  type SignInOptions,
 } from './people/accounts.ts'
 export type { AccessRole, PersonAccess } from './data/accounts.ts'
 export {
@@ -906,6 +908,7 @@ export {
   type ListGetInput,
   type ListsOfInput,
 } from './social/lists.ts'
+export {
   DIARY_PAGE_SIZE,
   WRITEUP_MAX,
   diaryAdd,
