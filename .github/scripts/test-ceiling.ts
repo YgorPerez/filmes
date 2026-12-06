@@ -82,15 +82,24 @@ export function judgeDurations({
   return { passes: above.length === 0, lines: output }
 }
 
-if (import.meta.main) {
-  const reports = process.argv.slice(2)
+/** The command: reads the reports and the list from `root`, prints the
+ * verdict (and appends it to `summary`, GitHub's step summary, when given)
+ * and gives the exit code. */
+export function runCeiling({
+  reports,
+  root,
+  summary,
+}: {
+  reports: string[]
+  root: string
+  summary?: string
+}): number {
   if (reports.length === 0) {
     console.error(
       'Usage: node .github/scripts/test-ceiling.ts <report.json>...',
     )
-    process.exit(2)
+    return 2
   }
-  const root = join(import.meta.dirname, '..', '..')
   const durations = reports.flatMap((path) =>
     readDurations(JSON.parse(readFileSync(path, 'utf8')), root),
   )
@@ -100,7 +109,15 @@ if (import.meta.main) {
   })
   const report = lines.join('\n')
   console.log(report)
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`)
-  process.exit(passes ? 0 : 1)
+  if (summary) appendFileSync(summary, `${report}\n`)
+  return passes ? 0 : 1
 }
+
+if (import.meta.main)
+  process.exit(
+    runCeiling({
+      reports: process.argv.slice(2),
+      root: join(import.meta.dirname, '..', '..'),
+      summary: process.env.GITHUB_STEP_SUMMARY,
+    }),
+  )
