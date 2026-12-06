@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './kit/button-variants'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { PAIRWISE } from './pairwise.copy'
-import { FilmCover } from './session-link'
+import { FilmCover } from './kit/film-cover'
 
 /** The link's address, carried by the answer's form. */
 export type PairwiseLink = { session: string; token: string; person: string }
@@ -67,6 +67,104 @@ type PairwiseProps = {
   owner?: string | null
 }
 
+/** No question left: thanks after the answers, or none to answer. */
+function PairsDone({
+  done,
+  owner,
+  back,
+  heading,
+}: {
+  done: boolean
+  owner: string | null
+  back: string
+  heading: RefObject<HTMLHeadingElement | null>
+}) {
+  return (
+    <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
+      <h1
+        id="pergunta"
+        ref={heading}
+        tabIndex={-1}
+        className="font-display text-page-title text-balance"
+      >
+        {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
+      </h1>
+      <p role="status" className="max-w-[60ch] text-pretty text-ink-2">
+        {done ? PAIRWISE.done(owner) : PAIRWISE.none}
+      </p>
+      <a href={back} className={buttonVariants({ className: 'self-start' })}>
+        {PAIRWISE.back}
+      </a>
+    </section>
+  )
+}
+
+/** The pair on the screen: where she is, the two films and Não vi. */
+function PairFields({
+  page,
+  pair,
+  link,
+  busy,
+  progress,
+}: {
+  page: PairwisePage
+  pair: readonly [PairFilm, PairFilm]
+  link: PairwiseLink
+  busy: boolean
+  progress: RefObject<HTMLParagraphElement | null>
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-sm text-meta text-ink-2">
+        <p
+          ref={progress}
+          tabIndex={-1}
+          aria-live="polite"
+          className="font-bold text-ink tabular-nums"
+        >
+          {PAIRWISE.progress(page.answered + 1, page.total)}
+        </p>
+        <p>{PAIRWISE.canStop}</p>
+      </div>
+      <input type="hidden" name="sessao" value={link.session} />
+      <input type="hidden" name="chave" value={link.token} />
+      <input type="hidden" name="presente" value={link.person} />
+      <input type="hidden" name="a" value={pair[0].id} />
+      <input type="hidden" name="b" value={pair[1].id} />
+      <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
+        <Choice film={pair[0]} busy={busy} />
+        <Choice film={pair[1]} busy={busy} />
+      </div>
+      <button
+        type="submit"
+        name="escolha"
+        value=""
+        disabled={busy}
+        className={buttonVariants({
+          variant: 'option',
+          className: 'self-start',
+        })}
+      >
+        {PAIRWISE.skip}
+      </button>
+    </>
+  )
+}
+
+/** After an answer, not when the page opens, the focus goes to where she
+ * is, or to the thanks once no pair is left. */
+function useAnswerFocus(answered: number, pair: PairwisePage['pair']) {
+  const progress = useRef<HTMLParagraphElement>(null)
+  const thanks = useRef<HTMLHeadingElement>(null)
+  const first = useRef(answered)
+  useEffect(() => {
+    if (answered === first.current) return
+    if (pair) progress.current?.focus()
+    else thanks.current?.focus()
+  }, [answered, pair])
+  return { progress, thanks }
+}
+
 function PairQuestion({
   page,
   link,
@@ -75,37 +173,16 @@ function PairQuestion({
   owner = null,
 }: PairwiseProps) {
   const pair = page?.pair ?? null
-  const progress = useRef<HTMLParagraphElement>(null)
-  const thanks = useRef<HTMLHeadingElement>(null)
-  const answered = page?.answered ?? 0
-  const first = useRef(answered)
-  useEffect(() => {
-    // Only after an answer, not when the page opens.
-    if (answered === first.current) return
-    if (pair) progress.current?.focus()
-    else thanks.current?.focus()
-  }, [answered, pair])
-  if (page !== null && pair === null) {
-    const done = page.answered > 0
+  const { progress, thanks } = useAnswerFocus(page?.answered ?? 0, pair)
+  if (page !== null && pair === null)
     return (
-      <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-        <h1
-          id="pergunta"
-          ref={thanks}
-          tabIndex={-1}
-          className="font-display text-page-title text-balance"
-        >
-          {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
-        </h1>
-        <p role="status" className="max-w-[60ch] text-pretty text-ink-2">
-          {done ? PAIRWISE.done(owner) : PAIRWISE.none}
-        </p>
-        <a href={back} className={buttonVariants({ className: 'self-start' })}>
-          {PAIRWISE.back}
-        </a>
-      </section>
+      <PairsDone
+        done={page.answered > 0}
+        owner={owner}
+        back={back}
+        heading={thanks}
+      />
     )
-  }
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
       <h1 id="pergunta" className="font-display text-page-title text-balance">
@@ -125,40 +202,13 @@ function PairQuestion({
             className="flex flex-col gap-md"
           >
             {(busy) => (
-              <>
-                <div className="flex flex-wrap items-baseline gap-x-sm text-meta text-ink-2">
-                  <p
-                    ref={progress}
-                    tabIndex={-1}
-                    aria-live="polite"
-                    className="font-bold text-ink tabular-nums"
-                  >
-                    {PAIRWISE.progress(page.answered + 1, page.total)}
-                  </p>
-                  <p>{PAIRWISE.canStop}</p>
-                </div>
-                <input type="hidden" name="sessao" value={link.session} />
-                <input type="hidden" name="chave" value={link.token} />
-                <input type="hidden" name="presente" value={link.person} />
-                <input type="hidden" name="a" value={pair[0].id} />
-                <input type="hidden" name="b" value={pair[1].id} />
-                <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
-                  <Choice film={pair[0]} busy={busy} />
-                  <Choice film={pair[1]} busy={busy} />
-                </div>
-                <button
-                  type="submit"
-                  name="escolha"
-                  value=""
-                  disabled={busy}
-                  className={buttonVariants({
-                    variant: 'option',
-                    className: 'self-start',
-                  })}
-                >
-                  {PAIRWISE.skip}
-                </button>
-              </>
+              <PairFields
+                page={page}
+                pair={pair}
+                link={link}
+                busy={busy}
+                progress={progress}
+              />
             )}
           </PostForm>
         </>
