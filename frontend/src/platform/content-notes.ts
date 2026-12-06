@@ -7,7 +7,7 @@ import { contentNotes, type ContentNotes, type Engine } from '@filmes/engine'
 import type { SessionLinkSearch } from '#/content/session-link-address'
 import { appEngine, logEngineError } from './engine'
 import { serverEnv } from './server-env'
-import { signed } from './session-link'
+import { signedSession } from './session-link'
 
 /** Who asks: a logged-in Dono, or the link of the page. */
 export type NotesAsker = {
@@ -23,7 +23,8 @@ export async function contentNotesFor(
   film: string,
   { owner, link, database }: NotesAsker,
 ): Promise<ContentNotes | null> {
-  if (!owner && (link === null || signed(link, database) === null)) return null
+  if (!owner && (link === null || signedSession(link, database) === null))
+    return null
   const outcome = await engine.run(contentNotes({ film }))
   if (outcome.exitCode === 0) return outcome.output
   logEngineError(outcome)
