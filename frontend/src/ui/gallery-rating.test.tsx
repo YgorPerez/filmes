@@ -22,7 +22,12 @@ const TEO: RatingModeView = {
   self: false,
   rated: 8,
   needed: 20,
-  gallery: GALLERY_PAGE,
+  gallery: {
+    films: GALLERY_PAGE.films,
+    total: GALLERY_PAGE.total,
+    next: 'cursor',
+    options: GALLERY_PAGE.options,
+  },
 }
 
 const poster = (name: string | RegExp) =>
@@ -39,7 +44,13 @@ const posted = () =>
 
 describe('GalleryRatingScreen', () => {
   it('says whose taste and how many Notas of the ruler’s minimum she has', () => {
-    render(<GalleryRatingScreen view={TEO} search={{ pessoa: 'teo' }} />)
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo' }}
+      />,
+    )
 
     expect(screen.getByText('Avaliando como Teo')).toBeTruthy()
     expect(
@@ -54,6 +65,7 @@ describe('GalleryRatingScreen', () => {
   it('rates by tap and by the digits, and Pronto posts the draft with the page’s query', async () => {
     render(
       <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
         view={TEO}
         search={{ pessoa: 'teo', genero: 'Drama' }}
       />,
@@ -89,7 +101,11 @@ describe('GalleryRatingScreen', () => {
 describe('GalleryRatingScreen: “Não vi” and leaving', () => {
   it('hides a “Não vi” film for that Pessoa in this browser, and Esc closes the strip', async () => {
     const { unmount } = render(
-      <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo' }} />,
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo' }}
+      />,
     )
 
     await userEvent.click(poster('Pequenos Milagres (2019)'))
@@ -104,13 +120,20 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
     expect(screen.queryByRole('group', { name: /^Nota de / })).toBeNull()
     unmount()
 
-    render(<GalleryRatingScreen view={TEO} search={{ pessoa: 'teo' }} />)
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo' }}
+      />,
+    )
     expect(
       screen.queryByRole('button', { name: /^Pequenos Milagres/ }),
     ).toBeNull()
     cleanup()
     render(
       <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
         view={{ ...TEO, person: 'iara', name: 'Iara' }}
         search={{ pessoa: 'iara' }}
       />,
@@ -122,6 +145,7 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
     const onPending = vi.fn<(count: number) => void>()
     render(
       <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
         view={TEO}
         search={{ pessoa: 'teo' }}
         onPending={onPending}
@@ -150,17 +174,26 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
 describe('GalleryRatingScreen: answers and refusals', () => {
   it('says what Pronto came back with', () => {
     const { rerender } = render(
-      <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo', feito: 6 }} />,
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo', feito: 6 }}
+      />,
     )
     expect(screen.getByRole('status').textContent).toBe('6 filmes gravados.')
 
     rerender(
-      <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo', feito: 1 }} />,
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo', feito: 1 }}
+      />,
     )
     expect(screen.getByRole('status').textContent).toBe('1 filme gravado.')
 
     rerender(
       <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
         view={TEO}
         search={{ pessoa: 'teo', erro: 'alvo' }}
       />,
@@ -170,10 +203,13 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     )
   })
 
-  it('rates for herself, and the filters stay on the rating mode', () => {
+  it('rates for herself, and the filters stay on the rating mode', async () => {
+    const more = vi.fn<() => void>()
     render(
       <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
         view={{ ...TEO, person: 'bruno', name: 'Bruno', self: true, rated: 23 }}
+        more={{ more, loading: false, failed: false }}
         search={{}}
       />,
     )
@@ -185,14 +221,15 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     expect(
       within(form).queryByRole('radio', { name: 'Não vi', hidden: true }),
     ).toBeNull()
-    expect(
-      screen.getByRole('link', { name: 'Mais filmes' }).getAttribute('href'),
-    ).toBe('/galeria/avaliar?paginas=2')
+    // The next page comes as the grid scrolls, or by the button (#894).
+    await userEvent.click(screen.getByRole('button', { name: 'Mais filmes' }))
+    expect(more).toHaveBeenCalled()
   })
 
   it('refuses another Dono, and says when the engine cannot run', () => {
     const { rerender } = render(
       <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
         view={{ kind: 'refused', reason: 'dono' }}
         search={{ pessoa: 'vera' }}
       />,
@@ -201,7 +238,13 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       screen.getByText('Esta Pessoa é Dona: ela mesma avalia os filmes dela.'),
     ).toBeTruthy()
 
-    rerender(<GalleryRatingScreen view={{ kind: 'unavailable' }} search={{}} />)
+    rerender(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={{ kind: 'unavailable' }}
+        search={{}}
+      />,
+    )
     expect(screen.getByText('Não deu para abrir os filmes agora.')).toBeTruthy()
   })
 })
