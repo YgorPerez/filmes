@@ -167,27 +167,32 @@ test('reports its progress, step by step', async () => {
 
   expect(events[0]).toEqual({
     progress: 0,
-    total: 16,
+    total: 17,
     message: 'Baixando ml-32m.zip',
   })
   expect(events).toContainEqual({
     progress: 7,
-    total: 16,
+    total: 17,
     message: 'Consultando o QLever (ids)',
   })
   expect(events).toContainEqual({
     progress: 14,
-    total: 16,
+    total: 17,
     message: 'Lendo as competições na Wikipedia',
   })
   expect(events).toContainEqual({
     progress: 15,
-    total: 16,
+    total: 17,
     message: 'Consultando o QLever (rótulos)',
   })
-  expect(events.at(-1)).toEqual({
+  expect(events).toContainEqual({
     progress: 16,
-    total: 16,
+    total: 17,
+    message: 'Buscando os títulos em português no TMDB',
+  })
+  expect(events.at(-1)).toEqual({
+    progress: 17,
+    total: 17,
     message: 'Versões do Catálogo gravadas',
   })
 })
@@ -788,7 +793,7 @@ test('a group QLever fails is asked to the WDQS by property', async () => {
   ])
   expect(events).toContainEqual({
     progress: 7.1,
-    total: 16,
+    total: 17,
     message:
       'QLever falhou (ids): HTTP Error 500: Server Error. Consultando o WDQS por predicado.',
   })
