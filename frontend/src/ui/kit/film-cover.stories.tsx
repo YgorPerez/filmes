@@ -1,20 +1,27 @@
-// A film's tape: the poster, or the title when there is none.
+// A film's tape on the Link da Sessão: the poster, or the title without
+// one.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmCover } from './film-cover'
 
 const meta = {
   component: FilmCover,
-  args: { poster: null, title: 'Cais 2', className: 'w-[120px]' },
+  args: {
+    poster: null,
+    title: 'Um Sonho de Liberdade',
+    className: 'w-[120px]',
+  },
 } satisfies Meta<typeof FilmCover>
 
 export default meta
 
 type Story = StoryObj<typeof meta>
 
-export const WithoutPoster: Story = {
+export const WithTitle: Story = {
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Cais 2')).toBeVisible()
+    await expect(
+      within(canvasElement).getByText('Um Sonho de Liberdade'),
+    ).toBeVisible()
   },
 }
 
@@ -22,14 +29,16 @@ export const WithoutPoster: Story = {
 export const Small: Story = {
   args: { small: true, className: 'w-[48px]' },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('C')).toBeVisible()
+    await expect(within(canvasElement).getByText('U')).toBeVisible()
   },
 }
 
-/** A poster that fails to load falls back to the title. */
+/** A poster that does not load: the title on the cover. */
 export const BrokenPoster: Story = {
-  args: { poster: '/nao-existe.jpg' },
+  args: { poster: '/nao-existe.jpg', title: 'Vento Norte' },
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText('Cais 2')).toBeVisible()
+    await expect(
+      await within(canvasElement).findByText('Vento Norte'),
+    ).toBeVisible()
   },
 }

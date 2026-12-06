@@ -107,38 +107,52 @@ function Poster({
           </a>
         }
       />
-      {stamp && (
-        <Sticker
-          kind={stamp.kind === 'swap' ? 'swap' : 'seen'}
-          // As wide as the case and 4px a side, the turn adding the rest of
-          // a sticker's 9px: the label and the dots wrap rather than spill
-          // past the card's padding on a phone's 112px case (#351).
-          className={`absolute left-1/2 inline-flex w-max max-w-[calc(100%+8px)] -translate-x-1/2 flex-wrap items-center justify-center gap-xs text-center ${cover ? 'top-[40%]' : 'top-[62%]'}`}
-        >
-          {stamp.kind === 'swap'
-            ? card.swapStamp
-            : stamp.kind === 'seen'
-              ? card.seenStamp
-              : card.seenBeforeStamp}
-          {stamp.kind !== 'swap' &&
-            (!everyone || stamp.kind === 'seenBefore') && (
-              <>
-                <span aria-hidden="true" className="inline-flex gap-0.5">
-                  {stamp.who.map((p) => (
-                    <Avatar key={p.slug} person={p} />
-                  ))}
-                </span>
-                <span className="sr-only">
-                  {(stamp.kind === 'seen'
-                    ? card.seenStampWho
-                    : card.seenBeforeStampWho)(stamp.who.map((p) => p.label))}
-                </span>
-              </>
-            )}
-        </Sticker>
-      )}
+      {stamp && <PosterStamp stamp={stamp} everyone={everyone} cover={cover} />}
       <CornerMarks film={film} />
     </div>
+  )
+}
+
+/** TROCAR or JÁ VI over the poster, with who saw it unless everyone
+ * did. */
+function PosterStamp({
+  stamp,
+  everyone,
+  cover,
+}: {
+  stamp: Stamp
+  everyone: boolean
+  cover: boolean
+}) {
+  const { card } = BILLBOARD
+  return (
+    <Sticker
+      kind={stamp.kind === 'swap' ? 'swap' : 'seen'}
+      // As wide as the case and 4px a side, the turn adding the rest of a
+      // sticker's 9px: the label and the dots wrap rather than spill past
+      // the card's padding on a phone's 112px case (#351).
+      className={`absolute left-1/2 inline-flex w-max max-w-[calc(100%+8px)] -translate-x-1/2 flex-wrap items-center justify-center gap-xs text-center ${cover ? 'top-[40%]' : 'top-[62%]'}`}
+    >
+      {stamp.kind === 'swap'
+        ? card.swapStamp
+        : stamp.kind === 'seen'
+          ? card.seenStamp
+          : card.seenBeforeStamp}
+      {stamp.kind !== 'swap' && (!everyone || stamp.kind === 'seenBefore') && (
+        <>
+          <span aria-hidden="true" className="inline-flex gap-0.5">
+            {stamp.who.map((p) => (
+              <Avatar key={p.slug} person={p} />
+            ))}
+          </span>
+          <span className="sr-only">
+            {(stamp.kind === 'seen'
+              ? card.seenStampWho
+              : card.seenBeforeStampWho)(stamp.who.map((p) => p.label))}
+          </span>
+        </>
+      )}
+    </Sticker>
   )
 }
 
@@ -164,6 +178,38 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   )
 }
 
+/** The film's chips, then the IMDb and the trailer as linked chips. */
+function Chips({ film }: { film: BillboardFilm }) {
+  const { card } = BILLBOARD
+  return (
+    <div className="flex flex-wrap items-center gap-x-xs">
+      {film.chips.map((chip) => (
+        <Chip key={chip}>{chip}</Chip>
+      ))}
+      <a
+        href={film.imdbUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={LINK_CHIP}
+      >
+        <span className={LINK_CHIP_FACE}>
+          {card.imdb(film.imdbRatingText, film.votesText)}
+        </span>
+      </a>
+      {film.trailer && (
+        <a
+          href={film.trailer}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={LINK_CHIP}
+        >
+          <span className={LINK_CHIP_FACE}>{card.trailer}</span>
+        </a>
+      )}
+    </div>
+  )
+}
+
 function Header({
   film,
   id,
@@ -173,7 +219,6 @@ function Header({
   id: string
   level: Level
 }) {
-  const { card } = BILLBOARD
   const Title = level === 3 ? 'h3' : 'h2'
   return (
     <div className="flex min-w-0 flex-col gap-sm">
@@ -201,31 +246,7 @@ function Header({
           {film.synopsis}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-x-xs">
-        {film.chips.map((chip) => (
-          <Chip key={chip}>{chip}</Chip>
-        ))}
-        <a
-          href={film.imdbUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={LINK_CHIP}
-        >
-          <span className={LINK_CHIP_FACE}>
-            {card.imdb(film.imdbRatingText, film.votesText)}
-          </span>
-        </a>
-        {film.trailer && (
-          <a
-            href={film.trailer}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={LINK_CHIP}
-          >
-            <span className={LINK_CHIP_FACE}>{card.trailer}</span>
-          </a>
-        )}
-      </div>
+      <Chips film={film} />
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
           {[
