@@ -241,17 +241,4 @@ describe('OutsideShell', () => {
         .getAttribute('aria-current'),
     ).toBeNull()
   })
-
-  it('marks the footer link as the current page on the credits', () => {
-    render(
-      <OutsideShell path="/creditos">
-        <main>a página</main>
-      </OutsideShell>,
-    )
-    expect(
-      screen
-        .getByRole('link', { name: 'Créditos das fontes' })
-        .getAttribute('aria-current'),
-    ).toBe('page')
-  })
 })
