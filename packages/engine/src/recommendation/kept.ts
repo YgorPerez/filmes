@@ -56,7 +56,7 @@ import {
   engineOrder,
   isCautiousBet,
   shownFilms,
-  storedBet,
+  storedBets,
   type ShownFilm,
 } from '../sessions/file.ts'
 import { orderByRanking, rankSums } from '../sessions/votes.ts'
@@ -98,9 +98,10 @@ export interface Regenerate {
   /** Film → who gave it a Vi e gostei / Vi e não gostei in the Session
    * (#378), waiting or not: a Já vi as the Cartaz's. */
   readonly gestured: ReadonlyMap<string, ReadonlyArray<string>>
-  /** The previous version's Aposta (#178), if any. */
-  readonly bet?: string
-  readonly cautiousBet?: boolean
+  /** The previous version's Apostas (#178, #488). */
+  readonly bets?: ReadonlyArray<string>
+  /** Those of them the Histórico de apostas made cautious. */
+  readonly cautiousBets?: ReadonlyArray<string>
 }
 
 /** Why a film of the previous version left (an item of `dropped`, without
@@ -195,8 +196,11 @@ export const prepareRegenerate = (
         `--manter ${id}: o filme não estava na versão anterior da Sessão; ficou de fora`,
     )
   const attendees = yamlToJson(version.get('attendees') ?? null)
-  const stored = storedBet(version)
-  const bet = stored?.get('id')
+  const stored = storedBets(version)
+  const bets = stored.map((film) => pyStrValue(film.get('id') ?? null))
+  const cautiousBets = stored
+    .filter(isCautiousBet)
+    .map((film) => pyStrValue(film.get('id') ?? null))
   const kept = keep.flatMap((id) => {
     const position = positions.get(id)
     return position === undefined ? [] : [[id, position] as const]
@@ -226,8 +230,8 @@ export const prepareRegenerate = (
       newMood,
       newPanel,
       gestured: gesturedFilms(front),
-      ...(bet !== undefined && bet !== null && { bet: pyStrValue(bet) }),
-      ...(isCautiousBet(stored) && { cautiousBet: true }),
+      ...(bets.length > 0 && { bets }),
+      ...(cautiousBets.length > 0 && { cautiousBets }),
     },
     warnings,
   }
