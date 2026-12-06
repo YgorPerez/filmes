@@ -160,3 +160,45 @@ describe('streaming services (#559)', () => {
     expect(filtersOn(search)).toBe(2)
   })
 })
+
+describe('the shelves (#658)', () => {
+  it('reads a curated list, an award won or nominated and the top rated', () => {
+    expect(
+      gallerySearch({
+        curadoria: 'Q1204187',
+        premio: 'Q179808-indicado',
+        maior_nota: 'sim',
+      }),
+    ).toEqual({
+      curadoria: 'Q1204187',
+      premio: 'Q179808-indicado',
+      maior_nota: 'sim',
+    })
+    expect(
+      gallerySearch({ curadoria: 'x', premio: 'Q1-outro', maior_nota: 'x' }),
+    ).toEqual({})
+  })
+
+  it('asks the engine for them and writes them back in the link', () => {
+    const won = gallerySearch({ premio: 'Q179808', maior_nota: 'sim' })
+    const nominated = gallerySearch({
+      premio: 'Q179808-indicado',
+      curadoria: 'Q42369',
+    })
+
+    expect(browseRequestOf(won, 'ygor')).toMatchObject({
+      award: 'Q179808',
+      awardStatus: 'won',
+      topRated: true,
+    })
+    expect(browseRequestOf(nominated, 'ygor')).toMatchObject({
+      award: 'Q179808',
+      awardStatus: 'nominated',
+      curatedList: 'Q42369',
+    })
+    expect(galleryHref(nominated)).toBe(
+      '/galeria?curadoria=Q42369&premio=Q179808-indicado',
+    )
+    expect(filtersOn(won)).toBe(2)
+  })
+})

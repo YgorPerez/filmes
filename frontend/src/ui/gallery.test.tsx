@@ -23,6 +23,9 @@ const OPTIONS: GalleryView['options'] = {
     { id: 8, name: 'Netflix' },
     { id: 337, name: 'Disney+' },
   ],
+  curatedLists: [],
+  awards: [],
+  topRated: { size: 250, minVotes: 25000 },
 }
 
 const GALLERY: GalleryView = {
