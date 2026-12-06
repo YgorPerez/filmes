@@ -12,6 +12,7 @@ import {
   withAddition,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
+import { titledCatalog } from '../titled-catalog.ts'
 
 const change = (sql: string) =>
   Effect.gen(function* () {
@@ -90,6 +91,37 @@ describe('each kind of field alone', () => {
     ['curto', 100],
   ])('duration: "%s" is %i minutes', async (text, minutes) => {
     expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
+  })
+
+  // #540: "umas 2h30" is about that, so a quarter of an hour more.
+  test.each([
+    ['umas 2h30', 165],
+    ['umas 2 horas e meia', 165],
+    ['cerca de 2h', 135],
+    ['por volta de 90 minutos', 105],
+    ['mais ou menos 1h30', 105],
+  ])('approximate duration: "%s" is %i minutes', async (text, minutes) => {
+    expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
+  })
+
+  test.each([
+    ['nada curto', 90],
+    ['filme longo', 90],
+    ['não estou afim de ver filme curto', 90],
+    ['mais de 1h30', 90],
+    ['pelo menos 2h', 120],
+    ['no mínimo 100 minutos', 100],
+  ])('minimum duration: "%s" is %i minutes', async (text, minutes) => {
+    expect(await fields(useFixture(), text)).toEqual({ minDuration: minutes })
+  })
+
+  test('"entre 1h30 e 2h" is both ends', async () => {
+    const reading = await read(useFixture(), 'entre 1h30 e 2h')
+
+    expect(reading.request).toEqual({ minDuration: 90, maxDuration: 120 })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['entre 1h30 e 2h', 'de 1h30 a 2h'],
+    ])
   })
 
   test.each([
@@ -243,6 +275,16 @@ describe('each kind of field alone', () => {
     ])
   })
 
+  test.each(['nada violento', 'sem violência', 'sem tiroteio', 'sem sangue'])(
+    '"%s" is nada violento (#539)',
+    async (text) => {
+      const reading = await read(useFixture(), `algo pra hoje, ${text}`)
+
+      expect(reading.request).toEqual({ noViolence: true })
+      expect(reading.understood.map((i) => i.label)).toEqual(['nada violento'])
+    },
+  )
+
   test.each([
     ['5 filmes', 5],
     ['só 3', 3],
@@ -359,6 +401,35 @@ describe('Parecido', () => {
         request: { similar: ['tt9001904'] },
       },
     ])
+  })
+
+  test('a Brazilian title finds the film (#469)', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, {
+      titles: [['tt9001904', 'O Poderoso Chefão', 'IMDb BR']],
+    })
+
+    const reading = await fixture.ok(
+      readRequest({ text: 'parecido com o poderoso chefao' }),
+      vars,
+    )
+
+    expect(reading.request).toEqual({ similar: ['tt9001904'] })
+  })
+
+  test('a Brazilian title that is the whole query wins over the others (#469)', async () => {
+    const fixture = useFixture()
+    // "Mar" is inside Maré Baixa, Mar Aberto, Café Amargo...
+    const vars = await titledCatalog(fixture, {
+      titles: [['tt9001904', 'Mar', 'IMDb BR']],
+    })
+
+    const reading = await fixture.ok(
+      readRequest({ text: 'parecido com Mar' }),
+      vars,
+    )
+
+    expect(reading.request).toEqual({ similar: ['tt9001904'] })
   })
 
   test('the whole title wins over one that starts with it', async () => {
@@ -535,6 +606,71 @@ describe('the whole sentence', () => {
     })
     expect(await fields(fixture, 'só conhecido')).toEqual({
       moods: ['conhecido'],
+    })
+  })
+
+  test('a genre noun as the head of its clause is the only Clima', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(
+      fixture,
+      'filme de romance pra ver com uma garota',
+    )
+
+    expect(reading.request).toEqual({
+      onlyMoods: ['romântico'],
+      moods: ['romântico'],
+    })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['filme de romance', 'só romântico'],
+    ])
+    expect(await fields(fixture, 'suspense')).toEqual({
+      onlyMoods: ['tenso'],
+      moods: ['tenso'],
+    })
+    expect(await fields(fixture, 'terror')).toEqual({
+      onlyMoods: ['assustador'],
+      moods: ['assustador'],
+    })
+    expect(await fields(fixture, 'um suspense, nada lento')).toEqual({
+      onlyMoods: ['tenso'],
+      moods: ['tenso'],
+      noSlow: true,
+    })
+  })
+
+  test('the genre noun after a Clima adjective still heads the request', async () => {
+    const fixture = useFixture()
+
+    expect(await fields(fixture, 'Filme leve, de romance')).toEqual({
+      moods: ['leve', 'romântico'],
+      onlyMoods: ['romântico'],
+    })
+    expect(await fields(fixture, 'filme leve de romance')).toEqual({
+      moods: ['leve', 'romântico'],
+      onlyMoods: ['romântico'],
+    })
+    expect(await fields(fixture, 'romance leve')).toEqual({
+      moods: ['romântico', 'leve'],
+      onlyMoods: ['romântico'],
+    })
+  })
+
+  test('a Clima as an adjective or a hedged noun only pulls the order', async () => {
+    const fixture = useFixture()
+
+    expect(await fields(fixture, 'algo meio romântico')).toEqual({
+      moods: ['romântico'],
+    })
+    expect(await fields(fixture, 'algo tenso')).toEqual({ moods: ['tenso'] })
+    expect(await fields(fixture, 'com um pouco de romance')).toEqual({
+      moods: ['romântico'],
+    })
+    expect(await fields(fixture, 'pode ser um terror')).toEqual({
+      moods: ['assustador'],
+    })
+    expect(await fields(fixture, 'um terror, pode ser')).toEqual({
+      moods: ['assustador'],
     })
   })
 

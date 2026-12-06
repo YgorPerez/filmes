@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The credits page (#292): each source named and linked, with the notice its
 // terms ask for, and TMDB's logo, which its terms require.
 import { cleanup, render, screen, within } from '@testing-library/react'

@@ -33,11 +33,19 @@ const verify = (fixture: Fixture, session: string, text: string) =>
 
 const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
-/** Dono and Teo, the Dono's turn, up to 2h: the setup most tests share. */
+/** Dono and Teo, the Dono's turn, up to 2h, in Portuguese: the setup most
+ * tests share. Portuguese keeps Helena Prado's two films on top, As Horas
+ * Lentas and Sal e Ferrugem. */
 const ownerAndTeo = (fixture: Fixture, count: number, vars: Vars = {}) =>
   openSession(
     fixture,
-    { attendees: ['dono', 'teo'], by: 'dono', maxDuration: 120, count },
+    {
+      attendees: ['dono', 'teo'],
+      by: 'dono',
+      maxDuration: 120,
+      language: 'pt',
+      count,
+    },
     vars,
   )
 
@@ -73,7 +81,7 @@ Fato sobre 1 de 2; sem fato: Teo
 
 Fato sobre 1 de 2; sem fato: Teo
 
-- ●●● **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*
+- ●○○ **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*
 - ●○○ **Teo:** sem fato *(palpite)*
 
 ---
@@ -252,7 +260,7 @@ describe('answer verification', () => {
       (await verify(fixture, out.session.id, answer)).invalidLines,
     ).toEqual([
       swapped,
-      '- ●●● **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*',
+      '- ●○○ **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*',
       '- ●○○ **Teo:** sem fato *(palpite)*',
     ])
   })

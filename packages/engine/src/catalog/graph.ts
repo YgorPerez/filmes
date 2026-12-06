@@ -6,6 +6,7 @@ import { Effect } from 'effect'
 import { factId, type PyValue } from '../compat/fact-id.ts'
 import { pythonError } from '../compat/python-error.ts'
 import { pyReprStr } from '../compat/text.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
 import { convertRating } from './age-rating.ts'
@@ -14,10 +15,8 @@ import { forEachBatch } from './text-source.ts'
 import { dumpPath, type Dump, type Dumps } from './versions.ts'
 import {
   EDGES,
-  FILM_SERIES,
   lastSegment,
   LIST_EDGES,
-  MEDIA_FRANCHISE,
   qid,
   RATING_PROPERTIES,
   sparqlRows,
@@ -88,39 +87,60 @@ const loadIds = (db: Connection, catalog: string, dumps: Dumps) =>
 const loadLabels = (db: Connection, catalog: string, dumps: Dumps) =>
   forEachRow(catalog, dumps, 'wikidata-rotulos', (rows) =>
     db.runMany(
-      `INSERT INTO rotulos_wikidata (item, pt, en, mul, codigo)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO rotulos_wikidata (item, pt, pt_br, en, mul, codigo)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (item) DO UPDATE SET pt = COALESCE(excluded.pt, pt),
+           pt_br = COALESCE(excluded.pt_br, pt_br),
            en = COALESCE(excluded.en, en), mul = COALESCE(excluded.mul, mul),
            codigo = COALESCE(excluded.codigo, codigo)`,
       rows.map((row) => [
         lastSegment(row['valor']),
-        ...(['pt', 'en', 'mul', 'codigo'] as const).map(
+        ...(['pt', 'ptbr', 'en', 'mul', 'codigo'] as const).map(
           (field) => row[field]?.value ?? null,
         ),
       ]),
     ),
   )
 
-/** The root a series class falls under: the dump's `?raiz` or, in a dump
- * from before #165, the class itself when it is one of the roots. */
-const seriesRoot = (row: Binding): string | null => {
+const SERIES_DUMP = 'wikidata-series'
+
+/** The root a series class falls under, the dump's `?raiz`. A dump from
+ * before #165 has none, and only a class that is a root itself could be
+ * told; a class below Q24856 through P279 (a film trilogy) would load with
+ * no root and the Série na ordem would skip its films (#793). */
+const seriesRoot = (row: Binding, name: string) => {
   const root = qid(row['raiz'])
-  if (root !== undefined) return root
-  const type = qid(row['valor'])
-  return type === FILM_SERIES || type === MEDIA_FRANCHISE ? type : null
+  return root === undefined
+    ? Effect.fail(
+        engineError(
+          'invalid_catalog',
+          `o dump ${name} não tem a coluna ?raiz (anterior ao #165): ` +
+            'fixe-o de novo com pnpm catalog:update.',
+        ),
+      )
+    : Effect.succeed(root)
 }
 
 const loadSeries = (db: Connection, catalog: string, dumps: Dumps) =>
-  forEachRow(catalog, dumps, 'wikidata-series', (rows) =>
-    db.runMany(
-      'INSERT INTO series_de_filmes (item, classe, raiz) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
-      rows.map((row) => [
-        qid(row['item']) ?? null,
-        qid(row['valor']) ?? null,
-        seriesRoot(row),
-      ]),
-    ),
+  Effect.forEach(
+    dumpsNamed(dumps, SERIES_DUMP),
+    ([name, dump]) =>
+      forEachBatch(sparqlRows(dumpPath(catalog, name, dump)), (rows) =>
+        Effect.gen(function* () {
+          const values = yield* Effect.forEach(rows, (row) =>
+            Effect.map(seriesRoot(row, name), (root) => [
+              qid(row['item']) ?? null,
+              qid(row['valor']) ?? null,
+              root,
+            ]),
+          )
+          yield* db.runMany(
+            'INSERT INTO series_de_filmes (item, classe, raiz) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+            values,
+          )
+        }),
+      ),
+    { discard: true },
   )
 
 /** A film's release date from its P577 values (#165): the earliest year
@@ -299,7 +319,7 @@ export const loadGraph = (
   db: Connection,
   catalog: string,
   dumps: Dumps,
-): Effect.Effect<void, SqliteError> =>
+): Effect.Effect<void, SqliteError | EngineError> =>
   Effect.gen(function* () {
     yield* loadIds(db, catalog, dumps)
     yield* loadLabels(db, catalog, dumps)

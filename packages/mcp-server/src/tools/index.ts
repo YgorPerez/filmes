@@ -19,6 +19,8 @@ import person from './person.ts'
 import recommend from './recommend.ts'
 import recordFeedback from './record-feedback.ts'
 import releases from './releases.ts'
+import filmDetails from './film-details.ts'
+import recordSeen from './record-seen.ts'
 import searchCatalog from './search-catalog.ts'
 import shelves from './shelves.ts'
 import surprise from './surprise.ts'
@@ -40,7 +42,9 @@ export const TOOLS: ReadonlyArray<Tool> = [
   contentNotes,
   releases,
   shelves,
+  filmDetails,
   person,
+  recordSeen,
   importTool,
   importQueue,
   exportTool,

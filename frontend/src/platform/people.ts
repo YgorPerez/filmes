@@ -34,6 +34,8 @@ import {
   type Engine,
   type ErrorOutput,
   type ErrorReason,
+  type Level,
+  type Link,
   type Outcome,
   type PersonSessions,
   type PersonView,
@@ -65,6 +67,7 @@ import {
 } from '#/content/person-create'
 import type { CatalogScope } from '#/content/catalog-search'
 import { personPath } from '#/content/paths'
+import { adjustmentPreview } from './adjustment-preview'
 import { catalogSearch } from './catalog-search'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
@@ -715,3 +718,10 @@ export const servePersonCreate = (request: Request) => {
  * Pessoa page's first, and Nova Sessão's and Feedback's. */
 export const appCatalogSearch = (query: string, scope: CatalogScope) =>
   catalogSearch(appEngine().run, query, scope)
+
+/** The preview of an Ajuste for the app's Pessoa page (#544). */
+export const appAdjustmentPreview = (
+  person: string,
+  link: Link,
+  level: Level,
+) => adjustmentPreview(appEngine().run, person, link, level)

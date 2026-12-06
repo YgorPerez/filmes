@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { isProgramAnswer } from '#/content/programs'
 import { readMyPrograms } from '#/content/programs-page'
@@ -83,6 +84,9 @@ function MyTasteRoute() {
       programs={<ProgramList programs={programs} answer={programa} />}
       stremio={
         <StremioSection slug={owner.person} panel={stremio} answer={said} />
+      }
+      previewAdjustment={(link, level) =>
+        readAdjustmentPreview({ data: { person: owner.person, link, level } })
       }
     />
   )

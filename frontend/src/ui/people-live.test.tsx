@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // "Acrescentar Pessoa" with the JavaScript in (#235): the form posts by
 // `fetch`, a refusal shows in place over what was typed, and the new
 // Pessoa's page opens through the router. The server's side is faked at

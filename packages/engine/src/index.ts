@@ -73,6 +73,37 @@ export {
   type ContentNotesRequest,
 } from './catalog/content-notes.ts'
 export {
+  filmDetails,
+  type CastMember,
+  type ClassIndRating,
+  type DetailEntity,
+  type FilmCrew,
+  type FilmDetails,
+  type FilmDetailsRequest,
+  type FilmTag,
+} from './catalog/film-details.ts'
+export {
+  filmPage,
+  type FilmPage,
+  type FilmPageLine,
+  type FilmPageRequest,
+  type FilmPageViewer,
+  type FilmPerson,
+  type FilmSeries,
+  type SeriesFilm,
+  type ViewerFact,
+} from './catalog/film-page.ts'
+export {
+  NAME_ROLES,
+  namePage,
+  type NameFilm,
+  type NamePage,
+  type NamePageRequest,
+  type NamePageViewer,
+  type NameRole,
+  type NameRoleFilms,
+} from './catalog/name-page.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
@@ -116,8 +147,10 @@ export {
   type Drop,
   type Pass,
   type StoredConstraint,
+  type TagRemoval,
   type Verdict,
 } from './recommendation/constraints.ts'
+export type { RemovedFilm } from './recommendation/removed.ts'
 export {
   CONSTRAINT_MODULES,
   constraintLabel,
@@ -222,7 +255,7 @@ export { individualUtility } from './recommendation/utility.ts'
 export {
   applyVetoes,
   isTagGroup,
-  markedByGroup,
+  taggedByGroup,
   readTagGroups,
   type TagGroup,
   type VetoPath,
@@ -310,6 +343,7 @@ export {
   type SessionRef,
   type SessionSummary,
 } from './sessions/open.ts'
+export { staleSessions, type StaleSession } from './sessions/stale.ts'
 export {
   openSessionFront,
   recommendSession,
@@ -317,6 +351,7 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
+export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
 export {
   guestImportAuthor,
   joinSession,
@@ -413,6 +448,7 @@ export {
   type ErrorReason,
 } from './runtime/EngineError.ts'
 export {
+  databasePath,
   Environment,
   SOURCE_KEY_VARIABLES,
   type ConfigName,
@@ -622,8 +658,8 @@ export {
   TMDB_NAME,
   Tmdb,
   type Card,
-  type FilmDetails,
   type Synopsis,
+  type TmdbMovie,
 } from './sources/Tmdb.ts'
 export {
   personAdjust,
@@ -640,6 +676,13 @@ export {
   type VetoInput,
   type VetoResult,
 } from './people/taste.ts'
+export {
+  PREVIEW_SIZE,
+  previewAdjustment,
+  type AdjustmentPreview,
+  type AdjustmentPreviewFilm,
+  type AdjustmentPreviewInput,
+} from './people/adjustment-preview.ts'
 export { type NeverAgainVeto } from './people/never-again.ts'
 export {
   personRemove,
@@ -857,6 +900,11 @@ export {
   type ModelTagsInput,
   type ModelTagsRecord,
 } from './catalog/model-tags.ts'
+export {
+  tagLabels,
+  tagLabelsPlan,
+  type TagLabels,
+} from './catalog/tag-labels.ts'
 export { withDatabaseFile } from './sqlite/Sqlite.ts'
 export { reloadData, type DataReload } from './data/reload.ts'
 export {
@@ -869,6 +917,13 @@ export {
   type OnlineMeasures,
 } from './evaluation/evaluate.ts'
 export type { Measures } from './evaluation/offline.ts'
+export {
+  replaySessions,
+  type ReplayedFilm,
+  type ReplaySummary,
+  type SessionReplay,
+  type SessionsReplay,
+} from './evaluation/replay-sessions.ts'
 export {
   BATCH as NEIGHBOR_BATCH,
   computeNeighbors,
@@ -918,7 +973,12 @@ export {
   type BillboardResult,
   type BillboardSection,
   type BillboardTonight,
+  type BillboardAskRequest,
 } from './billboard/model.ts'
+export type {
+  BillboardRemoved,
+  BillboardRemovedFilm,
+} from './billboard/removed.ts'
 export {
   RATING_QUEUE_LIMIT,
   RATING_QUEUE_LIMIT_MAX,
@@ -934,6 +994,30 @@ export {
   type RatingQueue,
   type RatingQueueRequest,
 } from './people/rating.ts'
+export {
+  recordSeenBatch,
+  SEEN_CHECK_SOURCE,
+  type SeenBatchInput,
+  type SeenBatchResult,
+  type SeenFilm,
+} from './people/seen-batch.ts'
+export {
+  answerSeenCheck,
+  type SeenCheckAnswer,
+  type SeenCheckAnswered,
+} from './sessions/seen-check-answer.ts'
+export {
+  seenCheck,
+  SEEN_CHECK_FILMS,
+  type SeenCheck,
+  type SeenCheckFilm,
+  type SeenCheckPerson,
+} from './sessions/seen-check.ts'
+export {
+  asksRequest,
+  REFUSED_VERSIONS,
+  sessionAsksRequest,
+} from './sessions/ask-request.ts'
 export {
   tasteSummary,
   type TasteSummary,
