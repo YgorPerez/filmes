@@ -50,6 +50,18 @@ const FOUND: SearchAnswer = {
       },
     ],
     genres: [],
+    shows: [
+      {
+        id: 'tt9050703',
+        title: 'Estação Norte',
+        year: 2015,
+        endYear: null,
+        seasons: 2,
+        votes: 9000,
+        rating: 7.6,
+        exact: false,
+      },
+    ],
     series: [
       {
         id: 'Q9001903',
@@ -137,10 +149,29 @@ it('shows each kind with its IDs, and "Usar" only on films', () => {
   expect(screen.queryByRole('heading', { name: 'Gêneros' })).toBeNull()
 })
 
+it('links each show to its page (#529)', () => {
+  showFeedback(FOUND)
+
+  const shows = screen.getByRole('heading', {
+    name: CATALOG_SEARCH.groups.shows,
+  }).nextElementSibling as HTMLElement
+  expect(
+    within(shows).getByRole('link', { name: 'Estação Norte (2015–)' }),
+  ).toHaveProperty('href', expect.stringMatching(/\/serie\/tt9050703$/u))
+  expect(within(shows).getByText('2 temporadas · 9.000 votos')).toBeTruthy()
+})
+
 it('says when nothing matched, and why there is no answer', () => {
   const empty: SearchAnswer = {
     query: 'zzz',
-    found: { query: 'zzz', films: [], people: [], genres: [], series: [] },
+    found: {
+      query: 'zzz',
+      films: [],
+      people: [],
+      genres: [],
+      shows: [],
+      series: [],
+    },
   }
   showFeedback(empty)
   expect(screen.getByRole('status').textContent).toBe(CATALOG_SEARCH.none)

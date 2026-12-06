@@ -2,7 +2,8 @@
 // film sheet.
 export const REWATCH = {
   label: 'Já vi, mas reveria',
-  group: (n: number) => `Já vi, mas reveria o filme ${n}`,
+  group: (n: number, show = false) =>
+    `Já vi, mas reveria ${show ? 'a série' : 'o filme'} ${n}`,
   /** The link the row is folded behind. */
   open: 'Já vi, mas reveria…',
   /** A Presente's pill, which shows only her name. */

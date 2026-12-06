@@ -20,6 +20,8 @@ const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
 /** The query as the route keeps it: only what differs from the plain
  * Galeria (the default order). */
 export type GallerySearch = {
+  /** The Séries de TV (#531); films when absent. A page is of one kind. */
+  readonly tipo?: 'serie'
   /** An IMDb genre as the engine names it ("Drama"). */
   readonly genero?: string
   /** Climas of `moods.toml` by name, joined by commas ("assustador,pra
@@ -50,6 +52,7 @@ export type GallerySearch = {
 
 /** The keys in the order a link writes them. */
 const KEYS = [
+  'tipo',
   'genero',
   'clima',
   'decada',
@@ -170,6 +173,7 @@ const sort = (value: unknown) =>
  * is dropped, so a broken link opens the plain Galeria. */
 export function gallerySearch(search: Record<string, unknown>): GallerySearch {
   const read: Record<keyof GallerySearch, unknown> = {
+    tipo: search.tipo === 'serie' ? 'serie' : undefined,
     genero: genre(search.genero),
     clima: moods(search.clima),
     decada: decade(search.decada),
@@ -200,6 +204,7 @@ export function browseRequestOf(
   person: string,
 ): BrowseRequest {
   return {
+    ...(search.tipo === 'serie' && { kind: 'show' as const }),
     ...(search.genero !== undefined && { genres: [search.genero] }),
     ...(search.clima !== undefined && { moods: moodsOf(search) }),
     ...(search.decada !== undefined && {
@@ -236,6 +241,6 @@ export function galleryHref(search: GallerySearch): string {
   return text === '' ? GALLERY_PATH : `${GALLERY_PATH}?${text}`
 }
 
-/** How many filters the query turns on: not the order. */
+/** How many filters the query turns on: not the kind nor the order. */
 export const filtersOn = (search: GallerySearch) =>
-  Object.keys(search).filter((key) => key !== 'ordem').length
+  Object.keys(search).filter((key) => key !== 'tipo' && key !== 'ordem').length

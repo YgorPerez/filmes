@@ -4,6 +4,7 @@
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -13,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it } from 'vite-plus/test'
-import { ROOT } from '../../packages/engine/test/fixture.ts'
+import { ROOT, useFixture } from '../../packages/engine/test/fixture.ts'
 import { plotOf, runModelTags, type Item } from './model-tags.ts'
 
 const folders: string[] = []
@@ -40,11 +41,11 @@ function database(root: string): string {
   const file = join(root, 'filmes.sqlite')
   const db = new DatabaseSync(file)
   db.exec(`
-    CREATE TABLE filmes (id TEXT, titulo TEXT, ano INTEGER, votos INTEGER, nota_imdb REAL);
+    CREATE TABLE filmes (id TEXT, titulo TEXT, ano INTEGER, votos INTEGER, nota_imdb REAL, kind TEXT DEFAULT 'film');
     CREATE TABLE genoma (filme_id TEXT, tag TEXT, relevancia REAL);
     CREATE TABLE generos_imdb (filme_id TEXT, ordem INTEGER, genero TEXT);
     CREATE TABLE metadados_wikidata (item TEXT, propriedade TEXT, valor TEXT);
-    INSERT INTO filmes VALUES
+    INSERT INTO filmes (id, titulo, ano, votos, nota_imdb) VALUES
       ('tt0000001', 'Riso', 2024, 5000, 7.5),
       ('tt0000002', 'Sem Artigo', 2023, 5000, 7.1),
       ('tt0000003', 'Com Genoma', 2001, 5000, 8),
@@ -287,12 +288,95 @@ it('a chunk with no output yet waits for the next merge', async () => {
   expect(existsSync(join(config, 'model-tags.jsonl'))).toBe(true)
 })
 
+/** A sources' cache over the fixture: the /find of Vila Serena answers a
+ * show, in `tv_results`, as TMDB does (#510). */
+function showCache(root: string): string {
+  const file = join(root, 'shows-cache.sqlite')
+  const db = new DatabaseSync(file)
+  db.exec(
+    'CREATE TABLE respostas (fonte TEXT, chave TEXT, corpo TEXT, obtido_em TEXT, expira_em TEXT)',
+  )
+  db.prepare("INSERT INTO respostas VALUES ('tmdb', ?, ?, '', '')").run(
+    'find-tt9050701-pt-BR',
+    JSON.stringify({
+      movie_results: [],
+      tv_results: [{ id: 1, overview: 'Uma vila de pescadores se reergue.' }],
+    }),
+  )
+  db.close()
+  return file
+}
+
+it('prepares the shows of the Catálogo with their TMDB tv overview, and merges their tags', async () => {
+  const fixture = useFixture()
+  const out = join(fixture.root, 'batch')
+  const printed: string[] = []
+  const env = { ...fixture.vars, FILMES_CACHE: showCache(fixture.root) }
+  const run = (argv: string[]) =>
+    runModelTags({
+      argv: [...argv, '--config', fixture.config],
+      env,
+      print: (text) => printed.push(text),
+      context: {
+        fetch: () => Promise.reject(new Error('no network in a test')),
+        wait: async () => {},
+        log: () => {},
+      },
+    })
+
+  // The fixture's Wikidata metadata gives two shows a QID (#517); neither has
+  // an English Wikipedia article, as a sitelinks file from an earlier run says.
+  mkdirSync(out, { recursive: true })
+  writeFileSync(
+    join(out, 'sitelinks.json'),
+    JSON.stringify({ Q9050701: null, Q9050703: null }),
+  )
+  expect(await run(['prepare', '--out', out, '--kind', 'show'])).toBe(0)
+
+  // The three shows, none with a Wikidata article in the fixture; only Vila
+  // Serena has a TMDB overview.
+  expect(JSON.parse(printed.at(-1)!)).toEqual({
+    films: 3,
+    withText: 1,
+    chunks: 1,
+  })
+  expect(
+    JSON.parse(readFileSync(join(out, 'in', 'chunk001.json'), 'utf8')),
+  ).toEqual([
+    {
+      imdb_id: 'tt9050701',
+      title: 'Vila Serena',
+      year: 2019,
+      imdb_genres: expect.any(Array),
+      input: 'tmdb_overview',
+      text: 'Uma vila de pescadores se reergue.',
+    },
+  ])
+
+  writeFileSync(
+    join(out, 'out', 'chunk001.jsonl'),
+    '{"imdb_id":"tt9050701","input":"tmdb_overview","rubric":"388-v1","tags":{"heartwarming":0.8}}\n',
+  )
+  expect(await run(['merge', '--out', out])).toBe(0)
+  expect(JSON.parse(printed.at(-1)!)).toMatchObject({
+    added: 1,
+    withoutText: 2,
+    invalid: {},
+  })
+  expect(
+    readFileSync(join(fixture.config, 'model-tags.jsonl'), 'utf8'),
+  ).toContain(
+    '{"imdb_id":"tt9050701","input":"tmdb_overview","rubric":"388-v1","date":"2026-11-20","tags":{"heartwarming":0.8}}',
+  )
+})
+
 it('refuses a command line it does not know', async () => {
   const { run, printed } = setUp()
 
   expect(await run(['tag'])).toBe(2)
   expect(await run(['prepare'])).toBe(2)
   expect(await run(['prepare', '--out', 'x', '--chunk', '0'])).toBe(2)
+  expect(await run(['prepare', '--out', 'x', '--kind', 'episode'])).toBe(2)
   expect(await run(['prepare', '--bogus'])).toBe(2)
   expect(printed.every((line) => line.startsWith('Usage:'))).toBe(true)
 })

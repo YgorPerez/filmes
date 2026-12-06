@@ -236,7 +236,7 @@ describe('a catalog the schema does not take is refused and the database stays',
       (catalog) =>
         appendFileSync(
           join(catalog, 'filmes.csv'),
-          'tt9000101,Outro,2001,90,5000,7.5\n',
+          'tt9000101,Outro,2001,90,5000,7.5,film,\n',
         ),
       /^filmes\.csv, linha \d+: UNIQUE constraint failed: filmes\.id$/,
     ],

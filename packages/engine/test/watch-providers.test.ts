@@ -90,6 +90,25 @@ describe('watchProviders, for one film', () => {
     }
   })
 
+  test('a Série de TV asks TMDB by its /tv/ id, not its /movie/ one', async () => {
+    const out = await useFixture().ok(
+      watchProviders({ film: 'tt9050701' }),
+      TMDB,
+    )
+
+    expect(out.watchProviders).toEqual({
+      ...NOTHING,
+      link: 'https://www.themoviedb.org/tv/9501-vila-serena/watch?locale=BR',
+      flatrate: [
+        {
+          id: 307,
+          name: 'Globoplay',
+          logo: 'https://image.tmdb.org/t/p/w92/gLoBoPlAy9501.jpg',
+        },
+      ],
+    })
+  })
+
   test('a film TMDB does not know has no value, not an empty one', async () => {
     const fixture = useFixture()
 

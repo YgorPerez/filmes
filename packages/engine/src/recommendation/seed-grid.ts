@@ -9,7 +9,9 @@
 // all of the grid when no Presente has a Nota (the cold start). Only
 // Candidatos, after the Presentes' Vetos, ever show. Picking a tile opens
 // the 3 most similar Candidatos the grid does not show yet (`expandSeed`).
-// Nothing reads the clock: the same data gives the same grid.
+// The grid is of one kind, films unless it asks for Séries de TV (#531),
+// as the Recomendação it seeds. Nothing reads the clock: the same data
+// gives the same grid.
 
 import { Effect } from 'effect'
 import { cachedRead } from '../runtime/ResultCache.ts'
@@ -22,7 +24,11 @@ import type { Weights } from '../runtime/Weights.ts'
 import { num, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { resolveAttendees } from './attendees.ts'
-import { chooseCandidates, type Candidate } from './candidates.ts'
+import {
+  chooseCandidates,
+  type Candidate,
+  type TitleKind,
+} from './candidates.ts'
 import { measure, pairValue } from './similarity.ts'
 import { applyVetoes } from './vetoes.ts'
 
@@ -62,6 +68,9 @@ export interface SeedGridRequest {
   readonly attendees: ReadonlyArray<string>
   /** The tiles already picked, which lead the grid (at most 5). */
   readonly picked?: ReadonlyArray<string>
+  /** Films (the default) or Séries de TV (#531): the tiles are of the
+   * kind the Recomendação will be. */
+  readonly kind?: TitleKind
 }
 
 export interface ExpandSeedRequest {
@@ -70,6 +79,8 @@ export interface ExpandSeedRequest {
   readonly filmId: string
   /** Every film the grid shows now. */
   readonly shown: ReadonlyArray<string>
+  /** The grid's kind, as in `SeedGridRequest`. */
+  readonly kind?: TitleKind
 }
 
 type GridEffect<A> = Effect.Effect<
@@ -96,11 +107,12 @@ const SEEN =
 const openPool = (
   db: Connection,
   names: ReadonlyArray<string>,
+  kind: TitleKind,
 ): GridEffect<Pool> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const attendees = yield* resolveAttendees(db, names)
-    const eligible = yield* chooseCandidates(db, weights)
+    const eligible = yield* chooseCandidates(db, weights, kind)
     const { remaining } = yield* applyVetoes(db, attendees, eligible, weights)
     const seen = yield* db.all(SEEN, JSON.stringify(attendees))
     return {
@@ -114,12 +126,20 @@ const openPool = (
   })
 
 const withPool = <A>(
-  names: ReadonlyArray<string>,
+  request: {
+    readonly attendees: ReadonlyArray<string>
+    readonly kind?: TitleKind
+  },
   use: (pool: Pool) => GridEffect<A>,
 ): GridEffect<A> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
-    return yield* sqlite.read((db) => Effect.flatMap(openPool(db, names), use))
+    return yield* sqlite.read((db) =>
+      Effect.flatMap(
+        openPool(db, request.attendees, request.kind ?? 'film'),
+        use,
+      ),
+    )
   })
 
 const tileOf = (
@@ -299,7 +319,7 @@ const computeSeedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
   Effect.gen(function* () {
     const picked = request.picked ?? []
     yield* checkPicked(picked)
-    return yield* withPool(request.attendees, (pool) =>
+    return yield* withPool(request, (pool) =>
       Effect.gen(function* () {
         const tiles = new Tiles(pool)
         for (const id of picked) tiles.add(id, 'picked')
@@ -318,7 +338,7 @@ const computeSeedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
 const computeExpandSeed = (
   request: ExpandSeedRequest,
 ): GridEffect<ReadonlyArray<SeedTile>> =>
-  withPool(request.attendees, (pool) =>
+  withPool(request, (pool) =>
     Effect.gen(function* () {
       const shown = new Set([...request.shown, request.filmId])
       const among = [...pool.candidates.keys()].filter((id) => !shown.has(id))

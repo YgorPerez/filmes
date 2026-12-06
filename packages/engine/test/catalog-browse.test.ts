@@ -122,6 +122,46 @@ describe('each filter alone', () => {
   })
 })
 
+describe('kind (#531)', () => {
+  test('with no kind, films only: the Séries de TV stay out', async () => {
+    const fixture = useFixture()
+
+    const all = await walk(fixture, {})
+
+    expect(all.total).toBe(117)
+    expect(all.ids).not.toContain('tt9050701')
+  })
+
+  test("'show' keeps only the Séries de TV, with the other filters", async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(browseCatalog({ kind: 'show' }))
+
+    expect(page.films.map((f) => [f.id, f.title, f.year])).toEqual([
+      ['tt9050701', 'Vila Serena', 2019],
+      ['tt9050702', 'O Vale Calado', 2023],
+      ['tt9050703', 'Estação Norte', 2015],
+    ])
+    expect(page.total).toBe(3)
+    expect(
+      await ids(fixture, { kind: 'show', since: 2016, sort: 'year' }),
+    ).toEqual(['tt9050702', 'tt9050701'])
+    expect(await ids(fixture, { kind: 'film', since: 2023 })).not.toContain(
+      'tt9050702',
+    )
+  })
+
+  test('a kind that is neither fails', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(
+      browseCatalog({ kind: 'episode' as 'show' }),
+    )
+
+    expect(errorOf(outcome).code).toBe('invalid_usage')
+  })
+})
+
 test('filters combine with AND', async () => {
   const fixture = useFixture()
 
@@ -358,6 +398,17 @@ describe('invalid requests', () => {
 
     expect(outcome.exitCode).toBe(2)
     expect(errorOf(outcome).code).toBe('invalid_usage')
+  })
+
+  test('a sort the Galeria does not have fails', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(
+      browseCatalog({ sort: 'loudness' as 'votes' }),
+    )
+
+    expect(errorOf(outcome).code).toBe('invalid_usage')
+    expect(errorOf(outcome).message).toContain('a ordem é uma de')
   })
 
   test('a cursor that is not one, or from another sort, fails', async () => {

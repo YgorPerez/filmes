@@ -37,7 +37,7 @@ type Line = Pick<EvidenceJson, 'text' | 'kind' | 'contribution'>
 // A line of a Session from before #272 says "deu 5 a" and "deram 4 ou
 // mais"; the Motivo reads both.
 const SEED = String.raw`(?:deu [\d,]+(?: de 10)? a|disse que ama|segundo o Dono, ama)`
-const HIGH = String.raw`como \d+ filmes? a que deu nota alta`
+const HIGH = String.raw`como \d+ (?:filmes?|séries?|títulos?) a que deu nota alta`
 // A Nota under 8 of 10 that her percentile reads for her says so after the
 // film (`OWN_SCALE_TEXT`, #272), and its share says it whole.
 const OWN = String.raw`(?:, uma das notas mais altas que dá)?`
@@ -58,14 +58,14 @@ const READINGS: ReadonlyArray<readonly [RegExp, ReasonKind]> = [
   [/^[\d.]+ pessoas de gosto parecido deram /u, 'taste'],
   [
     new RegExp(
-      String.raw`^${SEED} .+, também (?:de|escrito por|com fotografia de|produzido por|com|da série) (.+)$`,
+      String.raw`^${SEED} .+, também (?:de|escrito por|com fotografia de|produzido por|criada por|com|da série) (.+)$`,
       'u',
     ),
     'entity',
   ],
   [
     new RegExp(
-      String.raw`^(?:dirigido por|escrito por|da série|do gênero|com fotografia de|produzido por) (.+?), ${HIGH}`,
+      String.raw`^(?:dirigido por|escrito por|da série|do gênero|com fotografia de|produzido por|criada por) (.+?), ${HIGH}`,
       'u',
     ),
     'entity',

@@ -24,6 +24,8 @@ export const IMDB_BASICS = 'title.basics.tsv.gz'
 export const IMDB_RATINGS = 'title.ratings.tsv.gz'
 /** Optional: a manifest from before #35 does not have it. */
 export const IMDB_PRINCIPALS = 'title.principals.tsv.gz'
+/** Optional: a manifest from before #507 does not have it. */
+export const IMDB_EPISODES = 'title.episode.tsv.gz'
 /** Optional: the titles of each film, the Brazilian one among them (#467). */
 export const IMDB_AKAS = 'title.akas.tsv.gz'
 export const LABELS = 'wikidata-rotulos.json.gz'
@@ -102,6 +104,7 @@ const checkNames = (names: ReadonlySet<string>): void => {
   let rest = difference(names, [
     ...required,
     IMDB_PRINCIPALS,
+    IMDB_EPISODES,
     IMDB_AKAS,
     ML_LATEST,
     COMPETITIONS,

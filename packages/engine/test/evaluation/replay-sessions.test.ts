@@ -26,7 +26,7 @@ const withOldFilm = async (fixture: Fixture) => {
   cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
   appendFileSync(
     join(catalog, 'filmes.csv'),
-    'tt9055301,O Velho Cais,1962,110,900000,8.5\n',
+    'tt9055301,O Velho Cais,1962,110,900000,8.5,film,\n',
   )
   appendFileSync(
     join(catalog, 'arestas.csv'),

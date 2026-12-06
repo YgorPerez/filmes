@@ -3,6 +3,7 @@ import {
   EDITABLE,
   LEVELS,
   LINKS,
+  markEpisodes,
   personAdjust,
   personCreate,
   personEdit,
@@ -14,11 +15,13 @@ import {
   personState,
   personVeto,
   personView,
+  progress,
   favoritesSet,
   programRemove,
   programSave,
   REMOVABLE,
   STATEMENT_REACTIONS,
+  unmarkEpisode,
   watchlistAdd,
   watchlistRemove,
 } from '@filmes/engine'
@@ -37,6 +40,9 @@ const ACTIONS = [
   'questions',
   'remove',
   'edit',
+  'mark_episodes',
+  'unmark_episode',
+  'progress',
   'program_save',
   'program_remove',
   'watchlist_add',
@@ -57,6 +63,9 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   questions: ['person'],
   remove: ['person', 'remove'],
   edit: ['person', 'edit'],
+  mark_episodes: ['person', 'show'],
+  unmark_episode: ['person', 'episode'],
+  progress: ['person'],
   program_save: ['program'],
   program_remove: ['program'],
   watchlist_add: ['person', 'film'],
@@ -67,6 +76,8 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
 /** Not an option, not blank. */
 const word = (what: string) =>
   z.string().trim().min(1).regex(/^[^-]/, `${what} não pode começar com '-'`)
+
+const imdbId = z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos')
 
 const program = z
   .object({
@@ -115,6 +126,7 @@ const input = z.object({
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
+        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono), ' +
         'watchlist_add (pôr na lista do filmes), watchlist_remove (tirar da lista do filmes) ou favorites (Favoritos)',
     ),
@@ -190,7 +202,7 @@ const input = z.object({
     .enum(LINKS)
     .optional()
     .describe(
-      'adjust: o elo, director (diretor), writer (roteiro), cast (elenco), series (série), genre (gênero), cinematography (fotografia) ou producer (produtor)',
+      'adjust: o elo, director (diretor), writer (roteiro), cast (elenco), series (série), genre (gênero), cinematography (fotografia), producer (produtor) ou creator (criador de série)',
     ),
   level: z
     .enum(LEVELS)
@@ -202,7 +214,9 @@ const input = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'data AAAA-MM-DD')
     .optional()
-    .describe('AAAA-MM-DD; padrão hoje'),
+    .describe(
+      'AAAA-MM-DD; padrão hoje. Em mark_episodes, o dia em que viu; sem ela, os episódios ficam "sem data"',
+    ),
   remove: z
     .object({
       kind: z
@@ -239,9 +253,33 @@ const input = z.object({
     .describe(
       'edit: o item a corrigir; text, film, entity, group, reaction, source e rating mandados trocam o que ele tem, o resto fica',
     ),
+  show: imdbId
+    .optional()
+    .describe('mark_episodes: a Série de TV (tt...), como search_catalog a dá'),
+  episode: imdbId
+    .optional()
+    .describe('unmark_episode: o episódio (tt...) a desmarcar'),
+  upTo: imdbId
+    .optional()
+    .describe(
+      'mark_episodes: marca todos os episódios até este (tt...), na ordem de temporada e número, sem os especiais',
+    ),
+  episodes: z
+    .array(imdbId)
+    .optional()
+    .describe('mark_episodes: ou só estes episódios (tt...)'),
+  episodeRating: z
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .optional()
+    .describe(
+      'mark_episodes: a nota de 1 a 10 que a Pessoa deu ao episódio; só com um episódio. Não é Nota da série: 3 ou mais episódios com nota dão à série a Nota da mediana, se ela não deu Nota à série',
+    ),
   program: program.optional(),
   films: z
-    .array(z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos'))
+    .array(imdbId)
     .optional()
     .describe(
       'favorites: os Favoritos da Pessoa, até 4 filmes (tt...) na ordem dela; a lista inteira substitui a anterior, e vazia tira todos',
@@ -395,6 +433,21 @@ const run = (i: Input) =>
           ...cleared(i, 'reaction', i.reaction),
           ...cleared(i, 'rating', i.rating),
         })
+      case 'mark_episodes':
+        return yield* markEpisodes({
+          author,
+          person,
+          show: i.show!,
+          ...(i.upTo !== undefined && { upTo: i.upTo }),
+          ...(i.episodes !== undefined && { episodes: i.episodes }),
+          ...(i.episodeRating !== undefined && { rating: i.episodeRating }),
+          ...(i.source !== undefined && { source: i.source }),
+          ...dated,
+        })
+      case 'unmark_episode':
+        return yield* unmarkEpisode({ author, person, episode: i.episode! })
+      case 'progress':
+        return yield* progress({ person })
       case 'watchlist_add':
         return yield* watchlistAdd({
           author,
@@ -432,6 +485,9 @@ export default defineTool({
     'lugar (edit.kind e edit.id); manda só o que muda (text, film, entity, group, reaction, source; no Já visto, rating e ' +
     'source, o filme não muda) e clear para tirar alvo, reação ou Nota; o item mantém a data e ganha "editado" com a data ' +
     'de hoje; o que veio de import ou do Feedback não se edita. ' +
+    'mark_episodes: marca episódios de uma Série de TV (show) que a Pessoa viu, todos até upTo ou só episodes; um episódio ' +
+    'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +
+    'próximo (a série que acabou sai); unmark_episode tira um episódio marcado por engano. ' +
     'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
     'program_remove: tira um Programa dele pelo nome. ' +
     'watchlist_add: põe o filme (film) na lista do filmes da Pessoa, a Watchlist que ela tem no filmes, em nome do Dono; ' +

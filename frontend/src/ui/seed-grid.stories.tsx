@@ -12,9 +12,11 @@ import { fixtureLoaders } from './seed-grid.fixture'
 function Held({
   start = [],
   attendees = ['bruno'],
+  kind,
 }: {
   start?: ChosenFilm[]
   attendees?: string[]
+  kind?: 'film' | 'show'
 }) {
   const [chosen, setChosen] = useState<readonly ChosenFilm[]>(start)
   const [loaders] = useState(fixtureLoaders)
@@ -24,6 +26,7 @@ function Held({
     take: (film) => setChosen((now) => [...now, film]),
     drop: (id) => setChosen((now) => now.filter((f) => f.id !== id)),
     loaders,
+    kind,
   })
   return <SeedGrid {...grid} chosen={chosen} />
 }
@@ -42,6 +45,20 @@ export const Tiles: Story = {
     const canvas = within(canvasElement)
     await expect(
       await canvas.findByRole('button', { name: /^O Farol de Areia/u }),
+    ).toBeVisible()
+  },
+}
+
+/** A night of Séries de TV (#531): the tiles are shows. */
+export const Shows: Story = {
+  args: { kind: 'show' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByRole('heading', { name: SEED_GRID.showTitle }),
+    ).toBeVisible()
+    await expect(
+      await canvas.findByRole('button', { name: /^Vila Serena/u }),
     ).toBeVisible()
   },
 }

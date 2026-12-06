@@ -250,6 +250,7 @@ describe('QueueScreen, the Catálogo search', () => {
               ],
               people: [],
               genres: [],
+              shows: [],
               series: [],
             },
           },

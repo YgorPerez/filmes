@@ -75,6 +75,7 @@ import { HIGH_RATINGS_PLURAL } from '../recommendation/signals/content.ts'
 import { SEEN_PLURAL } from '../recommendation/signals/seen.ts'
 import { WATCHLIST_PLURALS } from '../recommendation/signals/watchlist.ts'
 import { CAUTIOUS_BET_REASON } from '../recommendation/bet.ts'
+import { showLine, showSeasons } from '../catalog/shows.ts'
 import { catalogFilm } from '../recommendation/candidates.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { askedConstraintLabel } from '../recommendation/constraints/index.ts'
@@ -125,7 +126,7 @@ import {
   type BodyEvidence,
   type FilmInBody,
 } from '../sessions/file.ts'
-import { authorFor } from '../sessions/open.ts'
+import { authorFor, storedKind } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
 import { storedWarnings } from '../sessions/warnings.ts'
 import { asksRequest } from '../sessions/ask-request.ts'
@@ -258,8 +259,12 @@ export interface BillboardFilm {
   readonly imdbRatingText: string | null
   /** "2 mil", "1,2 mi", "870". */
   readonly votesText: string
-  /** The chips: year, duration and genres in Portuguese. */
+  /** The chips: year, duration and genres in Portuguese; a show's
+   * runtime is in `show` instead. */
   readonly chips: ReadonlyArray<string>
+  /** Only on a Série de TV (#512): "série · 3 temporadas · episódios de
+   * ~45 min". */
+  readonly show?: string
   /** The major awards and nominations saved with the version. */
   readonly awards?: ReadonlyArray<string>
   /** The curated lists saved with the version: "na Criterion Collection",
@@ -389,6 +394,9 @@ export interface Billboard {
   /** Only while the Session is open, once a Presente voted or a Dono
    * confirmed tonight's film (#398). */
   readonly tonight?: BillboardTonight
+  /** Only on a Session of Séries de TV, whose Cartaz says série where a
+   * film Session says filme (#804). */
+  readonly kind?: 'show'
   /** The Casa the Session is of (#489), by slug: the Cartaz puts a film on
    * its Lista (#502). */
   readonly household?: string
@@ -1050,9 +1058,12 @@ const filmCard = (
     const seen = Object.entries(film.evidence)
       .filter(([, evidence]) => evidence.some(isSeen))
       .map(([person]) => person)
+    const isShow = row.kind === 'show'
     const chips = [
       ...(row.year ? [String(row.year)] : []),
-      ...(row.runtimeMinutes ? [sessionDuration(row.runtimeMinutes)] : []),
+      ...(row.runtimeMinutes && !isShow
+        ? [sessionDuration(row.runtimeMinutes)]
+        : []),
       ...header.genres,
     ]
     const card: Card = {
@@ -1075,6 +1086,9 @@ const filmCard = (
         header.imdbRating === null ? null : imdbRatingLabel(header.imdbRating),
       votesText: votesText(header.imdbVotes),
       chips,
+      ...(isShow && {
+        show: showLine(yield* showSeasons(db, row.id), row.runtimeMinutes),
+      }),
       ...(awards.length > 0 && { awards }),
       ...(curatedLists.length > 0 && { curatedLists }),
       ...(critics.length > 0 && { critics }),
@@ -1256,6 +1270,9 @@ export const billboardModel = (
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
+          ...(storedKind(front.get('context')) === 'show' && {
+            kind: 'show' as const,
+          }),
           ...(typeof front.get('household') === 'string' && {
             household: front.get('household') as string,
           }),

@@ -178,7 +178,7 @@ describe('avaliar', () => {
       // Lentas (7.4).
       appendFileSync(
         join(catalog, 'filmes.csv'),
-        `tt927${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0\n`,
+        `tt927${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0,film,\n`,
       )
     const ml = join(catalog, 'ml-32m')
     mkdirSync(ml)
@@ -232,7 +232,7 @@ describe('avaliar', () => {
     for (let i = 0; i < 55; i++)
       appendFileSync(
         join(catalog, 'filmes.csv'),
-        `tt928${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0\n`,
+        `tt928${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0,film,\n`,
       )
     await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
 
@@ -364,20 +364,21 @@ describe('avaliar', () => {
 /** The grid tries three values per weight and keeps the config. */
 const expectGridShape = (grid: NonNullable<Evaluation['grid']>) => {
   const values = grid.values as Record<string, Record<string, unknown[]>>
-  // 27 sets of multipliers; the seven path weights vary one at a time (1
-  // current set + 7 × 2 variations); the cut's N (3, 8 and 10 besides 5) and
+  // 27 sets of multipliers; the eight path weights vary one at a time (1
+  // current set + 8 × 2 variations); the cut's N (3, 8 and 10 besides 5) and
   // the Decaimento's half-life (2.5, 10 and 20 years besides 5) vary alone,
   // with the rest as the config has it.
   expect(Object.keys(values['path.weight']!).sort()).toEqual([
     'cast',
     'cinematography',
+    'creator',
     'director',
     'genre',
     'producer',
     'series',
     'writer',
   ])
-  expect(grid.combinations).toBe(27 * 15 + 3 + 3)
+  expect(grid.combinations).toBe(27 * 17 + 3 + 3)
   for (const section of ['path.weight', 'strength.multiplier'])
     for (const tried of Object.values(values[section]!))
       expect(tried).toHaveLength(3)
@@ -423,7 +424,7 @@ describe('avaliar, as recorded', () => {
     })
   })
 
-  // The grid ranks every Pessoa for each of its 411 weight sets: the file
+  // The grid ranks every Pessoa for each of its 465 weight sets: the file
   // runs it once, and this test checks both the recorded output and how the
   // grid is made.
   test(

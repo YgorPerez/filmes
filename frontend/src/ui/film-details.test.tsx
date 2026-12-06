@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Ficha técnica (#561): each row only when the Catalog knows it, the
 // people linked to their page, the cast with a photo or initials, and the
 // compact form of the Cartaz's card. The ClassInd badge says its age in

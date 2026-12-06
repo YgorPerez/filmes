@@ -121,6 +121,7 @@ export const SearchedInCatalog: Story = {
           ],
           people: [],
           genres: [],
+          shows: [],
           series: [],
         },
       },

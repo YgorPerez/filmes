@@ -654,6 +654,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       noSad: asked.noSad,
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
+      kind: asked.kind === 'show' ? 'show' : undefined,
       tags: asked.tags && [...asked.tags],
       onlyTags: asked.onlyTags && [...asked.onlyTags],
       minRating: asked.minRating,

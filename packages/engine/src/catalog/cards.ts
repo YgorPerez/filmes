@@ -14,6 +14,7 @@ import { catalogFilm } from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel } from '../billboard/model.ts'
+import { titleSpan, type TitleSpan } from './shows.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import {
   filmDetails,
@@ -21,7 +22,7 @@ import {
   type FilmDetails,
 } from './film-details.ts'
 
-export interface PublicFilmCard {
+export interface PublicFilmCard extends TitleSpan {
   readonly id: string
   /** The Brazilian title, else TMDB's pt-BR one, else the original. */
   readonly title: string
@@ -78,6 +79,7 @@ export const filmCards = (
                 ? null
                 : imdbRatingLabel(header.imdbRating),
             synopsis: header.synopsis,
+            ...(yield* titleSpan(db, id, row.kind)),
           })
         }
         return cards

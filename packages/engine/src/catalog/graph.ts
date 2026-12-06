@@ -342,6 +342,7 @@ export const loadGraph = (
       'wikidata-conteudo',
       'wikidata-elenco',
       'wikidata-colecao',
+      'wikidata-criador',
     ))
       yield* forEachBatch(sparqlRows(dumpPath(catalog, name, dump)), (rows) =>
         Effect.forEach(

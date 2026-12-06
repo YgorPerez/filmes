@@ -48,6 +48,8 @@ cast = 0.5
 genre = 0.3
 cinematography = 0.5
 producer = 0.5
+# Criador de uma Série de TV (P170, #509): como o diretor, até forte.
+creator = 1.0
 
 [utility]
 # Utilidade individual de 0 a 1: u = 1 / (1 + exp(-k * soma das contribuições)).

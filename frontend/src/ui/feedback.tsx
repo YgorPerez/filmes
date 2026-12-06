@@ -27,6 +27,7 @@ import {
   Item,
   Items,
   Section,
+  SelectField,
   Submit,
   TextField,
 } from './person-parts'
@@ -56,6 +57,8 @@ type FeedbackScreenProps = {
   refusal?: FeedbackRefusal
   search?: SearchAnswer | null
   film?: string
+  /** The episode told, in a correction of a Sessão of séries (#523). */
+  upTo?: string
   draft?: FeedbackDraft | null
   note?: string
 }
@@ -74,6 +77,7 @@ export function FeedbackScreen({
   refusal,
   search = null,
   film,
+  upTo,
   draft = null,
   note,
   told,
@@ -103,6 +107,7 @@ export function FeedbackScreen({
             session={session}
             page={page}
             film={film}
+            upTo={upTo}
             search={search}
             draft={draft}
             pick={pick}
@@ -222,6 +227,7 @@ type FeedbackFormProps = {
   session: string
   page: FeedbackPage
   film?: string
+  upTo?: string
   search: SearchAnswer | null
   draft: FeedbackDraft | null
   pick: (id: string) => string
@@ -277,7 +283,7 @@ function FeedbackForm(props: FeedbackFormProps) {
       />
       {refused && !(fixed && FILM_REFUSALS.has(refused)) && (
         <div ref={alert}>
-          <Alert>{FEEDBACK.refusals[refused]}</Alert>
+          <Alert>{refusalText(page, refused)}</Alert>
         </div>
       )}
       <PostFailed failed={failed} />
@@ -290,6 +296,7 @@ function FeedbackForm(props: FeedbackFormProps) {
         choice={choice}
         onChoose={choose}
       />
+      <EpisodeChoice page={page} show={choice} upTo={props.upTo} />
 
       <Reactions page={page} draft={draft} none={choice === 'nada'} />
 
@@ -347,7 +354,11 @@ function Reactions({
       <Section
         id="reacoes"
         title={form.reactions(alone)}
-        lead={form.reactionsLead(alone)}
+        lead={
+          page.kind === 'show'
+            ? FEEDBACK.show.reactionsLead(alone)
+            : form.reactionsLead(alone)
+        }
       >
         <div className="flex flex-col">
           {page.attendees.map((attendee, index) => (
@@ -414,6 +425,56 @@ function likelyFilm(page: FeedbackPage): string | undefined {
     : undefined
 }
 
+/** A refusal as the page says it: of a show in a Sessão of séries
+ * (#523). */
+function refusalText(page: FeedbackPage, refused: FeedbackRefusal) {
+  const show: Partial<Record<FeedbackRefusal, string>> = FEEDBACK.show.refusals
+  return (page.kind === 'show' && show[refused]) || FEEDBACK.refusals[refused]
+}
+
+/** In a Sessão of séries, the episode they stopped at, for the show
+ * chosen (#523): its episodes from the one the night starts at, that one
+ * first marked, or the one told. Its field is the show's, so a show
+ * chosen before the JavaScript posts only its own. */
+function EpisodeChoice({
+  page,
+  show,
+  upTo,
+}: {
+  page: FeedbackPage
+  show: string | undefined
+  upTo: string | undefined
+}) {
+  const episodes = show === undefined ? undefined : page.shows?.[show]
+  if (show === undefined || episodes === undefined) return null
+  const alone = page.attendees.length === 1
+  const from = Math.max(
+    0,
+    episodes.episodes.findIndex((e) => e.episode === episodes.start),
+  )
+  const options = episodes.episodes.slice(from).map((e) => ({
+    value: e.episode,
+    label: FEEDBACK.show.episodeOption(e.code, e.title),
+  }))
+  if (options.length === 0) return null
+  const told = options.some((o) => o.value === upTo) ? upTo : undefined
+  return (
+    <Section
+      id="episodio"
+      title={FEEDBACK.show.episode(alone)}
+      lead={FEEDBACK.show.episodeLead(alone)}
+    >
+      <SelectField
+        key={show}
+        name={`episodio.${show}`}
+        label={FEEDBACK.show.episodeLabel}
+        options={options}
+        defaultValue={told ?? episodes.start ?? undefined}
+      />
+    </Section>
+  )
+}
+
 /** The refusals a film's choice answers. */
 const FILM_REFUSALS: ReadonlySet<FeedbackRefusal> = new Set<FeedbackRefusal>([
   'filme',
@@ -465,7 +526,9 @@ function FilmChoice({
       <fieldset className="group/film flex min-w-0 flex-col gap-sm">
         <legend className="sr-only">{form.film(alone)}</legend>
         <ShelfOptions page={page} radio={radio} />
-        <Option {...radio('outro')}>{form.other}</Option>
+        <Option {...radio('outro')}>
+          {page.kind === 'show' ? FEEDBACK.show.other : form.other}
+        </Option>
         <OtherFilm
           title={title}
           value={other ? (film ?? search?.query) : undefined}

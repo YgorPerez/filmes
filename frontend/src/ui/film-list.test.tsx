@@ -240,6 +240,7 @@ it('puts a film of the search at the end, once', async () => {
           people: [],
           genres: [],
           series: [],
+          shows: [],
         },
       }}
       done="salva"
