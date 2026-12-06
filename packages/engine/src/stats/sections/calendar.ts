@@ -22,6 +22,12 @@ export interface StatsWeek {
   readonly viewings: number
 }
 
+export interface StatsDay {
+  /** `YYYY-MM-DD`. */
+  readonly date: string
+  readonly viewings: number
+}
+
 export interface StatsStreak {
   readonly weeks: number
   /** Her first and last Assistida in it, `YYYY-MM-DD`. */
@@ -37,6 +43,8 @@ export interface StatsCalendar {
   readonly weeks: ReadonlyArray<StatsWeek>
   /** Monday to Sunday; none without Assistidas. */
   readonly weekdays: ReadonlyArray<number>
+  /** Each day with an Assistida, the oldest first: the calendar heat. */
+  readonly days: ReadonlyArray<StatsDay>
   /** Days with 2 or more films. */
   readonly busyDays: number
   /** The longest, the earliest on a tie; null without Assistidas. */
@@ -142,14 +150,14 @@ export const calendar = (
   Effect.gen(function* () {
     const { viewings } = set
     const repeats = viewings.filter((v) => v.repeat).length
+    const days = [...tally(viewings.map((v) => v.date))]
     const years = yield* db.all(YEARS, set.person)
     return {
       months: months(set),
       weeks: weeks(viewings),
       weekdays: weekdays(viewings),
-      busyDays: [...tally(viewings.map((v) => v.date)).values()].filter(
-        (n) => n >= 2,
-      ).length,
+      days: days.map(([date, n]) => ({ date, viewings: n })),
+      busyDays: days.filter(([, n]) => n >= 2).length,
       streak: streak(viewings),
       repeats: { first: viewings.length - repeats, repeats },
       released: yield* released(db, set),

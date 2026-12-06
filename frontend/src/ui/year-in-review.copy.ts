@@ -67,10 +67,8 @@ export const YEAR_IN_REVIEW = {
     favourite: 'O Filme escolhido de que mais gostou',
     liked: 'gostou',
   },
-  /** The link from the Estatísticas. */
+  /** The link from a year's tab of the Estatísticas (#621). */
   link: {
-    title: 'Retrospectiva',
-    lead: 'O ano contado como uma história: o primeiro filme, os marcos, as maiores Notas.',
     year: (year: number) => `Retrospectiva de ${year}`,
   },
 }

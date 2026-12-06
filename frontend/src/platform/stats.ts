@@ -1,5 +1,5 @@
 // The Estatísticas page of a Pessoa (#620, map #586): her name and the
-// engine's `personStats` of all time. Server only.
+// engine's `personStats` of all time or of a year (#621). Server only.
 
 import {
   compareStats,
@@ -24,10 +24,14 @@ export interface StatsPage {
 export async function statsPage(
   engine: Engine,
   person: string,
+  /** A year's tab; null or left out is all time. */
+  year: number | null = null,
 ): Promise<StatsPage | 'unknown' | null> {
   const [who, stats, years] = await Promise.all([
     engine.run(resolvePerson(person)),
-    engine.run(personStats({ person, period: 'all' })),
+    engine.run(
+      personStats({ person, period: year === null ? 'all' : { year } }),
+    ),
     engine.run(yearsInReview({ person })),
   ])
   if (who.exitCode !== 0) {
@@ -47,7 +51,8 @@ export async function statsPage(
 }
 
 /** Her page for the app, on the process's engine. */
-export const appStatsPage = (person: string) => statsPage(appEngine(), person)
+export const appStatsPage = (person: string, year: number | null) =>
+  statsPage(appEngine(), person, year)
 
 /** The comparison of two Pessoas (#622), `'unknown'` when either has no
  * Pessoa or both are one, or null when the engine cannot run here. */
