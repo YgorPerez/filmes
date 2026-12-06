@@ -622,6 +622,12 @@ export {
 } from './people/accounts.ts'
 export type { AccessRole, PersonAccess } from './data/accounts.ts'
 export {
+  personKeepers,
+  removeKeeper,
+  type Keeper,
+  type RemoveKeeperInput,
+} from './people/claim.ts'
+export {
   grantAccess,
   revokeAccess,
   type AccessResult,
