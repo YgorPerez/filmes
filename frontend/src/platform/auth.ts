@@ -1,7 +1,9 @@
-// The web login and the Dono gate. Only a Google email on a Pessoa who is Dono
-// gets a session (map #72), and the gate runs again on every request: the
-// session keeps the email, and `current` asks the engine for the Owner each
-// time (#464).
+// The web login and the Dono gate. Any verified Google login is an account
+// (#497, ADR 0010), Dono of her own Pessoa: the first one makes the account
+// and the Pessoa, and lands on the home's setup guide. The gate is the
+// account and runs again on every request: the session keeps the account,
+// and `current` asks the engine for its Pessoa each time (#464), so a Pessoa
+// who stops being Dono is out at once.
 //
 // Routes, all under `/auth/`:
 //   GET  /auth/google    starts the Google login
@@ -20,8 +22,13 @@ import {
 } from './google-login'
 import { appEngine } from './engine'
 import { OAuthServer } from './oauth-server'
-import { ownersFromEngine, type Owner, type OwnerDirectory } from './owners'
-import { peopleDirectory } from './people-directory'
+import {
+  accountsFromEngine,
+  ownersFromEngine,
+  type AccountDirectory,
+  type Owner,
+  type OwnerDirectory,
+} from './owners'
 import { serverEnv } from './server-env'
 import type { LoginRefusal } from '#/content/login-refusal'
 
@@ -32,8 +39,9 @@ export type AuthOptions = {
   clientId?: string
   clientSecret?: string
   databasePath: string
+  /** The MCP connector's Donos, by e-mail (until #524). */
   owners: OwnerDirectory
-  personByEmail?: (email: string) => Promise<Owner | null>
+  accounts: AccountDirectory
   endpoints?: GoogleEndpoints
   fetch?: typeof fetch
   now?: () => number
@@ -113,29 +121,41 @@ export class Auth {
     return `${this.sessionName}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${this.secure ? '; Secure' : ''}`
   }
 
-  /** A verified Google email under a live login cookie. */
-  verifiedSession(request: Request): { email: string; hash: string } | null {
+  /** The live login cookie's account (null for a session from before
+   * accounts), its e-mail and the cookie's hash. Not a gate: `current` is. */
+  verifiedSession(
+    request: Request,
+  ): { email: string; account: string | null; hash: string } | null {
     const token = readCookie(request, this.sessionName)
     if (!token || !this.google) return null
     const sessionHash = hash(token)
     const db = this.database()
-    let email: unknown
+    let row: Record<string, unknown> | undefined
     try {
-      email = db
+      row = db
         .prepare(
-          'SELECT email FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
+          'SELECT email, account FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
         )
-        .get(sessionHash, this.now())?.email
+        .get(sessionHash, this.now())
     } finally {
       db.close()
     }
-    return typeof email === 'string' ? { email, hash: sessionHash } : null
+    if (typeof row?.email !== 'string') return null
+    return {
+      email: row.email,
+      account: typeof row.account === 'string' ? row.account : null,
+      hash: sessionHash,
+    }
   }
 
-  /** The Dono of this request, or null. */
+  /** The Dono of this request: the session's account and its own Pessoa,
+   * or null. */
   async current(request: Request): Promise<Owner | null> {
     const login = this.verifiedSession(request)
-    return login ? this.options.owners.ownerByEmail(login.email) : null
+    if (!login) return null
+    const account =
+      login.account ?? (await this.options.accounts.idByEmail(login.email))
+    return account ? this.options.accounts.login(account) : null
   }
 
   /** The answer for a `/auth/*` request, or null for any other path. */
@@ -144,10 +164,6 @@ export class Auth {
     if (!url.pathname.startsWith('/auth/')) return null
     if (url.pathname === '/auth/google' && request.method === 'GET')
       return this.google?.start('web') ?? refused('indisponivel')
-    if (url.pathname === '/auth/trakt-google' && request.method === 'GET')
-      return this.options.personByEmail && this.google
-        ? this.google.start('trakt')
-        : redirect('/trakt?erro=login')
     if (url.pathname === '/auth/callback' && request.method === 'GET')
       return this.callback(request)
     if (url.pathname === '/auth/logout' && request.method === 'POST')
@@ -166,24 +182,20 @@ export class Auth {
         clear,
       ])
     // The MCP connector's login (`oauth-server.ts`) answers its client,
-    // with the same Dono gate.
+    // with its own Dono gate.
     if (result.purpose === 'mcp' && this.oauth)
       return this.oauth.resume(result.email, result.payload, clear)
-    if (result.purpose === 'trakt') {
-      if (!(await this.options.personByEmail?.(result.email)))
-        return redirect('/trakt?erro=login', [clear])
-      return redirect('/trakt', [
-        this.createSession(request, result.email),
-        clear,
-      ])
-    }
     if (result.purpose !== 'web') return refused('expirou', [clear])
-    if (!(await this.options.owners.ownerByEmail(result.email)))
-      return refused('nao-dono', [clear])
-    return redirect('/', [this.createSession(request, result.email), clear])
+    const signed = await this.options.accounts.signIn(result)
+    if (!signed) return refused('indisponivel', [clear])
+    if (signed.kind === 'claim') return refused('reivindicar', [clear])
+    return redirect('/', [
+      this.createSession(request, signed.login.email, signed.account),
+      clear,
+    ])
   }
 
-  private createSession(request: Request, email: string) {
+  private createSession(request: Request, email: string, account: string) {
     const token = randomBytes(32).toString('base64url')
     const previous = readCookie(request, this.sessionName)
     const db = this.database()
@@ -195,11 +207,9 @@ export class Auth {
         db.prepare('DELETE FROM web_sessions WHERE token_hash = ?').run(
           hash(previous),
         )
-      db.prepare('INSERT INTO web_sessions VALUES (?, ?, ?)').run(
-        hash(token),
-        email,
-        this.now() + SESSION_SECONDS * 1000,
-      )
+      db.prepare(
+        'INSERT INTO web_sessions (token_hash, email, expires_at, account) VALUES (?, ?, ?, ?)',
+      ).run(hash(token), email, this.now() + SESSION_SECONDS * 1000, account)
     } finally {
       db.close()
     }
@@ -240,9 +250,7 @@ export function authFromEnvironment(variables = process.env) {
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath: env.AUTH_DATABASE_PATH,
     owners: ownersFromEngine(appEngine()),
-    personByEmail: env.FILMES_TRAKT_CLIENT_ID
-      ? (email) => peopleDirectory(appEngine()).byEmail(email)
-      : undefined,
+    accounts: accountsFromEngine(appEngine()),
     endpoints: stub,
   })
 }

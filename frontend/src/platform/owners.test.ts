@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeEngine, type Engine } from '@filmes/engine'
-import { afterAll, describe, expect, it } from 'vite-plus/test'
-import { ownersFromEngine } from './owners'
+import { afterAll, describe, expect, it, vi } from 'vite-plus/test'
+import { accountsFromEngine, ownersFromEngine } from './owners'
 
 const engines: Engine[] = []
 afterAll(() => Promise.all(engines.map((engine) => engine.dispose())))
@@ -107,5 +107,32 @@ describe('the Donos in filmes-dados that do not count', () => {
   it('finds no one when the data repo has no Pessoas folder', async () => {
     const root = mkdtempSync(join(tmpdir(), 'data-'))
     expect(await ownersOver(root).ownerByEmail('a@example.org')).toBeNull()
+  })
+})
+
+describe('the accounts, when the engine cannot answer', () => {
+  it('lets no one in and keeps no account (#497)', async () => {
+    // users.sqlite cannot be opened, so every account question fails.
+    const engine = makeEngine({
+      FILMES_CONFIG: join(import.meta.dirname, '../../../config'),
+      FILMES_DADOS: mkdtempSync(join(tmpdir(), 'data-')),
+      FILMES_USERS_DB: join(tmpdir(), 'no-such-folder-497', 'users.sqlite'),
+      FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
+    })
+    engines.push(engine)
+    const accounts = accountsFromEngine(engine)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(
+        await accounts.signIn({ sub: 's', email: 'a@example.org', name: 'A' }),
+      ).toBeNull()
+      expect(await accounts.login('any')).toBeNull()
+      expect(await accounts.idByEmail('a@example.org')).toBeNull()
+      expect(error).toHaveBeenCalledWith(
+        expect.stringMatching(/^engine: account: /),
+      )
+    } finally {
+      error.mockRestore()
+    }
   })
 })
