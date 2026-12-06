@@ -832,8 +832,15 @@ test('a Presente plays a trailer in the film sheet and the swipe keeps its place
   browser,
 }, info) => {
   const { person, name } = guestOf(info)
-  const opened = await openAsBruno({ attendees: ['dono', person], count: 10 })
-  // The fixture's one film with an official trailer in pt-BR (#289).
+  // The fixture's one film with an official trailer in pt-BR (#289), among
+  // its director's, Helena Prado's (Q9000001): the vote test above swaps it
+  // with the same Presentes, and a Trocado recente (#522) would push it far
+  // down a list of every film.
+  const opened = await openAsBruno({
+    attendees: ['dono', person],
+    count: 10,
+    withPeople: ['Q9000001'],
+  })
   const title = 'As Horas Lentas'
   const position = opened.films.findIndex((film) => film.title === title)
   expect(position).toBeGreaterThanOrEqual(0)
