@@ -36,8 +36,10 @@ export const FULL_DETAILS: FilmDetails = {
     { id: 'Q900023', name: 'Dora Maré', photo: null, character: 'Dona Lúcia' },
   ],
   ageRating: '14',
+  ageRatingSource: 'Wikidata',
   tags: [{ label: 'praia' }, { label: 'amizade' }, { label: 'melancólico' }],
   backdrop: null,
+  attributions: [],
 }
 
 export const EMPTY_DETAILS: FilmDetails = {
@@ -56,6 +58,8 @@ export const EMPTY_DETAILS: FilmDetails = {
   },
   cast: [],
   ageRating: null,
+  ageRatingSource: null,
   tags: [],
   backdrop: null,
+  attributions: [],
 }
