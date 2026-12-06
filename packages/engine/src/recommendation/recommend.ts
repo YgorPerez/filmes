@@ -513,7 +513,11 @@ const orderFilms = (
       ]),
     )
     const filmSignals = ofFilm.get(filmId) ?? []
-    const bonus = pySum(filmSignals.map((e) => contribution(e, weights)))
+    const bonus = pySum(
+      [...r.asked.linesOf(filmId), ...filmSignals].map((e) =>
+        contribution(e, weights),
+      ),
+    )
     const hasFact = [...evidence, ...filmSignals].some(
       (e) => e.kind !== 'guess' && e.countsAsFact,
     )
