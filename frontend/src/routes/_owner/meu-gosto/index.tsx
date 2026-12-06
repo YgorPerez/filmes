@@ -1,24 +1,34 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readQueue } from '#/content/imports'
+import { readMyModeration } from '#/content/moderation'
+import { moderationSearch } from '#/content/moderation-form'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readMyStart, readPersonPage } from '#/content/people'
 import { readTraktPage } from '#/content/trakt'
+import { BlockedPeople } from '#/ui/blocked-people'
+import { HiddenNotice } from '#/ui/hidden-notice'
+import { ModerationStatus } from '#/ui/moderation-status'
 import { PersonScreen } from '#/ui/person'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218): her Notas,
 // what the setup guide left (the connector, the skipped steps), then her
-// taste (#222).
+// taste (#222); at the foot, whom she blocks and, when an admin hid her
+// Perfil, the notice (#604).
 export const Route = createFileRoute('/_owner/meu-gosto/')({
   staticData: { wide: true },
-  validateSearch: personSearch,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...personSearch(search),
+    ...moderationSearch(search),
+  }),
   loader: async ({ context }) => {
-    const [page, start, trakt, queue, taste] = await Promise.all([
+    const [page, start, trakt, queue, taste, moderation] = await Promise.all([
       readPersonPage({ data: context.owner.person }),
       readMyStart(),
       readTraktPage(),
       readQueue(),
       readTasteSummary(),
+      readMyModeration(),
     ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
@@ -33,6 +43,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
           : null,
       pending,
       taste,
+      moderation,
     }
   },
   component: MyTasteRoute,
@@ -40,8 +51,10 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
 
 function MyTasteRoute() {
   const { owner } = Route.useRouteContext()
-  const { feito, erro, em, campo, editar, item } = Route.useSearch()
-  const { page, start, trakt, pending, taste } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const { feito, erro, em, campo, editar, item } = search
+  const { page, start, trakt, pending, taste, moderation } =
+    Route.useLoaderData()
   return (
     <PersonScreen
       slug={owner.person}
@@ -56,6 +69,14 @@ function MyTasteRoute() {
       problem={readProblemParam(campo)}
       editing={editar}
       saved={item}
-    />
+      banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
+    >
+      <BlockedPeople people={moderation.blocked}>
+        <ModerationStatus
+          notice={search.moderacao}
+          refusal={search['moderacao-erro']}
+        />
+      </BlockedPeople>
+    </PersonScreen>
   )
 }
