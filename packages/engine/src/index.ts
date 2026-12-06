@@ -42,7 +42,17 @@ export {
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
+export { personIds } from './catalog/person-name.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
+export {
+  releases,
+  RELEASES_AFTER,
+  RELEASES_BEFORE,
+  type Release,
+  type Releases,
+  type ReleaseSort,
+  type ReleasesRequest,
+} from './catalog/releases.ts'
 export {
   filmCard,
   type FilmCard,
@@ -737,6 +747,24 @@ export {
   type ImdbImportInput,
   type ImdbOutside,
 } from './imports/imdb.ts'
+export {
+  importMappedCsv,
+  PREVIEW_ROWS,
+  type CsvDryRun,
+  type CsvImported,
+  type CsvImportInput,
+  type CsvOutside,
+  type CsvPreview,
+  type PreviewRow,
+  type PreviewStatus,
+} from './imports/csv-mapped.ts'
+export {
+  CSV_FILE_KINDS,
+  CSV_SCALES,
+  type CsvFileKind,
+  type CsvMapping,
+  type CsvScale,
+} from './imports/csv-mapped-file.ts'
 export {
   importSimkl,
   type SimklFactCounts,

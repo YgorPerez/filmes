@@ -155,9 +155,11 @@ describe('editSessionRequest', () => {
       attendees: ['dono'],
       count: 10,
       similar: [ESCREVER_CARTAS],
+      withPeople: ['Q9000001'],
       seriesOrder: 'all',
     })
     expect(first.constraints['similar']).toBeDefined()
+    expect(first.constraints['with_person']).toBeDefined()
 
     const edited = plain(
       await fixture.ok(
@@ -168,6 +170,7 @@ describe('editSessionRequest', () => {
     )
 
     expect(edited.constraints['similar']).toBeUndefined()
+    expect(edited.constraints['with_person']).toBeUndefined()
     expect(edited.constraints['series_order']?.['mode']).toBe('previous')
   })
 
@@ -245,6 +248,18 @@ describe('editSessionRequest', () => {
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
+  })
+
+  test("the draft brings Com fulano's people (#649)", async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, {
+      attendees: ['dono'],
+      withPeople: ['Q9000001'],
+    })
+
+    const draft = await fixture.ok(sessionRequestEditDraft(first.session.id))
+
+    expect(draft.withPeople).toEqual(['Q9000001'])
   })
 
   test('a Nota mínima the edit asks drops the kept films below it', async () => {

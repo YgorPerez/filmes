@@ -16,10 +16,12 @@ function usePicked({
   extensions,
   wrongType,
   error,
+  onPick,
 }: {
   extensions: readonly string[]
   wrongType: string
   error: string | undefined
+  onPick: ((file: File | null) => void) | undefined
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [chosen, setChosen] = useState<string | null>(null)
@@ -52,6 +54,7 @@ function usePicked({
     setWrong(bad)
     setDismissed(error)
     field.setCustomValidity(bad ? wrongType : '')
+    onPick?.(file === undefined || bad ? null : file)
   }
   const problem = wrong
     ? wrongType
@@ -82,6 +85,7 @@ export function FilePicker({
   wrongType,
   copy,
   error,
+  onPick,
 }: {
   name: string
   label: string
@@ -94,12 +98,16 @@ export function FilePicker({
   copy: { pick: string; none: string; change: string }
   /** The server's refusal of this field's last post. */
   error?: string
+  /** The file picked, of the right kind, or null (#645: the CSV mapper
+   * reads its header). */
+  onPick?: (file: File | null) => void
 }) {
   const id = useId()
   const { input, chosen, pick, problem } = usePicked({
     extensions,
     wrongType,
     error,
+    onPick,
   })
   const problemId = `${id}-problema`
   return (

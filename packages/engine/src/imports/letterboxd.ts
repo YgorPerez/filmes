@@ -66,6 +66,12 @@ import {
 } from './letterboxd-rss.ts'
 import { storedImports, storeImport } from './stored.ts'
 import { readTvTimeBackup, TVTIME_KIND } from './tvtime-backup.ts'
+import { withCatalogTitles } from './catalog-title.ts'
+import {
+  CSV_KIND,
+  csvLetterboxdRows,
+  decodeCsvDocument,
+} from './csv-mapped-file.ts'
 import { withLatestWatchlist } from './watchlist.ts'
 import { tasteChange, tasteSnapshot, type TasteChange } from './taste-change.ts'
 
@@ -80,9 +86,10 @@ export type ResolutionPath = (typeof RESOLUTION_PATHS)[number]
 /** The tables with the import's Fatos, by their database names. */
 const FACT_TABLES = ['notas', 'ja_visto', 'declarados', 'watchlist'] as const
 
-/** How the `fato_id` of the Fatos this loader writes starts: its own, and
- * the TV Time import's (#300), whose films go through the same chain. */
-const FACT_KINDS = [LETTERBOXD_KIND, TVTIME_KIND] as const
+/** How the `fato_id` of the Fatos this loader writes starts: its own, the
+ * TV Time import's (#300) and the generic CSV's (#645), whose films go
+ * through the same chain. */
+const FACT_KINDS = [LETTERBOXD_KIND, TVTIME_KIND, CSV_KIND] as const
 type FactTable = (typeof FACT_TABLES)[number]
 
 /** A film's state in `itens_letterboxd.situacao` (the database's values). */
@@ -499,7 +506,8 @@ export const recordTmdbAnswers = (
     const tmdb = yield* Tmdb
     let usedTmdb = false
     let changed = false
-    for (const [id, filmRows] of byFilm(rows)) {
+    const titled = yield* withCatalogTitles(db, rows)
+    for (const [id, filmRows] of byFilm(titled)) {
       const [row] = filmRows
       if (row === undefined) continue
       const tmdbId = tmdbIdOf(filmRows)
@@ -557,7 +565,8 @@ const tmdbIdOf = (rows: readonly LetterboxdRow[]): string | null =>
 
 /** The rows of the Pessoa's ZIPs, then those of her RSS copies, so the
  * ZIP's Fonte wins on a repeated Fato (`linhas_da_pessoa`), then those of
- * her TV Time backups (#300). The watchlist is the latest ZIP's that has
+ * her TV Time backups (#300) and of her generic CSVs (#645), each file
+ * name's newest. The watchlist is the latest ZIP's that has
  * one (`withLatestWatchlist`), and the latest backup's. */
 export const personLetterboxdRows = (
   person: Person,
@@ -584,11 +593,15 @@ export const personLetterboxdRows = (
         hasWatchlist: true,
       })),
     )
+    const csvs = yield* storedImports(person, CSV_KIND, (path, content) =>
+      attempt(() => decodeCsvDocument(basename(path), content)),
+    )
     const isWatchlist = (row: LetterboxdRow) => row.file === 'watchlist'
     return [
       ...withLatestWatchlist(zips, isWatchlist),
       ...feeds.flat(),
       ...withLatestWatchlist(backups, isWatchlist),
+      ...(yield* attempt(() => csvLetterboxdRows(csvs))),
     ]
   })
 
@@ -672,10 +685,11 @@ const insertFacts = (
 const loadPerson = (
   db: Connection,
   person: Person,
-  rows: readonly LetterboxdRow[],
+  given: readonly LetterboxdRow[],
   resolutions: Resolutions,
 ): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
+    const rows = yield* withCatalogTitles(db, given)
     for (const [id, filmRows] of byFilm(rows)) {
       const [first] = filmRows
       if (first === undefined) continue

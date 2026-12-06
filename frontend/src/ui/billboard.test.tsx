@@ -210,14 +210,33 @@ describe('the Cartaz shows, the header and the trailer', () => {
     ).toBe(false)
   })
 
-  it('the trailer: a link to YouTube in a new tab, only when the film has one', () => {
+  it('the trailer: a button that plays it in place and a link to YouTube, only when the film has one (#636)', () => {
     render(<Billboard billboard={MODEL} />)
+    expect(card(1).queryByRole('link', { name: 'trailer' })).toBeNull()
+    expect(
+      card(1)
+        .getByRole('link', { name: 'Abrir no YouTube' })
+        .getAttribute('href'),
+    ).toBe('https://www.youtube.com/watch?v=hOrAsPtBr01')
+    expect(document.querySelector('iframe')).toBeNull()
+    fireEvent.click(
+      card(1).getByRole('button', { name: 'Ver o trailer de As Horas Lentas' }),
+    )
+    expect(document.querySelector('iframe')?.src).toBe(
+      'https://www.youtube-nocookie.com/embed/hOrAsPtBr01?autoplay=1',
+    )
+    expect(card(2).queryByRole('button', { name: /Ver o trailer/u })).toBeNull()
+    expect(card(2).queryByRole('link', { name: 'Abrir no YouTube' })).toBeNull()
+  })
+
+  it('in the MCP Apps view, which loads no frame, the trailer stays a link in a new tab', () => {
+    render(<Billboard billboard={MODEL} onSend={() => undefined} />)
     const trailer = card(1).getByRole('link', { name: 'trailer' })
     expect(trailer.getAttribute('href')).toBe(
       'https://www.youtube.com/watch?v=hOrAsPtBr01',
     )
     expect(trailer.getAttribute('target')).toBe('_blank')
-    expect(document.querySelector('iframe')).toBeNull()
+    expect(card(1).queryByRole('button', { name: /Ver o trailer/u })).toBeNull()
     expect(card(2).queryByRole('link', { name: 'trailer' })).toBeNull()
   })
 })

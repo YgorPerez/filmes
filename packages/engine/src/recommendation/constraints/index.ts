@@ -30,6 +30,7 @@ import { seriesOrderModule, type SeriesOrderRequest } from './series-order.ts'
 import { similarModule, type SimilarRequest } from './similar.ts'
 import { triggerModule, type TriggerRequest } from './trigger.ts'
 import { unseenModule, type UnseenRequest } from './unseen.ts'
+import { withPersonModule, type WithPersonRequest } from './with-person.ts'
 import { yearModule, type YearRequest } from './year.ts'
 
 /** What a request can ask of the Restrições: each file's part. */
@@ -47,7 +48,8 @@ export type ConstraintRequest = YearRequest &
   OnlyMoodRequest &
   SeriesOrderRequest &
   MinRatingRequest &
-  MinVotesRequest
+  MinVotesRequest &
+  WithPersonRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
 export const CONSTRAINT_MODULES: ReadonlyArray<
@@ -68,6 +70,7 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   seriesOrderModule,
   minRatingModule,
   minVotesModule,
+  withPersonModule,
 ]
 
 type Modules<R> = ReadonlyArray<ConstraintModule<R>>
