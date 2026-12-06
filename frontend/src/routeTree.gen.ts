@@ -31,6 +31,7 @@ import { Route as OperacoesAcaoRouteImport } from './routes/operacoes/acao'
 import { Route as OperacoesRelatorioDotmdRouteImport } from './routes/operacoes/relatorio[.]md'
 import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
+import { Route as ParticiparListaRouteImport } from './routes/participar/lista'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
 import { Route as OwnerCasasIndexRouteImport } from './routes/_owner/casas/index'
@@ -43,6 +44,7 @@ import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/i
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as CasasCasaAcaoRouteImport } from './routes/casas/$casa/acao'
+import { Route as CasasCasaListaRouteImport } from './routes/casas/$casa/lista'
 import { Route as CasasCasaPadroesRouteImport } from './routes/casas/$casa/padroes'
 import { Route as CasasNovaEnviarRouteImport } from './routes/casas/nova/enviar'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
@@ -182,6 +184,11 @@ const ParticiparEntrarRoute = ParticiparEntrarRouteImport.update({
   path: '/entrar',
   getParentRoute: () => ParticiparRoute,
 } as any)
+const ParticiparListaRoute = ParticiparListaRouteImport.update({
+  id: '/lista',
+  path: '/lista',
+  getParentRoute: () => ParticiparRoute,
+} as any)
 const ParticiparVotarRoute = ParticiparVotarRouteImport.update({
   id: '/votar',
   path: '/votar',
@@ -240,6 +247,11 @@ const OwnerSessoesNovaRoute = OwnerSessoesNovaRouteImport.update({
 const CasasCasaAcaoRoute = CasasCasaAcaoRouteImport.update({
   id: '/casas/$casa/acao',
   path: '/casas/$casa/acao',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CasasCasaListaRoute = CasasCasaListaRouteImport.update({
+  id: '/casas/$casa/lista',
+  path: '/casas/$casa/lista',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CasasCasaPadroesRoute = CasasCasaPadroesRouteImport.update({
@@ -408,6 +420,7 @@ export interface FileRoutesByFullPath {
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
+  '/participar/lista': typeof ParticiparListaRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/exportar/': typeof ExportarIndexRoute
@@ -422,6 +435,7 @@ export interface FileRoutesByFullPath {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
+  '/casas/$casa/lista': typeof CasasCasaListaRoute
   '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
@@ -469,6 +483,7 @@ export interface FileRoutesByTo {
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
+  '/participar/lista': typeof ParticiparListaRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/': typeof OwnerIndexRoute
@@ -484,6 +499,7 @@ export interface FileRoutesByTo {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
+  '/casas/$casa/lista': typeof CasasCasaListaRoute
   '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
@@ -534,6 +550,7 @@ export interface FileRoutesById {
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
+  '/participar/lista': typeof ParticiparListaRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/_owner/': typeof OwnerIndexRoute
@@ -549,6 +566,7 @@ export interface FileRoutesById {
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
+  '/casas/$casa/lista': typeof CasasCasaListaRoute
   '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
@@ -600,6 +618,7 @@ export interface FileRouteTypes {
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
+    | '/participar/lista'
     | '/participar/votar'
     | '/participar/votos'
     | '/exportar/'
@@ -614,6 +633,7 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
+    | '/casas/$casa/lista'
     | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
@@ -661,6 +681,7 @@ export interface FileRouteTypes {
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
+    | '/participar/lista'
     | '/participar/votar'
     | '/participar/votos'
     | '/'
@@ -676,6 +697,7 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
+    | '/casas/$casa/lista'
     | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
@@ -725,6 +747,7 @@ export interface FileRouteTypes {
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
+    | '/participar/lista'
     | '/participar/votar'
     | '/participar/votos'
     | '/_owner/'
@@ -740,6 +763,7 @@ export interface FileRouteTypes {
     | '/_owner/meu-gosto/notas'
     | '/_owner/sessoes/nova'
     | '/casas/$casa/acao'
+    | '/casas/$casa/lista'
     | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
@@ -794,6 +818,7 @@ export interface RootRouteChildren {
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
   CasasCasaAcaoRoute: typeof CasasCasaAcaoRoute
+  CasasCasaListaRoute: typeof CasasCasaListaRoute
   CasasCasaPadroesRoute: typeof CasasCasaPadroesRoute
   CasasNovaEnviarRoute: typeof CasasNovaEnviarRoute
   FeedbackSessaoEnviarRoute: typeof FeedbackSessaoEnviarRoute
@@ -967,6 +992,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParticiparEntrarRouteImport
       parentRoute: typeof ParticiparRoute
     }
+    '/participar/lista': {
+      id: '/participar/lista'
+      path: '/lista'
+      fullPath: '/participar/lista'
+      preLoaderRoute: typeof ParticiparListaRouteImport
+      parentRoute: typeof ParticiparRoute
+    }
     '/participar/votar': {
       id: '/participar/votar'
       path: '/votar'
@@ -1049,6 +1081,13 @@ declare module '@tanstack/react-router' {
       path: '/casas/$casa/acao'
       fullPath: '/casas/$casa/acao'
       preLoaderRoute: typeof CasasCasaAcaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/casas/$casa/lista': {
+      id: '/casas/$casa/lista'
+      path: '/casas/$casa/lista'
+      fullPath: '/casas/$casa/lista'
+      preLoaderRoute: typeof CasasCasaListaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/casas/$casa/padroes': {
@@ -1294,6 +1333,7 @@ const OwnerRouteWithChildren = OwnerRoute._addFileChildren(OwnerRouteChildren)
 
 interface ParticiparRouteChildren {
   ParticiparEntrarRoute: typeof ParticiparEntrarRoute
+  ParticiparListaRoute: typeof ParticiparListaRoute
   ParticiparVotarRoute: typeof ParticiparVotarRoute
   ParticiparVotosRoute: typeof ParticiparVotosRoute
   ParticiparIndexRoute: typeof ParticiparIndexRoute
@@ -1308,6 +1348,7 @@ interface ParticiparRouteChildren {
 
 const ParticiparRouteChildren: ParticiparRouteChildren = {
   ParticiparEntrarRoute: ParticiparEntrarRoute,
+  ParticiparListaRoute: ParticiparListaRoute,
   ParticiparVotarRoute: ParticiparVotarRoute,
   ParticiparVotosRoute: ParticiparVotosRoute,
   ParticiparIndexRoute: ParticiparIndexRoute,
@@ -1344,6 +1385,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
   CasasCasaAcaoRoute: CasasCasaAcaoRoute,
+  CasasCasaListaRoute: CasasCasaListaRoute,
   CasasCasaPadroesRoute: CasasCasaPadroesRoute,
   CasasNovaEnviarRoute: CasasNovaEnviarRoute,
   FeedbackSessaoEnviarRoute: FeedbackSessaoEnviarRoute,

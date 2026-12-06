@@ -9,6 +9,7 @@ import { shortDate } from './dates'
 import { HouseholdDefaultsSection } from './household-defaults'
 import { HouseholdHistorySection } from './household-history'
 import { HouseholdServicesSection } from './household-services'
+import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
@@ -290,6 +291,7 @@ export function HouseholdScreen({
   notice,
   refusal,
   defaults,
+  list,
 }: {
   household: HouseholdPage | null
   self: string
@@ -300,6 +302,8 @@ export function HouseholdScreen({
     ComponentProps<typeof HouseholdDefaultsSection>,
     'slug' | 'defaults'
   >
+  /** The Lista da Casa's section (#502), which its route reads apart. */
+  list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
@@ -339,10 +343,10 @@ export function HouseholdScreen({
             household={household.household}
             services={household.services}
           />
+          {list && (
+            <HouseholdListPanel household={household.household} {...list} />
+          )}
           <HouseholdHistorySection history={household.history} />
-          {/* The next tickets' sections go here, each its own component
-              reading its own field of `HouseholdPage`: Lista da Casa
-              (#502). */}
           <Manage household={household} refusal={refusal} />
         </>
       )}

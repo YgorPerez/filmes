@@ -32,6 +32,9 @@ export interface Round {
   /** Each Presente's Escala, read once for the round: every signal reads
    * her Notas on the same scale. */
   readonly scales: ReadonlyMap<string, RatingScale>
+  /** The Lista da Casa of the Session's Casa (#502): film → the name of
+   * who put it there. */
+  readonly householdList?: ReadonlyMap<string, string>
 }
 
 /** The Escala of a Presente of the round. */

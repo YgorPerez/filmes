@@ -18,6 +18,7 @@ import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls } from './billboard-card-marks'
 import { Icon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
+import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
 
 // One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
@@ -252,6 +253,10 @@ function Header({
       {/* Who put the film forward (#506): no Fato, only who asked. */}
       {film.nomination && (
         <p className="font-display text-meta text-ink">{film.nomination}</p>
+      )}
+      {/* On the Lista da Casa of the Session's Casa (#502). */}
+      {film.householdList && (
+        <p className="font-display text-meta text-ink">{film.householdList}</p>
       )}
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
@@ -497,6 +502,7 @@ export function BillboardCard({
         everyone={seen.length === people.length}
       />
       <Header film={film} id={`filme-${film.id}`} level={level} />
+      <CardWantedToggle film={film.id} />
       {film.watchProviders && (
         <div className="col-span-2 border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
           <WatchProvidersBlock providers={film.watchProviders} />
