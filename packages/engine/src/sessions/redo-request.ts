@@ -84,6 +84,7 @@ const fromStored = (
       break
     case 'min_votes':
       request.minVotes = Number(stored['votes'])
+      break
     case 'watchlist_only':
       request.watchlistOnly = true
       break
