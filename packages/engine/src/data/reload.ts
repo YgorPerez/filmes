@@ -17,8 +17,8 @@ import { reloadSimkl } from '../imports/simkl.ts'
 import { reloadTrakt } from '../imports/trakt.ts'
 import { reloadPeople } from '../people/facts.ts'
 import { reloadSessions } from '../sessions/database.ts'
-import { reloadDiary } from '../social/diary-database.ts'
 import { reloadFilmLists } from '../social/list-tables.ts'
+import { reloadDiary } from '../social/diary-database.ts'
 import { reloadFollows } from '../social/follows.ts'
 
 export interface DataReload {

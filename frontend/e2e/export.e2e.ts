@@ -101,3 +101,20 @@ test('the download needs a Dono', async ({ request }) => {
     expect(response.headers()['location']).toBe('/entrar')
   }
 })
+
+test('Meu gosto downloads all her data as a ZIP (#605)', async ({ page }) => {
+  await loginAsBruno(page)
+  await tab(page, 'Meu gosto').click()
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    section(page, 'Seus dados')
+      .getByRole('link', { name: 'Baixar meus dados' })
+      .click(),
+  ])
+  expect(file.suggestedFilename()).toMatch(
+    /^filmes-meus-dados-\d{4}-\d{2}-\d{2}\.zip$/,
+  )
+  const saved = readFileSync(await file.path())
+  expect(saved.subarray(0, 2).toString()).toBe('PK')
+  expect(saved.includes('people/bruno.md')).toBe(true)
+})
