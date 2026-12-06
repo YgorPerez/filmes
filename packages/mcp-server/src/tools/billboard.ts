@@ -1,4 +1,4 @@
-import { billboard, isOpen, readSession } from '@filmes/engine'
+import { billboard, isOpen, readSession, sessionJoinCode } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { billboardViewTool } from '../billboard-view.ts'
@@ -41,7 +41,7 @@ export default defineTool({
     'O Cartaz responde: em cada filme, Já vi (por Presente, com nota de 1 a 10 e o que achou), Trocar, estrelas e comentário; ' +
     'embaixo, o acrescentar. O texto que volta começa com `#cartaz <sessao> v<n>` e vai para `answer_billboard`. ' +
     'Devolve também `session`, `films` (quantos cards) e `warnings`; com a Sessão aberta e aberta por você, `sessionLink`, o Link para os Presentes, ' +
-    'que o Cartaz mostra como QR code em "Mostrar QR" para cada um entrar pelo celular e votar. ' +
+    'que o Cartaz mostra como QR code em "Mostrar QR" para cada um entrar pelo celular e votar, e `joinCode`, o código de 6 letras e números que se digita em /participar no lugar do link (na TV, num celular emprestado). ' +
     'Com a Sessão aberta, `billboard.tonight` traz Hoje é este: o primeiro filme da ordem do grupo com os Votos de agora (antes de qualquer Voto, o da ordem atual; `film`, `title`), o Motivo (`reason`), ' +
     '`waiting` (quem ainda não votou) e `confirmed` (um Dono já confirmou com `confirm_tonight`). ' +
     'Ao apresentar o Cartaz no chat, a linha de cada filme cita o `text` de `predictedRatings`, na ordem de `attendees`: ' +
@@ -68,6 +68,15 @@ export default defineTool({
         ...(films !== undefined && { shown: films }),
       })
       const link = yield* linkFor(session, context.sessionLink)
-      return link === null ? result : { ...result, sessionLink: link }
+      if (link === null) return result
+      // The code typed on `/participar` instead of the link (#646).
+      const joinCode = yield* sessionJoinCode(session).pipe(
+        Effect.orElseSucceed(() => null),
+      )
+      return {
+        ...result,
+        sessionLink: link,
+        ...(joinCode !== null && { joinCode }),
+      }
     }),
 })
