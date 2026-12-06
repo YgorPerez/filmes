@@ -60,6 +60,7 @@ class Server {
         )
           ? Response.json({ access_token: 'g' })
           : Response.json({
+              sub: this.email,
               email: this.email,
               email_verified: true,
             })) as typeof fetch,
@@ -70,7 +71,7 @@ class Server {
       google: this.google,
       database,
       owners: {
-        ownerByEmail: (email) =>
+        ownerByEmail: async (email) =>
           this.donos.has(email)
             ? { person: email.split('@')[0]!, email }
             : null,
@@ -131,7 +132,9 @@ class Server {
       }),
     )
     if (!result.ok) throw new Error(result.reason)
-    return location(this.oauth.resume(result.email, result.payload, 'clear'))
+    return location(
+      await this.oauth.resume(result.email, result.payload, 'clear'),
+    )
   }
 
   /** A registered client with a code from Bruno's login. */

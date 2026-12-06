@@ -1,8 +1,6 @@
 // `person edit` (#330): a Declarado, a Relato, a Veto or a Já visto
 // corrected in place, keeping its date and line, with `editado <today>`
 // outside the fato_id.
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -17,7 +15,7 @@ import {
   type EngineServices,
   type Run,
 } from '../../src/index.ts'
-import { FIXTURE_TODAY, useFixture, type Fixture } from '../fixture.ts'
+import { doc, FIXTURE_TODAY, useFixture, type Fixture } from '../fixture.ts'
 
 const TERROR = 'Q9001801'
 const COMEDY = 'Q9001802'
@@ -25,7 +23,7 @@ const FAROL = 'tt9000101'
 const PEQUENOS_MILAGRES = 'tt9000601'
 
 const read = (fixture: Fixture, slug: string) =>
-  readFileSync(join(fixture.data, 'people', `${slug}.md`), 'utf8')
+  fixture.docs.read(doc('people', `${slug}.md`))
 
 const query = (fixture: Fixture, sql: string) =>
   fixture.ok(
@@ -407,8 +405,8 @@ describe('person edit', () => {
     await fixture.ok(
       personSeen({ person: 'ana', film: PEQUENOS_MILAGRES, rating: '4' }),
     )
-    const file = join(fixture.data, 'people', 'ana.md')
-    writeFileSync(
+    const file = doc('people', 'ana.md')
+    fixture.docs.write(
       file,
       read(fixture, 'ana').replace('· nota 4', '· nota 4 · par a par'),
     )

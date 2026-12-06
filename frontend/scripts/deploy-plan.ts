@@ -57,6 +57,7 @@ const APP_ENV = 'app.env'
  * by their path on the VPS and inside the container. */
 const DATA_REPO = {
   clone: 'filmes-dados',
+  backups: 'backups',
   key: 'filmes-dados.key',
   knownHosts: 'filmes-dados.key.known_hosts',
 } as const
@@ -183,8 +184,10 @@ echo "Volume ${paths.data} ready."
 export type DataRepo = { remote: string; key: string }
 
 /** The deploy key in the volume, readable by the container only; the clone
- * of filmes-dados, made once, with that key; and `app.env` with
- * `FILMES_DADOS`, `FILMES_DATA_REMOTE` and `FILMES_DATA_KEY`, the rest of the file kept. The
+ * of filmes-dados, made once, with that key; the folder of the nightly
+ * copies of users.sqlite (#480); and `app.env` with `FILMES_DADOS`,
+ * `FILMES_DATA_REMOTE`, `FILMES_DATA_KEY` and `FILMES_BACKUPS`, the rest of
+ * the file kept. The backups only run under the sqlite store. The
  * key goes inside the script, which reaches the VPS through ssh's stdin,
  * never on a command line. An existing clone is left as it is: it may hold
  * commits not pushed yet. */
@@ -192,6 +195,7 @@ function dataRepo({ remote, key }: DataRepo, paths: VpsPaths) {
   const keyFile = `${paths.data}/${DATA_REPO.key}`
   const knownHosts = `${paths.data}/${DATA_REPO.knownHosts}`
   const clone = `${paths.data}/${DATA_REPO.clone}`
+  const backups = `${paths.data}/${DATA_REPO.backups}`
   const text = key.endsWith('\n') ? key : `${key}\n`
   return String.raw`( umask 077; cat > "${keyFile}.new" <<'FILMES_DATA_KEY'
 ${text}FILMES_DATA_KEY
@@ -209,9 +213,11 @@ if [ ! -d "${clone}/.git" ]; then
   echo "filmes-dados cloned into ${clone}."
 fi
 chown ${NODE_USER} "${keyFile}" "${knownHosts}"
+install -d -m 750 "${backups}"
+chown ${NODE_USER} "${backups}"
 ( umask 077
-  { grep -v -e '^FILMES_DADOS=' -e '^FILMES_DATA_REMOTE=' -e '^FILMES_DATA_KEY=' ${APP_ENV} 2>/dev/null || true
-    printf '%s\n' 'FILMES_DADOS=/data/${DATA_REPO.clone}' 'FILMES_DATA_REMOTE=${remote}' 'FILMES_DATA_KEY=/data/${DATA_REPO.key}'
+  { grep -v -e '^FILMES_DADOS=' -e '^FILMES_DATA_REMOTE=' -e '^FILMES_DATA_KEY=' -e '^FILMES_BACKUPS=' ${APP_ENV} 2>/dev/null || true
+    printf '%s\n' 'FILMES_DADOS=/data/${DATA_REPO.clone}' 'FILMES_DATA_REMOTE=${remote}' 'FILMES_DATA_KEY=/data/${DATA_REPO.key}' 'FILMES_BACKUPS=/data/${DATA_REPO.backups}'
   } > ${APP_ENV}.new )
 mv -f ${APP_ENV}.new ${APP_ENV}
 echo "The push of filmes-dados is set in ${APP_ENV}."

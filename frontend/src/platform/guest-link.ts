@@ -39,7 +39,7 @@ import {
   sessionLinkPath,
   sessionLinkSearch,
 } from '#/content/session-link-address'
-import { appEngine, logEngineError } from './engine'
+import { appLinkEngine, logEngineError } from './engine'
 import { failureOf, seeOther } from './form-post'
 import { importsFromEngine } from './imports'
 import { fromThisSite } from './same-site'
@@ -211,11 +211,21 @@ export async function guestImportAction(
 /** "Não estou na lista"'s route, for the app. */
 export const serveGuestJoin = (request: Request) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return guestJoinAction(request, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return guestJoinAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 /** A guest's import route, for the app. */
 export const serveGuestImport = (request: Request) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return guestImportAction(request, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return guestImportAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }

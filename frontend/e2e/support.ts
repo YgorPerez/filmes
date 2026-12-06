@@ -48,13 +48,15 @@ export async function engineRun<A>(
 /** A Pessoa of one test alone: the file's other tests and its other
  * project read the fixture's Pessoas on the same copy, and an import or a
  * Já vi changes their Declarados and Notas. On a retry she is already
- * there. */
-export async function addPerson(name: string) {
-  await engineRun((engine) => engine.run(personCreate({ name }))).catch(
-    (error: Error) => {
-      if (!error.message.includes('person_exists')) throw error
-    },
-  )
+ * there. The Dono `by` (Bruno unless said) creates her, as on the app's
+ * Pessoas: her Conta keeps her (#516), or, before her first login, the
+ * login keeps every Pessoa there is. */
+export async function addPerson(name: string, by = 'bruno') {
+  await engineRun((engine) =>
+    engine.run(personCreate({ name }), { owner: by }),
+  ).catch((error: Error) => {
+    if (!error.message.includes('person_exists')) throw error
+  })
 }
 
 /** A Dono of one test alone, who logs in with `email`; on a retry she is

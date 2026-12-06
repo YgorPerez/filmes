@@ -42,7 +42,7 @@ export type OAuthServerOptions = {
   google: GoogleLogin
   database: () => DatabaseSync
   /** The Dono gate: the login's `OwnerDirectory` (`owners.ts`). */
-  owners: { ownerByEmail(email: string): Owner | null }
+  owners: { ownerByEmail(email: string): Promise<Owner | null> }
   now: () => number
 }
 
@@ -475,12 +475,16 @@ export class OAuthServer {
 
   /** The Google callback of an `/oauth/authorize`: the Dono gate, then our
    * own code to the client. `clear` forgets the Google attempt. */
-  resume(email: string, payload: string, clear: string): Response {
+  async resume(
+    email: string,
+    payload: string,
+    clear: string,
+  ): Promise<Response> {
     const parsed = JSON.parse(payload) as Pending | { device: string }
     if ('device' in parsed)
       return this.approveDevice(email, parsed.device, clear)
     const pending = parsed
-    const owner = this.options.owners.ownerByEmail(email)
+    const owner = await this.options.owners.ownerByEmail(email)
     if (!owner)
       return this.toClient(
         pending.redirectUri,
@@ -535,7 +539,7 @@ export class OAuthServer {
     )
   }
 
-  private exchange(form: URLSearchParams) {
+  private async exchange(form: URLSearchParams) {
     const code = single(form, 'code')
     const verifier = single(form, 'code_verifier')
     const clientId = single(form, 'client_id')
@@ -562,7 +566,8 @@ export class OAuthServer {
       return oauthError('invalid_grant', 'The PKCE verifier does not match.')
     if (!this.sameResource(single(form, 'resource')))
       return oauthError('invalid_target', 'Unknown resource.')
-    if (!this.options.owners.ownerByEmail(String(row.email))) return dead()
+    if (!(await this.options.owners.ownerByEmail(String(row.email))))
+      return dead()
     return this.grant(clientId, row)
   }
 
@@ -698,9 +703,9 @@ export class OAuthServer {
 
   /** The Google callback of a device login: the Dono gate, then the device
    * code is hers, for the client's next poll. */
-  private approveDevice(email: string, key: string, clear: string) {
+  private async approveDevice(email: string, key: string, clear: string) {
     // A refused email is not kept: the row only says it was refused.
-    const owner = this.options.owners.ownerByEmail(email)
+    const owner = await this.options.owners.ownerByEmail(email)
     const now = this.options.now()
     const changed = this.db(
       (db) =>
@@ -733,7 +738,7 @@ export class OAuthServer {
 
   /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono logs in;
    * then the device code is spent and the grant made, once. */
-  private deviceToken(form: URLSearchParams) {
+  private async deviceToken(form: URLSearchParams) {
     const code = single(form, 'device_code')
     const clientId = single(form, 'client_id')
     if (!code || !clientId)
@@ -770,7 +775,7 @@ export class OAuthServer {
       return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
         ? oauthError('slow_down', 'Poll less often.')
         : oauthError('authorization_pending', 'The Dono has not logged in yet.')
-    if (!this.options.owners.ownerByEmail(String(row.email)))
+    if (!(await this.options.owners.ownerByEmail(String(row.email))))
       return oauthError('access_denied', 'The Google account is not a Dono.')
     return this.grant(clientId, row)
   }
@@ -795,7 +800,7 @@ export class OAuthServer {
 
   /** Rotation: the refresh token is spent on use, the grant's old access
    * tokens go, and the answer brings the new pair. */
-  private refresh(form: URLSearchParams) {
+  private async refresh(form: URLSearchParams) {
     const token = single(form, 'refresh_token')
     const clientId = single(form, 'client_id')
     if (!token || !clientId)
@@ -805,12 +810,28 @@ export class OAuthServer {
       )
     const dead = () =>
       oauthError('invalid_grant', 'The refresh token is invalid or expired.')
+    // The Dono gate before the transaction, which cannot wait for it; the
+    // rotation checks the grant still has the e-mail the gate let in.
+    const email: unknown = this.db(
+      (db) =>
+        db
+          .prepare(
+            `SELECT g.email FROM oauth_tokens t JOIN oauth_grants g USING (grant_id)
+              WHERE t.token_hash = ? AND t.kind = 'refresh'`,
+          )
+          .get(hash(token))?.email,
+    )
+    const owner =
+      typeof email === 'string'
+        ? await this.options.owners.ownerByEmail(email)
+        : null
     return this.db((db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
         const answer = this.rotate(
           db,
           token,
+          owner ? email : null,
           clientId,
           single(form, 'scope'),
           single(form, 'resource'),
@@ -828,6 +849,7 @@ export class OAuthServer {
   private rotate(
     db: DatabaseSync,
     token: string,
+    ownerEmail: unknown,
     clientId: string,
     scope: string | undefined,
     resource: string | undefined,
@@ -844,7 +866,7 @@ export class OAuthServer {
       .prepare('SELECT * FROM oauth_grants WHERE grant_id = ?')
       .get(row.grant_id)
     if (!grant || grant.client_id !== clientId) return dead()
-    if (!this.options.owners.ownerByEmail(String(grant.email))) {
+    if (ownerEmail === null || grant.email !== ownerEmail) {
       db.prepare('DELETE FROM oauth_grants WHERE grant_id = ?').run(
         row.grant_id,
       )
@@ -897,7 +919,7 @@ export class OAuthServer {
         .get(CHATGPT_CALLBACK, hash(token), this.options.now()),
     )
     const owner = row
-      ? this.options.owners.ownerByEmail(String(row.email))
+      ? await this.options.owners.ownerByEmail(String(row.email))
       : null
     if (!row || !owner)
       throw new OAuthError(
