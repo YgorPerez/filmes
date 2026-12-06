@@ -98,6 +98,7 @@ export const ReadDraft: Story = {
         similar: ['tt9001904'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
       },
       reading: {

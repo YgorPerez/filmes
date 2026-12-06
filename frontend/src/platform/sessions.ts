@@ -381,6 +381,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       triggers: asked.triggers && [...asked.triggers],
       unseen: asked.unseen,
       noSlow: asked.noSlow,
+      noViolence: asked.noViolence,
       noSad: asked.noSad,
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],

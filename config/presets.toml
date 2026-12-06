@@ -16,6 +16,7 @@
 #   language     idioma original (pt, en, fr...)
 #   unseen       só filmes que ninguém viu
 #   no_slow      nada lento
+#   no_violence  nada violento
 #   no_sad       nada triste
 # Um Clima fora de moods.toml ou uma chave de fora recusam o arquivo.
 #

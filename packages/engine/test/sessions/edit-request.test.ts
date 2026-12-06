@@ -224,6 +224,7 @@ describe('editSessionRequest', () => {
       moods: ['leve'],
       maxDuration: 130,
       noSlow: true,
+      noViolence: true,
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
@@ -238,6 +239,7 @@ describe('editSessionRequest', () => {
       count: 10,
       maxDuration: 130,
       noSlow: true,
+      noViolence: true,
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })

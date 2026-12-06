@@ -372,3 +372,13 @@ Filmes `tt90284NN`, com entidades `Q90284NN`, para o caminho de conteúdo por fo
 | Contraluz (9028403, 2013) | fotografia e produtor | a semente |
 | Luz Rasante (9028401) | fotografia, Íris Penha (Q9028401) | Contraluz (9028403) |
 | Bilheteria (9028402) | produtor, Nestor Gil (Q9028402) | Contraluz (9028403) |
+
+### Nada violento (#539)
+
+Filmes `tt90539NN`, Action no IMDb, para `no-violence.test.ts`. Têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas.
+
+| Filme | Tag do grupo `violent` | No `noViolence` |
+|---|---|---|
+| Tiro Cego (9053901) | violence 0,8 (Genome) | sai pelo Genome |
+| Troca de Tiros (9053902) | shootout, 12 usuários | sai pelo tags.csv |
+| Briga de Rua (9053903) | violence 0,6 (Genome) | abaixo do mínimo: fica |
