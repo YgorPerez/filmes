@@ -56,7 +56,7 @@ const key = (tag: string) =>
   /^[a-z0-9_-]+$/.test(tag) ? tag : JSON.stringify(tag)
 
 /** The file, sorted by tag. */
-export function formatTagLabels(all: ReadonlyMap<string, Entry>): string {
+function formatTagLabels(all: ReadonlyMap<string, Entry>): string {
   return (
     HEADER +
     [...all]
