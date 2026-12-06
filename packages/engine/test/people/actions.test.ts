@@ -5,8 +5,7 @@
 // `reconstruir`, these reload the Pessoas (`reloadPeople`), the loading
 // step of a rebuild; what a Declarado does to a Recomendação comes with the
 // Recomendação's port, so these check the rows it feeds.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import * as names from '../python-names.ts'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -27,7 +26,7 @@ import {
   type EngineServices,
   type Run,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, onSqlite, useFixture, type Fixture } from '../fixture.ts'
 
 // Sofia Rangel (Q9000018) directed Porão Escuro, A Casa do Fim and Risos de
 // Domingo.
@@ -40,11 +39,9 @@ const BARULHO = 'tt9000501'
 const PEQUENOS_MILAGRES = 'tt9000601'
 const CASA_CHEIA = 'tt9000602'
 
-const file = (fixture: Fixture, slug: string) =>
-  join(fixture.data, 'people', `${slug}.md`)
+const file = (slug: string) => doc('people', `${slug}.md`)
 
-const read = (fixture: Fixture, slug: string) =>
-  readFileSync(file(fixture, slug), 'utf8')
+const read = (fixture: Fixture, slug: string) => fixture.docs.read(file(slug))
 
 const frontmatter = (fixture: Fixture, slug: string) => {
   const text = read(fixture, slug)
@@ -304,7 +301,7 @@ describe('pessoa criar and ver', () => {
 describe('pessoa criar and ver', () => {
   test('ver shows the Vetos, Ajustes, open questions and imports of the file, with their fato_ids', async () => {
     const fixture = useFixture()
-    writeFileSync(file(fixture, 'carol'), CAROL_WITH_LISTS)
+    fixture.docs.write(file('carol'), CAROL_WITH_LISTS)
 
     const view = await fixture.ok(personView('carol'))
 
@@ -664,7 +661,7 @@ describe('pessoa declarar and relatar', () => {
 
   test('writing to the file keeps the free text', async () => {
     const fixture = useFixture()
-    writeFileSync(file(fixture, 'carol'), CAROL)
+    fixture.docs.write(file('carol'), CAROL)
 
     await fixture.ok(
       personReport({ person: 'carol', text: 'odeia filme lento' }),
@@ -849,7 +846,7 @@ describe('the Pessoa sync and the reload', () => {
         reaction: 'hate',
       }),
     )
-    writeFileSync(file(fixture, 'carol'), CAROL)
+    fixture.docs.write(file('carol'), CAROL)
     await fixture.ok(
       personReport({ person: 'carol', text: 'odeia filme lento' }),
     )
@@ -867,7 +864,7 @@ describe('the Pessoa sync and the reload', () => {
 describe('the Pessoa sync and the reload', () => {
   test('the reload reads Declarados, Relatos and Vetos from the file', async () => {
     const fixture = useFixture()
-    writeFileSync(file(fixture, 'carol'), CAROL)
+    fixture.docs.write(file('carol'), CAROL)
 
     await fixture.ok(reloadPeople)
 
@@ -915,8 +912,8 @@ describe('the Pessoa sync and the reload', () => {
 describe('the Pessoa sync and the reload', () => {
   test('a Veto on a tag group, an Ajuste and an open question are kept with their Portuguese values', async () => {
     const fixture = useFixture()
-    writeFileSync(
-      file(fixture, 'carol'),
+    fixture.docs.write(
+      file('carol'),
       `---
 name: Carol
 aliases: [Carol, Carolzinha, Carol]
@@ -955,8 +952,8 @@ imports: []
 
   test('a body line out of format is invalid data naming the file and the line', async () => {
     const fixture = useFixture()
-    writeFileSync(
-      file(fixture, 'carol'),
+    fixture.docs.write(
+      file('carol'),
       CAROL.replace('2025-03-01 · questionário', 'ontem, no questionário'),
     )
 
@@ -988,27 +985,32 @@ describe('the Pessoa sync and the reload', () => {
     ).toEqual([{ pessoa: 'quim', assunto: 'Q9000001' }])
   })
 
-  test('a sync the database refuses keeps the file and asks for a rebuild', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
-      Effect.gen(function* () {
-        yield* (yield* Sqlite).write((db) => db.exec('DROP TABLE relatos'))
-      }),
-    )
+  // Outside a git repository the git store keeps a file whose sync
+  // failed; the sqlite store rolls it back with the database.
+  test.skipIf(onSqlite)(
+    'a sync the database refuses keeps the file and asks for a rebuild',
+    async () => {
+      const fixture = useFixture()
+      await fixture.ok(
+        Effect.gen(function* () {
+          yield* (yield* Sqlite).write((db) => db.exec('DROP TABLE relatos'))
+        }),
+      )
 
-    const error = await errorOf(
-      fixture,
-      personReport({ person: 'teo', text: 'odeia filme lento' }),
-    )
+      const error = await errorOf(
+        fixture,
+        personReport({ person: 'teo', text: 'odeia filme lento' }),
+      )
 
-    expect(error).toEqual({
-      exitCode: 1,
-      code: 'outdated_database',
-      message:
-        'o arquivo da Pessoa foi salvo, mas o banco não aceitou a mudança (no such table: relatos): rode `reconstruir`',
-    })
-    expect(read(fixture, 'teo')).toContain('"odeia filme lento"')
-  })
+      expect(error).toEqual({
+        exitCode: 1,
+        code: 'outdated_database',
+        message:
+          'o arquivo da Pessoa foi salvo, mas o banco não aceitou a mudança (no such table: relatos): rode `reconstruir`',
+      })
+      expect(read(fixture, 'teo')).toContain('"odeia filme lento"')
+    },
+  )
 })
 
 describe('pessoa visto', () => {

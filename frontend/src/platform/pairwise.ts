@@ -35,7 +35,7 @@ import {
   sessionLinkSearch,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
-import { appEngine, logEngineError } from './engine'
+import { appLinkEngine, logEngineError } from './engine'
 import { formPoster, seeOther } from './form-post'
 import { cardsById, resolveSessionLink } from './session-link'
 import { fromThisSite } from './same-site'
@@ -248,5 +248,10 @@ export async function pairwiseDecisionAction(
 /** The route of a Presente's group pick (#415), for the app. */
 export const serveGroupPick = (request: Request) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return groupPickAction(request, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return groupPickAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }

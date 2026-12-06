@@ -415,6 +415,7 @@ export {
   type Markdown,
 } from './data/markdown.ts'
 export { formatRating, readRating, type ReadRating } from './data/rating.ts'
+export { accountLimits, type Limits } from './data/limits.ts'
 export {
   isMapping,
   isPyDate,
@@ -469,6 +470,7 @@ export {
   personFile,
   readPersonBySlug,
   readPeople,
+  readVisiblePeople,
   readPerson,
   resolvePerson,
   savePerson,
@@ -602,6 +604,23 @@ export {
   type PersonSession,
   type PersonSessions,
 } from './people/directory.ts'
+export {
+  normalizeEmail,
+  ownerByEmail,
+  personByEmail,
+  personByLoginSlug,
+  type PersonLogin,
+} from './people/logins.ts'
+export {
+  accountAccess,
+  accountIdByEmail,
+  accountLogin,
+  signIn,
+  type GoogleIdentity,
+  type SignIn,
+  type SignInOptions,
+} from './people/accounts.ts'
+export type { AccessRole, PersonAccess } from './data/accounts.ts'
 export {
   grantAccess,
   revokeAccess,
@@ -759,6 +778,13 @@ export {
 } from './catalog/model-tags.ts'
 export { withDatabaseFile } from './sqlite/Sqlite.ts'
 export { reloadData, type DataReload } from './data/reload.ts'
+export { importData, type DataImported } from './data/import.ts'
+export { exportData, type DataExported } from './data/export.ts'
+export {
+  nightlyBackup,
+  nightlyDelay,
+  type NightlyBackup,
+} from './data/nightly.ts'
 export {
   evaluate,
   evaluationsFolder,

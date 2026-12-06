@@ -8,7 +8,7 @@
 // the neighbours predict 8,31, an 8,84 once calibrated to his own Notas
 // (#210), and he has no Fact on it. The other films
 // they predict are ones he rated, with plenty of Evidence.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -32,7 +32,7 @@ import {
   type SessionRecommendation,
   type Vars,
 } from '../../src/index.ts'
-import { ROOT, useFixture, type Fixture } from '../fixture.ts'
+import { doc, ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { engineRecommendation } from './support.ts'
 
 const PEQUENOS_MILAGRES = 'tt9000601'
@@ -263,7 +263,7 @@ const session = async (
   ) as SessionRecommendation
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as {
     recommendation: Array<Record<string, unknown>>
   }
@@ -388,10 +388,8 @@ const pastBet = (
   date = '2026-11-19',
   owner = 'iara',
 ) => {
-  const folder = join(fixture.data, 'sessions')
-  mkdirSync(folder, { recursive: true })
-  writeFileSync(
-    join(folder, `${id}.md`),
+  fixture.docs.write(
+    doc('sessions', `${id}.md`),
     `---
 date: ${date}
 owner: ${owner}
@@ -500,9 +498,9 @@ describe('the bet record', () => {
     // Session file copied from the other workspace.
     const replay = useFixture()
     pastBet(replay, id, '')
-    const file = (f: Fixture) => join(f.data, 'sessions', `${id}.md`)
+    const file = doc('sessions', `${id}.md`)
     const replayDraw = () => bruno(replay, vars, { seed: 'next-session' })
-    writeFileSync(file(replay), readFileSync(file(fixture)))
+    replay.docs.write(file, fixture.docs.bytes(file))
     expect(bets(await replayDraw())).toEqual([])
 
     const reply = await answer(10)
@@ -519,7 +517,7 @@ describe('the bet record', () => {
         people: ['bruno'],
       }),
     )
-    writeFileSync(file(replay), readFileSync(file(fixture)))
+    replay.docs.write(file, fixture.docs.bytes(file))
     expect(bets(await replayDraw())).toEqual([[5, PEQUENOS_MILAGRES]])
   })
 })
@@ -764,10 +762,7 @@ describe('the bet record', () => {
       expect.objectContaining({ text: explanation, contribution: 0 }),
     )
     expect(
-      readFileSync(
-        join(fixture.data, 'sessions', `${out.session.id}.md`),
-        'utf8',
-      ),
+      fixture.docs.read(doc('sessions', `${out.session.id}.md`)),
     ).toContain(explanation)
     const model = await fixture.ok(
       billboardModel({ session: out.session.id }),
@@ -801,9 +796,9 @@ describe('the bet record', () => {
     const vars = betWeights(fixture)
     const out = await session(fixture, vars, { attendees: ['bruno'] })
     const id = out.session.id
-    const file = join(fixture.data, 'sessions', `${id}.md`)
-    const original = readFileSync(file, 'utf8')
-    writeFileSync(
+    const file = doc('sessions', `${id}.md`)
+    const original = fixture.docs.read(file)
+    fixture.docs.write(
       file,
       original.replace('bet: true', "bet: true\n  cautious_bet: 'false'"),
     )

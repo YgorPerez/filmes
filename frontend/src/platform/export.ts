@@ -75,10 +75,13 @@ export async function csvDownload(
 }
 
 /** The app's download: the logged-in Dono, the process's engine. */
-export const serveCsvDownload = (request: Request, format: ExportFormat) =>
+export const serveCsvDownload = async (
+  request: Request,
+  format: ExportFormat,
+) =>
   csvDownload(
     request,
-    currentOwner(request),
+    await currentOwner(request),
     exporterFromEngine(appEngine()),
     format,
   )

@@ -98,7 +98,7 @@ const queue = (fixture: Fixture, vars: Vars = TMDB_ON) =>
   fixture.ok(viewQueue, vars)
 
 const resolutionsText = (fixture: Fixture) =>
-  readFileSync(join(fixture.data, 'imports/letterboxd.md'), 'utf8')
+  fixture.docs.read('imports/letterboxd.md')
 
 /** Each film's `status` in imports/letterboxd.md, by name. */
 const statuses = (fixture: Fixture) => {
@@ -210,7 +210,7 @@ describe('importLetterboxd', () => {
     await addOlga(fixture)
     const zip = olgaZip()
     const first = await ok(importZip('olga', zip))
-    expect(readFileSync(join(fixture.data, first.file))).toEqual(zip)
+    expect(fixture.docs.bytes(first.file)).toEqual(zip)
     const view = await ok(personView('olga'))
     expect(view.imports).toEqual([
       {
@@ -470,7 +470,7 @@ describe('importLetterboxd', () => {
         },
       },
     })
-    expect(existsSync(join(fixture.data, 'imports'))).toBe(false)
+    expect(fixture.docs.exists('imports')).toBe(false)
     expect((await ok(personView('olga'))).imports).toEqual([])
   })
 })
@@ -488,7 +488,7 @@ describe('importLetterboxd', () => {
         )
       ).resolved.tmdb,
     ).toBe(1)
-    rmSync(join(fixture.data, 'imports/letterboxd.md'))
+    fixture.docs.remove('imports/letterboxd.md')
     await fixture.ok(reloadLetterboxd)
 
     const zip = zipOf([

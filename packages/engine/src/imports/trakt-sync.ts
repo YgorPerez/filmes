@@ -32,12 +32,11 @@ import {
   type TraktConnection,
 } from '../sources/Trakt.ts'
 import type { Transport } from '../sources/Source.ts'
-import { storeImport } from './stored.ts'
+import { storeImport, TRAKT_API_KIND } from './stored.ts'
 import {
   loadPersonTrakt,
   personTraktRows,
   requireImportTables,
-  TRAKT_API_KIND,
   TRAKT_KIND,
   traktFactCounts,
   type TraktFactCounts,

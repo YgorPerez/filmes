@@ -3,7 +3,7 @@
 // Session makes for its Presentes. Trakt answers from
 // tests/fixture/gravacoes/trakt (`get-<user>-<list>`), never the network:
 // Teo's profile is the same as his Raw Export in tests/fixture/trakt.
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -96,7 +96,7 @@ describe('syncTrakt', () => {
     expect(page.trakt).toEqual({ ratings: 2, seen: 1, watchlist: 0 })
     const [record] = page.imports.filter((i) => i.kind === 'trakt-api')
     expect(record?.original).toBe('@teo_trakt')
-    expect(existsSync(join(fixture.data, String(record?.file)))).toBe(true)
+    expect(fixture.docs.exists(String(record?.file))).toBe(true)
   })
 
   test('is one Fato with the ZIP of the same plays', async () => {
