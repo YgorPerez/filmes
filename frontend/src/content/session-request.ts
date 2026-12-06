@@ -12,10 +12,11 @@
 // `sem-lento`, `sem-violencia` (#539), `sem-tristeza`, `so-das-listas`
 // (checkboxes, #504), `sem-climas` (repeated, the Climas turned away, #272,
 // #346; a value may be a comma list), `com` (the people of the Com fulano,
-// Wikidata QIDs by comma, #650), and `serie` (`anterior` | `todos` |
-// `tanto-faz`, the Série na ordem, #165). `continuar` (a Session's id) is
-// "Continuar nela" (#548): the form goes to that Session's edit instead of
-// opening another.
+// Wikidata QIDs by comma, #650), `serie` (`anterior` | `todos` |
+// `tanto-faz`, the Série na ordem, #165), and `casa` (the slug of the Casa
+// the form was filled from, #489; its chip posts `usar-casa`). `continuar`
+// (a Session's id) is "Continuar nela" (#548): the form goes to that
+// Session's edit instead of opening another.
 
 import { all, field, oneOf, within } from './form-fields'
 import { PROGRAM_SAVE_REFUSALS } from './programs'
@@ -73,6 +74,8 @@ export type SessionRequestForm = {
   minVotes?: number
   watchlistOnly?: boolean
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
+  /** The Casa the form was filled from (#489), by slug. */
+  household?: string
 }
 
 /** Why not, in `?erro=`. */
@@ -263,7 +266,11 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
   })
 
 function read(form: FormData): SessionRequestForm {
-  return { ...attendeesAndRule(form), ...contextOf(form) }
+  return present({
+    ...attendeesAndRule(form),
+    ...contextOf(form),
+    household: field(form, 'casa'),
+  })
 }
 
 /** The form as the engine's request, or why the page refuses it. The
@@ -284,7 +291,7 @@ export function parseSessionRequest(
  * `SessionRequestEdit`). */
 export type SessionRequestEditForm = Omit<
   SessionRequestForm,
-  'attendees' | 'rule' | 'by'
+  'attendees' | 'rule' | 'by' | 'household'
 > & {
   /** The new group (#548); the current Presentes when left out. */
   attendees?: string[]
@@ -357,5 +364,6 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     ),
     watchlistOnly: checked(form, 'so-das-listas'),
     seriesOrder: seriesOrder(form),
+    household: field(form, 'casa'),
   })
 }

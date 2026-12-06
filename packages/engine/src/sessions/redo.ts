@@ -93,6 +93,8 @@ import { sessionRedoRequest } from './redo-request.ts'
 import { shortfallOf } from './shortfall.ts'
 import { yesFromEveryVoter } from './votes.ts'
 import { versionWarnings } from './warnings.ts'
+import { withHousehold } from './household.ts'
+import { withHouseholdCollection } from './household-collection.ts'
 
 /** An edit of a version that is no longer the current one. */
 const STALE_EDIT = 'a Sessão mudou; tente de novo'
@@ -460,7 +462,7 @@ const refuseNomination = (
 /** `recomendar`: the Recomendação, and the Session it opens or, with
  * `session`, redoes. */
 const recommendInSession = (
-  request: RecommendSessionRequest,
+  given: RecommendSessionRequest,
   expectedVersion?: number,
 ): Effect.Effect<
   SessionRecommendation,
@@ -468,6 +470,12 @@ const recommendInSession = (
   EngineServices | Run
 > =>
   Effect.gen(function* () {
+    const fromHousehold = yield* withHousehold(given)
+    const { household } = fromHousehold
+    const request = yield* withHouseholdCollection(
+      fromHousehold.request,
+      household?.slug,
+    )
     const requested = yield* requestCount(request)
     const keep = requestIds(request.keep)
     if (keep.length > 0 && !request.session)
@@ -558,7 +566,7 @@ const recommendInSession = (
           )
         : reused?.versioned
           ? yield* currentRef(reused.id)
-          : yield* openSession(stored, context, reused?.id)
+          : yield* openSession(stored, context, reused?.id, household?.slug)
     return { ...recommendation, session: ref, ...(reused && { reused: true }) }
   })
 

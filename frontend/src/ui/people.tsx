@@ -7,6 +7,8 @@ import {
 import type { PersonEntry } from '#/platform/people'
 import type { PeopleRefusal } from '#/content/people-search'
 import { personPath } from '#/content/paths'
+import { HOUSEHOLDS_PATH } from '#/content/household-form'
+import { buttonVariants } from './kit/button-variants'
 import { PEOPLE } from './people.copy'
 import { useFetchForm } from './kit/fetch-form'
 import { OwnerTag } from './kit/owner-tag'
@@ -126,6 +128,17 @@ export function PeopleList({
         <h1 className="font-display text-page-title">{PEOPLE.title}</h1>
         <p className="text-ink-2">{PEOPLE.lead}</p>
       </div>
+      {/* The Casas are groups of Pessoas (#487): their way in is here, so
+          the bar keeps its four tabs. */}
+      <a
+        href={HOUSEHOLDS_PATH}
+        className={buttonVariants({
+          variant: 'option',
+          className: 'self-start',
+        })}
+      >
+        {PEOPLE.households}
+      </a>
       {gone && <Alert>{PEOPLE.gone[gone]}</Alert>}
       {removed && <Notice>{PEOPLE.removed}</Notice>}
       {!people ? (

@@ -101,7 +101,9 @@ export const sessionRequestEditDraft = (id: string) =>
     const films = stored.find((c) => c['name'] === 'similar')?.['films']
     const people = stored.find((c) => c['name'] === 'with_person')?.['people']
     const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
-    const services = stored.find((c) => c['name'] === 'only_ours')?.['services']
+    const ours = stored.find((c) => c['name'] === 'only_ours')
+    const services = ours?.['services']
+    const household = ours?.['household']
     const mode = SERIES_ORDER_MODES.find(
       (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
     )
@@ -124,10 +126,13 @@ export const sessionRequestEditDraft = (id: string) =>
         exceptions.length > 0 && { exceptions: exceptions.map(String) }),
       ...(mode !== undefined &&
         mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
-      ...(Array.isArray(services) &&
-        services.length > 0 && {
-          onlyOurs: { services: services.map(Number) },
-        }),
+      ...(ours !== undefined && {
+        onlyOurs: {
+          services: Array.isArray(services) ? services.map(Number) : [],
+          // The Casa whose Coleção counts too (#656).
+          ...(typeof household === 'string' && { household }),
+        },
+      }),
     }
     return draft
   })

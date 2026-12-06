@@ -87,6 +87,16 @@ export const Nominated: Story = {
   },
 }
 
+/** Só o que temos let it in from the Casa's Coleção (#656). */
+export const InCollection: Story = {
+  args: { film: { ...FILM, collection: 'na coleção da Casa' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('na coleção da Casa'),
+    ).toBeVisible()
+  },
+}
+
 export const Bet: Story = {
   args: { film: BET!, first: false },
   render: (args) => <Marked {...args} />,
