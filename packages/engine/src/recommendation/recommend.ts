@@ -72,6 +72,7 @@ import {
   type ConstraintContext,
   type ConstraintSet,
   type RelaxedConstraint,
+  type TagRemoval,
 } from './constraints.ts'
 import { readConstraints, type ConstraintRequest } from './constraints/index.ts'
 import { criticsLines } from './critics.ts'
@@ -117,6 +118,7 @@ import {
 } from './signals/Signal.ts'
 import { individualUtility } from './utility.ts'
 import { applyVetoes, type VetoReport } from './vetoes.ts'
+import { removedInReach, type RemovedFilm } from './removed.ts'
 
 /** A Presente's Nota prevista [predicted rating] of a film (#174), from
  * her taste neighbours, calibrated to her own Notas (#210). */
@@ -191,6 +193,9 @@ export interface Recommendation {
   /** Only when the list came up short and a Restrição was relaxed to fill
    * it (#358): which, and how many of the films came in by it. */
   readonly relaxed?: ReadonlyArray<RelaxedConstraint>
+  /** Only in a Session's Recomendação, when a tag Restrição or a Veto by
+   * tag group took films out of the top (#537): which, and by what tag. */
+  readonly removed?: ReadonlyArray<RemovedFilm>
 }
 
 export interface RankOptions {
@@ -216,6 +221,9 @@ export interface RankOptions {
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
   readonly relax?: boolean
+  /** Record what the tag Restrições took out of the top (#537): the
+   * Session's Recomendação asks for it. */
+  readonly recordRemoved?: boolean
   /** One Pessoa's link at an unsaved level (the preview of an Ajuste). */
   readonly adjustment?: AdjustmentOverride
 }
@@ -302,6 +310,7 @@ interface Ranking {
   readonly vetoes: {
     readonly remaining: ReadonlyMap<string, Candidate>
     readonly acted: ReadonlyArray<VetoReport>
+    readonly removedByTag: ReadonlyMap<string, TagRemoval>
   }
   readonly asked: ConstraintSet
   readonly round: Round
@@ -1122,6 +1131,7 @@ const recommendation = (
     readonly group: GroupSatisfaction | null
     readonly warningsBefore: number
     readonly engineOrder: ReadonlyArray<string> | undefined
+    readonly tagRemoved: ReadonlyArray<RemovedFilm>
   },
 ): RankEffect<Recommendation> =>
   Effect.gen(function* () {
@@ -1167,7 +1177,37 @@ const recommendation = (
         engineOrder: done.engineOrder,
       }),
       ...relaxedIn(r, films),
+      ...(done.tagRemoved.length > 0 && { removed: done.tagRemoved }),
     }
+  })
+
+/** What the tag Restrições and the Vetos by tag group took out of the top
+ * (#537): the films they removed, ordered as the ones that passed, and
+ * merged into that order. */
+const tagRemovals = (
+  r: Ranking,
+  adjustment: ReadonlyMap<string, number>,
+  ordered: ReadonlyArray<Ordered>,
+): RankEffect<ReadonlyArray<RemovedFilm>> =>
+  Effect.gen(function* () {
+    if (!r.options.recordRemoved) return []
+    const by = new Map([...r.vetoes.removedByTag, ...r.asked.removedByTag])
+    const films = new Map(
+      [...by.keys()].flatMap((id) => {
+        const film = r.eligible.get(id)
+        return film === undefined ? [] : [[id, film] as const]
+      }),
+    )
+    if (films.size === 0) return []
+    const removed: Ranking = { ...r, round: { ...r.round, candidates: films } }
+    const signals = yield* signalEvidence(removed.round)
+    return removedInReach(
+      ordered,
+      orderFilms(removed, { ...signals, adjustment }).ordered,
+      r.weights.constraints.on_demand_reach,
+      by,
+      byKey,
+    )
   })
 
 /** The Restrições relaxed to let the placed films in, each with the films
@@ -1214,9 +1254,11 @@ export const rank = (
     const removed = yield* keptRemovals(r)
     const signals = yield* signalEvidence(r.round)
     const { group, adjustment } = yield* satisfactionOf(r)
+    const byRule = orderFilms(r, { ...signals, adjustment })
+    const tagRemoved = yield* tagRemovals(r, adjustment, byRule.ordered)
     const { ordered, unweighed, ofFilm } = yield* withCritics(
       r,
-      orderFilms(r, { ...signals, adjustment }),
+      byRule,
       signals.ofFilm,
     )
     const placement = yield* placeFilms(r, ordered, removed)
@@ -1243,6 +1285,7 @@ export const rank = (
       group,
       warningsBefore,
       engineOrder: placement.engineOrder,
+      tagRemoved,
     })
   })
 
@@ -1327,7 +1370,8 @@ export const requestCount = (
  * the Presentes resolved, the Regra checked, then `rank`. `seedOf` gives
  * the Aposta's seed from the Presentes when the request has none. */
 export const rankRequest = (
-  request: RecommendRequest & Pick<RankOptions, 'refillMoods' | 'relax'>,
+  request: RecommendRequest &
+    Pick<RankOptions, 'refillMoods' | 'relax' | 'recordRemoved'>,
   count: number,
   asked: ReadonlyArray<Constraint>,
   regenerate?: Regenerate,
@@ -1361,6 +1405,7 @@ export const rankRequest = (
             refillMoods: request.refillMoods,
           }),
           ...(request.relax && { relax: true }),
+          ...(request.recordRemoved && { recordRemoved: true }),
           ...(regenerate !== undefined && { regenerate }),
           ...(seed !== undefined && { seed }),
           ...(request.session != null && { session: request.session }),

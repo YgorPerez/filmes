@@ -20,8 +20,8 @@ import { text } from '../../sqlite/row.ts'
 import type { SQLInputValue } from 'node:sqlite'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import {
-  drop,
   filmsJson,
+  tagDrop,
   pass,
   type Constraint,
   type ConstraintModule,
@@ -53,7 +53,8 @@ const MIN_USERS: Record<SadSignal, keyof Weights['no_sad']> = {
 
 const marks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
 
-/** The films one signal marks, in Python's query order. These stay
+/** The films one signal marks, each with the tag (or the Wikidata
+ * item's label) that marks it, in Python's query order. These stay
  * catalog-wide: the tag and entity indexes keep them to a few thousand rows,
  * and filtering them to a 14k-id `json_each` cost more than it saved
  * (#129). */
@@ -62,29 +63,38 @@ const marked = (
   list: typeof SignalList.Type,
   minimums: Weights['no_sad'],
   signal: SadSignal,
-): Effect.Effect<string[], SqliteError> => {
+): Effect.Effect<Array<readonly [string, string]>, SqliteError> => {
   const tags = (list.tags ?? []).map((tag) => tag.toLowerCase())
   const items = list.wikidata ?? []
   const queries: Array<[string, SQLInputValue[]]> = [
     [
-      `SELECT filme_id FROM tags_movielens WHERE tag IN (${marks(tags)}) AND usuarios >= ?`,
+      `SELECT filme_id, tag FROM tags_movielens WHERE tag IN (${marks(tags)}) AND usuarios >= ?
+         ORDER BY usuarios DESC, tag`,
       [...tags, minimums[MIN_USERS[signal]]],
     ],
     [
-      `SELECT filme_id FROM genoma WHERE tag IN (${marks(tags)}) AND relevancia >= ?`,
+      `SELECT filme_id, tag FROM genoma WHERE tag IN (${marks(tags)}) AND relevancia >= ?
+         ORDER BY relevancia DESC, tag`,
       [...tags, minimums.min_relevance],
     ],
   ]
   if (items.length > 0)
     queries.push([
-      `SELECT filme_id FROM arestas WHERE predicado IN ('tema', 'baseado_em')
-         AND entidade_id IN (${marks(items)})`,
+      `SELECT a.filme_id, coalesce(e.rotulo, a.entidade_id) AS tag
+         FROM arestas a LEFT JOIN entidades e ON e.id = a.entidade_id
+         WHERE a.predicado IN ('tema', 'baseado_em')
+         AND a.entidade_id IN (${marks(items)})
+         ORDER BY tag`,
       [...items],
     ])
   return Effect.forEach(queries, ([sql, params]) =>
     db.all(sql, ...params),
   ).pipe(
-    Effect.map((results) => results.flat().map((row) => text(row, 'filme_id'))),
+    Effect.map((results) =>
+      results
+        .flat()
+        .map((row) => [text(row, 'filme_id'), text(row, 'tag')] as const),
+    ),
   )
 }
 
@@ -107,6 +117,7 @@ const passes = (filmId: string, hasTags: boolean) =>
 
 const noSad: Constraint = {
   name: 'no_sad',
+  byTag: true,
   toJson: () => ({}),
   stored: () => ({ name: 'no_sad' }),
   /** The films removed by signal. */
@@ -121,15 +132,16 @@ const noSad: Constraint = {
         'sadness',
         SadnessToml,
       )
-      const found = new Map<string, SadSignal>()
+      const found = new Map<string, readonly [SadSignal, string]>()
       for (const signal of SIGNALS)
-        for (const filmId of yield* marked(
+        for (const [filmId, tag] of yield* marked(
           context.db,
           lists[signal],
           context.weights.no_sad,
           signal,
         ))
-          if (films.has(filmId) && !found.has(filmId)) found.set(filmId, signal)
+          if (films.has(filmId) && !found.has(filmId))
+            found.set(filmId, [signal, tag])
       // Whether the film has any tag: two lookups on the `(filme_id, tag)`
       // index per film, instead of the catalog-wide UNION.
       const tagged = yield* context.db.all(
@@ -146,7 +158,7 @@ const noSad: Constraint = {
             filmId,
             signal === undefined
               ? passes(filmId, withTags.has(filmId))
-              : drop(signal),
+              : tagDrop(signal[1], signal[0]),
           ]
         }),
       )

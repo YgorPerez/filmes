@@ -6,7 +6,8 @@
 //
 // The edit replaces the request: a field it leaves out is a Restrição
 // removed, the inherited ones too (the similar goes with `noSimilar`, the
-// Série na ordem back to its default). The Presentes and the Regra stay
+// Série na ordem back to its default); the Exceções (#537) only add up, as
+// on any refazer. The Presentes and the Regra stay
 // the current version's; the size (`count`) is the form's, or the current
 // one when it leaves it out. Each film that stays keeps its number. A told
 // Session refuses (`closed_session`), and so do a Dono who is not among the
@@ -44,6 +45,7 @@ export type SessionRequestEdit = Pick<
   | 'noMoods'
   | 'onlyMoods'
   | 'seriesOrder'
+  | 'exceptions'
 > & {
   readonly moods: ReadonlyArray<string>
   /** The version the edit was made on; the current one when left out. */
@@ -83,6 +85,7 @@ export const sessionRequestEditDraft = (id: string) =>
       .filter(isMapping)
       .map((item) => yamlToJson(item) as Record<string, unknown>)
     const films = stored.find((c) => c['name'] === 'similar')?.['films']
+    const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
     const mode = SERIES_ORDER_MODES.find(
       (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
     )
@@ -99,6 +102,8 @@ export const sessionRequestEditDraft = (id: string) =>
       moods: asked.moods ?? [],
       ...(Array.isArray(films) &&
         films.length > 0 && { similar: films.map(String) }),
+      ...(Array.isArray(exceptions) &&
+        exceptions.length > 0 && { exceptions: exceptions.map(String) }),
       ...(mode !== undefined &&
         mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
     }
