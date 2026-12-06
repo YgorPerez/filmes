@@ -78,7 +78,8 @@ export interface WriteOptions {
   readonly message: string
 }
 
-const identity = (author: Author): Record<string, string> => ({
+/** The git author and committer of a commit by `author`. */
+export const identity = (author: Author): Record<string, string> => ({
   GIT_AUTHOR_NAME: author.name,
   GIT_AUTHOR_EMAIL: author.email,
   GIT_COMMITTER_NAME: author.name,
@@ -121,7 +122,7 @@ const discard = (root: string) =>
 
 /** Stages everything and commits it, by `options.author`; false when
  * there was nothing to commit. */
-export const commit = (root: string, options: WriteOptions) =>
+const commit = (root: string, options: WriteOptions) =>
   Effect.gen(function* () {
     yield* git(root, ['add', '--all'])
     const staged = yield* runGit(root, ['diff', '--cached', '--quiet'])
