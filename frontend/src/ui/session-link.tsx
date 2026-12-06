@@ -265,7 +265,8 @@ function LinkFilmRow({
         <FilmCover
           poster={film.card?.poster ?? null}
           title={film.title}
-          eager={first}
+          sizes="64px"
+          load={first ? 'priority' : 'lazy'}
           small
           className="w-full"
         />

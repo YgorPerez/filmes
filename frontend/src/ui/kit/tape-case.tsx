@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { TmdbImage, type ImageLoad } from './tmdb-image'
 
 // The tape's black case (DESIGN.md, Fita): 8px radius, a 5px border all
 // round, the cover inside (2:3, 3px radius). The case is the same black in
@@ -38,23 +39,28 @@ export function PosterCover({
   title,
   alt,
   fallback,
-  lazy = false,
+  sizes,
+  load = 'eager',
 }: {
   src: string | null
   title: string
   alt: string
   /** What a small case shows instead of the title. */
   fallback?: ReactNode
-  lazy?: boolean
+  /** The case's width on the page, for the poster's `srcset`. */
+  sizes: string
+  load?: ImageLoad
 }) {
   const [failed, setFailed] = useState<string | null>(null)
   if (src === null || failed === src)
     return fallback ?? <span aria-hidden="true">{title}</span>
   return (
-    <img
+    <TmdbImage
       src={src}
+      kind="poster"
+      sizes={sizes}
+      load={load}
       alt={alt}
-      loading={lazy ? 'lazy' : undefined}
       onError={() => setFailed(src)}
       ref={(img) => {
         if (img?.complete && img.naturalWidth === 0) setFailed(src)

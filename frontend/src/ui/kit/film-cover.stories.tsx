@@ -9,6 +9,7 @@ const meta = {
   args: {
     poster: null,
     title: 'Um Sonho de Liberdade',
+    sizes: '120px',
     className: 'w-[120px]',
   },
 } satisfies Meta<typeof FilmCover>
