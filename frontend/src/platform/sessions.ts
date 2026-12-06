@@ -423,6 +423,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       noSad: asked.noSad,
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
+      watchlistOnly: asked.watchlistOnly,
     },
     reading: null,
   }

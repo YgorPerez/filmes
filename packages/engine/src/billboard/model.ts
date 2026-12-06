@@ -17,7 +17,9 @@
 // poster, Portuguese title, synopsis) is rebuilt from the database and the
 // TMDB, which answers from the cache; so is the trailer (#289), a YouTube
 // link only when TMDB has one, and the synopsis falls back to the English
-// overview when TMDB has no pt-BR one (#385). The sources' attributions stay out, as in
+// overview when TMDB has no pt-BR one (#385); where to watch it in Brazil
+// (#478) is there only when TMDB knows the film, all kinds empty when it
+// has no entry for Brazil. The sources' attributions stay out, as in
 // the Markdown answer (the Dono's decision of 2026-11-21).
 //
 // In a version redone with `keep` (#59), a film that came in is `new`, and
@@ -94,6 +96,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
+import type { WatchProviders } from '../sources/WatchProviders.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { pyInt } from '../compat/fact-id.ts'
 import { additionsOf } from '../sessions/history.ts'
@@ -234,6 +237,9 @@ export interface BillboardFilm {
   /** The official trailer on YouTube (pt-BR, else English); absent with
    * none. */
   readonly trailer?: string
+  /** Where to watch it in Brazil (#478); absent when TMDB did not answer
+   * or does not know the film. */
+  readonly watchProviders?: WatchProviders
   readonly imdbRating: number | null
   /** "7,5", or null. */
   readonly imdbRatingText: string | null
@@ -249,6 +255,8 @@ export interface BillboardFilm {
   /** The critics' score saved with the version: "93% no Rotten
    * Tomatoes". */
   readonly critics?: ReadonlyArray<string>
+  /** "indicado por Teo" (#506), saved with the version. */
+  readonly nomination?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -298,6 +306,9 @@ export interface BillboardTonight {
    * voted, and the suggestion shows by itself; otherwise only a Dono who
    * asks for it sees it. */
   readonly waiting: ReadonlyArray<string>
+  /** Where to watch it in Brazil, its card's (#482); absent without a
+   * card or where the card has none. */
+  readonly watchProviders?: WatchProviders
 }
 
 /** A run of neighbouring films with the same Motivo, under its title. */
@@ -840,19 +851,22 @@ const sectionsOf = (
  * `sections`. */
 const tonightCard = (
   tonight: Tonight | null,
-  cards: ReadonlyArray<Pick<BillboardFilm, 'id' | 'title'>>,
+  cards: ReadonlyArray<Pick<BillboardFilm, 'id' | 'title' | 'watchProviders'>>,
   sections: ReadonlyArray<BillboardSection>,
 ): BillboardTonight | null => {
   if (tonight === null) return null
   const section = sections.find((s) => s.films.includes(tonight.film))
+  const card = cards.find((c) => c.id === tonight.film)
   return {
     film: tonight.film,
-    title:
-      cards.find((card) => card.id === tonight.film)?.title ?? tonight.title,
+    title: card?.title ?? tonight.title,
     reason:
       section === undefined || section.kind === 'other' ? null : section.title,
     confirmed: tonight.confirmed,
     waiting: tonight.waiting,
+    ...(card?.watchProviders !== undefined && {
+      watchProviders: card.watchProviders,
+    }),
   }
 }
 
@@ -921,12 +935,14 @@ const filmCard = (
     const tmdb = yield* Tmdb
     const trailer = yield* tmdb.trailer(film.id)
     const synopsis = yield* tmdb.synopsis(film.id)
+    const watchProviders = yield* tmdb.watchProviders(film.id)
     const recorded = listed.get(film.id)
     const labels = (key: string) =>
       listOf(recorded?.get(key)).filter((label) => typeof label === 'string')
     const awards = labels('awards')
     const curatedLists = labels('curated_lists')
     const critics = labels('critics')
+    const nomination = recorded?.get('nomination')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -954,6 +970,7 @@ const filmCard = (
       poster: header.poster ? header.poster.replace('/w185/', '/w500/') : null,
       imdbUrl: header.imdbUrl,
       ...(trailer !== null && { trailer }),
+      ...(watchProviders !== null && { watchProviders }),
       imdbRating: header.imdbRating,
       imdbRatingText:
         header.imdbRating === null ? null : imdbRatingLabel(header.imdbRating),
@@ -962,6 +979,7 @@ const filmCard = (
       ...(awards.length > 0 && { awards }),
       ...(curatedLists.length > 0 && { curatedLists }),
       ...(critics.length > 0 && { critics }),
+      ...(typeof nomination === 'string' && { nomination }),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(film, input.relayedByYou),

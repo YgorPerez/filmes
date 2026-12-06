@@ -600,6 +600,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   not_guest: 'indisponivel',
   // Not met on create: taking an imported film off the Lista do filmes (#564).
   imported_watchlist: 'indisponivel',
+  nomination_refused: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it

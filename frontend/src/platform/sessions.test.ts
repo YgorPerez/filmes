@@ -133,6 +133,7 @@ describe('parseSessionRequest', () => {
         ['sem-ja-visto', 'sim'],
         ['sem-lento', 'sim'],
         ['sem-tristeza', 'sim'],
+        ['so-das-listas', 'sim'],
         ['sem-climas', 'assustador, '],
         ['serie', 'todos'],
       ]),
@@ -155,6 +156,7 @@ describe('parseSessionRequest', () => {
         noSlow: true,
         noSad: true,
         noMoods: ['assustador'],
+        watchlistOnly: true,
         seriesOrder: 'all',
       } satisfies SessionRequestForm,
     })
