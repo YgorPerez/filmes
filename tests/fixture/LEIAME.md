@@ -238,6 +238,8 @@ Os filmes `tt90058NN` (#58) não têm diretor nem Nota, e ficam entre os só com
 
 As Séries de TV (#514) vêm de `ratings-shows.json` (Vila Serena com 9; Série Perdida, fora do Catálogo), `ratings-episodes.json` (T1E1 de Vila Serena com 7 e os três episódios de O Vale Calado com 8, 6 e 10, o último sem IMDb: a mediana dá a Nota derivada 8), `watched-history-2.json` (T1E1 de Vila Serena visto duas vezes, T1E2 sem IMDb, achado pela temporada e pelo número, e T1E1 de O Vale Calado) e `watchlist-shows.json` (Estação Norte). `watched-shows.json` é o resumo, que só vale sem histórico.
 
+A leitura pela API (#515) responde de `gravacoes/trakt/`: o perfil `teo_trakt` tem as mesmas séries e episódios (`history-episodes-1` é o `watched-history-2.json`), o `teo_sem_episodios` é o mesmo perfil com o histórico de episódios fora do ar (HTTP 503) e a conta conectada (`me`) não tem série nenhuma.
+
 ## CSV de avaliações do IMDb
 
 `imdb/vera.csv` está no formato do "Your Ratings" > Export do IMDb, com as colunas que `exportRatings` escreve (#285). A Vera não tem Nota na fixture; os testes importam o CSV para ela ou para uma Pessoa criada no teste.

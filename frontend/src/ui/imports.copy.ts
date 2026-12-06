@@ -31,6 +31,8 @@ type Gave = {
    * from the films. */
   shows?: number
   episodes?: number
+  /** A list of her Trakt shows did not answer the read (#515). */
+  showsMissing?: boolean
 }
 
 /** "Maré Baixa (2015), de 9 para 1". */
@@ -104,6 +106,21 @@ const tv = ({ shows = 0, episodes = 0 }: Gave) => {
   return parts.length === 0 ? '' : ` Séries de TV: entraram ${andList(parts)}.`
 }
 
+const tvCame = ({ shows = 0, episodes = 0 }: Gave) => shows + episodes > 0
+
+/** The head of a Trakt read: what came of the films. */
+const synced = (done: Gave) =>
+  done.facts > 0
+    ? `${entered('Trakt lido', done)}.`
+    : tvCame(done)
+      ? 'Trakt lido: nenhum filme novo.'
+      : 'Trakt lido: nada novo desde a última vez.'
+
+const showsMissing = (done: Gave) =>
+  done.showsMissing === true
+    ? ' As séries não vieram desta vez: ficou o que já estava.'
+    : ''
+
 /** A site's films in the words of its notice: "2 Notas", "1 Já visto",
  * "1 filme na watchlist", the ones there are. */
 const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
@@ -175,11 +192,9 @@ export const PERSON_IMPORTS = {
       `${entered('O backup do TV Time entrou', done)}.${left(done.outside)}`,
     repetido: () => 'Esse arquivo já tinha entrado antes: nada mudou.',
     sincronizado: (done: Gave) =>
-      done.facts === 0
-        ? `Trakt lido: nada novo desde a última vez.${left(done.outside)}`
-        : `${entered('Trakt lido', done)}.${left(done.outside)}`,
+      `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
     reconectar: (done: Gave) =>
-      `O Trakt recusou a conexão, então o perfil público foi lido: ${done.facts === 0 ? 'nada novo desde a última vez' : gave(done)}.${left(done.outside)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
+      `O Trakt recusou a conexão, então o perfil público foi lido: ${done.facts === 0 ? (tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez') : gave(done)}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
     removido: (done: Gave) =>
       done.facts === 0
         ? 'Import tirado. Nada saiu do gosto: outro import trazia o mesmo.'

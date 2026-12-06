@@ -526,6 +526,31 @@ describe('PersonImportsScreen', () => {
     ).toBe(
       'O ZIP do Trakt entrou: nada novo, esses filmes já estavam aqui. Séries de TV: entraram 1 episódio.',
     )
+    // The Trakt read by the API says the same of its shows (#515).
+    expect(
+      COPY.notices.sincronizado({
+        facts: 0,
+        ratings: 0,
+        seen: 0,
+        shows: 1,
+        episodes: 2,
+      }),
+    ).toBe(
+      'Trakt lido: nenhum filme novo. Séries de TV: entraram 1 série e 2 episódios.',
+    )
+    expect(
+      COPY.notices.sincronizado({
+        facts: 1,
+        ratings: 1,
+        seen: 0,
+        showsMissing: true,
+      }),
+    ).toBe(
+      'Trakt lido: entraram 1 Nota nova. As séries não vieram desta vez: ficou o que já estava.',
+    )
+    expect(COPY.notices.sincronizado({ facts: 0, ratings: 0, seen: 0 })).toBe(
+      'Trakt lido: nada novo desde a última vez.',
+    )
     expect(COPY.notices.rss({ facts: 5, ratings: 0, seen: 3 })).toBe(
       'Perfil do Letterboxd lido: entraram 3 Já vistos novos.',
     )

@@ -312,13 +312,12 @@ export const readTraktTv = (content: Uint8Array): TraktTv => {
   }
 }
 
-/** The rows of a kept snapshot of a Trakt profile read by the API (#269):
- * one JSON object with `user` (`me` or the public username) and the lists
- * `history`, `ratings` and `watchlist`, read as the export's files. */
-export const readTraktSnapshot = (
+/** A kept snapshot of a Trakt profile, its lists by key: throws the
+ * `EngineError` of a file that does not read. */
+export const snapshotLists = (
   name: string,
   content: Uint8Array,
-): TraktRow[] => {
+): Record<string, unknown> => {
   let snapshot: unknown
   try {
     snapshot = JSON.parse(Buffer.from(content).toString('utf8'))
@@ -327,7 +326,17 @@ export const readTraktSnapshot = (
   }
   if (typeof snapshot !== 'object' || snapshot === null)
     throw invalid(`${name}: o JSON deve conter um objeto`)
-  const lists = snapshot as Record<string, unknown>
+  return snapshot as Record<string, unknown>
+}
+
+/** The rows of a kept snapshot of a Trakt profile read by the API (#269):
+ * one JSON object with `user` (`me` or the public username) and the lists
+ * `history`, `ratings` and `watchlist`, read as the export's files. */
+export const readTraktSnapshot = (
+  name: string,
+  content: Uint8Array,
+): TraktRow[] => {
+  const lists = snapshotLists(name, content)
   const read = (key: string, field: DateField) =>
     rowsOf(
       Buffer.from(JSON.stringify(lists[key] ?? [])),
@@ -339,4 +348,34 @@ export const readTraktSnapshot = (
     ...read('ratings', 'rated_at'),
     ...read('watchlist', 'listed_at'),
   ]
+}
+
+/** The snapshot's lists of the Séries de TV (#515), each as the export file
+ * of the same items. */
+const SNAPSHOT_TV: ReadonlyArray<readonly [string, DateField]> = [
+  ['episodeHistory', 'watched_at'],
+  ['showRatings', 'rated_at'],
+  ['episodeRatings', 'rated_at'],
+  ['showWatchlist', 'listed_at'],
+]
+
+/** The shows and episodes of a kept snapshot, read as `readTraktTv` reads
+ * an export's (#515), and whether it has the show watchlist: a snapshot
+ * read before #515, or whose watchlist did not answer, has none. */
+export const readTraktSnapshotTv = (
+  name: string,
+  content: Uint8Array,
+): TraktTv & { readonly hasWatchlist: boolean } => {
+  const lists = snapshotLists(name, content)
+  const read = SNAPSHOT_TV.map(([key, field]) => {
+    const items = lists[key]
+    return Array.isArray(items)
+      ? tvOf(Buffer.from(JSON.stringify(items)), field)
+      : { shows: [], episodes: [] }
+  })
+  return {
+    shows: read.flatMap((r) => r.shows),
+    episodes: read.flatMap((r) => r.episodes),
+    hasWatchlist: Array.isArray(lists['showWatchlist']),
+  }
 }

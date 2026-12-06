@@ -7,6 +7,12 @@
 // imported from a ZIP and from the API is one Fato. Each snapshot holds the
 // whole profile, so a new one replaces the one before.
 //
+// The Séries de TV come too (#515): the show Notas and watchlist load as
+// the ZIP's, and the episodes go into her episode history (#513), so an
+// episode seen in a ZIP and by the API is one Fato. A list of the shows
+// that fails is a warning: the films still load, and the snapshot keeps
+// that list from the one before.
+//
 // It runs from the import page ("Sincronizar agora", or a username) and when
 // a new Session opens, for each Presente with a connection or a username
 // (`syncAttendeesTrakt`).
@@ -27,21 +33,28 @@ import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import {
   readTraktLists,
   TRAKT_REVOKED,
+  TRAKT_SHOW_LISTS,
   TraktAccess,
   traktRevokedWarning,
   type TraktConnection,
 } from '../sources/Trakt.ts'
 import type { Transport } from '../sources/Source.ts'
-import { storeImport } from './stored.ts'
+import { attempt } from './attempt.ts'
+import { storedImports, storeImport } from './stored.ts'
+import { readTraktSnapshotTv, snapshotLists } from './trakt-export.ts'
 import {
   loadPersonTrakt,
+  mergeTraktEpisodes,
   personTraktRows,
   requireImportTables,
   TRAKT_API_KIND,
   TRAKT_KIND,
   traktFactCounts,
+  traktShowCounts,
+  type TraktEpisodesImported,
   type TraktFactCounts,
   type TraktReport,
+  type TraktShowCounts,
 } from './trakt.ts'
 import { tasteChange, tasteSnapshot, type TasteChange } from './taste-change.ts'
 
@@ -83,10 +96,18 @@ export interface TraktSync extends TraktReport {
   readonly newFile: boolean
   readonly facts: TraktFactCounts
   readonly newFacts: TraktFactCounts
+  /** The same for the Séries de TV (#515). */
+  readonly showFacts: TraktShowCounts
+  readonly newShowFacts: TraktShowCounts
+  readonly episodes: TraktEpisodesImported
   /** What she sees on her Notas: new, changed and repeated Notas (#274). */
   readonly changes: TasteChange
   readonly attributions: readonly Attribution[]
   /** Trakt refused her grant: read by her username, she must reconnect. */
+  readonly revoked?: true
+  /** A list of her shows did not answer: they stay as they were. */
+  readonly showsMissing?: true
+  /** Her reconnection, or the shows that did not come. */
   readonly warnings?: readonly string[]
 }
 
@@ -124,6 +145,19 @@ const dropOlderSnapshots = (person: Person, kept: string) =>
       yield* store.remove(pyStrValue(record.get('file') ?? null))
     return updated
   })
+
+/** What she is told when a list of her shows did not answer (#515). */
+const showsFailedWarning = (name: string, reason: string) =>
+  `As séries do Trakt de ${name} não vieram (o Trakt não respondeu: ${reason}); ficou o que já estava.`
+
+/** The lists of her latest snapshot, or none. */
+const latestSnapshot = (person: Person) =>
+  Effect.map(
+    storedImports(person, TRAKT_API_KIND, (path, content) =>
+      attempt(() => snapshotLists(path, content)),
+    ),
+    (all) => all.at(-1) ?? {},
+  )
 
 /** Reads her Trakt by `user`, or with `token`, or by the username she was
  * linked to, and keeps it. */
@@ -176,7 +210,18 @@ const readTrakt = (
         `o perfil ${user} do Trakt é privado`,
         'trakt_private',
       )
-    const content = Buffer.from(`${JSON.stringify({ user, ...lists })}\n`)
+    const { shows, showsFailed, ...films } = lists
+    // A list of the shows that did not answer: the one before, if any.
+    const before = showsFailed === null ? {} : yield* latestSnapshot(person)
+    const kept = Object.fromEntries(
+      TRAKT_SHOW_LISTS.flatMap((key) => {
+        const list = shows[key] ?? before[key]
+        return Array.isArray(list) ? [[key, list]] : []
+      }),
+    )
+    const content = Buffer.from(
+      `${JSON.stringify({ user, ...films, ...kept })}\n`,
+    )
     const writer = yield* DataStore
     return yield* writer.transaction(
       { author: input.author, message: `sync trakt ${person.slug}: ${user}` },
@@ -184,6 +229,7 @@ const readTrakt = (
         Effect.gen(function* () {
           yield* requireImportTables(db)
           const before = yield* traktFactCounts(db, person.slug)
+          const showsBefore = yield* traktShowCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
           const kept = yield* storeImport(
             person,
@@ -198,7 +244,15 @@ const readTrakt = (
             current,
             yield* personTraktRows(current),
           )
+          const episodes = yield* mergeTraktEpisodes(
+            db,
+            current,
+            yield* attempt(
+              () => readTraktSnapshotTv(kept.file, content).episodes,
+            ),
+          )
           const after = yield* traktFactCounts(db, person.slug)
+          const showsAfter = yield* traktShowCounts(db, person.slug)
           const done: TraktSync = {
             ...report,
             person: person.slug,
@@ -212,7 +266,17 @@ const readTrakt = (
               seen: after.seen - before.seen,
               watchlist: after.watchlist - before.watchlist,
             },
+            showFacts: showsAfter,
+            newShowFacts: {
+              ratings: showsAfter.ratings - showsBefore.ratings,
+              watchlist: showsAfter.watchlist - showsBefore.watchlist,
+            },
+            episodes,
             attributions: [TRAKT_ATTRIBUTION],
+            ...(showsFailed !== null && {
+              showsMissing: true,
+              warnings: [showsFailedWarning(person.name, showsFailed)],
+            }),
           }
           return done
         }),
@@ -254,7 +318,11 @@ export const syncTrakt = (
       author: input.author,
       unlinked: warning,
     })
-    return { ...read, warnings: [warning] }
+    return {
+      ...read,
+      revoked: true,
+      warnings: [warning, ...(read.warnings ?? [])],
+    }
   })
 
 const SESSION_WARNING = (name: string) =>
@@ -299,6 +367,7 @@ export const syncAttendeesTrakt = (
       )
       if (Result.isFailure(synced))
         warnings.push(SESSION_WARNING(person.value.name))
+      else warnings.push(...(synced.success.warnings ?? []))
     }
     return warnings
   })
