@@ -209,7 +209,12 @@ function Tile({
         onClick={() => !dim && onToggle(tile)}
         className={`relative flex flex-col gap-xs rounded-case text-left ${picked ? 'ring-4 ring-ink ring-offset-2 ring-offset-surface' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
       >
-        <FilmCover poster={tile.poster} title={tile.title} className="w-full" />
+        <FilmCover
+          poster={tile.poster}
+          title={tile.title}
+          sizes="(min-width: 1024px) 15vw, (min-width: 640px) 23vw, 31vw"
+          className="w-full"
+        />
         {picked && (
           <span
             aria-hidden

@@ -342,7 +342,8 @@ function Suggestion({
               src={candidate.poster}
               title={label}
               alt={QUEUE.poster(label)}
-              lazy
+              sizes="80px"
+              load="lazy"
               fallback={
                 <span aria-hidden="true" className="line-clamp-6">
                   {label}
