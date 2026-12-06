@@ -85,6 +85,7 @@ import { readRefillComments, refillConstraints } from './refill-comments.ts'
 import { sessionRedoRequest } from './redo-request.ts'
 import { shortfallOf } from './shortfall.ts'
 import { yesFromEveryVoter } from './votes.ts'
+import { versionWarnings } from './warnings.ts'
 
 /** An edit of a version that is no longer the current one. */
 const STALE_EDIT = 'a Sessão mudou; tente de novo'
@@ -473,11 +474,16 @@ const recommendInSession = (
       recommendation.moods,
       asked,
     )
+    // The version keeps only the Recomendação's own warnings (#550).
+    const stored = {
+      ...recommendation,
+      warnings: versionWarnings(ranked.warnings),
+    }
     const ref =
       session !== undefined && regenerate !== undefined
         ? yield* redoSession(
             session,
-            recommendation,
+            stored,
             context,
             regenerate.swapped,
             requestIds(asking.swap),
@@ -485,7 +491,7 @@ const recommendInSession = (
           )
         : reused?.versioned
           ? yield* currentRef(reused.id)
-          : yield* openSession(recommendation, context, reused?.id)
+          : yield* openSession(stored, context, reused?.id)
     return { ...recommendation, session: ref, ...(reused && { reused: true }) }
   })
 

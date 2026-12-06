@@ -156,6 +156,10 @@ describe('recomendar --sessao (test_refazer_sessao)', () => {
           title: f.title,
           reason: filmReason(f.evidence),
         })),
+        // The Recomendação's warnings, for the Cartaz (#550).
+        warnings: [
+          'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse',
+        ],
       },
     ])
     expect(body.split('## Recomendação')).toHaveLength(2)

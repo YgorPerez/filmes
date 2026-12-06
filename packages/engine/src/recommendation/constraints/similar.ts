@@ -230,6 +230,10 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
   }
 }
 
+/** The Parecido's warning of a short list: the Session's Falta says it. */
+export const isShortSimilarWarning = (warning: string): boolean =>
+  /^só \d+ parecidos? com .+ passa(?:ram|ou) nas Restrições$/.test(warning)
+
 export const similarModule: ConstraintModule<SimilarRequest> = {
   name: 'similar',
   read: (request) =>
