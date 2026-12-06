@@ -402,12 +402,13 @@ async function quickLinks(
   page: FeedbackSession,
   linkOf: (session: string, person: string) => Promise<string | null>,
 ): Promise<QuickLink[]> {
-  const links: QuickLink[] = []
-  for (const { person, name, owner } of page.attendees) {
-    const url = owner ? null : await linkOf(id, person)
-    if (url !== null) links.push({ person, name, url })
-  }
-  return links
+  const links = await Promise.all(
+    page.attendees.map(async ({ person, name, owner }) => {
+      const url = owner ? null : await linkOf(id, person)
+      return url === null ? null : { person, name, url }
+    }),
+  )
+  return links.filter((link): link is QuickLink => link !== null)
 }
 
 /** The form's route for the app: the logged-in Dono, the process's
