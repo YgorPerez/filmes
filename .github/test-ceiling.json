@@ -56,7 +56,7 @@
     "packages/engine/test/recommendation/content.test.ts": 7,
     "packages/engine/test/sessions/edit-request.test.ts": 7,
     "packages/engine/test/sources/recorded.test.ts": 7,
-    "frontend/src/platform/auth.test.ts": 6,
+    "frontend/src/platform/auth.test.ts": 8,
     "packages/engine/test/data-reload.test.ts": 6,
     "packages/engine/test/recommendation/watchlist.test.ts": 6,
     "packages/engine/test/sessions/guest.test.ts": 6,
@@ -65,6 +65,7 @@
     "packages/engine/test/data/limits.test.ts": 10,
     "packages/engine/test/data/nightly.test.ts": 7,
     "packages/engine/test/reading/request-reading.test.ts": 10,
-    "packages/engine/test/people/delete-account.test.ts": 8
+    "packages/engine/test/people/delete-account.test.ts": 8,
+    "packages/engine/test/tmdb-extras.test.ts": 13
   }
 }
