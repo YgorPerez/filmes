@@ -360,6 +360,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
       scales,
       ...(options.session !== undefined && { session: options.session }),
+      yearAsked: (options.constraints ?? []).some((c) => c.name === 'year'),
     }
     return {
       db,
