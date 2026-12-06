@@ -280,6 +280,35 @@ describe('recommend', () => {
     })
   })
 
+  test('nominate puts the film of a Presente after the Mantidos, with who nominated it', async () => {
+    const { ok } = await connect(useFixture())
+    const first = await ok('recommend', { attendees: ['dono', 'iara'] })
+    const wider = await ok('recommend', {
+      attendees: ['dono', 'iara'],
+      count: 10,
+    })
+    const shown = first.films.map((f: Film) => f.id)
+    const film = wider.films.find((f: Film) => !shown.includes(f.id))
+
+    const redone = await ok('recommend', {
+      attendees: ['dono', 'iara'],
+      session: first.session.id,
+      keep: shown,
+      nominate: { person: 'iara', film: film.id },
+    })
+
+    assert.deepEqual(
+      redone.films.map((f: Film) => f.id),
+      [...shown, film.id],
+    )
+    assert.deepEqual(redone.films[5].nominatedBy, ['iara'])
+    assert.ok(
+      redone.films[5].filmLines.some(
+        (line: { text: string }) => line.text === 'indicado por Iara',
+      ),
+    )
+  })
+
   test('session redoes the Recomendação in the same open Session', async () => {
     const { ok } = await connect(useFixture())
     const first = await ok('recommend', {

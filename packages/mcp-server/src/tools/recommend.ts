@@ -136,6 +136,17 @@ export default defineTool({
         'com session: filmes que o Dono trocou, gravados como Trocados da Sessão antes de refazer; não voltam mais nela. ' +
           '"Nenhum desses, quero outros" no chat: passe todos os da tela',
       ),
+    nominate: z
+      .object({
+        person: person.describe('o Presente que indica (slug)'),
+        film: imdbId.describe('o filme indicado (tt... do IMDb)'),
+      })
+      .optional()
+      .describe(
+        'com session: um Presente indica um filme para a Sessão. Se passa nos Vetos de todos e nas Restrições, entra logo depois ' +
+          'dos mantidos (sem tirar nenhum) com a linha "indicado por X" em `filmLines` e `nominatedBy` no filme; não é Fato nem grava gosto. ' +
+          'Se não passa, nada muda e o erro diz por quê. Uma indicação aberta por Presente na Sessão: a nova substitui a dela, e os refazeres seguintes a mantêm',
+      ),
     refillComments: z
       .array(z.string())
       .optional()

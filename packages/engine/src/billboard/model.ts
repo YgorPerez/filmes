@@ -255,6 +255,8 @@ export interface BillboardFilm {
   /** The critics' score saved with the version: "93% no Rotten
    * Tomatoes". */
   readonly critics?: ReadonlyArray<string>
+  /** "indicado por Teo" (#506), saved with the version. */
+  readonly nomination?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -940,6 +942,7 @@ const filmCard = (
     const awards = labels('awards')
     const curatedLists = labels('curated_lists')
     const critics = labels('critics')
+    const nomination = recorded?.get('nomination')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -976,6 +979,7 @@ const filmCard = (
       ...(awards.length > 0 && { awards }),
       ...(curatedLists.length > 0 && { curatedLists }),
       ...(critics.length > 0 && { critics }),
+      ...(typeof nomination === 'string' && { nomination }),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(film, input.relayedByYou),
