@@ -97,6 +97,7 @@ import {
   type RemovalCause,
   type Regenerate,
 } from './kept.ts'
+import { betFits, onlyMoodsOf } from './bet-fit.ts'
 import { resolveMoods } from './moods.ts'
 import {
   DEFAULT_RULE,
@@ -670,6 +671,8 @@ const drawBet = (
     readonly pool: ReadonlyArray<Ordered>
     readonly candidates: ReadonlyArray<Ordered>
     readonly regular: ReadonlyArray<Ordered>
+    /** The films on the list the bet completes (#528). */
+    readonly listed: ReadonlyArray<string>
   },
 ): RankEffect<BetFill> =>
   Effect.gen(function* () {
@@ -677,10 +680,21 @@ const drawBet = (
     const { weights } = r
     const taken = new Set(regular.map((item) => item.film.id))
     const byId = new Map(candidates.map((item) => [item.film.id, item]))
+    const open = candidates.filter((item) => !taken.has(item.film.id))
+    const fit = yield* betFits(
+      r.db,
+      weights.bet,
+      {
+        moods: r.round.moods,
+        onlyMoods: yield* onlyMoodsOf(r.options.constraints ?? []),
+      },
+      open.map((item) => item.film),
+      draw.listed,
+    )
     const drawn = drawBets(
       seed,
-      candidates
-        .filter((item) => !taken.has(item.film.id))
+      open
+        .filter((item) => fit.has(item.film.id))
         .flatMap((item) => betOdds.get(item.film.id) ?? []),
       weights.bet.min_predicted,
       policy.floors,
@@ -741,6 +755,7 @@ const withBet = (
       pool,
       candidates,
       regular,
+      listed: [...chosen, ...regular].map((item) => item.film.id),
     })
   })
 
