@@ -648,7 +648,7 @@ test('reads the ids from one dump per property', async () => {
     const ids = JSON.parse(
       readFileSync(join(RECORDED, 'catalogo/wikidata-ids.json'), 'utf8'),
     ) as { results: { bindings: Array<{ p: { value: string } }> } }
-    const split = ['P345', 'P4947', 'P6127', 'P4983', 'P577'].map(
+    const split = ['P345', 'P4947', 'P6127', 'P4983', 'P577', 'P4835'].map(
       (property) =>
         [
           `wikidata-ids-${property}.json.gz`,

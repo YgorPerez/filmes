@@ -874,7 +874,8 @@ describe('importsFromEngine, TV Time', () => {
   it('imports the backup as the Dono, and its film without an id waits in the queue', async () => {
     const { imports, ok, log } = useImportsRepo()
     // Six Fatos: two Notas, one film seen without a Nota, one in the
-    // watchlist (the other Já vistos are of the films with a Nota).
+    // watchlist (the other Já vistos are of the films with a Nota). Apart,
+    // its shows.json (#517): a Série de TV on the list and three episodes.
     expect(await ok(imports.run('quim', TVTIME, AUTHOR))).toEqual({
       notice: 'tvtime',
       facts: 6,
@@ -885,6 +886,8 @@ describe('importsFromEngine, TV Time', () => {
       repeated: 0,
       watchlist: 1,
       outside: 1,
+      shows: 1,
+      episodes: 3,
     })
     const page = await ok(imports.page('quim'))
     expect(page.tvtime).toEqual({

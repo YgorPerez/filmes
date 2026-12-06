@@ -866,8 +866,8 @@ const FACT_NAMES: Readonly<Record<FactTable, keyof FactCounts>> = {
   watchlist: 'watchlist',
 }
 
-/** The Pessoa's Fatos of an import kind (`letterboxd`, or `tvtime`). */
-export const countFacts = (
+/** The Pessoa's Letterboxd Fatos. */
+const countFacts = (
   db: Connection,
   slug: string,
   kind: string = LETTERBOXD_KIND,

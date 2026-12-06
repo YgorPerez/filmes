@@ -276,15 +276,24 @@ A leitura pela API (#515) responde de `gravacoes/trakt/`: o perfil `teo_trakt` t
 - Vento Norte (2020) fica na fila com os dois candidatos do TMDB, a mesma entrada da Olga.
 - Filme Perdido tem `release_date` 0001-01-01 e fica na fila sem ano.
 - Jardim Suspenso é `towatch`: vai para a watchlist.
-- "Cais, Episódio 1" é um episódio e fica de fora.
-- Iscas, que o import nunca lê nem guarda: `emotions-live-votes.csv` (mesmo cabeçalho das notas, daria "wow" ao Farol), `access_token.csv` e `auth-prod-login.csv` (credenciais) e `tracking-prod-records-v2.csv` (episódios). Cada uma tem um texto `*-NAO-LER` que o teste procura na cópia guardada.
+- "Cais, Episódio 1" é um episódio do formato antigo, sem ID de série, e fica de fora.
+- Iscas, que o import nunca lê nem guarda: `emotions-live-votes.csv` (mesmo cabeçalho das notas, daria "wow" ao Farol), `access_token.csv` e `auth-prod-login.csv` (credenciais). Cada uma tem um texto `*-NAO-LER` que o teste procura na cópia guardada.
+
+`tracking-prod-records-v2.csv` tem as Séries de TV (#517), com o cabeçalho real (pesquisa #508): a série pelo ID do TheTVDB (`s_id`), o episódio por `s_no`, `ep_no` e `ep_id`. O `key` e o `uuid` levam `CONTA-NAO-LER`, que a cópia guardada não pode ter, nem `user_id` nem a linha `tracking-stats`. As notas de episódio estão em `ratings-live-votes.csv`, pelo `episode_id`.
+
+- Vila Serena (TheTVDB 390701) e Estação Norte (390703) se acham pelo P4835 de `catalogo/metadados_wikidata.csv`; O Vale Calado (390702), pelo `/find` do TMDB gravado (`find-tvdb-390702`, `externos-tv-9502`); Série Perdida (399999) não se acha e fica no relatório.
+- Vila Serena: T1E1 em 2021-02-04 ("ok", 6) e revisto em 2023, T1E2 ("great", 8), T2E1 só com `season_number` e `episode_number`, do formato antigo ("wow", 10), o especial T0E1 e um T4E1 que não está em `episodios`. Sem Nota da série, a mediana 8 vira a Nota derivada.
+- Estação Norte: T1E1 com "great", mas a Vera já tem essa linha com nota 7 dada à mão, que fica; T2E1 a termina. Seguida e arquivada, não vai para a watchlist.
+- O Vale Calado é `is_for_later`: vai para a watchlist em 2024-02-10.
+
+`liberator/shows.json` tem as mesmas séries: Vila Serena com `id.imdb` (T1E1 com 8; T1E2 sem `watched_at`, que fica "sem data", com 6), Estação Norte só pelo P4835 (T2E1 com 10), O Vale Calado `not_started_yet` (watchlist pelo `created_at`) e Série Perdida, que não se acha. O `uuid` leva `CONTA-NAO-LER`.
 
 `liberator/` é o export do TV Time Liberator: `movies.json` traz o tconst em `id.imdb` e a nota de 1 a 10.
 
 - O Último Bonde com 8 e Rio Abaixo com 10 viram Notas 4 e 5. Pequenos Milagres não tem `watched_at`: o Já visto fica com a data de `created_at`.
 - Jardim Suspenso tem `is_watched: false`: vai para a watchlist.
 - Filme Perdido tem `imdb: "-1"` e fica na fila, sem ano. Fora do Catálogo (`tt9099999`) não está no Catálogo e sai no relatório.
-- `shows.json` e `lists.json` são iscas: o import guarda só o `movies.json`.
+- `lists.json` é isca: o import guarda só o `movies.json` e o `shows.json`.
 
 ## RSS do Letterboxd
 
