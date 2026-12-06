@@ -130,7 +130,7 @@ describe('the Notas of the rating screen', () => {
 describe("the Galeria's rating mode (#569)", () => {
   test('writes the Notas and the films seen without one in one commit', async () => {
     const fixture = useFixture()
-    repository(fixture)
+    const changes = fixture.trackChanges()
 
     const result = await fixture.ok(
       personRate({
@@ -143,9 +143,8 @@ describe("the Galeria's rating mode (#569)", () => {
 
     // A film with a Nota and in `seen` is one Já visto, with the Nota.
     expect(result).toEqual({ person: 'teo', added: 2 })
-    expect(git(fixture, 'log', '--format=%an|%s').trim().split('\n')).toEqual([
-      'Iara|pessoa notas teo: 2',
-      'Setup|initial',
+    expect(changes()).toEqual([
+      { author: 'Iara <iara@example.org>', message: 'pessoa notas teo: 2' },
     ])
     const rows = await fixture.ok(
       consult(

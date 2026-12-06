@@ -178,10 +178,10 @@ export const appPushSettings = (person: string) =>
   pushSettings(person, appEngine())
 
 /** `/avisos/inscricao`, for the app. */
-export const servePush = (request: Request) =>
+export const servePush = async (request: Request) =>
   pushAction(
     request,
     appEngine(),
-    currentOwner(request),
+    await currentOwner(request),
     serverEnv().APP_ORIGIN,
   )

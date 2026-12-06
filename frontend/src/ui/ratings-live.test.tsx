@@ -41,7 +41,7 @@ const QUEUE: RatingQueue = {
 const PICKED: FilmCard = {
   id: 'tt9000601',
   title: 'Pequenos Milagres',
-  titlePt: null,
+  originalTitle: null,
   year: 2019,
   runtime: null,
   directors: [],

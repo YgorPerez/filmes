@@ -38,15 +38,15 @@ describe('recordSeenBatch', () => {
     const films = before.films.slice(0, 20).map((f) => f.id)
     expect(films).toHaveLength(20)
 
-      const result = await fixture.ok(
-        recordSeenBatch({
-          person: 'teo',
-          films: films.map((film, i) =>
-            i === 0 ? { film, rating: 8 } : { film },
-          ),
-          author: IARA,
-        }),
-      )
+    const result = await fixture.ok(
+      recordSeenBatch({
+        person: 'teo',
+        films: films.map((film, i) =>
+          i === 0 ? { film, rating: 8 } : { film },
+        ),
+        author: IARA,
+      }),
+    )
 
     expect(result).toEqual({ person: 'teo', added: 20 })
     expect(changes()).toEqual([

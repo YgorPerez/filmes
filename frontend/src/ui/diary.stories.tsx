@@ -65,9 +65,7 @@ const SEARCH: SearchAnswer = {
 const CARD: FilmCard = {
   id: 'tt9000101',
   title: 'O Farol de Areia',
-  titlePt: null,
-  brTitle: null,
-  originalTitle: 'O Farol de Areia',
+  originalTitle: null,
   year: 2012,
   runtime: 104,
   directors: ['Helena Prado'],

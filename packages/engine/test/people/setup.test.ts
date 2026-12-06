@@ -9,7 +9,7 @@ import {
   setupGuide,
   skipSetupStep,
 } from '../../src/index.ts'
-import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 
 const file = (slug: string) => doc('people', `${slug}.md`)
