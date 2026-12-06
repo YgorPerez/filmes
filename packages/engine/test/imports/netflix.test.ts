@@ -24,6 +24,9 @@ const HISTORY = readFileSync(
   join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'),
 )
 
+const NOT_NETFLIX =
+  'x.csv: não é o histórico da Netflix (um CSV com as colunas Title e Date)'
+
 const bytes = (text: string) => new TextEncoder().encode(text)
 
 const importCsv = (
@@ -120,6 +123,75 @@ describe('importNetflix', () => {
       'tt9000102',
     ])
     expect((await fixture.ok(personImports('vera'))).netflix.series).toBe(2)
+  })
+
+  test('the dates: month first when a second part passes 12, ISO as it is, day first with a four-digit year', async () => {
+    const fixture = useFixture()
+    await importCsv(
+      fixture,
+      bytes(
+        'Title,Date\n"Fronteira","12/25/2024"\n"Fronteira","2023-3-4"\n"o farol de areia","3/4/2022"\n',
+      ),
+    )
+    expect(await veraSeen(fixture)).toEqual([
+      ['tt9000101', '2022-03-04', 'Netflix de Vera'],
+      ['tt9000401', '2023-03-04', 'Netflix de Vera'],
+      ['tt9000401', '2024-12-25', 'Netflix de Vera'],
+    ])
+
+    const other = useFixture()
+    // Neither part passes 12 and the year has four digits: day/month.
+    await importCsv(other, bytes('Title,Date\nFronteira,03/04/2025\n'))
+    expect(await veraSeen(other)).toEqual([
+      ['tt9000401', '2025-04-03', 'Netflix de Vera'],
+    ])
+  })
+
+  test('a title that folds to nothing waits in the queue; a blank row is skipped', async () => {
+    const fixture = useFixture()
+    const done = await importCsv(
+      fixture,
+      bytes('Title,Date\n"!!!","01/02/2025"\n,\nFronteira,01/02/2025\n'),
+    )
+    expect(done.queue.map((item) => item.name)).toEqual(['!!!'])
+    expect(await veraSeen(fixture)).toEqual([
+      ['tt9000401', '2025-02-01', 'Netflix de Vera'],
+    ])
+  })
+
+  test.each([
+    ['Title,Date\n"Fronteira","31/02/2025"\n', 'x.csv, linha 2: data inválida (31/02/2025)'],
+    ['Title,Date\n,"01/02/2025"\n', 'x.csv, linha 2: linha sem título'],
+    ['Title,Date\n"Fronteira"\n', 'x.csv, linha 2: data inválida ()'],
+    ['Title,Date\n"Fronteira"x,"01/02/2025"\n', 'x.csv: CSV inválido'],
+    ['Title,Date,Profile\nFronteira,01/02/2025,Vera\n', NOT_NETFLIX],
+    ['"Title"x,Date\n', NOT_NETFLIX],
+  ])('a malformed file is refused: %j', async (text, message) => {
+    const fixture = useFixture()
+    const failed = await fixture.run(
+      importNetflix({
+        person: 'vera',
+        original: 'x.csv',
+        content: bytes(text),
+        author: AUTHOR,
+      }),
+    )
+    expect(failed).toMatchObject({
+      output: { error: { code: 'invalid_file', message } },
+    })
+  })
+
+  test('bytes that are not UTF-8 are no Netflix history', async () => {
+    const content = new Uint8Array([...bytes('Title,Date\n'), 0xff, 0xfe])
+    expect(exportSource(content)).toBe(null)
+    const fixture = useFixture()
+    expect(
+      await fixture.run(
+        importNetflix({ person: 'vera', original: 'x.csv', content, author: AUTHOR }),
+      ),
+    ).toMatchObject({
+      output: { error: { code: 'invalid_file', message: NOT_NETFLIX } },
+    })
   })
 
   test('the upload is told apart by its header', () => {
