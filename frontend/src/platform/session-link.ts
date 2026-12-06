@@ -86,6 +86,9 @@ export type SessionLinkView = {
    * it: the first film of the group order, with its Motivo as the chosen
    * Presente's sheet has it (the opener's names everyone). */
   tonight?: LinkTonight
+  /** Todos toparam (#647): the films every Presente sent a yes to, in the
+   * group order, while no Dono confirmed tonight's film; absent with none. */
+  allYes?: string[]
 }
 
 /** Tonight's film on the link. */
@@ -309,23 +312,26 @@ async function screenOf(
   }
 }
 
-/** Hoje é este for `person` (#398): none while some Presente has not
- * voted and no Dono confirmed. */
+/** Hoje é este for `person` (#398), none while some Presente has not
+ * voted and no Dono confirmed, and Todos toparam (#647). */
 async function tonightFor(
   front: YamlMapping,
   session: string,
   { person, owner: opener }: LinkPerson,
   engine: Engine,
-): Promise<{ tonight?: LinkTonight }> {
+): Promise<{ tonight?: LinkTonight; allYes?: string[] }> {
   const tonight = tonightOf(front)
-  if (tonight === null || (!tonight.confirmed && tonight.waiting.length > 0))
-    return {}
+  if (tonight === null) return {}
+  const allYes =
+    tonight.allYes.length > 0 ? { allYes: [...tonight.allYes] } : {}
+  if (!tonight.confirmed && tonight.waiting.length > 0) return allYes
   const made = await engine.run(
     billboardModel(opener ? { session } : { session, viewers: [person] }),
     { owner: person },
   )
   const model = made.exitCode === 0 ? made.output.tonight : undefined
   return {
+    ...allYes,
     tonight: {
       film: tonight.film,
       title: model?.title ?? tonight.title,

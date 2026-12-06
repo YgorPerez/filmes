@@ -32,4 +32,6 @@ export const TONIGHT = {
   failed: 'Não deu para confirmar. Tente de novo ou diga no chat.',
   after: 'Depois do filme,',
   tell: 'conte como foi',
+  /** Todos toparam (#647): a film every Presente sent a yes to. */
+  allYes: (title: string) => `Todos toparam ${title}`,
 } as const
