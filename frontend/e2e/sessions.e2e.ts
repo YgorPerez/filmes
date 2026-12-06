@@ -135,6 +135,32 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await findInList(page, info, id)
 })
 
+test('“Nova Sessão com” a director opens a Session of her films only (#650)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one group per project')
+  // Helena Prado (Q9000001) directs tt9000101 to tt9000105 in the fixture.
+  const hers = ['tt9000101', 'tt9000102', 'tt9000103', 'tt9000104', 'tt9000105']
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova?com=Q9000001')
+  await newSessionReady(page)
+
+  await expect(
+    page.getByRole('button', { name: 'Tirar Helena Prado' }),
+  ).toBeVisible()
+  await snap(page, info, 'sessoes-nova-com')
+  await ask(page)
+
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
+  const session = openedId(page)
+  await expect(page.getByText(/com Helena Prado/).first()).toBeVisible()
+  const { films } = await engineRun((engine) =>
+    engine.run(billboardModel({ session })),
+  )
+  expect(films.length).toBeGreaterThan(0)
+  for (const film of films) expect(hers).toContain(film.id)
+})
+
 test('“Ler” fills the form from one sentence and says what it left out', async ({
   page,
 }, info) => {
@@ -188,6 +214,49 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await snap(page, info, 'sessoes-nova-parecido')
   await expect(mood(page, 'pra rir')).toBeChecked()
   await expect(page.getByLabel('Criança')).toHaveValue('7')
+})
+
+test('the Dono saves the form as a Programa, taps it on a new form and manages it on Meu gosto (#635)', async ({
+  page,
+}, info) => {
+  // Each project its own name: the two share the fixture copy.
+  const name = `Sexta ${info.project.name}`
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await mood(page, 'leve').check()
+  await page.getByLabel('Duração máxima', { exact: false }).fill('100')
+  await page.getByText('Salvar como Programa', { exact: true }).click()
+  await page.getByLabel('Nome do Programa', { exact: false }).fill(name)
+  await page.getByRole('button', { name: 'Salvar Programa' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?programa=salvo&nota=[\w-]+$/)
+  await expect(page.getByText(/Programa salvo/)).toBeVisible()
+  await snap(page, info, 'sessoes-nova-programa-salvo')
+
+  // A fresh form: her Programa is a chip after the fixed ones, and it
+  // fills the form.
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const programs = page.getByRole('region', { name: 'Programas' })
+  const chip = programs
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name }) })
+  await expect(chip).toContainText('seu · leve · até 1h40')
+  await chip.getByRole('button', { name }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(mood(page, 'leve')).toBeChecked()
+  await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '100',
+  )
+
+  // Meu gosto lists it, and takes it out.
+  await page.goto('/meu-gosto')
+  const mine = page.getByRole('region', { name: 'Programas' })
+  await expect(mine.getByText(name, { exact: true })).toBeVisible()
+  await snap(page, info, 'meu-gosto-programas')
+  await mine.getByRole('button', { name: `Tirar o Programa ${name}` }).click()
+  await expect(mine.getByRole('status')).toHaveText('Programa tirado.')
+  await expect(mine.getByText(name, { exact: true })).toHaveCount(0)
 })
 
 test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', async ({

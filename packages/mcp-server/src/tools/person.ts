@@ -14,6 +14,7 @@ import {
   personState,
   personVeto,
   personView,
+  favoritesSet,
   programRemove,
   programSave,
   REMOVABLE,
@@ -40,6 +41,7 @@ const ACTIONS = [
   'program_remove',
   'watchlist_add',
   'watchlist_remove',
+  'favorites',
 ] as const
 
 /** What each action cannot go without. */
@@ -59,6 +61,7 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   program_remove: ['program'],
   watchlist_add: ['person', 'film'],
   watchlist_remove: ['person', 'film'],
+  favorites: ['person', 'films'],
 }
 
 /** Not an option, not blank. */
@@ -113,7 +116,7 @@ const input = z.object({
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono), ' +
-        'watchlist_add (pôr na lista do filmes) ou watchlist_remove (tirar da lista do filmes)',
+        'watchlist_add (pôr na lista do filmes), watchlist_remove (tirar da lista do filmes) ou favorites (Favoritos)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -237,6 +240,12 @@ const input = z.object({
       'edit: o item a corrigir; text, film, entity, group, reaction, source e rating mandados trocam o que ele tem, o resto fica',
     ),
   program: program.optional(),
+  films: z
+    .array(z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos'))
+    .optional()
+    .describe(
+      'favorites: os Favoritos da Pessoa, até 4 filmes (tt...) na ordem dela; a lista inteira substitui a anterior, e vazia tira todos',
+    ),
   clear: z
     .array(z.enum(['target', 'reaction', 'rating']))
     .optional()
@@ -370,6 +379,8 @@ const run = (i: Input) =>
           ...(previous !== undefined && { previous }),
         })
       }
+      case 'favorites':
+        return yield* favoritesSet({ author, person, films: i.films! })
       case 'program_remove':
         return yield* programRemove({ author, name: i.program!.name })
       case 'edit':
@@ -426,7 +437,8 @@ export default defineTool({
     'watchlist_add: põe o filme (film) na lista do filmes da Pessoa, a Watchlist que ela tem no filmes, em nome do Dono; ' +
     'conta a favor dela como a lista do Letterboxd ou do Trakt, até ela ver o filme. watchlist_remove: tira o filme da ' +
     'lista do filmes; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
-    'diz onde. Falta de campo é erro invalid_usage. ' +
+    'diz onde. favorites: grava os Favoritos da Pessoa (films, até 4, na ordem dela), que aparecem na página dela e não ' +
+    'mexem na Recomendação. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',
   input,
   run,

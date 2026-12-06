@@ -127,6 +127,8 @@ const ERROR_REASONS = [
   // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
   // IMDb minimum keeps out; the message says which.
   'nomination_refused',
+  // More than 4 Favoritos (#660, `invalid_usage`).
+  'too_many_favorites',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

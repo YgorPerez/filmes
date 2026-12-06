@@ -3,6 +3,7 @@
 // version, posting to its route, and the pages with no form.
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
+import { parseSessionEdit } from '#/content/session-request'
 import { SessionEditScreen } from './session-edit'
 import { SESSION_EDIT } from './session-edit.copy'
 
@@ -50,6 +51,20 @@ it('is filled with the current version and posts to the Session’s edit', () =>
   )
 })
 
+it('keeps the people of Com and posts them, so leaving them out drops them (#650)', () => {
+  render(
+    <SessionEditScreen
+      id={ID}
+      page={{ ...PAGE, fields: { moods: [], withPeople: ['Q9000006'] } }}
+    />,
+  )
+  const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+  expect(form.closest('form')?.querySelector('details')?.open).toBe(true)
+  expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
+    ok: { moods: [], withPeople: ['Q9000006'] },
+  })
+})
+
 it('says why the form was refused', () => {
   render(<SessionEditScreen id={ID} page={PAGE} refusal="ausente" />)
   expect(screen.getByText(SESSION_EDIT.refusals.ausente)).toBeTruthy()
@@ -67,4 +82,15 @@ it('has no form for a told Session, a Dono who was not there or none', () => {
     expect(screen.queryByRole('form')).toBeNull()
     cleanup()
   }
+})
+
+it('saves the form as a Programa from a fold after its own button (#635)', () => {
+  render(<SessionEditScreen id={ID} page={PAGE} programSaved />)
+  const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+  const buttons = [...form.querySelectorAll('button[type="submit"]')]
+  expect(buttons.map((b) => b.textContent)).toEqual([
+    SESSION_EDIT.submit,
+    'Salvar Programa',
+  ])
+  expect(screen.getByText(/Programa salvo/)).toBeTruthy()
 })

@@ -1152,3 +1152,22 @@ describe('the pages, when part of the engine fails', () => {
     expect(acted).toEqual([])
   })
 })
+
+describe('peopleFromEngine', () => {
+  it('sets her Favoritos and her page shows them in her order (#660)', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const people = peopleFromEngine(engine)
+      const films = ['tt9000103', 'tt9000101']
+      expect(
+        await people.act('iara', { kind: 'favorites', films }, BRUNO),
+      ).toEqual({ exitCode: 0, output: 'gravado' })
+      const page = await personPage('iara', people, BRUNO)
+      if (page === null || page === 'unknown') throw new Error(String(page))
+      expect(page.favorites.map((f) => f.film)).toEqual(films)
+    } finally {
+      await engine.dispose()
+    }
+  }, 30_000)
+})
