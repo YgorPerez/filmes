@@ -4,6 +4,7 @@
 // score, or a knob of the ranking. None removes a film, and at the default
 // step each ranks as if it were not there.
 
+import type { Mood } from '../moods.ts'
 import type { Round, SignalEffect } from '../signals/Signal.ts'
 
 export interface Slider<Name extends string = string> {
@@ -11,4 +12,7 @@ export interface Slider<Name extends string = string> {
   readonly name: Name
   /** The film lines the slider adds at the number of its step. */
   readonly forFilm?: (round: Round, value: number) => SignalEffect
+  /** Whether the slider, at the number of its step, pulls to this Clima:
+   * the Clima asked as a chip then adds no line of its own (`mood.ts`). */
+  readonly pulls?: (value: number, mood: Mood) => boolean
 }
