@@ -13,8 +13,8 @@ export interface MinVotesRequest {
   readonly minVotes?: number
 }
 
-export const MIN_VOTES_LOWEST = 1000
-export const MIN_VOTES_HIGHEST = 1_000_000
+const MIN_VOTES_LOWEST = 1000
+const MIN_VOTES_HIGHEST = 1_000_000
 
 const minVotes = (votes: number): Constraint => ({
   name: 'min_votes',

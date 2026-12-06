@@ -171,7 +171,7 @@ const YEARS = [1870, 2100] as const
 export const MIN_RATINGS = [7.5, 8, 8.5, 9, 9.5] as const
 
 /** The votes' range (#648), the engine's. */
-export const MIN_VOTES_RANGE = [1000, 1_000_000] as const
+const MIN_VOTES_RANGE = [1000, 1_000_000] as const
 
 /** The Nota mínima chosen, one of `MIN_RATINGS`, or `nota`. */
 function minRating(form: FormData): number | undefined {
