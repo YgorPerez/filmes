@@ -67,7 +67,8 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
- * Voto after Hoje é este, closing a Perfil not her own and a Seguir have
+ * Voto after Hoje é este, closing a Perfil not her own, a Seguir and
+ * Moderação have
  * them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
@@ -121,6 +122,16 @@ const ERROR_REASONS = [
   // Seguir (#597, `invalid_usage`): her own Perfil, or with no Conta.
   'self_follow',
   'no_account',
+  // Moderação (#603, `invalid_usage`): blocking or reporting herself, a
+  // Conta that is no admin, a target of no known kind, a reason not in the
+  // list, "other" with no text, a text too long.
+  'self_block',
+  'self_flag',
+  'not_admin',
+  'invalid_target',
+  'invalid_reason',
+  'text_required',
+  'text_too_long',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

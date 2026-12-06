@@ -22,7 +22,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import { followCounts } from './follows.ts'
-import { visibilityFor, type Viewer } from './visibility.ts'
+import { profileTarget, visibilityFor, type Viewer } from './visibility.ts'
 
 export interface PublicProfileInput {
   /** Her slug. */
@@ -46,6 +46,9 @@ export interface PublicProfile {
     readonly followers: number
     readonly following: number
   }
+  /** Only when an admin hid her Perfil (#603), which only she and the
+   * admins then see: the notice. */
+  readonly hidden?: { readonly on: string; readonly reason: string }
 }
 
 const notFound = (handle: string) =>
@@ -73,13 +76,12 @@ export const publicProfile = (
       Effect.orElseSucceed(() => null),
     )
     const rule = yield* visibilityFor(input.viewer)
-    if (
-      person === null ||
-      !rule.canSee({ owner: person.slug, visibility: 'public', hidden: false })
-    )
+    if (person === null || !rule.canSeeProfile(person.slug))
       return yield* notFound(input.handle)
     const follows = yield* followCounts(rule, person.slug)
+    const mark = rule.hiddenMark(profileTarget(person.slug))
     return {
+      ...(mark !== null && { hidden: { on: mark.on, reason: mark.reason } }),
       handle: person.slug,
       name: person.name,
       memberSince: account.createdOn,
