@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+// Nada agradou? (#549): with `askRequest`, the Cartaz opens with the new
+// request above the list instead of the acrescentar after it, and what the
+// Dono says there goes as the acrescentar of the reply.
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { Billboard } from './billboard'
+import { ASK } from './billboard-ask.copy'
+import { withPreset } from './billboard-ask'
+import { BILLBOARD } from './billboard.copy'
+import { CLOSED, MODEL } from './billboard.fixture'
+
+beforeEach(() => localStorage.clear())
+afterEach(cleanup)
+
+const ASKING = {
+  ...MODEL,
+  askRequest: { presets: ['Noite com as crianças', 'Encontro'] },
+}
+
+describe('Nada agradou?', () => {
+  it('asks above the list, with the Programa in the request that goes', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn<(text: string) => void>()
+    render(<Billboard billboard={ASKING} onSend={onSend} />)
+
+    const heading = screen.getByRole('heading', { name: ASK.title })
+    const [firstCard] = screen.getAllByRole('article')
+    expect(
+      heading.compareDocumentPosition(firstCard!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.queryByLabelText(/Acrescentar/)).toBeNull()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Encontro' }))
+    await user.type(screen.getByLabelText(/Pedido/), ', algo leve')
+    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
+
+    expect(onSend).toHaveBeenCalledWith(
+      expect.stringContaining('acrescentar: Encontro, algo leve\n'),
+    )
+  })
+
+  it('says nothing without askRequest or once the Session is closed', () => {
+    render(<Billboard billboard={MODEL} />)
+    expect(screen.queryByRole('heading', { name: ASK.title })).toBeNull()
+    cleanup()
+    render(
+      <Billboard billboard={{ ...CLOSED, askRequest: ASKING.askRequest }} />,
+    )
+    expect(screen.queryByRole('heading', { name: ASK.title })).toBeNull()
+  })
+})
+
+describe('withPreset', () => {
+  it('writes the Programa in the request once, and takes it out', () => {
+    expect(withPreset('', 'Encontro', true)).toBe('Encontro')
+    expect(withPreset('algo leve', 'Encontro', true)).toBe(
+      'algo leve, Encontro',
+    )
+    expect(withPreset('Encontro, algo leve', 'Encontro', true)).toBe(
+      'algo leve, Encontro',
+    )
+    expect(withPreset('Encontro, algo leve', 'Encontro', false)).toBe(
+      'algo leve',
+    )
+  })
+})

@@ -31,6 +31,7 @@ import {
   type FilmMarks,
   type Marks,
 } from './billboard-marks'
+import { AskRequest } from './billboard-ask'
 import { ReplyBar, ReplyBox, type BarPlace } from './billboard-reply'
 import { askedParts } from './billboard-request'
 import { ShortfallStrip } from './billboard-shortfall'
@@ -596,6 +597,12 @@ function Shelf({
             : BILLBOARD.empty}
         </p>
       )}
+      <AskRequest
+        billboard={billboard}
+        marks={marks}
+        onAddition={(addition) => change({ ...marks, addition })}
+        onMoods={(moods) => change({ ...marks, moods })}
+      />
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
       <Cards
         billboard={billboard}
@@ -603,7 +610,7 @@ function Shelf({
         change={change}
         reactionsOnTop={viewed && linesOnTop(billboard)}
       />
-      {billboard.open && !empty && (
+      {billboard.open && !empty && !billboard.askRequest && (
         <ReplyBox
           billboard={billboard}
           marks={marks}
