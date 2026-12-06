@@ -1317,9 +1317,9 @@ export interface RecommendRequest extends ConstraintRequest {
   /** The Aposta's draws (#178); a Session gives its id. Without it, no
    * bet. */
   readonly seed?: string
-  /** The Casa the Session is of (#489), by slug: its Lista da Casa
+  /** The slug of the Casa the Session is of (#489): its Lista da Casa
    * (#502) pulls the order. */
-  readonly household?: string
+  readonly householdListOf?: string
 }
 
 const resolveRule = (
@@ -1401,9 +1401,9 @@ export const rankRequest = (
       .flatMap((item) => item.split(','))
       .filter((name) => pyStrip(name) !== '')
     const householdList =
-      request.household === undefined
+      request.householdListOf === undefined
         ? undefined
-        : yield* householdListFilms(request.household)
+        : yield* householdListFilms(request.householdListOf)
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const attendees = yield* resolveAttendees(db, names)

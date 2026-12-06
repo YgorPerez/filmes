@@ -2,7 +2,9 @@
 // on the engine fixture.
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
+import { setHouseholdDefaults } from '@filmes/engine'
 import { useFixture } from '../../engine/test/fixture.ts'
+import { RECORDINGS } from '../../engine/test/sources/support.ts'
 import { connect } from './connect.ts'
 
 describe('household', () => {
@@ -17,6 +19,8 @@ describe('household', () => {
           members: ['bruno', 'iara', 'teo'],
           createdBy: 'bruno',
           createdOn: '2026-11-01',
+          defaults: {},
+          services: [],
         },
       ],
     })
@@ -73,6 +77,86 @@ describe('household', () => {
         })
       ).error.code,
       'invalid_usage',
+    )
+  })
+
+  test('recommend with household opens the Session with its members and defaults, the request winning', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      setHouseholdDefaults({
+        household: 'casa-do-bruno',
+        defaults: { moods: ['leve'], noSad: true, maxDuration: 120 },
+      }),
+      undefined,
+      { owner: 'bruno' },
+    )
+    const c = await connect(fixture, 'bruno')
+
+    const output = await c.ok('recommend', {
+      household: 'Casa do Bruno',
+      maxDuration: 200,
+      count: 3,
+    })
+
+    assert.deepEqual(output.attendees, ['bruno', 'iara', 'teo'])
+    assert.deepEqual(output.moods, ['leve'])
+    const sessions = await c.ok('open_sessions', {})
+    assert.equal(sessions.sessions[0].id, output.session.id)
+    const outsider = await connect(fixture, 'vera')
+    assert.deepEqual(
+      (await outsider.error('recommend', { household: 'casa-do-bruno' })).error
+        .code,
+      'unknown_household',
+    )
+    assert.equal(
+      (await c.error('recommend', { count: 3 })).error.code,
+      'invalid_usage',
+    )
+  })
+
+  test('lists the services of Brazil and sets the Casa’s', async () => {
+    const c = await connect(useFixture(), 'bruno', {
+      FILMES_TMDB_CHAVE: 'chave-de-teste',
+      FILMES_GRAVACOES: RECORDINGS,
+    })
+    const { services } = await c.ok('household', { action: 'services' })
+    assert.deepEqual(services.slice(0, 2), [
+      {
+        id: 8,
+        name: 'Netflix',
+        logo: 'https://image.tmdb.org/t/p/w92/lOgO8.jpg',
+      },
+      {
+        id: 119,
+        name: 'Amazon Prime Video',
+        logo: 'https://image.tmdb.org/t/p/w92/lOgO119.jpg',
+      },
+    ])
+    const set = await c.ok('household', {
+      action: 'set_services',
+      household: 'casa-do-bruno',
+      services: [8, 307],
+    })
+    assert.deepEqual(set.services, [8, 307])
+    assert.deepEqual(
+      (await c.ok('household', { action: 'read', household: 'casa-do-bruno' }))
+        .services,
+      [8, 307],
+    )
+    const refused = await c.error('household', {
+      action: 'set_services',
+      household: 'casa-do-bruno',
+      services: [9999],
+    })
+    assert.equal(refused.error.code, 'invalid_usage')
+    assert.equal(
+      (
+        await c.error('household', {
+          action: 'set_services',
+          household: 'casa-do-bruno',
+        })
+      ).error.message,
+      'set_services precisa de services',
     )
   })
 })

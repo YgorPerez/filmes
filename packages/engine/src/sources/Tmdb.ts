@@ -6,7 +6,7 @@
 // (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
 // `api_key`, or the v4 read token, sent in the header).
 //
-// Eight requests, each one cache entry and one recording file:
+// Nine requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -20,6 +20,8 @@
 //                                  of a film with no pt-BR one, with the same id
 //     provedores-<id>-BR           GET /movie/<id>/watch/providers, where to watch it,
 //                                  with the same id (`WatchProviders.ts`)
+//     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
+//                                  the streaming services of Brazil a Casa picks from (#494)
 //
 // The search takes the title as the export gave it; the hash tells apart
 // titles with the same slug. The import and the card are two profiles of the
@@ -46,7 +48,12 @@ import {
   type Transport,
 } from './Source.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
-import { watchProvidersOf, type WatchProviders } from './WatchProviders.ts'
+import {
+  streamingServicesOf,
+  watchProvidersOf,
+  type StreamingService,
+  type WatchProviders,
+} from './WatchProviders.ts'
 
 export const TMDB_NAME = 'TMDB'
 export const TMDB_ATTRIBUTION = {
@@ -297,6 +304,13 @@ export class Tmdb extends Context.Service<
     readonly watchProviders: (
       tconst: string,
     ) => Effect.Effect<WatchProviders | null, SourceError, Run>
+    /** The streaming services of Brazil, the most common first; null with
+     * no answer. Cached 7 days, as where to watch. */
+    readonly streamingServices: Effect.Effect<
+      ReadonlyArray<StreamingService> | null,
+      SourceError,
+      Run
+    >
   }
 >()('@filmes/engine/sources/Tmdb') {
   static readonly layer: Layer.Layer<
@@ -394,6 +408,14 @@ export class Tmdb extends Context.Service<
             )
             return answer === undefined ? null : watchProvidersOf(answer.body)
           }),
+        streamingServices: Effect.map(
+          ask(PROVIDERS, 'provedores-filme-BR', '/watch/providers/movie', {
+            watch_region: 'BR',
+            language: 'pt-BR',
+          }),
+          (answer) =>
+            answer === undefined ? null : streamingServicesOf(answer.body),
+        ),
       })
     }),
   )

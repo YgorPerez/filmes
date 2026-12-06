@@ -146,7 +146,7 @@ const forBrunoAndIara = (fixture: Fixture, household?: string) =>
   engineRecommendation(fixture, {
     attendees: ['bruno', 'iara'],
     count: 100,
-    ...(household !== undefined && { household }),
+    ...(household !== undefined && { householdListOf: household }),
   })
 
 test('in a Session of the Casa, a film on its list gets the bonus and the line', async () => {
@@ -185,7 +185,7 @@ test('the bonus is `[household_list] weight`', async () => {
   await add(fixture, JARDIM)
   const out = await engineRecommendation(
     fixture,
-    { attendees: ['bruno', 'iara'], count: 100, household: CASA },
+    { attendees: ['bruno', 'iara'], count: 100, householdListOf: CASA },
     weightsWith(
       fixture,
       '[household_list]\nweight = 0.2',
@@ -209,7 +209,7 @@ test('Só das listas keeps a film on the Lista da Casa with no Watchlist entry',
       attendees: ['bruno', 'iara'],
       count: 100,
       watchlistOnly: true,
-      ...(household !== undefined && { household }),
+      ...(household !== undefined && { householdListOf: household }),
     })
 
   expect((await only(CASA)).films.map((f) => f.id)).toContain(JARDIM)
@@ -227,7 +227,7 @@ test('the Session records its Casa, its redo keeps it, and the Cartaz says the l
     }),
   )
   const file = join(fixture.data, opened.session.file)
-  expect(readFileSync(file, 'utf8')).toContain(`casa: ${CASA}\n`)
+  expect(readFileSync(file, 'utf8')).toContain(`household: ${CASA}\n`)
   expect(readFileSync(file, 'utf8')).toContain(
     'household_list: na lista da Casa (Iara pôs)',
   )

@@ -9,29 +9,43 @@
 //     - iara
 //     created_by: bruno
 //     created_on: 2026-11-01
+//     defaults:
+//       moods: [leve]
+//       no_sad: true
+//     services: [8, 307]
 //     list:
 //     - {film: tt9000301, added_by: iara, added_on: 2026-11-20}
 //     ---
 //
-// `list` is the Lista da Casa (#502), the films the Casa wants to see, in
-// the order they went in; it is written only when it has a film.
-//
-// The keys this version does not know (the defaults, services and list of
-// later tickets) are kept as they are and written back after these.
+// `defaults` (#489) are the Programa fields of `presets.toml`, with its
+// keys, that a Session started from the Casa takes; absent when there are
+// none. `services` are its Serviços (#494), TMDB provider ids, absent with
+// none. `list` is the Lista da Casa (#502), the films the Casa wants to
+// see, in the order they went in; it is written only when it has a film.
+// The keys this version does not know are kept as they are and written
+// back after these.
 
 import { Effect } from 'effect'
+import { pyInt } from '../compat/fact-id.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { formatMarkdown, parseMarkdown } from '../data/markdown.ts'
 import {
   isMapping,
   isPyDate,
+  isPyInt,
   isSequence,
   pyDate,
   pyReprValue,
   pyStrValue,
+  yamlToJson,
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import {
+  decodePresetToml,
+  presetToml,
+  type PresetFields,
+} from '../recommendation/presets.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 const HOUSEHOLDS_FOLDER = 'households'
@@ -58,6 +72,10 @@ export interface Household {
   readonly createdBy: string
   /** `YYYY-MM-DD`. */
   readonly createdOn: string
+  /** What a Session started from the Casa takes (#489). */
+  readonly defaults: PresetFields
+  /** Its Serviços (#494): TMDB provider ids, in the order they were set. */
+  readonly services: readonly number[]
   /** The Lista da Casa (#502), in the order the films went in. */
   readonly list: readonly HouseholdListEntry[]
   /** The frontmatter keys this version does not read, kept for the
@@ -65,7 +83,15 @@ export interface Household {
   readonly rest: YamlMapping
 }
 
-const KNOWN = new Set(['name', 'members', 'created_by', 'created_on', 'list'])
+const KNOWN = new Set([
+  'name',
+  'members',
+  'created_by',
+  'created_on',
+  'defaults',
+  'services',
+  'list',
+])
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
@@ -100,6 +126,7 @@ const decodeHousehold = (
     const createdBy = text(frontmatter.get('created_by'))
     const createdOn = frontmatter.get('created_on')
     const members = frontmatter.get('members') ?? []
+    const services = frontmatter.get('services') ?? []
     if (name === null || createdBy === null)
       return yield* invalid(`${file}: a Casa precisa de name e created_by`)
     if (createdOn === undefined || !(isPyDate(createdOn) || text(createdOn)))
@@ -107,6 +134,18 @@ const decodeHousehold = (
     if (!isSequence(members) || !members.every((m) => text(m) !== null))
       return yield* invalid(
         `${file}: members precisa ser uma lista de slugs: ${pyReprValue(members)}`,
+      )
+    const defaults = frontmatter.get('defaults') ?? new Map()
+    if (!isMapping(defaults))
+      return yield* invalid(`${file}: defaults precisa ser um mapa`)
+    const ids = isSequence(services)
+      ? services.flatMap((s) =>
+          isPyInt(s) && typeof s.int === 'number' ? [s.int] : [],
+        )
+      : []
+    if (!isSequence(services) || ids.length !== services.length)
+      return yield* invalid(
+        `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
       )
     const list = frontmatter.get('list') ?? []
     const entries = isSequence(list) ? list.map(listEntry) : [null]
@@ -120,6 +159,10 @@ const decodeHousehold = (
       members: members.map(pyStrValue),
       createdBy,
       createdOn: pyStrValue(createdOn),
+      defaults: yield* decodePresetToml(yamlToJson(defaults), (why) =>
+        invalid(`${file}: defaults: ${why}`),
+      ),
+      services: ids,
       list: entries.filter((e): e is HouseholdListEntry => e !== null),
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
@@ -159,6 +202,24 @@ export const readHouseholds: Effect.Effect<
   return found.filter((h): h is Household => h !== null)
 })
 
+/** A default as YAML: a number is an int (minutes, years, an age). */
+const defaultYaml = (value: unknown): YamlValue =>
+  typeof value === 'number'
+    ? pyInt(value)
+    : Array.isArray(value)
+      ? value.map(String)
+      : (value as string | boolean)
+
+/** The `defaults:` entry, none when the Casa has none. */
+const defaultsEntry = (
+  defaults: PresetFields,
+): ReadonlyArray<readonly [string, YamlValue]> => {
+  const entries = presetToml(defaults).map(
+    ([key, value]) => [key, defaultYaml(value)] as const,
+  )
+  return entries.length === 0 ? [] : [['defaults', new Map(entries)]]
+}
+
 /** Writes the Casa's document. */
 export const writeHousehold = (
   household: Household,
@@ -172,6 +233,12 @@ export const writeHousehold = (
           ['members', [...household.members]],
           ['created_by', household.createdBy],
           ['created_on', pyDate(household.createdOn)],
+          ...defaultsEntry(household.defaults),
+          ...(household.services.length === 0
+            ? []
+            : ([
+                ['services', household.services.map((id) => pyInt(id))],
+              ] as const)),
           ...(household.list.length > 0
             ? [
                 [

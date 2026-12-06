@@ -14,11 +14,15 @@ import {
   readPeople,
   removeHouseholdMember,
   renameHousehold,
+  setHouseholdServices,
+  streamingServices,
   type Engine,
   type ErrorOutput,
   type ErrorReason,
   type HouseholdJson,
   type Outcome,
+  type StreamingService,
+  type StreamingServicesJson,
 } from '@filmes/engine'
 import {
   HOUSEHOLDS_PATH,
@@ -32,6 +36,7 @@ import {
   type NewHouseholdForm,
 } from '#/content/household-form'
 import { field } from '#/content/form-fields'
+import type { HouseholdDefaults } from '#/content/household-defaults'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
@@ -47,6 +52,21 @@ export type HouseholdEntry = {
   members: HouseholdPerson[]
 }
 
+/** A Serviço of the Casa; `name` is null for one TMDB's list does not
+ * give now (the list did not open, or the service left it). */
+export type HouseholdService = {
+  id: number
+  name: string | null
+  logo: string | null
+}
+
+/** The Serviços section (#494): the Casa's, and TMDB's services of Brazil
+ * to pick from, the most common first (null when TMDB did not answer). */
+export type HouseholdServices = {
+  chosen: HouseholdService[]
+  offered: StreamingService[] | null
+}
+
 /** What a Casa's page shows. The sections of the next tickets (Padrões,
  * Serviços, Lista, Sessões) add their fields here. */
 export type HouseholdPage = HouseholdEntry & {
@@ -56,11 +76,16 @@ export type HouseholdPage = HouseholdEntry & {
   createdOn: string
   /** The Pessoas not in it, who the Dono can put in. */
   others: HouseholdPerson[]
+  /** What a Session started from it takes (#489). */
+  defaults: HouseholdDefaults
+  services: HouseholdServices
 }
 
 /** What the pages and the forms need from the engine, as the Dono. */
 export interface Households {
   people(): Promise<Outcome<HouseholdPerson[]>>
+  /** TMDB's streaming services of Brazil (#494). */
+  services(): Promise<Outcome<StreamingServicesJson>>
   list(owner: Owner): Promise<Outcome<readonly HouseholdJson[]>>
   read(household: string, owner: Owner): Promise<Outcome<HouseholdJson>>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
@@ -89,6 +114,7 @@ export function householdsFromEngine(engine: Engine): Households {
           })),
         ),
       ),
+    services: () => engine.run(streamingServices),
     list: (owner) =>
       engine
         .run(listHouseholds({}), { owner: owner.person })
@@ -119,6 +145,11 @@ export function householdsFromEngine(engine: Engine): Households {
           )
         case 'delete':
           return engine.run(deleteHousehold({ household }), as)
+        case 'services':
+          return engine.run(
+            setHouseholdServices({ household, services: action.services }),
+            as,
+          )
       }
     },
   }
@@ -180,9 +211,10 @@ export async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people] = await Promise.all([
+  const [found, people, services] = await Promise.all([
     households.read(household, owner),
     households.people(),
+    households.services(),
   ])
   if (found.exitCode !== 0)
     return found.output.error.code === 'unknown_household'
@@ -197,6 +229,25 @@ export async function householdPage(
     createdBy: creator?.name ?? h.createdBy,
     createdOn: h.createdOn,
     others: people.output.filter((p) => !members.has(p.person)),
+    defaults: h.defaults,
+    services: servicesOf(h, services),
+  }
+}
+
+/** The Casa's Serviços by name, and the list to pick from; without the
+ * list (the log says why when it failed), each keeps its id. */
+function servicesOf(
+  household: HouseholdJson,
+  services: Outcome<StreamingServicesJson>,
+): HouseholdServices {
+  if (services.exitCode !== 0) logEngineError(services)
+  const offered = services.exitCode === 0 ? services.output.services : null
+  return {
+    chosen: household.services.map(
+      (id) =>
+        offered?.find((s) => s.id === id) ?? { id, name: null, logo: null },
+    ),
+    offered: offered === null ? null : [...offered],
   }
 }
 
@@ -212,6 +263,7 @@ const REFUSALS: Partial<Record<ErrorReason, HouseholdRefusal>> = {
   name_too_long: 'nome-longo',
   not_member: 'fora',
   last_owner: 'ultimo-dono',
+  unknown_service: 'servico',
 }
 
 function refusalOf(outcome: { output: ErrorOutput }): HouseholdRefusal {
@@ -219,6 +271,7 @@ function refusalOf(outcome: { output: ErrorOutput }): HouseholdRefusal {
   const refusal = reason === undefined ? undefined : REFUSALS[reason]
   if (refusal !== undefined) return refusal
   if (code === 'unknown_person' || code === 'ambiguous_person') return 'pessoa'
+  if (code === 'source_unavailable') return 'servicos-fora'
   logEngineError(outcome)
   return failureOf(outcome)
 }
@@ -254,7 +307,12 @@ export async function householdCreateAction(
 const NOTICES: Record<
   Exclude<HouseholdAction['kind'], 'delete'>,
   HouseholdNotice
-> = { rename: 'renomeada', add: 'posta', remove: 'tirada' }
+> = {
+  rename: 'renomeada',
+  add: 'posta',
+  remove: 'tirada',
+  services: 'servicos',
+}
 
 /** `POST /casas/<slug>/acao`: runs the form's action on the Casa as the
  * logged-in Dono and goes back to its page with what happened. A deleted

@@ -29,6 +29,15 @@ const meta = {
         },
         { name: 'Encontro', fields: { moods: ['tenso'], unseen: true } },
       ],
+      households: [
+        {
+          household: 'casa-do-bruno',
+          name: 'Casa do Bruno',
+          members: ['bruno', 'iara'],
+          memberNames: ['Bruno', 'Iara'],
+          defaults: { moods: ['leve'], noSad: true },
+        },
+      ],
     },
   },
 } satisfies Meta<typeof NewSession>

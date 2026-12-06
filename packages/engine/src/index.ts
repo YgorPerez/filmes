@@ -347,6 +347,8 @@ export {
   readHousehold,
   removeHouseholdMember,
   renameHousehold,
+  setHouseholdDefaults,
+  type SessionHousehold,
   type CreateHouseholdInput,
   type HouseholdJson,
   type MemberInput,
@@ -359,6 +361,12 @@ export {
   type HouseholdListFilm,
   type HouseholdListInput,
 } from './households/list.ts'
+export {
+  setHouseholdServices,
+  streamingServices,
+  type HouseholdServicesInput,
+  type StreamingServicesJson,
+} from './households/services.ts'
 export {
   castVotes,
   votedBy,
@@ -581,6 +589,7 @@ export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
   WATCH_PROVIDER_KINDS,
+  type StreamingService,
   type WatchProvider,
   type WatchProviderKind,
   type WatchProviders,

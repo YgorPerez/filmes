@@ -89,6 +89,7 @@ import {
 import { readRefillComments, refillConstraints } from './refill-comments.ts'
 import { sessionRedoRequest } from './redo-request.ts'
 import { shortfallOf } from './shortfall.ts'
+import { withHousehold } from './household.ts'
 
 /** An edit of a version that is no longer the current one. */
 const STALE_EDIT = 'a Sessão mudou; tente de novo'
@@ -108,16 +109,15 @@ export const openSessionFront = (
     return frontmatter
   })
 
-/** The Casa of the redo: the request's, else the Session's `casa`
- * (#489, #502). */
-const householdOf = (
-  request: RecommendSessionRequest,
+/** The Casa the Session is of (`household:`, #489), whose Lista da Casa
+ * pulls the order of each redo (#502). */
+const householdListOf = (
   front: YamlMapping,
-): { readonly household?: string } => {
-  const stored = front.get('casa')
-  const household =
-    request.household ?? (typeof stored === 'string' ? stored : undefined)
-  return household === undefined ? {} : { household }
+): { readonly householdListOf?: string } => {
+  const stored = front.get('household')
+  return typeof stored === 'string' && stored !== ''
+    ? { householdListOf: stored }
+    : {}
 }
 
 /** The Restrições the current version stored (`context.constraints`). */
@@ -380,7 +380,7 @@ const sessionRequest = (
       {
         ...request,
         request: request.request ?? storedRequest(front),
-        ...householdOf(request, front),
+        ...householdListOf(front),
         count: request.count ?? sizeOf(front),
       },
       storedIn(front),
@@ -433,7 +433,7 @@ const refuseNomination = (
 /** `recomendar`: the Recomendação, and the Session it opens or, with
  * `session`, redoes. */
 const recommendInSession = (
-  request: RecommendSessionRequest,
+  given: RecommendSessionRequest,
   expectedVersion?: number,
 ): Effect.Effect<
   SessionRecommendation,
@@ -441,6 +441,7 @@ const recommendInSession = (
   EngineServices | Run
 > =>
   Effect.gen(function* () {
+    const { request, household } = yield* withHousehold(given)
     const requested = yield* requestCount(request)
     const keep = requestIds(request.keep)
     if (keep.length > 0 && !request.session)
@@ -477,6 +478,7 @@ const recommendInSession = (
     const rankedWithRelaxed = yield* rankRequest(
       {
         ...asking,
+        ...(household !== undefined && { householdListOf: household.slug }),
         ...(refillMoods !== undefined && { refillMoods }),
         relax: true,
       },
@@ -511,7 +513,7 @@ const recommendInSession = (
             expectedVersion,
             nominations,
           )
-        : yield* openSession(recommendation, context, asking.household)
+        : yield* openSession(recommendation, context, household?.slug)
     return { ...recommendation, session: ref }
   })
 
