@@ -20,7 +20,8 @@ const MINUTE = 60_000
 const APP_LIMIT = attemptLimit({ max: 5, windowMs: MINUTE, waitMs: MINUTE })
 
 /** Who is typing: the address nginx saw, the last of `X-Forwarded-For`
- * (it appends the client's to what she sent). */
+ * (it appends the client's to what she sent; behind Cloudflare, the
+ * visitor's, from `CF-Connecting-IP`: `nginx/cloudflare-ips.conf`). */
 function clientOf(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for')
   return forwarded?.split(',').at(-1)?.trim() || 'direct'
