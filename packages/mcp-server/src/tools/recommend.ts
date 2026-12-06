@@ -1,4 +1,8 @@
-import { recommendSession, SERIES_ORDER_MODES } from '@filmes/engine'
+import {
+  recommendSession,
+  SERIES_ORDER_MODES,
+  sessionAsksRequest,
+} from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { defineTool, imdbId, sessionId } from '../tool.ts'
@@ -18,6 +22,13 @@ export const MOODS = [
   'conhecido',
   'desconhecido',
 ]
+
+/** `result` with `askRequest: true` when the two versions before the
+ * Session's current one had every film Trocado or Já vi (#549). */
+export const withAskRequest = <A extends object>(result: A, session: string) =>
+  Effect.map(sessionAsksRequest(session), (asks) =>
+    asks ? { ...result, askRequest: true as const } : result,
+  )
 
 const person = z
   .string()
@@ -61,6 +72,8 @@ export default defineTool({
     'Quando a lista não enche, o motor afrouxa o parecido e depois o ano (`since`, `until`): os parecidos vêm primeiro e os outros enchem as vagas; ' +
     'as outras Restrições e os Vetos nunca afrouxam, e `shortfall.relaxed` diz o que entrou. ' +
     'Com `session`, refaz a Recomendação nessa Sessão aberta em vez de abrir outra, e `session.version` conta as versões. ' +
+    'Sem `session`, abrir é idempotente: o mesmo `request` (com texto) e os mesmos Presentes nos últimos 10 minutos, ou uma Sessão de hoje desses Presentes ainda sem versão, ' +
+    'devolve essa Sessão com `reused: true` em vez de abrir outra. ' +
     'O que a Sessão já mostrou pode voltar; só sai, sozinho, o que o Dono trocou em alguma versão dela e o que algum Presente marcou Já vi nela, ' +
     'em `constraints.out_of_session` ({swapped, seen, removed}). O parecido fica na Sessão: o refazer sem `similar` continua com as referências da versão anterior; ' +
     '`similar` com outras referências substitui e `noSimilar` tira o filtro. Parecido novo troca a lista inteira: ignora `keep`, com aviso. ' +
@@ -75,6 +88,8 @@ export default defineTool({
     'Uma Restrição ou um Veto do pedido tiram também o mantido que os viola, e o mantido abaixo da nota ou dos votos mínimos do IMDb sai, com aviso; gosto novo não tira mantido. ' +
     'Quando um Presente tem menos Notas que o mínimo, `seenCheck` ({session, people: [{person, name, films}]}) traz a lista Quem já viu?: ' +
     'os até 30 filmes com mais chance de entrar nesta lista que ele ainda não marcou como vistos. Pergunte quais já viu, numa mensagem só, e grave com `record_seen`. ' +
+    'Depois de duas versões seguidas em que todos os filmes da tela foram Trocados ou Já vi, `askRequest: true`: o pedido está errado; ' +
+    'antes de refazer, pergunte ao Dono, numa pergunta só, o que eles querem hoje. ' +
     'A resposta inclui `moods` (os Climas aceitos), `warnings` e `attributions`. Copie o texto do Does the Dog Die como veio.',
   input: z.object({
     attendees: z
@@ -282,6 +297,9 @@ export default defineTool({
             ? { child: 0 }
             : {}),
       }),
-      (result) => withSeenCheck(result, result.session.id),
+      (result) =>
+        Effect.flatMap(withSeenCheck(result, result.session.id), (checked) =>
+          withAskRequest(checked, result.session.id),
+        ),
     ),
 })

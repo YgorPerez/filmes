@@ -827,6 +827,7 @@ export {
   type BillboardResult,
   type BillboardSection,
   type BillboardTonight,
+  type BillboardAskRequest,
 } from './billboard/model.ts'
 export {
   RATING_QUEUE_LIMIT,
@@ -851,12 +852,22 @@ export {
   type SeenFilm,
 } from './people/seen-batch.ts'
 export {
+  answerSeenCheck,
+  type SeenCheckAnswer,
+  type SeenCheckAnswered,
+} from './sessions/seen-check-answer.ts'
+export {
   seenCheck,
   SEEN_CHECK_FILMS,
   type SeenCheck,
   type SeenCheckFilm,
   type SeenCheckPerson,
 } from './sessions/seen-check.ts'
+export {
+  asksRequest,
+  REFUSED_VERSIONS,
+  sessionAsksRequest,
+} from './sessions/ask-request.ts'
 export {
   tasteSummary,
   type TasteSummary,

@@ -30,6 +30,7 @@ Título ou nome vira ID com \`search_catalog\`, que serve a qualquer Dono: filme
 5. Use a Regra padrão, salvo se o Dono pedir média simples (\`rule: "average"\`) ou a vez de uma Pessoa (\`rule: "by"\`, \`by\` com o nome dela). "Aniversário da Ana" é a vez da Ana. Vetos e Restrições valem com qualquer Regra.
 6. Já vi e Trocar de um filme do Cartaz se marcam no Cartaz. Para um filme fora dele ("Toy Story todo mundo já viu"), grave o Já visto com \`person\`, uma chamada por Pessoa; com \`unseen\`, a próxima \`recommend\` já o deixa de fora.
 7. Quando \`recommend\` ou \`billboard\` trazem \`seenCheck\`, algum Presente tem poucas Notas: mostre a ele, numa mensagem só, os filmes da lista Quem já viu? dele e pergunte quais já viu (e a nota, se lembrar). Grave a resposta inteira com \`record_seen\`, uma chamada por Pessoa, nunca um \`person\` por filme; depois refaça a Sessão com \`unseen\` se o Dono quiser só filmes que ninguém viu.
+8. Quando \`recommend\` ou \`billboard\` trazem \`askRequest: true\`, as duas últimas versões da Sessão tiveram todos os filmes Trocados ou Já vi: o pedido está errado. Não refaça de novo com o mesmo pedido: pergunte ao Dono, numa pergunta só, o que vocês querem hoje (o Clima, um Programa ou o que mudou na noite) e refaça a Sessão com o pedido novo; um Clima novo troca a lista inteira.
 
 ## Algo igual X
 
