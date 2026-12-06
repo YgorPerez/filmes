@@ -4,10 +4,13 @@ import type { FlagView } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { BlockedPeople } from './blocked-people'
+import { CommentModeration } from './comment-moderation'
 import { FlagsQueue } from './flags-queue'
 import { HiddenNotice } from './hidden-notice'
 import { ModerationStatus } from './moderation-status'
+import { targetLabel, targetSubject } from './moderation.copy'
 import { ProfileModeration } from './profile-moderation'
+import { comment } from './reactions.fixture'
 
 afterEach(cleanup)
 
@@ -77,13 +80,96 @@ describe('ProfileModeration', () => {
   })
 })
 
+const said = comment()
+const back = '/u/ana/diario/2026-11-20-1'
+
+describe('CommentModeration', () => {
+  it('reports someone else’s comment, back to its page', () => {
+    render(
+      <CommentModeration
+        said={said}
+        owner={{ person: 'carla', admin: false }}
+        back={back}
+      />,
+    )
+    expect(screen.getByText('Denunciar o comentário de Beto?')).toBeDefined()
+    const send = screen.getByRole('button', {
+      name: 'Enviar denúncia',
+      hidden: true,
+    })
+    expect(fieldsOf(send)).toEqual({
+      voltar: back,
+      acao: 'denunciar',
+      alvo: `comment:${said.id}`,
+      texto: '',
+    })
+    expect(screen.queryAllByRole('button', { name: 'Ocultar' })).toEqual([])
+  })
+
+  it('lets an admin hide it, unless it is hidden already', () => {
+    const { rerender } = render(
+      <CommentModeration
+        said={said}
+        owner={{ person: 'dora', admin: true }}
+        back={back}
+      />,
+    )
+    const hide = screen.getAllByRole('button', {
+      name: 'Ocultar',
+      hidden: true,
+    })[1]!
+    expect(fieldsOf(hide)).toEqual({
+      voltar: back,
+      acao: 'ocultar-item',
+      alvo: `comment:${said.id}`,
+    })
+    rerender(
+      <CommentModeration
+        said={{ ...said, hidden: { on: '2026-11-20', reason: 'Spam' } }}
+        owner={{ person: 'dora', admin: true }}
+        back={back}
+      />,
+    )
+    expect(
+      screen.queryAllByRole('button', { name: 'Ocultar', hidden: true }),
+    ).toEqual([])
+  })
+})
+
+describe('CommentModeration, by who looks', () => {
+  it('shows nothing on her own comment, nor to nobody', () => {
+    const { container, rerender } = render(
+      <CommentModeration
+        said={said}
+        owner={{ person: 'beto', admin: true }}
+        back={back}
+      />,
+    )
+    expect(container.innerHTML).toBe('')
+    rerender(<CommentModeration said={said} owner={null} back={back} />)
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('names each kind of target in the queue', () => {
+    for (const [target, label] of [
+      ['diary:2026-11-20-1', 'Entrada do Diário de Beto'],
+      ['list:0a1b2c3d4e', 'Lista de Beto'],
+      ['comment:2026-11-20-1', 'Comentário de Beto'],
+    ] as const)
+      expect(targetLabel(target, 'Beto')).toBe(label)
+    // A kind this page does not know yet: the target itself.
+    expect(targetLabel('song:x', 'Beto')).toBe('song:x')
+    expect(targetSubject('song:x', 'Beto')).toBe('song:x')
+  })
+})
+
 describe('FlagsQueue', () => {
   it('posts each answer with the Denúncia, back to Operações', () => {
     render(
       <FlagsQueue
         flags={[
           { ...FLAG, text: 'só links' },
-          { ...FLAG, id: '000008', target: 'list:beto/abc' },
+          { ...FLAG, id: '000008', target: 'list:0a1b2c3d4e' },
         ]}
       />,
     )
@@ -96,7 +182,7 @@ describe('FlagsQueue', () => {
     expect(
       fieldsOf(within(profile).getByRole('button', { name: 'Manter' })),
     ).toEqual({ acao: 'manter', denuncia: '000007', voltar: '/operacoes' })
-    const item = screen.getByRole('listitem', { name: 'list:beto/abc' })
+    const item = screen.getByRole('listitem', { name: 'Lista de Beto' })
     expect(within(item).queryByRole('link')).toBeNull()
     expect(
       fieldsOf(within(item).getByRole('button', { name: 'Ocultar' })),

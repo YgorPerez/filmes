@@ -6,10 +6,13 @@
 
 import {
   DIARY_PAGE_SIZE,
+  diaryEntry,
   diaryList,
   listsOf,
   publicProfile,
   setProfilePublic,
+  socialCounts,
+  type DiaryEntryJson,
   type DiaryList,
   type Engine,
   type FilmListJson,
@@ -20,12 +23,58 @@ import { appEngine, logEngineError } from './engine'
 import { appPoster, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
+/** Her Perfil as `viewer` sees it; `'unknown'` where she has none for him,
+ * null when the engine cannot run (logged). */
+async function profileOf(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+): Promise<PublicProfile | 'unknown' | null> {
+  const profile = await engine.run(publicProfile({ handle, viewer }))
+  if (profile.exitCode === 0) return profile.output
+  if (profile.output.error.code === 'not_found') return 'unknown'
+  logEngineError(profile)
+  return null
+}
+
 /** What `/u/<handle>` shows: the Perfil, a page of the Diário, with how
  * many pages there are, and her Listas (#596). */
 export type ProfilePage = {
   profile: PublicProfile
-  diary: DiaryList & { pages: number }
+  diary: DiaryList & {
+    pages: number
+    /** The Curtidas and comments of each public entry on the page, by id
+     * (#602). */
+    counts: Readonly<Record<string, EntryCounts>>
+  }
   lists: readonly FilmListJson[]
+}
+
+/** How many Curtidas and comments an entry has, as the viewer sees them. */
+export type EntryCounts = { readonly hearts: number; readonly comments: number }
+
+/** The counts of the page's public entries; none when the engine cannot
+ * give them (logged), as the page still shows the entries. */
+async function countsOf(
+  engine: Engine,
+  entries: readonly DiaryEntryJson[],
+  viewer: string | null,
+): Promise<Record<string, EntryCounts>> {
+  const ids = entries.filter((e) => e.visibility === 'public').map((e) => e.id)
+  if (ids.length === 0) return {}
+  const outcome = await engine.run(
+    socialCounts({ targets: ids.map((id) => `diary:${id}`), viewer }),
+  )
+  if (outcome.exitCode !== 0) {
+    logEngineError(outcome)
+    return {}
+  }
+  return Object.fromEntries(
+    outcome.output.map((c) => [
+      c.target.slice('diary:'.length),
+      { hearts: c.hearts, comments: c.comments },
+    ]),
+  )
 }
 
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
@@ -37,12 +86,8 @@ export async function profilePage(
   page: number,
   pageSize = DIARY_PAGE_SIZE,
 ): Promise<ProfilePage | 'unknown' | null> {
-  const profile = await engine.run(publicProfile({ handle, viewer }))
-  if (profile.exitCode !== 0) {
-    if (profile.output.error.code === 'not_found') return 'unknown'
-    logEngineError(profile)
-    return null
-  }
+  const profile = await profileOf(engine, handle, viewer)
+  if (profile === null || profile === 'unknown') return profile
   const [diary, lists] = await Promise.all([
     engine.run(diaryList({ handle, viewer, page, pageSize })),
     engine.run(listsOf({ handle, viewer })),
@@ -56,13 +101,41 @@ export async function profilePage(
     return null
   }
   return {
-    profile: profile.output,
+    profile,
     diary: {
       ...diary.output,
       pages: Math.max(1, Math.ceil(diary.output.total / pageSize)),
+      counts: await countsOf(engine, diary.output.entries, viewer),
     },
     lists: lists.output.lists,
   }
+}
+
+/** `/u/<handle>/diario/<id>` (#602): one entry of her Diário; its
+ * Curtidas and comments come from `readReactions`. */
+export type DiaryEntryPage = {
+  author: { readonly handle: string; readonly name: string }
+  entry: DiaryEntryJson
+}
+
+/** Her entry `id` as `viewer` sees it; `'unknown'` where he cannot, or it
+ * is not hers, null when the engine cannot run. */
+export async function diaryEntryPage(
+  engine: Engine,
+  handle: string,
+  id: string,
+  viewer: string | null,
+): Promise<DiaryEntryPage | 'unknown' | null> {
+  const entry = await engine.run(diaryEntry({ id, viewer }))
+  if (entry.exitCode !== 0) {
+    if (entry.output.error.code === 'not_found') return 'unknown'
+    logEngineError(entry)
+    return null
+  }
+  if (entry.output.author !== handle) return 'unknown'
+  const profile = await profileOf(engine, handle, viewer)
+  if (profile === null || profile === 'unknown') return profile
+  return { author: { handle, name: profile.name }, entry: entry.output }
 }
 
 /** Her Perfil as Meu gosto's switch shows it; null while she has no Conta
@@ -121,6 +194,13 @@ export const appProfilePage = (
   viewer: string | null,
   page: number,
 ) => profilePage(appEngine(), handle, viewer, page)
+
+/** `/u/<handle>/diario/<id>` for the app. */
+export const appDiaryEntryPage = (
+  handle: string,
+  id: string,
+  viewer: string | null,
+) => diaryEntryPage(appEngine(), handle, id, viewer)
 
 /** Meu gosto's switch for the app. */
 export const appProfileSwitch = (owner: Owner) =>

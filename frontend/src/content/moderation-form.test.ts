@@ -63,12 +63,47 @@ describe('the Moderação forms', () => {
     )
     expect(parseModeration(form({ acao: 'apagar' }))).toBeUndefined()
   })
+})
 
+describe('an admin’s Ocultar of an item', () => {
+  it('read an admin’s Ocultar of an item, with the reason its author reads', () => {
+    expect(
+      parseModeration(
+        form({
+          acao: 'ocultar-item',
+          alvo: 'comment:2026-11-20-1',
+          motivo: 'spam',
+        }),
+      ),
+    ).toEqual({
+      kind: 'hide-target',
+      target: 'comment:2026-11-20-1',
+      reason: 'spam',
+    })
+    expect(
+      parseModeration(
+        form({ acao: 'ocultar-item', alvo: 'comment:2026-11-20-1' }),
+      ),
+    ).toBeUndefined()
+  })
+})
+
+describe('where the Moderação forms go back', () => {
   it('go back only to a page of the site that shows them', () => {
     expect(moderationBack(form({ voltar: '/u/beto' }))).toBe('/u/beto')
     expect(moderationBack(form({ voltar: '/meu-gosto' }))).toBe('/meu-gosto')
     expect(moderationBack(form({ voltar: '/operacoes' }))).toBe('/operacoes')
-    for (const voltar of ['//evil.example', 'https://evil.example', '/sair'])
+    for (const voltar of [
+      '/u/ana/diario/2026-11-20-1',
+      '/u/ana/lista/0a1b2c3d4e',
+    ])
+      expect(moderationBack(form({ voltar }))).toBe(voltar)
+    for (const voltar of [
+      '//evil.example',
+      'https://evil.example',
+      '/sair',
+      '/u/ana/sessoes/1',
+    ])
       expect(moderationBack(form({ voltar }))).toBe('/meu-gosto')
     expect(moderationBack(form({}))).toBe('/meu-gosto')
   })

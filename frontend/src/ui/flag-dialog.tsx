@@ -5,7 +5,7 @@ import {
   MODERATION_ACTION,
 } from '#/content/moderation-form'
 import { buttonVariants } from './kit/button-variants'
-import { PostForm } from './kit/post-form'
+import { PostAnswers, PostForm } from './kit/post-form'
 import { MODERATION } from './moderation.copy'
 
 // Denunciar (#604, map #459): a button that opens a dialog with the
@@ -50,39 +50,62 @@ export function ModerationDialog({
         aria-describedby={description}
         className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-panel border border-rule bg-surface p-xl text-ink backdrop:bg-black/50"
       >
-        <PostForm action={MODERATION_ACTION} className="flex flex-col gap-lg">
-          {(busy) => (
-            <>
-              <h2 id={heading} className="font-display text-title">
-                {title}
-              </h2>
-              <p id={description} className="text-ink-2">
-                {lead}
-              </p>
-              <input type="hidden" name="voltar" value={back} />
-              {children}
-              <div className="flex flex-wrap justify-end gap-sm">
-                <button
-                  type="button"
-                  className={buttonVariants({ variant: 'option' })}
-                  onClick={() => dialog.current?.close()}
-                  disabled={busy}
-                >
-                  {MODERATION.flag.cancel}
-                </button>
-                <button
-                  type="submit"
-                  className={buttonVariants({ variant: 'commit' })}
-                  disabled={busy}
-                >
-                  {busy ? sending : submit}
-                </button>
-              </div>
-            </>
-          )}
-        </PostForm>
+        {/* The page stays (a Perfil, an entry): once it has the answer,
+            the dialog closes over it. */}
+        <PostAnswers onAnswer={() => () => dialog.current?.close()}>
+          <PostForm action={MODERATION_ACTION} className="flex flex-col gap-lg">
+            {(busy) => (
+              <>
+                <h2 id={heading} className="font-display text-title">
+                  {title}
+                </h2>
+                <p id={description} className="text-ink-2">
+                  {lead}
+                </p>
+                <input type="hidden" name="voltar" value={back} />
+                {children}
+                <DialogButtons
+                  busy={busy}
+                  close={() => dialog.current?.close()}
+                  submit={busy ? sending : submit}
+                />
+              </>
+            )}
+          </PostForm>
+        </PostAnswers>
       </dialog>
     </>
+  )
+}
+
+/** Cancelar, which closes the dialog, and the submit. */
+function DialogButtons({
+  busy,
+  close,
+  submit,
+}: {
+  busy: boolean
+  close: () => void
+  submit: string
+}) {
+  return (
+    <div className="flex flex-wrap justify-end gap-sm">
+      <button
+        type="button"
+        className={buttonVariants({ variant: 'option' })}
+        onClick={close}
+        disabled={busy}
+      >
+        {MODERATION.flag.cancel}
+      </button>
+      <button
+        type="submit"
+        className={buttonVariants({ variant: 'commit' })}
+        disabled={busy}
+      >
+        {submit}
+      </button>
+    </div>
   )
 }
 

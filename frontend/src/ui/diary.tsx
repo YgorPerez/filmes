@@ -11,6 +11,8 @@ import { Alert, CatalogSearch, Notice, Section } from './person-parts'
 
 /** What the page lists: one page of her entries, as `diaryList` gives. */
 export type DiaryPage = {
+  /** Her slug, for the public page of each entry (#602). */
+  readonly handle?: string
   readonly page: number
   readonly total: number
   readonly entries: readonly DiaryListEntry[]
@@ -79,6 +81,7 @@ export function DiaryScreen({
               total={diary.total}
               page={diary.page}
               editing={editing}
+              handle={diary.handle}
             />
           </Section>
         </>

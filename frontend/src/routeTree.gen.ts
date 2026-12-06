@@ -44,6 +44,7 @@ import { Route as ParticiparVistosRouteImport } from './routes/participar/vistos
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
 import { Route as PerfilPublicoRouteImport } from './routes/perfil/publico'
+import { Route as ReacoesEnviarRouteImport } from './routes/reacoes/enviar'
 import { Route as OwnerDiarioIndexRouteImport } from './routes/_owner/diario/index'
 import { Route as OwnerFilmeIdRouteImport } from './routes/_owner/filme/$id'
 import { Route as OwnerListasIndexRouteImport } from './routes/_owner/listas/index'
@@ -85,6 +86,7 @@ import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/ses
 import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/sessoes/$sessao/contar'
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
 import { Route as SessoesSessaoPedidoEnviarRouteImport } from './routes/sessoes/$sessao/pedido/enviar'
+import { Route as UHandleDiarioIdRouteImport } from './routes/u/$handle/diario/$id'
 import { Route as UHandleListaIdRouteImport } from './routes/u/$handle/lista/$id'
 
 const OwnerRoute = OwnerRouteImport.update({
@@ -260,6 +262,11 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
 const PerfilPublicoRoute = PerfilPublicoRouteImport.update({
   id: '/perfil/publico',
   path: '/perfil/publico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReacoesEnviarRoute = ReacoesEnviarRouteImport.update({
+  id: '/reacoes/enviar',
+  path: '/reacoes/enviar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerDiarioIndexRoute = OwnerDiarioIndexRouteImport.update({
@@ -477,6 +484,11 @@ const SessoesSessaoPedidoEnviarRoute =
     path: '/sessoes/$sessao/pedido/enviar',
     getParentRoute: () => rootRouteImport,
   } as any)
+const UHandleDiarioIdRoute = UHandleDiarioIdRouteImport.update({
+  id: '/u/$handle/diario/$id',
+  path: '/u/$handle/diario/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UHandleListaIdRoute = UHandleListaIdRouteImport.update({
   id: '/u/$handle/lista/$id',
   path: '/u/$handle/lista/$id',
@@ -512,6 +524,7 @@ export interface FileRoutesByFullPath {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -557,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
+  '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
   '/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
@@ -588,6 +602,7 @@ export interface FileRoutesByTo {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/': typeof OwnerIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
@@ -634,6 +649,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
+  '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
   '/pessoas/$pessoa': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao': typeof OwnerSessoesSessaoIndexRoute
@@ -668,6 +684,7 @@ export interface FileRoutesById {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/_owner/': typeof OwnerIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
@@ -714,6 +731,7 @@ export interface FileRoutesById {
   '/_owner/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/_owner/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
+  '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
   '/_owner/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/_owner/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
@@ -749,6 +767,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/reacoes/enviar'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -794,6 +813,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
     | '/sessoes/$sessao/pedido/enviar'
+    | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
     | '/pessoas/$pessoa/'
     | '/sessoes/$sessao/'
@@ -825,6 +845,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/reacoes/enviar'
     | '/'
     | '/exportar'
     | '/feedback'
@@ -871,6 +892,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
     | '/sessoes/$sessao/pedido/enviar'
+    | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
     | '/pessoas/$pessoa'
     | '/sessoes/$sessao'
@@ -904,6 +926,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/reacoes/enviar'
     | '/_owner/'
     | '/exportar/'
     | '/feedback/'
@@ -950,6 +973,7 @@ export interface FileRouteTypes {
     | '/_owner/sessoes/$sessao/contar'
     | '/_owner/sessoes/$sessao/pedido'
     | '/sessoes/$sessao/pedido/enviar'
+    | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
     | '/_owner/pessoas/$pessoa/'
     | '/_owner/sessoes/$sessao/'
@@ -978,6 +1002,7 @@ export interface RootRouteChildren {
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
   PerfilPublicoRoute: typeof PerfilPublicoRoute
+  ReacoesEnviarRoute: typeof ReacoesEnviarRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
@@ -1001,6 +1026,7 @@ export interface RootRouteChildren {
   ImportarPessoaIndexRoute: typeof ImportarPessoaIndexRoute
   UHandleIndexRoute: typeof UHandleIndexRoute
   SessoesSessaoPedidoEnviarRoute: typeof SessoesSessaoPedidoEnviarRoute
+  UHandleDiarioIdRoute: typeof UHandleDiarioIdRoute
   UHandleListaIdRoute: typeof UHandleListaIdRoute
 }
 
@@ -1249,6 +1275,13 @@ declare module '@tanstack/react-router' {
       path: '/perfil/publico'
       fullPath: '/perfil/publico'
       preLoaderRoute: typeof PerfilPublicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reacoes/enviar': {
+      id: '/reacoes/enviar'
+      path: '/reacoes/enviar'
+      fullPath: '/reacoes/enviar'
+      preLoaderRoute: typeof ReacoesEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_owner/diario/': {
@@ -1538,6 +1571,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessoesSessaoPedidoEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/u/$handle/diario/$id': {
+      id: '/u/$handle/diario/$id'
+      path: '/u/$handle/diario/$id'
+      fullPath: '/u/$handle/diario/$id'
+      preLoaderRoute: typeof UHandleDiarioIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/u/$handle/lista/$id': {
       id: '/u/$handle/lista/$id'
       path: '/u/$handle/lista/$id'
@@ -1651,6 +1691,7 @@ const rootRouteChildren: RootRouteChildren = {
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
   PerfilPublicoRoute: PerfilPublicoRoute,
+  ReacoesEnviarRoute: ReacoesEnviarRoute,
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,
@@ -1674,6 +1715,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportarPessoaIndexRoute: ImportarPessoaIndexRoute,
   UHandleIndexRoute: UHandleIndexRoute,
   SessoesSessaoPedidoEnviarRoute: SessoesSessaoPedidoEnviarRoute,
+  UHandleDiarioIdRoute: UHandleDiarioIdRoute,
   UHandleListaIdRoute: UHandleListaIdRoute,
 }
 export const routeTree = rootRouteImport

@@ -1,4 +1,5 @@
 import { DIARY_PAGE_SIZE, diaryHref } from '#/content/diary-form'
+import { diaryEntryPath } from '#/content/reaction-form'
 import { DIARY } from './diary.copy'
 import { DiaryEntryForm, type DiaryEntryValues } from './diary-entry-form'
 import { shortDate } from './dates'
@@ -17,6 +18,7 @@ export function DiaryList({
   total,
   page = 1,
   editing,
+  handle,
 }: {
   entries: readonly DiaryListEntry[]
   /** Her entries on every page. */
@@ -24,6 +26,8 @@ export function DiaryList({
   page?: number
   /** The entry whose form is open. */
   editing?: string
+  /** Her slug: a public entry links to its page (#602). */
+  handle?: string
 }) {
   return (
     <div className="flex flex-col gap-xl">
@@ -41,7 +45,7 @@ export function DiaryList({
               />
             </Item>
           ) : (
-            <Entry key={entry.id} entry={entry} page={page} />
+            <Entry key={entry.id} entry={entry} page={page} handle={handle} />
           ),
         )}
       </Items>
@@ -50,18 +54,37 @@ export function DiaryList({
   )
 }
 
-function Entry({ entry, page }: { entry: DiaryListEntry; page: number }) {
+function Entry({
+  entry,
+  page,
+  handle,
+}: {
+  entry: DiaryListEntry
+  page: number
+  handle?: string
+}) {
   return (
     <Item
       id={`entrada-${entry.id}`}
       actions={
-        <a
-          href={diaryHref({ page, editing: entry.id })}
-          aria-label={DIARY.editLabel(entry.title)}
-          className={buttonVariants({ variant: 'option' })}
-        >
-          {DIARY.edit}
-        </a>
+        <>
+          {handle !== undefined && entry.visibility === 'public' && (
+            <a
+              href={diaryEntryPath(handle, entry.id)}
+              aria-label={DIARY.openLabel(entry.title)}
+              className={buttonVariants({ variant: 'option' })}
+            >
+              {DIARY.open}
+            </a>
+          )}
+          <a
+            href={diaryHref({ page, editing: entry.id })}
+            aria-label={DIARY.editLabel(entry.title)}
+            className={buttonVariants({ variant: 'option' })}
+          >
+            {DIARY.edit}
+          </a>
+        </>
       }
     >
       <span className="font-semibold">{entry.title}</span>

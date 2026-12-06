@@ -59,6 +59,9 @@ export const DIARY = {
   /** Each entry of the list. */
   edit: 'Editar',
   editLabel: (title: string) => `Editar a entrada de ${title}`,
+  /** The public entry's page, with its Curtidas and comments (#602). */
+  open: 'Curtidas e comentários',
+  openLabel: (title: string) => `Curtidas e comentários de ${title}`,
   editing: (title: string) => `Editar ${title}`,
   seenOn: (date: string) => `visto em ${date}`,
   forgotten: 'dia não lembrado',
