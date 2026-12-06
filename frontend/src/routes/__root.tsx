@@ -26,7 +26,7 @@ const AppShell = lazy(async () => ({
 }))
 
 /** What every route reads from the router's context. */
-export interface RouterContext {
+interface RouterContext {
   /** TanStack Query's client of this router (#894). */
   readonly queryClient: QueryClient
 }

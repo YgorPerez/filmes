@@ -1,6 +1,7 @@
 import type { FilmListJson } from '@filmes/engine'
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -78,6 +79,7 @@ const STEP = 24
  * after its row left the page (it fires no `dragend`) is over at the next
  * move of the mouse. */
 function useDragScroll(dragging: boolean, stop: () => void) {
+  const onMove = useEffectEvent(stop)
   useEffect(() => {
     if (!dragging) return
     const over = (e: globalThis.DragEvent) => {
@@ -85,12 +87,13 @@ function useDragScroll(dragging: boolean, stop: () => void) {
       else if (e.clientY > window.innerHeight - EDGE) window.scrollBy(0, STEP)
     }
     window.addEventListener('dragover', over)
-    window.addEventListener('mousemove', stop)
+    const move = () => onMove()
+    window.addEventListener('mousemove', move)
     return () => {
       window.removeEventListener('dragover', over)
-      window.removeEventListener('mousemove', stop)
+      window.removeEventListener('mousemove', move)
     }
-  }, [dragging, stop])
+  }, [dragging])
 }
 
 /** The id of a row's button, to give it the focus back after a move. */
