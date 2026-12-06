@@ -129,9 +129,11 @@ case "$2" in
     if [ -f "$STATE/nightly-differs" ]; then
       echo other > "$VOLUME/filmes-dados/extra.md"
       git -C "$VOLUME/filmes-dados" add --all
-      GIT_AUTHOR_NAME=filmes GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME=filmes GIT_COMMITTER_EMAIL= git -C "$VOLUME/filmes-dados" commit --quiet -m 'nightly export'
     fi
-    echo '{"commit":null}' ;;
+    # Like the engine (#917): one root commit with the clone's tree.
+    ROOT=$(GIT_AUTHOR_NAME=filmes GIT_AUTHOR_EMAIL= GIT_COMMITTER_NAME=filmes GIT_COMMITTER_EMAIL= git -C "$VOLUME/filmes-dados" commit-tree "$(git -C "$VOLUME/filmes-dados" write-tree)" -m 'nightly export')
+    git -C "$VOLUME/filmes-dados" update-ref HEAD "$ROOT"
+    echo '{"commit":"'"$ROOT"'"}' ;;
   export)
     if [ -f "$STATE/exported" ]; then cp "$STATE/exported" "$4/exported.md"; fi
     echo '{"files":1,"written":1,"removed":0}' ;;

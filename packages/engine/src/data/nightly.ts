@@ -14,7 +14,9 @@
 //    (#825, ADR 0010). Its body is one line per `changes` row since the
 //    last commit the remote got (author name and message, never the
 //    e-mail), and a `Last-Change: <id>` trailer says where the next one
-//    starts. An export that changes nothing makes no commit.
+//    starts. An export that changes nothing makes no commit when HEAD is
+//    already such a root; over a HEAD with parents it still makes one, so
+//    the old history leaves the clone and the remote (#917).
 // 3. The push, with the deploy key, by the store's push queue (`push.ts`),
 //    which forces it with a lease on what the remote had: a failure is
 //    retried in the background and shows in the admin banner like any
@@ -190,7 +192,9 @@ const lastExported = (root: string) =>
   })
 
 /** The export as one commit with no parent, which the branch HEAD names
- * then points at; null, and no commit, when the tree is HEAD's. */
+ * then points at; null, and no commit, only when HEAD is already a root
+ * with that tree. A HEAD with parents is replaced even with the same tree,
+ * or the clone and the remote would keep the old history (#917). */
 const replaceHead = (root: string, message: string) =>
   Effect.gen(function* () {
     yield* git(root, ['add', '--all'])
@@ -201,7 +205,14 @@ const replaceHead = (root: string, message: string) =>
       '--quiet',
       'HEAD^{tree}',
     ])
-    if (before.code === 0 && before.stdout.trim() === tree) return null
+    const parent = yield* runGit(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      'HEAD^',
+    ])
+    if (before.code === 0 && before.stdout.trim() === tree && parent.code !== 0)
+      return null
     const sha = (yield* git(
       root,
       ['commit-tree', tree, '-m', message],
