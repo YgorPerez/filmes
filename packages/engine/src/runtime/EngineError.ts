@@ -71,7 +71,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
  * Voto after Hoje é este, closing a Perfil not her own, a Lista too
- * long, a Seguir and Moderação have them. */
+ * long, a Seguir, a Curtida, a Comentário público and Moderação have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -126,6 +126,11 @@ const ERROR_REASONS = [
   // Seguir (#597, `invalid_usage`): her own Perfil, or with no Conta.
   'self_follow',
   'no_account',
+  // Curtidas and Comentários públicos (#601, `invalid_usage`): a target of
+  // no kind they take, a heart on her own item, a comment with no text or
+  // over `COMMENT_MAX`.
+  'invalid_target',
+  'self_heart',
   // Which quota of the Conta a write met (#527, `quota_exceeded`): the
   // Pessoas she keeps, her open Sessions, the imports of the day.
   'people_quota',
@@ -141,7 +146,6 @@ const ERROR_REASONS = [
   'self_block',
   'self_flag',
   'not_admin',
-  'invalid_target',
   'invalid_reason',
   'text_required',
   'text_too_long',

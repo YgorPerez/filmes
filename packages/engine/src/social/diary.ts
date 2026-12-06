@@ -27,7 +27,14 @@ import {
   writeDiaryEntry,
   type DiaryEntry,
 } from './diary-file.ts'
-import { visibilityFor, type SocialItem, type Viewer } from './visibility.ts'
+import {
+  hiddenNotice,
+  visibilityFor,
+  type HiddenNotice,
+  type SocialItem,
+  type Viewer,
+  type Visibility,
+} from './visibility.ts'
 
 /** The longest Resenha, in characters. */
 export const WRITEUP_MAX = 20_000
@@ -38,6 +45,9 @@ export const DIARY_PAGE_SIZE = 20
 /** An entry as a read gives it, with its Fato's id. */
 export interface DiaryEntryJson extends DiaryEntry {
   readonly factId: string
+  /** Only when an admin hid it (#603): the notice its author and the
+   * admins see. */
+  readonly hidden?: HiddenNotice
 }
 
 type DiaryWriteError = EngineError | SqliteError | GitError
@@ -106,11 +116,15 @@ const itemOf = (entry: DiaryEntry): SocialItem => ({
   owner: entry.author,
   visibility: entry.visibility,
   hidden: false,
+  target: `diary:${entry.id}`,
 })
 
-const json = (entry: DiaryEntry): DiaryEntryJson => ({
+/** The entry as the edges show it; read through `rule`, with its Oculto
+ * notice. */
+const json = (entry: DiaryEntry, rule?: Visibility): DiaryEntryJson => ({
   ...entry,
   factId: diaryFactId(entry),
+  ...(rule !== undefined && hiddenNotice(rule, `diary:${entry.id}`)),
 })
 
 /** Who writes: her own Pessoa. */
@@ -295,7 +309,9 @@ export const diaryList = (
       handle: input.handle,
       page,
       total: seen.length,
-      entries: seen.slice((page - 1) * size, page * size).map(json),
+      entries: seen
+        .slice((page - 1) * size, page * size)
+        .map((entry) => json(entry, rule)),
     }
   })
 
@@ -308,7 +324,7 @@ export const diaryEntry = (
     const rule = yield* visibilityFor(input.viewer)
     if (entry === null || !rule.canSee(itemOf(entry)))
       return yield* noEntry(input.id)
-    return json(entry)
+    return json(entry, rule)
   })
 
 /** How many of her entries `viewer` may see, for the Perfil. */

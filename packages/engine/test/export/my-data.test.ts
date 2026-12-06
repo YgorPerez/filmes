@@ -126,6 +126,32 @@ describe('exportMyData', () => {
     expect(members.has('people/caio.md')).toBe(false)
   })
 
+  test('her Comentários públicos go by author, wherever they are filed', async () => {
+    const fixture = useFixture()
+    const ana = await signUpWith(fixture, 'sub-ana', 'Ana', 'Caio')
+    await signUpWith(fixture, 'sub-beto', 'Beto', 'Duda')
+    const comment = (author: string) =>
+      `---\nauthor: ${author}\nwritten: 2026-11-20\n---\ntexto de ${author}\n`
+    fixture.docs.write(
+      'comments/diary/2026-11-19-1/2026-11-20-1.md',
+      comment('ana'),
+    )
+    fixture.docs.write(
+      'comments/diary/2026-11-19-2/2026-11-20-2.md',
+      comment('beto'),
+    )
+
+    const { members } = await zipOf(fixture, ana.account)
+
+    expect(members.has('comments/diary/2026-11-19-1/2026-11-20-1.md')).toBe(
+      true,
+    )
+    expect(members.has('comments/diary/2026-11-19-2/2026-11-20-2.md')).toBe(
+      false,
+    )
+    expect(String(members.get('LEIAME.txt'))).toContain('Comentários públicos')
+  })
+
   test('a Conta users.sqlite lacks is refused', async () => {
     const fixture = useFixture()
     await signUpWith(fixture, 'sub-ana', 'Ana', 'Caio')

@@ -11,8 +11,9 @@
 //
 // A target is `<kind>:<id>` (`profile:beto`). The Oculto mark lives here,
 // keyed by the target, not in the item's own document: the Diário (#592),
-// the Listas (#595) and the Comentários públicos (#596) need no field for
-// it, only their kind in `TARGET_KINDS` of `moderation.ts`.
+// the Listas (#595) and the Comentários públicos (#601) need no field for
+// it, only their kind in `TARGET_KINDS` of `moderation.ts`, found by
+// `socialTarget` (`targets.ts`).
 
 import { Effect } from 'effect'
 import { isIsoDate } from '../compat/parse.ts'

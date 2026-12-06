@@ -20,11 +20,17 @@ import { existingUsers } from '../people/visibility.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { visibleListCount } from './lists.ts'
 import { visibleDiaryCount } from './diary.ts'
+import { visibleListCount } from './lists.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import { followCounts } from './follows.ts'
-import { profileTarget, visibilityFor, type Viewer } from './visibility.ts'
+import {
+  hiddenNotice,
+  profileTarget,
+  visibilityFor,
+  type HiddenNotice,
+  type Viewer,
+} from './visibility.ts'
 
 export interface PublicProfileInput {
   /** Her slug. */
@@ -50,7 +56,7 @@ export interface PublicProfile {
   }
   /** Only when an admin hid her Perfil (#603), which only she and the
    * admins then see: the notice. */
-  readonly hidden?: { readonly on: string; readonly reason: string }
+  readonly hidden?: HiddenNotice
 }
 
 const notFound = (handle: string) =>
@@ -81,9 +87,8 @@ export const publicProfile = (
     if (person === null || !rule.canSeeProfile(person.slug))
       return yield* notFound(input.handle)
     const follows = yield* followCounts(rule, person.slug)
-    const mark = rule.hiddenMark(profileTarget(person.slug))
     return {
-      ...(mark !== null && { hidden: { on: mark.on, reason: mark.reason } }),
+      ...hiddenNotice(rule, profileTarget(person.slug)),
       handle: person.slug,
       name: person.name,
       memberSince: account.createdOn,

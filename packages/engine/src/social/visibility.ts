@@ -30,7 +30,8 @@ export interface SocialItem {
   readonly visibility: 'public' | 'private'
   /** Oculto by its own mark. */
   readonly hidden: boolean
-  /** Its target, `<kind>:<id>`, when an admin may hide it (#603). */
+  /** Its target, `<kind>:<id>` (`targets.ts`), when an admin may hide it
+   * (#603). */
   readonly target?: string
 }
 
@@ -101,6 +102,22 @@ const publicPeople = Effect.gen(function* () {
   const people = yield* Effect.forEach(yield* claimedPeople, personOrNull)
   return new Set(people.filter(open).map((p) => p.slug))
 })
+
+/** The Oculto notice its author and the admins see. */
+export interface HiddenNotice {
+  readonly on: string
+  readonly reason: string
+}
+
+/** `{ hidden }` when the target is Oculto, to spread into what the edges
+ * show; only the author and the admins see an Oculto item at all. */
+export const hiddenNotice = (
+  rule: Visibility,
+  target: string,
+): { readonly hidden?: HiddenNotice } => {
+  const mark = rule.hiddenMark(target)
+  return mark === null ? {} : { hidden: { on: mark.on, reason: mark.reason } }
+}
 
 /** The rule for `viewer`, over the Perfis public now, the Bloqueios and
  * what the admins hid. */

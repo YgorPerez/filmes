@@ -21,6 +21,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Sqlite } from '../sqlite/Sqlite.ts'
 import { dropFollow } from './follows.ts'
+import { socialTarget } from './targets.ts'
 import {
   FLAG_REASONS,
   FLAG_STATUSES,
@@ -85,34 +86,34 @@ const admin = Effect.gen(function* () {
 
 // --- targets -----------------------------------------------------------------
 
-/** The kinds of item a Denúncia or an Oculto may name, and how to find
- * one by its id. The Diário (#592), the Listas (#595) and the Comentários
- * públicos (#596) add theirs here. */
-const TARGET_KINDS: Readonly<
-  Record<string, (rule: Visibility, id: string) => SocialItem | null>
-> = {
-  profile: (rule, slug) =>
-    rule.isPublic(slug)
-      ? { owner: slug, visibility: 'public', hidden: false }
-      : null,
-}
+/** The kinds of item a Denúncia or an Oculto may name. */
+const TARGET_KINDS: readonly string[] = ['profile', 'diary', 'list', 'comment']
 
-/** The item at `target`, as the rule finds it: `invalid_target` for a
+/** The item at `target`: a Perfil, found by the rule, or a Diário entry,
+ * a Lista or a Comentário público (`socialTarget`). `invalid_target` for a
  * target of no known kind, `not_found` for none there. */
-const findTarget = (rule: Visibility, target: string) => {
-  const match = /^([a-z]+):(.+)$/.exec(target)
-  const find = match === null ? undefined : TARGET_KINDS[match[1] ?? '']
-  if (match === null || find === undefined)
-    return Effect.fail(
-      engineError(
+const findTarget = (
+  rule: Visibility,
+  target: string,
+): Effect.Effect<SocialItem, EngineError, DataStore> =>
+  Effect.gen(function* () {
+    const match = /^([a-z]+):(.+)$/.exec(target)
+    const kind = match?.[1] ?? ''
+    if (match === null || !TARGET_KINDS.includes(kind))
+      return yield* engineError(
         'invalid_usage',
         `alvo inválido: '${target}'`,
         'invalid_target',
-      ),
-    )
-  const item = find(rule, match[2] ?? '')
-  return item === null ? Effect.fail(notFound(target)) : Effect.succeed(item)
-}
+      )
+    const slug = match[2] ?? ''
+    const item =
+      kind === 'profile'
+        ? rule.isPublic(slug)
+          ? ({ owner: slug, visibility: 'public', hidden: false } as const)
+          : null
+        : yield* socialTarget(target)
+    return item ?? (yield* notFound(target))
+  })
 
 const write = <A, R>(
   input: WrittenBy,
