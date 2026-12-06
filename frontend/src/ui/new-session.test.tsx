@@ -586,6 +586,18 @@ describe('the bar by Recomendar (#272)', () => {
     )
   })
 
+  it('says só de a Clima (#444)', async () => {
+    const { user } = show()
+    await user.click(screen.getByText(copy.details))
+    await user.click(
+      within(screen.getByRole('group', { name: copy.onlyMoods })).getByRole(
+        'checkbox',
+        { name: 'tenso' },
+      ),
+    )
+    expect(screen.getByText(/só tenso/u).textContent).toContain('só tenso')
+  })
+
   it('says só das listas (#504)', async () => {
     const { user } = show()
     await user.click(screen.getByText(copy.details))
