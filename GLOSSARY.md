@@ -198,6 +198,10 @@ _Evitar_: ranking, classificação, preferência
 O filme da noite numa Sessão aberta: o primeiro da ordem do grupo, sem o que os Votos e os vi do swipe tiraram, com o Motivo dele (o título da seção do Cartaz). Quando todos os Presentes mandaram os Votos, o Cartaz e o Link da Sessão o sugerem; antes, um Dono entre os Presentes pode pedir a sugestão com os Votos de agora. Um Dono entre os Presentes confirma: a Sessão guarda o filme em `tonight`, os Votos fecham e o "Contar como foi" começa com ele como Filme escolhido. Não é Feedback: a Sessão continua aberta, e o Feedback pode dizer outro filme (#398).
 _Evitar_: escolha do grupo, vencedor
 
+**Todos toparam** [all yes, `allYes`]:
+Um filme da lista atual de uma Sessão aberta a que todos os Presentes mandaram sim pelos Votos (o envio, não o swipe em andamento), e que ninguém trocou nem marcou como visto. Aparece na hora no Cartaz e no Link da Sessão ("Todos toparam Cais 2"), antes de todos ordenarem; com vários, o primeiro da ordem do grupo. Um Dono entre os Presentes o confirma ali como Hoje é este. Sai dos Votos, nada novo é gravado, e não muda a ordem nem fecha os Votos (#647).
+_Evitar_: match, unanimidade
+
 **Saída** [dropped, `dropped`; causa: `seen`, `swapped`, `constraint`, `veto`, `min_rating`, `mood`]:
 Um filme da versão anterior que não está na nova, com a causa. A causa `mood` é de quem caiu porque o Dono pediu outro Clima: o filme continua elegível na Sessão. A causa não é Motivo: Motivo é por que um filme está na Recomendação.
 

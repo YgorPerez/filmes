@@ -269,3 +269,33 @@ test(
     expect(tonight?.waiting).not.toContain('quim')
   }),
 )
+
+test(
+  'Todos toparam shows on the link once every Presente sent a yes to a film (#647)',
+  withLink(['dono', 'iara'], 3, async ({ fixture, session, opened, read }) => {
+    const [a, b] = opened.films.map((f) => f.id) as [string, string]
+    const send = (person: string, yes: string[], no: string[] = []) =>
+      fixture.ok(
+        castVotes({
+          session,
+          person,
+          version: 1,
+          votes: [
+            ...yes.map((film) => ({ film, vote: 'yes' as const })),
+            ...no.map((film) => ({ film, vote: 'no' as const })),
+          ],
+        }),
+        {},
+        AS,
+      )
+    await send('iara', [b])
+    expect((await read({ presente: 'iara' }))?.allYes).toBeUndefined()
+
+    await send('bruno', [a, b])
+    expect((await read({ presente: 'iara' }))?.allYes).toEqual([b])
+    expect((await read({ presente: 'bruno' }, 'bruno'))?.allYes).toEqual([b])
+
+    await send('iara', [], [b])
+    expect((await read({ presente: 'iara' }))?.allYes).toBeUndefined()
+  }),
+)
