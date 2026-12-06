@@ -174,6 +174,7 @@ describe('the nightly export to filmes-dados', () => {
 
     const error = errorOf(
       await fixture.run(nightlyBackup, {
+        FILMES_DATA_STORE: 'git',
         FILMES_BACKUPS: join(fixture.root, 'backups'),
       }),
     )
