@@ -19,6 +19,7 @@ import {
   letterboxdCsvPath,
   importsPath,
   QUEUE_PATH,
+  DIARY_PATH,
   RATINGS_PATH,
 } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
@@ -658,6 +659,11 @@ function Notes({
           // An option: the glance's next step is the page's orange button.
           <a href={RATINGS_PATH} className={option}>
             {notes.rate}
+          </a>
+        )}
+        {own && (
+          <a href={DIARY_PATH} className={option}>
+            {notes.diary}
           </a>
         )}
         <a href={importsPath(slug, own)} className={option}>
