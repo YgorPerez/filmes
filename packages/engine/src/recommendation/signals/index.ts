@@ -8,6 +8,7 @@ import { mood } from './mood.ts'
 import { content } from './content.ts'
 import { curatedLists } from './curated-lists.ts'
 import { group } from './group.ts'
+import { groupEra } from './group-era.ts'
 import { groupPick } from './group-pick.ts'
 import { imdbRating } from './imdb-rating.ts'
 import { neighbors } from './neighbors.ts'
@@ -32,4 +33,5 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   watchlist,
   groupPick,
   recentSwaps,
+  groupEra,
 ]

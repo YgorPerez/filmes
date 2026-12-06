@@ -161,6 +161,15 @@ export const Weights = Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     max_sessions: Count,
   }),
+  /** Época do grupo (#536): the score lost by a film older than the
+   * Presentes' floor, the percentile of their years seen that is the floor,
+   * how many films it needs and the floor below that. */
+  era: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    percentile: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    min_films: Count,
+    default_floor: Count,
+  }),
   no_sad: Schema.Struct({
     min_users_sad: Count,
     min_users_heavy_theme: Count,

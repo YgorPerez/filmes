@@ -387,6 +387,10 @@ export const criticsStrength = (): Strength => 'strong'
  * strength. */
 export const recentSwapStrength = (): Strength => 'strong'
 
+/** A film older than the group's era (#536): the Catálogo's year against
+ * the Presentes' own, exact. The penalty is fixed, not from the strength. */
+export const groupEraStrength = (): Strength => 'strong'
+
 /** The "parecido com X" line of a similar request: the project's reading
  * of tags and neighbours, weak. Not a Fact, and adds to nothing. */
 export const similarStrength = (): Strength => 'weak'

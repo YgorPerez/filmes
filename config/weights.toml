@@ -259,6 +259,16 @@ days = 60
 weight = 0.15
 max_sessions = 3
 
+# Época do grupo (#536): o piso é o percentil `percentile` dos anos dos filmes
+# a que os Presentes deram Nota ou Já visto (juntos, cada filme uma vez); com
+# menos de `min_films` filmes, é `default_floor`. O filme de antes do piso perde
+# `weight` da pontuação da Regra. Uma Restrição de ano (since/until) o substitui.
+[era]
+weight = 0.2
+percentile = 0.1
+min_films = 20
+default_floor = 1970
+
 [imdb_rating]
 # Bônus do filme pela nota do IMDb, somado à pontuação da Regra como o do Clima:
 # peso × (nota − mínima) / (10 − mínima), com a mínima de [catalogo]. Nota 7 ganha 0.
