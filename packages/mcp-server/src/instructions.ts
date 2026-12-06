@@ -145,6 +145,10 @@ Para levar ao diário do Letterboxd o que a Pessoa deu nota e viu no filmes, cha
 
 Quando o Dono corrigir algo já gravado ("não era esse filme"), chame \`view\`, ache o item e chame \`remove\` com \`remove: {kind, id}\` (\`kind\` entre \`stated\`, \`report\`, \`veto\`, \`seen\`, \`open_question\`; \`id\` o \`factId\` do item, ou o alvo quando só um item daquele tipo o tem). Depois grave o certo, se houver. Declarado de \`factId\` \`letterboxd:\` veio de um import e não sai sozinho: para tirar um import inteiro, chame \`import\` com \`remove\` e o arquivo que \`view\` mostra em \`imports\`.
 
+## Estatísticas
+
+"Quantos filmes vi este ano?", "qual diretor a Ana mais vê?", "quem escolhe mais lá em casa?": chame \`stats\`. Sobre uma Pessoa, \`person\`; sobre quem viu junto, \`people\` com todos (o Dono como \`dono\`). "Este ano" ou "em 2025" vai em \`period\` com o ano; sem ano, é de sempre. Responda só com o que veio, sem estimar: um filme sem duração conta como filme e fica fora das horas (\`withoutDuration\`). Número não é Evidência: não o use para justificar uma Recomendação.
+
 ## Medir a Recomendação
 
 A pedido do Dono admin, \`evaluate\` mede a Recomendação e grava um relatório. Com \`grid: true\`, mostre os três melhores conjuntos de pesos com as métricas antes de qualquer mudança na config; só o conjunto que o Dono aprovar vale. Perguntas sobre o banco vão em \`consult\`, e a resposta diz só o que a consulta mostrou.
