@@ -133,6 +133,7 @@ describe('parseSessionRequest', () => {
         ['sem-ja-visto', 'sim'],
         ['sem-lento', 'sim'],
         ['sem-tristeza', 'sim'],
+        ['so-das-listas', 'sim'],
         ['sem-climas', 'assustador, '],
         ['nota-minima', '7.5'],
         ['votos-minimos', '50000'],
@@ -159,6 +160,7 @@ describe('parseSessionRequest', () => {
         noMoods: ['assustador'],
         minRating: 7.5,
         minVotes: 50000,
+        watchlistOnly: true,
         seriesOrder: 'all',
       } satisfies SessionRequestForm,
     })

@@ -1,0 +1,131 @@
+import { join } from 'node:path'
+import {
+  makeEngine,
+  personVeto,
+  readSession,
+  recommend,
+  recommendSession,
+  shownFilms,
+  currentVersion,
+} from '@filmes/engine'
+import { expect, test } from 'vite-plus/test'
+import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
+import { sessionLinkPath } from '#/content/session-link-address'
+import { nominateAction, nominateAnswer } from './nominate'
+import { issueSessionLink } from './session-link'
+
+const ORIGIN = 'https://cinema.example'
+const SAME = { origin: 'null', 'sec-fetch-site': 'same-origin' }
+
+/** An open Session of Bruno and Teo with its link, and a film that passes
+ * for them but is not on it. */
+async function linkSession(fixture: Fixture) {
+  const engine = makeEngine(fixture.vars)
+  const database = join(fixture.root, 'auth.sqlite')
+  const opened = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'teo'], count: 2 }),
+    {},
+    { owner: 'bruno' },
+  )
+  const session = opened.session.id
+  const url = await issueSessionLink(session, 'bruno', engine, database, ORIGIN)
+  if (!url) throw new Error('Expected a Session link')
+  const { sessao, chave } = Object.fromEntries(new URL(url).searchParams) as {
+    sessao: string
+    chave: string
+  }
+  const wider = await fixture.ok(
+    recommend({ attendees: ['bruno', 'teo'], count: 6 }),
+  )
+  const shown = new Set(opened.films.map((f) => f.id))
+  const film = wider.films.find((f) => !shown.has(f.id))!
+  return { engine, database, session, link: { sessao, chave }, film }
+}
+
+const nominate = (
+  setup: Awaited<ReturnType<typeof linkSession>>,
+  filme: string,
+) =>
+  nominateAction(
+    new Request(`${ORIGIN}/participar/indicar/enviar`, {
+      method: 'POST',
+      headers: SAME,
+      body: new URLSearchParams({ ...setup.link, presente: 'teo', filme }),
+    }),
+    setup.engine,
+    setup.database,
+    ORIGIN,
+    null,
+  )
+
+test('a guest nominates a film and goes back to the list, where it is', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  try {
+    const done = await nominate(setup, setup.film.id)
+    expect(done.status).toBe(303)
+    expect(done.headers.get('location')).toBe(
+      sessionLinkPath(setup.session, setup.link.chave, 'teo'),
+    )
+    const { frontmatter } = await fixture.ok(readSession(setup.session))
+    expect(shownFilms(currentVersion(frontmatter)).map((f) => f.id)).toContain(
+      setup.film.id,
+    )
+  } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test('a refused film comes back to the page with the reason', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  try {
+    await fixture.ok(
+      personVeto({ person: 'bruno', target: setup.film.id, text: 'esse não' }),
+    )
+    const done = await nominate(setup, setup.film.id)
+    const location = new URL(done.headers.get('location')!, ORIGIN)
+    expect(location.pathname).toBe('/participar/indicar')
+    expect(location.searchParams.get('recusa')).toBe(
+      `${setup.film.title} tem o Veto de Bruno (esse não)`,
+    )
+    expect((await nominate(setup, 'nada')).headers.get('location')).toMatch(
+      /erro=1$/,
+    )
+  } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test('the page searches the Catálogo only for a link that opens', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  try {
+    const search = { ...setup.link, presente: 'teo', buscar: setup.film.title }
+    const answer = await nominateAnswer(
+      search,
+      setup.engine,
+      setup.database,
+      null,
+    )
+    expect(answer).toMatchObject({ query: setup.film.title })
+    expect(
+      await nominateAnswer(
+        { ...search, chave: 'outra' },
+        setup.engine,
+        setup.database,
+        null,
+      ),
+    ).toBeNull()
+    expect(
+      await nominateAnswer(
+        { ...setup.link, presente: 'teo' },
+        setup.engine,
+        setup.database,
+        null,
+      ),
+    ).toBeNull()
+  } finally {
+    await setup.engine.dispose()
+  }
+})

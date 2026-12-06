@@ -21,13 +21,15 @@ import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { Icon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
+import { WatchProvidersBlock } from './watch-providers'
 
 // One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
 // with the price sticker (and NOVO on a film that came in with this
 // version, #380), the header (the synopsis, in English when TMDB has no
 // pt-BR one, #385; the IMDb), the trailer on YouTube, when TMDB has one
 // (#289), played in place on its own row (#636; in the MCP Apps view,
-// which loads no frame, a link among the chips), "Por que cada um
+// which loads no frame, a link among the chips), "Onde assistir" when
+// TMDB knows the film (#482), "Por que cada um
 // vai gostar", opened by each Presente's Nota prevista (#326), and, while
 // the Session takes a reply, the marks (`billboard-card-marks.tsx`). A grid:
 // the case on the left (112px, 160px from 560px), the header on the right;
@@ -260,6 +262,10 @@ function Header({
         </p>
       )}
       <Chips film={film} trailerLink={trailerLink} />
+      {/* Who put the film forward (#506): no Fato, only who asked. */}
+      {film.nomination && (
+        <p className="font-display text-meta text-ink">{film.nomination}</p>
+      )}
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
           {[
@@ -538,6 +544,11 @@ export function BillboardCard({
       {trailerInPlace && film.trailer && (
         <div className="col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
           <TrailerPlayer trailer={film.trailer} title={film.title} />
+        </div>
+      )}
+      {film.watchProviders && (
+        <div className="col-span-2 border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+          <WatchProvidersBlock providers={film.watchProviders} />
         </div>
       )}
       <Why film={film} people={people} open={marks !== undefined} />

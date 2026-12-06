@@ -30,6 +30,7 @@ describe('the server', () => {
         'releases',
         'shelves',
         'person',
+        'household',
         'import',
         'import_queue',
         'export',

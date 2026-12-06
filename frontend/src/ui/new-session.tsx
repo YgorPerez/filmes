@@ -17,8 +17,8 @@ import type {
   RequestOptions,
   SessionPreset,
 } from '#/platform/sessions'
+import { HouseholdChips } from './household-chips'
 import { ImportsFrame } from './imports'
-import { durationOf, presetSummary } from './program-summary'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -40,6 +40,7 @@ import {
   Submit,
   TextField,
 } from './person-parts'
+import { durationOf, presetSummary } from './preset-summary'
 import { SESSIONS, spoken } from './sessions.copy'
 import { WithPeople } from './with-people'
 import { WITH_PEOPLE } from './with-people.copy'
@@ -279,7 +280,7 @@ const detailsAsked = (asked: Asked) =>
     asked.minRating,
     asked.minVotes,
   ].some((value) => value !== undefined) ||
-  Boolean(asked.unseen || asked.noSlow || asked.noSad) ||
+  Boolean(asked.unseen || asked.noSlow || asked.noSad || asked.watchlistOnly) ||
   (asked.noMoods?.length ?? 0) > 0 ||
   (asked.onlyMoods?.length ?? 0) > 0 ||
   (asked.triggers?.length ?? 0) > 0 ||
@@ -322,6 +323,7 @@ function limitsOf(data: FormData): string[] {
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-ja-visto') ? night.unseen : null,
+    data.has('so-das-listas') ? night.watchlistOnly : null,
     child === '' ? null : night.child(child),
     more > 0 ? night.more(more) : null,
   ].filter((item): item is string => item !== null)
@@ -519,6 +521,11 @@ function NewSessionForm({
         onPick={live ? films.take : undefined}
         busy={busy}
         owner={options.people.find((p) => p.owner)?.name}
+      />
+      <HouseholdChips
+        households={options.households ?? []}
+        chosen={asked.household}
+        busy={busy !== null}
       />
       <AttendeeOptions people={options.people} selected={asked.attendees} />
       <Presets presets={options.presets} busy={busy} />
@@ -940,6 +947,9 @@ function OnOff({ asked }: { asked: Asked }) {
       </Option>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {form.noSad}
+      </Option>
+      <Option name="so-das-listas" defaultChecked={asked.watchlistOnly}>
+        {form.watchlistOnly}
       </Option>
     </div>
   )

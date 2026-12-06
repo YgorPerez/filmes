@@ -1,8 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { guestImportPath } from '#/content/guest-link'
+import { nominatePath } from '#/content/nominate-address'
 import { pairwisePath } from '#/content/pairwise-address'
 import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
+import { NominateInvite } from '#/ui/nominate'
 import { LinkFilms } from '#/ui/session-link'
 
 export const Route = createFileRoute('/participar/')({
@@ -28,6 +30,16 @@ function SessionLinkFilms() {
           selected.person,
         )}
       />
+      {/* Any Presente puts a film forward (#506), until Hoje é este. */}
+      {!participation.tonight?.confirmed && (
+        <NominateInvite
+          href={nominatePath(
+            participation.session,
+            search.chave,
+            selected.person,
+          )}
+        />
+      )}
       {/* A guest brings her own Letterboxd or Trakt (#399). */}
       {selected.guest && (
         <GuestTasteInvite

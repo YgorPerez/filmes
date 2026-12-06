@@ -73,6 +73,12 @@ export {
   type ContentNotesRequest,
 } from './catalog/content-notes.ts'
 export {
+  watchProviders,
+  withWatchProviders,
+  type FilmWatchProviders,
+  type WatchProvidersRequest,
+} from './catalog/watch-providers.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
@@ -317,6 +323,7 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
+export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
 export {
   guestImportAuthor,
   joinSession,
@@ -382,6 +389,26 @@ export {
   type JoinCodeMatch,
 } from './sessions/join-code.ts'
 export { sessionJoinCode } from './sessions/join-code-on-demand.ts'
+export {
+  addHouseholdMember,
+  createHousehold,
+  deleteHousehold,
+  listHouseholds,
+  readHousehold,
+  removeHouseholdMember,
+  renameHousehold,
+  setHouseholdDefaults,
+  type SessionHousehold,
+  type CreateHouseholdInput,
+  type HouseholdJson,
+  type MemberInput,
+} from './households/households.ts'
+export {
+  setHouseholdServices,
+  streamingServices,
+  type HouseholdServicesInput,
+  type StreamingServicesJson,
+} from './households/services.ts'
 export {
   castVotes,
   votedBy,
@@ -606,6 +633,15 @@ export {
   type FilmDetails,
   type Synopsis,
 } from './sources/Tmdb.ts'
+export {
+  JUSTWATCH_ATTRIBUTION,
+  JUSTWATCH_NAME,
+  WATCH_PROVIDER_KINDS,
+  type StreamingService,
+  type WatchProvider,
+  type WatchProviderKind,
+  type WatchProviders,
+} from './sources/WatchProviders.ts'
 export {
   personAdjust,
   personQuestions,

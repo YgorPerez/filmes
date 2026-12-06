@@ -1,8 +1,21 @@
-// How a Programa's chip and Meu gosto's list say what it marks (#402,
-// #635), as the bar by Recomendar says the night.
+// What a Programa (#402) or a Casa's Padrões (#489) mark, in one line, as
+// the bar says the night: "leve, pra rir · nada assustador · com criança".
 
-import type { SessionPreset } from '#/platform/sessions'
 import { SESSIONS } from './sessions.copy'
+
+/** The fields a Programa or a Casa marks. */
+export type PresetSummaryFields = {
+  readonly moods?: readonly string[]
+  readonly noMoods?: readonly string[]
+  readonly child?: number
+  readonly maxDuration?: number
+  readonly since?: number
+  readonly until?: number
+  readonly language?: string
+  readonly unseen?: boolean
+  readonly noSlow?: boolean
+  readonly noSad?: boolean
+}
 
 /** "até 2h", "até 1h50", "até 90min"; null with no minutes. */
 export const durationOf = (minutes: number | undefined) => {
@@ -13,7 +26,7 @@ export const durationOf = (minutes: number | undefined) => {
 
 /** What a Programa marks, as the bar says the night: its Climas, then
  * its Restrições ("leve, pra rir · nada assustador · com criança"). */
-export function presetSummary(fields: SessionPreset['fields']): string {
+export function presetSummary(fields: PresetSummaryFields): string {
   const { night, presetSummary: said } = SESSIONS.form
   return [
     fields.moods && fields.moods.length > 0 ? fields.moods.join(', ') : null,
