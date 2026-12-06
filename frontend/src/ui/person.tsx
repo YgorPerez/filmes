@@ -19,6 +19,7 @@ import {
   letterboxdCsvPath,
   importsPath,
   QUEUE_PATH,
+  DIARY_PATH,
   RATINGS_PATH,
 } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
@@ -46,6 +47,7 @@ import {
   useRefusedInPlace,
   type Target,
 } from './person-parts'
+import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
 import { CompatibilitySection } from './person-compatibility'
 import { StrengthDots } from './person-marks'
@@ -337,6 +339,7 @@ function OwnColumns({
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
         {profile}
+        <MyDataDownload />
       </div>
     </>
   )
@@ -658,6 +661,11 @@ function Notes({
           // An option: the glance's next step is the page's orange button.
           <a href={RATINGS_PATH} className={option}>
             {notes.rate}
+          </a>
+        )}
+        {own && (
+          <a href={DIARY_PATH} className={option}>
+            {notes.diary}
           </a>
         )}
         <a href={importsPath(slug, own)} className={option}>
