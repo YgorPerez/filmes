@@ -15,8 +15,9 @@
 // reads through this store, heals it. A use that fails rolls both back.
 //
 // A `write` or `remove` outside a transaction is one of its own, by the
-// engine. There is no push queue: the nightly export takes the documents to
-// filmes-dados (#480).
+// engine. No write commits to git: the nightly export takes the documents to
+// filmes-dados in one commit (#480, `nightly.ts`), and the push queue
+// (`push.ts`) is that clone's, as under the git store.
 //
 // The schema is `users-schema/`, migrated on every open (`users-db.ts`).
 
@@ -26,13 +27,9 @@ import { Clock, Context, Effect, Layer } from 'effect'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import {
-  DataStore,
-  ENGINE_AUTHOR,
-  type PushStatus,
-  type WriteOptions,
-} from './DataStore.ts'
+import { DataStore, ENGINE_AUTHOR, type WriteOptions } from './DataStore.ts'
 import { documentPath } from './folder.ts'
+import { makePusher } from './push.ts'
 import { closeUsers, openUsers, sqliteError } from './users-db.ts'
 
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -50,21 +47,11 @@ const CurrentTransaction = Context.Reference<Transaction | null>(
   { defaultValue: () => null },
 )
 
-const NO_PUSH: PushStatus = {
-  enabled: false,
-  pending: 0,
-  failures: 0,
-  failingSince: null,
-  lastError: null,
-  alert: false,
-  lastPushedAt: null,
-  queued: [],
-}
-
 const makeSqliteStore = Effect.gen(function* () {
   const env = yield* Environment
   const sqlite = yield* Sqlite
   const usersPath = env.path('users')
+  const pusher = yield* makePusher(env)
 
   /** A connection of one's own for one use. */
   const withUsers = <A, E>(use: (db: DatabaseSync) => Effect.Effect<A, E>) =>
@@ -230,8 +217,8 @@ const makeSqliteStore = Effect.gen(function* () {
           return yield* sqlite.write((db) => committed(options, use(db)))
         return yield* sqlite.exclusive(committed(options, use(null)))
       }),
-    push: Effect.succeed(NO_PUSH),
-    status: Effect.succeed(NO_PUSH),
+    push: pusher.push,
+    status: pusher.status,
   })
 })
 
