@@ -9,6 +9,9 @@
 // With `FILMES_GRAVACOES`, the "network" is `<recordings>/catalogo/<name>`
 // (without `.gz`): tests never download.
 //
+// The TMDB pt-BR titles of the Candidatos (#468) come last, from the
+// IMDb dumps just pinned, through the sources' cache (`tmdb-titles.ts`).
+//
 // The gzip files are compressed by Node's zlib, so their bytes (and SHA-256)
 // differ from Python's; what they inflate to is the same (a decision of
 // #107).
@@ -39,6 +42,7 @@ import { isInside, REPOSITORY } from '../rebuild/rebuild.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
 import {
   buildCompetitions,
   COMPETITIONS,
@@ -56,8 +60,10 @@ import {
 } from './model-tags.ts'
 import { GROUPLENS_SOURCES, validateZip } from './review.ts'
 import { gzipBytes } from './text-source.ts'
+import { prefetchTmdbTitles } from './tmdb-titles.ts'
 import {
   GENOME,
+  IMDB_AKAS,
   IMDB_BASICS,
   IMDB_PRINCIPALS,
   IMDB_RATINGS,
@@ -65,6 +71,7 @@ import {
   ML_LATEST,
   MODEL_TAGS,
   MOVIELENS,
+  TMDB_TITLES,
   wikidataName,
 } from './versions.ts'
 import {
@@ -106,6 +113,9 @@ export interface PinnedDump {
 export interface Updated {
   readonly versions: string
   readonly dumps: Readonly<Record<string, PinnedDump>>
+  /** What was left out: the TMDB titles without the key or with TMDB
+   * out. */
+  readonly warnings: ReadonlyArray<string>
 }
 
 /** A progress event, as `atualizar` wrote it on stderr (in English
@@ -331,23 +341,22 @@ const sha256 = (path: string): string => {
   return hash.digest('hex')
 }
 
-const IMDB_HEADER = Buffer.from('tconst\t')
-
 /** The IMDb dump's first line starts with its header (its first bytes
  * are the header's), checked before the rest inflates, as Python's
- * `readline` then `read`. */
+ * `readline` then `read`. title.akas names its first column `titleId`. */
 const checkImdb = async (file: string, name: string) => {
+  const header = Buffer.from(name === IMDB_AKAS ? 'titleId\t' : 'tconst\t')
   let head = Buffer.alloc(0)
   const check = () => {
-    if (!head.subarray(0, IMDB_HEADER.length).equals(IMDB_HEADER))
+    if (!head.subarray(0, header.length).equals(header))
       throw failure(`cabeçalho inesperado em ${name}`)
   }
   for await (const chunk of gzipBytes(file))
-    if (head.length < IMDB_HEADER.length) {
+    if (head.length < header.length) {
       head = Buffer.concat([head, chunk])
-      if (head.length >= IMDB_HEADER.length) check()
+      if (head.length >= header.length) check()
     }
-  if (head.length < IMDB_HEADER.length) check()
+  if (head.length < header.length) check()
 }
 
 /** Each key's keys sorted, as `json.dump(..., sort_keys=True)`. */
@@ -707,7 +716,7 @@ const labels = (run: UpdateRun, progress: Fraction) =>
     const gzip = createGzip({ level: 3 })
     const written = pipeline(gzip, createWriteStream(join(run.folder, LABELS)))
     gzip.write(
-      '{"head":{"vars":["valor","pt","en","mul","codigo"]},"results":{"bindings":[',
+      '{"head":{"vars":["valor","pt","ptbr","en","mul","codigo"]},"results":{"bindings":[',
     )
     const usedWdqs = yield* writeLabelBatches(run, batches, gzip, progress)
     gzip.end(']}}')
@@ -720,6 +729,32 @@ const labels = (run: UpdateRun, progress: Fraction) =>
     if (usedWdqs) run.dumps[LABELS] = { ...run.dumps[LABELS]!, fallback: WDQS }
   })
 
+/** Where the TMDB titles are asked, for the manifest. */
+const TMDB_FIND_URL = 'https://api.themoviedb.org/3/find'
+
+/** The TMDB pt-BR titles of the Candidatos (#468), pinned unless the key
+ * is missing. */
+const tmdbTitles = (run: UpdateRun) =>
+  Effect.gen(function* () {
+    const text = yield* prefetchTmdbTitles({
+      catalog: run.catalog,
+      basics: { ...run.dumps[IMDB_BASICS]! },
+      ratings: { ...run.dumps[IMDB_RATINGS]! },
+    }).pipe(Effect.mapError((error) => failure(error.message)))
+    if (text === undefined) return
+    yield* attempt(() =>
+      compress(
+        Readable.from([Buffer.from(text)]),
+        join(run.folder, TMDB_TITLES),
+      ),
+    )
+    yield* keep(run, TMDB_TITLES, {
+      source: 'TMDB',
+      url: TMDB_FIND_URL,
+      date: run.today,
+    })
+  })
+
 /** The dumps downloaded first, in Python's order. */
 const DOWNLOADS = [
   MOVIELENS,
@@ -728,7 +763,12 @@ const DOWNLOADS = [
   IMDB_BASICS,
   IMDB_RATINGS,
   IMDB_PRINCIPALS,
+  IMDB_AKAS,
 ]
+
+/** The progress steps: the downloads, the Wikidata groups, the
+ * competitions, the labels and the TMDB titles. */
+const STEPS = DOWNLOADS.length + GROUPS.length + 3
 
 /** Every download of one run, in Python's order, then the manifest. */
 const downloadAll = (
@@ -737,7 +777,7 @@ const downloadAll = (
   progress: (event: UpdateProgress) => Effect.Effect<void>,
 ) =>
   Effect.gen(function* () {
-    const steps = DOWNLOADS.length + GROUPS.length + 2
+    const steps = STEPS
     for (const [position, name] of DOWNLOADS.entries()) {
       yield* progress({
         progress: position,
@@ -762,15 +802,21 @@ const downloadAll = (
     // names (#411): its label comes with the others.
     for (const [, target] of LIST_EDGES.values()) run.items.add(target)
     yield* progress({
-      progress: steps - 2,
+      progress: steps - 3,
       total: steps,
       message: 'Lendo as competições na Wikipedia',
     })
     yield* competitions(run)
     yield* labels(run, (fraction, message) =>
-      progress({ progress: steps - 1 + fraction, total: steps, message }),
+      progress({ progress: steps - 2 + fraction, total: steps, message }),
     )
     yield* modelTags(run)
+    yield* progress({
+      progress: steps - 1,
+      total: steps,
+      message: 'Buscando os títulos em português no TMDB',
+    })
+    yield* tmdbTitles(run)
     yield* attempt(async () => writeManifest(versions, run.dumps))
     return run.dumps
   })
@@ -778,7 +824,7 @@ const downloadAll = (
 /** `atualizar`: downloads every dump and pins the new versions. */
 export const update = (
   request: UpdateRequest = {},
-): Effect.Effect<Updated, EngineError, Environment | Run> =>
+): Effect.Effect<Updated, EngineError, Environment | Run | Tmdb> =>
   Effect.gen(function* () {
     const environment = yield* Environment
     const { today } = yield* Run
@@ -792,7 +838,7 @@ export const update = (
     const recordings = environment.paths.recordings
     const progress = request.onProgress ?? (() => Effect.void)
     mkdirSync(catalog, { recursive: true })
-    const steps = DOWNLOADS.length + GROUPS.length + 2
+    const steps = STEPS
     const dumps = yield* Effect.acquireUseRelease(
       Effect.sync(() => mkdtempSync(join(catalog, 'tmp'))),
       (folder) =>
@@ -823,5 +869,5 @@ export const update = (
       total: steps,
       message: 'Versões do Catálogo gravadas',
     })
-    return { versions, dumps }
+    return { versions, dumps, warnings: yield* (yield* Run).warnings }
   })
