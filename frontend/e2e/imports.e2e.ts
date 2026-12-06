@@ -260,7 +260,7 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   await expect(
     page.getByRole('form', { name: LETTERBOXD_UPLOAD }).getByRole('alert'),
   ).toContainText(
-    'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl nem do TV Time.',
+    'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
   )
 
   await upload(
@@ -598,7 +598,7 @@ test.describe('with the JavaScript off', () => {
       /\/meu-gosto\/importar\?erro=origem&de=letterboxd$/,
     )
     await expect(page.getByRole('alert')).toContainText(
-      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl nem do TV Time.',
+      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
     )
   })
 })
