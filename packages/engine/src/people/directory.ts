@@ -76,8 +76,7 @@ export const peopleCounts: Effect.Effect<
     person: p.slug,
     ratings: counts === null ? null : (counts.ratings.get(p.slug) ?? 0),
     vetoes: p.vetoes.length,
-    fewRatings:
-      counts === null ? null : (counts.own.get(p.slug) ?? 0) < needed,
+    fewRatings: counts === null ? null : (counts.own.get(p.slug) ?? 0) < needed,
   }))
 })
 

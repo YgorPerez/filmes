@@ -501,7 +501,10 @@ function RatingModeLink() {
     <section className="flex flex-col items-start gap-md rounded-card border border-rule bg-surface p-xl">
       <h2 className="font-display text-step-title-small">{ratingMode.title}</h2>
       <p className="text-evidence text-pretty text-ink-2">{ratingMode.text}</p>
-      <a href={RATING_MODE_PATH} className={buttonVariants({ variant: 'option' })}>
+      <a
+        href={RATING_MODE_PATH}
+        className={buttonVariants({ variant: 'option' })}
+      >
         {ratingMode.link}
       </a>
     </section>
