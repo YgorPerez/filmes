@@ -49,3 +49,13 @@ export const readPublicYearInReviewPage = createServerFn({ method: 'GET' })
       data.year,
     )
   })
+
+/** The site's address (`https://...`), for the `og:image` of her
+ * Retrospectiva (#628), which a link preview needs whole; null without
+ * `APP_ORIGIN`. */
+export const readSiteOrigin = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const { serverEnv } = await import('#/platform/server-env')
+    return serverEnv().APP_ORIGIN ?? null
+  },
+)
