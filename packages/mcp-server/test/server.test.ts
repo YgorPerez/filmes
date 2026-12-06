@@ -30,6 +30,7 @@ describe('the server', () => {
         'releases',
         'shelves',
         'film_details',
+        'browse_catalog',
         'person',
         'record_seen',
         'import',

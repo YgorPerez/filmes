@@ -1,11 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { within } from '#/content/form-fields'
 import { guestImportPath, guestJoinSearch } from '#/content/guest-link'
+import { nominatePath } from '#/content/nominate-address'
 import { pairwisePath } from '#/content/pairwise-address'
 import { readLinkSeenCheck } from '#/content/session-link'
 import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
 import { LinkSeenCheck } from '#/ui/seen-check'
+import { NominateInvite } from '#/ui/nominate'
 import { LinkFilms } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
@@ -55,6 +57,16 @@ function SessionLinkFilms() {
           selected.person,
         )}
       />
+      {/* Any Presente puts a film forward (#506), until Hoje é este. */}
+      {!participation.tonight?.confirmed && (
+        <NominateInvite
+          href={nominatePath(
+            participation.session,
+            search.chave,
+            selected.person,
+          )}
+        />
+      )}
       {/* A guest brings her own Letterboxd or Trakt (#399). */}
       {selected.guest && (
         <GuestTasteInvite

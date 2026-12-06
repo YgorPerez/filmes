@@ -1,7 +1,7 @@
 // A film's full sheet (#377): the public facts and "Por que", as a guest
 // (her own lines) and as the Dono (everyone's); the backdrop and the Ficha
-// técnica from the link's card (#573), and a film the Catálogo knows
-// nothing more of.
+// técnica from the link's card (#573), a film the Catálogo knows nothing
+// more of, and where to watch it (#482).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { ContentNotesLoader } from './content-notes-loader'
@@ -9,6 +9,7 @@ import { NOTES_SOME_YES } from './content-notes.fixture'
 import { FilmSheet } from './film-sheet'
 import { FILM_DETAILS } from './film-details.copy'
 import { GUEST_DECK, OWNER_DECK } from './session-votes.fixture'
+import { WITH_LOGOS } from './watch-providers.fixture'
 
 const [film] = GUEST_DECK.films
 if (!film) throw new Error('Expected a film in the fixture')
@@ -87,4 +88,8 @@ export const WithContentNotes: Story = {
     )
     await expect(dialog.getByText('Notas de conteúdo')).toBeVisible()
   },
+}
+
+export const WhereToWatch: Story = {
+  args: { sheet: film.sheet && { ...film.sheet, watchProviders: WITH_LOGOS } },
 }

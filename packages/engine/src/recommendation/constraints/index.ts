@@ -22,6 +22,7 @@ import { minDurationModule, type MinDurationRequest } from './min-duration.ts'
 import { languageModule, type LanguageRequest } from './language.ts'
 import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
 import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
+import { onlyOursModule, type OnlyOursRequest } from './only-ours.ts'
 import { noSadModule, type NoSadRequest } from './no-sad.ts'
 import { noSlowModule, type NoSlowRequest } from './no-slow.ts'
 import { noViolenceModule, type NoViolenceRequest } from './no-violence.ts'
@@ -35,6 +36,10 @@ import { triggerModule, type TriggerRequest } from './trigger.ts'
 import { unseenModule, type UnseenRequest } from './unseen.ts'
 import { withPersonModule, type WithPersonRequest } from './with-person.ts'
 import { yearModule, type YearRequest } from './year.ts'
+import {
+  watchlistOnlyModule,
+  type WatchlistOnlyRequest,
+} from './watchlist-only.ts'
 
 /** What a request can ask of the Restrições: each file's part. */
 export type ConstraintRequest = YearRequest &
@@ -55,7 +60,9 @@ export type ConstraintRequest = YearRequest &
   MinVotesRequest &
   WithPersonRequest &
   MinDurationRequest &
-  ExceptionsRequest
+  ExceptionsRequest &
+  OnlyOursRequest &
+  WatchlistOnlyRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
 export const CONSTRAINT_MODULES: ReadonlyArray<
@@ -80,6 +87,8 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   noViolenceModule,
   minDurationModule,
   exceptionsModule,
+  onlyOursModule,
+  watchlistOnlyModule,
 ]
 
 type Modules<R> = ReadonlyArray<ConstraintModule<R>>

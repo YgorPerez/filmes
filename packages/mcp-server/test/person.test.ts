@@ -420,4 +420,31 @@ describe('person', () => {
     })
     assert.equal(cleared.edited.rating, null)
   })
+
+  test('watchlist_add and watchlist_remove keep the Lista do filmes', async () => {
+    const c = await connect(useFixture(), 'vera')
+
+    const added = await person(c, {
+      action: 'watchlist_add',
+      person: 'teo',
+      film: 'tt9000301',
+    })
+    assert.equal(added.new, true)
+    assert.equal(added.entry.label, 'Jardim Suspenso')
+    assert.equal(added.entry.addedBy, 'vera')
+
+    const removed = await person(c, {
+      action: 'watchlist_remove',
+      person: 'teo',
+      film: 'tt9000301',
+    })
+    assert.equal(removed.entry.film, 'tt9000301')
+
+    const again = await c.call('person', {
+      action: 'watchlist_remove',
+      person: 'teo',
+      film: 'tt9000301',
+    })
+    assert.match(failureText(again), /unknown_watchlist/)
+  })
 })
