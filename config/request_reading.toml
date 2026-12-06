@@ -181,6 +181,12 @@ phrases = ["das nossas listas", "da nossa lista", "das listas", "da lista", "da 
 [no_sad]
 phrases = ["nada triste", "sem tristeza", "nada deprimente", "nada de chorar"]
 
+[household]
+# Uma Casa (#489): o nome dela ("Casa do Bruno") ou uma destas, que é a Casa
+# do Dono; com mais de uma, ele escolhe. A Sessão começa da Casa: os membros
+# e os padrões dela, como o chip da Casa na nova Sessão.
+phrases = ["lá em casa", "aqui em casa", "nossa casa"]
+
 [count]
 # "5 filmes", "três opções", "só 3". "Um filme" é artigo, não quantidade.
 films = ["filmes", "filme", "opções", "sugestões"]

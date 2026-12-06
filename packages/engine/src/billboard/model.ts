@@ -257,6 +257,9 @@ export interface BillboardFilm {
   readonly critics?: ReadonlyArray<string>
   /** "indicado por Teo" (#506), saved with the version. */
   readonly nomination?: string
+  /** "na coleção da Casa" (#656): Só o que temos let it in from the Casa's
+   * Coleção; saved with the version. */
+  readonly collection?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -954,6 +957,7 @@ const filmCard = (
     const curatedLists = labels('curated_lists')
     const critics = labels('critics')
     const nomination = recorded?.get('nomination')
+    const collection = recorded?.get('collection')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -991,6 +995,7 @@ const filmCard = (
       ...(curatedLists.length > 0 && { curatedLists }),
       ...(critics.length > 0 && { critics }),
       ...(typeof nomination === 'string' && { nomination }),
+      ...(typeof collection === 'string' && { collection }),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(film, input.relayedByYou),

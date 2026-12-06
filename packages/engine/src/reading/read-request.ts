@@ -12,6 +12,7 @@
 
 import { Effect, Schema } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
+import { readHouseholds } from '../households/Household.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { ownerOf } from '../runtime/Owner.ts'
@@ -162,6 +163,16 @@ const peopleOf = (
     }
   })
 
+/** The Casas the Dono is in, by slug; none without a Dono. */
+const householdsOf = (owner: PersonName | null) =>
+  owner === null
+    ? Effect.succeed([])
+    : Effect.map(readHouseholds, (all) =>
+        all
+          .filter((h) => h.members.includes(owner.slug))
+          .map((h) => ({ slug: h.slug, name: h.name })),
+      )
+
 interface Chosen extends Claim {
   readonly field: ReadField
   /** The reader's place in `READERS`, for a tie. */
@@ -205,7 +216,7 @@ const prepareReading = (
 ): Effect.Effect<
   Omit<Reading, 'blocked'> & { readonly taste: ReadonlyArray<Phrase> },
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const file = yield* (yield* Environment).readConfig(
@@ -218,8 +229,10 @@ const prepareReading = (
       ),
     )
     const sqlite = yield* Sqlite
+    const people = yield* sqlite.read(peopleOf)
     const context: ReadingContext = {
-      ...(yield* sqlite.read(peopleOf)),
+      ...people,
+      households: yield* householdsOf(people.owner),
       fillers: new Set(phrasesOf(common.fillers).map((p) => p.join(' '))),
       negations: phrasesOf(common.negation.words),
     }

@@ -90,7 +90,9 @@ export const sessionRequestEditDraft = (id: string) =>
       .map((item) => yamlToJson(item) as Record<string, unknown>)
     const films = stored.find((c) => c['name'] === 'similar')?.['films']
     const people = stored.find((c) => c['name'] === 'with_person')?.['people']
-    const services = stored.find((c) => c['name'] === 'only_ours')?.['services']
+    const ours = stored.find((c) => c['name'] === 'only_ours')
+    const services = ours?.['services']
+    const household = ours?.['household']
     const mode = SERIES_ORDER_MODES.find(
       (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
     )
@@ -111,10 +113,13 @@ export const sessionRequestEditDraft = (id: string) =>
         people.length > 0 && { withPeople: people.map(String) }),
       ...(mode !== undefined &&
         mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
-      ...(Array.isArray(services) &&
-        services.length > 0 && {
-          onlyOurs: { services: services.map(Number) },
-        }),
+      ...(ours !== undefined && {
+        onlyOurs: {
+          services: Array.isArray(services) ? services.map(Number) : [],
+          // The Casa whose Coleção counts too (#656).
+          ...(typeof household === 'string' && { household }),
+        },
+      }),
     }
     return draft
   })

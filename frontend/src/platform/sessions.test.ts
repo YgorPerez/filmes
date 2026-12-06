@@ -105,65 +105,63 @@ const BASIC: [string, string][] = [
 const parse = (fields: [string, string][]) =>
   parseSessionRequest(form([...BASIC, ...fields]))
 
-describe('parseSessionRequest', () => {
-  it('asks for no Série na ordem in its default mode, nor for a mode it does not offer', () => {
-    expect(parse([['serie', 'anterior']])).toEqual(parse([]))
-    expect(parse([['serie', 'sempre']])).toEqual(parse([]))
-    expect(parse([['serie', 'tanto-faz']])).toMatchObject({
-      ok: { seriesOrder: 'off' },
-    })
+it('asks for no Série na ordem in its default mode, nor for a mode it does not offer', () => {
+  expect(parse([['serie', 'anterior']])).toEqual(parse([]))
+  expect(parse([['serie', 'sempre']])).toEqual(parse([]))
+  expect(parse([['serie', 'tanto-faz']])).toMatchObject({
+    ok: { seriesOrder: 'off' },
   })
+})
 
-  it('reads every Restrição into the engine’s request', () => {
-    expect(
-      parse([
-        ['regra', 'de'],
-        ['de', 'iara'],
-        ['climas', 'leve'],
-        ['climas', 'pra rir'],
-        ['quantos', '4'],
-        ['pedido', ' eu e a Iara '],
-        ['duracao', '110'],
-        ['desde', '1990'],
-        ['ate', '2010'],
-        ['idioma', 'pt'],
-        ['crianca', '0'],
-        ['gatilhos', 'animal morre, , aranhas'],
-        ['parecido', 'tt9000101, tt9000601'],
-        ['sem-ja-visto', 'sim'],
-        ['sem-lento', 'sim'],
-        ['sem-tristeza', 'sim'],
-        ['so-das-listas', 'sim'],
-        ['sem-climas', 'assustador, '],
-        ['nota-minima', '7.5'],
-        ['votos-minimos', '50000'],
-        ['serie', 'todos'],
-      ]),
-    ).toEqual({
-      ok: {
-        attendees: ['bruno', 'iara'],
-        rule: 'by',
-        by: 'iara',
-        moods: ['leve', 'pra rir'],
-        count: 4,
-        request: 'eu e a Iara',
-        maxDuration: 110,
-        since: 1990,
-        until: 2010,
-        language: 'pt',
-        child: 0,
-        triggers: ['animal morre', 'aranhas'],
-        similar: ['tt9000101', 'tt9000601'],
-        unseen: true,
-        noSlow: true,
-        noSad: true,
-        noMoods: ['assustador'],
-        minRating: 7.5,
-        minVotes: 50000,
-        watchlistOnly: true,
-        seriesOrder: 'all',
-      } satisfies SessionRequestForm,
-    })
+it('reads every Restrição into the engine’s request', () => {
+  expect(
+    parse([
+      ['regra', 'de'],
+      ['de', 'iara'],
+      ['climas', 'leve'],
+      ['climas', 'pra rir'],
+      ['quantos', '4'],
+      ['pedido', ' eu e a Iara '],
+      ['duracao', '110'],
+      ['desde', '1990'],
+      ['ate', '2010'],
+      ['idioma', 'pt'],
+      ['crianca', '0'],
+      ['gatilhos', 'animal morre, , aranhas'],
+      ['parecido', 'tt9000101, tt9000601'],
+      ['sem-ja-visto', 'sim'],
+      ['sem-lento', 'sim'],
+      ['sem-tristeza', 'sim'],
+      ['so-das-listas', 'sim'],
+      ['sem-climas', 'assustador, '],
+      ['nota-minima', '7.5'],
+      ['votos-minimos', '50000'],
+      ['serie', 'todos'],
+    ]),
+  ).toEqual({
+    ok: {
+      attendees: ['bruno', 'iara'],
+      rule: 'by',
+      by: 'iara',
+      moods: ['leve', 'pra rir'],
+      count: 4,
+      request: 'eu e a Iara',
+      maxDuration: 110,
+      since: 1990,
+      until: 2010,
+      language: 'pt',
+      child: 0,
+      triggers: ['animal morre', 'aranhas'],
+      similar: ['tt9000101', 'tt9000601'],
+      unseen: true,
+      noSlow: true,
+      noSad: true,
+      noMoods: ['assustador'],
+      minRating: 7.5,
+      minVotes: 50000,
+      watchlistOnly: true,
+      seriesOrder: 'all',
+    } satisfies SessionRequestForm,
   })
 })
 

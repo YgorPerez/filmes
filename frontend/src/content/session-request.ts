@@ -11,8 +11,9 @@
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
 // `sem-lento`, `sem-tristeza`, `so-das-listas` (checkboxes, #504), `sem-climas` (repeated, the
 // Climas turned away, #272, #346; a value may be a comma list), `com` (the
-// people of the Com fulano, Wikidata QIDs by comma, #650), and `serie` (`anterior` |
-// `todos` | `tanto-faz`, the Série na ordem, #165).
+// people of the Com fulano, Wikidata QIDs by comma, #650), `serie` (`anterior` |
+// `todos` | `tanto-faz`, the Série na ordem, #165), and `casa` (the slug of
+// the Casa the form was filled from, #489; its chip posts `usar-casa`).
 
 import { all, field, oneOf, within } from './form-fields'
 import { PROGRAM_SAVE_REFUSALS } from './programs'
@@ -68,6 +69,8 @@ export type SessionRequestForm = {
   minVotes?: number
   watchlistOnly?: boolean
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
+  /** The Casa the form was filled from (#489), by slug. */
+  household?: string
 }
 
 /** Why not, in `?erro=`. */
@@ -255,7 +258,11 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
   })
 
 function read(form: FormData): SessionRequestForm {
-  return { ...attendeesAndRule(form), ...contextOf(form) }
+  return present({
+    ...attendeesAndRule(form),
+    ...contextOf(form),
+    household: field(form, 'casa'),
+  })
 }
 
 /** The form as the engine's request, or why the page refuses it. The
@@ -276,7 +283,7 @@ export function parseSessionRequest(
  * `SessionRequestEdit`). */
 export type SessionRequestEditForm = Omit<
   SessionRequestForm,
-  'attendees' | 'rule' | 'by'
+  'attendees' | 'rule' | 'by' | 'household'
 >
 
 /** The edit form as the engine's edit, or why the page refuses it. */
@@ -331,5 +338,6 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     ),
     watchlistOnly: checked(form, 'so-das-listas'),
     seriesOrder: seriesOrder(form),
+    household: field(form, 'casa'),
   })
 }
