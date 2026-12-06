@@ -40,6 +40,12 @@ export const GALLERY = {
     n >= 1000
       ? `${thousands(n / 1000)} mil ou mais`
       : `${thousands(n)} ou mais`,
+  /** The editorial shelves (#658): a row of links, and their filters. */
+  shelves: 'Prateleiras',
+  curatedList: 'Lista curada',
+  award: 'Prêmio',
+  nominees: (award: string) => `${award} (indicados)`,
+  topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
   seenYes: 'Já vi',

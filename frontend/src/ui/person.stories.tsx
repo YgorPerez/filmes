@@ -85,6 +85,7 @@ const IARA: PersonPage = {
       factId: 'vistos:1',
     },
   ],
+  favorites: [],
   openQuestions: [
     {
       text: 'a Iara curte terror?',

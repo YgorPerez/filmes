@@ -30,8 +30,13 @@ const meta = {
             maxDuration: 110,
             noSad: true,
           },
+          own: false,
         },
-        { name: 'Encontro', fields: { moods: ['tenso'], unseen: true } },
+        {
+          name: 'Encontro',
+          fields: { moods: ['tenso'], unseen: true },
+          own: false,
+        },
       ],
       sliders: [POPULARITY],
       popularTags: POPULAR_TAGS,
@@ -221,6 +226,35 @@ export const OnlyOursPicked: Story = {
 }
 
 export const Refused: Story = { args: { refusal: 'presentes' } }
+
+/** Her own Programas after the fixed ones, tagged (#635). */
+export const OwnPrograms: Story = {
+  args: {
+    options: {
+      ...meta.args.options,
+      presets: [
+        ...meta.args.options.presets,
+        {
+          name: 'Sexta com a Iara',
+          fields: { moods: ['leve'], maxDuration: 120, noSad: true },
+          own: true,
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: 'Sexta com a Iara' }),
+    ).toBeEnabled()
+    await expect(canvas.getByText(/^seu · leve/)).toBeVisible()
+  },
+}
+
+/** "Salvar como Programa" came back with a name already taken (#635). */
+export const SaveProgramRefused: Story = {
+  args: { refusal: 'programa-usado' },
+}
 
 /** Past the Conta's open Sessions (#527): the form says so. */
 export const OverQuota: Story = {

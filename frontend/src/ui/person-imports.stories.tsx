@@ -13,9 +13,18 @@ const FILMS = {
   imdb: NO_FILMS,
   simkl: NO_FILMS,
   tvtime: NO_FILMS,
+  csv: NO_FILMS,
+  netflix: NO_FILMS,
 }
 /** No site left a film out (#348). */
-const NO_LEFT_OUT = { trakt: [], imdb: [], simkl: [], tvtime: [] }
+const NO_LEFT_OUT = {
+  trakt: [],
+  imdb: [],
+  simkl: [],
+  tvtime: [],
+  csv: [],
+  netflix: [],
+}
 /** What the IMDb CSV left out: an episode the Catálogo has not (#348). */
 const IMDB_LEFT_OUT = [
   { name: 'Cais, Episódio 1', year: null, id: 'tt9028501' },
@@ -88,14 +97,18 @@ const QUIM: PersonImportsView = {
     discardedItems: [],
   },
   trakt: { ratings: 2, seen: 1, watchlist: 0 },
-  imdb: { ratings: 412 },
+  imdb: { ratings: 412, watchlist: 0 },
   simkl: { ratings: 87, seen: 140, watchlist: 12 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  csv: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  netflix: { ratings: 0, seen: 0, stated: 0, watchlist: 0, series: 0 },
   films: {
     trakt: { rated: 2, seen: 0, watchlist: 0 },
     imdb: { rated: 412, seen: 0, watchlist: 0 },
     simkl: SIMKL_FILMS,
     tvtime: NO_FILMS,
+    csv: NO_FILMS,
+    netflix: NO_FILMS,
   },
   leftOut: NO_LEFT_OUT,
 }
@@ -113,9 +126,11 @@ const EMPTY: PersonImportsView = {
     queue: [],
   },
   trakt: { ratings: 0, seen: 0, watchlist: 0 },
-  imdb: { ratings: 0 },
+  imdb: { ratings: 0, watchlist: 0 },
   simkl: { ratings: 0, seen: 0, watchlist: 0 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  csv: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  netflix: { ratings: 0, seen: 0, stated: 0, watchlist: 0, series: 0 },
   films: FILMS,
 }
 
@@ -123,7 +138,7 @@ const EMPTY: PersonImportsView = {
 const IMDB_ONLY: PersonImportsView = {
   ...EMPTY,
   imports: QUIM.imports.filter(({ kind }) => kind === 'imdb'),
-  imdb: { ratings: 412 },
+  imdb: { ratings: 412, watchlist: 0 },
   films: { ...FILMS, imdb: QUIM.films.imdb },
   leftOut: { ...NO_LEFT_OUT, imdb: IMDB_LEFT_OUT },
 }

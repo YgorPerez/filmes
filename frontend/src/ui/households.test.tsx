@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // The Casa pages (#487): the list, the new-Casa form and a Casa's page.
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { HouseholdScreen } from './household'
 import { HOUSEHOLD, HOUSEHOLD_LIST, PEOPLE } from './households.fixture'
 import { HouseholdList, NewHousehold } from './households'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const links = () =>
   screen
@@ -133,6 +136,34 @@ describe('HouseholdScreen, more', () => {
     expect(
       screen.getByText('Todas as Pessoas já estão nesta Casa.'),
     ).toBeTruthy()
+  })
+
+  it('names the last Dono for another member, and each form waits while it posts', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(() => new Promise<Response>(() => {})),
+    )
+    render(<HouseholdScreen household={HOUSEHOLD} self="iara" />)
+    const bruno = screen
+      .getAllByRole('listitem')
+      .find((row) => row.textContent?.includes('Bruno'))
+    expect(bruno?.textContent).toContain('último Dono')
+    expect(bruno?.textContent).not.toContain('você')
+    const forms = [
+      ['Tirar Teo da Casa', 'Tirando…'],
+      ['Pôr na Casa', 'Pondo…'],
+      ['Renomear', 'Gravando…'],
+      ['Excluir Casa', 'Excluindo…'],
+    ] as const
+    for (const [form, busy] of forms) {
+      const posting = screen.getByRole('form', {
+        name: form,
+      }) as HTMLFormElement
+      posting.requestSubmit()
+      expect(
+        await within(posting).findByRole('button', { name: busy }),
+      ).toHaveProperty('disabled', true)
+    }
   })
 
   it('says another refusal at the top, and a page that cannot open', () => {

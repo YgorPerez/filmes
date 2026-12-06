@@ -31,6 +31,8 @@ const ASKED: RecommendSessionRequest = {
   onlyMoods: ['pra rir'],
   tags: ['enemies to lovers'],
   onlyTags: ['enemies to lovers', 'funny'],
+  minRating: 7.5,
+  minVotes: 5000,
   similar: ['tt9000104'],
 }
 
@@ -67,6 +69,8 @@ describe('sessionRedoRequest', () => {
       onlyMoods: ['pra rir'],
       tags: ['enemies to lovers'],
       onlyTags: ['enemies to lovers', 'funny'],
+      minRating: 7.5,
+      minVotes: 5000,
     })
     // Redone with it, the Session keeps every Restrição it had.
     const redone = await fixture.ok(recommendSession(request))

@@ -6,7 +6,7 @@
 // (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
 // `api_key`, or the v4 read token, sent in the header).
 //
-// Nine requests, each one cache entry and one recording file:
+// Twelve requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -18,10 +18,9 @@
 //                                  for the trailer, with the TMDB id the /find gave
 //     sinopse-<id>-en-US           GET /movie/<id>?language=en-US, for the English synopsis
 //                                  of a film with no pt-BR one, with the same id
-//     provedores-<id>-BR           GET /movie/<id>/watch/providers, where to watch it,
-//                                  with the same id (`WatchProviders.ts`)
-//     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
-//                                  the streaming services of Brazil a Casa picks from (#494)
+//     lancamentos-<list>-BR        GET /movie/<now_playing|upcoming>?region=BR&language=pt-BR,
+//                                  every page into one entry, cached a day, for the
+//                                  Lançamentos (#640)
 //     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  for what tells two films of the same title apart
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
@@ -29,6 +28,10 @@
 //                                  &include_image_language=pt,null,en, for the Ficha técnica's
 //                                  cast photos, BR certification and backdrop (#563),
 //                                  with the id the /find gave
+//     provedores-<id>-BR           GET /movie/<id>/watch/providers, where to watch it,
+//                                  with the same id (`WatchProviders.ts`)
+//     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
+//                                  the streaming services of Brazil a Casa picks from (#494)
 //
 // The search takes the title as the export gave it; the hash tells apart
 // titles with the same slug. The import and the card are two profiles of the
@@ -91,6 +94,18 @@ const POSTERS: SourceProfile = {
   withoutIt: 'os filmes saem sem capa, sem título em português e sem sinopse',
 }
 
+const RELEASES: SourceProfile = {
+  ...SEARCH,
+  id: 'tmdb-releases',
+  validityDays: 1,
+  withoutIt: 'a lista de Lançamentos sai vazia',
+}
+
+/** The pages a release list reads at most: TMDB's Brazil lists have a few. */
+const RELEASE_PAGES = 10
+
+/** TMDB's two lists of films in Brazil's cinemas: now and soon. */
+export type ReleaseList = 'now_playing' | 'upcoming'
 /** Where to watch changes more often than the rest of the card. */
 const PROVIDERS: SourceProfile = { ...POSTERS, validityDays: 7 }
 
@@ -115,10 +130,10 @@ export interface Card {
 
 type SourceError = EngineError | SqliteError
 
-/** One request: the first page, and for a search every other page into the
+/** One request: the first page, and up to `maxPages` of them into the
  * same entry. */
 const live =
-  (path: string, params: Readonly<Record<string, string>>) =>
+  (path: string, params: Readonly<Record<string, string>>, maxPages: number) =>
   (apiKey: string) =>
     Effect.gen(function* () {
       const query = new URLSearchParams(params)
@@ -127,9 +142,9 @@ const live =
       else query.append('api_key', apiKey)
       const body = yield* getJson(`${URL}${path}?${query}`, headers)
       if (body === null) return SEARCH.notFound
-      if (!path.startsWith('/search/')) return body
+      if (maxPages === 1) return body
       const results = [...list(field(body, 'results'))]
-      const pages = Number(field(body, 'total_pages') ?? 1)
+      const pages = Math.min(Number(field(body, 'total_pages') ?? 1), maxPages)
       for (let page = 2; page <= pages; page++) {
         const next = new URLSearchParams(query)
         next.append('page', String(page))
@@ -150,8 +165,9 @@ const askWith =
     key: string,
     path: string,
     params: Readonly<Record<string, string>> = {},
+    maxPages = 1,
   ) =>
-    obtain(profile, key, live(path, params))
+    obtain(profile, key, live(path, params, maxPages))
 
 /** A search by title and year, of films or of series. */
 const searchWith =
@@ -159,17 +175,35 @@ const searchWith =
   (kind: 'filme' | 'serie', path: string, yearParam: string) =>
   (title: string, year: number) =>
     Effect.map(
-      ask(SEARCH, searchKey(kind, title, year), path, {
-        query: title,
-        [yearParam]: String(year),
-        include_adult: 'false',
-      }),
+      ask(
+        SEARCH,
+        searchKey(kind, title, year),
+        path,
+        {
+          query: title,
+          [yearParam]: String(year),
+          include_adult: 'false',
+        },
+        Infinity,
+      ),
       results,
     )
 
 const searchDisabled = Effect.gen(function* () {
   return yield* (yield* Run).isSourceDisabled(SEARCH.id)
 })
+
+/** The film's tconst from its TMDB id, asked under `profile`. */
+const imdbIdWith =
+  (ask: ReturnType<typeof askWith>, profile: SourceProfile) =>
+  (tmdbId: string | number) => {
+    const id = String(tmdbId)
+    if (!TMDB_ID.test(id)) return Effect.undefined
+    return Effect.map(
+      ask(profile, `externos-${id}`, `/movie/${id}/external_ids`),
+      imdbIdOf,
+    )
+  }
 
 const imdbIdOf = (answer: CachedAnswer | undefined) => {
   const imdb = text(field(answer?.body, 'imdb_id'))
@@ -256,6 +290,9 @@ export interface Synopsis {
 const overviewOf = (body: unknown) =>
   pyStrip(text(field(body, 'overview'))) || null
 
+/** A TMDB `poster_path` as its URL at w185; `null` with none. */
+export const posterUrl = (path: unknown): string | null =>
+  truthy(path) ? `${IMAGES}${String(path)}` : null
 /** The pt-BR title of a /find answer and the original one beside it;
  * `null` with no film or no title. */
 const titlesOf = (answer: CachedAnswer | undefined): FoundTitles | null => {
@@ -267,10 +304,9 @@ const titlesOf = (answer: CachedAnswer | undefined): FoundTitles | null => {
 
 const cardOf = (answer: CachedAnswer | undefined): Card => {
   const [film] = list(field(answer?.body, 'movie_results'))
-  const poster = field(film, 'poster_path')
   const title = field(film, 'title')
   return {
-    poster: truthy(poster) ? `${IMAGES}${String(poster)}` : null,
+    poster: posterUrl(field(film, 'poster_path')),
     titlePt: truthy(title) ? String(title) : null,
     overview: overviewOf(film),
   }
@@ -391,6 +427,15 @@ export class Tmdb extends Context.Service<
     readonly imdbId: (
       tmdbId: string | number,
     ) => Effect.Effect<string | undefined, SourceError, Run>
+    /** A list of TMDB's films in Brazil, every page, in pt-BR; `undefined`
+     * when TMDB is out. */
+    readonly releases: (
+      list: ReleaseList,
+    ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    /** `imdbId` for the Lançamentos, which warn as their own. */
+    readonly releaseImdbId: (
+      tmdbId: string | number,
+    ) => Effect.Effect<string | undefined, SourceError, Run>
     /** The runtime in minutes; `undefined` with no answer or no value. */
     readonly runtime: (
       tmdbId: string | number,
@@ -469,14 +514,22 @@ export class Tmdb extends Context.Service<
             const key = searchKey('filme', title, year)
             return results(yield* cache.peek(SEARCH.folder, key, today))
           }),
-        imdbId: (tmdbId) => {
-          const id = String(tmdbId)
-          if (!TMDB_ID.test(id)) return Effect.undefined
-          return Effect.map(
-            ask(SEARCH, `externos-${id}`, `/movie/${id}/external_ids`),
-            imdbIdOf,
-          )
-        },
+        imdbId: imdbIdWith(ask, SEARCH),
+        releases: (which) =>
+          Effect.map(
+            ask(
+              RELEASES,
+              `lancamentos-${which}-BR`,
+              `/movie/${which}`,
+              {
+                region: 'BR',
+                language: 'pt-BR',
+              },
+              RELEASE_PAGES,
+            ),
+            results,
+          ),
+        releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {
           const id = String(tmdbId)
           if (!TMDB_ID.test(id)) return Effect.undefined

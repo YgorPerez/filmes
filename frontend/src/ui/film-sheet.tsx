@@ -13,17 +13,21 @@ import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
 import { FilmCover } from './kit/film-cover'
+import { TrailerPlayer } from './kit/trailer-player'
 import { SHEET } from './film-sheet.copy'
+import { ContentNotesSection } from './content-notes'
+import { useContentNotesLoader } from './content-notes-loader'
 import { WatchProvidersBlock } from './watch-providers'
 import { FilmTitle } from './kit/film-title'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
-// page. The synopsis, the chips, the IMDb with its votes and the trailer
-// (links, never a player), the awards and the critics, "Onde assistir"
-// (#482), and "Por que" with
+// page. The synopsis, the chips, the IMDb with its votes (a link), the
+// trailer played in place (#636), the awards and the critics, "Onde
+// assistir" (#482), and "Por que" with
 // the Nota prevista and the Evidence of whoever looks only: the server
 // sends a Presente her own and the Dono everyone's. The swipe's card opens
-// it, and so does the ranking step; what to do with the film (`children`)
+// it, and so does the ranking step. The Notas de conteúdo (#639) fold in
+// when the page gives a loader; what to do with the film (`children`)
 // goes at the bottom. A modal dialog where the browser has one: Esc and
 // Fechar close it. The link's card brings the Ficha técnica (#573): its
 // backdrop heads the sheet, and the Ficha in full density follows the
@@ -32,6 +36,8 @@ import { FilmTitle } from './kit/film-title'
 /** The film as the sheet names it: the link's card has the poster, the
  * titles and the Ficha técnica. */
 type Named = {
+  /** The Catálogo id, for the Notas de conteúdo (#639). */
+  id: string
   title: string
   originalTitle: string | null
   poster: string | null
@@ -56,6 +62,7 @@ export function FilmSheet({
   dark?: boolean
 }) {
   const heading = useId()
+  const loadNotes = useContentNotesLoader()
   return (
     <dialog
       ref={(dialog) => {
@@ -105,6 +112,9 @@ export function FilmSheet({
             {sheet && <SheetChips sheet={sheet} />}
           </div>
         </div>
+        {sheet?.trailer && (
+          <TrailerPlayer trailer={sheet.trailer} title={film.title} />
+        )}
         {sheet?.synopsis && (
           <p className="max-w-[60ch] text-synopsis text-pretty">
             {sheet.synopsis}
@@ -118,16 +128,17 @@ export function FilmSheet({
             ))}
           </ul>
         )}
+        {loadNotes && <ContentNotesSection film={film.id} load={loadNotes} />}
         <WatchProvidersBlock providers={sheet?.watchProviders} />
-        {sheet && <SheetWhy sheet={sheet} people={people} />}
+        {sheet && <SheetWhy film={film.id} sheet={sheet} people={people} />}
         {children}
       </div>
     </dialog>
   )
 }
 
-/** The chips, then the IMDb with its votes and the trailer, as the
- * Cartaz's card header has them. */
+/** The chips, then the IMDb with its votes, as the Cartaz's card header
+ * has them. */
 function SheetChips({ sheet }: { sheet: Sheet }) {
   return (
     <div className="flex flex-wrap items-center gap-x-xs">
@@ -144,16 +155,6 @@ function SheetChips({ sheet }: { sheet: Sheet }) {
           {BILLBOARD.card.imdb(sheet.imdbRatingText, sheet.votesText)}
         </span>
       </a>
-      {sheet.trailer && (
-        <a
-          href={sheet.trailer}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={LINK_CHIP}
-        >
-          <span className={LINK_CHIP_FACE}>{BILLBOARD.card.trailer}</span>
-        </a>
-      )}
     </div>
   )
 }
@@ -161,9 +162,11 @@ function SheetChips({ sheet }: { sheet: Sheet }) {
 /** "Por que": the Nota prevista, the lines and who has no Fato, for the
  * people the server sent. Nothing to say, no block. */
 function SheetWhy({
+  film,
   sheet,
   people,
 }: {
+  film: string
   sheet: Sheet
   people: readonly BillboardPerson[]
 }) {
@@ -181,7 +184,7 @@ function SheetWhy({
       <p className="font-display text-label text-ink-2 uppercase">
         {people.length === 1 ? SHEET.whyYou : BILLBOARD.card.why}
       </p>
-      <Predicted ratings={sheet.predictedRatings} people={people} />
+      <Predicted ratings={sheet.predictedRatings} people={people} film={film} />
       <ul aria-label={SHEET.why} className="flex flex-col gap-2.25">
         {sheet.cautiousBetReason && (
           <li className="text-evidence text-ink-2">

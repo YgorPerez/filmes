@@ -1,5 +1,6 @@
 // Sessions gone quiet: the ones whose last activity was some days before
-// today. The Lembrete (#580) asks for those of one to three days ago.
+// today. The Lembrete (#580) asks for those of one to three days ago. (The
+// home's "Como foi?" card, #546, reads its own in `stale.ts`.)
 
 import { Effect } from 'effect'
 import {
@@ -51,12 +52,12 @@ export interface QuietSession {
  * before `today`, both inclusive, in id order. */
 export const quietSessions = (today: string, from: number, to: number) =>
   Effect.gen(function* () {
-    const stale: QuietSession[] = []
+    const quiet: QuietSession[] = []
     for (const id of yield* sessionIds) {
       const { frontmatter } = yield* readSessionFile(id)
       if (isDeleted(frontmatter)) continue
       const days = daysBetween(lastActivity(frontmatter), today)
-      if (days >= from && days <= to) stale.push({ id, frontmatter, days })
+      if (days >= from && days <= to) quiet.push({ id, frontmatter, days })
     }
-    return stale
+    return quiet
   })

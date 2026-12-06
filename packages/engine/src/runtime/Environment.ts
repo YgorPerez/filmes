@@ -89,6 +89,7 @@ export type ConfigName =
   | 'tag_labels'
   | 'limits'
   | 'panel'
+  | 'content_notes'
 
 const LocalToml = Schema.Struct({
   paths: Schema.optionalKey(

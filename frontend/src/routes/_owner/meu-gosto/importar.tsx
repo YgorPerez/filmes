@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readImportsPage } from '#/content/imports'
+import { previewCsv, readImportsPage } from '#/content/imports'
 import { doneOf, importsSearch } from '#/content/imports-search'
 import { PersonImportsScreen } from '#/ui/person-imports'
 
@@ -20,6 +20,7 @@ function MyImportsRoute() {
       done={doneOf(search)}
       refusal={search.erro}
       refusedIn={search.de}
+      previewCsv={previewCsv}
     />
   )
 }

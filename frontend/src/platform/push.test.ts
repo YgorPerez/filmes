@@ -1,9 +1,10 @@
 // Meu gosto's "Avisos neste aparelho" (#582, map #457): the logged-in
 // Pessoa subscribes her browser, lists her devices, takes one out and
 // picks the Aviso kinds each takes, through `/avisos/inscricao`.
-import { makeEngine } from '@filmes/engine'
+import { makeEngine, NOTIFICATION_KINDS } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture'
+import { PUSH_SETTINGS } from '#/ui/push-settings.copy'
 import { pushAction, pushSettings } from './push'
 
 const ORIGIN = 'https://cinema.example'
@@ -38,7 +39,7 @@ function usePushFixture() {
 test('subscribing stores her browser with its device label, and taking it out removes it', async () => {
   const { engine, act } = usePushFixture()
   expect(await pushSettings('iara', engine)).toEqual({
-    kinds: ['reminder', 'invite'],
+    kinds: ['reminder', 'invite', 'arrival'],
     devices: [],
   })
 
@@ -51,11 +52,11 @@ test('subscribing stores her browser with its device label, and taking it out re
     kinds: null,
   }
   expect(await on.json()).toEqual({
-    kinds: ['reminder', 'invite'],
+    kinds: ['reminder', 'invite', 'arrival'],
     devices: [device],
   })
   expect(await pushSettings('iara', engine)).toEqual({
-    kinds: ['reminder', 'invite'],
+    kinds: ['reminder', 'invite', 'arrival'],
     devices: [device],
   })
 
@@ -109,6 +110,26 @@ test('refuses another site, no Dono, a malformed body and an unknown kind', asyn
   expect((await pushSettings('iara', engine))?.devices).toEqual([])
 })
 
+test('a kinds list that is not of names is refused; a browser with no user agent still subscribes', async () => {
+  const { engine } = usePushFixture()
+  const bare = new Request(`${ORIGIN}/avisos/inscricao`, {
+    method: 'POST',
+    headers: { origin: ORIGIN },
+    body: JSON.stringify({ action: 'subscribe', subscription: PHONE }),
+  })
+  expect(
+    (await pushAction(bare, engine, { person: 'iara' }, ORIGIN)).status,
+  ).toBe(200)
+  const numbers = await pushAction(
+    post({ action: 'kinds', endpoint: PHONE.endpoint, kinds: [1] }),
+    engine,
+    { person: 'iara' },
+    ORIGIN,
+  )
+  expect(numbers.status).toBe(400)
+  expect((await pushSettings('iara', engine))?.devices).toHaveLength(1)
+})
+
 test('another Pessoa’s endpoint is not hers to change', async () => {
   const { engine, act } = usePushFixture()
   await act({ action: 'subscribe', subscription: PHONE })
@@ -120,4 +141,12 @@ test('another Pessoa’s endpoint is not hers to change', async () => {
   )
   expect(bruno.status).toBe(404)
   expect((await pushSettings('iara', engine))?.devices[0]?.kinds).toBeNull()
+})
+
+test('every Aviso kind the engine knows has its name on Meu gosto', () => {
+  expect(
+    NOTIFICATION_KINDS.map((kind) => kind.name).filter(
+      (name) => PUSH_SETTINGS.kinds[name] === undefined,
+    ),
+  ).toEqual([])
 })
