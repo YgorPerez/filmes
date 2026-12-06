@@ -39,6 +39,7 @@ test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
 test('Bruno rates a film from its page, and Meu gosto → Notas has it', async ({
   page,
 }, info) => {
+  test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
   await loginAsBruno(page)
   // Porão Escuro: a film Bruno never saw.
   await page.goto('/filme/tt9001801')
