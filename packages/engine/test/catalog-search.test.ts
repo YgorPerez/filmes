@@ -2,7 +2,8 @@
 // any Dono, on the fixture's Catálogo.
 import { describe, expect, test } from 'vite-plus/test'
 import { consult, searchCatalog, searchKey } from '../src/index.ts'
-import { useFixture } from './fixture.ts'
+import { useFixture, type Fixture } from './fixture.ts'
+import { titledCatalog } from './titled-catalog.ts'
 
 const errorOf = (outcome: { exitCode: number; output: unknown }) =>
   (outcome.output as { error: { code: string; message: string } }).error
@@ -258,5 +259,92 @@ test('the search key folds accents, case and punctuation', async () => {
   ).toEqual({
     columns: ["search_key('Almodóvar')", 'search_key(NULL)'],
     rows: [['almodovar', null]],
+  })
+})
+
+describe('every title of a film (#469)', () => {
+  /** Maré Baixa with a Brazilian and an original title. */
+  const titled = (fixture: Fixture) =>
+    titledCatalog(fixture, {
+      originals: { tt9000102: 'Low Tide' },
+      titles: [['tt9000102', 'O Poderoso Chefão', 'IMDb BR']],
+    })
+  /** The films a search finds on a fixture with those titles. */
+  const useTitledSearch = () => {
+    const fixture = useFixture()
+    const vars = titled(fixture)
+    return async (query: string) =>
+      (await fixture.ok(searchCatalog({ query, kinds: ['film'] }), await vars))
+        .films
+  }
+
+  test.each([
+    ['O Poderoso Chefão', true],
+    ['o poderoso chefao', true],
+    ['chefao', false],
+    ['LOW TIDE', true],
+  ])(
+    '%s finds the film by its Brazilian or original title',
+    async (query, exact) => {
+      const films = useTitledSearch()
+
+      expect(await films(query)).toMatchObject([
+        {
+          id: 'tt9000102',
+          title: 'Maré Baixa',
+          brTitle: 'O Poderoso Chefão',
+          originalTitle: 'Low Tide',
+          exact,
+        },
+      ])
+    },
+  )
+
+  test('"Título (ano)" takes any title of the film', async () => {
+    const films = useTitledSearch()
+
+    expect(await films('Low Tide (2015)')).toMatchObject([
+      { id: 'tt9000102', exact: true },
+    ])
+    expect(await films('Low Tide (2016)')).toEqual([])
+  })
+
+  test('a film with many matching titles takes one place', async () => {
+    const fixture = useFixture()
+    // Maré Baixa has more titles that start with the query than the first
+    // read takes, all ahead of Cidade de Vidro's, where it starts a word.
+    const vars = await titledCatalog(fixture, {
+      titles: [
+        ...Array.from(
+          { length: 9 },
+          (_, i) => ['tt9000102', `Zéfiro ${i + 1}`, 'IMDb BR'] as const,
+        ),
+        ['tt9000103', 'O Zéfiro', 'IMDb BR'],
+      ],
+    })
+
+    const result = await fixture.ok(
+      searchCatalog({ query: 'zefiro', kinds: ['film'], limit: 2 }),
+      vars,
+    )
+
+    expect(result.films.map((f) => f.id)).toEqual(['tt9000102', 'tt9000103'])
+  })
+
+  test('two letters match the start of a title', async () => {
+    const films = useTitledSearch()
+
+    expect((await films('lo')).map((f) => f.title)).toEqual(['Maré Baixa'])
+    expect((await films('ch')).map((f) => f.id)).not.toContain('tt9000102')
+  })
+
+  test('a film with no other title has its own as Brazilian-less original', async () => {
+    const films = useTitledSearch()
+
+    expect((await films('fronteira ii'))[0]).toMatchObject({
+      title: 'Fronteira II',
+      brTitle: null,
+      originalTitle: 'Fronteira II',
+    })
   })
 })

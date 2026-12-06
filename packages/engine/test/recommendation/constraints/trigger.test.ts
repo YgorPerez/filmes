@@ -133,13 +133,13 @@ describe('a trigger', () => {
   })
 
   test('past the top Does the Dog Die is not asked', async () => {
-    // A Volta do Mar is 7th in the order: with a reach of 3 it has no
+    // A Volta do Mar is 3rd in the order: with a reach of 2 it has no
     // information instead of being out.
     const fixture = useFixture()
     const weights = weightsWith(
       fixture,
       'on_demand_reach = 50',
-      'on_demand_reach = 3',
+      'on_demand_reach = 2',
     )
     const out = await all(fixture, [DOG], { ...WITH_DDD, ...weights })
 

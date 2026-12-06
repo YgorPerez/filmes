@@ -14,6 +14,7 @@ const OPTIONS = {
   moods: [],
   noMoods: [],
   presets: [],
+  today: null,
 }
 
 const SEARCH = {
@@ -28,6 +29,8 @@ const SEARCH = {
         votes: 32000,
         rating: null,
         directors: ['Helena Prado'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],
