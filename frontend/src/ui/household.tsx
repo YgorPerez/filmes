@@ -4,12 +4,14 @@ import {
   type HouseholdNotice,
   type HouseholdRefusal,
 } from '#/content/household-form'
+import type { GroupStatsPage } from '#/platform/group-stats'
 import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
 import { shortDate } from './dates'
 import { HouseholdCollectionSection } from './household-collection'
 import { HouseholdDefaultsSection } from './household-defaults'
 import { HouseholdHistorySection } from './household-history'
 import { HouseholdServicesSection } from './household-services'
+import { HouseholdStatsSection } from './household-stats'
 import { HouseholdShows } from './household-shows'
 import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
@@ -27,7 +29,7 @@ import { Alert, Notice } from './kit/status'
 // add sections to, each a section component of its own placed between the
 // members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
 // Serviços (#494), Coleção (#656), Lista da Casa (#502), Continuar
-// assistindo (#526) and Sessões (#492).
+// assistindo (#526), Sessões (#492) and Estatísticas (#626).
 
 const page = HOUSEHOLDS.page
 
@@ -310,6 +312,9 @@ type HouseholdScreenProps = {
   >
   /** The Lista da Casa's section (#502), which its route reads apart. */
   list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
+  /** Its Estatísticas (#626), which its route reads apart; null when they
+   * did not open. */
+  stats?: GroupStatsPage | null
   /** Where the Casa stopped in each show (#526), which its route reads
    * apart; absent when the engine cannot say. */
   shows?: ComponentProps<typeof HouseholdShows>
@@ -357,6 +362,7 @@ export function HouseholdScreen({
   defaults,
   collection,
   list,
+  stats,
   shows,
 }: HouseholdScreenProps) {
   return (
@@ -396,7 +402,11 @@ export function HouseholdScreen({
             <HouseholdListPanel household={household.household} {...list} />
           )}
           {shows && <HouseholdShows {...shows} />}
-          <HouseholdHistorySection history={household.history} />
+          <HouseholdHistorySection
+            household={household.household}
+            history={household.history}
+          />
+          {stats !== undefined && <HouseholdStatsSection stats={stats} />}
           <Manage household={household} refusal={refusal} />
         </>
       )}

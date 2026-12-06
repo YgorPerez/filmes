@@ -782,6 +782,16 @@ Círculo de 24px na cor do Presente, inicial em Rubik 700 11px em on-person. Vaz
 - **Arquivo.** O campo de arquivo é uma área da largura toda, em superfície 2 com contorno tracejado de 1,5px em fio forte e o ícone de envio: "Escolher o arquivo" e, escolhido, o nome dele com "Tocar para trocar". Um arquivo de outro tipo é recusado ao escolher, antes do envio.
 - **Recusa no lugar.** A recusa aparece sob o formulário que a causou (o ZIP, o outro site ou o perfil), com o campo marcado (`aria-invalid`, contorno de 2px em tinta) e o porquê embaixo, em meta tinta com o ícone de alerta. Só o que não é de um formulário (o import que já saiu, o site fora do ar) fica no topo.
 
+### Gráficos
+
+As Estatísticas e a Retrospectiva desenham com peças do kit em `src/ui/`, em SVG inline, sem biblioteca de gráfico (mapa #586).
+
+- **Cor.** Só os tokens que já existem. Uma série por Pessoa usa a cor dela (person-1 a person-6, dark-person no escuro), na ordem das Pessoas da tela, com a inicial ou o nome ao lado, como manda The One Color Per Person Rule. O resto vai em tinta: ink na barra ou no ponto, ink-2 nos rótulos e eixos, rule-strong no que falta (o resto de uma barra de progresso, o dia sem filme no calendário), rule nas grades. Um gráfico não usa cor de adesivo nem de gênero como série: o laranja continua só o do número e do botão, e o gênero se escreve.
+- **O número escrito.** Todo valor do gráfico aparece também em texto: o rótulo ao lado da barra, o total ao lado do título, ou uma tabela acessível (`<table>` visível ou ligada por `aria-describedby`) quando o gráfico é denso, como o calendário. Força e Presente nunca só por cor: a Força com os pontos e a palavra, o Presente com a inicial ou o nome.
+- **360px primeiro.** O gráfico cabe na largura do celular sem rolar de lado; barras na horizontal, com o rótulo em cima, antes de colunas que espremem o texto. No desktop ele cresce, mas não ganha informação que o celular não tem.
+- **Claro e escuro.** As cores vêm das variáveis de tema, nunca de um hex no SVG, e o contraste do traço contra a superfície fica em 3:1 ou mais nos dois temas (WCAG 1.4.11).
+- **Chapado.** Sem gradiente, sombra, 3D nem animação de entrada (The Flat Color Rule). O `<svg>` leva `role="img"` e um `aria-label` que diz o que ele mostra; os elementos de dentro ficam `aria-hidden`, e o número escrito fala por eles.
+
 ## Browser surfaces
 
 - Seleção de texto em sticker-yellow a 53%, texto em tinta.

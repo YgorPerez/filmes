@@ -1,4 +1,4 @@
-// The Galeria (#556) over the build and the fixture's 117 films, as Bruno:
+// The Galeria (#556) over the build and the fixture's 118 films, as Bruno:
 // a genre and "Não vi" narrow it and go into the address, the grid grows as
 // it scrolls and draws only the rows near the screen (#894), and a poster
 // opens the film's page. The filters also work without the JavaScript. The rating mode (#569) and the poster's
@@ -55,7 +55,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   await tab(page, 'Galeria').click()
 
   await expect(page).toHaveURL(/\/galeria$/)
-  await expect(page.getByText('117 filmes')).toBeVisible()
+  await expect(page.getByText('118 filmes')).toBeVisible()
   await expect(
     page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
   ).toBeVisible()
@@ -76,7 +76,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   const close = filters(page).getByRole('button', { name: 'Fechar' })
   if (await close.isVisible()) await close.click()
 
-  await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('117 filmes')
+  await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('118 filmes')
   await farolIsOut(page)
 
   await page.goto('/galeria')
@@ -92,7 +92,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   await expect(
     page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
   ).toHaveCount(0)
-  expect(await posters(page).count()).toBeLessThan(117)
+  expect(await posters(page).count()).toBeLessThan(118)
   await snap(page, info, 'galeria-fim')
 
   await posters(page).last().getByRole('link').first().click()

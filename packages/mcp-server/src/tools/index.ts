@@ -29,6 +29,7 @@ import filmDetails from './film-details.ts'
 import recordSeen from './record-seen.ts'
 import releases from './releases.ts'
 import searchCatalog from './search-catalog.ts'
+import stats from './stats.ts'
 import searchTags from './search-tags.ts'
 import shelves from './shelves.ts'
 import surprise from './surprise.ts'
@@ -54,6 +55,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   browseCatalog,
   searchTags,
   person,
+  stats,
   household,
   diaryAdd,
   diaryList,

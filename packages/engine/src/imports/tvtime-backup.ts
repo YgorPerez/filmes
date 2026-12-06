@@ -121,12 +121,20 @@ const releaseYear = (value: string): number | null => {
   return Number.isInteger(year) && year >= 1870 ? year : null
 }
 
+/** One watch: its day, whether the backup gave the watch date (not the day
+ * the entry was created), and whether it was a rewatch (#609). */
+interface Viewing {
+  readonly day: string
+  readonly dated: boolean
+  readonly rewatch: boolean
+}
+
 interface Watch {
   readonly name: string
   readonly year: number | null
   readonly imdb: string | null
   /** The days she watched it, in the file's order. */
-  readonly watched: string[]
+  readonly watched: Viewing[]
   /** The day she put it on the list, when she did. */
   listed: string | null
   /** On the Notas' 1 to 5. */
@@ -146,16 +154,19 @@ const rowsOf = (films: Iterable<Watch>): LetterboxdRow[] =>
       imdb: film.imdb,
     } as const
     const latest = film.watched.reduce<string | null>(
-      (last, day) => (last === null || day > last ? day : last),
+      (last, { day }) => (last === null || day > last ? day : last),
       null,
     )
-    const rows: LetterboxdRow[] = film.watched.map((day) => ({
-      ...base,
-      file: 'diary',
-      date: day,
-      watchedOn: day,
-      rating: day === latest ? film.rating : null,
-    }))
+    const rows: LetterboxdRow[] = film.watched.map(
+      ({ day, dated, rewatch }) => ({
+        ...base,
+        file: 'diary',
+        date: day,
+        watchedOn: dated ? day : null,
+        rewatch,
+        rating: day === latest ? film.rating : null,
+      }),
+    )
     if (film.listed !== null)
       rows.push({
         ...base,
@@ -204,8 +215,8 @@ const readGdpr = (
     if (type !== 'watch' && type !== 'rewatch' && type !== 'towatch') continue
     const uuid = get('uuid')
     const title = filmName(get('alpha_range_key'), get('movie_name'))
-    const day =
-      epochDay(get('watch_date_range_key')) ?? dayOf(get('created_at'))
+    const watchedOn = epochDay(get('watch_date_range_key'))
+    const day = watchedOn ?? dayOf(get('created_at'))
     if (uuid === '' || title === '' || day === null) continue
     let film = films.get(uuid)
     if (film === undefined) {
@@ -220,7 +231,12 @@ const readGdpr = (
       films.set(uuid, film)
     }
     if (type === 'towatch') film.listed = day
-    else film.watched.push(day)
+    else
+      film.watched.push({
+        day,
+        dated: watchedOn !== null,
+        rewatch: type === 'rewatch',
+      })
   }
   for (const [uuid, rating] of gdprRatings(zip, ratingFiles, name)) {
     const film = films.get(uuid)
@@ -258,8 +274,10 @@ const readLiberator = (
     }
     if (film.name === '' && film.imdb === null) continue
     if (field(entry, 'is_watched') === true) {
-      const day = dayOf(field(entry, 'watched_at')) ?? added
-      if (day !== null) film.watched.push(day)
+      const watchedOn = dayOf(field(entry, 'watched_at'))
+      const day = watchedOn ?? added
+      if (day !== null)
+        film.watched.push({ day, dated: watchedOn !== null, rewatch: false })
     } else film.listed = added
     if (film.watched.length > 0 || film.listed !== null) films.push(film)
   }

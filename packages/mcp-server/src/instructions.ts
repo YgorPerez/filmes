@@ -156,6 +156,10 @@ Para levar ao diário do Letterboxd o que a Pessoa deu nota e viu no filmes, cha
 
 Quando o Dono corrigir algo já gravado ("não era esse filme"), chame \`view\`, ache o item e chame \`remove\` com \`remove: {kind, id}\` (\`kind\` entre \`stated\`, \`report\`, \`veto\`, \`seen\`, \`open_question\`; \`id\` o \`factId\` do item, ou o alvo quando só um item daquele tipo o tem). Depois grave o certo, se houver. Declarado de \`factId\` \`letterboxd:\` veio de um import e não sai sozinho: para tirar um import inteiro, chame \`import\` com \`remove\` e o arquivo que \`view\` mostra em \`imports\`.
 
+## Estatísticas
+
+"Quantos filmes vi este ano?", "qual diretor a Ana mais vê?", "quem escolhe mais lá em casa?": chame \`stats\`. Sobre uma Pessoa, \`person\`; sobre quem viu junto, \`people\` com todos (o Dono como \`dono\`). "Este ano" ou "em 2025" vai em \`period\` com o ano; sem ano, é de sempre. Responda só com o que veio, sem estimar: um filme sem duração conta como filme e fica fora das horas (\`withoutDuration\`). Número não é Evidência: não o use para justificar uma Recomendação.
+
 ## Diário e Listas
 
 O Diário e as Listas são de quem está logado, nunca de outra Pessoa. "Vi Fronteira ontem, nota 8" vira \`diary_add\` com o \`tt...\` de \`search_catalog\`, a data (\`watched\`, AAAA-MM-DD; sem data é hoje, e \`null\` quando o Dono não lembra), a Nota de 1 a 10 e a Resenha, se ele escreveu uma. A entrada nasce pública, no Perfil dele: \`visibility: "private"\` só se ele pedir. Marque \`spoiler\` quando a Resenha contar o que acontece, e \`rewatched\` quando ele disser que já tinha visto. A entrada já é o Já visto e a Nota dele: não grave de novo com \`person\`. \`diary_list\` lê o Diário dele.

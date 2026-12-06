@@ -8,6 +8,7 @@ import {
   householdListSearch,
   readHouseholdListSection,
 } from '#/content/household-list'
+import { readHouseholdStats } from '#/content/household-stats'
 import { readHouseholdPage } from '#/content/households'
 import { readHouseholdShows } from '#/content/household-shows'
 import { readShowDone, showSearch } from '#/content/show-progress'
@@ -28,17 +29,19 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
   loader: async ({ params, deps }) => {
     // The Lista da Casa (#502) beside the Casa: null for a Casa she is
     // not in, which is the 404 anyway. Its shows (#526) the same.
-    const [household, choices, collection, list, shows] = await Promise.all([
-      readHouseholdPage({ data: params.casa }),
-      readDefaultsChoices(),
-      readHouseholdCollection({ data: params.casa }),
-      readHouseholdListSection({
-        data: { household: params.casa, query: deps.buscar },
-      }),
-      readHouseholdShows({ data: params.casa }),
-    ])
+    const [household, choices, collection, list, stats, shows] =
+      await Promise.all([
+        readHouseholdPage({ data: params.casa }),
+        readDefaultsChoices(),
+        readHouseholdCollection({ data: params.casa }),
+        readHouseholdListSection({
+          data: { household: params.casa, query: deps.buscar },
+        }),
+        readHouseholdStats({ data: params.casa }),
+        readHouseholdShows({ data: params.casa }),
+      ])
     if (household === 'unknown') throw notFound()
-    return { household, choices, collection, list, shows }
+    return { household, choices, collection, list, stats, shows }
   },
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
@@ -57,7 +60,8 @@ function HouseholdRoute() {
     buscar,
   } = search
   const { owner } = Route.useRouteContext()
-  const { household, choices, collection, list, shows } = Route.useLoaderData()
+  const { household, choices, collection, list, stats, shows } =
+    Route.useLoaderData()
   const showDone = readShowDone(search)
   return (
     <HouseholdScreen
@@ -76,6 +80,7 @@ function HouseholdRoute() {
         refusal: collectionRefusal,
       }}
       list={{ section: list, query: buscar ?? '', notice: lista }}
+      stats={stats}
       {...(shows && {
         shows: { shows, ...(showDone && { done: showDone }) },
       })}

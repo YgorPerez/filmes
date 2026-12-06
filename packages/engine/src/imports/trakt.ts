@@ -163,14 +163,16 @@ const insertFact = (
       source,
       day,
     )
+  // A history (or last_watched_at) row is an Assistida on its day (#609).
   if (row.rating === null)
     return db.run(
-      `INSERT INTO ja_visto (fato_id, pessoa, filme_id, fonte, data, tipo)
-       VALUES (?, ?, ?, ?, ?, 'declarado') ON CONFLICT(fato_id) DO NOTHING`,
+      `INSERT INTO ja_visto (fato_id, pessoa, filme_id, fonte, data, tipo, assistida)
+       VALUES (?, ?, ?, ?, ?, 'declarado', ?) ON CONFLICT(fato_id) DO NOTHING`,
       factId(TRAKT_KIND, 'ja_visto', slug, film, row.instant),
       slug,
       film,
       source,
+      day,
       day,
     )
   return db.run(
