@@ -4,7 +4,7 @@
 // in `model-tags-rubric.md` (ADR 0009), between the two steps of this
 // script.
 //
-//   pnpm model-tags prepare --out <folder> [--skip <file>] [--chunk 60] [--retry-missing]
+//   pnpm model-tags prepare --out <folder> [--skip <file>] [--chunk 60] [--retry-missing] [--kind film|show]
 //   pnpm model-tags merge --out <folder>
 //
 // `prepare` lists the Candidates of the built database (read-only) with no
@@ -22,7 +22,9 @@
 // `pnpm catalog:update` pins it, and `pnpm db:publish --build` loads it.
 //
 // `--skip` names a file of IMDb ids to leave out (one per line): films a
-// genome not yet in the database will cover.
+// genome not yet in the database will cover. `--kind` keeps only films or
+// only Séries de TV (#511): a show is tagged like a film without a genome,
+// from the English Wikipedia article of the show or its TMDB tv overview.
 
 import {
   appendFileSync,
@@ -49,7 +51,7 @@ import {
 import { REPO } from './db-build.ts'
 
 const USAGE =
-  'Usage: pnpm model-tags prepare --out <folder> [--skip <file>] [--chunk <n>] [--retry-missing]\n       pnpm model-tags merge --out <folder>'
+  'Usage: pnpm model-tags prepare --out <folder> [--skip <file>] [--chunk <n>] [--retry-missing] [--kind film|show]\n       pnpm model-tags merge --out <folder>'
 
 const WIKIDATA_API = 'https://www.wikidata.org/w/api.php'
 const WIKIPEDIA_API = 'https://en.wikipedia.org/w/api.php'
@@ -63,6 +65,8 @@ const BACKOFF_MS = 60_000
 const TRIES = 6
 /** A plot shorter than this says too little about the tone. */
 const MIN_PLOT = 200
+/** The values of `--kind`; none tags both. */
+const KINDS = new Set<string | undefined>(['film', 'show', undefined])
 /** The least and most confidence a subagent may write (rubric). */
 const MIN_CONFIDENCE = 0.15
 
@@ -258,9 +262,14 @@ const fetchWikitext = async (
 
 interface TmdbFind {
   readonly movie_results?: ReadonlyArray<{ overview?: string }>
+  readonly tv_results?: ReadonlyArray<{ overview?: string }>
 }
 
-/** The film's TMDB overview: the pt-BR one the app cached, else from TMDB
+/** The overview of what a /find answered: a film's, else a show's. */
+const overviewOf = (answer: TmdbFind): string | undefined =>
+  (answer.movie_results?.[0] ?? answer.tv_results?.[0])?.overview || undefined
+
+/** The title's TMDB overview: the pt-BR one the app cached, else from TMDB
  * when a key is set. */
 const tmdbOverview = async (
   context: Context,
@@ -273,9 +282,8 @@ const tmdbOverview = async (
     )
     .all(`find-${id}-pt-BR`, `find-${id}`)
   for (const row of cached ?? []) {
-    const found = (JSON.parse(String(row['corpo'])) as TmdbFind)
-      .movie_results?.[0]?.overview
-    if (found) return found
+    const found = overviewOf(JSON.parse(String(row['corpo'])) as TmdbFind)
+    if (found !== undefined) return found
   }
   if (context.tmdbKey === undefined) return undefined
   const key = context.tmdbKey
@@ -290,7 +298,7 @@ const tmdbOverview = async (
     },
     bearer ? { Authorization: `Bearer ${key}` } : {},
   )) as TmdbFind
-  return answer.movie_results?.[0]?.overview || undefined
+  return overviewOf(answer)
 }
 
 // The database.
@@ -309,12 +317,16 @@ const readDump = (config: string): ReadonlyArray<ModelTagsRecord> => {
   return existsSync(file) ? parseModelTags(readFileSync(file, 'utf8')) : []
 }
 
+/** Which titles a batch tags: films, Séries de TV or both. */
+export type Kind = 'film' | 'show' | undefined
+
 /** The Candidates with no genome row, minus `leave`, in id order. */
 const filmsToTag = (
   database: string,
   minVotes: number,
   minRating: number,
   leave: ReadonlySet<string>,
+  kind: Kind,
 ): ReadonlyArray<Film> => {
   const db = new DatabaseSync(database, { readOnly: true })
   try {
@@ -329,9 +341,10 @@ const filmsToTag = (
         `SELECT id, titulo, ano FROM filmes f
          WHERE votos >= ? AND (nota_imdb IS NULL OR nota_imdb >= ?)
            AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = f.id)
+           AND kind = coalesce(?, kind)
          ORDER BY id`,
       )
-      .all(minVotes, minRating)
+      .all(minVotes, minRating, kind ?? null)
       .filter((row) => !leave.has(String(row['id'])))
       .map((row) => {
         const id = String(row['id'])
@@ -475,6 +488,7 @@ const prepare = async (
     readonly skip: ReadonlySet<string>
     readonly chunk: number
     readonly retryMissing: boolean
+    readonly kind: Kind
   },
 ): Promise<Prepared> => {
   const dump = readDump(options.config)
@@ -489,6 +503,7 @@ const prepare = async (
     options.minVotes,
     options.minRating,
     leave,
+    options.kind,
   )
   mkdirSync(options.out, { recursive: true })
   writeFileSync(join(options.out, 'rubric.md'), rubricText(options.vocabulary))
@@ -659,6 +674,7 @@ export async function runModelTags({
     skip?: string
     chunk?: string
     'retry-missing'?: boolean
+    kind?: string
   }
   try {
     const parsed = parseArgs({
@@ -670,6 +686,7 @@ export async function runModelTags({
         skip: { type: 'string' },
         chunk: { type: 'string' },
         'retry-missing': { type: 'boolean' },
+        kind: { type: 'string' },
       },
     })
     command = parsed.positionals[0]
@@ -683,7 +700,8 @@ export async function runModelTags({
     (command !== 'prepare' && command !== 'merge') ||
     values.out === undefined ||
     !Number.isInteger(chunk) ||
-    chunk < 1
+    chunk < 1 ||
+    !KINDS.has(values.kind)
   ) {
     print(USAGE)
     return 2
@@ -725,6 +743,7 @@ export async function runModelTags({
         skip: new Set(values.skip === undefined ? [] : readLines(values.skip)),
         chunk,
         retryMissing: values['retry-missing'] ?? false,
+        kind: values.kind as Kind,
       },
     )
     print(JSON.stringify(prepared))
