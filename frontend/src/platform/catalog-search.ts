@@ -20,14 +20,18 @@ export type SearchAnswer =
   | { readonly query: string; readonly found: CatalogSearch }
   | { readonly query: string; readonly refused: SearchRefusal }
 
-/** Searches as the screen's scope asks: films only, or every kind. */
+/** The kinds each scope searches; every kind when absent. */
+const KINDS = { films: ['film'], people: ['person'], all: undefined } as const
+
+/** Searches as the screen's scope asks: films only, people only (Com,
+ * #650), or every kind. */
 export async function catalogSearch(
   run: Engine['run'],
   query: string,
   scope: CatalogScope,
 ): Promise<SearchAnswer> {
   const outcome: Outcome<CatalogSearch> = await run(
-    searchCatalog({ query, ...(scope === 'films' && { kinds: ['film'] }) }),
+    searchCatalog({ query, ...(KINDS[scope] && { kinds: KINDS[scope] }) }),
   )
   if (outcome.exitCode === 0) return { query, found: outcome.output }
   const { code, message } = outcome.output.error

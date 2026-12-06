@@ -8,6 +8,7 @@
 // Feedback or an import read back by a rebuild would name a Pessoa that is
 // gone. A Dono keeps her file too: her access comes off first.
 
+import { favoritesPath } from './favorites.ts'
 import { existsSync } from 'node:fs'
 import { Effect } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
@@ -229,6 +230,7 @@ export const personDelete = (
       const store = yield* DataStore
       yield* store.ready
       yield* store.remove(personFile(person.slug))
+      yield* store.remove(favoritesPath(person.slug))
       if (db !== null)
         yield* Effect.forEach(
           [

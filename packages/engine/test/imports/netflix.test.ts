@@ -160,7 +160,10 @@ describe('importNetflix', () => {
   })
 
   test.each([
-    ['Title,Date\n"Fronteira","31/02/2025"\n', 'x.csv, linha 2: data inválida (31/02/2025)'],
+    [
+      'Title,Date\n"Fronteira","31/02/2025"\n',
+      'x.csv, linha 2: data inválida (31/02/2025)',
+    ],
     ['Title,Date\n,"01/02/2025"\n', 'x.csv, linha 2: linha sem título'],
     ['Title,Date\n"Fronteira"\n', 'x.csv, linha 2: data inválida ()'],
     ['Title,Date\n"Fronteira"x,"01/02/2025"\n', 'x.csv: CSV inválido'],
@@ -187,7 +190,12 @@ describe('importNetflix', () => {
     const fixture = useFixture()
     expect(
       await fixture.run(
-        importNetflix({ person: 'vera', original: 'x.csv', content, author: AUTHOR }),
+        importNetflix({
+          person: 'vera',
+          original: 'x.csv',
+          content,
+          author: AUTHOR,
+        }),
       ),
     ).toMatchObject({
       output: { error: { code: 'invalid_file', message: NOT_NETFLIX } },

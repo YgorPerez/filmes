@@ -3,7 +3,12 @@
 import { makeEngine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { filmParam, searchParam, similarParam } from '#/content/catalog-search'
+import {
+  filmParam,
+  searchParam,
+  similarParam,
+  withPeopleParam,
+} from '#/content/catalog-search'
 import { catalogSearch } from './catalog-search'
 
 const withEngine = async <A>(
@@ -38,6 +43,20 @@ describe('catalogSearch', () => {
       expect(people.found.people.map((p) => p.id)).toEqual([
         'Q9000006',
         'Q9006701',
+      ])
+    })
+  })
+
+  it('finds only people for "Com" (#650), by name or by QID', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (run) => {
+      const byName = await catalogSearch(run, 'fronteira', 'people')
+      const byId = await catalogSearch(run, 'Q9000006', 'people')
+      if (!('found' in byName) || !('found' in byId)) throw new Error('refused')
+      expect(byName.found.films).toEqual([])
+      expect(byName.found.series).toEqual([])
+      expect(byId.found.people.map((p) => [p.id, p.label])).toEqual([
+        ['Q9000006', 'Lia Moura'],
       ])
     })
   })
@@ -77,6 +96,12 @@ describe('the query values', () => {
     expect(similarParam('tt1, tt2,tt1,Q3,,')).toBe('tt1,tt2')
     expect(similarParam('Q3')).toBeUndefined()
     expect(similarParam(['tt1'])).toBeUndefined()
+  })
+
+  it('takes the people of "Com" as Wikidata ids (#650)', () => {
+    expect(withPeopleParam('Q1, Q2,Q1,tt3,,')).toBe('Q1,Q2')
+    expect(withPeopleParam('tt3')).toBeUndefined()
+    expect(withPeopleParam(['Q1'])).toBeUndefined()
   })
 
   it('takes one IMDb id as the film', () => {

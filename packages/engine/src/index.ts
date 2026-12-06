@@ -556,6 +556,12 @@ export {
   type VetoJson,
 } from './people/actions.ts'
 export {
+  FAVORITES_MAX,
+  favoritesSet,
+  type FavoriteJson,
+  type FavoritesSetInput,
+} from './people/favorites.ts'
+export {
   adjustmentId,
   DB_LEVELS,
   DB_LINKS,
@@ -642,6 +648,7 @@ export {
   type SkipSetupInput,
   type SkipSetupResult,
 } from './people/setup.ts'
+export { fewRatings, type FewRatingsRequest } from './people/rating-scale.ts'
 export {
   peopleCounts,
   personDelete,

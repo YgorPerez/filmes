@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { FIELD } from './kit/field'
 import { Icon } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
+import { ShareButton } from './kit/share-button'
 import { PARTICIPATION } from './session-link.copy'
 
 export function ShareSessionLink({ url }: { url: string }) {
@@ -29,6 +30,15 @@ export function ShareSessionLink({ url }: { url: string }) {
             <Icon name="copy" />
             {PARTICIPATION.copy}
           </button>
+        </li>
+        <li>
+          <ShareButton
+            url={url}
+            title={PARTICIPATION.shareTitle}
+            text={PARTICIPATION.shareText}
+            icon={<Icon name="share" />}
+            className={MENU_ROW}
+          />
         </li>
       </ul>
       <p role="status" className="px-md text-meta empty:hidden">

@@ -261,7 +261,12 @@ describe('importMappedCsv', () => {
       'invalid_usage',
       'diga a escala da nota: 1 a 5, 1 a 10 ou 0 a 100',
     ],
-    [RATINGS, '"Título"x;Ano;Nota;Data\n', 'invalid_file', 'x.csv: CSV inválido'],
+    [
+      RATINGS,
+      '"Título"x;Ano;Nota;Data\n',
+      'invalid_file',
+      'x.csv: CSV inválido',
+    ],
     [
       RATINGS,
       'Título;Ano;Nota;Data\n"Fronteira"x;2008;8;2025-01-01\n',
@@ -294,20 +299,23 @@ describe('importMappedCsv', () => {
       'invalid_file',
       'x.csv, linha 3: Fronteira não é um ID do IMDb (tt…)',
     ],
-  ])('a mapping or a file that does not fit is refused: %j', async (mapping, text, code, message) => {
-    const fixture = useFixture()
-    const refused = await fixture.run(
-      importMappedCsv({
-        person: 'vera',
-        original: 'x.csv',
-        content: bytes(text),
-        mapping,
-        author: AUTHOR,
-        dryRun: true,
-      }),
-    )
-    expect(refused).toMatchObject({ output: { error: { code, message } } })
-  })
+  ])(
+    'a mapping or a file that does not fit is refused: %j',
+    async (mapping, text, code, message) => {
+      const fixture = useFixture()
+      const refused = await fixture.run(
+        importMappedCsv({
+          person: 'vera',
+          original: 'x.csv',
+          content: bytes(text),
+          mapping,
+          author: AUTHOR,
+          dryRun: true,
+        }),
+      )
+      expect(refused).toMatchObject({ output: { error: { code, message } } })
+    },
+  )
 
   test('a file saved in the Windows encoding is read as such', async () => {
     const fixture = useFixture()
