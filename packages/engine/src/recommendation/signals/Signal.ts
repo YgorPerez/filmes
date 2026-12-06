@@ -35,7 +35,10 @@ export interface Round {
 }
 
 /** The Escala of a Presente of the round. */
-export const scaleOf = (round: Round, person: string): RatingScale => {
+export const scaleOf = (
+  round: Pick<Round, 'scales'>,
+  person: string,
+): RatingScale => {
   const scale = round.scales.get(person)
   if (scale === undefined) throw pythonError('KeyError', `'${person}'`)
   return scale
