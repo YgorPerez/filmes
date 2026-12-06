@@ -50,6 +50,7 @@ const ENGINE_AREAS = [
   'sessions',
   'sources',
   'sqlite',
+  'stats',
   'verify',
 ]
 
