@@ -365,3 +365,13 @@ Filmes `tt90284NN`, com entidades `Q90284NN`, para o caminho de conteúdo por fo
 | Contraluz (9028403, 2013) | fotografia e produtor | a semente |
 | Luz Rasante (9028401) | fotografia, Íris Penha (Q9028401) | Contraluz (9028403) |
 | Bilheteria (9028402) | produtor, Nestor Gil (Q9028402) | Contraluz (9028403) |
+
+### Estatísticas (#610)
+
+Os testes de `packages/engine/test/stats/` contam à mão as Estatísticas do Bruno, de todos os tempos: os 11 filmes a que ele deu Nota.
+
+- Totais: 11 filmes, 1.186 minutos (112 + 98 + 121 + 101 + 95 + 126 + 110 + 118 + 105 + 92 + 108), 5 diretores (01 a 05) e 2 países. Os países são arestas `pais` só para isso: Brasil (`Q9061001`) em O Farol de Areia (101), Maré Baixa (102) e Inverno em Lisboa (402); Portugal (`Q9061002`) em Fronteira (401) e Inverno em Lisboa (402). O `pais` não é caminho de conteúdo, então não muda Recomendação nenhuma.
+- Notas de 1 a 10: 2 (501), 4 (503), 7 (303), 8 quatro vezes (103, 202, 301, 402), 9 duas (102, 201) e 10 duas (101, 401); média 83 / 11.
+- Décadas: 2000 com 1 filme (401, média 10), 2010 com 9 (média 69 / 9) e 2020 com 1 (503, média 4).
+
+Rolo Perdido (`tt9061001`, 1975) não tem duração e tem 0 votos, para nunca ser Candidato: o teste o marca como Já visto da Olga e ele conta à parte, "sem duração".
