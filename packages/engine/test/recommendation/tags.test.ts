@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import {
   billboardModel,
   recommendSession,
+  popularTags,
   searchTags,
   sessionRedoRequest,
   type Recommendation,
@@ -127,5 +128,38 @@ describe('a tag in the Session', () => {
     expect(board.shortfall).toBe(
       'Acabaram os filmes com a tag enemies to lovers: veio 1 dos 3 filmes pedidos.',
     )
+  })
+})
+
+describe('the popular tags', () => {
+  test('are the own tags of the most Candidatos, most first, ties by name', async () => {
+    const { tags } = await useFixture().ok(popularTags({ limit: 4 }))
+
+    expect(tags).toEqual([
+      { name: 'feel-good', label: null, films: 4 },
+      { name: 'family', label: null, films: 3 },
+      { name: 'suspense', label: null, films: 3 },
+      { name: 'writers', label: null, films: 3 },
+    ])
+  })
+
+  test('leave out a hidden tag and carry the pt-BR label', async () => {
+    const fixture = useFixture()
+    writeFileSync(
+      join(fixture.config, 'tag_labels.toml'),
+      '[feel-good]\nhidden = true\n\n[family]\nlabel = "família"\n',
+    )
+
+    const { tags } = await fixture.ok(popularTags())
+    expect(tags.slice(0, 2)).toEqual([
+      { name: 'family', label: 'família', films: 3 },
+      { name: 'suspense', label: null, films: 3 },
+    ])
+    expect(tags).toHaveLength(8)
+  })
+
+  test('refuse a limit out of range', async () => {
+    const out = await useFixture().run(popularTags({ limit: 0 }))
+    expect(out.exitCode).toBe(2)
   })
 })

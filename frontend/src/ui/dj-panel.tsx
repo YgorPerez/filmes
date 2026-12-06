@@ -1,4 +1,4 @@
-import type { PanelSlider } from '@filmes/engine'
+import type { PanelSlider, PopularTag } from '@filmes/engine'
 import {
   useCallback,
   useEffect,
@@ -12,13 +12,16 @@ import { DJ_PANEL } from './dj-panel.copy'
 import { Icon } from './kit/icon'
 import { Option } from './kit/option'
 import { PressedPill } from './kit/pressed-pill'
+import type { TagAnswer } from '#/platform/catalog-search'
+import { TagPicker, tagsSummary, useTagChips, type TagChip } from './tag-picker'
 
 // The Painel (#493, map #455), as the DJ of Wave: one slider per entry of
 // the engine's `panelSliders()`, snapped to its 5 steps, each step with its
 // label and number and the default marked, then the Clima chips. A Clima
 // that is a step of a slider (conhecido, desconhecido: the label of a step
 // is the Clima's name) is no chip of its own: it is one end of the slider,
-// a pill that moves the slider there. The sliders are native ranges, so a
+// a pill that moves the slider there. Under the chips, the tag picker
+// (#588). The sliders are native ranges, so a
 // plain form posts them (`painel-<slider>`, next to its default) and the
 // arrows move one step. On a phone, once the JavaScript runs, the panel is
 // a sheet the summary line opens; elsewhere it stays in the page.
@@ -60,11 +63,12 @@ function startingSteps(
 }
 
 /** The summary line's items: the steps off the default ("Desconhecido"),
- * then the Climas checked. */
+ * then the Climas checked, then the tags ("só heist"). */
 function panelSummary(
   sliders: readonly PanelSlider[],
   steps: PanelSteps,
   moods: readonly string[],
+  tags: readonly TagChip[],
 ): string[] {
   const moved = sliders.flatMap((slider) => {
     const step = steps[slider.name] ?? slider.defaultStep
@@ -73,16 +77,19 @@ function panelSummary(
       ? []
       : [capitalized(label)]
   })
-  return [...moved, ...moods]
+  return [...moved, ...moods, ...tagsSummary(tags)]
 }
 
-/** The panel's state: each slider's step, and whether the sheet is open. */
+/** The panel's state: each slider's step, the tag chips (those `tags`
+ * gives to start with), and whether the sheet is open. */
 export function usePanel(
   sliders: readonly PanelSlider[],
   panel: PanelSteps | undefined,
   moods: readonly string[] | undefined,
+  tags: () => TagChip[] = () => [],
 ) {
   const [steps, setSteps] = useState(() => startingSteps(sliders, panel, moods))
+  const chips = useTagChips(tags)
   const [open, setOpen] = useState(false)
   const setStep = useCallback(
     (slider: string, step: number) =>
@@ -92,6 +99,7 @@ export function usePanel(
   return {
     steps,
     setStep,
+    chips,
     open,
     onOpen: () => setOpen(true),
     onClose: () => setOpen(false),
@@ -289,7 +297,8 @@ export function DjPanel({
   sliders,
   moods,
   chosen,
-  panel: { steps, setStep: onStep, open, onClose },
+  tags: { popular, search },
+  panel: { steps, setStep: onStep, chips, open, onClose },
   live,
 }: {
   /** For the summary line's link (`#id`). */
@@ -299,6 +308,11 @@ export function DjPanel({
   moods: readonly string[]
   /** The Climas checked to start with. */
   chosen: readonly string[] | undefined
+  /** The tag picker's popular tags and search (#588). */
+  tags: {
+    popular: readonly PopularTag[]
+    search: (text: string) => Promise<TagAnswer>
+  }
   /** The panel's state (`usePanel`). */
   panel: ReturnType<typeof usePanel>
   /** The JavaScript runs: on a phone, the panel is a sheet. */
@@ -336,19 +350,26 @@ export function DjPanel({
           />
         ))}
         <MoodChips moods={chipMoods(sliders, moods)} chosen={chosen} />
+        <TagPicker
+          popular={popular}
+          chips={chips}
+          search={search}
+          live={live}
+        />
       </section>
     </>
   )
 }
 
-/** The line above Recomendar: the steps off the default and the Climas
- * ("Desconhecido · leve"). A link to the panel before the JavaScript; then
+/** The line above Recomendar: the steps off the default, the Climas and
+ * the tags ("Desconhecido · leve · só heist"). A link to the panel before the JavaScript; then
  * it opens the panel (a sheet on a phone). */
 export function DjSummary({
   panel,
   sliders,
   steps,
   moods,
+  tags = [],
   onOpen,
 }: {
   /** The panel's id. */
@@ -357,9 +378,11 @@ export function DjSummary({
   steps: PanelSteps
   /** The Climas checked. */
   moods: readonly string[]
+  /** The tag chips. */
+  tags?: readonly TagChip[]
   onOpen?: () => void
 }) {
-  const summary = panelSummary(sliders, steps, moods)
+  const summary = panelSummary(sliders, steps, moods, tags)
   const text = summary.length > 0 ? summary.join(' · ') : DJ_PANEL.allDefault
   return (
     <a

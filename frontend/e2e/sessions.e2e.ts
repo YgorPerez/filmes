@@ -275,6 +275,36 @@ test('a step of the Painel goes into the Session’s version (#493)', async ({
   expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
 })
 
+test('a tag the picker finds goes into the Session’s version (#588)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page
+    .getByRole('searchbox', { name: 'Subgênero ou tag' })
+    .fill('enemies')
+  await page.getByRole('button', { name: 'Pôr enemies to lovers' }).click()
+  await page
+    .getByRole('group', { name: 'Como enemies to lovers pesa' })
+    .getByRole('button', { name: 'só' })
+    .click()
+  await expect(page.getByRole('link', { name: /^Painel:/u })).toHaveText(
+    'só enemies to lovers',
+  )
+  await snap(page, info, 'sessoes-nova-tags')
+  await ask(page)
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  expect(file).toMatch(/only_tag[\s\S]*enemies to lovers/u)
+})
+
 /** Each project's Presente of its own, slug and name. */
 const guestOf = (info: TestInfo) =>
   info.project.name === 'desktop'

@@ -18,6 +18,7 @@ import {
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 
 // The screen's own props: the test leaves the server module alone.
@@ -37,6 +38,7 @@ const OPTIONS: RequestOptions = {
   moods: ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido'],
   noMoods: ['leve', 'pra rir', 'tenso'],
   sliders: [POPULARITY],
+  popularTags: POPULAR_TAGS,
   presets: [
     {
       name: 'Noite com as crianças',

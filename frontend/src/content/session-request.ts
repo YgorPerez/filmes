@@ -14,6 +14,8 @@
 // `todos` | `tanto-faz`, the Série na ordem, #165). The Painel (#493): one
 // `painel-<slider>` per slider, its step from 1 to 5, next to
 // `painel-<slider>-padrao`, its default step, which the request leaves out.
+// The tag picker (#588): `tags` (repeated, every chip, which pulls) and
+// `so-tags` (repeated, the chips set to "só", which keep only their films).
 
 import { all, field, oneOf, within } from './form-fields'
 
@@ -67,6 +69,10 @@ export type SessionRequestForm = {
   /** The Painel's steps off the default, by slider (the engine's
    * `Panel`). */
   panel?: Readonly<Record<string, number>>
+  /** The tag picker's chips (#588): every one pulls, by its English name. */
+  tags?: string[]
+  /** The chips set to "só": only their films stay. */
+  onlyTags?: string[]
 }
 
 /** Why not, in `?erro=`. */
@@ -147,6 +153,14 @@ const chips = (form: FormData, name: string): string[] | undefined => {
 const moodsOf = (form: FormData): string[] => [
   ...new Set([...all(form, 'climas'), ...(chips(form, 'so-climas') ?? [])]),
 ]
+
+/** The tag chips (#588): the "só" ones pull too, as `onlyTags` asks the
+ * same tag in `tags`. */
+const tagsOf = (form: FormData) => {
+  const only = chips(form, 'so-tags')
+  const tags = [...new Set([...all(form, 'tags'), ...(only ?? [])])]
+  return { tags: tags.length > 0 ? tags : undefined, onlyTags: only }
+}
 
 const checked = (form: FormData, name: string) =>
   form.get(name) === 'sim' || undefined
@@ -237,6 +251,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     onlyMoods: chips(form, 'so-climas'),
     seriesOrder: seriesOrder(form),
     panel: panelOf(form),
+    ...tagsOf(form),
   })
 
 function read(form: FormData): SessionRequestForm {
@@ -311,5 +326,6 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     onlyMoods: chips(form, 'so-climas'),
     seriesOrder: seriesOrder(form),
     panel: loose(() => panelOf(form)),
+    ...tagsOf(form),
   })
 }
