@@ -78,7 +78,12 @@ describe('where it shows', () => {
     const [film] = GUEST_DECK.films
     render(
       <FilmSheet
-        film={{ title: film!.title, originalTitle: null, poster: null }}
+        film={{
+          title: film!.title,
+          originalTitle: null,
+          poster: null,
+          details: null,
+        }}
         sheet={{ ...film!.sheet!, watchProviders: NO_OFFER }}
         people={GUEST_DECK.people}
         onClose={() => {}}

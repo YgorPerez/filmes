@@ -23,6 +23,8 @@ const FILM = {
   rating: 7.4,
   directors: [],
   exact: false,
+  brTitle: null,
+  originalTitle: null,
 }
 const found = (films: (typeof FILM)[]) => ({
   query: 'cais',

@@ -141,6 +141,7 @@ export const BILLBOARD = {
       comments: readonly string[]
       addition: string
       moods: readonly string[] | null
+      bringBack?: readonly string[]
     }) =>
       [
         m.swap.length > 0 && `Trocar: ${andList(m.swap)}`,
@@ -155,6 +156,7 @@ export const BILLBOARD = {
         m.addition !== '' && `Acrescentar: “${m.addition}”`,
         m.moods !== null &&
           `Clima: ${m.moods.length > 0 ? m.moods.join(', ') : 'nenhum'}`,
+        m.bringBack?.length && `Trazer de volta: ${andList(m.bringBack)}`,
       ].filter((item): item is string => typeof item === 'string'),
     bar: 'O que você marcou',
     addition: 'Acrescentar',
@@ -199,6 +201,7 @@ export const BILLBOARD = {
       comments: number
       addition: boolean
       mood: boolean
+      bringBack?: number
     }) =>
       andList(
         [
@@ -212,6 +215,7 @@ export const BILLBOARD = {
             plural(counts.comments, 'comentário', 'comentários'),
           counts.addition && 'o acrescentar',
           counts.mood && 'outro Clima',
+          (counts.bringBack ?? 0) > 0 && `${counts.bringBack} Trazer de volta`,
         ].filter((item): item is string => typeof item === 'string'),
       ),
   },

@@ -253,6 +253,37 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
   })
 })
 
+describe('the head’s edit buttons (#548)', () => {
+  it('puts “Pessoas” and “Pedido” in the head of an open Session', () => {
+    render(<SessionScreen page={PAGE} />)
+    const id = PAGE.session.id
+    expect(
+      screen.getByRole('link', { name: SESSIONS.session.editPeople }),
+    ).toHaveProperty(
+      'href',
+      expect.stringMatching(`/sessoes/${id}\\?editar=presentes$`),
+    )
+    expect(
+      screen.getByRole('link', { name: SESSIONS.session.editRequest }),
+    ).toHaveProperty('href', expect.stringMatching(`/sessoes/${id}/pedido$`))
+  })
+
+  it('has none for a Dono who was not there, nor on a told Session', () => {
+    const absent = {
+      ...PAGE.session,
+      attendees: PAGE.session.attendees.map((a) => ({ ...a, owner: false })),
+    }
+    const told = { ...PAGE.session, open: false }
+    for (const session of [absent, told]) {
+      render(<SessionScreen page={{ ...PAGE, session }} />)
+      expect(
+        screen.queryByRole('link', { name: SESSIONS.session.editRequest }),
+      ).toBeNull()
+      cleanup()
+    }
+  })
+})
+
 describe('the head’s ⋯ menu, “Editar pedido” (#372)', () => {
   it('offers "Editar pedido" only to a Dono who was there (#372)', async () => {
     const user = userEvent.setup()
@@ -463,6 +494,22 @@ describe('a Session’s page, Hoje é este (#398)', () => {
     render(<SessionScreen page={page} suggest />)
     expect(screen.getByText('Com os Votos de agora: falta Iara.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+  })
+})
+
+describe('a Session’s page, Hoje é este with the Ficha (#572)', () => {
+  it('shows the compact Ficha técnica of a film on the Cartaz', () => {
+    const page = withTonight({ film: 'tt9000104', title: 'As Horas Lentas' })
+    render(<SessionScreen page={page} />)
+    const tonight = within(screen.getByRole('region', { name: 'Hoje é este?' }))
+    expect(
+      tonight.getByText(
+        'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
+      ),
+    ).toBeTruthy()
+    expect(
+      tonight.getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
+    ).toBeTruthy()
   })
 })
 

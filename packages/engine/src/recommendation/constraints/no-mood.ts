@@ -15,6 +15,7 @@ import { text } from '../../sqlite/row.ts'
 import {
   filmsJson,
   pass,
+  tagDrop,
   type Constraint,
   type ConstraintModule,
 } from '../constraints.ts'
@@ -29,39 +30,41 @@ export interface NoMoodRequest {
 
 const marks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
 
-/** The films among `films` with one of the Climas' genres or tags. */
+/** The films among `films` with one of the Climas' genres or tags, each
+ * with the first tag (or the genre's label) that marks it. */
 const marked = (
   db: Connection,
   moods: ReadonlyArray<Mood>,
   minimums: TagMinimums,
   films: ReadonlyMap<string, Candidate>,
-): Effect.Effect<Set<string>, SqliteError> =>
+): Effect.Effect<Map<string, string>, SqliteError> =>
   Effect.gen(function* () {
     const tags = [...new Set(moods.flatMap((mood) => mood.tags))]
     const genres = [...new Set(moods.flatMap((mood) => mood.genres))]
     const within = filmsJson(films)
     const queries: Array<[string, ReadonlyArray<string | number>]> = [
       [
-        `SELECT filme_id FROM genoma WHERE relevancia >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        `SELECT filme_id, tag FROM genoma WHERE relevancia >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?)) ORDER BY relevancia DESC, tag`,
         [minimums.tag_vetoes.min_relevance, ...tags, within],
       ],
       [
-        `SELECT filme_id FROM tags_movielens WHERE usuarios >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        `SELECT filme_id, tag FROM tags_movielens WHERE usuarios >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?)) ORDER BY usuarios DESC, tag`,
         [minimums.tag_vetoes.min_users, ...tags, within],
       ],
       [
-        `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        `SELECT filme_id, tag FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?)) ORDER BY confianca DESC, tag`,
         [minimums.model_tags.min_removal, ...tags, within],
       ],
       [
-        `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND entidade_id IN (${marks(genres)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
+        `SELECT a.filme_id, coalesce(e.rotulo, a.entidade_id) AS tag FROM arestas a LEFT JOIN entidades e ON e.id = a.entidade_id WHERE a.predicado = 'genero' AND a.entidade_id IN (${marks(genres)}) AND +a.filme_id IN (SELECT value FROM json_each(?)) ORDER BY tag`,
         [...genres, within],
       ],
     ]
-    const out = new Set<string>()
+    const out = new Map<string, string>()
     for (const [sql, params] of queries)
       for (const row of yield* db.all(sql, ...params))
-        out.add(text(row, 'filme_id'))
+        if (!out.has(text(row, 'filme_id')))
+          out.set(text(row, 'filme_id'), text(row, 'tag'))
     return out
   })
 
@@ -86,6 +89,7 @@ const labelOf = (names: ReadonlyArray<string>): string =>
 
 const noMood = (names: ReadonlyArray<string>): Constraint => ({
   name: 'no_mood',
+  byTag: true,
   toJson: () => ({ moods: [...names] }),
   stored: () => ({ name: 'no_mood', moods: [...names] }),
   result: () => ({}),
@@ -100,12 +104,13 @@ const noMood = (names: ReadonlyArray<string>): Constraint => ({
       const moods = resolved.moods.filter((m) => m.popularity === null)
       const out =
         moods.length === 0
-          ? new Set<string>()
+          ? new Map<string, string>()
           : yield* marked(context.db, moods, context.weights, films)
       return new Map(
-        [...films.keys()]
-          .filter((id) => !out.has(id))
-          .map((id) => [id, pass()]),
+        [...films.keys()].map((id) => {
+          const tag = out.get(id)
+          return [id, tag === undefined ? pass() : tagDrop(tag)]
+        }),
       )
     }),
 })

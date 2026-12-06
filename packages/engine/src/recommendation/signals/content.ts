@@ -21,7 +21,9 @@
 //
 // Both stay under the link's ceiling (the ruler's `LINK_CEILING`). On the
 // cast, the strength also depends on the actor's credit on the Candidate:
-// outside the first 3 IMDb actor credits it is weak at most.
+// outside the first 3 IMDb actor credits it is weak at most. On a person
+// link, a Candidate with no IMDb genre in common with the seed (with any of
+// the high seeds, for the node) is weak at most (`genreStrength`, #535).
 //
 // The Pessoa's Ajuste [adjustment] to a link comes last: `none` removes the
 // link's Evidence, `low` drops one level, and the level multiplies the
@@ -40,11 +42,13 @@ import { seedDecay } from '../../evidence/decay.ts'
 import {
   adjustedStrength,
   castStrength,
+  genreStrength,
   HIGH_RATING,
   isHighRating,
   linkStrength,
   pathStrength,
   seedStrength,
+  sharesGenre,
   type RatingScale,
   type SeedKind,
 } from '../../evidence/ruler.ts'
@@ -88,12 +92,19 @@ const isLink = (name: string): name is Link => name in WORDING
 /** How many films the node's line names; above it, "entre eles". */
 const LIST_MAX = 3
 
+/** A film's IMDb genres, as one column (`generos`) that `genresOf` reads. */
+const GENRES = (film: string): string =>
+  `(SELECT group_concat(g.genero, ',') FROM generos_imdb g WHERE g.filme_id = ${film}) AS generos`
+
+const genresOf = (row: Row): ReadonlyArray<string> =>
+  textOrNull(row, 'generos')?.split(',') ?? []
+
 /** The Pessoa's Notas on films linked to each entity of the predicate. */
 const SEEDS = `
 SELECT s.entidade_id, s.filme_id, e.rotulo AS entidade,
        n.fato_id AS nota_fato, n.nota, n.data AS nota_data, n.fonte AS nota_fonte,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
-       f.titulo, f.ano
+       f.titulo, f.ano, ${GENRES('n.filme_id')}
 FROM notas_vigentes n
 JOIN arestas s   ON s.filme_id = n.filme_id AND s.predicado = ?1
 JOIN entidades e ON e.id = s.entidade_id
@@ -120,7 +131,8 @@ SELECT c.filme_id AS candidato, c.entidade_id, c.fato_id, c.fonte, c.data,
            SELECT 1 FROM elenco_principal_imdb p
            JOIN atores_imdb a ON a.imdb = p.ator_imdb
            WHERE p.filme_id = c.filme_id AND a.item = c.entidade_id
-       ) END AS principal
+       ) END AS principal,
+       ${GENRES('c.filme_id')}
 FROM arestas c
 WHERE c.predicado = ?1 AND +c.entidade_id IN (
     SELECT s.entidade_id FROM notas_vigentes n
@@ -170,6 +182,9 @@ const readAdjustments = (round: Round, person: string) =>
         linkOf(text(row, 'elo')) ?? text(row, 'elo'),
         levelOf(text(row, 'nivel')),
       )
+    const override = round.adjustment
+    if (override?.person === person)
+      adjustments.set(override.link, override.level)
     return adjustments
   })
 
@@ -190,6 +205,7 @@ interface Edge {
   readonly candidate: string
   readonly entity: string
   readonly linked: ReadonlyArray<Row>
+  readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
 }
 
@@ -224,7 +240,13 @@ const seedEvidence = (
     text: `${start}, ${fill(seedTemplate, edge.entity)}`,
     source: text(s, 'nota_fonte'),
     date,
-    strength: edge.adjust(linkStrength(seedStrengthValue, link)),
+    strength: edge.adjust(
+      genreStrength(
+        linkStrength(seedStrengthValue, link),
+        link,
+        sharesGenre(genresOf(s), edge.genres),
+      ),
+    ),
     kind,
     factId: text(s, 'nota_fato'),
     base:
@@ -259,6 +281,7 @@ const edgeEvidence = (
 
   const high = linked.filter((s) => isHigh(path.scale, s))
   const nodeStrength = pathStrength(high.length, path.link)
+  const shares = high.some((s) => sharesGenre(genresOf(s), edge.genres))
   if (nodeStrength)
     into.out.push(
       makeEvidence({
@@ -267,7 +290,7 @@ const edgeEvidence = (
         text: `${fill(path.wording.node, edge.entity)}, ${highRatings(high)}`,
         source: text(edge.row, 'fonte'),
         date: text(edge.row, 'data'),
-        strength: edge.adjust(nodeStrength),
+        strength: edge.adjust(genreStrength(nodeStrength, path.link, shares)),
         kind: 'metadata',
         factId: text(edge.row, 'fato_id'),
         base: path.weight,
@@ -307,7 +330,14 @@ const linkEvidence = (
         strength
       edgeEvidence(
         path,
-        { row, candidate, entity: text(first, 'entidade'), linked, adjust },
+        {
+          row,
+          candidate,
+          entity: text(first, 'entidade'),
+          linked,
+          genres: genresOf(row),
+          adjust,
+        },
         into,
       )
     }

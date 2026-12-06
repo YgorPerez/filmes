@@ -32,14 +32,17 @@ import { Route as OperacoesRelatorioDotmdRouteImport } from './routes/operacoes/
 import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
 import { Route as ParticiparListaRouteImport } from './routes/participar/lista'
+import { Route as ParticiparVistosRouteImport } from './routes/participar/vistos'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
 import { Route as OwnerCasasIndexRouteImport } from './routes/_owner/casas/index'
 import { Route as OwnerCasasNovaRouteImport } from './routes/_owner/casas/nova'
+import { Route as OwnerFilmeIdRouteImport } from './routes/_owner/filme/$id'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
 import { Route as OwnerMeuGostoNotasRouteImport } from './routes/_owner/meu-gosto/notas'
+import { Route as OwnerNomeIdRouteImport } from './routes/_owner/nome/$id'
 import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/index'
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
@@ -65,6 +68,7 @@ import { Route as SessoesSessaoExcluirRouteImport } from './routes/sessoes/$sess
 import { Route as SessoesSessaoHojeRouteImport } from './routes/sessoes/$sessao/hoje'
 import { Route as SessoesSessaoPerguntasRouteImport } from './routes/sessoes/$sessao/perguntas'
 import { Route as SessoesSessaoResponderRouteImport } from './routes/sessoes/$sessao/responder'
+import { Route as SessoesSessaoVistosRouteImport } from './routes/sessoes/$sessao/vistos'
 import { Route as SessoesNovaEnviarRouteImport } from './routes/sessoes/nova/enviar'
 import { Route as OwnerCasasCasaIndexRouteImport } from './routes/_owner/casas/$casa/index'
 import { Route as OwnerPessoasPessoaIndexRouteImport } from './routes/_owner/pessoas/$pessoa/index'
@@ -189,6 +193,11 @@ const ParticiparListaRoute = ParticiparListaRouteImport.update({
   path: '/lista',
   getParentRoute: () => ParticiparRoute,
 } as any)
+const ParticiparVistosRoute = ParticiparVistosRouteImport.update({
+  id: '/vistos',
+  path: '/vistos',
+  getParentRoute: () => ParticiparRoute,
+} as any)
 const ParticiparVotarRoute = ParticiparVotarRouteImport.update({
   id: '/votar',
   path: '/votar',
@@ -209,6 +218,11 @@ const OwnerCasasNovaRoute = OwnerCasasNovaRouteImport.update({
   path: '/casas/nova',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerFilmeIdRoute = OwnerFilmeIdRouteImport.update({
+  id: '/filme/$id',
+  path: '/filme/$id',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   id: '/meu-gosto/',
   path: '/meu-gosto/',
@@ -227,6 +241,11 @@ const OwnerMeuGostoImportarRoute = OwnerMeuGostoImportarRouteImport.update({
 const OwnerMeuGostoNotasRoute = OwnerMeuGostoNotasRouteImport.update({
   id: '/meu-gosto/notas',
   path: '/meu-gosto/notas',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerNomeIdRoute = OwnerNomeIdRouteImport.update({
+  id: '/nome/$id',
+  path: '/nome/$id',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerPessoasIndexRoute = OwnerPessoasIndexRouteImport.update({
@@ -359,6 +378,11 @@ const SessoesSessaoResponderRoute = SessoesSessaoResponderRouteImport.update({
   path: '/sessoes/$sessao/responder',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SessoesSessaoVistosRoute = SessoesSessaoVistosRouteImport.update({
+  id: '/sessoes/$sessao/vistos',
+  path: '/sessoes/$sessao/vistos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessoesNovaEnviarRoute = SessoesNovaEnviarRouteImport.update({
   id: '/sessoes/nova/enviar',
   path: '/sessoes/nova/enviar',
@@ -421,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/lista': typeof ParticiparListaRoute
+  '/participar/vistos': typeof ParticiparVistosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/exportar/': typeof ExportarIndexRoute
@@ -430,9 +455,11 @@ export interface FileRoutesByFullPath {
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
   '/casas/nova': typeof OwnerCasasNovaRoute
+  '/filme/$id': typeof OwnerFilmeIdRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
+  '/nome/$id': typeof OwnerNomeIdRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/lista': typeof CasasCasaListaRoute
@@ -451,6 +478,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/$sessao/vistos': typeof SessoesSessaoVistosRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/casas/': typeof OwnerCasasIndexRoute
   '/meu-gosto/': typeof OwnerMeuGostoIndexRoute
@@ -484,6 +512,7 @@ export interface FileRoutesByTo {
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/lista': typeof ParticiparListaRoute
+  '/participar/vistos': typeof ParticiparVistosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/': typeof OwnerIndexRoute
@@ -494,9 +523,11 @@ export interface FileRoutesByTo {
   '/notas': typeof NotasIndexRoute
   '/participar': typeof ParticiparIndexRoute
   '/casas/nova': typeof OwnerCasasNovaRoute
+  '/filme/$id': typeof OwnerFilmeIdRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
+  '/nome/$id': typeof OwnerNomeIdRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/lista': typeof CasasCasaListaRoute
@@ -515,6 +546,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/$sessao/vistos': typeof SessoesSessaoVistosRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/casas': typeof OwnerCasasIndexRoute
   '/meu-gosto': typeof OwnerMeuGostoIndexRoute
@@ -551,6 +583,7 @@ export interface FileRoutesById {
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/lista': typeof ParticiparListaRoute
+  '/participar/vistos': typeof ParticiparVistosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/_owner/': typeof OwnerIndexRoute
@@ -561,9 +594,11 @@ export interface FileRoutesById {
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
   '/_owner/casas/nova': typeof OwnerCasasNovaRoute
+  '/_owner/filme/$id': typeof OwnerFilmeIdRoute
   '/_owner/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/_owner/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
+  '/_owner/nome/$id': typeof OwnerNomeIdRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/lista': typeof CasasCasaListaRoute
@@ -582,6 +617,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/$sessao/vistos': typeof SessoesSessaoVistosRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/_owner/casas/': typeof OwnerCasasIndexRoute
   '/_owner/meu-gosto/': typeof OwnerMeuGostoIndexRoute
@@ -619,6 +655,7 @@ export interface FileRouteTypes {
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
     | '/participar/lista'
+    | '/participar/vistos'
     | '/participar/votar'
     | '/participar/votos'
     | '/exportar/'
@@ -628,9 +665,11 @@ export interface FileRouteTypes {
     | '/notas/'
     | '/participar/'
     | '/casas/nova'
+    | '/filme/$id'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
     | '/meu-gosto/notas'
+    | '/nome/$id'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/lista'
@@ -649,6 +688,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/$sessao/vistos'
     | '/sessoes/nova/enviar'
     | '/casas/'
     | '/meu-gosto/'
@@ -682,6 +722,7 @@ export interface FileRouteTypes {
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
     | '/participar/lista'
+    | '/participar/vistos'
     | '/participar/votar'
     | '/participar/votos'
     | '/'
@@ -692,9 +733,11 @@ export interface FileRouteTypes {
     | '/notas'
     | '/participar'
     | '/casas/nova'
+    | '/filme/$id'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
     | '/meu-gosto/notas'
+    | '/nome/$id'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/lista'
@@ -713,6 +756,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/$sessao/vistos'
     | '/sessoes/nova/enviar'
     | '/casas'
     | '/meu-gosto'
@@ -748,6 +792,7 @@ export interface FileRouteTypes {
     | '/operacoes/relatorio.md'
     | '/participar/entrar'
     | '/participar/lista'
+    | '/participar/vistos'
     | '/participar/votar'
     | '/participar/votos'
     | '/_owner/'
@@ -758,9 +803,11 @@ export interface FileRouteTypes {
     | '/notas/'
     | '/participar/'
     | '/_owner/casas/nova'
+    | '/_owner/filme/$id'
     | '/_owner/meu-gosto/fila'
     | '/_owner/meu-gosto/importar'
     | '/_owner/meu-gosto/notas'
+    | '/_owner/nome/$id'
     | '/_owner/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/lista'
@@ -779,6 +826,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/$sessao/vistos'
     | '/sessoes/nova/enviar'
     | '/_owner/casas/'
     | '/_owner/meu-gosto/'
@@ -830,6 +878,7 @@ export interface RootRouteChildren {
   SessoesSessaoHojeRoute: typeof SessoesSessaoHojeRoute
   SessoesSessaoPerguntasRoute: typeof SessoesSessaoPerguntasRoute
   SessoesSessaoResponderRoute: typeof SessoesSessaoResponderRoute
+  SessoesSessaoVistosRoute: typeof SessoesSessaoVistosRoute
   SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
   FeedbackSessaoIndexRoute: typeof FeedbackSessaoIndexRoute
   ImportarPessoaIndexRoute: typeof ImportarPessoaIndexRoute
@@ -999,6 +1048,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParticiparListaRouteImport
       parentRoute: typeof ParticiparRoute
     }
+    '/participar/vistos': {
+      id: '/participar/vistos'
+      path: '/vistos'
+      fullPath: '/participar/vistos'
+      preLoaderRoute: typeof ParticiparVistosRouteImport
+      parentRoute: typeof ParticiparRoute
+    }
     '/participar/votar': {
       id: '/participar/votar'
       path: '/votar'
@@ -1027,6 +1083,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerCasasNovaRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/filme/$id': {
+      id: '/_owner/filme/$id'
+      path: '/filme/$id'
+      fullPath: '/filme/$id'
+      preLoaderRoute: typeof OwnerFilmeIdRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/meu-gosto/': {
       id: '/_owner/meu-gosto/'
       path: '/meu-gosto'
@@ -1053,6 +1116,13 @@ declare module '@tanstack/react-router' {
       path: '/meu-gosto/notas'
       fullPath: '/meu-gosto/notas'
       preLoaderRoute: typeof OwnerMeuGostoNotasRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/nome/$id': {
+      id: '/_owner/nome/$id'
+      path: '/nome/$id'
+      fullPath: '/nome/$id'
+      preLoaderRoute: typeof OwnerNomeIdRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/pessoas/': {
@@ -1230,6 +1300,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessoesSessaoResponderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessoes/$sessao/vistos': {
+      id: '/sessoes/$sessao/vistos'
+      path: '/sessoes/$sessao/vistos'
+      fullPath: '/sessoes/$sessao/vistos'
+      preLoaderRoute: typeof SessoesSessaoVistosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessoes/nova/enviar': {
       id: '/sessoes/nova/enviar'
       path: '/sessoes/nova/enviar'
@@ -1293,9 +1370,11 @@ interface OwnerRouteChildren {
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerCasasNovaRoute: typeof OwnerCasasNovaRoute
+  OwnerFilmeIdRoute: typeof OwnerFilmeIdRoute
   OwnerMeuGostoFilaRoute: typeof OwnerMeuGostoFilaRoute
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
+  OwnerNomeIdRoute: typeof OwnerNomeIdRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
   OwnerCasasIndexRoute: typeof OwnerCasasIndexRoute
   OwnerMeuGostoIndexRoute: typeof OwnerMeuGostoIndexRoute
@@ -1313,9 +1392,11 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerIndexRoute: OwnerIndexRoute,
   OwnerCasasNovaRoute: OwnerCasasNovaRoute,
+  OwnerFilmeIdRoute: OwnerFilmeIdRoute,
   OwnerMeuGostoFilaRoute: OwnerMeuGostoFilaRoute,
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
+  OwnerNomeIdRoute: OwnerNomeIdRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
   OwnerCasasIndexRoute: OwnerCasasIndexRoute,
   OwnerMeuGostoIndexRoute: OwnerMeuGostoIndexRoute,
@@ -1334,6 +1415,7 @@ const OwnerRouteWithChildren = OwnerRoute._addFileChildren(OwnerRouteChildren)
 interface ParticiparRouteChildren {
   ParticiparEntrarRoute: typeof ParticiparEntrarRoute
   ParticiparListaRoute: typeof ParticiparListaRoute
+  ParticiparVistosRoute: typeof ParticiparVistosRoute
   ParticiparVotarRoute: typeof ParticiparVotarRoute
   ParticiparVotosRoute: typeof ParticiparVotosRoute
   ParticiparIndexRoute: typeof ParticiparIndexRoute
@@ -1349,6 +1431,7 @@ interface ParticiparRouteChildren {
 const ParticiparRouteChildren: ParticiparRouteChildren = {
   ParticiparEntrarRoute: ParticiparEntrarRoute,
   ParticiparListaRoute: ParticiparListaRoute,
+  ParticiparVistosRoute: ParticiparVistosRoute,
   ParticiparVotarRoute: ParticiparVotarRoute,
   ParticiparVotosRoute: ParticiparVotosRoute,
   ParticiparIndexRoute: ParticiparIndexRoute,
@@ -1397,6 +1480,7 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesSessaoHojeRoute: SessoesSessaoHojeRoute,
   SessoesSessaoPerguntasRoute: SessoesSessaoPerguntasRoute,
   SessoesSessaoResponderRoute: SessoesSessaoResponderRoute,
+  SessoesSessaoVistosRoute: SessoesSessaoVistosRoute,
   SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,
   FeedbackSessaoIndexRoute: FeedbackSessaoIndexRoute,
   ImportarPessoaIndexRoute: ImportarPessoaIndexRoute,

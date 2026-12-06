@@ -170,6 +170,9 @@ export interface RegenerateOptions {
   readonly preservePositions: boolean
   /** The Session's open nominations (#506). */
   readonly nominations?: ReadonlyArray<Nomination>
+  /** Films brought back past a tag Restrição (#538): kept, after the
+   * screen's films. */
+  readonly bringBack?: ReadonlyArray<string>
 }
 
 /** What stays and what was on the screen of the Session's current version,
@@ -183,6 +186,7 @@ export const prepareRegenerate = (
     newMood,
     preservePositions,
     nominations = [],
+    bringBack = [],
   }: RegenerateOptions,
 ): { readonly regenerate: Regenerate; readonly warnings: string[] } => {
   const version = currentVersion(front)
@@ -197,10 +201,16 @@ export const prepareRegenerate = (
   const attendees = yamlToJson(version.get('attendees') ?? null)
   const stored = storedBet(version)
   const bet = stored?.get('id')
-  const kept = keep.flatMap((id) => {
-    const position = positions.get(id)
-    return position === undefined ? [] : [[id, position] as const]
-  })
+  const last = Math.max(0, ...positions.values())
+  const kept = [
+    ...keep.flatMap((id) => {
+      const position = positions.get(id)
+      return position === undefined ? [] : [[id, position] as const]
+    }),
+    ...bringBack
+      .filter((id) => !positions.has(id))
+      .map((id, i) => [id, last + i + 1] as const),
+  ]
   const sums = preservePositions
     ? undefined
     : rankSums(
@@ -416,6 +426,12 @@ export const nominationRefusal = (
   return `${title}: ${cause.label}`
 }
 
+const KEPT_LEFT = ', apesar de mantido: '
+
+/** A kept film that left: the Session says it in `dropped`. */
+export const isKeptWarning = (warning: string): boolean =>
+  warning.includes(KEPT_LEFT)
+
 /** The warning of a kept film that left (`aviso`). */
 export const keptWarning = (
   regenerate: Regenerate,
@@ -426,5 +442,5 @@ export const keptWarning = (
     cause.cause === 'veto'
       ? `Veto de ${cause.person} (${cause.text})`
       : cause.label
-  return `${titleOf(regenerate, filmId)} saiu, apesar de mantido: ${why}`
+  return `${titleOf(regenerate, filmId)} saiu${KEPT_LEFT}${why}`
 }

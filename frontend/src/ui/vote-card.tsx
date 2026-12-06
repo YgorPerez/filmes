@@ -1,6 +1,7 @@
 import type { CSSProperties, RefObject } from 'react'
 import { Fragment, useId } from 'react'
 import type { VoteDeck } from '#/platform/session-votes'
+import { AgeRating } from './age-rating'
 import { Icon } from './kit/icon'
 import { NewSticker, Sticker } from './kit/sticker'
 import { PosterCover } from './kit/tape-case'
@@ -16,7 +17,7 @@ import { GROW, type useSwipe, type Vote } from './vote-swipe'
 
 type Film = VoteDeck['films'][number]
 
-/** "2012 · 1h44 · IMDb 7,6": the year, the runtime and the IMDb
+/** "2012 · 1h44 · IMDb 7,6", after the ClassInd badge: the year, the runtime and the IMDb
  * rating. */
 function cardFacts(film: Film): string[] {
   const { card } = film
@@ -154,7 +155,7 @@ export function VoteCard({
 }
 
 /** The card's words over the poster's foot: NOVO, the title, the original
- * title, the public facts and her own Nota prevista. */
+ * title, the ClassInd badge, the public facts and her own Nota prevista. */
 function CardText({
   film,
   titleId,
@@ -186,17 +187,21 @@ function CardText({
           {film.card.originalTitle}
         </p>
       )}
-      {/* The public facts, then her own Nota prevista on its line:
-          the facts line stays short and never wraps into a dot
-          (rounds 2 to 5 of #420). Each fact stays whole. */}
-      <p className="font-body text-meta text-case-ink tabular-nums">
-        {cardFacts(film).map((fact, i) => (
-          <Fragment key={fact}>
-            {i > 0 && ' · '}
-            <span className="whitespace-nowrap">{fact}</span>
-          </Fragment>
-        ))}
-      </p>
+      {/* The ClassInd badge (#573) and the public facts, then her own
+          Nota prevista on its line: the facts line stays short and never
+          wraps into a dot (rounds 2 to 5 of #420). Each fact stays
+          whole. */}
+      <div className="flex items-center gap-sm">
+        {film.card?.ageRating && <AgeRating rating={film.card.ageRating} />}
+        <p className="font-body text-meta text-case-ink tabular-nums">
+          {cardFacts(film).map((fact, i) => (
+            <Fragment key={fact}>
+              {i > 0 && ' · '}
+              <span className="whitespace-nowrap">{fact}</span>
+            </Fragment>
+          ))}
+        </p>
+      </div>
       {prediction && (
         <p className="font-body text-meta text-case-ink tabular-nums">
           {prediction}

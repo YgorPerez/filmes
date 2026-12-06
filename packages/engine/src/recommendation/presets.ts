@@ -23,6 +23,7 @@ export type PresetFields = Partial<
     | 'language'
     | 'unseen'
     | 'noSlow'
+    | 'noViolence'
     | 'noSad'
     | 'onlyOurs'
   >
@@ -43,6 +44,7 @@ const PresetToml = Schema.Struct({
   language: Schema.optionalKey(Schema.String),
   unseen: Schema.optionalKey(Schema.Boolean),
   no_slow: Schema.optionalKey(Schema.Boolean),
+  no_violence: Schema.optionalKey(Schema.Boolean),
   no_sad: Schema.optionalKey(Schema.Boolean),
   // Só o que temos (#500): the services are the Casa's, filled in when
   // the Session opens; in the request, `onlyOurs: {}`.
@@ -64,6 +66,7 @@ const PRESET_KEYS = [
   ['language', 'language'],
   ['unseen', 'unseen'],
   ['noSlow', 'no_slow'],
+  ['noViolence', 'no_violence'],
   ['noSad', 'no_sad'],
   ['onlyOurs', 'only_ours'],
 ] as const satisfies ReadonlyArray<

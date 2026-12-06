@@ -16,9 +16,9 @@
 // Server only.
 
 import {
-  readPeople,
   listHouseholds,
   listSessions,
+  openSessionOfToday,
   mergeReadFields,
   readMoods,
   readPresets,
@@ -50,15 +50,19 @@ import {
 } from '#/content/session-request'
 import { appEngine, logEngineError } from './engine'
 import { serviceChoices, type ServiceChoice } from './only-ours'
-import { appEdits, moodChoices, type SessionEdits } from './session-edit'
+import {
+  appEdits,
+  moodChoices,
+  sessionPeople,
+  type SessionEdits,
+  type SessionPerson,
+} from './session-edit'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Notes } from './notes'
 import { pageReading, type PageReading } from './reading'
 
-/** A Pessoa as the Sessions screens name her. `owner`: she is the Dono
- * looking (the logged-in Pessoa), or, with no one logged in, any Dono. */
-export type SessionPerson = { person: string; name: string; owner: boolean }
+export type { SessionPerson } from './session-edit'
 
 /** A Session, as the list and its page show it. */
 export type SessionItem = {
@@ -114,7 +118,13 @@ export type RequestOptions = {
   /** TMDB's services of Brazil, the most common first, for Só o que
    * temos without a Casa (#500); null when TMDB did not answer. */
   services?: readonly ServiceChoice[] | null
+  /** The open Session of today the Dono looking is in: the form offers to
+   * continue in it (#548). */
+  today: TodaySession | null
 }
+
+/** An open Session of today, with its Presentes by name. */
+export type TodaySession = { id: string; attendees: SessionPerson[] }
 
 /** What the screens and the form need from the engine. */
 export interface Sessions {
@@ -180,18 +190,23 @@ export function sessionsFromEngine(
   viewer: string | null = null,
 ): Sessions {
   const run = engine.run
-  const people = async (): Promise<Outcome<SessionPerson[]>> => {
-    const listed = await run(readPeople)
-    if (listed.exitCode !== 0) return listed
-    return ok(
-      listed.output
-        .map((p) => ({
-          person: p.slug,
-          name: p.name,
-          owner: viewer === null ? p.owner : p.slug === viewer,
-        }))
-        .toSorted((a, b) => Number(b.owner) - Number(a.owner)),
-    )
+  const people = () => sessionPeople(engine, viewer)
+  /** The open Session of today the Dono looking is in. */
+  const today = async (
+    known: readonly SessionPerson[],
+  ): Promise<Outcome<TodaySession | null>> => {
+    if (viewer === null) return ok(null)
+    const found = await run(openSessionOfToday, { owner: viewer })
+    if (found.exitCode !== 0) return found
+    if (found.output === null) return ok(null)
+    const byslug = new Map(known.map((p) => [p.person, p]))
+    return ok({
+      id: found.output.id,
+      attendees: found.output.attendees.map(
+        (person) =>
+          byslug.get(person) ?? { person, name: person, owner: false },
+      ),
+    })
   }
   // TMDB's list (#494), cached for days; null when it did not answer.
   const offeredServices = async () => {
@@ -244,12 +259,15 @@ export function sessionsFromEngine(
       if (presets.exitCode !== 0) return presets
       const theirs = viewer === null ? ok([]) : await households(viewer)
       if (theirs.exitCode !== 0) return theirs
+      const open = await today(known.output)
+      if (open.exitCode !== 0) return open
       return ok({
         people: known.output,
         ...moodChoices(moods.output),
         presets: presets.output,
         households: theirs.output,
         services: viewer === null ? null : await offeredServices(),
+        today: open.output,
       })
     },
     presets: () => run(readPresets),
@@ -441,13 +459,26 @@ function searchSimilar(form: FormData, notes: Notes): Response {
   return seeOther(`/sessoes/nova?${params}`)
 }
 
+/** "Continuar nela" (#548): to the edit of today's open Session `id`,
+ * filled with what the form asks, kept in a note. Opens nothing; the
+ * edit's own form saves. */
+function continueIn(id: string, form: FormData, notes: Notes): Response {
+  const token = notes.remember({
+    warnings: [],
+    addition: null,
+    form: draftOf(form),
+  })
+  return seeOther(`${sessionEditPath(id)}${token ? `?nota=${token}` : ''}`)
+}
+
 /** `POST /sessoes/nova/enviar`: opens the Session the form asks for as the
  * logged-in Dono and goes to its page (`?feito=aberta`, with `?nota=` for
  * the Recomendação's warnings), or back to the form saying why not
  * (`?erro=`). With `ler=sim` ("Ler"), opens nothing: back to the form
  * filled from its sentence (`readSentence`); nor with the Catálogo search
  * (its button, or Enter in its field: `searchSimilar`), nor with a
- * Programa's chip (`programa=`: `applyPreset`). Only a Dono, and only a form of
+ * Programa's chip (`programa=`: `applyPreset`), nor with "Continuar nela"
+ * (`continuar=<id>`: `continueIn`). Only a Dono, and only a form of
  * this site (the `Origin`): the page gate does not cover this route. */
 export async function sessionRequestAction(
   request: Request,
@@ -467,6 +498,8 @@ export async function sessionRequestAction(
   const household = form.get('usar-casa')
   if (typeof household === 'string')
     return applyHousehold(form, household, poster.person, sessions, notes)
+  const today = field(form, 'continuar')
+  if (today !== undefined) return continueIn(today, form, notes)
   const parsed = parseSessionRequest(form)
   if ('refused' in parsed)
     return seeOther(`/sessoes/nova?erro=${parsed.refused}`)
@@ -514,6 +547,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       count: asked.count,
       request: asked.request ?? undefined,
       maxDuration: asked.maxDuration,
+      minDuration: asked.minDuration,
       since: asked.since,
       until: asked.until,
       language: asked.language,
@@ -521,6 +555,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       triggers: asked.triggers && [...asked.triggers],
       unseen: asked.unseen,
       noSlow: asked.noSlow,
+      noViolence: asked.noViolence,
       noSad: asked.noSad,
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],

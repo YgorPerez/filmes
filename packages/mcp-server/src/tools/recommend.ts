@@ -1,11 +1,14 @@
 import {
   recommendSession,
   SERIES_ORDER_MODES,
+  sessionAsksRequest,
   withWatchProviders,
 } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
+import { withFilmFacts } from '../film-facts.ts'
 import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
+import { withSeenCheck } from './record-seen.ts'
 
 /** The Climas of `config/moods.toml`; a test keeps them equal. */
 export const MOODS = [
@@ -21,6 +24,13 @@ export const MOODS = [
   'conhecido',
   'desconhecido',
 ]
+
+/** `result` with `askRequest: true` when the two versions before the
+ * Session's current one had every film Trocado or Já vi (#549). */
+export const withAskRequest = <A extends object>(result: A, session: string) =>
+  Effect.map(sessionAsksRequest(session), (asks) =>
+    asks ? { ...result, askRequest: true as const } : result,
+  )
 
 const person = z
   .string()
@@ -41,7 +51,8 @@ export default defineTool({
     '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
     'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
     '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy` e `link`; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
-    'e `coverage` ({withFact, attendees, withoutFact: slugs}). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
+    '`coverage` ({withFact, attendees, withoutFact: slugs}), `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela) ' +
+    'e `cast` (os 3 primeiros do elenco; o resto da Ficha técnica vem de `film_details`). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
     '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation}): ' +
     '`value` é a calibrada pelas Notas da própria Pessoa, a que o Cartaz mostra; `raw` é a dos vizinhos antes da Calibração. ' +
     'O filme com `bet: true` é a Aposta: a 5ª vaga vai para um filme com Nota prevista boa e pouca Evidência, sorteado pelo id da Sessão; ' +
@@ -52,7 +63,7 @@ export default defineTool({
     'Quando passam menos filmes que o pedido, `shortfall` diz quantos foram pedidos e vieram (`asked`, `found`), os títulos do Parecido ' +
     'cujos filmes acabaram (`similar`) e o que foi afrouxado para encher a lista (`relaxed`, com `text`); a Sessão o guarda e o Cartaz o mostra numa faixa. ' +
     'Presentes por slug, nome ou apelido; "dono" é o Dono. ' +
-    'Restrições opcionais (duração, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, parecido) tiram filmes antes da ordenação; ' +
+    'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, nada violento, parecido) tiram filmes antes da ordenação; ' +
     '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
     'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
     'e da Satisfação, quando um Presente que saiu das Sessões recentes menos satisfeito fez o filme subir. ' +
@@ -64,6 +75,8 @@ export default defineTool({
     'Quando a lista não enche, o motor afrouxa o parecido e depois o ano (`since`, `until`): os parecidos vêm primeiro e os outros enchem as vagas; ' +
     'as outras Restrições e os Vetos nunca afrouxam, e `shortfall.relaxed` diz o que entrou. ' +
     'Com `session`, refaz a Recomendação nessa Sessão aberta em vez de abrir outra, e `session.version` conta as versões. ' +
+    'Sem `session`, abrir é idempotente: o mesmo `request` (com texto) e os mesmos Presentes nos últimos 10 minutos, ou uma Sessão de hoje desses Presentes ainda sem versão, ' +
+    'devolve essa Sessão com `reused: true` em vez de abrir outra. ' +
     'O que a Sessão já mostrou pode voltar; só sai, sozinho, o que o Dono trocou em alguma versão dela e o que algum Presente marcou Já vi nela, ' +
     'em `constraints.out_of_session` ({swapped, seen, removed}). O parecido fica na Sessão: o refazer sem `similar` continua com as referências da versão anterior; ' +
     '`similar` com outras referências substitui e `noSimilar` tira o filtro. Parecido novo troca a lista inteira: ignora `keep`, com aviso. ' +
@@ -76,6 +89,10 @@ export default defineTool({
     'O Clima puxa a ordem e nunca tira filme. Com `session`, Climas diferentes dos da versão anterior (por nome, em qualquer ordem) trocam a lista inteira: ' +
     'ignoram `keep`, com aviso, e quem sai sem ser Já vi nem Trocado sai com `cause: mood` e pode voltar. Num refazer, repita os Climas da versão anterior. ' +
     'Uma Restrição ou um Veto do pedido tiram também o mantido que os viola, e o mantido abaixo da nota ou dos votos mínimos do IMDb sai, com aviso; gosto novo não tira mantido. ' +
+    'Quando um Presente tem menos Notas que o mínimo, `seenCheck` ({session, people: [{person, name, films}]}) traz a lista Quem já viu?: ' +
+    'os até 30 filmes com mais chance de entrar nesta lista que ele ainda não marcou como vistos. Pergunte quais já viu, numa mensagem só, e grave com `record_seen`. ' +
+    'Depois de duas versões seguidas em que todos os filmes da tela foram Trocados ou Já vi, `askRequest: true`: o pedido está errado; ' +
+    'antes de refazer, pergunte ao Dono, numa pergunta só, o que eles querem hoje. ' +
     'A resposta inclui `moods` (os Climas aceitos), `warnings` e `attributions`. Copie o texto do Does the Dog Die como veio.',
   input: z.object({
     attendees: z
@@ -170,7 +187,17 @@ export default defineTool({
       .int()
       .min(1)
       .optional()
-      .describe('tempo disponível, em minutos'),
+      .describe(
+        'tempo disponível, em minutos; "umas 2h30" ou "cerca de 2h" vira o tempo e mais 15 minutos (165, 135)',
+      ),
+    minDuration: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Duração mínima, em minutos: "nada curto", "filme longo" ou "não quero filme curto" é 90; "pelo menos 2h", "mais de 1h30" é o tempo dito. Filme sem duração no Catálogo passa',
+      ),
     since: z
       .number()
       .int()
@@ -226,6 +253,12 @@ export default defineTool({
       .describe(
         '"nada lento": tira filme com tag de ritmo lento no MovieLens (slow, slow paced, meditative, contemplative, boring)',
       ),
+    noViolence: z
+      .boolean()
+      .optional()
+      .describe(
+        '"nada violento", "sem tiroteio", "sem sangue": tira filme com tag de violência no MovieLens ou nas Tags do modelo (violence, gore, shootout, torture...), de qualquer gênero',
+      ),
     noMoods: z
       .array(z.string())
       .min(1)
@@ -240,7 +273,7 @@ export default defineTool({
       .min(1)
       .optional()
       .describe(
-        '"só terror", "só comédia", "quero terror mesmo": os únicos Climas do vocabulário de moods. Fica só o ' +
+        '"só terror", "só comédia", "quero terror mesmo", e o gênero como núcleo do pedido ("um terror", "filme de romance"): os únicos Climas do vocabulário de moods. Fica só o ' +
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
       ),
@@ -260,6 +293,25 @@ export default defineTool({
           'mais parecidos com eles (média entre as referências), e a Regra de escolha ordena entre esses. Faltando ' +
           'parecidos, outros filmes enchem a lista depois deles, e `shortfall` diz isso. O pedido é da noite: não grava gosto. Com session, fica nos ' +
           'refazeres seguintes sem repetir; referências novas trocam a lista inteira',
+      ),
+    bringBack: z
+      .array(imdbId)
+      .min(1)
+      .optional()
+      .describe(
+        'com session: filmes de `removed` que o Dono trouxe de volta (o `bringBack` do answer_billboard). Viram Exceções ' +
+          'e entram no fim da lista, um lugar a mais cada, depois dos mantidos. Repita as Restrições da versão atual ' +
+          '(nada triste, nada lento...), que o refazer não herda',
+      ),
+    exceptions: z
+      .array(imdbId)
+      .min(1)
+      .optional()
+      .describe(
+        'Exceções da Sessão: filmes (tt...) que passam por nada triste, nada lento, nada violento e "nada de um Clima" ' +
+          '("traz de volta o 50/50"). Vetos e "só filmes que ninguém viu" continuam valendo. Os tirados por essas ' +
+          'Restrições entre os primeiros 50 vêm em `removed` ({filmId, constraint, tag}). Com session, as Exceções ficam ' +
+          'nos refazeres seguintes sem repetir, e as novas se somam',
       ),
     seriesOrder: z
       .enum(SERIES_ORDER_MODES)
@@ -297,7 +349,7 @@ export default defineTool({
     Effect.gen(function* () {
       if (attendees === undefined && rest.household === undefined)
         return yield* invalidUsage('informe attendees ou household')
-      const recommendation = yield* recommendSession({
+      const output = yield* recommendSession({
         ...rest,
         attendees: attendees ?? [],
         request: request ?? null,
@@ -307,6 +359,13 @@ export default defineTool({
             ? { child: 0 }
             : {}),
       })
-      return yield* withWatchProviders(recommendation)
+      const result = yield* withWatchProviders({
+        ...output,
+        films: yield* withFilmFacts(output.films),
+      })
+      return yield* withAskRequest(
+        yield* withSeenCheck(result, output.session.id),
+        output.session.id,
+      )
     }),
 })

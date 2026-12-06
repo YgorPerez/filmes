@@ -16,7 +16,13 @@ import {
 import { join } from 'node:path'
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib'
 import { expect, test } from 'vite-plus/test'
-import { consult, rebuild, recommend, type Outcome } from '../src/index.ts'
+import {
+  consult,
+  filmCard,
+  rebuild,
+  recommend,
+  type Outcome,
+} from '../src/index.ts'
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
 
 const RECORDED = join(ROOT, 'tests/fixture/gravacoes')
@@ -370,30 +376,48 @@ test('keeps only the series that is a film series', async () => {
   ).toEqual([['tt0133093', 'Q1210827']])
 })
 
-test('says whether each series falls under film series or media franchise (#165)', async () => {
+const entity = (q: string) => ({
+  type: 'uri',
+  value: `http://www.wikidata.org/entity/${q}`,
+})
+const property = (p: string) => ({
+  type: 'uri',
+  value: `http://www.wikidata.org/prop/direct/${p}`,
+})
+
+/** A recorded SPARQL dump with `edit` applied to its bindings. */
+const editedDump = (
+  file: string,
+  edit: (
+    bindings: Array<Record<string, unknown>>,
+  ) => Array<Record<string, unknown>>,
+) => {
   const recorded = JSON.parse(
-    readFileSync(join(RECORDED, 'catalogo/wikidata-series.json'), 'utf8'),
+    readFileSync(join(RECORDED, `catalogo/${file}`), 'utf8'),
   ) as { results: { bindings: Array<Record<string, unknown>> } }
-  const uri = (q: string) => ({
-    type: 'uri',
-    value: `http://www.wikidata.org/entity/${q}`,
-  })
-  const p31 = { type: 'uri', value: 'http://www.wikidata.org/prop/direct/P31' }
-  const bindings = [
-    ...recorded.results.bindings,
-    // A franchise class below Q196600.
-    { item: uri('Q1'), p: p31, valor: uri('Q2'), raiz: uri('Q196600') },
-    // A dump from before #165, without ?raiz: the root only when the class
-    // is one.
-    { item: uri('Q3'), p: p31, valor: uri('Q196600') },
-    { item: uri('Q4'), p: p31, valor: uri('Q5') },
-  ]
+  return replacing(
+    `${file}.gz`,
+    gzipSync(
+      JSON.stringify({
+        results: { bindings: edit(recorded.results.bindings) },
+      }),
+    ),
+  )
+}
+
+test('says whether each series falls under film series or media franchise (#165)', async () => {
   const query = await rebuilt(
     usePinnedDumps(
-      replacing(
-        'wikidata-series.json.gz',
-        gzipSync(JSON.stringify({ results: { bindings } })),
-      ),
+      editedDump('wikidata-series.json', (bindings) => [
+        ...bindings,
+        // A franchise class below Q196600.
+        {
+          item: entity('Q1'),
+          p: property('P31'),
+          valor: entity('Q2'),
+          raiz: entity('Q196600'),
+        },
+      ]),
     ),
   )
 
@@ -404,9 +428,78 @@ test('says whether each series falls under film series or media franchise (#165)
   ).toEqual([
     ['Q1', 'Q2', 'Q196600'],
     ['Q1210827', 'Q24856', 'Q24856'],
-    ['Q3', 'Q196600', 'Q196600'],
-    ['Q4', 'Q5', null],
   ])
+})
+
+test('refuses a series dump without ?raiz, from before #165 (#793)', async () => {
+  // The dump pinned until #793: a series whose class reaches Q24856 only
+  // through P279 (a film trilogy) would load without a root, and the Série
+  // na ordem would skip it.
+  const pinned = usePinnedDumps(
+    editedDump('wikidata-series.json', (bindings) =>
+      bindings.map((row) =>
+        Object.fromEntries(
+          Object.entries(row).filter(([key]) => key !== 'raiz'),
+        ),
+      ),
+    ),
+  )
+
+  expect(errorOf(await pinned.fixture.run(rebuild, pinned.vars))).toEqual({
+    code: 'invalid_catalog',
+    message:
+      'o dump wikidata-series.json.gz não tem a coluna ?raiz (anterior ao #165): ' +
+      'fixe-o de novo com pnpm catalog:update.',
+  })
+})
+
+test('a film trilogy, under film series only through P279, is in order (#793)', async () => {
+  // The Matrix series as a film trilogy (Q13593818), as the Godfather
+  // trilogy is, with Schindler's List (1993) invented as its first film and
+  // The Matrix (1999) its second. The dono never saw Schindler's List.
+  const pinned = usePinnedDumps((dumps) =>
+    [
+      editedDump('wikidata-series.json', () => [
+        {
+          item: entity('Q1210827'),
+          p: property('P31'),
+          valor: entity('Q13593818'),
+          raiz: entity('Q24856'),
+        },
+      ]),
+      editedDump('wikidata-conteudo.json', (bindings) =>
+        bindings.map((row) =>
+          (row['valor'] as { value: string }).value.endsWith('/Q26705935')
+            ? { ...row, valor: entity('Q1210827') }
+            : row,
+        ),
+      ),
+      editedDump('wikidata-ids.json', (bindings) => [
+        ...bindings,
+        {
+          item: entity('Q83495'),
+          p: property('P577'),
+          valor: { type: 'literal', value: '1999-03-31T00:00:00Z' },
+        },
+      ]),
+    ].reduce((list, edit) => edit(list), dumps),
+  )
+  const query = await rebuilt(pinned)
+  expect(
+    await query("SELECT raiz FROM series_de_filmes WHERE item = 'Q1210827'"),
+  ).toEqual([['Q24856']])
+
+  const films = async (seriesOrder: 'previous' | 'off') =>
+    (
+      await pinned.fixture.ok(
+        recommend({ attendees: ['dono'], seriesOrder }),
+        pinned.vars,
+      )
+    ).films.map((film) => film.title)
+
+  expect(await films('off')).toContain('The Matrix')
+  expect(await films('previous')).not.toContain('The Matrix')
+  expect(await films('previous')).toContain("Schindler's List")
 })
 
 test('the release date is the first day of the earliest year (#165)', async () => {
@@ -624,6 +717,68 @@ test('a recommendation from the real catalog gives the IMDb credit', async () =>
   })
 })
 
+test('the original title comes from title.basics and the Brazilian one from the best title source (#467)', async () => {
+  const pinned = usePinnedDumps()
+  await rebuilt(pinned)
+  const titlesOf = async (film: string) => {
+    const card = await pinned.fixture.ok(filmCard({ film }), pinned.vars)
+    return [card.title, card.originalTitle, card.brTitle]
+  }
+
+  // Two Days has only IMDb akas: the BR one without types beats the
+  // festival one written before it, and a type not listed comes last.
+  expect(await titlesOf('tt0017839')).toEqual([
+    'Two Days',
+    'Dva dnya',
+    'Dois Dias',
+  ])
+  // Schindler's List has a BR aka (imdbDisplay over working) and both
+  // Wikidata labels: the aka wins.
+  expect(await titlesOf('tt0108052')).toEqual([
+    "Schindler's List",
+    "Schindler's List",
+    'A Lista de Schindler',
+  ])
+  // The Matrix has no BR aka: the Wikidata pt-br label beats the pt one.
+  expect(await titlesOf('tt0133093')).toEqual([
+    'The Matrix',
+    'The Matrix',
+    'Matrix',
+  ])
+})
+
+test('keeps only the BR and original akas of films in the Catálogo (#467)', async () => {
+  const query = await rebuilt(usePinnedDumps())
+
+  expect(
+    await query(
+      "SELECT filme_id, titulo, fonte FROM titulos WHERE fonte IN ('IMDb BR', 'IMDb original', 'Wikidata pt-br') AND filme_id IN ('tt0017839', 'tt0108052', 'tt0133093') ORDER BY filme_id, fonte, rowid",
+    ),
+  ).toEqual([
+    ['tt0017839', 'Dois Dias', 'IMDb BR'],
+    ['tt0017839', 'Dois Dias na Mostra', 'IMDb BR'],
+    ['tt0017839', 'Dois Dias na TV', 'IMDb BR'],
+    ['tt0017839', 'Dva dnya', 'IMDb original'],
+    ['tt0108052', 'A Lista de Schindler', 'IMDb BR'],
+    ['tt0108052', 'Lista de Schindler', 'IMDb BR'],
+    ['tt0108052', "Schindler's List", 'IMDb original'],
+    ['tt0108052', 'Lista de Schindler, A', 'Wikidata pt-br'],
+    ['tt0133093', 'The Matrix', 'IMDb original'],
+    ['tt0133093', 'Matrix', 'Wikidata pt-br'],
+  ])
+})
+
+test('takes a manifest without the IMDb akas (#467)', async () => {
+  const pinned = usePinnedDumps(without('title.akas.tsv.gz'))
+  await rebuilt(pinned)
+
+  const card = await pinned.fixture.ok(
+    filmCard({ film: 'tt0108052' }),
+    pinned.vars,
+  )
+  expect(card.brTitle).toBe('Lista de Schindler, A')
+})
+
 test('the genres of a recommendation come from title.basics', async () => {
   const pinned = usePinnedDumps()
   await rebuilt(pinned)
@@ -731,6 +886,33 @@ test("measures how each film's MovieLens ratings spread", async () => {
   ).toEqual([
     ['tt0000001', 4, 1],
     ['tt0000002', 2, 0],
+  ])
+})
+
+test("counts each film's MovieLens base rate of 4 or more", async () => {
+  const movielens = zip({
+    'ml-32m/links.csv':
+      'movieId,imdbId,tmdbId\n1,0000001,\n2,0000002,\n3,0000003,\n',
+    // Film 1: a 5, a 4, a 3.5 and a 2 (2 of 4 are 4+). Film 2: one 4.5.
+    // Film 3 is not in the ratings.
+    'ml-32m/ratings.csv':
+      'userId,movieId,rating,timestamp\n1,1,5.0,1\n2,1,4.0,1\n3,1,3.5,1\n4,1,2.0,1\n1,2,4.5,1\n',
+    'ml-32m/tags.csv': 'userId,movieId,tag,timestamp\n',
+  })
+  const query = await rebuilt(
+    usePinnedDumps((dumps) => [
+      ...without('ml-32m.zip')(dumps),
+      ['ml-32m.zip', movielens],
+    ]),
+  )
+
+  expect(
+    await query(
+      'SELECT filme_id, avaliacoes, altas FROM altas_movielens ORDER BY filme_id',
+    ),
+  ).toEqual([
+    ['tt0000001', 4, 2],
+    ['tt0000002', 1, 1],
   ])
 })
 

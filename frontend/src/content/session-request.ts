@@ -7,14 +7,17 @@
 // Fields (PT, as the other forms): `presentes` (repeated, slugs), `regra`
 // (`padrao` | `media` | `de`) and `de` (a slug), `climas` (repeated),
 // `quantos`, `pedido` (the Dono's words), and the Restrições: `duracao`
-// (minutes), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
+// and `duracao-min` (minutes, #540), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
-// `sem-lento`, `sem-tristeza`, `so-das-listas` (checkboxes, #504), `sem-climas` (repeated, the
-// Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
-// `todos` | `tanto-faz`, the Série na ordem, #165), and `casa` (the slug of
-// the Casa the form was filled from, #489; its chip posts `usar-casa`), and
-// Só o que temos (#500): `so-o-que-temos` (checkbox) with `servico`
-// (repeated, TMDB provider ids); with no `servico`, the Casa's.
+// `sem-lento`, `sem-violencia` (#539), `sem-tristeza`, `so-das-listas` (checkboxes, #504),
+// `sem-climas` (repeated, the Climas turned away, #272, #346; a value may be
+// a comma list), and `serie` (`anterior` | `todos` | `tanto-faz`, the Série
+// na ordem, #165), and `casa` (the slug of the Casa the form was filled
+// from, #489; its chip posts `usar-casa`), and Só o que temos (#500):
+// `so-o-que-temos` (checkbox) with `servico` (repeated, TMDB provider ids);
+// with no `servico`, the Casa's. `continuar` (a Session's id) is "Continuar
+// nela" (#548): the form goes to that Session's edit instead of opening
+// another.
 
 import { all, field, oneOf, within } from './form-fields'
 
@@ -53,6 +56,7 @@ export type SessionRequestForm = {
   count?: number
   request?: string
   maxDuration?: number
+  minDuration?: number
   since?: number
   until?: number
   language?: string
@@ -61,6 +65,7 @@ export type SessionRequestForm = {
   similar?: string[]
   unseen?: boolean
   noSlow?: boolean
+  noViolence?: boolean
   noSad?: boolean
   noMoods?: string[]
   onlyMoods?: string[]
@@ -84,6 +89,7 @@ export const SESSION_REQUEST_REFUSALS = [
   // A number field holds something else, or out of its range.
   'quantos',
   'duracao',
+  'duracao-min',
   'anos',
   'crianca',
   // "Parecido com" holds something that is not an IMDb id, or a film the
@@ -230,6 +236,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     count: integer(form, 'quantos', [1, 50], 'quantos'),
     request: field(form, 'pedido'),
     maxDuration: integer(form, 'duracao', [1, 1000], 'duracao'),
+    minDuration: integer(form, 'duracao-min', [1, 1000], 'duracao-min'),
     ...years(form),
     language: field(form, 'idioma'),
     child: integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
@@ -237,6 +244,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     similar: similar(form),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
+    noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
@@ -274,16 +282,35 @@ export function parseSessionRequest(
 export type SessionRequestEditForm = Omit<
   SessionRequestForm,
   'attendees' | 'rule' | 'by' | 'household'
->
+> & {
+  /** The new group (#548); the current Presentes when left out. */
+  attendees?: string[]
+}
+
+/** The Presentes the edit form checks; none when it has no such field
+ * (`presentes-campo`), and a refusal when it has one with nobody. */
+function editAttendees(form: FormData): string[] | undefined {
+  const attendees = all(form, 'presentes')
+  if (attendees.length > 0) return attendees
+  if (form.get('presentes-campo') === 'sim') throw new Refused('presentes')
+  return undefined
+}
 
 /** The edit form as the engine's edit, or why the page refuses it. */
 export function parseSessionEdit(
   form: FormData,
 ): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
-  const parsed = parseRestrictions(form)
-  if ('ok' in parsed && missingServices(parsed.ok))
-    return { refused: 'servicos' }
-  return parsed
+  try {
+    const asked = present({
+      ...contextOf(form),
+      attendees: editAttendees(form),
+    })
+    if (missingServices(asked)) return { refused: 'servicos' }
+    return { ok: asked }
+  } catch (error) {
+    if (error instanceof Refused) return { refused: error.refusal }
+    throw error
+  }
 }
 
 /** A field's value, or undefined where the form would refuse it. */
@@ -308,6 +335,9 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     count: loose(() => integer(form, 'quantos', [1, 50], 'quantos')),
     request: field(form, 'pedido'),
     maxDuration: loose(() => integer(form, 'duracao', [1, 1000], 'duracao')),
+    minDuration: loose(() =>
+      integer(form, 'duracao-min', [1, 1000], 'duracao-min'),
+    ),
     since: loose(() => integer(form, 'desde', YEARS, 'anos')),
     until: loose(() => integer(form, 'ate', YEARS, 'anos')),
     language: field(form, 'idioma'),
@@ -316,6 +346,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     similar: list(form, 'parecido'),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
+    noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),

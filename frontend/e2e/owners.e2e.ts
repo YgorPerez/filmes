@@ -60,7 +60,8 @@ async function openSessionWithLara(page: Page, dono: Dono) {
   await page.getByRole('checkbox', { name: 'Lara' }).check()
   await page.getByText('Mais opções', { exact: true }).click()
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  await page.getByRole('button', { name: 'Recomendar' }).click()
+  // "Abrir outra" when she already has an open Session of today (#548).
+  await page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
