@@ -108,12 +108,17 @@ const change = <A>(
     )
   })
 
+/** Slugs no Casa takes: the app's `/casas/nova` is the new-Casa form
+ * (#487), so a Casa there could never open. */
+const RESERVED = new Set(['nova'])
+
 /** A slug no Casa has: from the name, with `-2`, `-3`... after it. */
 const freeSlug = (name: string) =>
   Effect.gen(function* () {
     const base = personSlug(name) || 'casa'
     for (let n = 1; ; n++) {
       const slug = n === 1 ? base : `${base}-${n}`
+      if (RESERVED.has(slug)) continue
       if ((yield* readHouseholdFile(slug)) === null) return slug
     }
   })
