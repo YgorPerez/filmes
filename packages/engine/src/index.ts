@@ -851,3 +851,15 @@ export type {
   TasteFilm,
   TasteItem,
 } from './people/taste-analysis.ts'
+export {
+  markEpisodes,
+  progress,
+  unmarkEpisode,
+  type EpisodeJson,
+  type MarkEpisodesInput,
+  type MarkEpisodesResult,
+  type ProgressResult,
+  type ShowProgress,
+  type UnmarkEpisodeInput,
+  type UnmarkEpisodeResult,
+} from './episodes/actions.ts'
