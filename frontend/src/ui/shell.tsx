@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { RELEASES_PATH } from '#/content/releases-address'
+import { GlobalSearch } from './global-search'
 import { Icon, type IconName } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { Avatar } from './kit/person'
@@ -10,8 +11,8 @@ import { OPERATIONS } from './operations.copy'
 import { SHELL } from './shell.copy'
 
 // The app shell (DESIGN.md, Barra do topo e abas): the case-black top bar
-// with "filmes" and the Dono's avatar, which opens her menu (Operações for
-// an admin, Lançamentos and Sair); on the phone the four tabs sit fixed at the bottom,
+// with "filmes", the Catálogo search (#476) and the Dono's avatar, which
+// opens her menu (Operações for an admin, Lançamentos and Sair); on the phone the four tabs sit fixed at the bottom,
 // and from 900px they move up into the top bar. An admin also sees, under
 // the bar, the strip of a push that keeps failing. Under the page, the
 // footer with the sources' credits (#292). Every Dono page sits in it;
@@ -270,11 +271,12 @@ export function AppShell({
     <div className="flex min-h-dvh flex-col">
       <header className="bg-case text-case-ink">
         <div
-          className={`${BAR} gap-2xl ${wide ? 'max-w-[720px] min-[900px]:max-w-[1040px]' : 'max-w-[720px]'}`}
+          className={`${BAR} gap-lg min-[900px]:gap-xl ${wide ? 'max-w-[720px] min-[900px]:max-w-[1040px]' : 'max-w-[720px]'}`}
         >
           <Brand />
           <Tabs path={path} place="top" />
-          <div className="ml-auto flex items-center">
+          <GlobalSearch />
+          <div className="flex items-center">
             <AccountMenu owner={owner} alert={alert} path={path} wide={wide} />
           </div>
         </div>
