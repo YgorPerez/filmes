@@ -1,6 +1,6 @@
 // The browser's side of Trakt (#295): the `/trakt` page, its connect and
 // disconnect, and whether a Pessoa's import page offers it (#269). The
-// Pessoa who signed in is found by the engine (`people-directory.ts`).
+// Pessoa is the logged-in account's own (#497).
 
 import {
   TRAKT_PATH as PAGE,
@@ -19,8 +19,7 @@ async function browserTrakt(request: Request) {
   const auth = authFromEnvironment()
   if (!auth.google) return null
   const session = auth.verifiedSession(request)
-  const person =
-    session && (await peopleDirectory(appEngine()).byEmail(session.email))
+  const person = session && (await auth.current(request))
   return {
     trakt: new Trakt(options),
     identity:

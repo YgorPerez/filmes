@@ -1,5 +1,5 @@
-// Any Pessoa with an `email:`, Dono or not: who may sign in to connect her
-// Trakt (#295). The engine finds her (`personByEmail`, #464), reading the
+// A Pessoa by her `email:` or her slug: the MCP's Donos (`owners.ts`) and
+// the Trakt connection of a Pessoa (#269). The engine finds her (#464), reading the
 // Pessoas through its `DataStore` on every call, so the app never reads
 // filmes-dados itself. `owners.ts` narrows it to the Donos.
 

@@ -60,6 +60,7 @@ class Server {
         )
           ? Response.json({ access_token: 'g' })
           : Response.json({
+              sub: this.email,
               email: this.email,
               email_verified: true,
             })) as typeof fetch,

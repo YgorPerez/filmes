@@ -4,5 +4,6 @@
 // one. TypeScript, not `.sql`: the app's bundle carries no `.sql` files.
 
 import { documents } from './01_documents.ts'
+import { accounts } from './02_accounts.ts'
 
-export const USERS_MIGRATIONS: readonly string[] = [documents]
+export const USERS_MIGRATIONS: readonly string[] = [documents, accounts]
