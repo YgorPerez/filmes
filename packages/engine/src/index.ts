@@ -470,9 +470,11 @@ export {
 } from './notifications/subscriptions.ts'
 export { deviceLabel } from './notifications/device.ts'
 export type {
+  FilmNotification,
   Notification,
   NotificationKind,
   NotificationTarget,
+  SessionNotification,
 } from './notifications/Notification.ts'
 export {
   lastActivity,

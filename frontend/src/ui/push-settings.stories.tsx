@@ -65,7 +65,7 @@ export const On: Story = {
   args: {
     here: 'on',
     endpoint: PHONE,
-    view: { kinds: ['reminder', 'invite'], devices: DEVICES },
+    view: { kinds: ['reminder', 'invite', 'arrival'], devices: DEVICES },
   },
   play: async ({ canvasElement }) => {
     await expect(switchOf(canvasElement)).toHaveAttribute(

@@ -1,9 +1,10 @@
 // Meu gosto's "Avisos neste aparelho" (#582, map #457): the logged-in
 // Pessoa subscribes her browser, lists her devices, takes one out and
 // picks the Aviso kinds each takes, through `/avisos/inscricao`.
-import { makeEngine } from '@filmes/engine'
+import { makeEngine, NOTIFICATION_KINDS } from '@filmes/engine'
 import { describe, expect, test } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture'
+import { PUSH_SETTINGS } from '#/ui/push-settings.copy'
 import { pushAction, pushSettings } from './push'
 
 const ORIGIN = 'https://cinema.example'
@@ -38,7 +39,7 @@ describe('the push opt-in of Meu gosto', () => {
   test('subscribing stores her browser with its device label, and taking it out removes it', async () => {
     const { engine, act } = usePushFixture()
     expect(await pushSettings('iara', engine)).toEqual({
-      kinds: ['reminder', 'invite'],
+      kinds: ['reminder', 'invite', 'arrival'],
       devices: [],
     })
 
@@ -51,11 +52,11 @@ describe('the push opt-in of Meu gosto', () => {
       kinds: null,
     }
     expect(await on.json()).toEqual({
-      kinds: ['reminder', 'invite'],
+      kinds: ['reminder', 'invite', 'arrival'],
       devices: [device],
     })
     expect(await pushSettings('iara', engine)).toEqual({
-      kinds: ['reminder', 'invite'],
+      kinds: ['reminder', 'invite', 'arrival'],
       devices: [device],
     })
 
@@ -123,4 +124,12 @@ describe('the push opt-in of Meu gosto', () => {
     expect(bruno.status).toBe(404)
     expect((await pushSettings('iara', engine))?.devices[0]?.kinds).toBeNull()
   })
+})
+
+test('every Aviso kind the engine knows has its name on Meu gosto', () => {
+  expect(
+    NOTIFICATION_KINDS.map((kind) => kind.name).filter(
+      (name) => PUSH_SETTINGS.kinds[name] === undefined,
+    ),
+  ).toEqual([])
 })
