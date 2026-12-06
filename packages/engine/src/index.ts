@@ -1072,3 +1072,10 @@ export {
   type FeedPage,
   type FeedPerson,
 } from './social/feed.ts'
+export {
+  friendsWatched,
+  type FriendEntry,
+  type FriendWatched,
+  type FriendsWatched,
+  type FriendsWatchedInput,
+} from './social/friends-watched.ts'
