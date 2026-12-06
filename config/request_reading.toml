@@ -98,6 +98,20 @@ half = ["e meia"]
 # Sem número: o filme curto.
 short = ["curto", "curtinho", "filme curto", "rapidinho"]
 short_minutes = 100
+# "umas 2h30", "cerca de 2h": o tempo e mais `about_minutes` (#540).
+about = ["umas", "uns", "cerca de", "por volta de", "mais ou menos", "aproximadamente"]
+about_minutes = 15
+# A Duração mínima (#540): "pelo menos 2h", "mais de 1h30".
+at_least = ["pelo menos", "no mínimo", "mínimo", "mais de", "acima de"]
+# "entre 1h30 e 2h": as duas pontas.
+between = ["entre"]
+and = ["e", "a"]
+# Sem número: "filme longo", e o curto negado ("nada curto", "não estou afim
+# de ver filme curto"). Entre a negação e o curto só cabem as palavras que
+# ligam as outras e as de `wanting`.
+long = ["longo", "filme longo", "comprido", "filme comprido"]
+wanting = ["estou", "tô", "to", "tamo", "afim", "fim", "vontade", "nenhum", "muito"]
+long_minutes = 90
 
 [child]
 # "criança de 7", "criança de 7 anos", "com criança" (sem idade vale L).

@@ -67,6 +67,9 @@ const fromStored = (
     case 'unseen':
       request.unseen = true
       break
+    case 'min_duration':
+      request.minDuration = Number(stored['min_minutes'])
+      break
     case 'no_slow':
       request.noSlow = true
       break

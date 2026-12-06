@@ -113,6 +113,7 @@ describe('sessionEditAction', () => {
     const fields: [string, string][] = [
       ['pedido', 'algo curto'],
       ['duracao', '120'],
+      ['duracao-min', '90'],
       ['sem-lento', 'sim'],
     ]
     const [response, page] = await withEdits(fixture, async (edits) => [
@@ -123,7 +124,12 @@ describe('sessionEditAction', () => {
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({
-      fields: { request: 'algo curto', maxDuration: 120, noSlow: true },
+      fields: {
+        request: 'algo curto',
+        maxDuration: 120,
+        minDuration: 90,
+        noSlow: true,
+      },
     })
   })
 
