@@ -26,7 +26,7 @@ import { MY_DATA_KINDS } from './kinds/index.ts'
 import type { Mine } from './kinds/kind.ts'
 
 /** The manifest's format; #642 reads it to restore. */
-const MY_DATA_VERSION = 1
+export const MY_DATA_VERSION = 1
 
 export interface MyDataInput {
   /** The logged-in Conta's id. */

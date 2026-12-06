@@ -3,6 +3,7 @@ import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { readMyModeration } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
+import { readRestorePreview, restoreSearch } from '#/content/my-data-restore'
 import { isProgramAnswer } from '#/content/programs'
 import { readMyPrograms } from '#/content/programs-page'
 import { readTasteSummary } from '#/content/ratings'
@@ -14,6 +15,8 @@ import { readTraktPage } from '#/content/trakt'
 import { BlockedPeople } from '#/ui/blocked-people'
 import { HiddenNotice } from '#/ui/hidden-notice'
 import { ModerationStatus } from '#/ui/moderation-status'
+import { MyDataDownload } from '#/ui/my-data'
+import { RestorePackage } from '#/ui/my-data-restore'
 import { PersonScreen } from '#/ui/person'
 import { ProfileSwitch } from '#/ui/profile-switch'
 import { ProgramList } from '#/ui/programs'
@@ -22,7 +25,8 @@ import { StremioSection } from '#/ui/stremio'
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218): her Notas,
 // what the setup guide left (the connector, the skipped steps), then her
 // taste (#222), the switch of her Perfil (#594) and, at the foot, whom she
-// blocks and, when an admin hid her Perfil, the notice (#604).
+// blocks and, when an admin hid her Perfil, the notice (#604). "Seus dados"
+// downloads her package (#605) and restores one (#642).
 export const Route = createFileRoute('/_owner/meu-gosto/')({
   staticData: { wide: true },
   validateSearch: (search: Record<string, unknown>) => ({
@@ -31,8 +35,10 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     perfil: profileNotice(search.perfil),
     // What her "Programas" did (#635).
     programa: isProgramAnswer(search.programa) ? search.programa : undefined,
+    ...restoreSearch(search),
   }),
-  loader: async ({ context }) => {
+  loaderDeps: ({ search }) => ({ restaurar: search.restaurar }),
+  loader: async ({ context, deps }) => {
     const [
       page,
       start,
@@ -43,6 +49,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       moderation,
       programs,
       stremio,
+      restore,
     ] = await Promise.all([
       readPersonPage({ data: context.owner.person }),
       readMyStart(),
@@ -53,6 +60,9 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       readMyModeration(),
       readMyPrograms(),
       readStremioPanel({ data: context.owner.person }),
+      deps.restaurar === undefined
+        ? null
+        : readRestorePreview({ data: deps.restaurar }),
     ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
@@ -71,6 +81,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       moderation,
       programs,
       stremio,
+      restore,
     }
   },
   component: MyTasteRoute,
@@ -90,6 +101,7 @@ function MyTasteRoute() {
     moderation,
     programs,
     stremio,
+    restore,
   } = Route.useLoaderData()
   return (
     <PersonScreen
@@ -124,6 +136,16 @@ function MyTasteRoute() {
       }
       previewAdjustment={(link, level) =>
         readAdjustmentPreview({ data: { person: owner.person, link, level } })
+      }
+      myData={
+        <MyDataDownload>
+          <RestorePackage
+            token={search.restaurar}
+            preview={restore}
+            done={search.restauro === 'feito'}
+            refusal={search['restauro-erro']}
+          />
+        </MyDataDownload>
       }
       banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
     >

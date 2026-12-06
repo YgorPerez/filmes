@@ -617,6 +617,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   invalid_reason: 'indisponivel',
   text_required: 'indisponivel',
   text_too_long: 'indisponivel',
+  // Not met on create: Restaurar de um pacote (#642).
+  not_my_data: 'indisponivel',
+  unknown_version: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
