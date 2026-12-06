@@ -145,18 +145,19 @@ const insertFact = (
       )
     case 'seen':
       return db.run(
-        `INSERT INTO ja_visto (fato_id, pessoa, filme_id, fonte, data, tipo)
-         VALUES (?, ?, ?, ?, ?, 'declarado') ON CONFLICT(fato_id) DO NOTHING`,
+        `INSERT INTO ja_visto (fato_id, pessoa, filme_id, fonte, data, tipo, assistida)
+         VALUES (?, ?, ?, ?, ?, 'declarado', ?) ON CONFLICT(fato_id) DO NOTHING`,
         factId(SIMKL_KIND, 'ja_visto', slug, film, row.date),
         slug,
         film,
         source,
         row.date,
+        row.watchedOn,
       )
     case 'rating':
       return db.run(
-        `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota)
-         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+        `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota, assistida)
+         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
         factId(
           SIMKL_KIND,
           'notas',
@@ -170,6 +171,7 @@ const insertFact = (
         source,
         row.date,
         row.rating,
+        row.watchedOn,
       )
   }
 }
