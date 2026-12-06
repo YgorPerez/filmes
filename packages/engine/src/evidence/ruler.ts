@@ -249,6 +249,43 @@ export const LINK_CEILING: Readonly<Record<string, Strength>> = {
 export const linkStrength = (strength: Strength, predicate: string): Strength =>
   weaker(strength, LINK_CEILING[predicate] ?? 'strong')
 
+/** The content links whose Evidence needs an IMDb genre in common
+ * between the seed and the Candidate (#535). */
+const GENRE_CAPPED_LINKS: ReadonlySet<string> = new Set([
+  'director',
+  'writer',
+  'cast',
+  'cinematography',
+  'producer',
+])
+
+const DOCUMENTARY = 'Documentary'
+
+/** Whether two films share an IMDb genre. A documentary and a film that is
+ * not one share none, whatever else they share. A film without IMDb genres
+ * shares one with any film: there is nothing to tell them apart. */
+export const sharesGenre = (
+  a: ReadonlyArray<string>,
+  b: ReadonlyArray<string>,
+): boolean => {
+  if (a.length === 0 || b.length === 0) return true
+  if (a.includes(DOCUMENTARY) !== b.includes(DOCUMENTARY)) return false
+  return a.some((genre) => b.includes(genre))
+}
+
+/** On a person link (director, writer, cast, cinematography, producer), a
+ * Candidate with no IMDb genre in common with the seeds gives weak at most
+ * (the Dono's decision of 2026-12-06, #535): Scorsese's music documentaries
+ * said nothing to a light romance. `shares` is whether any seed shares one. */
+export const genreStrength = (
+  strength: Strength,
+  predicate: string,
+  shares: boolean,
+): Strength =>
+  shares || !GENRE_CAPPED_LINKS.has(predicate)
+    ? strength
+    : weaker(strength, 'weak')
+
 /** The strength after the Pessoa's Ajuste [adjustment] to the link: `none`
  * removes the Evidence (null), `low` drops one level, `normal` and `high`
  * leave it (`high` only changes the weight). */
