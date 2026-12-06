@@ -20,6 +20,7 @@ import {
   importsPath,
   QUEUE_PATH,
   RATINGS_PATH,
+  statsPath,
 } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
@@ -652,6 +653,9 @@ function Notes({
         )}
         <a href={importsPath(slug, own)} className={option}>
           {notes.import}
+        </a>
+        <a href={statsPath(slug)} className={option}>
+          {notes.stats}
         </a>
       </div>
       {trakt && <TraktStatus state={trakt} />}

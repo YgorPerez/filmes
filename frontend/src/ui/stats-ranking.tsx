@@ -1,0 +1,60 @@
+import { useState } from 'react'
+import type { StatsItem, StatsRanking } from '@filmes/engine'
+import { BarList } from './kit/bar-list'
+import { PressedPill } from './kit/pressed-pill'
+import { Slip } from './kit/slip'
+import { oneDecimal, STATS } from './stats.copy'
+
+// One ranking of the Estatísticas (#620): genres, countries, a part of the
+// crew... as bars, the most watched by films or, with the toggle, the
+// highest rated by her mean Nota.
+
+type View = 'watched' | 'rated'
+
+const VIEWS: readonly View[] = ['watched', 'rated']
+
+const bars = (items: readonly StatsItem[], view: View) =>
+  items.map((item) => ({
+    label: item.label,
+    value: view === 'watched' ? item.films : oneDecimal(item.mean ?? 0),
+  }))
+
+export function RankingSlip({
+  id,
+  title,
+  ranking,
+}: {
+  id: string
+  title: string
+  ranking: StatsRanking
+}) {
+  const [view, setView] = useState<View>('watched')
+  const items = view === 'watched' ? ranking.mostWatched : ranking.highestRated
+  return (
+    <Slip id={id} title={title}>
+      <div aria-label={title} className="flex flex-wrap gap-sm" role="group">
+        {VIEWS.map((option) => (
+          <PressedPill
+            key={option}
+            pressed={view === option}
+            onChange={() => setView(option)}
+          >
+            {STATS.toggle[option]}
+          </PressedPill>
+        ))}
+      </div>
+      {items.length === 0 ? (
+        <p className="text-ink-2">{STATS.fewRated}</p>
+      ) : (
+        <BarList
+          caption={
+            view === 'watched'
+              ? STATS.watchedCaption(title)
+              : STATS.ratedCaption(title)
+          }
+          items={bars(items, view)}
+        />
+      )}
+    </Slip>
+  )
+}
