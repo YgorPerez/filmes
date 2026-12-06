@@ -114,6 +114,8 @@ export const SearchedInCatalog: Story = {
               votes: 3000,
               rating: 7.1,
               directors: ['Ana Reis'],
+              brTitle: null,
+              originalTitle: null,
               exact: false,
             },
           ],

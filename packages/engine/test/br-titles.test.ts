@@ -5,11 +5,17 @@ import { expect, test } from 'vite-plus/test'
 import { filmCard, filmCards, personView, ratingQueue } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
 import { engineRecommendation, evidenceOf } from './recommendation/support.ts'
-import { rebuildTitled } from './titled-fixture.ts'
+import { titledCatalog } from './titled-catalog.ts'
+
+/** O Farol de Areia with an original title and an IMDb BR title. */
+const FAROL = {
+  originals: { tt9000101: 'The Sand Lighthouse' },
+  titles: [['tt9000101', 'O Farol', 'IMDb BR']] as const,
+}
 
 test('a film with a Brazilian title shows it, with the original below', async () => {
   const fixture = useFixture()
-  const vars = await rebuildTitled(fixture)
+  const vars = await titledCatalog(fixture, FAROL)
 
   const card = await fixture.ok(filmCard({ film: 'tt9000101' }), vars)
   const plain = await fixture.ok(filmCard({ film: 'tt9000102' }), vars)
@@ -23,7 +29,7 @@ test('a film with a Brazilian title shows it, with the original below', async ()
 
 test('the public card of the Link da Sessão too', async () => {
   const fixture = useFixture()
-  const vars = await rebuildTitled(fixture)
+  const vars = await titledCatalog(fixture, FAROL)
 
   const cards = await fixture.ok(filmCards(['tt9000101', 'tt9000102']), vars)
 
@@ -35,7 +41,7 @@ test('the public card of the Link da Sessão too', async () => {
 
 test('the Recomendação names the film and the seed film by it', async () => {
   const fixture = useFixture()
-  const vars = await rebuildTitled(fixture)
+  const vars = await titledCatalog(fixture, FAROL)
 
   const out = await engineRecommendation(
     fixture,
@@ -56,7 +62,7 @@ test('the Recomendação names the film and the seed film by it', async () => {
 
 test('the Notas and the Fila show the Brazilian title', async () => {
   const fixture = useFixture()
-  const vars = await rebuildTitled(fixture)
+  const vars = await titledCatalog(fixture, FAROL)
 
   const view = await fixture.ok(personView('bruno'), vars)
   const queue = await fixture.ok(

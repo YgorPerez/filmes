@@ -5,15 +5,17 @@
 import { expect, test } from 'vite-plus/test'
 import { filmCard } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
-import { rebuildTitled } from './titled-fixture.ts'
+import { titledCatalog } from './titled-catalog.ts'
 
 /** The fixture rebuilt with title sources, and the titles of a film in
- * it: O Farol de Areia has an original title, an IMDb BR title and a
- * Portuguese Wikidata label; Maré Baixa only a Wikidata `pt` label
- * (Portugal's title). */
+ * it: O Farol de Areia has an
+ * original title, an IMDb BR title and a Portuguese Wikidata label; Maré
+ * Baixa only a Wikidata `pt` label (Portugal's title). */
 function useTitledFixture() {
   const fixture = useFixture()
-  const rebuilt = rebuildTitled(fixture, {
+  const vars = titledCatalog(fixture, {
+    originals: { tt9000101: 'The Sand Lighthouse' },
+    titles: [['tt9000101', 'O Farol', 'IMDb BR']],
     files: {
       'metadados_wikidata.csv':
         'item,propriedade,valor,fonte,data\n' +
@@ -24,7 +26,7 @@ function useTitledFixture() {
     },
   })
   return async (film: string) => {
-    const card = await fixture.ok(filmCard({ film }), await rebuilt)
+    const card = await fixture.ok(filmCard({ film }), await vars)
     return { title: card.title, originalTitle: card.originalTitle }
   }
 }

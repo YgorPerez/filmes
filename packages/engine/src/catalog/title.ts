@@ -49,5 +49,6 @@ export const titleColumnsSql = (alias: string): string =>
 export const titlesOfRow = (row: Row): FilmTitles =>
   filmTitles({
     brTitle: textOrNull(row, 'titulo_br'),
-    originalTitle: textOrNull(row, 'titulo_original') ?? '',
+    originalTitle:
+      textOrNull(row, 'titulo_original') ?? textOrNull(row, 'titulo') ?? '',
   })
