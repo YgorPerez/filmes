@@ -348,6 +348,22 @@ export {
   type CastVotesRequest,
   type VoteValue,
 } from './sessions/votes.ts'
+export { dueNotifications } from './notifications/due.ts'
+export {
+  markNotified,
+  type MarkNotifiedRequest,
+} from './notifications/notified.ts'
+export { NOTIFICATION_KINDS } from './notifications/kinds/index.ts'
+export type {
+  Notification,
+  NotificationKind,
+  NotificationTarget,
+} from './notifications/Notification.ts'
+export {
+  lastActivity,
+  staleSessions,
+  type StaleSession,
+} from './sessions/stale.ts'
 export {
   engineLayer,
   errorOutcome,
