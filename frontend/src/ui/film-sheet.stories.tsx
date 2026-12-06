@@ -4,6 +4,8 @@
 // and a film the Catálogo knows nothing more of.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { ContentNotesLoader } from './content-notes-loader'
+import { NOTES_SOME_YES } from './content-notes.fixture'
 import { FilmSheet } from './film-sheet'
 import { FILM_DETAILS } from './film-details.copy'
 import { GUEST_DECK, OWNER_DECK } from './session-votes.fixture'
@@ -12,6 +14,7 @@ import { WITH_LOGOS } from './watch-providers.fixture'
 const [film] = GUEST_DECK.films
 if (!film) throw new Error('Expected a film in the fixture')
 const named = {
+  id: film.id,
   title: film.title,
   originalTitle: film.card?.originalTitle ?? null,
   poster: film.card?.poster ?? null,
@@ -68,6 +71,24 @@ export const Owner: Story = {
 }
 
 export const WithoutSheet: Story = { args: { sheet: null } }
+
+/** On a page that loads the Notas de conteúdo (#639): the fold before
+ * "Por que". */
+export const WithContentNotes: Story = {
+  decorators: [
+    (Story) => (
+      <ContentNotesLoader value={() => Promise.resolve(NOTES_SOME_YES)}>
+        <Story />
+      </ContentNotesLoader>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const dialog = within(
+      within(canvasElement.ownerDocument.body).getByRole('dialog'),
+    )
+    await expect(dialog.getByText('Notas de conteúdo')).toBeVisible()
+  },
+}
 
 export const WhereToWatch: Story = {
   args: { sheet: film.sheet && { ...film.sheet, watchProviders: WITH_LOGOS } },

@@ -32,9 +32,10 @@ export type SessionPerson = {
   person: string
   name: string
   owner: boolean
-  /** In the form's options only: she has fewer Notas than the ruler's
-   * minimum and the Dono who looks may rate for her (herself, or a Pessoa
-   * who is no Dono), so the form links her to the rating mode (#571). */
+  /** In the new Session form's options only: she has fewer Notas than the
+   * ruler's minimum and the Dono who looks may rate for her (herself, or a
+   * Pessoa who is no Dono), so the form links her to the rating mode
+   * (#571). */
   ratingMode?: true
 }
 

@@ -182,6 +182,8 @@ describe('registering a film', () => {
             brTitle: null,
             originalTitle: null,
             exact: false,
+            brTitle: null,
+            originalTitle: null,
           },
         ],
         people: [],

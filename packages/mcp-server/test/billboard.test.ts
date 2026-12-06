@@ -36,9 +36,12 @@ describe('billboard', () => {
 
     const own = await bruno.ok('billboard', { session: session.id })
     assert.equal(own.sessionLink, sessionLink(session.id))
+    // With the code to type instead of the link (#646).
+    assert.match(own.joinCode, /^[A-Z2-9]{6}$/u)
     // Another Dono sees the Cartaz, not the link she did not issue.
     const other = await vera.ok('billboard', { session: session.id })
     assert.equal(other.sessionLink, undefined)
+    assert.equal(other.joinCode, undefined)
     // Without the app (stdio), no link at all.
     const { ok } = await connect(fixture, 'bruno')
     assert.equal(
@@ -49,6 +52,7 @@ describe('billboard', () => {
     await bruno.ok('record_feedback', { session: session.id, nothing: true })
     const told = await bruno.ok('billboard', { session: session.id })
     assert.equal(told.sessionLink, undefined)
+    assert.equal(told.joinCode, undefined)
   })
 
   test('an unknown Session names no folder of the server', async () => {

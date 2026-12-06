@@ -1,0 +1,56 @@
+# Notas de conteúdo (#638, mapa #461): os temas do Does the Dog Die que a
+# ficha de um filme mostra, nesta ordem, cada um com sim, não ou incerto
+# pela regra do Gatilho (3 votos ou mais e mais sim que não é sim; 3 ou mais
+# e mais não que sim é não; o resto é incerto). Só mostra: não é Fato, não
+# vira Evidência e não mexe na ordem.
+#
+# Cada tema:
+#   label   o nome em português que a tela mostra
+#   topics  como o Does the Dog Die chama o tema: o nome ("a dog dies"), a
+#           pergunta ("Does the dog die") ou o id; vale o primeiro que o
+#           filme tem. Os nomes vêm da API antiga do site; se a resposta de
+#           verdade chamar um tema de outro jeito, acrescente o nome aqui.
+
+[[themes]]
+label = "um cachorro morre"
+topics = ["a dog dies", "153"]
+
+[[themes]]
+label = "um animal morre"
+topics = ["an animal dies", "Does an animal die"]
+
+[[themes]]
+label = "abuso sexual"
+topics = ["someone is sexually assaulted", "Is someone sexually assaulted", "someone is raped"]
+
+[[themes]]
+label = "automutilação"
+topics = ["someone self harms", "Does someone self harm"]
+
+[[themes]]
+label = "suicídio"
+topics = ["someone dies by suicide", "Does someone die by suicide", "someone attempts suicide"]
+
+[[themes]]
+label = "abuso infantil"
+topics = ["a child is abused", "Is a child abused", "a kid is abused"]
+
+[[themes]]
+label = "gore"
+topics = ["there's gore", "there is gore", "Is there gore"]
+
+[[themes]]
+label = "sustos"
+topics = ["there are jump scares", "182"]
+
+[[themes]]
+label = "uso de drogas"
+topics = ["someone uses drugs", "Does someone use drugs", "there's drug use"]
+
+[[themes]]
+label = "violência doméstica"
+topics = ["there's domestic violence", "Is there domestic violence", "someone is abused by a partner"]
+
+[[themes]]
+label = "cena de sexo"
+topics = ["there are sex scenes", "Are there sex scenes", "there's a sex scene"]

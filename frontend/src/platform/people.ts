@@ -5,6 +5,7 @@
 // what happened. Server only.
 
 import {
+  favoritesSet,
   grantAccess,
   peopleCounts,
   personAdjust,
@@ -317,6 +318,11 @@ function changeFile(
       return map(
         run(removeKeeper({ person: by.person, keeper: action.keeper })),
         (r): PersonNotice => (r.removed ? 'cuidador-tirado' : 'igual'),
+      )
+    case 'favorites':
+      return map(
+        run(favoritesSet({ ...by, films: action.films })),
+        (): PersonNotice => 'gravado',
       )
   }
 }
@@ -633,9 +639,14 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_required: 'nome',
   name_too_long: 'nome',
   not_guest: 'indisponivel',
+  // Not met on create: a Programa pessoal (#634).
+  program_name_taken: 'indisponivel',
+  empty_program: 'indisponivel',
   // Not met on create: taking an imported film off the Lista do filmes (#564).
   imported_watchlist: 'indisponivel',
   nomination_refused: 'indisponivel',
+  // Not met on create: more than 4 Favoritos (#660).
+  too_many_favorites: 'indisponivel',
   // Not met on create: managing a Casa (#485).
   not_owner: 'indisponivel',
   not_member: 'indisponivel',
@@ -667,6 +678,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   invalid_reason: 'indisponivel',
   text_required: 'indisponivel',
   text_too_long: 'indisponivel',
+  // Not met on create: Restaurar de um pacote (#642).
+  not_my_data: 'indisponivel',
+  unknown_version: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it

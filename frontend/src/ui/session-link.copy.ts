@@ -10,6 +10,9 @@ export const PARTICIPATION = {
   share: 'Link para os Presentes',
   copy: 'Copiar link',
   copied: 'Link copiado',
+  /** What Compartilhar sends with the link (#655). */
+  shareTitle: 'Filme de hoje',
+  shareText: 'Vem escolher o filme de hoje:',
   manual: 'Selecione o link abaixo para copiar.',
   /** The link's tab and its preview in a chat. */
   preview: (owner: string | null, names: readonly string[]) => ({
@@ -76,6 +79,10 @@ export const SESSION_QR = {
   lead: 'Aponte a câmera para o código: cada um toca no seu nome e vota nos filmes.',
   image: 'QR code do link para os Presentes',
   close: 'Fechar',
+  /** Under the QR (#646): where to type the code, on a TV browser or a
+   * phone without a camera. */
+  codeLead: (where: string) => `Sem câmera? Abra ${where} e digite o código:`,
+  code: 'Código da Sessão',
 } as const
 
 /** "Bruno, Iara e Quim". */

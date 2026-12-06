@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import {
+  AWARD_STATUSES,
   BROWSE_LIMIT,
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
@@ -83,6 +84,7 @@ export default defineTool({
     'francês com nota 8". Todo filtro é opcional e eles se somam (E); a nota mínima 7 da Recomendação não vale aqui. ' +
     'Gênero, país e idioma vão pelo nome em português ("Terror", "França", "francês") ou pelo ID (o gênero do IMDb, ' +
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
+    'As prateleiras (Criterion, Palma de Ouro, "os 250 de maior nota") são filtros: `curatedList`, `award` e `topRated`. ' +
     'Devolve uma página: `films` ({id tt..., title, year, runtime, rating, votes, genres}), `total` (quantos passam ' +
     'nos filtros) e `next`, o cursor da página seguinte (null na última), que vai em `cursor` com os mesmos filtros e ' +
     'a mesma ordem. Serve a qualquer Dono; não grava nada.',
@@ -120,6 +122,28 @@ export default defineTool({
       .boolean()
       .optional()
       .describe('true: só os da watchlist dela que ela não viu'),
+    curatedList: name
+      .optional()
+      .describe(
+        'só os filmes de uma lista curada, pelo Q... (Q1204187 Criterion Collection; Q42369, Q130871, Q49024 a competição de Cannes, Berlim, Veneza)',
+      ),
+    award: name
+      .optional()
+      .describe(
+        'só os filmes de um prêmio, pelo Q... (Q102427 Oscar de melhor filme, Q179808 Palma de Ouro, Q209459 Leão de Ouro, Q154590 Urso de Ouro)',
+      ),
+    awardStatus: z
+      .enum(AWARD_STATUSES)
+      .optional()
+      .describe(
+        'won (padrão): ganhou o prêmio; nominated: foi indicado ou ganhou',
+      ),
+    topRated: z
+      .boolean()
+      .optional()
+      .describe(
+        'true: só os 250 de maior nota no IMDb do Catálogo, entre os filmes com 25.000 votos ou mais; com sort rating, em ordem',
+      ),
     sort: z
       .enum(BROWSE_SORTS)
       .optional()

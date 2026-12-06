@@ -95,6 +95,7 @@ const LISTS = [
   'tags',
   'onlyTags',
   'similar',
+  'withPeople',
 ] as const
 
 /** `part` over `into`: a list joined to the one there, in order and each

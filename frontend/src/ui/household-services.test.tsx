@@ -92,6 +92,18 @@ describe('HouseholdServicesSection (2)', () => {
       ['servico', '1899'],
     ])
   })
+
+  it('keeps Enter in the search from sending the form', () => {
+    render(
+      <HouseholdServicesSection
+        household="casa-do-bruno"
+        services={{ chosen: [], offered: STREAMING_SERVICES }}
+      />,
+    )
+    const search = screen.getByRole('searchbox', { name: /Outro serviço/ })
+    expect(fireEvent.keyDown(search, { key: 'Enter' })).toBe(false)
+    expect(fireEvent.keyDown(search, { key: 'a' })).toBe(true)
+  })
 })
 
 describe('HouseholdServicesSection, saving', () => {

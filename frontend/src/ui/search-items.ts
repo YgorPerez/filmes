@@ -21,6 +21,16 @@ export type SearchItem = {
 export const searchPath = (query: string) =>
   `/buscar?q=${encodeURIComponent(query.trim())}`
 
+/** A search the Dono did, remembered as its text (#659). */
+export const queryItem = (query: string): SearchItem => ({
+  key: `q:${query.trim()}`,
+  href: searchPath(query),
+  title: query.trim(),
+  year: null,
+  original: null,
+  meta: '',
+})
+
 const fold = (text: string) =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 

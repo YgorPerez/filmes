@@ -15,6 +15,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  newCasa,
   notice,
   snap,
   tab,
@@ -90,15 +91,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   // A retry runs on the same copy, where the first attempt's Casa stays.
   const name = `Padrões ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`
   const other = info.project.name === 'desktop' ? 'Iara' : 'Teo'
-  await loginAsBruno(page)
-  await page.goto('/casas/nova')
-  await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
-  await page.getByRole('checkbox', { name: other }).check()
-  await page.getByRole('button', { name: 'Criar Casa' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
-  const slug = decodeURIComponent(
-    new URL(page.url()).pathname.split('/').at(-1) ?? '',
-  )
+  const slug = await newCasa(page, name, [other])
 
   const defaults = page.getByRole('region', { name: 'Padrões' })
   await expect(defaults).toContainText('Sem padrões')
@@ -167,11 +160,7 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   page,
 }, info) => {
   const name = `Serviços ${info.project.name}`
-  await loginAsBruno(page)
-  await page.goto('/casas/nova')
-  await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
-  await page.getByRole('button', { name: 'Criar Casa' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+  await newCasa(page, name)
 
   const services = page.getByRole('region', { name: 'Serviços' })
   await services.getByRole('checkbox', { name: 'Netflix' }).check()

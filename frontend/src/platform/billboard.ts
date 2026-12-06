@@ -55,6 +55,7 @@ import { serverEnv } from './server-env'
 import {
   closedSessionLink,
   issueSessionLink,
+  joinCodeFor,
   resolveSessionLink,
 } from './session-link'
 import { voteAction, voteDeck } from './session-votes'
@@ -187,6 +188,8 @@ export type CartazPage = {
   /** What the reading made of the acrescentar (#200). */
   reading?: PageReading
   sessionLink?: string | null
+  /** The code typed on `/participar` instead of the link (#646), with it. */
+  joinCode?: string | null
   /** Her own swipe on the link, for the Cartaz's Votar (#376): only for
    * the Dono who opened the Session and is among the Presentes. */
   voteLink?: string | null
@@ -330,6 +333,7 @@ export async function appCartazPage(
   return {
     ...page,
     sessionLink,
+    joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
     voteLink:
       sessionLink && ownerAttends ? ownVotePath(sessionLink, viewer) : null,
     nominateLink:

@@ -4,6 +4,7 @@
 
 import { Effect, Schema } from 'effect'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
+import type { DataStore } from '../data/DataStore.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
@@ -24,6 +25,8 @@ export type ReadField =
   | 'noMoods'
   | 'onlyMoods'
   | 'tags'
+  | 'minRating'
+  | 'withPeople'
   | 'onlyOurs'
   | 'watchlistOnly'
   | 'similar'
@@ -57,6 +60,8 @@ export type ReadFields = Partial<
     | 'onlyMoods'
     | 'tags'
     | 'onlyTags'
+    | 'minRating'
+    | 'withPeople'
     | 'onlyOurs'
     | 'watchlistOnly'
     | 'similar'
@@ -116,7 +121,7 @@ export interface ReadingContext {
 export type ReadEffect = Effect.Effect<
   ReadonlyArray<Claim>,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 >
 
 export interface Reader {

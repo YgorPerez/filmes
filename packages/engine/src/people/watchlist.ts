@@ -45,6 +45,7 @@ export const WATCHLIST_SERVICES: Readonly<Record<string, string>> = {
   trakt: 'Trakt',
   simkl: 'Simkl',
   tvtime: 'TV Time',
+  imdb: 'IMDb',
 }
 
 const KEYS = ['film', 'label', 'date', 'added_by'] as const

@@ -5,6 +5,7 @@ import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { isMapping, type YamlValue } from '../data/yaml.ts'
 import { readSessionFile, writeSession } from '../sessions/file.ts'
+import { engineError } from '../runtime/EngineError.ts'
 import { notificationKind } from './kinds/index.ts'
 
 export interface MarkNotifiedRequest {
@@ -15,13 +16,21 @@ export interface MarkNotifiedRequest {
   readonly date: string
 }
 
+/** The Session field of `kind`; a kind about no Session has none. */
+const sessionField = (kind: string) =>
+  Effect.flatMap(notificationKind(kind), ({ field }) =>
+    field === null
+      ? engineError('invalid_usage', `o Aviso '${kind}' não é de uma Sessão`)
+      : Effect.succeed(field),
+  )
+
 /** Records that `person` got the Aviso `kind` of `session` on `date`, in
  * one commit by the engine; true when this call marked her. Marking again
  * keeps the first date and gives false: the daily sender marks before it
  * sends, so two processes never send her the same Aviso. */
 export const markNotified = (request: MarkNotifiedRequest) =>
   Effect.gen(function* () {
-    const { field } = yield* notificationKind(request.kind)
+    const field = yield* sessionField(request.kind)
     const store = yield* DataStore
     return yield* store.transaction(
       {
@@ -49,7 +58,7 @@ export const markNotified = (request: MarkNotifiedRequest) =>
  * none of her browsers: the next day's run tries again. */
 export const unmarkNotified = (request: Omit<MarkNotifiedRequest, 'date'>) =>
   Effect.gen(function* () {
-    const { field } = yield* notificationKind(request.kind)
+    const field = yield* sessionField(request.kind)
     const store = yield* DataStore
     yield* store.transaction(
       {

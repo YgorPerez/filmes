@@ -87,6 +87,34 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   await expect(page).toHaveURL(/\/filme\/tt\d+$/)
 })
 
+// The editorial shelves (#658): a link of the row opens the Galeria with
+// its filter in the address, and the filters say it. The fixture has two
+// films with 25.000 votes and a rating, and none with the Palme d'Or.
+test('a shelf opens the filtered Galeria with the filter in the address', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/galeria')
+  const shelves = page.getByRole('navigation', { name: 'Prateleiras' })
+
+  await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
+  await expect(page).toHaveURL(/\/galeria\?maior_nota=sim&ordem=nota$/)
+  await expect(page.getByText('2 filmes')).toBeVisible()
+  await expect(posters(page).first().getByRole('link')).toHaveAccessibleName(
+    'As Horas Lentas (2021)',
+  )
+  await expect(
+    shelves.getByRole('link', { name: 'Os 250 de maior nota' }),
+  ).toHaveAttribute('aria-current', 'page')
+  await snap(page, info, 'galeria-prateleira')
+
+  await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
+  await expect(page).toHaveURL(/\/galeria\?premio=Q179808$/)
+  await expect(page.getByText('Nenhum filme com esses filtros.')).toBeVisible()
+  await openFilters(page)
+  await expect(filters(page).getByLabel('Prêmio')).toHaveValue('Q179808')
+})
+
 // The rating mode (#569): Bruno rates for a Pessoa of this test alone, who
 // has no Nota (each project has its own, as they share the server): five
 // Notas and one "Vi, sem nota", written by one Pronto, show on her page.

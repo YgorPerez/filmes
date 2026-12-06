@@ -100,6 +100,7 @@ const IARA: PersonPage = {
   stated: [],
   reports: [],
   seen: [],
+  favorites: [],
   openQuestions: [
     {
       text: 'a Iara curte terror?',
