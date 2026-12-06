@@ -1,20 +1,19 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { followNotice, readFollowState } from '#/content/follows'
-import {
-  PROFILE_HEADERS,
-  profilePageNumber,
-  readProfilePage,
-} from '#/content/profile'
+import { PROFILE_HEADERS } from '#/content/profile'
 import { MY_LISTS, publicListPath } from '#/content/list-form'
 import { ListShelf } from '#/ui/film-list'
 import { FILM_LIST } from '#/ui/film-list.copy'
 import { moderationSearch } from '#/content/moderation-form'
 import { FollowButton } from '#/ui/follow-button'
 import { HiddenNotice } from '#/ui/hidden-notice'
+import { useListPages } from '#/ui/kit/infinite-list'
+import { PostAnswers } from '#/ui/kit/post-form'
 import { ModerationStatus } from '#/ui/moderation-status'
 import { ProfileScreen } from '#/ui/profile'
 import { ProfileModeration } from '#/ui/profile-moderation'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { profileQuery, profileView } from '#/ui/social-queries'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
 // a visitor reads it in the bar with "filmes" and Entrar, a Dono in the app
@@ -22,26 +21,27 @@ import { PublicNotFound, PublicShell } from '#/ui/shell'
 // closed Perfil, a Pessoa without her own Conta and an unknown handle are
 // the same 404. Never indexed (`noindex`, in the head and the header).
 // Denunciar and Bloquear (#604) post to `/moderacao/acao`, which comes back
-// here with `?moderacao=`.
+// here with `?moderacao=`. Her Diário grows as it scrolls, in an infinite
+// query whose first page is the whole Perfil (#895, map #887); an old link
+// with `?pagina=` opens the first page, and a post reads the Perfil again.
 export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
-    pagina:
-      search.pagina === undefined
-        ? undefined
-        : profilePageNumber(search.pagina),
     seguir: followNotice(search.seguir),
     ...moderationSearch(search),
   }),
-  loaderDeps: ({ search }) => ({ page: search.pagina ?? 1 }),
-  loader: async ({ params, deps }) => {
-    const [page, follow] = await Promise.all([
-      readProfilePage({ data: { handle: params.handle, page: deps.page } }),
+  loader: async ({ params, context }) => {
+    const query = profileQuery(params.handle)
+    const [pages, follow] = await Promise.all([
+      context.queryClient.ensureInfiniteQueryData(query),
       readFollowState({ data: { handle: params.handle } }),
     ])
-    if (page === 'unknown') throw notFound()
+    const first = pages.pages[0] ?? null
+    if (first === 'unknown' || first === null)
+      context.queryClient.removeQueries({ queryKey: query.queryKey })
+    if (first === 'unknown') throw notFound()
     // The engine cannot run here: the page that failed to open.
-    if (page === null) throw new Error('profile unavailable')
-    return { page, follow }
+    if (first === null) throw new Error('profile unavailable')
+    return { follow }
   },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => PROFILE_HEADERS,
@@ -55,53 +55,67 @@ function ProfileNotFound() {
 }
 
 function ProfileRoute() {
-  const { owner } = Route.useRouteContext()
-  const { page, follow } = Route.useLoaderData()
+  const { owner, queryClient } = Route.useRouteContext()
+  const { handle } = Route.useParams()
+  const { follow } = Route.useLoaderData()
   const search = Route.useSearch()
+  const query = profileQuery(handle)
+  const list = useListPages(query)
+  const page = profileView(list.pages)
+  if (page === null) return null
   const { profile } = page
   const viewer = owner?.person ?? null
+  // A post (Seguir, Denunciar) changed what the Perfil counts: it is read
+  // again as the page goes to the answer.
+  const posted = () => {
+    void queryClient.invalidateQueries({ queryKey: query.queryKey })
+    return false
+  }
   return (
     <PublicShell owner={owner}>
-      <ProfileScreen
-        profile={profile}
-        diary={page.diary}
-        lists={
-          <ListShelf
-            lists={page.lists}
-            href={(list) => publicListPath(profile.handle, list.id)}
-            more={
-              viewer === profile.handle
-                ? { href: MY_LISTS, text: FILM_LIST.shelf.mine }
-                : undefined
-            }
-          />
-        }
-        follow={
-          follow && (
-            <FollowButton
-              handle={profile.handle}
-              name={profile.name}
-              following={follow.following}
-              notice={search.seguir}
+      <PostAnswers onAnswer={posted}>
+        <ProfileScreen
+          profile={profile}
+          diary={page.diary}
+          more={list}
+          lists={
+            <ListShelf
+              lists={page.lists}
+              href={(list) => publicListPath(profile.handle, list.id)}
+              more={
+                viewer === profile.handle
+                  ? { href: MY_LISTS, text: FILM_LIST.shelf.mine }
+                  : undefined
+              }
             />
-          )
-        }
-        notice={
-          <>
-            <ModerationStatus
-              notice={search.moderacao}
-              refusal={search['moderacao-erro']}
-            />
-            {profile.hidden && (
-              <HiddenNotice
-                hidden={profile.hidden}
-                forAdmin={viewer !== profile.handle}
+          }
+          follow={
+            follow && (
+              <FollowButton
+                handle={profile.handle}
+                name={profile.name}
+                following={follow.following}
+                notice={search.seguir}
               />
-            )}
-          </>
-        }
-        moderation={<ProfileModeration profile={profile} viewer={viewer} />}
-      />
+            )
+          }
+          notice={
+            <>
+              <ModerationStatus
+                notice={search.moderacao}
+                refusal={search['moderacao-erro']}
+              />
+              {profile.hidden && (
+                <HiddenNotice
+                  hidden={profile.hidden}
+                  forAdmin={viewer !== profile.handle}
+                />
+              )}
+            </>
+          }
+          moderation={<ProfileModeration profile={profile} viewer={viewer} />}
+        />
+      </PostAnswers>
     </PublicShell>
   )
 }

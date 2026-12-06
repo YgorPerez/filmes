@@ -6,7 +6,7 @@
 #   ssh root@<ip> 'bash -s -- <Let's Encrypt e-mail>' < frontend/scripts/prepare-vps.sh
 #
 # The VPS already serves temestudo.cloud and saude.temestudo.cloud, so this
-# script only adds: the `/opt/filmes` folders (the volume with `db/` for the
+# script only adds: a swap file, the `/opt/filmes` folders (the volume with `db/` for the
 # database versions, `backups/` for the nightly copies of users.sqlite, and
 # room for `auth.sqlite` and `users.sqlite`), a temporary vhost on port 80
 # that only serves certbot's challenge for cinema.temestudo.cloud, and that
@@ -38,7 +38,24 @@ if [ ${#MISSING[@]} -gt 0 ]; then
   systemctl enable --now docker nginx >/dev/null
 fi
 
-install -d -m 755 "$ROOT" "$ACME" /var/log/nginx/filmes /etc/nginx/filmes
+# 4 GB of swap on the 3.9 GB VPS (#892), the host's only one: a peak (a
+# deploy's two containers, a database rebuild) pages out instead of meeting
+# the OOM killer. Swappiness 10 keeps the apps in RAM until it is short.
+SWAP=/swapfile
+if ! swapon --show=NAME --noheadings | grep -qxF "$SWAP"; then
+  if [ ! -f "$SWAP" ]; then
+    fallocate -l 4G "$SWAP"
+    chmod 600 "$SWAP"
+    mkswap "$SWAP" >/dev/null
+  fi
+  swapon "$SWAP"
+fi
+grep -qE "^$SWAP\s" /etc/fstab || echo "$SWAP none swap sw 0 0" >> /etc/fstab
+echo 'vm.swappiness = 10' > /etc/sysctl.d/90-filmes-swap.conf
+sysctl -q -p /etc/sysctl.d/90-filmes-swap.conf
+echo "Swap: $(swapon --show=NAME,SIZE --noheadings | tr -s ' ' | paste -sd ',' -), swappiness $(sysctl -n vm.swappiness)."
+
+install -d -m 755 "$ROOT" "$ACME" /var/log/nginx/filmes /etc/nginx/filmes /var/cache/nginx/filmes
 # The volume the container mounts at /data, owned by the image's `node`
 # user (UID 1000). The deploy also ensures it, and pins users.sqlite at
 # /data/users.sqlite in app.env (ADR 0010, #483).

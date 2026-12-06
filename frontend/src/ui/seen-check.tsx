@@ -23,7 +23,12 @@ function FilmToggle({
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
       <label className="flex cursor-pointer flex-col gap-2xs rounded-card border-(length:--border-width-stroke) border-rule bg-surface p-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2">
-        <FilmCover poster={film.poster} title={film.title} className="w-full" />
+        <FilmCover
+          poster={film.poster}
+          title={film.title}
+          sizes="(min-width: 560px) 120px, 31vw"
+          className="w-full"
+        />
         <span className="flex items-start gap-xs">
           <input
             type="checkbox"

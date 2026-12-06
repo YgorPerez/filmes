@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The Perfil and Meu gosto's switch: what a visitor reads, and the POST.
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { DiaryEntryJson } from '@filmes/engine'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { ProfileScreen } from './profile'
 import { ProfileSwitch } from './profile-switch'
 
@@ -33,17 +33,18 @@ const PROFILE = {
 
 describe('ProfileScreen', () => {
   it('reads her numbers, the entry and its paragraphs, with the slots', () => {
+    const more = vi.fn<() => void>()
     render(
       <ProfileScreen
         profile={PROFILE}
         diary={{
-          page: 2,
-          pages: 3,
+          more: true,
           entries: [ENTRY],
           counts: { '2026-11-20-1': { hearts: 2, comments: 1 } },
         }}
         follow={<button type="button">Seguir</button>}
         lists={<section aria-label="Listas" />}
+        more={{ more, loading: false, failed: false }}
       />,
     )
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(
@@ -72,9 +73,10 @@ describe('ProfileScreen', () => {
       ['Estatísticas', '/u/ana/estatisticas'],
       // The title opens the entry's page (#602).
       ['O Farol de Areia', '/u/ana/diario/2026-11-20-1'],
-      ['Mais recentes', '/u/ana'],
-      ['Anteriores', '/u/ana?pagina=3'],
     ])
+    // The Diário grows as it scrolls; the button asks by hand (#895).
+    fireEvent.click(screen.getByRole('button', { name: 'Mais do Diário' }))
+    expect(more).toHaveBeenCalled()
   })
 })
 

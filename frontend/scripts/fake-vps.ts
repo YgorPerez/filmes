@@ -58,7 +58,7 @@ case "$1" in
         -p) PORT=$(echo "$2" | cut -d: -f2); shift 2 ;;
         --env-file) ENV_FILE=$2; shift 2 ;;
         -v) VOLUME=$2; shift 2 ;;
-        --restart|--tmpfs|--cap-drop|--security-opt|--log-opt) shift 2 ;;
+        --restart|--tmpfs|--cap-drop|--security-opt|--log-opt|--memory|--memory-swap) shift 2 ;;
         -*) shift ;;
         *) IMAGE=$1; break ;;
       esac

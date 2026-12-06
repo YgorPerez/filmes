@@ -1,13 +1,17 @@
-// The Galeria (#556): the grid of tapes, the count, "Mais filmes", and the
-// filters, a sheet on the phone and a column from 900px.
+// The Galeria (#556): the grid of tapes, the count, "Mais filmes" (#894),
+// and the filters, a sheet on the phone and a column from 900px.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { GalleryScreen } from './gallery'
 import { GALLERY_PAGE } from './gallery.fixture'
 
 const meta = {
   component: GalleryScreen,
-  args: { gallery: GALLERY_PAGE, search: {} },
+  args: {
+    gallery: GALLERY_PAGE,
+    search: {},
+    more: { more: fn(), loading: false, failed: false },
+  },
 } satisfies Meta<typeof GalleryScreen>
 
 export default meta
@@ -17,13 +21,26 @@ type Story = StoryObj<typeof meta>
 const isPhone = () => window.innerWidth < 900
 
 export const FirstPage: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const page = within(canvasElement)
     await expect(page.getByText('1.234 filmes')).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Mais filmes' })).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: 'Mais filmes' }))
+    await expect(args.more?.more).toHaveBeenCalled()
+  },
+}
+
+/** The next page is on its way. */
+export const LoadingMore: Story = {
+  args: { more: { more: fn(), loading: true, failed: false } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', {
+        name: 'Carregando mais filmes…',
+      }),
+    ).toBeVisible()
   },
 }
 
@@ -125,7 +142,7 @@ export const LookedFor: Story = {
       page.getByText('Procurei nos 200 mais votados com esses filtros'),
     ).toBeVisible()
     await expect(
-      page.getByRole('link', { name: 'Procurar mais' }),
+      page.getByRole('button', { name: 'Procurar mais' }),
     ).toBeVisible()
   },
 }

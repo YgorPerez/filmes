@@ -1,11 +1,11 @@
-import { useState, type MouseEvent } from 'react'
 import { publicListPath } from '#/content/list-form'
 import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
 import { FilmCover } from './kit/film-cover'
+import type { MorePages } from './kit/more-button'
 import { PageHead } from './kit/page-head'
-import { Alert } from './kit/status'
+import { PagedList } from './kit/paged-list'
 import { excerpt } from './excerpt'
 import { FEED } from './follow.copy'
 
@@ -13,40 +13,33 @@ import { FEED } from './follow.copy'
 // the Diário and the Listas they made or changed, newest first (`feed`,
 // #598). Each card has the poster, who and what, her Nota, the start of
 // her Resenha (folded when it has a Spoiler) and a link to her Perfil at
-// the entry. "Carregar mais" is a link to the next page (`?antes=`) that,
-// once the JavaScript is in, adds the page under this one instead. With no
-// one followed, a hint on how to follow; no suggested accounts.
+// the entry. The list grows as it scrolls (#895): the next page comes as
+// its end nears the screen, and "Carregar mais" asks for it by hand. With
+// no one followed, a hint on how to follow; no suggested accounts.
+
+/** A card before it is measured: the poster's height and its margins. */
+const CARD_ROW = 150
+
+const keyOf = (item: FeedCard) =>
+  item.kind === 'diary' ? `d-${item.entry.id}` : `l-${item.list.id}`
+
+const WORDS = {
+  more: FEED.more,
+  loading: FEED.loading,
+  failed: FEED.failed,
+  retry: FEED.retry,
+}
 
 export function FeedScreen({
   page,
-  loadMore,
+  more,
 }: {
+  /** The pages read so far, as one: the cards and the last one's `next`. */
   page: FeedScreenPage
-  /** The page after `before`; without it, "Carregar mais" is only a link. */
-  loadMore?: (before: string) => Promise<FeedScreenPage | null>
+  /** The next page; none, the Feed holds what it has. */
+  more?: MorePages
 }) {
-  // The pages "Carregar mais" added under this one, and the last one's
-  // `next` (undefined while none was added).
-  const [later, setLater] = useState<readonly FeedCard[]>([])
-  const [laterNext, setLaterNext] = useState<string | null>()
-  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle')
-  const items = [...page.items, ...later]
-  const next = laterNext === undefined ? page.next : laterNext
-  const more = async (before: string) => {
-    if (loadMore === undefined) return
-    setState('loading')
-    const after = await loadMore(before).catch(() => null)
-    if (after === null) return setState('failed')
-    setLater((shown) => [...shown, ...after.items])
-    setLaterNext(after.next)
-    setState('idle')
-  }
-  /** With the JavaScript, the link adds the page here instead. */
-  const onMore = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (loadMore === undefined || next === null) return
-    event.preventDefault()
-    if (state !== 'loading') void more(next)
-  }
+  const { items, next } = page
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
       <PageHead title={FEED.title} lead={FEED.lead} />
@@ -56,31 +49,21 @@ export function FeedScreen({
           <p className="text-ink-2 text-pretty">{FEED.empty.body}</p>
         </section>
       ) : (
-        <ol className="flex flex-col">
-          {items.map((item) => (
-            <Card
-              key={
-                item.kind === 'diary'
-                  ? `d-${item.entry.id}`
-                  : `l-${item.list.id}`
-              }
-              item={item}
-            />
-          ))}
-        </ol>
+        <PagedList
+          items={items}
+          keyOf={keyOf}
+          itemId={(item) => `feed-${keyOf(item)}`}
+          renderItem={(item) => <Card item={item} />}
+          label={FEED.title}
+          itemClassName="grid grid-cols-[64px_1fr] gap-lg border-t border-rule py-lg"
+          estimateRow={CARD_ROW}
+          more={more}
+          hasMore={next !== null}
+          words={WORDS}
+        />
       )}
-      {state === 'failed' && <Alert>{FEED.failed}</Alert>}
-      {next !== null ? (
-        <a
-          href={`/feed?antes=${encodeURIComponent(next)}`}
-          aria-disabled={state === 'loading' || undefined}
-          onClick={onMore}
-          className={`${buttonVariants({ variant: 'option' })} self-start`}
-        >
-          {state === 'loading' ? FEED.loading : FEED.more}
-        </a>
-      ) : (
-        items.length > 0 && <p className="text-meta text-ink-2">{FEED.end}</p>
+      {next === null && items.length > 0 && (
+        <p className="text-meta text-ink-2">{FEED.end}</p>
       )}
     </main>
   )
@@ -94,8 +77,14 @@ function Card({ item }: { item: FeedCard }) {
       ? `/u/${person.handle}#diario-${item.entry.id}`
       : publicListPath(person.handle, item.list.id)
   return (
-    <li className="grid grid-cols-[64px_1fr] gap-lg border-t border-rule py-lg">
-      <FilmCover poster={item.poster} title={title} small className="w-full" />
+    <>
+      <FilmCover
+        poster={item.poster}
+        title={title}
+        sizes="64px"
+        small
+        className="w-full"
+      />
       <div className="flex min-w-0 flex-col gap-xs">
         <p className="text-meta text-ink-2">
           <a
@@ -112,7 +101,7 @@ function Card({ item }: { item: FeedCard }) {
           {item.kind === 'diary' ? FEED.seeEntry : FEED.seeList}
         </a>
       </div>
-    </li>
+    </>
   )
 }
 

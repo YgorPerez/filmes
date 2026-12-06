@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TapeCase } from './tape-case'
+import { TmdbImage, type ImageLoad } from './tmdb-image'
 
 /** The first letter or digit of a title, for a tape too small for it. */
 const initialOf = (title: string) =>
@@ -8,17 +9,20 @@ const initialOf = (title: string) =>
 /** A film's tape: the poster or, without one (or when it fails to load),
  * the title on the cover (the Cartaz's rule; a `small` tape, too narrow
  * for it, gets the title's initial). The poster is decorative: the title
- * is always written beside it. */
+ * is always written beside it. `sizes` is the tape's width on the page,
+ * for the poster's `srcset`. */
 export function FilmCover({
   poster,
   title,
-  eager = false,
+  sizes,
+  load = 'lazy',
   small = false,
   className = '',
 }: {
   poster: string | null
   title: string
-  eager?: boolean
+  sizes: string
+  load?: ImageLoad
   small?: boolean
   className?: string
 }) {
@@ -34,11 +38,13 @@ export function FilmCover({
       className={className}
       cover={
         poster && !broken ? (
-          <img
+          <TmdbImage
             ref={image}
             src={poster}
+            kind="poster"
+            sizes={sizes}
+            load={load}
             alt=""
-            loading={eager ? 'eager' : 'lazy'}
             onError={() => setBroken(true)}
             className="absolute inset-0 size-full object-cover"
           />

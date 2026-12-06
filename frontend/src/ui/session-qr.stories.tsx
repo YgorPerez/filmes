@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { SessionQr } from './session-qr'
+import { QrDialog } from './session-qr-dialog'
 
 /** The Cartaz keeps `open`; here, a state of the story's own. */
 function Owned({
@@ -47,7 +48,9 @@ export const Closed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Mostrar QR' }))
-    const dialog = canvas.getByRole('dialog', { name: 'Entrem pelo celular' })
+    const dialog = await canvas.findByRole('dialog', {
+      name: 'Entrem pelo celular',
+    })
     await expect(dialog).toBeVisible()
     const code = within(dialog).getByRole('img', {
       name: 'QR code do link para os Presentes',
@@ -66,7 +69,7 @@ export const Closed: Story = {
 export const Open: Story = {
   args: { open: true },
   play: async ({ canvasElement }) => {
-    const dialog = within(canvasElement).getByRole('dialog', {
+    const dialog = await within(canvasElement).findByRole('dialog', {
       name: 'Entrem pelo celular',
     })
     await expect(dialog).toBeVisible()
@@ -82,7 +85,7 @@ export const Open: Story = {
 export const WithCode: Story = {
   args: { open: true, code: 'K7P3XM' },
   play: async ({ canvasElement }) => {
-    const dialog = within(canvasElement).getByRole('dialog', {
+    const dialog = await within(canvasElement).findByRole('dialog', {
       name: 'Entrem pelo celular',
     })
     await expect(
@@ -98,5 +101,19 @@ export const WithCode: Story = {
       name: 'QR code do link para os Presentes',
     })
     await expect(qr.getBoundingClientRect().width).toBeGreaterThanOrEqual(160)
+  },
+}
+
+/** The dialog alone, as "Mostrar QR" loads it (#898). */
+export const Dialog: Story = {
+  render: ({ url }) => (
+    <QrDialog url={url} code="K7P3XM" onClose={() => undefined} />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('dialog', {
+        name: 'Entrem pelo celular',
+      }),
+    ).toBeVisible()
   },
 }

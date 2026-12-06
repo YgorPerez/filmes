@@ -1,3 +1,4 @@
+import { renameSync, rmSync } from 'node:fs'
 import { constants, DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -275,5 +276,86 @@ describe('a database built by another schema', () => {
     if (outcome.exitCode === 0) return
     expect(outcome.output.error.code).toBe('outdated_database')
     expect(outcome.output.error.message).toContain('pnpm db:publish --build')
+  })
+})
+
+describe('the connections', () => {
+  const pragmas = read((db) =>
+    Effect.all({
+      queryOnly: db.get('PRAGMA query_only'),
+      tempStore: db.get('PRAGMA temp_store'),
+      mmap: db.get('PRAGMA mmap_size'),
+      cache: db.get('PRAGMA cache_size'),
+    }),
+  )
+
+  test('readers are query-only, with the cache, temp store and map tuned', async () => {
+    const fixture = useFixture()
+
+    expect(await fixture.ok(pragmas)).toEqual({
+      queryOnly: { query_only: 1 },
+      tempStore: { temp_store: 2 },
+      mmap: { mmap_size: 256 * 1024 * 1024 },
+      cache: { cache_size: -32 * 1024 },
+    })
+  })
+
+  test('FILMES_SQLITE_MMAP_MB sizes the map, and 0 turns it off', async () => {
+    const fixture = useFixture()
+
+    const off = await fixture.ok(pragmas, { FILMES_SQLITE_MMAP_MB: '0' })
+    const bad = await fixture.run(pragmas, { FILMES_SQLITE_MMAP_MB: 'muito' })
+
+    expect(off.mmap).toEqual({ mmap_size: 0 })
+    expect(bad.exitCode).not.toBe(0)
+    if (bad.exitCode === 0) return
+    expect(bad.output.error.code).toBe('invalid_config')
+  })
+
+  test('a file put in place by replace is the one the next read and write open', async () => {
+    const fixture = useFixture()
+    const other = `${fixture.root}/other.sqlite`
+    const engine = makeEngine(fixture.vars)
+
+    try {
+      // The pool holds a reader and the writer of the old file.
+      await engine.run(withScratchTable)
+      await engine.run(scratchRows)
+      const source = new DatabaseSync(fixture.database)
+      source.exec(`VACUUM INTO '${other}'`)
+      source.close()
+      const db = new DatabaseSync(other)
+      db.exec("INSERT INTO scratch VALUES ('new file')")
+      db.close()
+
+      const replaced = await engine.run(
+        Effect.gen(function* () {
+          const sqlite = yield* Sqlite
+          yield* sqlite.replace(
+            Effect.sync(() => {
+              for (const suffix of ['-wal', '-shm'])
+                rmSync(`${fixture.database}${suffix}`, { force: true })
+              renameSync(other, fixture.database)
+            }),
+          )
+          const before = yield* sqlite.read((r) =>
+            r.all('SELECT x FROM scratch'),
+          )
+          yield* sqlite.write((w) => w.run('INSERT INTO scratch VALUES (2)'))
+          return before
+        }),
+      )
+
+      expect(replaced).toEqual({
+        exitCode: 0,
+        output: [{ x: 'new file' }],
+      })
+      expect(await engine.run(scratchRows)).toEqual({
+        exitCode: 0,
+        output: [{ x: 'new file' }, { x: 2 }],
+      })
+    } finally {
+      await engine.dispose()
+    }
   })
 })

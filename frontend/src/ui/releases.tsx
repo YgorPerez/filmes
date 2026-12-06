@@ -44,7 +44,12 @@ const byWeek = (items: readonly Release[]) => {
 function ReleaseFace({ item, year }: { item: Release; year: number }) {
   return (
     <>
-      <FilmCover poster={item.poster} title={item.title} className="w-full" />
+      <FilmCover
+        poster={item.poster}
+        title={item.title}
+        sizes="(min-width: 600px) 130px, 31vw"
+        className="w-full"
+      />
       <span className="font-display text-meta-strong text-pretty">
         {item.title}
       </span>

@@ -271,19 +271,24 @@ export function sessionsFromEngine(
       return ok(listed.output.sessions.map((s) => item(s, byslug)))
     },
     async options() {
-      const known = await people(true)
+      // Side by side: TMDB's list of services may wait on the network.
+      const [known, rateable, moods, listed, sliders, popular, theirs, offer] =
+        await Promise.all([
+          people(true),
+          rateableSlugs(engine, viewer),
+          run(readMoods),
+          run(presets({ viewer })),
+          run(panelSliders),
+          run(popularTags()),
+          viewer === null ? ok([]) : households(viewer),
+          viewer === null ? null : offeredServices(),
+        ])
       if (known.exitCode !== 0) return known
-      const rateable = await rateableSlugs(engine, viewer)
       if (rateable.exitCode !== 0) return rateable
-      const moods = await run(readMoods)
       if (moods.exitCode !== 0) return moods
-      const listed = await run(presets({ viewer }))
       if (listed.exitCode !== 0) return listed
-      const sliders = await run(panelSliders)
       if (sliders.exitCode !== 0) return sliders
-      const popular = await run(popularTags())
       if (popular.exitCode !== 0) return popular
-      const theirs = viewer === null ? ok([]) : await households(viewer)
       if (theirs.exitCode !== 0) return theirs
       const open = await today(known.output)
       if (open.exitCode !== 0) return open
@@ -298,7 +303,7 @@ export function sessionsFromEngine(
         sliders: sliders.output,
         popularTags: popular.output.tags,
         households: theirs.output,
-        services: viewer === null ? null : await offeredServices(),
+        services: offer,
         today: open.output,
       })
     },

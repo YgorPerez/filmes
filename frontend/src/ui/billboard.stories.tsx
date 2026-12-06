@@ -1,11 +1,9 @@
 // The whole Cartaz: on the page, open and closed (the chosen film with its
 // reactions, on its card or, without one, in a block above the cards),
-// without sections, empty, short of films (#357),
-// and in the MCP Apps view's inline and fullscreen layouts, and in a host
-// without fullscreen; "Mostrar QR" with the Link da Sessão (#396); the
-// Painel off its default on top, on the page and in Claude (#495).
+// without sections, empty, short of films (#357); "Mostrar QR" with the
+// Link da Sessão (#396); the Painel off its default on top (#495).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 
@@ -58,15 +56,6 @@ export const PanelOffDefault: Story = {
     await expect(
       canvas.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }),
     ).toBeVisible()
-  },
-}
-
-export const PanelOffDefaultFullscreen: Story = {
-  args: {
-    billboard: { ...LOCAL, panel: { popularity: 4 } },
-    action: undefined,
-    onSend: fn(),
-    layout: 'fullscreen',
   },
 }
 
@@ -128,57 +117,6 @@ export const ShortOfFilms: Story = {
   },
 }
 
-export const ShortOfFilmsInline: Story = {
-  args: {
-    billboard: SHORT,
-    action: undefined,
-    layout: 'inline',
-    onExpand: fn(),
-    onSend: fn(),
-  },
-}
-
-export const Inline: Story = {
-  args: {
-    action: undefined,
-    layout: 'inline',
-    onExpand: fn(),
-    onSend: fn(),
-  },
-}
-
-export const Fullscreen: Story = {
-  args: { action: undefined, layout: 'fullscreen', onSend: fn() },
-}
-
-/** A host without fullscreen, the Dono's words long enough to wrap: on a
- * phone the paper takes the fullscreen's compact hand, and its turned
- * corners stay inside the frame, which never scrolls sideways (#351). */
-export const ViewWithoutFullscreen: Story = {
-  args: {
-    action: undefined,
-    onSend: fn(),
-    billboard: {
-      ...LOCAL,
-      request: {
-        ...LOCAL.request,
-        speech: 'algo leve pra hoje, eu, a Vera e o Teo, sem nada de terror',
-      },
-    },
-  },
-  play: async ({ canvasElement }) => {
-    const paper = within(canvasElement).getByText(/^algo leve pra hoje/u)
-    const narrow = window.innerWidth < 560
-    await expect(getComputedStyle(paper).fontSize).toBe(
-      narrow ? '16px' : '18px',
-    )
-    const box = paper.getBoundingClientRect()
-    const row = paper.parentElement!.getBoundingClientRect()
-    await expect(box.left).toBeGreaterThanOrEqual(row.left)
-    await expect(box.right).toBeLessThanOrEqual(row.right)
-  },
-}
-
 const LINK = 'https://cinema.temestudo.cloud/participar?sessao=x&chave=y'
 
 /** "Mostrar QR" under the request, for the Dono who has the Link da
@@ -190,14 +128,4 @@ export const WithSessionLink: Story = {
       within(canvasElement).getByRole('button', { name: 'Mostrar QR' }),
     ).toBeVisible()
   },
-}
-
-export const WithSessionLinkInline: Story = {
-  args: { ...Inline.args, sessionLink: LINK },
-  play: WithSessionLink.play,
-}
-
-export const WithSessionLinkFullscreen: Story = {
-  args: { ...Fullscreen.args, sessionLink: LINK },
-  play: WithSessionLink.play,
 }

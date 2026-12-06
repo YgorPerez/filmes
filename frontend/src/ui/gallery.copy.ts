@@ -80,6 +80,11 @@ export const GALLERY = {
   poster: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   more: 'Mais filmes',
+  /** While the next page comes (#894). */
+  loadingMore: 'Carregando mais filmes…',
+  /** The next page did not come. */
+  moreFailed: 'Não deu para trazer mais filmes.',
+  retry: 'Tentar de novo',
   /** The JÁ VI stamp on a poster (#562), with her Nota. */
   stamp: (mark: number | 'seen') =>
     mark === 'seen' ? 'Já vi' : `Já vi · ${mark}`,

@@ -12,6 +12,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { FormEvent } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
@@ -54,16 +55,6 @@ describe('the Falta strip', () => {
     expect(screen.getByRole('note').textContent).toBe(shortfall)
   })
 
-  it('appears in Claude while open', () => {
-    render(
-      <Billboard
-        billboard={{ ...MODEL, shortfall }}
-        onSend={vi.fn<(text: string) => void>()}
-      />,
-    )
-    expect(screen.getByRole('note').textContent).toBe(shortfall)
-  })
-
   it('is absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, shortfall }} />)
     expect(screen.queryByRole('note')).toBeNull()
@@ -79,17 +70,6 @@ describe('the Recomendação warnings', () => {
     render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
     const lines = within(screen.getByRole('note')).getAllByText(/./)
     expect(lines.map((line) => line.textContent)).toEqual([lifted, noKey])
-  })
-
-  it('follow the Falta in the same strip in Claude', () => {
-    const shortfall = 'Só 4 filmes passaram nas Restrições, dos 10 pedidos.'
-    render(
-      <Billboard
-        billboard={{ ...MODEL, shortfall, warnings: [lifted] }}
-        onSend={vi.fn<(text: string) => void>()}
-      />,
-    )
-    expect(screen.getByRole('note').textContent).toBe(shortfall + lifted)
   })
 
   it('are absent once the Session closes', () => {
@@ -255,17 +235,6 @@ describe('the Cartaz shows, the header and the trailer', () => {
     )
     expect(card(2).queryByRole('button', { name: /Ver o trailer/u })).toBeNull()
     expect(card(2).queryByRole('link', { name: 'Abrir no YouTube' })).toBeNull()
-  })
-
-  it('in the MCP Apps view, which loads no frame, the trailer stays a link in a new tab', () => {
-    render(<Billboard billboard={MODEL} onSend={() => undefined} />)
-    const trailer = card(1).getByRole('link', { name: 'trailer' })
-    expect(trailer.getAttribute('href')).toBe(
-      'https://www.youtube.com/watch?v=hOrAsPtBr01',
-    )
-    expect(trailer.getAttribute('target')).toBe('_blank')
-    expect(card(1).queryByRole('button', { name: /Ver o trailer/u })).toBeNull()
-    expect(card(2).queryByRole('link', { name: 'trailer' })).toBeNull()
   })
 })
 
@@ -1028,7 +997,7 @@ describe('the marks, what the card keeps of them (#272)', () => {
   })
 })
 
-describe('Enviar and Copiar pro chat', () => {
+describe('Enviar', () => {
   it('Enviar and the summary sit in the bar at the foot, apart from the acrescentar', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
@@ -1039,10 +1008,6 @@ describe('Enviar and Copiar pro chat', () => {
     ).toBeTruthy()
     expect(
       within(box).queryByRole('button', { name: BILLBOARD.reply.send }),
-    ).toBeNull()
-    // The web sends the reply itself: no Copiar pro chat there (#272).
-    expect(
-      within(box).queryByRole('button', { name: BILLBOARD.reply.copy }),
     ).toBeNull()
     expect(
       box.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1079,7 +1044,7 @@ describe('Enviar and Copiar pro chat', () => {
   })
 })
 
-describe('Enviar and Copiar pro chat, the status and the bar', () => {
+describe('Enviar, the status and the bar', () => {
   it('a status line goes with the next mark, so it never contradicts the summary', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
@@ -1119,259 +1084,28 @@ describe('Enviar and Copiar pro chat, the status and the bar', () => {
 
   it('with nothing marked, say so and send nothing', async () => {
     const user = userEvent.setup()
-    const onSend = vi.fn<(text: string) => void>()
-    render(<Billboard billboard={MODEL} onSend={onSend} />)
+    const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>()
+    render(
+      <Billboard
+        billboard={MODEL}
+        post={{ onSubmit, busy: false, sending: false }}
+      />,
+    )
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
     expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.nothing)
-    expect(onSend).not.toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
     // A mark makes it stale: it goes.
     await user.click(card(1).getByRole('button', { name: 'Trocar' }))
     expect(screen.queryByRole('status')).toBeNull()
   })
 })
 
-describe('Enviar and Copiar pro chat, in the view and on the web', () => {
-  it('in the MCP Apps view, Copiar waits for an Enviar that could not go', () => {
-    render(
-      <Billboard billboard={MODEL} onSend={vi.fn<(t: string) => void>()} />,
-    )
-    expect(
-      screen.queryByRole('button', { name: BILLBOARD.reply.copy }),
-    ).toBeNull()
-  })
-
-  it('on the web, the empty form is not posted and says so', async () => {
+describe('Enviar on the web', () => {
+  it('the empty form is not posted and says so', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
     expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.nothing)
-  })
-
-  it('Enviar hands the text to `onSend` (the MCP Apps view)', async () => {
-    const user = userEvent.setup()
-    const onSend = vi.fn<(text: string) => void>()
-    render(<Billboard billboard={MODEL} onSend={onSend} />)
-    await user.click(card(1).getByRole('button', { name: 'Trocar' }))
-    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    expect(onSend).toHaveBeenCalledWith(
-      '#cartaz 2026-11-20-iara v2\n1 tt9000104 · trocar\n',
-    )
-  })
-})
-
-describe('Enviar and Copiar pro chat, the clipboard', () => {
-  it('Copiar puts the text on the clipboard, or selected in a box', async () => {
-    const user = userEvent.setup()
-    const writeText = vi
-      .spyOn(navigator.clipboard, 'writeText')
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error('negado'))
-    // Copiar shows only when the host cannot take the reply (#277).
-    render(
-      <Billboard
-        billboard={MODEL}
-        onSend={() =>
-          Promise.resolve({ message: 'sem envio', sent: false, copy: true })
-        }
-      />,
-    )
-    await user.click(card(2).getByRole('button', { name: 'Trocar' }))
-    expect(
-      screen.queryByRole('button', { name: BILLBOARD.reply.copy }),
-    ).toBeNull()
-    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    const copy = await screen.findByRole('button', {
-      name: BILLBOARD.reply.copy,
-    })
-    await user.click(copy)
-    expect(writeText).toHaveBeenCalledWith(
-      '#cartaz 2026-11-20-iara v2\n2 tt9000105 · trocar\n',
-    )
-    expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.copied)
-    await user.click(copy)
-    expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.select)
-    const box = screen.getByLabelText(BILLBOARD.reply.output)
-    expect((box as HTMLTextAreaElement).value).toBe(
-      '#cartaz 2026-11-20-iara v2\n2 tt9000105 · trocar\n',
-    )
-    expect(document.activeElement).toBe(box)
-    writeText.mockRestore()
-  })
-})
-
-describe('the inline card', () => {
-  const expand = () => {}
-
-  it('a closed Session opens the whole Cartaz; a first version says no change', () => {
-    render(
-      <Billboard
-        billboard={{ ...MODEL, open: false, version: 1 }}
-        layout="inline"
-        onExpand={expand}
-      />,
-    )
-    expect(
-      screen.getByRole('button', { name: BILLBOARD.view.open }),
-    ).toBeTruthy()
-    expect(screen.queryByText(/^Saiu:/u)).toBeNull()
-  })
-
-  it('a closed Session says so, with the Filme escolhido, its tag and each Presente’s line', () => {
-    render(<Billboard billboard={CLOSED} layout="inline" onExpand={expand} />)
-    expect(
-      screen.getByText(new RegExp(`^${BILLBOARD.view.closed}`, 'u'))
-        .textContent,
-    ).toBe('Sessão fechada · Filme escolhido: As Horas Lentas')
-    expect(
-      screen.getByRole('list', { name: 'Filme escolhido' }).textContent,
-    ).toBe('BVocê: previsto 8,3 · deu 6 de 10IIara: gostou')
-    const rows = within(
-      screen.getByRole('list', { name: BILLBOARD.view.list() }),
-    ).getAllByRole('listitem')
-    expect(within(rows[0]!).getByText(BILLBOARD.view.tag.chosen)).toBeTruthy()
-    expect(within(rows[1]!).queryByText(BILLBOARD.view.tag.chosen)).toBeNull()
-    // What came new in the last redo no longer matters once closed.
-    expect(screen.queryByText(/^Saiu:/u)).toBeNull()
-  })
-
-  it('a closed Session whose chosen film has no row names it', () => {
-    render(
-      <Billboard
-        billboard={CHOSEN_OUTSIDE}
-        layout="inline"
-        onExpand={expand}
-      />,
-    )
-    expect(
-      screen.getByText(new RegExp(`^${BILLBOARD.view.closed}`, 'u'))
-        .textContent,
-    ).toBe('Sessão fechada · Filme escolhido: Curta da Madrugada')
-  })
-
-  it('a closed Session without Feedback lines says only that it is closed', () => {
-    render(
-      <Billboard
-        billboard={{ ...MODEL, open: false }}
-        layout="inline"
-        onExpand={expand}
-      />,
-    )
-    expect(screen.getByText(BILLBOARD.view.closed)).toBeTruthy()
-  })
-
-  it('the marked films keep their rows, with a Trocar or Já vi tag', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(card(1).getByRole('button', { name: 'Trocar' }))
-    await user.click(
-      within(
-        card(2).getByRole('group', { name: BILLBOARD.marks.seenGroup(2) }),
-      ).getByRole('button', { name: 'Iara' }),
-    )
-    cleanup()
-    render(<Billboard billboard={MODEL} layout="inline" onExpand={expand} />)
-    const rows = within(
-      screen.getByRole('list', { name: BILLBOARD.view.list() }),
-    ).getAllByRole('listitem')
-    expect(rows.map((row) => row.textContent)).toEqual([
-      '1As Horas LentasTrocar2021 · 1h44',
-      '2Sal & FerrugemJá vi',
-    ])
-  })
-
-  it('with no film, says why and offers nothing to mark', () => {
-    render(
-      <Billboard
-        billboard={{ ...MODEL, films: [] }}
-        layout="inline"
-        onExpand={expand}
-      />,
-    )
-    expect(
-      screen.getByText(BILLBOARD.view.empty(MODEL.request.parts)),
-    ).toBeTruthy()
-    expect(screen.queryByRole('button')).toBeNull()
-  })
-
-  it('the marks made before go with Enviar, and Copiar comes when it could not', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(card(2).getByRole('button', { name: 'Trocar' }))
-    cleanup()
-
-    const onSend = vi.fn<
-      (
-        text: string,
-      ) => Promise<{ message: string; sent: boolean; copy: boolean }>
-    >(() => Promise.resolve({ message: 'Não deu.', sent: false, copy: true }))
-    render(
-      <Billboard
-        billboard={MODEL}
-        layout="inline"
-        onExpand={expand}
-        onSend={onSend}
-      />,
-    )
-    expect(screen.getByText('Trocar: Sal & Ferrugem')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    expect(onSend).toHaveBeenCalledOnce()
-    expect(
-      await screen.findByRole('button', { name: BILLBOARD.reply.copy }),
-    ).toBeTruthy()
-  })
-})
-
-describe('in the MCP Apps view without fullscreen', () => {
-  const onSend = () => {}
-
-  it('says what changed as the inline card does', () => {
-    render(<Billboard billboard={MODEL} onSend={onSend} />)
-    expect(
-      screen.getByText(
-        'Saiu: Sessão Maldita (Iara já viu) · entrou: Sal & Ferrugem',
-      ),
-    ).toBeTruthy()
-    expect(screen.queryByText(BILLBOARD.redoneWhy)).toBeNull()
-  })
-
-  it('with no film, says what to ask in the chat', () => {
-    render(<Billboard billboard={{ ...MODEL, films: [] }} onSend={onSend} />)
-    expect(
-      screen.getByText(BILLBOARD.view.empty(MODEL.request.parts)),
-    ).toBeTruthy()
-  })
-
-  it('a long shelf is capped, with the way to see it whole', async () => {
-    const sizes = ['scrollHeight', 'clientHeight'].map(
-      (name) =>
-        [
-          name,
-          Object.getOwnPropertyDescriptor(HTMLElement.prototype, name),
-        ] as const,
-    )
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-      configurable: true,
-      get: () => 2000,
-    })
-    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
-      configurable: true,
-      get: () => 880,
-    })
-    try {
-      const user = userEvent.setup()
-      render(<Billboard billboard={MODEL} onSend={onSend} />)
-      await user.click(
-        screen.getByRole('button', { name: BILLBOARD.view.seeAll }),
-      )
-      expect(
-        screen.queryByRole('button', { name: BILLBOARD.view.seeAll }),
-      ).toBeNull()
-      expect(cards()).toHaveLength(2)
-    } finally {
-      for (const [name, descriptor] of sizes)
-        if (descriptor)
-          Object.defineProperty(HTMLElement.prototype, name, descriptor)
-    }
   })
 })
 

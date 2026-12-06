@@ -1,6 +1,5 @@
-/* The page's base over the tokens: the app (`styles.css`) and the Cartaz's
- * MCP Apps view (`mcp-view/view.css`) both import it. DESIGN.md, Browser
- * surfaces. */
+/* The page's base over the tokens, which the app (`styles.css`) imports.
+ * DESIGN.md, Browser surfaces. */
 @layer base {
   html {
     color-scheme: light dark;

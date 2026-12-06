@@ -22,10 +22,13 @@ export const PROFILE = {
     ratingLabel: (n: number) => `nota ${n} de 10`,
     rewatched: 'revisto',
     spoiler: 'Resenha com spoiler: mostrar',
-    pages: 'Páginas do Diário',
-    newer: 'Mais recentes',
-    older: 'Anteriores',
-    page: (page: number, pages: number) => `página ${page} de ${pages}`,
+    /** The next page of the Diário (#895). */
+    pages: {
+      more: 'Mais do Diário',
+      loading: 'Carregando mais do Diário…',
+      failed: 'Não deu para trazer mais do Diário.',
+      retry: 'Tentar de novo',
+    },
     reactions: (hearts: number, comments: number) =>
       `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
   },

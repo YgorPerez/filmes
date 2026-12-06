@@ -15,6 +15,7 @@ import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
 import { NewSticker, PriceSticker, Sticker } from './kit/sticker'
 import { TapeCase } from './kit/tape-case'
+import { TmdbImage } from './kit/tmdb-image'
 import { TrailerPlayer } from './kit/trailer-player'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
@@ -97,10 +98,12 @@ function Poster({
             className="absolute inset-0 grid place-items-center p-md text-ink-2 no-underline"
           >
             {cover ? (
-              <img
+              <TmdbImage
                 src={film.poster}
+                kind="poster"
+                sizes="(min-width: 560px) 160px, 112px"
+                load={first ? 'priority' : 'lazy'}
                 alt={card.poster(film.title)}
-                loading={first ? 'eager' : 'lazy'}
                 onError={() => setBroken(true)}
                 // It may have failed before the page came alive.
                 ref={(img) => {
@@ -189,15 +192,9 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The film's chips and its ClassInd badge (#572), then the IMDb and, in
- * the MCP Apps view, the trailer as linked chips. */
-function Chips({
-  film,
-  trailerLink,
-}: {
-  film: BillboardFilm
-  trailerLink: boolean
-}) {
+/** The film's chips and its ClassInd badge (#572), then the IMDb as a
+ * linked chip. */
+function Chips({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
     <div className="flex flex-wrap items-center gap-x-xs">
@@ -215,16 +212,6 @@ function Chips({
           {card.imdb(film.imdbRatingText, film.votesText)}
         </span>
       </a>
-      {trailerLink && film.trailer && (
-        <a
-          href={film.trailer}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={LINK_CHIP}
-        >
-          <span className={LINK_CHIP_FACE}>{card.trailer}</span>
-        </a>
-      )}
     </div>
   )
 }
@@ -264,12 +251,10 @@ function Header({
   film,
   id,
   level,
-  trailerLink,
 }: {
   film: BillboardFilm
   id: string
   level: Level
-  trailerLink: boolean
 }) {
   const Title = level === 3 ? 'h3' : 'h2'
   return (
@@ -298,7 +283,7 @@ function Header({
         // A Série de TV (#512): its seasons and its episodes' runtime.
         <p className="text-meta text-ink-2">{film.show}</p>
       )}
-      <Chips film={film} trailerLink={trailerLink} />
+      <Chips film={film} />
       <FilmNotes film={film} />
       <FilmDetails details={film.details} density="compact" />
     </div>
@@ -531,8 +516,6 @@ export function BillboardCard({
   level = 2,
   marks,
   onChange,
-  reactionsOnTop = false,
-  trailerInPlace = true,
 }: {
   film: BillboardFilm
   people: readonly BillboardPerson[]
@@ -540,12 +523,6 @@ export function BillboardCard({
   level?: Level
   marks?: FilmMarks
   onChange?: (marks: FilmMarks) => void
-  /** The Cartaz's head says the chosen film's lines: the card keeps only
-   * its label (#351). */
-  reactionsOnTop?: boolean
-  /** False in the MCP Apps view, which loads no frame: the trailer is a
-   * link (#636). */
-  trailerInPlace?: boolean
 }) {
   const { seen, stamp } = stampOf(film, people, marks)
   return (
@@ -560,13 +537,8 @@ export function BillboardCard({
         stamp={stamp}
         everyone={seen.length === people.length}
       />
-      <Header
-        film={film}
-        id={`filme-${film.id}`}
-        level={level}
-        trailerLink={!trailerInPlace}
-      />
-      {trailerInPlace && film.trailer && (
+      <Header film={film} id={`filme-${film.id}`} level={level} />
+      {film.trailer && (
         <div className="col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
           <TrailerPlayer trailer={film.trailer} title={film.title} />
         </div>
@@ -584,7 +556,6 @@ export function BillboardCard({
           reactions={film.reactions}
           people={people}
           level={level}
-          labelOnly={reactionsOnTop}
         />
       )}
       {marks && onChange && (

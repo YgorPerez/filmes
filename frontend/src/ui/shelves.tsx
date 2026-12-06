@@ -20,7 +20,12 @@ function ShelfTape({ film }: { film: ShelfFilm }) {
         href={filmPath(film.id)}
         className="flex flex-col gap-2xs text-ink no-underline hover:underline"
       >
-        <FilmCover poster={film.poster} title={film.title} className="w-full" />
+        <FilmCover
+          poster={film.poster}
+          title={film.title}
+          sizes="(min-width: 600px) 128px, 112px"
+          className="w-full"
+        />
         <span className="font-display text-meta-strong text-pretty">
           {film.title}
         </span>
