@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   billboard,
+  billboardModel,
+  confirmTonight,
   JUSTWATCH_ATTRIBUTION,
   recommendSession,
   TMDB_ATTRIBUTION,
@@ -171,5 +173,20 @@ describe('on the Cartaz', () => {
     for (const film of out.billboard.films)
       expect(film).not.toHaveProperty('watchProviders')
     expect(out.warnings.some((w) => w.includes('FILMES_TMDB_CHAVE'))).toBe(true)
+  })
+
+  test('Hoje é este carries its card’s (#482)', async () => {
+    const fixture = useFixture()
+    const session = await fixture.ok(recommendSession({ attendees: ['dono'] }))
+    const id = session.session.id
+    const { attendees } = await fixture.ok(billboardModel({ session: id }))
+    await fixture.ok(
+      confirmTonight({ session: id, film: 'tt9000104' }),
+      undefined,
+      { owner: attendees[0]!.slug },
+    )
+
+    const known = await fixture.ok(billboardModel({ session: id }), TMDB)
+    expect(known.tonight?.watchProviders).toEqual(HOURS)
   })
 })

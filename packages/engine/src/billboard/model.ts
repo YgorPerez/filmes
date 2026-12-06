@@ -304,6 +304,9 @@ export interface BillboardTonight {
    * voted, and the suggestion shows by itself; otherwise only a Dono who
    * asks for it sees it. */
   readonly waiting: ReadonlyArray<string>
+  /** Where to watch it in Brazil, its card's (#482); absent without a
+   * card or where the card has none. */
+  readonly watchProviders?: WatchProviders
 }
 
 /** A run of neighbouring films with the same Motivo, under its title. */
@@ -846,19 +849,22 @@ const sectionsOf = (
  * `sections`. */
 const tonightCard = (
   tonight: Tonight | null,
-  cards: ReadonlyArray<Pick<BillboardFilm, 'id' | 'title'>>,
+  cards: ReadonlyArray<Pick<BillboardFilm, 'id' | 'title' | 'watchProviders'>>,
   sections: ReadonlyArray<BillboardSection>,
 ): BillboardTonight | null => {
   if (tonight === null) return null
   const section = sections.find((s) => s.films.includes(tonight.film))
+  const card = cards.find((c) => c.id === tonight.film)
   return {
     film: tonight.film,
-    title:
-      cards.find((card) => card.id === tonight.film)?.title ?? tonight.title,
+    title: card?.title ?? tonight.title,
     reason:
       section === undefined || section.kind === 'other' ? null : section.title,
     confirmed: tonight.confirmed,
     waiting: tonight.waiting,
+    ...(card?.watchProviders !== undefined && {
+      watchProviders: card.watchProviders,
+    }),
   }
 }
 
