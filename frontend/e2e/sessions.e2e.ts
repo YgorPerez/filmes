@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   billboardModel,
+  sessionTonight,
   castVotes,
   listSessions,
   recommend,
@@ -31,9 +32,14 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  roomForOpenSessions,
   snap,
   test,
 } from './support'
+
+// Both projects open their Sessions as Bruno on this file's copy, more than
+// the 30 a Conta keeps open (#527).
+test.beforeAll(() => roomForOpenSessions(200))
 
 /** Opens a new Session from the form: "Recomendar", or "Abrir outra" when
  * the Dono already has an open Session of today (#548). */
@@ -157,6 +163,32 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await findInList(page, info, id)
 })
 
+test('“Nova Sessão com” a director opens a Session of her films only (#650)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one group per project')
+  // Helena Prado (Q9000001) directs tt9000101 to tt9000105 in the fixture.
+  const hers = ['tt9000101', 'tt9000102', 'tt9000103', 'tt9000104', 'tt9000105']
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova?com=Q9000001')
+  await newSessionReady(page)
+
+  await expect(
+    page.getByRole('button', { name: 'Tirar Helena Prado' }),
+  ).toBeVisible()
+  await snap(page, info, 'sessoes-nova-com')
+  await ask(page)
+
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
+  const session = openedId(page)
+  await expect(page.getByText(/com Helena Prado/).first()).toBeVisible()
+  const { films } = await engineRun((engine) =>
+    engine.run(billboardModel({ session })),
+  )
+  expect(films.length).toBeGreaterThan(0)
+  for (const film of films) expect(hers).toContain(film.id)
+})
+
 test('“Ler” fills the form from one sentence and says what it left out', async ({
   page,
 }, info) => {
@@ -210,6 +242,70 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await snap(page, info, 'sessoes-nova-parecido')
   await expect(mood(page, 'pra rir')).toBeChecked()
   await expect(page.getByLabel('Criança')).toHaveValue('7')
+})
+
+test('the Dono saves the form as a Programa, taps it on a new form and manages it on Meu gosto (#635)', async ({
+  page,
+}, info) => {
+  // Each project its own name: the two share the fixture copy.
+  const name = `Sexta ${info.project.name}`
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await mood(page, 'leve').check()
+  await page.getByLabel('Duração máxima', { exact: false }).fill('100')
+  await page.getByText('Salvar como Programa', { exact: true }).click()
+  await page.getByLabel('Nome do Programa', { exact: false }).fill(name)
+  await page.getByRole('button', { name: 'Salvar Programa' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?programa=salvo&nota=[\w-]+$/)
+  await expect(page.getByText(/Programa salvo/)).toBeVisible()
+  await snap(page, info, 'sessoes-nova-programa-salvo')
+
+  // A fresh form: her Programa is a chip after the fixed ones, and it
+  // fills the form.
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const programs = page.getByRole('region', { name: 'Programas' })
+  const chip = programs
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name }) })
+  await expect(chip).toContainText('seu · leve · até 1h40')
+  await chip.getByRole('button', { name }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(mood(page, 'leve')).toBeChecked()
+  await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '100',
+  )
+
+  // Meu gosto lists it, and takes it out.
+  await page.goto('/meu-gosto')
+  const mine = page.getByRole('region', { name: 'Programas' })
+  await expect(mine.getByText(name, { exact: true })).toBeVisible()
+  await snap(page, info, 'meu-gosto-programas')
+  await mine.getByRole('button', { name: `Tirar o Programa ${name}` }).click()
+  await expect(mine.getByRole('status')).toHaveText('Programa tirado.')
+  await expect(mine.getByText(name, { exact: true })).toHaveCount(0)
+})
+
+test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', async ({
+  page,
+}) => {
+  // Reads only, so both projects run it: no Session is opened.
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+
+  await page
+    .getByLabel('Em uma frase', { exact: false })
+    .fill('algo leve, nota 8 ou mais')
+  await page.getByRole('button', { name: 'Ler' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+
+  const select = page.getByLabel('Nota mínima no IMDb')
+  await expect(select).toHaveValue('8')
+  await expect(page.getByRole('status')).toContainText('nota 8+ no IMDb')
+  await select.selectOption('9')
+  await expect(page.getByText(/· nota 9\+/)).toBeVisible()
 })
 
 test('the form says why it refused, and “o gosto de uma Pessoa” orders', async ({
@@ -424,6 +520,49 @@ test('the Dono shares the current films with a Presente who has no login', async
     await expect(
       participant.getByRole('button', { name: 'Enviar' }),
     ).toHaveCount(0)
+  })
+})
+
+// The Código da Sessão (#646): read under the QR on the Cartaz, typed on
+// /participar from a device with no link, it lands on the Session's link.
+test('a Presente types the code from the Cartaz and lands on the Session link', async ({
+  page,
+  browser,
+}, info) => {
+  const { person } = guestOf(info)
+  const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await page.getByRole('button', { name: 'Mostrar QR' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
+  const shown = dialog.getByLabel(/^Código da Sessão: /u)
+  await expect(shown).toBeVisible()
+  await snap(page, info, 'sessao-qr-codigo')
+  const code = (await shown.textContent()) ?? ''
+  expect(code).toMatch(/^[A-Z2-9]{6}$/u)
+
+  const typing = new URL('/participar', page.url()).href
+  await asParticipant(browser, typing, async (participant) => {
+    await expect(
+      participant.getByRole('heading', { name: 'Tenho um código' }),
+    ).toBeVisible()
+    const field = participant.getByRole('textbox', {
+      name: /Código da Sessão/u,
+    })
+    await field.fill('ZZZZZZ')
+    await participant.getByRole('button', { name: 'Entrar' }).click()
+    await expect(field).toHaveAccessibleDescription(
+      'Esse código não existe. Confira as letras no Cartaz.',
+    )
+    await snap(participant, info, 'participar-codigo-inexistente')
+    await field.fill(code.toLowerCase())
+    await participant.getByRole('button', { name: 'Entrar' }).click()
+    await expect(
+      participant.getByRole('heading', { name: 'Quem é você?' }),
+    ).toBeVisible()
+    expect(new URL(participant.url()).searchParams.get('sessao')).toBe(
+      opened.session.id,
+    )
   })
 })
 
@@ -696,12 +835,18 @@ async function firstYes(page: Page, total: number) {
   }).toPass()
 }
 
+/** The title the Link's deck shows: with no Título brasileiro, the TMDB's
+ * pt-BR one where the fixture's recording has it (#470; LEIAME.md). */
+const deckTitle = (title: string | undefined) =>
+  title === 'Sal e Ferrugem' ? 'Sal & Ferrugem' : title
+
 async function voteYesNoYes(
   participant: Page,
   info: TestInfo,
   name: string,
-  [first, second, third]: (string | undefined)[],
+  titles: (string | undefined)[],
 ) {
+  const [first, second, third] = titles.map(deckTitle)
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
   await expect(participant.getByRole('heading', { name: first })).toBeVisible()
@@ -785,7 +930,7 @@ async function sendVotesSwapping(
   await participant.getByRole('link', { name: 'Votar no que chegou' }).click()
   const newcomer = participant.getByRole('article')
   await expect(newcomer).toHaveCount(1)
-  await expect(newcomer).not.toContainText(second ?? '')
+  await expect(newcomer).not.toContainText(deckTitle(second) ?? '')
   await expect(participant.getByText('Filme 1 de 1')).toBeVisible()
   await snap(participant, info, 'sessao-votos-enviados')
 }
@@ -805,6 +950,85 @@ test('each Presente votes on the films; a no swaps the film and the Session is r
     await expect(page.getByText(/Saiu da prateleira/u)).toBeVisible()
     await expectSwapped(page, [first, second, third])
     await snap(page, info, 'sessao-cartaz-depois-dos-votos')
+  })
+})
+
+// The trailer in place (#636): on the Session link, the film sheet plays
+// it without leaving the page, and the swipe keeps its place.
+test('a Presente plays a trailer in the film sheet and the swipe keeps its place', async ({
+  page,
+  browser,
+}, info) => {
+  const { person, name } = guestOf(info)
+  // The fixture's one film with an official trailer in pt-BR (#289), among
+  // its director's, Helena Prado's (Q9000001): the vote test above swaps it
+  // with the same Presentes, and a Trocado recente (#522) would push it far
+  // down a list of every film.
+  const opened = await openAsBruno({
+    attendees: ['dono', person],
+    count: 10,
+    withPeople: ['Q9000001'],
+  })
+  const title = 'As Horas Lentas'
+  const position = opened.films.findIndex((film) => film.title === title)
+  expect(position).toBeGreaterThanOrEqual(0)
+  const href = await brunoSharesWith(
+    page,
+    `/sessoes/${opened.session.id}`,
+    person,
+  )
+  await asParticipant(browser, href, async (participant) => {
+    // Never the network: YouTube's player is an empty page here.
+    await participant.route('https://www.youtube-nocookie.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+    )
+    await expect(participant.getByText(name, { exact: true })).toBeVisible()
+    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    const total = opened.films.length
+    if (position > 0) await firstYes(participant, total)
+    for (let n = 2; n <= position; n++) {
+      await expect(
+        participant.getByText(`Filme ${n} de ${total}`, { exact: true }),
+      ).toBeVisible()
+      await participant
+        .getByRole('button', { name: 'Sim', exact: true })
+        .click()
+    }
+    const place = participant.getByText(`Filme ${position + 1} de ${total}`, {
+      exact: true,
+    })
+    await expect(place).toBeVisible()
+    await expect(
+      participant.getByRole('heading', { name: title }),
+    ).toBeVisible()
+
+    await participant
+      .getByRole('button', { name: 'Mais sobre o filme' })
+      .click()
+    const sheet = participant.getByRole('dialog', { name: title })
+    await expect(participant.locator('iframe')).toHaveCount(0)
+    await sheet
+      .getByRole('button', { name: `Ver o trailer de ${title}` })
+      .click()
+    const frame = sheet.getByTitle(`Trailer de ${title}`)
+    await expect(frame).toHaveAttribute(
+      'src',
+      'https://www.youtube-nocookie.com/embed/hOrAsPtBr01?autoplay=1',
+    )
+    await snap(participant, info, 'sessao-votar-ficha-trailer')
+    // Esc takes the player out, never the sheet; the focus goes back.
+    await participant.keyboard.press('Escape')
+    await expect(frame).toHaveCount(0)
+    await expect(
+      sheet.getByRole('button', { name: `Ver o trailer de ${title}` }),
+    ).toBeFocused()
+    await sheet.getByRole('button', { name: 'Fechar' }).click()
+    await expect(sheet).toHaveCount(0)
+
+    await expect(place).toBeVisible()
+    await expect(
+      participant.getByRole('heading', { name: title }),
+    ).toBeVisible()
   })
 })
 
@@ -1066,7 +1290,11 @@ async function confirmTonight(
   await page.goto(`/sessoes/${session}`)
   await expect(page.getByText(/^1º na ordem do grupo/u)).toBeVisible()
   await snap(page, info, 'sessao-hoje-sugestao')
-  await page.getByRole('button', { name: 'Confirmar' }).click()
+  // Everyone said yes to it too: Todos toparam (#647) has its own Confirmar.
+  await page
+    .getByRole('form', { name: 'Hoje é este?' })
+    .getByRole('button', { name: 'Confirmar' })
+    .click()
   // No notice: the Cartaz itself says it, as for a redo.
   await expect(page.getByRole('heading', { name: 'Hoje é este' })).toBeVisible()
   await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
@@ -1124,6 +1352,92 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   await expect(
     page.getByRole('radio', { name: new RegExp(first, 'u') }),
   ).toBeChecked()
+})
+
+// Surpreenda-me (#652): the Dono draws a film from the Session's list,
+// "Outro" draws another, and accepting one is Hoje é este's Confirmar.
+test('the Dono draws a film, draws another and confirms it as tonight’s', async ({
+  page,
+}, info) => {
+  // A group no other test opens.
+  const other = info.project.name === 'desktop' ? 'vera' : 'teo'
+  const opened = await openAsBruno({
+    attendees: ['dono', 'quim', other],
+    count: 3,
+  })
+  const session = opened.session.id
+
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  await page.getByRole('link', { name: 'Surpreenda-me' }).click()
+  const drawn = page.getByRole('region', { name: 'Surpresa' })
+  await expect(drawn.getByRole('button', { name: 'Confirmar' })).toBeVisible()
+  const firstFilm = await drawn
+    .locator('input[name=filme]')
+    .getAttribute('value')
+  await page.getByRole('link', { name: 'Outro' }).click()
+  await expect(page).toHaveURL(new RegExp(`surpresa=${firstFilm}`, 'u'))
+  const second = drawn.locator('input[name=filme]')
+  await expect(second).not.toHaveValue(firstFilm!)
+  const title = await drawn.locator('p.font-display').textContent()
+  await snap(page, info, 'sessao-surpresa')
+
+  await drawn.getByRole('button', { name: 'Confirmar' }).click()
+  // The block itself: "Quem já viu?" keeps hidden copies of titles above.
+  const tonight = page.getByRole('region', { name: 'Hoje é este', exact: true })
+  await expect(tonight).toBeVisible()
+  await expect(tonight).toContainText(title!)
+  await expect(page.getByRole('link', { name: 'Surpreenda-me' })).toBeHidden()
+})
+
+// Todos toparam (#647): once every Presente sent a yes to one film, the
+// link and the Cartaz say so at once, and the Dono confirms that film as
+// Hoje é este from the banner.
+test('everyone said yes to a film: the link and the Cartaz say so, and the Dono confirms it', async ({
+  page,
+  browser,
+}, info) => {
+  const { person } = guestOf(info)
+  // A group no other test opens (see the Dono's Votar below).
+  const opened = await openAsBruno({
+    attendees: ['dono', person, 'iara', 'teo'],
+    count: 2,
+  })
+  const session = opened.session.id
+  const [first, second] = opened.films.map((film) => film.id) as [
+    string,
+    string,
+  ]
+  const title = (
+    await engineRun((engine) => engine.run(billboardModel({ session })))
+  ).films.find((film) => film.id === second)!.title
+  for (const who of ['iara', 'teo', 'bruno'])
+    await castYes(session, who, [second], false)
+  await castYes(session, person, [first, second], false)
+
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  const banner = page.getByRole('form', { name: `Todos toparam ${title}` })
+  await expect(banner).toBeVisible()
+  await snap(page, info, 'sessao-todos-toparam')
+  const href = await sessionLinkFor(page, person)
+  await asParticipant(browser, href, async (participant) => {
+    await expect(
+      participant.getByText(`Todos toparam ${title}`, { exact: true }),
+    ).toBeVisible()
+    await snap(participant, info, 'link-todos-toparam')
+  })
+
+  await banner.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Hoje é este', exact: true }),
+  ).toBeVisible()
+  await expect(banner).toHaveCount(0)
+  const tonight = await engineRun((engine) =>
+    engine.run(sessionTonight(session)),
+  )
+  expect(tonight).toMatchObject({ film: second, confirmed: true })
 })
 
 // The Dono's own Votar (#376): from her Cartaz, the group swipe opens as

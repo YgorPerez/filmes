@@ -6,6 +6,7 @@ import {
 } from '#/content/household-form'
 import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
 import { shortDate } from './dates'
+import { HouseholdCollectionSection } from './household-collection'
 import { HouseholdDefaultsSection } from './household-defaults'
 import { HouseholdHistorySection } from './household-history'
 import { HouseholdServicesSection } from './household-services'
@@ -24,7 +25,7 @@ import { Alert, Notice } from './kit/status'
 // bottom, renaming and deleting it. The page is the anchor the next tickets
 // add sections to, each a section component of its own placed between the
 // members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
-// Serviços (#494), Sessões (#492) and Lista da Casa (#502).
+// Serviços (#494), Coleção (#656), Lista da Casa (#502) and Sessões (#492).
 
 const page = HOUSEHOLDS.page
 
@@ -200,6 +201,35 @@ function Members({
   )
 }
 
+/** "Excluir a Casa", folded, with what it takes away. */
+function DeleteRow({ household }: { household: HouseholdPage }) {
+  return (
+    <FoldRow id="excluir" summary={page.delete}>
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {page.deleteLead}
+      </p>
+      <ActionForm
+        slug={household.household}
+        action="excluir"
+        label={page.delete}
+      >
+        {(busy) => (
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonVariants({
+              variant: 'commit',
+              className: 'self-start',
+            })}
+          >
+            {busy ? page.deleting : page.deleteConfirm(household.name)}
+          </button>
+        )}
+      </ActionForm>
+    </FoldRow>
+  )
+}
+
 /** Renaming and deleting, folded at the bottom: rare, and the delete asks
  * first. The rename fold opens when its name came back refused. */
 function Manage({
@@ -256,30 +286,59 @@ function Manage({
           )}
         </ActionForm>
       </FoldRow>
-      <FoldRow id="excluir" summary={page.delete}>
-        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-          {page.deleteLead}
-        </p>
-        <ActionForm
-          slug={household.household}
-          action="excluir"
-          label={page.delete}
-        >
-          {(busy) => (
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonVariants({
-                variant: 'commit',
-                className: 'self-start',
-              })}
-            >
-              {busy ? page.deleting : page.deleteConfirm(household.name)}
-            </button>
-          )}
-        </ActionForm>
-      </FoldRow>
+      <DeleteRow household={household} />
     </div>
+  )
+}
+
+type HouseholdScreenProps = {
+  household: HouseholdPage | null
+  self: string
+  notice?: HouseholdNotice
+  refusal?: HouseholdRefusal
+  /** The Padrões' Climas and what their form heard back (#489). */
+  defaults?: Omit<
+    ComponentProps<typeof HouseholdDefaultsSection>,
+    'slug' | 'defaults' | 'hasServices'
+  >
+  /** The Coleção and what its forms heard back (#656). */
+  collection?: Omit<
+    ComponentProps<typeof HouseholdCollectionSection>,
+    'household'
+  >
+  /** The Lista da Casa's section (#502), which its route reads apart. */
+  list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
+}
+
+/** The Casa's name, who made it and when, and what its last form heard
+ * back. */
+function HouseholdHead({
+  household,
+  notice,
+  refusal,
+}: {
+  household: HouseholdPage
+  notice?: HouseholdNotice
+  refusal?: HouseholdRefusal
+}) {
+  const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
+  return (
+    <>
+      <div className="flex flex-col gap-xs">
+        <h1 className="font-display text-page-title text-balance">
+          {household.name}
+        </h1>
+        <p className="text-meta text-ink-2">
+          {page.meta(
+            household.members.length,
+            household.createdBy,
+            shortDate(household.createdOn),
+          )}
+        </p>
+      </div>
+      {notice && <Notice>{HOUSEHOLDS.notices[notice]}</Notice>}
+      {refusal && !nameRefused && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
+    </>
   )
 }
 
@@ -291,21 +350,9 @@ export function HouseholdScreen({
   notice,
   refusal,
   defaults,
+  collection,
   list,
-}: {
-  household: HouseholdPage | null
-  self: string
-  notice?: HouseholdNotice
-  refusal?: HouseholdRefusal
-  /** The Padrões' Climas and what their form heard back (#489). */
-  defaults?: Omit<
-    ComponentProps<typeof HouseholdDefaultsSection>,
-    'slug' | 'defaults' | 'hasServices'
-  >
-  /** The Lista da Casa's section (#502), which its route reads apart. */
-  list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
-}) {
-  const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
+}: HouseholdScreenProps) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
       <a href="/casas" className={option}>
@@ -315,22 +362,11 @@ export function HouseholdScreen({
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
         <>
-          <div className="flex flex-col gap-xs">
-            <h1 className="font-display text-page-title text-balance">
-              {household.name}
-            </h1>
-            <p className="text-meta text-ink-2">
-              {page.meta(
-                household.members.length,
-                household.createdBy,
-                shortDate(household.createdOn),
-              )}
-            </p>
-          </div>
-          {notice && <Notice>{HOUSEHOLDS.notices[notice]}</Notice>}
-          {refusal && !nameRefused && (
-            <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>
-          )}
+          <HouseholdHead
+            household={household}
+            notice={notice}
+            refusal={refusal}
+          />
           <Members household={household} self={self} />
           {defaults && (
             <HouseholdDefaultsSection
@@ -344,6 +380,12 @@ export function HouseholdScreen({
             household={household.household}
             services={household.services}
           />
+          {collection && (
+            <HouseholdCollectionSection
+              household={household.household}
+              {...collection}
+            />
+          )}
           {list && (
             <HouseholdListPanel household={household.household} {...list} />
           )}

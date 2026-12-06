@@ -39,10 +39,12 @@ export function errorCodeOf(result: ToolResult): string | null {
 /** The Cartaz a `billboard` result carries, with the Link da Sessão when
  * the Dono has it (#396); the error's code otherwise (null when it has
  * none). The view never shows the engine's words. */
-export function billboardOf(
-  result: ToolResult,
-):
-  | { billboard: Billboard; sessionLink: string | null }
+export function billboardOf(result: ToolResult):
+  | {
+      billboard: Billboard
+      sessionLink: string | null
+      joinCode: string | null
+    }
   | { error: string | null } {
   const json = jsonOf(result)
   if (!result.isError && isRecord(json) && isRecord(json.billboard))
@@ -50,6 +52,7 @@ export function billboardOf(
       billboard: json.billboard as unknown as Billboard,
       sessionLink:
         typeof json.sessionLink === 'string' ? json.sessionLink : null,
+      joinCode: typeof json.joinCode === 'string' ? json.joinCode : null,
     }
   return { error: errorCodeOf(result) }
 }

@@ -28,6 +28,12 @@ import {
   type BrowseStreaming,
   type Position,
 } from './browse-streaming.ts'
+import {
+  shelfClauses,
+  shelfOptions,
+  type ShelfOptions,
+  type ShelfRequest,
+} from './browse-shelves.ts'
 import { genreInPortuguese, imdbGenresOf } from './genres.ts'
 
 export const BROWSE_SORTS = ['votes', 'rating', 'year', 'title'] as const
@@ -37,7 +43,7 @@ export type BrowseSort = (typeof BROWSE_SORTS)[number]
 export const BROWSE_LIMIT = 24
 export const BROWSE_LIMIT_MAX = 60
 
-export interface BrowseRequest {
+export interface BrowseRequest extends ShelfRequest {
   /** IMDb genres as `generos_imdb` names them ("Drama"): any of them. */
   readonly genres?: ReadonlyArray<string>
   /** Climas of `moods.toml`, by name: a film of any of them, by the test of
@@ -107,7 +113,7 @@ export interface BrowseOption {
   readonly films: number
 }
 
-export interface BrowseOptions {
+export interface BrowseOptions extends ShelfOptions {
   readonly genres: ReadonlyArray<BrowseOption>
   readonly countries: ReadonlyArray<BrowseOption>
   readonly languages: ReadonlyArray<BrowseOption>
@@ -194,14 +200,10 @@ function moodClause(moods: ReadonlyArray<Mood>, weights: Weights): Clause {
 function filtersOf(
   request: BrowseRequest,
   person: string | null,
-  moods: Clause | null,
+  clauses: ReadonlyArray<Clause>,
 ): { where: string[]; params: Array<string | number> } {
-  const where: string[] = []
-  const params: Array<string | number> = []
-  if (moods !== null) {
-    where.push(moods.sql)
-    params.push(...moods.params)
-  }
+  const where = clauses.map((clause) => clause.sql)
+  const params = clauses.flatMap((clause) => clause.params)
   const genres = request.genres ?? []
   if (genres.length > 0) {
     where.push(
@@ -424,7 +426,8 @@ const servicesPage = (
   })
 
 /** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
- * a negative minimum, a Clima outside the vocabulary, a service that is
+ * a negative minimum, a Clima outside the vocabulary, a curated list or an
+ * award outside the config, a service that is
  * not a TMDB provider id or a cursor that is not this sort's, and
  * `unknown_person` on a name of no one. */
 export const browseCatalog = (
@@ -441,11 +444,11 @@ export const browseCatalog = (
       request.seen !== undefined || request.onWatchlist === true
         ? (yield* resolvePerson(request.person ?? 'dono')).slug
         : null
-    const { where, params } = filtersOf(
-      request,
-      person,
-      yield* moodsOf(request.moods),
-    )
+    const moods = yield* moodsOf(request.moods)
+    const { where, params } = filtersOf(request, person, [
+      ...(moods === null ? [] : [moods]),
+      ...(yield* shelfClauses(request)),
+    ])
     const total = yield* countOf(where, params)
     const pager: Pager = {
       fetch: rowsAfter(sort, where, params),
@@ -484,7 +487,8 @@ const options = (
 
 /** The values of the Galeria's filters that some film has, with how many:
  * the IMDb genres, the countries and the original languages, labelled in
- * Portuguese, and the Climas. */
+ * Portuguese, the Climas, and the shelves: the curated lists, the awards
+ * and the top rated (#658). */
 export const browseOptions: Effect.Effect<
   BrowseOptions,
   EngineError | SqliteError,
@@ -514,7 +518,8 @@ export const browseOptions: Effect.Effect<
         `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
            FROM idiomas_originais GROUP BY idioma_id`,
       )
-      return { genres, countries, languages, moods, services }
+      const shelves = yield* shelfOptions(db)
+      return { genres, countries, languages, moods, services, ...shelves }
     }),
   )
 })

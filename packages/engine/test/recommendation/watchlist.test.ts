@@ -3,14 +3,18 @@
 // Evidence on Jardim Suspenso (tt9000301) is the one his import gives.
 
 import { describe, expect, test } from 'vite-plus/test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
+  importImdb,
+  importMappedCsv,
   importLetterboxd,
   importSimkl,
   importTrakt,
   personImports,
   personSeen,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
 import { engineRecommendation, film } from './support.ts'
 
@@ -80,6 +84,23 @@ const importTraktZip = (fixture: Fixture, content: Uint8Array) =>
       person: 'teo',
       original: 'trakt-teo.zip',
       content,
+      author: AUTHOR,
+    }),
+  )
+
+const IMDB_WATCHLIST = readFileSync(
+  join(ROOT, 'tests/fixture/imdb/teo-watchlist.csv'),
+)
+
+const importImdbCsv = (fixture: Fixture, content: Uint8Array | string) =>
+  fixture.ok(
+    importImdb({
+      person: 'teo',
+      original: 'WATCHLIST.csv',
+      content:
+        typeof content === 'string'
+          ? new TextEncoder().encode(content)
+          : content,
       author: AUTHOR,
     }),
   )
@@ -228,6 +249,100 @@ describe('the watchlist', () => {
     const fixture = useFixture()
     await importSimklBackup(fixture, simklBackup('plantowatch'))
     await importSimklBackup(fixture, simklBackup('completed'))
+
+    expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['já viu'])
+  })
+
+  test('a film on the IMDb Watchlist is the same Declarado, from IMDb', async () => {
+    const fixture = useFixture()
+    const report = await importImdbCsv(fixture, IMDB_WATCHLIST)
+
+    expect(report.newFacts).toEqual({ ratings: 0, watchlist: 1 })
+    expect(report.outsideCatalog).toEqual([
+      { film: 'tt9028502', title: 'Cais' },
+    ])
+    const lines = await teoOnJardim(fixture)
+    expect(lines).toHaveLength(1)
+    expect(lines?.[0]).toMatchObject({
+      text: 'está na lista do IMDb',
+      source: 'IMDb de Teo',
+      date: '2025-04-12',
+      strength: 'moderate',
+      kind: 'stated',
+      contribution: 0.6,
+    })
+    expect(lines?.[0]?.factId).toMatch(/^imdb:/)
+    expect((await fixture.ok(personImports('teo'))).imdb).toEqual({
+      ratings: 0,
+      watchlist: 1,
+    })
+  })
+
+  test('a film on another CSV’s Watchlist is the same Declarado (#645)', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      importMappedCsv({
+        person: 'teo',
+        original: 'quero-ver.csv',
+        content: new TextEncoder().encode(
+          'Filme;Ano;Quando\nJardim Suspenso;2017;2025-05-01\n',
+        ),
+        mapping: {
+          kind: 'watchlist',
+          title: 'Filme',
+          year: 'Ano',
+          date: 'Quando',
+        },
+        author: AUTHOR,
+      }),
+    )
+    const lines = await teoOnJardim(fixture)
+    expect(lines).toHaveLength(1)
+    expect(lines?.[0]).toMatchObject({
+      text: 'está numa lista importada',
+      source: 'CSV quero-ver.csv de Teo',
+      date: '2025-05-01',
+      strength: 'moderate',
+      contribution: 0.6,
+    })
+  })
+
+  test('a newer IMDb Watchlist without the film drops it', async () => {
+    const fixture = useFixture()
+    await importImdbCsv(fixture, IMDB_WATCHLIST)
+    const header = IMDB_WATCHLIST.toString('utf8').split('\n')[0]
+    await importImdbCsv(fixture, `${header}\n`)
+
+    expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual([
+      'sem fato',
+    ])
+  })
+
+  test('an IMDb Watchlist with a bad date is refused, naming the line', async () => {
+    const fixture = useFixture()
+    const outcome = await fixture.run(
+      importImdb({
+        person: 'teo',
+        original: 'WATCHLIST.csv',
+        content: new TextEncoder().encode(
+          'Position,Const,Created,Title\n1,tt9000301,ontem,Jardim Suspenso\n',
+        ),
+        author: AUTHOR,
+      }),
+    )
+
+    expect(outcome.output).toEqual({
+      error: {
+        code: 'invalid_file',
+        message: 'WATCHLIST.csv, linha 2: data inválida em Created',
+      },
+    })
+  })
+
+  test('a Já visto wins over the IMDb Watchlist', async () => {
+    const fixture = useFixture()
+    await importImdbCsv(fixture, IMDB_WATCHLIST)
+    await fixture.ok(personSeen({ person: 'teo', film: 'tt9000301' }))
 
     expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['já viu'])
   })

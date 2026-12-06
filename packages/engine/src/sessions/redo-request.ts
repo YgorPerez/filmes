@@ -92,6 +92,11 @@ const fromStored = (
       break
     case 'only_tag':
       request.onlyTags = (stored['tags'] as unknown[]).map(String)
+    case 'min_rating':
+      request.minRating = Number(stored['rating'])
+      break
+    case 'min_votes':
+      request.minVotes = Number(stored['votes'])
       break
     case 'watchlist_only':
       request.watchlistOnly = true

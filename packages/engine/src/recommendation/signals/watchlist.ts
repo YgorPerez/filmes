@@ -1,6 +1,6 @@
 // The watchlist [watchlist]: a film the Presente put on her Letterboxd,
 // Trakt or Simkl (#299) watchlist is a Declarado in her favour, moderate
-// (#280); her TV Time list too (#300).
+// (#280); her TV Time list too (#300), and her IMDb Watchlist (#643).
 //
 // One Evidence per film, the latest entry; the base is `[people]
 // statement_weight`, like a Declarado about an entity. A Já visto of the
@@ -19,19 +19,23 @@ import { FILMES_SOURCE, WATCHLIST_SERVICES } from '../../people/watchlist.ts'
 import { text } from '../../sqlite/row.ts'
 import { candidatesJson, type Signal } from './Signal.ts'
 
-const wording = (list: string): PluralWording => ({
-  one: `está na ${list}`,
-  many: `estão na ${list}`,
+const wording = (list: string, at = 'na '): PluralWording => ({
+  one: `está ${at}${list}`,
+  many: `estão ${at}${list}`,
   start: true,
 })
 
-/** Each import's line, by the start of its `fato_id`. */
-const LINE: Readonly<Record<string, PluralWording>> = Object.fromEntries(
-  Object.entries(WATCHLIST_SERVICES).map(([key, name]) => [
-    key,
-    wording(`lista do ${name}`),
-  ]),
-)
+/** Each import's line, by the start of its `fato_id`; another CSV's
+ * (#645) names no site. */
+const LINE: Readonly<Record<string, PluralWording>> = {
+  ...Object.fromEntries(
+    Object.entries(WATCHLIST_SERVICES).map(([key, name]) => [
+      key,
+      wording(`lista do ${name}`),
+    ]),
+  ),
+  csv: wording('numa lista importada', ''),
+}
 
 /** The Lista do filmes' lines: she added the film, or someone else did. */
 const OWN = wording(`sua lista do ${FILMES_SOURCE}`)

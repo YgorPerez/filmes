@@ -1,7 +1,9 @@
 import {
+  personIds,
   recommendSession,
   SERIES_ORDER_MODES,
   sessionAsksRequest,
+  withProgram,
   withWatchProviders,
 } from '@filmes/engine'
 import { Effect } from 'effect'
@@ -104,6 +106,17 @@ const panelStep = z.number()
 const person = z
   .string()
   .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
+
+/** `asked` with the names in `withPeople` as QIDs (#649). */
+export const withPersonIds = <A extends { withPeople?: ReadonlyArray<string> }>(
+  asked: A,
+) =>
+  asked.withPeople === undefined
+    ? Effect.succeed(asked)
+    : Effect.map(personIds(asked.withPeople), (withPeople) => ({
+        ...asked,
+        withPeople,
+      }))
 
 export default defineTool({
   name: 'recommend',
@@ -366,6 +379,26 @@ export default defineTool({
           'pelas mesmas regras de `tags`. Nunca afrouxa; se faltar filme, `shortfall.tags` diz qual acabou. ' +
           'Ponha a mesma tag em tags para ela também puxar a ordem',
       ),
+    minRating: z
+      .number()
+      .min(7)
+      .max(9.5)
+      .multipleOf(0.5)
+      .optional()
+      .describe(
+        '"só coisa nota 8", "nota 7,5 ou mais", "bem avaliado" (8): a nota mínima do IMDb, de 7 a 9,5 de meio em meio. ' +
+          'Sai o filme abaixo dela; 7 é o piso que todo filme já tem. Com session, fica nos refazeres do app; nunca afrouxa',
+      ),
+    minVotes: z
+      .number()
+      .int()
+      .min(1000)
+      .max(1_000_000)
+      .optional()
+      .describe(
+        '"nada obscuro demais": o mínimo de votos no IMDb, de 1.000 (o piso) a 1.000.000. Sai o filme com menos votos; ' +
+          'nunca afrouxa. "muito conhecido" é o Clima conhecido em moods, não isto',
+      ),
     watchlistOnly: z
       .boolean()
       .optional()
@@ -382,6 +415,22 @@ export default defineTool({
           'mais parecidos com eles (média entre as referências), e a Regra de escolha ordena entre esses. Faltando ' +
           'parecidos, outros filmes enchem a lista depois deles, e `shortfall` diz isso. O pedido é da noite: não grava gosto. Com session, fica nos ' +
           'refazeres seguintes sem repetir; referências novas trocam a lista inteira',
+      ),
+    withPeople: z
+      .array(z.string().trim().min(2))
+      .min(1)
+      .optional()
+      .describe(
+        '"algo do Kubrick", "um com a Fernanda Torres": pessoas do Catálogo, por nome ou QID do Wikidata (de search_catalog). ' +
+          'Só passa o filme com uma delas na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. ' +
+          'Nome de mais de uma pessoa é recusado com as opções; fora do Catálogo é unknown_target. Nunca afrouxa: `shortfall.people` ' +
+          'diz quando faltam filmes com elas. Com session, fica nos refazeres seguintes sem repetir; pessoas novas trocam a lista inteira',
+      ),
+    noWithPeople: z
+      .boolean()
+      .optional()
+      .describe(
+        'com session: tira o filtro de pessoas (withPeople) que a Sessão trazia',
       ),
     bringBack: z
       .array(imdbId)
@@ -448,11 +497,18 @@ export default defineTool({
               'Apple TV+ 350, Paramount+ 531, Mubi 11); para "só o que temos" numa Sessão nova com household, deixe de fora: ' +
               'valem os `services` da Casa; vazio, com session, tira o filtro que a Sessão trazia',
           ),
+        household: z
+          .string()
+          .optional()
+          .describe(
+            'a Casa (slug ou nome) cuja Coleção também passa ("na coleção da Casa"), mesmo sem oferta no Brasil. ' +
+              'Numa Sessão da Casa (`household` do recommend, ou refazendo uma), vem sozinha',
+          ),
       })
       .optional()
       .describe(
         '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
-          'grátis ou com anúncios (aluguel e compra não contam). Filme sem dado do Brasil não se confirma e sai. ' +
+          'grátis ou com anúncios (aluguel e compra não contam), ou que está na Coleção da Casa. Filme sem dado do Brasil não se confirma e sai. ' +
           'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
       ),
     noSimilar: z
@@ -461,12 +517,22 @@ export default defineTool({
       .describe(
         'com session: tira o filtro de parecido que a Sessão trazia (o Dono pediu outra coisa)',
       ),
+    program: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe(
+        'um Programa pelo nome, sem diferença de maiúscula nem de acento: um fixo ("Encontro") ou um que o Dono salvou ' +
+          '(person program_save). Marca os Climas e as Restrições dele por baixo do que o pedido diz: os Climas se juntam, ' +
+          'e o resto do pedido vale sobre o do Programa. A Sessão não grava o Programa. Desconhecido é unknown_program',
+      ),
   }),
-  run: ({ child, childAge, request, attendees, ...rest }) =>
+  run: ({ child, childAge, request, program, attendees, ...rest }) =>
     Effect.gen(function* () {
       if (attendees === undefined && rest.household === undefined)
         return yield* invalidUsage('informe attendees ou household')
-      const output = yield* recommendSession({
+      const asked = yield* withPersonIds({
         ...rest,
         attendees: attendees ?? [],
         request: request ?? null,
@@ -476,6 +542,9 @@ export default defineTool({
             ? { child: 0 }
             : {}),
       })
+      const output = yield* recommendSession(
+        program === undefined ? asked : yield* withProgram(program, asked),
+      )
       const result = yield* withWatchProviders({
         ...output,
         films: yield* withFilmFacts(output.films),

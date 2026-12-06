@@ -157,9 +157,11 @@ describe('editSessionRequest', () => {
       attendees: ['dono'],
       count: 10,
       similar: [ESCREVER_CARTAS],
+      withPeople: ['Q9000001'],
       seriesOrder: 'all',
     })
     expect(first.constraints['similar']).toBeDefined()
+    expect(first.constraints['with_person']).toBeDefined()
 
     const edited = plain(
       await fixture.ok(
@@ -170,6 +172,7 @@ describe('editSessionRequest', () => {
     )
 
     expect(edited.constraints['similar']).toBeUndefined()
+    expect(edited.constraints['with_person']).toBeUndefined()
     expect(edited.constraints['series_order']?.['mode']).toBe('previous')
   })
 
@@ -227,6 +230,8 @@ describe('editSessionRequest', () => {
       maxDuration: 130,
       minDuration: 80,
       noSlow: true,
+      minRating: 7,
+      minVotes: 1000,
       noViolence: true,
       tags: ['enemies to lovers'],
       similar: [ESCREVER_CARTAS],
@@ -244,43 +249,44 @@ describe('editSessionRequest', () => {
       maxDuration: 130,
       minDuration: 80,
       noSlow: true,
+      minRating: 7,
+      minVotes: 1000,
       noViolence: true,
       tags: ['enemies to lovers'],
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
   })
-})
 
-describe('editSessionRequest, with Só o que temos (#496)', () => {
-  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-
-  test('the draft carries the services, and an edit without them turns it off', async () => {
+  test("the draft brings Com fulano's people (#649)", async () => {
     const fixture = useFixture()
-    const first = plain(
-      await fixture.ok(
-        recommendSession({
-          attendees: ['dono'],
-          count: 5,
-          onlyOurs: { services: [8] },
-        }),
-        TMDB,
-      ),
-    )
-    const id = first.session.id
+    const first = await open(fixture, {
+      attendees: ['dono'],
+      withPeople: ['Q9000001'],
+    })
 
-    const draft = await fixture.ok(sessionRequestEditDraft(id))
-    expect(draft.onlyOurs).toEqual({ services: [8] })
+    const draft = await fixture.ok(sessionRequestEditDraft(first.session.id))
 
-    const kept = plain(
-      await fixture.ok(editSessionRequest(id, draft), TMDB, AS_DONO),
-    )
-    expect(kept.constraints['only_ours']).toMatchObject({ services: [8] })
+    expect(draft.withPeople).toEqual(['Q9000001'])
+  })
+
+  test('a Nota mínima the edit asks drops the kept films below it', async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, { attendees: ['dono'] })
 
     const edited = plain(
-      await fixture.ok(editSessionRequest(id, { moods: [] }), TMDB, AS_DONO),
+      await fixture.ok(
+        editSessionRequest(first.session.id, { moods: [], minRating: 8 }),
+        undefined,
+        AS_DONO,
+      ),
     )
-    expect(edited.constraints['only_ours']).toBeUndefined()
+
+    // Only Obra-Prima (8,5) has a rating that high in the fixture.
+    expect(edited.films.map((f) => f.title)).toEqual(['Obra-Prima'])
+    expect(edited.dropped).toContainEqual(
+      expect.objectContaining({ id: first.films[0]!.id, cause: 'constraint' }),
+    )
   })
 })
 
@@ -319,5 +325,37 @@ describe('editSessionRequest with the Presentes (#548)', () => {
     )
 
     expect(edited.attendees).toEqual(['bruno', 'iara'])
+  })
+})
+
+describe('editSessionRequest, with Só o que temos (#496)', () => {
+  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+
+  test('the draft carries the services, and an edit without them turns it off', async () => {
+    const fixture = useFixture()
+    const first = plain(
+      await fixture.ok(
+        recommendSession({
+          attendees: ['dono'],
+          count: 5,
+          onlyOurs: { services: [8] },
+        }),
+        TMDB,
+      ),
+    )
+    const id = first.session.id
+
+    const draft = await fixture.ok(sessionRequestEditDraft(id))
+    expect(draft.onlyOurs).toEqual({ services: [8] })
+
+    const kept = plain(
+      await fixture.ok(editSessionRequest(id, draft), TMDB, AS_DONO),
+    )
+    expect(kept.constraints['only_ours']).toMatchObject({ services: [8] })
+
+    const edited = plain(
+      await fixture.ok(editSessionRequest(id, { moods: [] }), TMDB, AS_DONO),
+    )
+    expect(edited.constraints['only_ours']).toBeUndefined()
   })
 })

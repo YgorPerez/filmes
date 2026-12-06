@@ -127,6 +127,7 @@ describe('recomendar opens the Session', () => {
       chosen_in_recommendation: null,
       feedback: null,
       opened_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/u),
+      join_code: expect.stringMatching(/^[A-Z2-9]{6}$/u),
     })
   })
 })

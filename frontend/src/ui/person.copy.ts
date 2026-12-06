@@ -268,6 +268,9 @@ export const PERSON = {
       removido: 'Já visto tirado.',
       editado: 'Já visto editado.',
     },
+    favoritos: {
+      gravado: 'Favoritos gravados.',
+    },
   } satisfies Record<string, Partial<Record<PersonNotice, string>>>,
   /** What the last form did, by her name (#273): every Pessoa is not
    * "ela". */

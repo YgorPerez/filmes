@@ -42,6 +42,7 @@ export {
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
+export { personIds } from './catalog/person-name.ts'
 export {
   BROWSE_LIMIT,
   BROWSE_LIMIT_MAX,
@@ -56,10 +57,33 @@ export {
   type BrowseSort,
 } from './catalog/browse.ts'
 export {
+  AWARD_STATUSES,
+  type AwardOption,
+  type AwardStatus,
+  type CuratedListOption,
+  type TopRatedOption,
+} from './catalog/browse-shelves.ts'
+export {
   type BrowseService,
   type BrowseStreaming,
 } from './catalog/browse-streaming.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
+export {
+  releases,
+  RELEASES_AFTER,
+  RELEASES_BEFORE,
+  type Release,
+  type Releases,
+  type ReleaseSort,
+  type ReleasesRequest,
+} from './catalog/releases.ts'
+export {
+  shelves,
+  type Shelf,
+  type ShelfKey,
+  type Shelves,
+  type ShelvesRequest,
+} from './recommendation/shelves.ts'
 export {
   filmCard,
   type FilmCard,
@@ -67,11 +91,11 @@ export {
 } from './catalog/film-card.ts'
 export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
 export {
-  watchProviders,
-  withWatchProviders,
-  type FilmWatchProviders,
-  type WatchProvidersRequest,
-} from './catalog/watch-providers.ts'
+  contentNotes,
+  type ContentNote,
+  type ContentNotes,
+  type ContentNotesRequest,
+} from './catalog/content-notes.ts'
 export {
   filmDetails,
   type CastMember,
@@ -104,6 +128,12 @@ export {
   type NameRoleFilms,
 } from './catalog/name-page.ts'
 export {
+  watchProviders,
+  withWatchProviders,
+  type FilmWatchProviders,
+  type WatchProvidersRequest,
+} from './catalog/watch-providers.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
@@ -115,7 +145,20 @@ export {
   type MyData,
   type MyDataInput,
 } from './export/my-data.ts'
+export {
+  restoreMyData,
+  type RestoreCounts,
+  type RestoreInput,
+  type RestoreReport,
+} from './imports/restore.ts'
 export { resolveAttendees } from './recommendation/attendees.ts'
+export {
+  predictionBreakdown,
+  type ExplainedPrediction,
+  type PredictionBreakdown,
+  type PredictionBreakdownRequest,
+  type PredictionSpread,
+} from './recommendation/prediction-breakdown.ts'
 export {
   attributionsOf,
   CREDITS,
@@ -200,9 +243,17 @@ export {
 } from './recommendation/panel.ts'
 export {
   readPresets,
+  type ListedPreset,
   type Preset,
   type PresetFields,
 } from './recommendation/presets.ts'
+export {
+  presets,
+  programRemove,
+  programSave,
+  withProgram,
+  type ProgramSaveInput,
+} from './recommendation/programs.ts'
 export {
   mergeReadFields,
   readRequest,
@@ -425,6 +476,18 @@ export {
   type Tonight,
 } from './sessions/tonight.ts'
 export {
+  surpriseDraw,
+  type SurpriseDraw,
+  type SurpriseDrawRequest,
+} from './sessions/surprise.ts'
+export {
+  JOIN_CODE_ALPHABET,
+  JOIN_CODE_LENGTH,
+  sessionByCode,
+  type JoinCodeMatch,
+} from './sessions/join-code.ts'
+export { sessionJoinCode } from './sessions/join-code-on-demand.ts'
+export {
   addHouseholdMember,
   createHousehold,
   deleteHousehold,
@@ -458,6 +521,18 @@ export {
   type HouseholdSession,
   type MemberSatisfaction,
 } from './households/history.ts'
+export {
+  COLLECTION_FORMATS,
+  type CollectionFormat,
+} from './households/collection-file.ts'
+export {
+  addToCollection,
+  householdCollection,
+  removeFromCollection,
+  type AddToCollectionInput,
+  type CollectionFilmJson,
+  type CollectionJson,
+} from './households/collection.ts'
 export {
   castVotes,
   votedBy,
@@ -502,9 +577,11 @@ export {
 } from './notifications/subscriptions.ts'
 export { deviceLabel } from './notifications/device.ts'
 export type {
+  FilmNotification,
   Notification,
   NotificationKind,
   NotificationTarget,
+  SessionNotification,
 } from './notifications/Notification.ts'
 export {
   lastActivity,
@@ -688,6 +765,31 @@ export {
   type VetoJson,
 } from './people/actions.ts'
 export {
+  FAVORITES_MAX,
+  favoritesSet,
+  type FavoriteJson,
+  type FavoritesSetInput,
+} from './people/favorites.ts'
+export {
+  stremioAnswer,
+  stremioConnect,
+  stremioDisconnect,
+  stremioOpened,
+  stremioOwner,
+  stremioQuestions,
+  stremioStatus,
+  type StremioAnswerInput,
+  type StremioConnected,
+  type StremioQuestion,
+  type StremioStatus,
+} from './stremio/stremio.ts'
+export {
+  STREMIO_CATALOGS,
+  stremioCatalog,
+  type StremioCatalogKey,
+  type StremioFilm,
+} from './stremio/catalogs.ts'
+export {
   adjustmentId,
   DB_LEVELS,
   DB_LINKS,
@@ -790,6 +892,7 @@ export {
   type SkipSetupInput,
   type SkipSetupResult,
 } from './people/setup.ts'
+export { fewRatings, type FewRatingsRequest } from './people/rating-scale.ts'
 export {
   peopleCounts,
   personDelete,
@@ -957,6 +1060,30 @@ export {
   type ImdbImportInput,
   type ImdbOutside,
 } from './imports/imdb.ts'
+export {
+  importMappedCsv,
+  PREVIEW_ROWS,
+  type CsvDryRun,
+  type CsvImported,
+  type CsvImportInput,
+  type CsvOutside,
+  type CsvPreview,
+  type PreviewRow,
+  type PreviewStatus,
+} from './imports/csv-mapped.ts'
+export {
+  importNetflix,
+  type NetflixFactCounts,
+  type NetflixImport,
+  type NetflixImportInput,
+} from './imports/netflix.ts'
+export {
+  CSV_FILE_KINDS,
+  CSV_SCALES,
+  type CsvFileKind,
+  type CsvMapping,
+  type CsvScale,
+} from './imports/csv-mapped-file.ts'
 export {
   importSimkl,
   type SimklFactCounts,

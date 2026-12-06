@@ -304,6 +304,84 @@ describe('recommend', () => {
     assert.deepEqual(output.constraints.no_violence, { removed: 0 })
   })
 
+  test('minRating and minVotes drop the films below them', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      minRating: 7.5,
+      minVotes: 1000,
+    })
+
+    // Only Obra-Prima (8,5, 1.000 votes) has that rating in the fixture.
+    assert.deepEqual(titles(output), ['Obra-Prima'])
+    assert.equal(output.constraints.min_rating.rating, 7.5)
+  })
+
+  test('withPeople takes a name or a QID and keeps only their films', async () => {
+    const { ok } = await connect(useFixture())
+
+    const byName = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      withPeople: ['Rita Lobo'],
+    })
+    const byId = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      withPeople: ['Q9001902'],
+    })
+
+    // Escala em Lisboa has her past the first 3 credits.
+    assert.deepEqual(
+      new Set(titles(byName)),
+      new Set(['Ponte Aérea', 'Voo Noturno', 'Escala em Lisboa']),
+    )
+    assert.deepEqual(titles(byId), titles(byName))
+    assert.deepEqual(byName.constraints.with_person.people, ['Q9001902'])
+    assert.deepEqual(byName.shortfall.people, ['Rita Lobo'])
+  })
+
+  test('a name of two people is refused with both, and one of none is unknown_target', async () => {
+    const { call } = await connect(useFixture())
+
+    assert.match(
+      failureText(
+        await call('recommend', {
+          attendees: ['dono'],
+          withPeople: ['Lia Moura'],
+        }),
+      ),
+      /Q9000006.*Q9006701|Q9006701.*Q9000006/,
+    )
+    assert.match(
+      failureText(
+        await call('recommend', {
+          attendees: ['dono'],
+          withPeople: ['Ninguém Daqui'],
+        }),
+      ),
+      /unknown_target/,
+    )
+  })
+
+  test('a minRating off the 0,5 steps is refused before the engine', async () => {
+    const { call } = await connect(useFixture())
+
+    assert.match(
+      failureText(
+        await call('recommend', { attendees: ['dono'], minRating: 8.3 }),
+      ),
+      /minRating/,
+    )
+  })
+
+    // The Dono of the fixture has no watchlist: nothing passes.
+    assert.ok(output.constraints.watchlist_only.removed > 0)
+    assert.deepEqual(titles(output), [])
+  })
+
   test('keep leaves the kept film in its place and says what left', async () => {
     const { ok } = await connect(useFixture())
     const first = await ok('recommend', { attendees: ['dono', 'iara'] })

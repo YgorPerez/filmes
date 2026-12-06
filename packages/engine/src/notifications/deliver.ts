@@ -37,6 +37,10 @@ export interface Tally {
   failed: number
 }
 
+/** What the Aviso is about, for the log. */
+const subject = (notification: Notification) =>
+  notification.session ?? notification.film
+
 /** One Aviso to every browser of hers that takes its kind. */
 const deliver = (
   notification: Notification,
@@ -49,12 +53,16 @@ const deliver = (
       (s) => takesKind(s, notification.kind),
     )
     if (browsers.length === 0) return
-    const mark = {
-      kind: notification.kind,
-      session: notification.session,
-      person: notification.person,
-    }
-    if (!(yield* markNotified({ ...mark, date }))) return
+    // An Aviso about a film was remembered by its kind (the Chegou).
+    const mark =
+      notification.session === null
+        ? null
+        : {
+            kind: notification.kind,
+            session: notification.session,
+            person: notification.person,
+          }
+    if (mark !== null && !(yield* markNotified({ ...mark, date }))) return
     let reached = false
     let failed = false
     for (const browser of browsers) {
@@ -71,11 +79,11 @@ const deliver = (
         failed = true
         tally.failed++
         yield* Effect.logWarning(
-          `notifications: ${notification.kind} for ${notification.person} in ${notification.session} failed on ${browser.device}`,
+          `notifications: ${notification.kind} for ${notification.person} in ${subject(notification)} failed on ${browser.device}`,
         )
       }
     }
-    if (!reached && failed) yield* unmarkNotified(mark)
+    if (!reached && failed && mark !== null) yield* unmarkNotified(mark)
   })
 
 /** Each Aviso, marked on `date`, to her browsers; one that fails on the
@@ -94,7 +102,7 @@ export const deliverAll = (
           Effect.andThen(
             Effect.sync(() => tally.failed++),
             Effect.logError(
-              `notifications: ${notification.kind} for ${notification.person} in ${notification.session}`,
+              `notifications: ${notification.kind} for ${notification.person} in ${subject(notification)}`,
               cause,
             ),
           ),

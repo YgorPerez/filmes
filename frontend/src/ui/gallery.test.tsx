@@ -23,6 +23,9 @@ const OPTIONS: GalleryView['options'] = {
     { id: 8, name: 'Netflix' },
     { id: 337, name: 'Disney+' },
   ],
+  curatedLists: [],
+  awards: [],
+  topRated: { size: 250, minVotes: 25000 },
 }
 
 const GALLERY: GalleryView = {
@@ -130,6 +133,19 @@ it('has every filter in a GET form to the Galeria, with what the address says', 
   expect(screen.getByRole('button', { name: 'Filtros · 2' }).textContent).toBe(
     'Filtros · 2',
   )
+})
+
+it('keeps a vote count the address asks for outside the choices', () => {
+  render(<GalleryScreen gallery={GALLERY} search={{ votos: 500 }} />)
+  const votes = within(filters()).getByLabelText('Votos no IMDb')
+
+  expect(votes).toHaveProperty('value', '500')
+  expect(
+    within(votes).getByRole('option', {
+      name: '500 ou mais',
+      hidden: true,
+    }),
+  ).toBeTruthy()
 })
 
 it('with the JavaScript, applies the filters at once and goes back to the first page', async () => {

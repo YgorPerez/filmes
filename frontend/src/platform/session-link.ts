@@ -16,6 +16,7 @@ import {
   readSession,
   sessionDuration,
   sessionGuests,
+  sessionJoinCode,
   sessionVersions,
   sessionVoters,
   shownFilms,
@@ -93,6 +94,9 @@ export type SessionLinkView = {
   /** The Lista da Casa of the Session's Casa (#502), when the chosen
    * Presente is in it, and the Dono who signs her changes to it. */
   wanted?: { list: WantedList; signer: string }
+  /** Todos toparam (#647): the films every Presente sent a yes to, in the
+   * group order, while no Dono confirmed tonight's film; absent with none. */
+  allYes?: string[]
 }
 
 /** Tonight's film on the link. */
@@ -189,6 +193,25 @@ async function openSession(engine: Engine, session: string) {
   return result.output.frontmatter
 }
 
+/** The Presente the link names, when the link is good, its Session open
+ * and she is among its Presentes; never the Dono who opened it, whom the
+ * link alone does not speak for (#376). */
+export async function linkAttendee(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+): Promise<string | null> {
+  const session = signed(search, database)
+  if (session === null || !search.presente) return null
+  const front = await openSession(engine, session)
+  if (!front) return null
+  const owner = yamlToJson(front.get('owner') ?? null)
+  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  return search.presente !== owner && attendees.includes(search.presente)
+    ? search.presente
+    : null
+}
+
 /** The shareable address of `session`, signed, with `person` chosen when
  * given (the Convite, #585): no check of who asks.
  * The MCP's `billboard` tool checks that itself (#396). */
@@ -219,11 +242,21 @@ export async function issueSessionLink(
   return signedSessionLink(session, database, origin)
 }
 
+/** The open Session's join code (#646), given now when it has none; null
+ * when the engine could not (the Cartaz shows the QR alone). */
+export async function joinCodeFor(
+  session: string,
+  engine: Engine,
+): Promise<string | null> {
+  const result = await engine.run(sessionJoinCode(session))
+  return result.exitCode === 0 ? result.output : null
+}
+
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 /** The Session whose signature `chave` carries, or null: the link was
  * issued for it. */
-function signed(
+export function signed(
   { sessao, chave }: SessionLinkSearch,
   database: string,
 ): string | null {
@@ -348,23 +381,26 @@ async function screenOf(
   }
 }
 
-/** Hoje é este for `person` (#398): none while some Presente has not
- * voted and no Dono confirmed. */
+/** Hoje é este for `person` (#398), none while some Presente has not
+ * voted and no Dono confirmed, and Todos toparam (#647). */
 async function tonightFor(
   front: YamlMapping,
   session: string,
   { person, owner: opener }: LinkPerson,
   engine: Engine,
-): Promise<{ tonight?: LinkTonight }> {
+): Promise<{ tonight?: LinkTonight; allYes?: string[] }> {
   const tonight = tonightOf(front)
-  if (tonight === null || (!tonight.confirmed && tonight.waiting.length > 0))
-    return {}
+  if (tonight === null) return {}
+  const allYes =
+    tonight.allYes.length > 0 ? { allYes: [...tonight.allYes] } : {}
+  if (!tonight.confirmed && tonight.waiting.length > 0) return allYes
   const made = await engine.run(
     billboardModel(opener ? { session } : { session, viewers: [person] }),
     { owner: person },
   )
   const model = made.exitCode === 0 ? made.output.tonight : undefined
   return {
+    ...allYes,
     tonight: {
       film: tonight.film,
       title: model?.title ?? tonight.title,

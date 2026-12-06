@@ -260,7 +260,7 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   await expect(
     page.getByRole('form', { name: LETTERBOXD_UPLOAD }).getByRole('alert'),
   ).toContainText(
-    'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl nem do TV Time.',
+    'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
   )
 
   await upload(
@@ -313,7 +313,79 @@ test('the Dono imports an IMDb ratings CSV', async ({ page }, info) => {
   )
   await expect(section(page, RESULTS)).toContainText('IMDb: 3 Notas')
   await snap(page, info, 'importar-imdb')
-  expect((await importsOf('nina')).imdb).toEqual({ ratings: 3 })
+  expect((await importsOf('nina')).imdb).toEqual({ ratings: 3, watchlist: 0 })
+})
+
+test('the Dono imports an IMDb Watchlist CSV', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'Tales is the phone’s')
+  await addPerson('Tales')
+  await loginAsBruno(page)
+  await page.goto('/importar/tales')
+
+  await upload(
+    page,
+    'WATCHLIST.csv',
+    readFileSync(join(FIXTURE, 'imdb/teo-watchlist.csv')),
+    'text/csv',
+    'outro',
+  )
+  await expect(notice(page)).toHaveText(
+    'O CSV do IMDb entrou: entraram 1 filme na watchlist. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+  )
+  await expect(section(page, RESULTS)).toContainText(
+    'IMDb: 1 filme na watchlist',
+  )
+  await snap(page, info, 'importar-imdb-watchlist')
+  expect((await importsOf('tales')).imdb).toEqual({ ratings: 0, watchlist: 1 })
+})
+
+test('the Dono maps another CSV, sees its preview and imports it', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Celia is the desktop’s')
+  await addPerson('Celia')
+  await loginAsBruno(page)
+  await page.goto('/importar/celia')
+
+  const form = page.getByRole('form', { name: 'Outro CSV' })
+  const file = {
+    name: 'planilha.csv',
+    mimeType: 'text/csv',
+    // The film outside the Catálogo has its IMDb id: by its title alone it
+    // would wait in the queue, which the desktop's Letterboxd test needs
+    // empty when it decides Olga's films.
+    buffer: Buffer.from(
+      [
+        'Título;Ano;Nota;Data;IMDb',
+        'O Farol de Areia;2012;8;05/03/2025;',
+        'Maré Baixa;2016;10;2025-03-06;',
+        'Um Filme Que Ninguém Fez;1999;7;2025-03-07;tt0000001',
+      ].join('\n'),
+    ),
+  }
+  // A file picked before the page hydrates is never read on a busy machine:
+  // pick it again until its columns show.
+  await expect(async () => {
+    await form.locator('input[type=file]').setInputFiles(file)
+    await expect(
+      form.getByRole('combobox', { name: 'Título', exact: true }),
+    ).toHaveValue('Título', { timeout: 1000 })
+  }).toPass()
+  await form.getByRole('button', { name: 'Ver a prévia' }).click()
+  const preview = form.getByRole('table')
+  await expect(preview).toContainText('O Farol de Areia (2012)')
+  await expect(preview).toContainText('fora do Catálogo')
+  await snap(page, info, 'importar-csv-previa', form)
+  // The preview wrote nothing.
+  expect((await importsOf('celia')).imports).toEqual([])
+
+  await form.getByRole('button', { name: 'Importar', exact: true }).click()
+  await expect(notice(page)).toHaveText(
+    'O CSV entrou: entraram 2 Notas novas. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+  )
+  await expect(section(page, RESULTS)).toContainText('Outro CSV: 2 Notas')
+  await snap(page, info, 'importar-csv')
+  expect((await importsOf('celia')).csv).toMatchObject({ ratings: 2 })
 })
 
 test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
@@ -379,6 +451,42 @@ test('the Dono imports a TV Time backup', async ({ page }, info) => {
     seen: 3,
     stated: 0,
     watchlist: 1,
+  })
+})
+
+test('the Dono imports a Netflix viewing history', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Nadia is the desktop’s')
+  await addPerson('Nadia')
+  await loginAsBruno(page)
+  await page.goto('/importar/nadia')
+
+  // The fixture's history without the titles that wait in the shared
+  // queue: two films and two series episodes.
+  const history = readFileSync(
+    join(FIXTURE, 'netflix/NetflixViewingHistory.csv'),
+    'utf8',
+  )
+    .split(/\r?\n/)
+    .filter((line) => !/Reprise|Ninguém/.test(line))
+    .join('\n')
+  await upload(
+    page,
+    'NetflixViewingHistory.csv',
+    Buffer.from(history),
+    'text/csv',
+    'outro',
+  )
+  await expect(notice(page)).toHaveText(
+    'O histórico da Netflix entrou: entraram 2 Já vistos novos. 2 episódios de série ficaram de fora.',
+  )
+  await expect(section(page, RESULTS)).toContainText('Netflix: 2 Já vistos')
+  await snap(page, info, 'importar-netflix')
+  expect((await importsOf('nadia')).netflix).toEqual({
+    ratings: 0,
+    seen: 3,
+    stated: 0,
+    watchlist: 0,
+    series: 2,
   })
 })
 
@@ -507,7 +615,7 @@ test.describe('with the JavaScript off', () => {
       /\/meu-gosto\/importar\?erro=origem&de=letterboxd$/,
     )
     await expect(page.getByRole('alert')).toContainText(
-      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl nem do TV Time.',
+      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
     )
   })
 })

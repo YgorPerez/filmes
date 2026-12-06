@@ -272,6 +272,9 @@ export interface BillboardFilm {
   readonly nomination?: string
   /** "na lista da Casa (Iara pôs)" (#502), saved with the version. */
   readonly householdList?: string
+  /** "na coleção da Casa" (#656): Só o que temos let it in from the Casa's
+   * Coleção; saved with the version. */
+  readonly collection?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -324,6 +327,9 @@ export interface BillboardTonight {
    * voted, and the suggestion shows by itself; otherwise only a Dono who
    * asks for it sees it. */
   readonly waiting: ReadonlyArray<string>
+  /** Todos toparam (#647): the films every Presente sent a yes to, in the
+   * group order; they show at once. Empty once confirmed. */
+  readonly allYes: ReadonlyArray<string>
   /** Where to watch it in Brazil, its card's (#482); absent without a
    * card or where the card has none. */
   readonly watchProviders?: WatchProviders
@@ -621,15 +627,22 @@ const requestOf = (
         max_minutes: Number(yamlToJson(max)),
       }) ?? '',
     )
-  parts.push(`nota ${numberText(minRating)}+ no IMDb`)
-  parts.push(...texts(get(context, 'moods')))
   // A stored Restrição that no longer exists (an old Session's no_repeat)
   // does not show, nor the one the Session turns on by itself
   // (`out_of_session`): the Dono did not ask for it (#277).
   const stored = mappings(get(context, 'constraints')).map(
     (item) => yamlToJson(item) as StoredConstraint,
   )
+  // A Nota mínima asked (#648) says itself where the floor would.
+  const asked = stored.find((item) => item.name === 'min_rating')
+  parts.push(
+    asked
+      ? (askedConstraintLabel(asked) ?? '')
+      : `nota ${numberText(minRating)}+ no IMDb`,
+  )
+  parts.push(...texts(get(context, 'moods')))
   for (const item of stored) {
+    if (item === asked) continue
     const label = askedConstraintLabel(item)
     if (label) parts.push(label)
   }
@@ -920,6 +933,7 @@ const tonightCard = (
       section === undefined || section.kind === 'other' ? null : section.title,
     confirmed: tonight.confirmed,
     waiting: tonight.waiting,
+    allYes: tonight.allYes,
     ...(card?.watchProviders !== undefined && {
       watchProviders: card.watchProviders,
     }),
@@ -1029,6 +1043,7 @@ const filmCard = (
     const critics = labels('critics')
     const nomination = recorded?.get('nomination')
     const householdList = recorded?.get('household_list')
+    const collection = recorded?.get('collection')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -1065,6 +1080,7 @@ const filmCard = (
       ...(critics.length > 0 && { critics }),
       ...(typeof nomination === 'string' && { nomination }),
       ...(typeof householdList === 'string' && { householdList }),
+      ...(typeof collection === 'string' && { collection }),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(film, input.relayedByYou),

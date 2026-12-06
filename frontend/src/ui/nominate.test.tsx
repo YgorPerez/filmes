@@ -22,6 +22,8 @@ const FILM = {
   votes: 4000,
   rating: 7.4,
   directors: [],
+  brTitle: null,
+  originalTitle: null,
   exact: false,
   brTitle: null,
   originalTitle: null,
