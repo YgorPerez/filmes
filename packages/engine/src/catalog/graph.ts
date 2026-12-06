@@ -88,14 +88,15 @@ const loadIds = (db: Connection, catalog: string, dumps: Dumps) =>
 const loadLabels = (db: Connection, catalog: string, dumps: Dumps) =>
   forEachRow(catalog, dumps, 'wikidata-rotulos', (rows) =>
     db.runMany(
-      `INSERT INTO rotulos_wikidata (item, pt, en, mul, codigo)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO rotulos_wikidata (item, pt, pt_br, en, mul, codigo)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (item) DO UPDATE SET pt = COALESCE(excluded.pt, pt),
+           pt_br = COALESCE(excluded.pt_br, pt_br),
            en = COALESCE(excluded.en, en), mul = COALESCE(excluded.mul, mul),
            codigo = COALESCE(excluded.codigo, codigo)`,
       rows.map((row) => [
         lastSegment(row['valor']),
-        ...(['pt', 'en', 'mul', 'codigo'] as const).map(
+        ...(['pt', 'ptbr', 'en', 'mul', 'codigo'] as const).map(
           (field) => row[field]?.value ?? null,
         ),
       ]),

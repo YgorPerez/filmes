@@ -4,6 +4,7 @@
 
 ALTER TABLE filmes ADD COLUMN titulo_original TEXT;  -- originalTitle do IMDb
 ALTER TABLE filmes ADD COLUMN titulo_br TEXT;        -- pela prioridade de `steps/titles.ts`
+ALTER TABLE rotulos_wikidata ADD COLUMN pt_br TEXT;  -- rótulo pt-br do Wikidata (#467)
 
 -- A ordem das linhas de uma Fonte é a preferência entre os títulos dela.
 CREATE TABLE titulos (
