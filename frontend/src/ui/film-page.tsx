@@ -9,6 +9,7 @@ import { FILM_PAGE } from './film-page.copy'
 import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
 import { FilmCover } from './kit/film-cover'
+import { FilmTitle } from './kit/film-title'
 
 // The film page (#472), `/filme/<id>`: the poster, the titles, the chips
 // and the IMDb as the film sheet has them, the synopsis whole, the credits
@@ -75,12 +76,12 @@ function FilmHeader({ page }: { page: FilmPage }) {
         className="w-full self-start"
       />
       <div className="flex min-w-0 flex-col gap-sm">
-        <h1 className="font-display text-page-title text-balance">
-          {page.title}
-        </h1>
-        {page.originalTitle && (
-          <p className="text-meta text-ink-2">{page.originalTitle}</p>
-        )}
+        <FilmTitle
+          as="h1"
+          title={page.title}
+          original={page.originalTitle}
+          titleClassName="font-display text-page-title text-balance"
+        />
         <FilmChips page={page} />
       </div>
     </div>

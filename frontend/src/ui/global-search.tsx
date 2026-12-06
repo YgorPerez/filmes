@@ -12,6 +12,7 @@ import { Icon } from './kit/icon'
 import { useLiveSearch } from './kit/live-search'
 import { filmItem, nameItem, searchPath, type SearchItem } from './search-items'
 import { SEARCH } from './search.copy'
+import { FilmTitle } from './kit/film-title'
 
 // The search box of the top bar (#476), on every Dono page. Before the
 // JavaScript, a GET form to `/buscar?q=`. With it, a combobox (ARIA 1.2,
@@ -34,7 +35,14 @@ const optionsOf = (answer: SearchAnswer | null): SearchItem[] => {
   return [
     ...films.slice(0, FILMS).map(filmItem),
     ...people.slice(0, NAMES).map(nameItem),
-    { key: 'all', href: searchPath(query), title: SEARCH.all(query), meta: '' },
+    {
+      key: 'all',
+      href: searchPath(query),
+      title: SEARCH.all(query),
+      year: null,
+      original: null,
+      meta: '',
+    },
   ]
 }
 
@@ -199,7 +207,12 @@ function Options({
             index === active ? 'bg-surface-2' : ''
           }`}
         >
-          <span className="font-semibold">{option.title}</span>
+          <FilmTitle
+            title={option.title}
+            year={option.year}
+            original={option.original}
+            titleClassName="font-semibold"
+          />
           {option.meta !== '' && (
             <span className="text-meta text-ink-2">{option.meta}</span>
           )}

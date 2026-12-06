@@ -9,6 +9,7 @@ import { RowArrow } from './kit/row-arrow'
 import { Alert } from './kit/status'
 import { filmItem, nameItem, type SearchItem } from './search-items'
 import { SEARCH } from './search.copy'
+import { FilmTitle } from './kit/film-title'
 
 // `/buscar?q=` (#476), where Enter in the top bar's box leads: the films
 // and the directors, writers and actors of the Catálogo that the text
@@ -99,7 +100,12 @@ function Rows({ title, items }: { title: string; items: SearchItem[] }) {
             className="flex min-h-touch items-center gap-md px-lg py-sm text-ink no-underline hover:bg-surface-2"
           >
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="font-semibold">{item.title}</span>
+              <FilmTitle
+                title={item.title}
+                year={item.year}
+                original={item.original}
+                titleClassName="font-semibold"
+              />
               {item.meta !== '' && (
                 <span className="text-meta text-ink-2">{item.meta}</span>
               )}
