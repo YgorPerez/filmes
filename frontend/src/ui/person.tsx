@@ -48,6 +48,7 @@ import {
 } from './person-parts'
 import { MyStartSections, type MyStart } from './my-start'
 import { CompatibilitySection } from './person-compatibility'
+import { FavoritesSlip } from './person-favorites'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PERSON } from './person.copy'
@@ -253,6 +254,15 @@ function PersonColumns({
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
+  const favorites = (
+    <FavoritesSlip
+      slug={slug}
+      favorites={page.favorites}
+      own={own}
+      open={posted === 'favoritos' || undefined}
+      status={<SpotStatus id="favoritos" />}
+    />
+  )
   const notes = (
     <NotesAndCompatibility
       slug={slug}
@@ -272,11 +282,13 @@ function PersonColumns({
             start={start}
             pending={pending}
             taste={taste}
+            favorites={favorites}
             notes={notes}
           />
         ) : (
           <>
             <div className={column}>
+              {favorites}
               <Taste slug={slug} page={page} />
             </div>
             <div className={column}>
@@ -306,6 +318,7 @@ function OwnColumns({
   start,
   pending,
   taste,
+  favorites,
   notes,
 }: {
   slug: string
@@ -313,12 +326,14 @@ function OwnColumns({
   start?: MyStart
   pending: number
   taste: TasteSummary | null
+  favorites: ReactNode
   notes: ReactNode
 }) {
   return (
     <>
       <div className={column}>
         <Glance page={page} start={start} pending={pending} taste={taste} />
+        {favorites}
         {notes}
       </div>
       <div className={column}>
