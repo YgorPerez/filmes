@@ -1,7 +1,8 @@
 // Só o que temos from a Casa (#500) over the build, on the fixture copy:
 // a Casa with Serviços, Nova Sessão from it with the chip on, and the
 // Cartaz says it at the top. TMDB answers from the recordings. The two
-// projects run at once on the same copy, so each one makes its own Casa.
+// projects run at once on the same copy, so each one makes its own Casa,
+// and a retry another: the first attempt's Casa is still there.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen there.
 
 import { listSessions } from '@filmes/engine'
@@ -15,7 +16,7 @@ test.beforeEach(async ({ page }, info) => {
 test('a Casa with services opens a Session with Só o que temos, and the Cartaz says it', async ({
   page,
 }, info) => {
-  const name = `Nosso ${info.project.name}`
+  const name = `Nosso ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`
   await loginAsBruno(page)
   await page.goto('/casas/nova')
   await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
@@ -35,11 +36,14 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await snap(page, info, 'casa-padroes-so-o-que-temos')
 
   await page.goto('/sessoes/nova')
-  await page
+  const casa = page
     .getByRole('region', { name: 'Casa' })
-    .getByRole('button', { name })
-    .click()
+    .getByRole('button', { name, exact: true })
+  await casa.click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  // The URL changes before the loader answers: the form filled from the
+  // Casa takes the old one's place (and closes Mais opções) only then.
+  await expect(casa).toHaveAttribute('aria-pressed', 'true')
   await page.getByText('Mais opções', { exact: true }).click()
   await page.getByRole('checkbox', { name: 'Só o que temos' }).check()
   await expect(page.getByText(`Netflix, da ${name}`)).toBeVisible()
