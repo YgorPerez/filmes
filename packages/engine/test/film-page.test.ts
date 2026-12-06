@@ -1,6 +1,6 @@
 // The film page (#472): everything the Catálogo knows of one film, and,
 // for whoever looks, her own Fatos on it and why she would like it.
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
@@ -8,10 +8,16 @@ import {
   personSeen,
   personState,
   personVeto,
-  rebuild,
   type Vars,
 } from '../src/index.ts'
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
+import { titledCatalog } from './titled-catalog.ts'
+
+/** O Farol de Areia with an original title and an IMDb BR title. */
+const FAROL = {
+  originals: { tt9000101: 'The Sand Lighthouse' },
+  titles: [['tt9000101', 'O Farol', 'IMDb BR']] as const,
+}
 
 /** Taste neighbours the small fixture can give: 3 of them, 5 films in
  * common, as in the bet's tests. */
@@ -206,33 +212,7 @@ test('a Nota written on the site, with the fato_id that edits it', async () => {
 
 test('the Brazilian title first, the original below it', async () => {
   const fixture = useFixture()
-  // The title sources go in a copy of the catalog, as in
-  // catalog-titles.test.ts: the recorded `evaluate` reports hash the shared
-  // one.
-  const catalog = join(fixture.root, 'catalogo')
-  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
-  const films = join(catalog, 'filmes.csv')
-  writeFileSync(
-    films,
-    readFileSync(films, 'utf8')
-      .split('\n')
-      .map((line, i) =>
-        line === ''
-          ? line
-          : i === 0
-            ? `${line},titulo_original`
-            : line.startsWith('tt9000101,')
-              ? `${line},The Sand Lighthouse`
-              : `${line},`,
-      )
-      .join('\n'),
-  )
-  writeFileSync(
-    join(catalog, 'titulos.csv'),
-    'filme_id,titulo,fonte\ntt9000101,O Farol,IMDb BR\n',
-  )
-  const vars = { FILMES_CATALOGO: catalog }
-  await fixture.ok(rebuild, vars)
+  const vars = await titledCatalog(fixture, FAROL)
 
   const titled = await fixture.ok(filmPage({ id: 'tt9000101' }), vars)
   const plain = await fixture.ok(filmPage({ id: 'tt9000102' }), vars)

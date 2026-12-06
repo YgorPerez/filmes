@@ -30,6 +30,7 @@ import {
 } from './Person.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import type { DataStore } from '../data/DataStore.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** An Ajuste's elo, as the database keeps it. */
 export const DB_LINKS: Readonly<Record<Link, string>> = {
@@ -179,7 +180,10 @@ export const targetLabel = (
 ): Effect.Effect<string, EngineError | SqliteError> =>
   Effect.flatMap(
     target.startsWith('tt')
-      ? db.get('SELECT titulo AS label FROM filmes WHERE id = ?', target)
+      ? db.get(
+          `SELECT ${displayTitleSql('filmes')} AS label FROM filmes WHERE id = ?`,
+          target,
+        )
       : db.get('SELECT rotulo AS label FROM entidades WHERE id = ?', target),
     (row) =>
       row === undefined

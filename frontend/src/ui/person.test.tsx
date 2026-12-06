@@ -161,6 +161,7 @@ const IARA: PersonPage = {
     {
       filmId: 'tt9000401',
       title: 'Fronteira',
+      originalTitle: null,
       rating: 4,
       date: '2025-08-30',
       source: 'Letterboxd da Iara',
