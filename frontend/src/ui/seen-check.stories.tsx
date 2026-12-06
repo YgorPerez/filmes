@@ -24,7 +24,8 @@ export const ForEachPresente: Story = {
     ).toBeVisible()
     // Folded under one line per Presente, the Cartaz stays in view.
     await expect(canvas.getByText(SEEN_CHECK.summary('Iara', 3))).toBeVisible()
-    await expect(canvas.queryByRole('checkbox')).toBeNull()
+    for (const box of canvas.getAllByRole('checkbox', { hidden: true }))
+      await expect(box).not.toBeVisible()
   },
 }
 
