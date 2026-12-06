@@ -90,6 +90,10 @@ _Evitar_: filtro de nota, nota de corte
 A Restrição que tira o filme com menos votos no IMDb do que o pedido, acima do piso de 1.000. Não é o Clima conhecido, que só puxa a ordem.
 _Evitar_: popularidade mínima
 
+**Com fulano** [with person, `with_person`, `withPeople`]:
+A Restrição que deixa só os filmes com uma das pessoas pedidas ("algo do Kubrick", "um com a Fernanda Torres") na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. Não é o Parecido, que olha o filme, nem o Ajuste, que é gosto.
+_Evitar_: filtro de elenco, filtro de diretor
+
 **Clima** [mood, `Mood`]:
 O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido; `popularity`) é uma medida do filme, os votos do IMDb.
 _Evitar_: desejo, mood, preferência

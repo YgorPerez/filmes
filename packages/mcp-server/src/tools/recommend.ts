@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import {
+  personIds,
   recommendSession,
   SERIES_ORDER_MODES,
   withProgram,
@@ -25,6 +26,17 @@ export const MOODS = [
 const person = z
   .string()
   .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
+
+/** `asked` with the names in `withPeople` as QIDs (#649). */
+export const withPersonIds = <A extends { withPeople?: ReadonlyArray<string> }>(
+  asked: A,
+) =>
+  asked.withPeople === undefined
+    ? Effect.succeed(asked)
+    : Effect.map(personIds(asked.withPeople), (withPeople) => ({
+        ...asked,
+        withPeople,
+      }))
 
 export default defineTool({
   name: 'recommend',
@@ -251,6 +263,22 @@ export default defineTool({
           'parecidos, outros filmes enchem a lista depois deles, e `shortfall` diz isso. O pedido é da noite: não grava gosto. Com session, fica nos ' +
           'refazeres seguintes sem repetir; referências novas trocam a lista inteira',
       ),
+    withPeople: z
+      .array(z.string().trim().min(2))
+      .min(1)
+      .optional()
+      .describe(
+        '"algo do Kubrick", "um com a Fernanda Torres": pessoas do Catálogo, por nome ou QID do Wikidata (de search_catalog). ' +
+          'Só passa o filme com uma delas na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. ' +
+          'Nome de mais de uma pessoa é recusado com as opções; fora do Catálogo é unknown_target. Nunca afrouxa: `shortfall.people` ' +
+          'diz quando faltam filmes com elas. Com session, fica nos refazeres seguintes sem repetir; pessoas novas trocam a lista inteira',
+      ),
+    noWithPeople: z
+      .boolean()
+      .optional()
+      .describe(
+        'com session: tira o filtro de pessoas (withPeople) que a Sessão trazia',
+      ),
     seriesOrder: z
       .enum(SERIES_ORDER_MODES)
       .optional()
@@ -286,8 +314,12 @@ export default defineTool({
           ? { child: 0 }
           : {}),
     }
+    const resolved = withPersonIds(asked)
     return program === undefined
-      ? recommendSession(asked)
-      : Effect.flatMap(withProgram(program, asked), recommendSession)
+      ? Effect.flatMap(resolved, recommendSession)
+      : Effect.flatMap(
+          Effect.flatMap(resolved, (r) => withProgram(program, r)),
+          recommendSession,
+        )
   },
 })

@@ -19,6 +19,7 @@ import { noSlowReader } from './no-slow.ts'
 import { presetReader } from './preset.ts'
 import { similarReader } from './similar.ts'
 import { unseenReader } from './unseen.ts'
+import { withPersonReader } from './with-person.ts'
 import { yearReader } from './year.ts'
 
 export const READERS: ReadonlyArray<Reader> = [
@@ -35,6 +36,7 @@ export const READERS: ReadonlyArray<Reader> = [
   noMoodsReader,
   onlyMoodsReader,
   minRatingReader,
+  withPersonReader,
   countReader,
   similarReader,
   presetReader,
