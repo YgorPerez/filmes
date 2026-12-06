@@ -1298,7 +1298,12 @@ export {
   type CompareStats,
   type CompareStatsRequest,
 } from './stats/compare.ts'
-export type { FilmSet, StatsPeriod, Viewing } from './stats/film-set.ts'
+export type {
+  FilmSet,
+  StatsAudience,
+  StatsPeriod,
+  Viewing,
+} from './stats/film-set.ts'
 export {
   yearInReview,
   yearsInReview,
