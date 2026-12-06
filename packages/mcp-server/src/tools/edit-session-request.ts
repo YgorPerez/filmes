@@ -18,6 +18,7 @@ const fields = recommend.input.pick({
   noSlow: true,
   noMoods: true,
   onlyMoods: true,
+  watchlistOnly: true,
   similar: true,
   seriesOrder: true,
 })

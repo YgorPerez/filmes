@@ -18,12 +18,14 @@ import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls } from './billboard-card-marks'
 import { Icon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
+import { WatchProvidersBlock } from './watch-providers'
 
 // One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
 // with the price sticker (and NOVO on a film that came in with this
 // version, #380), the header (the synopsis, in English when TMDB has no
 // pt-BR one, #385; the IMDb and, when TMDB has one, the trailer on
-// YouTube: a link, never a player, #289), "Por que cada um
+// YouTube: a link, never a player, #289), "Onde assistir" when TMDB
+// knows the film (#482), "Por que cada um
 // vai gostar", opened by each Presente's Nota prevista (#326), and, while
 // the Session takes a reply, the marks (`billboard-card-marks.tsx`). A grid:
 // the case on the left (112px, 160px from 560px), the header on the right;
@@ -251,6 +253,10 @@ function Header({
         <p className="text-meta text-ink-2">{film.show}</p>
       )}
       <Chips film={film} />
+      {/* Who put the film forward (#506): no Fato, only who asked. */}
+      {film.nomination && (
+        <p className="font-display text-meta text-ink">{film.nomination}</p>
+      )}
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
           {[
@@ -495,6 +501,11 @@ export function BillboardCard({
         everyone={seen.length === people.length}
       />
       <Header film={film} id={`filme-${film.id}`} level={level} />
+      {film.watchProviders && (
+        <div className="col-span-2 border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+          <WatchProvidersBlock providers={film.watchProviders} />
+        </div>
+      )}
       <Why film={film} people={people} open={marks !== undefined} />
       {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
       {film.reactions && (

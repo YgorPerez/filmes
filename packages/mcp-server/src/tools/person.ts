@@ -19,6 +19,8 @@ import {
   REMOVABLE,
   STATEMENT_REACTIONS,
   unmarkEpisode,
+  watchlistAdd,
+  watchlistRemove,
 } from '@filmes/engine'
 import { z } from 'zod'
 import { defineTool, invalidUsage, ownerAuthor, personName } from '../tool.ts'
@@ -38,6 +40,8 @@ const ACTIONS = [
   'mark_episodes',
   'unmark_episode',
   'progress',
+  'watchlist_add',
+  'watchlist_remove',
 ] as const
 
 /** What each action cannot go without. */
@@ -56,6 +60,8 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   mark_episodes: ['person', 'show'],
   unmark_episode: ['person', 'episode'],
   progress: ['person'],
+  watchlist_add: ['person', 'film'],
+  watchlist_remove: ['person', 'film'],
 }
 
 /** Not an option, not blank. */
@@ -70,7 +76,8 @@ const input = z.object({
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
-        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio) ou progress (séries em andamento)',
+        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
+          'watchlist_add (pôr na lista do filmes) ou watchlist_remove (tirar da lista do filmes)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -99,7 +106,9 @@ const input = z.object({
     .string()
     .regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos')
     .optional()
-    .describe('alvo: o filme (tt...)'),
+    .describe(
+      'alvo: o filme (tt...); watchlist_add, watchlist_remove: o filme da lista',
+    ),
   entity: z
     .string()
     .regex(/^Q\d+$/, 'ID do Wikidata: Q seguido de dígitos')
@@ -368,6 +377,16 @@ const run = (i: Input) =>
         return yield* unmarkEpisode({ author, person, episode: i.episode! })
       case 'progress':
         return yield* progress({ person })
+      case 'watchlist_add':
+        return yield* watchlistAdd({
+          author,
+          person,
+          film: i.film!,
+          addedBy: 'dono',
+          ...dated,
+        })
+      case 'watchlist_remove':
+        return yield* watchlistRemove({ author, person, film: i.film! })
     }
   })
 
@@ -397,7 +416,11 @@ export default defineTool({
     'de hoje; o que veio de import ou do Feedback não se edita. ' +
     'mark_episodes: marca episódios de uma Série de TV (show) que a Pessoa viu, todos até upTo ou só episodes; um episódio ' +
     'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +
-    'próximo (a série que acabou sai); unmark_episode tira um episódio marcado por engano. Falta de campo é erro invalid_usage. ' +
+    'próximo (a série que acabou sai); unmark_episode tira um episódio marcado por engano. ' +
+    'watchlist_add: põe o filme (film) na lista do filmes da Pessoa, a Watchlist que ela tem no filmes, em nome do Dono; ' +
+    'conta a favor dela como a lista do Letterboxd ou do Trakt, até ela ver o filme. watchlist_remove: tira o filme da ' +
+    'lista do filmes; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time) se tira lá, e o erro ' +
+    'diz onde. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',
   input,
   run,

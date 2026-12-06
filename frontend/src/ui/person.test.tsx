@@ -214,6 +214,23 @@ async function open(region: HTMLElement, summary: string) {
   return { user, form: within(region).getByRole('form', { name: summary }) }
 }
 
+describe('the rating mode for a Pessoa she keeps (#571)', () => {
+  const rateLink = () =>
+    screen.queryByRole('link', { name: PERSON.notes.ratingMode('Iara') })
+
+  it('links a Pessoa below the minimum to the rating mode for her', () => {
+    show({ ...IARA, ratingMode: true })
+    expect(rateLink()?.getAttribute('href')).toBe(
+      '/galeria/avaliar?pessoa=iara',
+    )
+  })
+
+  it('has no link from the minimum on', () => {
+    show({ ...IARA, ratingMode: false })
+    expect(rateLink()).toBeNull()
+  })
+})
+
 describe('the target search (#447)', () => {
   beforeEach(() => {
     show()
@@ -1152,6 +1169,7 @@ const setupView = (
   state: Partial<Record<SetupStep, 'done' | 'skipped'>> = {},
 ): SetupView => ({
   ratings: 3,
+  fewRatings: true,
   steps: SETUP_STEPS.map((step) => ({
     step,
     done: state[step] === 'done',
@@ -1188,7 +1206,8 @@ describe('Meu gosto’s start', () => {
     expect(within(skipped).queryByText(/Conector/)).toBeNull()
     await userEvent.setup().click(resume)
     expect(link(skipped, 'Importar')).toBe('/meu-gosto/importar')
-    expect(link(skipped, 'Dar notas')).toBe('/meu-gosto/notas')
+    // 3 Notas, below the ruler's minimum: the rating mode (#571).
+    expect(link(skipped, 'Avaliar o que já vi')).toBe('/galeria/avaliar')
   })
 
   it('keeps a skipped connector behind its Retomar, not twice', async () => {
@@ -1500,11 +1519,33 @@ describe('Meu gosto in the second person', () => {
     expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
   })
 
+  it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#569)', () => {
+    const page: PersonPage = {
+      ...MY_PAGE,
+      seen: [
+        ...MY_PAGE.seen,
+        {
+          film: 'tt9000702',
+          title: 'A Última Estação',
+          rating: null,
+          date: '2026-11-20',
+          source: RATING_SCREEN_SOURCE,
+          factId: 'vistos:10',
+        },
+      ],
+    }
+    render(<PersonScreen slug="bruno" page={page} />)
+    const seen = section(PERSON.seen.title)
+    expect(within(seen).getByText('A Última Estação')).toBeTruthy()
+    expect(within(seen).queryByText('Fronteira')).toBeNull()
+  })
+
   it('names the next step after ten Notas', () => {
     const setup = (done: boolean): MyStart => ({
       mcpUrl: 'https://filmes.example/mcp',
       setup: {
         ratings: 10,
+        fewRatings: true,
         steps: SETUP_STEPS.map((step) => ({
           step,
           done: step !== 'connector' || done,

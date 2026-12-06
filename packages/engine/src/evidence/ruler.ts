@@ -432,3 +432,7 @@ export const isOlderThan = (
         (day.month === limit.month && day.day < limit.day)))
   )
 }
+
+/** "indicado por X" (#506) says who put the film forward: a fact of the
+ * Session, as exact as an award. It weighs nothing on the order. */
+export const nominationStrength = (): Strength => 'strong'

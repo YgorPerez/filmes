@@ -12,6 +12,7 @@
 // Server only.
 
 import {
+  peopleCounts,
   readPeople,
   listSessions,
   mergeReadFields,
@@ -50,7 +51,15 @@ import { pageReading, type PageReading } from './reading'
 
 /** A Pessoa as the Sessions screens name her. `owner`: she is the Dono
  * looking (the logged-in Pessoa), or, with no one logged in, any Dono. */
-export type SessionPerson = { person: string; name: string; owner: boolean }
+export type SessionPerson = {
+  person: string
+  name: string
+  owner: boolean
+  /** In the form's options only: she has fewer Notas than the ruler's
+   * minimum and the Dono who looks may rate for her (herself, or a Pessoa
+   * who is no Dono), so the form links her to the rating mode (#571). */
+  ratingMode?: true
+}
 
 /** A Session, as the list and its page show it. */
 export type SessionItem = {
@@ -167,12 +176,18 @@ export function sessionsFromEngine(
     async options() {
       const known = await people()
       if (known.exitCode !== 0) return known
+      const rateable = await rateableSlugs(engine, viewer)
+      if (rateable.exitCode !== 0) return rateable
       const moods = await run(readMoods)
       if (moods.exitCode !== 0) return moods
       const presets = await run(readPresets)
       if (presets.exitCode !== 0) return presets
       return ok({
-        people: known.output,
+        people: known.output.map((p) =>
+          rateable.output.has(p.person)
+            ? { ...p, ratingMode: true as const }
+            : p,
+        ),
         ...moodChoices(moods.output),
         presets: presets.output,
       })
@@ -189,6 +204,30 @@ export function sessionsFromEngine(
     },
     read: (text, owner) => run(readRequest({ text }), { owner }),
   }
+}
+
+/** The Pessoas below the ruler's minimum whom `viewer` may rate for in the
+ * rating mode: herself, and whoever is no Dono (#571). */
+async function rateableSlugs(
+  engine: Engine,
+  viewer: string | null,
+): Promise<Outcome<Set<string>>> {
+  const [listed, counts] = await Promise.all([
+    engine.run(readPeople),
+    engine.run(peopleCounts),
+  ])
+  if (listed.exitCode !== 0) return listed
+  if (counts.exitCode !== 0) return counts
+  const few = new Set(
+    counts.output.filter((c) => c.fewRatings === true).map((c) => c.person),
+  )
+  return ok(
+    new Set(
+      listed.output
+        .filter((p) => few.has(p.slug) && (!p.owner || p.slug === viewer))
+        .map((p) => p.slug),
+    ),
+  )
 }
 
 /** The outcome's value, or null (logged) when the engine failed. */
@@ -385,6 +424,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
       kind: asked.kind === 'show' ? 'show' : undefined,
+      watchlistOnly: asked.watchlistOnly,
     },
     reading: null,
   }

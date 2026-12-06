@@ -9,7 +9,7 @@
 // `quantos`, `pedido` (the Dono's words), and the Restrições: `duracao`
 // (minutes), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
-// `sem-lento`, `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
+// `sem-lento`, `sem-tristeza`, `so-das-listas` (checkboxes, #504), `sem-climas` (repeated, the
 // Climas turned away, #272, #346; a value may be a comma list), `serie` (`anterior` |
 // `todos` | `tanto-faz`, the Série na ordem, #165) and, on a new Session
 // only, `tipo` (`filme` | `serie`, films or Séries de TV, #512).
@@ -68,6 +68,7 @@ export type SessionRequestForm = {
   noSad?: boolean
   noMoods?: string[]
   onlyMoods?: string[]
+  watchlistOnly?: boolean
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
   /** Only for Séries de TV: films need no field. */
   kind?: 'show'
@@ -221,6 +222,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
+    watchlistOnly: checked(form, 'so-das-listas'),
     seriesOrder: seriesOrder(form),
   })
 
@@ -298,6 +300,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
+    watchlistOnly: checked(form, 'so-das-listas'),
     seriesOrder: seriesOrder(form),
     kind: kindOf(form),
   })
