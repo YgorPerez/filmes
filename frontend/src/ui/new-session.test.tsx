@@ -17,6 +17,7 @@ type Props = ComponentProps<typeof NewSession>
 type RequestOptions = NonNullable<Props['options']>
 type NewSessionDraft = NonNullable<Props['draft']>
 import { SESSIONS } from './sessions.copy'
+import { WITH_PEOPLE } from './with-people.copy'
 
 afterEach(cleanup)
 
@@ -178,6 +179,45 @@ describe('the Nova Sessão form, what it posts', () => {
     )
     expect(screen.getByLabelText(copy.minRating)).toHaveProperty('value', '9')
     expect(screen.getByLabelText(copy.minVotes)).toHaveProperty('value', '2500')
+  })
+})
+
+describe('the Nova Sessão form, Com (#650)', () => {
+  it('comes open with the people the name page sent, and posts them', () => {
+    render(<NewSession options={OPTIONS} withPeople="Q9000006" />)
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const fold = screen.getByText(WITH_PEOPLE.fold).closest('details')
+
+    expect(fold?.open).toBe(true)
+    expect(posted(form as HTMLFormElement)).toEqual({
+      ok: {
+        attendees: ['bruno'],
+        rule: 'default',
+        moods: [],
+        withPeople: ['Q9000006'],
+      },
+    })
+  })
+
+  it('keeps the people a draft asked, and stays folded with none', () => {
+    render(
+      <NewSession
+        options={OPTIONS}
+        draft={{
+          fields: { attendees: ['bruno'], withPeople: ['Q9000001'] },
+          reading: null,
+        }}
+      />,
+    )
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { withPeople: ['Q9000001'] },
+    })
+    cleanup()
+    show()
+    expect(screen.getByText(WITH_PEOPLE.fold).closest('details')?.open).toBe(
+      false,
+    )
   })
 })
 

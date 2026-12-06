@@ -72,7 +72,10 @@ it('searches a whole IMDb id as it is typed, and Enter there sends nothing', asy
   form().addEventListener('submit', sent)
 
   await user.click(screen.getByText(SESSIONS.form.searchFold))
-  await user.type(screen.getByRole('searchbox'), 'tt9000102{Enter}')
+  await user.type(
+    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    'tt9000102{Enter}',
+  )
 
   expect(
     await screen.findByRole('button', { name: 'Usar Maré Baixa (2015)' }),
@@ -124,7 +127,10 @@ it('names the films that came by id, and searches nothing under 2 letters', asyn
     }),
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
-  await user.type(screen.getByRole('searchbox'), 'm')
+  await user.type(
+    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    'm',
+  )
   expect(searched).toEqual(['tt9000102'])
 })
 
@@ -177,7 +183,12 @@ it.each([
 
 it('says the search failed when the server fails it', async () => {
   render(<NewSession options={OPTIONS} />)
-  await userEvent.setup().type(screen.getByRole('searchbox'), 'tt0000000')
+  await userEvent
+    .setup()
+    .type(
+      screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+      'tt0000000',
+    )
 
   expect((await screen.findByRole('alert')).textContent).toBe(
     CATALOG_SEARCH.refusals.indisponivel,
