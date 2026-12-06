@@ -302,7 +302,7 @@ describe('the pills of a Cartaz in reply', () => {
   })
 
   it('flip in place when the server took it, without sending the reply', async () => {
-    const fetch = vi.fn(
+    const fetch = vi.fn<typeof globalThis.fetch>(
       async () => new Response(JSON.stringify({ to: '/sessoes/x' })),
     )
     vi.stubGlobal('fetch', fetch)
