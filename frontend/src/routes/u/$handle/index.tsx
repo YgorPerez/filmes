@@ -5,8 +5,12 @@ import {
   profilePageNumber,
   readProfilePage,
 } from '#/content/profile'
+import { moderationSearch } from '#/content/moderation-form'
 import { FollowButton } from '#/ui/follow-button'
+import { HiddenNotice } from '#/ui/hidden-notice'
+import { ModerationStatus } from '#/ui/moderation-status'
 import { ProfileScreen } from '#/ui/profile'
+import { ProfileModeration } from '#/ui/profile-moderation'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
@@ -14,6 +18,8 @@ import { PublicNotFound, PublicShell } from '#/ui/shell'
 // shell with no tab marked, with the follow button on another's (#599). A
 // closed Perfil, a Pessoa without her own Conta and an unknown handle are
 // the same 404. Never indexed (`noindex`, in the head and the header).
+// Denunciar and Bloquear (#604) post to `/moderacao/acao`, which comes back
+// here with `?moderacao=`.
 export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
     pagina:
@@ -21,6 +27,7 @@ export const Route = createFileRoute('/u/$handle/')({
         ? undefined
         : profilePageNumber(search.pagina),
     seguir: followNotice(search.seguir),
+    ...moderationSearch(search),
   }),
   loaderDeps: ({ search }) => ({ page: search.pagina ?? 1 }),
   loader: async ({ params, deps }) => {
@@ -47,8 +54,9 @@ function ProfileNotFound() {
 function ProfileRoute() {
   const { owner } = Route.useRouteContext()
   const { page, follow } = Route.useLoaderData()
-  const { seguir } = Route.useSearch()
+  const search = Route.useSearch()
   const { profile } = page
+  const viewer = owner?.person ?? null
   return (
     <PublicShell owner={owner}>
       <ProfileScreen
@@ -60,10 +68,25 @@ function ProfileRoute() {
               handle={profile.handle}
               name={profile.name}
               following={follow.following}
-              notice={seguir}
+              notice={search.seguir}
             />
           )
         }
+        notice={
+          <>
+            <ModerationStatus
+              notice={search.moderacao}
+              refusal={search['moderacao-erro']}
+            />
+            {profile.hidden && (
+              <HiddenNotice
+                hidden={profile.hidden}
+                forAdmin={viewer !== profile.handle}
+              />
+            )}
+          </>
+        }
+        moderation={<ProfileModeration profile={profile} viewer={viewer} />}
       />
     </PublicShell>
   )

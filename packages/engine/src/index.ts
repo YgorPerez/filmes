@@ -420,6 +420,7 @@ export {
   type Markdown,
 } from './data/markdown.ts'
 export { formatRating, readRating, type ReadRating } from './data/rating.ts'
+export { accountLimits, type Limits } from './data/limits.ts'
 export {
   isMapping,
   isPyDate,
@@ -622,6 +623,7 @@ export {
   signIn,
   type GoogleIdentity,
   type SignIn,
+  type SignInOptions,
 } from './people/accounts.ts'
 export type { AccessRole, PersonAccess } from './data/accounts.ts'
 export {
@@ -969,6 +971,12 @@ export {
   type ProfileHideInput,
   type UnhideInput,
 } from './social/moderation.ts'
+export {
+  blocking,
+  flagQueue,
+  type BlockedPerson,
+  type FlagView,
+} from './social/moderation-views.ts'
 export {
   FEED_PAGE_SIZE,
   feed,

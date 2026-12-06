@@ -7,12 +7,17 @@ import billboard from './billboard.ts'
 import confirmTonight from './confirm-tonight.ts'
 import consult from './consult.ts'
 import deleteSession from './delete-session.ts'
+import diaryAdd from './diary-add.ts'
+import diaryList from './diary-list.ts'
 import editAttendees from './edit-attendees.ts'
 import editSessionRequest from './edit-session-request.ts'
 import evaluate from './evaluate.ts'
 import exportTool from './export.ts'
 import importQueue from './import-queue.ts'
 import importTool from './import.ts'
+import listAddFilm from './list-add-film.ts'
+import listCreate from './list-create.ts'
+import lists from './lists.ts'
 import openSessions from './open-sessions.ts'
 import person from './person.ts'
 import recommend from './recommend.ts'
@@ -33,6 +38,11 @@ export const TOOLS: ReadonlyArray<Tool> = [
   deleteSession,
   searchCatalog,
   person,
+  diaryAdd,
+  diaryList,
+  listCreate,
+  listAddFilm,
+  lists,
   importTool,
   importQueue,
   exportTool,

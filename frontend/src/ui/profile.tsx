@@ -13,7 +13,9 @@ import { PROFILE } from './profile.copy'
 // her Resenha, folded when it has a Spoiler. What the engine gives is
 // already what the visitor may see (the Visibilidade). Who follows her and
 // whom she follows link to their lists, and the follow button (#599) sits
-// under the numbers; her Listas (#596) wait in a slot after the Diário.
+// under the numbers; Moderação (#604) puts the notice of a hidden Perfil
+// under the name and Denunciar and Bloquear after the follow button. Her
+// Listas (#596) wait in a slot after the Diário.
 
 /** A page of her Diário, as the route has it. */
 export type ProfileDiary = {
@@ -26,12 +28,18 @@ export function ProfileScreen({
   profile,
   diary,
   follow,
+  notice,
+  moderation,
   lists,
 }: {
   profile: PublicProfile
   diary: ProfileDiary
   /** The follow button (#599), for a logged-in Pessoa on another's Perfil. */
   follow?: ReactNode
+  /** What an admin's Oculto and the last Moderação form say (#604). */
+  notice?: ReactNode
+  /** Denunciar and Bloquear (#604). */
+  moderation?: ReactNode
   /** Her public Listas, once #596 lands. */
   lists?: ReactNode
 }) {
@@ -44,6 +52,7 @@ export function ProfileScreen({
           lead={PROFILE.memberSince(shortDate(profile.memberSince))}
         />
         {!profile.public && <Notice>{PROFILE.closed}</Notice>}
+        {notice}
         <ul
           aria-label={counts.label}
           className="flex flex-wrap gap-x-xl gap-y-xs text-meta text-ink-2 tabular-nums"
@@ -68,6 +77,7 @@ export function ProfileScreen({
           </li>
         </ul>
         {follow}
+        {moderation}
       </header>
       <Diary handle={profile.handle} diary={diary} />
       {lists}
