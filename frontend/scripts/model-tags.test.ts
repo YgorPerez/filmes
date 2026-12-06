@@ -4,6 +4,7 @@
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -323,6 +324,13 @@ it('prepares the shows of the Catálogo with their TMDB tv overview, and merges 
       },
     })
 
+  // The fixture's Wikidata metadata gives two shows a QID (#517); neither has
+  // an English Wikipedia article, as a sitelinks file from an earlier run says.
+  mkdirSync(out, { recursive: true })
+  writeFileSync(
+    join(out, 'sitelinks.json'),
+    JSON.stringify({ Q9050701: null, Q9050703: null }),
+  )
   expect(await run(['prepare', '--out', out, '--kind', 'show'])).toBe(0)
 
   // The three shows, none with a Wikidata article in the fixture; only Vila
