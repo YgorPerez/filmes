@@ -3,7 +3,9 @@
 // Sessions' Presentes and reactions), and `pessoas` holds her by slug. The
 // social tables of map #459 name her by their own columns: her Diário
 // (`diary_entries.person`), the Seguir either way (`follows`) and her Listas
-// (`film_lists.owner`, with their `film_list_items`). The
+// (`film_lists.owner`, with their `film_list_items`), her Curtidas
+// (`hearts.person`) and her Comentários públicos (`public_comments.author`),
+// with the others' on her entries and Listas. The
 // account deletion drops those of the Pessoas it takes out; the start-up
 // reload (`data/reload.ts`) drops those of any Pessoa the store no longer
 // has, so a database built from an older filmes-dados cannot bring her back.
@@ -33,11 +35,23 @@ export const dropPeopleRows = (db: Connection, slugs: readonly string[]) =>
       )
     const them = marks(slugs.length)
     yield* db.run(
-      `DELETE FROM diary_entries WHERE person IN (${them})`,
+      `DELETE FROM follows WHERE follower IN (${them}) OR followed IN (${them})`,
+      ...slugs,
       ...slugs,
     )
     yield* db.run(
-      `DELETE FROM follows WHERE follower IN (${them}) OR followed IN (${them})`,
+      `DELETE FROM hearts WHERE person IN (${them}) OR target IN
+       (SELECT 'diary:' || id FROM diary_entries WHERE person IN (${them})
+        UNION SELECT 'list:' || id FROM film_lists WHERE owner IN (${them}))`,
+      ...slugs,
+      ...slugs,
+      ...slugs,
+    )
+    yield* db.run(
+      `DELETE FROM public_comments WHERE author IN (${them}) OR target IN
+       (SELECT 'diary:' || id FROM diary_entries WHERE person IN (${them})
+        UNION SELECT 'list:' || id FROM film_lists WHERE owner IN (${them}))`,
+      ...slugs,
       ...slugs,
       ...slugs,
     )
@@ -47,6 +61,10 @@ export const dropPeopleRows = (db: Connection, slugs: readonly string[]) =>
       ...slugs,
     )
     yield* db.run(`DELETE FROM film_lists WHERE owner IN (${them})`, ...slugs)
+    yield* db.run(
+      `DELETE FROM diary_entries WHERE person IN (${them})`,
+      ...slugs,
+    )
     yield* db.run(`DELETE FROM pessoas WHERE slug IN (${them})`, ...slugs)
   })
 

@@ -241,7 +241,7 @@ export const deleteMyAccount = (input: DeleteMyAccountInput) =>
               removed.push(path)
             }
           const sessions = yield* sessionsOf(db, gone, removed)
-          removed.push(...(yield* forgetSocial(db, slugs)))
+          removed.push(...(yield* forgetSocial(db, slugs, removed)))
           for (const person of yield* readPeople) {
             const body = scrubWords(person.body, names)
             if (body !== person.body)

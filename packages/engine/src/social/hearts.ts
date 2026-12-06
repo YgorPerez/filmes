@@ -83,6 +83,52 @@ const syncHearts = (db: Connection, person: string, hearts: readonly Heart[]) =>
     )
   })
 
+/** Her document, whole. */
+const writeHearts = (slug: string, hearts: readonly Heart[]) =>
+  Effect.flatMap(DataStore, (store) =>
+    store.write(
+      heartsFile(slug),
+      formatMarkdown(
+        new Map([
+          [
+            'hearts',
+            hearts.map(
+              (h) =>
+                new Map([
+                  ['target', h.target],
+                  ['since', h.since],
+                ]),
+            ),
+          ],
+        ]),
+      ),
+    ),
+  )
+
+/** The person of `hearts/<slug>.md`. */
+const heartsOwner = (path: string) =>
+  path.slice(HEARTS_FOLDER.length + 1, -'.md'.length)
+
+/** Takes the Curtidas on `targets` out of every document but those of
+ * `skip`, and out of the table (an account deletion, #606). */
+export const forgetHearts = (
+  db: Connection,
+  targets: ReadonlySet<string>,
+  skip: ReadonlySet<string>,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    for (const path of yield* store.list(HEARTS_FOLDER)) {
+      const person = heartsOwner(path)
+      if (skip.has(person)) continue
+      const hearts = yield* readHearts(person)
+      const kept = hearts.filter((h) => !targets.has(h.target))
+      if (kept.length === hearts.length) continue
+      yield* writeHearts(person, kept)
+      yield* syncHearts(db, person, kept)
+    }
+  })
+
 /** Every `hearts/` document into the table (the rebuild step and the
  * start-up reload). */
 export const loadHearts = (
@@ -92,7 +138,7 @@ export const loadHearts = (
     const store = yield* DataStore
     yield* db.run('DELETE FROM hearts')
     for (const path of yield* store.list(HEARTS_FOLDER)) {
-      const person = path.slice(HEARTS_FOLDER.length + 1, -'.md'.length)
+      const person = heartsOwner(path)
       yield* syncHearts(db, person, yield* readHearts(person))
     }
   })
@@ -140,23 +186,7 @@ const saveHearts = (
         Effect.gen(function* () {
           const changed = yield* change(yield* readHearts(self))
           if (changed === null) return false
-          yield* store.write(
-            heartsFile(self),
-            formatMarkdown(
-              new Map([
-                [
-                  'hearts',
-                  changed.map(
-                    (h) =>
-                      new Map([
-                        ['target', h.target],
-                        ['since', h.since],
-                      ]),
-                  ),
-                ],
-              ]),
-            ),
-          )
+          yield* writeHearts(self, changed)
           if (db !== null) yield* syncHearts(db, self, changed)
           return true
         }),
