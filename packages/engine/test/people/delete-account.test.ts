@@ -13,7 +13,16 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   accountDeletion,
   billboard,
+  block,
   castVotes,
+  diaryAdd,
+  dismissFlag,
+  flag,
+  follow,
+  followers,
+  hide,
+  listCreate,
+  profileHide,
   importTrakt,
   deleteMyAccount,
   personCreate,
@@ -354,6 +363,114 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
     expect(
       front.feedback.reactions.map((r: { person: string }) => r.person),
     ).toEqual(['beto'])
+  })
+
+  test('her Diário, Listas, Seguir, Bloqueios and Denúncias go, and others’ stop naming her', async () => {
+    const fixture = useFixture()
+    /** A Conta, logged in; an admin with `admin: true` in her file. */
+    const user = async (sub: string, name: string, isAdmin = false) => {
+      const { account, person } = await signUp(fixture, sub, name)
+      if (isAdmin) {
+        const path = `people/${person}.md`
+        fixture.docs.write(
+          path,
+          fixture.docs.read(path).replace(/^---\n/u, '---\nadmin: true\n'),
+        )
+      }
+      return { account, owner: person } satisfies RunOptions
+    }
+    const ana = await user('ana', 'Ana', true)
+    const beto = await user('beto', 'Beto')
+    const carla = await user('carla', 'Carla')
+    const dani = await user('dani', 'Dani', true)
+    await fixture.ok(
+      diaryAdd({ film: 'tt9000101', watched: null, writeup: 'Ana chorou' }),
+      {},
+      ana,
+    )
+    const list = await fixture.ok(
+      listCreate({ title: 'Da Ana', items: [{ film: 'tt9000102' }] }),
+      {},
+      ana,
+    )
+    await fixture.ok(follow({ handle: 'beto' }), {}, ana)
+    await fixture.ok(follow({ handle: 'ana' }), {}, beto)
+    // 000001, hers; Carla then blocks her.
+    await fixture.ok(flag({ target: 'profile:carla', reason: 'spam' }), {}, ana)
+    await fixture.ok(block({ handle: 'ana' }), {}, carla)
+    // 000002, Carla's on Beto, which Ana dismisses as admin; she hides Beto.
+    await fixture.ok(
+      flag({ target: 'profile:beto', reason: 'spam' }),
+      {},
+      carla,
+    )
+    await fixture.ok(dismissFlag({ id: '000002' }), {}, ana)
+    await fixture.ok(hide({ target: 'profile:beto', reason: 'teste' }), {}, ana)
+    // 000003, Beto's on her, which Dani resolves by hiding her Perfil.
+    await fixture.ok(
+      flag({
+        target: 'profile:ana',
+        reason: 'harassment',
+        text: 'Ana me ofendeu',
+      }),
+      {},
+      beto,
+    )
+    await fixture.ok(
+      profileHide({ handle: 'ana', reason: 'ofensas' }),
+      {},
+      dani,
+    )
+
+    await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, ana)
+
+    for (const path of [
+      'diary/ana',
+      'lists/ana',
+      'follows/ana.md',
+      'blocks/ana.md',
+      'moderation/flags/000001.md',
+      'moderation/flags/000003.md',
+    ])
+      expect({ path, exists: fixture.docs.exists(path) }).toEqual({
+        path,
+        exists: false,
+      })
+    expect(fixture.docs.read('follows/beto.md')).not.toMatch(/\bana\b/u)
+    expect(fixture.docs.read('blocks/carla.md')).not.toMatch(/\bana\b/u)
+    const kept = fixture.docs.read('moderation/flags/000002.md')
+    expect(kept).toContain('resolved_by: pessoa-excluida')
+    expect(kept).not.toMatch(/\bana\b/u)
+    const hidden = fixture.docs.read('moderation/hidden.md')
+    expect(hidden).not.toContain('profile:ana')
+    expect(hidden).toContain('profile:beto')
+    expect(hidden).toContain('by: pessoa-excluida')
+    expect(
+      (await fixture.ok(followers({ handle: 'beto', viewer: 'beto' }))).total,
+    ).toBe(0)
+    expect([
+      ...rows(
+        fixture.database,
+        'SELECT * FROM diary_entries WHERE person = ?',
+        'ana',
+      ),
+      ...rows(
+        fixture.database,
+        'SELECT * FROM follows WHERE follower = ? OR followed = ?',
+        'ana',
+        'ana',
+      ),
+      ...rows(
+        fixture.database,
+        'SELECT * FROM film_lists WHERE owner = ?',
+        'ana',
+      ),
+      ...rows(
+        fixture.database,
+        'SELECT * FROM film_list_items WHERE list = ?',
+        list.id,
+      ),
+    ]).toEqual([])
   })
 
   test('another Pessoa’s file that names her says "Pessoa excluída"', async () => {
