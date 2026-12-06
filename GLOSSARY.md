@@ -30,6 +30,9 @@ Sessão que saiu da lista, da Satisfação e do Histórico de apostas. Só um Do
 **Link da Sessão** [session link, `sessionLink`]:
 O endereço que o Dono da Sessão compartilha com os Presentes. Cada Presente se identifica pelo nome e pode participar enquanto a Sessão estiver aberta, sem login. O link dá acesso aos filmes da versão atual e às interações da Sessão, sem expor o gosto das Pessoas (#180).
 
+**Código da Sessão** [join code, `join_code`, `joinCode`, `sessionByCode`]:
+Seis letras e números de uma Sessão aberta, que se digitam em `/participar` no lugar do Link da Sessão (numa TV, num celular emprestado) e levam a ele. Sem letras que se confundem (I, L, O, 0, 1), sem diferença de maiúscula, único entre as Sessões abertas. A Sessão contada ou excluída o libera (#646).
+
 **Convidado do link** [guest, `guests`, `joinSession`]:
 Quem entrou na Sessão pelo "Não estou na lista" do Link da Sessão: deu o nome, virou Pessoa no filmes-dados e Presente da Sessão, que é refeita com ela. A Sessão guarda o slug dela em `guests:`. Só ela, enquanto a Sessão está aberta e ela continua entre os Presentes, traz o próprio Letterboxd ou Trakt pelo link, sem o sim do Dono; o Dono pode tirá-la dos Presentes depois (#399).
 

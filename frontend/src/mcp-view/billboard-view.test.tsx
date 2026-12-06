@@ -916,7 +916,12 @@ describe('mountView, Mostrar QR (#396)', () => {
     )
     await act(async () =>
       app.ontoolresult?.(
-        json({ session: MODEL.session, billboard: MODEL, sessionLink }),
+        json({
+          session: MODEL.session,
+          billboard: MODEL,
+          sessionLink,
+          joinCode: 'K7P3XM',
+        }),
       ),
     )
 
@@ -927,8 +932,15 @@ describe('mountView, Mostrar QR (#396)', () => {
       app.onhostcontextchanged?.({ displayMode: 'fullscreen' }),
     )
     expect(within(root).getAllByRole('article')).toHaveLength(2)
+    const dialog = within(root).getByRole('dialog', {
+      name: 'Entrem pelo celular',
+    })
+    // With the code to type on /participar (#646).
     expect(
-      within(root).getByRole('dialog', { name: 'Entrem pelo celular' }),
+      within(dialog).getByLabelText('Código da Sessão: K 7 P 3 X M'),
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText(/cinema\.example\/participar/u),
     ).toBeTruthy()
     root.remove()
   })
