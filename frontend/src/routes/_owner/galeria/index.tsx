@@ -1,20 +1,22 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { readGallery, readNominationSessions } from '#/content/gallery'
+import { readNominationSessions } from '#/content/gallery'
 import { gallerySearch } from '#/content/gallery-search'
 import { GalleryScreen } from '#/ui/gallery'
+import { galleryQuery, galleryViewOf } from '#/ui/gallery-query'
 import { postNominate } from '#/ui/gallery-nominate'
 import { postSeen } from '#/ui/gallery-seen'
 import { postWatchlist } from '#/ui/gallery-watchlist'
+import { useListPages } from '#/ui/kit/infinite-list'
 
 export const Route = createFileRoute('/_owner/galeria/')({
   validateSearch: gallerySearch,
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const [gallery, sessions] = await Promise.all([
-      readGallery({ data: deps }),
+  loader: async ({ deps, context }) => {
+    const [, sessions] = await Promise.all([
+      context.queryClient.ensureInfiniteQueryData(galleryQuery(deps)),
       readNominationSessions(),
     ])
-    return { gallery, sessions }
+    return { sessions }
   },
   staticData: { wide: true },
   component: GalleryRoute,
@@ -23,18 +25,18 @@ export const Route = createFileRoute('/_owner/galeria/')({
 function GalleryRoute() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  const { gallery, sessions } = Route.useLoaderData()
+  const { sessions } = Route.useLoaderData()
+  const list = useListPages(galleryQuery(search))
   return (
     <GalleryScreen
-      gallery={gallery}
+      gallery={galleryViewOf(list.pages)}
+      more={list}
       sessions={sessions}
       sendNominate={postNominate}
       search={search}
       sendSeen={postSeen}
       sendWatchlist={postWatchlist}
-      onSearch={(next, hash) =>
-        navigate({ search: next, hash, resetScroll: hash === undefined })
-      }
+      onSearch={(next) => navigate({ search: next })}
     />
   )
 }

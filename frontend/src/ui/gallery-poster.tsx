@@ -195,7 +195,7 @@ export function GalleryPoster({
   film: GalleryFilm
   /** Its place in the grid, from 1. */
   n: number
-  /** Its id, where "Mais filmes" lands. */
+  /** Its id, where the focus goes after "Mais filmes". */
   anchor?: string
   /** The stamp: her Nota, `seen` without one, or null. */
   mark: Mark
@@ -214,7 +214,7 @@ export function GalleryPoster({
   nominate?: NominateMenu
 }) {
   return (
-    <li id={anchor} className="flex min-w-0 flex-col gap-2xs">
+    <div id={anchor} className="flex min-w-0 flex-col gap-2xs">
       <a
         href={filmPath(film.id)}
         aria-label={GALLERY.poster(film.title, film.year)}
@@ -264,7 +264,7 @@ export function GalleryPoster({
         onList={onList}
         nominate={nominate}
       />
-    </li>
+    </div>
   )
 }
 

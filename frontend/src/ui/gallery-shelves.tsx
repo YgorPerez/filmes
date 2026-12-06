@@ -33,7 +33,7 @@ export function GalleryShelves({
   topRated: number
   go?: (next: GallerySearch) => void
 }) {
-  const here = galleryHref({ ...search, paginas: undefined })
+  const here = galleryHref(search)
   return (
     <nav aria-label={GALLERY.shelves}>
       <ul className="flex flex-wrap gap-xs">
