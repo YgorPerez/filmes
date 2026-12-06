@@ -498,6 +498,8 @@ const recommendInSession = (
         ...asking,
         ...(refillMoods !== undefined && { refillMoods }),
         relax: true,
+        // The Casa by its slug; a redo reads its Session's (#492).
+        household: household?.slug,
       },
       count,
       refillOnly === undefined ? asked : [...asked, ...refillOnly],
