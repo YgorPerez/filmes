@@ -183,15 +183,23 @@ function CastItem({ member }: { member: CastMember }) {
   )
 }
 
-/** The cast, a row that scrolls sideways. */
-function Cast({ cast }: { cast: ReadonlyArray<CastMember> }) {
+/** The cast, a row that scrolls sideways. In the compact form, inside a
+ * card whose title is an h3, its label is no heading (#572). */
+function Cast({
+  cast,
+  density,
+}: {
+  cast: ReadonlyArray<CastMember>
+  density: Density
+}) {
   const heading = useId()
   if (cast.length === 0) return null
+  const Label = density === 'full' ? 'h3' : 'p'
   return (
     <div className="flex flex-col gap-xs">
-      <h3 id={heading} className="font-display text-meta-strong text-ink-2">
+      <Label id={heading} className="font-display text-meta-strong text-ink-2">
         {FILM_DETAILS.cast}
-      </h3>
+      </Label>
       <ul
         aria-labelledby={heading}
         className="-mx-2xs flex gap-md overflow-x-auto px-2xs pb-xs"
@@ -232,7 +240,7 @@ function body(details: Details, density: Density): ReactNode {
   return (
     <>
       <Facts rows={rows} />
-      <Cast cast={details.cast} />
+      <Cast cast={details.cast} density={density} />
       <Tags tags={details.tags} />
     </>
   )

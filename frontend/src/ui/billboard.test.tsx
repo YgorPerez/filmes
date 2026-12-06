@@ -370,6 +370,41 @@ describe('the Cartaz shows, the chosen film', () => {
   })
 })
 
+describe('the Cartaz shows, the Ficha técnica (#572)', () => {
+  it('the ClassInd badge in the chips and the compact Ficha, the rest folded', () => {
+    render(<Billboard billboard={MODEL} />)
+    expect(
+      card(1).getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
+    ).toBeTruthy()
+    expect(
+      card(1).getByText(
+        'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
+      ),
+    ).toBeTruthy()
+    const fold = card(1).getByText('Ficha técnica').closest('details')!
+    expect(fold.open).toBe(false)
+    expect(within(fold).getByText('Helena Prado')).toBeTruthy()
+    expect(within(fold).getByText('Nuno Brás')).toBeTruthy()
+  })
+
+  it('a film with nothing known has neither badge nor Ficha', () => {
+    render(<Billboard billboard={MODEL} />)
+    expect(card(2).queryByRole('img', { name: /Classificação/ })).toBeNull()
+    expect(card(2).queryByText('Ficha técnica')).toBeNull()
+  })
+
+  it('the chosen film without a card has its ClassInd and compact Ficha', () => {
+    render(<Billboard billboard={CHOSEN_OUTSIDE} />)
+    const block = within(
+      screen.getByRole('region', { name: 'Filme escolhido' }),
+    )
+    expect(
+      block.getByRole('img', { name: 'Classificação indicativa: 16 anos' }),
+    ).toBeTruthy()
+    expect(block.getByText('Brasil · português')).toBeTruthy()
+  })
+})
+
 describe('the Cartaz shows, a Reação from outside', () => {
   it('a Reação of someone not on the Cartaz, by her slug, and who has none, muted', () => {
     render(
