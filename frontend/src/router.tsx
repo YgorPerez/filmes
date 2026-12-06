@@ -1,4 +1,6 @@
+import { QueryClient } from '@tanstack/react-query'
 import { createRouter, useRouter } from '@tanstack/react-router'
+import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { LoadFailed, NotFound } from './ui/lost'
 import { OutsideShell } from './ui/shell'
 import { routeTree } from './routeTree.gen'
@@ -6,10 +8,23 @@ import { routeTree } from './routeTree.gen'
 // The server creates one router per request. An address that leads nowhere
 // outside the app shell gets the 404 with its own bar (`_owner` has the one
 // inside the shell); a page that fails to open, the error with Tentar de
-// novo, which loads it again.
+// novo, which loads it again. Each router has its TanStack Query client
+// (#894), in the routes' context: a loader fills it on the server, the page
+// arrives with its data, and the browser keeps the client from then on.
 export function getRouter() {
-  return createRouter({
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        // A page the loader just read is not read again as the screen
+        // mounts, nor when the tab comes back.
+        staleTime: 60_000,
+        refetchOnWindowFocus: false,
+      },
+    },
+  })
+  const router = createRouter({
     routeTree,
+    context: { queryClient },
     defaultPreload: 'intent',
     defaultNotFoundComponent: () => (
       <OutsideShell>
@@ -18,6 +33,8 @@ export function getRouter() {
     ),
     defaultErrorComponent: Failed,
   })
+  setupRouterSsrQueryIntegration({ router, queryClient })
+  return router
 }
 
 function Failed() {

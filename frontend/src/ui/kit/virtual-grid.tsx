@@ -1,0 +1,259 @@
+import { useHydrated } from '@tanstack/react-router'
+import {
+  Virtualizer,
+  observeWindowOffset,
+  observeWindowRect,
+  windowScroll,
+  type VirtualItem,
+  type VirtualizerOptions,
+} from '@tanstack/react-virtual'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import { mergeClasses } from './class-merge'
+
+// A long list in a grid that scrolls with the page (#894, map #887): only
+// the rows near the screen are on the page, between two paddings that stand
+// for the others, so a Galeria of a thousand posters scrolls like one of
+// twenty. The list stays a `<ul>` of `<li>`, the CSS grid lays the row out,
+// and `columns` tells the virtualizer how many fit a row at each width (the
+// same breakpoints as the classes). A list of one column is a plain list.
+// The first row that comes near the end calls `onEnd`, where the infinite
+// query fetches the next page. Before the script is on, every item is on
+// the page, as the server drew it.
+//
+// The virtualizer is TanStack Virtual's core, read through a store
+// (`WindowRows`): its React hook hands out an instance whose methods answer
+// differently from render to render, which the React Compiler cannot
+// memoize, while the store's snapshot is a new object whenever the rows
+// change.
+
+/** The columns of a row from a viewport width on, the narrowest first. */
+export type GridColumns = ReadonlyArray<{
+  readonly from: number
+  readonly count: number
+}>
+
+/** How many rows past the screen stay drawn, each way. */
+const OVERSCAN = 3
+
+/** The rows from the end that ask for more. */
+const END_ROWS = 2
+
+function columnsAt(columns: GridColumns, width: number) {
+  let count = columns[0]?.count ?? 1
+  for (const step of columns) if (width >= step.from) count = step.count
+  return count
+}
+
+const subscribeResize = (changed: () => void) => {
+  window.addEventListener('resize', changed)
+  return () => window.removeEventListener('resize', changed)
+}
+
+/** The columns at the window's width; the narrowest on the server. */
+function useColumns(columns: GridColumns) {
+  return useSyncExternalStore(
+    subscribeResize,
+    () => columnsAt(columns, window.innerWidth),
+    () => columns[0]?.count ?? 1,
+  )
+}
+
+/** Where the list starts on the page and the gap between its rows,
+ * measured again whenever the page's size or the list's changes: what is
+ * above it may have grown. */
+function useListPlace(list: RefObject<HTMLUListElement | null>) {
+  const [place, setPlace] = useState({ top: 0, gap: 0 })
+  useEffect(() => {
+    const element = list.current
+    if (!element) return
+    const measure = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY
+      const gap = Number.parseFloat(getComputedStyle(element).rowGap) || 0
+      setPlace((was) =>
+        was.top === top && was.gap === gap ? was : { top, gap },
+      )
+    }
+    // A browser without the observer (a test's DOM) measures once.
+    if (typeof ResizeObserver === 'undefined') return measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(document.body)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [list])
+  return place
+}
+
+/** What the grid draws: the rows near the screen and the whole height. */
+type Rows = {
+  readonly drawn: ReadonlyArray<VirtualItem>
+  readonly total: number
+}
+
+const NO_ROWS: Rows = { drawn: [], total: 0 }
+
+type RowOptions = {
+  readonly count: number
+  readonly estimateRow: number
+  readonly scrollMargin: number
+  readonly gap: number
+  readonly columns: number
+  readonly enabled: boolean
+}
+
+/** TanStack Virtual's virtualizer over the window, as a store. */
+class WindowRows {
+  private readonly listeners = new Set<() => void>()
+  private rows: Rows = NO_ROWS
+  readonly virtualizer: Virtualizer<Window, HTMLLIElement>
+
+  constructor(options: RowOptions) {
+    this.virtualizer = new Virtualizer<Window, HTMLLIElement>(
+      this.optionsOf(options),
+    )
+  }
+
+  private optionsOf(
+    options: RowOptions,
+  ): VirtualizerOptions<Window, HTMLLIElement> {
+    return {
+      count: options.count,
+      estimateSize: () => options.estimateRow,
+      overscan: OVERSCAN,
+      scrollMargin: options.scrollMargin,
+      gap: options.gap,
+      enabled: options.enabled,
+      // A row's place is its index: a new width puts other items in it.
+      getItemKey: (row: number) => `${options.columns}:${row}`,
+      getScrollElement: () => window,
+      observeElementRect: observeWindowRect,
+      observeElementOffset: observeWindowOffset,
+      scrollToFn: windowScroll,
+      initialOffset: () => window.scrollY,
+      onChange: () => {
+        for (const changed of this.listeners) changed()
+      },
+    }
+  }
+
+  /** The options of this render: how many rows, where the list is. */
+  readonly update = (options: RowOptions) => {
+    this.virtualizer.setOptions(this.optionsOf(options))
+  }
+
+  readonly subscribe = (changed: () => void) => {
+    this.listeners.add(changed)
+    return () => {
+      this.listeners.delete(changed)
+    }
+  }
+
+  /** The rows now; the same object while they are the same. */
+  readonly read = (): Rows => {
+    const drawn = this.virtualizer.getVirtualItems()
+    const total = this.virtualizer.getTotalSize()
+    if (drawn !== this.rows.drawn || total !== this.rows.total)
+      this.rows = { drawn, total }
+    return this.rows
+  }
+}
+
+const serverRows = () => NO_ROWS
+
+/** The rows of the grid near the screen, and the ref that measures a
+ * row's first item. */
+function useWindowRows(options: RowOptions) {
+  const [store] = useState(() => new WindowRows(options))
+  store.update(options)
+  useLayoutEffect(() => store.virtualizer._didMount(), [store])
+  useLayoutEffect(() => store.virtualizer._willUpdate())
+  const rows = useSyncExternalStore(store.subscribe, store.read, serverRows)
+  return { rows, measure: store.virtualizer.measureElement }
+}
+
+export function VirtualGrid<T>({
+  items,
+  keyOf,
+  renderItem,
+  columns,
+  estimateRow,
+  onEnd,
+  label,
+  className,
+  itemClassName,
+  itemId,
+}: {
+  items: ReadonlyArray<T>
+  keyOf: (item: T) => string
+  /** What goes in the item's `<li>`. */
+  renderItem: (item: T, index: number) => ReactNode
+  columns: GridColumns
+  /** A row's height before it is measured, in px. */
+  estimateRow: number
+  /** A row near the end is on screen: the place to fetch the next page. */
+  onEnd?: () => void
+  label: string
+  /** The `<ul>`'s classes: the grid, its columns and gaps. */
+  className: string
+  itemClassName?: string
+  /** The `<li>`'s id, by index. */
+  itemId?: (index: number) => string
+}) {
+  const hydrated = useHydrated()
+  const count = useColumns(columns)
+  const list = useRef<HTMLUListElement>(null)
+  const place = useListPlace(list)
+  const rows = Math.ceil(items.length / count)
+  const { rows: virtual, measure } = useWindowRows({
+    count: rows,
+    estimateRow,
+    scrollMargin: place.top,
+    gap: place.gap,
+    columns: count,
+    enabled: hydrated,
+  })
+  const drawn = hydrated ? virtual.drawn : []
+  const lastRow = drawn.at(-1)?.index ?? -1
+  useEffect(() => {
+    if (hydrated && rows > 0 && lastRow >= rows - END_ROWS) onEnd?.()
+  }, [hydrated, lastRow, rows, onEnd])
+  const first = drawn[0]
+  const last = drawn.at(-1)
+  const [from, to] =
+    hydrated && first && last
+      ? [first.index * count, (last.index + 1) * count]
+      : [0, items.length]
+  const padding =
+    hydrated && first && last
+      ? {
+          paddingTop: first.start - place.top,
+          paddingBottom: Math.max(virtual.total - (last.end - place.top), 0),
+        }
+      : undefined
+  return (
+    <ul ref={list} aria-label={label} className={className} style={padding}>
+      {items.slice(from, to).map((item, i) => {
+        const index = from + i
+        const rowStart = index % count === 0
+        return (
+          <li
+            key={keyOf(item)}
+            id={itemId?.(index)}
+            data-index={rowStart ? index / count : undefined}
+            ref={rowStart && hydrated ? measure : undefined}
+            className={mergeClasses('min-w-0', itemClassName)}
+          >
+            {renderItem(item, index)}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
