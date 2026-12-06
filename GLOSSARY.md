@@ -37,7 +37,7 @@ Quem entrou na Sessão pelo "Não estou na lista" do Link da Sessão: deu o nome
 As Pessoas de uma Sessão. Cada Sessão tem os seus Presentes; uma Sessão pode começar de uma Casa, que os traz preenchidos, e o Dono tira ou põe quem quiser (#489).
 _Evitar_: grupo, turma
 
-**Casa** [household, `Household`; `casa:` na Sessão]:
+**Casa** [household, `Household`; `household:` na Sessão, `defaults:` dos padrões]:
 Um grupo de Pessoas com nome que dura entre as Sessões, como "Casa da Iara" ou "Amigos do vôlei". Uma Pessoa pode estar em várias. Qualquer Dono que é membro a cuida (nome, membros, Serviços, padrões); quem não é membro não a vê; o último Dono não sai, e excluir a Casa guarda as Sessões dela (#485). Os padrões dela são os campos de um Programa e enchem a Sessão nova como um, e o pedido vence (#489). Numa Sessão da Casa, a Satisfação só conta as Sessões dela (#492).
 _Evitar_: grupo, turma, família
 

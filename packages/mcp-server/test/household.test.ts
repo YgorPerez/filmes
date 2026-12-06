@@ -2,6 +2,7 @@
 // on the engine fixture.
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
+import { setHouseholdDefaults } from '@filmes/engine'
 import { useFixture } from '../../engine/test/fixture.ts'
 import { connect } from './connect.ts'
 
@@ -17,6 +18,7 @@ describe('household', () => {
           members: ['bruno', 'iara', 'teo'],
           createdBy: 'bruno',
           createdOn: '2026-11-01',
+          defaults: {},
         },
       ],
     })
@@ -72,6 +74,40 @@ describe('household', () => {
           household: 'casa-do-bruno',
         })
       ).error.code,
+      'invalid_usage',
+    )
+  })
+
+  test('recommend with household opens the Session with its members and defaults, the request winning', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      setHouseholdDefaults({
+        household: 'casa-do-bruno',
+        defaults: { moods: ['leve'], noSad: true, maxDuration: 120 },
+      }),
+      undefined,
+      { owner: 'bruno' },
+    )
+    const c = await connect(fixture, 'bruno')
+
+    const output = await c.ok('recommend', {
+      household: 'Casa do Bruno',
+      maxDuration: 200,
+      count: 3,
+    })
+
+    assert.deepEqual(output.attendees, ['bruno', 'iara', 'teo'])
+    assert.deepEqual(output.moods, ['leve'])
+    const sessions = await c.ok('open_sessions', {})
+    assert.equal(sessions.sessions[0].id, output.session.id)
+    const outsider = await connect(fixture, 'vera')
+    assert.deepEqual(
+      (await outsider.error('recommend', { household: 'casa-do-bruno' })).error
+        .code,
+      'unknown_household',
+    )
+    assert.equal(
+      (await c.error('recommend', { count: 3 })).error.code,
       'invalid_usage',
     )
   })

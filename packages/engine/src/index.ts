@@ -347,6 +347,8 @@ export {
   readHousehold,
   removeHouseholdMember,
   renameHousehold,
+  setHouseholdDefaults,
+  type SessionHousehold,
   type CreateHouseholdInput,
   type HouseholdJson,
   type MemberInput,

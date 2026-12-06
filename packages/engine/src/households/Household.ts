@@ -9,9 +9,14 @@
 //     - iara
 //     created_by: bruno
 //     created_on: 2026-11-01
+//     defaults:
+//       moods: [leve]
+//       no_sad: true
 //     ---
 //
-// The keys this version does not know (the defaults, services and list of
+// `defaults` (#489) are the Programa fields of `presets.toml`, with its
+// keys, that a Session started from the Casa takes; absent when there are
+// none. The keys this version does not know (the services and list of
 // later tickets) are kept as they are and written back after these.
 
 import { Effect } from 'effect'
@@ -24,9 +29,16 @@ import {
   pyDate,
   pyReprValue,
   pyStrValue,
+  yamlToJson,
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import { pyInt } from '../compat/fact-id.ts'
+import {
+  decodePresetToml,
+  presetToml,
+  type PresetFields,
+} from '../recommendation/presets.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 const HOUSEHOLDS_FOLDER = 'households'
@@ -43,12 +55,20 @@ export interface Household {
   readonly createdBy: string
   /** `YYYY-MM-DD`. */
   readonly createdOn: string
+  /** What a Session started from the Casa takes (#489). */
+  readonly defaults: PresetFields
   /** The frontmatter keys this version does not read, kept for the
    * next write. */
   readonly rest: YamlMapping
 }
 
-const KNOWN = new Set(['name', 'members', 'created_by', 'created_on'])
+const KNOWN = new Set([
+  'name',
+  'members',
+  'created_by',
+  'created_on',
+  'defaults',
+])
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
@@ -77,12 +97,18 @@ const decodeHousehold = (
       return yield* invalid(
         `${file}: members precisa ser uma lista de slugs: ${pyReprValue(members)}`,
       )
+    const defaults = frontmatter.get('defaults') ?? new Map()
+    if (!isMapping(defaults))
+      return yield* invalid(`${file}: defaults precisa ser um mapa`)
     return {
       slug,
       name,
       members: members.map(pyStrValue),
       createdBy,
       createdOn: pyStrValue(createdOn),
+      defaults: yield* decodePresetToml(yamlToJson(defaults), (why) =>
+        invalid(`${file}: defaults: ${why}`),
+      ),
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
   })
@@ -121,6 +147,24 @@ export const readHouseholds: Effect.Effect<
   return found.filter((h): h is Household => h !== null)
 })
 
+/** A default as YAML: a number is an int (minutes, years, an age). */
+const defaultYaml = (value: unknown): YamlValue =>
+  typeof value === 'number'
+    ? pyInt(value)
+    : Array.isArray(value)
+      ? value.map(String)
+      : (value as string | boolean)
+
+/** The `defaults:` entry, none when the Casa has none. */
+const defaultsEntry = (
+  defaults: PresetFields,
+): ReadonlyArray<readonly [string, YamlValue]> => {
+  const entries = presetToml(defaults).map(
+    ([key, value]) => [key, defaultYaml(value)] as const,
+  )
+  return entries.length === 0 ? [] : [['defaults', new Map(entries)]]
+}
+
 /** Writes the Casa's document. */
 export const writeHousehold = (
   household: Household,
@@ -134,6 +178,7 @@ export const writeHousehold = (
           ['members', [...household.members]],
           ['created_by', household.createdBy],
           ['created_on', pyDate(household.createdOn)],
+          ...defaultsEntry(household.defaults),
           ...household.rest,
         ]),
       ),
