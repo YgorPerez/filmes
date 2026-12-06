@@ -3,6 +3,7 @@ import { readGallery } from '#/content/gallery'
 import { gallerySearch } from '#/content/gallery-search'
 import { GalleryScreen } from '#/ui/gallery'
 import { postSeen } from '#/ui/gallery-seen'
+import { postWatchlist } from '#/ui/gallery-watchlist'
 
 export const Route = createFileRoute('/_owner/galeria/')({
   validateSearch: gallerySearch,
@@ -20,6 +21,7 @@ function GalleryRoute() {
       gallery={Route.useLoaderData()}
       search={search}
       sendSeen={postSeen}
+      sendWatchlist={postWatchlist}
       onSearch={(next, hash) =>
         navigate({ search: next, hash, resetScroll: hash === undefined })
       }
