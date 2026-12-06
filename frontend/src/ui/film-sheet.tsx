@@ -13,19 +13,23 @@ import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
 import { FilmCover } from './kit/film-cover'
 import { SHEET } from './film-sheet.copy'
+import { ContentNotesSection, useContentNotesLoader } from './content-notes'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
 // page. The synopsis, the chips, the IMDb with its votes and the trailer
 // (links, never a player), the awards and the critics, and "Por que" with
 // the Nota prevista and the Evidence of whoever looks only: the server
 // sends a Presente her own and the Dono everyone's. The swipe's card opens
-// it, and so does the ranking step; what to do with the film (`children`)
+// it, and so does the ranking step. The Notas de conteúdo (#639) fold in
+// when the page gives a loader; what to do with the film (`children`)
 // goes at the bottom. A modal dialog where the browser has one: Esc and
 // Fechar close it.
 
 /** The film as the sheet names it: the link's card has the poster and the
  * titles. */
 type Named = {
+  /** The Catálogo id, for the Notas de conteúdo (#639). */
+  id: string
   title: string
   originalTitle: string | null
   poster: string | null
@@ -49,6 +53,7 @@ export function FilmSheet({
   dark?: boolean
 }) {
   const heading = useId()
+  const loadNotes = useContentNotesLoader()
   return (
     <dialog
       ref={(dialog) => {
@@ -102,6 +107,7 @@ export function FilmSheet({
             ))}
           </ul>
         )}
+        {loadNotes && <ContentNotesSection film={film.id} load={loadNotes} />}
         {sheet && <SheetWhy sheet={sheet} people={people} />}
         {children}
       </div>

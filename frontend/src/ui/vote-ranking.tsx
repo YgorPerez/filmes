@@ -116,6 +116,7 @@ export function VoteRanking({
       {sheet && (
         <FilmSheet
           film={{
+            id: sheet.id,
             title: sheet.title,
             originalTitle: sheet.card?.originalTitle ?? null,
             poster: sheet.card?.poster ?? null,
