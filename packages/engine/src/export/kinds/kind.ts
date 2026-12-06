@@ -11,6 +11,9 @@ export interface Mine {
   readonly people: ReadonlySet<string>
   /** The ids of the Sessions she can see. */
   readonly sessions: ReadonlySet<string>
+  /** The paths of the Comentários públicos she wrote, which live under
+   * the item they are about, not under her (#601). */
+  readonly comments: ReadonlySet<string>
 }
 
 export interface MyDataKind {

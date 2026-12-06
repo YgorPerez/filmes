@@ -4,7 +4,7 @@
 // swapped in later lacks those writes, so the app reloads everything that
 // comes from filmes-dados before it serves: the loading steps of a rebuild
 // (Python's `10_pessoas`, `31_letterboxd`, `32_trakt`, `40_sessoes`, and
-// `33_imdb` since #285, `34_simkl` since #299, `70_film_lists` since #595),
+// `33_imdb` since #285, `34_simkl` since #299, `70_film_lists` since #595, `71_hearts_comments` since #601),
 // in that order, over the rows the build put there.
 // Every step reads through `DataStore`, so on the sqlite store (#465) the
 // reload also heals a crash between users.sqlite's COMMIT and the derived
@@ -19,9 +19,10 @@ import { reloadTrakt } from '../imports/trakt.ts'
 import { reloadPeople } from '../people/facts.ts'
 import { keepPeopleRows } from '../people/forget-rows.ts'
 import { dropAbsentSessions, reloadSessions } from '../sessions/database.ts'
-import { reloadFilmLists } from '../social/list-tables.ts'
 import { reloadDiary } from '../social/diary-database.ts'
+import { reloadFilmLists } from '../social/list-tables.ts'
 import { reloadFollows } from '../social/follows.ts'
+import { reloadHeartsComments } from '../social/reactions-tables.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 
 export interface DataReload {
@@ -32,7 +33,8 @@ export interface DataReload {
 }
 
 /** Reloads the database's rows from filmes-dados: every Pessoa, the
- * Diário (#592), whom she follows, her Letterboxd, Trakt, IMDb and Simkl imports, every Session and every Lista. Each step is its own
+ * Diário (#592), whom she follows, her Letterboxd, Trakt, IMDb and Simkl
+ * imports, every Session, every Lista, and the Curtidas and Comentários públicos. Each step is its own
  * write; the app holds its requests until the last one ends. */
 export const reloadData = Effect.gen(function* () {
   const people = yield* reloadPeople
@@ -44,6 +46,7 @@ export const reloadData = Effect.gen(function* () {
   yield* reloadSimkl
   const sessions = yield* reloadSessions
   yield* reloadFilmLists
+  yield* reloadHeartsComments
   // A Pessoa or a Session the store no longer has (an account deleted
   // since the build, #606) leaves no row behind.
   yield* (yield* Sqlite).write((db) =>

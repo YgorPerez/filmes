@@ -24,6 +24,7 @@ import { Run } from '../runtime/Run.ts'
 import { listSessions } from '../sessions/open.ts'
 import { MY_DATA_KINDS } from './kinds/index.ts'
 import type { Mine } from './kinds/kind.ts'
+import { commentPath, readPublicComments } from '../social/comment-file.ts'
 
 /** The manifest's format; #642 reads it to restore. */
 const MY_DATA_VERSION = 1
@@ -122,6 +123,11 @@ export const exportMyData = (
       self: found.account.person,
       people: found.people,
       sessions: yield* visibleSessions(found),
+      comments: new Set(
+        (yield* readPublicComments)
+          .filter((c) => c.author === found.account.person)
+          .map((c) => commentPath(c.target, c.id)),
+      ),
     }
     const documents = yield* documentsOf(mine)
     const { id, email, createdOn } = found.account
