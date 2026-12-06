@@ -12,7 +12,7 @@ import {
 } from '#/content/account-deletion-form'
 import { authFromEnvironment } from './auth'
 import { appEngine } from './engine'
-import { appPoster, failureOf, formPoster } from './form-post'
+import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { requestAccount } from './request-scope'
 import { serverEnv } from './server-env'
@@ -28,13 +28,7 @@ export async function appAccountDeletion(owner: Owner) {
 }
 
 const back = (error: AccountDeletionError) =>
-  new Response(null, {
-    status: 303,
-    headers: {
-      Location: `${ACCOUNT_DELETION_PAGE}?erro=${error}`,
-      'Cache-Control': 'private, no-store',
-    },
-  })
+  seeOther(`${ACCOUNT_DELETION_PAGE}?erro=${error}`)
 
 export async function serveAccountDeletion(request: Request) {
   const { owner, origin } = await appPoster(request)
