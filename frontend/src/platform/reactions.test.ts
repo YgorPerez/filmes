@@ -1,0 +1,344 @@
+import {
+  diaryAdd,
+  makeEngine,
+  signIn,
+  type Engine,
+  type RunOptions,
+} from '@filmes/engine'
+import { describe, expect, it } from 'vite-plus/test'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { Route as Send } from '#/routes/reacoes/enviar'
+import type { Owner } from './owners'
+import { diaryEntryPage, profilePage } from './profile'
+import { reactionAction, reactionsOf } from './reactions'
+
+const ORIGIN = 'http://localhost'
+
+/** A new Conta and her own Pessoa, as her first login makes them. */
+const signUp = async (fixture: Fixture, sub: string, name: string) => {
+  const result = await fixture.ok(
+    signIn({ sub, email: `${sub}@example.org`, name }),
+  )
+  if (result.kind !== 'account') throw new Error('no account')
+  const as: RunOptions = { account: result.account, owner: result.login.person }
+  const owner: Owner = {
+    person: result.login.person,
+    name,
+    email: `${sub}@example.org`,
+    admin: false,
+  }
+  return { as, owner }
+}
+
+const withEngine = async <A>(
+  fixture: Fixture,
+  task: (engine: Engine) => Promise<A>,
+): Promise<A> => {
+  const engine = makeEngine(fixture.vars)
+  try {
+    return await task(engine)
+  } finally {
+    await engine.dispose()
+  }
+}
+
+const post = (fields: Record<string, string>, origin = ORIGIN) => {
+  const body = new FormData()
+  for (const [name, value] of Object.entries(fields)) body.set(name, value)
+  return new Request(`${ORIGIN}/reacoes/enviar`, {
+    method: 'POST',
+    headers: { origin },
+    body,
+  })
+}
+
+/** Ana's public entry and her private one, and Beto to react. */
+const scene = async (fixture: Fixture) => {
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const beto = await signUp(fixture, 'beto', 'Beto')
+  const entry = await fixture.ok(
+    diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol no fim.' }),
+    {},
+    ana.as,
+  )
+  const secret = await fixture.ok(
+    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
+    {},
+    ana.as,
+  )
+  const back = `/u/ana/diario/${entry.id}`
+  return { ana, beto, entry, secret, back, target: `diary:${entry.id}` }
+}
+
+/** Posts as `owner` and gives where the answer goes. */
+const act = async (
+  fixture: Fixture,
+  owner: Owner | null,
+  fields: Record<string, string>,
+  origin = ORIGIN,
+) => {
+  const response = await withEngine(fixture, (engine) =>
+    reactionAction(post(fields, origin), owner, engine, ORIGIN),
+  )
+  return response.status === 303
+    ? response.headers.get('Location')
+    : response.status
+}
+
+describe('Curtidas and comments', () => {
+  it('hearts, comments, edits and removes, and the page reads them back', async () => {
+    const fixture = useFixture()
+    const { ana, beto, back, target } = await scene(fixture)
+
+    expect(
+      await act(fixture, beto.owner, {
+        acao: 'curtir',
+        alvo: target,
+        voltar: back,
+      }),
+    ).toBe(`${back}#curtidas`)
+    expect(
+      await act(fixture, beto.owner, {
+        acao: 'comentar',
+        alvo: target,
+        texto: 'Que farol!',
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=comentado#comentarios`)
+
+    const seen = await withEngine(fixture, (engine) =>
+      reactionsOf(engine, target, 'beto'),
+    )
+    expect(seen).toMatchObject({
+      target,
+      owner: 'ana',
+      viewer: 'beto',
+      hearts: 1,
+      hearted: true,
+      total: 1,
+      more: false,
+      comments: [{ author: 'beto', name: 'Beto', text: 'Que farol!' }],
+    })
+    const id = seen?.comments[0]?.id ?? ''
+    expect(
+      await withEngine(fixture, (engine) => reactionsOf(engine, target, null)),
+    ).toMatchObject({ viewer: null, hearts: 1, hearted: false, total: 1 })
+
+    expect(
+      await act(fixture, beto.owner, {
+        acao: 'editar-comentario',
+        id,
+        texto: 'Que farol, e que areia!',
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=editado#comentarios`)
+    // Only its author edits it; the form stays open on a bad text.
+    expect(
+      await act(fixture, ana.owner, {
+        acao: 'editar-comentario',
+        id,
+        texto: 'Outra coisa',
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=alvo#comentarios`)
+    expect(
+      await act(fixture, beto.owner, {
+        acao: 'editar-comentario',
+        id,
+        texto: '   ',
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=pedido&comentario=${id}#comentarios`)
+    expect(
+      await act(fixture, beto.owner, {
+        acao: 'descurtir',
+        alvo: target,
+        voltar: back,
+      }),
+    ).toBe(`${back}#curtidas`)
+    // The entry's author removes it.
+    expect(
+      await act(fixture, ana.owner, {
+        acao: 'apagar-comentario',
+        id,
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=apagado#comentarios`)
+    expect(
+      await withEngine(fixture, (engine) =>
+        reactionsOf(engine, target, 'beto'),
+      ),
+    ).toMatchObject({ hearts: 0, hearted: false, total: 0, comments: [] })
+  })
+
+  it('refuses a heart on her own, an empty comment and a private item', async () => {
+    const fixture = useFixture()
+    const { ana, beto, secret, back, target } = await scene(fixture)
+
+    expect(
+      await act(fixture, ana.owner, {
+        acao: 'curtir',
+        alvo: target,
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=alvo#curtidas`)
+    expect(
+      await act(fixture, beto.owner, {
+        acao: 'comentar',
+        alvo: target,
+        texto: '',
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=pedido#comentarios`)
+    expect(
+      await act(fixture, beto.owner, {
+        acao: 'comentar',
+        alvo: target,
+        texto: 'x'.repeat(2001),
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=pedido#comentarios`)
+    expect(
+      await act(fixture, beto.owner, {
+        acao: 'curtir',
+        alvo: `diary:${secret.id}`,
+        voltar: back,
+      }),
+    ).toBe(`${back}?reacao=alvo#curtidas`)
+    // A Dono from before the sign-up has no Conta to heart with.
+    const vera: Owner = {
+      person: 'vera',
+      name: 'Vera',
+      email: 'vera@example.org',
+      admin: false,
+    }
+    expect(
+      await act(fixture, vera, { acao: 'curtir', alvo: target, voltar: back }),
+    ).toBe(`${back}?reacao=conta#curtidas`)
+  })
+
+  it('takes only a form of this site, from someone logged in, with fields it sends', async () => {
+    const fixture = useFixture()
+    const { beto, back, target } = await scene(fixture)
+    const heart = { acao: 'curtir', alvo: target, voltar: back }
+
+    expect(await act(fixture, null, heart)).toBe('/entrar')
+    expect(await act(fixture, beto.owner, heart, 'https://evil.example')).toBe(
+      403,
+    )
+    for (const fields of <Record<string, string>[]>[
+      { ...heart, voltar: '//evil.example/x' },
+      { ...heart, voltar: 'https://evil.example' },
+      { ...heart, alvo: 'profile:ana' },
+      { ...heart, acao: 'seguir' },
+      { acao: 'apagar-comentario', id: '../x', voltar: back },
+      { acao: 'editar-comentario', id: 'x', texto: 'a', voltar: back },
+      { acao: 'comentar', alvo: 'x', texto: 'a', voltar: back },
+    ])
+      expect(await act(fixture, beto.owner, fields)).toBe('/')
+  })
+
+  it('reads nothing of an item that is not there, and nothing when the engine cannot answer', async () => {
+    const fixture = useFixture()
+    const { secret } = await scene(fixture)
+
+    expect(
+      await withEngine(fixture, (engine) =>
+        reactionsOf(engine, 'diary:2020-01-01-1', null),
+      ),
+    ).toBeNull()
+    expect(
+      await withEngine(fixture, (engine) =>
+        reactionsOf(engine, `diary:${secret.id}`, 'beto'),
+      ),
+    ).toBeNull()
+    const broken = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
+    try {
+      expect(await reactionsOf(broken, 'diary:2020-01-01-1', null)).toBeNull()
+    } finally {
+      await broken.dispose()
+    }
+  })
+
+  it('sends a POST with no login to the login', async () => {
+    const handlers = Send.options.server?.handlers as {
+      POST: (ctx: { request: Request }) => Promise<Response>
+    }
+    const response = await handlers.POST({
+      request: new Request(`${ORIGIN}/reacoes/enviar`, {
+        method: 'POST',
+        body: new FormData(),
+      }),
+    })
+    expect(response.status).toBe(303)
+    expect(response.headers.get('Location')).toBe('/entrar')
+  })
+})
+
+describe('the page of a Diário entry', () => {
+  it('shows a public entry to anyone, with whose it is', async () => {
+    const fixture = useFixture()
+    const { entry } = await scene(fixture)
+
+    const page = await withEngine(fixture, (engine) =>
+      diaryEntryPage(engine, 'ana', entry.id, null),
+    )
+
+    if (page === null || page === 'unknown') throw new Error(String(page))
+    expect(page.author).toEqual({ handle: 'ana', name: 'Ana' })
+    expect(page.entry).toMatchObject({
+      id: entry.id,
+      writeup: 'O farol no fim.',
+    })
+  })
+
+  it('shows her private entry to her alone', async () => {
+    const fixture = useFixture()
+    const { secret, entry } = await scene(fixture)
+
+    const own = await withEngine(fixture, (engine) =>
+      diaryEntryPage(engine, 'ana', secret.id, 'ana'),
+    )
+    expect(own).toMatchObject({ entry: { id: secret.id } })
+    for (const [handle, id, viewer] of [
+      ['ana', secret.id, 'beto'],
+      ['ana', secret.id, null],
+      ['beto', entry.id, null],
+      ['ana', '2020-01-01-1', null],
+      ['ninguem', entry.id, null],
+    ] as const)
+      expect(
+        await withEngine(fixture, (engine) =>
+          diaryEntryPage(engine, handle, id, viewer),
+        ),
+      ).toBe('unknown')
+  })
+
+  it('counts the Curtidas and comments of each entry on her Perfil', async () => {
+    const fixture = useFixture()
+    const { beto, back, target, entry } = await scene(fixture)
+    await act(fixture, beto.owner, {
+      acao: 'curtir',
+      alvo: target,
+      voltar: back,
+    })
+    await act(fixture, beto.owner, {
+      acao: 'comentar',
+      alvo: target,
+      texto: 'Bonito.',
+      voltar: back,
+    })
+
+    const page = await withEngine(fixture, (engine) =>
+      profilePage(engine, 'ana', null, 1),
+    )
+
+    if (page === null || page === 'unknown') throw new Error(String(page))
+    expect(page.diary.counts).toEqual({
+      [entry.id]: { hearts: 1, comments: 1 },
+    })
+  })
+})

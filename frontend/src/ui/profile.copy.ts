@@ -26,6 +26,12 @@ export const PROFILE = {
     newer: 'Mais recentes',
     older: 'Anteriores',
     page: (page: number, pages: number) => `página ${page} de ${pages}`,
+    reactions: (hearts: number, comments: number) =>
+      `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
+  },
+  entry: {
+    of: 'Diário de',
+    private: 'Entrada privada: só você a vê, e ninguém curte nem comenta.',
   },
 } as const
 
