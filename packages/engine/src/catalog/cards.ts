@@ -16,9 +16,9 @@ import { imdbRatingLabel } from '../billboard/model.ts'
 
 export interface PublicFilmCard {
   readonly id: string
-  /** The Portuguese title, else the Catálogo's. */
+  /** The Brazilian title, else TMDB's pt-BR one, else the original. */
   readonly title: string
-  /** The Catálogo's title when the Portuguese one differs. */
+  /** The original title when it differs from `title`. */
   readonly originalTitle: string | null
   readonly year: number | null
   /** "1h44", or null. */
@@ -54,9 +54,8 @@ export const filmCards = (
           const header = yield* filmHeader(db, row)
           cards.push({
             id,
-            title: header.titlePt || row.title,
-            originalTitle:
-              header.titlePt && header.titlePt !== row.title ? row.title : null,
+            title: header.title,
+            originalTitle: header.originalTitle,
             year: row.year,
             duration: row.runtimeMinutes
               ? sessionDuration(row.runtimeMinutes)

@@ -20,6 +20,7 @@ import { num, numOrNull, text } from '../sqlite/row.ts'
 import { readPeople, resolvePerson } from './people.ts'
 import { readRatingScale } from './rating-scale.ts'
 import type { DataStore } from '../data/DataStore.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 export interface CompatibilityRequest {
   /** Slug, name or alias; "dono" is the Dono. */
@@ -63,7 +64,7 @@ export interface Compatibility {
  * the Catálogo lacks it). */
 const SHARED = `
 SELECT a.filme_id, a.nota AS minha, b.nota AS dela,
-  coalesce(f.titulo, a.filme_id) AS titulo, f.ano
+  coalesce(${displayTitleSql('f')}, a.filme_id) AS titulo, f.ano
 FROM notas_vigentes a
 JOIN notas_vigentes b ON b.filme_id = a.filme_id
 LEFT JOIN filmes f ON f.id = a.filme_id
