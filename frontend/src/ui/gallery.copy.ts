@@ -43,6 +43,24 @@ export const GALLERY = {
   poster: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   more: 'Mais filmes',
+  /** The JÁ VI stamp on a poster (#562), with her Nota. */
+  stamp: (mark: number | 'seen') =>
+    mark === 'seen' ? 'Já vi' : `Já vi · ${mark}`,
+  /** The poster's button that opens the 1–10 strip. */
+  seenButton: (title: string, mark: number | 'seen' | null) =>
+    mark === null
+      ? `Já vi ${title}`
+      : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${mark}`}`,
+  seenShort: 'Já vi',
+  undo: 'Desfazer',
+  actions: 'Mais ações',
+  openFilm: 'Abrir a página do filme',
+  seenRefusals: {
+    pedido: 'Não deu para gravar: a nota chegou incompleta.',
+    alvo: 'Este filme não está no Catálogo. Nada foi gravado.',
+    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para gravar: algo deu errado do nosso lado.',
+  },
   empty: 'Nenhum filme com esses filtros.',
   unavailable: 'A Galeria não abriu agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',

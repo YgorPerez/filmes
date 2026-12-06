@@ -7,10 +7,12 @@ import {
   browseCatalog,
   browseOptions,
   filmCards,
+  personSeenOf,
   type BrowseOptions,
   type BrowsePage,
   type Engine,
   type Outcome,
+  type SeenMark,
 } from '@filmes/engine'
 import { browseRequestOf, type GallerySearch } from '#/content/gallery-search'
 import { appEngine, logEngineError } from './engine'
@@ -25,6 +27,9 @@ export interface GalleryFilm {
   readonly rating: string | null
   /** The TMDB poster, or null: the cover shows the title. */
   readonly poster: string | null
+  /** The JÁ VI stamp (#562): her Nota of 1 to 10, `seen` for a Já visto
+   * without one, or null for a film she has not seen. */
+  readonly seen: SeenMark | null
 }
 
 export interface GalleryView {
@@ -74,9 +79,13 @@ export async function galleryPage(
     cursor = page.next
   }
   const films = pages.flatMap((page) => page.films)
-  const [options, cards] = await Promise.all([
+  const ids = films.map((film) => film.id)
+  const [options, cards, seen] = await Promise.all([
     engine.run(browseOptions, owner).then(valueOf),
-    engine.run(filmCards(films.map((film) => film.id)), owner).then(valueOf),
+    engine.run(filmCards(ids), owner).then(valueOf),
+    engine
+      .run(personSeenOf({ person: subject, films: ids }), owner)
+      .then(valueOf),
   ])
   if (options === null) return null
   const cardOf = new Map(cards?.map((card) => [card.id, card]))
@@ -87,6 +96,7 @@ export async function galleryPage(
       year: film.year,
       rating: ratingText(film.rating),
       poster: cardOf.get(film.id)?.poster ?? null,
+      seen: seen?.[film.id] ?? null,
     })),
     total: pages[0]?.total ?? 0,
     more: pages.at(-1)?.next != null,

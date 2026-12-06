@@ -3,7 +3,8 @@ import { GALLERY_RATING } from './gallery-rating.copy'
 import { buttonVariants } from './kit/button-variants'
 
 // The 1–10 strip of the Galeria's rating mode (#569): the Nota of the film
-// the Dono tapped, "Vi, sem nota" and "Não vi". While it is open the
+// the Dono tapped, "Vi, sem nota" and "Não vi"; on the Galeria's poster
+// (#562), "Já vi, mas reveria" in place of "Não vi". While it is open the
 // digits rate (1 to 9, and 0 for 10) and Esc closes it, unless the focus
 // is in a field. A piece of its own, so the per-Session "Quem já viu?"
 // grid (#543) can take it.
@@ -78,12 +79,35 @@ function Digits({
   )
 }
 
+/** A button of the row under the digits. */
+function Option({
+  label,
+  pressed,
+  onClick,
+}: {
+  label: string
+  pressed?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={buttonVariants({ variant: 'option' })}
+    >
+      {label}
+    </button>
+  )
+}
+
 export function RatingStrip({
   title,
   value,
   onRate,
   onSeen,
   onSkip,
+  onRewatch,
   onClose,
 }: {
   /** The film's title, as its poster says it. */
@@ -92,7 +116,10 @@ export function RatingStrip({
   value?: number | 'seen'
   onRate: (rating: number) => void
   onSeen: () => void
-  onSkip: () => void
+  /** "Não vi", in the rating mode. */
+  onSkip?: () => void
+  /** "Já vi, mas reveria", on the Galeria's poster. */
+  onRewatch?: () => void
   onClose: () => void
 }) {
   const group = useRef<HTMLDivElement>(null)
@@ -111,21 +138,15 @@ export function RatingStrip({
       <Head title={title} onClose={onClose} />
       <Digits value={value} onRate={onRate} />
       <div className="flex flex-wrap gap-xs">
-        <button
-          type="button"
-          aria-pressed={value === 'seen'}
+        <Option
+          label={GALLERY_RATING.seen}
+          pressed={value === 'seen'}
           onClick={onSeen}
-          className={buttonVariants({ variant: 'option' })}
-        >
-          {GALLERY_RATING.seen}
-        </button>
-        <button
-          type="button"
-          onClick={onSkip}
-          className={buttonVariants({ variant: 'option' })}
-        >
-          {GALLERY_RATING.notSeen}
-        </button>
+        />
+        {onRewatch && (
+          <Option label={GALLERY_RATING.rewatch} onClick={onRewatch} />
+        )}
+        {onSkip && <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />}
       </div>
     </div>
   )
