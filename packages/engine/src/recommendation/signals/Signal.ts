@@ -34,6 +34,9 @@ export interface Round {
   /** Each Presente's Escala, read once for the round: every signal reads
    * her Notas on the same scale. */
   readonly scales: ReadonlyMap<string, RatingScale>
+  /** The Lista da Casa of the Session's Casa (#502): film → the name of
+   * who put it there. */
+  readonly householdList?: ReadonlyMap<string, string>
   /** The request speaks of the year (a year Restrição; the Novo ↔
    * Clássico slider of map #455 too): the Época do grupo stays off. */
   readonly yearAsked?: boolean

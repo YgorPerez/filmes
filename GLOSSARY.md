@@ -46,8 +46,20 @@ O endereço que o Dono da Sessão compartilha com os Presentes. Cada Presente se
 Quem entrou na Sessão pelo "Não estou na lista" do Link da Sessão: deu o nome, virou Pessoa no filmes-dados e Presente da Sessão, que é refeita com ela. A Sessão guarda o slug dela em `guests:`. Só ela, enquanto a Sessão está aberta e ela continua entre os Presentes, traz o próprio Letterboxd ou Trakt pelo link, sem o sim do Dono; o Dono pode tirá-la dos Presentes depois (#399).
 
 **Presentes** [attendees, `attendees`]:
-As Pessoas de uma Sessão. Não existe grupo guardado: cada Sessão tem os seus Presentes.
+As Pessoas de uma Sessão. Cada Sessão tem os seus Presentes; uma Sessão pode começar de uma Casa, que os traz preenchidos, e o Dono tira ou põe quem quiser (#489).
 _Evitar_: grupo, turma
+
+**Casa** [household, `Household`; `household:` na Sessão, `defaults:` dos padrões]:
+Um grupo de Pessoas com nome que dura entre as Sessões, como "Casa da Iara" ou "Amigos do vôlei". Uma Pessoa pode estar em várias. Qualquer Dono que é membro a cuida (nome, membros, Serviços, padrões); quem não é membro não a vê; o último Dono não sai, e excluir a Casa guarda as Sessões dela (#485). Os padrões dela são os campos de um Programa e enchem a Sessão nova como um, e o pedido vence (#489). Numa Sessão da Casa, a Satisfação só conta as Sessões dela (#492).
+_Evitar_: grupo, turma, família
+
+**Serviço** [streaming service, `StreamingService`]:
+Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
+_Evitar_: plataforma, assinatura, provedor
+
+**Onde assistir** [watch providers, `watchProviders`; tipo [kind: assinatura `flatrate`, grátis `free`, com anúncios `ads`, aluguel `rent`, compra `buy`]]:
+As ofertas de um filme no Brasil, do TMDB com dados da JustWatch: por assinatura, grátis, com anúncios, aluguel e compra, com o link para a página do TMDB que leva à JustWatch. Pedido sob demanda e guardado 7 dias. Filme que o TMDB conhece sem nada no Brasil tem todos os tipos vazios e nenhum link; filme que o TMDB não conhece, ou sem a chave, não tem (#478). No Cartaz, na ficha do filme e em Hoje é este, um bloco com uma linha por tipo (grátis e com anúncios juntos), a logo de cada Serviço e "dados: JustWatch" (#482).
+_Evitar_: disponibilidade, streaming, onde ver
 
 **Veto** [veto, `Veto`]:
 A recusa permanente de uma Pessoa a um tipo de filme, como "Leo nunca vê terror". Vale em toda Sessão em que ela está entre os Presentes e tira o filme antes de qualquer ordenação. O alvo é um filme, uma entidade (gênero, diretor, ator) ou um grupo de tags com nome, como "comédia boba".
@@ -104,6 +116,10 @@ A Restrição que tira o filme violento ("nada violento", "sem tiroteio", "sem s
 **Só de um Clima** [only mood, `only_mood`, `onlyMoods`]:
 A Restrição que deixa só os filmes de um Clima ("só terror", "só comédia"): um dos gêneros do IMDb do Clima (o assustador é Horror) ou, no Clima sem gênero do IMDb, uma Tag própria dele. O Clima pedido assim também puxa a ordem. Um Clima de popularidade não tira nada.
 _Evitar_: só clima, filtro de gênero
+
+**Só o que temos** [only ours, `only_ours`, `onlyOurs`]:
+A Restrição que deixa só os filmes que um dos Serviços da Casa tem no Brasil por assinatura, grátis ou com anúncios ("só o que temos", "só na Netflix"); aluguel e compra não contam. Filme sem dado do Brasil, ou além do alcance de 200, não se confirma e sai. Os refazeres a herdam, e ela nunca afrouxa (#496).
+_Evitar_: filtro de streaming, disponível
 
 **Clima** [mood, `Mood`]:
 O que uma Sessão quer sem excluir nenhum filme: a energia ("algo leve"), a ocasião ("aniversário da Ana"), a vontade do momento. Puxa a ordem, nunca tira um filme. Quase todo Clima é um grupo de tags e gêneros; o de popularidade (conhecido, desconhecido; `popularity`) é uma medida do filme, os votos do IMDb.
@@ -177,6 +193,10 @@ _Evitar_: rodada, tentativa
 **Mantido** [kept, `kept`]:
 Um filme da versão anterior que o Dono quer na próxima. Ao regerar, ocupa um dos números dos Mantidos, na ordem das Ordens dos Presentes, e só as vagas ganham filme novo. Na edição da Sessão (dos Presentes ou do pedido), cada Mantido fica no próprio número. Sai por Restrição ou Veto do pedido refeito, ou por estar abaixo da nota mínima do IMDb, nunca por gosto novo. O que sai da versão anterior vira uma saída, com o motivo: Já visto, trocado, a Restrição, o Veto ou a nota mínima.
 _Evitar_: fixado, travado
+
+**Indicação** [nomination, `nomination`; `nominations:` na Sessão]:
+O filme que um Presente põe na Sessão aberta: o Dono pelo Cartaz, os outros pelo Link da Sessão. No refazer, entra como um Mantido logo depois dos outros, com a linha "indicado por X", se passa nos Vetos de todos os Presentes, nas Restrições e na nota mínima do IMDb; se não passa, é recusada com o motivo. Uma aberta por Presente na Sessão. Não é Fato nem grava gosto (#506).
+_Evitar_: sugestão, voto
 
 **Cartaz** [billboard, `Billboard`]:
 A Recomendação mostrada como página no T3 Code. Ele responde: em cada filme o Dono marca Já vi, Trocar, estrelas e comentário, e embaixo, depois do último filme, acrescenta contexto ou gosto; o botão Copiar pro chat junta tudo num texto que começa com `#cartaz <sessao> v<n>`, e o Dono cola no chat. Estrelas e comentário medem a Recomendação e ficam na Sessão, sem mexer no gosto; só o Trocar troca filme.
@@ -363,6 +383,14 @@ O que uma Pessoa disse sobre o próprio gosto ou sobre um filme, por exemplo num
 
 **Watchlist** [watchlist, `watchlist`]:
 Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl ou no TV Time. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. Vale a watchlist do import mais recente que traz uma.
+
+**Só das listas** [watchlist only, `watchlist_only`, `watchlistOnly`]:
+A Restrição que deixa só os filmes da Watchlist de algum Presente ("das nossas listas", "da watchlist"). O filme que ela já viu sai da lista dela, mas fica se estiver na de outro Presente. Numa Sessão de Casa, a Lista da Casa conta como mais uma lista. Os refazeres a herdam, e ela nunca afrouxa (#504).
+_Evitar_: só watchlist, lista de desejos
+
+**Lista da Casa** [household list, `householdList`]:
+Os filmes que a Casa quer ver ("queremos ver"), que qualquer membro põe e tira. Nas Sessões da Casa, cada um ganha um bônus na pontuação da Regra, com a linha "na lista da Casa (X pôs)"; não é Fato nem muda a utilidade de ninguém (#502).
+_Evitar_: watchlist da casa, favoritos
 
 **Relato** [report, `report`]:
 O que o Dono disse sobre o gosto de outra Pessoa, como "Leo odeia filme lento". Vale menos que a própria Pessoa dizendo.

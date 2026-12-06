@@ -25,13 +25,18 @@ import {
   type PublicFilmCard,
   type ShownFilm,
   type VoteValue,
+  type WatchProviders,
   type YamlMapping,
 } from '@filmes/engine'
+import { field } from '#/content/form-fields'
 import {
   sessionLinkPath,
+  sessionLinkSearch,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { openAuthDatabase } from './auth-database'
+import { linkWanted, type WantedList } from './household-list-wanted'
+import { fromThisSite } from './same-site'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
@@ -85,6 +90,9 @@ export type SessionLinkView = {
    * it: the first film of the group order, with its Motivo as the chosen
    * Presente's sheet has it (the opener's names everyone). */
   tonight?: LinkTonight
+  /** The Lista da Casa of the Session's Casa (#502), when the chosen
+   * Presente is in it, and the Dono who signs her changes to it. */
+  wanted?: { list: WantedList; signer: string }
 }
 
 /** Tonight's film on the link. */
@@ -93,6 +101,8 @@ export type LinkTonight = {
   title: string
   reason: string | null
   confirmed: boolean
+  /** Where to watch it in Brazil (#482), as the Cartaz's card has it. */
+  watchProviders?: WatchProviders
 }
 
 export function signingKey(path: string, issue: boolean): Uint8Array | null {
@@ -301,6 +311,9 @@ async function tonightFor(
       title: model?.title ?? tonight.title,
       reason: model?.reason ?? null,
       confirmed: tonight.confirmed,
+      ...(model?.watchProviders !== undefined && {
+        watchProviders: model.watchProviders,
+      }),
     },
   }
 }
@@ -382,7 +395,31 @@ export async function resolveSessionLink(
       ? {
           ...(await screenOf(front, sessao, selected, engine)),
           ...(await tonightFor(front, sessao, selected, engine)),
+          ...(await linkWanted(
+            engine,
+            text(yamlToJson(front.get('household') ?? null)),
+            owner,
+            selected.person,
+          )),
         }
       : { films: [], left: [], questions: 0 }),
   }
+}
+
+/** A form posted from the link with its Presente: 403 from another site,
+ * else the form and the link's address it names (still unchecked; the
+ * caller revalidates it with `resolveSessionLink`). */
+export async function linkPost(
+  request: Request,
+  origin: string | undefined,
+): Promise<Response | { form: FormData; search: SessionLinkSearch }> {
+  if (!fromThisSite(request, origin))
+    return new Response('Origem recusada', { status: 403 })
+  const form = await request.formData()
+  const search = sessionLinkSearch({
+    sessao: field(form, 'sessao'),
+    chave: field(form, 'chave'),
+    presente: field(form, 'presente'),
+  })
+  return { form, search }
 }

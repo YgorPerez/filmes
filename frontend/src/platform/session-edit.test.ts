@@ -1,11 +1,20 @@
-import { makeEngine, recommendSession, recordFeedback } from '@filmes/engine'
+import {
+  makeEngine,
+  recommendSession,
+  recordFeedback,
+  type Outcome,
+} from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { Notes } from './notes'
-import { sessionEditPage, sessionEditsFromEngine } from './session-edit'
+import {
+  sessionEditPage,
+  sessionEditsFromEngine,
+  type SessionEdits,
+} from './session-edit'
 import { sessionEditAction } from './sessions'
 
 const ORIGIN = 'http://localhost'
@@ -208,6 +217,47 @@ describe('sessionEditAction', () => {
       `/sessoes/${told}/pedido?erro=fechada`,
       `/sessoes/${id}/pedido?erro=presentes`,
     ])
+  })
+})
+
+describe('sessionEditAction, Só o que temos (#500)', () => {
+  it('refuses it with no service, as the Session has no Casa', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const response = await withEdits(fixture, (edits) =>
+      sendEdit(edits, id, [['so-o-que-temos', 'sim']]),
+    )
+    expect(response.headers.get('Location')).toBe(
+      `/sessoes/${id}/pedido?erro=servicos`,
+    )
+  })
+})
+
+describe('sessionEditPage, when the engine fails', () => {
+  const failed = async (): Promise<Outcome<never>> => ({
+    exitCode: 1,
+    output: { error: { code: 'internal', message: 'falhou' } },
+  })
+  const draft: SessionEdits['draft'] = async () => ({
+    exitCode: 0,
+    output: { moods: [], attendees: ['bruno'] },
+  })
+  const stub = (over: Partial<SessionEdits>): SessionEdits => ({
+    draft,
+    moods: async () => ({ exitCode: 0, output: { moods: [], noMoods: [] } }),
+    people: async () => ({ exitCode: 0, output: [] }),
+    ours: async () => ({ household: null, offered: null }),
+    edit: failed,
+    ...over,
+  })
+
+  it('gives null when the draft, the Climas or the Pessoas fail', async () => {
+    const pages = [
+      await sessionEditPage('s', 'bruno', stub({ draft: failed })),
+      await sessionEditPage('s', 'bruno', stub({ moods: failed })),
+      await sessionEditPage('s', 'bruno', stub({ people: failed })),
+    ]
+    expect(pages).toEqual([null, null, null])
   })
 })
 

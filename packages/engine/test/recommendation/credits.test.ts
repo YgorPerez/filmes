@@ -29,6 +29,7 @@ describe('the credits', () => {
     expect(sources).toEqual([
       'IMDb',
       'TMDB',
+      'JustWatch',
       'Wikidata',
       'Wikipedia',
       'MovieLens',
@@ -53,5 +54,13 @@ describe('the credits', () => {
     expect(named('MovieLens').notice).toContain('não endossa')
     expect(named('Wikidata').notice).toContain('CC0')
     expect(named('Letterboxd').notice).toBeNull()
+  })
+
+  test('JustWatch, where-to-watch data, carries the line the block shows (#482)', () => {
+    expect(named('JustWatch')).toEqual({
+      source: 'JustWatch',
+      url: 'https://www.justwatch.com/br',
+      notice: 'Dados de onde assistir: JustWatch.',
+    })
   })
 })

@@ -43,6 +43,7 @@ const SESSION_TABLES = [
   'declarados',
   'sessao_presentes',
   'sessao_recomendacao',
+  'sessao_casa',
 ] as const
 
 /** A frontmatter scalar as sqlite3 binds it: an int as an integer, text
@@ -98,6 +99,13 @@ const insertSession = (
         ? pyStrValue(feedback.get('recorded_on') ?? null)
         : null,
     )
+    const household = front.get('household')
+    if (typeof household === 'string' && household !== '')
+      yield* db.run(
+        'INSERT INTO sessao_casa (sessao, casa) VALUES (?, ?)',
+        id,
+        household,
+      )
     const attendees = front.get('attendees')
     for (const person of isSequence(attendees) ? attendees : [])
       yield* db.run(

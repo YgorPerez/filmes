@@ -14,11 +14,13 @@ import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
 import { FilmCover } from './kit/film-cover'
 import { SHEET } from './film-sheet.copy'
+import { WatchProvidersBlock } from './watch-providers'
 import { FilmTitle } from './kit/film-title'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
 // page. The synopsis, the chips, the IMDb with its votes and the trailer
-// (links, never a player), the awards and the critics, and "Por que" with
+// (links, never a player), the awards and the critics, "Onde assistir"
+// (#482), and "Por que" with
 // the Nota prevista and the Evidence of whoever looks only: the server
 // sends a Presente her own and the Dono everyone's. The swipe's card opens
 // it, and so does the ranking step; what to do with the film (`children`)
@@ -116,6 +118,7 @@ export function FilmSheet({
             ))}
           </ul>
         )}
+        <WatchProvidersBlock providers={sheet?.watchProviders} />
         {sheet && <SheetWhy sheet={sheet} people={people} />}
         {children}
       </div>

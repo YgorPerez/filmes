@@ -1,10 +1,12 @@
 // Hoje é este (#398): tonight's film over the Cartaz and on the Link da
-// Sessão, suggested, waiting for Votos, or confirmed; over the Cartaz,
-// with the film's ClassInd and compact Ficha técnica (#572).
+// Sessão, suggested, waiting for Votos, or confirmed; with where to watch
+// it (#482); over the Cartaz, with the film's ClassInd and compact Ficha
+// técnica (#572).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FULL_DETAILS } from './film-details.fixture'
 import { SessionTonight } from './session-tonight'
+import { WITH_LOGOS } from './watch-providers.fixture'
 
 const meta = {
   component: SessionTonight,
@@ -87,6 +89,24 @@ export const Confirmed: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('link', { name: 'conte como foi' }),
+    ).toBeVisible()
+  },
+}
+
+/** Confirmed, with where to watch it (#482). */
+export const WhereToWatch: Story = {
+  args: {
+    tonight: {
+      film: 'tt9000403',
+      title: 'A Volta do Mar',
+      reason: 'Porque você e Iara gostam de Rui Tavares',
+      confirmed: true,
+      watchProviders: WITH_LOGOS,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: /ver onde assistir/ }),
     ).toBeVisible()
   },
 }

@@ -21,6 +21,12 @@ export interface Shortfall {
   readonly similar: ReadonlyArray<string>
   /** What was relaxed to fill the list, in the order it was. */
   readonly relaxed: ReadonlyArray<ShortfallRelaxed>
+  /** Only films from the Presentes' lists were asked (`watchlist_only`,
+   * #504): they are the ones that ran out. */
+  readonly lists?: true
+  /** Only films on the group's services were asked (`only_ours`, #500),
+   * which never relaxes: they are the ones that ran out. */
+  readonly ours?: true
 }
 
 const titlesOf = (recommendation: Recommendation): ReadonlyArray<string> => {
@@ -37,7 +43,18 @@ export const shortfallOf = (
 ): Shortfall | undefined => {
   const found = recommendation.films.length
   if (found >= asked && relaxed.length === 0) return undefined
-  return { asked, found, similar: titlesOf(recommendation), relaxed }
+  return {
+    asked,
+    found,
+    similar: titlesOf(recommendation),
+    relaxed,
+    ...('watchlist_only' in recommendation.constraints && {
+      lists: true as const,
+    }),
+    ...('only_ours' in recommendation.constraints && {
+      ours: true as const,
+    }),
+  }
 }
 
 /** After a relax that did not fill the list: how many came. */
@@ -64,7 +81,30 @@ export const shortfallText = (shortfall: Shortfall): string => {
   }
   if (ranOut !== null)
     return `${ranOut}: ${found === 1 ? 'veio 1' : `vieram ${found}`} dos ${asked} filmes pedidos.`
-  if (found === 0) return `Nenhum filme passou nas Restrições.`
+  return passedText(found, asked, shortfall)
+}
+
+/** Which films ran out, after "filmes": " das listas" (#504), " no que
+ * vocês têm" (#500), both, or none. */
+const whichFilms = ({ lists, ours }: Shortfall): string =>
+  [lists && ' das listas', ours && ' no que vocês têm']
+    .filter((part) => typeof part === 'string')
+    .join(' e')
+
+/** "Só 3 filmes passaram nas Restrições, dos 10 pedidos"; with only the
+ * lists asked, "Só 3 filmes das listas passaram" (#504), and with only
+ * the group's services, "Só 3 filmes no que vocês têm passaram" (#500). */
+const passedText = (
+  found: number,
+  asked: number,
+  shortfall: Shortfall,
+): string => {
+  const films = whichFilms(shortfall)
+  if (found === 0) return `Nenhum filme${films} passou nas Restrições.`
+  if (films !== '')
+    return found === 1
+      ? `Só 1 filme${films} passou, dos ${asked} pedidos.`
+      : `Só ${found} filmes${films} passaram, dos ${asked} pedidos.`
   return found === 1
     ? `Só 1 filme passou nas Restrições, dos ${asked} pedidos.`
     : `Só ${found} filmes passaram nas Restrições, dos ${asked} pedidos.`
@@ -77,6 +117,8 @@ const isStoredShortfall = Schema.is(
     found: isCount,
     similar: Schema.optionalKey(Schema.Unknown),
     relaxed: Schema.optionalKey(Schema.Unknown),
+    lists: Schema.optionalKey(Schema.Unknown),
+    ours: Schema.optionalKey(Schema.Unknown),
   }),
 )
 const isStoredTitles = Schema.is(Schema.Array(Schema.String))
@@ -92,11 +134,13 @@ const isStoredRelaxed = Schema.is(
  * lists, and an incomplete refill entry cannot describe what came in. */
 export const storedShortfall = (value: unknown): Shortfall | undefined => {
   if (!isStoredShortfall(value)) return undefined
-  const { asked, found, similar, relaxed } = value
+  const { asked, found, similar, relaxed, lists, ours } = value
   return {
     asked,
     found,
     similar: isStoredTitles(similar) ? similar : [],
     relaxed: Array.isArray(relaxed) ? relaxed.filter(isStoredRelaxed) : [],
+    ...(lists === true && { lists: true as const }),
+    ...(ours === true && { ours: true as const }),
   }
 }

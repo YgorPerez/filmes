@@ -135,6 +135,8 @@ export const Weights = Schema.Struct({
   group: Schema.Struct({ weight: Weight }),
   people: Schema.Struct({ statement_weight: Weight }),
   constraints: Schema.Struct({ on_demand_reach: Count }),
+  /** Só o que temos (#496): the places that ask TMDB where to watch. */
+  watch_providers: Schema.Struct({ reach: Count }),
   tag_vetoes: Schema.Struct({ min_relevance: Weight, min_users: Count }),
   /** The Tags do modelo (#390): the confidence that counts for the Clima
    * and the Parecido, the genome relevance it counts as, and the one that
@@ -152,6 +154,9 @@ export const Weights = Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
   critics: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  household_list: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
   /** Trocado recente (#522): the window in days, the score lost per

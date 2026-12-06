@@ -46,7 +46,9 @@ export type SessionRequestEdit = Pick<
   | 'noSad'
   | 'noMoods'
   | 'onlyMoods'
+  | 'watchlistOnly'
   | 'seriesOrder'
+  | 'onlyOurs'
   | 'exceptions'
 > & {
   readonly moods: ReadonlyArray<string>
@@ -57,7 +59,8 @@ export type SessionRequestEdit = Pick<
 }
 
 /** The fields of the current request the form shows again, as they were;
- * the similar and the Série na ordem come from the stored Restrições. */
+ * the similar, the Série na ordem and Só o que temos come from the stored
+ * Restrições. */
 const EDIT_FIELDS = [
   'request',
   'count',
@@ -74,6 +77,7 @@ const EDIT_FIELDS = [
   'noSad',
   'noMoods',
   'onlyMoods',
+  'watchlistOnly',
 ] as const satisfies ReadonlyArray<keyof SessionRequestEdit>
 
 /** What the edit form starts with: the current version's request and
@@ -89,19 +93,24 @@ export const sessionRequestEditDraft = (id: string) =>
       .filter(isMapping)
       .map((item) => yamlToJson(item) as Record<string, unknown>)
     const films = stored.find((c) => c['name'] === 'similar')?.['films']
+    const services = stored.find((c) => c['name'] === 'only_ours')?.['services']
     const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
     const mode = SERIES_ORDER_MODES.find(
       (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
     )
+    const household = front.get('household')
     const draft: SessionRequestEdit & {
       readonly attendees: ReadonlyArray<string>
+      /** The Casa the Session started from (#489), whose services Só o
+       * que temos sends (#500). */
+      readonly household?: string
     } = {
       ...(Object.fromEntries(
         EDIT_FIELDS.filter((key) => asked[key] !== undefined).map((key) => [
           key,
           asked[key],
         ]),
-      ) as SessionRequestEdit),
+      ) as Pick<SessionRequestEdit, (typeof EDIT_FIELDS)[number]>),
       attendees: asked.attendees ?? [],
       moods: asked.moods ?? [],
       ...(Array.isArray(films) &&
@@ -110,6 +119,11 @@ export const sessionRequestEditDraft = (id: string) =>
         exceptions.length > 0 && { exceptions: exceptions.map(String) }),
       ...(mode !== undefined &&
         mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
+      ...(Array.isArray(services) &&
+        services.length > 0 && {
+          onlyOurs: { services: services.map(Number) },
+        }),
+      ...(typeof household === 'string' && household !== '' && { household }),
     }
     return draft
   })
@@ -143,6 +157,7 @@ export const editSessionRequest = (
         request: edit.request ?? '',
         noSimilar: !edit.similar?.length,
         seriesOrder: edit.seriesOrder ?? DEFAULT_SERIES_ORDER,
+        onlyOurs: edit.onlyOurs ?? { services: [] },
         keep: keep.length > 0 ? [keep.join(',')] : undefined,
       },
       version,

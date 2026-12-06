@@ -1,0 +1,48 @@
+// The Lista da Casa's forms (#502) and what they hear back. A Dono posts
+// to `POST /casas/<slug>/lista` from the Casa's page or a Cartaz card; a
+// Presente posts to `POST /participar/lista` from the Link da Sessão's film
+// sheet. Each form says `acao` (`por` or `tirar`) and `filme`, and the
+// Dono's may say `volta`, the page of this site to go back to (the Cartaz).
+// Shared by the pages and the server, so nothing here imports the engine.
+
+import { field, oneOf } from './form-fields'
+import { householdPath } from './household-form'
+
+/** Where a Dono's forms post. */
+export const householdListPath = (slug: string) =>
+  `${householdPath(slug)}/lista`
+
+/** Where a Presente's form posts, from the Link da Sessão. */
+export const LINK_LIST_PATH = '/participar/lista'
+
+/** What the form asks. */
+export type HouseholdListForm = {
+  readonly add: boolean
+  readonly film: string
+  /** A page of this site to go back to; absent, the Casa's page. */
+  readonly back?: string
+}
+
+/** A path of this site, never another site's (`//x`, `/\x`). */
+const isLocalPath = (path: string | undefined): path is string =>
+  path !== undefined && /^\/(?![/\\])/.test(path)
+
+/** The form, or null when it is not one. */
+export function parseHouseholdListForm(
+  form: FormData,
+): HouseholdListForm | null {
+  const action = oneOf(['por', 'tirar'] as const, field(form, 'acao'))
+  const film = field(form, 'filme')
+  if (action === undefined || film === undefined || !/^tt\d+$/.test(film))
+    return null
+  const back = field(form, 'volta')
+  return {
+    add: action === 'por',
+    film,
+    ...(isLocalPath(back) && { back }),
+  }
+}
+
+/** What the Casa's page says after a list form (`?lista=`). */
+export const LIST_NOTICES = ['posto', 'tirado', 'falha'] as const
+export type HouseholdListNotice = (typeof LIST_NOTICES)[number]
