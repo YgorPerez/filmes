@@ -117,7 +117,9 @@ function aVps({ appLive = true } = {}) {
     live: () => {
       const app = vps.container('filmes-app')
       return {
-        database: vps.variables('filmes-app'),
+        database: vps
+          .variables('filmes-app')
+          .filter((v) => v.startsWith('FILMES_DATABASE=')),
         dbLive: vps.read(join(vps.paths.folder, 'db-live')),
         dbPrevious: vps.read(join(vps.paths.folder, 'db-previous')),
         image: app?.image,
