@@ -92,6 +92,8 @@ export const SESSIONS = {
       contada: 'Feedback gravado e Sessão fechada.',
       corrigida: 'Correção gravada: o que foi contado agora é este.',
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
+      vistos: 'Já vistos gravados. A lista foi refeita sem eles.',
+      'vistos-nenhum': 'Nenhum filme marcado: a lista ficou como estava.',
     } satisfies Record<SessionNotice, string>,
     refusals: {
       nada: 'Nada marcado ainda.',

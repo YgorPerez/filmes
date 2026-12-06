@@ -30,6 +30,7 @@ import { ChosenReactions } from './billboard-chosen'
 import { Icon } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
+import { SeenCheck } from './seen-check'
 import { SessionDelete } from './session-delete'
 import { ShareSessionLink } from './session-link-share'
 import { SessionTonight } from './session-tonight'
@@ -272,6 +273,25 @@ function UnknownSession() {
         <NewSessionLink>{session.toNew}</NewSessionLink>
       </div>
     </section>
+  )
+}
+
+/** Quem já viu? while the Session is open (#543), hidden once the Dono
+ * pressed Pronto on this page. */
+function SessionSeenCheck({
+  page,
+  notice,
+}: {
+  page: CartazPage
+  notice?: SessionNotice
+}) {
+  if (!page.session.open || notice === 'vistos' || notice === 'vistos-nenhum')
+    return null
+  return (
+    <SeenCheck
+      people={page.seenCheck ?? []}
+      action={`${sessionPath(page.session.id)}/vistos`}
+    />
   )
 }
 
@@ -851,6 +871,7 @@ function SessionView({
         waiting={page.pairwise ?? []}
         post={{ onSubmit, busy }}
       />
+      <SessionSeenCheck page={page} notice={notice} />
       {s.open && billboard?.tonight && (
         <Tonight
           id={s.id}
