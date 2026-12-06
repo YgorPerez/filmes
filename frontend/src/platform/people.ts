@@ -590,6 +590,14 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Seguir (#597).
   self_follow: 'indisponivel',
   no_account: 'indisponivel',
+  // Not met on create: Moderação (#603).
+  self_block: 'indisponivel',
+  self_flag: 'indisponivel',
+  not_admin: 'indisponivel',
+  invalid_target: 'indisponivel',
+  invalid_reason: 'indisponivel',
+  text_required: 'indisponivel',
+  text_too_long: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
