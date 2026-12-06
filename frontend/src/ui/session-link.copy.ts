@@ -10,6 +10,9 @@ export const PARTICIPATION = {
   share: 'Link para os Presentes',
   copy: 'Copiar link',
   copied: 'Link copiado',
+  /** What Compartilhar sends with the link (#655). */
+  shareTitle: 'Filme de hoje',
+  shareText: 'Vem escolher o filme de hoje:',
   manual: 'Selecione o link abaixo para copiar.',
   /** The link's tab and its preview in a chat. */
   preview: (owner: string | null, names: readonly string[]) => ({

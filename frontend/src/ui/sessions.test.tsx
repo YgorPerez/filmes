@@ -223,6 +223,7 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
       SESSION_EDIT.menu,
       'Link para os Presentes',
       'Copiar link',
+      'Compartilhar',
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
   })
@@ -375,7 +376,7 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
 
     await user.click(screen.getByRole('button', { name: 'Copiar link' }))
     expect(await navigator.clipboard.readText()).toBe(sessionLink)
-    expect(screen.getByRole('status').textContent).toBe('Link copiado')
+    expect(screen.getByText('Link copiado').getAttribute('role')).toBe('status')
   })
 
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
@@ -596,9 +597,11 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
     await user.click(screen.getByRole('button', { name: 'Copiar link' }))
-    expect(screen.getByRole('status').textContent).toBe(
-      'Selecione o link abaixo para copiar.',
-    )
+    expect(
+      screen
+        .getByText('Selecione o link abaixo para copiar.')
+        .getAttribute('role'),
+    ).toBe('status')
     const field = screen.getByRole('textbox', {
       name: 'Link para os Presentes',
     })
