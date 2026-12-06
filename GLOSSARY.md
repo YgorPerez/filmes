@@ -258,7 +258,7 @@ Os filmes de um Import do Letterboxd ou do TV Time que o filmes não achou no Ca
 _Evitar_: pendências
 
 **Fila de Notas** [rating queue, `ratingQueue`]:
-Os filmes que a tela de notas oferece a um Dono sem Import, um de cada vez, para ele dar Nota ou dizer "não vi": os de mais votos no IMDb que ele não viu, variando a década e o gênero. Cada Nota dada ali vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto".
+Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que a Pessoa não viu, os de mais votos primeiro, para o Dono avaliar por ela ou por uma Pessoa que não é Dono. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". A tela de notas de Meu gosto não mostra mais um filme de cada vez: ela leva ao modo de avaliar e guarda só a busca, para dar Nota a um filme. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
 _Evitar_: questionário
 
 **Pergunta par a par** [pairwise question, `PairwiseQuestion`]:
