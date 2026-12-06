@@ -1,7 +1,8 @@
-import { householdShowsPath } from '#/content/household-shows'
+import { householdShowsPath } from '#/content/household-form'
 import type { ShowDone } from '#/content/show-progress'
 import type { HouseholdShowsView } from '#/platform/household-shows'
-import { ShowListSection, type ShowFormTarget } from './show-progress'
+import { ShowListSection } from './show-progress'
+import type { ShowFormTarget } from './show-form-target'
 import { SHOW_PROGRESS } from './show-progress.copy'
 
 // The Progresso da Casa on a Casa's page (#526): Continuar assistindo with
@@ -11,7 +12,7 @@ import { SHOW_PROGRESS } from './show-progress.copy'
 // there marks each member too. Nothing when the Casa has no show.
 
 /** Where the Casa's forms post. */
-export const householdTarget = (household: string): ShowFormTarget => ({
+const householdTarget = (household: string): ShowFormTarget => ({
   action: householdShowsPath(household),
   fields: {},
   seen: SHOW_PROGRESS.seenTogether,

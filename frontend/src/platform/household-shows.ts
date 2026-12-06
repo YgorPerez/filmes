@@ -19,14 +19,17 @@ import {
   type Outcome,
   type ShowEpisodesResult,
 } from '@filmes/engine'
-import { householdPath, HOUSEHOLDS_PATH } from '#/content/household-form'
+import {
+  HOUSEHOLD_SHOWS_ANCHOR,
+  householdPath,
+  HOUSEHOLDS_PATH,
+} from '#/content/household-form'
 import {
   parseShowMarking,
   showDoneQuery,
   type ShowDone,
   type ShowMarking,
 } from '#/content/show-progress'
-import { HOUSEHOLD_SHOWS_ANCHOR } from '#/content/household-shows'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
