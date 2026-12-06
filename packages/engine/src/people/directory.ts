@@ -14,18 +14,24 @@ import { existsSync } from 'node:fs'
 import { Effect } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { num, text } from '../sqlite/row.ts'
 import { yamlToJson } from '../data/yaml.ts'
-import { readSessionFile, sessionIds } from '../sessions/file.ts'
+import {
+  readAnySession,
+  readSessionFile,
+  sessionIds,
+} from '../sessions/file.ts'
 import {
   writePerson,
   type PersonServices,
   type PersonWriteError,
   type WrittenBy,
 } from './actions.ts'
-import { personFile, readPeople, resolvePerson } from './people.ts'
+import { personFile, readVisiblePeople, resolvePerson } from './people.ts'
+import { canSeeSession, forgetPerson } from './visibility.ts'
 
 /** How much the filmes knows of one Pessoa, for the list's rows. */
 export interface PersonCounts {
@@ -49,13 +55,13 @@ const readIfBuilt = <A>(
     return yield* (yield* Sqlite).read(use)
   })
 
-/** Every Pessoa's Notas and Vetos, by file name, as `readPeople`. */
+/** Every Pessoa's Notas and Vetos, by file name, as `readVisiblePeople`. */
 export const peopleCounts: Effect.Effect<
   ReadonlyArray<PersonCounts>,
   EngineError | SqliteError,
   Environment | Sqlite | DataStore
 > = Effect.gen(function* () {
-  const people = yield* readPeople
+  const people = yield* readVisiblePeople
   const ratings = yield* readIfBuilt((db) =>
     Effect.map(
       db.all(
@@ -148,8 +154,8 @@ export const personSessions = (
           .flatMap((s) => (s.reaction === null ? [] : [s.reaction]))
           .slice(0, weights.satisfaction.window)
         return {
-          total: sessions.length,
-          recent: sessions.slice(0, limit),
+          sessions,
+          listed: sessions.map((s) => s.id),
           satisfaction:
             reacted.length === 0
               ? null
@@ -160,7 +166,24 @@ export const personSessions = (
         }
       }),
     )
-    return found ?? NO_SESSIONS
+    if (found === null) return NO_SESSIONS
+    // Only the Sessions the Conta sees are listed (#516); her Satisfação
+    // is her own, from every one.
+    const seen =
+      (yield* AccountAccess) === null
+        ? found.listed
+        : yield* Effect.filter(found.listed, (id) =>
+            readAnySession(id).pipe(
+              Effect.flatMap(({ frontmatter }) => canSeeSession(frontmatter)),
+              Effect.orElseSucceed(() => false),
+            ),
+          )
+    const visible = found.sessions.filter((s) => seen.includes(s.id))
+    return {
+      total: visible.length,
+      recent: visible.slice(0, limit),
+      satisfaction: found.satisfaction,
+    }
   })
 
 export interface PersonDeleteInput extends WrittenBy {
@@ -252,4 +275,4 @@ export const personDelete = (
         )
       return { person: person.slug }
     }),
-  )
+  ).pipe(Effect.tap(({ person }) => forgetPerson(person)))

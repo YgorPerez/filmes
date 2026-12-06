@@ -50,6 +50,8 @@ import {
 } from './facts.ts'
 import { favoritesOf, type FavoriteJson } from './favorites.ts'
 import { personTasteAnalysis, type TasteAnalysis } from './taste-analysis.ts'
+import { checkPeopleQuota } from '../data/limits.ts'
+import { keepCreated } from './visibility.ts'
 import {
   createPerson,
   resolvePerson,
@@ -328,12 +330,20 @@ export interface NewPersonInput extends WrittenBy, NewPerson {}
 export const personCreate = (
   input: NewPersonInput,
 ): Effect.Effect<PersonSummary, PersonWriteError, PersonServices> =>
-  writePerson(input, `pessoa criar ${input.name}`, (db) =>
-    Effect.gen(function* () {
-      const person = yield* createPerson(input)
-      if (db !== null) yield* syncPerson(db, person)
-      return summary(person)
-    }),
+  Effect.andThen(
+    // Past the Conta's quota, nothing is written (#527).
+    checkPeopleQuota(),
+    writePerson(
+      input,
+      `pessoa criar ${input.name}`,
+      (db) =>
+        Effect.gen(function* () {
+          const person = yield* createPerson(input)
+          if (db !== null) yield* syncPerson(db, person)
+          return summary(person)
+        }),
+      // The Conta that created her keeps her (#516).
+    ).pipe(Effect.tap(({ person }) => keepCreated(person))),
   )
 
 const NO_DATABASE_WARNING =

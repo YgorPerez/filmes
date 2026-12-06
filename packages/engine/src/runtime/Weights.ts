@@ -160,6 +160,10 @@ export const Weights = Schema.Struct({
     weight: Schema.Record(Schema.String, Weight),
   }),
   diversity: Schema.Struct({ lambda: Weight, depth: Count, pool: Count }),
+  /** The Listas (#595): the most films one takes. */
+  film_lists: Schema.Struct({
+    max_films: Count.check(Schema.isGreaterThan(0)),
+  }),
 })
 
 export type Weights = typeof Weights.Type

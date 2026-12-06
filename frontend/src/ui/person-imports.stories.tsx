@@ -338,6 +338,18 @@ export const Refused: Story = {
   args: { page: EMPTY, refusal: 'origem', refusedIn: 'letterboxd' },
 }
 
+/** Past the Conta's imports of the day (#527): the form says so. */
+export const OverQuota: Story = {
+  args: { page: EMPTY, refusal: 'limite-imports', refusedIn: 'outro' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        PERSON_IMPORTS.refusals['limite-imports'],
+      ),
+    ).toBeVisible()
+  },
+}
+
 /** The profile's name refused: the field is marked, the why under it. */
 export const ProfileRefused: Story = {
   args: { page: EMPTY, refusal: 'usuario', refusedIn: 'perfil' },

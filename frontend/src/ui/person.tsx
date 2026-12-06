@@ -19,6 +19,7 @@ import {
   letterboxdCsvPath,
   importsPath,
   QUEUE_PATH,
+  DIARY_PATH,
   RATINGS_PATH,
 } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
@@ -46,6 +47,7 @@ import {
   useRefusedInPlace,
   type Target,
 } from './person-parts'
+import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
 import { CompatibilitySection } from './person-compatibility'
 import { FavoritesSlip } from './person-favorites'
@@ -157,6 +159,8 @@ type PersonScreenProps = {
   pending?: number
   /** On Meu gosto, her genres and directors. */
   taste?: TasteSummary | null
+  /** On Meu gosto, the switch of her Perfil (#594); none without a Conta. */
+  profile?: ReactNode
   /** Before the JavaScript, the item open for editing (`?editar=`). */
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
@@ -165,6 +169,11 @@ type PersonScreenProps = {
   programs?: ReactNode
   /** Her Stremio ficha (#698). */
   stremio?: ReactNode
+  /** What other screens add on top of Meu gosto: the notice of her
+   * hidden Perfil (#604). */
+  banner?: ReactNode
+  /** What other screens add at the foot of Meu gosto: Bloqueados (#604). */
+  children?: ReactNode
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -189,15 +198,19 @@ export function PersonScreen({
   trakt = null,
   pending = 0,
   taste = null,
+  profile,
   editing,
   saved,
   programs,
   stremio,
+  banner,
+  children,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl min-[900px]:max-w-[1040px]">
+      {banner}
       {!own && (
         <a
           href="/pessoas"
@@ -225,11 +238,13 @@ export function PersonScreen({
                 taste={taste}
                 programs={programs}
                 stremio={stremio}
+                profile={profile}
               />
             </EditingItem>
           </ActionForms>
         </PostedAt.Provider>
       )}
+      {children}
     </main>
   )
 }
@@ -244,6 +259,7 @@ type PersonColumnsProps = {
   taste: TasteSummary | null
   programs?: ReactNode
   stremio?: ReactNode
+  profile?: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -263,6 +279,7 @@ function PersonColumns({
   taste,
   programs,
   stremio,
+  profile,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -298,6 +315,7 @@ function PersonColumns({
             notes={notes}
             programs={programs}
             stremio={stremio}
+            profile={profile}
           />
         ) : (
           <>
@@ -337,6 +355,7 @@ function OwnColumns({
   notes,
   programs,
   stremio,
+  profile,
 }: {
   slug: string
   page: PersonPage
@@ -347,6 +366,7 @@ function OwnColumns({
   notes: ReactNode
   programs?: ReactNode
   stremio?: ReactNode
+  profile?: ReactNode
 }) {
   return (
     <>
@@ -363,6 +383,8 @@ function OwnColumns({
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
+        {profile}
+        <MyDataDownload />
       </div>
     </>
   )
@@ -684,6 +706,11 @@ function Notes({
           // An option: the glance's next step is the page's orange button.
           <a href={RATINGS_PATH} className={option}>
             {notes.rate}
+          </a>
+        )}
+        {own && (
+          <a href={DIARY_PATH} className={option}>
+            {notes.diary}
           </a>
         )}
         <a href={importsPath(slug, own)} className={option}>

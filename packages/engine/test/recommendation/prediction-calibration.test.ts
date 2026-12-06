@@ -1,8 +1,6 @@
 // The Calibração da Nota prevista [prediction calibration] (#210): the
 // taste neighbours' prediction, fitted to what the Pessoa herself gave.
 // Vera and her kinder neighbours are in `kinder-neighbours.ts`.
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   importTrakt,
@@ -13,7 +11,7 @@ import {
   type Recommendation,
   type Vars,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 import {
   PROVA,
   theirLowFilms,
@@ -219,10 +217,7 @@ describe('the calibrated Nota prevista', () => {
       vars,
       { owner: 'vera' },
     )
-    const text = readFileSync(
-      join(fixture.data, 'sessions', `${session.id}.md`),
-      'utf8',
-    )
+    const text = fixture.docs.read(doc('sessions', `${session.id}.md`))
     const front = yamlToJson(
       parseYaml(text.slice(4, text.indexOf('\n---', 4))),
     ) as { recommendation: Array<Record<string, unknown>> }

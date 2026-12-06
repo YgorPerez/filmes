@@ -7,7 +7,8 @@
 //   POST /oauth/register    dynamic client registration (RFC 7591), public
 //                           clients only, redirects from the allowlist
 //   GET  /oauth/authorize   authorization code with PKCE S256; the login is
-//                           the web login's Google flow and its Dono gate
+//                           the web login's Google flow, which makes the
+//                           account at the first one, as the web does
 //   POST /oauth/token       code exchange and refresh with rotation
 //   POST /oauth/revoke      RFC 7009: ends the grant of a token
 //   POST /oauth/device_authorization   the device flow (RFC 8628, #433):
@@ -17,9 +18,12 @@
 //   POST /oauth/device      code and goes through the same Google login
 //
 // Every code and token is random, given to the client once and stored only
-// by its hash (`auth.sqlite`). A grant keeps the email, not the Pessoa: the
-// Dono gate runs again on each refresh and each MCP request, so a Pessoa who
-// stops being Dono loses the connector at once. Nothing here logs a value.
+// by its hash (`auth.sqlite`). A grant keeps the account (#524), not the
+// Pessoa: the gate, "the account is there and her own Pessoa is Dono", runs
+// again on each refresh and each MCP request, and every tool runs as that
+// account. A grant from before accounts kept only the e-mail: the e-mail
+// finds the account on its first use, and the grant keeps it. Nothing here
+// logs a value.
 
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
@@ -30,19 +34,29 @@ import {
 } from '@modelcontextprotocol/server'
 import { tokenHash as hash } from './auth-database'
 import type { GoogleLogin } from './google-login'
+import type { SignIn } from '@filmes/engine'
+import type { AccountDirectory, Owner } from './owners'
 
-/** What a token carries of its Dono: her slug, the `Owner` of each call,
- * the email the gate matched, and whether she is admin (the MCP's admin
- * tools). */
-type Owner = { person: string; email: string; admin?: boolean }
+/** What a token carries: the account every call runs as, and her own
+ * Pessoa (the `Owner` of each call, her e-mail and whether she is admin,
+ * for the MCP's admin tools). */
+type Holder = { account: string; owner: Owner }
+
+/** What Google says of the login `resume` finishes. */
+type Identity = { sub: string; email: string; name: string | null }
+
+/** The login's account, made at the first one: the caller's, which counts
+ * the sign-ups of the client's IP (#527), or the accounts' own. */
+export type AccountSignIn = (identity: Identity) => Promise<SignIn | null>
 
 export type OAuthServerOptions = {
   /** The site's address (`APP_ORIGIN`): the issuer. */
   origin: string
   google: GoogleLogin
   database: () => DatabaseSync
-  /** The Dono gate: the login's `OwnerDirectory` (`owners.ts`). */
-  owners: { ownerByEmail(email: string): Owner | null }
+  /** The web login's accounts (`owners.ts`): the login makes one, and the
+   * gate asks for her own Pessoa on each use. */
+  accounts: AccountDirectory
   now: () => number
 }
 
@@ -473,42 +487,77 @@ export class OAuthServer {
     return new Response(null, { status: 303, headers })
   }
 
-  /** The Google callback of an `/oauth/authorize`: the Dono gate, then our
-   * own code to the client. `clear` forgets the Google attempt. */
-  resume(email: string, payload: string, clear: string): Response {
+  /** The Google callback of an `/oauth/authorize`: the account of the
+   * login, made at the first one by `signIn`, then our own code to the
+   * client. `clear` forgets the Google attempt. */
+  async resume(
+    identity: Identity,
+    payload: string,
+    clear: string,
+    signIn: AccountSignIn = (login) => this.options.accounts.signIn(login),
+  ): Promise<Response> {
     const parsed = JSON.parse(payload) as Pending | { device: string }
     if ('device' in parsed)
-      return this.approveDevice(email, parsed.device, clear)
+      return this.approveDevice(await signIn(identity), parsed.device, clear)
     const pending = parsed
-    const owner = this.options.owners.ownerByEmail(email)
-    if (!owner)
-      return this.toClient(
+    const signed = await signIn(identity)
+    const refuse = (error: string, description: string) =>
+      this.toClient(
         pending.redirectUri,
-        {
-          error: 'access_denied',
-          error_description: 'This Google account is not a Dono of filmes.',
-          state: pending.state,
-        },
+        { error, error_description: description, state: pending.state },
         [clear],
+      )
+    if (!signed)
+      return refuse(
+        'temporarily_unavailable',
+        'The accounts could not be read; try again.',
+      )
+    if (signed.kind === 'claim')
+      return refuse(
+        'access_denied',
+        'A Pessoa of filmes has this e-mail: claim her on the site first.',
+      )
+    if (signed.kind === 'limited')
+      return refuse(
+        'access_denied',
+        'Too many new accounts from this network in the last hour; try again in an hour.',
       )
     const code = random()
     const now = this.options.now()
     this.db((db) => {
       db.prepare('DELETE FROM oauth_codes WHERE expires_at <= ?').run(now)
-      db.prepare('INSERT INTO oauth_codes VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      db.prepare(
+        `INSERT INTO oauth_codes (code_hash, client_id, redirect_uri,
+          code_challenge, scope, resource, email, account, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
         hash(code),
         pending.clientId,
         pending.redirectUri,
         pending.codeChallenge,
         pending.scope,
         pending.resource,
-        owner.email,
+        signed.login.email,
+        signed.account,
         now + CODE_MS,
       )
     })
     return this.toClient(pending.redirectUri, { code, state: pending.state }, [
       clear,
     ])
+  }
+
+  /** The gate on a code, a device code or a grant: its account, while it
+   * is there and her own Pessoa is Dono. A row from before accounts has
+   * only the e-mail, which finds the account. */
+  private async holder(row: Row): Promise<Holder | null> {
+    const account =
+      typeof row.account === 'string'
+        ? row.account
+        : await this.options.accounts.idByEmail(String(row.email))
+    if (!account) return null
+    const owner = await this.options.accounts.login(account)
+    return owner ? { account, owner } : null
   }
 
   /** The form of a token or revocation request, or the error to answer. */
@@ -535,7 +584,7 @@ export class OAuthServer {
     )
   }
 
-  private exchange(form: URLSearchParams) {
+  private async exchange(form: URLSearchParams) {
     const code = single(form, 'code')
     const verifier = single(form, 'code_verifier')
     const clientId = single(form, 'client_id')
@@ -562,22 +611,27 @@ export class OAuthServer {
       return oauthError('invalid_grant', 'The PKCE verifier does not match.')
     if (!this.sameResource(single(form, 'resource')))
       return oauthError('invalid_target', 'Unknown resource.')
-    if (!this.options.owners.ownerByEmail(String(row.email))) return dead()
-    return this.grant(clientId, row)
+    const holder = await this.holder(row)
+    if (!holder) return dead()
+    return this.grant(clientId, row, holder)
   }
 
-  /** A new grant of the client for the email, scope and resource of `row`
-   * (a code or a device code), with its first tokens. */
-  private grant(clientId: string, row: Row) {
+  /** A new grant of the client for the account, with the scope and
+   * resource of `row` (a code or a device code), and its first tokens. */
+  private grant(clientId: string, row: Row, holder: Holder) {
     const grantId = random()
     return this.db((db) => {
-      db.prepare('INSERT INTO oauth_grants VALUES (?, ?, ?, ?, ?, ?)').run(
+      db.prepare(
+        `INSERT INTO oauth_grants (grant_id, client_id, email, scope, resource,
+          created_at, account) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
         grantId,
         clientId,
-        String(row.email),
+        holder.owner.email,
         String(row.scope),
         String(row.resource),
         this.options.now(),
+        holder.account,
       )
       return this.issue(db, grantId, String(row.scope))
     })
@@ -696,44 +750,69 @@ export class OAuthServer {
     )
   }
 
-  /** The Google callback of a device login: the Dono gate, then the device
-   * code is hers, for the client's next poll. */
-  private approveDevice(email: string, key: string, clear: string) {
-    // A refused email is not kept: the row only says it was refused.
-    const owner = this.options.owners.ownerByEmail(email)
-    const now = this.options.now()
-    const changed = this.db(
-      (db) =>
-        db
-          .prepare(
-            `UPDATE oauth_device_codes SET email = ?, denied = ?
-              WHERE user_hash = ? AND email IS NULL AND denied = 0 AND expires_at > ?`,
-          )
-          .run(owner?.email ?? null, owner ? 0 : 1, key, now).changes,
-    )
-    const page = !changed
-      ? devicePage(
-          'O código expirou',
-          '<p>Peça um novo código ao aplicativo e tente de novo.</p>',
-          400,
+  /** The Google callback of a device login: the account of the login, made
+   * at the first one, then the device code is hers, for the client's next
+   * poll. When the accounts cannot be read, the code keeps waiting. */
+  private approveDevice(signed: SignIn | null, key: string, clear: string) {
+    const page = signed
+      ? this.deviceAnswer(signed, key)
+      : devicePage(
+          'Tente de novo',
+          '<p>O filmes não conseguiu ler a sua conta agora. Tente de novo daqui a pouco.</p>',
+          503,
         )
-      : owner
-        ? devicePage(
-            'Pronto, conectado',
-            `<p>O aplicativo agora usa o filmes como ${escapeHtml(owner.person)}. Pode fechar esta página e voltar a ele.</p>`,
-          )
-        : devicePage(
-            'Esta conta não é Dono',
-            '<p>Esta conta do Google não é Dono do filmes, então o aplicativo não foi conectado.</p>',
-            403,
-          )
     page.headers.append('set-cookie', clear)
     return page
   }
 
+  /** The device code approved by the account, or refused for an e-mail a
+   * Pessoa has without one or for a new account past the sign-ups of the
+   * client's IP (#527): the page that says so. A refused e-mail is not
+   * kept: the row only says it was refused. */
+  private deviceAnswer(signed: SignIn, key: string) {
+    const account = signed.kind === 'account' ? signed : null
+    const changed = this.db(
+      (db) =>
+        db
+          .prepare(
+            `UPDATE oauth_device_codes SET email = ?, account = ?, denied = ?
+              WHERE user_hash = ? AND email IS NULL AND denied = 0 AND expires_at > ?`,
+          )
+          .run(
+            account?.login.email ?? null,
+            account?.account ?? null,
+            account ? 0 : 1,
+            key,
+            this.options.now(),
+          ).changes,
+    )
+    if (!changed)
+      return devicePage(
+        'O código expirou',
+        '<p>Peça um novo código ao aplicativo e tente de novo.</p>',
+        400,
+      )
+    if (account)
+      return devicePage(
+        'Pronto, conectado',
+        `<p>O aplicativo agora usa o filmes como ${escapeHtml(account.login.person)}. Pode fechar esta página e voltar a ele.</p>`,
+      )
+    return signed.kind === 'limited'
+      ? devicePage(
+          'Muitas contas novas',
+          '<p>Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.</p>',
+          429,
+        )
+      : devicePage(
+          'Esta Pessoa precisa ser reivindicada',
+          '<p>Uma Pessoa do filmes já tem o e-mail desta conta do Google. Entre no site para reivindicá-la e depois conecte o aplicativo de novo.</p>',
+          403,
+        )
+  }
+
   /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono logs in;
    * then the device code is spent and the grant made, once. */
-  private deviceToken(form: URLSearchParams) {
+  private async deviceToken(form: URLSearchParams) {
     const code = single(form, 'device_code')
     const clientId = single(form, 'client_id')
     if (!code || !clientId)
@@ -765,14 +844,18 @@ export class OAuthServer {
     if (Number(row.expires_at) <= now)
       return oauthError('expired_token', 'The device code expired.')
     if (Number(row.denied) === 1)
-      return oauthError('access_denied', 'The Google account is not a Dono.')
+      return oauthError(
+        'access_denied',
+        'A Pessoa of filmes has this e-mail: claim her on the site first.',
+      )
     if (row.email === null)
       return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
         ? oauthError('slow_down', 'Poll less often.')
         : oauthError('authorization_pending', 'The Dono has not logged in yet.')
-    if (!this.options.owners.ownerByEmail(String(row.email)))
-      return oauthError('access_denied', 'The Google account is not a Dono.')
-    return this.grant(clientId, row)
+    const holder = await this.holder(row)
+    if (!holder)
+      return oauthError('access_denied', 'The account is no longer there.')
+    return this.grant(clientId, row, holder)
   }
 
   /** New access and refresh tokens for the grant, in one answer. */
@@ -795,7 +878,7 @@ export class OAuthServer {
 
   /** Rotation: the refresh token is spent on use, the grant's old access
    * tokens go, and the answer brings the new pair. */
-  private refresh(form: URLSearchParams) {
+  private async refresh(form: URLSearchParams) {
     const token = single(form, 'refresh_token')
     const clientId = single(form, 'client_id')
     if (!token || !clientId)
@@ -805,12 +888,25 @@ export class OAuthServer {
       )
     const dead = () =>
       oauthError('invalid_grant', 'The refresh token is invalid or expired.')
+    // The gate before the transaction, which cannot wait for it; the
+    // rotation checks the grant still has the account the gate let in.
+    const grant = this.db((db) =>
+      db
+        .prepare(
+          `SELECT g.email, g.account FROM oauth_tokens t
+            JOIN oauth_grants g USING (grant_id)
+            WHERE t.token_hash = ? AND t.kind = 'refresh'`,
+        )
+        .get(hash(token)),
+    )
+    const holder = grant ? await this.holder(grant) : null
     return this.db((db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
         const answer = this.rotate(
           db,
           token,
+          holder?.account ?? null,
           clientId,
           single(form, 'scope'),
           single(form, 'resource'),
@@ -828,6 +924,7 @@ export class OAuthServer {
   private rotate(
     db: DatabaseSync,
     token: string,
+    account: string | null,
     clientId: string,
     scope: string | undefined,
     resource: string | undefined,
@@ -844,12 +941,13 @@ export class OAuthServer {
       .prepare('SELECT * FROM oauth_grants WHERE grant_id = ?')
       .get(row.grant_id)
     if (!grant || grant.client_id !== clientId) return dead()
-    if (!this.options.owners.ownerByEmail(String(grant.email))) {
+    if (account === null || (grant.account ?? account) !== account) {
       db.prepare('DELETE FROM oauth_grants WHERE grant_id = ?').run(
         row.grant_id,
       )
       return dead()
     }
+    keepAccount(db, String(row.grant_id), account)
     const granted = new Set(String(grant.scope).split(' '))
     const asked = scope?.split(' ').filter(Boolean) ?? []
     if (!asked.every((s) => granted.has(s)))
@@ -882,13 +980,15 @@ export class OAuthServer {
     return new Response(null, { status: 200, headers: noStore })
   }
 
-  /** The SDK's token check (`requireBearerAuth` in `mcp-endpoint.ts`): a live access token whose
-   * email is still on a Dono. The Owner rides in `extra.owner`. */
+  /** The SDK's token check (`requireBearerAuth` in `mcp-endpoint.ts`): a
+   * live access token whose account is still there. The account and her
+   * own Pessoa ride in `extra`. */
   async verifyAccessToken(token: string): Promise<AuthInfo> {
     const row = this.db((db) =>
       db
         .prepare(
-          `SELECT g.client_id, g.email, g.scope, g.resource, t.expires_at,
+          `SELECT g.grant_id, g.client_id, g.email, g.account, g.scope,
+                g.resource, t.expires_at,
                 EXISTS (SELECT 1 FROM json_each(c.redirect_uris) WHERE value = ?) AS chatgpt
               FROM oauth_tokens t JOIN oauth_grants g USING (grant_id)
               JOIN oauth_clients c USING (client_id)
@@ -896,14 +996,14 @@ export class OAuthServer {
         )
         .get(CHATGPT_CALLBACK, hash(token), this.options.now()),
     )
-    const owner = row
-      ? this.options.owners.ownerByEmail(String(row.email))
-      : null
-    if (!row || !owner)
+    const holder = row ? await this.holder(row) : null
+    if (!row || !holder)
       throw new OAuthError(
         OAuthErrorCode.InvalidToken,
         'The token is invalid or expired.',
       )
+    if (row.account === null)
+      this.db((db) => keepAccount(db, String(row.grant_id), holder.account))
     return {
       token,
       clientId: String(row.client_id),
@@ -911,14 +1011,28 @@ export class OAuthServer {
       expiresAt: Math.floor(Number(row.expires_at) / 1000),
       resource: new URL(String(row.resource)),
       extra: {
-        owner,
+        account: holder.account,
+        owner: holder.owner,
         chatgpt: Number(row.chatgpt) === 1,
       },
     }
   }
 }
 
-/** The slug of the Dono `verifyAccessToken` put on a verified token. */
+/** A grant from before accounts keeps the account its e-mail found. */
+const keepAccount = (db: DatabaseSync, grantId: string, account: string) =>
+  db
+    .prepare(
+      'UPDATE oauth_grants SET account = ? WHERE grant_id = ? AND account IS NULL',
+    )
+    .run(account, grantId)
+
+/** The account `verifyAccessToken` put on a verified token. */
+export const accountOf = (authInfo: AuthInfo | undefined): string | null =>
+  (authInfo?.extra?.account as string | undefined) ?? null
+
+/** The slug of the account's own Pessoa `verifyAccessToken` put on a
+ * verified token. */
 export const ownerOf = (authInfo: AuthInfo | undefined): string | null =>
   (authInfo?.extra?.owner as Owner | undefined)?.person ?? null
 

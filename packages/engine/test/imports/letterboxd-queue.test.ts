@@ -238,9 +238,9 @@ describe("the Dono's decisions", () => {
       new: true,
       attributions: [],
     })
-    expect(
-      readFileSync(join(fixture.data, 'imports/letterboxd.md'), 'utf8'),
-    ).toContain('discard_reason: não é filme')
+    expect(fixture.docs.read('imports/letterboxd.md')).toContain(
+      'discard_reason: não é filme',
+    )
     expect(await discard('não é filme')).toMatchObject({
       status: 'discarded',
       new: false,

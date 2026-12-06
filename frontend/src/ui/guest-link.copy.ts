@@ -18,6 +18,8 @@ export const GUEST_JOIN = {
     longo: 'Esse nome é comprido demais: use até 40 letras.',
     existe:
       'Já tem alguém com esse nome no filmes. Use outro, com o sobrenome, ou peça pra quem te mandou o link pôr você na lista.',
+    limite:
+      'A conta de quem te mandou o link já cuida do máximo de Pessoas. Peça pra essa pessoa tirar alguém ou pôr você na lista.',
     falha: 'Não deu pra entrar agora. Tente de novo daqui a pouco.',
   } satisfies Record<JoinRefusal, string>,
 } as const
