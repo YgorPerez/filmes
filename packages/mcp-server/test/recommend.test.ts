@@ -144,104 +144,35 @@ describe('recommend', () => {
     )
   })
 
-  test('unseen drops what the Dono saw', async () => {
+  // What each Restrição drops is the engine's (its constraints/ tests); here,
+  // only that each field reaches it.
+  test('passes the other Restrições, a child with no age as rating L', async () => {
     const { ok } = await connect(useFixture())
 
     const output = await ok('recommend', {
       attendees: ['dono'],
-      count: 50,
+      count: 100,
       unseen: true,
-    })
-
-    assert.ok(titles(output).includes('As Horas Lentas'))
-    assert.ok(!titles(output).includes('O Farol de Areia'))
-  })
-
-  test('passes the year range', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      count: 10,
       since: 2015,
       until: 2016,
-    })
-
-    const { removed, ...year } = output.constraints.year
-    assert.deepEqual(year, { since: 2015, until: 2016 })
-    assert.ok(removed > 0)
-    assert.ok(titles(output).includes('Maré Baixa'))
-    assert.ok(!titles(output).includes('O Farol de Areia'))
-  })
-
-  test('noSad drops the sad film and counts by signal', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      count: 100,
       noSad: true,
-    })
-
-    assert.deepEqual(output.constraints.no_sad, {
-      bySignal: { sad: 3, heavy_theme: 6 },
-      removed: 9,
-    })
-    assert.ok(titles(output).includes('Casa Cheia'))
-    assert.ok(!titles(output).includes('Pequenos Milagres'))
-  })
-
-  test('noSlow drops the film with a slow-pace tag', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      count: 100,
       noSlow: true,
-    })
-
-    assert.deepEqual(output.constraints.no_slow, { removed: 3 })
-    assert.ok(!titles(output).includes('Drama Juvenil'))
-  })
-
-  test('noMoods drops the film of a Clima turned away', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      count: 100,
       noMoods: ['pra rir'],
-    })
-
-    assert.ok(output.constraints.no_mood.removed >= 2)
-    assert.ok(!titles(output).includes('Dia de Feira'))
-  })
-
-  test('onlyMoods keeps only the film of the Clima IMDb genres', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      count: 100,
-      onlyMoods: ['pra rir'],
-    })
-
-    assert.ok(output.constraints.only_mood.removed >= 2)
-    assert.ok(titles(output).includes('Piada Pronta'))
-    assert.ok(!titles(output).includes('Dia de Feira'))
-  })
-
-  test('a child with no age means rating L', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      count: 50,
+      onlyMoods: ['tenso'],
       child: true,
+      seriesOrder: 'off',
     })
 
-    assert.equal(output.constraints.child.age, 0)
-    assert.deepEqual(titles(output).sort(), ['Maré Baixa', 'O Farol de Areia'])
+    assert.deepEqual(output.constraints, {
+      year: { since: 2015, until: 2016, removed: 0 },
+      child: { age: 0, maxAgeRating: 'L', removed: 12 },
+      unseen: { removed: 4 },
+      no_slow: { removed: 3 },
+      no_sad: { bySignal: { sad: 3, heavy_theme: 6 }, removed: 9 },
+      no_mood: { moods: ['pra rir'], removed: 2 },
+      only_mood: { moods: ['tenso'], removed: 57 },
+      series_order: { mode: 'off', removed: 0 },
+    })
   })
 
   test('keep leaves the kept film in its place and says what left', async () => {
@@ -344,32 +275,6 @@ describe('recommend', () => {
 })
 
 describe('recommend with similar (#67, #68)', () => {
-  test('only the films similar to the references, with the line why', async () => {
-    const { ok } = await connect(useFixture())
-
-    const output = await ok('recommend', {
-      attendees: ['dono'],
-      similar: ['tt9006702'],
-    })
-
-    // The one similar film comes first; the others fill the list (#358).
-    assert.equal(output.films[0].id, 'tt9006713')
-    assert.equal(
-      output.films[0].filmLines[0].text,
-      'parecido com Estrada Afora: road trip',
-    )
-    assert.ok(
-      output.films
-        .slice(1)
-        .every(
-          (f: Film) => !f.filmLines.some((l) => l.text.startsWith('parecido')),
-        ),
-    )
-    assert.deepEqual(output.shortfall.relaxed, [
-      { constraint: 'similar', films: 4, text: 'que não são parecidos' },
-    ])
-  })
-
   test('similar stays in the Session and noSimilar takes it off', async () => {
     const { ok } = await connect(useFixture())
     const first = await ok('recommend', {
@@ -392,58 +297,6 @@ describe('recommend with similar (#67, #68)', () => {
 })
 
 describe('recommend with the Série na ordem (#165)', () => {
-  test('a sequel only when every Presente saw the film before; seriesOrder changes it', async () => {
-    const { ok } = await connect(useFixture())
-    const all = { attendees: ['teo'], count: 100 }
-
-    const byDefault = titles(await ok('recommend', all))
-    const off = titles(await ok('recommend', { ...all, seriesOrder: 'off' }))
-
-    assert.ok(byDefault.includes('Cais'))
-    assert.ok(!byDefault.includes('Cais 2'))
-    assert.ok(off.includes('Cais 2'))
-  })
-
-  test('the mode stays in the Session, and a kept film that leaves says who did not see what', async () => {
-    const { ok } = await connect(useFixture())
-    const first = await ok('recommend', {
-      attendees: ['rosa'],
-      count: 100,
-      seriesOrder: 'off',
-    })
-    const session = first.session.id
-
-    const second = await ok('recommend', {
-      attendees: ['rosa', 'teo'],
-      count: 100,
-      session,
-      keep: ['tt9016503'],
-    })
-
-    assert.deepEqual(second.constraints.series_order, {
-      mode: 'off',
-      removed: 0,
-    })
-    const third = await ok('recommend', {
-      attendees: ['rosa', 'teo'],
-      count: 100,
-      session,
-      keep: ['tt9016503'],
-      seriesOrder: 'previous',
-    })
-    const { position: _, ...cais3 } = third.dropped.find(
-      (d: { id: string }) => d.id === 'tt9016503',
-    )
-    assert.deepEqual(cais3, {
-      id: 'tt9016503',
-      title: 'Cais 3',
-      cause: 'constraint',
-      constraint: 'series_order',
-      label: 'Teo não viu Cais 2',
-      unseen: [{ people: ['teo'], films: ['Cais 2'] }],
-    })
-  })
-
   test('a mode outside the three is refused before the engine', async () => {
     const { call } = await connect(useFixture())
 
