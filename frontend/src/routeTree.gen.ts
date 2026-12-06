@@ -17,6 +17,7 @@ import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdDotcsvRouteImport } from './routes/exportar/letterboxd[.]csv'
@@ -102,6 +103,11 @@ const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   id: '/operacoes',
   path: '/operacoes',
   getParentRoute: () => OwnerRoute,
+} as any)
+const AvisosChaveRoute = AvisosChaveRouteImport.update({
+  id: '/avisos/chave',
+  path: '/avisos/chave',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
   id: '/exportar/',
@@ -352,6 +358,7 @@ export interface FileRoutesByFullPath {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/avisos/chave': typeof AvisosChaveRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -405,6 +412,7 @@ export interface FileRoutesByTo {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/avisos/chave': typeof AvisosChaveRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -462,6 +470,7 @@ export interface FileRoutesById {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/avisos/chave': typeof AvisosChaveRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -520,6 +529,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/operacoes'
+    | '/avisos/chave'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -573,6 +583,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/operacoes'
+    | '/avisos/chave'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -629,6 +640,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/_owner/operacoes'
+    | '/avisos/chave'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -685,6 +697,7 @@ export interface RootRouteChildren {
   ParticiparRoute: typeof ParticiparRouteWithChildren
   SaudeRoute: typeof SaudeRoute
   TraktRoute: typeof TraktRoute
+  AvisosChaveRoute: typeof AvisosChaveRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   FilaAcaoRoute: typeof FilaAcaoRoute
@@ -769,6 +782,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/operacoes'
       preLoaderRoute: typeof OwnerOperacoesRouteImport
       parentRoute: typeof OwnerRoute
+    }
+    '/avisos/chave': {
+      id: '/avisos/chave'
+      path: '/avisos/chave'
+      fullPath: '/avisos/chave'
+      preLoaderRoute: typeof AvisosChaveRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/exportar/': {
       id: '/exportar/'
@@ -1166,6 +1186,7 @@ const rootRouteChildren: RootRouteChildren = {
   ParticiparRoute: ParticiparRouteWithChildren,
   SaudeRoute: SaudeRoute,
   TraktRoute: TraktRoute,
+  AvisosChaveRoute: AvisosChaveRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   FilaAcaoRoute: FilaAcaoRoute,

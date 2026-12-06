@@ -291,6 +291,8 @@ pause
 stage "Prepare the VPS"
 say "frontend/scripts/prepare-vps.sh creates /opt/filmes and gets the certificate for $HOST"
 say "by webroot. It installs nothing that is already there and touches no other site."
+say "It also generates the VAPID key for web push into /opt/filmes/app.env, once and"
+say "never printed; a VPS prepared before it needs this stage again (ADR 0011)."
 note "Needs stage 2's DNS already pointing to $VPS_HOST. It can run again without harm."
 if confirm "Run prepare-vps.sh on $VPS_USER@$VPS_HOST now?"; then
   ssh -i "$VPS_SSH_KEY_PATH" -o IdentitiesOnly=yes -o BatchMode=yes -p "$VPS_PORT" \
