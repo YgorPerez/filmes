@@ -21,9 +21,9 @@
     "scripts/verify-push.test.ts": 18,
     "packages/engine/test/people/taste.test.ts": 17,
     "packages/engine/test/recommendation/critics.test.ts": 17,
-    "packages/mcp-server/test/admin.test.ts": 8,
+    "packages/mcp-server/test/admin.test.ts": 10,
     "frontend/scripts/db-publish.test.ts": 30,
-    "frontend/scripts/vps.test.ts": 20,
+    "frontend/scripts/vps.test.ts": 24,
     "packages/engine/test/evaluation/metrics.test.ts": 15,
     "packages/engine/test/sessions/sessions.test.ts": 15,
     "packages/engine/test/imports/letterboxd.test.ts": 14,
@@ -62,7 +62,7 @@
     "packages/engine/test/sessions/guest.test.ts": 6,
     "packages/engine/test/sessions/relax.test.ts": 6,
     "packages/engine/test/sessions/tonight.test.ts": 6,
-    "packages/engine/test/data/limits.test.ts": 7,
+    "packages/engine/test/data/limits.test.ts": 10,
     "packages/engine/test/data/nightly.test.ts": 7
   }
 }
