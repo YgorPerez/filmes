@@ -71,18 +71,20 @@ export const statsFilm = (row: Row): StatsFilm => {
   }
 }
 
+/** Turns the stored label into the one shown; undefined leaves the item
+ * out. */
+export type Label = (raw: string) => string | undefined
+
 const grouped = (
   rows: ReadonlyArray<Row>,
-  label: (raw: string) => string,
+  label: Label,
 ): ReadonlyArray<Group> => {
   const groups = new Map<string, Group>()
   for (const row of rows) {
     const key = text(row, 'chave')
-    const group = groups.get(key) ?? {
-      key,
-      label: label(text(row, 'rotulo')),
-      films: [],
-    }
+    const shown = groups.get(key)?.label ?? label(text(row, 'rotulo'))
+    if (shown === undefined) continue
+    const group = groups.get(key) ?? { key, label: shown, films: [] }
     group.films.push(statsFilm(row))
     groups.set(key, group)
   }
@@ -111,27 +113,50 @@ const item = (group: Group, maxFilms: number): StatsItem => {
 const byLabel = (a: StatsItem, b: StatsItem): number =>
   a.label.localeCompare(b.label, 'pt-BR')
 
-/** The ranking of the items `links` ties her films to. `label` turns the
- * stored label into the one shown. */
+/** The ranking of rows of (filme_id, chave, rotulo, titulo, ano, nota),
+ * one per film and item. */
+export const rankRows = (
+  rows: ReadonlyArray<Row>,
+  tuning: RankingTuning,
+  label: Label = (raw) => raw,
+): StatsRanking => {
+  const items = grouped(rows, label).map((g) => item(g, tuning.max_films))
+  return {
+    mostWatched: items
+      .toSorted((a, b) => b.films - a.films || byLabel(a, b))
+      .slice(0, tuning.top),
+    highestRated: items
+      .filter((i) => i.rated >= tuning.min_films_highest_rated)
+      .toSorted(
+        (a, b) =>
+          (b.mean ?? 0) - (a.mean ?? 0) || b.films - a.films || byLabel(a, b),
+      )
+      .slice(0, tuning.top),
+  }
+}
+
+/** Every film of the set as a row of (filme_id, titulo, ano, nota), for
+ * items the engine finds outside SQL. */
+export const filmRows = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<ReadonlyArray<Row>, SqliteError> =>
+  db.all(
+    linked(
+      'SELECT value AS filme_id, NULL AS chave, NULL AS rotulo FROM json_each(?2)',
+    ),
+    set.person,
+    asJson(set.films),
+  )
+
+/** The ranking of the items `links` ties her films to. */
 export const ranking = (
   db: Connection,
   set: FilmSet,
   links: Links,
   tuning: RankingTuning,
-  label: (raw: string) => string = (raw) => raw,
+  label?: Label,
 ): Effect.Effect<StatsRanking, SqliteError> =>
-  Effect.map(db.all(linked(links), set.person, asJson(set.films)), (rows) => {
-    const items = grouped(rows, label).map((g) => item(g, tuning.max_films))
-    return {
-      mostWatched: items
-        .toSorted((a, b) => b.films - a.films || byLabel(a, b))
-        .slice(0, tuning.top),
-      highestRated: items
-        .filter((i) => i.rated >= tuning.min_films_highest_rated)
-        .toSorted(
-          (a, b) =>
-            (b.mean ?? 0) - (a.mean ?? 0) || b.films - a.films || byLabel(a, b),
-        )
-        .slice(0, tuning.top),
-    }
-  })
+  Effect.map(db.all(linked(links), set.person, asJson(set.films)), (rows) =>
+    rankRows(rows, tuning, label),
+  )

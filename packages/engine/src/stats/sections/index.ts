@@ -15,6 +15,7 @@ import { genres } from './genres.ts'
 import { languages } from './languages.ts'
 import { mostWatchedFilms } from './most-watched.ts'
 import { ratings } from './ratings.ts'
+import { themes } from './themes.ts'
 import { totals } from './totals.ts'
 
 /** Every section over the set. */
@@ -30,4 +31,5 @@ export const sections = (db: Connection, set: FilmSet, tuning: RankingTuning) =>
     crew: crew(db, set, tuning),
     mostWatchedFilms: mostWatchedFilms(db, set, tuning),
     crowd: crowd(db, set, tuning),
+    themes: themes(db, set, tuning),
   })
