@@ -15,6 +15,7 @@ export const GALLERY = {
   clear: 'Tirar os filtros',
   any: 'Todos',
   genre: 'Gênero',
+  mood: 'Clima',
   decade: 'Década',
   decadeOf: (year: number) =>
     year >= 2000 ? `Anos ${year}` : `Anos ${String(year).slice(2)}`,

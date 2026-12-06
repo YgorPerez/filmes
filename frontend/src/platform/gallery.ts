@@ -9,10 +9,15 @@ import {
   filmCards,
   type BrowseOptions,
   type BrowsePage,
+  type BrowseRequest,
   type Engine,
   type Outcome,
 } from '@filmes/engine'
-import { browseRequestOf, type GallerySearch } from '#/content/gallery-search'
+import {
+  browseRequestOf,
+  moodsOf,
+  type GallerySearch,
+} from '#/content/gallery-search'
 import { appEngine, logEngineError } from './engine'
 
 /** One poster of the grid. */
@@ -51,6 +56,41 @@ function valueOf<A>(outcome: Outcome<A>): A | null {
   return null
 }
 
+/** The query with only the Climas of the vocabulary: a link may name one
+ * outside it, which the engine would refuse. */
+function knownMoods(
+  search: GallerySearch,
+  options: BrowseOptions,
+): GallerySearch {
+  const vocabulary = new Set(options.moods)
+  const known = moodsOf(search).filter((mood) => vocabulary.has(mood))
+  return {
+    ...search,
+    clima: known.length === 0 ? undefined : known.join(','),
+  }
+}
+
+/** The pages from the first to `paginas`, or null when the engine fails. */
+async function pagesOf(
+  engine: Engine,
+  owner: { readonly owner: string },
+  request: BrowseRequest,
+  count: number,
+): Promise<BrowsePage[] | null> {
+  const pages: BrowsePage[] = []
+  let cursor: string | undefined
+  for (let n = 0; n < count; n++) {
+    const page = valueOf(
+      await engine.run(browseCatalog({ ...request, cursor }), owner),
+    )
+    if (page === null) return null
+    pages.push(page)
+    if (page.next === null) break
+    cursor = page.next
+  }
+  return pages
+}
+
 /** The Galeria `search` asks for, as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in
  * the rating mode, #569), or null when the engine cannot run here. */
@@ -61,24 +101,15 @@ export async function galleryPage(
   subject: string = person,
 ): Promise<GalleryView | null> {
   const owner = { owner: person }
-  const request = browseRequestOf(search, subject)
-  const pages: BrowsePage[] = []
-  let cursor: string | undefined
-  for (let n = 0; n < (search.paginas ?? 1); n++) {
-    const page = valueOf(
-      await engine.run(browseCatalog({ ...request, cursor }), owner),
-    )
-    if (page === null) return null
-    pages.push(page)
-    if (page.next === null) break
-    cursor = page.next
-  }
-  const films = pages.flatMap((page) => page.films)
-  const [options, cards] = await Promise.all([
-    engine.run(browseOptions, owner).then(valueOf),
-    engine.run(filmCards(films.map((film) => film.id)), owner).then(valueOf),
-  ])
+  const options = valueOf(await engine.run(browseOptions, owner))
   if (options === null) return null
+  const request = browseRequestOf(knownMoods(search, options), subject)
+  const pages = await pagesOf(engine, owner, request, search.paginas ?? 1)
+  if (pages === null) return null
+  const films = pages.flatMap((page) => page.films)
+  const cards = valueOf(
+    await engine.run(filmCards(films.map((film) => film.id)), owner),
+  )
   const cardOf = new Map(cards?.map((card) => [card.id, card]))
   return {
     films: films.map((film) => ({

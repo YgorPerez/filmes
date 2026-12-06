@@ -1,4 +1,4 @@
-// The Galeria's page (#556) on the real engine fixture (94 films) and the
+// The Galeria's page (#556) on the real engine fixture (96 films) and the
 // TMDB recordings: the pages "Mais filmes" adds, the filters of the query,
 // and each poster's Portuguese title and cover.
 import { makeEngine, type Engine } from '@filmes/engine'
@@ -35,13 +35,13 @@ describe('galleryPage', () => {
       const two = await galleryPage(engine, 'bruno', { paginas: 2 })
       const all = await galleryPage(engine, 'bruno', { paginas: 4 })
 
-      expect(first?.total).toBe(94)
+      expect(first?.total).toBe(96)
       expect(first?.films).toHaveLength(24)
       expect(first?.more).toBe(true)
       expect(two?.films.slice(0, 24)).toEqual(first?.films)
       expect(two?.films).toHaveLength(48)
       expect(new Set(two?.films.map((f) => f.id)).size).toBe(48)
-      expect(all?.films).toHaveLength(94)
+      expect(all?.films).toHaveLength(96)
       expect(all?.more).toBe(false)
     })
   })
@@ -61,10 +61,26 @@ describe('galleryPage', () => {
         paginas: 4,
       })
 
-      expect(drama?.total).toBeLessThan(94)
+      expect(drama?.total).toBeLessThan(96)
       expect(unseen!.total + seen!.total).toBe(drama?.total)
       expect(seen?.films.map((f) => f.id)).toContain('tt9000101')
       expect(unseen?.films.map((f) => f.id)).not.toContain('tt9000101')
+    })
+  })
+
+  it('narrows by Clima, and drops a Clima a link names outside the vocabulary', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (engine) => {
+      const scary = await galleryPage(engine, 'bruno', { clima: 'assustador' })
+      const broken = await galleryPage(engine, 'bruno', {
+        clima: 'xpto,assustador',
+      })
+      const none = await galleryPage(engine, 'bruno', { clima: 'xpto' })
+
+      expect(scary?.films.map((f) => f.title)).toEqual(['Grito no Sótão'])
+      expect(broken?.films).toEqual(scary?.films)
+      expect(none?.total).toBe(96)
+      expect(scary?.options.moods).toContain('assustador')
     })
   })
 
