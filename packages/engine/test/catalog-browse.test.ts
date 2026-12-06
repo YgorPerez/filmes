@@ -395,6 +395,17 @@ describe('invalid requests', () => {
     expect(errorOf(outcome).code).toBe('invalid_usage')
   })
 
+  test('a sort the Galeria does not have fails', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(
+      browseCatalog({ sort: 'loudness' as 'votes' }),
+    )
+
+    expect(errorOf(outcome).code).toBe('invalid_usage')
+    expect(errorOf(outcome).message).toContain('a ordem é uma de')
+  })
+
   test('a cursor that is not one, or from another sort, fails', async () => {
     const fixture = useFixture()
     const next = (await fixture.ok(browseCatalog({ limit: 2 }))).next ?? ''

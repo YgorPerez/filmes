@@ -4,12 +4,14 @@
 // 1,000.
 
 import { describe, expect, test } from 'vite-plus/test'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   panelSliders,
   recommend,
   type RecommendRequest,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { engineRecommendation, film, titles } from './support.ts'
 
 describe('panelSliders', () => {
@@ -28,6 +30,53 @@ describe('panelSliders', () => {
         { step: 5, label: 'bem desconhecido', value: -2 },
       ],
     })
+  })
+})
+
+describe('a broken panel.toml', () => {
+  const PANEL = readFileSync(join(ROOT, 'config/panel.toml'), 'utf8')
+  const POPULARITY = PANEL.slice(
+    PANEL.indexOf('[popularity]'),
+    PANEL.indexOf(']\n', PANEL.indexOf('steps', PANEL.indexOf('[popularity]'))) + 2,
+  )
+
+  const refusal = async (text: string) => {
+    const fixture = useFixture()
+    writeFileSync(join(fixture.config, 'panel.toml'), text)
+    const out = await fixture.run(panelSliders)
+    expect(out.exitCode).not.toBe(0)
+    return JSON.stringify(out)
+  }
+
+  test('refuses a slider the engine does not have', async () => {
+    expect(
+      await refusal(`${PANEL}\n[loudness]\nlabel = "x"\ndefault = 3\nsteps = []\n`),
+    ).toContain("a régua 'loudness' não existe no motor")
+  })
+
+  test('refuses a missing slider', async () => {
+    expect(await refusal(PANEL.replace(POPULARITY, ''))).toContain(
+      "falta a régua 'popularity'",
+    )
+  })
+
+  test('refuses a slider without 5 steps', async () => {
+    expect(
+      await refusal(
+        PANEL.replace(
+          POPULARITY,
+          POPULARITY.replace(/ {2}\{ label = "bem desconhecido".*\n/, ''),
+        ),
+      ),
+    ).toContain("a régua 'popularity' precisa de 5 passos")
+  })
+
+  test('refuses a default step outside 1 to 5', async () => {
+    expect(
+      await refusal(
+        PANEL.replace(POPULARITY, POPULARITY.replace('default = 3', 'default = 6')),
+      ),
+    ).toContain("o passo padrão de 'popularity' vai de 1 a 5")
   })
 })
 

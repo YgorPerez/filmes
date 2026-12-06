@@ -339,7 +339,7 @@ const rowsAfter =
           `SELECT f.id, f.titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos,
                     ${key} AS chave
              FROM filmes f
-             ${page.length === 0 ? '' : `WHERE ${page.join(' AND ')}`}
+             WHERE ${page.join(' AND ')}
              ORDER BY chave ${desc ? 'DESC' : 'ASC'}, f.id
              LIMIT ?`,
           ...pageParams,
@@ -380,7 +380,7 @@ const countOf = (where: ReadonlyArray<string>, params: Params) =>
     const counted = yield* (yield* Sqlite).read((db) =>
       db.get(
         `SELECT count(*) AS n FROM filmes f
-         ${where.length === 0 ? '' : `WHERE ${where.join(' AND ')}`}`,
+         WHERE ${where.join(' AND ')}`,
         ...params,
       ),
     )

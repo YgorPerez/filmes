@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   parseYaml,
   recommendSession,
+  sessionRedoRequest,
   yamlToJson,
   type RecommendSessionRequest,
   type SessionRecommendation,
@@ -57,6 +58,18 @@ describe('the Painel in the Session', () => {
     expect(second.panel).toEqual({ popularity: 5 })
     expect(second.kept).toEqual([stays])
     expect(context(fixture, id)['panel']).toEqual({ popularity: 5 })
+  })
+
+  test('the refazer request carries the version’s panel', async () => {
+    const fixture = useFixture()
+    const first = await recommend(fixture, { panel: { popularity: 5 } })
+    const plain = await recommend(fixture, {})
+
+    const asked = await fixture.ok(sessionRedoRequest(first.session.id))
+    const none = await fixture.ok(sessionRedoRequest(plain.session.id))
+
+    expect(asked.panel).toEqual({ popularity: 5 })
+    expect(none.panel).toBeUndefined()
   })
 
   // Iara alone, 10 films: at step 5, four films with many votes leave.
