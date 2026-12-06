@@ -297,7 +297,7 @@ describe('PersonImportsScreen', () => {
       .getByText(COPY.other.how('TV Time'))
       .closest('details') as HTMLElement
     expect(tvtime.textContent).toContain(
-      'O gdpr-data.zip que o TV Time mandou, ou o tv-time-export.zip do TV Time Liberator.',
+      'O gdpr-data.zip que o TV Time mandou, o export do próprio app (os tvtime-*.csv ou .json, no ZIP ou um por vez) ou o tv-time-export.zip do TV Time Liberator.',
     )
     expect(within(tvtime).queryByRole('link')).toBeNull()
   })
