@@ -67,9 +67,7 @@ const sessionFilm = (front: YamlMapping) =>
       return { id, title: yield* filmTitle(front, id) }
     }
     const tonight = storedTonight(front)
-    return tonight === null
-      ? null
-      : { id: tonight.film, title: tonight.title }
+    return tonight === null ? null : { id: tonight.film, title: tonight.title }
   })
 
 const toldNothing = (front: YamlMapping): boolean =>
@@ -86,25 +84,23 @@ const sessionReminders = (
     const film = yield* sessionFilm(front)
     return sessionAttendees(front)
       .filter((p) => !skip.has(p) && (film !== null || owners.has(p)))
-      .map(
-        (person): Notification => ({
-          kind: NAME,
-          session: id,
-          person,
-          ...(film === null
-            ? {
-                title: 'O que vocês viram ontem?',
-                body: 'Conte como foi a Sessão',
-                target: 'tell',
-              }
-            : {
-                title: `Como foi ${film.title}?`,
-                body: 'Dá a nota em 1 toque',
-                target: 'quickReaction',
-              }),
-          tag: `${NAME}:${id}`,
-        }),
-      )
+      .map((person): Notification => ({
+        kind: NAME,
+        session: id,
+        person,
+        ...(film === null
+          ? {
+              title: 'O que vocês viram ontem?',
+              body: 'Conte como foi a Sessão',
+              target: 'tell',
+            }
+          : {
+              title: `Como foi ${film.title}?`,
+              body: 'Dá a nota em 1 toque',
+              target: 'quickReaction',
+            }),
+        tag: `${NAME}:${id}`,
+      }))
   })
 
 export const reminder: NotificationKind = {

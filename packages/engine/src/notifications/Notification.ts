@@ -45,6 +45,7 @@ export const notifiedIn = (
   field: string,
 ): ReadonlySet<string> => {
   const notified = front.get(field)
-  return new Set(isMapping(notified) ? [...notified.keys()].map(pyStrValue) : [])
+  return new Set(
+    isMapping(notified) ? [...notified.keys()].map(pyStrValue) : [],
+  )
 }
-
