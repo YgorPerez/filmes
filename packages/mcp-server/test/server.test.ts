@@ -20,6 +20,7 @@ describe('the server', () => {
         'answer_billboard',
         'verify_answer',
         'confirm_tonight',
+        'surprise',
         'record_feedback',
         'edit_attendees',
         'edit_session_request',

@@ -503,6 +503,64 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
   })
 })
 
+describe('a Session’s page, Surpreenda-me (#652)', () => {
+  const drawn = {
+    after: ['tt9000101'],
+    draw: { film: 'tt9000403', title: 'A Volta do Mar', left: 1 },
+  }
+
+  it('offers the draw to a Dono among the Presentes', () => {
+    render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
+    const ask = screen.getByRole('link', { name: 'Surpreenda-me' })
+    expect(ask.getAttribute('href')).toBe(
+      '/sessoes/2026-11-20-iara?surpresa=sim',
+    )
+  })
+
+  it('shows the drawn film with Confirmar, Outro and the way out', () => {
+    render(<SessionScreen page={withTonight({})} surprise={drawn} />)
+    const form = screen.getByRole('form', { name: 'Surpresa' })
+    expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
+    const film = form.querySelector('input[name=filme]') as HTMLInputElement
+    expect(film.value).toBe('tt9000403')
+    expect(
+      screen.getByRole('link', { name: 'Outro' }).getAttribute('href'),
+    ).toBe('/sessoes/2026-11-20-iara?surpresa=tt9000101,tt9000403')
+    expect(
+      screen.getByRole('link', { name: 'Deixa pra lá' }).getAttribute('href'),
+    ).toBe('/sessoes/2026-11-20-iara')
+  })
+
+  it('has no Outro for the last film, and says when all came out', () => {
+    const last = { ...drawn, draw: { ...drawn.draw, left: 0 } }
+    const { unmount } = render(
+      <SessionScreen page={withTonight({})} surprise={last} />,
+    )
+    expect(screen.queryByRole('link', { name: 'Outro' })).toBeNull()
+    unmount()
+    render(
+      <SessionScreen
+        page={withTonight({})}
+        surprise={{ after: ['tt9000101'], draw: null }}
+      />,
+    )
+    expect(
+      screen.getByText('Todos os filmes da lista já saíram no sorteio.'),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Sortear de novo' })).toBeTruthy()
+  })
+
+  it('is not there once confirmed, nor for a Dono not among the Presentes', () => {
+    const { unmount } = render(
+      <SessionScreen page={withTonight({ confirmed: true })} />,
+    )
+    expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
+    unmount()
+    render(<SessionScreen page={withTonight({}, false)} />)
+    expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
+  })
+})
+
 describe('a Session’s page, the Link da Sessão by hand and what the reply left', () => {
   it('shows the Link da Sessão to select when the clipboard refuses it', async () => {
     const user = userEvent.setup()

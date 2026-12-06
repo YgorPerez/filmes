@@ -20,6 +20,7 @@ import recommend from './recommend.ts'
 import recordFeedback from './record-feedback.ts'
 import releases from './releases.ts'
 import searchCatalog from './search-catalog.ts'
+import surprise from './surprise.ts'
 import verifyAnswer from './verify-answer.ts'
 
 export const TOOLS: ReadonlyArray<Tool> = [
@@ -29,6 +30,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   answerBillboard,
   verifyAnswer,
   confirmTonight,
+  surprise,
   recordFeedback,
   editAttendees,
   editSessionRequest,

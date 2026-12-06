@@ -1114,6 +1114,40 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   ).toBeChecked()
 })
 
+// Surpreenda-me (#652): the Dono draws a film from the Session's list,
+// "Outro" draws another, and accepting one is Hoje é este's Confirmar.
+test('the Dono draws a film, draws another and confirms it as tonight’s', async ({
+  page,
+}, info) => {
+  // A group no other test opens.
+  const other = info.project.name === 'desktop' ? 'vera' : 'teo'
+  const opened = await openAsBruno({
+    attendees: ['dono', 'quim', other],
+    count: 3,
+  })
+  const session = opened.session.id
+
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  await page.getByRole('link', { name: 'Surpreenda-me' }).click()
+  const drawn = page.getByRole('region', { name: 'Surpresa' })
+  await expect(drawn.getByRole('button', { name: 'Confirmar' })).toBeVisible()
+  const firstFilm = await drawn
+    .locator('input[name=filme]')
+    .getAttribute('value')
+  await page.getByRole('link', { name: 'Outro' }).click()
+  await expect(page).toHaveURL(new RegExp(`surpresa=${firstFilm}`, 'u'))
+  const second = drawn.locator('input[name=filme]')
+  await expect(second).not.toHaveValue(firstFilm!)
+  const title = await drawn.locator('p.font-display').textContent()
+  await snap(page, info, 'sessao-surpresa')
+
+  await drawn.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.getByRole('heading', { name: 'Hoje é este' })).toBeVisible()
+  await expect(page.getByText(title!, { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Surpreenda-me' })).toBeHidden()
+})
+
 // The Dono's own Votar (#376): from her Cartaz, the group swipe opens as
 // her, by the login, with no name to pick; the address alone does not.
 test('the Dono votes from her Cartaz by the login, and the Cartaz follows', async ({
