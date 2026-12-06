@@ -13,6 +13,9 @@
 // A refusal goes back to `/entrar?recusa=<code>` (`LoginRefusal`).
 
 import { randomBytes } from 'node:crypto'
+import type { ClaimByLink, GoogleIdentity } from '@filmes/engine'
+import { isClaimKey } from '#/content/claim-link-address'
+import { claimLanding, claimsFromEngine } from './claim-link'
 import { openAuthDatabase, tokenHash as hash } from './auth-database'
 import {
   GoogleLogin,
@@ -20,7 +23,7 @@ import {
   stubEndpoints,
   type GoogleEndpoints,
 } from './google-login'
-import { appEngine } from './engine'
+import { appEngine, appLinkEngine } from './engine'
 import { OAuthServer } from './oauth-server'
 import {
   accountsFromEngine,
@@ -43,6 +46,10 @@ export type AuthOptions = {
   /** The MCP connector's Donos, by e-mail (until #524). */
   owners: OwnerDirectory
   accounts: AccountDirectory
+  /** The Link de reivindicação's claim (#521); without it, off. */
+  claims?: {
+    claim(chave: string, identity: GoogleIdentity): Promise<ClaimByLink | null>
+  }
   endpoints?: GoogleEndpoints
   fetch?: typeof fetch
   now?: () => number
@@ -168,7 +175,7 @@ export class Auth {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/auth/')) return null
     if (url.pathname === '/auth/google' && request.method === 'GET')
-      return this.google?.start('web') ?? refused('indisponivel')
+      return this.start(url.searchParams.get('reivindicar'))
     if (url.pathname === '/auth/callback' && request.method === 'GET')
       return this.callback(request)
     if (url.pathname === '/auth/logout' && request.method === 'POST')
@@ -176,6 +183,14 @@ export class Auth {
         ? this.logout(request)
         : plain(403, 'Abra o filmes neste site e tente de novo.')
     return plain(404, 'Página não encontrada.')
+  }
+
+  /** The web login, or the claim of a Link de reivindicação (#521). */
+  private start(chave: string | null) {
+    if (!this.google) return refused('indisponivel')
+    return isClaimKey(chave) && this.options.claims
+      ? this.google.start('claim', chave)
+      : this.google.start('web')
   }
 
   private async callback(request: Request) {
@@ -190,6 +205,16 @@ export class Auth {
     // with its own Dono gate.
     if (result.purpose === 'mcp' && this.oauth)
       return this.oauth.resume(result.email, result.payload, clear)
+    if (result.purpose === 'claim' && this.options.claims) {
+      const done = await this.options.claims.claim(result.payload, result)
+      const landing = claimLanding(result.payload, done)
+      return landing.account === null
+        ? redirect(landing.location, [clear])
+        : redirect(landing.location, [
+            this.createSession(request, landing.email, landing.account),
+            clear,
+          ])
+    }
     if (result.purpose !== 'web') return refused('expirou', [clear])
     const signed = await this.options.accounts.signIn(result)
     if (!signed) return refused('indisponivel', [clear])
@@ -256,6 +281,7 @@ export function authFromEnvironment(variables = process.env) {
     databasePath: env.AUTH_DATABASE_PATH,
     owners: ownersFromEngine(appEngine()),
     accounts: accountsFromEngine(appEngine()),
+    claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     endpoints: stub,
   })
 }

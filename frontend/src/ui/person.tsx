@@ -46,6 +46,7 @@ import {
   useRefusedInPlace,
   type Target,
 } from './person-parts'
+import { ClaimLinkRow } from './claim-link'
 import { MyStartSections, type MyStart } from './my-start'
 import { CompatibilitySection } from './person-compatibility'
 import { StrengthDots } from './person-marks'
@@ -291,6 +292,7 @@ function PersonColumns({
         page={page}
         open={posted !== undefined && REFINE.has(posted)}
       />
+      {!own && !page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
       {!own && <RemovePerson slug={slug} page={page} />}
     </>
   )

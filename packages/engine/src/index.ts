@@ -620,6 +620,19 @@ export {
 } from './people/accounts.ts'
 export type { AccessRole, PersonAccess } from './data/accounts.ts'
 export {
+  claimByLink,
+  claimLinkState,
+  createClaimLink,
+  readClaimLink,
+  revokeClaimLinks,
+  VALID_DAYS as CLAIM_LINK_DAYS,
+  type ClaimByLink,
+  type ClaimLink,
+  type ClaimLinkClosed,
+  type ClaimLinkRead,
+  type ClaimLinkState,
+} from './people/claim-link.ts'
+export {
   grantAccess,
   revokeAccess,
   type AccessResult,
