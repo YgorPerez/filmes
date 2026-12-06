@@ -209,7 +209,6 @@ describe('sessionEditAction', () => {
       where(await sendEdit(edits, id, [['duracao', '90']], 'vera')),
       where(await sendEdit(edits, told, [['duracao', '90']])),
       where(await sendEdit(edits, id, [['presentes-campo', 'sim']])),
-      where(await sendEdit(edits, id, [['so-o-que-temos', 'sim']])),
     ])
     expect(locations).toEqual([
       `/sessoes/${id}/pedido?erro=duracao`,
@@ -217,8 +216,20 @@ describe('sessionEditAction', () => {
       `/sessoes/${id}/pedido?erro=ausente`,
       `/sessoes/${told}/pedido?erro=fechada`,
       `/sessoes/${id}/pedido?erro=presentes`,
-      `/sessoes/${id}/pedido?erro=servicos`,
     ])
+  })
+})
+
+describe('sessionEditAction, Só o que temos (#500)', () => {
+  it('refuses it with no service, as the Session has no Casa', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const response = await withEdits(fixture, (edits) =>
+      sendEdit(edits, id, [['so-o-que-temos', 'sim']]),
+    )
+    expect(response.headers.get('Location')).toBe(
+      `/sessoes/${id}/pedido?erro=servicos`,
+    )
   })
 })
 

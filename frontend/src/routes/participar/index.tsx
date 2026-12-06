@@ -57,24 +57,39 @@ function SessionLinkFilms() {
           selected.person,
         )}
       />
-      {/* Any Presente puts a film forward (#506), until Hoje é este. */}
+      <Invites
+        participation={participation}
+        chave={search.chave}
+        person={selected.person}
+        guest={selected.guest}
+      />
+    </>
+  )
+}
+
+/** What a Presente of the link may add: a film (#506), until Hoje é
+ * este, and, as a guest, her own Letterboxd or Trakt (#399). */
+function Invites({
+  participation,
+  chave,
+  person,
+  guest,
+}: {
+  participation: { session: string; tonight?: { confirmed: boolean } | null }
+  chave: string
+  person: string
+  guest?: boolean
+}) {
+  return (
+    <>
       {!participation.tonight?.confirmed && (
         <NominateInvite
-          href={nominatePath(
-            participation.session,
-            search.chave,
-            selected.person,
-          )}
+          href={nominatePath(participation.session, chave, person)}
         />
       )}
-      {/* A guest brings her own Letterboxd or Trakt (#399). */}
-      {selected.guest && (
+      {guest && (
         <GuestTasteInvite
-          href={guestImportPath(
-            participation.session,
-            search.chave,
-            selected.person,
-          )}
+          href={guestImportPath(participation.session, chave, person)}
         />
       )}
     </>
