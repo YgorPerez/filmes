@@ -1,0 +1,61 @@
+// The words of Seguir and the Feed (#599): the button on `/u/<handle>`, the
+// lists of who follows a Perfil and whom it follows, and `/feed`.
+
+/** "1 pessoa", "3 pessoas". */
+const people = (n: number) =>
+  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'pessoa' : 'pessoas'}`
+
+export const FOLLOW = {
+  follow: 'Seguir',
+  unfollow: 'Deixar de seguir',
+  youFollow: (name: string) => `Você segue ${name}.`,
+  label: (name: string) => `Seguir ${name}`,
+  notices: {
+    seguindo: (name: string) =>
+      `Pronto: o que ${name} deixa público no Diário e nas Listas aparece no seu Feed.`,
+    deixou: (name: string) => `Você deixou de seguir ${name}.`,
+    falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
+  },
+} as const
+
+export const FOLLOW_LIST = {
+  followers: {
+    title: (name: string) => `Quem segue ${name}`,
+    empty: (name: string) => `Ninguém segue ${name} ainda.`,
+  },
+  following: {
+    title: (name: string) => `Quem ${name} segue`,
+    empty: (name: string) => `${name} não segue ninguém ainda.`,
+  },
+  total: people,
+  since: (date: string) => `desde ${date}`,
+  back: (name: string) => `Voltar ao Perfil de ${name}`,
+  pages: 'Páginas da lista',
+  newer: 'Anteriores',
+  older: 'Próximos',
+} as const
+
+export const FEED = {
+  title: 'Feed',
+  lead: 'O que as pessoas que você segue deixam público no Diário e nas Listas.',
+  empty: {
+    title: 'Seu Feed está vazio',
+    body: 'Siga alguém pelo Perfil (o link /u/ que a pessoa te passa), e o que ela deixa público no Diário e nas Listas aparece aqui.',
+  },
+  watched: (name: string) => `${name} viu`,
+  rewatched: (name: string) => `${name} reviu`,
+  newList: (name: string) => `${name} criou uma Lista`,
+  changedList: (name: string) => `${name} mudou uma Lista`,
+  rating: (n: number) => `${n}/10`,
+  ratingLabel: (n: number) => `nota ${n} de 10`,
+  spoiler: 'Resenha com spoiler: mostrar',
+  films: (n: number) =>
+    `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
+  ranked: 'numerada',
+  seeEntry: 'Ver no Perfil',
+  seeList: 'Ver a Lista',
+  more: 'Carregar mais',
+  loading: 'Carregando…',
+  failed: 'Não deu para carregar mais agora. Tente de novo.',
+  end: 'Isso é tudo por enquanto.',
+} as const

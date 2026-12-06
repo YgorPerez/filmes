@@ -7,10 +7,12 @@
 import {
   DIARY_PAGE_SIZE,
   diaryList,
+  listsOf,
   publicProfile,
   setProfilePublic,
   type DiaryList,
   type Engine,
+  type FilmListJson,
   type PublicProfile,
 } from '@filmes/engine'
 import type { ProfileNotice } from '#/content/profile'
@@ -18,11 +20,12 @@ import { appEngine, logEngineError } from './engine'
 import { appPoster, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
-/** What `/u/<handle>` shows: the Perfil and a page of the Diário, with how
- * many pages there are. */
+/** What `/u/<handle>` shows: the Perfil, a page of the Diário, with how
+ * many pages there are, and her Listas (#596). */
 export type ProfilePage = {
   profile: PublicProfile
   diary: DiaryList & { pages: number }
+  lists: readonly FilmListJson[]
 }
 
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
@@ -40,9 +43,16 @@ export async function profilePage(
     logEngineError(profile)
     return null
   }
-  const diary = await engine.run(diaryList({ handle, viewer, page, pageSize }))
+  const [diary, lists] = await Promise.all([
+    engine.run(diaryList({ handle, viewer, page, pageSize })),
+    engine.run(listsOf({ handle, viewer })),
+  ])
   if (diary.exitCode !== 0) {
     logEngineError(diary)
+    return null
+  }
+  if (lists.exitCode !== 0) {
+    logEngineError(lists)
     return null
   }
   return {
@@ -51,6 +61,7 @@ export async function profilePage(
       ...diary.output,
       pages: Math.max(1, Math.ceil(diary.output.total / pageSize)),
     },
+    lists: lists.output.lists,
   }
 }
 

@@ -36,6 +36,7 @@ export const PROFILE_SWITCH = {
   off: 'Fechado',
   switchLabel: 'Perfil público',
   see: 'Ver meu perfil',
+  lists: 'Suas Listas',
   notices: {
     aberto: 'Seu Perfil está aberto: qualquer pessoa com o link o vê.',
     fechado: 'Seu Perfil está fechado: só você o vê.',

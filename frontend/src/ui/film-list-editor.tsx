@@ -1,0 +1,468 @@
+import type { FilmListJson } from '@filmes/engine'
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
+import {
+  dropped,
+  LIST_ACTIONS,
+  MY_LISTS,
+  moved,
+  publicListPath,
+  type EditorItem,
+  type ListDone,
+  type ListRefusal,
+} from '#/content/list-form'
+import type { SearchAnswer } from '#/platform/catalog-search'
+import { buttonVariants } from './kit/button-variants'
+import { useHydrated } from './kit/fetch-form'
+import { FIELD } from './kit/field'
+import { FieldLabel } from './kit/field-label'
+import { Icon } from './kit/icon'
+import { Option } from './kit/option'
+import { PageHead } from './kit/page-head'
+import { Alert, Notice } from './kit/status'
+import { ImportsFrame } from './imports'
+import { LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'
+import { SessionFilmLookup } from './person-parts'
+import { Button } from './shadcn/button'
+
+// Her Lista's editor (#596, map #459), at `/listas/<id>`: the title, the
+// description, numbered or not, public or private, and the films in her
+// order, each with her note. The whole Lista is one plain form that
+// `/lista/salvar` saves as it stands (`listEdit`).
+//
+// With the JavaScript, the order changes in place: a film is dragged, or
+// moved by its arrows, which the keyboard reaches and which keep the focus
+// on the film moved; "Tirar" takes it out, and the Catálogo search puts a
+// film at the end; a line read aloud says each change, and nothing is
+// saved until "Salvar". Before the JavaScript, each arrow and "Tirar" is a
+// submit of the whole form, which the server saves with the move, and the
+// search's button sends the form too, coming back with the results.
+
+const itemsOf = (list: FilmListJson): EditorItem[] =>
+  list.items.map((i) => ({
+    film: i.film,
+    title: i.title,
+    year: i.year,
+    note: i.note ?? '',
+  }))
+
+const nameOf = (item: EditorItem) =>
+  item.year === null ? item.title : `${item.title} (${item.year})`
+
+/** The id of a row's button, to give it the focus back after a move. */
+const buttonId = (film: string, what: 'up' | 'down' | 'remove') =>
+  `lista-${what}-${film}`
+
+type EditorProps = {
+  list: FilmListJson
+  /** The Catálogo search the page came back with (`?buscar=`). */
+  search: SearchAnswer | null
+  done?: ListDone
+  refusal?: ListRefusal
+}
+
+/** The editor of `list`: a save that comes back with the Lista changed
+ * starts it again from what the server has. */
+export function FilmListEditor({ list, ...props }: EditorProps) {
+  const revision = `${list.id}:${list.editedOn}:${list.items.map((i) => `${i.film}=${i.note ?? ''}`).join('|')}`
+  return <Editor key={revision} initial={list} {...props} />
+}
+
+function Editor({
+  initial,
+  search,
+  done,
+  refusal,
+}: Omit<EditorProps, 'list'> & { initial: FilmListJson }) {
+  const text = LIST_EDITOR
+  const live = useHydrated()
+  const list = initial
+  const [items, setItems] = useState(() => itemsOf(initial))
+  const [ranked, setRanked] = useState(initial.ranked)
+  const [dirty, setDirty] = useState(false)
+  const [said, say] = useState('')
+  const [dragged, setDragged] = useState<number | null>(null)
+  // Where the focus goes once a move or "Tirar" is on screen: after the
+  // render that shows it, and once.
+  const focusAfter = useRef<(() => HTMLElement | null) | null>(null)
+  useLayoutEffect(() => {
+    focusAfter.current?.()?.focus()
+    focusAfter.current = null
+  })
+
+  const change = (next: EditorItem[]) => {
+    setItems(next)
+    setDirty(true)
+  }
+
+  /** Moves the film at `index` and keeps the focus on it: on the same
+   * arrow, or on the other one when it reached the end. */
+  const move = (index: number, by: -1 | 1) => {
+    const item = items[index]
+    if (!item) return
+    const next = moved(items, index, by)
+    const place = next.indexOf(item)
+    const atEnd = by === -1 ? place === 0 : place === next.length - 1
+    const way = by === -1 ? 'up' : 'down'
+    focusAfter.current = () =>
+      document.getElementById(
+        buttonId(item.film, atEnd ? (way === 'up' ? 'down' : 'up') : way),
+      )
+    change(next)
+    say(text.films.moved(nameOf(item), place + 1, next.length))
+  }
+
+  const remove = (index: number) => {
+    const item = items[index]
+    if (!item) return
+    const next = items.filter((_, i) => i !== index)
+    // The focus goes to the film in its place, or to the search.
+    const neighbour = next[Math.min(index, next.length - 1)]
+    focusAfter.current = () =>
+      neighbour
+        ? document.getElementById(buttonId(neighbour.film, 'remove'))
+        : document.querySelector<HTMLInputElement>('input[name=buscar]')
+    change(next)
+    say(text.films.removed(nameOf(item)))
+  }
+
+  const add = ({ id, label }: { id: string; label: string }) => {
+    if (items.some((i) => i.film === id)) {
+      say(text.films.already(label))
+      return
+    }
+    change([...items, { film: id, title: label, year: null, note: '' }])
+    say(text.films.added(label))
+  }
+
+  const drop = (to: number) => {
+    if (dragged === null) return
+    const item = items[dragged]
+    const next = dropped(items, dragged, to)
+    setDragged(null)
+    if (!item || next.indexOf(item) === dragged) return
+    change(next)
+    say(text.films.moved(nameOf(item), next.indexOf(item) + 1, next.length))
+  }
+
+  return (
+    <ImportsFrame back={text.back} backTo={MY_LISTS}>
+      <div className="flex flex-col gap-md">
+        <PageHead title={text.title} />
+        <a
+          href={publicListPath(list.owner, list.id)}
+          className={`${buttonVariants({ variant: 'link' })} self-start`}
+        >
+          {text.see}
+        </a>
+      </div>
+      {refusal ? (
+        <Alert>{MY_LISTS_COPY.refusals[refusal]}</Alert>
+      ) : (
+        done && <Notice>{MY_LISTS_COPY.done[done]}</Notice>
+      )}
+      <form
+        method="post"
+        action={LIST_ACTIONS.save}
+        className="flex flex-col gap-3xl"
+        onSubmit={() => setDirty(false)}
+        onChange={() => setDirty(true)}
+      >
+        {/* Enter in a field: the form's first button, which saves, or
+            searches when the search field holds new text. */}
+        <button type="submit" name="tecla" value="enter" hidden>
+          {text.save}
+        </button>
+        <input type="hidden" name="id" value={list.id} />
+        <Details list={list} ranked={ranked} onRanked={setRanked} />
+        <section
+          id="filmes"
+          aria-labelledby="filmes-titulo"
+          className="flex scroll-mt-2xl flex-col gap-lg"
+        >
+          <div className="flex flex-col gap-xs">
+            <h2 id="filmes-titulo" className="font-display text-title">
+              {text.films.title}
+            </h2>
+            {live && items.length > 1 && (
+              <p className="text-ink-2">{text.films.lead}</p>
+            )}
+          </div>
+          {items.length === 0 ? (
+            <p className="text-ink-2">{text.films.empty}</p>
+          ) : (
+            <ol className="flex flex-col">
+              {items.map((item, index) => (
+                <Row
+                  key={item.film}
+                  item={item}
+                  index={index}
+                  count={items.length}
+                  ranked={ranked}
+                  live={live}
+                  dragging={dragged === index}
+                  onNote={(note) =>
+                    change(
+                      items.map((i, n) => (n === index ? { ...i, note } : i)),
+                    )
+                  }
+                  onMove={(by) => move(index, by)}
+                  onRemove={() => remove(index)}
+                  onDragStart={() => setDragged(index)}
+                  onDragEnd={() => setDragged(null)}
+                  onDrop={() => drop(index)}
+                />
+              ))}
+            </ol>
+          )}
+          <p aria-live="polite" className="sr-only">
+            {said}
+          </p>
+        </section>
+        <section
+          id="adicionar"
+          aria-labelledby="adicionar-titulo"
+          className="flex scroll-mt-2xl flex-col gap-lg"
+        >
+          <h2 id="adicionar-titulo" className="font-display text-title">
+            {text.add.title}
+          </h2>
+          <SessionFilmLookup
+            name="buscar"
+            label={text.add.label}
+            answer={search}
+            onPick={add}
+            pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
+          />
+        </section>
+        <div className="flex flex-wrap items-center gap-md">
+          <Button type="submit">{text.save}</Button>
+          {dirty && (
+            <span className="text-meta text-ink-2">{text.unsaved}</span>
+          )}
+        </div>
+      </form>
+      <details className="flex flex-col gap-md border-t border-rule pt-xl">
+        <summary className="min-h-touch cursor-pointer content-center text-ink-2 underline underline-offset-3">
+          {text.remove.summary}
+        </summary>
+        <form
+          method="post"
+          action={LIST_ACTIONS.remove}
+          className="flex flex-col items-start gap-md pt-md"
+        >
+          <p className="text-ink-2">{text.remove.lead}</p>
+          <input type="hidden" name="id" value={list.id} />
+          <Button type="submit" variant="option">
+            {text.remove.confirm}
+          </Button>
+        </form>
+      </details>
+    </ImportsFrame>
+  )
+}
+
+/** The title, the description, numbered and who sees it. */
+function Details({
+  list,
+  ranked,
+  onRanked,
+}: {
+  list: FilmListJson
+  ranked: boolean
+  onRanked: (ranked: boolean) => void
+}) {
+  const { fields } = LIST_EDITOR
+  return (
+    <div className="flex flex-col gap-xl">
+      <FieldLabel label={fields.title}>
+        <input
+          name="titulo"
+          required
+          maxLength={100}
+          defaultValue={list.title}
+          autoComplete="off"
+          className={`${FIELD} w-full`}
+        />
+      </FieldLabel>
+      <FieldLabel label={fields.description} hint={fields.descriptionHint}>
+        <textarea
+          name="descricao"
+          rows={3}
+          defaultValue={list.description ?? ''}
+          className={`${FIELD} w-full`}
+        />
+      </FieldLabel>
+      <div className="flex flex-col gap-xs">
+        <div className="self-start">
+          <Option name="numerada" checked={ranked} onChange={onRanked}>
+            {fields.ranked}
+          </Option>
+        </div>
+        <p className="text-meta text-ink-2">{fields.rankedHint}</p>
+      </div>
+      <fieldset className="flex flex-col gap-sm">
+        <legend className="mb-xs font-display text-field-label">
+          {fields.visibility}
+        </legend>
+        <Option
+          type="radio"
+          shape="row"
+          name="visibilidade"
+          value="publica"
+          defaultChecked={list.visibility === 'public'}
+        >
+          <span className="flex flex-col">
+            <span>{fields.public}</span>
+            <span className="font-normal text-ink-2">{fields.publicHint}</span>
+          </span>
+        </Option>
+        <Option
+          type="radio"
+          shape="row"
+          name="visibilidade"
+          value="privada"
+          defaultChecked={list.visibility === 'private'}
+        >
+          <span className="flex flex-col">
+            <span>{fields.private}</span>
+            <span className="font-normal text-ink-2">{fields.privateHint}</span>
+          </span>
+        </Option>
+      </fieldset>
+    </div>
+  )
+}
+
+const ARROW = `${buttonVariants({ variant: 'option' })} min-w-touch px-md`
+
+/** A film of the Lista: its place when numbered, the title, her note, and
+ * the arrows and "Tirar". */
+function Row({
+  item,
+  index,
+  count,
+  ranked,
+  live,
+  dragging,
+  onNote,
+  onMove,
+  onRemove,
+  onDragStart,
+  onDragEnd,
+  onDrop,
+}: {
+  item: EditorItem
+  index: number
+  count: number
+  ranked: boolean
+  live: boolean
+  dragging: boolean
+  onNote: (note: string) => void
+  onMove: (by: -1 | 1) => void
+  onRemove: () => void
+  onDragStart: () => void
+  onDragEnd: () => void
+  onDrop: () => void
+}) {
+  const { films } = LIST_EDITOR
+  const name = nameOf(item)
+  /** In place with the JavaScript; a submit of the form before it. */
+  const inPlace = (act: () => void) =>
+    live
+      ? (e: { preventDefault: () => void }) => {
+          e.preventDefault()
+          act()
+        }
+      : undefined
+  const over = (e: DragEvent) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+  }
+  return (
+    <li
+      className={`flex flex-col gap-sm border-t border-rule py-lg ${dragging ? 'opacity-50' : ''}`}
+      onDragOver={live ? over : undefined}
+      onDrop={
+        live
+          ? (e) => {
+              e.preventDefault()
+              onDrop()
+            }
+          : undefined
+      }
+    >
+      <input type="hidden" name="filme" value={item.film} />
+      <div className="flex items-start gap-sm">
+        {live && (
+          <span
+            draggable
+            aria-hidden="true"
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('text/plain', item.film)
+              onDragStart()
+            }}
+            onDragEnd={onDragEnd}
+            className="grid min-h-touch min-w-touch cursor-grab place-items-center text-ink-2"
+          >
+            <Icon name="grip" className="size-[18px]" />
+          </span>
+        )}
+        <h3 className="flex min-w-0 flex-1 gap-sm self-center font-display text-row-title text-balance">
+          {ranked && (
+            <span className="text-ink-2 tabular-nums">{index + 1}º</span>
+          )}
+          <span className="min-w-0 break-words">{name}</span>
+        </h3>
+      </div>
+      <label className="flex flex-col gap-xs">
+        <span className="sr-only">{films.note(name)}</span>
+        <textarea
+          name="nota"
+          rows={2}
+          value={item.note}
+          placeholder={films.notePlaceholder}
+          onChange={(e) => onNote(e.target.value)}
+          className={`${FIELD} w-full`}
+        />
+      </label>
+      <div className="flex flex-wrap gap-sm">
+        <button
+          type="submit"
+          id={buttonId(item.film, 'up')}
+          name="mover"
+          value={`${index}:cima`}
+          disabled={index === 0}
+          aria-label={films.up(name)}
+          onClick={inPlace(() => onMove(-1))}
+          className={ARROW}
+        >
+          <span aria-hidden="true">↑</span>
+        </button>
+        <button
+          type="submit"
+          id={buttonId(item.film, 'down')}
+          name="mover"
+          value={`${index}:baixo`}
+          disabled={index === count - 1}
+          aria-label={films.down(name)}
+          onClick={inPlace(() => onMove(1))}
+          className={ARROW}
+        >
+          <span aria-hidden="true">↓</span>
+        </button>
+        <button
+          type="submit"
+          id={buttonId(item.film, 'remove')}
+          name="tirar"
+          value={index}
+          aria-label={films.remove(name)}
+          onClick={inPlace(onRemove)}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {films.removeText}
+        </button>
+      </div>
+    </li>
+  )
+}
