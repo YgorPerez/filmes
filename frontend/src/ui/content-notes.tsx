@@ -1,5 +1,6 @@
 import type { ContentNote, ContentNotes } from '@filmes/engine'
-import { createContext, useContext, useState } from 'react'
+import { useState } from 'react'
+import type { LoadContentNotes } from './content-notes-loader'
 import { CONTENT_NOTES } from './content-notes.copy'
 import { FoldRow } from './kit/fold-row'
 
@@ -8,16 +9,6 @@ import { FoldRow } from './kit/fold-row'
 // site's credit as it came. The topic is quoted as the site wrote it, next
 // to the Portuguese label. Catalog facts only: no one's taste.
 // `ContentNotesSection` loads them when it first opens (a network source).
-
-/** How a screen loads a film's notes: null when it may not, or failed. */
-export type LoadContentNotes = (film: string) => Promise<ContentNotes | null>
-
-/** The page's loader, for the pieces deep in it (the film sheet); none,
- * no section. */
-export const ContentNotesLoader = createContext<LoadContentNotes | null>(null)
-
-/** The loader the page gave, or null. */
-export const useContentNotesLoader = () => useContext(ContentNotesLoader)
 
 /** The yes and the no themes; nothing at all when every one is unclear. */
 export function ContentNotesList({ notes }: { notes: ContentNotes }) {

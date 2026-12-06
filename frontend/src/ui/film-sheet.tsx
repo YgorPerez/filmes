@@ -13,7 +13,8 @@ import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
 import { FilmCover } from './kit/film-cover'
 import { SHEET } from './film-sheet.copy'
-import { ContentNotesSection, useContentNotesLoader } from './content-notes'
+import { ContentNotesSection } from './content-notes'
+import { useContentNotesLoader } from './content-notes-loader'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
 // page. The synopsis, the chips, the IMDb with its votes and the trailer
