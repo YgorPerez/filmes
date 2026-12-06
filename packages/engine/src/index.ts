@@ -556,6 +556,12 @@ export {
   type VetoJson,
 } from './people/actions.ts'
 export {
+  FAVORITES_MAX,
+  favoritesSet,
+  type FavoriteJson,
+  type FavoritesSetInput,
+} from './people/favorites.ts'
+export {
   adjustmentId,
   DB_LEVELS,
   DB_LINKS,
