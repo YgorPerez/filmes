@@ -1,11 +1,12 @@
 import {
+  block,
   diaryAdd,
   makeEngine,
   signIn,
   type Engine,
   type RunOptions,
 } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
@@ -219,7 +220,9 @@ describe('Curtidas and comments', () => {
       await act(fixture, vera, { acao: 'curtir', alvo: target, voltar: back }),
     ).toBe(`${back}?reacao=conta#curtidas`)
   })
+})
 
+describe('the form route', () => {
   it('takes only a form of this site, from someone logged in, with fields it sends', async () => {
     const fixture = useFixture()
     const { beto, back, target } = await scene(fixture)
@@ -316,6 +319,35 @@ describe('the page of a Diário entry', () => {
         ),
       ).toBe('unknown')
   })
+})
+
+describe('the page of a Diário entry, blocked and counted', () => {
+  it('hides the entry and its reactions from a blocked pair, both ways', async () => {
+    const fixture = useFixture()
+    const { ana, entry, target } = await scene(fixture)
+    const carla = await signUp(fixture, 'carla', 'Carla')
+    await fixture.ok(block({ handle: 'beto' }), {}, ana.as)
+    await fixture.ok(block({ handle: 'ana' }), {}, carla.as)
+
+    for (const viewer of ['beto', 'carla']) {
+      expect(
+        await withEngine(fixture, (engine) =>
+          diaryEntryPage(engine, 'ana', entry.id, viewer),
+        ),
+      ).toBe('unknown')
+      expect(
+        await withEngine(fixture, (engine) =>
+          reactionsOf(engine, target, viewer),
+        ),
+      ).toBeNull()
+    }
+    // Anyone else still sees it.
+    expect(
+      await withEngine(fixture, (engine) =>
+        diaryEntryPage(engine, 'ana', entry.id, null),
+      ),
+    ).toMatchObject({ entry: { id: entry.id } })
+  })
 
   it('counts the Curtidas and comments of each entry on her Perfil', async () => {
     const fixture = useFixture()
@@ -340,5 +372,90 @@ describe('the page of a Diário entry', () => {
     expect(page.diary.counts).toEqual({
       [entry.id]: { hearts: 1, comments: 1 },
     })
+  })
+})
+
+/** An engine that answers each call with the next outcome, in call order. */
+const scripted = (...outcomes: unknown[]): Engine => ({
+  run: async () => outcomes.shift() as never,
+  dispose: async () => {},
+})
+const ok = (output: unknown) => ({ exitCode: 0, output })
+const failed = (code: string) => ({
+  exitCode: 1,
+  output: { error: { code, message: code } },
+})
+
+describe('when the engine fails', () => {
+  it('reads no reactions, logging all but an item gone in between', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const item = ok({ owner: 'ana' })
+
+    expect(
+      await reactionsOf(
+        scripted(item, failed('invalid_data'), ok({})),
+        'diary:x',
+        null,
+      ),
+    ).toBeNull()
+    expect(
+      await reactionsOf(
+        scripted(item, ok([]), failed('not_found')),
+        'diary:x',
+        null,
+      ),
+    ).toBeNull()
+    expect(
+      await reactionsOf(
+        scripted(item, ok([]), ok({ total: 0, comments: [], more: false })),
+        'diary:x',
+        'beto',
+      ),
+    ).toMatchObject({ hearts: 0, hearted: false, viewer: 'beto' })
+
+    expect(log).toHaveBeenCalledTimes(1)
+    log.mockRestore()
+  })
+})
+
+describe('when the engine fails, the Perfil', () => {
+  it('opens no Perfil without its Diário or Listas, and one without the counts', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const profile = ok({ handle: 'ana', name: 'Ana' })
+    const diary = ok({
+      entries: [{ id: 'e1', visibility: 'public' }],
+      total: 1,
+    })
+    const lists = ok({ lists: [] })
+
+    for (const engine of [
+      scripted(profile, failed('invalid_data'), lists),
+      scripted(profile, diary, failed('invalid_data')),
+    ])
+      expect(await profilePage(engine, 'ana', null, 1)).toBeNull()
+    expect(
+      await profilePage(
+        scripted(profile, diary, lists, failed('invalid_data')),
+        'ana',
+        null,
+        1,
+      ),
+    ).toMatchObject({ diary: { counts: {} } })
+    // Her entry, whose Perfil is gone in between, or unreadable.
+    const entry = ok({ id: 'e1', author: 'ana' })
+    expect(
+      await diaryEntryPage(
+        scripted(entry, failed('not_found')),
+        'ana',
+        'e1',
+        null,
+      ),
+    ).toBe('unknown')
+    expect(
+      await diaryEntryPage(scripted(failed('invalid_data')), 'ana', 'e1', null),
+    ).toBeNull()
+
+    expect(log).toHaveBeenCalledTimes(4)
+    log.mockRestore()
   })
 })

@@ -95,33 +95,43 @@ export function CommentThread({
       )}
       {more && <p className="text-meta text-ink-2">{COPY.more}</p>}
       {viewer !== null && (
-        <PostForm
+        <NewComment
           // A new comment empties the field: the post by `fetch` keeps the
           // page, and the form starts over once the count changes.
           key={total}
-          action={REACTIONS_SEND_PATH}
-          label={COPY.send}
-          className="flex flex-col gap-sm"
-        >
-          {(busy) => (
-            <>
-              <input type="hidden" name="acao" value="comentar" />
-              <input type="hidden" name="alvo" value={target} />
-              <input type="hidden" name="voltar" value={back} />
-              <TextField />
-              <Button
-                type="submit"
-                variant="commit"
-                className="self-start"
-                disabled={busy}
-              >
-                {busy ? COPY.sending : COPY.send}
-              </Button>
-            </>
-          )}
-        </PostForm>
+          target={target}
+          back={back}
+        />
       )}
     </section>
+  )
+}
+
+/** The form of a new comment on `target`. */
+function NewComment({ target, back }: { target: string; back: string }) {
+  return (
+    <PostForm
+      action={REACTIONS_SEND_PATH}
+      label={COPY.send}
+      className="flex flex-col gap-sm"
+    >
+      {(busy) => (
+        <>
+          <input type="hidden" name="acao" value="comentar" />
+          <input type="hidden" name="alvo" value={target} />
+          <input type="hidden" name="voltar" value={back} />
+          <TextField />
+          <Button
+            type="submit"
+            variant="commit"
+            className="self-start"
+            disabled={busy}
+          >
+            {busy ? COPY.sending : COPY.send}
+          </Button>
+        </>
+      )}
+    </PostForm>
   )
 }
 

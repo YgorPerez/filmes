@@ -19,6 +19,7 @@ export function Reactions({
   answer,
   editing,
   moderation,
+  notice,
 }: {
   data: ReactionsData
   /** This page's path, where the posts come back. */
@@ -27,8 +28,10 @@ export function Reactions({
   answer?: ReactionAnswer
   /** `?comentario=`: the comment whose edit form is open. */
   editing?: string
-  /** Denunciar and Ocultar on a comment (#604). */
+  /** Denunciar and Ocultar on a comment (`comment-moderation.tsx`). */
   moderation?: (comment: PublicCommentJson) => ReactNode
+  /** What the last Moderação form said (`ModerationStatus`). */
+  notice?: ReactNode
 }) {
   const { viewer } = data
   return (
@@ -60,6 +63,7 @@ export function Reactions({
           </a>
         )}
       </div>
+      {notice}
       {answer &&
         (DONE_ANSWERS.has(answer) ? (
           <Notice>{REACTIONS.answers[answer]}</Notice>

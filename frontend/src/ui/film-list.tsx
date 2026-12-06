@@ -1,4 +1,5 @@
 import type { FilmListJson } from '@filmes/engine'
+import type { ReactNode } from 'react'
 import { LIST_ACTIONS, listEditorPath } from '#/content/list-form'
 import { buttonVariants } from './kit/button-variants'
 import { FilmCover } from './kit/film-cover'
@@ -8,8 +9,9 @@ import { FILM_LIST } from './film-list.copy'
 // A Lista (#596, map #459) as anyone sees it, at `/u/<handle>/lista/<id>`:
 // the posters in her order, with the place when she numbered it and her
 // note under each film. Another logged-in Pessoa may copy it ("Copiar para
-// mim", a plain form); she gets "Editar esta Lista" instead. What the
-// engine gives is already what the viewer may see (the Visibilidade).
+// mim", a plain form); she gets "Editar esta Lista" instead. Its Curtidas
+// and comments (#602) come last, in the `reactions` slot. What the engine
+// gives is already what the viewer may see (the Visibilidade).
 //
 // `ListShelf` is a Pessoa's Listas in short, a link each: her public ones
 // on her Perfil, all of hers at `/listas`.
@@ -22,12 +24,15 @@ export function FilmListScreen({
   name,
   covers,
   viewer,
+  reactions,
 }: {
   list: FilmListJson
   /** Her name. */
   name: string
   covers: Readonly<Record<string, string | null>>
   viewer: 'owner' | 'other' | 'visitor'
+  /** `<Reactions>` of a public Lista. */
+  reactions?: ReactNode
 }) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
@@ -101,6 +106,7 @@ export function FilmListScreen({
           ))}
         </ol>
       )}
+      {reactions}
     </main>
   )
 }

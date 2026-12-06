@@ -65,7 +65,9 @@ describe('the forms of Curtidas and comments', () => {
       ).toBeNull()
     expect(parseReactionForm(form({ acao: 'curtir', voltar: '/' }))).toBeNull()
   })
+})
 
+describe('where a post goes back', () => {
   it('goes back with the answer, the open form and the place', () => {
     expect(reactionsHref('/u/ana/diario/1')).toBe('/u/ana/diario/1')
     expect(
