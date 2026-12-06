@@ -51,6 +51,12 @@ export const PANEL = [
     ],
   },
   {
+    name: 'request',
+    label: 'Pedido ↔ Gosto',
+    defaultStep: 3,
+    steps: ['mais o pedido', 'pedido', 'equilibrado', 'gosto', 'mais o gosto'],
+  },
+  {
     name: 'discovery',
     label: 'Conhecido do gosto ↔ Descoberta',
     defaultStep: 3,
