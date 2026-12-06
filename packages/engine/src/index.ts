@@ -116,9 +116,17 @@ export {
 export { readMoods, resolveMoods, type Mood } from './recommendation/moods.ts'
 export {
   readPresets,
+  type ListedPreset,
   type Preset,
   type PresetFields,
 } from './recommendation/presets.ts'
+export {
+  presets,
+  programRemove,
+  programSave,
+  withProgram,
+  type ProgramSaveInput,
+} from './recommendation/programs.ts'
 export {
   mergeReadFields,
   readRequest,
