@@ -98,6 +98,9 @@ type Props = {
   /** The Link da Sessão, issued to the Dono of an open Session: "Mostrar
    * QR" opens it as a QR code, full screen (#396). */
   sessionLink?: string | null
+  /** The code typed on `/participar` instead of the link (#646), shown
+   * with the QR. */
+  joinCode?: string | null
 }
 
 /** Another tab changed the storage. */
@@ -258,6 +261,7 @@ function barPlace(fullscreen: boolean, viewed: boolean): BarPlace {
 function useQrDialog(
   billboard: BillboardModel,
   url: string | null | undefined,
+  code: string | null | undefined,
   expand: (() => void) | undefined,
 ): ReactNode {
   const [open, setOpen] = useState(false)
@@ -265,6 +269,7 @@ function useQrDialog(
   return (
     <SessionQr
       url={url}
+      code={code ?? null}
       open={open}
       onOpen={() => {
         setOpen(true)
@@ -292,6 +297,7 @@ function useBillboard({
   onSend,
   post,
   sessionLink,
+  joinCode,
   layout,
   onExpand,
 }: Props) {
@@ -304,6 +310,7 @@ function useBillboard({
   const qr = useQrDialog(
     billboard,
     sessionLink,
+    joinCode,
     layout === 'inline' ? onExpand : undefined,
   )
   const copy = sending.failure === 'copy' ? text : null

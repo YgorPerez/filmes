@@ -1,0 +1,71 @@
+// "Tenho um código" (#646): `POST /participar/codigo` with the Session's
+// six characters. An open Session's code goes to its Link da Sessão,
+// signed as the Dono's QR is; a told one, or none, back to the field,
+// saying so. Five wrong codes from one address in a minute make it wait a
+// minute. No login: the link it leads to needs none. Server only.
+
+import { sessionByCode, type Engine, type JoinCodeMatch } from '@filmes/engine'
+import { field } from '#/content/form-fields'
+import { joinCodeRefusedPath } from '#/content/join-code'
+import { appEngine, logEngineError } from './engine'
+import { seeOther } from './form-post'
+import { attemptLimit, type AttemptLimit } from './attempt-limit'
+import { fromThisSite } from './same-site'
+import { serverEnv } from './server-env'
+import { signedSessionLink } from './session-link'
+
+const MINUTE = 60_000
+
+/** The brake of the app's process. */
+const APP_LIMIT = attemptLimit({ max: 5, windowMs: MINUTE, waitMs: MINUTE })
+
+/** Who is typing: the address nginx saw, the last of `X-Forwarded-For`
+ * (it appends the client's to what she sent). */
+function clientOf(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for')
+  return forwarded?.split(',').at(-1)?.trim() || 'direct'
+}
+
+export async function joinCodeAction(
+  request: Request,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+  limit: AttemptLimit,
+  now: number,
+): Promise<Response> {
+  if (!fromThisSite(request, origin))
+    return new Response('Origem recusada', { status: 403 })
+  const client = clientOf(request)
+  if (limit.waiting(client, now)) return seeOther(joinCodeRefusedPath('espera'))
+  const typed = field(await request.formData(), 'codigo') ?? ''
+  const found = await engine.run(sessionByCode(typed))
+  if (found.exitCode !== 0) logEngineError(found)
+  const match: JoinCodeMatch =
+    found.exitCode === 0 ? found.output : { status: 'unknown' }
+  const link =
+    match.status === 'open'
+      ? signedSessionLink(match.session, database, origin)
+      : null
+  if (link !== null) {
+    const { pathname, search } = new URL(link)
+    return seeOther(`${pathname}${search}`)
+  }
+  limit.wrong(client, now)
+  return seeOther(
+    joinCodeRefusedPath(match.status === 'told' ? 'contada' : 'inexistente'),
+  )
+}
+
+/** The route's handler, for the app. */
+export const serveJoinCode = (request: Request) => {
+  const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
+  return joinCodeAction(
+    request,
+    appEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+    APP_LIMIT,
+    Date.now(),
+  )
+}

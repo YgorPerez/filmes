@@ -6,11 +6,20 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 import { SessionQr } from './session-qr'
 
 /** The Cartaz keeps `open`; here, a state of the story's own. */
-function Owned({ url, open }: { url: string; open: boolean }) {
+function Owned({
+  url,
+  code,
+  open,
+}: {
+  url: string
+  code?: string | null
+  open: boolean
+}) {
   const [shown, setShown] = useState(open)
   return (
     <SessionQr
       url={url}
+      code={code ?? null}
       open={shown}
       onOpen={() => setShown(true)}
       onClose={() => setShown(false)}
@@ -27,7 +36,7 @@ const meta = {
     onOpen: fn(),
     onClose: fn(),
   },
-  render: ({ url, open }) => <Owned url={url} open={open} />,
+  render: ({ url, code, open }) => <Owned url={url} code={code} open={open} />,
 } satisfies Meta<typeof SessionQr>
 
 export default meta
@@ -65,5 +74,29 @@ export const Open: Story = {
       within(dialog).getByRole('button', { name: 'Fechar' }),
     )
     await expect(within(canvasElement).queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** With the join code under the QR (#646), for a TV browser or a phone
+ * without a camera. */
+export const WithCode: Story = {
+  args: { open: true, code: 'K7P3XM' },
+  play: async ({ canvasElement }) => {
+    const dialog = within(canvasElement).getByRole('dialog', {
+      name: 'Entrem pelo celular',
+    })
+    await expect(
+      within(dialog).getByText(
+        'Sem câmera? Abra cinema.temestudo.cloud/participar e digite o código:',
+      ),
+    ).toBeVisible()
+    await expect(
+      within(dialog).getByLabelText('Código da Sessão: K 7 P 3 X M'),
+    ).toHaveTextContent('K7P3XM')
+    // The QR still fits beside the code.
+    const qr = within(dialog).getByRole('img', {
+      name: 'QR code do link para os Presentes',
+    })
+    await expect(qr.getBoundingClientRect().width).toBeGreaterThanOrEqual(160)
   },
 }
