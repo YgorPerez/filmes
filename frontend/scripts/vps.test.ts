@@ -2,13 +2,14 @@
 // over SSH, run in a bash, with no real Docker or Nginx. The fake VPS already
 // serves temestudo, as the real one does.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { fakeFrontend, fakeVps, NEIGHBOUR_CONTAINERS } from './fake-vps.ts'
 import type { DataRepo } from './deploy-plan.ts'
-import { dataRepoFrom, publish, rollback, targetFrom } from './vps.ts'
+import type { StoreStep } from './deploy-plan.ts'
+import { dataRepoFrom, publish, rollback, store, targetFrom } from './vps.ts'
 
 const SHA_1 = 'aaaaaaa'
 const SHA_2 = 'bbbbbbb'
@@ -37,6 +38,8 @@ function aVps() {
       }),
     rollback: (sha?: string) =>
       rollback({ sha, vps: vps.vps, paths: vps.paths, say }),
+    store: (step: StoreStep) =>
+      store({ step, vps: vps.vps, paths: vps.paths, say }),
     /** What is live: the include's port, and the app's image and port. */
     live: () => ({
       include: vps.read(vps.paths.include),
@@ -244,30 +247,49 @@ describe.skipIf(NO_BASH)('a deploy on the VPS that fails', () => {
 const KEY =
   '-----BEGIN OPENSSH PRIVATE KEY-----\nZmFrZQ==\n-----END OPENSSH PRIVATE KEY-----\n'
 
-/** A bare repository standing for filmes-dados' remote, with one commit. */
-function aDataRemote() {
-  const root = mkdtempSync(join(tmpdir(), 'data-remote-'))
-  const remote = join(root, 'filmes-dados.git')
+/** git with a fixed author and none of the caller's `GIT_*`. */
+function git(cwd: string, ...args: string[]) {
   const env: Record<string, string | undefined> = {}
   for (const [name, value] of Object.entries(process.env))
     if (!name.startsWith('GIT_')) env[name] = value
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync('git', args, {
-      cwd,
-      env: {
-        ...env,
-        GIT_AUTHOR_NAME: 'Setup',
-        GIT_AUTHOR_EMAIL: 'setup@example.org',
-        GIT_COMMITTER_NAME: 'Setup',
-        GIT_COMMITTER_EMAIL: 'setup@example.org',
-      },
-    })
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    env: {
+      ...env,
+      GIT_AUTHOR_NAME: 'Setup',
+      GIT_AUTHOR_EMAIL: 'setup@example.org',
+      GIT_COMMITTER_NAME: 'Setup',
+      GIT_COMMITTER_EMAIL: 'setup@example.org',
+    },
+  })
+}
+
+/** A bare repository standing for filmes-dados' remote, with one commit of
+ * two files. */
+function aDataRemote() {
+  const root = mkdtempSync(join(tmpdir(), 'data-remote-'))
+  const remote = join(root, 'filmes-dados.git')
   git(root, 'init', '--quiet', '--bare', '-b', 'master', remote)
   const work = join(root, 'work')
   git(root, 'init', '--quiet', '-b', 'master', work)
-  git(work, 'commit', '--quiet', '--allow-empty', '-m', 'initial')
+  mkdirSync(join(work, 'people'))
+  writeFileSync(join(work, 'people', 'ana.md'), 'ana\n')
+  writeFileSync(join(work, 'people', 'bia.md'), 'bia\n')
+  git(work, 'add', '--all')
+  git(work, 'commit', '--quiet', '-m', 'initial')
   git(work, 'push', '--quiet', remote, 'master')
   return remote
+}
+
+/** A commit on the remote that the VPS's clone has not fetched. */
+function commitElsewhere(remote: string) {
+  const work = mkdtempSync(join(tmpdir(), 'data-elsewhere-'))
+  git(work, 'clone', '--quiet', remote, '.')
+  writeFileSync(join(work, 'people', 'caio.md'), 'caio\n')
+  git(work, 'add', '--all')
+  git(work, 'commit', '--quiet', '-m', 'caio')
+  git(work, 'push', '--quiet', 'origin', 'master')
 }
 
 describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
@@ -282,9 +304,10 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
     expect(statSync(join(data, 'filmes-dados.key')).mode & 0o777).toBe(0o600)
     expect(vps.read(join(data, 'filmes-dados', '.git', 'HEAD'))).not.toBeNull()
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `FILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\n`,
+      `FILMES_USERS_DB=/data/users.sqlite\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
     )
     expect(vps.calls()).toContain(`chown -R 1000:1000 ${data}/filmes-dados`)
+    expect(statSync(join(data, 'backups')).isDirectory()).toBe(true)
   })
 
   it('keeps the clone and the other lines of app.env on the next deploy', () => {
@@ -303,7 +326,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
       'pending\n',
     )
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\n`,
+      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nFILMES_USERS_DB=/data/users.sqlite\n`,
     )
   })
 
@@ -319,6 +342,160 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
         key: 'x\nFILMES_DATA_KEY\n',
       }),
     ).toThrow('FILMES_DATA_DEPLOY_KEY is not a private key.')
+  })
+})
+
+describe.skipIf(NO_BASH)('the cutover to users.sqlite (#483)', () => {
+  /** A VPS live on the git store, with its clone of filmes-dados. */
+  function onGit() {
+    const vps = aVps()
+    const remote = aDataRemote()
+    vps.publish(SHA_1, { remote, key: KEY })
+    vps.calls()
+    vps.log.length = 0
+    const clone = join(vps.paths.data, 'filmes-dados')
+    const appEnv = () => vps.read(join(vps.paths.folder, 'app.env')) ?? ''
+    return { ...vps, remote, clone, appEnv }
+  }
+
+  it('runs maintenance, pull, import, sqlite, nightly and open, and prints counts, not content', () => {
+    const vps = onGit()
+    const head = git(vps.clone, 'rev-parse', 'HEAD').trim()
+
+    vps.store('maintenance')
+    expect(vps.envFile('filmes-app')).toContain('FILMES_MAINTENANCE=1\n')
+    expect(vps.live().include).toBe(proxyTo(3092))
+
+    vps.store('pull')
+    vps.store('import')
+    expect(vps.read(join(vps.paths.data, 'cutover-head'))).toBe(`${head}\n`)
+
+    vps.store('sqlite')
+    expect(vps.envFile('filmes-app')).toContain('FILMES_DATA_STORE=sqlite\n')
+    expect(vps.envFile('filmes-app')).toContain('FILMES_MAINTENANCE=1\n')
+
+    vps.store('nightly')
+    vps.store('open')
+
+    expect(vps.appEnv()).toContain('FILMES_DATA_STORE=sqlite\n')
+    expect(vps.appEnv()).toContain('FILMES_USERS_DB=/data/users.sqlite\n')
+    expect(vps.appEnv()).not.toContain('FILMES_MAINTENANCE')
+    expect(vps.envFile('filmes-app')).not.toContain('FILMES_MAINTENANCE')
+    expect(vps.live().app?.image).toBe(`filmes-app:sha-${SHA_1}`)
+    expect(vps.throwaway()).toEqual(Array(3).fill(`filmes-app:sha-${SHA_1}`))
+    const short = head.slice(0, 7)
+    expect(vps.log.filter((l) => /files|documents|diff/.test(l))).toEqual([
+      `filmes-dados at ${short}, in step with its remote: 2 files (it was 0 commits behind).`,
+      `Before: filmes-dados at ${short}, 2 files.\nAfter: users.sqlite has 2 documents, from ${short}.`,
+      `Nightly: {"commit":null}\nEmpty diff: the export is the tree imported from ${short}, 2 files.`,
+    ])
+    expect(
+      vps
+        .calls()
+        .filter((c) => c.startsWith('node '))
+        .map((c) => c.split(' ').slice(1, 3).join(' ')),
+    ).toEqual([
+      '/app/ops/data-store.mjs import',
+      '/app/ops/data-store.mjs nightly',
+    ])
+  })
+
+  it('the pull fast-forwards a clone behind its remote', () => {
+    const vps = onGit()
+    commitElsewhere(vps.remote)
+
+    vps.store('pull')
+
+    expect(vps.log.join('\n')).toContain('3 files (it was 1 commits behind)')
+    expect(git(vps.clone, 'status', '--porcelain')).toBe('')
+  })
+
+  it('the pull waits for commits the remote lacks, and refuses changes outside a commit', () => {
+    const vps = onGit()
+    writeFileSync(join(vps.clone, 'people', 'dora.md'), 'dora\n')
+
+    expect(() => vps.store('pull')).toThrow(
+      'filmes-dados has changes outside a commit; nothing was imported.',
+    )
+
+    git(vps.clone, 'add', '--all')
+    git(vps.clone, 'commit', '--quiet', '-m', 'dora')
+    expect(() => vps.store('pull')).toThrow(
+      'filmes-dados has 1 commits its remote lacks',
+    )
+  })
+
+  it('an import that takes fewer documents than files stops, with no head kept for the nightly', () => {
+    const vps = onGit()
+    vps.breakWith('import-short')
+
+    expect(() => vps.store('import')).toThrow(
+      "users.sqlite took 1 documents of 2 files: run the rollback's export before anything else.",
+    )
+    expect(vps.read(join(vps.paths.data, 'cutover-head'))).toBeNull()
+    expect(() => vps.store('nightly')).toThrow(
+      'No import to compare with: run the import step first.',
+    )
+  })
+
+  it('a second import is refused by the engine, and the step stops', () => {
+    const vps = onGit()
+    vps.store('import')
+
+    expect(() => vps.store('import')).toThrow(
+      'data:import refused: {"error":{"code":"invalid_usage","message":"users.sqlite já tem documentos"}}',
+    )
+  })
+
+  it('a nightly export that differs from the import stops and says to roll back', () => {
+    const vps = onGit()
+    vps.store('import')
+    vps.breakWith('nightly-differs')
+    const imported = git(vps.clone, 'rev-parse', '--short', 'HEAD').trim()
+
+    expect(() => vps.store('nightly')).toThrow(
+      new RegExp(
+        `the nightly committed [0-9a-f]{7} over the imported ${imported}\\. Roll back \\(maintenance, export, git\\)\\.`,
+      ),
+    )
+  })
+
+  it('the rollback exports users.sqlite into the clone as one commit, pushes it and goes back to git', () => {
+    const vps = onGit()
+    for (const step of ['maintenance', 'pull', 'import', 'sqlite'] as const)
+      vps.store(step)
+    vps.vps.run(`echo written-after-the-cutover > "$STATE/exported"\n`)
+
+    vps.store('maintenance')
+    vps.store('export')
+    vps.store('git')
+
+    expect(git(vps.clone, 'log', '-1', '--format=%an <%ae> %s')).toBe(
+      'filmes <> store rollback: export of users.sqlite\n',
+    )
+    expect(git(vps.remote, 'rev-parse', 'master')).toBe(
+      git(vps.clone, 'rev-parse', 'HEAD'),
+    )
+    expect(vps.appEnv()).toContain('FILMES_DATA_STORE=git\n')
+    expect(vps.appEnv()).not.toContain('FILMES_MAINTENANCE')
+    expect(vps.envFile('filmes-app')).toContain('FILMES_DATA_STORE=git\n')
+    expect(vps.log.join('\n')).toContain('3 files, pushed.')
+  })
+
+  it('a step that is not one stops before the VPS', () => {
+    const vps = onGit()
+
+    expect(() => vps.store('everything' as StoreStep)).toThrow(
+      '"everything" is not a step: maintenance, pull, import, sqlite, nightly, open, export, git.',
+    )
+    expect(vps.calls()).toEqual([])
+  })
+
+  it('with no app live, a step stops and app.env says nothing new', () => {
+    const vps = aVps()
+
+    expect(() => vps.store('pull')).toThrow('No app is live on the VPS')
+    expect(vps.throwaway()).toEqual([])
   })
 })
 

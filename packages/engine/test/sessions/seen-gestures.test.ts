@@ -4,8 +4,6 @@
 // into her file at once; a guest's wait in the Session for the Dono's yes,
 // next to the Perguntas par a par.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   castVotes,
@@ -20,10 +18,10 @@ import {
   type CastVotesRequest,
   type SessionRecommendation,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>

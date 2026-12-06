@@ -2,7 +2,7 @@
 // of each problem: Python's messages, word for word (`zip_letterboxd.py`,
 // `rss_letterboxd.py`, `arquivos.py`). Also the RSS copies another ticket
 // (#100) keeps, as the ZIP import reloads them.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -364,7 +364,7 @@ describe('the import edges', () => {
         author: AUTHOR,
       }),
     )
-    rmSync(join(fixture.data, imported.file))
+    fixture.docs.remove(imported.file)
     expect(
       (
         await fixture.run(

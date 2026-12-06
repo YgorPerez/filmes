@@ -92,7 +92,10 @@ const appPort = () => householdDefaultsFromEngine(appEngine())
 
 export const appDefaultsChoices = () => defaultsChoices(appPort())
 
-export const serveHouseholdDefaults = (request: Request, household: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveHouseholdDefaults = async (
+  request: Request,
+  household: string,
+) => {
+  const { owner, origin } = await appPoster(request)
   return householdDefaultsAction(request, household, owner, appPort(), origin)
 }

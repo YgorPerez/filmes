@@ -21,11 +21,23 @@ export const SignIn: Story = {
   },
 }
 
-export const NotAnOwner: Story = { args: { refusal: 'nao-dono' } }
+export const AlreadySomeonesPessoa: Story = {
+  args: { refusal: 'reivindicar' },
+}
 
 export const Expired: Story = { args: { refusal: 'expirou' } }
 
 export const GoogleRefused: Story = { args: { refusal: 'google' } }
+
+/** Past the sign-ups of her IP this hour (#527). */
+export const TooManySignUps: Story = {
+  args: { refusal: 'muitas-contas' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(LOGIN.refusals['muitas-contas']),
+    ).toBeVisible()
+  },
+}
 
 export const Unavailable: Story = {
   args: { refusal: 'indisponivel' },

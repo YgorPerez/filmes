@@ -1640,6 +1640,33 @@ const IARA_OWN: PersonPage = {
 }
 
 describe('Meu gosto with little in it', () => {
+  it('shows who keeps her, after a claim, and what taking one away did', () => {
+    render(
+      <PersonScreen
+        slug="iara"
+        page={{ ...IARA_OWN, keepers: [{ person: 'bruno', name: 'Bruno' }] }}
+        notice="cuidador-tirado"
+        spot="cuidam"
+      />,
+    )
+    const fold = document.getElementById('cuidam')!
+    expect(fold.hasAttribute('open')).toBe(true)
+    expect(within(fold).getByText('Bruno')).toBeTruthy()
+    expect(fold.textContent).toContain(
+      PERSON.notices('Iara')['cuidador-tirado'],
+    )
+  })
+
+  it('has no keepers fold on another Pessoa’s page', () => {
+    render(
+      <PersonScreen
+        slug="iara"
+        page={{ ...IARA, keepers: [{ person: 'bruno', name: 'Bruno' }] }}
+      />,
+    )
+    expect(document.getElementById('cuidam')).toBeNull()
+  })
+
   it('says nothing was said, lists no contents and says where her Trakt stands', () => {
     render(<PersonScreen slug="iara" page={IARA_OWN} trakt="disconnected" />)
     expect(screen.getByText(PERSON.glance.nothingSaid)).toBeTruthy()

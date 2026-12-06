@@ -217,4 +217,14 @@ export const OnlyOursPicked: Story = {
 
 export const Refused: Story = { args: { refusal: 'presentes' } }
 
+/** Past the Conta's open Sessions (#527): the form says so. */
+export const OverQuota: Story = {
+  args: { refusal: 'limite-sessoes' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(SESSIONS.refusals['limite-sessoes']),
+    ).toBeVisible()
+  },
+}
+
 export const Unavailable: Story = { args: { options: null } }
