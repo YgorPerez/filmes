@@ -274,3 +274,21 @@ it('closes the Votos once a Dono confirmed tonight’s film (#398)', () => {
   expect(screen.getByText(/Os Votos fecharam/u)).toBeTruthy()
   expect(screen.queryByRole('link', { name: VOTES.revote })).toBeNull()
 })
+
+it('names the film every Presente said yes to (#647)', () => {
+  const view = { ...VOTED, allYes: ['tt9000701'] }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.getByText('Todos toparam Noite de Estreia')).toBeTruthy()
+  expect(screen.getByText('Um Dono entre os Presentes confirma.')).toBeTruthy()
+})
+
+it('the Dono who opened the Session confirms Todos toparam from the link (#647)', () => {
+  const view = { ...VOTED, selected: PEOPLE[0]!, allYes: ['tt9000701'] }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  const form = screen.getByRole('form', {
+    name: 'Todos toparam Noite de Estreia',
+  })
+  expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara-quim/hoje')
+  const film = form.querySelector('input[name=filme]') as HTMLInputElement
+  expect(film.value).toBe('tt9000701')
+})
