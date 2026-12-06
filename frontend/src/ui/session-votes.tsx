@@ -17,6 +17,8 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, Notice, PostFailed } from './kit/status'
+import { linkContentNotes } from '#/content/content-notes'
+import { ContentNotesLoader } from './content-notes-loader'
 import { FilmSheet } from './film-sheet'
 import { RewatchToggle } from './film-sheet-rewatch'
 import { LinkFilmList, VotedActions, VoteRule } from './session-link'
@@ -562,6 +564,7 @@ function DeckSheet({
   return (
     <FilmSheet
       film={{
+        id: film.id,
         title: film.title,
         originalTitle: film.card?.originalTitle ?? null,
         poster: film.card?.poster ?? null,
@@ -1542,35 +1545,37 @@ export function VoteScreen({
   )
   const voting = screen === 'vote' && deck !== null
   return (
-    <section aria-labelledby="votar" className="flex flex-col gap-lg">
-      {!voting && header('cards')}
-      {screen === 'stuck' && <BackToList home={home} plain />}
-      {screen === 'none' && <BackToList home={home} plain={false} />}
-      {screen === 'vote' && deck && (
-        <VoteCards
-          key={`${deck.version}:${deck.films.map((f) => f.id).join(',')}:${mudar}`}
-          deck={deck}
-          revote={mudar}
-          action={votePath('votos', link)}
-          onSubmit={onSubmit}
-          sending={busy !== null}
-          header={header}
-          exit={home}
-          voter={voter}
-        />
-      )}
-      {screen === 'results' && deck && (
-        <VoteResults
-          deck={deck}
-          sent={sent}
-          links={{
-            deck: votePath('votar', link),
-            revote: votePath('votar', link, { mudar: true }),
-            questions,
-          }}
-          owner={owner}
-        />
-      )}
-    </section>
+    <ContentNotesLoader value={linkContentNotes(link)}>
+      <section aria-labelledby="votar" className="flex flex-col gap-lg">
+        {!voting && header('cards')}
+        {screen === 'stuck' && <BackToList home={home} plain />}
+        {screen === 'none' && <BackToList home={home} plain={false} />}
+        {screen === 'vote' && deck && (
+          <VoteCards
+            key={`${deck.version}:${deck.films.map((f) => f.id).join(',')}:${mudar}`}
+            deck={deck}
+            revote={mudar}
+            action={votePath('votos', link)}
+            onSubmit={onSubmit}
+            sending={busy !== null}
+            header={header}
+            exit={home}
+            voter={voter}
+          />
+        )}
+        {screen === 'results' && deck && (
+          <VoteResults
+            deck={deck}
+            sent={sent}
+            links={{
+              deck: votePath('votar', link),
+              revote: votePath('votar', link, { mudar: true }),
+              questions,
+            }}
+            owner={owner}
+          />
+        )}
+      </section>
+    </ContentNotesLoader>
   )
 }

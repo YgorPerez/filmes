@@ -2,7 +2,7 @@
 // marked Trocar, a Trocar the stars marked, and read-only once the Session
 // has its Feedback; the Nota prevista line under "Por que", without one,
 // with a Presente without a Fato, and six Presentes on a phone; the
-// trailer link, and a film without one; a synopsis only in English; a film the Dono saw before, whose
+// trailer played in place, as a link in the MCP Apps view, and a film without one; a synopsis only in English; a film the Dono saw before, whose
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
 // it on a phone's case, and four Presentes.
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -226,8 +226,25 @@ export const WithCuratedLists: Story = {
   },
 }
 
-/** The trailer opens YouTube in a new tab: a link, never a player. */
+/** The trailer plays in place on its own row (#636): nothing of YouTube
+ * before the tap. */
 export const WithTrailer: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: `Ver o trailer de ${FILM.title}` }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Abrir no YouTube' }),
+    ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=hOrAsPtBr01')
+    await expect(canvasElement.querySelector('iframe')).toBeNull()
+  },
+}
+
+/** The MCP Apps view loads no frame: the trailer is a chip that opens
+ * YouTube in a new tab. */
+export const TrailerAsLink: Story = {
+  args: { trailerInPlace: false },
   play: async ({ canvasElement }) => {
     const trailer = within(canvasElement).getByRole('link', {
       name: 'trailer',
@@ -237,16 +254,21 @@ export const WithTrailer: Story = {
       'https://www.youtube.com/watch?v=hOrAsPtBr01',
     )
     await expect(trailer).toHaveAttribute('target', '_blank')
-    await expect(canvasElement.querySelector('iframe')).toBeNull()
+    await expect(
+      within(canvasElement).queryByRole('button', { name: /Ver o trailer/u }),
+    ).toBeNull()
   },
 }
 
-/** TMDB has no official trailer in pt-BR or English: no link. */
+/** TMDB has no official trailer in pt-BR or English: no trailer. */
 export const WithoutTrailer: Story = {
   args: { film: { ...FILM, trailer: undefined } },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).queryByRole('link', { name: 'trailer' }),
+    ).toBeNull()
+    await expect(
+      within(canvasElement).queryByRole('button', { name: /Ver o trailer/u }),
     ).toBeNull()
   },
 }

@@ -15,6 +15,8 @@ import type {
 } from '../constraints.ts'
 import { childModule, type ChildRequest } from './child.ts'
 import { durationModule, type DurationRequest } from './duration.ts'
+import { minRatingModule, type MinRatingRequest } from './min-rating.ts'
+import { minVotesModule, type MinVotesRequest } from './min-votes.ts'
 import { languageModule, type LanguageRequest } from './language.ts'
 import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
 import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
@@ -43,7 +45,9 @@ export type ConstraintRequest = YearRequest &
   NoSadRequest &
   NoMoodRequest &
   OnlyMoodRequest &
-  SeriesOrderRequest
+  SeriesOrderRequest &
+  MinRatingRequest &
+  MinVotesRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
 export const CONSTRAINT_MODULES: ReadonlyArray<
@@ -62,6 +66,8 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   noMoodModule,
   onlyMoodModule,
   seriesOrderModule,
+  minRatingModule,
+  minVotesModule,
 ]
 
 type Modules<R> = ReadonlyArray<ConstraintModule<R>>

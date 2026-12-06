@@ -224,6 +224,8 @@ describe('editSessionRequest', () => {
       moods: ['leve'],
       maxDuration: 130,
       noSlow: true,
+      minRating: 7,
+      minVotes: 1000,
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
@@ -238,8 +240,29 @@ describe('editSessionRequest', () => {
       count: 10,
       maxDuration: 130,
       noSlow: true,
+      minRating: 7,
+      minVotes: 1000,
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
+  })
+
+  test('a Nota mínima the edit asks drops the kept films below it', async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, { attendees: ['dono'] })
+
+    const edited = plain(
+      await fixture.ok(
+        editSessionRequest(first.session.id, { moods: [], minRating: 8 }),
+        undefined,
+        AS_DONO,
+      ),
+    )
+
+    // Only Obra-Prima (8,5) has a rating that high in the fixture.
+    expect(edited.films.map((f) => f.title)).toEqual(['Obra-Prima'])
+    expect(edited.dropped).toContainEqual(
+      expect.objectContaining({ id: first.films[0]!.id, cause: 'constraint' }),
+    )
   })
 })

@@ -195,6 +195,9 @@ export const SESSIONS = {
     night: {
       noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
       onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
+      /** "nota 8+", "nota 7,5+" (#648). */
+      minRating: (rating: number) =>
+        `nota ${String(rating).replace('.', ',')}+`,
       noSlow: 'nada lento',
       noSad: 'nada triste',
       unseen: 'nada repetido',
@@ -254,6 +257,14 @@ export const SESSIONS = {
     onlyMoods: 'Só de',
     /** Over the Climas' chips under “só de” (#444). */
     onlyMoodsHint: 'deixa só os filmes do gênero dos Climas marcados',
+    /** The Nota mínima (#648): its select and choices ("8+"). */
+    minRating: 'Nota mínima no IMDb',
+    minRatingNone: 'qualquer (7+)',
+    minRatingChoice: (rating: number) => `${String(rating).replace('.', ',')}+`,
+    /** The fewest IMDb votes (#648): "50.000+". */
+    minVotes: 'Votos no IMDb',
+    minVotesNone: 'qualquer (1.000+)',
+    minVotesChoice: (votes: number) => `${votes.toLocaleString('pt-BR')}+`,
     seriesOrder: 'Série na ordem',
     seriesOrderLead:
       'Na opção padrão, a continuação só entra se todo mundo viu o filme anterior. Vale para séries de filmes, não para franquias como Marvel ou Star Wars.',
@@ -279,6 +290,8 @@ export const SESSIONS = {
     duracao: 'A duração máxima precisa ser de pelo menos um minuto.',
     anos: 'Use anos de quatro dígitos, do mais antigo para o mais recente.',
     crianca: 'A idade da criança vai de 0 a 17.',
+    nota: 'Escolha a nota mínima na lista, de 7,5 a 9,5.',
+    votos: 'Os votos mínimos vão de 1.000 a 1.000.000.',
     parecido:
       '“Parecido com” leva IDs do IMDb (tt…) de filmes do Catálogo, separados por vírgula.',
     pessoa:

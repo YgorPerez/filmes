@@ -81,6 +81,24 @@ half = ["e meia"]
 short = ["curto", "curtinho", "filme curto", "rapidinho"]
 short_minutes = 100
 
+[min_rating]
+# A nota mínima do IMDb (#648): "nota 8 ou mais", "nota acima de 7,5". O
+# número vem depois de uma palavra de `before`, com uma de `between` entre
+# elas, se houver, e vai de 7 a 9,5, de meio em meio ponto; as de `after`
+# entram no item. "muito conhecido" é o Clima, não isto.
+before = ["nota", "nota imdb", "nota no imdb", "nota do imdb"]
+between = [
+    "acima de", "a partir de", "de", "mínima", "mínima de", "maior que",
+    "pelo menos", "no mínimo", "mais de",
+]
+after = ["ou mais", "pra cima", "para cima", "ou acima", "no imdb"]
+# Sem número: a nota de `good_rating` para cima.
+good = [
+    "bem avaliado", "bem avaliada", "bem avaliados", "bem avaliadas",
+    "bem votado", "bem votada", "bem votados", "bem votadas",
+]
+good_rating = 8
+
 [child]
 # "criança de 7", "criança de 7 anos", "com criança" (sem idade vale L).
 words = ["criança", "crianças", "criancinha", "filho", "filha", "sobrinho", "sobrinha", "neto", "neta"]

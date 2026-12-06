@@ -41,11 +41,14 @@ function QrCode({ url }: { url: string }) {
  * code opens there, not in a strip of the chat. */
 export function SessionQr({
   url,
+  code = null,
   open,
   onOpen,
   onClose,
 }: {
   url: string
+  /** The join code (#646), typed on `/participar` instead of the link. */
+  code?: string | null
   open: boolean
   onOpen: () => void
   onClose: () => void
@@ -60,13 +63,38 @@ export function SessionQr({
       >
         {SESSION_QR.show}
       </button>
-      {open && <QrDialog url={url} onClose={onClose} />}
+      {open && <QrDialog url={url} code={code} onClose={onClose} />}
     </>
   )
 }
 
+/** The join code, big enough to read across the room, and where to type
+ * it: the link's own site, `/participar`. */
+function JoinCode({ url, code }: { url: string; code: string }) {
+  const { host } = new URL(url)
+  return (
+    <div className="flex flex-col items-center gap-2xs">
+      <p className="text-ink-2">{SESSION_QR.codeLead(`${host}/participar`)}</p>
+      <p
+        aria-label={`${SESSION_QR.code}: ${code.split('').join(' ')}`}
+        className="font-display text-page-title font-bold tracking-widest tabular-nums"
+      >
+        {code}
+      </p>
+    </div>
+  )
+}
+
 /** Opens as a modal once mounted; Esc and Fechar close it. */
-function QrDialog({ url, onClose }: { url: string; onClose: () => void }) {
+function QrDialog({
+  url,
+  code,
+  onClose,
+}: {
+  url: string
+  code: string | null
+  onClose: () => void
+}) {
   const heading = useId()
   const dialog = useRef<HTMLDialogElement | null>(null)
   return (
@@ -84,9 +112,13 @@ function QrDialog({ url, onClose }: { url: string; onClose: () => void }) {
           {SESSION_QR.title}
         </h2>
         <p className="text-ink-2">{SESSION_QR.lead}</p>
-        <div className="w-full max-w-[min(100%,calc(100dvh-280px))] min-w-[160px] rounded-card border border-rule bg-shelf-label p-sm">
+        {/* The code's lines take their room from the QR's. */}
+        <div
+          className={`w-full ${code ? 'max-w-[min(100%,calc(100dvh-380px))]' : 'max-w-[min(100%,calc(100dvh-280px))]'} min-w-[160px] rounded-card border border-rule bg-shelf-label p-sm`}
+        >
           <QrCode url={url} />
         </div>
+        {code && <JoinCode url={url} code={code} />}
         {/* A button, not a `method="dialog"` form: on the web the dialog
             sits inside the Cartaz's form. */}
         <button

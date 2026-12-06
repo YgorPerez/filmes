@@ -65,6 +65,7 @@ import {
   storedTonight,
   writeSession,
 } from './file.ts'
+import { newJoinCode } from './join-code.ts'
 import { sessionOrder } from './order.ts'
 import type { Shortfall } from './shortfall.ts'
 
@@ -288,6 +289,8 @@ export const openSession = (
               'opened_at',
               new Date(yield* Clock.currentTimeMillis).toISOString(),
             ],
+            // Typed on `/participar` instead of the link (#646).
+            ['join_code', yield* newJoinCode],
           ])
           yield* syncSession(db, id, front)
           yield* writeSession(
