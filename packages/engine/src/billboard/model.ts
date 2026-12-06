@@ -116,7 +116,7 @@ import {
   type BodyEvidence,
   type FilmInBody,
 } from '../sessions/file.ts'
-import { authorFor } from '../sessions/open.ts'
+import { authorFor, storedKind } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 
@@ -347,6 +347,9 @@ export interface Billboard {
   /** Only while the Session is open, once a Presente voted or a Dono
    * confirmed tonight's film (#398). */
   readonly tonight?: BillboardTonight
+  /** Only on a Session of Séries de TV, whose Cartaz says série where a
+   * film Session says filme (#804). */
+  readonly kind?: 'show'
 }
 
 export interface BillboardRequestInput {
@@ -1147,6 +1150,9 @@ export const billboardModel = (
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
+          ...(storedKind(front.get('context')) === 'show' && {
+            kind: 'show' as const,
+          }),
         }
       }),
     )

@@ -2,8 +2,11 @@
 // Presente was predicted to give beside how she received it, both on the
 // 1 to 10 scale of the Já vi (#272).
 
+import { chosenTitle } from './billboard.copy'
+
 export const CHOSEN = {
-  title: 'Filme escolhido',
+  /** "Filme escolhido", or "Série escolhida" in a show Sessão (#804). */
+  title: chosenTitle,
   /** The chosen film without a card: "Curta da Madrugada (2010)". */
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
