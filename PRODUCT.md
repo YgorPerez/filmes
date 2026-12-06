@@ -52,7 +52,9 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 - Gosto permanente só é gravado depois de um sim do Dono. Contexto da noite regera direto.
 - O guia da home nunca bloqueia: dá para pedir filme desde o primeiro login.
 - Operações (`consult`, `evaluate`) só para `admin: true`.
-- Fora do escopo: cadastro aberto, outras línguas, rede social, streaming, notificações.
+- O app web é um PWA: instala na tela inicial do celular e mostra uma página própria quando está sem rede.
+- Avisos por push estão no escopo (mapa #457): cada Pessoa liga os dela, por navegador, em Meu gosto ou pelo Link da Sessão, e nenhum vai sem esse sim. Só em português. O primeiro é o Lembrete do dia seguinte, que leva à página Como foi.
+- Fora do escopo: cadastro aberto, outras línguas, rede social, streaming.
 - Atribuição das fontes: o mínimo que os termos de cada uma pedem, numa página de Créditos (`/creditos`) aberta a qualquer um e ligada do rodapé de toda página. Nada nos cards. Decisão do Dono, mapa #279 (#292).
 - A decidir: o nome que aparece na tela (o repo se chama `filmes`; o domínio é `cinema.finalsend.com.br`).
 
