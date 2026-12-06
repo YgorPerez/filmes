@@ -402,3 +402,40 @@ test('a Chegou opens the film’s page (#657)', async () => {
     await engine.dispose()
   }
 })
+
+test('without the site’s origin an Aviso has no address and fails', async () => {
+  const fixture = useFixture()
+  const service = pushService()
+  const engine = makeEngine(fixture.vars)
+  const send = notificationSender({
+    engine,
+    database: join(fixture.root, 'auth.sqlite'),
+    env: { FILMES_VAPID_CHAVE: vapidKey() },
+    fetch: service.fetch,
+  })
+
+  try {
+    expect(
+      await send(
+        {
+          kind: 'arrival',
+          session: null,
+          film: 'tt9000105',
+          person: 'iara',
+          title: 'Sal e Ferrugem chegou na Netflix',
+          body: 'Está na sua lista',
+          target: 'film',
+          tag: 'arrival:casa-do-bruno:tt9000105',
+        },
+        {
+          ...browser('https://push.example/iara').subscription,
+          created_on: '2026-11-20',
+          kinds: null,
+        },
+      ),
+    ).toBe('failed')
+    expect(service.posts).toEqual([])
+  } finally {
+    await engine.dispose()
+  }
+})

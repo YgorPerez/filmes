@@ -112,6 +112,26 @@ describe('the push opt-in of Meu gosto', () => {
     expect((await pushSettings('iara', engine))?.devices).toEqual([])
   })
 
+  test('a kinds list that is not of names is refused; a browser with no user agent still subscribes', async () => {
+    const { engine } = usePushFixture()
+    const bare = new Request(`${ORIGIN}/avisos/inscricao`, {
+      method: 'POST',
+      headers: { origin: ORIGIN },
+      body: JSON.stringify({ action: 'subscribe', subscription: PHONE }),
+    })
+    expect(
+      (await pushAction(bare, engine, { person: 'iara' }, ORIGIN)).status,
+    ).toBe(200)
+    const numbers = await pushAction(
+      post({ action: 'kinds', endpoint: PHONE.endpoint, kinds: [1] }),
+      engine,
+      { person: 'iara' },
+      ORIGIN,
+    )
+    expect(numbers.status).toBe(400)
+    expect((await pushSettings('iara', engine))?.devices).toHaveLength(1)
+  })
+
   test('another Pessoa’s endpoint is not hers to change', async () => {
     const { engine, act } = usePushFixture()
     await act({ action: 'subscribe', subscription: PHONE })
