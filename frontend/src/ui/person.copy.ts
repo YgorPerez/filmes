@@ -152,6 +152,8 @@ export const PERSON = {
       return `a previsão erra ${rounded.toLocaleString('pt-BR')} ${points} em média, em ${films.toLocaleString('pt-BR')} filmes`
     },
     rate: 'Dar notas',
+    /** Her Diário (#593), beside Dar notas. */
+    diary: 'Diário',
     // The page's own title (#274): "De outro site" there is IMDb, Simkl and
     // TV Time only.
     import: 'Importar Notas',

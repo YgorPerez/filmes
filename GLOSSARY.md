@@ -80,7 +80,7 @@ Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma entrada do D
 _Evitar_: objeto, referência
 
 **Denúncia** [flag, `flag`]:
-O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras.
+O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras. Nomeia o alvo [target] (`profile:beto`) e um motivo de uma lista fixa (spam, assédio, ódio, conteúdo sexual, spoiler, outro), com texto. Fica aberta até um admin a dispensar ou ocultar o alvo (#603).
 _Evitar_: relato (é o que o Dono diz do gosto de outra Pessoa), reclamação
 
 **Bloqueio** [block, `block`]:
@@ -88,7 +88,7 @@ O que uma Pessoa faz para não ter mais contato com outra. Vale nos dois sentido
 _Evitar_: silenciar, veto (é sobre filmes)
 
 **Oculto** [hidden, `hidden`]:
-O que um admin tirou de vista depois de uma Denúncia ou por conta própria. Some para todos, menos para quem o escreveu, que o vê com um aviso, e para os admins.
+O que um admin tirou de vista depois de uma Denúncia ou por conta própria, um item ou o Perfil inteiro, com quem, quando e por quê. Some para todos, menos para quem o escreveu, que o vê com um aviso, e para os admins. O Perfil Oculto leva junto todos os itens dela (#603).
 _Evitar_: apagado, removido
 
 ## Sessão
