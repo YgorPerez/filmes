@@ -6,9 +6,10 @@ import { fontRequest } from '#/platform/fonts'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
 import { startNotificationSender } from '#/platform/notifications'
 import { pwaRequest } from '#/platform/pwa'
-import { withRequestScope } from '#/platform/request-scope'
+import { requestTimings, withRequestScope } from '#/platform/request-scope'
+import { withServerTiming } from '#/platform/server-timing'
 import { handleTraktRequest } from '#/platform/trakt-page'
-import { withRequestLog } from '#/platform/request-log'
+import { loggedPath, withRequestLog } from '#/platform/request-log'
 
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.
@@ -28,7 +29,8 @@ void ready.then(() => startNotificationSender())
 // the app posts by `fetch` (#235) gets its route's 303 as `{ to }`
 // (`content/fetch-answer.ts`), whichever route it posted to. Each request
 // runs in its own scope, where the login leaves the Conta it found
-// (`platform/request-scope.ts`, #516).
+// (`platform/request-scope.ts`, #516) and the engine its calls' times,
+// which go back as `Server-Timing` (`platform/server-timing.ts`, #888).
 export default createServerEntry({
   fetch: withRequestLog(
     async (
@@ -42,10 +44,14 @@ export default createServerEntry({
       await ready
       return withRequestScope(
         async () =>
-          (await handleAuthRequest(request)) ??
-          (await handleTraktRequest(request)) ??
-          (await handleMcpRequest(request)) ??
-          answerFetch(request, await handler.fetch(request, ...rest)),
+          withServerTiming(
+            (await handleAuthRequest(request)) ??
+              (await handleTraktRequest(request)) ??
+              (await handleMcpRequest(request)) ??
+              answerFetch(request, await handler.fetch(request, ...rest)),
+            requestTimings(),
+          ),
+        `${request.method} ${loggedPath(request.url)}`,
       )
     },
   ),

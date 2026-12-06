@@ -156,6 +156,36 @@ it('stays out when the server refuses', async () => {
   expect(screen.queryByRole('heading', { name: SEED_GRID.title })).toBeNull()
 })
 
+it('waits to load until its section comes near the screen', async () => {
+  // The browser's IntersectionObserver, which jsdom lacks: one, whose
+  // callback the test calls.
+  let seen: (entries: { isIntersecting: boolean }[]) => void = () => {}
+  const disconnect = vi.fn<() => void>()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof seen) {
+        seen = callback
+      }
+      observe() {}
+      disconnect = disconnect
+    },
+  )
+  try {
+    const loaders = spied()
+    render(<Held loaders={loaders} />)
+    expect(screen.getByText(SEED_GRID.loading)).toBeTruthy()
+    seen([{ isIntersecting: false }])
+    expect(loaders.grid).not.toHaveBeenCalled()
+    seen([{ isIntersecting: true }])
+    await screen.findByRole('button', { name: /^O Farol de Areia/u })
+    expect(loaders.grid).toHaveBeenCalledTimes(1)
+    expect(disconnect).toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 describe('joined', () => {
   it('joins with commas and "e"', () => {
     expect(joined([])).toBe('')

@@ -33,6 +33,7 @@ import { Context, Effect, Layer, Schema, Semaphore } from 'effect'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { SCHEMA_VERSION } from '../rebuild/schema-version.ts'
+import { catalogMemo, noMemo, type Memo } from './catalog-memo.ts'
 import { SQL_FUNCTIONS } from './functions.ts'
 
 /** What SQLite itself refused: a bad query, a constraint, a busy database,
@@ -98,6 +99,9 @@ export interface Connection {
   readonly prepareTyped: (
     sql: string,
   ) => Effect.Effect<TypedStatement | undefined, SqliteError>
+  /** A value computed from the Catálogo alone, kept for as long as the
+   * database file is the same (`catalog-memo.ts`, #888). */
+  readonly memo: Memo
 }
 
 /** A statement someone typed, as Python's `sqlite3` sees it before running
@@ -200,7 +204,7 @@ const prepareTyped = (
     }
   })
 
-const makeConnection = (db: DatabaseSync): Connection => {
+const makeConnection = (db: DatabaseSync, memo: Memo = noMemo): Connection => {
   const statements = new Map<string, StatementSync>()
   const prepare = (sql: string): StatementSync => {
     let statement = statements.get(sql)
@@ -223,6 +227,7 @@ const makeConnection = (db: DatabaseSync): Connection => {
     runMany: (sql, rows) => runRows(prepare, sql, rows),
     exec: (sql) => attempt(() => db.exec(sql)),
     prepareTyped: (sql) => prepareTyped(db, sql),
+    memo,
   }
 }
 
@@ -369,6 +374,13 @@ export class Sqlite extends Context.Service<
     Effect.gen(function* () {
       const environment = yield* Environment
       const writeLock = yield* Semaphore.make(1)
+      const memoFor = catalogMemo()
+      /** The memo of a connection to the database. */
+      const memo: Memo = (name, compute) =>
+        Effect.flatMap(
+          Effect.orElseSucceed(environment.path('database'), () => undefined),
+          (path) => memoFor(path)(name, compute),
+        )
 
       const open = (
         readOnly: boolean,
@@ -398,7 +410,7 @@ export class Sqlite extends Context.Service<
         read: (use, options) =>
           Effect.acquireUseRelease(
             open(true, options),
-            (db) => use(makeConnection(db)),
+            (db) => use(makeConnection(db, memo)),
             close,
           ),
         write: (use) =>
@@ -406,7 +418,7 @@ export class Sqlite extends Context.Service<
             Effect.acquireUseRelease(
               open(false),
               (db) => {
-                const connection = makeConnection(db)
+                const connection = makeConnection(db, memo)
                 return toWal(connection).pipe(
                   Effect.andThen(() => connection.exec('BEGIN IMMEDIATE')),
                   Effect.andThen(() => use(connection)),

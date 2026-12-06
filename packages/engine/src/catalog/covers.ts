@@ -2,10 +2,13 @@
 // latest Sessão, #271): the TMDB poster at w185, from the card lookup the
 // Cartaz makes, which answers from the cache. No key, no answer or a
 // failure is a film with no cover, never an error: the screen shows the
-// tape's spine instead.
+// tape's spine instead. The cards are asked side by side
+// (`ON_DEMAND_CONCURRENCY`), as a cold cache waits on the network for each
+// (#888).
 
 import { Effect } from 'effect'
 import type { Run } from '../runtime/Run.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 
 export interface CoversRequest {
@@ -19,11 +22,14 @@ export const filmCovers = (
 ): Effect.Effect<Record<string, string | null>, never, Tmdb | Run> =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
-    const pairs = yield* Effect.forEach(request.films, (id) =>
-      tmdb.card(id).pipe(
-        Effect.map((card) => [id, card.poster] as const),
-        Effect.orElseSucceed(() => [id, null] as const),
-      ),
+    const pairs = yield* Effect.forEach(
+      request.films,
+      (id) =>
+        tmdb.card(id).pipe(
+          Effect.map((card) => [id, card.poster] as const),
+          Effect.orElseSucceed(() => [id, null] as const),
+        ),
+      { concurrency: ON_DEMAND_CONCURRENCY },
     )
     return Object.fromEntries(pairs)
   })
