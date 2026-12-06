@@ -424,29 +424,30 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
   test('a new Restrição removes the kept film that breaks it, with a warning', async () => {
     const fixture = useFixture()
     const { first, id } = await openAlone(fixture)
+    // Sal e Ferrugem, the fourth, runs 1h57.
     const f = first.films
-    expect(f[1]!.runtimeMinutes).toBeGreaterThan(110)
+    expect(f[3]!.runtimeMinutes).toBeGreaterThan(110)
     expect(f[0]!.runtimeMinutes).toBeLessThanOrEqual(110)
 
     const redone = await recommend(fixture, {
       attendees: ['dono'],
       session: id,
       maxDuration: 110,
-      keep: [`${f[0]!.id},${f[1]!.id}`],
+      keep: [`${f[0]!.id},${f[3]!.id}`],
     })
 
     expect(redone.kept).toEqual([f[0]!.id])
     expect(redone.dropped).toContainEqual({
-      position: 2,
-      id: f[1]!.id,
-      title: f[1]!.title,
+      position: 4,
+      id: f[3]!.id,
+      title: f[3]!.title,
       cause: 'constraint',
       constraint: 'duration',
       label: 'até 1h50',
     })
     expect(
       redone.warnings.some(
-        (w) => w.includes(f[1]!.title) && w.includes('mantido'),
+        (w) => w.includes(f[3]!.title) && w.includes('mantido'),
       ),
     ).toBe(true)
     expect(redone.films[1]).toMatchObject({ new: true, position: 2 })
