@@ -452,6 +452,8 @@ function importRefusal(
     case 'unknown_import':
     case 'ambiguous_import':
       return 'item'
+    case 'quota_exceeded':
+      return 'limite-imports'
     default:
       logEngineError(outcome)
       return failureOf(outcome)

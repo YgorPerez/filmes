@@ -56,6 +56,16 @@ export type AuthOptions = {
 }
 
 const SESSION_SECONDS = 30 * 24 * 60 * 60
+const HOUR = 60 * 60 * 1000
+
+/** The hash of the client's IP: the last address of `X-Forwarded-For`, the
+ * one Nginx appends (`nginx/filmes.conf`), since the client may write the
+ * ones before it. Without the header (no Nginx in front), one bucket. */
+function clientIpHash(request: Request) {
+  const forwarded = request.headers.get('x-forwarded-for') ?? ''
+  const ip = forwarded.split(',').at(-1)?.trim() || 'local'
+  return hash(ip)
+}
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
 function redirect(location: string, cookies: string[] = []) {
@@ -205,24 +215,67 @@ export class Auth {
     // with its own Dono gate.
     if (result.purpose === 'mcp' && this.oauth)
       return this.oauth.resume(result.email, result.payload, clear)
-    if (result.purpose === 'claim' && this.options.claims) {
-      const done = await this.options.claims.claim(result.payload, result)
-      const landing = claimLanding(result.payload, done)
-      return landing.account === null
-        ? redirect(landing.location, [clear])
-        : redirect(landing.location, [
-            this.createSession(request, landing.email, landing.account),
-            clear,
-          ])
-    }
+    if (result.purpose === 'claim') return this.claim(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
-    const signed = await this.options.accounts.signIn(result)
+    const ip = clientIpHash(request)
+    const signed = await this.options.accounts.signIn(result, {
+      newAccounts: await this.signUpsLeft(ip),
+    })
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
+    if (signed.kind === 'limited') return refused('muitas-contas', [clear])
+    if (signed.created) this.countSignUp(ip)
     return redirect('/', [
       this.createSession(request, signed.login.email, signed.account),
       clear,
     ])
+  }
+
+  /** A Link de reivindicação's login (#521): the account becomes the
+   * Pessoa and lands on her page, or goes back to the link with why not. */
+  private async claim(
+    request: Request,
+    identity: GoogleIdentity & { payload: string },
+    clear: string,
+  ) {
+    const done =
+      (await this.options.claims?.claim(identity.payload, identity)) ?? null
+    const landing = claimLanding(identity.payload, done)
+    return landing.account === null
+      ? redirect(landing.location, [clear])
+      : redirect(landing.location, [
+          this.createSession(request, landing.email, landing.account),
+          clear,
+        ])
+  }
+
+  /** Whether the client's IP may still make a new account this hour
+   * (#527); the rows older than an hour go first. */
+  private async signUpsLeft(ip: string) {
+    const limit = await this.options.accounts.signUpsPerHour()
+    if (limit === null) return false
+    const db = this.database()
+    try {
+      db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
+      const row = db
+        .prepare('SELECT COUNT(*) AS n FROM sign_ups WHERE ip_hash = ?')
+        .get(ip)
+      return Number(row?.n ?? 0) < limit
+    } finally {
+      db.close()
+    }
+  }
+
+  private countSignUp(ip: string) {
+    const db = this.database()
+    try {
+      db.prepare('INSERT INTO sign_ups (ip_hash, at) VALUES (?, ?)').run(
+        ip,
+        this.now(),
+      )
+    } finally {
+      db.close()
+    }
   }
 
   private createSession(request: Request, email: string, account: string) {
