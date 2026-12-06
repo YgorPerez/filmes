@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import { isDiaryId } from './diary-form'
 import { within } from './form-fields'
 
 // The Perfil (#594): `/u/<handle>`, open to anyone, and Meu gosto's switch.
@@ -37,6 +38,25 @@ export const readProfilePage = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appProfilePage } = await import('#/platform/profile')
     return appProfilePage(data.handle, context.owner?.person ?? null, data.page)
+  })
+
+/** One entry of her Diário with its Curtidas and comments (#602), as the
+ * logged-in Pessoa (or nobody) sees it. */
+export const readDiaryEntryPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => {
+    const { handle, id } = (data ?? {}) as { handle?: unknown; id?: unknown }
+    return { handle: pathSlug(handle), id: isDiaryId(id) ? id : null }
+  })
+  .handler(async ({ context, data }) => {
+    // No entry has an id like that.
+    if (data.id === null) return 'unknown' as const
+    const { appDiaryEntryPage } = await import('#/platform/profile')
+    return appDiaryEntryPage(
+      data.handle,
+      data.id,
+      context.owner?.person ?? null,
+    )
   })
 
 /** Meu gosto's switch: whether her Perfil is open; null without a Conta. */

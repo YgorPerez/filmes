@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react'
 import type { DiaryEntryJson, PublicProfile } from '@filmes/engine'
+import { diaryEntryPath } from '#/content/reaction-form'
+import type { EntryCounts } from '#/platform/profile'
 import { shortDate } from './dates'
+import { DiaryEntryMeta, DiaryEntryWriteup } from './diary-entry-text'
+import { Icon } from './kit/icon'
 import { buttonVariants } from './kit/button-variants'
 import { PageHead } from './kit/page-head'
 import { Notice } from './kit/status'
@@ -10,7 +14,8 @@ import { PROFILE } from './profile.copy'
 // name, since when she is here, what she has in numbers, then her Diário
 // newest first, a page at a time: each entry with the day she watched it
 // (or that she does not remember), her Nota, whether she saw it again and
-// her Resenha, folded when it has a Spoiler. What the engine gives is
+// her Resenha, folded when it has a Spoiler; the title opens the entry's
+// page, with its Curtidas and comments, counted under it (#602). What the engine gives is
 // already what the visitor may see (the Visibilidade). Two slots wait for
 // the tickets that fill them: the follow button (#599) under the name and
 // her Listas (#596) after the Diário.
@@ -20,6 +25,8 @@ export type ProfileDiary = {
   page: number
   pages: number
   entries: readonly DiaryEntryJson[]
+  /** The Curtidas and comments of each public entry, by id (#602). */
+  counts?: Readonly<Record<string, EntryCounts>>
 }
 
 export function ProfileScreen({
@@ -72,7 +79,12 @@ function Diary({ handle, diary }: { handle: string; diary: ProfileDiary }) {
       ) : (
         <ol className="flex flex-col">
           {diary.entries.map((entry) => (
-            <Entry key={entry.id} entry={entry} />
+            <Entry
+              key={entry.id}
+              handle={handle}
+              entry={entry}
+              counts={diary.counts?.[entry.id]}
+            />
           ))}
         </ol>
       )}
@@ -81,48 +93,34 @@ function Diary({ handle, diary }: { handle: string; diary: ProfileDiary }) {
   )
 }
 
-function Entry({ entry }: { entry: DiaryEntryJson }) {
-  const { diary } = PROFILE
+function Entry({
+  handle,
+  entry,
+  counts,
+}: {
+  handle: string
+  entry: DiaryEntryJson
+  counts?: EntryCounts
+}) {
   return (
     <li className="flex flex-col gap-xs border-t border-rule py-lg">
       <h3 className="font-display text-row-title text-balance">
-        {entry.title}
+        <a
+          href={diaryEntryPath(handle, entry.id)}
+          className="underline-offset-3 hover:underline"
+        >
+          {entry.title}
+        </a>
       </h3>
-      <p className="flex flex-wrap gap-x-md text-meta text-ink-2 tabular-nums">
-        <span>
-          {entry.watched === null ? diary.forgotten : shortDate(entry.watched)}
-        </span>
-        {entry.rating !== null && (
-          <span aria-label={diary.ratingLabel(entry.rating)}>
-            {diary.rating(entry.rating)}
-          </span>
-        )}
-        {entry.rewatched && <span>{diary.rewatched}</span>}
-      </p>
-      {entry.writeup !== null &&
-        (entry.spoiler ? (
-          <details className="text-evidence">
-            <summary className="min-h-touch cursor-pointer content-center text-ink-2 underline underline-offset-3">
-              {diary.spoiler}
-            </summary>
-            <Writeup text={entry.writeup} />
-          </details>
-        ) : (
-          <Writeup text={entry.writeup} />
-        ))}
+      <DiaryEntryMeta entry={entry} />
+      <DiaryEntryWriteup entry={entry} />
+      {counts && (counts.hearts > 0 || counts.comments > 0) && (
+        <p className="flex items-center gap-xs text-meta text-ink-2 tabular-nums">
+          <Icon name="heart" className="size-4" />
+          {PROFILE.diary.reactions(counts.hearts, counts.comments)}
+        </p>
+      )}
     </li>
-  )
-}
-
-/** The Resenha, a paragraph per blank line. */
-function Writeup({ text }: { text: string }) {
-  return (
-    <div className="flex flex-col gap-sm text-evidence text-pretty break-words whitespace-pre-line">
-      {text.split(/\n\s*\n/).map((part, index) => (
-        // The paragraphs never move: their place is their key.
-        <p key={`${index}-${part.length}`}>{part}</p>
-      ))}
-    </div>
   )
 }
 

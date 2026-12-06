@@ -13,7 +13,7 @@ import { AppShell, OutsideShell } from '#/ui/shell'
 // shell with no tab marked. A closed Perfil, a Pessoa without her own Conta
 // and an unknown handle are the same 404. Never indexed (`noindex`, in the
 // head and the header).
-export const Route = createFileRoute('/u/$handle')({
+export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
     pagina:
       search.pagina === undefined
