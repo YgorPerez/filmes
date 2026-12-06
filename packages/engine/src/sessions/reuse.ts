@@ -2,7 +2,8 @@
 // the open looks for one it repeats: an open Session of the same Dono,
 // from today, with the same Presentes, that has no version yet (an open
 // that broke before its Recomendação), or that was opened in the last ten
-// minutes with the same request text and Regra (a retry). The open then returns
+// minutes with the same request text and Regra (a retry; a request with no
+// text is no retry: chips alone, or a caller opening on purpose). The open then returns
 // that Session instead of creating another.
 
 import { Clock, Effect } from 'effect'
@@ -83,7 +84,8 @@ const repeats = (
   textOf(front.get('owner')) === ask.owner &&
   sameGroup(attendeesOf(front), ask.attendees) &&
   (!hasVersion(front) ||
-    (now - openedAt(front) <= REUSE_WINDOW_MS &&
+    (ask.request !== null &&
+      now - openedAt(front) <= REUSE_WINDOW_MS &&
       requestOf(front) === ask.request &&
       ruleOf(front) === ask.rule))
 

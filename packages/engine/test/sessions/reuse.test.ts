@@ -73,11 +73,29 @@ describe('opening a Session is idempotent', () => {
   test('another Regra opens another Session', async () => {
     const fixture = useFixture()
 
-    await fixture.ok(recommendSession({ attendees: ['dono', 'iara'] }))
+    await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'], request: 'algo leve' }),
+    )
     const other = await fixture.ok(
-      recommendSession({ attendees: ['dono', 'iara'], rule: 'average' }),
+      recommendSession({
+        attendees: ['dono', 'iara'],
+        request: 'algo leve',
+        rule: 'average',
+      }),
     )
 
+    expect(other.session.id).toBe('2026-11-20-iara-2')
+  })
+
+  test('a request with no text opens another Session', async () => {
+    const fixture = useFixture()
+
+    await fixture.ok(recommendSession({ attendees: ['dono', 'iara'] }))
+    const other = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'] }),
+    )
+
+    expect(other.reused).toBeUndefined()
     expect(other.session.id).toBe('2026-11-20-iara-2')
   })
 
