@@ -99,8 +99,8 @@ it("pins the dumps in the config folder's manifest", async () => {
       .sort(),
   )
   expect(events.at(-1)).toEqual({
-    progress: 16,
-    total: 16,
+    progress: 17,
+    total: 17,
     message: 'Versões do Catálogo gravadas',
   })
 })
