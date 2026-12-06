@@ -71,6 +71,66 @@ function sortAmbiguities(ambiguities: readonly Ambiguity[]) {
   return { films, missing, others }
 }
 
+/** What the Leitura understood, what it did not, and what it read two
+ * ways. */
+function readingLines(
+  reading: PageReading,
+  others: readonly Ambiguity[],
+  owner: string | undefined,
+) {
+  const said = SESSIONS.form.reading
+  return [
+    reading.understood.length > 0
+      ? said.understood(reading.understood.map((label) => spoken(label, owner)))
+      : said.nothing,
+    reading.notUnderstood.length > 0 &&
+      said.notUnderstood(reading.notUnderstood),
+    others.length > 0 &&
+      said.ambiguous(
+        others.map((a) => ({
+          words: a.words,
+          candidates: labels(a.candidates),
+        })),
+      ),
+  ].filter((line) => line !== false)
+}
+
+/** A Parecido the Leitura read as more than one film: one to pick. */
+function SimilarChoices({
+  ambiguity,
+  pick,
+  onPick,
+}: {
+  ambiguity: Ambiguity
+  pick: (id: string) => string
+  onPick?: (film: ChosenFilm & { label: string }) => void
+}) {
+  return (
+    <div className="flex flex-col gap-xs">
+      <p className="text-meta">
+        {SESSIONS.form.reading.similarAmbiguous(ambiguity.words)}
+      </p>
+      <ul className="flex flex-col">
+        {ambiguity.candidates.map((film) => (
+          <Item
+            key={film.id}
+            actions={
+              <PickFilm
+                id={film.id}
+                label={film.label}
+                pick={pick}
+                onPick={onPick}
+              />
+            }
+          >
+            <span className="font-semibold">{film.label}</span>
+          </Item>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ReadingSaid({
   reading,
   pick,
@@ -85,20 +145,7 @@ function ReadingSaid({
 }) {
   const said = SESSIONS.form.reading
   const { films, missing, others } = sortAmbiguities(reading.ambiguities)
-  const lines = [
-    reading.understood.length > 0
-      ? said.understood(reading.understood.map((label) => spoken(label, owner)))
-      : said.nothing,
-    reading.notUnderstood.length > 0 &&
-      said.notUnderstood(reading.notUnderstood),
-    others.length > 0 &&
-      said.ambiguous(
-        others.map((a) => ({
-          words: a.words,
-          candidates: labels(a.candidates),
-        })),
-      ),
-  ].filter((line) => line !== false)
+  const lines = readingLines(reading, others, owner)
   return (
     <>
       <Notice>
@@ -120,26 +167,12 @@ function ReadingSaid({
         </p>
       ))}
       {films.map((a) => (
-        <div key={a.words} className="flex flex-col gap-xs">
-          <p className="text-meta">{said.similarAmbiguous(a.words)}</p>
-          <ul className="flex flex-col">
-            {a.candidates.map((film) => (
-              <Item
-                key={film.id}
-                actions={
-                  <PickFilm
-                    id={film.id}
-                    label={film.label}
-                    pick={pick}
-                    onPick={onPick}
-                  />
-                }
-              >
-                <span className="font-semibold">{film.label}</span>
-              </Item>
-            ))}
-          </ul>
-        </div>
+        <SimilarChoices
+          key={a.words}
+          ambiguity={a}
+          pick={pick}
+          onPick={onPick}
+        />
       ))}
     </>
   )
@@ -427,6 +460,26 @@ function useNight(options: RequestOptions) {
   return { night, listen, start }
 }
 
+type NewSessionFormProps = {
+  options: RequestOptions
+  similar?: string
+  draft: NewSessionDraft | null
+  pick: (id: string) => string
+  search: SearchAnswer | null
+  note?: string
+  refusal?: SessionRequestRefusal
+  attendees?: readonly string[]
+}
+
+/** The post in place: a refusal comes back on the form, in an alert. */
+function useRequestPost(refusal: SessionRequestRefusal | undefined) {
+  const { refused, alert, onAnswer } = useRefusalInPlace(
+    refusal,
+    refusalOn(isSessionRequestRefusal, '/sessoes/nova'),
+  )
+  return { refused, alert, ...useFetchForm(onAnswer) }
+}
+
 function NewSessionForm({
   options,
   similar,
@@ -436,24 +489,10 @@ function NewSessionForm({
   note,
   refusal,
   attendees,
-}: {
-  options: RequestOptions
-  similar?: string
-  draft: NewSessionDraft | null
-  pick: (id: string) => string
-  search: SearchAnswer | null
-  note?: string
-  refusal?: SessionRequestRefusal
-  attendees?: readonly string[]
-}) {
-  const { form } = SESSIONS
+}: NewSessionFormProps) {
   const asked = startingFields(draft, attendees)
   const live = useHydrated()
-  const { refused, alert, onAnswer } = useRefusalInPlace(
-    refusal,
-    refusalOn(isSessionRequestRefusal, '/sessoes/nova'),
-  )
-  const { onSubmit, busy, failed } = useFetchForm(onAnswer)
+  const { refused, alert, onSubmit, busy, failed } = useRequestPost(refusal)
   const films = useChosenFilms(similar)
   const { night, listen, start } = useNight(options)
   return (
@@ -461,19 +500,12 @@ function NewSessionForm({
       ref={start}
       method="post"
       action="/sessoes/nova/enviar"
-      aria-label={form.label}
+      aria-label={SESSIONS.form.label}
       onSubmit={onSubmit}
       onChange={listen}
       className="flex flex-col gap-3xl"
     >
-      {/* Enter in any field sends the form, as before "Ler" came above:
-          the first submit button is the one Enter presses. With a search
-          not run yet in its field, the server searches instead
-          (`searchAsked`). */}
-      <button type="submit" name="tecla" value="enter" hidden>
-        {form.submit}
-      </button>
-      {note && <input type="hidden" name="nota" value={note} />}
+      <EnterSends note={note} />
       {refused && (
         <div ref={alert}>
           <Alert>{SESSIONS.refusals[refused]}</Alert>
@@ -492,26 +524,10 @@ function NewSessionForm({
       <Kind asked={asked} />
       <Presets presets={options.presets} busy={busy} />
       <Moods moods={options.moods} asked={asked} />
-      <Section id="duracao" title={form.time}>
-        <div className={grid}>
-          <TextField
-            name="duracao"
-            type="number"
-            min={1}
-            label={form.duration}
-            hint={form.durationHint}
-            defaultValue={inputValue(asked.maxDuration)}
-          />
-        </div>
-      </Section>
+      <Duration maxDuration={asked.maxDuration} />
       <div className="flex flex-col gap-sm">
         <Similar
-          open={
-            search !== null ||
-            similar !== undefined ||
-            refused === 'parecido' ||
-            films.chosen.length > 0
-          }
+          open={similarOpen(search, similar, refused, films.chosen)}
           search={search}
           similar={similar}
           pick={pick}
@@ -521,6 +537,42 @@ function NewSessionForm({
       </div>
       <RecommendBar night={night} busy={busy} />
     </form>
+  )
+}
+
+/** Enter in any field sends the form, as before "Ler" came above: the
+ * first submit button is the one Enter presses. With a search not run yet
+ * in its field, the server searches instead (`searchAsked`). */
+function EnterSends({ note }: { note: string | undefined }) {
+  return (
+    <>
+      <button type="submit" name="tecla" value="enter" hidden>
+        {SESSIONS.form.submit}
+      </button>
+      {note && <input type="hidden" name="nota" value={note} />}
+    </>
+  )
+}
+
+function Duration({
+  maxDuration,
+}: {
+  maxDuration: Parameters<typeof inputValue>[0]
+}) {
+  const { form } = SESSIONS
+  return (
+    <Section id="duracao" title={form.time}>
+      <div className={grid}>
+        <TextField
+          name="duracao"
+          type="number"
+          min={1}
+          label={form.duration}
+          hint={form.durationHint}
+          defaultValue={inputValue(maxDuration)}
+        />
+      </div>
+    </Section>
   )
 }
 
@@ -599,6 +651,19 @@ function useChosenFilms(similar: string | undefined) {
 /** "Parecido com um filme?": the Catálogo search, then the films taken.
  * `films` is null before the JavaScript: a field of ids, and "Usar" a
  * link (`pick`). */
+/** The Parecido opens with a search, films chosen or a refusal about
+ * it. */
+const similarOpen = (
+  search: SearchAnswer | null,
+  similar: string | undefined,
+  refused: SessionRequestRefusal | null | undefined,
+  chosen: readonly ChosenFilm[],
+) =>
+  search !== null ||
+  similar !== undefined ||
+  refused === 'parecido' ||
+  chosen.length > 0
+
 function Similar({
   open,
   search,
@@ -849,6 +914,54 @@ function MoodChips({
   )
 }
 
+/** One shape for the on/off Restrições (#346). */
+function OnOff({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  return (
+    <div className={pills}>
+      <Option name="sem-ja-visto" defaultChecked={asked.unseen}>
+        {form.unseen}
+      </Option>
+      <Option name="sem-lento" defaultChecked={asked.noSlow}>
+        {form.noSlow}
+      </Option>
+      <Option name="sem-tristeza" defaultChecked={asked.noSad}>
+        {form.noSad}
+      </Option>
+    </div>
+  )
+}
+
+/** The child's rating and the years, side by side. */
+function ChildAndYears({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  const year = { type: 'number', min: 1870, max: 2100 } as const
+  return (
+    <div className={grid}>
+      <SelectField
+        name="crianca"
+        label={form.child}
+        options={CHILD_OPTIONS}
+        defaultValue={inputValue(asked.child) ?? ''}
+      />
+      <TextField
+        name="desde"
+        {...year}
+        label={form.since}
+        hint={form.yearHint}
+        defaultValue={inputValue(asked.since)}
+      />
+      <TextField
+        name="ate"
+        {...year}
+        label={form.until}
+        hint={form.yearHint}
+        defaultValue={inputValue(asked.until)}
+      />
+    </div>
+  )
+}
+
 export function Constraints({
   asked,
   noMoods,
@@ -858,7 +971,6 @@ export function Constraints({
   noMoods: readonly string[]
 }) {
   const { form } = SESSIONS
-  const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
     <Section
       id="restricoes"
@@ -866,18 +978,7 @@ export function Constraints({
       lead={form.constraintsLead}
       plain
     >
-      {/* One shape for the on/off Restrições (#346). */}
-      <div className={pills}>
-        <Option name="sem-ja-visto" defaultChecked={asked.unseen}>
-          {form.unseen}
-        </Option>
-        <Option name="sem-lento" defaultChecked={asked.noSlow}>
-          {form.noSlow}
-        </Option>
-        <Option name="sem-tristeza" defaultChecked={asked.noSad}>
-          {form.noSad}
-        </Option>
-      </div>
+      <OnOff asked={asked} />
       <MoodChips
         name="so-climas"
         label={form.onlyMoods}
@@ -892,28 +993,7 @@ export function Constraints({
         moods={noMoods}
         chosen={asked.noMoods}
       />
-      <div className={grid}>
-        <SelectField
-          name="crianca"
-          label={form.child}
-          options={CHILD_OPTIONS}
-          defaultValue={inputValue(asked.child) ?? ''}
-        />
-        <TextField
-          name="desde"
-          {...year}
-          label={form.since}
-          hint={form.yearHint}
-          defaultValue={inputValue(asked.since)}
-        />
-        <TextField
-          name="ate"
-          {...year}
-          label={form.until}
-          hint={form.yearHint}
-          defaultValue={inputValue(asked.until)}
-        />
-      </div>
+      <ChildAndYears asked={asked} />
       <TextField
         name="idioma"
         label={form.language}
