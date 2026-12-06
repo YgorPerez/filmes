@@ -171,6 +171,18 @@ describe('each kind of field alone', () => {
   })
 
   test.each([
+    'das nossas listas',
+    'da watchlist',
+    'só da nossa lista',
+    'da lista de quem quer ver',
+  ])('só das listas: "%s"', async (text) => {
+    const reading = await read(useFixture(), text)
+
+    expect(reading.request).toEqual({ watchlistOnly: true })
+    expect(reading.understood.map((i) => i.label)).toEqual(['só das listas'])
+  })
+
+  test.each([
     ['5 filmes', 5],
     ['só 3', 3],
     ['três filmes', 3],
