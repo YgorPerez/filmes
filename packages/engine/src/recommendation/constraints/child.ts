@@ -2,7 +2,8 @@
 // the youngest child. "Tem criança" with no age holds as L
 // (`restricoes/crianca.py`).
 //
-// The chain (#15): IMDb's isAdult removes the film; else ClassInd holds;
+// The chain (#15): IMDb's isAdult removes the film; else ClassInd holds
+// (Wikidata's, else TMDB's BR certification, #568);
 // else the highest rating among the other systems, converted
 // (`faixas_etarias`); else OMDb's `Rated`, asked only for the films that
 // would reach the top `on_demand_reach` and converted by the MPA row. With
@@ -14,7 +15,7 @@
 import { Effect } from 'effect'
 import {
   AGE_SCALE,
-  CLASSIND,
+  CLASSIND_PROPERTIES,
   convertRating,
   MPA,
   ratingAge,
@@ -60,8 +61,8 @@ interface RatingRow {
 /** ClassInd beats any other system; among the others, the highest rating
  * holds; on a tie, the first system in Python's order. */
 const beats = (next: RatingRow, current: RatingRow): boolean => {
-  const nextClassInd = next.property === CLASSIND
-  const currentClassInd = current.property === CLASSIND
+  const nextClassInd = CLASSIND_PROPERTIES.has(next.property)
+  const currentClassInd = CLASSIND_PROPERTIES.has(current.property)
   if (nextClassInd !== currentClassInd) return nextClassInd
   if (next.age !== current.age) return next.age > current.age
   return (

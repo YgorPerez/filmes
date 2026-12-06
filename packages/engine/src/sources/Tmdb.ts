@@ -226,6 +226,12 @@ const trailerOf = (answer: CachedAnswer | undefined): string | null => {
   return chosen === undefined ? null : `${YOUTUBE}${text(field(chosen, 'key'))}`
 }
 
+/** The titles of a film in TMDB's pt-BR lookup. */
+interface FoundTitles {
+  readonly title: string
+  readonly originalTitle: string
+}
+
 /** A film's synopsis and the language it is in: TMDB's pt-BR overview,
  * else its English one. */
 export interface Synopsis {
@@ -235,6 +241,15 @@ export interface Synopsis {
 
 const overviewOf = (body: unknown) =>
   pyStrip(text(field(body, 'overview'))) || null
+
+/** The pt-BR title of a /find answer and the original one beside it;
+ * `null` with no film or no title. */
+const titlesOf = (answer: CachedAnswer | undefined): FoundTitles | null => {
+  const [film] = list(field(answer?.body, 'movie_results'))
+  const title = pyStrip(text(field(film, 'title')))
+  if (title === '') return null
+  return { title, originalTitle: pyStrip(text(field(film, 'original_title'))) }
+}
 
 const cardOf = (answer: CachedAnswer | undefined): Card => {
   const [film] = list(field(answer?.body, 'movie_results'))
@@ -376,6 +391,11 @@ export class Tmdb extends Context.Service<
     readonly searchDisabled: Effect.Effect<boolean, never, Run>
     /** Poster, Portuguese title and overview, from one pt-BR lookup. */
     readonly card: (tconst: string) => Effect.Effect<Card, SourceError, Run>
+    /** The pt-BR title and the original one, from the card's lookup;
+     * `null` with no answer or no title. */
+    readonly titles: (
+      tconst: string,
+    ) => Effect.Effect<FoundTitles | null, SourceError, Run>
     /** The official YouTube trailer's link, from the card's lookup and the
      * film's videos; `null` with no answer or no trailer. */
     readonly trailer: (
@@ -451,6 +471,7 @@ export class Tmdb extends Context.Service<
         },
         searchDisabled,
         card: (tconst) => Effect.map(find(tconst), cardOf),
+        titles: (tconst) => Effect.map(find(tconst), titlesOf),
         trailer: (tconst) =>
           Effect.gen(function* () {
             const id = foundId(yield* find(tconst))
