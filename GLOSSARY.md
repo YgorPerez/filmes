@@ -174,6 +174,10 @@ _Evitar_: descartado, rejeitado
 Um filme Trocado por escolha noutra Sessão recente com algum Presente de hoje. Desce na ordem da Regra, com a linha "trocado em 2 Sessões recentes", e não vira Aposta; nunca sai da lista e não é Fato (#522).
 _Evitar_: rejeitado antes
 
+**Época do grupo** [group era, `groupEra`, `[era]`]:
+O ano a partir do qual os Presentes costumam ver filmes: o percentil 10 dos anos dos filmes a que deram Nota ou Já visto, ou 1970 com menos de 20 deles. O filme de antes dela desce na ordem da Regra, com a linha "mais antigo do que o grupo costuma ver"; nunca sai da lista e não é Fato. Uma Restrição de ano a substitui (#536).
+_Evitar_: década preferida
+
 **Falta** [shortfall, `shortfall`; `asked`, `found`, `similar`, `relaxed`]:
 O que a versão da Sessão guarda quando passaram menos filmes do que o pedido: quantos foram pedidos, quantos vieram, os títulos do Parecido cujos filmes acabaram e o que o motor afrouxou para encher a lista (#358). O Cartaz a diz numa faixa no topo ("Acabaram os parecidos com Home Alone; entraram 3 de antes de 1990"), e o `recommend` do MCP a devolve. Lista cheia sem nada afrouxado não tem Falta (#357, mapa #355).
 _Evitar_: aviso, erro
