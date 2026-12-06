@@ -9,6 +9,10 @@
 // of the Recomendação over a round with this film alone: the same
 // Evidence and Nota prevista a Session would give it, with no Restrição,
 // Veto or minimum rating, since the page is about the film, not a list.
+//
+// The map #453 adds the Ficha técnica (`details`, with the backdrop) and the
+// critics' score (#570): OMDb is asked for this one film, through the same
+// cache as a Recomendação's top 50.
 
 import { Effect } from 'effect'
 import type { Evidence } from '../evidence/Evidence.ts'
@@ -35,6 +39,8 @@ import { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
+import { criticsLines } from '../recommendation/critics.ts'
+import { filmDetails, type FilmDetails } from './film-details.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 
@@ -152,6 +158,11 @@ export interface FilmPage {
   readonly synopsisLanguage: 'pt' | 'en' | null
   /** The official trailer on YouTube, or null. */
   readonly trailer: string | null
+  /** The Ficha técnica, with the backdrop (#570). */
+  readonly details: FilmDetails
+  /** The critics' score from OMDb: "93% no Rotten Tomatoes", "nota 81 no
+   * Metacritic"; empty without one or without the key. */
+  readonly critics: ReadonlyArray<string>
   /** TMDB's notice, when anything came from it. */
   readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
   readonly viewer: FilmPageViewer | null
@@ -392,6 +403,25 @@ const viewerOf = (
  * Catálogo. Without a TMDB key, poster, Portuguese title, synopsis and
  * trailer are null and the source warns once. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
+  Effect.gen(function* () {
+    const page = yield* catalogPage(request)
+    const [details] = yield* filmDetails({ films: [page.id] })
+    const { weights } = yield* Environment
+    const critics = yield* criticsLines(page.id, weights.critics.weight)
+    return {
+      ...page,
+      details: details!,
+      critics: critics.map((line) => line.text),
+      attributions:
+        page.attributions.length > 0
+          ? page.attributions
+          : details!.attributions,
+    }
+  })
+
+const catalogPage = (
+  request: FilmPageRequest,
+): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb

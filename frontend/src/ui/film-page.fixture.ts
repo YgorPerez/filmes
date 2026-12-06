@@ -1,6 +1,33 @@
-import type { FilmPage } from '@filmes/engine'
+import type { FilmDetails, FilmPage } from '@filmes/engine'
+import backdrop from './fixture-posters/backdrop-tt9016502.svg?url'
+import { EMPTY_DETAILS } from './film-details.fixture'
 
-// A film page (#472) as the engine gives it, for the stories.
+// A film page (#472) as the engine gives it, for the stories; its Ficha
+// técnica and critics' score from the map #453 (#570).
+
+const entity = (id: string, name: string) => ({ id, name })
+
+/** The Ficha técnica of Cais 2, without a backdrop. */
+const DETAILS: FilmDetails = {
+  ...EMPTY_DETAILS,
+  id: 'tt9016502',
+  runtime: '1h45',
+  countries: [entity('Q155', 'Brasil')],
+  originalLanguages: [entity('Q750553', 'português brasileiro')],
+  crew: {
+    director: [entity('Q9000001', 'Helena Prado')],
+    writer: [entity('Q9001901', 'Ana Ruiz'), entity('Q9001902', 'Rita Lobo')],
+    cinematography: [],
+    producer: [],
+    music: [],
+  },
+  cast: [
+    { id: 'Q9001803', name: 'Davi Couto', photo: null, character: 'Lúcia' },
+    { id: 'Q9005501', name: 'Duda Alves', photo: null, character: null },
+  ],
+  ageRating: '14',
+  ageRatingSource: 'Wikidata',
+}
 
 export const FILM_PAGE_SAMPLE: FilmPage = {
   id: 'tt9016502',
@@ -42,6 +69,8 @@ export const FILM_PAGE_SAMPLE: FilmPage = {
     'Dez anos depois, a estivadora Lúcia volta ao porto onde o irmão sumiu e descobre que a cidade inteira guardou o segredo.',
   synopsisLanguage: 'pt',
   trailer: 'https://www.youtube.com/watch?v=exemplo',
+  details: DETAILS,
+  critics: ['93% no Rotten Tomatoes', 'nota 81 no Metacritic'],
   attributions: [],
   viewer: {
     person: 'bruno',
@@ -95,4 +124,10 @@ export const FILM_PAGE_RATED: FilmPage = {
       },
     ],
   },
+}
+
+/** The same film with TMDB's backdrop behind the header. */
+export const FILM_PAGE_BACKDROP: FilmPage = {
+  ...FILM_PAGE_SAMPLE,
+  details: { ...DETAILS, backdrop },
 }

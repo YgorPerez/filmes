@@ -1,10 +1,8 @@
 // The words of the film page (#472).
 export const FILM_PAGE = {
-  directors: 'Direção',
-  writers: 'Roteiro',
-  cast: 'Elenco',
   series: (name: string) => `Série: ${name}`,
   distinctions: 'Prêmios e listas',
+  critics: 'Crítica',
   you: 'Você e este filme',
   rating: (value: string, date: string) => `Sua nota: ${value} de 10 · ${date}`,
   seen: (date: string) => `Você já viu · ${date}`,
