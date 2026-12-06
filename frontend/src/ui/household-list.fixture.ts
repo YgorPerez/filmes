@@ -1,10 +1,8 @@
 // The Lista da Casa of the stories and the tests (#502): two films of the
 // fixture's Casa do Bruno, and a search that finds one of them.
 import type { SearchAnswer } from '#/platform/catalog-search'
-import type {
-  HouseholdListSection,
-  WantedList,
-} from '#/platform/household-list'
+import type { HouseholdListSection } from '#/platform/household-list'
+import type { WantedList } from '#/platform/household-list-wanted'
 
 export const LIST_SECTION: HouseholdListSection = {
   films: [

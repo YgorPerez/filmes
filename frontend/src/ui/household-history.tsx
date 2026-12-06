@@ -22,6 +22,25 @@ const reactionText = (r: HouseholdReaction): string | null =>
       ? null
       : HISTORY.report[r.report](r.name)
 
+/** What each member has of the Satisfação over the Casa's Sessões. */
+function SatisfactionList({
+  satisfaction,
+}: {
+  satisfaction: HouseholdHistoryView['satisfaction']
+}) {
+  return satisfaction.length === 0 ? (
+    <p className="text-meta text-ink-2">{HISTORY.noSatisfaction}</p>
+  ) : (
+    <ul aria-label={HISTORY.satisfactionLabel} className="flex flex-col gap-xs">
+      {satisfaction.map((m) => (
+        <li key={m.person} className="text-body">
+          {HISTORY.satisfaction(m.name, m.value, m.sessions)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** The Casa's Sessões; `history` null when they did not open. */
 export function HouseholdHistorySection({
   history,
@@ -48,20 +67,7 @@ export function HouseholdHistorySection({
         <p className="text-meta text-ink-2">{HISTORY.none}</p>
       ) : (
         <>
-          {history.satisfaction.length === 0 ? (
-            <p className="text-meta text-ink-2">{HISTORY.noSatisfaction}</p>
-          ) : (
-            <ul
-              aria-label={HISTORY.satisfactionLabel}
-              className="flex flex-col gap-xs"
-            >
-              {history.satisfaction.map((m) => (
-                <li key={m.person} className="text-body">
-                  {HISTORY.satisfaction(m.name, m.value, m.sessions)}
-                </li>
-              ))}
-            </ul>
-          )}
+          <SatisfactionList satisfaction={history.satisfaction} />
           <ul aria-label={HISTORY.title} className="flex flex-col">
             {history.sessions.map((s) => (
               <li key={s.id} className="border-rule not-first:border-t">

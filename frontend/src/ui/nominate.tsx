@@ -97,6 +97,41 @@ function NominateResults({
   )
 }
 
+/** The Catálogo search of the Indicação, with the link's fields. */
+function NominateSearch({
+  link,
+  query,
+}: {
+  link: NominateLink
+  query: string
+}) {
+  return (
+    <form
+      method="get"
+      action="/participar/indicar"
+      role="search"
+      aria-label={NOMINATE.title}
+      className="flex flex-wrap items-end gap-sm"
+    >
+      <LinkFields link={link} />
+      <label className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs">
+        <span className="font-display text-field-label">{NOMINATE.label}</span>
+        <input
+          type="search"
+          name="buscar"
+          defaultValue={query}
+          required
+          autoComplete="off"
+          className={`${FIELD} w-full`}
+        />
+      </label>
+      <button type="submit" className={buttonVariants({ variant: 'commit' })}>
+        {NOMINATE.submit}
+      </button>
+    </form>
+  )
+}
+
 /** The page: the search, its films, and what the last nomination said. */
 export function NominatePage({
   link,
@@ -122,31 +157,7 @@ export function NominatePage({
       <p className="max-w-[60ch] text-pretty text-ink-2">{NOMINATE.lead}</p>
       {refusal !== null && <NominateRefusal reason={refusal} />}
       {failed && <Alert>{NOMINATE.failed}</Alert>}
-      <form
-        method="get"
-        action="/participar/indicar"
-        role="search"
-        aria-label={NOMINATE.title}
-        className="flex flex-wrap items-end gap-sm"
-      >
-        <LinkFields link={link} />
-        <label className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs">
-          <span className="font-display text-field-label">
-            {NOMINATE.label}
-          </span>
-          <input
-            type="search"
-            name="buscar"
-            defaultValue={query}
-            required
-            autoComplete="off"
-            className={`${FIELD} w-full`}
-          />
-        </label>
-        <button type="submit" className={buttonVariants({ variant: 'commit' })}>
-          {NOMINATE.submit}
-        </button>
-      </form>
+      <NominateSearch link={link} query={query} />
       {answer && <NominateResults answer={answer} link={link} />}
       <a
         href={back}

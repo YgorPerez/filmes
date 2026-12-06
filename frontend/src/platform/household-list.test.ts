@@ -12,8 +12,8 @@ import {
   cartazWanted,
   householdListAction,
   householdListSection,
-  linkWanted,
 } from './household-list'
+import { linkWanted } from './household-list-wanted'
 import { linkListAction } from './household-list-link'
 import type { Owner } from './owners'
 import { issueSessionLink, resolveSessionLink } from './session-link'
@@ -192,7 +192,9 @@ describe('the Lista da Casa on the Link da Sessão', () => {
       },
     })
   })
+})
 
+describe('the Lista da Casa on the Link da Sessão (2)', () => {
   it('lets her put a film on the list from the link, signed by the Dono', async () => {
     const fixture = useFixture()
     const setup = await casaSession(fixture, CASA)

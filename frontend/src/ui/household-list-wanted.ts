@@ -2,7 +2,7 @@
 // `household-list-toggle.tsx`): the Cartaz's lists for its cards, and the
 // Link da Sessão's list for its film sheet.
 import { createContext } from 'react'
-import type { WantedList } from '#/platform/household-list'
+import type { WantedList } from '#/platform/household-list-wanted'
 
 /** The link's fields a Presente's post carries. */
 export type ListLink = {

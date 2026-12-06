@@ -3,7 +3,7 @@ import {
   householdListPath,
   LINK_LIST_PATH,
 } from '#/content/household-list-form'
-import type { WantedList } from '#/platform/household-list'
+import type { WantedList } from '#/platform/household-list-wanted'
 import { WANTED_COPY } from './household-list.copy'
 import {
   CardWanted,
