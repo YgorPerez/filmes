@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
-import { HOST_CONFIG } from '../scripts/deploy-plan.ts'
+import { APP, HOST_CONFIG, vpsPaths } from '../scripts/deploy-plan.ts'
 import { MAX_UPLOAD_BYTES } from '../src/content/import-action.ts'
 
 const folder = new URL('./', import.meta.url)
@@ -210,9 +210,11 @@ describe('the cinema.temestudo.cloud vhost, its uploads and files', () => {
     expect(named(pwa?.children, 'include').map((d) => d.args[0])).toEqual([
       '/etc/nginx/filmes/filmes-app.conf',
     ])
-    expect(named(pwa?.children, 'add_header').map((d) => d.args)).toEqual([
-      ['Cache-Control', 'no-cache', 'always'],
-    ])
+    expect(
+      named(pwa?.children, 'add_header')
+        .filter((d) => d.args[0] === 'Cache-Control')
+        .map((d) => d.args),
+    ).toEqual([['Cache-Control', 'no-cache', 'always']])
   })
 
   test('the deploy installs every file here, each under a filmes name', () => {
@@ -223,6 +225,98 @@ describe('the cinema.temestudo.cloud vhost, its uploads and files', () => {
       'tls.conf',
     ])
     for (const [, target] of HOST_CONFIG) expect(target).toMatch(/filmes/)
+  })
+})
+
+describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
+  const https = servers.find((s) =>
+    named(s.children, 'listen').some((l) => l.args.includes('ssl')),
+  )
+  const locations = named(https?.children, 'location')
+  const at = (path: string) =>
+    locations.find((l) =>
+      l.args[0] === '~'
+        ? new RegExp(l.args[1]).test(path)
+        : path.startsWith(l.args[0]) && l.args[0] !== '/',
+    ) ?? locations.find((l) => l.args.join(' ') === '/')
+
+  test("one upstream per port of the deploy's pair, each keeping connections open, idle for less than Node's 5 s", () => {
+    const upstreams = named(top, 'upstream')
+    expect(upstreams.map((u) => u.args[0])).toEqual(
+      APP.ports.map((port) => `filmes_${port}`),
+    )
+    for (const [i, upstream] of upstreams.entries()) {
+      expect(named(upstream.children, 'server').map((d) => d.args)).toEqual([
+        [`127.0.0.1:${APP.ports[i]}`],
+      ])
+      expect(named(upstream.children, 'keepalive')).toHaveLength(1)
+      const [idle] = named(upstream.children, 'keepalive_timeout')
+      expect(Number(idle?.args[0]?.replace(/s$/, ''))).toBeLessThan(5)
+    }
+  })
+
+  test('talks HTTP/1.1 without Connection: close to the app, in every location', () => {
+    expect(named(https?.children, 'proxy_http_version')[0]?.args).toEqual([
+      '1.1',
+    ])
+    expect(
+      named(https?.children, 'proxy_set_header').map((d) => d.args),
+    ).toContainEqual(['Connection', ''])
+    // A location with a proxy_set_header of its own would inherit none.
+    for (const location of locations)
+      expect(named(location.children, 'proxy_set_header')).toEqual([])
+  })
+
+  test('answers HTTP/3 on 443 and says so in Alt-Svc, also where a location adds its own headers', () => {
+    const quic = named(https?.children, 'listen').filter((l) =>
+      l.args.includes('quic'),
+    )
+    expect(quic.map((l) => l.args[0])).toEqual(['443', '[::]:443'])
+    expect(named(https?.children, 'http3').map((d) => d.args)).toEqual([['on']])
+    const altSvc = (block: Directive[] | undefined) =>
+      named(block, 'add_header').some((d) => d.args[0] === 'Alt-Svc')
+    expect(altSvc(https?.children)).toBe(true)
+    const adding = locations.filter(
+      (l) => named(l.children, 'add_header').length,
+    )
+    expect(adding.length).toBeGreaterThan(0)
+    expect(adding.filter((l) => !altSvc(l.children))).toEqual([])
+  })
+
+  test('Nginx keeps the hashed assets and the font faces, and a face is immutable', () => {
+    const [cache] = named(top, 'proxy_cache_path')
+    const zone = cache.args
+      .find((a) => a.startsWith('keys_zone='))
+      ?.slice('keys_zone='.length)
+      .split(':')[0]
+    expect(vpsPaths().hostFolders).toContain(cache.args[0])
+    for (const path of [
+      '/assets/index-abc123.js',
+      '/fonts/rubik-latin-500.woff2',
+    ]) {
+      const location = at(path)
+      expect(named(location?.children, 'proxy_cache')[0]?.args).toEqual([zone])
+      expect(named(location?.children, 'include')[0]?.args).toEqual([
+        '/etc/nginx/filmes/filmes-app.conf',
+      ])
+    }
+    expect(
+      named(at('/fonts/rubik-latin-500.woff2')?.children, 'add_header').find(
+        (d) => d.args[0] === 'Cache-Control',
+      )?.args[1],
+    ).toContain('immutable')
+    // The stylesheet changes when a face does: the app's month stays.
+    expect(named(at('/fonts/fonts.css')?.children, 'proxy_cache')).toEqual([])
+  })
+
+  test('compresses JSON, SVG and the manifest', () => {
+    const types = named(https?.children, 'gzip_types').flatMap((d) => d.args)
+    for (const type of [
+      'application/json',
+      'image/svg+xml',
+      'application/manifest+json',
+    ])
+      expect(types).toContain(type)
   })
 })
 
