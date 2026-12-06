@@ -13,7 +13,7 @@ import {
   unmarkEpisode,
   type TraktConnection,
 } from '../../src/index.ts'
-import { ROOT, useFixture } from '../fixture.ts'
+import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 
 type Token = Awaited<ReturnType<TraktConnection['accessToken']>>
 
@@ -22,10 +22,10 @@ type Token = Awaited<ReturnType<TraktConnection['accessToken']>>
 const VILA = 'tt9050701'
 
 const setup = (
+  fixture: Fixture,
   token: (person: string) => Token = (person) =>
     person === 'iara' ? 'fixture-token' : null,
 ) => {
-  const fixture = useFixture()
   const accessToken = vi.fn<TraktConnection['accessToken']>(async (person) =>
     token(person),
   )
@@ -40,7 +40,7 @@ const setup = (
 }
 
 test('marking sends the new episodes in one history call, then only the next ones', async () => {
-  const { engine, accessToken } = setup()
+  const { engine, accessToken } = setup(useFixture())
   try {
     const first = await engine.run(
       markEpisodes({
@@ -73,7 +73,7 @@ test('marking sends the new episodes in one history call, then only the next one
 })
 
 test('an undated episode goes without a day, and its rating goes on its own', async () => {
-  const { engine, accessToken } = setup()
+  const { engine, accessToken } = setup(useFixture())
   try {
     const out = await engine.run(
       markEpisodes({
@@ -119,7 +119,7 @@ test('an undated episode goes without a day, and its rating goes on its own', as
 })
 
 test('an episode Trakt does not know becomes a warning', async () => {
-  const { engine } = setup()
+  const { engine } = setup(useFixture())
   try {
     const out = await engine.run(
       markEpisodes({
@@ -144,7 +144,7 @@ test('an episode Trakt does not know becomes a warning', async () => {
 })
 
 test('a refused grant asks her to reconnect, and the marking stays', async () => {
-  const { engine } = setup(() => TRAKT_REVOKED)
+  const { engine } = setup(useFixture(), () => TRAKT_REVOKED)
   try {
     const out = await engine.run(
       markEpisodes({
@@ -169,7 +169,7 @@ test('a refused grant asks her to reconnect, and the marking stays', async () =>
 })
 
 test('without consent nothing is sent', async () => {
-  const { engine, accessToken } = setup(() => null)
+  const { engine, accessToken } = setup(useFixture(), () => null)
   try {
     const out = await engine.run(
       markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050712' }),
