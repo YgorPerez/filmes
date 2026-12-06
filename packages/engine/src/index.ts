@@ -1291,7 +1291,9 @@ export {
   personStats,
   type PersonStats,
   type PersonStatsRequest,
+  type StatsList,
 } from './stats/person-stats.ts'
+export type { FilmListProgress } from './stats/progress/film-lists.ts'
 export {
   compareStats,
   type CompareSide,
