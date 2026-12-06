@@ -598,6 +598,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_required: 'nome',
   name_too_long: 'nome',
   not_guest: 'indisponivel',
+  // Not met on create: taking an imported film off the Lista do filmes (#564).
+  imported_watchlist: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
