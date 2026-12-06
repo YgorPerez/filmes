@@ -2,6 +2,7 @@
 // each of the group's Sessions with Feedback and a chosen film, what the
 // default Regra would have weighed for this group then, the same
 // computation as the Recomendação's (`recommendation/group-satisfaction.ts`).
+// A Casa's series (#626) reads only the Casa's Sessions, its window of #492.
 
 import { Effect } from 'effect'
 import { pyRound } from '../../compat/number.ts'
@@ -31,12 +32,19 @@ const rounded = (value: number | null): number | null =>
 export const satisfactionOverTime = (
   people: ReadonlyArray<string>,
   sessions: ReadonlySet<string>,
+  household: string | null = null,
 ) =>
   Effect.gen(function* () {
     if (people.length < 2) return []
     const { weights } = yield* Environment
     const after = yield* (yield* Sqlite).read((db) =>
-      satisfactionHistory(db, people, weights.satisfaction.window, sessions),
+      satisfactionHistory(
+        db,
+        people,
+        weights.satisfaction.window,
+        sessions,
+        household,
+      ),
     )
     return after.map(({ session, group }): SatisfactionPoint => ({
       session: text(session, 'id'),

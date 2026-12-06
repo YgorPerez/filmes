@@ -30,7 +30,7 @@ interface Member {
   readonly initial: string
 }
 
-const membersOf = (people: GroupStatsPage['people']): Member[] =>
+export const membersOf = (people: GroupStatsPage['people']): Member[] =>
   people.map((p, index) => ({
     ...p,
     color: index + 1,
@@ -68,13 +68,17 @@ export function GroupStatsScreen({
           <NewSessionLink>{GROUP_STATS.newSession}</NewSessionLink>
         </div>
       ) : (
-        <Sections stats={page.stats} covers={page.covers} members={members} />
+        <GroupStatsSections
+          stats={page.stats}
+          covers={page.covers}
+          members={members}
+        />
       )}
     </ImportsFrame>
   )
 }
 
-function Sections({
+export function GroupStatsSections({
   stats,
   covers,
   members,
