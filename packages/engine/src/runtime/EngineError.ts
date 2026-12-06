@@ -56,6 +56,9 @@ export const ERROR_CODES = [
   'ambiguous_seen',
   'unknown_open_question',
   'ambiguous_open_question',
+  // Over a Conta's write limit or quota (#527).
+  'rate_limited',
+  'quota_exceeded',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -111,6 +114,11 @@ const ERROR_REASONS = [
   'name_required',
   'name_too_long',
   'not_guest',
+  // Which quota of the Conta a write met (#527, `quota_exceeded`): the
+  // Pessoas she keeps, her open Sessions, the imports of the day.
+  'people_quota',
+  'sessions_quota',
+  'imports_quota',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

@@ -59,6 +59,12 @@ const migrations: readonly string[] = [
   // Google's `sub` names, and no longer the e-mail. A session from before
   // has none and finds it by its e-mail.
   `ALTER TABLE web_sessions ADD COLUMN account TEXT;`,
+  // The sign-ups of the last hour (#527), by the hash of the client's IP:
+  // the login callback refuses a new account past `[sign_ups]
+  // per_hour_per_ip` of `config/limits.toml`, and drops each row an hour
+  // after it was written.
+  `CREATE TABLE sign_ups (ip_hash TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+  CREATE INDEX sign_ups_ip ON sign_ups (ip_hash, at);`,
 ]
 
 export const tokenHash = (token: string) =>

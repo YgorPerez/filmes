@@ -71,6 +71,7 @@ function setup(
     data?: string
     identity?: () => Identity | 'down'
     configured?: boolean
+    now?: () => number
   } = {},
 ) {
   let identity: Identity | 'down' = {
@@ -94,6 +95,7 @@ function setup(
       userinfo: 'https://google.test/userinfo',
     },
     fetch: google.fetch,
+    now: options.now,
   })
   const request = (path: string, init: RequestInit = {}) =>
     auth.handle(new Request(`${ORIGIN}${path}`, init))
@@ -102,13 +104,16 @@ function setup(
     return googleReturn((await request('/auth/google'))!, cookie)
   }
   /** Google gives a code to the login `start` began, and comes back. */
-  function googleReturn(start: Response, cookie = '') {
+  function googleReturn(start: Response, cookie = '', ip?: string) {
     const target = new URL(start.headers.get('location')!)
     const browser = start.headers.get('set-cookie')!.split(';')[0]!
     google.challenges.set('code', target.searchParams.get('code_challenge')!)
     const state = target.searchParams.get('state')!
     return request(`/auth/callback?state=${state}&code=code`, {
-      headers: { cookie: [browser, cookie].filter(Boolean).join('; ') },
+      headers: {
+        cookie: [browser, cookie].filter(Boolean).join('; '),
+        ...(ip !== undefined && { 'x-forwarded-for': ip }),
+      },
     })
   }
   /** The MCP connector's login (`oauth-server.ts`): a Claude client
@@ -267,6 +272,29 @@ describe('the Google login', () => {
     const response = (await login())!
     expect(response.headers.get('location')).toBe('/entrar?recusa=reivindicar')
     expect(session(response)).toBeUndefined()
+  })
+})
+
+describe('the Google login, sign-ups by IP (#527)', () => {
+  it('makes at most 20 new accounts an hour from one IP; logins and other IPs go on', async () => {
+    let now = Date.UTC(2026, 10, 20, 12)
+    const { request, googleReturn, setIdentity } = setup({ now: () => now })
+    /** A login of `name` from `ip`, by Nginx's last X-Forwarded-For. */
+    const from = async (ip: string, name: string) => {
+      setIdentity({ email: `${name}@example.org`, email_verified: true })
+      const back = await googleReturn((await request('/auth/google'))!, '', ip)
+      return back!.headers.get('location')
+    }
+    for (let n = 1; n <= 20; n++)
+      expect(await from('10.0.0.1, 203.0.113.7', `p${n}`)).toBe('/')
+    // A client cannot dodge it by writing its own first address.
+    expect(await from('10.0.0.2, 203.0.113.7', 'p21')).toBe(
+      '/entrar?recusa=muitas-contas',
+    )
+    expect(await from('203.0.113.7', 'p1')).toBe('/')
+    expect(await from('198.51.100.9', 'p21')).toBe('/')
+    now += 60 * 60 * 1000
+    expect(await from('203.0.113.7', 'p22')).toBe('/')
   })
 })
 

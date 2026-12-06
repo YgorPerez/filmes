@@ -490,6 +490,8 @@ describe('personCreateAction', () => {
     ['invalid_usage', 'invalid_email', 'email'],
     ['invalid_usage', 'email_not_owner', 'email'],
     ['invalid_usage', 'email_taken', 'email-usado'],
+    ['quota_exceeded', 'people_quota', 'limite-pessoas'],
+    ['rate_limited', undefined, 'indisponivel'],
     ['invalid_usage', undefined, 'indisponivel'],
     ['missing_database', undefined, 'falha'],
   ])('says why the engine refused: %s %s', async (code, reason, refusal) => {
