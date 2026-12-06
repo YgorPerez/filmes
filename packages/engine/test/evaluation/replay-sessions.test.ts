@@ -16,10 +16,7 @@ const sessionFiles = (fixture: Fixture) =>
   Object.fromEntries(
     fixture.docs
       .list('sessions')
-      .map((path) => [
-        path.slice('sessions/'.length),
-        fixture.docs.read(path),
-      ]),
+      .map((path) => [path.slice('sessions/'.length), fixture.docs.read(path)]),
   )
 
 /** The fixture's Catálogo with an old drama by Helena Prado, whom Bruno
