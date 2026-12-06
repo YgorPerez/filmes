@@ -64,7 +64,7 @@ describe('ratingModePage', () => {
       const ids =
         page?.kind === 'page' ? page.gallery!.films.map((f) => f.id) : []
       expect(ids).toContain('tt9000101')
-      expect(page?.kind === 'page' && page.gallery!.total).toBe(96)
+      expect(page?.kind === 'page' && page.gallery!.total).toBe(117)
     })
   })
 

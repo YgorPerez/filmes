@@ -51,6 +51,7 @@ vi.mock('./kit/film-search', () => ({
         ],
         people: [],
         genres: [],
+        shows: [],
         series: [],
       },
     }),

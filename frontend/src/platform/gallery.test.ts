@@ -34,15 +34,15 @@ describe('galleryPage', () => {
     await withEngine(fixture.vars, async (engine) => {
       const first = await galleryPage(engine, 'bruno', {})
       const two = await galleryPage(engine, 'bruno', { paginas: 2 })
-      const all = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const all = await galleryPage(engine, 'bruno', { paginas: 5 })
 
-      expect(first?.total).toBe(96)
+      expect(first?.total).toBe(117)
       expect(first?.films).toHaveLength(24)
       expect(first?.more).toBe(true)
       expect(two?.films.slice(0, 24)).toEqual(first?.films)
       expect(two?.films).toHaveLength(48)
       expect(new Set(two?.films.map((f) => f.id)).size).toBe(48)
-      expect(all?.films).toHaveLength(96)
+      expect(all?.films).toHaveLength(117)
       expect(all?.more).toBe(false)
     })
   })
@@ -78,9 +78,12 @@ describe('galleryPage', () => {
       })
       const none = await galleryPage(engine, 'bruno', { clima: 'xpto' })
 
-      expect(scary?.films.map((f) => f.title)).toEqual(['Grito no Sótão'])
+      expect(scary?.films.map((f) => f.title)).toEqual([
+        'Noite de Lobos',
+        'Grito no Sótão',
+      ])
       expect(broken?.films).toEqual(scary?.films)
-      expect(none?.total).toBe(96)
+      expect(none?.total).toBe(117)
       expect(scary?.options.moods).toContain('assustador')
     })
   })
