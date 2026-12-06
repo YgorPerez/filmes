@@ -191,6 +191,32 @@ describe('recommend', () => {
     assert.ok(!titles(output).includes('Pequenos Milagres'))
   })
 
+  test('removed lists the sad film with its tag, and exceptions brings it back (#537)', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      noSad: true,
+    })
+    assert.ok(
+      output.removed.some(
+        (r: { filmId: string; constraint: string; tag: string }) =>
+          r.filmId === 'tt9000601' &&
+          r.constraint === 'no_sad' &&
+          r.tag === 'sad',
+      ),
+    )
+
+    const back = await ok('recommend', {
+      attendees: ['dono'],
+      session: output.session.id,
+      noSad: true,
+      exceptions: ['tt9000601'],
+    })
+    assert.ok(titles(back).includes('Pequenos Milagres'))
+  })
+
   test('noSlow drops the film with a slow-pace tag', async () => {
     const { ok } = await connect(useFixture())
 

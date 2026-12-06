@@ -184,7 +184,8 @@ export const recommendationFields = (
   ]
   // Regenerating with kept films (#59): what stayed and what left, and why.
   // A short list, or a relaxed one (#357), says so in its version.
-  for (const field of ['kept', 'dropped', 'shortfall'])
+  // What a tag Restrição took out of the top (#537).
+  for (const field of ['kept', 'dropped', 'shortfall', 'removed'])
     if (field in recommendation)
       fields.push([
         field,
