@@ -6,8 +6,8 @@
 // id from the page it lands on. `E2E_SCREENSHOTS=<folder>` saves a capture
 // of each screen.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   billboardModel,
   sessionTonight,
@@ -16,14 +16,14 @@ import {
   recommend,
   recommendSession,
   recordFeedback,
-} from "@filmes/engine";
+} from '@filmes/engine'
 import {
   type Browser,
   type BrowserContext,
   type Locator,
   type Page,
   type TestInfo,
-} from "@playwright/test";
+} from '@playwright/test'
 import {
   tab,
   engineRoot,
@@ -35,360 +35,422 @@ import {
   roomForOpenSessions,
   snap,
   test,
-} from "./support";
+} from './support'
 
 // Both projects open their Sessions as Bruno on this file's copy, more than
 // the 30 a Conta keeps open (#527).
-test.beforeAll(() => roomForOpenSessions(200));
+test.beforeAll(() => roomForOpenSessions(200))
 
 /** Opens a new Session from the form: "Recomendar", or "Abrir outra" when
  * the Dono already has an open Session of today (#548). */
 const ask = (page: Page) =>
-  page.getByRole("button", { name: /^(Recomendar|Abrir outra)$/ }).click();
+  page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
 
 /** A Clima asked, apart from the same chip under "Nada de" (#346); in
  * the Painel (#493), which on a phone is a sheet. */
 const mood = (page: Page, name: string) =>
   page
-    .getByRole("group", { name: "Clima", exact: true, includeHidden: true })
-    .getByRole("checkbox", { name, includeHidden: true });
+    .getByRole('group', { name: 'Clima', exact: true, includeHidden: true })
+    .getByRole('checkbox', { name, includeHidden: true })
 
 /** Does `act` in the Painel: on a phone its line opens the sheet first,
  * and Esc closes it after. */
 async function inPanel(page: Page, act: () => Promise<void>) {
-  const panel = page.locator("#painel");
-  const sheet = !(await panel.isVisible());
-  if (sheet) await page.getByRole("link", { name: /^Painel:/u }).click();
-  await act();
+  const panel = page.locator('#painel')
+  const sheet = !(await panel.isVisible())
+  if (sheet) await page.getByRole('link', { name: /^Painel:/u }).click()
+  await act()
   if (sheet) {
-    await page.keyboard.press("Escape");
-    await expect(panel).toBeHidden();
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
   }
 }
 
-const checkMood = (page: Page, name: string) => inPanel(page, () => mood(page, name).check());
+const checkMood = (page: Page, name: string) =>
+  inPanel(page, () => mood(page, name).check())
 
 /** Nova Sessão once it has hydrated: the bar by Recomendar says the night
  * only then, and a click before it posts the form plainly. */
 const newSessionReady = (page: Page) =>
-  expect(page.getByText("Só você · escolha quem mais")).toBeVisible();
+  expect(page.getByText('Só você · escolha quem mais')).toBeVisible()
 
 const openedId = (page: Page) =>
-  decodeURIComponent(new URL(page.url()).pathname.split("/").at(-1) ?? "");
+  decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
 
 const sessionFile = async (id: string) =>
-  (await engineRun((engine) => engine.run(listSessions))).sessions.find((s) => s.id === id);
+  (await engineRun((engine) => engine.run(listSessions))).sessions.find(
+    (s) => s.id === id,
+  )
 
 /** The Link para os Presentes sits in the head's ⋯ menu (#272). */
-const openMenu = (page: Page) => page.getByLabel("Mais ações da Sessão").click();
+const openMenu = (page: Page) => page.getByLabel('Mais ações da Sessão').click()
 
 const sessionLinkFor = async (page: Page, person: string) => {
-  await openMenu(page);
+  await openMenu(page)
   const shared = await page
-    .getByRole("link", { name: "Link para os Presentes" })
-    .getAttribute("href");
-  if (!shared) throw new Error("the Session had no link");
-  const href = new URL(shared);
-  href.searchParams.set("presente", person);
-  return href.href;
-};
+    .getByRole('link', { name: 'Link para os Presentes' })
+    .getAttribute('href')
+  if (!shared) throw new Error('the Session had no link')
+  const href = new URL(shared)
+  href.searchParams.set('presente', person)
+  return href.href
+}
 
 /** The open Session `id` in the list, with the way to its Feedback. */
 async function findInList(page: Page, info: TestInfo, id: string) {
-  await tab(page, "Sessões").click();
+  await tab(page, 'Sessões').click()
   const row = page
-    .getByRole("list", { name: "Sessões" })
-    .getByRole("listitem")
+    .getByRole('list', { name: 'Sessões' })
+    .getByRole('listitem')
     .filter({
       has: page.locator(`a[href="/sessoes/${id}"]`),
-    });
-  await expect(row).toContainText("eu e a Iara");
-  await expect(row.getByRole("link", { name: "Contar como foi" })).toHaveAttribute(
-    "href",
-    `/sessoes/${id}/contar`,
-  );
-  await snap(page, info, "sessoes-lista-com-sessao");
+    })
+  await expect(row).toContainText('eu e a Iara')
+  await expect(
+    row.getByRole('link', { name: 'Contar como foi' }),
+  ).toHaveAttribute('href', `/sessoes/${id}/contar`)
+  await snap(page, info, 'sessoes-lista-com-sessao')
 }
 
-test("the Dono opens a Session with Restrições and finds it in the list", async ({
+test('the Dono opens a Session with Restrições and finds it in the list', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "desktop", "one group per project");
-  await loginAsBruno(page);
-  await snap(page, info, "inicio");
-  await tab(page, "Sessões").click();
-  await expect(page).toHaveURL(/\/sessoes$/);
-  await snap(page, info, "sessoes-lista");
+  test.skip(info.project.name !== 'desktop', 'one group per project')
+  await loginAsBruno(page)
+  await snap(page, info, 'inicio')
+  await tab(page, 'Sessões').click()
+  await expect(page).toHaveURL(/\/sessoes$/)
+  await snap(page, info, 'sessoes-lista')
 
-  await page.getByRole("link", { name: "Nova Sessão" }).click();
-  await expect(page).toHaveURL(/\/sessoes\/nova$/);
-  await expect(page.getByRole("checkbox", { name: /Bruno/ })).toBeChecked();
-  await page.getByRole("checkbox", { name: "Iara" }).check();
-  await checkMood(page, "leve");
-  await page.getByText("Mais opções", { exact: true }).click();
-  await page.getByLabel("Quantos filmes", { exact: false }).fill("3");
-  await page.getByLabel("Em uma frase", { exact: false }).fill("eu e a Iara");
-  await page.getByLabel("Duração máxima", { exact: false }).fill("130");
-  await page.getByLabel("Criança").selectOption("7");
-  await page.getByRole("checkbox", { name: "Nada lento" }).check();
-  await snap(page, info, "sessoes-nova");
-  await ask(page);
+  await page.getByRole('link', { name: 'Nova Sessão' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova$/)
+  await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
+  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  await checkMood(page, 'leve')
+  await page.getByText('Mais opções', { exact: true }).click()
+  await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
+  await page.getByLabel('Em uma frase', { exact: false }).fill('eu e a Iara')
+  await page.getByLabel('Duração máxima', { exact: false }).fill('130')
+  await page.getByLabel('Criança').selectOption('7')
+  await page.getByRole('checkbox', { name: 'Nada lento' }).check()
+  await snap(page, info, 'sessoes-nova')
+  await ask(page)
 
-  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-iara[^/]*\?feito=aberta$/);
-  const id = openedId(page);
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-iara[^/]*\?feito=aberta$/)
+  const id = openedId(page)
   // A new Session opens on its Cartaz, with no notice above it (#272).
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sex, 20 nov");
-  await expect(page.getByRole("img", { name: /até 2h10 · .*com criança de 7 anos/ })).toBeVisible();
-  const films = page.getByRole("article");
-  await expect(films.first()).toBeVisible();
-  expect(await films.count()).toBeLessThanOrEqual(3);
-  await snap(page, info, "sessoes-aberta");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Sex, 20 nov',
+  )
+  await expect(
+    page.getByRole('img', { name: /até 2h10 · .*com criança de 7 anos/ }),
+  ).toBeVisible()
+  const films = page.getByRole('article')
+  await expect(films.first()).toBeVisible()
+  expect(await films.count()).toBeLessThanOrEqual(3)
+  await snap(page, info, 'sessoes-aberta')
 
   // The engine wrote what the form asked.
-  const written = await sessionFile(id);
+  const written = await sessionFile(id)
   expect(written).toMatchObject({
     open: true,
-    attendees: ["bruno", "iara"],
-    request: "eu e a Iara",
-    moods: ["leve"],
-    constraints: ["até 2h10", "com criança de 7 anos", "nada lento"],
-  });
+    attendees: ['bruno', 'iara'],
+    request: 'eu e a Iara',
+    moods: ['leve'],
+    constraints: ['até 2h10', 'com criança de 7 anos', 'nada lento'],
+  })
 
-  await findInList(page, info, id);
-});
+  await findInList(page, info, id)
+})
 
-test("“Nova Sessão com” a director opens a Session of her films only (#650)", async ({
+test('“Nova Sessão com” a director opens a Session of her films only (#650)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "desktop", "one group per project");
+  test.skip(info.project.name !== 'desktop', 'one group per project')
   // Helena Prado (Q9000001) directs tt9000101 to tt9000105 in the fixture.
-  const hers = ["tt9000101", "tt9000102", "tt9000103", "tt9000104", "tt9000105"];
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova?com=Q9000001");
-  await newSessionReady(page);
+  const hers = ['tt9000101', 'tt9000102', 'tt9000103', 'tt9000104', 'tt9000105']
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova?com=Q9000001')
+  await newSessionReady(page)
 
-  await expect(page.getByRole("button", { name: "Tirar Helena Prado" })).toBeVisible();
-  await snap(page, info, "sessoes-nova-com");
-  await ask(page);
+  await expect(
+    page.getByRole('button', { name: 'Tirar Helena Prado' }),
+  ).toBeVisible()
+  await snap(page, info, 'sessoes-nova-com')
+  await ask(page)
 
-  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/);
-  const session = openedId(page);
-  await expect(page.getByText(/com Helena Prado/).first()).toBeVisible();
-  const { films } = await engineRun((engine) => engine.run(billboardModel({ session })));
-  expect(films.length).toBeGreaterThan(0);
-  for (const film of films) expect(hers).toContain(film.id);
-});
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
+  const session = openedId(page)
+  await expect(page.getByText(/com Helena Prado/).first()).toBeVisible()
+  const { films } = await engineRun((engine) =>
+    engine.run(billboardModel({ session })),
+  )
+  expect(films.length).toBeGreaterThan(0)
+  for (const film of films) expect(hers).toContain(film.id)
+})
 
-test("“Ler” fills the form from one sentence and says what it left out", async ({ page }, info) => {
+test('“Ler” fills the form from one sentence and says what it left out', async ({
+  page,
+}, info) => {
   // Reads only, so both projects run it: no Session is opened.
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
-  await snap(page, info, "sessoes-nova-frase-vazia");
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await snap(page, info, 'sessoes-nova-frase-vazia')
 
   // "Ler" with no sentence: the page says so, in place (#235).
-  await page.getByRole("button", { name: "Ler" }).click();
-  await expect(page.getByRole("alert")).toContainText("Escreva a frase");
-  await expect(page).toHaveURL(/\/sessoes\/nova$/);
+  await page.getByRole('button', { name: 'Ler' }).click()
+  await expect(page.getByRole('alert')).toContainText('Escreva a frase')
+  await expect(page).toHaveURL(/\/sessoes\/nova$/)
 
   // What the Dono set before "Ler" stays: the reading fills on top.
-  await checkMood(page, "pra rir");
+  await checkMood(page, 'pra rir')
   const sentence =
-    "eu e a Iara, algo leve, até 2h, tem criança de 7, nada lento, parecido com Reprise, com pipoca";
-  await page.getByLabel("Em uma frase", { exact: false }).fill(sentence);
-  await page.getByRole("button", { name: "Ler" }).click();
+    'eu e a Iara, algo leve, até 2h, tem criança de 7, nada lento, parecido com Reprise, com pipoca'
+  await page.getByLabel('Em uma frase', { exact: false }).fill(sentence)
+  await page.getByRole('button', { name: 'Ler' }).click()
   // The sentence travels in a note, never in the URL.
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/);
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
 
-  await expect(page.getByLabel("Em uma frase", { exact: false })).toHaveValue(sentence);
-  await expect(page.getByRole("checkbox", { name: /Bruno/ })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Iara" })).toBeChecked();
-  await expect(mood(page, "pra rir")).toBeChecked();
-  await expect(mood(page, "leve")).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Nada lento" })).toBeChecked();
-  await expect(page.getByLabel("Duração máxima", { exact: false })).toHaveValue("120");
-  await expect(page.getByLabel("Criança")).toHaveValue("7");
-  const said = page.getByRole("status");
-  await expect(said).toContainText("Entendi: você, Iara");
-  await expect(said).toContainText("Deixei “pipoca” de fora");
-  await expect(page.getByText("Qual destes filmes você quis dizer com “Reprise”?")).toBeVisible();
-  await snap(page, info, "sessoes-nova-frase-lida");
+  await expect(page.getByLabel('Em uma frase', { exact: false })).toHaveValue(
+    sentence,
+  )
+  await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
+  await expect(mood(page, 'pra rir')).toBeChecked()
+  await expect(mood(page, 'leve')).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Nada lento' })).toBeChecked()
+  await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '120',
+  )
+  await expect(page.getByLabel('Criança')).toHaveValue('7')
+  const said = page.getByRole('status')
+  await expect(said).toContainText('Entendi: você, Iara')
+  await expect(said).toContainText('Deixei “pipoca” de fora')
+  await expect(
+    page.getByText('Qual destes filmes você quis dizer com “Reprise”?'),
+  ).toBeVisible()
+  await snap(page, info, 'sessoes-nova-frase-lida')
 
   // "Usar" on one of the films takes it for "Parecido com" in place, and
   // the form keeps what "Ler" filled.
-  await page.getByRole("button", { name: "Usar Reprise (2004)" }).click();
-  await expect(page.getByRole("button", { name: "Tirar Reprise (2004)" })).toBeVisible();
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/);
-  await snap(page, info, "sessoes-nova-parecido");
-  await expect(mood(page, "pra rir")).toBeChecked();
-  await expect(page.getByLabel("Criança")).toHaveValue("7");
-});
+  await page.getByRole('button', { name: 'Usar Reprise (2004)' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Tirar Reprise (2004)' }),
+  ).toBeVisible()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await snap(page, info, 'sessoes-nova-parecido')
+  await expect(mood(page, 'pra rir')).toBeChecked()
+  await expect(page.getByLabel('Criança')).toHaveValue('7')
+})
 
-test("the Dono saves the form as a Programa, taps it on a new form and manages it on Meu gosto (#635)", async ({
+test('the Dono saves the form as a Programa, taps it on a new form and manages it on Meu gosto (#635)', async ({
   page,
 }, info) => {
   // Each project its own name: the two share the fixture copy.
-  const name = `Sexta ${info.project.name}`;
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
-  await checkMood(page, "leve");
-  await page.getByLabel("Duração máxima", { exact: false }).fill("100");
-  await page.getByText("Salvar como Programa", { exact: true }).click();
-  await page.getByLabel("Nome do Programa", { exact: false }).fill(name);
-  await page.getByRole("button", { name: "Salvar Programa" }).click();
-  await expect(page).toHaveURL(/\/sessoes\/nova\?programa=salvo&nota=[\w-]+$/);
-  await expect(page.getByText(/Programa salvo/)).toBeVisible();
-  await snap(page, info, "sessoes-nova-programa-salvo");
+  const name = `Sexta ${info.project.name}`
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await checkMood(page, 'leve')
+  await page.getByLabel('Duração máxima', { exact: false }).fill('100')
+  await page.getByText('Salvar como Programa', { exact: true }).click()
+  await page.getByLabel('Nome do Programa', { exact: false }).fill(name)
+  await page.getByRole('button', { name: 'Salvar Programa' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?programa=salvo&nota=[\w-]+$/)
+  await expect(page.getByText(/Programa salvo/)).toBeVisible()
+  await snap(page, info, 'sessoes-nova-programa-salvo')
 
   // A fresh form: her Programa is a chip after the fixed ones, and it
   // fills the form.
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
-  const programs = page.getByRole("region", { name: "Programas" });
-  const chip = programs.getByRole("listitem").filter({ has: page.getByRole("button", { name }) });
-  await expect(chip).toContainText("seu · leve · até 1h40");
-  await chip.getByRole("button", { name }).click();
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/);
-  await expect(mood(page, "leve")).toBeChecked();
-  await expect(page.getByLabel("Duração máxima", { exact: false })).toHaveValue("100");
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const programs = page.getByRole('region', { name: 'Programas' })
+  const chip = programs
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name }) })
+  await expect(chip).toContainText('seu · leve · até 1h40')
+  await chip.getByRole('button', { name }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(mood(page, 'leve')).toBeChecked()
+  await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '100',
+  )
 
   // Meu gosto lists it, and takes it out.
-  await page.goto("/meu-gosto");
-  const mine = page.getByRole("region", { name: "Programas" });
-  await expect(mine.getByText(name, { exact: true })).toBeVisible();
-  await snap(page, info, "meu-gosto-programas");
-  await mine.getByRole("button", { name: `Tirar o Programa ${name}` }).click();
-  await expect(mine.getByRole("status")).toHaveText("Programa tirado.");
-  await expect(mine.getByText(name, { exact: true })).toHaveCount(0);
-});
+  await page.goto('/meu-gosto')
+  const mine = page.getByRole('region', { name: 'Programas' })
+  await expect(mine.getByText(name, { exact: true })).toBeVisible()
+  await snap(page, info, 'meu-gosto-programas')
+  await mine.getByRole('button', { name: `Tirar o Programa ${name}` }).click()
+  await expect(mine.getByRole('status')).toHaveText('Programa tirado.')
+  await expect(mine.getByText(name, { exact: true })).toHaveCount(0)
+})
 
-test("the Nota mínima: “Ler” sets the select and the bar says it (#648)", async ({ page }) => {
+test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', async ({
+  page,
+}) => {
   // Reads only, so both projects run it: no Session is opened.
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
 
-  await page.getByLabel("Em uma frase", { exact: false }).fill("algo leve, nota 8 ou mais");
-  await page.getByRole("button", { name: "Ler" }).click();
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/);
+  await page
+    .getByLabel('Em uma frase', { exact: false })
+    .fill('algo leve, nota 8 ou mais')
+  await page.getByRole('button', { name: 'Ler' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
 
-  const select = page.getByLabel("Nota mínima no IMDb");
-  await expect(select).toHaveValue("8");
-  await expect(page.getByRole("status")).toContainText("nota 8+ no IMDb");
-  await select.selectOption("9");
-  await expect(page.getByText(/· nota 9\+/)).toBeVisible();
-});
+  const select = page.getByLabel('Nota mínima no IMDb')
+  await expect(select).toHaveValue('8')
+  await expect(page.getByRole('status')).toContainText('nota 8+ no IMDb')
+  await select.selectOption('9')
+  await expect(page.getByText(/· nota 9\+/)).toBeVisible()
+})
 
-test("the form says why it refused, and “o gosto de uma Pessoa” orders", async ({ page }, info) => {
-  test.skip(info.project.name !== "mobile", "one group per project");
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
+test('the form says why it refused, and “o gosto de uma Pessoa” orders', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'one group per project')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
 
   // No Presente: the page refuses before the engine, in place, with the
   // form as it was (#235).
-  await page.getByRole("checkbox", { name: /Bruno/ }).uncheck();
-  await ask(page);
-  await expect(page.getByRole("alert")).toContainText("Marque pelo menos um Presente");
-  await expect(page).toHaveURL(/\/sessoes\/nova$/);
-  await expect(page.getByRole("checkbox", { name: /Bruno/ })).not.toBeChecked();
-  await snap(page, info, "sessoes-recusa");
+  await page.getByRole('checkbox', { name: /Bruno/ }).uncheck()
+  await ask(page)
+  await expect(page.getByRole('alert')).toContainText(
+    'Marque pelo menos um Presente',
+  )
+  await expect(page).toHaveURL(/\/sessoes\/nova$/)
+  await expect(page.getByRole('checkbox', { name: /Bruno/ })).not.toBeChecked()
+  await snap(page, info, 'sessoes-recusa')
 
   // A film the Catálogo does not have (from a link): the engine refuses.
-  await page.goto("/sessoes/nova?parecido=tt0000001");
-  await ask(page);
-  await expect(page.getByRole("alert")).toContainText("Parecido com");
-  await page.getByRole("button", { name: "Tirar tt0000001" }).click();
+  await page.goto('/sessoes/nova?parecido=tt0000001')
+  await ask(page)
+  await expect(page.getByRole('alert')).toContainText('Parecido com')
+  await page.getByRole('button', { name: 'Tirar tt0000001' }).click()
 
-  await page.getByRole("checkbox", { name: "Quim" }).check();
-  await page.getByText("Mais opções", { exact: true }).click();
-  await page.getByRole("radio", { name: "O gosto de uma Pessoa" }).check();
-  await page.getByRole("combobox", { name: /^De quem/ }).selectOption("quim");
-  await ask(page);
-  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-quim[^/]*\?feito=aberta$/);
-  const id = openedId(page);
-  expect((await sessionFile(id))?.attendees).toEqual(["bruno", "quim"]);
-  await snap(page, info, "sessoes-aberta");
-});
+  await page.getByRole('checkbox', { name: 'Quim' }).check()
+  await page.getByText('Mais opções', { exact: true }).click()
+  await page.getByRole('radio', { name: 'O gosto de uma Pessoa' }).check()
+  await page.getByRole('combobox', { name: /^De quem/ }).selectOption('quim')
+  await ask(page)
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-quim[^/]*\?feito=aberta$/)
+  const id = openedId(page)
+  expect((await sessionFile(id))?.attendees).toEqual(['bruno', 'quim'])
+  await snap(page, info, 'sessoes-aberta')
+})
 
-test("a step of the Painel goes into the Session’s version (#493)", async ({ page }, info) => {
-  test.skip(info.project.name !== "mobile", "the sheet is the phone’s");
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
-  const line = page.getByRole("link", { name: /^Painel:/u });
-  await expect(line).toHaveText("Tudo no padrão");
+test('a step of the Painel goes into the Session’s version (#493)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the sheet is the phone’s')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const line = page.getByRole('link', { name: /^Painel:/u })
+  await expect(line).toHaveText('Tudo no padrão')
   await inPanel(page, async () => {
-    const slider = page.getByRole("slider", {
-      name: "Conhecido ↔ Desconhecido",
-    });
-    await slider.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(slider).toHaveAttribute("aria-valuetext", "Desconhecido");
-    await snap(page, info, "sessoes-nova-painel");
-  });
-  await expect(line).toHaveText("Desconhecido");
-  await ask(page);
-  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/);
-  const file = readFileSync(join(engineRoot(), "data", "sessions", `${openedId(page)}.md`), "utf8");
-  expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u);
-});
+    const slider = page.getByRole('slider', {
+      name: 'Conhecido ↔ Desconhecido',
+    })
+    await slider.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Desconhecido')
+    await snap(page, info, 'sessoes-nova-painel')
+  })
+  await expect(line).toHaveText('Desconhecido')
+  await ask(page)
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
+})
 
-test("a tag the picker finds goes into the Session’s version (#588)", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "the panel stays in the page");
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
-  await page.getByRole("searchbox", { name: "Subgênero ou tag" }).fill("enemies");
-  await page.getByRole("button", { name: "Pôr enemies to lovers" }).click();
+test('a tag the picker finds goes into the Session’s version (#588)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
   await page
-    .getByRole("group", { name: "Como enemies to lovers pesa" })
-    .getByRole("button", { name: "só" })
-    .click();
-  await expect(page.getByRole("link", { name: /^Painel:/u })).toHaveText("só enemies to lovers");
-  await snap(page, info, "sessoes-nova-tags");
-  await ask(page);
-  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/);
-  const file = readFileSync(join(engineRoot(), "data", "sessions", `${openedId(page)}.md`), "utf8");
-  expect(file).toMatch(/only_tag[\s\S]*enemies to lovers/u);
-});
+    .getByRole('searchbox', { name: 'Subgênero ou tag' })
+    .fill('enemies')
+  await page.getByRole('button', { name: 'Pôr enemies to lovers' }).click()
+  await page
+    .getByRole('group', { name: 'Como enemies to lovers pesa' })
+    .getByRole('button', { name: 'só' })
+    .click()
+  await expect(page.getByRole('link', { name: /^Painel:/u })).toHaveText(
+    'só enemies to lovers',
+  )
+  await snap(page, info, 'sessoes-nova-tags')
+  await ask(page)
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  expect(file).toMatch(/only_tag[\s\S]*enemies to lovers/u)
+})
 
-test("two tiles of the Grade de sementes become the Parecido (#499)", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "the panel stays in the page");
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
-  const grid = page.getByRole("list", { name: "Filmes como o de hoje" });
-  const farol = grid.getByRole("button", { name: /^O Farol de Areia/u });
-  await farol.click();
-  await expect(farol).toHaveAttribute("aria-pressed", "true");
+test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const grid = page.getByRole('list', { name: 'Filmes como o de hoje' })
+  const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
+  await farol.click()
+  await expect(farol).toHaveAttribute('aria-pressed', 'true')
   // The pick opens 3 similar tiles right after it; the second is one.
-  const second = grid.getByRole("listitem").nth(1).getByRole("button");
-  await second.click();
-  await expect(page.getByText("Sua escolha · 2")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Painel:/u })).toContainText(
-    "parecidos com O Farol de Areia (2012) e ",
-  );
-  await snap(page, info, "sessoes-nova-sementes");
-  const similar = (await page.locator('input[name="parecido"]').inputValue()).split(",");
-  expect(similar).toHaveLength(2);
-  expect(similar[0]).toBe("tt9000101");
-  await ask(page);
-  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/);
-  const file = readFileSync(join(engineRoot(), "data", "sessions", `${openedId(page)}.md`), "utf8");
-  for (const id of similar) expect(file).toMatch(new RegExp(String.raw`similar[\s\S]*${id}`, "u"));
-});
+  const second = grid.getByRole('listitem').nth(1).getByRole('button')
+  await second.click()
+  await expect(page.getByText('Sua escolha · 2')).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Painel:/u })).toContainText(
+    'parecidos com O Farol de Areia (2012) e ',
+  )
+  await snap(page, info, 'sessoes-nova-sementes')
+  const similar = (
+    await page.locator('input[name="parecido"]').inputValue()
+  ).split(',')
+  expect(similar).toHaveLength(2)
+  expect(similar[0]).toBe('tt9000101')
+  await ask(page)
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  for (const id of similar)
+    expect(file).toMatch(new RegExp(String.raw`similar[\s\S]*${id}`, 'u'))
+})
 
 /** Each project's Presente of its own, slug and name. */
 const guestOf = (info: TestInfo) =>
-  info.project.name === "desktop"
-    ? { person: "rosa", name: "Rosa" }
-    : { person: "quim", name: "Quim" };
+  info.project.name === 'desktop'
+    ? { person: 'rosa', name: 'Rosa' }
+    : { person: 'quim', name: 'Quim' }
 
 /** Opens a Session as Bruno, through the engine. */
 const openAsBruno = (request: Parameters<typeof recommendSession>[0]) =>
-  engineRun((engine) => engine.run(recommendSession(request), { owner: "bruno" }));
+  engineRun((engine) =>
+    engine.run(recommendSession(request), { owner: 'bruno' }),
+  )
 
 /** Runs `steps` as a Presente with no login, in a context of her own that
  * closes after; she starts at `href` when it is given. */
@@ -397,112 +459,126 @@ async function asParticipant(
   href: string | undefined,
   steps: (participant: Page, guest: BrowserContext) => Promise<void>,
 ) {
-  const guest = await browser.newContext();
+  const guest = await browser.newContext()
   try {
-    const participant = await guest.newPage();
-    if (href !== undefined) await participant.goto(href);
-    await steps(participant, guest);
+    const participant = await guest.newPage()
+    if (href !== undefined) await participant.goto(href)
+    await steps(participant, guest)
   } finally {
-    await guest.close();
+    await guest.close()
   }
 }
 
 // The Link da Sessão (#180): the Dono shares it, a Presente with no login
 // picks who she is and sees the current films, until the Feedback.
 
-test("the Dono shares the current films with a Presente who has no login", async ({
+test('the Dono shares the current films with a Presente who has no login', async ({
   page,
   browser,
 }, info) => {
-  const { person, name } = guestOf(info);
+  const { person, name } = guestOf(info)
   const opened = await openAsBruno({
-    attendees: ["dono", person],
+    attendees: ['dono', person],
     count: 3,
-    request: "Pedido particular da Sessão",
-  });
-  await loginAsBruno(page);
-  const ownerPage = await page.goto(`/sessoes/${opened.session.id}`);
-  expect(ownerPage?.headers()["cache-control"]).toContain("no-store");
-  await page.getByLabel("Mais ações da Sessão").click();
-  const link = page.getByRole("link", { name: "Link para os Presentes" });
-  await expect(link).toBeVisible();
-  await snap(page, info, "sessao-link");
-  const href = new URL((await link.getAttribute("href")) ?? "", page.url());
+    request: 'Pedido particular da Sessão',
+  })
+  await loginAsBruno(page)
+  const ownerPage = await page.goto(`/sessoes/${opened.session.id}`)
+  expect(ownerPage?.headers()['cache-control']).toContain('no-store')
+  await page.getByLabel('Mais ações da Sessão').click()
+  const link = page.getByRole('link', { name: 'Link para os Presentes' })
+  await expect(link).toBeVisible()
+  await snap(page, info, 'sessao-link')
+  const href = new URL((await link.getAttribute('href')) ?? '', page.url())
   await asParticipant(browser, undefined, async (participant) => {
-    const response = await participant.goto(href.href);
+    const response = await participant.goto(href.href)
     expect(response?.headers()).toMatchObject({
-      "cache-control": "private, no-store",
-      "referrer-policy": "no-referrer",
-      "x-robots-tag": "noindex",
-    });
-    await expect(participant.getByRole("heading", { name: "Quem é você?" })).toBeVisible();
+      'cache-control': 'private, no-store',
+      'referrer-policy': 'no-referrer',
+      'x-robots-tag': 'noindex',
+    })
+    await expect(
+      participant.getByRole('heading', { name: 'Quem é você?' }),
+    ).toBeVisible()
     // The Dono who opened it is no guest to pick (#275).
-    await expect(participant.getByRole("link", { name: "Bruno" })).toHaveCount(0);
-    await expect(participant.getByRole("link", { name: "Iara" })).toHaveCount(0);
-    await snap(participant, info, "sessao-escolher-presente");
-    const choice = participant.getByRole("link", { name, exact: true });
-    const selected = new URL((await choice.getAttribute("href")) ?? "", href);
-    const selectedPage = await participant.goto(selected.href);
-    const films = participant.getByRole("list", { name: "Filmes da Sessão" });
-    await expect(films.getByRole("listitem")).toContainText(opened.films.map((film) => film.title));
+    await expect(participant.getByRole('link', { name: 'Bruno' })).toHaveCount(
+      0,
+    )
+    await expect(participant.getByRole('link', { name: 'Iara' })).toHaveCount(0)
+    await snap(participant, info, 'sessao-escolher-presente')
+    const choice = participant.getByRole('link', { name, exact: true })
+    const selected = new URL((await choice.getAttribute('href')) ?? '', href)
+    const selectedPage = await participant.goto(selected.href)
+    const films = participant.getByRole('list', { name: 'Filmes da Sessão' })
+    await expect(films.getByRole('listitem')).toContainText(
+      opened.films.map((film) => film.title),
+    )
     expect(await selectedPage?.text()).not.toMatch(
       /Pedido particular da Sessão|@example\.org|"evidence"|"utility"/u,
-    );
-    await snap(participant, info, "sessao-filmes-presentes");
-    await expect(participant.getByRole("button", { name: "Enviar" })).toHaveCount(0);
-  });
-});
+    )
+    await snap(participant, info, 'sessao-filmes-presentes')
+    await expect(
+      participant.getByRole('button', { name: 'Enviar' }),
+    ).toHaveCount(0)
+  })
+})
 
 // The Código da Sessão (#646): read under the QR on the Cartaz, typed on
 // /participar from a device with no link, it lands on the Session's link.
-test("a Presente types the code from the Cartaz and lands on the Session link", async ({
+test('a Presente types the code from the Cartaz and lands on the Session link', async ({
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info);
-  const opened = await openAsBruno({ attendees: ["dono", person], count: 2 });
-  await loginAsBruno(page);
-  await page.goto(`/sessoes/${opened.session.id}`);
-  await page.getByRole("button", { name: "Mostrar QR" }).click();
-  const dialog = page.getByRole("dialog", { name: "Entrem pelo celular" });
-  const shown = dialog.getByLabel(/^Código da Sessão: /u);
-  await expect(shown).toBeVisible();
-  await snap(page, info, "sessao-qr-codigo");
-  const code = (await shown.textContent()) ?? "";
-  expect(code).toMatch(/^[A-Z2-9]{6}$/u);
+  const { person } = guestOf(info)
+  const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await page.getByRole('button', { name: 'Mostrar QR' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
+  const shown = dialog.getByLabel(/^Código da Sessão: /u)
+  await expect(shown).toBeVisible()
+  await snap(page, info, 'sessao-qr-codigo')
+  const code = (await shown.textContent()) ?? ''
+  expect(code).toMatch(/^[A-Z2-9]{6}$/u)
 
-  const typing = new URL("/participar", page.url()).href;
+  const typing = new URL('/participar', page.url()).href
   await asParticipant(browser, typing, async (participant) => {
-    await expect(participant.getByRole("heading", { name: "Tenho um código" })).toBeVisible();
-    const field = participant.getByRole("textbox", {
+    await expect(
+      participant.getByRole('heading', { name: 'Tenho um código' }),
+    ).toBeVisible()
+    const field = participant.getByRole('textbox', {
       name: /Código da Sessão/u,
-    });
-    await field.fill("ZZZZZZ");
-    await participant.getByRole("button", { name: "Entrar" }).click();
+    })
+    await field.fill('ZZZZZZ')
+    await participant.getByRole('button', { name: 'Entrar' }).click()
     await expect(field).toHaveAccessibleDescription(
-      "Esse código não existe. Confira as letras no Cartaz.",
-    );
-    await snap(participant, info, "participar-codigo-inexistente");
-    await field.fill(code.toLowerCase());
-    await participant.getByRole("button", { name: "Entrar" }).click();
-    await expect(participant.getByRole("heading", { name: "Quem é você?" })).toBeVisible();
-    expect(new URL(participant.url()).searchParams.get("sessao")).toBe(opened.session.id);
-  });
-});
+      'Esse código não existe. Confira as letras no Cartaz.',
+    )
+    await snap(participant, info, 'participar-codigo-inexistente')
+    await field.fill(code.toLowerCase())
+    await participant.getByRole('button', { name: 'Entrar' }).click()
+    await expect(
+      participant.getByRole('heading', { name: 'Quem é você?' }),
+    ).toBeVisible()
+    expect(new URL(participant.url()).searchParams.get('sessao')).toBe(
+      opened.session.id,
+    )
+  })
+})
 
 /** The Link para os Presentes of the Session at `path`, the same after a
  * reload; gives it and the link on the page. */
 async function sharedLinkOf(page: Page, path: string) {
-  await loginAsBruno(page);
-  await page.goto(path);
-  await openMenu(page);
-  const share = page.getByRole("link", { name: "Link para os Presentes" });
-  const shared = await share.getAttribute("href");
-  if (!shared) throw new Error("the Session had no link");
-  await page.reload();
-  await openMenu(page);
-  await expect(share).toHaveAttribute("href", shared);
-  return { share, shared };
+  await loginAsBruno(page)
+  await page.goto(path)
+  await openMenu(page)
+  const share = page.getByRole('link', { name: 'Link para os Presentes' })
+  const shared = await share.getAttribute('href')
+  if (!shared) throw new Error('the Session had no link')
+  await page.reload()
+  await openMenu(page)
+  await expect(share).toHaveAttribute('href', shared)
+  return { share, shared }
 }
 
 /** The link opens no films without the Presente's choice, nor for another
@@ -513,63 +589,77 @@ async function linkOpensOnlyItsSession(
   session: string,
   other: string,
 ) {
-  const unavailable = participant.getByRole("heading", {
-    name: "Esse link não abre",
-  });
-  const href = new URL(shared);
-  href.searchParams.set("presente", "iara");
-  await participant.goto(href.href);
-  await expect(participant.getByRole("heading", { name: "Quem é você?" })).toBeVisible();
-  await expect(participant.getByRole("list", { name: "Filmes da Sessão" })).toHaveCount(0);
+  const unavailable = participant.getByRole('heading', {
+    name: 'Esse link não abre',
+  })
+  const href = new URL(shared)
+  href.searchParams.set('presente', 'iara')
+  await participant.goto(href.href)
+  await expect(
+    participant.getByRole('heading', { name: 'Quem é você?' }),
+  ).toBeVisible()
+  await expect(
+    participant.getByRole('list', { name: 'Filmes da Sessão' }),
+  ).toHaveCount(0)
 
-  href.searchParams.set("sessao", other);
-  await participant.goto(href.href);
-  await expect(unavailable).toBeVisible();
+  href.searchParams.set('sessao', other)
+  await participant.goto(href.href)
+  await expect(unavailable).toBeVisible()
 
-  href.searchParams.set("sessao", session);
-  href.searchParams.delete("chave");
-  await participant.goto(href.href);
-  await expect(unavailable).toBeVisible();
+  href.searchParams.set('sessao', session)
+  href.searchParams.delete('chave')
+  await participant.goto(href.href)
+  await expect(unavailable).toBeVisible()
 }
 
-test("the link only works for its Session while it is open", async ({ page, browser }, info) => {
-  test.skip(info.project.name !== "desktop", "the capability is device-independent");
+test('the link only works for its Session while it is open', async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(
+    info.project.name !== 'desktop',
+    'the capability is device-independent',
+  )
   const open = async (person: string) =>
-    (await openAsBruno({ attendees: ["dono", person] })).session.id;
-  const session = await open("teo");
-  const other = await open("iara");
-  const path = `/sessoes/${session}`;
-  const { share, shared } = await sharedLinkOf(page, path);
+    (await openAsBruno({ attendees: ['dono', person] })).session.id
+  const session = await open('teo')
+  const other = await open('iara')
+  const path = `/sessoes/${session}`
+  const { share, shared } = await sharedLinkOf(page, path)
 
   await asParticipant(browser, undefined, async (participant, guest) => {
-    await linkOpensOnlyItsSession(participant, shared, session, other);
+    await linkOpensOnlyItsSession(participant, shared, session, other)
 
     // Another site's Dono can see the normal Cartaz, but cannot issue its link.
-    await loginAs(await guest.newPage(), "vera@example.org");
-    await participant.goto(new URL(path, shared).href);
+    await loginAs(await guest.newPage(), 'vera@example.org')
+    await participant.goto(new URL(path, shared).href)
     await expect(
-      participant.getByRole("heading", {
-        name: "Sex, 20 nov",
+      participant.getByRole('heading', {
+        name: 'Sex, 20 nov',
       }),
-    ).toBeVisible();
-    await expect(participant.getByRole("link", { name: "Link para os Presentes" })).toHaveCount(0);
+    ).toBeVisible()
+    await expect(
+      participant.getByRole('link', { name: 'Link para os Presentes' }),
+    ).toHaveCount(0)
 
     await engineRun((engine) =>
-      engine.run(recordFeedback({ session, film: null }), { owner: "bruno" }),
-    );
-    await page.reload();
-    await expect(share).toHaveCount(0);
-    await participant.goto(shared);
-    await expect(participant.getByRole("heading", { name: "Essa Sessão já fechou" })).toBeVisible();
-    await snap(participant, info, "sessao-link-encerrado");
-  });
-});
+      engine.run(recordFeedback({ session, film: null }), { owner: 'bruno' }),
+    )
+    await page.reload()
+    await expect(share).toHaveCount(0)
+    await participant.goto(shared)
+    await expect(
+      participant.getByRole('heading', { name: 'Essa Sessão já fechou' }),
+    ).toBeVisible()
+    await snap(participant, info, 'sessao-link-encerrado')
+  })
+})
 
 /** Opens the Session at `path` as Bruno; gives the link of `person`. */
 async function brunoSharesWith(page: Page, path: string, person: string) {
-  await loginAsBruno(page);
-  await page.goto(path);
-  return sessionLinkFor(page, person);
+  await loginAsBruno(page)
+  await page.goto(path)
+  return sessionLinkFor(page, person)
 }
 
 /** Bruno opens a Session of 3 films with this project's Presente and
@@ -577,24 +667,34 @@ async function brunoSharesWith(page: Page, path: string, person: string) {
 async function asSharedGuest(
   { page, browser }: { page: Page; browser: Browser },
   info: TestInfo,
-  steps: (participant: Page, guest: { name: string; titles: string[] }) => Promise<void>,
+  steps: (
+    participant: Page,
+    guest: { name: string; titles: string[] },
+  ) => Promise<void>,
 ) {
-  const { person, name } = guestOf(info);
-  const opened = await openAsBruno({ attendees: ["dono", person], count: 3 });
-  const href = await brunoSharesWith(page, `/sessoes/${opened.session.id}`, person);
-  const guest = { name, titles: opened.films.map((film) => film.title) };
-  await asParticipant(browser, href, (participant) => steps(participant, guest));
-  return guest;
+  const { person, name } = guestOf(info)
+  const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
+  const href = await brunoSharesWith(
+    page,
+    `/sessoes/${opened.session.id}`,
+    person,
+  )
+  const guest = { name, titles: opened.films.map((film) => film.title) }
+  await asParticipant(browser, href, (participant) => steps(participant, guest))
+  return guest
 }
 
 /** The Cartaz after the second of three films was swapped: the other two
  * stay. */
-async function expectSwapped(page: Page, [first, second, third]: readonly (string | undefined)[]) {
+async function expectSwapped(
+  page: Page,
+  [first, second, third]: readonly (string | undefined)[],
+) {
   const onCartaz = (title?: string) =>
-    page.getByRole("heading", { level: 3 }).filter({ hasText: title });
-  await expect(onCartaz(second)).toHaveCount(0);
-  await expect(onCartaz(first)).toHaveCount(1);
-  await expect(onCartaz(third)).toHaveCount(1);
+    page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+  await expect(onCartaz(second)).toHaveCount(0)
+  await expect(onCartaz(first)).toHaveCount(1)
+  await expect(onCartaz(third)).toHaveCount(1)
 }
 
 // The Perguntas par a par (#181): through the link, a Presente says which of
@@ -604,21 +704,23 @@ async function expectSwapped(page: Page, [first, second, third]: readonly (strin
 /** Prefers one film of the first pair and has not seen the second pair;
  * gives the form and the two films of the first pair. */
 async function answerTwoQuestions(participant: Page, info: TestInfo) {
-  await participant.getByRole("link", { name: "Responder perguntas" }).click();
-  const question = participant.getByRole("form", {
-    name: "Qual dos dois você gostou mais?",
-  });
-  await expect(question).toContainText("Pergunta 1 de 10");
-  await snap(participant, info, "perguntas-par-a-par");
+  await participant.getByRole('link', { name: 'Responder perguntas' }).click()
+  const question = participant.getByRole('form', {
+    name: 'Qual dos dois você gostou mais?',
+  })
+  await expect(question).toContainText('Pergunta 1 de 10')
+  await snap(participant, info, 'perguntas-par-a-par')
   const [chosen, other] = await question
-    .getByRole("button")
+    .getByRole('button')
     // The title under each tape; the tape without a poster repeats it.
-    .evaluateAll((buttons) => buttons.map((b) => b.lastElementChild?.textContent ?? ""));
-  await question.getByRole("button", { name: chosen }).click();
-  await expect(question).toContainText("Pergunta 2 de 10");
-  await question.getByRole("button", { name: "Não vi algum dos dois" }).click();
-  await expect(question).toContainText("Pergunta 3 de 10");
-  return { question, chosen, other };
+    .evaluateAll((buttons) =>
+      buttons.map((b) => b.lastElementChild?.textContent ?? ''),
+    )
+  await question.getByRole('button', { name: chosen }).click()
+  await expect(question).toContainText('Pergunta 2 de 10')
+  await question.getByRole('button', { name: 'Não vi algum dos dois' }).click()
+  await expect(question).toContainText('Pergunta 3 de 10')
+  return { question, chosen, other }
 }
 
 async function brunoRecordsAnswers(
@@ -628,35 +730,46 @@ async function brunoRecordsAnswers(
   name: string,
   [chosen, other]: (string | undefined)[],
 ) {
-  await page.reload();
-  const answers = page.getByRole("form", { name });
-  await expect(answers.getByRole("listitem")).toHaveText([`Preferiu ${chosen} a ${other}`]);
-  await snap(page, info, "sessao-perguntas-dono");
+  await page.reload()
+  const answers = page.getByRole('form', { name })
+  await expect(answers.getByRole('listitem')).toHaveText([
+    `Preferiu ${chosen} a ${other}`,
+  ])
+  await snap(page, info, 'sessao-perguntas-dono')
   await page.evaluate(() => {
-    document.documentElement.dataset.perguntas = "original";
-  });
-  const post = Promise.withResolvers<void>();
+    document.documentElement.dataset.perguntas = 'original'
+  })
+  const post = Promise.withResolvers<void>()
   await page.route(`**${path}/perguntas`, async (route) => {
-    await post.promise;
-    await route.continue();
-  });
-  const record = answers.getByRole("button", {
+    await post.promise
+    await route.continue()
+  })
+  const record = answers.getByRole('button', {
     name: `Gravar as respostas de ${name}`,
-  });
-  await record.click();
+  })
+  await record.click()
   try {
-    await expect(page.getByRole("status").filter({ hasText: "Enviando decisão…" })).toBeVisible();
-    await expect(record).toBeDisabled();
-    await expect(answers.getByRole("button", { name: "Descartar" })).toBeDisabled();
-    await snap(page, info, "sessao-perguntas-enviando");
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Enviando decisão…' }),
+    ).toBeVisible()
+    await expect(record).toBeDisabled()
+    await expect(
+      answers.getByRole('button', { name: 'Descartar' }),
+    ).toBeDisabled()
+    await snap(page, info, 'sessao-perguntas-enviando')
   } finally {
-    post.resolve();
+    post.resolve()
   }
-  await expect(page).toHaveURL(/\?feito=perguntas-gravadas$/);
-  await expect(page.getByRole("status").first()).toContainText("Respostas gravadas");
-  await expect(page.getByRole("form", { name })).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute("data-perguntas", "original");
-  await snap(page, info, "sessao-perguntas-gravadas");
+  await expect(page).toHaveURL(/\?feito=perguntas-gravadas$/)
+  await expect(page.getByRole('status').first()).toContainText(
+    'Respostas gravadas',
+  )
+  await expect(page.getByRole('form', { name })).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-perguntas',
+    'original',
+  )
+  await snap(page, info, 'sessao-perguntas-gravadas')
 }
 
 /** A later answer can still be discarded through a plain POST. */
@@ -667,59 +780,65 @@ async function discardWithoutJavaScript(
   path: string,
   name: string,
 ) {
-  await question.getByRole("button").first().click();
-  await expect(question).toContainText("Pergunta 4 de 10");
+  await question.getByRole('button').first().click()
+  await expect(question).toContainText('Pergunta 4 de 10')
   const plain = await browser.newContext({
     javaScriptEnabled: false,
     storageState: await page.context().storageState(),
-  });
+  })
   try {
-    const owner = await plain.newPage();
-    await owner.goto(new URL(path, page.url()).href);
-    await owner.getByRole("form", { name }).getByRole("button", { name: "Descartar" }).click();
-    await expect(notice(owner).first()).toContainText("Respostas descartadas");
-    await expect(owner.getByRole("form", { name })).toHaveCount(0);
+    const owner = await plain.newPage()
+    await owner.goto(new URL(path, page.url()).href)
+    await owner
+      .getByRole('form', { name })
+      .getByRole('button', { name: 'Descartar' })
+      .click()
+    await expect(notice(owner).first()).toContainText('Respostas descartadas')
+    await expect(owner.getByRole('form', { name })).toHaveCount(0)
   } finally {
-    await plain.close();
+    await plain.close()
   }
 }
 
-test("a Presente answers pairwise questions and the Dono records them", async ({
+test('a Presente answers pairwise questions and the Dono records them', async ({
   page,
   browser,
 }, info) => {
-  const person = info.project.name === "desktop" ? "teo" : "iara";
-  const name = info.project.name === "desktop" ? "Teo" : "Iara";
-  const opened = await openAsBruno({ attendees: ["dono", person], count: 2 });
-  const path = `/sessoes/${opened.session.id}`;
-  const href = await brunoSharesWith(page, path, person);
+  const person = info.project.name === 'desktop' ? 'teo' : 'iara'
+  const name = info.project.name === 'desktop' ? 'Teo' : 'Iara'
+  const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
+  const path = `/sessoes/${opened.session.id}`
+  const href = await brunoSharesWith(page, path, person)
 
   await asParticipant(browser, href, async (participant) => {
-    const { question, chosen, other } = await answerTwoQuestions(participant, info);
-    await brunoRecordsAnswers(page, info, path, name, [chosen, other]);
-    if (info.project.name === "desktop")
-      await discardWithoutJavaScript(browser, page, question, path, name);
-  });
-});
+    const { question, chosen, other } = await answerTwoQuestions(
+      participant,
+      info,
+    )
+    await brunoRecordsAnswers(page, info, path, name, [chosen, other])
+    if (info.project.name === 'desktop')
+      await discardWithoutJavaScript(browser, page, question, path, name)
+  })
+})
 
 /** Votes yes, no and yes on the three films, from the first. */
 /** The deck's first Voto, a sim. The deck page comes by a plain link, and
  * a tap before it hydrates is lost on a busy machine, so the tap is
  * repeated only while the first card is still up: never a second Voto. */
 async function firstYes(page: Page, total: number) {
-  const first = page.getByText(`Filme 1 de ${total}`);
-  await expect(first).toBeVisible();
+  const first = page.getByText(`Filme 1 de ${total}`)
+  await expect(first).toBeVisible()
   await expect(async () => {
     if (await first.isVisible())
-      await page.getByRole("button", { name: "Sim", exact: true }).click();
-    await expect(first).toBeHidden({ timeout: 1000 });
-  }).toPass();
+      await page.getByRole('button', { name: 'Sim', exact: true }).click()
+    await expect(first).toBeHidden({ timeout: 1000 })
+  }).toPass()
 }
 
 /** The title the Link's deck shows: with no Título brasileiro, the TMDB's
  * pt-BR one where the fixture's recording has it (#470; LEIAME.md). */
 const deckTitle = (title: string | undefined) =>
-  title === "Sal e Ferrugem" ? "Sal & Ferrugem" : title;
+  title === 'Sal e Ferrugem' ? 'Sal & Ferrugem' : title
 
 async function voteYesNoYes(
   participant: Page,
@@ -727,194 +846,231 @@ async function voteYesNoYes(
   name: string,
   titles: (string | undefined)[],
 ) {
-  const [first, second, third] = titles.map(deckTitle);
-  await expect(participant.getByText(name, { exact: true })).toBeVisible();
-  await participant.getByRole("link", { name: "Votar nos filmes" }).click();
-  await expect(participant.getByRole("heading", { name: first })).toBeVisible();
-  await snap(participant, info, "sessao-votar");
+  const [first, second, third] = titles.map(deckTitle)
+  await expect(participant.getByText(name, { exact: true })).toBeVisible()
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await expect(participant.getByRole('heading', { name: first })).toBeVisible()
+  await snap(participant, info, 'sessao-votar')
 
   // A tap on the full-screen card opens its full sheet (#377). The first
   // tap can land before the deck hydrates, so tap until the sheet opens.
   // The sheet, named by its film; the deck under it is a dialog too.
-  const sheet = participant.getByRole("dialog", { name: first });
+  const sheet = participant.getByRole('dialog', { name: first })
   await expect(async () => {
     if ((await sheet.count()) === 0)
-      await participant.getByRole("article").click({ position: { x: 24, y: 260 } });
-    await expect(sheet.getByRole("heading", { name: first })).toBeVisible({
+      await participant
+        .getByRole('article')
+        .click({ position: { x: 24, y: 260 } })
+    await expect(sheet.getByRole('heading', { name: first })).toBeVisible({
       timeout: 1000,
-    });
-  }).toPass();
-  await expect(sheet.getByRole("link", { name: /IMDb.* votos$/u })).toBeVisible();
-  await snap(participant, info, "sessao-votar-ficha");
-  await sheet.getByRole("button", { name: "Fechar" }).click();
-  await expect(sheet).toHaveCount(0);
+    })
+  }).toPass()
+  await expect(
+    sheet.getByRole('link', { name: /IMDb.* votos$/u }),
+  ).toBeVisible()
+  await snap(participant, info, 'sessao-votar-ficha')
+  await sheet.getByRole('button', { name: 'Fechar' }).click()
+  await expect(sheet).toHaveCount(0)
 
   // By button, by the keyboard, and from the sheet.
-  await participant.getByRole("button", { name: "Sim", exact: true }).click();
-  await expect(participant.getByRole("heading", { name: second })).toBeVisible();
-  await participant.keyboard.press("ArrowLeft");
-  await expect(participant.getByRole("heading", { name: second })).toHaveCount(0);
-  await participant.getByRole("button", { name: "Mais sobre o filme" }).click();
+  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await expect(participant.getByRole('heading', { name: second })).toBeVisible()
+  await participant.keyboard.press('ArrowLeft')
+  await expect(participant.getByRole('heading', { name: second })).toHaveCount(
+    0,
+  )
+  await participant.getByRole('button', { name: 'Mais sobre o filme' }).click()
   await participant
-    .getByRole("dialog", { name: third })
-    .getByRole("button", { name: "Sim", exact: true })
-    .click();
-  await expect(participant.getByText("2 sins · 1 não")).toBeVisible();
-  await snap(participant, info, "sessao-votos-resumo");
+    .getByRole('dialog', { name: third })
+    .getByRole('button', { name: 'Sim', exact: true })
+    .click()
+  await expect(participant.getByText('2 sins · 1 não')).toBeVisible()
+  await snap(participant, info, 'sessao-votos-resumo')
 }
 
 /** Sends the votes; the no swaps `second` for a film to vote on. */
-async function sendVotesSwapping(participant: Page, info: TestInfo, second: string | undefined) {
+async function sendVotesSwapping(
+  participant: Page,
+  info: TestInfo,
+  second: string | undefined,
+) {
   // Keep the POST pending long enough to check the sending state.
-  const send = Promise.withResolvers<void>();
-  await participant.route("**/participar/votos?**", async (route) => {
-    await send.promise;
-    await route.continue();
-  });
+  const send = Promise.withResolvers<void>()
+  await participant.route('**/participar/votos?**', async (route) => {
+    await send.promise
+    await route.continue()
+  })
   await participant.evaluate(() => {
-    document.documentElement.dataset.votePage = "original";
-  });
+    document.documentElement.dataset.votePage = 'original'
+  })
   // Two yes films: her Ordem comes before the send (#379); she keeps it.
-  await participant.getByRole("button", { name: "Pôr em ordem" }).click();
+  await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
   try {
-    await participant.getByRole("button", { name: "Enviar votos" }).click();
-    await expect(participant.getByRole("button", { name: "Enviando votos…" })).toBeDisabled();
-    await snap(participant, info, "sessao-votos-enviando");
+    await participant.getByRole('button', { name: 'Enviar votos' }).click()
+    await expect(
+      participant.getByRole('button', { name: 'Enviando votos…' }),
+    ).toBeDisabled()
+    await snap(participant, info, 'sessao-votos-enviando')
   } finally {
-    send.resolve();
+    send.resolve()
   }
   // One não, so no "Cada não": the list names what left (pass 5 F3).
-  await expect(participant.getByRole("status")).toHaveText(
-    "Pronto, seus votos contaram e a lista da noite foi refeita.",
-  );
-  await expect(participant.locator("html")).toHaveAttribute("data-vote-page", "original");
+  await expect(participant.getByRole('status')).toHaveText(
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
+  )
+  await expect(participant.locator('html')).toHaveAttribute(
+    'data-vote-page',
+    'original',
+  )
   // The night's list as it is now; only the film that came in is left
   // to vote on.
-  await expect(participant.getByRole("heading", { name: "Votos enviados" })).toBeVisible();
-  await participant.getByRole("link", { name: "Votar no que chegou" }).click();
-  const newcomer = participant.getByRole("article");
-  await expect(newcomer).toHaveCount(1);
-  await expect(newcomer).not.toContainText(deckTitle(second) ?? "");
-  await expect(participant.getByText("Filme 1 de 1")).toBeVisible();
-  await snap(participant, info, "sessao-votos-enviados");
+  await expect(
+    participant.getByRole('heading', { name: 'Votos enviados' }),
+  ).toBeVisible()
+  await participant.getByRole('link', { name: 'Votar no que chegou' }).click()
+  const newcomer = participant.getByRole('article')
+  await expect(newcomer).toHaveCount(1)
+  await expect(newcomer).not.toContainText(deckTitle(second) ?? '')
+  await expect(participant.getByText('Filme 1 de 1')).toBeVisible()
+  await snap(participant, info, 'sessao-votos-enviados')
 }
 
-test("each Presente votes on the films; a no swaps the film and the Session is redone", async ({
+test('each Presente votes on the films; a no swaps the film and the Session is redone', async ({
   page,
   browser,
 }, info) => {
   await asSharedGuest({ page, browser }, info, async (participant, guest) => {
-    const { name, titles } = guest;
-    const [first, second, third] = titles;
-    await voteYesNoYes(participant, info, name, [first, second, third]);
-    await sendVotesSwapping(participant, info, second);
+    const { name, titles } = guest
+    const [first, second, third] = titles
+    await voteYesNoYes(participant, info, name, [first, second, third])
+    await sendVotesSwapping(participant, info, second)
 
-    await page.reload();
-    await page.getByText("por quê", { exact: true }).click();
-    await expect(page.getByText(/Saiu da prateleira/u)).toBeVisible();
-    await expectSwapped(page, [first, second, third]);
-    await snap(page, info, "sessao-cartaz-depois-dos-votos");
-  });
-});
+    await page.reload()
+    await page.getByText('por quê', { exact: true }).click()
+    await expect(page.getByText(/Saiu da prateleira/u)).toBeVisible()
+    await expectSwapped(page, [first, second, third])
+    await snap(page, info, 'sessao-cartaz-depois-dos-votos')
+  })
+})
 
 // The trailer in place (#636): on the Session link, the film sheet plays
 // it without leaving the page, and the swipe keeps its place.
-test("a Presente plays a trailer in the film sheet and the swipe keeps its place", async ({
+test('a Presente plays a trailer in the film sheet and the swipe keeps its place', async ({
   page,
   browser,
 }, info) => {
-  const { person, name } = guestOf(info);
+  const { person, name } = guestOf(info)
   // The fixture's one film with an official trailer in pt-BR (#289), among
   // its director's, Helena Prado's (Q9000001): the vote test above swaps it
   // with the same Presentes, and a Trocado recente (#522) would push it far
   // down a list of every film.
   const opened = await openAsBruno({
-    attendees: ["dono", person],
+    attendees: ['dono', person],
     count: 10,
-    withPeople: ["Q9000001"],
-  });
-  const title = "As Horas Lentas";
-  const position = opened.films.findIndex((film) => film.title === title);
-  expect(position).toBeGreaterThanOrEqual(0);
-  const href = await brunoSharesWith(page, `/sessoes/${opened.session.id}`, person);
+    withPeople: ['Q9000001'],
+  })
+  const title = 'As Horas Lentas'
+  const position = opened.films.findIndex((film) => film.title === title)
+  expect(position).toBeGreaterThanOrEqual(0)
+  const href = await brunoSharesWith(
+    page,
+    `/sessoes/${opened.session.id}`,
+    person,
+  )
   await asParticipant(browser, href, async (participant) => {
     // Never the network: YouTube's player is an empty page here.
-    await participant.route("https://www.youtube-nocookie.com/**", (route) =>
-      route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
-    );
-    await expect(participant.getByText(name, { exact: true })).toBeVisible();
-    await participant.getByRole("link", { name: "Votar nos filmes" }).click();
-    const total = opened.films.length;
-    if (position > 0) await firstYes(participant, total);
+    await participant.route('https://www.youtube-nocookie.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+    )
+    await expect(participant.getByText(name, { exact: true })).toBeVisible()
+    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    const total = opened.films.length
+    if (position > 0) await firstYes(participant, total)
     for (let n = 2; n <= position; n++) {
-      await expect(participant.getByText(`Filme ${n} de ${total}`, { exact: true })).toBeVisible();
-      await participant.getByRole("button", { name: "Sim", exact: true }).click();
+      await expect(
+        participant.getByText(`Filme ${n} de ${total}`, { exact: true }),
+      ).toBeVisible()
+      await participant
+        .getByRole('button', { name: 'Sim', exact: true })
+        .click()
     }
     const place = participant.getByText(`Filme ${position + 1} de ${total}`, {
       exact: true,
-    });
-    await expect(place).toBeVisible();
-    await expect(participant.getByRole("heading", { name: title })).toBeVisible();
+    })
+    await expect(place).toBeVisible()
+    await expect(
+      participant.getByRole('heading', { name: title }),
+    ).toBeVisible()
 
-    await participant.getByRole("button", { name: "Mais sobre o filme" }).click();
-    const sheet = participant.getByRole("dialog", { name: title });
-    await expect(participant.locator("iframe")).toHaveCount(0);
-    await sheet.getByRole("button", { name: `Ver o trailer de ${title}` }).click();
-    const frame = sheet.getByTitle(`Trailer de ${title}`);
+    await participant
+      .getByRole('button', { name: 'Mais sobre o filme' })
+      .click()
+    const sheet = participant.getByRole('dialog', { name: title })
+    await expect(participant.locator('iframe')).toHaveCount(0)
+    await sheet
+      .getByRole('button', { name: `Ver o trailer de ${title}` })
+      .click()
+    const frame = sheet.getByTitle(`Trailer de ${title}`)
     await expect(frame).toHaveAttribute(
-      "src",
-      "https://www.youtube-nocookie.com/embed/hOrAsPtBr01?autoplay=1",
-    );
-    await snap(participant, info, "sessao-votar-ficha-trailer");
+      'src',
+      'https://www.youtube-nocookie.com/embed/hOrAsPtBr01?autoplay=1',
+    )
+    await snap(participant, info, 'sessao-votar-ficha-trailer')
     // Esc takes the player out, never the sheet; the focus goes back.
-    await participant.keyboard.press("Escape");
-    await expect(frame).toHaveCount(0);
-    await expect(sheet.getByRole("button", { name: `Ver o trailer de ${title}` })).toBeFocused();
-    await sheet.getByRole("button", { name: "Fechar" }).click();
-    await expect(sheet).toHaveCount(0);
+    await participant.keyboard.press('Escape')
+    await expect(frame).toHaveCount(0)
+    await expect(
+      sheet.getByRole('button', { name: `Ver o trailer de ${title}` }),
+    ).toBeFocused()
+    await sheet.getByRole('button', { name: 'Fechar' }).click()
+    await expect(sheet).toHaveCount(0)
 
-    await expect(place).toBeVisible();
-    await expect(participant.getByRole("heading", { name: title })).toBeVisible();
-  });
-});
+    await expect(place).toBeVisible()
+    await expect(
+      participant.getByRole('heading', { name: title }),
+    ).toBeVisible()
+  })
+})
 
-test("a guest nominates a film on the link and the Cartaz says who did (#506)", async ({
+test('a guest nominates a film on the link and the Cartaz says who did (#506)', async ({
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info);
+  const { person } = guestOf(info)
   const wider = await engineRun((engine) =>
-    engine.run(recommend({ attendees: ["bruno", person], count: 8 })),
-  );
+    engine.run(recommend({ attendees: ['bruno', person], count: 8 })),
+  )
   await asSharedGuest({ page, browser }, info, async (participant, guest) => {
-    const film = wider.films.find((f) => !guest.titles.includes(f.title));
-    if (!film) throw new Error("Expected a film off the screen");
-    await participant.getByRole("link", { name: "Indicar um filme" }).click();
-    await participant.getByRole("searchbox").fill(film.id);
-    await participant.getByRole("button", { name: "Buscar" }).click();
-    await snap(participant, info, "indicar-busca");
+    const film = wider.films.find((f) => !guest.titles.includes(f.title))
+    if (!film) throw new Error('Expected a film off the screen')
+    await participant.getByRole('link', { name: 'Indicar um filme' }).click()
+    await participant.getByRole('searchbox').fill(film.id)
+    await participant.getByRole('button', { name: 'Buscar' }).click()
+    await snap(participant, info, 'indicar-busca')
     // The search by id finds only this film; its row may carry the
     // Catálogo title rather than the Brazilian one the Session shows (#470).
-    await participant.getByRole("button", { name: /^Indicar / }).click();
-    await expect(participant.getByRole("link", { name: "Indicar um filme" })).toBeVisible();
+    await participant.getByRole('button', { name: /^Indicar / }).click()
+    await expect(
+      participant.getByRole('link', { name: 'Indicar um filme' }),
+    ).toBeVisible()
 
-    await page.reload();
-    await expect(page.getByText(`indicado por ${guest.name}`)).toBeVisible();
-    await snap(page, info, "sessao-cartaz-indicado");
-  });
-});
+    await page.reload()
+    await expect(page.getByText(`indicado por ${guest.name}`)).toBeVisible()
+    await snap(page, info, 'sessao-cartaz-indicado')
+  })
+})
 
 /** Drags the full-screen card up or down past the line, as a finger
  * would. */
 async function dragCard(participant: Page, dy: number) {
-  const box = await participant.getByRole("article").boundingBox();
-  if (!box) throw new Error("Expected the card");
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height * 0.35;
-  await participant.mouse.move(x, y);
-  await participant.mouse.down();
-  await participant.mouse.move(x, y + dy, { steps: 8 });
-  await participant.mouse.up();
+  const box = await participant.getByRole('article').boundingBox()
+  if (!box) throw new Error('Expected the card')
+  const x = box.x + box.width / 2
+  const y = box.y + box.height * 0.35
+  await participant.mouse.move(x, y)
+  await participant.mouse.down()
+  await participant.mouse.move(x, y + dy, { steps: 8 })
+  await participant.mouse.up()
 }
 
 /** Swipes the first two films up and down (seen, liked and not), says
@@ -924,161 +1080,197 @@ async function swipeTwoSeen(
   info: TestInfo,
   [first, second, third]: readonly string[],
 ) {
-  await participant.getByRole("link", { name: "Votar nos filmes" }).click();
-  const card = (title?: string) => participant.getByRole("heading", { name: title });
-  await expect(card(first)).toBeVisible();
+  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  const card = (title?: string) =>
+    participant.getByRole('heading', { name: title })
+  await expect(card(first)).toBeVisible()
   // Before the deck hydrates a drag does nothing: drag again until the
   // card answers.
   await expect(async () => {
-    if (await card(first).isVisible()) await dragCard(participant, -200);
-    await expect(card(second)).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await dragCard(participant, 200);
-  await expect(card(third)).toBeVisible();
-  await participant.getByRole("button", { name: "Sim", exact: true }).click();
-  await expect(participant.getByText("1 sim · nenhum não · 2 já vistos")).toBeVisible();
-  await expect(participant.getByText(`Vai sair da noite: ${first}, ${second}.`)).toBeVisible();
-  await snap(participant, info, "sessao-vi-resumo");
-  await participant.getByRole("button", { name: "Enviar votos" }).click();
-  await expect(participant.getByRole("status")).toHaveText(
-    "Pronto, seus votos contaram e a lista da noite foi refeita.",
-  );
+    if (await card(first).isVisible()) await dragCard(participant, -200)
+    await expect(card(second)).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await dragCard(participant, 200)
+  await expect(card(third)).toBeVisible()
+  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await expect(
+    participant.getByText('1 sim · nenhum não · 2 já vistos'),
+  ).toBeVisible()
+  await expect(
+    participant.getByText(`Vai sair da noite: ${first}, ${second}.`),
+  ).toBeVisible()
+  await snap(participant, info, 'sessao-vi-resumo')
+  await participant.getByRole('button', { name: 'Enviar votos' }).click()
+  await expect(participant.getByRole('status')).toHaveText(
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
+  )
 }
 
-test("a Presente swipes up and down on films she saw; they leave and wait for the Dono (#378)", async ({
+test('a Presente swipes up and down on films she saw; they leave and wait for the Dono (#378)', async ({
   page,
   browser,
 }, info) => {
-  const guest = await asSharedGuest({ page, browser }, info, (participant, { titles }) =>
-    swipeTwoSeen(participant, info, titles),
-  );
-  const { name } = guest;
-  const [first, second, third] = guest.titles;
+  const guest = await asSharedGuest(
+    { page, browser },
+    info,
+    (participant, { titles }) => swipeTwoSeen(participant, info, titles),
+  )
+  const { name } = guest
+  const [first, second, third] = guest.titles
 
-  await page.reload();
+  await page.reload()
   const onCartaz = (title?: string) =>
-    page.getByRole("heading", { level: 3 }).filter({ hasText: title });
-  await expect(onCartaz(first)).toHaveCount(0);
-  await expect(onCartaz(second)).toHaveCount(0);
-  await expect(onCartaz(third)).toHaveCount(1);
-  const answers = page.getByRole("form", { name });
-  const items = answers.getByRole("listitem");
-  await expect(items).toHaveCount(2);
-  await expect(items.nth(0)).toContainText(`Viu e gostou de ${first}`);
-  await expect(items.nth(1)).toContainText(`Viu e não gostou de ${second}`);
-  await snap(page, info, "sessao-vi-dono");
-  await answers.getByRole("button", { name: `Gravar as respostas de ${name}` }).click();
-  await expect(page).toHaveURL(/\?feito=perguntas-gravadas$/u);
-  await expect(page.getByRole("form", { name })).toHaveCount(0);
-});
+    page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+  await expect(onCartaz(first)).toHaveCount(0)
+  await expect(onCartaz(second)).toHaveCount(0)
+  await expect(onCartaz(third)).toHaveCount(1)
+  const answers = page.getByRole('form', { name })
+  const items = answers.getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  await expect(items.nth(0)).toContainText(`Viu e gostou de ${first}`)
+  await expect(items.nth(1)).toContainText(`Viu e não gostou de ${second}`)
+  await snap(page, info, 'sessao-vi-dono')
+  await answers
+    .getByRole('button', { name: `Gravar as respostas de ${name}` })
+    .click()
+  await expect(page).toHaveURL(/\?feito=perguntas-gravadas$/u)
+  await expect(page.getByRole('form', { name })).toHaveCount(0)
+})
 
 /** `who` says yes to `films` on the first version, in that Ordem when
  * `ranked` (#379). */
-async function castYes(session: string, who: string, films: readonly string[], ranked: boolean) {
+async function castYes(
+  session: string,
+  who: string,
+  films: readonly string[],
+  ranked: boolean,
+) {
   await engineRun((engine) =>
     engine.run(
       castVotes({
         session,
         person: who,
         version: 1,
-        votes: films.map((film) => ({ film, vote: "yes" as const })),
+        votes: films.map((film) => ({ film, vote: 'yes' as const })),
         ...(ranked && { ranking: films }),
       }),
     ),
-  );
+  )
 }
 
 /** The titles of the Ordem's rows, in order. */
 const ordered = (participant: Page) =>
-  participant.getByRole("list", { name: "Sua ordem" }).getByRole("listitem").allInnerTexts();
+  participant
+    .getByRole('list', { name: 'Sua ordem' })
+    .getByRole('listitem')
+    .allInnerTexts()
 
 /** Waits until the Ordem lists `films` in that order. */
-type Film = { readonly title: string };
+type Film = { readonly title: string }
 
 const expectOrdered = (participant: Page, films: readonly Film[]) =>
   expect
     .poll(() => ordered(participant))
-    .toEqual(films.map((f, i) => expect.stringContaining(`${i + 1}. ${f.title}`)));
+    .toEqual(
+      films.map((f, i) => expect.stringContaining(`${i + 1}. ${f.title}`)),
+    )
 
-test("two Presentes rank their yes films and the Cartaz follows the lowest sum of positions", async ({
+test('two Presentes rank their yes films and the Cartaz follows the lowest sum of positions', async ({
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info);
-  const other = info.project.name === "desktop" ? "iara" : "teo";
+  const { person } = guestOf(info)
+  const other = info.project.name === 'desktop' ? 'iara' : 'teo'
   const opened = await openAsBruno({
-    attendees: ["dono", person, other],
+    attendees: ['dono', person, other],
     count: 3,
-  });
-  const [a, b, c] = [opened.films[0]!, opened.films[1]!, opened.films[2]!];
-  const session = opened.session.id;
+  })
+  const [a, b, c] = [opened.films[0]!, opened.films[1]!, opened.films[2]!]
+  const session = opened.session.id
   // The other Presente ranked c, a, b. This one said yes to the first film
   // before, with no Ordem: the deck holds the 2 she has not voted on, and
   // her Ordem has all three.
-  await castYes(session, other, [c.id, a.id, b.id], true);
-  await castYes(session, person, [a.id], false);
+  await castYes(session, other, [c.id, a.id, b.id], true)
+  await castYes(session, person, [a.id], false)
 
-  await loginAsBruno(page);
-  await page.goto(`/sessoes/${session}`);
-  const titles = page.getByRole("article").getByRole("heading", { level: 3 });
-  await expect(titles).toHaveCount(3);
-  await expect(titles).toContainText([a.title, b.title, c.title]);
-  const href = await sessionLinkFor(page, person);
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  const titles = page.getByRole('article').getByRole('heading', { level: 3 })
+  await expect(titles).toHaveCount(3)
+  await expect(titles).toContainText([a.title, b.title, c.title])
+  const href = await sessionLinkFor(page, person)
 
   await asParticipant(browser, href, async (participant) => {
-    await rankFirstLast(participant, [a, b, c]);
-    await snap(participant, info, "sessao-ordem");
-    await participant.getByRole("button", { name: "Enviar votos" }).click();
-    await expect(participant.getByRole("status")).toHaveText(
-      "Pronto, seus votos contaram e a lista da noite já mudou.",
-    );
+    await rankFirstLast(participant, [a, b, c])
+    await snap(participant, info, 'sessao-ordem')
+    await participant.getByRole('button', { name: 'Enviar votos' }).click()
+    await expect(participant.getByRole('status')).toHaveText(
+      'Pronto, seus votos contaram e a lista da noite já mudou.',
+    )
 
     // c 1+2, b 3+1, a 2+3.
-    await page.reload();
-    await expect(titles).toHaveCount(3);
-    await expect(titles).toContainText([c.title, b.title, a.title]);
-    await snap(page, info, "sessao-cartaz-pela-ordem");
+    await page.reload()
+    await expect(titles).toHaveCount(3)
+    await expect(titles).toContainText([c.title, b.title, a.title])
+    await snap(page, info, 'sessao-cartaz-pela-ordem')
 
-    await changeVotesKeepsOrder(participant, info, [b, c, a]);
-  });
-});
+    await changeVotesKeepsOrder(participant, info, [b, c, a])
+  })
+})
 
 /** Says yes to the 2 films that came in and ranks `a, b, c` as `b, c,
  * a`: the first film goes down twice. */
-async function rankFirstLast(participant: Page, [a, b, c]: readonly [Film, Film, Film]) {
-  await participant.getByRole("link", { name: "Votar nos 2 que chegaram" }).click();
-  await firstYes(participant, 2);
-  await participant.getByRole("button", { name: "Sim", exact: true }).click();
-  await expect(participant.getByText("2 sins · nenhum não")).toBeVisible();
-  await participant.getByRole("button", { name: "Pôr em ordem" }).click();
-  await expect(participant.getByRole("heading", { name: "Qual você quer mais?" })).toBeVisible();
-  await expectOrdered(participant, [a, b, c]);
-  const move = participant.getByRole("button", {
-    name: new RegExp(`^Mover ${a.title}`, "u"),
-  });
-  await move.press("ArrowDown");
-  await move.press("ArrowDown");
-  await expectOrdered(participant, [b, c, a]);
+async function rankFirstLast(
+  participant: Page,
+  [a, b, c]: readonly [Film, Film, Film],
+) {
+  await participant
+    .getByRole('link', { name: 'Votar nos 2 que chegaram' })
+    .click()
+  await firstYes(participant, 2)
+  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
+  await expect(participant.getByText('2 sins · nenhum não')).toBeVisible()
+  await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
+  await expect(
+    participant.getByRole('heading', { name: 'Qual você quer mais?' }),
+  ).toBeVisible()
+  await expectOrdered(participant, [a, b, c])
+  const move = participant.getByRole('button', {
+    name: new RegExp(`^Mover ${a.title}`, 'u'),
+  })
+  await move.press('ArrowDown')
+  await move.press('ArrowDown')
+  await expectOrdered(participant, [b, c, a])
 }
 
 /** Mudar votos opens again over every film (pass 4 F1): the router writes
  * `mudar` back, and the page must keep it. Her Votos come back chosen, on
  * the recap (#340), and her Ordem as she left it (#379); Recomeçar clears
  * them. */
-async function changeVotesKeepsOrder(participant: Page, info: TestInfo, order: readonly Film[]) {
-  await participant.getByRole("link", { name: "Mudar votos", exact: true }).click();
-  await expect(participant).toHaveURL(/[?&]mudar=true(?:&|$)/u);
+async function changeVotesKeepsOrder(
+  participant: Page,
+  info: TestInfo,
+  order: readonly Film[],
+) {
+  await participant
+    .getByRole('link', { name: 'Mudar votos', exact: true })
+    .click()
+  await expect(participant).toHaveURL(/[?&]mudar=true(?:&|$)/u)
   await expect(
-    participant.getByRole("heading", { level: 1, name: "Revise seus votos" }),
-  ).toBeVisible();
-  await expect(participant.getByText(/Seus votos de antes estão marcados/u)).toBeVisible();
-  await snap(participant, info, "sessao-mudar-votos");
-  await participant.getByRole("button", { name: "Pôr em ordem" }).click();
-  await expectOrdered(participant, order);
-  await participant.getByRole("button", { name: "Voltar aos votos" }).click();
-  await participant.getByRole("button", { name: "Recomeçar" }).click();
-  await participant.getByRole("button", { name: "Apagar e recomeçar" }).click();
-  await expect(participant.getByText("Filme 1 de 3", { exact: true })).toBeVisible();
+    participant.getByRole('heading', { level: 1, name: 'Revise seus votos' }),
+  ).toBeVisible()
+  await expect(
+    participant.getByText(/Seus votos de antes estão marcados/u),
+  ).toBeVisible()
+  await snap(participant, info, 'sessao-mudar-votos')
+  await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
+  await expectOrdered(participant, order)
+  await participant.getByRole('button', { name: 'Voltar aos votos' }).click()
+  await participant.getByRole('button', { name: 'Recomeçar' }).click()
+  await participant.getByRole('button', { name: 'Apagar e recomeçar' }).click()
+  await expect(
+    participant.getByText('Filme 1 de 3', { exact: true }),
+  ).toBeVisible()
 }
 
 /** Hoje é este (#398) once everyone voted: the link suggests it, the Dono
@@ -1090,323 +1282,371 @@ async function confirmTonight(
   first: string,
   info: TestInfo,
 ) {
-  await expect(participant.getByRole("region", { name: "Hoje é este?" })).toContainText(first);
-  await snap(participant, info, "link-hoje-sugestao");
+  await expect(
+    participant.getByRole('region', { name: 'Hoje é este?' }),
+  ).toContainText(first)
+  await snap(participant, info, 'link-hoje-sugestao')
 
-  await page.goto(`/sessoes/${session}`);
-  await expect(page.getByText(/^1º na ordem do grupo/u)).toBeVisible();
-  await snap(page, info, "sessao-hoje-sugestao");
+  await page.goto(`/sessoes/${session}`)
+  await expect(page.getByText(/^1º na ordem do grupo/u)).toBeVisible()
+  await snap(page, info, 'sessao-hoje-sugestao')
   // Everyone said yes to it too: Todos toparam (#647) has its own Confirmar.
   await page
-    .getByRole("form", { name: "Hoje é este?" })
-    .getByRole("button", { name: "Confirmar" })
-    .click();
+    .getByRole('form', { name: 'Hoje é este?' })
+    .getByRole('button', { name: 'Confirmar' })
+    .click()
   // No notice: the Cartaz itself says it, as for a redo.
-  await expect(page.getByRole("heading", { name: "Hoje é este" })).toBeVisible();
-  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible();
-  await snap(page, info, "sessao-hoje-confirmado");
+  await expect(page.getByRole('heading', { name: 'Hoje é este' })).toBeVisible()
+  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
+  await snap(page, info, 'sessao-hoje-confirmado')
 
-  await participant.reload();
-  await expect(participant.getByText(/Os Votos fecharam/u)).toBeVisible();
-  await expect(participant.getByRole("link", { name: "Mudar votos", exact: true })).toHaveCount(0);
-  await snap(participant, info, "link-hoje-confirmado");
+  await participant.reload()
+  await expect(participant.getByText(/Os Votos fecharam/u)).toBeVisible()
+  await expect(
+    participant.getByRole('link', { name: 'Mudar votos', exact: true }),
+  ).toHaveCount(0)
+  await snap(participant, info, 'link-hoje-confirmado')
 }
 
 // Hoje é este (#398): once everyone voted, the Cartaz and the link suggest
 // the group order's first film; before, the Dono asks for it. Confirmar
 // closes the Votos, and "Contar como foi" starts with the film.
-test("the Cartaz suggests tonight’s film, the Dono confirms it and the Votos close", async ({
+test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos close', async ({
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info);
+  const { person } = guestOf(info)
   // A group no other test opens (see the Dono's Votar below).
-  const other = info.project.name === "desktop" ? "teo" : "iara";
+  const other = info.project.name === 'desktop' ? 'teo' : 'iara'
   const opened = await openAsBruno({
-    attendees: ["dono", person, other],
+    attendees: ['dono', person, other],
     count: 3,
-  });
-  const session = opened.session.id;
-  const films = opened.films.map((film) => film.id);
+  })
+  const session = opened.session.id
+  const films = opened.films.map((film) => film.id)
   // As the Cartaz names it: the card's Portuguese title.
-  const first = (await engineRun((engine) => engine.run(billboardModel({ session })))).films[0]!
-    .title;
-  await castYes(session, other, films, false);
+  const first = (
+    await engineRun((engine) => engine.run(billboardModel({ session })))
+  ).films[0]!.title
+  await castYes(session, other, films, false)
 
-  await loginAsBruno(page);
-  await page.goto(`/sessoes/${session}`);
-  await expect(page.getByText(/^Esperando os Votos de você e /u)).toBeVisible();
-  await page.getByRole("link", { name: "Sugerir com os Votos de agora" }).click();
-  const suggestion = page.getByRole("form", { name: "Hoje é este?" });
-  await expect(suggestion).toBeVisible();
-  await expect(page.getByText(/^Com os Votos de agora: faltam/u)).toBeVisible();
-  await snap(page, info, "sessao-hoje-com-os-votos-de-agora");
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  await expect(page.getByText(/^Esperando os Votos de você e /u)).toBeVisible()
+  await page
+    .getByRole('link', { name: 'Sugerir com os Votos de agora' })
+    .click()
+  const suggestion = page.getByRole('form', { name: 'Hoje é este?' })
+  await expect(suggestion).toBeVisible()
+  await expect(page.getByText(/^Com os Votos de agora: faltam/u)).toBeVisible()
+  await snap(page, info, 'sessao-hoje-com-os-votos-de-agora')
 
-  await castYes(session, person, films, false);
-  await castYes(session, "bruno", films, false);
-  const href = await sessionLinkFor(page, person);
+  await castYes(session, person, films, false)
+  await castYes(session, 'bruno', films, false)
+  const href = await sessionLinkFor(page, person)
   await asParticipant(browser, href, (participant) =>
     confirmTonight(page, participant, session, first, info),
-  );
+  )
 
-  await page.getByRole("link", { name: "conte como foi" }).click();
-  await expect(page.getByRole("radio", { name: new RegExp(first, "u") })).toBeChecked();
-});
+  await page.getByRole('link', { name: 'conte como foi' }).click()
+  await expect(
+    page.getByRole('radio', { name: new RegExp(first, 'u') }),
+  ).toBeChecked()
+})
 
 // Surpreenda-me (#652): the Dono draws a film from the Session's list,
 // "Outro" draws another, and accepting one is Hoje é este's Confirmar.
-test("the Dono draws a film, draws another and confirms it as tonight’s", async ({
+test('the Dono draws a film, draws another and confirms it as tonight’s', async ({
   page,
 }, info) => {
   // A group no other test opens.
-  const other = info.project.name === "desktop" ? "vera" : "teo";
+  const other = info.project.name === 'desktop' ? 'vera' : 'teo'
   const opened = await openAsBruno({
-    attendees: ["dono", "quim", other],
+    attendees: ['dono', 'quim', other],
     count: 3,
-  });
-  const session = opened.session.id;
+  })
+  const session = opened.session.id
 
-  await loginAsBruno(page);
-  await page.goto(`/sessoes/${session}`);
-  await page.getByRole("link", { name: "Surpreenda-me" }).click();
-  const drawn = page.getByRole("region", { name: "Surpresa" });
-  await expect(drawn.getByRole("button", { name: "Confirmar" })).toBeVisible();
-  const firstFilm = await drawn.locator("input[name=filme]").getAttribute("value");
-  await page.getByRole("link", { name: "Outro" }).click();
-  await expect(page).toHaveURL(new RegExp(`surpresa=${firstFilm}`, "u"));
-  const second = drawn.locator("input[name=filme]");
-  await expect(second).not.toHaveValue(firstFilm!);
-  const title = await drawn.locator("p.font-display").textContent();
-  await snap(page, info, "sessao-surpresa");
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  await page.getByRole('link', { name: 'Surpreenda-me' }).click()
+  const drawn = page.getByRole('region', { name: 'Surpresa' })
+  await expect(drawn.getByRole('button', { name: 'Confirmar' })).toBeVisible()
+  const firstFilm = await drawn
+    .locator('input[name=filme]')
+    .getAttribute('value')
+  await page.getByRole('link', { name: 'Outro' }).click()
+  await expect(page).toHaveURL(new RegExp(`surpresa=${firstFilm}`, 'u'))
+  const second = drawn.locator('input[name=filme]')
+  await expect(second).not.toHaveValue(firstFilm!)
+  const title = await drawn.locator('p.font-display').textContent()
+  await snap(page, info, 'sessao-surpresa')
 
-  await drawn.getByRole("button", { name: "Confirmar" }).click();
+  await drawn.getByRole('button', { name: 'Confirmar' }).click()
   // The block itself: "Quem já viu?" keeps hidden copies of titles above.
-  const tonight = page.getByRole("region", { name: "Hoje é este", exact: true });
-  await expect(tonight).toBeVisible();
-  await expect(tonight).toContainText(title!);
-  await expect(page.getByRole("link", { name: "Surpreenda-me" })).toBeHidden();
-});
+  const tonight = page.getByRole('region', { name: 'Hoje é este', exact: true })
+  await expect(tonight).toBeVisible()
+  await expect(tonight).toContainText(title!)
+  await expect(page.getByRole('link', { name: 'Surpreenda-me' })).toBeHidden()
+})
 
 // Todos toparam (#647): once every Presente sent a yes to one film, the
 // link and the Cartaz say so at once, and the Dono confirms that film as
 // Hoje é este from the banner.
-test("everyone said yes to a film: the link and the Cartaz say so, and the Dono confirms it", async ({
+test('everyone said yes to a film: the link and the Cartaz say so, and the Dono confirms it', async ({
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info);
+  const { person } = guestOf(info)
   // A group no other test opens (see the Dono's Votar below).
   const opened = await openAsBruno({
-    attendees: ["dono", person, "iara", "teo"],
+    attendees: ['dono', person, 'iara', 'teo'],
     count: 2,
-  });
-  const session = opened.session.id;
-  const [first, second] = opened.films.map((film) => film.id) as [string, string];
-  const title = (await engineRun((engine) => engine.run(billboardModel({ session })))).films.find(
-    (film) => film.id === second,
-  )!.title;
-  for (const who of ["iara", "teo", "bruno"]) await castYes(session, who, [second], false);
-  await castYes(session, person, [first, second], false);
+  })
+  const session = opened.session.id
+  const [first, second] = opened.films.map((film) => film.id) as [
+    string,
+    string,
+  ]
+  const title = (
+    await engineRun((engine) => engine.run(billboardModel({ session })))
+  ).films.find((film) => film.id === second)!.title
+  for (const who of ['iara', 'teo', 'bruno'])
+    await castYes(session, who, [second], false)
+  await castYes(session, person, [first, second], false)
 
-  await loginAsBruno(page);
-  await page.goto(`/sessoes/${session}`);
-  const banner = page.getByRole("form", { name: `Todos toparam ${title}` });
-  await expect(banner).toBeVisible();
-  await snap(page, info, "sessao-todos-toparam");
-  const href = await sessionLinkFor(page, person);
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  const banner = page.getByRole('form', { name: `Todos toparam ${title}` })
+  await expect(banner).toBeVisible()
+  await snap(page, info, 'sessao-todos-toparam')
+  const href = await sessionLinkFor(page, person)
   await asParticipant(browser, href, async (participant) => {
-    await expect(participant.getByText(`Todos toparam ${title}`, { exact: true })).toBeVisible();
-    await snap(participant, info, "link-todos-toparam");
-  });
+    await expect(
+      participant.getByText(`Todos toparam ${title}`, { exact: true }),
+    ).toBeVisible()
+    await snap(participant, info, 'link-todos-toparam')
+  })
 
-  await banner.getByRole("button", { name: "Confirmar" }).click();
-  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Hoje é este", exact: true })).toBeVisible();
-  await expect(banner).toHaveCount(0);
-  const tonight = await engineRun((engine) => engine.run(sessionTonight(session)));
-  expect(tonight).toMatchObject({ film: second, confirmed: true });
-});
+  await banner.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Hoje é este', exact: true }),
+  ).toBeVisible()
+  await expect(banner).toHaveCount(0)
+  const tonight = await engineRun((engine) =>
+    engine.run(sessionTonight(session)),
+  )
+  expect(tonight).toMatchObject({ film: second, confirmed: true })
+})
 
 // The Dono's own Votar (#376): from her Cartaz, the group swipe opens as
 // her, by the login, with no name to pick; the address alone does not.
-test("the Dono votes from her Cartaz by the login, and the Cartaz follows", async ({
+test('the Dono votes from her Cartaz by the login, and the Cartaz follows', async ({
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info);
+  const { person } = guestOf(info)
   // A group no other test opens: Session ids are taken by checking the
   // folder, so two workers opening the same group at once share one.
   const opened = await openAsBruno({
-    attendees: ["dono", person, "vera"],
+    attendees: ['dono', person, 'vera'],
     count: 3,
-  });
-  const [first, second, third] = opened.films.map((film) => film.title);
-  await loginAsBruno(page);
-  const cartaz = `/sessoes/${opened.session.id}`;
-  await page.goto(cartaz);
-  const vote = page.getByRole("link", { name: "Votar", exact: true });
-  await snap(page, info, "sessao-cartaz-votar");
-  const href = new URL((await vote.getAttribute("href")) ?? "", page.url());
-  await vote.click();
+  })
+  const [first, second, third] = opened.films.map((film) => film.title)
+  await loginAsBruno(page)
+  const cartaz = `/sessoes/${opened.session.id}`
+  await page.goto(cartaz)
+  const vote = page.getByRole('link', { name: 'Votar', exact: true })
+  await snap(page, info, 'sessao-cartaz-votar')
+  const href = new URL((await vote.getAttribute('href')) ?? '', page.url())
+  await vote.click()
 
-  await expect(page.getByText("Você entrou como")).toContainText("Bruno");
-  await expect(page.getByRole("heading", { name: "Quem é você?" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: first })).toBeVisible();
-  await firstYes(page, 3);
-  await expect(page.getByRole("heading", { name: second })).toBeVisible();
-  await page.getByRole("button", { name: "Não", exact: true }).click();
-  await expect(page.getByRole("heading", { name: third })).toBeVisible();
-  await page.getByRole("button", { name: "Sim", exact: true }).click();
-  await expect(page.getByText("2 sins · 1 não")).toBeVisible();
-  await snap(page, info, "sessao-dono-votos-resumo");
+  await expect(page.getByText('Você entrou como')).toContainText('Bruno')
+  await expect(page.getByRole('heading', { name: 'Quem é você?' })).toHaveCount(
+    0,
+  )
+  await expect(page.getByRole('heading', { name: first })).toBeVisible()
+  await firstYes(page, 3)
+  await expect(page.getByRole('heading', { name: second })).toBeVisible()
+  await page.getByRole('button', { name: 'Não', exact: true }).click()
+  await expect(page.getByRole('heading', { name: third })).toBeVisible()
+  await page.getByRole('button', { name: 'Sim', exact: true }).click()
+  await expect(page.getByText('2 sins · 1 não')).toBeVisible()
+  await snap(page, info, 'sessao-dono-votos-resumo')
   // Two yes films: her Ordem comes first (#379); she keeps it.
-  await page.getByRole("button", { name: "Pôr em ordem" }).click();
-  await page.getByRole("button", { name: "Enviar votos" }).click();
-  await expect(page.getByRole("status")).toHaveText(
-    "Pronto, seus votos contaram e a lista da noite foi refeita.",
-  );
+  await page.getByRole('button', { name: 'Pôr em ordem' }).click()
+  await page.getByRole('button', { name: 'Enviar votos' }).click()
+  await expect(page.getByRole('status')).toHaveText(
+    'Pronto, seus votos contaram e a lista da noite foi refeita.',
+  )
 
   // Her no is a Trocar from her, through the same path as a guest's.
-  await page.getByRole("link", { name: "Voltar ao Cartaz" }).click();
-  await expect(page).toHaveURL(new RegExp(`${cartaz}$`, "u"));
-  await expectSwapped(page, [first, second, third]);
-  await snap(page, info, "sessao-cartaz-depois-do-voto-do-dono");
+  await page.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
+  await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
+  await expectSwapped(page, [first, second, third])
+  await snap(page, info, 'sessao-cartaz-depois-do-voto-do-dono')
 
   // The same address, logged out: no swipe as her, only the names.
   await asParticipant(browser, href.href, async (participant) => {
-    await expect(participant.getByRole("heading", { name: "Quem é você?" })).toBeVisible();
-    await expect(participant.getByRole("link", { name: "Bruno" })).toHaveCount(0);
-  });
-});
+    await expect(
+      participant.getByRole('heading', { name: 'Quem é você?' }),
+    ).toBeVisible()
+    await expect(participant.getByRole('link', { name: 'Bruno' })).toHaveCount(
+      0,
+    )
+  })
+})
 
-test("the Dono deletes a Session and its Link shows that it was deleted", async ({
+test('the Dono deletes a Session and its Link shows that it was deleted', async ({
   page,
 }, info) => {
-  await loginAsBruno(page);
-  const withFacts = info.project.name === "desktop";
+  await loginAsBruno(page)
+  const withFacts = info.project.name === 'desktop'
   const { session } = await engineRun((engine) =>
-    engine.run(recommendSession({ attendees: ["bruno", withFacts ? "iara" : "quim"] })),
-  );
-  await page.goto(`/sessoes/${session.id}`);
-  const link = await sessionLinkFor(page, withFacts ? "iara" : "quim");
+    engine.run(
+      recommendSession({ attendees: ['bruno', withFacts ? 'iara' : 'quim'] }),
+    ),
+  )
+  await page.goto(`/sessoes/${session.id}`)
+  const link = await sessionLinkFor(page, withFacts ? 'iara' : 'quim')
   if (withFacts) {
     await engineRun((engine) =>
       engine.run(
         recordFeedback({
           session: session.id,
-          film: "Pequenos Milagres",
-          ratings: ["bruno=5"],
+          film: 'Pequenos Milagres',
+          ratings: ['bruno=5'],
         }),
       ),
-    );
-    await page.reload();
-    await openMenu(page);
+    )
+    await page.reload()
+    await openMenu(page)
   }
-  await snap(page, info, "excluir-sessao-menu");
-  await page.getByRole("button", { name: "Excluir", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Excluir Sessão?" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("radio")).toHaveCount(withFacts ? 2 : 0);
-  if (withFacts) await dialog.getByRole("radio", { name: /Manter o gosto/ }).check();
-  await snap(page, info, "excluir-sessao-confirmacao");
-  await dialog.getByRole("button", { name: "Excluir Sessão" }).click();
-  await expect(page).toHaveURL(/\/sessoes$/);
-  await expect(page.locator(`a[href="/sessoes/${session.id}"]`)).toHaveCount(0);
+  await snap(page, info, 'excluir-sessao-menu')
+  await page.getByRole('button', { name: 'Excluir', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Excluir Sessão?' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('radio')).toHaveCount(withFacts ? 2 : 0)
+  if (withFacts)
+    await dialog.getByRole('radio', { name: /Manter o gosto/ }).check()
+  await snap(page, info, 'excluir-sessao-confirmacao')
+  await dialog.getByRole('button', { name: 'Excluir Sessão' }).click()
+  await expect(page).toHaveURL(/\/sessoes$/)
+  await expect(page.locator(`a[href="/sessoes/${session.id}"]`)).toHaveCount(0)
 
-  await page.goto(link);
-  await expect(page.getByRole("heading", { name: "Esta Sessão foi excluída" })).toBeVisible();
-  await snap(page, info, "excluir-sessao-link");
-});
+  await page.goto(link)
+  await expect(
+    page.getByRole('heading', { name: 'Esta Sessão foi excluída' }),
+  ).toBeVisible()
+  await snap(page, info, 'excluir-sessao-link')
+})
 
 // --- editing the request (#372) -------------------------------------------------
 
 /** Opens a Session as Bruno, through the engine; gives its id. */
 const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
-  (await openAsBruno(request)).session.id;
+  (await openAsBruno(request)).session.id
 
 /** The edit form, reached from the Session page's ⋯ menu, filled with
  * what Session `id` asked. */
 async function editForm(page: Page, id: string) {
-  await page.goto(`/sessoes/${id}`);
-  await openMenu(page);
-  await page.getByRole("link", { name: "Editar pedido" }).click();
-  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`));
-  const form = page.getByRole("form", { name: "Editar o pedido da Sessão" });
-  await expect(form.getByLabel("O pedido", { exact: false })).toHaveValue("algo bom");
-  await expect(form.getByLabel("Duração máxima", { exact: false })).toHaveValue("150");
-  return form;
+  await page.goto(`/sessoes/${id}`)
+  await openMenu(page)
+  await page.getByRole('link', { name: 'Editar pedido' }).click()
+  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
+  const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
+  await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
+    'algo bom',
+  )
+  await expect(form.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '150',
+  )
+  return form
 }
 
-test("the Dono edits the request from the Session page and the Session is redone", async ({
+test('the Dono edits the request from the Session page and the Session is redone', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "desktop", "one Session per project");
-  const asked = { attendees: ["bruno", "iara"], count: 3, maxDuration: 150 };
-  const id = await openIdAsBruno({ ...asked, request: "algo bom" });
-  await loginAsBruno(page);
-  const form = await editForm(page, id);
-  await form.getByLabel("O pedido", { exact: false }).fill("algo curto");
-  await form.getByLabel("Duração máxima", { exact: false }).fill("120");
-  await form.getByText("Mais opções", { exact: true }).click();
-  await form.getByRole("checkbox", { name: "Nada lento" }).check();
-  await snap(page, info, "sessao-editar-pedido");
-  await form.getByRole("button", { name: "Salvar e refazer" }).click();
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const asked = { attendees: ['bruno', 'iara'], count: 3, maxDuration: 150 }
+  const id = await openIdAsBruno({ ...asked, request: 'algo bom' })
+  await loginAsBruno(page)
+  const form = await editForm(page, id)
+  await form.getByLabel('O pedido', { exact: false }).fill('algo curto')
+  await form.getByLabel('Duração máxima', { exact: false }).fill('120')
+  await form.getByText('Mais opções', { exact: true }).click()
+  await form.getByRole('checkbox', { name: 'Nada lento' }).check()
+  await snap(page, info, 'sessao-editar-pedido')
+  await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
-  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?$`));
-  await snap(page, info, "sessao-editada");
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?$`),
+  )
+  await snap(page, info, 'sessao-editada')
   expect(await sessionFile(id)).toMatchObject({
     version: 2,
-    request: "algo curto",
-    constraints: ["até 2h", "nada lento"],
-  });
-});
+    request: 'algo curto',
+    constraints: ['até 2h', 'nada lento'],
+  })
+})
 
-test("a new Session offers to continue today’s open one, which gets a new version (#548)", async ({
+test('a new Session offers to continue today’s open one, which gets a new version (#548)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "desktop", "one Session per project");
-  await openIdAsBruno({ attendees: ["bruno", "iara"], count: 3 });
-  await loginAsBruno(page);
-  await page.goto("/sessoes/nova");
-  await newSessionReady(page);
-  await page.getByRole("checkbox", { name: "Iara" }).check();
-  await page.getByRole("checkbox", { name: "Teo" }).check();
-  await page.getByLabel("Em uma frase", { exact: false }).fill("algo leve");
-  const go = page.getByRole("button", { name: "Continuar nela" });
-  await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toBeVisible();
-  const id = (await go.getAttribute("value")) ?? "";
-  const before = await sessionFile(id);
-  await snap(page, info, "sessoes-nova-continuar");
-  await go.click();
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  await openIdAsBruno({ attendees: ['bruno', 'iara'], count: 3 })
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await page.getByLabel('Em uma frase', { exact: false }).fill('algo leve')
+  const go = page.getByRole('button', { name: 'Continuar nela' })
+  await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toBeVisible()
+  const id = (await go.getAttribute('value')) ?? ''
+  const before = await sessionFile(id)
+  await snap(page, info, 'sessoes-nova-continuar')
+  await go.click()
 
-  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`));
-  const form = page.getByRole("form", { name: "Editar o pedido da Sessão" });
-  await expect(form.getByRole("checkbox", { name: "Teo" })).toBeChecked();
-  await expect(form.getByLabel("O pedido", { exact: false })).toHaveValue("algo leve");
-  await form.getByRole("button", { name: "Salvar e refazer" }).click();
+  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`))
+  const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
+  await expect(form.getByRole('checkbox', { name: 'Teo' })).toBeChecked()
+  await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
+    'algo leve',
+  )
+  await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
-  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?$`),
+  )
   expect(await sessionFile(id)).toMatchObject({
     version: (before?.version ?? 0) + 1,
-    request: "algo leve",
-    attendees: expect.arrayContaining(["bruno", "iara", "teo"]),
-  });
-});
+    request: 'algo leve',
+    attendees: expect.arrayContaining(['bruno', 'iara', 'teo']),
+  })
+})
 
-test("a told Session and a Dono who was not there get no form", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "one Session per project");
-  const told = await openIdAsBruno({ attendees: ["bruno", "vera"], count: 3 });
-  await engineRun((engine) => engine.run(recordFeedback({ session: told, film: null })));
-  const other = await openIdAsBruno({ attendees: ["bruno", "iara"], count: 3 });
+test('a told Session and a Dono who was not there get no form', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const told = await openIdAsBruno({ attendees: ['bruno', 'vera'], count: 3 })
+  await engineRun((engine) =>
+    engine.run(recordFeedback({ session: told, film: null })),
+  )
+  const other = await openIdAsBruno({ attendees: ['bruno', 'iara'], count: 3 })
 
-  await loginAsBruno(page);
-  await page.goto(`/sessoes/${told}/pedido`);
-  await expect(page.getByText("Esta Sessão já foi contada")).toBeVisible();
-  await expect(page.getByRole("form")).toHaveCount(0);
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${told}/pedido`)
+  await expect(page.getByText('Esta Sessão já foi contada')).toBeVisible()
+  await expect(page.getByRole('form')).toHaveCount(0)
 
-  await page.context().clearCookies();
-  await loginAs(page, "vera@example.org");
-  await page.goto(`/sessoes/${other}/pedido`);
-  await expect(page.getByText("Só quem estava na Sessão edita o pedido dela.")).toBeVisible();
-  await expect(page.getByRole("form")).toHaveCount(0);
-});
+  await page.context().clearCookies()
+  await loginAs(page, 'vera@example.org')
+  await page.goto(`/sessoes/${other}/pedido`)
+  await expect(
+    page.getByText('Só quem estava na Sessão edita o pedido dela.'),
+  ).toBeVisible()
+  await expect(page.getByRole('form')).toHaveCount(0)
+})
