@@ -170,6 +170,9 @@ const readAdjustments = (round: Round, person: string) =>
         linkOf(text(row, 'elo')) ?? text(row, 'elo'),
         levelOf(text(row, 'nivel')),
       )
+    const override = round.adjustment
+    if (override?.person === person)
+      adjustments.set(override.link, override.level)
     return adjustments
   })
 

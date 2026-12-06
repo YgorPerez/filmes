@@ -62,7 +62,7 @@ export type PersonAction =
   | { kind: 'delete' }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
-const LINKS = [
+export const LINKS = [
   'director',
   'writer',
   'cast',
@@ -71,7 +71,7 @@ const LINKS = [
   'cinematography',
   'producer',
 ] as const
-const LEVELS = ['none', 'low', 'normal', 'high'] as const
+export const LEVELS = ['none', 'low', 'normal', 'high'] as const
 const REMOVABLE = ['stated', 'report', 'veto', 'seen'] as const
 // A Nota as the forms give it: 1 to 10 with "/10" (#268), or the engine's
 // own 0,5 to 5.
