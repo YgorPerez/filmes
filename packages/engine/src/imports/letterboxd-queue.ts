@@ -9,6 +9,7 @@ import { pyStrip } from '../compat/text.ts'
 import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { yamlToJson, type YamlValue } from '../data/yaml.ts'
+import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
@@ -64,8 +65,11 @@ export const viewQueue: Effect.Effect<
       "SELECT id, nome, ano, pessoa, razao FROM itens_letterboxd WHERE situacao = 'fila' ORDER BY nome, ano, id, pessoa",
     ),
   )
+  // Only the items of the Pessoas the Conta sees (#516).
+  const access = yield* AccountAccess
   const items = new Map<string, QueueItem & { people: string[] }>()
   for (const row of rows) {
+    if (access !== null && !access.people.has(String(row.pessoa))) continue
     const id = String(row.id)
     let found = items.get(id)
     if (found === undefined) {
@@ -283,10 +287,13 @@ const decisionFields = (
 const recordDecision = (db: Connection, id: string, decided: Decided) =>
   Effect.gen(function* () {
     yield* ensureLetterboxdTables(db)
-    const item = yield* db.get(
-      "SELECT nome, ano FROM itens_letterboxd WHERE id = ? AND situacao = 'fila' LIMIT 1",
+    // An item of none of the Pessoas the Conta sees is not hers to decide
+    // (#516): as if it were not queued.
+    const access = yield* AccountAccess
+    const item = (yield* db.all(
+      "SELECT nome, ano, pessoa FROM itens_letterboxd WHERE id = ? AND situacao = 'fila'",
       id,
-    )
+    )).find((row) => access === null || access.people.has(String(row.pessoa)))
     const resolutions = yield* readResolutions
     if (item === undefined)
       return yield* repeatedDecision(id, decided, resolutions)

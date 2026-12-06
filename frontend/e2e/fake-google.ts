@@ -54,7 +54,7 @@ const text = (status: number, body: string): Reply => ({
 /** The account chooser, for the app's authorization request. */
 function authorize(params: URLSearchParams): Reply {
   const challengeOk = params.get('code_challenge_method') === 'S256'
-  const scopeOk = params.get('scope') === 'openid email'
+  const scopeOk = params.get('scope') === 'openid email profile'
   if (!challengeOk || !scopeOk) return text(400, 'bad request')
   return {
     status: 200,

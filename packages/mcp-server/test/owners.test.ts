@@ -4,32 +4,15 @@
 // speaking for herself, writes taste, and signs every commit.
 
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { describe, test } from 'vite-plus/test'
 import { useFixture } from '../../engine/test/fixture.ts'
 import { connect } from './connect.ts'
 
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', args, { cwd, encoding: 'utf8' })
-
 describe('two Donos', () => {
   test('each is herself: "dono", "Você", her Feedback and her commits', async () => {
     const fixture = useFixture()
-    git(fixture.data, 'init', '--quiet', '-b', 'master')
-    git(fixture.data, 'add', '--all')
-    git(
-      fixture.data,
-      '-c',
-      'user.name=fixture',
-      '-c',
-      'user.email=fixture@example.org',
-      'commit',
-      '--quiet',
-      '-m',
-      'initial',
-    )
-    const lastAuthor = () =>
-      git(fixture.data, 'log', '-1', '--format=%an <%ae>').trim()
+    const changes = fixture.trackChanges()
+    const lastAuthor = () => changes()[0]?.author
 
     for (const [slug, author] of [
       ['vera', 'Vera <vera@example.org>'],

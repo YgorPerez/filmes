@@ -8,8 +8,6 @@
 // step of a rebuild.
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import * as names from '../python-names.ts'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -38,14 +36,13 @@ import {
   type SessionRecommendation,
   type Vars,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, onSqlite, useFixture, type Fixture } from '../fixture.ts'
 import { expectRecorded } from '../expected.ts'
 
-const sessionFile = (fixture: Fixture, id: string) =>
-  join(fixture.data, 'sessions', `${id}.md`)
+const sessionFile = (id: string) => doc('sessions', `${id}.md`)
 
 const readFile = (fixture: Fixture, id: string) => {
-  const text = readFileSync(sessionFile(fixture, id), 'utf8')
+  const text = fixture.docs.read(sessionFile(id))
   const end = text.indexOf('\n---', 4)
   return {
     text,
@@ -199,8 +196,8 @@ describe('recomendar opens the Session', () => {
     const out = await open(fixture, { attendees: ['dono'] })
 
     expect(out.session.id).toBe('2026-11-20-bruno')
-    expect(readdirSync(join(fixture.data, 'sessions'))).toEqual([
-      '2026-11-20-bruno.md',
+    expect(fixture.docs.list('sessions')).toEqual([
+      'sessions/2026-11-20-bruno.md',
     ])
   })
 })
@@ -394,11 +391,10 @@ describe('sessoes-abertas', () => {
 describe('sessoes-abertas', () => {
   test('the tenth Session of a day comes after the ninth', async () => {
     const fixture = useFixture()
-    mkdirSync(join(fixture.data, 'sessions'))
     for (const n of [1, 2, 9, 10]) {
       const id = n === 1 ? '2026-11-20-iara' : `2026-11-20-iara-${n}`
-      writeFileSync(
-        sessionFile(fixture, id),
+      fixture.docs.write(
+        sessionFile(id),
         '---\ndate: 2026-11-20\nattendees: [bruno, iara]\nrule: {name: default}\n---\n',
       )
     }
@@ -415,9 +411,8 @@ describe('sessoes-abertas', () => {
 
   test('a Session with Feedback is not listed', async () => {
     const fixture = useFixture()
-    mkdirSync(join(fixture.data, 'sessions'))
-    writeFileSync(
-      sessionFile(fixture, '2026-11-20-iara'),
+    fixture.docs.write(
+      sessionFile('2026-11-20-iara'),
       '---\ndate: 2026-11-20\nattendees: [bruno, iara]\nrule: {name: default}\n' +
         'chosen: tt9000302\nfeedback: {recorded_on: 2026-11-21, reactions: []}\n---\n',
     )
@@ -455,8 +450,8 @@ describe('every Session', () => {
       { FILMES_HOJE: '2026-11-19' },
     )
     await open(fixture, { attendees: ['dono'], count: 1 })
-    writeFileSync(
-      sessionFile(fixture, '2026-11-18-teo'),
+    fixture.docs.write(
+      sessionFile('2026-11-18-teo'),
       '---\ndate: 2026-11-18\nattendees: [bruno, teo]\nrule: {name: default}\n' +
         'recommendation: [{position: 1, id: tt9000302, title: Casa Cheia}]\n' +
         'chosen: tt9000302\nfeedback: {recorded_on: 2026-11-19, reactions: []}\n---\n',
@@ -498,9 +493,8 @@ describe('every Session', () => {
 describe('every Session', () => {
   test('a Restrição stored with no module left, or turned on by the engine, is not labelled', async () => {
     const fixture = useFixture()
-    mkdirSync(join(fixture.data, 'sessions'))
-    writeFileSync(
-      sessionFile(fixture, '2026-11-20-iara'),
+    fixture.docs.write(
+      sessionFile('2026-11-20-iara'),
       '---\ndate: 2026-11-20\nattendees: [bruno, iara]\nrule: {name: default}\n' +
         'context:\n  constraints:\n' +
         '  - {name: similar, films: [tt9000101, tt9000601], titles: [O Farol de Areia, Pequenos Milagres]}\n' +
@@ -516,8 +510,7 @@ describe('every Session', () => {
 })
 
 const write = (fixture: Fixture, id: string, text: string) => {
-  mkdirSync(join(fixture.data, 'sessions'), { recursive: true })
-  writeFileSync(sessionFile(fixture, id), text)
+  fixture.docs.write(sessionFile(id), text)
 }
 
 const error = async (fixture: Fixture, id: string) =>
@@ -583,7 +576,7 @@ describe('the Session file', () => {
     expect(await error(fixture, 'nada')).toEqual({
       error: {
         code: 'unknown_session',
-        message: `não há Sessão 'nada' em ${join(fixture.data, 'sessions')}`,
+        message: `não há Sessão 'nada' em ${fixture.docs.located('sessions')}`,
       },
     })
     for (const id of ['', '.', '..', 'a/b', '../x'])
@@ -593,7 +586,7 @@ describe('the Session file', () => {
     expect(await error(fixture, 'sem-regra')).toEqual({
       error: {
         code: 'invalid_data',
-        message: `${sessionFile(fixture, 'sem-regra')}: falta o campo regra`,
+        message: `${fixture.docs.located(sessionFile('sem-regra'))}: falta o campo regra`,
       },
     })
   })
@@ -618,13 +611,12 @@ const REDONE =
 describe('a redone Session', () => {
   test('is written with its dates as dates, and reads back the same', async () => {
     const fixture = useFixture()
-    mkdirSync(join(fixture.data, 'sessions'))
-    writeFileSync(sessionFile(fixture, 'x'), REDONE)
+    fixture.docs.write(sessionFile('x'), REDONE)
     const before = await fixture.ok(readSession('x'))
 
     await fixture.ok(writeSession('x', before.frontmatter, before.body))
 
-    const text = readFileSync(sessionFile(fixture, 'x'), 'utf8')
+    const text = fixture.docs.read(sessionFile('x'))
     for (const line of [
       'redone_on: 2026-11-21',
       '- {date: 2026-11-21, addition: algo leve}',
@@ -646,8 +638,7 @@ describe('a redone Session', () => {
 describe('a redone Session', () => {
   test('its current version is the top of the frontmatter', async () => {
     const fixture = useFixture()
-    mkdirSync(join(fixture.data, 'sessions'))
-    writeFileSync(sessionFile(fixture, 'x'), REDONE)
+    fixture.docs.write(sessionFile('x'), REDONE)
     const { frontmatter } = await fixture.ok(readSession('x'))
 
     const current = currentVersion(frontmatter)
@@ -726,9 +717,8 @@ describe('the Feedback’s Fatos in the database', () => {
 
   test('a reaction outside the list is invalid data', async () => {
     const fixture = useFixture()
-    mkdirSync(join(fixture.data, 'sessions'))
-    writeFileSync(
-      sessionFile(fixture, 'x'),
+    fixture.docs.write(
+      sessionFile('x'),
       '---\ndate: 2026-11-20\nattendees: [bruno]\nrule: {name: default}\nchosen: tt9000302\n' +
         'feedback: {recorded_on: 2026-11-21, reactions: [{person: bruno, kind: report, reaction: amou}]}\n---\n',
     )
@@ -743,7 +733,7 @@ describe('the Feedback’s Fatos in the database', () => {
   })
 })
 
-describe('filmes-dados as a git repository', () => {
+describe.skipIf(onSqlite)('filmes-dados as a git repository', () => {
   const gitIn = (cwd: string, ...args: string[]) => {
     const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
     if (result.status !== 0) throw new Error(result.stderr)

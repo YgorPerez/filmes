@@ -4,7 +4,7 @@
 // tests/fixture/gravacoes/letterboxd/rss-olga_farol.xml; the fixture's
 // LEIAME says what each entry exercises. Where Python rebuilt the database,
 // these reload the Letterboxd Fatos (`reloadLetterboxd`).
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Fiber } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -89,9 +89,7 @@ describe('importLetterboxdRss', () => {
     await addOlga(fixture)
     const result = await importRss(fixture)
 
-    expect(readFileSync(join(fixture.data, result.file))).toEqual(
-      readFileSync(RSS),
-    )
+    expect(fixture.docs.bytes(result.file)).toEqual(readFileSync(RSS))
     const [record] = (await fixture.ok(personView('olga'))).imports
     expect(record).toMatchObject({
       kind: 'letterboxd-rss',
@@ -232,7 +230,7 @@ describe('importLetterboxdRss', () => {
       },
     })
     expect((await fixture.ok(personView('olga'))).imports).toEqual([])
-    expect(existsSync(join(fixture.data, 'imports/olga'))).toBe(false)
+    expect(fixture.docs.exists('imports/olga')).toBe(false)
   })
 })
 
