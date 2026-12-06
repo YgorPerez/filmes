@@ -140,3 +140,23 @@ describe('Clima (#557)', () => {
     expect(filtersOn({ clima: 'assustador,pra rir' })).toBe(1)
   })
 })
+
+describe('streaming services (#559)', () => {
+  it('reads the services by TMDB provider id, from chips or a link, each once', () => {
+    expect(gallerySearch({ servico: ['8', '337'] })).toEqual({
+      servico: '8,337',
+    })
+    expect(gallerySearch({ servico: '8,8,abc,0,337' })).toEqual({
+      servico: '8,337',
+    })
+    expect(gallerySearch({ servico: 'abc' })).toEqual({})
+  })
+
+  it('asks the engine for the services and writes them back in the link', () => {
+    const search = gallerySearch({ servico: '8,337', genero: 'Drama' })
+
+    expect(browseRequestOf(search, 'ygor').services).toEqual([8, 337])
+    expect(galleryHref(search)).toBe('/galeria?genero=Drama&servico=8%2C337')
+    expect(filtersOn(search)).toBe(2)
+  })
+})

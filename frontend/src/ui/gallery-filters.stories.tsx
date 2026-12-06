@@ -48,3 +48,19 @@ export const Climas: Story = {
     ).not.toBeChecked()
   },
 }
+
+/** The streaming services as chips (#559), two of them checked by the
+ * link. */
+export const Services: Story = {
+  args: { search: { servico: '8,307' } },
+  play: async ({ canvasElement }) => {
+    if (window.innerWidth < 900) return
+    const form = within(canvasElement).getByRole('search', { name: 'Filtros' })
+    await expect(
+      within(form).getByRole('checkbox', { name: 'Globoplay' }),
+    ).toBeChecked()
+    await expect(
+      within(form).getByRole('checkbox', { name: 'Max' }),
+    ).not.toBeChecked()
+  },
+}

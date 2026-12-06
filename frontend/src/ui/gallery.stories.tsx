@@ -56,6 +56,44 @@ export const FiltersOpen: Story = {
   },
 }
 
+/** Under a streaming service (#559): how far it looked in place of the
+ * count, and "Procurar mais" when the page stopped at the reach. */
+export const LookedFor: Story = {
+  args: {
+    gallery: {
+      ...GALLERY_PAGE,
+      films: GALLERY_PAGE.films.slice(0, 5),
+      streaming: { looked: 200, stopped: true },
+    },
+    search: { servico: '8,337' },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByText('Procurei nos 200 mais votados com esses filtros'),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Procurar mais' }),
+    ).toBeVisible()
+  },
+}
+
+/** The streaming filter is off (no TMDB key): the engine's warning. */
+export const StreamingOff: Story = {
+  args: {
+    gallery: {
+      ...GALLERY_PAGE,
+      warnings: [
+        'O filtro de streaming não vale agora: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.',
+      ],
+    },
+    search: { servico: '8' },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toBeVisible()
+  },
+}
+
 /** The engine cannot run here. */
 export const Unavailable: Story = {
   args: { gallery: null },

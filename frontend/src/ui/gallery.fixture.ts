@@ -47,6 +47,14 @@ export const GALLERY_OPTIONS: GalleryView['options'] = {
     'conhecido',
     'desconhecido',
   ],
+  services: [
+    { id: 8, name: 'Netflix' },
+    { id: 119, name: 'Prime Video' },
+    { id: 337, name: 'Disney+' },
+    { id: 1899, name: 'Max' },
+    { id: 307, name: 'Globoplay' },
+    { id: 11, name: 'Mubi' },
+  ],
 }
 
 export const GALLERY_PAGE: GalleryView = {
