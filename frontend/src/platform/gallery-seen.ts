@@ -136,7 +136,7 @@ export async function markSeenAction(
 }
 
 /** The Já vi for the app, as the logged-in Dono. */
-export const serveMarkSeen = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveMarkSeen = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return markSeenAction(request, owner, appEngine(), origin)
 }

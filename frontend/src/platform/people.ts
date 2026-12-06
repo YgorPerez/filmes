@@ -797,7 +797,6 @@ export const appAdjustmentPreview = (
   level: Level,
 ) => adjustmentPreview(appEngine().run, person, link, level)
 
-
 /** The tag picker's search for Nova Sessão (#588). */
 export const appTagSearch = (query: string) => tagSearch(appEngine().run, query)
 

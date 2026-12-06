@@ -48,9 +48,7 @@ const DIARY_PAGE: DiaryPage = {
 const CARD: FilmCard = {
   id: 'tt9000101',
   title: 'O Farol de Areia',
-  titlePt: null,
-  brTitle: null,
-  originalTitle: 'O Farol de Areia',
+  originalTitle: null,
   year: 2012,
   runtime: null,
   directors: [],
@@ -222,8 +220,8 @@ describe('registering a film', () => {
     expect(screen.queryByRole('search')).toBeNull()
   })
 
-  it('names the film by its Portuguese title, and without a year when it has none', () => {
-    show({ picked: { ...CARD, titlePt: 'Farol', year: null } })
+  it('names the film by its shown title, and without a year when it has none', () => {
+    show({ picked: { ...CARD, title: 'Farol', year: null } })
     expect(
       screen.getByRole('form', { name: DIARY.register('Farol') }),
     ).toBeTruthy()

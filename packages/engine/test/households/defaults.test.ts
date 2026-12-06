@@ -295,9 +295,9 @@ test("the Casa's defaults keep the Painel's steps off the default, and a new Ses
     moods: ['leve'],
     panel: { popularity: 4, era: 5 },
   })
-  expect(
-    readFileSync(join(fixture.data, 'households', 'casa-do-bruno.md'), 'utf8'),
-  ).toContain('defaults:\n  moods: [leve]\n  panel: {popularity: 4, era: 5}\n')
+  expect(fixture.docs.read('households/casa-do-bruno.md')).toContain(
+    'defaults:\n  moods: [leve]\n  panel: {popularity: 4, era: 5}\n',
+  )
   expect(
     await fixture.ok(
       readHousehold({ household: 'casa-do-bruno' }),

@@ -31,6 +31,7 @@ const OPTIONS = {
   presets: [],
   sliders: [POPULARITY],
   popularTags: POPULAR_TAGS,
+  today: null,
 }
 
 const form = () =>

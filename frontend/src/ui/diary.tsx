@@ -27,7 +27,7 @@ const pickIn = (search: SearchAnswer | null) => (id: string) => {
 }
 
 const filmTitle = (film: FilmCard) => {
-  const title = film.titlePt ?? film.title
+  const { title } = film
   return film.year === null ? title : `${title} (${film.year})`
 }
 
