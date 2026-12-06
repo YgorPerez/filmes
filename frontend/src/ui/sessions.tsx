@@ -12,6 +12,7 @@ import {
   sessionDeletePath,
 } from '#/content/session-paths'
 import { sessionEditPath } from '#/content/session-edit'
+import { ownerPredictionBreakdown } from '#/content/prediction-breakdown'
 import type { CartazPage } from '#/platform/billboard'
 import type { PageReading } from '#/platform/reading'
 import type { SessionItem } from '#/platform/sessions'
@@ -30,6 +31,7 @@ import { ChosenReactions } from './billboard-chosen'
 import { Icon } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
+import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SessionDelete } from './session-delete'
 import { ShareSessionLink } from './session-link-share'
 import { SessionTonight } from './session-tonight'
@@ -751,28 +753,30 @@ function SessionBillboard({
 }) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
-    <Billboard
-      billboard={shelf}
-      action={`${sessionPath(id)}/responder`}
-      post={{
-        onSubmit: post.onSubmit,
-        busy: post.busy !== null,
-        sending: post.busy === '',
-      }}
-      sent={sent}
-      unread={unread}
-      // Closed, the label is above the tape given back (#346).
-      request={open}
-      sessionLink={sessionLink}
-      joinCode={joinCode}
-      after={
-        open && (
-          <p className="flex flex-wrap items-center gap-sm text-ink-2">
-            {SESSIONS.session.seenIt} <FeedbackLink session={id} />
-          </p>
-        )
-      }
-    />
+    <PredictionBreakdownLoader value={ownerPredictionBreakdown}>
+      <Billboard
+        billboard={shelf}
+        action={`${sessionPath(id)}/responder`}
+        post={{
+          onSubmit: post.onSubmit,
+          busy: post.busy !== null,
+          sending: post.busy === '',
+        }}
+        sent={sent}
+        unread={unread}
+        // Closed, the label is above the tape given back (#346).
+        request={open}
+        sessionLink={sessionLink}
+        joinCode={joinCode}
+        after={
+          open && (
+            <p className="flex flex-wrap items-center gap-sm text-ink-2">
+              {SESSIONS.session.seenIt} <FeedbackLink session={id} />
+            </p>
+          )
+        }
+      />
+    </PredictionBreakdownLoader>
   )
 }
 

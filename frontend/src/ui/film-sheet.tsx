@@ -113,7 +113,7 @@ export function FilmSheet({
           </ul>
         )}
         {loadNotes && <ContentNotesSection film={film.id} load={loadNotes} />}
-        {sheet && <SheetWhy sheet={sheet} people={people} />}
+        {sheet && <SheetWhy film={film.id} sheet={sheet} people={people} />}
         {children}
       </div>
     </dialog>
@@ -145,9 +145,11 @@ function SheetChips({ sheet }: { sheet: Sheet }) {
 /** "Por que": the Nota prevista, the lines and who has no Fato, for the
  * people the server sent. Nothing to say, no block. */
 function SheetWhy({
+  film,
   sheet,
   people,
 }: {
+  film: string
   sheet: Sheet
   people: readonly BillboardPerson[]
 }) {
@@ -165,7 +167,7 @@ function SheetWhy({
       <p className="font-display text-label text-ink-2 uppercase">
         {people.length === 1 ? SHEET.whyYou : BILLBOARD.card.why}
       </p>
-      <Predicted ratings={sheet.predictedRatings} people={people} />
+      <Predicted ratings={sheet.predictedRatings} people={people} film={film} />
       <ul aria-label={SHEET.why} className="flex flex-col gap-2.25">
         {sheet.cautiousBetReason && (
           <li className="text-evidence text-ink-2">
