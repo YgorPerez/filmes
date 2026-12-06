@@ -6,6 +6,7 @@
 // `predictedRating` the Cartaz shows. The neighbours are MovieLens users,
 // anonymous: no id leaves. Computed on request, nothing stored.
 
+import { resolvePanel } from './panel.ts'
 import { Effect } from 'effect'
 import { pyRound } from '../compat/index.ts'
 import { resolvePerson } from '../people/people.ts'
@@ -119,6 +120,8 @@ const roundOf = (db: Connection, person: string, film: Candidate) =>
       candidates: new Map([[film.id, film]]),
       attendees: [person],
       moods: [],
+      panel: (yield* resolvePanel(undefined)).values,
+      tags: [],
       scales: new Map([[person, yield* readRatingScale(db, person, weights)]]),
     }
     return yield* roundRaters(round, person)

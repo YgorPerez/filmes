@@ -40,6 +40,8 @@ const port = (over: Partial<Households>): Households => ({
   read: () => Promise.resolve(ok(GONE)),
   create: () => Promise.resolve(ok('x')),
   act: () => Promise.resolve(ok(null)),
+  history: (household) =>
+    Promise.resolve(ok({ household, sessions: [], satisfaction: [] })),
   ...over,
 })
 

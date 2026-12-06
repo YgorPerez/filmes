@@ -25,8 +25,6 @@ const FILM = {
   brTitle: null,
   originalTitle: null,
   exact: false,
-  brTitle: null,
-  originalTitle: null,
 }
 const found = (films: (typeof FILM)[]) => ({
   query: 'cais',

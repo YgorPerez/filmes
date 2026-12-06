@@ -22,8 +22,6 @@ const FOUND = {
         brTitle: null,
         originalTitle: null,
         exact: false,
-        brTitle: null,
-        originalTitle: null,
       },
       {
         id: 'tt9000302',
@@ -35,8 +33,6 @@ const FOUND = {
         brTitle: null,
         originalTitle: null,
         exact: false,
-        brTitle: null,
-        originalTitle: null,
       },
     ],
     people: [],
