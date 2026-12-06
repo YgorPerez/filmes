@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The group swipe's deck (#182): one film at a time, Não or Sim, and the
 // form that posts every Voto at once.
 import {
@@ -716,11 +716,12 @@ it('with reduced motion the card stays put but shows the Voto it is near, and a 
   render(<VoteCards deck={DECK} action="/participar/votos" />)
   const card = screen.getByRole('article')
 
-  fireEvent.pointerDown(card, { clientX: 200 })
-  fireEvent.pointerMove(card, { clientX: 300 })
+  // A flick: 100px in 60ms.
+  finger('pointerDown', 200, 400, 0)
+  finger('pointerMove', 300, 400, 50)
   expect(card.style.transform).toBe('')
   expect(screen.getByText(VOTES.stampYes, STAMP)).toBeTruthy()
-  fireEvent.pointerUp(card, { clientX: 300 })
+  finger('pointerUp', 300, 400, 60)
   expect(
     screen.getByRole('heading', { name: 'Pequenos Milagres' }),
   ).toBeTruthy()

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // A Pessoa's page with the JavaScript in (#235): each form posts by
 // `fetch` to the same route, which answers `{ to }` as `answerFetch` does.
 // A refusal shows in the form that got it, with what was typed; what went
