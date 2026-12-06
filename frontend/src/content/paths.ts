@@ -50,3 +50,8 @@ export const imdbCsvPath = (person: string) =>
 /** The download of her Notas and Já vistos as the CSV Letterboxd imports. */
 export const letterboxdCsvPath = (person: string) =>
   `/exportar/letterboxd.csv?pessoa=${slug(person)}`
+
+/** The Estatísticas of a group of Pessoas (#623): the Sessions they were
+ * all in. */
+export const groupStatsPath = (people: ReadonlyArray<string>) =>
+  `/estatisticas/grupo?p=${people.map(slug).join(',')}`

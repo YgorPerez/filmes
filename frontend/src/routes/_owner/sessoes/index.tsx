@@ -19,10 +19,12 @@ export const Route = createFileRoute('/_owner/sessoes/')({
 
 function SessionsPage() {
   const { filtro } = Route.useSearch()
+  const { owner } = Route.useRouteContext()
   return (
     <SessionList
       sessions={Route.useLoaderData()}
       pendingOnly={filtro === PENDING_FEEDBACK_FILTER}
+      viewer={owner.person}
     />
   )
 }
