@@ -33,6 +33,7 @@ const ALL_DUMPS = [
   'genome_2021.zip',
   'ml-latest.zip',
   'title.principals.tsv.gz',
+  'title.akas.tsv.gz',
   'wikidata-atores.json.gz',
   'wikidata-series.json.gz',
   'wikidata-subgeneros.json.gz',
@@ -166,27 +167,27 @@ test('reports its progress, step by step', async () => {
 
   expect(events[0]).toEqual({
     progress: 0,
-    total: 15,
+    total: 16,
     message: 'Baixando ml-32m.zip',
   })
   expect(events).toContainEqual({
-    progress: 6,
-    total: 15,
+    progress: 7,
+    total: 16,
     message: 'Consultando o QLever (ids)',
   })
   expect(events).toContainEqual({
-    progress: 13,
-    total: 15,
+    progress: 14,
+    total: 16,
     message: 'Lendo as competições na Wikipedia',
   })
   expect(events).toContainEqual({
-    progress: 14,
-    total: 15,
+    progress: 15,
+    total: 16,
     message: 'Consultando o QLever (rótulos)',
   })
   expect(events.at(-1)).toEqual({
-    progress: 15,
-    total: 15,
+    progress: 16,
+    total: 16,
     message: 'Versões do Catálogo gravadas',
   })
 })
@@ -786,8 +787,8 @@ test('a group QLever fails is asked to the WDQS by property', async () => {
     'wikidata-ids-P577.json.gz',
   ])
   expect(events).toContainEqual({
-    progress: 6.1,
-    total: 15,
+    progress: 7.1,
+    total: 16,
     message:
       'QLever falhou (ids): HTTP Error 500: Server Error. Consultando o WDQS por predicado.',
   })
