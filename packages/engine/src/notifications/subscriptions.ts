@@ -26,7 +26,7 @@ import { authorFor } from '../sessions/open.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { NOTIFICATION_KINDS } from './kinds/index.ts'
 
-export const PUSH_FOLDER = 'push'
+const PUSH_FOLDER = 'push'
 
 export interface PushKeys {
   readonly p256dh: string
