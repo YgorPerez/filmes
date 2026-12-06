@@ -46,7 +46,7 @@ interface CommentPath {
 }
 
 /** `comments/<kind>/<id>/<comment>.md`. */
-const commentPath = (target: string, id: string) =>
+export const commentPath = (target: string, id: string) =>
   `${COMMENTS_FOLDER}/${target.replace(':', '/')}/${id}.md`
 
 /** Every comment's path, with its target and id. */
