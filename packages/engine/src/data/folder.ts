@@ -56,7 +56,7 @@ const isFile = (path: string) => existsSync(path) && statSync(path).isFile()
 
 /** Every file under `folder`, as paths relative to `root`, skipping git's
  * own folder. */
-const filesUnder = (root: string, folder: string): string[] => {
+export const filesUnder = (root: string, folder: string): string[] => {
   const out: string[] = []
   const walk = (relative: string) => {
     for (const entry of readdirSync(join(root, relative), {
