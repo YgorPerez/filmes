@@ -14,6 +14,7 @@ import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import type { Candidate } from '../candidates.ts'
 import type { Mood } from '../moods.ts'
+import type { Level, Link } from '../../evidence/strength.ts'
 
 /** What the signals get (Python's `Rodada`). */
 export interface Round {
@@ -38,6 +39,16 @@ export interface Round {
   readonly yearAsked?: boolean
   /** The Session being redone, which the Trocado recente leaves out. */
   readonly session?: string
+  /** A level for one Pessoa's link in place of her Ajuste, unsaved: the
+   * preview of an Ajuste (#544). */
+  readonly adjustment?: AdjustmentOverride
+}
+
+/** One Pessoa's link at a level she has not saved. */
+export interface AdjustmentOverride {
+  readonly person: string
+  readonly link: Link
+  readonly level: Level
 }
 
 /** The Escala of a Presente of the round. */
