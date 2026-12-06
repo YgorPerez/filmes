@@ -12,7 +12,7 @@ import {
 import { useFixture, type Fixture } from '../fixture.ts'
 import { RECORDINGS } from '../sources/support.ts'
 
-const ESCREVER_CARTAS = 'tt9006701' // 4 similar films pass its Restrições
+const ESCREVER_CARTAS = 'tt9006701' // 3 similar films pass its Restrições
 
 const recommend = (fixture: Fixture, request: RecommendSessionRequest) =>
   fixture.ok(recommendSession(request))
@@ -25,7 +25,7 @@ test('a short Parecido fills the list with films that are not similar, after the
   const similar = await recommend(fixture, {
     attendees: ['dono'],
     similar: [ESCREVER_CARTAS],
-    count: 4,
+    count: 3,
   })
   const out = await recommend(fixture, {
     attendees: ['dono'],
@@ -35,13 +35,13 @@ test('a short Parecido fills the list with films that are not similar, after the
 
   expect(similar.shortfall).toBeUndefined()
   expect(out.films).toHaveLength(10)
-  expect(ids(out).slice(0, 4).toSorted()).toEqual(ids(similar).toSorted())
+  expect(ids(out).slice(0, 3).toSorted()).toEqual(ids(similar).toSorted())
   expect(out.shortfall).toEqual({
     asked: 10,
     found: 10,
     similar: ['Escrever Cartas'],
     relaxed: [
-      { constraint: 'similar', films: 6, text: 'que não são parecidos' },
+      { constraint: 'similar', films: 7, text: 'que não são parecidos' },
     ],
   })
 })

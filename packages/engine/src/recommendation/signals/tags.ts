@@ -9,6 +9,8 @@
 // tag backs the film only if it is one of the film's own (#439): among its
 // `[mood] genome_own_tags` by relevance above the tag's mean, or its
 // `movielens_own_tags` by users (`posicoes_das_tags`, from the rebuild).
+// A Clima with `tag_genres` (#530) takes a tag only from a film with one of
+// those IMDb genres, or with none loaded; its genre line is not gated.
 
 import { Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../../compat/compare.ts'
@@ -38,14 +40,17 @@ interface TagQuery {
   /** The Candidates' ids, as `candidatesJson`. */
   readonly candidates: string
   readonly consider: (evidence: Evidence, tieBreak: PyOrderable[]) => void
-  /** For the Clima: how far among the film's own tags a tag may be. */
-  readonly own?: OwnTags
+  /** For the Clima: how far among the film's own tags a tag may be, and
+   * the IMDb genres its tags need. */
+  readonly own?: MoodTags
 }
 
-/** How far among a film's own tags a tag may be to back a Clima (#439). */
-export interface OwnTags {
+/** How far among a film's own tags a tag may be to back a Clima (#439),
+ * and the IMDb genres the film needs for it (#530; empty, none). */
+export interface MoodTags {
   readonly genome: number
   readonly movielens: number
+  readonly genres: ReadonlyArray<string>
 }
 
 /** The SQL that keeps a row of `alias` only within the film's first
@@ -58,6 +63,14 @@ const ownTagFilter = (
   limit === undefined
     ? ''
     : ` AND EXISTS (SELECT 1 FROM posicoes_das_tags p WHERE p.fonte = '${source}' AND p.filme_id = ${alias}.filme_id AND p.tag = ${alias}.tag AND p.posicao <= ${limit})`
+
+/** The SQL that keeps a row of `alias` only for a film with one of the
+ * Clima's tag genres, or with no IMDb genre; empty without them. Its
+ * parameters are `genres`, after the query's own. */
+const genreGate = (alias: string, genres: ReadonlyArray<string> = []) =>
+  genres.length === 0
+    ? ''
+    : ` AND (NOT EXISTS (SELECT 1 FROM generos_imdb gi WHERE gi.filme_id = ${alias}.filme_id) OR EXISTS (SELECT 1 FROM generos_imdb gi WHERE gi.filme_id = ${alias}.filme_id AND gi.genero IN (${marks(genres)})))`
 
 /** A film line of a tag (or genre) row, with its Fact's source, date and
  * id. */
@@ -79,10 +92,11 @@ const tagLine = (
 const movielensTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     for (const row of yield* query.round.db.all(
-      `SELECT * FROM tags_movielens t WHERE tag IN (${marks(tags)}) AND usuarios >= ? AND +filme_id IN (SELECT value FROM json_each(?))${ownTagFilter('t', 'tags_movielens', query.own?.movielens)} ORDER BY filme_id, tag`,
+      `SELECT * FROM tags_movielens t WHERE tag IN (${marks(tags)}) AND usuarios >= ? AND +filme_id IN (SELECT value FROM json_each(?))${ownTagFilter('t', 'tags_movielens', query.own?.movielens)}${genreGate('t', query.own?.genres)} ORDER BY filme_id, tag`,
       ...tags,
       MOVIELENS_TAG_MIN_USERS,
       query.candidates,
+      ...(query.own?.genres ?? []),
     )) {
       const users = num(row, 'usuarios')
       const strength = movielensTagStrength(users)
@@ -101,10 +115,11 @@ const movielensTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
 const genomeTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     for (const row of yield* query.round.db.all(
-      `SELECT * FROM genoma g WHERE tag IN (${marks(tags)}) AND relevancia >= ? AND +filme_id IN (SELECT value FROM json_each(?))${ownTagFilter('g', 'genoma', query.own?.genome)} ORDER BY filme_id, tag`,
+      `SELECT * FROM genoma g WHERE tag IN (${marks(tags)}) AND relevancia >= ? AND +filme_id IN (SELECT value FROM json_each(?))${ownTagFilter('g', 'genoma', query.own?.genome)}${genreGate('g', query.own?.genres)} ORDER BY filme_id, tag`,
       ...tags,
       GENOME_MIN_RELEVANCE,
       query.candidates,
+      ...(query.own?.genres ?? []),
     )) {
       const relevance = num(row, 'relevancia')
       const strength = genomeStrength(relevance)
@@ -132,10 +147,11 @@ const modelTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
     const strength = genomeStrength(relevance)
     if (strength === null) return
     for (const row of yield* query.round.db.all(
-      `SELECT filme_id, tag, confianca FROM tags_do_modelo WHERE tag IN (${marks(tags)}) AND confianca >= ? AND +filme_id IN (SELECT value FROM json_each(?)) ORDER BY filme_id, tag`,
+      `SELECT filme_id, tag, confianca FROM tags_do_modelo m WHERE tag IN (${marks(tags)}) AND confianca >= ? AND +filme_id IN (SELECT value FROM json_each(?))${genreGate('m', query.own?.genres)} ORDER BY filme_id, tag`,
       ...tags,
       minimum,
       query.candidates,
+      ...(query.own?.genres ?? []),
     ))
       query.consider(
         makeEvidence({
@@ -183,8 +199,9 @@ export const strongest = (
   tags: ReadonlyArray<string>,
   genres: ReadonlyArray<string> = [],
   weight = 1.0,
-  /** The Clima's: the Tags do modelo and the film's own tags (#439). */
-  mood?: OwnTags,
+  /** The Clima's: the Tags do modelo, the film's own tags (#439) and its
+   * tag genres (#530). */
+  mood?: MoodTags,
 ): Effect.Effect<ReadonlyArray<Evidence>, SqliteError> =>
   Effect.gen(function* () {
     // Each query asks SQL for the Candidates' rows only, and only for the

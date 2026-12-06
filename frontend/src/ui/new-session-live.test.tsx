@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Nova Sessão with the JavaScript in (#235): the search runs as the Dono
 // types, and the form posts by `fetch`, a refusal shown in place. The
 // server's side is faked at its edges: the Catálogo search (a server
@@ -51,6 +51,7 @@ const OPTIONS = {
   moods: [],
   noMoods: [],
   presets: [],
+  today: null,
 }
 
 beforeEach(() => {
@@ -92,7 +93,7 @@ it('shows the refusal the post came back with, keeping the form', async () => {
     Promise.resolve(Response.json({ to: '/sessoes/nova?erro=presentes' })),
   )
   vi.stubGlobal('fetch', answered)
-  // jsdom lays nothing out: the alert scrolls into view in a browser.
+  // happy-dom lays nothing out: the alert scrolls into view in a browser.
   const scrolled = vi.fn<() => void>()
   Element.prototype.scrollIntoView = scrolled
   render(<NewSession options={OPTIONS} />)

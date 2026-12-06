@@ -17,6 +17,7 @@ import {
   pushNow,
   pushStatus,
   readPeople,
+  replaySessions,
   type ConsultResult,
   type ConsultValue,
   type Engine,
@@ -28,6 +29,7 @@ import {
   type Outcome,
   type PushStatus,
   type SchemaTable,
+  type SessionsReplay,
 } from '@filmes/engine'
 import {
   parseOperation,
@@ -134,12 +136,19 @@ export type EvaluationPanel = {
   previous: PreviousMeasure | null
 }
 
+/** The replay of the Sessions (#553), or why the engine could not. */
+export type ReplayAnswer =
+  | SessionsReplay
+  | { error: { code: string; message: string } }
+
 /** What `/operacoes` shows; `push` is null when the engine cannot run
  * here. */
 export type OperationsPage = {
   push: PushStatus | null
   evaluation: EvaluationPanel
   consult: ConsultAnswer | null
+  /** Only when the query asked for it (`repetir=sim`). */
+  replay: ReplayAnswer | null
   /** The tables and views the console can read; null when the engine
    * cannot say. */
   schema: SchemaTable[] | null
@@ -154,6 +163,7 @@ export interface Operations {
   people(): Promise<Outcome<readonly { slug: string; name: string }[]>>
   push(): Promise<Outcome<PushStatus>>
   evaluationsFolder(): Promise<Outcome<string>>
+  replaySessions(): Promise<Outcome<SessionsReplay>>
   evaluate(
     grid: boolean,
     listen: (event: EvaluationProgress) => void,
@@ -175,6 +185,7 @@ export function operationsFromEngine(engine: Engine): Operations {
     people: () => engine.run(readPeople),
     push: () => engine.run(pushNow),
     evaluationsFolder: () => engine.run(evaluationsFolder),
+    replaySessions: () => engine.run(replaySessions),
     evaluate: (grid, listen) =>
       engine.run(evaluate({ grid, onProgress: progressTo(listen) })),
   }
@@ -417,11 +428,21 @@ export async function consultAnswer(
   return { sql, error: outcome.output.error }
 }
 
-/** What `/operacoes` shows, with the console's answer when `sql` came. */
+/** The replay of the Sessions, or the engine's error. */
+async function replayAnswer(operations: Operations): Promise<ReplayAnswer> {
+  const outcome = await operations.replaySessions()
+  if (outcome.exitCode === 0) return outcome.output
+  logEngineError(outcome)
+  return { error: outcome.output.error }
+}
+
+/** What `/operacoes` shows, with the console's answer when `sql` came and
+ * the replay of the Sessions when `replay` is asked. */
 export async function operationsPage(
   operations: Operations,
   runs: EvaluationRuns,
   sql: string | undefined,
+  replay = false,
 ): Promise<OperationsPage> {
   const status = await operations.pushStatus()
   if (status.exitCode !== 0) logEngineError(status)
@@ -431,6 +452,7 @@ export async function operationsPage(
     push: status.exitCode === 0 ? status.output : null,
     evaluation: await evaluationPanel(operations, runs),
     consult: sql === undefined ? null : await consultAnswer(operations, sql),
+    replay: replay ? await replayAnswer(operations) : null,
     schema: schema.exitCode === 0 ? [...schema.output] : null,
   }
 }
@@ -532,8 +554,8 @@ let runs: EvaluationRuns | undefined
 const appRuns = () => (runs ??= new EvaluationRuns(appOperations()))
 
 /** `/operacoes` for the app. */
-export const appOperationsPage = (sql: string | undefined) =>
-  operationsPage(appOperations(), appRuns(), sql)
+export const appOperationsPage = (sql: string | undefined, replay = false) =>
+  operationsPage(appOperations(), appRuns(), sql, replay)
 
 /** The evaluation's progress for the app. */
 export const appEvaluationPanel = () =>

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Escolha de grupo (#415): the groups a new Presente picks on the Link
 // da Sessão before the pairs, and her line in the Dono's section.
 import { cleanup, render, screen, within } from '@testing-library/react'

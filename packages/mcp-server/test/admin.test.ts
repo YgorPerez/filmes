@@ -111,7 +111,12 @@ describe('evaluate', () => {
 
   test('tries the weight grid without progress, and is admin only', async () => {
     const fixture = useFixture()
-    const vars = { FILMES_AVALIACOES: join(fixture.root, 'avaliacoes') }
+    // On this day only Bruno has Notas: the grid measures one Pessoa, not
+    // the fixture's four. The engine's tests check the grid itself.
+    const vars = {
+      FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
+      FILMES_HOJE: '2025-01-01',
+    }
     assert.deepEqual(
       await (await connect(fixture, 'bruno', vars)).error('evaluate'),
       ADMIN_ONLY,
@@ -122,10 +127,28 @@ describe('evaluate', () => {
       await connect(fixture, 'bruno', vars)
     ).ok('evaluate', { grid: true })
 
+    assert.equal(evaluation.offline.people.people, 1)
     assert.equal(evaluation.grid.best.length, 3)
     assert.ok(existsSync(evaluation.file))
-    // 300 weight sets × 4 Pessoas: about 20 s alone, more under a full check.
-  }, 180_000)
+  })
+
+  test('replays the Sessions without a report (#553)', async () => {
+    const fixture = useFixture()
+    makeAdmin(fixture, 'bruno')
+    const reports = join(fixture.root, 'avaliacoes')
+    const c = await connect(fixture, 'bruno', { FILMES_AVALIACOES: reports })
+    const opened = await c.ok('recommend', { attendees: ['bruno'], count: 5 })
+
+    const replay = await c.ok('evaluate', { replaySessions: true })
+
+    assert.deepEqual(
+      replay.sessions.map((s: any) => s.top5.map((f: any) => f.id)),
+      [opened.films.map((f: any) => f.id)],
+    )
+    assert.equal(replay.summary.sessions, 1)
+    assert.equal(replay.summary.refusedTop5, 0)
+    assert.equal(existsSync(reports), false)
+  })
 })
 
 describe('the admin option of an edge that knows the Pessoa', () => {
