@@ -105,7 +105,7 @@ export type LinkTonight = {
   watchProviders?: WatchProviders
 }
 
-function signingKey(path: string, issue: boolean): Uint8Array | null {
+export function signingKey(path: string, issue: boolean): Uint8Array | null {
   using db = openAuthDatabase(path)
   const select = db.prepare('SELECT secret FROM session_link_key WHERE id = 1')
   const existing = select.get()

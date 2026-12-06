@@ -190,7 +190,8 @@ export function sessionsFromEngine(
   viewer: string | null = null,
 ): Sessions {
   const run = engine.run
-  const people = () => sessionPeople(engine, viewer)
+  /** The Pessoas by name; to choose from, only those the Conta sees. */
+  const people = (toChoose = false) => sessionPeople(engine, viewer, toChoose)
   /** The open Session of today the Dono looking is in. */
   const today = async (
     known: readonly SessionPerson[],
@@ -251,7 +252,7 @@ export function sessionsFromEngine(
       return ok(listed.output.sessions.map((s) => item(s, byslug)))
     },
     async options() {
-      const known = await people()
+      const known = await people(true)
       if (known.exitCode !== 0) return known
       const moods = await run(readMoods)
       if (moods.exitCode !== 0) return moods
@@ -324,6 +325,8 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
     case 'unknown_person':
     case 'ambiguous_person':
       return 'pessoa'
+    case 'quota_exceeded':
+      return 'limite-sessoes'
     default:
       logEngineError(outcome)
       return failureOf(outcome)
@@ -583,8 +586,8 @@ export const appRequestOptions = (viewer: string) =>
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveSessionRequest = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveSessionRequest = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return sessionRequestAction(request, owner, appSessions(), appNotes(), origin)
 }
 
@@ -642,7 +645,7 @@ export async function sessionEditAction(
 }
 
 /** The edit form's route for the app. */
-export const serveSessionEdit = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveSessionEdit = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return sessionEditAction(request, id, owner, appEdits(), appNotes(), origin)
 }

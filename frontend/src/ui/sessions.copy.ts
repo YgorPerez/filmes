@@ -310,6 +310,8 @@ export const SESSIONS = {
     pessoa:
       'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',
     pedido: 'Um valor do formulário não vale. Confira e peça de novo.',
+    'limite-sessoes':
+      'Sua conta já tem o máximo de Sessões abertas. Conte como foi ou exclua uma antes de abrir outra.',
     indisponivel: 'Não deu para recomendar agora. Tente de novo daqui a pouco.',
     falha:
       'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',

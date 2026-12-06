@@ -2,8 +2,6 @@
 // Session's file: most tests open the Session with the engine (and record a
 // Feedback, #96) first.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   recommendSession,
@@ -364,9 +362,7 @@ describe('answer verification', () => {
 
   test('a hand-written Session', async () => {
     const fixture = useFixture()
-    const folder = join(fixture.data, 'sessions')
-    mkdirSync(folder, { recursive: true })
-    writeFileSync(join(folder, 'mao.md'), HAND_WRITTEN_SESSION)
+    fixture.docs.write('sessions/mao.md', HAND_WRITTEN_SESSION)
 
     const verified = await verify(fixture, 'mao', HAND_WRITTEN_ANSWER)
     expect(verified).toMatchObject({ valid: false })

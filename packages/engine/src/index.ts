@@ -478,6 +478,7 @@ export {
   ENGINE_AUTHOR,
   pushNow,
   pushStatus,
+  storeAnswers,
   type Author,
   type DataStoreShape,
   type PushStatus,
@@ -492,6 +493,7 @@ export {
   type Markdown,
 } from './data/markdown.ts'
 export { formatRating, readRating, type ReadRating } from './data/rating.ts'
+export { accountLimits, type Limits } from './data/limits.ts'
 export {
   isMapping,
   isPyDate,
@@ -546,6 +548,7 @@ export {
   personFile,
   readPersonBySlug,
   readPeople,
+  readVisiblePeople,
   readPerson,
   resolvePerson,
   savePerson,
@@ -695,6 +698,42 @@ export {
   type PersonSession,
   type PersonSessions,
 } from './people/directory.ts'
+export {
+  normalizeEmail,
+  ownerByEmail,
+  personByEmail,
+  personByLoginSlug,
+  type PersonLogin,
+} from './people/logins.ts'
+export {
+  accountAccess,
+  accountIdByEmail,
+  accountLogin,
+  signIn,
+  type GoogleIdentity,
+  type SignIn,
+  type SignInOptions,
+} from './people/accounts.ts'
+export type { AccessRole, PersonAccess } from './data/accounts.ts'
+export {
+  claimByLink,
+  claimLinkState,
+  createClaimLink,
+  readClaimLink,
+  revokeClaimLinks,
+  VALID_DAYS as CLAIM_LINK_DAYS,
+  type ClaimByLink,
+  type ClaimLink,
+  type ClaimLinkClosed,
+  type ClaimLinkRead,
+  type ClaimLinkState,
+} from './people/claim-link.ts'
+export {
+  personKeepers,
+  removeKeeper,
+  type Keeper,
+  type RemoveKeeperInput,
+} from './people/claim.ts'
 export {
   grantAccess,
   revokeAccess,
@@ -857,6 +896,13 @@ export {
 } from './catalog/tag-labels.ts'
 export { withDatabaseFile } from './sqlite/Sqlite.ts'
 export { reloadData, type DataReload } from './data/reload.ts'
+export { importData, type DataImported } from './data/import.ts'
+export { exportData, type DataExported } from './data/export.ts'
+export {
+  nightlyBackup,
+  nightlyDelay,
+  type NightlyBackup,
+} from './data/nightly.ts'
 export {
   evaluate,
   evaluationsFolder,

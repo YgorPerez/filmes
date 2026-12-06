@@ -47,8 +47,8 @@ export async function linkListAction(
 }
 
 /** The route's, for the app. */
-export const serveLinkList = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveLinkList = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return linkListAction(
     request,
     appEngine(),

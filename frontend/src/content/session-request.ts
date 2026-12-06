@@ -101,6 +101,9 @@ export const SESSION_REQUEST_REFUSALS = [
   'pessoa',
   // Another value the engine refused.
   'pedido',
+  // The Conta has as many open Sessions as `[quotas] open_sessions`
+  // allows (#527).
+  'limite-sessoes',
   // The engine cannot run here, or failed in a way that passes: the reason
   // is in the log.
   'indisponivel',

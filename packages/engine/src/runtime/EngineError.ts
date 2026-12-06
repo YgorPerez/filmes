@@ -58,6 +58,11 @@ export const ERROR_CODES = [
   'ambiguous_open_question',
   // A Casa that is not there, or that the Dono is not in (#485).
   'unknown_household',
+  // Over a Conta's write limit or quota (#527).
+  'rate_limited',
+  'quota_exceeded',
+  // The store refuses writes while the cutover runs (#483).
+  'maintenance',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -124,6 +129,11 @@ const ERROR_REASONS = [
   // A Casa's Serviços (#494, `invalid_usage`): a provider id that is no
   // streaming service of Brazil on TMDB's list.
   'unknown_service',
+  // Which quota of the Conta a write met (#527, `quota_exceeded`): the
+  // Pessoas she keeps, her open Sessions, the imports of the day.
+  'people_quota',
+  'sessions_quota',
+  'imports_quota',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

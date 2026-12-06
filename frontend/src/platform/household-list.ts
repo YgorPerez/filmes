@@ -180,7 +180,10 @@ export const appHouseholdListSection = (
 export const appCartazWanted = (owner: Owner, household: string | null) =>
   cartazWanted(appEngine(), owner, household)
 
-export const serveHouseholdList = (request: Request, household: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveHouseholdList = async (
+  request: Request,
+  household: string,
+) => {
+  const { owner, origin } = await appPoster(request)
   return householdListAction(request, household, owner, appEngine(), origin)
 }

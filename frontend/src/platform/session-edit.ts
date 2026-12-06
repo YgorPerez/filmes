@@ -11,6 +11,7 @@ import {
   readHousehold,
   readMoods,
   readPeople,
+  readVisiblePeople,
   streamingServices,
   sessionRequestEditDraft,
   type Engine,
@@ -30,16 +31,26 @@ import { serviceChoices, type OnlyOursChoice } from './only-ours'
 export type SessionPerson = { person: string; name: string; owner: boolean }
 
 /** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
- * first. */
+ * first; `toChoose`, only those the Conta has Acesso to (#516), and the
+ * Presentes `keep` of a Session it sees. */
 export async function sessionPeople(
   engine: Engine,
   viewer: string | null,
+  toChoose = false,
+  keep: readonly string[] = [],
 ): Promise<Outcome<SessionPerson[]>> {
   const listed = await engine.run(readPeople)
   if (listed.exitCode !== 0) return listed
+  let chosen = listed.output
+  if (toChoose) {
+    const visible = await engine.run(readVisiblePeople)
+    if (visible.exitCode !== 0) return visible
+    const slugs = new Set([...visible.output.map((p) => p.slug), ...keep])
+    chosen = listed.output.filter((p) => slugs.has(p.slug))
+  }
   return {
     exitCode: 0,
-    output: listed.output
+    output: chosen
       .map((p) => ({
         person: p.slug,
         name: p.name,
@@ -92,8 +103,12 @@ export interface SessionEdits {
   ours(household: string | undefined, viewer: string): Promise<OnlyOursChoice>
   /** The Climas as chips, and the ones "Nada de" can turn away. */
   moods(): Promise<Outcome<ReturnType<typeof moodChoices>>>
-  /** Every Pessoa as `viewer` sees them. */
-  people(viewer: string): Promise<Outcome<SessionPerson[]>>
+  /** The Pessoas `viewer`'s Conta can choose, and the Presentes
+   * `attendees` the Session already has. */
+  people(
+    viewer: string,
+    attendees: readonly string[],
+  ): Promise<Outcome<SessionPerson[]>>
   /** Redoes Session `id` with `form`, as the Dono `owner` (a slug); gives
    * the Recomendação's warnings. */
   edit(
@@ -144,7 +159,8 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
         ? { exitCode: 0, output: moodChoices(read.output) }
         : read
     },
-    people: (viewer) => sessionPeople(engine, viewer),
+    people: (viewer, attendees) =>
+      sessionPeople(engine, viewer, true, attendees),
     edit: async (id, form, owner) => {
       const done = await run(editSessionRequest(id, form), { owner })
       return done.exitCode === 0
@@ -201,7 +217,7 @@ export async function sessionEditPage(
   if (!attendees.includes(viewer)) return 'absent'
   const moods = await edits.moods()
   if (moods.exitCode !== 0) return logged(moods)
-  const people = await edits.people(viewer)
+  const people = await edits.people(viewer, attendees)
   if (people.exitCode !== 0) return logged(people)
   const ours = await edits.ours(household, viewer)
   return {

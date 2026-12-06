@@ -2,17 +2,17 @@
 // moment ago, or finds an open Session of today with no version yet,
 // returns that Session instead of creating another.
 
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import { recommendSession } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const sessionsIn = (fixture: Fixture) =>
-  readdirSync(join(fixture.data, 'sessions')).filter((f) => f.endsWith('.md'))
+  fixture.docs
+    .list('sessions')
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => f.slice('sessions/'.length))
 
-const sessionFile = (fixture: Fixture, id: string) =>
-  join(fixture.data, 'sessions', `${id}.md`)
+const sessionFile = (id: string) => doc('sessions', `${id}.md`)
 
 /** Rewrites a frontmatter line of Session `id`. */
 const editLine = (
@@ -21,8 +21,8 @@ const editLine = (
   pattern: RegExp,
   line: string,
 ) => {
-  const file = sessionFile(fixture, id)
-  writeFileSync(file, readFileSync(file, 'utf8').replace(pattern, line))
+  const file = sessionFile(id)
+  fixture.docs.write(file, fixture.docs.read(file).replace(pattern, line))
 }
 
 describe('opening a Session is idempotent', () => {
@@ -139,7 +139,7 @@ describe('opening a Session is idempotent', () => {
       version: 1,
     })
     expect(redone.films.length).toBeGreaterThan(0)
-    const text = readFileSync(sessionFile(fixture, '2026-11-20-iara'), 'utf8')
+    const text = fixture.docs.read(sessionFile('2026-11-20-iara'))
     expect(text).toContain('request: terror')
     expect(text).toContain(redone.films[0]!.id)
     expect(sessionsIn(fixture)).toEqual(['2026-11-20-iara.md'])

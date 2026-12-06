@@ -291,10 +291,11 @@ test("the admin's own page offers no way out", async ({ page }, info) => {
 
 test('a Dono who is not admin sees no Acesso', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the projects share the copy')
-  await addPerson('Odete')
+  // Vera keeps her, as when she adds a Pessoa herself (#516).
+  await addPerson('Otília', 'vera')
   await loginAs(page, 'vera@example.org')
-  await page.goto('/pessoas/odete')
-  await expect(page.getByRole('heading', { name: 'Odete' })).toBeVisible()
+  await page.goto('/pessoas/otilia')
+  await expect(page.getByRole('heading', { name: 'Otília' })).toBeVisible()
   await expect(section(page, 'Acesso')).toHaveCount(0)
   await snap(page, info, 'access-not-admin')
 })
