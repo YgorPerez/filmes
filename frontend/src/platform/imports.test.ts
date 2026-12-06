@@ -313,10 +313,16 @@ describe('importAction', () => {
     expect(changesOf(undefined)).toEqual([])
   })
 
-  it('carries the Trakt films left out', async () => {
+  it('carries the Trakt films left out, and its shows and episodes', async () => {
     const { imports } = fakeImports({
       exitCode: 0,
-      output: { notice: 'trakt', facts: 3, outside: 2 },
+      output: {
+        notice: 'trakt',
+        facts: 3,
+        outside: 2,
+        shows: 1,
+        episodes: 4,
+      },
     })
     const response = await importAction(
       post('/importar/teo/acao', { acao: 'arquivo', arquivo: traktZip }),
@@ -326,7 +332,7 @@ describe('importAction', () => {
       ORIGIN,
     )
     expect(response.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?feito=trakt&novos=3&fora=2',
+      '/pessoas/teo/importar?feito=trakt&novos=3&fora=2&series=1&episodios=4',
     )
   })
 })
@@ -807,6 +813,10 @@ async function importEach(run: (action: ImportRun) => Promise<ImportDone>) {
     repeated: 1,
     watchlist: 0,
     outside: 0,
+    // The fixture's Séries de TV (#514): a Nota and the watchlist, and five
+    // episodes into her history.
+    shows: 2,
+    episodes: 5,
   })
   expect(await run(IMDB)).toMatchObject({
     notice: 'imdb',
@@ -842,9 +852,10 @@ describe('importsFromEngine, imports', () => {
       notice: 'rss',
     })
     const [, trakt] = page.imports
+    // Its three film Fatos, and the show Nota and watchlist entry (#514).
     expect(await run({ kind: 'remove', file: String(trakt?.file) })).toEqual({
       notice: 'removido',
-      facts: 3,
+      facts: 5,
     })
     expect(existsSync(join(fixture.data, String(trakt?.file)))).toBe(false)
     // The same file again changed nothing: no commit.

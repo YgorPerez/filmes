@@ -27,6 +27,9 @@ type Gave = {
   repeated?: number
   watchlist?: number
   outside?: number
+  /** Trakt's Séries de TV and episodes (#514), apart from the films. */
+  shows?: number
+  episodes?: number
 }
 
 /** "Maré Baixa (2015), de 9 para 1". */
@@ -91,6 +94,15 @@ const left = (outside = 0) =>
     ? ''
     : ` ${count(outside, 'filme ficou', 'filmes ficaram')} de fora: ${NOT_IN_CATALOG}.`
 
+/** " Séries de TV: entraram 2 séries e 5 episódios.", when any came. */
+const tv = ({ shows = 0, episodes = 0 }: Gave) => {
+  const parts = [
+    shows > 0 && count(shows, 'série', 'séries'),
+    episodes > 0 && count(episodes, 'episódio', 'episódios'),
+  ].filter((part) => part !== false)
+  return parts.length === 0 ? '' : ` Séries de TV: entraram ${andList(parts)}.`
+}
+
 /** A site's films in the words of its notice: "2 Notas", "1 Já visto",
  * "1 filme na watchlist", the ones there are. */
 const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
@@ -153,7 +165,7 @@ export const PERSON_IMPORTS = {
       `${entered('O ZIP do Letterboxd entrou', done)}.`,
     rss: (done: Gave) => `${entered('Perfil do Letterboxd lido', done)}.`,
     trakt: (done: Gave) =>
-      `${entered('O ZIP do Trakt entrou', done)}.${left(done.outside)}`,
+      `${entered('O ZIP do Trakt entrou', done)}.${left(done.outside)}${tv(done)}`,
     imdb: (done: Gave) =>
       `${entered('O CSV do IMDb entrou', done)}.${left(done.outside)}`,
     simkl: (done: Gave) =>

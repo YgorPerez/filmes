@@ -4,6 +4,11 @@
 // scale. The watchlist is `watchlist.json` (`lists/watchlist.json` in some
 // exports) or `lists-watchlist.json`, its items dated by `listed_at`, as
 // the API's watchlist gives them (#280).
+//
+// The Séries de TV and their episodes (#514) come from the same files and
+// from their own (`ratings-shows`, `ratings-episodes`, `watched-shows`,
+// `watchlist-shows`), read apart by `readTraktTv`: the film rows stay as
+// the Python reader gave them.
 import { pyIsoInstantUtc } from '../compat/datetime.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { pyJsonLoads, type PyJson } from './py-json.ts'
@@ -29,20 +34,25 @@ export interface TraktRow {
 
 // Python's `\d` is any decimal digit.
 const FILE =
-  /^(ratings(?:-movies)?|(?:watched-)?history|watched-movies|(?:lists-)?watchlist(?:-movies)?)(?:-\p{Nd}+)?\.json$/u
+  /^(ratings(?:-movies|-shows|-episodes)?|(?:watched-)?history|watched-(?:movies|shows)|(?:lists-)?watchlist(?:-movies|-shows)?)(?:-\p{Nd}+)?\.json$/u
 
 type DateField = 'rated_at' | 'watched_at' | 'last_watched_at' | 'listed_at'
 
 const DATE_FIELDS: Readonly<Record<string, DateField>> = {
   ratings: 'rated_at',
   'ratings-movies': 'rated_at',
+  'ratings-shows': 'rated_at',
+  'ratings-episodes': 'rated_at',
   history: 'watched_at',
   'watched-history': 'watched_at',
   'watched-movies': 'last_watched_at',
+  'watched-shows': 'last_watched_at',
   watchlist: 'listed_at',
   'watchlist-movies': 'listed_at',
+  'watchlist-shows': 'listed_at',
   'lists-watchlist': 'listed_at',
   'lists-watchlist-movies': 'listed_at',
+  'lists-watchlist-shows': 'listed_at',
 }
 
 /** `PurePosixPath(path).name`. */
@@ -73,6 +83,21 @@ const tmdbId = (value: PyJson | undefined): string | null => {
   return text !== null && /^[1-9][0-9]*$/.test(text) ? text : null
 }
 
+/** The ids `ids` of a movie, show or episode object, and its title. */
+const idsOf = (data: Map<string, PyJson>): TraktFilm => {
+  const found = data.get('ids')
+  const ids = isObject(found) ? found : new Map<string, PyJson>()
+  const imdb = ids.get('imdb')
+  const title = data.get('title')
+  const trakt = ids.get('trakt')
+  return {
+    name: typeof title === 'string' ? title : null,
+    imdb: typeof imdb === 'string' && /^tt[0-9]+$/.test(imdb) ? imdb : null,
+    tmdb: tmdbId(ids.get('tmdb')),
+    trakt: typeof trakt === 'bigint' ? trakt : null,
+  }
+}
+
 const rowsOf = (
   content: Buffer,
   file: string,
@@ -94,17 +119,7 @@ const rowsOf = (
       // A film removed from Trakt may come without its metadata.
       data = new Map()
     }
-    const found = data.get('ids')
-    const ids = isObject(found) ? found : new Map<string, PyJson>()
-    const imdb = ids.get('imdb')
-    const title = data.get('title')
-    const trakt = ids.get('trakt')
-    const film: TraktFilm = {
-      name: typeof title === 'string' ? title : null,
-      imdb: typeof imdb === 'string' && /^tt[0-9]+$/.test(imdb) ? imdb : null,
-      tmdb: tmdbId(ids.get('tmdb')),
-      trakt: typeof trakt === 'bigint' ? trakt : null,
-    }
+    const film = idsOf(data)
     let rating: number | null = null
     if (field === 'rated_at') {
       const value = item.get('rating')
@@ -158,6 +173,142 @@ export const readTraktExport = (
     )
       throw invalid(`${name}: ZIP do Trakt inválido`)
     throw error
+  }
+}
+
+/** An episode as the export names it: its IMDb id when it has one, and its
+ * place in the show. */
+interface TraktEpisode {
+  readonly name: string | null
+  readonly imdb: string | null
+  readonly season: number | null
+  readonly number: number | null
+}
+
+/** A watched or rated episode of a Série de TV (#514). */
+export interface TraktEpisodeRow {
+  readonly show: TraktFilm
+  readonly episode: TraktEpisode
+  /** When she watched or rated it, in UTC. */
+  readonly instant: string
+  /** Her episode rating, 1 to 10: not a Nota. */
+  readonly rating: number | null
+}
+
+/** The shows and episodes of an export: the show rows are Notas (0.5 to 5)
+ * and watchlist entries, like a film's. */
+interface TraktTv {
+  readonly shows: readonly TraktRow[]
+  readonly episodes: readonly TraktEpisodeRow[]
+}
+
+const objectOf = (value: PyJson | undefined): Map<string, PyJson> =>
+  isObject(value) ? value : new Map()
+
+const smallInt = (value: PyJson | undefined): number | null =>
+  typeof value === 'bigint' && value >= 0n && value < 100_000n
+    ? Number(value)
+    : null
+
+const instantOf = (value: PyJson | undefined): string | null =>
+  typeof value === 'string' ? pyIsoInstantUtc(value) : null
+
+const episodeOf = (data: Map<string, PyJson>): TraktEpisode => {
+  const { name, imdb } = idsOf(data)
+  return {
+    name,
+    imdb,
+    season: smallInt(data.get('season')),
+    number: smallInt(data.get('number')),
+  }
+}
+
+/** A rating from 1 to 10, or null when the item has none that fits. */
+const ratingOf = (item: Map<string, PyJson>): number | null => {
+  const value = item.get('rating')
+  return typeof value === 'bigint' && value >= 1n && value <= 10n
+    ? Number(value)
+    : null
+}
+
+/** The episodes of a `watched-shows` item, each at its last watch. */
+const watchedShow = (item: Map<string, PyJson>): TraktEpisodeRow[] => {
+  const show = idsOf(objectOf(item.get('show')))
+  const seasons = item.get('seasons')
+  if (!Array.isArray(seasons)) return []
+  return seasons.flatMap((season) => {
+    const episodes = objectOf(season).get('episodes')
+    if (!Array.isArray(episodes)) return []
+    return episodes.flatMap((found) => {
+      const data = objectOf(found)
+      const instant =
+        instantOf(data.get('last_watched_at')) ??
+        instantOf(item.get('last_watched_at'))
+      if (instant === null) return []
+      const episode: TraktEpisode = {
+        name: null,
+        imdb: null,
+        season: smallInt(objectOf(season).get('number')),
+        number: smallInt(data.get('number')),
+      }
+      return [{ show, episode, instant, rating: null }]
+    })
+  })
+}
+
+/** An item of a ratings, history or watchlist file: a show row, an episode
+ * row, or nothing. A broken item is skipped, not refused: the films of the
+ * export still come in. */
+const tvItem = (item: Map<string, PyJson>, field: DateField): TraktTv => {
+  const none: TraktTv = { shows: [], episodes: [] }
+  if (field === 'last_watched_at')
+    return item.has('show') ? { shows: [], episodes: watchedShow(item) } : none
+  const kind = item.get('type')
+  const instant = instantOf(item.get(field))
+  if (instant === null || !isObject(item.get('show'))) return none
+  const show = idsOf(objectOf(item.get('show')))
+  const rating = field === 'rated_at' ? ratingOf(item) : null
+  if (field === 'rated_at' && rating === null) return none
+  if (kind === 'show' && field !== 'watched_at') {
+    const watchlist = field === 'listed_at'
+    const row: TraktRow = {
+      film: show,
+      instant,
+      rating: rating === null ? null : rating / 2,
+      watchlist,
+    }
+    return { shows: [row], episodes: [] }
+  }
+  const data = item.get('episode')
+  if (kind !== 'episode' || field === 'listed_at' || !isObject(data))
+    return none
+  const episode = episodeOf(data)
+  return { shows: [], episodes: [{ show, episode, instant, rating }] }
+}
+
+const tvOf = (content: Buffer, field: DateField): TraktTv => {
+  const loaded = pyJsonLoads(content)
+  const items =
+    loaded !== null && Array.isArray(loaded.value) ? loaded.value : []
+  const read = items.filter(isObject).map((item) => tvItem(item, field))
+  return {
+    shows: read.flatMap((r) => r.shows),
+    episodes: read.flatMap((r) => r.episodes),
+  }
+}
+
+/** The shows and episodes of a Trakt export that `readTraktExport` reads
+ * (#514). The `watched-shows` summary counts only when the export has no
+ * history, as the films' does. */
+export const readTraktTv = (content: Uint8Array): TraktTv => {
+  const files = traktFiles(content)
+  const history = files.some(({ field }) => field === 'watched_at')
+  const read = files
+    .filter(({ field }) => !(history && field === 'last_watched_at'))
+    .map(({ member, field }) => tvOf(member.read(), field))
+  return {
+    shows: read.flatMap((r) => r.shows),
+    episodes: read.flatMap((r) => r.episodes),
   }
 }
 
