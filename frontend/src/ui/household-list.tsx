@@ -97,6 +97,83 @@ function Results({
   )
 }
 
+/** The films on the list, each with who put it and Tirar. */
+function ListedFilms({
+  household,
+  films,
+}: {
+  household: string
+  films: HouseholdListSection['films']
+}) {
+  if (films.length === 0)
+    return <p className="text-meta text-ink-2">{t.empty}</p>
+  return (
+    <ul className="flex flex-col">
+      {films.map((film) => (
+        <li
+          key={film.film}
+          className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t"
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-display text-row-title">
+              {film.title}
+              <span className="font-body text-ink-2">{t.year(film.year)}</span>
+            </span>
+            <span className="text-meta text-ink-2">
+              {t.added(film.addedByName, shortDate(film.addedOn))}
+            </span>
+          </span>
+          <ListForm
+            household={household}
+            film={film.film}
+            add={false}
+            title={film.title}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The Catálogo search that finds films to put on the list. */
+function ListSearch({
+  household,
+  query,
+}: {
+  household: string
+  query: string
+}) {
+  const field = useId()
+  return (
+    <form
+      method="get"
+      action={`${householdPath(household)}#lista`}
+      role="search"
+      aria-label={t.search}
+      className="flex flex-wrap items-end gap-sm border-t border-dashed border-rule pt-lg"
+    >
+      <label
+        htmlFor={field}
+        className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs"
+      >
+        <span className="font-display text-field-label">{t.search}</span>
+        <input
+          id={field}
+          type="search"
+          name="buscar"
+          defaultValue={query}
+          required
+          autoComplete="off"
+          className={`${FIELD} w-full`}
+        />
+      </label>
+      <button type="submit" className={buttonVariants({ variant: 'commit' })}>
+        {t.searchSubmit}
+      </button>
+    </form>
+  )
+}
+
 /** The section. `section` is null when the engine could not read the
  * list. */
 export function HouseholdListPanel({
@@ -111,7 +188,6 @@ export function HouseholdListPanel({
   notice?: HouseholdListNotice
 }) {
   const heading = useId()
-  const field = useId()
   return (
     <section
       id="lista"
@@ -132,65 +208,8 @@ export function HouseholdListPanel({
         <Alert>{t.failedList}</Alert>
       ) : (
         <>
-          {section.films.length === 0 ? (
-            <p className="text-meta text-ink-2">{t.empty}</p>
-          ) : (
-            <ul className="flex flex-col">
-              {section.films.map((film) => (
-                <li
-                  key={film.film}
-                  className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t"
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-display text-row-title">
-                      {film.title}
-                      <span className="font-body text-ink-2">
-                        {t.year(film.year)}
-                      </span>
-                    </span>
-                    <span className="text-meta text-ink-2">
-                      {t.added(film.addedByName, shortDate(film.addedOn))}
-                    </span>
-                  </span>
-                  <ListForm
-                    household={household}
-                    film={film.film}
-                    add={false}
-                    title={film.title}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          <form
-            method="get"
-            action={`${householdPath(household)}#lista`}
-            role="search"
-            aria-label={t.search}
-            className="flex flex-wrap items-end gap-sm border-t border-dashed border-rule pt-lg"
-          >
-            <label
-              htmlFor={field}
-              className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs"
-            >
-              <span className="font-display text-field-label">{t.search}</span>
-              <input
-                id={field}
-                type="search"
-                name="buscar"
-                defaultValue={query}
-                required
-                autoComplete="off"
-                className={`${FIELD} w-full`}
-              />
-            </label>
-            <button
-              type="submit"
-              className={buttonVariants({ variant: 'commit' })}
-            >
-              {t.searchSubmit}
-            </button>
-          </form>
+          <ListedFilms household={household} films={section.films} />
+          <ListSearch household={household} query={query} />
           {section.search && (
             <Results
               household={household}

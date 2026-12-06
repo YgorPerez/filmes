@@ -77,6 +77,89 @@ function MoodGroup({
   )
 }
 
+/** The Restrições that go on or off. Só o que temos shows when the Casa
+ * has Serviços, or the Padrões already have it. */
+function DefaultsToggles({
+  defaults,
+  hasServices,
+}: {
+  defaults: HouseholdDefaults
+  hasServices: boolean
+}) {
+  return (
+    <>
+      <div className={pills}>
+        <Option name="sem-ja-visto" defaultChecked={defaults.unseen}>
+          {form.unseen}
+        </Option>
+        <Option name="sem-lento" defaultChecked={defaults.noSlow}>
+          {form.noSlow}
+        </Option>
+        <Option name="sem-tristeza" defaultChecked={defaults.noSad}>
+          {form.noSad}
+        </Option>
+      </div>
+      {(hasServices || defaults.onlyOurs) && (
+        <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+          <Option
+            name="so-o-que-temos"
+            defaultChecked={defaults.onlyOurs !== undefined}
+          >
+            {ONLY_OURS.chip}
+          </Option>
+          <span className="text-meta text-ink-2">
+            {ONLY_OURS.householdLead}
+          </span>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** The Restrições with a value: the child, the duration, the years, the
+ * language. */
+function DefaultsFields({ defaults }: { defaults: HouseholdDefaults }) {
+  const year = { type: 'number', min: 1870, max: 2100 } as const
+  return (
+    <div className={grid}>
+      <SelectField
+        name="crianca"
+        label={form.child}
+        options={CHILD_OPTIONS}
+        defaultValue={text(defaults.child) ?? ''}
+      />
+      <TextField
+        name="duracao"
+        type="number"
+        min={1}
+        label={form.duration}
+        hint={form.durationHint}
+        defaultValue={text(defaults.maxDuration)}
+      />
+      <TextField
+        name="desde"
+        {...year}
+        label={form.since}
+        hint={form.yearHint}
+        defaultValue={text(defaults.since)}
+      />
+      <TextField
+        name="ate"
+        {...year}
+        label={form.until}
+        hint={form.yearHint}
+        defaultValue={text(defaults.until)}
+      />
+      <TextField
+        name="idioma"
+        label={form.language}
+        hint={form.languageHint}
+        defaultValue={defaults.language}
+      />
+    </div>
+  )
+}
+
 function DefaultsForm({
   slug,
   defaults,
@@ -88,7 +171,6 @@ function DefaultsForm({
   choices: DefaultsChoices
   hasServices: boolean
 }) {
-  const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
     <PostForm
       action={householdDefaultsPath(slug)}
@@ -109,66 +191,8 @@ function DefaultsForm({
             moods={choices.noMoods}
             chosen={defaults.noMoods}
           />
-          <div className={pills}>
-            <Option name="sem-ja-visto" defaultChecked={defaults.unseen}>
-              {form.unseen}
-            </Option>
-            <Option name="sem-lento" defaultChecked={defaults.noSlow}>
-              {form.noSlow}
-            </Option>
-            <Option name="sem-tristeza" defaultChecked={defaults.noSad}>
-              {form.noSad}
-            </Option>
-          </div>
-          {(hasServices || defaults.onlyOurs) && (
-            <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-              <Option
-                name="so-o-que-temos"
-                defaultChecked={defaults.onlyOurs !== undefined}
-              >
-                {ONLY_OURS.chip}
-              </Option>
-              <span className="text-meta text-ink-2">
-                {ONLY_OURS.householdLead}
-              </span>
-            </div>
-          )}
-          <div className={grid}>
-            <SelectField
-              name="crianca"
-              label={form.child}
-              options={CHILD_OPTIONS}
-              defaultValue={text(defaults.child) ?? ''}
-            />
-            <TextField
-              name="duracao"
-              type="number"
-              min={1}
-              label={form.duration}
-              hint={form.durationHint}
-              defaultValue={text(defaults.maxDuration)}
-            />
-            <TextField
-              name="desde"
-              {...year}
-              label={form.since}
-              hint={form.yearHint}
-              defaultValue={text(defaults.since)}
-            />
-            <TextField
-              name="ate"
-              {...year}
-              label={form.until}
-              hint={form.yearHint}
-              defaultValue={text(defaults.until)}
-            />
-            <TextField
-              name="idioma"
-              label={form.language}
-              hint={form.languageHint}
-              defaultValue={defaults.language}
-            />
-          </div>
+          <DefaultsToggles defaults={defaults} hasServices={hasServices} />
+          <DefaultsFields defaults={defaults} />
           <button
             type="submit"
             disabled={busy}
