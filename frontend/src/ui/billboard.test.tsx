@@ -105,7 +105,7 @@ describe('the Cartaz shows', () => {
       cards().map(
         (c) => within(c).getByRole('heading', { level: 3 }).textContent,
       ),
-    ).toEqual(['1As Horas Lentas', '2Sal & FerrugemSal e Ferrugem'])
+    ).toEqual(['1 As Horas Lentas', '2 Sal & Ferrugem'])
   })
 
   it('the NOVO sticker on a film that came in with this version only (#380)', () => {
@@ -163,7 +163,7 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
       cards().map(
         (c) => within(c).getByRole('heading', { level: 2 }).textContent,
       ),
-    ).toEqual(['1As Horas Lentas', '2Sal & FerrugemSal e Ferrugem'])
+    ).toEqual(['1 As Horas Lentas', '2 Sal & Ferrugem'])
   })
 
   it('the Aposta’s stamp on the bet only', () => {

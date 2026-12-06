@@ -17,13 +17,38 @@ import { POST_FAILED } from './kit/status'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
-const searched = vi.hoisted(() => [] as string[])
+const { searched, GODFATHER } = vi.hoisted(() => ({
+  searched: [] as string[],
+  GODFATHER: {
+    id: 'tt0068646',
+    title: 'The Godfather',
+    brTitle: 'O Poderoso Chefão',
+    originalTitle: 'The Godfather',
+    year: 1972,
+    votes: 2100000,
+    rating: null,
+    directors: ['Francis Ford Coppola'],
+    exact: true,
+  },
+}))
 
 vi.mock('./kit/film-search', () => ({
   searchFilms: (query: string) => {
     searched.push(query)
     // An id the fake server fails on, as a server down.
     if (query === 'tt0000000') return Promise.reject(new Error('down'))
+    // The Brazilian title finds the film the Catálogo names in English.
+    if (query === 'poderoso chefao')
+      return Promise.resolve({
+        query,
+        found: {
+          query,
+          films: [GODFATHER],
+          people: [],
+          genres: [],
+          series: [],
+        },
+      })
     return Promise.resolve({
       query,
       found: {
@@ -218,5 +243,23 @@ it('keeps the id of a film it cannot name', async () => {
   await waitFor(() => expect(searched).toEqual(['tt0000000']))
   expect(
     screen.getByRole('button', { name: CATALOG_SEARCH.remove('tt0000000') }),
+  ).toBeTruthy()
+})
+
+it('finds a film by its Brazilian title and shows it over the original', async () => {
+  render(<NewSession options={OPTIONS} />)
+  const user = userEvent.setup()
+
+  await user.type(screen.getByRole('searchbox'), 'poderoso chefao')
+  const pick = await screen.findByRole('button', {
+    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  })
+  expect(screen.getByText('The Godfather')).toBeTruthy()
+  await user.click(pick)
+
+  expect(
+    screen.getByRole('button', {
+      name: CATALOG_SEARCH.remove('O Poderoso Chefão (1972)'),
+    }),
   ).toBeTruthy()
 })

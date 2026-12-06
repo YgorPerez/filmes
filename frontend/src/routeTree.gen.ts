@@ -16,6 +16,7 @@ import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
+import { Route as OwnerBuscarRouteImport } from './routes/_owner/buscar'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
@@ -52,6 +53,7 @@ import { Route as CasasCasaPadroesRouteImport } from './routes/casas/$casa/padro
 import { Route as CasasNovaEnviarRouteImport } from './routes/casas/nova/enviar'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FeedbackSessaoEnviarRouteImport } from './routes/feedback/$sessao/enviar'
+import { Route as FilmeIdAcaoRouteImport } from './routes/filme/$id/acao'
 import { Route as ImportarPessoaIndexRouteImport } from './routes/importar/$pessoa/index'
 import { Route as ImportarPessoaAcaoRouteImport } from './routes/importar/$pessoa/acao'
 import { Route as ParticiparImportarIndexRouteImport } from './routes/participar/importar/index'
@@ -110,6 +112,11 @@ const TraktRoute = TraktRouteImport.update({
 const OwnerIndexRoute = OwnerIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerBuscarRoute = OwnerBuscarRouteImport.update({
+  id: '/buscar',
+  path: '/buscar',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
@@ -293,6 +300,11 @@ const FeedbackSessaoEnviarRoute = FeedbackSessaoEnviarRouteImport.update({
   path: '/feedback/$sessao/enviar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FilmeIdAcaoRoute = FilmeIdAcaoRouteImport.update({
+  id: '/filme/$id/acao',
+  path: '/filme/$id/acao',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ImportarPessoaIndexRoute = ImportarPessoaIndexRouteImport.update({
   id: '/importar/$pessoa/',
   path: '/importar/$pessoa/',
@@ -435,6 +447,7 @@ export interface FileRoutesByFullPath {
   '/participar': typeof ParticiparRouteWithChildren
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/buscar': typeof OwnerBuscarRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -466,6 +479,7 @@ export interface FileRoutesByFullPath {
   '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
@@ -502,6 +516,7 @@ export interface FileRoutesByTo {
   '/entrar': typeof EntrarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/buscar': typeof OwnerBuscarRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -534,6 +549,7 @@ export interface FileRoutesByTo {
   '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
@@ -573,6 +589,7 @@ export interface FileRoutesById {
   '/participar': typeof ParticiparRouteWithChildren
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/_owner/buscar': typeof OwnerBuscarRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -605,6 +622,7 @@ export interface FileRoutesById {
   '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
+  '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
@@ -645,6 +663,7 @@ export interface FileRouteTypes {
     | '/participar'
     | '/saude'
     | '/trakt'
+    | '/buscar'
     | '/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -676,6 +695,7 @@ export interface FileRouteTypes {
     | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/indicar/enviar'
@@ -712,6 +732,7 @@ export interface FileRouteTypes {
     | '/entrar'
     | '/saude'
     | '/trakt'
+    | '/buscar'
     | '/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -744,6 +765,7 @@ export interface FileRouteTypes {
     | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/indicar/enviar'
@@ -782,6 +804,7 @@ export interface FileRouteTypes {
     | '/participar'
     | '/saude'
     | '/trakt'
+    | '/_owner/buscar'
     | '/_owner/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -814,6 +837,7 @@ export interface FileRouteTypes {
     | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
+    | '/filme/$id/acao'
     | '/importar/$pessoa/acao'
     | '/participar/importar/enviar'
     | '/participar/indicar/enviar'
@@ -870,6 +894,7 @@ export interface RootRouteChildren {
   CasasCasaPadroesRoute: typeof CasasCasaPadroesRoute
   CasasNovaEnviarRoute: typeof CasasNovaEnviarRoute
   FeedbackSessaoEnviarRoute: typeof FeedbackSessaoEnviarRoute
+  FilmeIdAcaoRoute: typeof FilmeIdAcaoRoute
   ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
   PessoasPessoaAcaoRoute: typeof PessoasPessoaAcaoRoute
   PessoasNovaEnviarRoute: typeof PessoasNovaEnviarRoute
@@ -934,6 +959,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof OwnerIndexRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/buscar': {
+      id: '/_owner/buscar'
+      path: '/buscar'
+      fullPath: '/buscar'
+      preLoaderRoute: typeof OwnerBuscarRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/operacoes': {
@@ -1188,6 +1220,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeedbackSessaoEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/filme/$id/acao': {
+      id: '/filme/$id/acao'
+      path: '/filme/$id/acao'
+      fullPath: '/filme/$id/acao'
+      preLoaderRoute: typeof FilmeIdAcaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/importar/$pessoa/': {
       id: '/importar/$pessoa/'
       path: '/importar/$pessoa'
@@ -1367,6 +1406,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface OwnerRouteChildren {
+  OwnerBuscarRoute: typeof OwnerBuscarRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerCasasNovaRoute: typeof OwnerCasasNovaRoute
@@ -1389,6 +1429,7 @@ interface OwnerRouteChildren {
 }
 
 const OwnerRouteChildren: OwnerRouteChildren = {
+  OwnerBuscarRoute: OwnerBuscarRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerIndexRoute: OwnerIndexRoute,
   OwnerCasasNovaRoute: OwnerCasasNovaRoute,
@@ -1472,6 +1513,7 @@ const rootRouteChildren: RootRouteChildren = {
   CasasCasaPadroesRoute: CasasCasaPadroesRoute,
   CasasNovaEnviarRoute: CasasNovaEnviarRoute,
   FeedbackSessaoEnviarRoute: FeedbackSessaoEnviarRoute,
+  FilmeIdAcaoRoute: FilmeIdAcaoRoute,
   ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,
   PessoasPessoaAcaoRoute: PessoasPessoaAcaoRoute,
   PessoasNovaEnviarRoute: PessoasNovaEnviarRoute,

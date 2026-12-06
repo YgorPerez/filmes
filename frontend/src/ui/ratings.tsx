@@ -33,6 +33,8 @@ import {
 } from './rating-draft'
 import { RatingDisc } from './person-marks'
 import { RATINGS } from './ratings.copy'
+import { FilmTitle } from './kit/film-title'
+import { foundTitle } from './search-items'
 import { buttonVariants } from './kit/button-variants'
 import { Button } from './shadcn/button'
 
@@ -57,6 +59,8 @@ export type LoadCard = (film: string) => Promise<FilmCard | null>
 type CardFilm = {
   id: string
   title: string
+  /** The original title when it differs from `title` (#470). */
+  originalTitle?: string | null
   year: number | null
   genres: readonly string[]
   directors: readonly string[]
@@ -92,11 +96,18 @@ function filmsLeft(
     film === undefined || taken(draft, film)
       ? undefined
       : found
-        ? { ...found, genres: [], runtime: null }
+        ? {
+            ...found,
+            title: foundTitle(found).title,
+            originalTitle: foundTitle(found).original,
+            genres: [],
+            runtime: null,
+          }
         : card?.id === film
           ? {
               id: card.id,
               title: card.title,
+              originalTitle: card.originalTitle,
               year: card.year,
               genres: [],
               directors: card.directors,
@@ -306,7 +317,7 @@ function Rating({
     left.slice(0, 2).map((f) => f.id),
   )
   const count = queue.rated + Object.keys(draft.ratings).length
-  const nameOf = (f?: CardFilm) => f && (cards[f.id]?.titlePt ?? f.title)
+  const nameOf = (f?: CardFilm) => f && (cards[f.id]?.title ?? f.title)
   const actions = taps({
     draft,
     change,
@@ -786,7 +797,7 @@ function FilmCardView({
   onRate: (rating: number) => void
   onSkip: () => void
 }) {
-  const shown = card?.titlePt ?? film.title
+  const shown = card?.title ?? film.title
   return (
     <article
       aria-label={RATINGS.queueLabel}
@@ -833,24 +844,21 @@ function CardDetails({
   card?: FilmCard | null
   titleRef: RefObject<HTMLHeadingElement | null>
 }) {
-  const shown = card?.titlePt ?? film.title
+  const shown = card?.title ?? film.title
+  const original = card ? card.originalTitle : film.originalTitle
   const directors = card?.directors ?? film.directors
   const runtime = card?.runtime ?? film.runtime
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-sm">
       <div className="flex flex-col gap-2xs">
-        <h2
-          ref={titleRef}
+        <FilmTitle
+          as="h2"
+          titleRef={titleRef}
           tabIndex={-1}
-          className="font-display text-title outline-none"
-        >
-          {shown}
-        </h2>
-        {shown !== film.title && (
-          <p className="text-meta font-light text-ink-2">
-            {RATINGS.original(film.title)}
-          </p>
-        )}
+          title={shown}
+          original={original}
+          titleClassName="font-display text-title outline-none"
+        />
       </div>
       <Meta
         parts={[

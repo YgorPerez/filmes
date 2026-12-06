@@ -37,6 +37,7 @@ import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { ShareSessionLink } from './session-link-share'
 import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
+import { FilmTitle } from './kit/film-title'
 
 /** "Contar como foi": the Session's Feedback form. */
 function FeedbackLink({ session }: { session: string }) {
@@ -581,7 +582,11 @@ function Tape({ page }: { page: CartazPage }) {
         {session.returned}
       </h2>
       {title ? (
-        <p className="font-display text-title">{title}</p>
+        <FilmTitle
+          as="p"
+          title={title}
+          titleClassName="font-display text-title"
+        />
       ) : (
         <p className="font-display text-title">{session.returnedNothing}</p>
       )}
