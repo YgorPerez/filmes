@@ -57,6 +57,7 @@ const PAGE: CartazPage = {
 const meta = {
   component: SessionList,
   args: {
+    viewer: 'bruno',
     sessions: [
       CLOSED,
       { ...OPEN, version: 2, additions: ['chegou a Rosa'] },

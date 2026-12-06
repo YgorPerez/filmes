@@ -40,15 +40,17 @@ const FILL = [
 const classOf = (classes: string[], person: Person) =>
   classes[(person.color - 1) % classes.length]
 
-/** A label's slot, the plot's height and the margins round it, in px. */
+/** A label's slot, the plot's height and the margins round it, in px. The
+ * side margin is half a label ("20 nov"), so the first and last are whole. */
 const STEP = 56
 const PLOT = 120
 const PAD = 14
+const SIDE = 24
 const BOTTOM = 18
 
 /** Where a point goes: its slot and its height between 0 and `max`. */
 const at = (index: number, value: number, max: number) => ({
-  x: PAD + index * STEP,
+  x: SIDE + index * STEP,
   y: PAD + PLOT - (max > 0 ? (value / max) * PLOT : 0),
 })
 
@@ -122,7 +124,7 @@ export function LineChart({
   const top =
     max ??
     Math.max(0, ...series.flatMap((one) => one.values.map((v) => v ?? 0)))
-  const width = PAD * 2 + Math.max(labels.length - 1, 0) * STEP
+  const width = SIDE * 2 + Math.max(labels.length - 1, 0) * STEP
   const height = PAD + PLOT + PAD + BOTTOM
   return (
     <figure className="m-0 flex flex-col gap-sm">
@@ -151,7 +153,7 @@ export function LineChart({
               key={index}
               className="fill-ink-2 text-tab"
               textAnchor="middle"
-              x={PAD + index * STEP}
+              x={SIDE + index * STEP}
               y={height - 4}
             >
               {label}

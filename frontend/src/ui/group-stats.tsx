@@ -1,0 +1,338 @@
+import type { GroupChosenFilm, GroupStats } from '@filmes/engine'
+import { sessionPath, SESSIONS_PATH } from '#/content/session-paths'
+import type { GroupStatsPage } from '#/platform/group-stats'
+import { shortDate } from './dates'
+import { ImportsFrame } from './imports'
+import { BarList } from './kit/bar-list'
+import { ChartTable } from './kit/chart-table'
+import { FilmCover } from './kit/film-cover'
+import { LineChart } from './kit/line-chart'
+import { PageHead } from './kit/page-head'
+import { Avatar } from './kit/person'
+import { Slip } from './kit/slip'
+import { StatTile } from './kit/stat-tile'
+import { Alert } from './kit/status'
+import { NewSessionLink } from './session-parts'
+import { GROUP_STATS, percent } from './group-stats.copy'
+
+// A group's Estatísticas (#623, map #586), at `/estatisticas/grupo?p=a,b`:
+// over the Sessions every Pessoa asked was in, the tiles (Sessions, told,
+// films chosen, versions), the Filmes escolhidos with each reaction, who
+// Puxou a escolha, the films most Trocado, the Climas and Restrições asked,
+// each one's Satisfação after every told Session, her Aposta hit rate and
+// the Compatibilidade of each pair. Each Pessoa keeps one colour, by her
+// order in the address.
+
+interface Member {
+  readonly slug: string
+  readonly name: string
+  readonly color: number
+  readonly initial: string
+}
+
+const membersOf = (people: GroupStatsPage['people']): Member[] =>
+  people.map((p, index) => ({
+    ...p,
+    color: index + 1,
+    initial: p.name.charAt(0).toUpperCase(),
+  }))
+
+/** Her name by slug, the slug for someone the page does not know. */
+const nameIn = (members: readonly Member[]) => (slug: string) =>
+  members.find((m) => m.slug === slug)?.name ?? slug
+
+export function GroupStatsScreen({
+  slugs,
+  page,
+}: {
+  /** The slugs asked, for the title when the engine cannot run. */
+  slugs: readonly string[]
+  /** Null when the engine cannot run here. */
+  page: GroupStatsPage | null
+}) {
+  const members = membersOf(
+    page?.people ?? slugs.map((slug) => ({ slug, name: slug })),
+  )
+  const names = members.map((m) => m.name)
+  return (
+    <ImportsFrame back={GROUP_STATS.back} backTo={SESSIONS_PATH}>
+      <PageHead
+        title={GROUP_STATS.title(names)}
+        lead={GROUP_STATS.lead(names)}
+      />
+      {page === null ? (
+        <Alert>{GROUP_STATS.unavailable}</Alert>
+      ) : page.stats.sessions === 0 ? (
+        <div className="flex flex-col items-start gap-md">
+          <p className="text-ink-2">{GROUP_STATS.empty(names)}</p>
+          <NewSessionLink>{GROUP_STATS.newSession}</NewSessionLink>
+        </div>
+      ) : (
+        <Sections stats={page.stats} covers={page.covers} members={members} />
+      )}
+    </ImportsFrame>
+  )
+}
+
+function Sections({
+  stats,
+  covers,
+  members,
+}: {
+  stats: GroupStats
+  covers: GroupStatsPage['covers']
+  members: readonly Member[]
+}) {
+  const name = nameIn(members)
+  const group = members.length > 1
+  return (
+    <>
+      <Tiles stats={stats} />
+      <Chosen chosen={stats.chosen} covers={covers} name={name} />
+      {stats.pickedBy.length > 0 && (
+        <Slip
+          id="puxou"
+          title={GROUP_STATS.pickedBy.title}
+          lead={GROUP_STATS.pickedBy.lead}
+        >
+          <BarList
+            caption={GROUP_STATS.pickedBy.caption}
+            items={stats.pickedBy.map((p) => ({
+              label: name(p.name),
+              value: p.count,
+            }))}
+          />
+        </Slip>
+      )}
+      {stats.mostSwapped.length > 0 && (
+        <Slip
+          id="trocados"
+          title={GROUP_STATS.swapped.title}
+          lead={GROUP_STATS.swapped.lead}
+        >
+          <BarList
+            caption={GROUP_STATS.swapped.caption}
+            items={stats.mostSwapped.slice(0, 10).map((s) => ({
+              label: `${s.title ?? GROUP_STATS.chosen.untitled} (${GROUP_STATS.swapped.by(s.by.map((b) => name(b.name)))})`,
+              value: s.count,
+              poster: covers[s.film] ?? null,
+            }))}
+          />
+        </Slip>
+      )}
+      <Counts id="climas" copy={GROUP_STATS.moods} counts={stats.moods} />
+      <Counts
+        id="restricoes"
+        copy={GROUP_STATS.constraints}
+        counts={stats.constraints}
+      />
+      {group && <Satisfaction points={stats.satisfaction} members={members} />}
+      <Bets bets={stats.bets} members={members} />
+      {group && <Compatibility pairs={stats.compatibility} members={members} />}
+    </>
+  )
+}
+
+function Tiles({ stats }: { stats: GroupStats }) {
+  const { tiles } = GROUP_STATS
+  return (
+    <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
+      <StatTile value={stats.sessions} label={tiles.sessions(stats.sessions)} />
+      <StatTile
+        value={stats.withFeedback}
+        label={tiles.told(stats.withFeedback)}
+      />
+      <StatTile
+        value={stats.chosen.length}
+        label={tiles.chosen(stats.chosen.length)}
+      />
+      <StatTile value={stats.versionsPerSession} label={tiles.versions} />
+    </div>
+  )
+}
+
+function Chosen({
+  chosen,
+  covers,
+  name,
+}: {
+  chosen: readonly GroupChosenFilm[]
+  covers: GroupStatsPage['covers']
+  name: (slug: string) => string
+}) {
+  const copy = GROUP_STATS.chosen
+  return (
+    <Slip id="escolhidos" title={copy.title} lead={copy.lead}>
+      {chosen.length === 0 ? (
+        <p className="text-ink-2">{copy.none}</p>
+      ) : (
+        <ol aria-label={copy.caption} className="flex flex-col gap-md">
+          {chosen.map((c) => (
+            <li key={c.session} className="flex items-center gap-sm">
+              <FilmCover
+                small
+                title={c.title ?? copy.untitled}
+                poster={covers[c.film] ?? null}
+              />
+              <div className="flex min-w-0 flex-col gap-2xs">
+                <a
+                  href={sessionPath(c.session)}
+                  className="font-medium text-ink text-pretty"
+                >
+                  {c.title ?? copy.untitled}
+                </a>
+                <span className="text-meta text-ink-2">
+                  {[
+                    shortDate(c.date),
+                    ...c.reactions.map(
+                      (r) =>
+                        `${name(r.person)} ${copy.reaction(r.rating, r.reaction)}`,
+                    ),
+                  ].join(' · ')}
+                </span>
+                {c.pickedBy.length > 0 && (
+                  <span className="text-meta text-ink-2">
+                    {copy.pickedBy(c.pickedBy.map(name))}
+                  </span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Slip>
+  )
+}
+
+function Counts({
+  id,
+  copy,
+  counts,
+}: {
+  id: string
+  copy: { title: string; caption: string }
+  counts: GroupStats['moods']
+}) {
+  if (counts.length === 0) return null
+  return (
+    <Slip id={id} title={copy.title}>
+      <BarList
+        caption={copy.caption}
+        items={counts.map((c) => ({ label: c.name, value: c.count }))}
+      />
+    </Slip>
+  )
+}
+
+/** One label per point, without the year of the latest; a day with two
+ * Sessions gets "· 2" on the second, so every row of the table is its own. */
+const pointLabels = (dates: readonly string[]) => {
+  const seen = new Map<string, number>()
+  const latest = Number(dates.at(-1)?.slice(0, 4))
+  return dates.map((date) => {
+    const label = shortDate(date, latest)
+    const n = (seen.get(label) ?? 0) + 1
+    seen.set(label, n)
+    return n === 1 ? label : `${label} · ${n}`
+  })
+}
+
+function Satisfaction({
+  points,
+  members,
+}: {
+  points: GroupStats['satisfaction']
+  members: readonly Member[]
+}) {
+  const copy = GROUP_STATS.satisfaction
+  return (
+    <Slip id="satisfacao" title={copy.title} lead={copy.lead}>
+      {points.length === 0 ? (
+        <p className="text-ink-2">{copy.none}</p>
+      ) : (
+        <LineChart
+          caption={copy.caption}
+          head={copy.head}
+          labels={pointLabels(points.map((p) => p.date))}
+          max={1}
+          format={percent}
+          series={members.map((person) => ({
+            person,
+            values: points.map(
+              (p) =>
+                p.people.find((one) => one.person === person.slug)
+                  ?.satisfaction ?? null,
+            ),
+          }))}
+        />
+      )}
+    </Slip>
+  )
+}
+
+function Bets({
+  bets,
+  members,
+}: {
+  bets: GroupStats['bets']
+  members: readonly Member[]
+}) {
+  const copy = GROUP_STATS.bets
+  return (
+    <Slip id="apostas" title={copy.title} lead={copy.lead}>
+      <ul className="flex flex-col gap-sm">
+        {members.map((person) => {
+          const bet = bets.find((b) => b.person === person.slug)
+          return (
+            <li key={person.slug} className="flex items-center gap-sm">
+              <Avatar person={person} />
+              <span className="font-medium">{person.name}</span>
+              <span className="text-meta text-ink-2 tabular-nums">
+                {bet === undefined || bet.rate === null
+                  ? copy.none
+                  : copy.rate(bet.successes, bet.failures, bet.rate)}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </Slip>
+  )
+}
+
+function Compatibility({
+  pairs,
+  members,
+}: {
+  pairs: GroupStats['compatibility']
+  members: readonly Member[]
+}) {
+  const copy = GROUP_STATS.compatibility
+  const cell = (a: Member, b: Member) => {
+    if (a.slug === b.slug) return '—'
+    const pair = pairs.find(
+      ({ people: [x, y] }) =>
+        (x === a.slug && y === b.slug) || (x === b.slug && y === a.slug),
+    )
+    return pair === undefined
+      ? copy.few
+      : copy.cell(pair.agreement, pair.shared)
+  }
+  return (
+    <Slip id="compatibilidade" title={copy.title} lead={copy.lead}>
+      <div
+        aria-label={copy.caption}
+        className="overflow-x-auto"
+        role="region"
+        tabIndex={0}
+      >
+        <ChartTable
+          visible
+          caption={copy.caption}
+          head={[copy.corner, ...members.map((m) => m.name)]}
+          rows={members.map((a) => [a.name, ...members.map((b) => cell(a, b))])}
+        />
+      </div>
+    </Slip>
+  )
+}
