@@ -15,6 +15,7 @@ const meta = {
         moods: ['leve'],
         maxDuration: 120,
         noSlow: true,
+        minRating: 8,
         similar: ['tt9006701'],
       },
       moods: ['leve', 'tenso', 'terror', 'conhecido', 'desconhecido'],

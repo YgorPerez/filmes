@@ -93,6 +93,40 @@ describe('each kind of field alone', () => {
   })
 
   test.each([
+    ['nota 8 ou mais', 8],
+    ['nota acima de 7,5', 7.5],
+    ['com nota mínima 9', 9],
+    ['nota 8.5 pra cima no IMDb', 8.5],
+    ['bem avaliado', 8],
+    ['filmes bem avaliados', 8],
+  ])('Nota mínima: "%s" is %d', async (text, rating) => {
+    expect(await fields(useFixture(), text)).toEqual({ minRating: rating })
+  })
+
+  test('a Nota mínima reads as its Restrição, and one off the steps is not read', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'nota 8 ou mais')
+    expect(reading.understood).toEqual([
+      {
+        field: 'minRating',
+        words: 'nota 8 ou mais',
+        label: 'nota 8+ no IMDb',
+        request: { minRating: 8 },
+      },
+    ])
+
+    expect((await read(fixture, 'nota 8,3')).request).toEqual({})
+    expect((await read(fixture, 'nota 6')).request).toEqual({})
+  })
+
+  test('"muito conhecido" stays the Clima of popularity', async () => {
+    expect(await fields(useFixture(), 'muito conhecido')).toEqual({
+      moods: ['conhecido'],
+    })
+  })
+
+  test.each([
     ['tem criança de 7', 7],
     ['com uma criança de 7 anos', 7],
     ['criança de sete anos', 7],

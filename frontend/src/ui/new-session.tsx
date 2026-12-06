@@ -3,6 +3,7 @@ import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
   MAX_CHILD_AGE,
+  MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   type SessionRequestForm,
@@ -250,7 +251,15 @@ const ruleChoice = (rule: Asked['rule']) =>
 /** The refusals about a field under "Mais opções", which opens to show
  * it. */
 const DETAILS_REFUSALS: ReadonlySet<SessionRequestRefusal> =
-  new Set<SessionRequestRefusal>(['de', 'quantos', 'anos', 'crianca', 'pedido'])
+  new Set<SessionRequestRefusal>([
+    'de',
+    'quantos',
+    'anos',
+    'crianca',
+    'nota',
+    'votos',
+    'pedido',
+  ])
 
 /** Whether the draft set a field under "Mais opções": then it comes
  * open, so what "Ler" or the Dono filled stays in sight. */
@@ -262,6 +271,8 @@ const detailsAsked = (asked: Asked) =>
     asked.language,
     asked.child,
     asked.by,
+    asked.minRating,
+    asked.minVotes,
   ].some((value) => value !== undefined) ||
   Boolean(asked.unseen || asked.noSlow || asked.noSad) ||
   (asked.noMoods?.length ?? 0) > 0 ||
@@ -292,12 +303,15 @@ function limitsOf(data: FormData): string[] {
   const noMoods = data.getAll('sem-climas').map(String)
   const onlyMoods = data.getAll('so-climas').map(String)
   const child = fieldText(data, 'crianca')
+  const rating = fieldText(data, 'nota-minima')
   const more = [
     filled('desde') || filled('ate'),
     filled('idioma'),
     listed(data, 'gatilhos').length > 0,
+    filled('votos-minimos'),
   ].filter(Boolean).length
   return [
+    rating === '' ? null : night.minRating(Number(rating)),
     onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
     noMoods.length > 0 ? night.noMoods(noMoods) : null,
     data.has('sem-lento') ? night.noSlow : null,
@@ -933,6 +947,49 @@ function ChildAndYears({ asked }: { asked: Asked }) {
   )
 }
 
+const MIN_RATING_OPTIONS = [
+  { value: '', label: SESSIONS.form.minRatingNone },
+  ...MIN_RATINGS.map((rating) => ({
+    value: String(rating),
+    label: SESSIONS.form.minRatingChoice(rating),
+  })),
+]
+
+/** The vote counts offered; one asked that is not among them (by the
+ * chat) is offered too, so editing keeps it. */
+const MIN_VOTES = [10_000, 50_000, 100_000, 500_000]
+
+const minVotesOptions = (asked: number | undefined) => [
+  { value: '', label: SESSIONS.form.minVotesNone },
+  ...[...new Set([...MIN_VOTES, ...(asked === undefined ? [] : [asked])])]
+    .toSorted((a, b) => a - b)
+    .map((votes) => ({
+      value: String(votes),
+      label: SESSIONS.form.minVotesChoice(votes),
+    })),
+]
+
+/** The Nota mínima and the votes on the IMDb, side by side (#648). */
+function Popularity({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  return (
+    <div className={grid}>
+      <SelectField
+        name="nota-minima"
+        label={form.minRating}
+        options={MIN_RATING_OPTIONS}
+        defaultValue={inputValue(asked.minRating) ?? ''}
+      />
+      <SelectField
+        name="votos-minimos"
+        label={form.minVotes}
+        options={minVotesOptions(asked.minVotes)}
+        defaultValue={inputValue(asked.minVotes) ?? ''}
+      />
+    </div>
+  )
+}
+
 export function Constraints({
   asked,
   noMoods,
@@ -965,6 +1022,7 @@ export function Constraints({
         chosen={asked.noMoods}
       />
       <ChildAndYears asked={asked} />
+      <Popularity asked={asked} />
       <TextField
         name="idioma"
         label={form.language}
