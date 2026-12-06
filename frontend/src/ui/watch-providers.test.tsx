@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // "Onde assistir" (#482): the services that offer the film in Brazil, by
 // kind, the link out to TMDB's watch page and JustWatch's line.
 import { cleanup, render, screen, within } from '@testing-library/react'

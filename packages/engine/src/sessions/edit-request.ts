@@ -54,8 +54,8 @@ export type SessionRequestEdit = Pick<
   | 'withPeople'
   | 'watchlistOnly'
   | 'seriesOrder'
-  | 'panel'
   | 'onlyOurs'
+  | 'panel'
   | 'exceptions'
 > & {
   readonly moods: ReadonlyArray<string>

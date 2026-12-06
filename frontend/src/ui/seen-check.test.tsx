@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Quem já viu? (#543): a poster grid per Presente with few Notas, one tap
 // per film and an optional Nota, posted as a plain form.
 import { cleanup, render, screen, within } from '@testing-library/react'

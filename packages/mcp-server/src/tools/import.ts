@@ -68,7 +68,7 @@ export default defineTool({
       .min(1)
       .optional()
       .describe(
-        'o texto inteiro do movies.json do TV Time Liberator que a Pessoa mandou (de dentro do tv-time-export.zip); o gdpr-data.zip do TV Time não, que sobe só pelo app',
+        'o texto inteiro do movies.json do TV Time Liberator que a Pessoa mandou (de dentro do tv-time-export.zip), ou de um arquivo do export do próprio app do TV Time (tvtime-movies.csv, tvtime-series-episodes.csv, tvtime-series.json...), um por chamada; o gdpr-data.zip do TV Time não, que sobe só pelo app',
       ),
     netflixCsv: z
       .string()

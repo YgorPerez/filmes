@@ -49,6 +49,7 @@ vi.mock('./kit/film-search', () => ({
           films: [GODFATHER],
           people: [],
           genres: [],
+          shows: [],
           series: [],
         },
       })
@@ -68,6 +69,7 @@ vi.mock('./kit/film-search', () => ({
         ],
         people: [],
         genres: [],
+        shows: [],
         series: [],
       },
     })

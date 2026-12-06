@@ -28,7 +28,7 @@ import type { RuleName } from '../recommendation/rule.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { currentVersion, readSession } from './file.ts'
-import type { RecommendSessionRequest } from './open.ts'
+import { storedKind, type RecommendSessionRequest } from './open.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
@@ -106,7 +106,8 @@ const fromStored = (
 }
 
 /** The request a version of a Session asked (its Presentes, Regra,
- * Climas, words, duration and stored Restrições), without the Session. */
+ * Climas, words, duration, kind, Painel and stored Restrições), without
+ * the Session. */
 export const versionRequest = (
   version: YamlMapping,
 ): Mutable<RecommendSessionRequest> => {
@@ -125,6 +126,7 @@ export const versionRequest = (
   if (typeof words === 'string') request.request = words
   const max = numberOr(json(get(context, 'max_duration')))
   if (max !== undefined) request.maxDuration = max
+  if (storedKind(context) === 'show') request.kind = 'show'
   const panel = json(get(context, 'panel'))
   if (typeof panel === 'object' && panel !== null && !Array.isArray(panel))
     request.panel = panel as Panel

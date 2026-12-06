@@ -1,5 +1,6 @@
 import type { Billboard as BillboardModel, BillboardLine } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
+import { useTitleKind } from './billboard-kind'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
@@ -48,6 +49,7 @@ export function AgainstMark() {
  * the page's head, and the key is for who asks. A tap outside or Esc
  * closes it, and so does opening the ⋯ menu (`kit/dismiss.ts`). */
 export function Legend() {
+  const kind = useTitleKind()
   return (
     <details
       ref={closeOnOutside}
@@ -71,7 +73,7 @@ export function Legend() {
           ))}
         </ul>
         <p>
-          <AgainstMark /> {BILLBOARD.againstLegend}
+          <AgainstMark /> {BILLBOARD.againstLegend(kind)}
         </p>
       </div>
     </details>

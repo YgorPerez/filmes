@@ -39,6 +39,7 @@ export {
   type EntityMatch,
   type FilmMatch,
   type FilmRef,
+  type ShowMatch,
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
@@ -117,6 +118,11 @@ export {
   type SeriesFilm,
   type ViewerFact,
 } from './catalog/film-page.ts'
+export type {
+  PageEpisode,
+  ShowPageProgress,
+  ShowSeason,
+} from './catalog/show-page.ts'
 export {
   NAME_ROLES,
   namePage,
@@ -401,6 +407,10 @@ export {
   type ToldReaction,
 } from './sessions/told.ts'
 export {
+  feedbackEpisodes,
+  type ShowEpisodes,
+} from './sessions/show-episodes.ts'
+export {
   listSessions,
   openSession,
   openSessions,
@@ -521,6 +531,16 @@ export {
   type HouseholdSession,
   type MemberSatisfaction,
 } from './households/history.ts'
+export {
+  householdProgress,
+  markHouseholdEpisodes,
+  unmarkHouseholdEpisodes,
+  type HouseholdProgressResult,
+  type HouseholdShowProgress,
+  type MarkHouseholdEpisodesInput,
+  type MarkHouseholdEpisodesResult,
+  type UnmarkHouseholdEpisodesInput,
+} from './households/episodes.ts'
 export {
   COLLECTION_FORMATS,
   type CollectionFormat,
@@ -1229,6 +1249,11 @@ export {
   type RatingQueueRequest,
 } from './people/rating.ts'
 export {
+  ratingProgress,
+  type RatingProgress,
+  type RatingProgressRequest,
+} from './people/rating-progress.ts'
+export {
   recordSeenBatch,
   SEEN_CHECK_SOURCE,
   type SeenBatchInput,
@@ -1253,11 +1278,6 @@ export {
   sessionAsksRequest,
 } from './sessions/ask-request.ts'
 export {
-  ratingProgress,
-  type RatingProgress,
-  type RatingProgressRequest,
-} from './people/rating-progress.ts'
-export {
   tasteSummary,
   type TasteSummary,
   type TasteSummaryRequest,
@@ -1274,6 +1294,24 @@ export type {
   TasteFilm,
   TasteItem,
 } from './people/taste-analysis.ts'
+export {
+  markEpisodes,
+  progress,
+  showEpisodes,
+  unmarkEpisode,
+  unmarkEpisodes,
+  type EpisodeJson,
+  type FinishedShow,
+  type MarkEpisodesInput,
+  type MarkEpisodesResult,
+  type ProgressResult,
+  type ShowEpisodesResult,
+  type ShowProgress,
+  type UnmarkEpisodeInput,
+  type UnmarkEpisodeResult,
+  type UnmarkEpisodesInput,
+  type UnmarkEpisodesResult,
+} from './episodes/actions.ts'
 export {
   expandSeed,
   SEED_EXPANSION,

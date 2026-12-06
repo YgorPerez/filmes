@@ -25,6 +25,29 @@ import { Button } from './shadcn/button'
 // links the sources' credits. On `/entrar` the bar and the footer take the
 // card's 464px, so "filmes" sits over the card's left edge.
 
+/** Under the title: the refusal, the deleted Conta, or the lead. */
+function LoginLead({
+  refusal,
+  deleted,
+}: {
+  refusal: LoginRefusal | undefined
+  deleted: boolean
+}) {
+  if (refusal)
+    return (
+      <Alert className="bg-surface text-evidence">
+        {LOGIN.refusals[refusal]}
+      </Alert>
+    )
+  return deleted ? (
+    <p role="status" className="text-balance">
+      {LOGIN.deleted}
+    </p>
+  ) : (
+    <p className="text-balance">{LOGIN.lead}</p>
+  )
+}
+
 /** `deleted`: she just deleted her Conta (#606), and the page says so. */
 export function Login({
   refusal,
@@ -59,17 +82,7 @@ export function Login({
             <h1 id="entrar" className="font-display text-counter-title">
               {LOGIN.title}
             </h1>
-            {refusal ? (
-              <Alert className="bg-surface text-evidence">
-                {LOGIN.refusals[refusal]}
-              </Alert>
-            ) : deleted ? (
-              <p role="status" className="text-balance">
-                {LOGIN.deleted}
-              </p>
-            ) : (
-              <p className="text-balance">{LOGIN.lead}</p>
-            )}
+            <LoginLead refusal={refusal} deleted={deleted} />
             <a
               href="/auth/google"
               className={buttonVariants({ className: 'sm:self-start' })}

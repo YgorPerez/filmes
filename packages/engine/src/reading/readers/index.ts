@@ -9,6 +9,7 @@ import { byReader } from './by.ts'
 import { childReader } from './child.ts'
 import { countReader } from './count.ts'
 import { durationReader } from './duration.ts'
+import { kindReader } from './kind.ts'
 import { householdReader } from './household.ts'
 import { languageReader } from './language.ts'
 import { minRatingReader } from './min-rating.ts'
@@ -31,6 +32,7 @@ import { yearReader } from './year.ts'
 export const READERS: ReadonlyArray<Reader> = [
   attendeesReader,
   byReader,
+  kindReader,
   // Before the Climas: a genre noun alone is claimed by both, and the only
   // Clima wins the tie (#532).
   onlyMoodsReader,

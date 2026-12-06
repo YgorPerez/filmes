@@ -1,0 +1,158 @@
+import type { FilmPage, PageEpisode, ShowPageProgress } from '@filmes/engine'
+import type { ShowDone } from '#/content/show-progress'
+import { SEASONS_ANCHOR, SHOW_MARK_PATH } from '#/content/show-progress'
+import { buttonVariants } from './kit/button-variants'
+import { Icon } from './kit/icon'
+import { PostForm } from './kit/post-form'
+import { ShowDoneStatus, ShowFormFields } from './show-progress'
+import { personTarget } from './show-form-target'
+import { SHOW_SEASONS } from './show-seasons.copy'
+
+// A Série de TV's seasons on its title page (#529): each season's episodes
+// (code, title, year and runtime), the ones the viewer watched marked, where
+// she stopped and the next episode, and on each episode after the last she
+// watched a "Marcar até aqui" that marks every episode up to it, "sem data"
+// (#520's route, coming back here). Specials are not listed: the Progresso
+// leaves them out, and nothing marks up to one.
+
+const minutes = (n: number | null) => (n === null ? null : `${n}min`)
+
+/** Where she is in the show, above the seasons. */
+function Where({ progress }: { progress: ShowPageProgress }) {
+  const { last, next } = progress
+  if (next === null)
+    return <p className="font-semibold">{SHOW_SEASONS.finished(last)}</p>
+  return (
+    <div className="flex flex-col gap-2xs">
+      <p className="text-meta text-ink-2">
+        {last === null ? SHOW_SEASONS.notStarted : SHOW_SEASONS.stopped(last)}
+      </p>
+      <p className="font-semibold">
+        {SHOW_SEASONS.next(next.code, next.title)}
+      </p>
+    </div>
+  )
+}
+
+/** The form that marks every episode up to `episode` for `person`. */
+function MarkUpTo({
+  episode,
+  person,
+  page,
+}: {
+  episode: PageEpisode
+  person: string
+  page: FilmPage
+}) {
+  return (
+    <PostForm action={SHOW_MARK_PATH} className="shrink-0">
+      {(busy) => (
+        <>
+          <ShowFormFields
+            target={personTarget(person, 'titulo')}
+            show={page.id}
+          />
+          <input type="hidden" name="ate" value={episode.episode} />
+          <button
+            type="submit"
+            disabled={busy}
+            aria-label={SHOW_SEASONS.markLabel(episode.code, page.title)}
+            className={buttonVariants({ variant: 'link' })}
+          >
+            {busy ? SHOW_SEASONS.marking : SHOW_SEASONS.mark}
+          </button>
+        </>
+      )}
+    </PostForm>
+  )
+}
+
+function EpisodeRow({
+  episode,
+  seen,
+  markable,
+  page,
+}: {
+  episode: PageEpisode
+  seen: boolean
+  markable: boolean
+  page: FilmPage
+}) {
+  return (
+    <li className="flex items-center justify-between gap-md border-b border-dashed border-rule py-xs last:border-b-0">
+      <div className="flex min-w-0 flex-col">
+        <span className="flex items-center gap-xs">
+          <span className="font-display text-meta-strong">{episode.code}</span>
+          <span className="truncate">{episode.title}</span>
+          {seen && (
+            <span className="inline-flex items-center gap-2xs text-meta text-ink-2">
+              <Icon name="check" className="size-[14px]" />
+              {SHOW_SEASONS.watched}
+            </span>
+          )}
+        </span>
+        <span className="text-meta text-ink-2">
+          {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
+        </span>
+      </div>
+      {markable && page.viewer && (
+        <MarkUpTo episode={episode} person={page.viewer.person} page={page} />
+      )}
+    </li>
+  )
+}
+
+/** The seasons of `page`, a show, with the viewer's place and, with
+ * `done`, what her last marking did. */
+export function ShowSeasons({
+  page,
+  done,
+}: {
+  page: FilmPage
+  done?: ShowDone
+}) {
+  const progress = page.viewer?.progress ?? null
+  const watched = new Set(progress?.watched ?? [])
+  const order = page.seasons.flatMap((s) => s.episodes.map((e) => e.episode))
+  const after = progress?.next ? order.indexOf(progress.next.episode) : -1
+  return (
+    <section
+      id={SEASONS_ANCHOR}
+      aria-labelledby={`${SEASONS_ANCHOR}-titulo`}
+      className="flex scroll-mt-2xl flex-col gap-lg"
+    >
+      <h2
+        id={`${SEASONS_ANCHOR}-titulo`}
+        className="font-display text-label text-ink-2 uppercase"
+      >
+        {SHOW_SEASONS.title}
+      </h2>
+      {done && page.viewer && (
+        <ShowDoneStatus
+          done={done}
+          title={page.title}
+          target={personTarget(page.viewer.person, 'titulo')}
+        />
+      )}
+      {progress && <Where progress={progress} />}
+      {page.seasons.map((season) => (
+        <div key={season.number} className="flex flex-col gap-xs">
+          <h3 className="font-display text-row-title">
+            {SHOW_SEASONS.season(season.number)}
+          </h3>
+          <ul aria-label={SHOW_SEASONS.season(season.number)}>
+            {season.episodes.map((episode) => (
+              <EpisodeRow
+                key={episode.episode}
+                episode={episode}
+                seen={watched.has(episode.episode)}
+                markable={after >= 0 && order.indexOf(episode.episode) >= after}
+                page={page}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  )
+}

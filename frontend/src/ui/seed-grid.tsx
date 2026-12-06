@@ -18,8 +18,9 @@ import { SEED_GRID } from './seed-grid.copy'
 // picks a tile for "Parecido com" (the form's `parecido`, which the grid
 // shares with the Catálogo search) and opens, right after it, the 3 most
 // similar films (`expandSeed`, once per tile); a second tap lets it go. At
-// the engine's maximum (5) the other tiles dim. Above the grid, "Sua
-// escolha" with a badge to let each pick go. A film the search took and
+// the engine's maximum (5) the other tiles dim. On a night of Séries de TV
+// (the form's `tipo`, #531) the tiles are shows, loaded again when the kind
+// changes. Above the grid, "Sua escolha" with a badge to let each pick go. A film the search took and
 // the grid does not show comes first, with its title on the cover. It
 // needs the JavaScript: before it, "Parecido com" is the field of ids.
 // The grid asks the server only once its section comes near the screen
@@ -84,7 +85,13 @@ const insertAfter = (
   return [...tiles.slice(0, at), ...fresh, ...tiles.slice(at)]
 }
 
-/** The grid as the server answered it for the Presentes `key`. */
+/** Films or Séries de TV, as the Recomendação the grid seeds (#531). */
+type Kind = 'film' | 'show'
+
+/** The kind as the server functions take it: nothing for films. */
+const kindParam = (kind: Kind) => (kind === 'show' ? { kind } : {})
+
+/** The grid as the server answered it for the Presentes and kind `key`. */
 type Answered = { key: string; grid: Loaded | 'refused' }
 
 /** The grid for the Presentes `attendees`, the picks `chosen` first,
@@ -94,11 +101,13 @@ function useLoaded(
   attendees: readonly string[],
   chosen: readonly ChosenFilm[],
   loaders: SeedLoaders,
+  kind: Kind,
   near: boolean,
 ) {
   const [answered, setAnswered] = useState<Answered | null>(null)
   const expanded = useRef(new Set<string>())
-  const key = attendees.join(',')
+  const people = attendees.join(',')
+  const key = people === '' ? '' : `${kind}:${people}`
   const picks = useEffectEvent(() => chosen.slice(0, 5).map((film) => film.id))
   useEffect(() => {
     if (key === '' || !near) return
@@ -108,8 +117,13 @@ function useLoaded(
       expanded.current = new Set()
       setAnswered({ key, grid })
     }
+    const [asked = 'film', names = ''] = key.split(':')
     loaders
-      .grid({ attendees: key.split(','), picked: picks() })
+      .grid({
+        attendees: names.split(','),
+        picked: picks(),
+        ...kindParam(asked as Kind),
+      })
       .then((answer) => show('tiles' in answer ? answer : 'refused'))
       .catch(() => show('refused'))
     return () => {
@@ -132,18 +146,22 @@ export function useSeedGrid({
   take,
   drop,
   loaders,
+  kind = 'film',
 }: {
   attendees: readonly string[]
   chosen: readonly ChosenFilm[]
   take: (film: ChosenFilm) => void
   drop: (id: string) => void
   loaders: SeedLoaders
+  /** Films (the default) or Séries de TV (#531). */
+  kind?: Kind
 }) {
   const { near, watch } = useNearScreen()
   const { loaded, setTiles, key, expanded } = useLoaded(
     attendees,
     chosen,
     loaders,
+    kind,
     near,
   )
   const tiles = typeof loaded === 'object' && loaded ? loaded.tiles : []
@@ -152,13 +170,20 @@ export function useSeedGrid({
     if (expanded.current.has(tile.id)) return
     expanded.current.add(tile.id)
     const shown = tiles.map((t) => t.id)
-    loaders.expand({ attendees: [...attendees], filmId: tile.id, shown }).then(
-      (answer) => {
-        if (!('tiles' in answer)) return
-        setTiles((now) => insertAfter(now, tile.id, answer.tiles))
-      },
-      () => undefined,
-    )
+    loaders
+      .expand({
+        attendees: [...attendees],
+        filmId: tile.id,
+        shown,
+        ...kindParam(kind),
+      })
+      .then(
+        (answer) => {
+          if (!('tiles' in answer)) return
+          setTiles((now) => insertAfter(now, tile.id, answer.tiles))
+        },
+        () => undefined,
+      )
   }
   const onToggle = (tile: GridTile) => {
     if (chosen.some((film) => film.id === tile.id)) return drop(tile.id)
@@ -177,6 +202,7 @@ export function useSeedGrid({
             : ('ready' as const),
     tiles: [...pickedTiles(chosen, tiles), ...tiles],
     maxPicks,
+    kind,
     onToggle,
     onRemove: drop,
     watch,
@@ -277,10 +303,23 @@ function Tile({
 }
 
 /** The grid's state as the Dono reads it, before the tiles. */
-function Waiting({ state }: { state: 'noAttendees' | 'loading' }) {
+function Waiting({
+  state,
+  kind,
+}: {
+  state: 'noAttendees' | 'loading'
+  kind: Kind
+}) {
+  const shows = kind === 'show'
   return (
     <p className="text-meta text-ink-2">
-      {state === 'noAttendees' ? SEED_GRID.noAttendees : SEED_GRID.loading}
+      {state === 'noAttendees'
+        ? shows
+          ? SEED_GRID.showNoAttendees
+          : SEED_GRID.noAttendees
+        : shows
+          ? SEED_GRID.showLoading
+          : SEED_GRID.loading}
     </p>
   )
 }
@@ -293,6 +332,7 @@ export function SeedGrid({
   onToggle,
   onRemove,
   watch,
+  kind,
 }: ReturnType<typeof useSeedGrid> & { chosen: readonly ChosenFilm[] }) {
   const heading = useId()
   if (state === 'refused') return null
@@ -306,7 +346,7 @@ export function SeedGrid({
     >
       <div className="flex flex-col gap-xs">
         <h3 id={heading} className="font-display text-field-label">
-          {SEED_GRID.title}
+          {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
         </h3>
         <p className="text-meta text-ink-2">{SEED_GRID.lead}</p>
       </div>
@@ -330,7 +370,7 @@ export function SeedGrid({
           ))}
         </ul>
       ) : (
-        <Waiting state={state} />
+        <Waiting state={state} kind={kind} />
       )}
     </section>
   )

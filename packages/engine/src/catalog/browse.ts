@@ -1,7 +1,8 @@
 // The Galeria (#554, map #452): one page of the whole Catálogo, filtered and
 // in a fixed order, for browsing. The nota-7 floor and the vote minimum are
 // Recomendação rules, so they do not apply here; every filter is optional and
-// they combine with AND. Read-only and open to any Dono.
+// they combine with AND. A page is of one kind, films unless it asks for
+// Séries de TV (#531). Read-only and open to any Dono.
 //
 // Pages follow an opaque cursor: the sort, the last film's sort key and its
 // id, so a page starts right after the last one with no repeat and no gap
@@ -14,6 +15,7 @@ import { moodMembership } from '../recommendation/constraints/only-mood.ts'
 import { readMoods, resolveMoods, type Mood } from '../recommendation/moods.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
+import type { TitleKind } from '../recommendation/candidates.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -44,7 +46,16 @@ export type BrowseSort = (typeof BROWSE_SORTS)[number]
 export const BROWSE_LIMIT = 24
 export const BROWSE_LIMIT_MAX = 60
 
+/** The Galeria's two kinds of title (#531): never mixed on a page. */
+const BROWSE_KINDS = [
+  'film',
+  'show',
+] as const satisfies ReadonlyArray<TitleKind>
+
 export interface BrowseRequest extends ShelfRequest {
+  /** Films (the default) or Séries de TV (#531), as a Recomendação: one
+   * kind a page. */
+  readonly kind?: TitleKind
   /** IMDb genres as `generos_imdb` names them ("Drama"): any of them. */
   readonly genres?: ReadonlyArray<string>
   /** Climas of `moods.toml`, by name: a film of any of them, by the test of
@@ -203,8 +214,11 @@ function filtersOf(
   person: string | null,
   clauses: ReadonlyArray<Clause>,
 ): { where: string[]; params: Array<string | number> } {
-  const where = clauses.map((clause) => clause.sql)
-  const params = clauses.flatMap((clause) => clause.params)
+  const where = ['f.kind = ?', ...clauses.map((clause) => clause.sql)]
+  const params: Array<string | number> = [
+    request.kind ?? 'film',
+    ...clauses.flatMap((clause) => clause.params),
+  ]
   const genres = request.genres ?? []
   if (genres.length > 0) {
     where.push(
@@ -283,6 +297,8 @@ const checked = (
     const sort = request.sort ?? 'votes'
     if (!BROWSE_SORTS.includes(sort))
       return yield* invalid(`a ordem é uma de: ${BROWSE_SORTS.join(', ')}`)
+    if (request.kind !== undefined && !BROWSE_KINDS.includes(request.kind))
+      return yield* invalid(`o tipo é um de: ${BROWSE_KINDS.join(', ')}`)
     const limit = request.limit ?? BROWSE_LIMIT
     if (!Number.isInteger(limit) || limit < 1 || limit > BROWSE_LIMIT_MAX)
       return yield* invalid(`o limite da página vai de 1 a ${BROWSE_LIMIT_MAX}`)
@@ -329,7 +345,7 @@ const rowsAfter =
           `SELECT f.id, f.titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos,
                     ${key} AS chave
              FROM filmes f
-             ${page.length === 0 ? '' : `WHERE ${page.join(' AND ')}`}
+             WHERE ${page.join(' AND ')}
              ORDER BY chave ${desc ? 'DESC' : 'ASC'}, f.id
              LIMIT ?`,
           ...pageParams,
@@ -370,7 +386,7 @@ const countOf = (where: ReadonlyArray<string>, params: Params) =>
     const counted = yield* (yield* Sqlite).read((db) =>
       db.get(
         `SELECT count(*) AS n FROM filmes f
-         ${where.length === 0 ? '' : `WHERE ${where.join(' AND ')}`}`,
+         WHERE ${where.join(' AND ')}`,
         ...params,
       ),
     )

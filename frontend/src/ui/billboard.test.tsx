@@ -620,7 +620,7 @@ describe('the Cartaz shows, a section’s reason once (#346), and no film', () =
 
   it('that nothing passed the Restrições', () => {
     render(<Billboard billboard={{ ...MODEL, films: [] }} />)
-    expect(screen.getByText(BILLBOARD.empty)).toBeTruthy()
+    expect(screen.getByText(BILLBOARD.empty())).toBeTruthy()
     expect(screen.queryByRole('form')).toBeNull()
   })
 })
@@ -1287,7 +1287,7 @@ describe('the Cartaz, what weighs against a film (#272)', () => {
       `Você: já viu ${BILLBOARD.against}Letterboxd do Bruno`,
     )
     expect(
-      screen.getByText(BILLBOARD.againstLegend, { exact: false }),
+      screen.getByText(BILLBOARD.againstLegend(), { exact: false }),
     ).toBeTruthy()
   })
 

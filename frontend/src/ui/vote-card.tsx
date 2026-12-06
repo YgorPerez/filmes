@@ -107,7 +107,6 @@ export function VoteCard({
 }) {
   const titleId = useId()
   const style = cardStyle(top, behind)
-  const poster = film.card?.poster ?? null
   return (
     <article
       aria-labelledby={top ? titleId : undefined}
@@ -122,18 +121,7 @@ export function VoteCard({
       style={style}
       className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-panel bg-surface-2 text-center font-display text-page-title text-balance text-ink-2 select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
-      <PosterCover
-        src={poster}
-        title={film.title}
-        alt=""
-        sizes="(min-width: 540px) 460px, 95vw"
-        load={top ? 'priority' : 'eager'}
-        fallback={
-          <span aria-hidden="true" className="mb-[40%] px-2xl">
-            {film.title}
-          </span>
-        }
-      />
+      <CardPoster film={film} top={top !== undefined} />
       {top?.stamp && <Stamp vote={top.stamp} near={top.near} />}
       <div className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-case-ink">
         <CardText
@@ -142,18 +130,41 @@ export function VoteCard({
           heading={top?.heading}
           prediction={ownPrediction(film, viewer)}
         />
-        {top && (
-          <button
-            type="button"
-            onClick={top.open}
-            aria-label={VOTES.more}
-            className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink"
-          >
-            <Icon name="arrowUp" className="size-6" />
-          </button>
-        )}
+        {top && <MoreButton open={top.open} />}
       </div>
     </article>
+  )
+}
+
+/** The whole poster, larger than the card's; the title without one. */
+function CardPoster({ film, top }: { film: Film; top: boolean }) {
+  return (
+    <PosterCover
+      src={film.card?.poster ?? null}
+      title={film.title}
+      alt=""
+      sizes="(min-width: 540px) 460px, 95vw"
+      load={top ? 'priority' : 'eager'}
+      fallback={
+        <span aria-hidden="true" className="mb-[40%] px-2xl">
+          {film.title}
+        </span>
+      }
+    />
+  )
+}
+
+/** The way to the film's full sheet. */
+function MoreButton({ open }: { open: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={open}
+      aria-label={VOTES.more}
+      className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink"
+    >
+      <Icon name="arrowUp" className="size-6" />
+    </button>
   )
 }
 

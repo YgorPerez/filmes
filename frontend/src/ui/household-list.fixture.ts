@@ -49,6 +49,7 @@ export const SEARCHED: SearchAnswer = {
     people: [],
     genres: [],
     series: [],
+    shows: [],
   },
 }
 

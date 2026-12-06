@@ -36,6 +36,41 @@ function TextField({ text }: { text?: string }) {
   )
 }
 
+/** The comments, oldest first, each with what the viewer may do to it;
+ * the empty line when there is none. */
+function CommentList({
+  comments,
+  owner,
+  viewer,
+  back,
+  editing,
+  moderation,
+}: {
+  comments: readonly PublicCommentJson[]
+  owner: string
+  viewer: string | null
+  back: string
+  editing?: string
+  moderation?: (comment: PublicCommentJson) => ReactNode
+}) {
+  if (comments.length === 0) return <p className="text-ink-2">{COPY.empty}</p>
+  return (
+    <ol className="flex flex-col">
+      {comments.map((said) => (
+        <Comment
+          key={said.id}
+          said={said}
+          editing={said.id === editing}
+          mine={said.author === viewer}
+          removable={said.author === viewer || owner === viewer}
+          back={back}
+          moderation={viewer === null ? null : moderation?.(said)}
+        />
+      ))}
+    </ol>
+  )
+}
+
 export function CommentThread({
   target,
   comments,
@@ -69,23 +104,14 @@ export function CommentThread({
       className="flex scroll-mt-2xl flex-col gap-lg"
     >
       <ThreadTitle total={total} />
-      {comments.length === 0 ? (
-        <p className="text-ink-2">{COPY.empty}</p>
-      ) : (
-        <ol className="flex flex-col">
-          {comments.map((said) => (
-            <Comment
-              key={said.id}
-              said={said}
-              editing={said.id === editing}
-              mine={said.author === viewer}
-              removable={said.author === viewer || owner === viewer}
-              back={back}
-              moderation={viewer === null ? null : moderation?.(said)}
-            />
-          ))}
-        </ol>
-      )}
+      <CommentList
+        comments={comments}
+        owner={owner}
+        viewer={viewer}
+        back={back}
+        {...(editing !== undefined && { editing })}
+        {...(moderation !== undefined && { moderation })}
+      />
       {more && <p className="text-meta text-ink-2">{COPY.more}</p>}
       {viewer !== null && (
         <NewComment

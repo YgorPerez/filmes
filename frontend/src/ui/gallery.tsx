@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  GALLERY_PATH,
   filtersOn,
+  galleryHref,
+  gallerySearch,
   type GallerySearch,
 } from '#/content/gallery-search'
 import type { NominationSession } from '#/content/gallery-nominate'
@@ -36,7 +37,29 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // by hand, by keyboard, and puts the focus on its first poster. The count
 // stays in sight: on the phone it sits in a strip that sticks to the top
 // with the button that opens the filters in a sheet; from 900px the
-// filters are a column at the left.
+// filters are a column at the left. Above them, "Filmes" and "Séries"
+// (#531): two links, since a page is of one kind, which keep the other
+// filters; the filters form carries the kind along.
+
+/** The words of the page's kind: films or Séries de TV (#531). */
+const wordsOf = (search: GallerySearch) =>
+  search.tipo === 'serie'
+    ? {
+        list: GALLERY.shows,
+        count: GALLERY.showCount,
+        more: GALLERY.moreShows,
+        empty: GALLERY.showsEmpty,
+      }
+    : {
+        list: GALLERY.films,
+        count: GALLERY.count,
+        more: GALLERY.more,
+        empty: GALLERY.empty,
+      }
+
+/** The query with only its kind: the plain Galeria of that kind. */
+const kindOnly = (search: GallerySearch): { tipo?: 'serie' } =>
+  search.tipo === undefined ? {} : { tipo: search.tipo }
 
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
 const posterAnchor = (n: number) => `filme-${n}`
@@ -51,10 +74,10 @@ const COLUMNS: GridColumns = [
 /** A row of posters before it is measured: the 2:3 tape and its lines. */
 const POSTER_ROW = 260
 
-/** "Mais filmes", or "Procurar mais" when the streaming filter stopped at
- * the reach before the page was full (#559). */
-const moreWords = (stopped: boolean) => ({
-  more: stopped ? GALLERY.lookMore : GALLERY.more,
+/** "Mais filmes" (or "Mais séries", `more`), or "Procurar mais" when the
+ * streaming filter stopped at the reach before the page was full (#559). */
+const moreWords = (stopped: boolean, more: string) => ({
+  more: stopped ? GALLERY.lookMore : more,
   loading: GALLERY.loadingMore,
   failed: GALLERY.moreFailed,
   retry: GALLERY.retry,
@@ -62,6 +85,7 @@ const moreWords = (stopped: boolean) => ({
 
 function Grid({
   films,
+  label,
   focusOn,
   onEnd,
   seen,
@@ -71,6 +95,8 @@ function Grid({
   nominations,
 }: {
   films: GalleryView['films']
+  /** "Filmes" or "Séries". */
+  label: string
   seen: SeenMarks
   lists: WatchlistMarks
   /** The script is on and can post a Já vi, a "Quero ver" and an
@@ -100,7 +126,7 @@ function Grid({
       columns={COLUMNS}
       estimateRow={POSTER_ROW}
       onEnd={onEnd}
-      label={GALLERY.films}
+      label={label}
       className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
       renderItem={(film, i) => (
         <GalleryPoster
@@ -136,17 +162,21 @@ function Grid({
 function GoLink({
   href,
   go,
+  current = false,
   className,
   children,
 }: {
   href: string
   go?: () => void
+  /** The page it links to is this one. */
+  current?: boolean
   className: string
   children: ReactNode
 }) {
   return (
     <a
       href={href}
+      aria-current={current ? 'page' : undefined}
       onClick={
         go &&
         ((event) => {
@@ -178,7 +208,7 @@ function CountBar({
         className="font-display text-row-title tabular-nums"
       >
         {gallery.streaming === undefined
-          ? GALLERY.count(gallery.total)
+          ? wordsOf(search).count(gallery.total)
           : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
       </p>
       <button
@@ -205,16 +235,25 @@ function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
   )
 }
 
-/** No film on the page, and the way back to the whole Galeria; under a
- * streaming service that stopped at the reach, none found yet. */
-function Empty({ stopped, go }: { stopped: boolean; go?: () => void }) {
+/** No film on the page, and the way back to the whole Galeria of its
+ * kind; under a streaming service that stopped at the reach, none found
+ * yet. */
+function Empty({
+  search,
+  stopped,
+  go,
+}: {
+  search: GallerySearch
+  stopped: boolean
+  go?: () => void
+}) {
   return (
     <div className="flex flex-col items-start gap-md">
       <p className="font-display text-row-title">
-        {stopped ? GALLERY.emptySoFar : GALLERY.empty}
+        {stopped ? GALLERY.emptySoFar : wordsOf(search).empty}
       </p>
       <GoLink
-        href={GALLERY_PATH}
+        href={galleryHref(kindOnly(search))}
         go={go}
         className={buttonVariants({ variant: 'option' })}
       >
@@ -306,22 +345,25 @@ function Results({
 }) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
+  const words = wordsOf(search)
   // Scrolling asks for the next page, but not past a streaming page that
   // stopped at the reach (each looks up 200 films), nor again after one
   // that failed: those wait for the button.
   const auto = more && !stopped && !more.failed ? more.more : undefined
   return (
-    <section
-      aria-label={GALLERY.films}
-      className="flex min-w-0 flex-col gap-xl"
-    >
+    <section aria-label={words.list} className="flex min-w-0 flex-col gap-xl">
       <CountBar gallery={gallery} search={search} />
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
-        <Empty stopped={stopped} go={go && (() => go({}))} />
+        <Empty
+          search={search}
+          stopped={stopped}
+          go={go && (() => go(kindOnly(search)))}
+        />
       ) : (
         <Grid
           films={gallery.films}
+          label={words.list}
           focusOn={focusOn}
           onEnd={auto}
           seen={seen}
@@ -334,7 +376,7 @@ function Results({
       {gallery.more && more && (
         <MoreButton
           more={more}
-          words={moreWords(stopped)}
+          words={moreWords(stopped, words.more)}
           onMore={() => {
             setFocusOn(gallery.films.length + 1)
             more.more()
@@ -342,6 +384,43 @@ function Results({
         />
       )}
     </section>
+  )
+}
+
+/** "Filmes" and "Séries" (#531): links to the same filters of the other
+ * kind, from the first page; the page's own is the current one. */
+function KindSwitch({
+  search,
+  go,
+}: {
+  search: GallerySearch
+  go?: (next: GallerySearch) => void
+}) {
+  const kinds = [
+    [GALLERY.films, undefined],
+    [GALLERY.shows, 'serie'],
+  ] as const
+  return (
+    <nav aria-label={GALLERY.kinds} className="flex gap-xs">
+      {kinds.map(([label, tipo]) => {
+        const next = { ...search, tipo }
+        const current = search.tipo === tipo
+        return (
+          <GoLink
+            key={label}
+            href={galleryHref(next)}
+            go={go && (() => go(gallerySearch(next)))}
+            current={current}
+            className={buttonVariants({
+              variant: 'option',
+              className: current ? 'border-ink bg-ink text-surface' : '',
+            })}
+          >
+            {label}
+          </GoLink>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -380,6 +459,7 @@ export function GalleryScreen({
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY.title} lead={GALLERY.lead} />
+      <KindSwitch search={search} go={onSearch} />
       <GalleryShelves
         search={search}
         topRated={gallery.options.topRated.size}
@@ -389,6 +469,7 @@ export function GalleryScreen({
         <GalleryFilters
           options={gallery.options}
           search={search}
+          keep={kindOnly(search)}
           onSearch={onSearch}
         />
         <Results

@@ -44,6 +44,58 @@ export const LoadingMore: Story = {
   },
 }
 
+/** The Séries de TV (#531): "Séries" is the current kind, and the count
+ * and the grid say séries. */
+export const Shows: Story = {
+  args: {
+    gallery: {
+      ...GALLERY_PAGE,
+      films: [
+        {
+          id: 'tt9050701',
+          title: 'Vila Serena',
+          year: 2019,
+          rating: '8,4',
+          poster: null,
+          seen: null,
+          watchlist: null,
+        },
+        {
+          id: 'tt9050702',
+          title: 'O Vale Calado',
+          year: 2023,
+          rating: '8,1',
+          poster: null,
+          seen: 8,
+          watchlist: null,
+        },
+        {
+          id: 'tt9050703',
+          title: 'Estação Norte',
+          year: 2015,
+          rating: '7,6',
+          poster: null,
+          seen: null,
+          watchlist: null,
+        },
+      ],
+      total: 3,
+      more: false,
+    },
+    search: { tipo: 'serie' },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('3 séries')).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Séries', current: 'page' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Vila Serena (2019)' }),
+    ).toBeVisible()
+  },
+}
+
 /** No film passes the filters: the way back to the whole Galeria. */
 export const Empty: Story = {
   args: {

@@ -13,6 +13,7 @@ type Link =
   | 'genre'
   | 'cinematography'
   | 'producer'
+  | 'creator'
 type Level = 'none' | 'low' | 'normal' | 'high'
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
 type Strength = 'strong' | 'moderate' | 'weak' | 'guess'
@@ -431,11 +432,19 @@ export const PERSON = {
     cast: 'elenco',
     cinematography: 'fotografia',
     producer: 'produção',
+    creator: 'criação',
     series: 'série',
     genre: 'gênero',
   } satisfies Record<Link, string>,
   linkGroups: {
-    people: ['director', 'writer', 'cast', 'cinematography', 'producer'],
+    people: [
+      'director',
+      'writer',
+      'cast',
+      'cinematography',
+      'producer',
+      'creator',
+    ],
     film: ['series', 'genre'],
   } satisfies Record<'people' | 'film', readonly Link[]>,
   levels: {

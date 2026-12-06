@@ -1,0 +1,33 @@
+{
+  "request": {
+    "path": "/sync/history",
+    "body": {
+      "episodes": [
+        {
+          "ids": {
+            "imdb": "tt9050715"
+          },
+          "watched_at": "2026-11-20T12:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "response": {
+    "added": {
+      "movies": 0,
+      "episodes": 0
+    },
+    "not_found": {
+      "movies": [],
+      "shows": [],
+      "seasons": [],
+      "episodes": [
+        {
+          "ids": {
+            "imdb": "tt9050715"
+          }
+        }
+      ]
+    }
+  }
+}

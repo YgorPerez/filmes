@@ -36,6 +36,16 @@ describe('browse_catalog', () => {
     assert.deepEqual(ids(byId), ['tt9000105', 'tt9053003'])
   })
 
+  test('kind show browses the Séries de TV; films otherwise (#531)', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const shows = await c.ok('browse_catalog', { kind: 'show' })
+    const films = await c.ok('browse_catalog', { since: 2019, until: 2019 })
+
+    assert.deepEqual(ids(shows), ['tt9050701', 'tt9050702', 'tt9050703'])
+    assert.ok(!ids(films).includes('tt9050701'))
+  })
+
   test('a country and a language by name or by Wikidata item', async () => {
     const c = await connect(useFixture(), 'bruno')
 

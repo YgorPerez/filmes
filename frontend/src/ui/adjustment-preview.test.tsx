@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The preview of an Ajuste (#544): the two lists with the films that leave
 // and enter, and "Salvar" or "Cancelar".
 import { cleanup, render, screen } from '@testing-library/react'

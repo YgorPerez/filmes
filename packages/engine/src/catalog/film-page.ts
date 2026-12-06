@@ -42,6 +42,12 @@ import { sessionDuration } from '../sessions/file.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import { criticsLines } from '../recommendation/critics.ts'
 import { filmDetails, type FilmDetails } from './film-details.ts'
+import {
+  showPageProgress,
+  titleKindPart,
+  type ShowPageProgress,
+  type ShowSeason,
+} from './show-page.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { displayTitleSql } from './title.ts'
@@ -132,10 +138,18 @@ export interface FilmPageViewer {
   } | null
   /** Her Evidence on the film, the strongest first; empty: "sem fato". */
   readonly lines: ReadonlyArray<FilmPageLine>
+  /** Her place in a Série de TV (#529); null on a film. */
+  readonly progress: ShowPageProgress | null
 }
 
 export interface FilmPage {
   readonly id: string
+  /** A film or a Série de TV (#529): the page serves both. */
+  readonly kind: 'film' | 'show'
+  /** The year a show ended; null for a film or a show still running. */
+  readonly endYear: number | null
+  /** A show's seasons with their episodes; empty for a film. */
+  readonly seasons: ReadonlyArray<ShowSeason>
   /** The Brazilian title (`titulo_br`), else TMDB's pt-BR title, else
    * the original. */
   readonly title: string
@@ -355,8 +369,11 @@ const viewerOf = (
         evidence.push(...(yield* signal.forPerson(round, person)))
     const prediction = (yield* predictRatings(round, person)).get(id)
     const ten = rating === undefined ? null : num(rating, 'nota') * 2
+    const kind = round.candidates.get(id)?.kind
     return {
       person,
+      progress:
+        kind === 'show' ? yield* showPageProgress(db, person, id) : null,
       rating:
         rating === undefined || ten === null
           ? null
@@ -421,6 +438,25 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
     }
   })
 
+/** The film's year, runtime, rating and votes, as the page says them. */
+const numbersOf = (film: Candidate) => ({
+  year: film.year,
+  runtime: film.runtimeMinutes,
+  duration: film.runtimeMinutes ? sessionDuration(film.runtimeMinutes) : null,
+  imdbRating: film.imdbRating,
+  imdbRatingText:
+    film.imdbRating === null ? null : imdbRatingLabel(film.imdbRating),
+  votes: film.votes,
+  votesText: votesText(film.votes),
+})
+
+/** The lines a film signal (the awards, the curated lists) gives the
+ * film, each once. */
+const linesOf = (signal: typeof awards, round: Round) =>
+  Effect.map(signal.forFilm!(round), (lines) => [
+    ...new Set(lines.map((e) => e.text)),
+  ])
+
 const catalogPage = (
   request: FilmPageRequest,
 ): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
@@ -443,12 +479,6 @@ const catalogPage = (
           film,
           request.viewer === undefined ? [] : [request.viewer],
         )
-        const awardLines = [
-          ...new Set((yield* awards.forFilm!(round)).map((e) => e.text)),
-        ]
-        const listLines = [
-          ...new Set((yield* curatedLists.forFilm!(round)).map((e) => e.text)),
-        ]
         const fromTmdb =
           header.poster !== null ||
           header.title !== film.title ||
@@ -456,26 +486,18 @@ const catalogPage = (
           trailer !== null
         return {
           id: film.id,
+          ...(yield* titleKindPart(db, film)),
           title: header.title,
           originalTitle: header.originalTitle,
-          year: film.year,
-          runtime: film.runtimeMinutes,
-          duration: film.runtimeMinutes
-            ? sessionDuration(film.runtimeMinutes)
-            : null,
+          ...numbersOf(film),
           imdbUrl: header.imdbUrl,
-          imdbRating: film.imdbRating,
-          imdbRatingText:
-            film.imdbRating === null ? null : imdbRatingLabel(film.imdbRating),
-          votes: film.votes,
-          votesText: votesText(film.votes),
           genres: header.genres,
           directors: yield* people(db, film.id, 'diretor'),
           writers: yield* people(db, film.id, 'roteiro'),
           cast: yield* cast(db, film.id),
           series: yield* series(db, film.id),
-          awards: awardLines,
-          curatedLists: listLines,
+          awards: yield* linesOf(awards, round),
+          curatedLists: yield* linesOf(curatedLists, round),
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,
           synopsis: synopsis?.text ?? null,
           synopsisLanguage: synopsis?.language ?? null,

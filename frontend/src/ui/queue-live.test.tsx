@@ -209,6 +209,7 @@ it('finds the film by its Brazilian title in the Catálogo search (#479)', () =>
             people: [],
             genres: [],
             series: [],
+            shows: [],
           },
         },
       }}

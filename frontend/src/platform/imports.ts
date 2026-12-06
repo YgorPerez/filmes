@@ -165,6 +165,12 @@ export type ImportDone = {
   watchlist?: number
   /** Trakt, IMDb, Simkl or TV Time films the Catalog could not resolve. */
   outside?: number
+  /** Trakt (#514) and TV Time (#517): Séries de TV with a new Nota or on
+   * the watchlist, and episodes new in her history, apart from the films. */
+  shows?: number
+  episodes?: number
+  /** Trakt by the API (#515): a list of her shows did not answer. */
+  showsMissing?: boolean
   /** Netflix: the series episodes the file left out (#644). */
   series?: number
 }
@@ -286,6 +292,8 @@ function runImport(
         (r) => ({
           ...filed('trakt', r),
           outside: r.unresolved.length,
+          shows: sum(r.newShowFacts),
+          episodes: r.episodes.new,
         }),
       )
     case 'imdb':
@@ -309,9 +317,12 @@ function runImport(
         run(syncTrakt({ person, user: action.user ?? undefined, author })),
         (r): ImportDone => ({
           // Trakt refused her grant: read by her username instead.
-          notice: r.warnings === undefined ? 'sincronizado' : 'reconectar',
+          notice: r.revoked === true ? 'reconectar' : 'sincronizado',
           ...counted(r.newFacts, r.changes),
           outside: r.unresolved.length,
+          shows: sum(r.newShowFacts),
+          episodes: r.episodes.new,
+          ...(r.showsMissing === true && { showsMissing: true }),
         }),
       )
     case 'tvtime':
@@ -320,6 +331,8 @@ function runImport(
         (r) => ({
           ...filed('tvtime', r),
           outside: r.outsideCatalog.length,
+          shows: r.newShowFacts.watchlist,
+          episodes: r.episodes.new,
         }),
       )
     case 'netflix':
@@ -587,7 +600,10 @@ export async function importAction(
       iguais: done.repeated || undefined,
       lista: done.watchlist || undefined,
       fora: done.outside,
-      series: done.series || undefined,
+      series: done.shows || undefined,
+      episodios: done.episodes || undefined,
+      semseries: done.showsMissing ? 1 : undefined,
+      seriesfora: done.series || undefined,
     })}`,
   )
 }

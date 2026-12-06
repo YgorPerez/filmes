@@ -67,6 +67,7 @@ describe('SearchScreen', () => {
             people: [],
             genres: [],
             series: [],
+            shows: [],
           },
         }}
       />,
