@@ -50,6 +50,12 @@ export {
 } from './catalog/film-card.ts'
 export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
 export {
+  contentNotes,
+  type ContentNote,
+  type ContentNotes,
+  type ContentNotesRequest,
+} from './catalog/content-notes.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
