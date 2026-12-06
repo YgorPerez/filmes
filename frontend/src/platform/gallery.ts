@@ -11,6 +11,7 @@ import {
   type BrowseOptions,
   type BrowsePage,
   type BrowseRequest,
+  type BrowseStreaming,
   type Engine,
   type Outcome,
   type SeenMark,
@@ -44,6 +45,12 @@ export interface GalleryView {
   readonly total: number
   /** Whether "Mais filmes" has a page to add. */
   readonly more: boolean
+  /** Under a streaming service (#559): how many films the pages looked
+   * at, and whether the last stopped at the reach before it was full
+   * ("Procurar mais"). */
+  readonly streaming?: BrowseStreaming
+  /** What the engine says about the filters (the streaming one off). */
+  readonly warnings?: ReadonlyArray<string>
   readonly options: BrowseOptions
 }
 
@@ -96,6 +103,19 @@ async function pagesOf(
   return pages
 }
 
+/** How far the streaming filter looked, from the last page, and the
+ * pages' warnings, each once. */
+function streamingOf(
+  pages: ReadonlyArray<BrowsePage>,
+): Pick<GalleryView, 'streaming' | 'warnings'> {
+  const streaming = pages.at(-1)?.streaming
+  const warnings = [...new Set(pages.flatMap((page) => page.warnings ?? []))]
+  return {
+    ...(streaming !== undefined && { streaming }),
+    ...(warnings.length > 0 && { warnings }),
+  }
+}
+
 /** The Galeria `search` asks for, as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in
  * the rating mode, #569), or null when the engine cannot run here. */
@@ -131,6 +151,7 @@ export async function galleryPage(
     })),
     total: pages[0]?.total ?? 0,
     more: pages.at(-1)?.next != null,
+    ...streamingOf(pages),
     options,
   }
 }

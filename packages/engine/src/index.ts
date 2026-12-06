@@ -55,6 +55,10 @@ export {
   type BrowseRequest,
   type BrowseSort,
 } from './catalog/browse.ts'
+export {
+  type BrowseService,
+  type BrowseStreaming,
+} from './catalog/browse-streaming.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   filmCard,
