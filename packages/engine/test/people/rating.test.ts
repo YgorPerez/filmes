@@ -9,6 +9,7 @@ import {
   filmCard,
   personRate,
   personRatingsOf,
+  personSeenOf,
   ratingProgress,
   ratingQueue,
   tasteSummary,
@@ -184,6 +185,29 @@ describe("the Galeria's rating mode (#569)", () => {
       ['tt9000601', 4],
       ['tt9000702', null],
     ])
+  })
+
+  test('tells the Galeria (#562) which films she has seen, with the Nota in force or none', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [{ film: 'tt9000601', rating: 8 }],
+        seen: ['tt9000702'],
+      }),
+    )
+
+    expect(
+      await fixture.ok(
+        personSeenOf({
+          person: 'teo',
+          films: ['tt9000601', 'tt9000702', 'tt9000701', 'tt9000601'],
+        }),
+      ),
+    ).toEqual({ tt9000601: 8, tt9000702: 'seen' })
+    expect(
+      await fixture.ok(personSeenOf({ person: 'teo', films: [] })),
+    ).toEqual({})
   })
 
   test('says whose taste it is and how many Notas she has of the 20 the ruler reads', async () => {
