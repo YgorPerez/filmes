@@ -44,6 +44,9 @@ async function veraLoggedIn(fixture: Fixture) {
     FILMES_DATA_STORE: 'sqlite',
     FILMES_USERS_DB: fixture.usersDb,
     FILMES_HOJE: '2026-11-20',
+    // Trakt is configured: deleting disconnects hers, which she never made.
+    FILMES_TRAKT_CLIENT_ID: 'trakt-test',
+    FILMES_TRAKT_TOKEN_KEY: Buffer.alloc(32, 42).toString('base64'),
   }
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
   const engine = makeEngine(fixture.vars)
@@ -79,7 +82,7 @@ async function veraLoggedIn(fixture: Fixture) {
   return { fixture, auth, cookie, databasePath }
 }
 
-const post = (cookie: string, confirm: string, origin = ORIGIN) => {
+const post = (cookie: string, confirm: string | null, origin = ORIGIN) => {
   const handlers = Delete.options.server?.handlers as {
     POST: (ctx: { request: Request }) => Promise<Response>
   }
@@ -88,7 +91,9 @@ const post = (cookie: string, confirm: string, origin = ORIGIN) => {
       request: new Request(`${ORIGIN}/conta/excluir`, {
         method: 'POST',
         headers: { Cookie: cookie, Origin: origin },
-        body: new URLSearchParams({ confirmar: confirm }),
+        body: new URLSearchParams(
+          confirm === null ? {} : { confirmar: confirm },
+        ),
       }),
     }),
   )
@@ -136,10 +141,12 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
   expect((await post(cookie, 'vera', 'https://elsewhere.example')).status).toBe(
     403,
   )
-  const wrong = await post(cookie, 'Vera')
-  expect(wrong.headers.get('Location')).toBe(
-    '/meu-gosto/excluir-conta?erro=handle',
-  )
+  for (const confirm of ['Vera', null]) {
+    const wrong = await post(cookie, confirm)
+    expect(wrong.headers.get('Location')).toBe(
+      '/meu-gosto/excluir-conta?erro=handle',
+    )
+  }
   expect(fixture.docs.exists('people/vera.md')).toBe(true)
 
   const done = await post(cookie, 'vera')
@@ -160,4 +167,31 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
 test('a form from no login goes to the login', async () => {
   const response = await post('', 'vera')
   expect(response.headers.get('Location')).toBe('/entrar')
+})
+
+test('on the git store, the page has nothing to show and the form refuses', async () => {
+  const { auth, cookie } = await veraLoggedIn(useFixture())
+  // The app's engine, built again on the git store (every write in history).
+  vi.resetModules()
+  vi.stubEnv('FILMES_DATA_STORE', 'git')
+  const deletion = await import('./account-delete')
+  const scope = await import('./request-scope')
+  const owner = await scope.withRequestScope(() =>
+    auth.current(new Request(`${ORIGIN}/`, { headers: { Cookie: cookie } })),
+  )
+  expect(
+    await scope.withRequestScope(() => deletion.appAccountDeletion(owner!)),
+  ).toBeNull()
+  const response = await scope.withRequestScope(() =>
+    deletion.serveAccountDeletion(
+      new Request(`${ORIGIN}/conta/excluir`, {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: ORIGIN },
+        body: new URLSearchParams({ confirmar: 'vera' }),
+      }),
+    ),
+  )
+  expect(response.headers.get('Location')).toBe(
+    '/meu-gosto/excluir-conta?erro=indisponivel',
+  )
 })

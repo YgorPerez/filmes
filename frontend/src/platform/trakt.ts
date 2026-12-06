@@ -34,7 +34,7 @@ const refused = async (response: Response) => {
 }
 
 /** Back to a page; its own, as `oauth-server.ts` builds its answers. */
-export const seeOther = (location: string) =>
+const seeOther = (location: string) =>
   new Response(null, {
     status: 303,
     headers: { Location: location, 'Cache-Control': 'private, no-store' },
