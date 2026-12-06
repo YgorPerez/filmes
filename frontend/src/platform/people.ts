@@ -21,7 +21,7 @@ import {
   personState,
   personVeto,
   personView,
-  readPeople,
+  readVisiblePeople,
   readTagGroups,
   resolvePerson,
   revokeAccess,
@@ -157,7 +157,7 @@ const newOrSame = (added: boolean): PersonNotice =>
 export function peopleFromEngine(engine: Engine): People {
   return {
     list: () =>
-      chain(engine.run(readPeople), (people) =>
+      chain(engine.run(readVisiblePeople), (people) =>
         map(engine.run(peopleCounts), (counts) =>
           people.map(({ slug, name, aliases, owner }, i) => ({
             person: slug,
@@ -583,6 +583,11 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_required: 'nome',
   name_too_long: 'nome',
   not_guest: 'indisponivel',
+  // Past the Conta's quota of Pessoas (#527); the others are not met on
+  // create.
+  people_quota: 'limite-pessoas',
+  sessions_quota: 'indisponivel',
+  imports_quota: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
@@ -689,14 +694,14 @@ export const appPersonPage = (person: string, owner: Owner) =>
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const servePersonAction = (request: Request, person: string) => {
-  const { owner, origin } = appPoster(request)
+export const servePersonAction = async (request: Request, person: string) => {
+  const { owner, origin } = await appPoster(request)
   return personAction(request, person, owner, appPeople(), origin)
 }
 
 /** The create route for the app. */
-export const servePersonCreate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const servePersonCreate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return personCreateAction(request, owner, appPeople(), origin)
 }
 

@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
   answerBillboard,
@@ -17,7 +15,7 @@ import {
   recordFeedback,
   satisfactionNow,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 /** "dono" is Bruno in the fixture: he deletes. */
 const AS_DONO = { owner: 'bruno' }
@@ -59,7 +57,7 @@ test('erases the Session and its Fatos and Satisfação, including after a rebui
     AS_DONO,
   )
   expect((await sessionFacts(fixture, id)).rows).toEqual([])
-  expect(existsSync(join(fixture.data, 'sessions', `${id}.md`))).toBe(false)
+  expect(fixture.docs.exists(doc('sessions', `${id}.md`))).toBe(false)
 
   await fixture.ok(rebuild)
   expect((await sessionFacts(fixture, id)).rows).toEqual([])
@@ -78,9 +76,9 @@ test('keeps the same Fatos and Fontes while dropping the Session from the list a
     AS_DONO,
   )
   expect(await sessionFacts(fixture, id)).toEqual(before)
-  expect(
-    readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8'),
-  ).toContain('deleted_on: 2026-11-20')
+  expect(fixture.docs.read(doc('sessions', `${id}.md`))).toContain(
+    'deleted_on: 2026-11-20',
+  )
 
   await fixture.ok(rebuild)
   expect(await sessionFacts(fixture, id)).toEqual(before)

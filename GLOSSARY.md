@@ -11,12 +11,24 @@ Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com e
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
 **Dono** [owner, `owner`]:
-A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Pode haver mais de um (#131); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
+A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
 _Evitar_: usuário, admin
 
-**Acesso** [access, `grantAccess`, `revokeAccess`]:
-O e-mail do Google que faz uma Pessoa ser Dono e entrar no site e no conector. Um admin dá o Acesso a uma Pessoa que já existe e o tira na página dela; sem ele, o próximo pedido da conta é recusado, e o gosto dela fica (#166).
-_Evitar_: conta, permissão
+**Conta** [account, `Account`]:
+Quem entra no site e no conector com o Google, identificada pelo `sub` do Google, não pelo e-mail. O cadastro é aberto: criar a Conta cria também a Pessoa dela, de quem ela é Dono (`self`). A Conta fica em `users.sqlite` ([ADR 0010](docs/adr/0010-user-data-in-sqlite-on-the-vps.md)).
+_Evitar_: usuário, login, perfil
+
+**Acesso** [access, `PersonAccess`; papel [role: `self`, `keeper`]]:
+Quais Contas veem e editam uma Pessoa: `self` é a Conta que é ela, `keeper` uma Conta que cuida dela (quem a criou, como o Dono da Sessão de um convidado, ou um Dono de antes do cadastro aberto). Uma Sessão fica visível para quem tem Acesso ao Dono dela e para a Conta `self` de cada Presente (#516). Antes do cadastro aberto, o Acesso era o e-mail que um admin dava a uma Pessoa para ela ser Dono (`grantAccess`, `revokeAccess`, #166).
+_Evitar_: permissão, compartilhamento
+
+**Reivindicar** [claim, `claim`]:
+Uma Conta passar a ser a Pessoa (`self`) que já existia sem Conta, um convidado ou alguém que um Dono descreveu: pelo e-mail verificado igual no cadastro (#518) ou por um Link de reivindicação (#521). Quem cuidava dela continua `keeper`, e ela pode tirá-lo. Uma Conta cuja Pessoa já tem Notas não reivindica outra.
+_Evitar_: vincular, mesclar
+
+**Link de reivindicação** [claim link, `ClaimLink`]:
+O link assinado que um `keeper` faz para alguém Reivindicar uma Pessoa: vale uma vez, por 7 dias, e pode ser revogado (#521).
+_Evitar_: convite
 
 ## Lado público
 
