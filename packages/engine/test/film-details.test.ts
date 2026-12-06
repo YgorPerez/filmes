@@ -1,9 +1,11 @@
 // The Ficha técnica (#558): what the Catálogo knows of a film beyond its
 // card, read from the rebuilt SQLite only.
+import { appendFileSync, cpSync, existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
-import { filmDetails, Run, TMDB_ATTRIBUTION } from '../src/index.ts'
-import { useFixture } from './fixture.ts'
+import { filmDetails, rebuild, Run, TMDB_ATTRIBUTION } from '../src/index.ts'
+import { ROOT, useFixture, type Fixture } from './fixture.ts'
 import { RECORDED } from './sources/support.ts'
 
 test('a film with crew, country, language and a ClassInd row comes out with each', async () => {
@@ -182,5 +184,63 @@ test("without the TMDB key, the Catálogo's Ficha and the card's warning once", 
   expect(details[1]?.ageRating).toBeNull()
   expect(warnings).toEqual([
     'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse',
+  ])
+})
+
+/** Rebuilds the fixture over a catalog copy with the films of
+ * `tests/fixture/film_tags` (genome and MovieLens tags) and of
+ * `tests/fixture/model_tags` (Tags do modelo only). */
+const addTaggedFilms = async (fixture: Fixture): Promise<void> => {
+  const catalog = join(fixture.root, 'catalog')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  const extra = [
+    ['film_tags', 'filmes.csv'],
+    ['film_tags', 'genoma.csv'],
+    ['film_tags', 'tags_movielens.csv'],
+    ['model_tags', 'filmes.csv'],
+    ['model_tags', 'tags_do_modelo.csv'],
+  ] as const
+  for (const [folder, file] of extra) {
+    const csv = readFileSync(join(ROOT, 'tests/fixture', folder, file), 'utf8')
+    const target = join(catalog, file)
+    appendFileSync(
+      target,
+      existsSync(target) ? csv.slice(csv.indexOf('\n') + 1) : csv,
+    )
+  }
+  await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
+}
+
+test('the own tags with a label come out in order, up to 5, genome first, never a Tag do modelo', async () => {
+  const fixture = useFixture()
+  await addTaggedFilms(fixture)
+
+  const details = await fixture.ok(
+    filmDetails({
+      films: ['tt9056501', 'tt9056503', 'tt9056502', 'tt9043101'],
+    }),
+  )
+
+  expect(details.map((d) => d.tags)).toEqual([
+    // "great" is hidden and "made up tag" has no label; "melancholic" is
+    // the sixth; the MovieLens "twist ending" loses to the genome.
+    [
+      { tag: 'dark', label: 'sombrio' },
+      { tag: 'atmospheric', label: 'atmosférico' },
+      { tag: 'surreal', label: 'surreal' },
+      { tag: 'funny', label: 'engraçado' },
+      { tag: 'stylized', label: 'estilizado' },
+    ],
+    // "twist ending" is below the genome's 0.6.
+    [{ tag: 'melancholic', label: 'melancólico' }],
+    // No genome: the MovieLens tags from 3 users ("dark" has 2); "007
+    // (series)" has the label of "007", which is shown once.
+    [
+      { tag: 'atmospheric', label: 'atmosférico' },
+      { tag: '007', label: '007' },
+      { tag: 'funny', label: 'engraçado' },
+    ],
+    // Riso Solto has only Tags do modelo.
+    [],
   ])
 })
