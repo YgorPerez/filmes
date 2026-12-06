@@ -201,7 +201,7 @@ describe('import', () => {
     const report = await c.ok('import', { person: 'vera', imdbCsv: csv })
 
     assert.equal(report.person, 'vera')
-    assert.deepEqual(report.newFacts, { ratings: 3 })
+    assert.deepEqual(report.newFacts, { ratings: 3, watchlist: 0 })
     assert.deepEqual(report.outsideCatalog, [
       { film: 'tt9028501', title: 'Cais, Episódio 1' },
     ])
