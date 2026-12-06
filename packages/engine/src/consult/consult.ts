@@ -20,6 +20,11 @@ const ALLOWED: ReadonlySet<number> = new Set([
   constants.SQLITE_RECURSIVE,
 ])
 
+/** The one pragma let through: FTS5 reads `data_version` to read its
+ * index (the Catálogo search's, #469). */
+const isDataVersion = (action: number, name: string | null): boolean =>
+  action === constants.SQLITE_PRAGMA && name === 'data_version'
+
 export type ConsultValue = string | number | null
 
 export interface ConsultResult {
@@ -46,8 +51,9 @@ export const consult = (
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const denied: number[] = []
-    const authorizer = (action: number) => {
-      if (ALLOWED.has(action)) return constants.SQLITE_OK
+    const authorizer = (action: number, name: string | null) => {
+      if (ALLOWED.has(action) || isDataVersion(action, name))
+        return constants.SQLITE_OK
       denied.push(action)
       return constants.SQLITE_DENY
     }

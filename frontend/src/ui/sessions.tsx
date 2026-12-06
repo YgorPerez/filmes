@@ -30,6 +30,7 @@ import { ChosenReactions } from './billboard-chosen'
 import { Icon } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
+import { SeenCheck } from './seen-check'
 import { SessionDelete } from './session-delete'
 import { ShareSessionLink } from './session-link-share'
 import { SessionTonight } from './session-tonight'
@@ -275,9 +276,29 @@ function UnknownSession() {
   )
 }
 
+/** Quem já viu? while the Session is open (#543), hidden once the Dono
+ * pressed Pronto on this page. */
+function SessionSeenCheck({
+  page,
+  notice,
+}: {
+  page: CartazPage
+  notice?: SessionNotice
+}) {
+  if (!page.session.open || notice === 'vistos' || notice === 'vistos-nenhum')
+    return null
+  return (
+    <SeenCheck
+      people={page.seenCheck ?? []}
+      action={`${sessionPath(page.session.id)}/vistos`}
+    />
+  )
+}
+
 /** The page's head in one line (#272): the day, who was there, the
  * Dono's Votar (#376: the group swipe, as her) and the ⋯ menu with the
- * Link para os Presentes and "Contar como foi". */
+ * Link para os Presentes and "Contar como foi"; under the names, the
+ * edit buttons of an open Session (#548). */
 function SessionHead({ page }: { page: CartazPage }) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
@@ -292,6 +313,7 @@ function SessionHead({ page }: { page: CartazPage }) {
           <Avatars people={s.attendees} />
           <span className="min-w-0 truncate">{names(s.attendees)}</span>
         </p>
+        {s.open && canEditAttendees && <EditButtons id={s.id} />}
       </div>
       <div className="flex shrink-0 items-center gap-sm">
         {page.voteLink && (
@@ -305,6 +327,25 @@ function SessionHead({ page }: { page: CartazPage }) {
         {menu && <SessionMenu page={page} />}
       </div>
     </header>
+  )
+}
+
+/** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
+ * an open Session in the head itself, where the Dono looks to change the
+ * night instead of opening another Session. */
+function EditButtons({ id }: { id: string }) {
+  const option = buttonVariants({ variant: 'option' })
+  return (
+    <p className="flex flex-wrap gap-sm pt-xs">
+      <a href={`${sessionPath(id)}?editar=presentes`} className={option}>
+        <Icon name="people" />
+        {SESSIONS.session.editPeople}
+      </a>
+      <a href={sessionEditPath(id)} className={option}>
+        <Icon name="tools" />
+        {SESSIONS.session.editRequest}
+      </a>
+    </p>
   )
 }
 
@@ -485,6 +526,9 @@ const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'perguntas-descartadas',
   // A correction changes what the tape says, so it is said (#344).
   'corrigida',
+  // Quem já viu? redid the list from the grid above the Cartaz (#543).
+  'vistos',
+  'vistos-nenhum',
 ])
 
 /** A told Session opens with the tape given back (#272): the film they
@@ -804,6 +848,9 @@ function Tonight({
       confirm={attends ? { action: `${sessionPath(id)}/hoje`, post } : null}
       ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
       feedback={feedbackPath(id)}
+      details={
+        billboard.films.find((f) => f.id === tonight.film)?.details ?? null
+      }
     />
   )
 }
@@ -851,6 +898,7 @@ function SessionView({
         waiting={page.pairwise ?? []}
         post={{ onSubmit, busy }}
       />
+      <SessionSeenCheck page={page} notice={notice} />
       {s.open && billboard?.tonight && (
         <Tonight
           id={s.id}

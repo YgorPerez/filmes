@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The rating screen with the JavaScript in (#240): Pronto posts by `fetch`,
 // the page goes where the route answers through the router, and the
 // draft hears the answer without a reload. The server's side is faked at
@@ -72,7 +72,7 @@ const answering = (to: string) =>
 it('writes the Notas by fetch, and the draft lets them go', async () => {
   const answered = answering('/meu-gosto/notas?feito=1')
   vi.stubGlobal('fetch', answered)
-  // jsdom lays nothing out: the notice scrolls into view in a browser.
+  // happy-dom lays nothing out: the notice scrolls into view in a browser.
   const scrolled = vi.fn<() => void>()
   Element.prototype.scrollIntoView = scrolled
   const router = renderRouted()

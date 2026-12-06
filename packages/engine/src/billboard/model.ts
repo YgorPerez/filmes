@@ -95,6 +95,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
+import { filmDetails, type FilmDetails } from '../catalog/film-details.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { pyInt } from '../compat/fact-id.ts'
 import { additionsOf } from '../sessions/history.ts'
@@ -118,6 +119,10 @@ import {
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
+import { storedWarnings } from '../sessions/warnings.ts'
+import { asksRequest } from '../sessions/ask-request.ts'
+import { removedStrip, type BillboardRemoved } from './removed.ts'
+import { readPresets } from '../recommendation/presets.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 
 /** The person colours of the design (`person-1` to `person-6`), by the
@@ -212,6 +217,8 @@ export interface BillboardChosen {
   readonly year: number | null
   /** As on a card's `reactions`. */
   readonly reactions: ReadonlyArray<BillboardReaction>
+  /** As on a card's `details`. */
+  readonly details: FilmDetails
 }
 
 export interface BillboardFilm {
@@ -271,6 +278,9 @@ export interface BillboardFilm {
   /** Only on the chosen film of a Session with Feedback, in the
    * Presentes' order: a Presente with neither is left out. */
   readonly reactions?: ReadonlyArray<BillboardReaction>
+  /** The film's Ficha técnica (#572), read with the Cartaz, never saved
+   * in the Session. */
+  readonly details: FilmDetails
   /** The stars and comments the Dono gave it in any version of the
    * Session (#272): they stay in sight after a redo and once the Session
    * is closed. Absent with none. */
@@ -328,6 +338,14 @@ export interface Billboard {
    * (#357): "Acabaram os parecidos com Home Alone; entraram 3 de antes de
    * 1990". Absent with a full list. */
   readonly shortfall?: string
+  /** The version's Recomendação warnings, each once (#550): a Veto the
+   * request lifted, a Clima outside the vocabulary, a source without its
+   * key. The Cartaz says them under the Falta while the Session is open.
+   * Absent without any. */
+  readonly warnings?: ReadonlyArray<string>
+  /** What the tag Restrições took out of the top, by Restrição (#538), for
+   * "Trazer de volta"; only while the Session is open and something was. */
+  readonly removed?: ReadonlyArray<BillboardRemoved>
   readonly films: ReadonlyArray<BillboardFilm>
   /** The films by Motivo, in order: every film in one section. None in a
    * Session from before #183. */
@@ -343,6 +361,15 @@ export interface Billboard {
   /** Only while the Session is open, once a Presente voted or a Dono
    * confirmed tonight's film (#398). */
   readonly tonight?: BillboardTonight
+  /** Nada agradou? (#549): only when the two versions before this one had
+   * every film Trocado or Já vi; the Cartaz asks for a new request above
+   * the list, with the Programas' names as chips beside the Climas. */
+  readonly askRequest?: BillboardAskRequest
+}
+
+export interface BillboardAskRequest {
+  /** Every Programa of `presets.toml`, in its order. */
+  readonly presets: ReadonlyArray<string>
 }
 
 export interface BillboardRequestInput {
@@ -354,6 +381,12 @@ export interface BillboardRequestInput {
    * film, in the Session's order; absent, everyone's (#377). The group
    * swipe shows a Presente only her own. */
   readonly viewers?: ReadonlyArray<string>
+}
+
+/** The version's warnings, as the model carries them (#550). */
+const warningsOf = (front: YamlMapping) => {
+  const warnings = storedWarnings(yamlToJson(front.get('warnings') ?? null))
+  return warnings.length > 0 ? { warnings } : {}
 }
 
 /** `cartaz`: the model, how many films it has and the warnings. */
@@ -894,6 +927,35 @@ const visibleTo = (
   ),
 })
 
+/** A card before its Ficha técnica, which is read after the cards. */
+type Card = Omit<BillboardFilm, 'details'>
+type ChosenBlock = Omit<BillboardChosen, 'details'>
+type ModelWithoutDetails = Omit<Billboard, 'films' | 'chosen'> & {
+  readonly films: ReadonlyArray<Card>
+  readonly chosen?: ChosenBlock
+}
+
+/** The Ficha técnica of each card and of the chosen film's block (#572):
+ * catalog facts and TMDB's extras, read now, never saved. */
+const withDetails = (model: ModelWithoutDetails) =>
+  Effect.gen(function* () {
+    const { chosen, ...rest } = model
+    const ids = [
+      ...model.films.map((film) => film.id),
+      ...(chosen === undefined ? [] : [chosen.id]),
+    ]
+    const fichas = yield* filmDetails({ films: ids })
+    const ficha = (i: number) => fichas[i] as FilmDetails
+    const films = model.films.map((film, i) => ({ ...film, details: ficha(i) }))
+    return {
+      ...rest,
+      films,
+      ...(chosen !== undefined && {
+        chosen: { ...chosen, details: ficha(films.length) },
+      }),
+    } satisfies Billboard
+  })
+
 /** One film's card on the Cartaz; a film outside the Catálogo is
  * `invalid_data`. */
 const filmCard = (
@@ -940,7 +1002,7 @@ const filmCard = (
       ...(row.runtimeMinutes ? [sessionDuration(row.runtimeMinutes)] : []),
       ...header.genres,
     ]
-    const card: BillboardFilm = {
+    const card: Card = {
       position: film.position,
       id: film.id,
       title,
@@ -986,11 +1048,7 @@ const chosenWithoutCard = (
   feedback: Told,
   listed: ReadonlyMap<string, YamlMapping>,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<
-  BillboardChosen | null,
-  EngineError | SqliteError,
-  Tmdb | Run
-> =>
+): Effect.Effect<ChosenBlock | null, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
     const row = yield* catalogFilm(db, feedback.chosen)
     if (row === undefined) return null
@@ -1073,7 +1131,7 @@ export const billboardModel = (
             given: readableReactions(id, front),
             comments: feedbackComments(front),
           }
-    return yield* (yield* Sqlite).read((db) =>
+    const model = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const names = new Map(
           (yield* db.all('SELECT slug, nome FROM pessoas')).map((row) => [
@@ -1083,7 +1141,7 @@ export const billboardModel = (
         )
         const people = billboardPeople(attendees, names, owner)
         const notes = notesOf(front)
-        const cards: BillboardFilm[] = []
+        const cards: Card[] = []
         for (const film of films) {
           const card = yield* filmCard(db, {
             id,
@@ -1099,6 +1157,7 @@ export const billboardModel = (
         const shortfall = storedShortfall(
           yamlToJson(front.get('shortfall') ?? null),
         )
+        const removed = isOpen(front) ? yield* removedStrip(db, front) : []
         const chosenBlock =
           feedback === null || cards.some((c) => c.id === feedback.chosen)
             ? null
@@ -1128,6 +1187,8 @@ export const billboardModel = (
           ...(shortfall !== undefined && {
             shortfall: shortfallText(shortfall),
           }),
+          ...warningsOf(front),
+          ...(removed.length > 0 && { removed }),
           films: cards,
           sections: withReasons
             ? sectionsOf(cards, reasons, people, films)
@@ -1137,9 +1198,13 @@ export const billboardModel = (
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
+          ...(asksRequest(front) && {
+            askRequest: { presets: (yield* readPresets).map((p) => p.name) },
+          }),
         }
       }),
     )
+    return yield* withDetails(model)
   })
 
 /** Records in `shown` the films the Dono saw, in screen order

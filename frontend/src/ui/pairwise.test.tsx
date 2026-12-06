@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Perguntas par a par (#181): the Presente's page on the Link da Sessão
 // and the Dono's section on the Session's page.
 import { cleanup, render, screen, within } from '@testing-library/react'

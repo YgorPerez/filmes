@@ -232,6 +232,8 @@ describe('FilmListEditor', () => {
                 votes: 1000,
                 rating: null,
                 directors: [],
+                brTitle: null,
+                originalTitle: null,
                 exact: false,
               },
             ],

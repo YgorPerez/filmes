@@ -239,9 +239,12 @@ describe('the Cartaz by Motivo', () => {
     )
 
     expect(sections(model)).toEqual([
-      ['Porque você gosta de Helena Prado', false, [1, 2]],
-      ['Porque você gosta de Otávio Lins', false, [3]],
-      ['Porque você gosta de Rui Tavares', false, [4]],
+      ['Porque você gosta de Helena Prado', false, [1]],
+      ['Porque você gosta de Otávio Lins', false, [2]],
+      ['Porque você gosta de Rui Tavares', false, [3]],
+      // Sal e Ferrugem shares no IMDb genre with Bruno's Helena dramas: her
+      // link is weak there (#535), and it comes after the others.
+      ['Porque você gosta de Helena Prado', true, [4]],
       ['Aposta', false, [5]],
       ['Porque você gosta de Marta Quintal', false, [6]],
       ['Porque você gostou de O Farol de Areia (2012)', false, [7]],
@@ -260,12 +263,13 @@ describe('the Cartaz by Motivo', () => {
   test('the shown films are grouped in the order the Dono sees them', async () => {
     const fixture = useFixture()
     const session = await recommend(fixture, { attendees: ['dono'] })
-    const [first, second, third] = session.films
+    // The fourth, Sal e Ferrugem, is Helena Prado's like the first.
+    const [first, second, , fourth] = session.films
 
     const model = await fixture.ok(
       billboardModel({
         session: session.session.id,
-        shown: [second!.id, first!.id, third!.id],
+        shown: [fourth!.id, first!.id, second!.id],
       }),
     )
 

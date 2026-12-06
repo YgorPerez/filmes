@@ -71,6 +71,8 @@ export const WithSearch: Story = {
             votes: 4200,
             rating: null,
             directors: ['Helena Prado'],
+            brTitle: null,
+            originalTitle: null,
             exact: false,
           },
         ],
