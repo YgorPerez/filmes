@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  block,
   diaryAdd,
   diaryEdit,
   feed,
@@ -233,6 +234,32 @@ describe('the Feed', () => {
     )
 
     expect(await fixture.ok(feed({ viewer: 'ana' }))).toEqual({
+      next: null,
+      items: [],
+    })
+  })
+
+  test('a Bloqueio either way takes the other out of her Feed', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const beto = await signUp(fixture, 'beto', 'Beto')
+    const caio = await signUp(fixture, 'caio', 'Caio')
+    await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
+    await fixture.ok(follow({ handle: 'caio' }), {}, ana.as)
+    await fixture.ok(follow({ handle: 'ana' }), {}, beto.as)
+    await fixture.ok(diaryAdd({ film: 'tt9000101' }), {}, beto.as)
+    await fixture.ok(listCreate({ title: 'Do Caio' }), {}, caio.as)
+    await fixture.ok(diaryAdd({ film: 'tt9000102' }), {}, ana.as)
+
+    // Beto blocks Ana; Ana blocks Caio.
+    await fixture.ok(block({ handle: 'ana' }), {}, beto.as)
+    await fixture.ok(block({ handle: 'caio' }), {}, ana.as)
+
+    expect(await fixture.ok(feed({ viewer: 'ana' }))).toEqual({
+      next: null,
+      items: [],
+    })
+    expect(await fixture.ok(feed({ viewer: 'beto' }))).toEqual({
       next: null,
       items: [],
     })
