@@ -42,6 +42,7 @@ const ENGINE_AREAS = [
   'evidence',
   'export',
   'imports',
+  'notifications',
   'people',
   'reading',
   'rebuild',
