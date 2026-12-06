@@ -6,6 +6,7 @@ import {
   TRAKT_REVOKED,
   type ErrorCode,
   type ErrorReason,
+  type CsvPreview,
   type Outcome,
   type TraktConnection,
 } from '@filmes/engine'
@@ -22,6 +23,7 @@ import {
   type QueueAction,
 } from '#/content/import-action'
 import {
+  csvPreview,
   importAction,
   importsFromEngine,
   importsPage,
@@ -54,6 +56,8 @@ const form = (fields: Record<string, string | Blob>) => {
 
 const zipFile = (name = 'export.zip', bytes = [80, 75, 3, 4]) =>
   new File([new Uint8Array(bytes)], name, { type: 'application/zip' })
+
+const csvFile = new File(['a\n'], 'notas.csv', { type: 'text/csv' })
 
 const letterboxdZip = new File(
   [new Uint8Array(zipOf([['letterboxd/ratings.csv', 'Date,Name,Year\n']]))],
@@ -161,6 +165,33 @@ describe('parseImport', () => {
     ],
     [{ acao: 'remover' }, 'pedido'],
     [{ acao: 'outra' }, 'pedido'],
+    // Another CSV, with its mapping (#645).
+    [
+      {
+        acao: 'csv',
+        arquivo: csvFile,
+        tipo: 'notas',
+        'col-titulo': 'Título',
+        'col-ano': 'Ano',
+        'col-nota': 'Nota',
+        escala: '10',
+      },
+      {
+        kind: 'csv',
+        original: 'notas.csv',
+        content: new Uint8Array([97, 10]),
+        mapping: {
+          kind: 'ratings',
+          title: 'Título',
+          year: 'Ano',
+          rating: 'Nota',
+          scale: 10,
+        },
+      },
+    ],
+    [{ acao: 'csv', tipo: 'notas' }, 'arquivo'],
+    [{ acao: 'csv', arquivo: csvFile, tipo: 'outro' }, 'pedido'],
+    [{ acao: 'csv', arquivo: csvFile, tipo: 'vistos', escala: '7' }, 'pedido'],
     // Her Trakt (#269): her connection or the username of before, a public
     // profile by its name, @name or address, and another Pessoa's yes.
     [{ acao: 'trakt' }, { kind: 'trakt-sync', user: null }],
@@ -220,6 +251,7 @@ function fakeImports(
     exitCode: 0,
     output: { notice: 'confirmado' },
   },
+  preview: Outcome<CsvPreview> = failure('invalid_usage'),
 ) {
   const calls: unknown[] = []
   const imports: Imports = {
@@ -235,6 +267,10 @@ function fakeImports(
     decide: async (action, author) => {
       calls.push({ action, author })
       return decided
+    },
+    preview: async (request) => {
+      calls.push(request)
+      return preview
     },
   }
   return { imports, calls }
@@ -675,13 +711,15 @@ describe('the pages', () => {
           imdb: { ratings: 0, watchlist: 0 },
           simkl: { ratings: 0, seen: 0, watchlist: 0 },
           tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+          csv: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
           films: {
             trakt: { rated: 0, seen: 0, watchlist: 0 },
             imdb: { rated: 0, seen: 0, watchlist: 0 },
             simkl: { rated: 0, seen: 0, watchlist: 0 },
             tvtime: { rated: 0, seen: 0, watchlist: 0 },
+            csv: { rated: 0, seen: 0, watchlist: 0 },
           },
-          leftOut: { trakt: [], imdb: [], simkl: [], tvtime: [] },
+          leftOut: { trakt: [], imdb: [], simkl: [], tvtime: [], csv: [] },
         },
       }),
     }
@@ -870,6 +908,86 @@ describe('importsFromEngine, imports', () => {
       'Bruno <bruno@example.org>|import letterboxd-rss quim: https://letterboxd.com/olga_farol/rss/',
       'Bruno <bruno@example.org>|remove import quim',
     ])
+  })
+})
+
+const CSV = 'Título;Ano;Nota\nFronteira;2008;8\nFilme Nenhum;1999;6\n'
+
+describe('importsFromEngine, another CSV', () => {
+  it('previews without a commit, then imports as the Dono', async () => {
+    const { imports, ok, log } = useImportsRepo()
+    const mapping = {
+      kind: 'ratings',
+      title: 'Título',
+      year: 'Ano',
+      rating: 'Nota',
+      scale: 10,
+    } as const
+    const preview = await ok(
+      imports.preview({
+        person: 'quim',
+        original: 'planilha.csv',
+        text: CSV,
+        mapping,
+      }),
+    )
+    expect(preview.counts).toEqual({ resolved: 1, queued: 1, outside: 0 })
+    expect(log()).toEqual([])
+
+    const content = new TextEncoder().encode(CSV)
+    expect(
+      await ok(
+        imports.run(
+          'quim',
+          { kind: 'csv', original: 'planilha.csv', content, mapping },
+          AUTHOR,
+        ),
+      ),
+    ).toMatchObject({ notice: 'csv', facts: 1, outside: 0 })
+    expect(log()).toEqual([
+      'Bruno <bruno@example.org>|import csv quim: planilha.csv',
+    ])
+  })
+})
+
+describe('csvPreview', () => {
+  const request = {
+    person: 'quim',
+    original: 'x.csv',
+    text: 'a\n',
+    mapping: { kind: 'seen', title: 'a' },
+  } as const
+
+  it('answers the preview, or the engine’s words for a file it refused', async () => {
+    const done: CsvPreview = {
+      rows: [],
+      total: 0,
+      counts: { resolved: 0, queued: 0, outside: 0 },
+    }
+    expect(
+      await csvPreview(
+        request,
+        fakeImports(undefined, undefined, { exitCode: 0, output: done })
+          .imports,
+      ),
+    ).toEqual({ ok: true, preview: done })
+    expect(await csvPreview(request, fakeImports().imports)).toEqual({
+      ok: false,
+      message: 'mensagem de invalid_usage',
+    })
+  })
+
+  it('hides any other failure behind a plain message', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { imports } = fakeImports(
+      undefined,
+      undefined,
+      failure('missing_database'),
+    )
+    expect(await csvPreview(request, imports)).toEqual({
+      ok: false,
+      message: 'Não deu para ler o CSV agora.',
+    })
   })
 })
 

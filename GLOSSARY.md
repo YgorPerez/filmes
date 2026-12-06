@@ -245,8 +245,8 @@ _Evitar_: dado, sinal
 De onde um Fato veio: uma base pública, o export de uma Pessoa, uma resposta de questionário, uma descrição do Dono ou o Feedback de uma Sessão.
 _Evitar_: origem
 
-**Import** [import, `import`; tipo [kind: `letterboxd`, `letterboxd-rss`, `trakt`, `trakt-api`, `imdb`, `simkl`, `tvtime`]]:
-Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações ou da Watchlist do IMDb, o backup do Simkl, o do TV Time, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
+**Import** [import, `import`; tipo [kind: `letterboxd`, `letterboxd-rss`, `trakt`, `trakt-api`, `imdb`, `simkl`, `tvtime`, `csv`]]:
+Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações ou da Watchlist do IMDb, o backup do Simkl, o do TV Time, um CSV de qualquer lugar com as colunas que ela mapeou, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
 _Evitar_: upload; "sincronização" para o Import de um arquivo (o termo vale só para a Leitura do Trakt)
 
 **Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`]:
@@ -261,7 +261,7 @@ O que o filmes grava no Trakt de cada Presente com Conexão com o Trakt, depois 
 _Evitar_: sincronização (é a Leitura do Trakt, no sentido contrário), export
 
 **Fila de resolução** [resolution queue, `queue`]:
-Os filmes de um Import do Letterboxd ou do TV Time que o filmes não achou no Catálogo sozinho e esperam o Dono: confirmar com o tconst, o link do IMDb ou o do TMDB, ou descartar com um motivo. A fila é uma só para todas as Pessoas, e a decisão vale para quem tem o filme.
+Os filmes de um Import do Letterboxd, do TV Time ou de um CSV mapeado que o filmes não achou no Catálogo sozinho e esperam o Dono: confirmar com o tconst, o link do IMDb ou o do TMDB, ou descartar com um motivo. A fila é uma só para todas as Pessoas, e a decisão vale para quem tem o filme.
 _Evitar_: pendências
 
 **Fila de Notas** [rating queue, `ratingQueue`]:
