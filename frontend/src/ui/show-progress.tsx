@@ -18,27 +18,46 @@ import { SHOW_PROGRESS } from './show-progress.copy'
 // it, and a sheet that marks every episode up to the one picked. Her page
 // also lists the shows she finished. Every form is a plain POST to
 // `/series/marcar` that comes back to this list (`where`) saying what it
-// did, with the undo of a marking.
+// did, with the undo of a marking. A Casa's page (#526) shows its own list
+// with the same forms, sent to the Casa's address (`target`): "Vimos".
 
 const ANCHOR = 'continuar-assistindo'
 
 type Episode = WatchingShow['episodes'][number]
 
+/** Where a list's forms post, and the hidden fields that say whose list
+ * it is: hers (`personTarget`) or a Casa's (#526). */
+export type ShowFormTarget = {
+  action: string
+  fields: Readonly<Record<string, string>>
+  /** The button that marks the next episode: "Vi", or "Vimos". */
+  seen: string
+}
+
+/** Her list's forms: `/series/marcar`, back to the page `where` names. */
+export const personTarget = (
+  person: string,
+  where: ShowFormWhere,
+): ShowFormTarget => ({
+  action: SHOW_MARK_PATH,
+  fields: { pessoa: person, voltar: where },
+  seen: SHOW_PROGRESS.seen,
+})
+
 /** The fields every form of the list sends. */
 export function ShowFormFields({
-  person,
+  target,
   show,
-  where,
 }: {
-  person: string
+  target: ShowFormTarget
   show: string
-  where: ShowFormWhere
 }) {
   return (
     <>
-      <input type="hidden" name="pessoa" value={person} />
+      {Object.entries(target.fields).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <input type="hidden" name="serie" value={show} />
-      <input type="hidden" name="voltar" value={where} />
     </>
   )
 }
@@ -58,12 +77,10 @@ const bySeason = (episodes: readonly Episode[]) => {
  * to it. It opens on the next episode. */
 function MarkSheet({
   entry,
-  person,
-  where,
+  target,
 }: {
   entry: WatchingShow
-  person: string
-  where: ShowFormWhere
+  target: ShowFormTarget
 }) {
   const id = `marcar-${entry.show}`
   return (
@@ -76,13 +93,13 @@ function MarkSheet({
         />
       </summary>
       <PostForm
-        action={SHOW_MARK_PATH}
+        action={target.action}
         label={SHOW_PROGRESS.sheetLabel(entry.title)}
         className="flex flex-col gap-md border-t border-rule p-lg"
       >
         {(busy) => (
           <>
-            <ShowFormFields person={person} show={entry.show} where={where} />
+            <ShowFormFields target={target} show={entry.show} />
             <label htmlFor={id} className="font-semibold">
               {SHOW_PROGRESS.pick}
             </label>
@@ -125,12 +142,10 @@ function MarkSheet({
 /** A show in progress: cover, title, next episode, "Vi", the sheet. */
 function WatchingRow({
   entry,
-  person,
-  where,
+  target,
 }: {
   entry: WatchingShow
-  person: string
-  where: ShowFormWhere
+  target: ShowFormTarget
 }) {
   return (
     <li className="flex flex-col gap-md rounded-card border border-rule bg-surface p-md">
@@ -152,28 +167,29 @@ function WatchingRow({
           </p>
           <p className="truncate text-meta text-ink-2">{entry.next.title}</p>
         </div>
-        <PostForm action={SHOW_MARK_PATH} className="shrink-0">
+        <PostForm action={target.action} className="shrink-0">
           {(busy) => (
             <>
-              <ShowFormFields person={person} show={entry.show} where={where} />
+              <ShowFormFields target={target} show={entry.show} />
               <input type="hidden" name="ate" value={entry.next.episode} />
               <input type="hidden" name="agora" value="sim" />
               <button
                 type="submit"
                 disabled={busy}
                 aria-label={SHOW_PROGRESS.seenLabel(
+                  target.seen,
                   entry.next.code,
                   entry.title,
                 )}
                 className={buttonVariants({ variant: 'commit' })}
               >
-                {SHOW_PROGRESS.seen}
+                {target.seen}
               </button>
             </>
           )}
         </PostForm>
       </div>
-      <MarkSheet entry={entry} person={person} where={where} />
+      <MarkSheet entry={entry} target={target} />
     </li>
   )
 }
@@ -208,13 +224,11 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
 export function ShowDoneStatus({
   done,
   title,
-  person,
-  where,
+  target,
 }: {
   done: ShowDone
   title: string
-  person: string
-  where: ShowFormWhere
+  target: ShowFormTarget
 }) {
   if (done.kind === 'refused')
     return <Alert>{SHOW_PROGRESS.refused(title)}</Alert>
@@ -229,10 +243,10 @@ export function ShowDoneStatus({
           : SHOW_PROGRESS.marked(title, done.episodes.length)}
       </span>
       {done.kind === 'marked' && done.episodes.length > 0 && (
-        <PostForm action={SHOW_MARK_PATH}>
+        <PostForm action={target.action}>
           {(busy) => (
             <>
-              <ShowFormFields person={person} show={done.show} where={where} />
+              <ShowFormFields target={target} show={done.show} />
               <input type="hidden" name="acao" value="desfazer" />
               {done.episodes.map((e) => (
                 <input key={e} type="hidden" name="episodio" value={e} />
@@ -253,17 +267,41 @@ export function ShowDoneStatus({
   )
 }
 
+/** The shows of a list, whoever's it is. */
+type ShowList = Pick<ShowsView, 'watching' | 'finished'>
+
 /** Her shows in progress and, with `finished`, the ones she finished.
  * Nothing at all when there is nothing to show. */
 export function ShowProgress({
   shows,
   where,
-  done,
-  finished = false,
+  ...rest
 }: {
   shows: ShowsView
   /** The page the forms come back to. */
   where: ShowFormWhere
+  done?: ShowDone
+  finished?: boolean
+}) {
+  return (
+    <ShowListSection
+      shows={shows}
+      target={personTarget(shows.person, where)}
+      {...rest}
+    />
+  )
+}
+
+/** A list's shows in progress and, with `finished`, the finished ones,
+ * with forms sent to `target`: hers, or a Casa's (#526). */
+export function ShowListSection({
+  shows,
+  target,
+  done,
+  finished = false,
+}: {
+  shows: ShowList
+  target: ShowFormTarget
   done?: ShowDone
   finished?: boolean
 }) {
@@ -286,19 +324,13 @@ export function ShowProgress({
               (s) => s.show === done.show,
             )?.title ?? SHOW_PROGRESS.someShow
           }
-          person={shows.person}
-          where={where}
+          target={target}
         />
       )}
       {shows.watching.length > 0 && (
         <ul className="flex flex-col gap-md">
           {shows.watching.map((entry) => (
-            <WatchingRow
-              key={entry.show}
-              entry={entry}
-              person={shows.person}
-              where={where}
-            />
+            <WatchingRow key={entry.show} entry={entry} target={target} />
           ))}
         </ul>
       )}

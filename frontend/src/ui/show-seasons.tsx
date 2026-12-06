@@ -4,7 +4,7 @@ import { SEASONS_ANCHOR, SHOW_MARK_PATH } from '#/content/show-progress'
 import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import { PostForm } from './kit/post-form'
-import { ShowDoneStatus, ShowFormFields } from './show-progress'
+import { personTarget, ShowDoneStatus, ShowFormFields } from './show-progress'
 import { SHOW_SEASONS } from './show-seasons.copy'
 
 // A Série de TV's seasons on its title page (#529): each season's episodes
@@ -47,7 +47,10 @@ function MarkUpTo({
     <PostForm action={SHOW_MARK_PATH} className="shrink-0">
       {(busy) => (
         <>
-          <ShowFormFields person={person} show={page.id} where="titulo" />
+          <ShowFormFields
+            target={personTarget(person, 'titulo')}
+            show={page.id}
+          />
           <input type="hidden" name="ate" value={episode.episode} />
           <button
             type="submit"
@@ -127,8 +130,7 @@ export function ShowSeasons({
         <ShowDoneStatus
           done={done}
           title={page.title}
-          person={page.viewer.person}
-          where="titulo"
+          target={personTarget(page.viewer.person, 'titulo')}
         />
       )}
       {progress && <Where progress={progress} />}
