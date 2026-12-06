@@ -18,6 +18,7 @@ import { Chip } from './kit/chip'
 import { FilmCover } from './kit/film-cover'
 import { ShowSeasons } from './show-seasons'
 import { FilmTitle } from './kit/film-title'
+import { TmdbImage } from './kit/tmdb-image'
 import { FriendsWatched } from './friends-watched'
 
 // The film page (#472), `/filme/<id>`: the poster, the titles, the chips
@@ -125,8 +126,11 @@ function FilmHeader({ page }: { page: FilmPage }) {
       data-testid="film-backdrop"
       className="relative isolate overflow-hidden rounded-case p-xl max-[480px]:p-lg"
     >
-      <img
+      <TmdbImage
         src={backdrop}
+        kind="backdrop"
+        sizes="(min-width: 720px) 720px, 100vw"
+        load="eager"
         alt=""
         className="absolute inset-0 -z-10 size-full object-cover"
       />
@@ -143,7 +147,8 @@ function HeaderGrid({ page }: { page: FilmPage }) {
       <FilmCover
         poster={page.poster}
         title={page.title}
-        eager
+        sizes="(min-width: 560px) 180px, 112px"
+        load="priority"
         className="w-full self-start"
       />
       <div className="flex min-w-0 flex-col gap-sm">

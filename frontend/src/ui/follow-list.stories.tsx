@@ -1,7 +1,7 @@
 // `/u/<handle>/seguidores` and `/seguindo`: a list with names and days, an
-// empty one, and the middle page of a long one.
+// empty one, and a long one that asks for its next page (#895).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowListScreen } from './follow-list'
 import { FOLLOW_LIST } from './follow.copy'
 
@@ -19,8 +19,6 @@ const meta = {
     handle: 'beto',
     name: 'Beto',
     list: {
-      handle: 'beto',
-      page: 1,
       total: 3,
       more: false,
       people: [
@@ -52,7 +50,7 @@ export const Followers: Story = {
 export const FollowingNoOne: Story = {
   args: {
     side: 'following',
-    list: { handle: 'beto', page: 1, total: 0, more: false, people: [] },
+    list: { total: 0, more: false, people: [] },
   },
   play: async ({ canvasElement }) => {
     await expect(
@@ -61,19 +59,21 @@ export const FollowingNoOne: Story = {
   },
 }
 
-export const MiddlePage: Story = {
+export const LongList: Story = {
   args: {
     list: {
-      handle: 'beto',
-      page: 2,
       total: 120,
       more: true,
       people: [person('eva', 'Eva', '2026-09-01')],
     },
+    more: { more: fn(), loading: false, failed: false },
   },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('link', { name: FOLLOW_LIST.older }),
-    ).toHaveAttribute('href', '/u/beto/seguidores?pagina=3')
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', {
+        name: FOLLOW_LIST.pages.more,
+      }),
+    )
+    await expect(args.more?.more).toHaveBeenCalled()
   },
 }

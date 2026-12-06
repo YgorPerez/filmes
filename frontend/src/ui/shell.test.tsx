@@ -4,7 +4,8 @@
 import type { PushStatus } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { AppShell, OutsideShell, PublicNotFound, PublicShell } from './shell'
+import { OutsideShell } from './outside-shell'
+import { AppShell, PublicNotFound, PublicShell } from './shell'
 
 afterEach(cleanup)
 

@@ -5,28 +5,30 @@ import type { EntryCounts } from '#/platform/profile'
 import { shortDate } from './dates'
 import { DiaryEntryMeta, DiaryEntryWriteup } from './diary-entry-text'
 import { Icon } from './kit/icon'
-import { buttonVariants } from './kit/button-variants'
+import type { MorePages } from './kit/more-button'
 import { PageHead } from './kit/page-head'
+import { PagedList } from './kit/paged-list'
 import { Notice } from './kit/status'
 import { PROFILE } from './profile.copy'
 
 // `/u/<handle>` (#594, map #459): a Pessoa's Perfil, open to anyone. Her
 // name, since when she is here, what she has in numbers, then her Diário
-// newest first, a page at a time: each entry with the day she watched it
-// (or that she does not remember), her Nota, whether she saw it again and
-// her Resenha, folded when it has a Spoiler; the title opens the entry's
-// page, with its Curtidas and comments, counted under it (#602). What the
-// engine gives is already what the visitor may see (the Visibilidade). Who
-// follows her and whom she follows link to their lists, and the follow
-// button (#599) sits under the numbers; Moderação (#604) puts the notice of
-// a hidden Perfil under the name and Denunciar and Bloquear after the
-// follow button. Her Listas (#596) come after the Diário.
+// newest first, growing as it scrolls (#895): each entry with the day she
+// watched it (or that she does not remember), her Nota, whether she saw it
+// again and her Resenha, folded when it has a Spoiler; the title opens the
+// entry's page, with its Curtidas and comments, counted under it (#602).
+// What the engine gives is already what the visitor may see (the
+// Visibilidade). Who follows her and whom she follows link to their
+// lists, and the follow button (#599) sits under the numbers; Moderação
+// (#604) puts the notice of a hidden Perfil under the name and Denunciar
+// and Bloquear after the follow button. Her Listas (#596) come before the Diário, which goes on
+// as far as she wrote.
 
-/** A page of her Diário, as the route has it. */
+/** Her Diário on the pages read so far (#895). */
 export type ProfileDiary = {
-  page: number
-  pages: number
   entries: readonly DiaryEntryJson[]
+  /** Whether a page comes after the last one read. */
+  more: boolean
   /** The Curtidas and comments of each public entry, by id (#602). */
   counts?: Readonly<Record<string, EntryCounts>>
 }
@@ -38,9 +40,12 @@ export function ProfileScreen({
   notice,
   moderation,
   lists,
+  more,
 }: {
   profile: PublicProfile
   diary: ProfileDiary
+  /** The next page of her Diário; none, it holds what it has. */
+  more?: MorePages
   /** The follow button (#599), for a logged-in Pessoa on another's Perfil. */
   follow?: ReactNode
   /** What an admin's Oculto and the last Moderação form say (#604). */
@@ -86,13 +91,24 @@ export function ProfileScreen({
         {follow}
         {moderation}
       </header>
-      <Diary handle={profile.handle} diary={diary} />
       {lists}
+      <Diary handle={profile.handle} diary={diary} more={more} />
     </main>
   )
 }
 
-function Diary({ handle, diary }: { handle: string; diary: ProfileDiary }) {
+/** An entry before it is measured: its title and lines. */
+const ENTRY_ROW = 110
+
+function Diary({
+  handle,
+  diary,
+  more,
+}: {
+  handle: string
+  diary: ProfileDiary
+  more?: MorePages
+}) {
   return (
     <section aria-labelledby="diario" className="flex flex-col gap-lg">
       <h2 id="diario" className="font-display text-title">
@@ -101,18 +117,25 @@ function Diary({ handle, diary }: { handle: string; diary: ProfileDiary }) {
       {diary.entries.length === 0 ? (
         <p className="text-ink-2">{PROFILE.diary.empty}</p>
       ) : (
-        <ol className="flex flex-col">
-          {diary.entries.map((entry) => (
+        <PagedList
+          items={diary.entries}
+          keyOf={(entry) => entry.id}
+          itemId={(entry) => `diario-${entry.id}`}
+          label={PROFILE.diary.title}
+          itemClassName="flex scroll-mt-3xl flex-col gap-xs border-t border-rule py-lg"
+          estimateRow={ENTRY_ROW}
+          more={more}
+          hasMore={diary.more}
+          words={PROFILE.diary.pages}
+          renderItem={(entry) => (
             <Entry
-              key={entry.id}
               handle={handle}
               entry={entry}
               counts={diary.counts?.[entry.id]}
             />
-          ))}
-        </ol>
+          )}
+        />
       )}
-      {diary.pages > 1 && <Pages handle={handle} diary={diary} />}
     </section>
   )
 }
@@ -127,10 +150,7 @@ function Entry({
   counts?: EntryCounts
 }) {
   return (
-    <li
-      id={`diario-${entry.id}`}
-      className="flex scroll-mt-3xl flex-col gap-xs border-t border-rule py-lg"
-    >
+    <>
       <h3 className="font-display text-row-title text-balance">
         <a
           href={diaryEntryPath(handle, entry.id)}
@@ -147,32 +167,6 @@ function Entry({
           {PROFILE.diary.reactions(counts.hearts, counts.comments)}
         </p>
       )}
-    </li>
-  )
-}
-
-function Pages({ handle, diary }: { handle: string; diary: ProfileDiary }) {
-  const { page, pages } = diary
-  const at = (n: number) => `/u/${handle}${n === 1 ? '' : `?pagina=${n}`}`
-  const link = buttonVariants({ variant: 'option' })
-  return (
-    <nav
-      aria-label={PROFILE.diary.pages}
-      className="flex flex-wrap items-center gap-md"
-    >
-      {page > 1 && (
-        <a href={at(page - 1)} rel="prev" className={link}>
-          {PROFILE.diary.newer}
-        </a>
-      )}
-      <span className="text-meta text-ink-2 tabular-nums">
-        {PROFILE.diary.page(page, pages)}
-      </span>
-      {page < pages && (
-        <a href={at(page + 1)} rel="next" className={link}>
-          {PROFILE.diary.older}
-        </a>
-      )}
-    </nav>
+    </>
   )
 }

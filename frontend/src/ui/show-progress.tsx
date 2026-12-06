@@ -138,6 +138,7 @@ function WatchingRow({
         <FilmCover
           poster={entry.cover}
           title={entry.title}
+          sizes="56px"
           small
           className="w-14"
         />
@@ -186,6 +187,7 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
       <FilmCover
         poster={entry.cover}
         title={entry.title}
+        sizes="40px"
         small
         className="w-10"
       />

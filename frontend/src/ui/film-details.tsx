@@ -140,6 +140,9 @@ function Face({ member }: { member: CastMember }) {
     <img
       src={member.photo}
       alt=""
+      width={56}
+      height={56}
+      decoding="async"
       loading="lazy"
       className={`${ring} bg-surface-2 object-cover`}
     />

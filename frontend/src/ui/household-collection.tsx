@@ -9,7 +9,7 @@ import { buttonVariants } from './kit/button-variants'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
-import { TargetField } from './person-parts'
+import { TargetField } from './film-lookup'
 
 // A Casa's Coleção (#656), on its page after the Serviços: the films it
 // has on disc or as a file, which Só o que temos lets through even with no

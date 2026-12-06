@@ -1,10 +1,13 @@
 // The Grade de sementes of Nova Sessão (#499, map #455): the engine's
-// `seedGrid` and `expandSeed`, each tile with the cover of its public card
-// (`filmCards`). Server only.
+// `seedGrid` and `expandSeed`, each tile with its cover (`filmCovers`, the
+// TMDB poster only: the whole public card asked the Ficha técnica of 24
+// films one by one, #888). The tile keeps the Catálogo's title, the
+// Título brasileiro (TMDB's pt-BR title among its sources, #468). Server
+// only.
 
 import {
   expandSeed,
-  filmCards,
+  filmCovers,
   seedGrid,
   type Engine,
   type SeedTile,
@@ -37,25 +40,20 @@ const logFailure = ({ code, message }: { code: string; message: string }) => {
   if (code !== 'invalid_usage') console.error(`engine: ${code}: ${message}`)
 }
 
-/** The tiles with their covers; a tile keeps its title without a card. */
+/** The tiles with their covers; a tile with no cover keeps its title. */
 async function withCovers(
   run: Engine['run'],
   tiles: ReadonlyArray<SeedTile>,
 ): Promise<GridTile[]> {
-  const cards = await run(filmCards(tiles.map((tile) => tile.id)))
-  const byId = new Map(
-    cards.exitCode === 0 ? cards.output.map((card) => [card.id, card]) : [],
-  )
-  return tiles.map((tile) => {
-    const card = byId.get(tile.id)
-    return {
-      id: tile.id,
-      title: card?.title ?? tile.title,
-      year: tile.year,
-      poster: card?.poster ?? null,
-      newToThem: tile.newToThem,
-    }
-  })
+  const covers = await run(filmCovers({ films: tiles.map((tile) => tile.id) }))
+  const posters = covers.exitCode === 0 ? covers.output : {}
+  return tiles.map((tile) => ({
+    id: tile.id,
+    title: tile.title,
+    year: tile.year,
+    poster: posters[tile.id]?.replace('/w185/', '/w342/') ?? null,
+    newToThem: tile.newToThem,
+  }))
 }
 
 /** The grid for the Presentes, the picked tiles first. */

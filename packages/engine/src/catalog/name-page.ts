@@ -4,6 +4,7 @@
 // the name's roles and what she said of the name, read only.
 
 import { Effect } from 'effect'
+import { cachedRead } from '../runtime/ResultCache.ts'
 import { imdbRatingLabel, votesText } from '../billboard/model.ts'
 import type { Level } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -171,7 +172,7 @@ const viewerOf = (
 
 /** The page of name `id`. Fails `unknown_target` on an id out of the
  * Catálogo or one with no film in any of `NAME_ROLES` (a genre). */
-export const namePage = (
+const computeNamePage = (
   request: NamePageRequest,
 ): Effect.Effect<NamePage, EngineError | SqliteError, Sqlite> =>
   Effect.gen(function* () {
@@ -201,3 +202,13 @@ export const namePage = (
       }),
     )
   })
+
+/** The page of a name, from the cache of results when the data did not
+ * change (#890). The viewer is in the request. */
+export const namePage = (request: NamePageRequest) =>
+  cachedRead(
+    'namePage',
+    request,
+    { perViewer: false },
+    computeNamePage(request),
+  )

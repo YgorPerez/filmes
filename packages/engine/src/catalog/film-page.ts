@@ -15,6 +15,7 @@
 // cache as a Recomendação's top 50.
 
 import { Effect } from 'effect'
+import { cachedRead } from '../runtime/ResultCache.ts'
 import type { Evidence } from '../evidence/Evidence.ts'
 import { contribution } from '../evidence/Evidence.ts'
 import type { RatingScale } from '../evidence/ruler.ts'
@@ -420,7 +421,7 @@ const viewerOf = (
 /** The page of film `id`. Fails `unknown_target` on an id out of the
  * Catálogo. Without a TMDB key, poster, Portuguese title, synopsis and
  * trailer are null and the source warns once. */
-export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
+const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   Effect.gen(function* () {
     const page = yield* catalogPage(request)
     const [details] = yield* filmDetails({ films: [page.id] })
@@ -510,3 +511,9 @@ const catalogPage = (
       }),
     )
   })
+
+/** The page of a film, from the cache of results when the data did not
+ * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
+ * key, a source down) is never kept. */
+export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
+  cachedRead('filmPage', request, { perViewer: true }, computeFilmPage(request))

@@ -307,6 +307,24 @@ it('opens the Painel from its line, and Pronto or Esc closes it', async () => {
 })
 
 it('two tiles of the grid go to "Parecido com", and the Painel’s line names them (#499)', async () => {
+  // happy-dom lays nothing out: in a browser the grid is near the screen
+  // once the Dono scrolls to it (#888).
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      readonly seen: IntersectionObserverCallback
+      constructor(seen: IntersectionObserverCallback) {
+        this.seen = seen
+      }
+      observe() {
+        this.seen(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        )
+      }
+      disconnect() {}
+    },
+  )
   render(<NewSession options={OPTIONS} attendees={['bruno']} />)
   const user = userEvent.setup()
   await user.click(
