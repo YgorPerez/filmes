@@ -1,5 +1,3 @@
-import { Fragment } from 'react'
-
 // The shelf label, DESIGN.md's signature: the black rail with the light
 // label inside, the night's request as one line of items split by coloured
 // dots (orange, green, pink, repeating), and the Dono's words in marker on
@@ -9,6 +7,41 @@ import { Fragment } from 'react'
 // papers of its own under the first, tilted the other way (#272).
 
 const DOTS = ['bg-sticker-orange', 'bg-sticker-green', 'bg-sticker-pink']
+
+/** An item of the label, after its dot. On the wrapping label, each dot
+ * goes with the item after it, so a line never ends on a dot. */
+function LabelItem({
+  item,
+  index,
+  single,
+}: {
+  item: string
+  index: number
+  single: boolean
+}) {
+  const dot = single
+    ? 'mx-sm mb-0.5 inline-block size-2 align-middle'
+    : 'size-2 shrink-0'
+  const mark = index > 0 && (
+    <span
+      aria-hidden="true"
+      className={`${dot} rounded-round ${DOTS[(index - 1) % DOTS.length]}`}
+    />
+  )
+  if (single)
+    return (
+      <>
+        {mark}
+        <span aria-hidden="true">{item}</span>
+      </>
+    )
+  return (
+    <span aria-hidden="true" className="flex min-w-0 items-center gap-x-sm">
+      {mark}
+      <span>{item}</span>
+    </span>
+  )
+}
 
 /** The night's request on the shelf label. `label` is what a screen reader
  * hears, with the words spelled out, when not the items in a row. */
@@ -37,9 +70,6 @@ export function ShelfLabel({
   /** A short word beside the label, in meta: the version ("v2"). */
   tag?: string
 }) {
-  const dot = single
-    ? 'mx-sm mb-0.5 inline-block size-2 align-middle'
-    : 'size-2 shrink-0'
   return (
     <div className="flex flex-col items-start gap-xs">
       <div className="flex max-w-full items-center gap-sm">
@@ -55,31 +85,9 @@ export function ShelfLabel({
               compact === true ? 'text-shelf-compact' : 'text-shelf'
             } ${single ? 'truncate' : 'flex flex-wrap items-center gap-x-sm gap-y-2xs'}`}
           >
-            {items.map((item, index) => {
-              const mark = index > 0 && (
-                <span
-                  aria-hidden="true"
-                  className={`${dot} rounded-round ${DOTS[(index - 1) % DOTS.length]}`}
-                />
-              )
-              // On the wrapping label, each dot goes with the item after it,
-              // so a line never ends on a dot.
-              return single ? (
-                <Fragment key={item}>
-                  {mark}
-                  <span aria-hidden="true">{item}</span>
-                </Fragment>
-              ) : (
-                <span
-                  key={item}
-                  aria-hidden="true"
-                  className="flex min-w-0 items-center gap-x-sm"
-                >
-                  {mark}
-                  <span>{item}</span>
-                </span>
-              )
-            })}
+            {items.map((item, index) => (
+              <LabelItem key={item} item={item} index={index} single={single} />
+            ))}
           </p>
         </div>
         {tag && (
