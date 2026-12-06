@@ -69,7 +69,7 @@ function useColumns(columns: GridColumns) {
 /** Where the list starts on the page and the gap between its rows,
  * measured again whenever the page's size or the list's changes: what is
  * above it may have grown. */
-function useListPlace(list: RefObject<HTMLUListElement | null>) {
+function useListPlace(list: RefObject<HTMLElement | null>) {
   const [place, setPlace] = useState({ top: 0, gap: 0 })
   useEffect(() => {
     const element = list.current
@@ -189,6 +189,7 @@ export function VirtualGrid<T>({
   className,
   itemClassName,
   itemId,
+  ordered = false,
 }: {
   items: ReadonlyArray<T>
   keyOf: (item: T) => string
@@ -205,10 +206,12 @@ export function VirtualGrid<T>({
   itemClassName?: string
   /** The `<li>`'s id, by index. */
   itemId?: (index: number) => string
+  /** An `<ol>`: the order of the items is what the list says. */
+  ordered?: boolean
 }) {
   const hydrated = useHydrated()
   const count = useColumns(columns)
-  const list = useRef<HTMLUListElement>(null)
+  const list = useRef<HTMLUListElement & HTMLOListElement>(null)
   const place = useListPlace(list)
   const rows = Math.ceil(items.length / count)
   const { rows: virtual, measure } = useWindowRows({
@@ -237,8 +240,9 @@ export function VirtualGrid<T>({
           paddingBottom: Math.max(virtual.total - (last.end - place.top), 0),
         }
       : undefined
+  const List = ordered ? 'ol' : 'ul'
   return (
-    <ul ref={list} aria-label={label} className={className} style={padding}>
+    <List ref={list} aria-label={label} className={className} style={padding}>
       {items.slice(from, to).map((item, i) => {
         const index = from + i
         const rowStart = index % count === 0
@@ -254,6 +258,6 @@ export function VirtualGrid<T>({
           </li>
         )
       })}
-    </ul>
+    </List>
   )
 }
