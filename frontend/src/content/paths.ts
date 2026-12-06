@@ -42,3 +42,9 @@ export const imdbCsvPath = (person: string) =>
 /** The download of her Notas and Já vistos as the CSV Letterboxd imports. */
 export const letterboxdCsvPath = (person: string) =>
   `/exportar/letterboxd.csv?pessoa=${slug(person)}`
+
+/** Her Diário (#593): the entries, and the form that registers a film. */
+export const DIARY_PATH = '/diario'
+
+/** Where the Diário's forms post. */
+export const DIARY_SEND_PATH = `${DIARY_PATH}/enviar`
