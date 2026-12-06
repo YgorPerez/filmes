@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The rating screen (#144): the film picked in the search on its card, a
 // Nota of 1 to 10 or "não vi", a draft kept in the browser until Pronto
 // posts it. The Fila de Notas is the Galeria's rating mode now (#571): the
@@ -49,6 +49,8 @@ const SEARCH: SearchAnswer = {
         votes: 40000,
         rating: 7.2,
         directors: ['Rui Tavares'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],
@@ -69,6 +71,8 @@ const picked = (
   id,
   title,
   titlePt: null,
+  brTitle: null,
+  originalTitle: title,
   kind: 'film',
   year,
   endYear: null,
@@ -397,6 +401,8 @@ describe('the rating screen and the Notas she has (#274)', () => {
           title: 'Fronteira',
           titlePt: null,
           kind: 'film',
+          brTitle: null,
+          originalTitle: 'Fronteira',
           year: 2008,
           endYear: null,
           seasons: null,

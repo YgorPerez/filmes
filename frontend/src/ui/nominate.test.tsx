@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Indicação page (#506): each film posts itself with the link, the
 // engine's refusal shows, and a search that found nothing says so.
 import { cleanup, render, screen } from '@testing-library/react'
@@ -18,6 +18,8 @@ const BASE = {
 const FILM = {
   id: 'tt9000301',
   title: 'Cais 3',
+  brTitle: null,
+  originalTitle: 'Cais 3',
   year: 2019,
   votes: 4000,
   rating: 7.4,

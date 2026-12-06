@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Grade de sementes (#499, map #455): tiles to pick "like tonight",
 // the picks above, 3 similar tiles after each pick, at most 5.
 import {

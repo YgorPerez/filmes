@@ -37,6 +37,13 @@ colors:
   genre-green: '#36b35a'
   genre-orange: '#ff7a1a'
   genre-pink: '#ff5c9a'
+  classind-l: '#0c9447'
+  classind-10: '#0f7dc2'
+  classind-12: '#f8c411'
+  classind-14: '#e67824'
+  classind-16: '#db2827'
+  classind-18: '#1d1815'
+  on-classind: '#ffffff'
   dark-ground: '#0d1220'
   dark-surface: '#161c2c'
   dark-surface-2: '#212a3e'
@@ -450,6 +457,7 @@ Neutros frios fazem a tela. Os adesivos e as cores dos Presentes têm um papel c
   - genre-orange: Adventure, Action, Western, Sport
   - genre-pink: Romance
   - ink-2 (sem cor própria): Documentary e qualquer outro
+- **Cores da ClassInd** (classind-*): o quadrado do selo da classificação indicativa (L, 10, 12, 14, 16, 18) nas cores oficiais, iguais nos dois temas. O número vai escrito em Rubik 700 19px (texto grande): on-classind branco no 10, no 16 e no 18, on-sticker no L, no 12 e no 14, cada um a 3:1 ou mais. O leitor de tela ouve "Classificação indicativa: 14 anos" ou "Livre"; a cor nunca fala sozinha. O 18 leva a borda do estojo, que só aparece no escuro (#561).
 
 ### Neutral
 
@@ -618,6 +626,12 @@ Os cards ficam sob o título do Motivo deles, na ordem da Recomendação: um tí
 - **Chips:** ano, duração e gêneros em superfície 2 (o gênero com o ponto da cor dele antes do nome); o chip do IMDb sem fundo, com contorno de 1,5px em fio, "7,4 IMDb · 28 mil votos". Ao lado, igual a ele, o chip "trailer", link para o trailer oficial no YouTube numa aba nova, só quando o TMDB tem um; nunca um player no card. Cada um desses dois links tem 44px de altura, com o chip desenhado dentro (#272, #277).
 - **Onde assistir (#482):** quando o TMDB conhece o filme, logo abaixo do corpo, aberto por fio tracejado como "Por que": o rótulo "ONDE ASSISTIR" em label tinta clara e uma linha por tipo de oferta com alguma, "assinatura", "grátis ou com anúncios" (as duas do TMDB juntas), "aluguel" e "compra", em meta tinta clara, seguida dos logos de 32px (raio 8px, fio de 1px; o nome do serviço no alt) ou, sem logo, o nome numa pílula em superfície 2. Embaixo, o link "ver onde assistir" para a página do TMDB, que leva à JustWatch, numa aba nova, com 44px de altura, e "dados: JustWatch" em texto de fonte: a única atribuição num card, porque os termos da JustWatch a pedem onde o dado aparece. Sem oferta no Brasil, "Não achei onde assistir no Brasil." no lugar das linhas, sem link. Sem chave do TMDB ou filme que o TMDB não conhece: nada. O mesmo bloco vai na ficha do filme e em Hoje é este, abaixo do Motivo.
 - **Trocado:** só a arte da capa cai para 70% de opacidade, sob o adesivo TROCAR. Título, sinopse, "Por que" e controles ficam inteiros: texto esmaecido perde o contraste AA.
+
+### Ficha técnica
+
+- **Completa** (página do filme, ficha do filme): título "Ficha técnica" em row-title e uma lista de rótulo e valor em meta, o rótulo em meta-strong tinta clara: duração, o selo da ClassInd, países, idiomas originais, Direção, Roteiro, Fotografia, Produção, Música, estúdio e distribuidora. Cada pessoa é um link sublinhado em fio para `/nome/<QID>`. O elenco vem embaixo, numa fileira que rola de lado: foto redonda de 56px com fio de 1px (sem foto, as iniciais em superfície 2), o nome em meta-strong e o personagem em source tinta clara. As tags fecham, em chips quietos: contorno de 1px em fio, texto chip tinta clara, sem fundo nem ponto, para não parecerem gênero.
+- **Compacta** (card do Cartaz): uma linha em meta tinta clara, "país · idioma · os 3 primeiros do elenco", e o resto numa dobra "Ficha técnica" (a FoldRow). A duração e o selo ficam nos chips do card.
+- **O que falta some:** a linha sem dado não aparece, e nunca se escreve "desconhecido". Sem nada, a Ficha não aparece (#561).
 
 ### Adesivos de estado
 

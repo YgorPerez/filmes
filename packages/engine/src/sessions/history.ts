@@ -12,6 +12,8 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import { sessionVersions, shownFilms } from './file.ts'
+import { gesturedFilms } from './seen-gestures.ts'
 
 const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> =>
   value !== undefined && pyTruthy(value) && isSequence(value) ? value : []
@@ -75,4 +77,30 @@ export const earlierFilmsOf = (front: YamlMapping): EarlierFilm[] => {
       earlier.set(id, pyStrValue(item.get('title') ?? id))
     }
   return [...earlier].map(([id, title]) => ({ id, title }))
+}
+
+/** The Session's Presentes, of every version. */
+export const everyAttendee = (front: YamlMapping): Set<string> =>
+  new Set(
+    sessionVersions(front).flatMap((version) =>
+      listOf(version.get('attendees')).map(pyStrValue),
+    ),
+  )
+
+/** The films the Session Trocou by choice (#522): each version's
+ * `swapped` (the Cartaz's Trocar and Nunca mais, a Voto não, `--trocar`),
+ * but not a version's whole screen at once ("Outras opções") nor a film a
+ * Presente said she saw by a swipe gesture. A Já vi of the Cartaz
+ * (`trocar: já vi`) is a Já visto, which the caller reads. */
+export const explicitSwapsOf = (front: YamlMapping): Set<string> => {
+  const gestured = gesturedFilms(front)
+  const swaps = new Set<string>()
+  for (const version of sessionVersions(front)) {
+    const swapped = new Set(listOf(version.get('swapped')).map(pyStrValue))
+    const screen = shownFilms(version)
+    if (screen.length > 1 && screen.every((film) => swapped.has(film.id)))
+      continue
+    for (const id of swapped) if (!gestured.has(id)) swaps.add(id)
+  }
+  return swaps
 }

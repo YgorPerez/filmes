@@ -41,7 +41,11 @@ const linesOf = (round: Round, tag: Tag) =>
       [...new Set([...tag.genome, ...tag.movielens])],
       tag.genres,
       mood.weight,
-      { genome: mood.genome_own_tags, movielens: mood.movielens_own_tags },
+      {
+        genome: mood.genome_own_tags,
+        movielens: mood.movielens_own_tags,
+        genres: [],
+      },
     )
     const lines: Evidence[] = found.map((e) => ({
       ...e,

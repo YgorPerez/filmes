@@ -27,7 +27,9 @@ describe('the server', () => {
         'search_catalog',
         'browse_catalog',
         'search_tags',
+        'film_details',
         'person',
+        'record_seen',
         'import',
         'import_queue',
         'export',
@@ -110,6 +112,17 @@ describe('the server', () => {
     assert.match(
       client.getInstructions() ?? '',
       /Um comentário, mesmo negativo, deixa o filme na tela/,
+    )
+  })
+
+  test("continues today's open Session instead of opening another (#548)", async () => {
+    const { client } = await connect(useFixture())
+
+    const instructions = client.getInstructions() ?? ''
+
+    assert.match(
+      instructions,
+      /Sessão aberta de hoje[^\n]*`edit_attendees`[^\n]*não um `recommend` novo/,
     )
   })
 

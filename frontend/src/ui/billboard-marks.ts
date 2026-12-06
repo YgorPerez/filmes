@@ -42,6 +42,9 @@ export type Marks = {
   moods: string[] | null
   panel: Record<string, number> | null
   films: Record<string, FilmMarks>
+  /** The films a tag Restrição took out that the Dono brings back (#538),
+   * in the order she pressed; absent is none. */
+  bringBack?: string[]
 }
 
 const NO_MARKS: FilmMarks = {
@@ -187,6 +190,7 @@ function billboardState(model: Billboard, marks: Marks): BillboardState {
     addition: marks.addition,
     moods: otherMoods(model, marks),
     panel: otherPanel(model, marks),
+    bringBack: marks.bringBack ?? [],
     films: model.films.map((film) => {
       const m = marksOf(marks, film.id)
       const ratings: Record<string, number> = {}
@@ -232,6 +236,7 @@ export function markCounts(model: Billboard, marks: Marks) {
     comments: films.filter((m) => m.comment.trim() !== '').length,
     addition: marks.addition.trim() !== '',
     mood: otherMoods(model, marks) !== null,
+    bringBack: marks.bringBack?.length ?? 0,
   }
 }
 
@@ -268,6 +273,7 @@ export function markedFilms(model: Billboard, marks: Marks) {
     addition: marks.addition.trim(),
     moods: otherMoods(model, marks),
     panel: movedPanelWords(model, marks),
+    bringBack: broughtBack(model, marks),
   }
 }
 
@@ -280,6 +286,18 @@ export function movedPanelWords(
   const moved = otherPanel(model, marks)
   return moved === null ? null : panelWords(model, moved)
 }
+
+/** The titles of the films marked to come back, in the strip's order. */
+function broughtBack(model: Billboard, marks: Marks) {
+  const back = new Set(marks.bringBack)
+  return removedFilms(model)
+    .filter((f) => back.has(f.id))
+    .map((f) => f.title)
+}
+
+/** Every film the version's tag Restrições took out (#538). */
+export const removedFilms = (model: Billboard) =>
+  (model.removed ?? []).flatMap((group) => group.films)
 
 // --- the browser's storage ---------------------------------------------------
 
@@ -366,6 +384,10 @@ export function parseMarks(stored: string | null, model: Billboard): Marks {
   const films = isRecord(saved.films) ? saved.films : {}
   const attendees = model.attendees.map((p) => p.slug)
   const moods = Array.isArray(saved.moods) ? (saved.moods as unknown[]) : null
+  const back = new Set(Array.isArray(saved.bringBack) ? saved.bringBack : [])
+  const bringBack = removedFilms(model)
+    .map((f) => f.id)
+    .filter((id) => back.has(id))
   return {
     addition: typeof saved.addition === 'string' ? saved.addition : '',
     moods: moods === null ? null : inChipOrder(model, moods),
@@ -375,6 +397,7 @@ export function parseMarks(stored: string | null, model: Billboard): Marks {
         .filter((f) => f.id in films)
         .map((f) => [f.id, filmFrom(films[f.id], attendees)]),
     ),
+    ...(bringBack.length > 0 && { bringBack }),
   }
 }
 

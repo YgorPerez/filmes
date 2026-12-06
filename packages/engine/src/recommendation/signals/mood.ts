@@ -6,7 +6,8 @@
 // Evidence has no Pessoa: it adds to the Regra's score, never to anyone's
 // utility. The weight is `[mood]`, and `[popularity]` for the votes. A Tag
 // do modelo (#390) pulls too, with no line. A tag backs the Clima only if it
-// is one of the film's own (#439, `tags.ts`).
+// is one of the film's own (#439, `tags.ts`), and, for a Clima with
+// `tag_genres`, only on a film of one of those IMDb genres (#530).
 
 import { Effect } from 'effect'
 import type { Mood } from '../moods.ts'

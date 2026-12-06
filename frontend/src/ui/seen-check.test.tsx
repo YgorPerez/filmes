@@ -1,0 +1,93 @@
+// @vitest-environment happy-dom
+// Quem já viu? (#543): a poster grid per Presente with few Notas, one tap
+// per film and an optional Nota, posted as a plain form.
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, it } from 'vite-plus/test'
+import { LinkSeenCheck, SeenCheck } from './seen-check'
+import { SEEN_CHECK } from './seen-check.copy'
+import { IARA, TEO } from './seen-check.fixture'
+
+afterEach(cleanup)
+
+it("posts each Presente's marks with her slug, and a Nota only once marked", async () => {
+  const user = userEvent.setup()
+  render(<SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" />)
+  const form = screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })
+  expect(form.getAttribute('action')).toBe('/sessoes/s/vistos')
+  // Folded under her line until the Dono opens it.
+  const fold = form.closest('details')!
+  expect(fold.open).toBe(false)
+  expect(fold.querySelector('summary')?.textContent).toBe(
+    SEEN_CHECK.summary('Teo', 5),
+  )
+  expect(
+    form.querySelector<HTMLInputElement>('input[name="presente"]')?.value,
+  ).toBe('teo')
+  expect(
+    screen.getByRole('form', { name: SEEN_CHECK.legend('Iara') }),
+  ).toBeTruthy()
+  const farol = within(form).getByRole('checkbox', {
+    name: 'O Farol de Areia (2012)',
+  })
+  expect(farol.getAttribute('name')).toBe('filme')
+  expect(within(form).getByRole('checkbox', { name: 'Sem Ano' })).toBeTruthy()
+  expect(within(form).queryByRole('combobox')).toBeNull()
+
+  await user.click(farol)
+  const rating = within(form).getByRole('combobox', {
+    name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
+  })
+  expect(rating.getAttribute('name')).toBe('nota-tt9000101')
+  expect(within(form).getByText(SEEN_CHECK.marked(1))).toBeTruthy()
+  await user.click(within(form).getByRole('checkbox', { name: /Maré Baixa/u }))
+  expect(within(form).getByText(SEEN_CHECK.marked(2))).toBeTruthy()
+  await user.click(farol)
+  expect(within(form).getByText(SEEN_CHECK.marked(1))).toBeTruthy()
+})
+
+it('on the link, her own grid carries the link and no name over it', () => {
+  render(
+    <SeenCheck
+      people={[TEO]}
+      action="/participar/vistos"
+      fields={{ sessao: 's', chave: 'k' }}
+      self
+      failed
+    />,
+  )
+  const form = screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })
+  expect(
+    form.querySelector<HTMLInputElement>('input[name="chave"]')?.value,
+  ).toBe('k')
+  expect(screen.getByText(SEEN_CHECK.showOwn(5))).toBeTruthy()
+  // A failed post comes back open.
+  expect(form.closest('details')?.open).toBe(true)
+  expect(screen.getByText(SEEN_CHECK.lead(true))).toBeTruthy()
+  expect(screen.getByText(SEEN_CHECK.failed)).toBeTruthy()
+})
+
+it('shows nothing when no one has films to mark', () => {
+  const { container } = render(
+    <SeenCheck people={[{ ...TEO, films: [] }]} action="/x" />,
+  )
+  expect(container.textContent).toBe('')
+})
+
+it('on the link, after Pronto, says the marks were kept instead of the grid', () => {
+  const link = { sessao: 's', chave: 'k' }
+  const { rerender } = render(
+    <LinkSeenCheck person={TEO} link={link} answered="feito" />,
+  )
+  expect(screen.getByRole('status').textContent).toBe(SEEN_CHECK.done)
+  expect(screen.queryByRole('form')).toBeNull()
+  rerender(<LinkSeenCheck person={TEO} link={link} answered="erro" />)
+  expect(screen.getByText(SEEN_CHECK.failed)).toBeTruthy()
+  expect(
+    screen
+      .getByRole('form', { name: SEEN_CHECK.legend('Teo') })
+      .getAttribute('action'),
+  ).toBe('/participar/vistos')
+  rerender(<LinkSeenCheck person={null} link={link} />)
+  expect(screen.queryByRole('form')).toBeNull()
+})

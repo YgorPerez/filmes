@@ -55,7 +55,7 @@ describe('a tag that is an IMDb genre', () => {
 
     const lines = out.films.flatMap((f) =>
       f.filmLines
-        .filter((l) => l.text === 'tag: Romance')
+        .filter((l) => l.text === 'tag: romance')
         .map((l) => [f.title, l.source]),
     )
     expect(lines).toEqual([
@@ -105,8 +105,12 @@ describe('the tag search', () => {
     const { tags } = await useFixture().ok(searchTags({ query: 'FEEL good' }))
 
     expect(tags).toEqual([
-      { name: 'feel-good', label: null, sources: ['genome', 'movielens'] },
-      { name: 'feel good movie', label: null, sources: ['genome'] },
+      {
+        name: 'feel-good',
+        label: 'alto astral',
+        sources: ['genome', 'movielens'],
+      },
+      { name: 'feel good movie', label: 'alto astral', sources: ['genome'] },
     ])
   })
 
@@ -228,10 +232,10 @@ describe('the popular tags', () => {
     const { tags } = await useFixture().ok(popularTags({ limit: 4 }))
 
     expect(tags).toEqual([
-      { name: 'feel-good', label: null, films: 4 },
-      { name: 'family', label: null, films: 3 },
-      { name: 'suspense', label: null, films: 3 },
-      { name: 'writers', label: null, films: 3 },
+      { name: 'feel-good', label: 'alto astral', films: 4 },
+      { name: 'family', label: 'família', films: 3 },
+      { name: 'suspense', label: 'suspense', films: 3 },
+      { name: 'writers', label: 'escritores', films: 3 },
     ])
   })
 

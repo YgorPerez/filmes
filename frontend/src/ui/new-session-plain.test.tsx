@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Nova Sessão as the server sends it, before the JavaScript (#235): the
 // search is a button that posts the form, "Usar" a link to the page with
 // the film, and "Parecido com" a field of ids. The browser side of it,
@@ -19,6 +19,7 @@ const OPTIONS = {
   presets: [],
   sliders: [POPULARITY],
   popularTags: POPULAR_TAGS,
+  today: null,
 }
 
 const SEARCH = {
@@ -33,6 +34,8 @@ const SEARCH = {
         votes: 32000,
         rating: null,
         directors: ['Helena Prado'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],

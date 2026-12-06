@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Galeria's one-tap Já vi (#562): the strip a poster's "Já vi" opens,
 // what it posts, the JÁ VI stamp it leaves, "Desfazer", and the "…" menu.
 import { cleanup, render, screen, within } from '@testing-library/react'

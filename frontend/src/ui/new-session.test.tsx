@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The "Nova Sessão" form as the Dono fills it: what it posts is what the
 // server reads (`parseSessionRequest`, the same reader the route uses).
 import {
@@ -52,6 +52,7 @@ const OPTIONS: RequestOptions = {
     },
     { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 } },
   ],
+  today: null,
 }
 
 function show() {
@@ -157,6 +158,7 @@ describe('the Nova Sessão form, what it posts', () => {
     )
     await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
+    await user.click(screen.getByRole('checkbox', { name: copy.noViolence }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
     await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
     await user.click(noMood('tenso'))
@@ -180,6 +182,7 @@ describe('the Nova Sessão form, what it posts', () => {
         triggers: ['animal morre'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
         noMoods: ['tenso'],
         watchlistOnly: true,
@@ -196,6 +199,7 @@ describe('the Nova Sessão form, Mais opções (#346)', () => {
     const shapes = [
       copy.unseen,
       copy.noSlow,
+      copy.noViolence,
       copy.noSad,
       copy.watchlistOnly,
     ].map(
@@ -394,6 +398,8 @@ const MARE = {
         votes: 32000,
         rating: null,
         directors: ['Helena Prado'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],
@@ -466,6 +472,7 @@ const DRAFT: NewSessionDraft = {
     similar: ['tt9001904'],
     unseen: true,
     noSlow: true,
+    noViolence: true,
     noSad: true,
   },
   reading: {
@@ -693,7 +700,7 @@ describe('the bar by Recomendar (#272)', () => {
     showDraft(DRAFT)
     const bar = screen.getByText(/nada lento/u)
     expect(bar.textContent).toBe(
-      'Iara · até 2h · nada lento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
+      'Iara · até 2h · nada lento · nada violento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
     )
     const user = userEvent.setup()
     await user.click(noMood('pra rir'))
@@ -712,6 +719,23 @@ describe('the bar by Recomendar (#272)', () => {
     )
   })
 
+  it('says the minimum duration, alone and with the maximum (#540)', async () => {
+    const { user, form } = show()
+    await user.type(
+      screen.getByLabelText(copy.minDuration, { exact: false }),
+      '90',
+    )
+    expect(screen.getByText(`${copy.alone} · pelo menos 1h30`)).toBeTruthy()
+    await user.type(
+      screen.getByLabelText(copy.duration, { exact: false }),
+      '120',
+    )
+    expect(screen.getByText(`${copy.alone} · de 1h30 a 2h`)).toBeTruthy()
+    expect(posted(form)).toMatchObject({
+      ok: { minDuration: 90, maxDuration: 120 },
+    })
+  })
+
   it('says a child with no age, and one limit', async () => {
     const { user } = show()
     await user.click(screen.getByText(copy.details))
@@ -726,5 +750,33 @@ describe('the bar by Recomendar (#272)', () => {
     expect(
       screen.getByText(`${copy.alone} · com criança · + 1 limite`),
     ).toBeTruthy()
+  })
+})
+
+describe('today’s open Session (#548)', () => {
+  const TODAY = {
+    id: '2026-11-20-iara',
+    attendees: [
+      { person: 'bruno', name: 'Bruno', owner: true },
+      { person: 'iara', name: 'Iara', owner: false },
+    ],
+  }
+
+  it('offers to continue in it, or to open another', () => {
+    render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
+    expect(screen.getByText(copy.today(['Iara']))).toBeTruthy()
+    const go = screen.getByRole('button', { name: copy.continueToday })
+    expect(go.getAttribute('name')).toBe('continuar')
+    expect(go.getAttribute('value')).toBe(TODAY.id)
+    expect(screen.getByRole('button', { name: copy.another })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: copy.submit })).toBeNull()
+  })
+
+  it('offers nothing with no open Session of today', () => {
+    render(<NewSession options={OPTIONS} />)
+    expect(
+      screen.queryByRole('button', { name: copy.continueToday }),
+    ).toBeNull()
+    expect(screen.getByRole('button', { name: copy.submit })).toBeTruthy()
   })
 })

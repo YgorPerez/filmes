@@ -445,3 +445,32 @@ describe('the content path by cinematography and producer', () => {
     ])
   })
 })
+
+// The fixture's `tt90535NN` (#535): two more films of Helena Prado, whose
+// films Bruno rated (101–103) are dramas. Ensaio Aberto is a drama too;
+// Bastidores do Farol is a documentary, with no IMDb genre in common.
+describe('a link with no genre in common', () => {
+  const lowVotes = async (fixture: Fixture) =>
+    all(
+      fixture,
+      200,
+      weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'),
+    )
+
+  const strengths = (out: Awaited<ReturnType<typeof all>>, title: string) =>
+    evidenceOf(out, title, 'bruno')
+      .filter(([text]) => text.includes('Helena Prado'))
+      .map(([, strength]) => strength)
+
+  test('keeps the link ceiling on a film that shares a genre with the seed', async () => {
+    const out = await lowVotes(useFixture())
+    expect(strengths(out, 'Ensaio Aberto')).toContain('strong')
+  })
+
+  test("caps a director's documentary at weak when the seeds are dramas", async () => {
+    const out = await lowVotes(useFixture())
+    const found = strengths(out, 'Bastidores do Farol')
+    expect(found.length).toBeGreaterThan(0)
+    expect(new Set(found)).toEqual(new Set(['weak']))
+  })
+})

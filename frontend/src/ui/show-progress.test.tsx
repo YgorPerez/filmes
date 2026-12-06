@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Continuar assistindo (#520): the next episode of each show, "Vi" and the
 // sheet posting the episode to mark, the finished shows on her page, and
 // what the last form did with its undo.
@@ -33,6 +33,17 @@ describe('ShowProgress', () => {
     })
     // The home lists no finished show.
     expect(screen.queryByText(SHOW_PROGRESS.finished)).toBeNull()
+  })
+
+  it('links each show, in progress or finished, to its page (#529)', () => {
+    render(<ShowProgress shows={SHOWS} where="pessoa" finished />)
+    expect(
+      screen.getByRole('link', { name: 'Vila Serena' }).getAttribute('href'),
+    ).toBe('/serie/tt9050701')
+    const finished = screen.getByRole('list', { name: SHOW_PROGRESS.finished })
+    expect(within(finished).getAllByRole('link')).toHaveLength(
+      SHOWS.finished.length,
+    )
   })
 
   it('opens the sheet on the next episode, by season', () => {

@@ -189,19 +189,22 @@ describe('avaliar', () => {
           .map((i) => `${i},90010${String(i).padStart(2, '0')},${i}\n`)
           .join(''),
     )
-    // The 30 users outside the sample only gave 4+ to films 1 and 3. Film
-    // 2 enters the top 50 if the held-out ratings leak into the
-    // neighbours.
-    const users = Array.from({ length: 1030 }, (_, i) => i + 1)
+    // Of the 60 users outside the sample, 30 gave 4+ to films 1 and 3, and
+    // 30 gave both a 2: film 3's base rate is half, so its lift from film 1
+    // is 2 (#519). Film 2 enters the top 50 if the held-out ratings leak
+    // into the neighbours.
+    const users = Array.from({ length: 1060 }, (_, i) => i + 1)
     const drawn = new Set(new PyRandom(27).sample(users, 1000))
     const lines = ['userId,movieId,rating,timestamp']
+    let outside = 0
     for (const user of users) {
-      lines.push(`${user},1,5,1700000000`)
+      const low = !drawn.has(user) && outside++ % 2 === 1
+      lines.push(`${user},1,${low ? 2 : 5},1700000000`)
       if (drawn.has(user)) {
         for (const film of [4, 5, 6]) lines.push(`${user},${film},2,1700000000`)
         lines.push(`${user},2,5,1700000001`)
       }
-      lines.push(`${user},3,5,1700000002`)
+      lines.push(`${user},3,${low ? 2 : 5},1700000002`)
     }
     writeFileSync(join(ml, 'ratings.csv'), lines.join('\n') + '\n')
     await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
@@ -241,56 +244,6 @@ describe('avaliar', () => {
     // a Já visto, would give each a Fact and lift it into the top 50.
     expect([people.retrieved, people.heldOut4Plus]).toEqual([2, 5])
   })
-})
-
-describe('avaliar', () => {
-  test(
-    'the grid tries three values per weight and keeps the config',
-    { timeout: 300_000 },
-    async () => {
-      const fixture = useFixture()
-      const weights = join(fixture.root, 'weights.toml')
-      cpSync(join(fixture.config, 'weights.toml'), weights)
-      const before = readFileSync(weights)
-
-      const result = await evaluated(fixture, { FILMES_PESOS: weights }, true)
-      const grid = result.grid!
-      const values = grid.values as Record<string, Record<string, unknown[]>>
-      // 27 sets of multipliers; the eight path weights vary one at a time
-      // (1 current set + 8 × 2 variations); the cut's N (3, 8 and 10 besides
-      // 5) and the Decaimento's half-life (2.5, 10 and 20 years besides 5)
-      // vary alone, with the rest as the config has it.
-      expect(Object.keys(values['path.weight']!).sort()).toEqual([
-        'cast',
-        'cinematography',
-        'creator',
-        'director',
-        'genre',
-        'producer',
-        'series',
-        'writer',
-      ])
-      expect(grid.combinations).toBe(27 * 17 + 3 + 3)
-      for (const section of ['path.weight', 'strength.multiplier'])
-        for (const tried of Object.values(values[section]!))
-          expect(tried).toHaveLength(3)
-      expect(values['utility']).toEqual({ maxEvidence: [3, 5, 8, 10] })
-      expect(values['rating_decay']).toEqual({
-        halfLifeYears: [2.5, 5, 10, 20],
-      })
-      const best = grid.best as Array<{
-        weights: Record<string, Record<string, number>>
-      }>
-      expect(best).toHaveLength(3)
-      for (const entry of best) {
-        expect(entry.weights['utility']).toHaveProperty('maxEvidence')
-        expect(entry.weights['rating_decay']).toHaveProperty('halfLifeYears')
-      }
-      expect(readFileSync(weights)).toEqual(before)
-      expect(await fixture.ok(openSessions)).toEqual({ sessions: [] })
-      expect(readFileSync(result.file, 'utf8')).toContain('## Grade de pesos')
-    },
-  )
 })
 
 describe('avaliar', () => {
@@ -408,6 +361,41 @@ describe('avaliar', () => {
   })
 })
 
+/** The grid tries three values per weight and keeps the config. */
+const expectGridShape = (grid: NonNullable<Evaluation['grid']>) => {
+  const values = grid.values as Record<string, Record<string, unknown[]>>
+  // 27 sets of multipliers; the eight path weights vary one at a time (1
+  // current set + 8 × 2 variations); the cut's N (3, 8 and 10 besides 5) and
+  // the Decaimento's half-life (2.5, 10 and 20 years besides 5) vary alone,
+  // with the rest as the config has it.
+  expect(Object.keys(values['path.weight']!).sort()).toEqual([
+    'cast',
+    'cinematography',
+    'creator',
+    'director',
+    'genre',
+    'producer',
+    'series',
+    'writer',
+  ])
+  expect(grid.combinations).toBe(27 * 17 + 3 + 3)
+  for (const section of ['path.weight', 'strength.multiplier'])
+    for (const tried of Object.values(values[section]!))
+      expect(tried).toHaveLength(3)
+  expect(values['utility']).toEqual({ maxEvidence: [3, 5, 8, 10] })
+  expect(values['rating_decay']).toEqual({
+    halfLifeYears: [2.5, 5, 10, 20],
+  })
+  const best = grid.best as Array<{
+    weights: Record<string, Record<string, number>>
+  }>
+  expect(best).toHaveLength(3)
+  for (const entry of best) {
+    expect(entry.weights['utility']).toHaveProperty('maxEvidence')
+    expect(entry.weights['rating_decay']).toHaveProperty('halfLifeYears')
+  }
+}
+
 /** The report's YAML blocks, parsed, and the text around them. */
 const splitReport = (text: string) => {
   const blocks: unknown[] = []
@@ -436,11 +424,16 @@ describe('avaliar, as recorded', () => {
     })
   })
 
+  // The grid ranks every Pessoa for each of its 465 weight sets: the file
+  // runs it once, and this test checks both the recorded output and how the
+  // grid is made.
   test(
     'the grid gives the recorded best weights and report',
     { timeout: 600_000 },
     async () => {
       const fixture = useFixture()
+      const weights = join(fixture.config, 'weights.toml')
+      const before = readFileSync(weights)
       const { result, report } = await evaluatedWithReport(fixture, true)
 
       expectRecorded(fixture, {
@@ -448,6 +441,10 @@ describe('avaliar, as recorded', () => {
         prose: report.prose,
         best: report.blocks[2],
       })
+      expectGridShape(result.grid!)
+      expect(readFileSync(weights)).toEqual(before)
+      expect(await fixture.ok(openSessions)).toEqual({ sessions: [] })
+      expect(report.prose).toContain('## Grade de pesos')
     },
   )
 })

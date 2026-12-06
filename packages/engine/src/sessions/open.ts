@@ -88,6 +88,10 @@ export interface RecommendSessionRequest extends RecommendRequest {
   /** A Presente nominates a film for the open Session (#506): it enters
    * after the Mantidos, or the redo is refused with the reason. */
   readonly nominate?: { readonly person: string; readonly film: string }
+  /** Films a tag Restrição took out that the Dono brings back (#538): on a
+   * refazer they join the Exceções and come in after the screen's films,
+   * one place more each. */
+  readonly bringBack?: ReadonlyArray<string>
 }
 
 export interface SessionRecommendation extends Recommendation {
@@ -95,6 +99,9 @@ export interface SessionRecommendation extends Recommendation {
   /** Fewer films passed than asked, or a Restrição was relaxed (#357);
    * absent when the list is full. */
   readonly shortfall?: Shortfall
+  /** The open repeated a Session it returns instead of opening another
+   * (#547); absent when the Session is new or redone. */
+  readonly reused?: true
 }
 
 /** A value of the result as YAML: an integer is an int (positions,
@@ -207,12 +214,16 @@ export const recommendationFields = (
   ]
   // Regenerating with kept films (#59): what stayed and what left, and why.
   // A short list, or a relaxed one (#357), says so in its version.
-  for (const field of ['kept', 'dropped', 'shortfall'])
+  // What a tag Restrição took out of the top (#537).
+  for (const field of ['kept', 'dropped', 'shortfall', 'removed'])
     if (field in recommendation)
       fields.push([
         field,
         toYaml((recommendation as unknown as Record<string, unknown>)[field]),
       ])
+  // Its warnings, for the Cartaz's strip (#550).
+  if (recommendation.warnings.length > 0)
+    fields.push(['warnings', toYaml(recommendation.warnings)])
   // The order without the Ordens, for the Session link (#397).
   if (recommendation.engineOrder !== undefined)
     fields.push(['engine_order', toYaml(recommendation.engineOrder)])
@@ -228,7 +239,7 @@ const databaseOwners = (db: Connection) =>
 
 /** The request's Donos: the logged-in Pessoa, or every Pessoa with
  * `dono = 1` (Python's list; the first one is the Session's Dono). */
-const requestOwners = (
+export const requestOwners = (
   db: Connection,
 ): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
   Effect.flatMap(Owner, (owner) =>
@@ -272,10 +283,12 @@ export const authorFor = (
       )
 
 /** Opens the Session of a Recomendação (`sessao.abrir`), with no Feedback
- * yet: writes its file, syncs its rows and commits it. */
+ * yet: writes its file, syncs its rows and commits it. With `reuse`, the
+ * file is that open Session's, which had no version yet (#547). */
 export const openSession = (
   recommendation: Recommendation,
   context: YamlValue,
+  reuse?: string,
 ): Effect.Effect<
   SessionRef,
   EngineError | SqliteError | GitError,
@@ -298,7 +311,8 @@ export const openSession = (
               (row) => [String(row['slug']), String(row['nome'])],
             ),
           )
-          const id = yield* newSessionId(today, idParts(attendees, owners))
+          const id =
+            reuse ?? (yield* newSessionId(today, idParts(attendees, owners)))
           const front = new Map<string, YamlValue>([
             ['date', today],
             ['owner', owners[0] ?? null],

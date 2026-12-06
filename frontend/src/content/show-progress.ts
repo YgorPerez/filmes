@@ -4,15 +4,20 @@
 // imports the engine.
 
 import { all, field, oneOf } from './form-fields'
-import { personPath } from './paths'
+import { personPath, titlePath } from './paths'
+
+/** Where the title page (#529) lists a show's seasons: a marking made
+ * there comes back to it. */
+export const SEASONS_ANCHOR = 'temporadas'
 
 /** Where every marking form posts. */
 export const SHOW_MARK_PATH = '/series/marcar'
 
 const EPISODE = /^tt\d+$/
-const WHERE = ['inicio', 'pessoa'] as const
+const WHERE = ['inicio', 'pessoa', 'titulo'] as const
 
-/** The page a form comes back to: the home or her page. */
+/** The page a form comes back to: the home, her page, or the show's
+ * title page (#529). */
 export type ShowFormWhere = (typeof WHERE)[number]
 
 /** What a marking form asks: every episode of the show up to `upTo` (with
@@ -48,7 +53,11 @@ export const showPagePath = (
   where: ShowFormWhere,
   person: string,
   self: boolean,
-) => (where === 'inicio' ? '/' : personPath(person, self))
+  show: string,
+) => {
+  if (where === 'inicio') return '/'
+  return where === 'titulo' ? titlePath(show, 'show') : personPath(person, self)
+}
 
 /** What the last marking did, as the query says it. */
 export type ShowDone =

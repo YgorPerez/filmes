@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Perguntas par a par with the JavaScript in (#240): an answer posts by
 // `fetch` and the next pair comes through the router, without a reload.
 // The server's side is faked at its edge, `fetch`, answering `{ to }` as

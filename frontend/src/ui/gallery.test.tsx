@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Galeria as the Dono browses it (#556): the posters, the count, the
 // filters (a plain GET form, read back by the route's own parser) and
 // "Mais filmes", a link to one more page.
@@ -215,11 +215,12 @@ describe('GalleryScreen', () => {
     )
 
     expect(screen.getByText('Nenhum filme com esses filtros.')).toBeTruthy()
+    // The empty answer's link, and the filters panel's own.
     expect(
       screen
-        .getByRole('link', { name: 'Tirar os filtros' })
-        .getAttribute('href'),
-    ).toBe('/galeria')
+        .getAllByRole('link', { name: 'Tirar os filtros' })
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/galeria', '/galeria'])
     expect(screen.getByText('0 filmes')).toBeTruthy()
   })
 

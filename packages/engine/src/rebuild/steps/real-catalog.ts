@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
+import { loadAkas } from '../../catalog/akas.ts'
 import { loadCast } from '../../catalog/cast.ts'
 import { loadGraph } from '../../catalog/graph.ts'
 import { loadImdb } from '../../catalog/imdb.ts'
@@ -48,6 +49,7 @@ export const realCatalog: Step = {
       yield* loadImdb(db, catalog, dumps)
       yield* loadGraph(db, catalog, dumps)
       yield* loadCast(db, catalog, dumps)
+      yield* loadAkas(db, catalog, dumps)
       yield* loadReview(db, catalog, dumps)
     }),
 }
