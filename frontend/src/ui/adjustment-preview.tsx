@@ -1,25 +1,13 @@
 import type { AdjustmentPreview } from '@filmes/engine'
-import { createContext, useContext, useState } from 'react'
+import { useContext, useState } from 'react'
 import { buttonVariants } from './kit/button-variants'
 import { ADJUSTMENT_PREVIEW as COPY } from './adjustment-preview.copy'
-
-/** Asks the engine for the preview of one level; null when it cannot
- * answer. */
-export type PreviewAdjustment = (
-  link: AdjustmentPreview['link'],
-  level: AdjustmentPreview['level'],
-) => Promise<AdjustmentPreview | null>
+import { AdjustmentPreviewer } from './adjustment-previewer'
 
 type Film = AdjustmentPreview['now'][number]
 type Level = AdjustmentPreview['level']
 
 const LEVELS: ReadonlySet<unknown> = new Set(['none', 'low', 'normal', 'high'])
-
-/** The page's way to ask for a preview; without one (before the
- * JavaScript, a story), a tapped level saves at once. */
-export const AdjustmentPreviewer = createContext<PreviewAdjustment | undefined>(
-  undefined,
-)
 
 type Asked = {
   level: Level
