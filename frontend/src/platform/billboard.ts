@@ -2,10 +2,10 @@
 // engine's `billboardModel`, and the Cartaz's Enviar posts its text to
 // `/sessoes/<id>/responder`. There the reply is recorded as the logged-in
 // Dono (`answerBillboard`); when a film left the screen (Já vi, Trocar),
-// acrescentar came or the Dono chose other Climas, the Recomendação is
-// redone with the films that stay (`recommendSession` with `keep`, from the
-// request the current version asked, `sessionRedoRequest`, and the Climas
-// the reply chose). The page then shows the new version: the
+// acrescentar came or the Dono chose other Climas or another Painel (#495),
+// the Recomendação is redone with the films that stay (`recommendSession`
+// with `keep`, from the request the current version asked,
+// `sessionRedoRequest`, and the Climas and the Painel the reply chose). The page then shows the new version: the
 // kept films at their number, and on top how many left and came in.
 //
 // The acrescentar is read by the Leitura do pedido (#200) and what it
@@ -114,7 +114,7 @@ export function billboardsFromEngine(
         owner,
       })
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
-      const { keep, moods, dropped, warnings, addition, comments } =
+      const { keep, moods, panel, dropped, warnings, addition, comments } =
         reply.output
       const read =
         addition === null
@@ -139,6 +139,7 @@ export function billboardsFromEngine(
       const regenerate =
         dropped.length > 0 ||
         moods !== null ||
+        panel !== null ||
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
@@ -147,6 +148,7 @@ export function billboardsFromEngine(
       const chosen = {
         ...asked.output,
         ...(moods !== null && { moods: [...moods] }),
+        ...(panel !== null && { panel }),
       }
       const redone = await run(
         recommendSession({
