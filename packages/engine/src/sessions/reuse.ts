@@ -1,0 +1,119 @@
+// Opening a Session is idempotent (#547). Before a new Session is opened,
+// the open looks for one it repeats: an open Session of the same Dono,
+// from today, with the same Presentes, that has no version yet (an open
+// that broke before its Recomendação), or that was opened in the last ten
+// minutes with the same request text and Regra (a retry). The open then returns
+// that Session instead of creating another.
+
+import { Clock, Effect } from 'effect'
+import { compareTuple } from '../compat/compare.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import {
+  isMapping,
+  isSequence,
+  pyStrValue,
+  pyTruthy,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
+import type { EngineError } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import { isOpen, readSession, sessionIds } from './file.ts'
+
+/** How long a repeated request returns the Session it repeats. */
+const REUSE_WINDOW_MS = 10 * 60_000
+
+/** The Session an open repeats; `versioned` when it already has its
+ * Recomendação, which the open then returns as it is. */
+export interface ReusedSession {
+  readonly id: string
+  readonly versioned: boolean
+}
+
+/** What an open asks: who opens it, for whom, with which words. */
+export interface OpenAsk {
+  readonly owner: string | null
+  readonly attendees: ReadonlyArray<string>
+  readonly request: string | null
+  /** The Regra's name; `default` when the request names none. */
+  readonly rule: string
+}
+
+const textOf = (value: YamlValue | undefined): string | null =>
+  value !== undefined && pyTruthy(value) ? pyStrValue(value) : null
+
+const requestOf = (front: YamlMapping): string | null => {
+  const context = front.get('context')
+  return isMapping(context) ? textOf(context.get('request')) : null
+}
+
+const ruleOf = (front: YamlMapping): string | null => {
+  const rule = front.get('rule')
+  return isMapping(rule) ? textOf(rule.get('name')) : null
+}
+
+const attendeesOf = (front: YamlMapping): string[] => {
+  const attendees = front.get('attendees')
+  return isSequence(attendees) ? attendees.map((p) => pyStrValue(p)) : []
+}
+
+const sameGroup = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
+  a.length === b.length && a.toSorted().join('\n') === b.toSorted().join('\n')
+
+/** Whether the Session has a Recomendação: one with no films and no
+ * earlier versions has none. */
+const hasVersion = (front: YamlMapping): boolean =>
+  pyTruthy(front.get('recommendation') ?? null) ||
+  pyTruthy(front.get('versions') ?? null)
+
+const openedAt = (front: YamlMapping): number => {
+  const opened = front.get('opened_at')
+  return typeof opened === 'string' ? Date.parse(opened) : Number.NaN
+}
+
+/** Whether `front` is a Session of today that `ask` repeats, at `now`. */
+const repeats = (
+  front: YamlMapping,
+  ask: OpenAsk,
+  today: string,
+  now: number,
+): boolean =>
+  isOpen(front) &&
+  textOf(front.get('date')) === today &&
+  textOf(front.get('owner')) === ask.owner &&
+  sameGroup(attendeesOf(front), ask.attendees) &&
+  (!hasVersion(front) ||
+    (now - openedAt(front) <= REUSE_WINDOW_MS &&
+      requestOf(front) === ask.request &&
+      ruleOf(front) === ask.rule))
+
+/** The Session of today that this open repeats, the latest opened, or
+ * undefined. Reads the files only. */
+export const reusableSession = (
+  ask: OpenAsk,
+): Effect.Effect<ReusedSession | undefined, EngineError, DataStore | Run> =>
+  Effect.gen(function* () {
+    const { today } = yield* Run
+    const now = yield* Clock.currentTimeMillis
+    const found: Array<{ id: string; front: YamlMapping }> = []
+    for (const id of yield* sessionIds) {
+      if (!id.startsWith(today)) continue
+      const file = yield* readSession(id).pipe(
+        Effect.catchIf(
+          (error) => error.code === 'deleted_session',
+          () => Effect.succeed(null),
+        ),
+      )
+      if (file !== null && repeats(file.frontmatter, ask, today, now))
+        found.push({ id, front: file.frontmatter })
+    }
+    const latest = found
+      .map((s) => ({
+        ...s,
+        key: [textOf(s.front.get('opened_at')) ?? '', s.id],
+      }))
+      .toSorted((a, b) => compareTuple(b.key, a.key))[0]
+    return latest === undefined
+      ? undefined
+      : { id: latest.id, versioned: hasVersion(latest.front) }
+  })

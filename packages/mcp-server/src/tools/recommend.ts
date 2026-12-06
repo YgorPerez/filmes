@@ -61,6 +61,8 @@ export default defineTool({
     'Quando a lista não enche, o motor afrouxa o parecido e depois o ano (`since`, `until`): os parecidos vêm primeiro e os outros enchem as vagas; ' +
     'as outras Restrições e os Vetos nunca afrouxam, e `shortfall.relaxed` diz o que entrou. ' +
     'Com `session`, refaz a Recomendação nessa Sessão aberta em vez de abrir outra, e `session.version` conta as versões. ' +
+    'Sem `session`, abrir é idempotente: o mesmo pedido com os mesmos Presentes nos últimos 10 minutos, ou uma Sessão de hoje desses Presentes ainda sem versão, ' +
+    'devolve essa Sessão com `reused: true` em vez de abrir outra. ' +
     'O que a Sessão já mostrou pode voltar; só sai, sozinho, o que o Dono trocou em alguma versão dela e o que algum Presente marcou Já vi nela, ' +
     'em `constraints.out_of_session` ({swapped, seen, removed}). O parecido fica na Sessão: o refazer sem `similar` continua com as referências da versão anterior; ' +
     '`similar` com outras referências substitui e `noSimilar` tira o filtro. Parecido novo troca a lista inteira: ignora `keep`, com aviso. ' +

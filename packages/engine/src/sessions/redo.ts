@@ -74,11 +74,13 @@ import {
   nextSessionId,
   openSession,
   recommendationFields,
+  requestOwners,
   sessionContext,
   type RecommendSessionRequest,
   type SessionRecommendation,
   type SessionRef,
 } from './open.ts'
+import { reusableSession, type ReusedSession } from './reuse.ts'
 import { readRefillComments, refillConstraints } from './refill-comments.ts'
 import { sessionRedoRequest } from './redo-request.ts'
 import { shortfallOf } from './shortfall.ts'
@@ -397,6 +399,9 @@ const recommendInSession = (
     const { asking, asked, regenerate, warnings, refillMoods, refillOnly } =
       yield* sessionRequest(request, session, keep, expectedVersion)
     const count = asking.count ?? requested
+    // An open that repeats a Session returns it (#547), so it draws as that
+    // Session did.
+    let reused: ReusedSession | undefined
     // The Aposta's draws come from the Session id (#178).
     const rankedWithRelaxed = yield* rankRequest(
       {
@@ -409,7 +414,16 @@ const recommendInSession = (
       regenerate,
       session !== undefined
         ? () => Effect.succeed(session)
-        : (db, attendees) => nextSessionId(db, attendees),
+        : (db, attendees) =>
+            Effect.gen(function* () {
+              reused = yield* reusableSession({
+                owner: (yield* requestOwners(db))[0] ?? null,
+                attendees,
+                request: asking.request || null,
+                rule: asking.rule ?? (asking.by ? 'by' : 'default'),
+              })
+              return reused?.id ?? (yield* nextSessionId(db, attendees))
+            }),
     )
     const { relaxed, ...ranked } = rankedWithRelaxed
     const shortfall = shortfallOf(ranked, count, relaxed)
@@ -433,8 +447,10 @@ const recommendInSession = (
             requestIds(asking.swap),
             expectedVersion,
           )
-        : yield* openSession(recommendation, context)
-    return { ...recommendation, session: ref }
+        : reused?.versioned
+          ? yield* currentRef(reused.id)
+          : yield* openSession(recommendation, context, reused?.id)
+    return { ...recommendation, session: ref, ...(reused && { reused: true }) }
   })
 
 export const recommendSession = (request: RecommendSessionRequest) =>
@@ -443,6 +459,14 @@ export const recommendSession = (request: RecommendSessionRequest) =>
 /** The number of the Session's current version. */
 const versionNumber = (front: YamlMapping): number =>
   Number(yamlToJson(currentVersion(front).get('version') ?? null))
+
+/** Where open Session `id` is now: its current version, unchanged. */
+const currentRef = (id: string) =>
+  Effect.map(openSessionFront(id), (front): SessionRef => ({
+    id,
+    file: sessionRelative(id),
+    version: versionNumber(front),
+  }))
 
 /** Redoes open Session `id` (`request.session`) as an edit of it (map
  * #369): only a Dono among its Presentes edits, each Mantido stays at its
