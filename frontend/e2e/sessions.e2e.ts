@@ -252,7 +252,7 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  await mood(page, 'leve').check()
+  await checkMood(page, 'leve')
   await page.getByLabel('Duração máxima', { exact: false }).fill('100')
   await page.getByText('Salvar como Programa', { exact: true }).click()
   await page.getByLabel('Nome do Programa', { exact: false }).fill(name)

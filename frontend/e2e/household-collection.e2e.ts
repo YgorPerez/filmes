@@ -63,9 +63,10 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
   await snap(page, info, 'casa-colecao')
 
   const opened = await openWithNetflix(slug)
-  expect(opened.films.map((f) => f.title)).toContain('Sal e Ferrugem')
+  // The Cartaz names it by TMDB's pt-BR title (#470).
+  expect(opened.films.map((f) => f.title)).toContain('Sal & Ferrugem')
   await page.goto(`/sessoes/${encodeURIComponent(opened.session.id)}`)
-  const card = page.getByRole('article').filter({ hasText: 'Sal e Ferrugem' })
+  const card = page.getByRole('article').filter({ hasText: 'Sal & Ferrugem' })
   await expect(card).toContainText('na coleção da Casa')
   await snap(page, info, 'sessao-colecao')
 })
