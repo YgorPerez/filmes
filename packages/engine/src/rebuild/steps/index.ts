@@ -5,10 +5,11 @@
 
 import { ageRatings } from './age-ratings.ts'
 import { csvTables } from './csv-tables.ts'
-import { filmLists } from './film-lists.ts'
 import { diary } from './diary.ts'
+import { filmLists } from './film-lists.ts'
 import { filmSeries } from './film-series.ts'
 import { follows } from './follows.ts'
+import { heartsComments } from './hearts-comments.ts'
 import { imdb, letterboxd, simkl, trakt } from './imports.ts'
 import { modelTags } from './model-tags.ts'
 import { people } from './people.ts'
@@ -45,4 +46,5 @@ export const STEPS: ReadonlyArray<Step> = [
   similarity,
   tasteScales,
   filmLists,
+  heartsComments,
 ]
