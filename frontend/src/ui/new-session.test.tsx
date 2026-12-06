@@ -563,9 +563,15 @@ describe('the bar by Recomendar (#272)', () => {
 
   it('says the minimum duration, alone and with the maximum (#540)', async () => {
     const { user, form } = show()
-    await user.type(screen.getByLabelText(copy.minDuration, { exact: false }), '90')
+    await user.type(
+      screen.getByLabelText(copy.minDuration, { exact: false }),
+      '90',
+    )
     expect(screen.getByText(`${copy.alone} · pelo menos 1h30`)).toBeTruthy()
-    await user.type(screen.getByLabelText(copy.duration, { exact: false }), '120')
+    await user.type(
+      screen.getByLabelText(copy.duration, { exact: false }),
+      '120',
+    )
     expect(screen.getByText(`${copy.alone} · de 1h30 a 2h`)).toBeTruthy()
     expect(posted(form)).toMatchObject({
       ok: { minDuration: 90, maxDuration: 120 },
