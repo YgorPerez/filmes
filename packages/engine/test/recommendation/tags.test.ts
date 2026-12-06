@@ -49,6 +49,36 @@ describe('a tag asked for', () => {
   })
 })
 
+describe('a tag that is an IMDb genre', () => {
+  test('backs a film by its IMDb genre when no own tag or Wikidata genre does', async () => {
+    const out = await ask(useFixture(), { tags: ['Romance'] })
+
+    const lines = out.films.flatMap((f) =>
+      f.filmLines
+        .filter((l) => l.text === 'tag: Romance')
+        .map((l) => [f.title, l.source]),
+    )
+    expect(lines).toEqual([
+      ['Maré Baixa', 'IMDb'],
+      ['Carta de Amor', 'Wikidata'],
+      ['Baile de Formatura', 'IMDb'],
+    ])
+  })
+
+  test('onlyTags keeps the films of either tag, by IMDb or Wikidata genre', async () => {
+    const out = await ask(useFixture(), { onlyTags: ['Romance', 'Terror'] })
+
+    expect(titles(out)).toEqual([
+      'Maré Baixa',
+      'Explosão Final',
+      'Porão Escuro',
+      'A Casa do Fim',
+      'Carta de Amor',
+      'Baile de Formatura',
+    ])
+  })
+})
+
 describe('only the films of a tag', () => {
   test('onlyTags removes every film the tag does not back', async () => {
     const out = await ask(useFixture(), { onlyTags: ['enemies to lovers'] })
@@ -80,6 +110,24 @@ describe('the tag search', () => {
     ])
   })
 
+  test('finds a tag by letters in the middle of a word, after the starts', async () => {
+    const { tags } = await useFixture().ok(searchTags({ query: 'omanc' }))
+
+    expect(tags.map((t) => t.name)).toEqual(['Romance'])
+  })
+
+  test('refuses a query too short and a limit out of range', async () => {
+    const fixture = useFixture()
+    const short = await fixture.run(searchTags({ query: 'a' }))
+    const limit = await fixture.run(searchTags({ query: 'feel', limit: 0 }))
+
+    for (const out of [short, limit])
+      expect(out).toMatchObject({
+        exitCode: 2,
+        output: { error: { code: 'invalid_usage' } },
+      })
+  })
+
   test('finds "enemies to lovers" by its pt-BR label', async () => {
     const fixture = useFixture()
     writeFileSync(
@@ -98,6 +146,28 @@ describe('the tag search', () => {
     expect((await fixture.ok(searchTags({ query: 'funny' }))).tags).toEqual([])
     const out = await ask(fixture, { onlyTags: ['de inimigos a amantes'] })
     expect(titles(out)).toEqual(['Dia de Feira'])
+  })
+
+  test('the same tag by its name and its label is asked once', async () => {
+    const fixture = useFixture()
+    writeFileSync(
+      join(fixture.config, 'tag_labels.toml'),
+      '["enemies to lovers"]\nlabel = "de inimigos a amantes"\n\n[writers]\nhidden = false\n',
+    )
+
+    const out = await ask(fixture, {
+      tags: ['enemies to lovers', 'de inimigos a amantes'],
+    })
+    expect(
+      film(out, 'Dia de Feira').filmLines.filter((l) =>
+        l.text.startsWith('tag:'),
+      ),
+    ).toEqual([
+      expect.objectContaining({ text: 'tag: de inimigos a amantes' }),
+    ])
+    expect((await fixture.ok(searchTags({ query: 'writers' }))).tags).toEqual([
+      expect.objectContaining({ name: 'writers', label: null }),
+    ])
   })
 })
 
@@ -127,6 +197,30 @@ describe('a tag in the Session', () => {
     )
     expect(board.shortfall).toBe(
       'Acabaram os filmes com a tag enemies to lovers: veio 1 dos 3 filmes pedidos.',
+    )
+  })
+})
+
+describe('several tags in the Session', () => {
+  test("the Cartaz's top names every tag asked for and every tag kept", async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(
+      recommendSession({
+        attendees: ['dono'],
+        count: 3,
+        tags: ['Romance', 'enemies to lovers'],
+        onlyTags: ['Romance', 'Comedy'],
+      }),
+    )
+    const board = await fixture.ok(
+      billboardModel({ session: opened.session.id }),
+    )
+
+    expect(board.request.parts).toEqual(
+      expect.arrayContaining([
+        'tags Romance, enemies to lovers',
+        'só as tags Romance ou Comedy',
+      ]),
     )
   })
 })
