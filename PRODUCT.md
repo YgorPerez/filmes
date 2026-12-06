@@ -23,6 +23,8 @@ As duas pedem filme para uma noite concreta: sozinhas, em casal, com amigos ou c
 
 As outras Pessoas (quem assiste junto) não entram no app. Elas aparecem como Presentes, com gosto, Vetos e Notas, e o Dono fala por elas.
 
+Quem vê junto com frequência pode formar uma Casa: um grupo com nome que dura entre as Sessões, com os Serviços de streaming que tem, os padrões da noite e a Lista da Casa. Uma Pessoa pode estar em várias Casas, e qualquer Dono membro cuida dela (mapa #456).
+
 ## Product Purpose
 
 O filmes recomenda filmes para quem vai assistir junto e mostra, para cada Presente, o Fato que sustenta o motivo. O Dono diz quem está, quanto tempo tem e o que a noite pede; recebe uma Recomendação de 5 filmes; marca no Cartaz o que já viu, o que quer trocar e o que achou; e, depois da Sessão, conta o que viram e como foi, o que alimenta o gosto e a Satisfação.
@@ -41,6 +43,7 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 - O Cartaz é um componente React só, usado nos dois caminhos.
 - Login com Google; só entra quem tem o e-mail numa Pessoa que é Dono.
 - Pessoas e Sessões são Markdown no repo privado filmes-dados. Cada gravação é um commit em nome de quem está logado. Push que falha fica na fila, e o admin vê um aviso quando falha de novo e de novo.
+- Uma Sessão pode começar de uma Casa, que traz os Presentes e os padrões dela; o pedido vence os padrões (mapa #456).
 - Vocabulário em `GLOSSARY.md`. Os termos dele (Sessão, Presentes, Veto, Clima, Restrição, Evidência, Força, Já visto, Trocar, Regerar) são os da interface.
 
 ## Capabilities and Constraints
@@ -52,7 +55,8 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 - Gosto permanente só é gravado depois de um sim do Dono. Contexto da noite regera direto.
 - O guia da home nunca bloqueia: dá para pedir filme desde o primeiro login.
 - Operações (`consult`, `evaluate`) só para `admin: true`.
-- Fora do escopo: cadastro aberto, outras línguas, rede social, streaming, notificações.
+- Onde assistir no Brasil está no escopo: as ofertas de cada filme (assinatura, grátis, com anúncios, aluguel e compra), com um link para fora, e os Serviços de cada Casa, que o Só o que temos usa. Tocar o filme e alerta de preço ficam fora (mapa #456).
+- Fora do escopo: cadastro aberto, outras línguas, rede social, notificações.
 - Atribuição das fontes: o mínimo que os termos de cada uma pedem, numa página de Créditos (`/creditos`) aberta a qualquer um e ligada do rodapé de toda página. Nada nos cards, a não ser "dados: JustWatch" no bloco Onde assistir, que os termos da JustWatch pedem onde o dado aparece. Decisão do Dono, mapa #279 (#292); a exceção é do mapa #456 (#482).
 - A decidir: o nome que aparece na tela (o repo se chama `filmes`; o domínio é `cinema.finalsend.com.br`).
 
