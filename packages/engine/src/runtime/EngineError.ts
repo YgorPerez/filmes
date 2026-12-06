@@ -33,6 +33,7 @@ export const ERROR_CODES = [
   'unknown_session',
   'closed_session',
   'deleted_session',
+  'not_found',
   'unknown_target',
   'unknown_film',
   'ambiguous_film',

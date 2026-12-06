@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
+import { readPushSettings } from '#/content/push'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readMyStart, readPersonPage } from '#/content/people'
@@ -14,12 +15,13 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
   staticData: { wide: true },
   validateSearch: personSearch,
   loader: async ({ context }) => {
-    const [page, start, trakt, queue, taste] = await Promise.all([
+    const [page, start, trakt, queue, taste, push] = await Promise.all([
       readPersonPage({ data: context.owner.person }),
       readMyStart(),
       readTraktPage(),
       readQueue(),
       readTasteSummary(),
+      readPushSettings(),
     ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
@@ -34,6 +36,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
           : null,
       pending,
       taste,
+      push,
     }
   },
   component: MyTasteRoute,
@@ -42,7 +45,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
 function MyTasteRoute() {
   const { owner } = Route.useRouteContext()
   const { feito, erro, em, campo, editar, item } = Route.useSearch()
-  const { page, start, trakt, pending, taste } = Route.useLoaderData()
+  const { page, start, trakt, pending, taste, push } = Route.useLoaderData()
   return (
     <PersonScreen
       slug={owner.person}
@@ -51,6 +54,7 @@ function MyTasteRoute() {
       trakt={trakt}
       pending={pending}
       taste={taste}
+      push={push}
       notice={feito}
       refusal={erro}
       spot={em}

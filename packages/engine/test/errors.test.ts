@@ -15,13 +15,15 @@ import {
 import { useFixture } from './fixture.ts'
 
 /** Codes of what Python never did: a Sessão excluída (map #369), a Casa that is not there (#485), a Conta
- * over a write limit or quota (#527), and the store in maintenance (#483). */
+ * over a write limit or quota (#527), the store in maintenance (#483), and a Pessoa not among the
+ * Presentes of a Session (#579). */
 const ENGINE_ONLY_CODES = [
   'deleted_session',
   'unknown_household',
   'rate_limited',
   'quota_exceeded',
   'maintenance',
+  'not_found',
 ]
 
 const readDatabase = Effect.gen(function* () {
