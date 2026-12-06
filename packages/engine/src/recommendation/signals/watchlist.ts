@@ -14,17 +14,25 @@ import type { PluralWording } from '../../evidence/wording.ts'
 import { text } from '../../sqlite/row.ts'
 import { candidatesJson, type Signal } from './Signal.ts'
 
-/** Each import's line, by the start of its `fato_id`. */
-const LINE: Readonly<Record<string, PluralWording>> = Object.fromEntries(
-  ['Letterboxd', 'Trakt', 'Simkl', 'TV Time', 'IMDb'].map((name) => [
-    name.toLowerCase().replace(' ', ''),
-    {
-      one: `está na lista do ${name}`,
-      many: `estão na lista do ${name}`,
-      start: true,
-    },
-  ]),
-)
+/** Each import's line, by the start of its `fato_id`; another CSV's
+ * (#645) names no site. */
+const LINE: Readonly<Record<string, PluralWording>> = {
+  ...Object.fromEntries(
+    ['Letterboxd', 'Trakt', 'Simkl', 'TV Time', 'IMDb'].map((name) => [
+      name.toLowerCase().replace(' ', ''),
+      {
+        one: `está na lista do ${name}`,
+        many: `estão na lista do ${name}`,
+        start: true,
+      },
+    ]),
+  ),
+  csv: {
+    one: 'está numa lista importada',
+    many: 'estão numa lista importada',
+    start: true,
+  },
+}
 
 /** The plurals of the watchlist's lines. */
 export const WATCHLIST_PLURALS: ReadonlyArray<PluralWording> =
