@@ -23,6 +23,9 @@ import { yearReader } from './year.ts'
 export const READERS: ReadonlyArray<Reader> = [
   attendeesReader,
   byReader,
+  // Before the Climas: a genre noun alone is claimed by both, and the only
+  // Clima wins the tie (#532).
+  onlyMoodsReader,
   moodsReader,
   durationReader,
   childReader,
@@ -32,7 +35,6 @@ export const READERS: ReadonlyArray<Reader> = [
   noSlowReader,
   noSadReader,
   noMoodsReader,
-  onlyMoodsReader,
   countReader,
   similarReader,
   presetReader,

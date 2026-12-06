@@ -212,7 +212,7 @@ export default defineTool({
       .min(1)
       .optional()
       .describe(
-        '"só terror", "só comédia", "quero terror mesmo": os únicos Climas do vocabulário de moods. Fica só o ' +
+        '"só terror", "só comédia", "quero terror mesmo", e o gênero como núcleo do pedido ("um terror", "filme de romance"): os únicos Climas do vocabulário de moods. Fica só o ' +
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
       ),
