@@ -35,6 +35,10 @@ describe('CompatibilitySection', () => {
       '/pessoas/quim',
     )
     expect(q.getByText('47% de acordo · 4 filmes em comum')).toBeTruthy()
+    // The two side by side (#622), from her page to the other's.
+    expect(
+      q.getByRole('link', { name: 'Comparar com Quim' }).getAttribute('href'),
+    ).toBe('/pessoas/bruno/comparar/quim')
     const agree = q.getByRole('heading', { name: COMPATIBILITY.agree })
       .nextElementSibling as HTMLElement
     expect(

@@ -75,7 +75,7 @@ describe('ratingModePage', () => {
       // Bruno gave a Nota to O Farol de Areia; Teo has seen nothing.
       const ids = await unseenIds(engine, { pessoa: 'teo' })
       expect(ids).toContain('tt9000101')
-      expect(page?.kind === 'page' && page.gallery!.total).toBe(117)
+      expect(page?.kind === 'page' && page.gallery!.total).toBe(118)
     })
   })
 

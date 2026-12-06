@@ -609,6 +609,19 @@ export {
   type QuietSession,
 } from './sessions/quiet.ts'
 export {
+  groupStats,
+  type ChosenReaction,
+  type GroupChosenFilm,
+  type GroupStats,
+  type GroupStatsRequest,
+  type GroupPeriod,
+  type GroupSwap,
+} from './stats/group/group-stats.ts'
+export type { StatsCount } from './stats/group/tally.ts'
+export type { SatisfactionPoint } from './stats/group/satisfaction.ts'
+export type { BetHitRate } from './stats/group/bets.ts'
+export type { PairStat } from './stats/group/compatibility.ts'
+export {
   engineLayer,
   errorOutcome,
   makeEngine,
@@ -1294,6 +1307,69 @@ export type {
   TasteFilm,
   TasteItem,
 } from './people/taste-analysis.ts'
+export {
+  personStats,
+  type PersonStats,
+  type PersonStatsRequest,
+  type StatsList,
+} from './stats/person-stats.ts'
+export type { FilmListProgress } from './stats/progress/film-lists.ts'
+export type {
+  FinishedShowStat,
+  StatsShow,
+  StatsShows,
+} from './stats/sections/shows.ts'
+export {
+  compareStats,
+  type CompareSide,
+  type CompareStats,
+  type CompareStatsRequest,
+} from './stats/compare.ts'
+export type {
+  FilmSet,
+  StatsAudience,
+  StatsPeriod,
+  Viewing,
+} from './stats/film-set.ts'
+export {
+  publicStats,
+  publicYearInReview,
+  type PublicStats,
+  type PublicStatsInput,
+  type PublicYearInReview,
+  type PublicYearInReviewInput,
+} from './stats/public.ts'
+export {
+  yearInReview,
+  yearsInReview,
+  type ReviewChoice,
+  type ReviewViewing,
+  type YearInReview,
+  type YearInReviewRequest,
+  type YearStory,
+} from './stats/year-in-review.ts'
+export {
+  groupYearInReview,
+  groupYearsInReview,
+  type GroupReviewChoice,
+  type GroupReviewWho,
+  type GroupYearInReview,
+  type GroupYearInReviewRequest,
+} from './stats/year-in-review-group.ts'
+export type { StatsTotals } from './stats/sections/totals.ts'
+export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'
+export type { StatsDecade } from './stats/sections/decades.ts'
+export type {
+  StatsCalendar,
+  StatsDay,
+  StatsMonth,
+  StatsStreak,
+  StatsWeek,
+} from './stats/sections/calendar.ts'
+export type { StatsFilm, StatsItem, StatsRanking } from './stats/ranking.ts'
+export type { StatsCrew } from './stats/sections/crew.ts'
+export type { WatchedFilm } from './stats/sections/most-watched.ts'
+export type { CrowdFilm, StatsCrowd } from './stats/sections/crowd.ts'
 export {
   markEpisodes,
   progress,

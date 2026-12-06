@@ -19,7 +19,6 @@ import { Run } from '../../runtime/Run.ts'
 import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { text } from '../../sqlite/row.ts'
-import type { Candidate } from '../candidates.ts'
 import {
   filmsJson,
   pass,
@@ -133,15 +132,16 @@ export const filmsOf = (
     return out
   })
 
-/** The films among `films` of one of the Climas. */
-const kept = (
+/** The films among `within` (a JSON array of film IDs) of one of the
+ * Climas; the Estatísticas count a Clima's films by it too (#618). */
+export const moodFilms = (
   db: Connection,
   moods: ReadonlyArray<Mood>,
   weights: Weights,
-  films: ReadonlyMap<string, Candidate>,
+  within: string,
 ): Effect.Effect<Set<string>, SqliteError> =>
   Effect.gen(function* () {
-    const { sql, params } = moodMembership(moods, weights, filmsJson(films))
+    const { sql, params } = moodMembership(moods, weights, within)
     const rows = yield* db.all(sql, ...params)
     return new Set(rows.map((row) => text(row, 'filme_id')))
   })
@@ -167,7 +167,12 @@ const onlyMood = (names: ReadonlyArray<string>): Constraint => ({
       const moods = resolved.moods.filter((m) => m.popularity === null)
       if (moods.length === 0)
         return new Map([...films.keys()].map((id) => [id, pass()]))
-      const keep = yield* kept(context.db, moods, context.weights, films)
+      const keep = yield* moodFilms(
+        context.db,
+        moods,
+        context.weights,
+        filmsJson(films),
+      )
       return new Map(
         [...films.keys()]
           .filter((id) => keep.has(id))

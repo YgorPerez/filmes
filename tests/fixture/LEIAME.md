@@ -208,6 +208,8 @@ linhas. As tags de O Farol de Areia aparecem tanto no diário quanto na review.
   vêm de `catalogo/slugs_letterboxd.csv`. Maré Baixa tem um homônimo de 1980 e
   precisa do sufixo de ano. Cidade de Vidro foi cadastrada no export com um ano
   de diferença. Jardim Suspenso só está na watchlist.
+- Linha Cruzada (802) também está em `slugs_letterboxd.csv`, para o diário de
+  dois anos da Olga nas Estatísticas (#614).
 - Rio Abaixo tem um homônimo com ano incompatível no Wikidata. O TMDB acha o
   título em 2015, um ano depois do export, e devolve o tconst em `externos-9101.json`.
 - A Longa Série tem só ID de série no Wikidata. Gambito só tem resultado na
@@ -453,3 +455,19 @@ Filmes `tt90557NN`, para o filtro de Clima da Galeria, que usa o mesmo teste do 
 |---|---|---|---|
 | Grito no Sótão (9055701, 2020) | Horror | — | o único filme do assustador |
 | Rastro Frio (9055702, 2019) | Crime, Thriller | MovieLens: creepy por 8 usuários, scary por 5 (fora do genoma, para não mexer na Parecença gravada) | como Seven: tags de terror, mas sem Horror no IMDb, fica fora do assustador e entra no tenso |
+
+### Estatísticas (#610)
+
+Os testes de `packages/engine/test/stats/` contam à mão as Estatísticas do Bruno, de todos os tempos: os 11 filmes a que ele deu Nota.
+
+- Totais: 11 filmes, 1.186 minutos (112 + 98 + 121 + 101 + 95 + 126 + 110 + 118 + 105 + 92 + 108), 5 diretores (01 a 05) e 2 países. Os países são as arestas `pais` do filtro da Galeria (#554): Brasil (`Q9055401`) em O Farol de Areia (101), Maré Baixa (102) e Cidade de Vidro (103); Portugal (`Q9055402`) em Maré Baixa (102) e Inverno em Lisboa (402). O `pais` não é caminho de conteúdo, então não muda Recomendação nenhuma.
+- Notas de 1 a 10: 2 (501), 4 (503), 7 (303), 8 quatro vezes (103, 202, 301, 402), 9 duas (102, 201) e 10 duas (101, 401); média 83 / 11.
+- Décadas: 2000 com 1 filme (401, média 10), 2010 com 9 (média 69 / 9) e 2020 com 1 (503, média 4).
+- Diretores (#615): Helena Prado com 3 filmes (10, 9 e 8, média 9) é a única nos mais bem avaliados; Otávio Lins, Marta Quintal, Rui Tavares e Caio Brandão têm 2 cada, só nos mais vistos.
+- Gêneros: Drama em 101, 102 e 103 (média 9), Romance em 102 e Crime em 103. Idiomas: português em 101, 102, 103 e 301 (média 8,75), inglês em 201, 202 e 401 (média 9) e espanhol em 301.
+- Elenco: Rita Lobo (`Q9001902`) está em Ponte Aérea (201, sem créditos do IMDb), em 2º em Voo Noturno (1902) e fora dos 3 primeiros de Escala em Lisboa (3501), que não conta.
+- Contra o IMDb (#616): os filmes do Bruno não têm nota do IMDb, então a seção sai vazia. O teste dá Notas à Olga em As Horas Lentas (9, IMDb 7,4: +1,6), Sombra Morna (4, IMDb 6,5: −2,5), Obra-Prima (10, IMDb 8,5: +1,5), Quase Igual (6, IMDb 6,5: −0,5) e O Farol de Areia (8, sem nota do IMDb, fora): média +0,025, metade acima do IMDb.
+
+Rolo Perdido (`tt9061001`, 1975) não tem duração e tem 0 votos, para nunca ser Candidato: o teste o marca como Já visto da Olga e ele conta à parte, "sem duração".
+
+O progresso (#617) monta um Catálogo à parte com `tests/fixture/awards`, `tests/fixture/curated_lists` e `tests/fixture/stats_progress`, que traz Topo Um (`tt9061701`, 50.000 votos, 9), Topo Dois (`tt9061702`, 30.000, 9), Topo Três (`tt9061703`, 25.000, 8) e Quase no Topo (`tt9061704`, 24.999, 9,5, fora pelos votos). Com As Horas Lentas e Sombra Morna, 5 filmes passam do mínimo de votos. Na competição de Cannes estão A Coleção e A Palma, e O Pátio e A Travessia foram indicados à Palma de Ouro: 4 filmes. Na Série de filmes, a Olga vê 3 dos 4 Cais (falta Cais: Origens) e os 2 Lados; Estelar é franquia e não conta.

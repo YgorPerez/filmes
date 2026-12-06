@@ -33,6 +33,7 @@ describe('the server', () => {
         'browse_catalog',
         'search_tags',
         'person',
+        'stats',
         'household',
         'diary_add',
         'diary_list',

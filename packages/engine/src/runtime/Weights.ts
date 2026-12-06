@@ -92,9 +92,16 @@ export const Weights = Schema.Struct({
     max_films: Count,
     prior: Weight,
   }),
-  /** "Os 250 de maior nota" (#617, #658): the `top_rated_size` highest
-   * IMDb ratings among the films with `top_rated_min_votes` votes. */
+  /** The Estatísticas (#610): how many items each most-watched or
+   * highest-rated list shows, and the fewest rated films an item needs to
+   * be among the highest rated, and how many films each item shows
+   * (#615). */
   stats: Schema.Struct({
+    top: Count,
+    min_films_highest_rated: Count,
+    max_films: Count,
+    /** "Os 250 de maior nota" (#617, #658): the `top_rated_size` highest
+     * IMDb ratings among the films with `top_rated_min_votes` votes. */
     top_rated_min_votes: Count,
     top_rated_size: Count,
   }),

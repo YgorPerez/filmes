@@ -21,6 +21,7 @@ import {
   QUEUE_PATH,
   DIARY_PATH,
   RATINGS_PATH,
+  statsPath,
 } from '#/content/paths'
 import { ratingModeHref } from '#/content/gallery-rating'
 import { sessionPath } from '#/content/session-paths'
@@ -799,6 +800,9 @@ function Notes({
         )}
         <a href={importsPath(slug, own)} className={option}>
           {notes.import}
+        </a>
+        <a href={statsPath(slug)} className={option}>
+          {notes.stats}
         </a>
       </div>
       {trakt && <TraktStatus state={trakt} />}

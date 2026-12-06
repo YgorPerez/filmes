@@ -147,9 +147,16 @@ max_films = 10
 prior = 2
 
 [stats]
-# Os 250 de maior nota (#617, e a prateleira da Galeria do #658): os
-# `top_rated_size` filmes de maior nota no IMDb do Catálogo entre os que têm ao
-# menos `top_rated_min_votes` votos.
+# Estatísticas (#610, mapa #586): quantos itens cada lista de mais vistos ou
+# mais bem avaliados mostra (`top`), e quantos filmes com Nota um diretor, ator
+# ou país precisa para entrar nos mais bem avaliados (`min_films_highest_rated`).
+# Cada item mostra até `max_films` dos filmes dela, as Notas mais altas primeiro
+# (#615). Os 250 de maior nota (o progresso do #617 e a prateleira da Galeria do
+# #658): os `top_rated_size` filmes de maior nota no IMDb do Catálogo entre os
+# que têm ao menos `top_rated_min_votes` votos.
+top = 10
+min_films_highest_rated = 3
+max_films = 10
 top_rated_min_votes = 25000
 top_rated_size = 250
 

@@ -31,20 +31,23 @@ WHERE a.predicado = 'diretor'
   AND a.filme_id IN (SELECT filme_id FROM (${RATED}))
 `
 
-/** As the content path reads the cast: an actor of her first 3 IMDb
- * credits, or of a film IMDb credits nobody on. */
-const ACTORS = `
-SELECT DISTINCT a.filme_id, e.id AS chave, e.rotulo
-FROM arestas a JOIN entidades e ON e.id = a.entidade_id
-WHERE a.predicado = 'elenco'
-  AND a.filme_id IN (SELECT filme_id FROM (${RATED}))
-  AND (NOT EXISTS (
+/** As the content path reads the cast: the `elenco` edge `a` of an actor
+ * of the film's first 3 IMDb credits, or of a film IMDb credits nobody
+ * on. */
+export const TOP_BILLED = `(NOT EXISTS (
          SELECT 1 FROM elenco_principal_imdb p WHERE p.filme_id = a.filme_id
        ) OR EXISTS (
          SELECT 1 FROM elenco_principal_imdb p
          JOIN atores_imdb i ON i.imdb = p.ator_imdb
          WHERE p.filme_id = a.filme_id AND i.item = a.entidade_id
-       ))
+       ))`
+
+const ACTORS = `
+SELECT DISTINCT a.filme_id, e.id AS chave, e.rotulo
+FROM arestas a JOIN entidades e ON e.id = a.entidade_id
+WHERE a.predicado = 'elenco'
+  AND a.filme_id IN (SELECT filme_id FROM (${RATED}))
+  AND ${TOP_BILLED}
 `
 
 /** A film she rated, with her Nota of 0,5 to 5. */

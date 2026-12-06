@@ -1,4 +1,4 @@
-// The Galeria's page (#556) on the real engine fixture (117 films) and the
+// The Galeria's page (#556) on the real engine fixture (118 films) and the
 // TMDB recordings: one page at a time from the cursor the last gave (#894),
 // the filters of the query, and each poster's Portuguese title and cover.
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -58,17 +58,17 @@ it('shows the first 24 of the whole Catálogo, and each cursor the next page', a
     const first = await galleryPage(engine, 'bruno', {})
     const all = await pagesOf(engine, {})
 
-    expect(first?.total).toBe(117)
+    expect(first?.total).toBe(118)
     expect(first?.films).toHaveLength(24)
     expect(first?.next).not.toBeNull()
     expect(first?.options).toBeDefined()
     expect(all[0]?.films).toEqual(first?.films)
     // The filters' choices come on the first page only.
     expect(all[1]?.options).toBeUndefined()
-    expect(all[1]?.total).toBe(117)
+    expect(all[1]?.total).toBe(118)
     expect(all).toHaveLength(5)
-    expect(filmsOf(all)).toHaveLength(117)
-    expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(117)
+    expect(filmsOf(all)).toHaveLength(118)
+    expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(118)
     expect(all.at(-1)?.next).toBeNull()
   })
 })
@@ -101,7 +101,7 @@ it('narrows by Clima, and drops a Clima a link names outside the vocabulary', as
       'Grito no Sótão',
     ])
     expect(broken?.films).toEqual(scary?.films)
-    expect(none?.total).toBe(117)
+    expect(none?.total).toBe(118)
     expect(scary?.options?.moods).toContain('assustador')
   })
 })

@@ -89,6 +89,10 @@ export const recordBetMarks = (
   return true
 }
 
+/** What reading the outcomes needs of a round: whom the Apostas were
+ * shown to, their Escalas and today. */
+type BetView = Pick<Round, 'db' | 'today' | 'attendees' | 'scales'>
+
 interface Outcome {
   readonly success: boolean
   readonly date: string
@@ -105,7 +109,7 @@ const isSeenDrop = Schema.is(
 /** The Nota from when the film was on screen. A later re-rating or a
  * Nota from before the film was an Aposta cannot explain this drop. */
 const ratingForDrop = (
-  round: Round,
+  round: BetView,
   person: string,
   film: string,
   since: string,
@@ -125,7 +129,7 @@ const seenKey = (person: string, film: string) => JSON.stringify([person, film])
 
 /** Each Presente's outcome per film, of the films she was shown as an
  * Aposta: the latest by date, none after today. */
-const outcomeCollector = (round: Round) => {
+const outcomeCollector = (round: BetView) => {
   const shown = new Map<string, Map<string, string>>()
   const outcomes = new Map<string, Map<string, Outcome>>()
   const put = (person: string, film: string, outcome: Outcome) => {
@@ -179,7 +183,7 @@ const showBet = (
  * screen; a Já vi the Session marked itself is read from its mark. */
 const seenDropOutcomes = (
   collector: OutcomeCollector,
-  round: Round,
+  round: BetView,
   version: YamlMapping,
   date: string,
   latestSeen: ReadonlyMap<string, unknown>,
@@ -208,7 +212,7 @@ const seenDropOutcomes = (
  * or above the median of the Presente's scale. */
 const chosenOutcomes = (
   collector: OutcomeCollector,
-  round: Round,
+  round: BetView,
   id: string,
   front: YamlMapping,
 ) =>
@@ -224,7 +228,7 @@ const chosenOutcomes = (
       }
   })
 
-const sessionOutcomes = (id: string, front: YamlMapping, round: Round) =>
+const sessionOutcomes = (id: string, front: YamlMapping, round: BetView) =>
   Effect.gen(function* () {
     const attendees = new Set(round.attendees)
     const collector = outcomeCollector(round)
@@ -262,6 +266,32 @@ const sessionOutcomes = (id: string, front: YamlMapping, round: Round) =>
 
     yield* chosenOutcomes(collector, round, id, front)
     return collector.outcomes
+  })
+
+/** How many acertos and fracassos each Presente of the view had in these
+ * Sessions, one per film and Presente in each, without the Decaimento. */
+export const betCounts = (
+  view: BetView,
+  sessions: ReadonlyArray<{ readonly id: string; readonly front: YamlMapping }>,
+) =>
+  Effect.gen(function* () {
+    const counts = new Map<
+      string,
+      { readonly successes: number; readonly failures: number }
+    >()
+    for (const { id, front } of sessions)
+      for (const [person, films] of yield* sessionOutcomes(id, front, view)) {
+        const { successes, failures } = counts.get(person) ?? {
+          successes: 0,
+          failures: 0,
+        }
+        const won = [...films.values()].filter((o) => o.success).length
+        counts.set(person, {
+          successes: successes + won,
+          failures: failures + films.size - won,
+        })
+      }
+    return counts
   })
 
 /** Only other Sessions inform this draw. Redoing this Session still uses

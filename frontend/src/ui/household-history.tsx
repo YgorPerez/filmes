@@ -1,10 +1,12 @@
 import { useId } from 'react'
+import { householdYearInReviewPath } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
 import type {
   HouseholdHistoryView,
   HouseholdReaction,
 } from '#/platform/households'
 import { weekdayDate } from './dates'
+import { ReviewYears } from './group-stats'
 import { HISTORY } from './household-history.copy'
 import { Meta } from './person-parts'
 import { Alert } from './kit/status'
@@ -43,8 +45,11 @@ function SatisfactionList({
 
 /** The Casa's Sessões; `history` null when they did not open. */
 export function HouseholdHistorySection({
+  household,
   history,
 }: {
+  /** The Casa's slug, for the links to its Retrospectivas (#625). */
+  household: string
   history: HouseholdHistoryView | null
 }) {
   const heading = useId()
@@ -60,6 +65,12 @@ export function HouseholdHistorySection({
         <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
           {HISTORY.lead}
         </p>
+        {history && (
+          <ReviewYears
+            years={history.reviewYears}
+            pathOf={(year) => householdYearInReviewPath(household, year)}
+          />
+        )}
       </div>
       {history === null ? (
         <Alert>{HISTORY.unavailable}</Alert>

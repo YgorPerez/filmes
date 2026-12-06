@@ -1,5 +1,5 @@
 // The Galeria (#554): the whole Catálogo, filtered and paged, on the
-// fixture's 117 films. The nota-7 floor of the Candidatos does not apply.
+// fixture's 118 films. The nota-7 floor of the Candidatos does not apply.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   BROWSE_SORTS,
@@ -35,7 +35,7 @@ test('with no filter, the most voted films of the whole Catálogo first, 24 a pa
 
   const page = await fixture.ok(browseCatalog({}))
 
-  expect(page.total).toBe(117)
+  expect(page.total).toBe(118)
   expect(page.films).toHaveLength(24)
   expect(page.films.slice(0, 3).map((f) => f.id)).toEqual([
     'tt9000601',
@@ -128,7 +128,7 @@ describe('kind (#531)', () => {
 
     const all = await walk(fixture, {})
 
-    expect(all.total).toBe(117)
+    expect(all.total).toBe(118)
     expect(all.ids).not.toContain('tt9050701')
   })
 
@@ -242,7 +242,7 @@ describe('Clima (#557)', () => {
     // has 32,000, Ponte Aérea 22,000.
     expect(known.ids).toContain('tt9000102')
     expect(unknown.ids).toContain('tt9000201')
-    expect(known.total + unknown.total).toBe(117)
+    expect(known.total + unknown.total).toBe(118)
     expect(known.ids.filter((id) => unknown.ids.includes(id))).toEqual([])
   })
 
@@ -373,10 +373,10 @@ describe('sort', () => {
 
       const walked = await walk(fixture, { sort, limit: 7 })
 
-      expect(walked.total).toBe(117)
+      expect(walked.total).toBe(118)
       expect(second.next).toBeNull()
       expect(walked.ids).toEqual(whole)
-      expect(new Set(walked.ids).size).toBe(117)
+      expect(new Set(walked.ids).size).toBe(118)
     },
   )
 

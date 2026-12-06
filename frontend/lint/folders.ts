@@ -54,6 +54,7 @@ const ENGINE_AREAS = [
   'social',
   'sources',
   'sqlite',
+  'stats',
   'stremio',
   'verify',
 ]

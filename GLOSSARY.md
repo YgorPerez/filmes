@@ -308,7 +308,7 @@ O filme da 5ª vaga da Recomendação (`[bet] position`): um Candidato com Nota 
 _Evitar_: exploração, coringa, surpresa
 
 **Histórico de apostas** [bet record, `BetRecord`, `bet_marks`, `cautious_bet`, `min_predicted_floor`]:
-Os acertos e fracassos das Apostas de cada Pessoa, lidos das Sessões em que esteve Presente. Um Filme escolhido com reação à altura da mediana dela ou um Já vi com Nota alta conta como acerto. Trocar explícito e Já vi com Nota contra contam como fracasso. A Sessão guarda as marcações da Aposta em `bet_marks` (`seen` ou `swapped`) e marca com `cautious_bet` a Aposta que exigiu Nota prevista maior. Um histórico bom reduz o mínimo da Nota prevista até o piso `min_predicted_floor`. O Decaimento da Nota dá menos peso às respostas antigas.
+Os acertos e fracassos das Apostas de cada Pessoa, lidos das Sessões em que esteve Presente. Um Filme escolhido com reação à altura da mediana dela ou um Já vi com Nota alta conta como acerto. Trocar explícito e Já vi com Nota contra contam como fracasso. A Sessão guarda as marcações da Aposta em `bet_marks` (`seen` ou `swapped`) e marca com `cautious_bet` a Aposta que exigiu Nota prevista maior. Um histórico bom reduz o mínimo da Nota prevista até o piso `min_predicted_floor`. O Decaimento da Nota dá menos peso às respostas antigas. Nas Estatísticas do grupo, a taxa de acerto [hit rate, `rate`] é acertos sobre acertos e fracassos, contados sem o Decaimento.
 
 **Parecença** [similarity, `similarity`]:
 O quanto um filme se parece com um filme de referência, de 0 a 1: genoma, tags do MovieLens, vizinhos, gênero e diretor ou atores em comum, com os pesos de `[similar.weight]`. Mede-se a partir da referência, então não é simétrica. É o que o `--parecido` usa para filtrar.
@@ -434,6 +434,14 @@ _Evitar_: Lembrete (que é o aviso por push do mapa #457)
 **Já vi, mas reveria** [rewatch, `rewatch`; `reveria:` no texto do Cartaz]:
 O que um Presente diz de um filme que já viu e veria de novo: no Cartaz, por Presente, e na ficha do filme do swipe. Grava um Já visto sem Nota e um Declarado específico dele sobre o filme, "já vi, mas reveria", sem reação: não soma nada a favor, só tira o peso contra do Já visto. Enquanto esse Declarado existe, os Já vistos dele daquele filme não pesam contra, não tiram o filme com "Só filmes que ninguém viu" e não contam como Já vi na Sessão: o filme fica na lista. Sem Nota, não é fracasso no Histórico de apostas. No swipe vai junto com o Voto dele, e o de um convidado espera o sim do Dono como o Vi e gostei (#401).
 _Evitar_: rever, revisto
+
+**Assistida** [viewing, `viewing`, a view `assistidas`]:
+O Já visto com a data em que a Pessoa viu o filme: o diário, as reviews e o RSS do Letterboxd (Watched Date), o histórico do Trakt, o TV Time e o Simkl com a data de assistido e o Filme escolhido de uma Sessão, no dia da Sessão. watched.csv, ratings.csv, o Já vi do Cartaz, a tela de Notas, as Perguntas par a par, o Declarado e o Relato são Já vistos sem data: contam nos totais de sempre, mas nunca caem num ano nem no calendário. Uma por Pessoa, filme e dia (#609, mapa #586).
+_Evitar_: sessão, visualização, assistido
+
+**Reprise** [repeat, `repeat`]:
+A Assistida de um filme que a Pessoa já tinha visto: com o Rewatch do diário ou do RSS do Letterboxd, o `rewatch` do TV Time ou uma Assistida anterior do mesmo filme. Conta como mais uma Assistida no ano e soma a duração às horas (#609, mapa #586).
+_Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
 
@@ -603,8 +611,22 @@ _Evitar_: afinidade, match
 
 **Análise do gosto** [taste analysis, `tasteAnalysis`]:
 Os gêneros, diretores, atores e décadas a que uma Pessoa dá Nota acima da mediana da Escala dela, cada um com a média, quantos filmes e os filmes e Notas por trás. A página da Pessoa a mostra a partir de `[rating_percentile] min_ratings` Notas; os números de corte e de ordem ficam em `[taste_analysis]`. A Nota da Pergunta par a par fica fora. É um retrato para ela, como o resumo do Meu gosto: não tem Força nem chega a um Motivo.
-_Evitar_: perfil, estatísticas
+_Evitar_: perfil; não confundir com as Estatísticas, que contam sem olhar a mediana
 
 **Palpite** [guess, `guess`]:
 Um Motivo sem Fato que o sustente.
 _Evitar_: chute, inferência
+
+## Estatísticas
+
+**Estatísticas** [stats, `stats`]:
+As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Já vistos, das Assistidas e das Sessões, sem guardar nada novo. Cada seção (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas...) corre sobre uma Pessoa e um conjunto de filmes, que o período escolhe: sempre, um ano. Há as de uma Pessoa, as de um grupo (as Sessões em que estavam todas as Pessoas escolhidas) e as de uma Casa. A Nota entra na escala de 1 a 10 e só a da Escala da Pessoa; a média da comunidade é a nota do IMDb (mapa #586).
+_Evitar_: análise, métricas, relatório
+
+**Retrospectiva** [year in review, `yearInReview`]:
+As Estatísticas de um ano de uma Pessoa, de um grupo ou de uma Casa, contadas pelas Assistidas daquele ano, com as Reprises, numa página que se lê de cima a baixo. O Já visto sem data fica fora (mapa #586).
+_Evitar_: wrapped, resumo do ano, balanço
+
+**Puxou a escolha** [picked by, `pickedBy`]:
+O Presente que levou a Sessão ao Filme escolhido: o que pôs o filme em primeiro na Ordem dele; sem Ordens, o de maior utilidade no filme na versão em que ele saiu. Num empate, conta para cada um. Entra nas Estatísticas de grupo e de Casa, nunca nas públicas (mapa #586).
+_Evitar_: quem escolheu, vencedor, culpado

@@ -262,6 +262,39 @@ test('a Pessoa’s form needs a Dono and this site', async ({ request }) => {
   expect(response.headers()['location']).toBe('/entrar')
 })
 
+test('a Pessoa’s Estatísticas open from her page (#620)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/pessoas/quim')
+  await section(page, 'Notas')
+    .getByRole('link', { name: 'Estatísticas', exact: true })
+    .click()
+  await expect(page).toHaveURL(/\/pessoas\/quim\/estatisticas$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Estatísticas de Quim' }),
+  ).toBeVisible()
+  await expect(section(page, 'Notas')).toBeVisible()
+  await snap(page, info, 'estatisticas')
+})
+
+test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
+  await loginAsBruno(page)
+  await page.goto('/pessoas/bruno/comparar/quim')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Bruno e Quim' }),
+  ).toBeVisible()
+  await expect(
+    section(page, 'Notas').getByRole('table', {
+      name: /Notas de Bruno e de Quim/,
+    }),
+  ).toBeAttached()
+  await expect(section(page, 'As duas adoram')).toContainText('Ponte Aérea')
+  await snap(page, info, 'comparar')
+  const same = await page.goto('/pessoas/bruno/comparar/bruno')
+  expect(same?.status()).toBe(404)
+})
+
 test('a name no Pessoa has is a 404 that says so', async ({ page }) => {
   await loginAsBruno(page)
   const response = await page.goto('/pessoas/ninguem')
@@ -385,5 +418,23 @@ test.describe('before the JavaScript', () => {
     await expect(
       page.getByRole('form', { name: 'Acrescentar Pessoa' }).getByLabel('Nome'),
     ).toHaveValue('Iara')
+  })
+
+  test('a year of the Estatísticas is its own address (#621)', async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await page.goto('/pessoas/quim/estatisticas?ano=2024')
+    await expect(
+      page.getByText(/Os filmes que Quim viu, em 2024/),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Quim não tem nenhum filme visto com data em 2024.'),
+    ).toBeVisible()
+    await page.goto('/pessoas/quim/estatisticas?ano=tudo')
+    await expect(
+      page.getByText(/Os filmes que Quim já viu, de todos os tempos/),
+    ).toBeVisible()
+    await expect(section(page, 'Notas')).toBeVisible()
   })
 })

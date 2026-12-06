@@ -47,6 +47,7 @@ import {
   hasLetterboxdWatchlist,
   readLetterboxdExport,
   rowDay,
+  rowViewing,
   rowKey,
   RSS_FILE,
   type LetterboxdRow,
@@ -636,16 +637,35 @@ const factInserter =
           : v.int
         : v,
     )
-    return db.run(
-      `INSERT INTO ${table} (fato_id, pessoa, ${target}, fonte, ${columns.join(', ')}) ` +
-        `VALUES (?, ?, ?, ?, ${columns.map(() => '?').join(', ')}) ON CONFLICT(fato_id) DO NOTHING`,
+    return Effect.as(
+      db.run(
+        `INSERT INTO ${table} (fato_id, pessoa, ${target}, fonte, ${columns.join(', ')}) ` +
+          `VALUES (?, ?, ?, ?, ${columns.map(() => '?').join(', ')}) ON CONFLICT(fato_id) DO NOTHING`,
+        id,
+        slug,
+        film,
+        source,
+        ...params.map((p) => (typeof p === 'boolean' ? Number(p) : p)),
+      ),
       id,
-      slug,
-      film,
-      source,
-      ...params.map((p) => (typeof p === 'boolean' ? Number(p) : p)),
     )
   }
+
+/** Marks a Já visto as an Assistida on `day` (#609). A watched.csv line of
+ * the same day has the same `fato_id`, so the mark goes on whichever came
+ * first; a Rewatch flag is never taken back. */
+const markViewing = (
+  db: Connection,
+  id: string,
+  day: string,
+  rewatch: boolean,
+) =>
+  db.run(
+    'UPDATE ja_visto SET assistida = ?, reprise = max(reprise, ?) WHERE fato_id = ?',
+    day,
+    rewatch ? 1 : 0,
+    id,
+  )
 
 const insertFacts = (
   db: Connection,
@@ -676,7 +696,10 @@ const insertFacts = (
       return
     }
     const day = rowDay(row)
-    yield* insert('ja_visto', ['data', 'tipo'], [day, 'declarado'])
+    const seen = yield* insert('ja_visto', ['data', 'tipo'], [day, 'declarado'])
+    const viewing = rowViewing(row)
+    if (viewing !== null)
+      yield* markViewing(db, seen, viewing, row.rewatch === true)
     if (
       (row.file === 'diary' ||
         row.file === 'reviews' ||

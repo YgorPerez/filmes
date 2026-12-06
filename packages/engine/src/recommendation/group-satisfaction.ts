@@ -154,17 +154,14 @@ export interface SatisfactionScope {
   readonly strict?: boolean
 }
 
-/** The satisfaction of today's Presentes (slugs, in the request's order). */
-export const groupSatisfaction = (
+/** The satisfaction of the Presentes over `history`. */
+const measure = (
   db: Connection,
+  history: History,
   attendees: ReadonlyArray<string>,
   window: number,
-  scope: SatisfactionScope = {},
 ): Effect.Effect<GroupSatisfaction, SqliteError> =>
   Effect.gen(function* () {
-    const all = yield* readHistory(db)
-    const scoped = scope.household ? ofHousehold(all, scope.household) : all
-    const history = scoped ?? (scope.strict ? { ...all, sessions: [] } : all)
     const people = new Map<string, PersonSatisfaction>()
     for (const person of attendees) {
       const shared = windowOf(history, person, attendees, window)
@@ -197,6 +194,55 @@ export const groupSatisfaction = (
               .map(([person, p]) => [person, highest - p.satisfaction]),
       ),
     }
+  })
+
+/** The satisfaction of today's Presentes (slugs, in the request's order). */
+export const groupSatisfaction = (
+  db: Connection,
+  attendees: ReadonlyArray<string>,
+  window: number,
+  scope: SatisfactionScope = {},
+): Effect.Effect<GroupSatisfaction, SqliteError> =>
+  Effect.flatMap(readHistory(db), (all) => {
+    const scoped = scope.household ? ofHousehold(all, scope.household) : all
+    const history = scoped ?? (scope.strict ? { ...all, sessions: [] } : all)
+    return measure(db, history, attendees, window)
+  })
+
+interface SatisfactionAfter {
+  /** The Session's row: `id`, `data`. */
+  readonly session: Row
+  readonly group: GroupSatisfaction
+}
+
+/** The satisfaction of the Presentes right after each of `sessions` that
+ * has Feedback and a chosen film, as the Regra would have weighed it then:
+ * the history up to that Session. The oldest first. With `household`, the
+ * history is that Casa's Sessions only (#626), as a Session of the Casa
+ * reads it right after one of them (#492). */
+export const satisfactionHistory = (
+  db: Connection,
+  attendees: ReadonlyArray<string>,
+  window: number,
+  sessions: ReadonlySet<string>,
+  household: string | null = null,
+): Effect.Effect<ReadonlyArray<SatisfactionAfter>, SqliteError> =>
+  Effect.gen(function* () {
+    const all = yield* readHistory(db)
+    const history =
+      household === null
+        ? all
+        : (ofHousehold(all, household) ?? { ...all, sessions: [] })
+    const after: SatisfactionAfter[] = []
+    for (const [index, session] of history.sessions.entries()) {
+      if (!sessions.has(text(session, 'id'))) continue
+      const until = { ...history, sessions: history.sessions.slice(index) }
+      after.push({
+        session,
+        group: yield* measure(db, until, attendees, window),
+      })
+    }
+    return after.toReversed()
   })
 
 /** How a Relato cites the film: "gostou de F", "achou F neutro". */

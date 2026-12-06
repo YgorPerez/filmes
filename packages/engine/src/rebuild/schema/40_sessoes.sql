@@ -62,6 +62,12 @@ CREATE TABLE ja_visto (
     tipo     TEXT NOT NULL CHECK (tipo IN ('declarado', 'relato')),
     data     TEXT NOT NULL,
     fonte    TEXT NOT NULL,
-    sessao   TEXT
+    sessao   TEXT,
+    -- Assistida (#609): the day she watched it, when the source says so (the
+    -- diary's Watched Date, Trakt's watched_at, the Session's date); NULL for
+    -- a date that only says when it was logged (watched.csv, Cartaz Já vi).
+    assistida TEXT,
+    -- 1: the diary or the RSS marked it a Rewatch.
+    reprise  INTEGER NOT NULL DEFAULT 0 CHECK (reprise IN (0, 1))
 );
 CREATE INDEX ja_visto_por_pessoa ON ja_visto(pessoa, filme_id);

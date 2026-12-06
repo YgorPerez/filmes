@@ -1785,6 +1785,17 @@ describe('the taste analysis on the page (#404)', () => {
   })
 })
 
+describe('the way to her Estatísticas (#620)', () => {
+  it('is a link in her Notas, by her slug', () => {
+    show(IARA)
+    expect(
+      within(section(PERSON.notes.title))
+        .getByRole('link', { name: PERSON.notes.stats })
+        .getAttribute('href'),
+    ).toBe('/pessoas/iara/estatisticas')
+  })
+})
+
 describe('another Pessoa’s Sessões and questions', () => {
   it('says a Sessão chose no film', () => {
     show({

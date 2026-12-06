@@ -11,6 +11,9 @@ catalog:
   # Oxlint. Each version of it accepts a short list of Oxlint and
   # `oxlint-tsgolint` versions: bump the two together with `vite-plus`.
   '@effect/tsgo': 0.53.4
+  # The Retrospectiva's share image (#628): the SVG to PNG, in WebAssembly,
+  # so the server bundle carries no native binary for the Alpine image.
+  '@resvg/resvg-wasm': 2.6.2
   '@tanstack/react-query': 5.108.4
   # TanStack Query in the Router's loaders and in the SSR (`router.tsx`).
   '@tanstack/react-router-ssr-query': 1.167.3
