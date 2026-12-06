@@ -13,13 +13,17 @@
 //       moods: [leve]
 //       no_sad: true
 //     services: [8, 307]
+//     list:
+//     - {film: tt9000301, added_by: iara, added_on: 2026-11-20}
 //     ---
 //
 // `defaults` (#489) are the Programa fields of `presets.toml`, with its
 // keys, that a Session started from the Casa takes; absent when there are
 // none. `services` are its Serviços (#494), TMDB provider ids, absent with
-// none. The keys this version does not know (the list of later tickets)
-// are kept as they are and written back after these.
+// none. `list` is the Lista da Casa (#502), the films the Casa wants to
+// see, in the order they went in; it is written only when it has a film.
+// The keys this version does not know are kept as they are and written
+// back after these.
 
 import { Effect } from 'effect'
 import { pyInt } from '../compat/fact-id.ts'
@@ -49,6 +53,16 @@ const HOUSEHOLDS_FOLDER = 'households'
 export const householdFile = (slug: string): string =>
   `${HOUSEHOLDS_FOLDER}/${slug}.md`
 
+/** A film on the Lista da Casa: who put it there, and when. */
+export interface HouseholdListEntry {
+  /** The IMDb id. */
+  readonly film: string
+  /** Her slug. */
+  readonly addedBy: string
+  /** `YYYY-MM-DD`. */
+  readonly addedOn: string
+}
+
 export interface Household {
   readonly slug: string
   readonly name: string
@@ -62,6 +76,8 @@ export interface Household {
   readonly defaults: PresetFields
   /** Its Serviços (#494): TMDB provider ids, in the order they were set. */
   readonly services: readonly number[]
+  /** The Lista da Casa (#502), in the order the films went in. */
+  readonly list: readonly HouseholdListEntry[]
   /** The frontmatter keys this version does not read, kept for the
    * next write. */
   readonly rest: YamlMapping
@@ -74,12 +90,27 @@ const KNOWN = new Set([
   'created_on',
   'defaults',
   'services',
+  'list',
 ])
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
 const text = (value: YamlValue | undefined): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value : null
+
+const dateText = (value: YamlValue | undefined): string | null =>
+  value !== undefined && isPyDate(value) ? pyStrValue(value) : text(value)
+
+/** An entry of `list`, or null when it is not one. */
+const listEntry = (value: YamlValue): HouseholdListEntry | null => {
+  if (!isMapping(value)) return null
+  const film = text(value.get('film'))
+  const addedBy = text(value.get('added_by'))
+  const addedOn = dateText(value.get('added_on'))
+  return film === null || addedBy === null || addedOn === null
+    ? null
+    : { film, addedBy, addedOn }
+}
 
 /** The Casa of a document's text; `file` names it in the errors. */
 const decodeHousehold = (
@@ -116,6 +147,12 @@ const decodeHousehold = (
       return yield* invalid(
         `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
       )
+    const list = frontmatter.get('list') ?? []
+    const entries = isSequence(list) ? list.map(listEntry) : [null]
+    if (entries.some((e) => e === null))
+      return yield* invalid(
+        `${file}: list precisa ser uma lista de {film, added_by, added_on}: ${pyReprValue(list)}`,
+      )
     return {
       slug,
       name,
@@ -126,6 +163,7 @@ const decodeHousehold = (
         invalid(`${file}: defaults: ${why}`),
       ),
       services: ids,
+      list: entries.filter((e): e is HouseholdListEntry => e !== null),
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
   })
@@ -201,6 +239,21 @@ export const writeHousehold = (
             : ([
                 ['services', household.services.map((id) => pyInt(id))],
               ] as const)),
+          ...(household.list.length > 0
+            ? [
+                [
+                  'list',
+                  household.list.map(
+                    (e) =>
+                      new Map<string, YamlValue>([
+                        ['film', e.film],
+                        ['added_by', e.addedBy],
+                        ['added_on', pyDate(e.addedOn)],
+                      ]),
+                  ),
+                ] as const,
+              ]
+            : []),
           ...household.rest,
         ]),
       ),

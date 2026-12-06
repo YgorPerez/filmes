@@ -434,3 +434,7 @@ export const isOlderThan = (
 /** "indicado por X" (#506) says who put the film forward: a fact of the
  * Session, as exact as an award. It weighs nothing on the order. */
 export const nominationStrength = (): Strength => 'strong'
+
+/** "na lista da Casa (Iara pôs)" (#502) says a member put the film there:
+ * a fact of the Casa, as exact as an award. */
+export const householdListStrength = (): Strength => 'strong'

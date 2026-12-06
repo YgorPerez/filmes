@@ -33,6 +33,7 @@ import {
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { openAuthDatabase } from './auth-database'
+import { linkWanted, type WantedList } from './household-list'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
@@ -86,6 +87,9 @@ export type SessionLinkView = {
    * it: the first film of the group order, with its Motivo as the chosen
    * Presente's sheet has it (the opener's names everyone). */
   tonight?: LinkTonight
+  /** The Lista da Casa of the Session's Casa (#502), when the chosen
+   * Presente is in it, and the Dono who signs her changes to it. */
+  wanted?: { list: WantedList; signer: string }
 }
 
 /** Tonight's film on the link. */
@@ -388,6 +392,12 @@ export async function resolveSessionLink(
       ? {
           ...(await screenOf(front, sessao, selected, engine)),
           ...(await tonightFor(front, sessao, selected, engine)),
+          ...(await linkWanted(
+            engine,
+            text(yamlToJson(front.get('household') ?? null)),
+            owner,
+            selected.person,
+          )),
         }
       : { films: [], left: [], questions: 0 }),
   }

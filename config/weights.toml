@@ -240,6 +240,12 @@ weight = 0.1
 [critics]
 weight = 0.1
 
+# Bônus do filme na Lista da Casa, numa Sessão daquela Casa (#502), somado à
+# pontuação da Regra como o do Clima, com a linha "na lista da Casa (X pôs)".
+# Não é Fato nem mexe na utilidade de ninguém.
+[household_list]
+weight = 0.2
+
 [imdb_rating]
 # Bônus do filme pela nota do IMDb, somado à pontuação da Regra como o do Clima:
 # peso × (nota − mínima) / (10 − mínima), com a mínima de [catalogo]. Nota 7 ganha 0.
