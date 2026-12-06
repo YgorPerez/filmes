@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Operações as an admin uses it: the console's form and what it shows for
 // each answer, the evaluation's states and its live progress, and the push's
 // card. The banner of the Dono pages is the shell's (`shell.test.tsx`).
@@ -213,7 +213,7 @@ describe('the console, a table wider than the card', () => {
     limit: 200,
   }
 
-  // jsdom lays nothing out: the widths are the browser's at 390px.
+  // happy-dom lays nothing out: the widths are the browser's at 390px.
   const widths = (scroll: number, client: number) => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(
       scroll,

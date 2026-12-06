@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The "Nova Sessão" form as the Dono fills it: what it posts is what the
 // server reads (`parseSessionRequest`, the same reader the route uses).
 import { cleanup, render, screen, within } from '@testing-library/react'

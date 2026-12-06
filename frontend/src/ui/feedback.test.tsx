@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Feedback form as the Dono fills it, one test per kind of reaction:
 // what it posts is what the server reads (`parseFeedback`, the same reader
 // the route uses).
