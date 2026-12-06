@@ -128,7 +128,7 @@ describe('kind (#531)', () => {
 
     const all = await walk(fixture, {})
 
-    expect(all.total).toBe(117)
+    expect(all.total).toBe(118)
     expect(all.ids).not.toContain('tt9050701')
   })
 
