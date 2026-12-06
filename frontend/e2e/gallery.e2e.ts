@@ -1,13 +1,16 @@
 // The Galeria (#556) over the build and the fixture's 94 films, as Bruno:
 // a genre and "Não vi" narrow it and go into the address, "Mais filmes"
 // adds the next page, and a poster opens the film's page. Once with the
-// JavaScript and once without it. Read only.
+// JavaScript and once without it. The rating mode (#569) and the poster's
+// Já vi (#562) write for Pessoas of their own test.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { type Page } from '@playwright/test'
 import {
+  addOwner,
   addPerson,
   expect,
+  loginAs,
   loginAsBruno,
   notice,
   section,
@@ -130,6 +133,46 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   for (const title of titles)
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
   await expect(section(page, 'Já vistos').getByText(seen)).toBeVisible()
+})
+
+// The poster's Já vi (#562): a Dono of this test alone (each project has
+// its own, as they share the server) rates a film she has not seen 8 from
+// the grid. The poster wears the stamp, Meu gosto lists the Nota, and with
+// "Não vi" on, the film leaves the grid on reload.
+test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
+  page,
+}, info) => {
+  const email = `gal-${info.project.name}@example.org`
+  await addOwner(`Gal ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/galeria?visto=nao')
+
+  const poster = posters(page).first()
+  const label =
+    (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
+  const title = label.replace(/ \(\d{4}\)$/, '')
+  // Before the page hydrates, the poster has no Já vi yet.
+  await expect(async () => {
+    await poster.getByRole('button', { name: /^Já vi/ }).click()
+    await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+  await page.getByRole('button', { name: 'Nota 8' }).click()
+  // The write is a commit to filmes-dados: slow on a busy machine.
+  await expect(poster.getByText('Já vi · 8')).toBeVisible({ timeout: 15_000 })
+  await expect(poster.getByRole('button', { name: 'Desfazer' })).toBeVisible()
+  await snap(page, info, 'galeria-ja-vi')
+
+  await page.reload()
+  await expect(page.getByRole('link', { name: label })).toHaveCount(0)
+
+  await page.goto('/meu-gosto')
+  await section(page, 'Notas').getByText('Ver a Nota').click()
+  const row = section(page, 'Notas').getByRole('listitem').filter({
+    hasText: title,
+  })
+  await expect(row.getByText('nota 8')).toBeVisible()
 })
 
 test.describe('without JavaScript', () => {

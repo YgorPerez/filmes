@@ -28,6 +28,7 @@ const GALLERY: GalleryView = {
       year: 2021,
       rating: '7,4',
       poster: 'https://image.tmdb.org/t/p/w342/hOrAsLeNtAs9104.jpg',
+      seen: null,
     },
     {
       id: 'tt9000105',
@@ -35,6 +36,7 @@ const GALLERY: GalleryView = {
       year: 2023,
       rating: null,
       poster: null,
+      seen: null,
     },
   ],
   total: 1234,
@@ -53,7 +55,8 @@ describe('GalleryScreen', () => {
   it('shows each film as a poster that opens its page, with the year and the IMDb', () => {
     render(<GalleryScreen gallery={GALLERY} search={{}} />)
 
-    const links = within(grid()).getAllByRole('link')
+    // The tapes; each poster's "…" menu has the film's page too.
+    const links = within(grid()).getAllByRole('link', { name: /\(\d{4}\)$/ })
     expect(
       links.map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')]),
     ).toEqual([

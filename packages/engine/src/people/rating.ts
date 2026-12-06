@@ -215,6 +215,42 @@ export const personRatingsOf = (
     )
   })
 
+/** What the Galeria's poster says of a film she has seen (#562): her Nota
+ * in force, 1 to 10, or `seen` for a Já visto without one. */
+export type SeenMark = number | 'seen'
+
+/** Her Já visto of each of the films she has seen: the Nota in force, or
+ * `seen` without one. The Galeria (#562) stamps the poster with it. */
+export const personSeenOf = (
+  request: PersonRatingsOfRequest,
+): Effect.Effect<
+  Readonly<Record<string, SeenMark>>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const films = [...new Set(request.films)]
+    if (films.length === 0) return {}
+    const rows = yield* (yield* Sqlite).read((db) =>
+      db.all(
+        `SELECT j.filme_id, max(n.nota) AS nota FROM ja_vistos j
+         LEFT JOIN notas_vigentes n
+           ON n.pessoa = j.pessoa AND n.filme_id = j.filme_id
+         WHERE j.pessoa = ? AND j.filme_id IN (${films.map(() => '?').join(', ')})
+         GROUP BY j.filme_id`,
+        person.slug,
+        ...films,
+      ),
+    )
+    return Object.fromEntries(
+      rows.map((row): [string, SeenMark] => [
+        text(row, 'filme_id'),
+        row.nota === null ? 'seen' : Number(row.nota) * 2,
+      ]),
+    )
+  })
+
 /** Where a Nota of the rating screen comes from. */
 export const RATING_SCREEN_SOURCE = 'notas no site'
 

@@ -18,6 +18,7 @@ export const GALLERY_RATING = {
   ratingOf: (n: number) => `Nota ${n}`,
   seen: 'Vi, sem nota',
   notSeen: 'Não vi',
+  rewatch: 'Já vi, mas reveria',
   close: 'Fechar',
   /** The mark on a poster with something in the draft. */
   marked: (value: number | 'seen') =>
