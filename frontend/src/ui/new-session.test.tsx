@@ -112,6 +112,7 @@ describe('the Nova Sessão form, what it posts', () => {
     await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
+    await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
     await user.click(noMood('tenso'))
     await user.selectOptions(screen.getByLabelText(copy.minRating), '8')
     await user.selectOptions(screen.getByLabelText(copy.minVotes), '100000')
@@ -139,6 +140,7 @@ describe('the Nova Sessão form, what it posts', () => {
         noMoods: ['tenso'],
         minRating: 8,
         minVotes: 100000,
+        watchlistOnly: true,
         seriesOrder: 'all',
       },
     })
@@ -180,10 +182,15 @@ describe('the Nova Sessão form, what it posts', () => {
 })
 
 describe('the Nova Sessão form, Mais opções (#346)', () => {
-  it('gives the three on/off Restrições one pill shape', async () => {
+  it('gives the on/off Restrições one pill shape', async () => {
     const { user } = show()
     await user.click(screen.getByText(copy.details))
-    const shapes = [copy.unseen, copy.noSlow, copy.noSad].map(
+    const shapes = [
+      copy.unseen,
+      copy.noSlow,
+      copy.noSad,
+      copy.watchlistOnly,
+    ].map(
       (name) =>
         screen.getByRole('checkbox', { name }).closest('label')?.className,
     )
@@ -569,6 +576,16 @@ describe('“Mais opções”', () => {
     cleanup()
     showDraft({ ...DRAFT, fields: { seriesOrder: 'all' } })
     expect(details().open).toBe(true)
+    cleanup()
+    showDraft({ ...DRAFT, fields: { watchlistOnly: true } })
+    expect(details().open).toBe(true)
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: copy.watchlistOnly,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true)
   })
 
   it('comes open for a refusal about a field under it, and only then', () => {
@@ -596,6 +613,15 @@ describe('the bar by Recomendar (#272)', () => {
     await user.click(noMood('tenso'))
     expect(bar.textContent).toContain(
       'leve · nada pra rir nem tenso · nada lento',
+    )
+  })
+
+  it('says só das listas (#504)', async () => {
+    const { user } = show()
+    await user.click(screen.getByText(copy.details))
+    await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
+    expect(screen.getByText(/só das listas/u).textContent).toContain(
+      'só das listas',
     )
   })
 

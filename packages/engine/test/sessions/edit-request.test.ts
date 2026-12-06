@@ -14,6 +14,7 @@ import {
   type SessionRecommendation,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
+import { RECORDINGS } from '../sources/support.ts'
 
 const ESCREVER_CARTAS = 'tt9006701'
 
@@ -279,5 +280,37 @@ describe('editSessionRequest', () => {
     expect(edited.dropped).toContainEqual(
       expect.objectContaining({ id: first.films[0]!.id, cause: 'constraint' }),
     )
+  })
+})
+
+describe('editSessionRequest, with Só o que temos (#496)', () => {
+  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+
+  test('the draft carries the services, and an edit without them turns it off', async () => {
+    const fixture = useFixture()
+    const first = plain(
+      await fixture.ok(
+        recommendSession({
+          attendees: ['dono'],
+          count: 5,
+          onlyOurs: { services: [8] },
+        }),
+        TMDB,
+      ),
+    )
+    const id = first.session.id
+
+    const draft = await fixture.ok(sessionRequestEditDraft(id))
+    expect(draft.onlyOurs).toEqual({ services: [8] })
+
+    const kept = plain(
+      await fixture.ok(editSessionRequest(id, draft), TMDB, AS_DONO),
+    )
+    expect(kept.constraints['only_ours']).toMatchObject({ services: [8] })
+
+    const edited = plain(
+      await fixture.ok(editSessionRequest(id, { moods: [] }), TMDB, AS_DONO),
+    )
+    expect(edited.constraints['only_ours']).toBeUndefined()
   })
 })

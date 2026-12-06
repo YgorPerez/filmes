@@ -159,6 +159,10 @@ export const SESSIONS = {
     title: 'Nova Sessão',
     label: 'Nova Sessão',
     attendees: 'Quem vai assistir?',
+    /** Beside a Presente below the ruler's minimum (#571). */
+    ratingMode: 'avaliar',
+    ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
+    ratingModeOwnLabel: 'Avaliar o que já vi',
     rule: 'Regra de escolha',
     rules: {
       padrao: 'Padrão, favorece quem gostou menos nas últimas Sessões',
@@ -201,6 +205,7 @@ export const SESSIONS = {
       noSlow: 'nada lento',
       noSad: 'nada triste',
       unseen: 'nada repetido',
+      watchlistOnly: 'só das listas',
       child: (age: string) =>
         age === '0' ? 'com criança' : `com criança de ${age} anos`,
       /** The years, the language and the triggers, counted. */
@@ -249,6 +254,8 @@ export const SESSIONS = {
     unseen: 'Só filmes que ninguém viu',
     noSlow: 'Nada lento',
     noSad: 'Nada triste',
+    /** Only films on some Presente's watchlist (#504). */
+    watchlistOnly: 'Só das nossas listas',
     /** The Climas turned away (#272): “nada de terror”. */
     noMoods: 'Nada de',
     /** Over the Climas' chips under “nada de” (#346). */
