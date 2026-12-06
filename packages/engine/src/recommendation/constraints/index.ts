@@ -18,6 +18,7 @@ import { durationModule, type DurationRequest } from './duration.ts'
 import { languageModule, type LanguageRequest } from './language.ts'
 import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
 import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
+import { onlyOursModule, type OnlyOursRequest } from './only-ours.ts'
 import { noSadModule, type NoSadRequest } from './no-sad.ts'
 import { noSlowModule, type NoSlowRequest } from './no-slow.ts'
 import {
@@ -48,6 +49,7 @@ export type ConstraintRequest = YearRequest &
   NoMoodRequest &
   OnlyMoodRequest &
   SeriesOrderRequest &
+  OnlyOursRequest &
   WatchlistOnlyRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
@@ -67,6 +69,7 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   noMoodModule,
   onlyMoodModule,
   seriesOrderModule,
+  onlyOursModule,
   watchlistOnlyModule,
 ]
 

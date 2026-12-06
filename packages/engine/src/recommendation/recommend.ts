@@ -785,7 +785,7 @@ const keptThatPass = (
     const fixed: Ordered[] = []
     for (const item of ordered) {
       if (!r.kept(item.film.id)) continue
-      if (yield* asked.passesOnDemand(item.film, true)) fixed.push(item)
+      if (yield* asked.passesOnDemand(item.film, 0)) fixed.push(item)
       else {
         const by = asked.removedBy.get(item.film.id)
         if (by === undefined) throw pythonError('KeyError', `'${item.film.id}'`)
