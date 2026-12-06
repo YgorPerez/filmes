@@ -27,8 +27,9 @@ const FILL = [
 ]
 
 /** The bar: its length is `share` (0 to 1) of the row's width, in ink's
- * stamp or a Pessoa's colour. */
-function Bar({ share, color }: { share: number; color?: number }) {
+ * stamp or a Pessoa's colour. The Estatísticas' progress draws its "n de
+ * N" with it too (#621). */
+export function Bar({ share, color }: { share: number; color?: number }) {
   return (
     <svg aria-hidden="true" className="h-2 w-full" focusable="false">
       <rect className="fill-surface-2" height="100%" rx="2" width="100%" />

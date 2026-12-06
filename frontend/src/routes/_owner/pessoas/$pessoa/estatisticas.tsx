@@ -1,13 +1,18 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { readStatsPage } from '#/content/stats'
+import { readStatsPage, searchYear } from '#/content/stats'
 import { UnknownPerson } from '#/ui/person'
 import { StatsScreen } from '#/ui/stats'
 
 // A Pessoa's Estatísticas (#620): the Dono's own too, from Meu gosto. No
-// Pessoa with the slug is a 404.
+// Pessoa with the slug is a 404. `?ano=2025` is a year's tab (#621); an
+// address without a year, or with something else, is all time.
 export const Route = createFileRoute('/_owner/pessoas/$pessoa/estatisticas')({
-  loader: async ({ params }) => {
-    const page = await readStatsPage({ data: params.pessoa })
+  validateSearch: (search) => ({ ano: searchYear(search.ano) ?? undefined }),
+  loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
+  loader: async ({ params, deps }) => {
+    const page = await readStatsPage({
+      data: { person: params.pessoa, year: deps.year },
+    })
     if (page === 'unknown') throw notFound()
     return { page }
   },
