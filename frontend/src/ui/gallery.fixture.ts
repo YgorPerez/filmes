@@ -66,6 +66,7 @@ export const GALLERY_PAGE: GalleryView = {
       rating: '7,9',
       poster: milagres,
       seen: null,
+      watchlist: null,
     },
     {
       id: 'tt9000701',
@@ -74,6 +75,7 @@ export const GALLERY_PAGE: GalleryView = {
       rating: '7,1',
       poster: estreia,
       seen: 8,
+      watchlist: null,
     },
     {
       id: 'tt9000101',
@@ -82,6 +84,7 @@ export const GALLERY_PAGE: GalleryView = {
       rating: null,
       poster: farol,
       seen: 'seen',
+      watchlist: null,
     },
     {
       id: 'tt9000801',
@@ -90,6 +93,7 @@ export const GALLERY_PAGE: GalleryView = {
       rating: '8,2',
       poster: ponte,
       seen: null,
+      watchlist: null,
     },
     ...TITLES.map((title, i) => ({
       id: `tt90009${String(i).padStart(2, '0')}`,
@@ -98,6 +102,7 @@ export const GALLERY_PAGE: GalleryView = {
       rating: i % 3 === 0 ? null : `${7 + (i % 3) / 10}`.replace('.', ','),
       poster: null,
       seen: null,
+      watchlist: null,
     })),
   ],
   total: 1234,

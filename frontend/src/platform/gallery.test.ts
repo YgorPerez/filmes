@@ -2,7 +2,7 @@
 // TMDB recordings: the pages "Mais filmes" adds, the filters of the query,
 // and each poster's Portuguese title and cover.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { makeEngine, type Engine } from '@filmes/engine'
+import { makeEngine, watchlistAdd, type Engine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { galleryPage } from './gallery'
@@ -114,6 +114,7 @@ describe('galleryPage', () => {
         rating: '7,4',
         poster: 'https://image.tmdb.org/t/p/w342/hOrAsLeNtAs9104.jpg',
         seen: null,
+        watchlist: null,
       })
     })
   })
@@ -171,6 +172,18 @@ describe('galleryPage', () => {
       expect(page?.warnings).toEqual([
         expect.stringContaining('O filtro de streaming não vale agora'),
       ])
+    })
+  })
+
+  it('marks the films on her lists, her Lista do filmes as `filmes` (#566)', async () => {
+    const fixture = useFixture()
+    await fixture.ok(watchlistAdd({ person: 'bruno', film: 'tt9000104' }))
+    await withEngine(fixture.vars, async (engine) => {
+      const page = await galleryPage(engine, 'bruno', { paginas: 4 })
+      const byId = new Map(page?.films.map((f) => [f.id, f]))
+
+      expect(byId.get('tt9000104')?.watchlist).toBe('filmes')
+      expect(byId.get('tt9000105')?.watchlist).toBeNull()
     })
   })
 
