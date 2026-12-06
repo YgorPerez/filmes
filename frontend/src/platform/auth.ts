@@ -284,8 +284,11 @@ export class Auth {
         gone.account,
         gone.email,
       )
+      // Each keeps its account since #524; one from before, only the e-mail.
       for (const table of ['oauth_grants', 'oauth_codes', 'oauth_device_codes'])
-        db.prepare(`DELETE FROM ${table} WHERE email = ?`).run(gone.email)
+        db.prepare(
+          `DELETE FROM ${table} WHERE account = ? OR (account IS NULL AND email = ?)`,
+        ).run(gone.account, gone.email)
       for (const person of gone.people) {
         db.prepare('DELETE FROM trakt_attempts WHERE person = ?').run(person)
         db.prepare('DELETE FROM trakt_grants WHERE person = ?').run(person)

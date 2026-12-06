@@ -120,10 +120,16 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
     people: [],
     backupsUntil: '2026-12-20',
   })
+  const [vera] = rows(
+    fixture.usersDb,
+    "SELECT id FROM accounts WHERE person = 'vera'",
+  )
   const auths = new DatabaseSync(databasePath)
   auths.exec(
     `INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', 0);
-     INSERT INTO oauth_grants VALUES ('g', 'c', 'vera@example.org', 'mcp', 'r', 0);`,
+     INSERT INTO oauth_grants VALUES ('g', 'c', 'vera@example.org', 'mcp', 'r', 0, '${String(vera!['id'])}');
+     INSERT INTO oauth_grants VALUES ('old', 'c', 'vera@example.org', 'mcp', 'r', 0, NULL);
+     INSERT INTO oauth_grants VALUES ('other', 'c', 'vera@example.org', 'mcp', 'r', 0, 'another-account');`,
   )
   auths.close()
 
@@ -144,7 +150,11 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
   expect(fixture.docs.exists('people/vera.md')).toBe(false)
   expect(await withRequestScope(() => auth.current(request))).toBeNull()
   expect(rows(databasePath, 'SELECT * FROM web_sessions')).toEqual([])
-  expect(rows(databasePath, 'SELECT * FROM oauth_grants')).toEqual([])
+  // Hers, by the Conta or (from before #524) by the e-mail; another
+  // Conta's that once had the e-mail stays.
+  expect(rows(databasePath, 'SELECT grant_id FROM oauth_grants')).toEqual([
+    { grant_id: 'other' },
+  ])
 })
 
 test('a form from no login goes to the login', async () => {
