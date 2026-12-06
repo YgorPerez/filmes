@@ -18,6 +18,7 @@ import { tasteScales } from './taste-scales.ts'
 import { titles } from './titles.ts'
 import { tmdbExtras } from './tmdb-extras.ts'
 import { tmdbTitles } from './tmdb-titles.ts'
+import { titleKeys } from './title-keys.ts'
 import type { Step } from './Step.ts'
 
 export const STEPS: ReadonlyArray<Step> = [
@@ -29,6 +30,7 @@ export const STEPS: ReadonlyArray<Step> = [
   filmSeries,
   tmdbTitles,
   tmdbExtras,
+  titleKeys,
   titles,
   searchIndex,
   letterboxd,

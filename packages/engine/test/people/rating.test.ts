@@ -6,6 +6,8 @@ import {
   filmCard,
   personRate,
   personRatingsOf,
+  personSeenOf,
+  ratingProgress,
   ratingQueue,
   tasteSummary,
 } from '../../src/index.ts'
@@ -122,6 +124,100 @@ describe('the Notas of the rating screen', () => {
     expect(
       await fixture.ok(personRatingsOf({ person: 'teo', films: [] })),
     ).toEqual({})
+  })
+})
+
+describe("the Galeria's rating mode (#569)", () => {
+  test('writes the Notas and the films seen without one in one commit', async () => {
+    const fixture = useFixture()
+    repository(fixture)
+
+    const result = await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [{ film: 'tt9000601', rating: 8 }],
+        seen: ['tt9000702', 'tt9000601'],
+        author: IARA,
+      }),
+    )
+
+    // A film with a Nota and in `seen` is one Já visto, with the Nota.
+    expect(result).toEqual({ person: 'teo', added: 2 })
+    expect(git(fixture, 'log', '--format=%an|%s').trim().split('\n')).toEqual([
+      'Iara|pessoa notas teo: 2',
+      'Setup|initial',
+    ])
+    const rows = await fixture.ok(
+      consult(
+        "SELECT DISTINCT j.filme_id, n.nota FROM ja_vistos j LEFT JOIN notas n ON n.pessoa = j.pessoa AND n.filme_id = j.filme_id WHERE j.pessoa = 'teo' AND j.filme_id IN ('tt9000601', 'tt9000702') ORDER BY j.filme_id",
+      ),
+    )
+    expect(rows.rows).toEqual([
+      ['tt9000601', 4],
+      ['tt9000702', null],
+    ])
+  })
+
+  test('tells the Galeria (#562) which films she has seen, with the Nota in force or none', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [{ film: 'tt9000601', rating: 8 }],
+        seen: ['tt9000702'],
+      }),
+    )
+
+    expect(
+      await fixture.ok(
+        personSeenOf({
+          person: 'teo',
+          films: ['tt9000601', 'tt9000702', 'tt9000701', 'tt9000601'],
+        }),
+      ),
+    ).toEqual({ tt9000601: 8, tt9000702: 'seen' })
+    expect(
+      await fixture.ok(personSeenOf({ person: 'teo', films: [] })),
+    ).toEqual({})
+  })
+
+  test('says whose taste it is and how many Notas she has of the 20 the ruler reads', async () => {
+    const fixture = useFixture()
+
+    expect(await fixture.ok(ratingProgress({ person: 'Teo' }))).toEqual({
+      person: 'teo',
+      name: 'Teo',
+      owner: false,
+      rated: 0,
+      needed: 20,
+    })
+    await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [
+          { film: 'tt9000601', rating: 8 },
+          { film: 'tt9000701', rating: 3 },
+        ],
+        seen: ['tt9000702'],
+      }),
+    )
+    // A film seen without a Nota is no Nota.
+    expect(await fixture.ok(ratingProgress({ person: 'teo' }))).toMatchObject({
+      rated: 2,
+    })
+    expect(await fixture.ok(ratingProgress({ person: 'vera' }))).toMatchObject({
+      owner: true,
+    })
+  })
+
+  test('takes films seen without a Nota alone', async () => {
+    const fixture = useFixture()
+
+    const result = await fixture.ok(
+      personRate({ person: 'teo', ratings: [], seen: ['tt9000702'] }),
+    )
+
+    expect(result).toEqual({ person: 'teo', added: 1 })
   })
 })
 

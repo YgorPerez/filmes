@@ -165,6 +165,10 @@ export const SESSIONS = {
     title: 'Nova Sessão',
     label: 'Nova Sessão',
     attendees: 'Quem vai assistir?',
+    /** Beside a Presente below the ruler's minimum (#571). */
+    ratingMode: 'avaliar',
+    ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
+    ratingModeOwnLabel: 'Avaliar o que já vi',
     rule: 'Regra de escolha',
     rules: {
       padrao: 'Padrão, favorece quem gostou menos nas últimas Sessões',

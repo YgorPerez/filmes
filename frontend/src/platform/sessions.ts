@@ -17,6 +17,8 @@
 
 import {
   listHouseholds,
+  peopleCounts,
+  readPeople,
   listSessions,
   openSessionOfToday,
   mergeReadFields,
@@ -260,6 +262,8 @@ export function sessionsFromEngine(
     async options() {
       const known = await people(true)
       if (known.exitCode !== 0) return known
+      const rateable = await rateableSlugs(engine, viewer)
+      if (rateable.exitCode !== 0) return rateable
       const moods = await run(readMoods)
       if (moods.exitCode !== 0) return moods
       const presets = await run(readPresets)
@@ -269,7 +273,11 @@ export function sessionsFromEngine(
       const open = await today(known.output)
       if (open.exitCode !== 0) return open
       return ok({
-        people: known.output,
+        people: known.output.map((p) =>
+          rateable.output.has(p.person)
+            ? { ...p, ratingMode: true as const }
+            : p,
+        ),
         ...moodChoices(moods.output),
         presets: presets.output,
         households: theirs.output,
@@ -290,6 +298,30 @@ export function sessionsFromEngine(
     },
     read: (text, owner) => run(readRequest({ text }), { owner }),
   }
+}
+
+/** The Pessoas below the ruler's minimum whom `viewer` may rate for in the
+ * rating mode: herself, and whoever is no Dono (#571). */
+async function rateableSlugs(
+  engine: Engine,
+  viewer: string | null,
+): Promise<Outcome<Set<string>>> {
+  const [listed, counts] = await Promise.all([
+    engine.run(readPeople),
+    engine.run(peopleCounts),
+  ])
+  if (listed.exitCode !== 0) return listed
+  if (counts.exitCode !== 0) return counts
+  const few = new Set(
+    counts.output.filter((c) => c.fewRatings === true).map((c) => c.person),
+  )
+  return ok(
+    new Set(
+      listed.output
+        .filter((p) => few.has(p.slug) && (!p.owner || p.slug === viewer))
+        .map((p) => p.slug),
+    ),
+  )
 }
 
 /** The outcome's value, or null (logged) when the engine failed. */

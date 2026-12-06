@@ -39,6 +39,7 @@ import {
   type Person,
   type Veto,
 } from './Person.ts'
+import { decodeWatchlist, encodeWatchlist } from './watchlist.ts'
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
@@ -287,6 +288,7 @@ const decodeParts = (
         file,
         listOf(frontmatter, 'skipped_setup'),
       ),
+      watchlist: yield* decodeWatchlist(file, listOf(frontmatter, 'watchlist')),
       body,
     }
   })
@@ -384,6 +386,8 @@ export const encodePerson = (person: Person): YamlMapping => {
   front.set('imports', [...person.imports])
   if (person.skippedSetup.length > 0)
     front.set('skipped_setup', [...person.skippedSetup])
+  if (person.watchlist.length > 0)
+    front.set('watchlist', encodeWatchlist(person.watchlist))
   return front
 }
 
@@ -587,6 +591,7 @@ export const createPerson = (
       openQuestions: [],
       imports: [],
       skippedSetup: [],
+      watchlist: [],
       body: '',
     }
     yield* savePerson(person)

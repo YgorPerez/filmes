@@ -9,7 +9,8 @@ import {
   setupGuide,
   skipSetupStep,
 } from '../../src/index.ts'
-import { doc, useFixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { weightsWith } from '../recommendation/support.ts'
 
 const file = (slug: string) => doc('people', `${slug}.md`)
 
@@ -85,6 +86,19 @@ describe('the setup guide', () => {
     expect(bruno.complete).toBe(false)
     // The home counts them toward the 10 of Meu gosto.
     expect(bruno.ratings).toBeGreaterThanOrEqual(10)
+    // From `[rating_percentile] min_ratings` on, no call to the rating
+    // mode (#571).
+    // Every Pessoa of the fixture is below 20.
+    expect(bruno.fewRatings).toBe(true)
+  })
+
+  test('has no call to the rating mode from `min_ratings` Notas on (#571)', async () => {
+    const fixture = useFixture()
+    const bruno = await fixture.ok(
+      setupGuide({ person: 'bruno', connected: false }),
+      weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 11'),
+    )
+    expect(bruno.fewRatings).toBe(false)
   })
 
   test('a Dono with no Notas and no import has every step pending', async () => {
@@ -100,6 +114,7 @@ describe('the setup guide', () => {
     expect(vera.steps.every((s) => !s.done && !s.skipped)).toBe(true)
     expect(vera.complete).toBe(false)
     expect(vera.ratings).toBe(0)
+    expect(vera.fewRatings).toBe(true)
   })
 })
 
