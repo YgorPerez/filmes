@@ -26,6 +26,7 @@ describe('the server', () => {
         'delete_session',
         'search_catalog',
         'person',
+        'record_seen',
         'import',
         'import_queue',
         'export',
