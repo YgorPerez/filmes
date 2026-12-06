@@ -90,7 +90,7 @@ Tudo em \`person\`, com \`action\`. Cada gravação é um commit no repo de dado
 
 - \`create\` cadastra nome e apelidos (\`name\`, \`aliases\`). Um Dono novo vai com \`owner: true\` e o e-mail do Google dele (\`email\`): é com ele que entra no site e no conector. Enquanto a tela de consentimento do Google estiver em teste, avise que o e-mail também precisa entrar nos usuários de teste dela. \`view\` mostra o que se sabe da Pessoa. A idade da criança mais nova só entra no pedido da Sessão.
 - Para achar alvos, resolva títulos (\`film\`) e entidades (\`person\`: diretor, roteirista, ator; \`genre\`; \`series\`) com \`search_catalog\`. O \`links\` de uma entidade diz por que elo ela pesa (o \`link\` do Ajuste). Nome ambíguo: pergunte com o ano ou um filme de cada (\`knownFor\`) antes de gravar.
-- As Casas ("Casa da Iara", "Amigos do vôlei") ficam em \`household\`: \`list\` e \`read\` mostram, \`create\` cria com o Dono dentro, \`add_member\` e \`remove_member\` põem e tiram Pessoas. Só um Dono que é membro vê a Casa; o último Dono não sai.
+- As Casas ("Casa da Iara", "Amigos do vôlei") ficam em \`household\`: \`list\` e \`read\` mostram, \`create\` cria com o Dono dentro, \`add_member\` e \`remove_member\` põem e tiram Pessoas, \`services\` lista os streamings do Brasil e \`set_services\` grava os da Casa (os ids que o \`onlyOurs\` do \`recommend\` lê no "só o que temos"). Só um Dono que é membro vê a Casa; o último Dono não sai.
 
 ### Questionário
 

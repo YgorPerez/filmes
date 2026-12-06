@@ -121,6 +121,9 @@ const ERROR_REASONS = [
   'not_owner',
   'not_member',
   'last_owner',
+  // A Casa's Serviços (#494, `invalid_usage`): a provider id that is no
+  // streaming service of Brazil on TMDB's list.
+  'unknown_service',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

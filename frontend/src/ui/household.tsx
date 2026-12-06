@@ -6,6 +6,7 @@ import {
 } from '#/content/household-form'
 import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
 import { shortDate } from './dates'
+import { HouseholdServicesSection } from './household-services'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
@@ -322,6 +323,10 @@ export function HouseholdScreen({
           {/* The next tickets' sections go here, each its own component
               reading its own field of `HouseholdPage`: Padrões (#489),
               Serviços (#494), Lista da Casa (#502), Sessões (#492). */}
+          <HouseholdServicesSection
+            household={household.household}
+            services={household.services}
+          />
           <Manage household={household} refusal={refusal} />
         </>
       )}
