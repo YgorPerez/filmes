@@ -1,7 +1,7 @@
 // The web login and the Dono gate. Only a Google email on a Pessoa who is Dono
 // gets a session (map #72), and the gate runs again on every request: the
-// session keeps the email, and `current` looks the Owner up in filmes-dados
-// each time.
+// session keeps the email, and `current` asks the engine for the Owner each
+// time (#464).
 //
 // Routes, all under `/auth/`:
 //   GET  /auth/google    starts the Google login
@@ -18,9 +18,10 @@ import {
   stubEndpoints,
   type GoogleEndpoints,
 } from './google-login'
+import { appEngine } from './engine'
 import { OAuthServer } from './oauth-server'
-import { ownersFromDataRepo, type Owner, type OwnerDirectory } from './owners'
-import { peopleFromDataRepo } from './people-directory'
+import { ownersFromEngine, type Owner, type OwnerDirectory } from './owners'
+import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 import type { LoginRefusal } from '#/content/login-refusal'
 
@@ -32,7 +33,7 @@ export type AuthOptions = {
   clientSecret?: string
   databasePath: string
   owners: OwnerDirectory
-  personByEmail?: (email: string) => Owner | null
+  personByEmail?: (email: string) => Promise<Owner | null>
   endpoints?: GoogleEndpoints
   fetch?: typeof fetch
   now?: () => number
@@ -132,7 +133,7 @@ export class Auth {
   }
 
   /** The Dono of this request, or null. */
-  current(request: Request): Owner | null {
+  async current(request: Request): Promise<Owner | null> {
     const login = this.verifiedSession(request)
     return login ? this.options.owners.ownerByEmail(login.email) : null
   }
@@ -169,7 +170,7 @@ export class Auth {
     if (result.purpose === 'mcp' && this.oauth)
       return this.oauth.resume(result.email, result.payload, clear)
     if (result.purpose === 'trakt') {
-      if (!this.options.personByEmail?.(result.email))
+      if (!(await this.options.personByEmail?.(result.email)))
         return redirect('/trakt?erro=login', [clear])
       return redirect('/trakt', [
         this.createSession(request, result.email),
@@ -177,7 +178,7 @@ export class Auth {
       ])
     }
     if (result.purpose !== 'web') return refused('expirou', [clear])
-    if (!this.options.owners.ownerByEmail(result.email))
+    if (!(await this.options.owners.ownerByEmail(result.email)))
       return refused('nao-dono', [clear])
     return redirect('/', [this.createSession(request, result.email), clear])
   }
@@ -221,8 +222,8 @@ export class Auth {
   }
 }
 
-/** The app's Auth, from the environment (`server-env.ts`). Read on each call,
- * as the Pessoas are. */
+/** The app's Auth, from the environment (`server-env.ts`). Read on each call;
+ * the Pessoas come from the process's engine. */
 export function authFromEnvironment(variables = process.env) {
   const env = serverEnv(variables)
   // A stand-in for Google, for the e2e only: honoured on a local origin, so
@@ -238,9 +239,9 @@ export function authFromEnvironment(variables = process.env) {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath: env.AUTH_DATABASE_PATH,
-    owners: ownersFromDataRepo(env.DATA_REPO_PATH),
+    owners: ownersFromEngine(appEngine()),
     personByEmail: env.FILMES_TRAKT_CLIENT_ID
-      ? peopleFromDataRepo(env.DATA_REPO_PATH).byEmail
+      ? (email) => peopleDirectory(appEngine()).byEmail(email)
       : undefined,
     endpoints: stub,
   })

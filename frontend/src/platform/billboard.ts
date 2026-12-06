@@ -344,8 +344,8 @@ export const appVoteDeck = (
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */
-export const serveVotes = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveVotes = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return voteAction(
     request,
     appEngine(),
@@ -356,8 +356,8 @@ export const serveVotes = (request: Request) => {
 }
 
 /** The reply's route for the app. */
-export const serveReply = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveReply = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return replyAction(request, owner, id, appBillboards(), appNotes(), origin)
 }
 
@@ -379,7 +379,7 @@ export const servePairwiseAnswer = (request: Request) => {
 }
 
 /** The route of the Dono's decision on the answers, for the app. */
-export const servePairwiseDecision = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const servePairwiseDecision = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return pairwiseDecisionAction(request, owner, id, appEngine(), origin)
 }
