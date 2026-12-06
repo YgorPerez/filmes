@@ -305,6 +305,42 @@ test('a tag the picker finds goes into the Session’s version (#588)', async ({
   expect(file).toMatch(/only_tag[\s\S]*enemies to lovers/u)
 })
 
+test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const grid = page.getByRole('list', { name: 'Filmes como o de hoje' })
+  const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
+  await farol.click()
+  await expect(farol).toHaveAttribute('aria-pressed', 'true')
+  // The pick opens 3 similar tiles right after it; the second is one.
+  const second = grid.getByRole('listitem').nth(1).getByRole('button')
+  await second.click()
+  await expect(page.getByText('Sua escolha · 2')).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Painel:/u })).toContainText(
+    'parecidos com O Farol de Areia (2012) e ',
+  )
+  await snap(page, info, 'sessoes-nova-sementes')
+  const similar = (
+    await page.locator('input[name="parecido"]').inputValue()
+  ).split(',')
+  expect(similar).toHaveLength(2)
+  expect(similar[0]).toBe('tt9000101')
+  await ask(page)
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  for (const id of similar)
+    expect(file).toMatch(new RegExp(String.raw`similar[\s\S]*${id}`, 'u'))
+})
+
 /** Each project's Presente of its own, slug and name. */
 const guestOf = (info: TestInfo) =>
   info.project.name === 'desktop'

@@ -1,0 +1,73 @@
+import type { SeedLoaders } from '#/content/seed-grid'
+import type { GridTile } from '#/platform/seed-grid'
+import farol from './fixture-posters/tt9000101.svg?url'
+import milagres from './fixture-posters/tt9000601.svg?url'
+import estreia from './fixture-posters/tt9000701.svg?url'
+import ponte from './fixture-posters/tt9000801.svg?url'
+
+// The Grade de sementes (#499) for the tests and the stories: a few tiles
+// with the fixture's covers, the rest with the title on the cover, and the
+// server's calls answered from them.
+
+const plain = (n: number): GridTile => ({
+  id: `tt90050${String(n).padStart(2, '0')}`,
+  title: `Filme ${n}`,
+  year: 2000 + n,
+  poster: null,
+  newToThem: n % 2 === 0,
+})
+
+export const GRID_TILES: readonly GridTile[] = [
+  {
+    id: 'tt9000101',
+    title: 'O Farol de Areia',
+    year: 2012,
+    poster: farol,
+    newToThem: false,
+  },
+  {
+    id: 'tt9000102',
+    title: 'Maré Baixa',
+    year: 2015,
+    poster: null,
+    newToThem: true,
+  },
+  {
+    id: 'tt9000601',
+    title: 'Pequenos Milagres',
+    year: 2016,
+    poster: milagres,
+    newToThem: false,
+  },
+  {
+    id: 'tt9000701',
+    title: 'Deserto Branco',
+    year: 2019,
+    poster: estreia,
+    newToThem: true,
+  },
+  {
+    id: 'tt9000801',
+    title: 'A Ponte',
+    year: 2003,
+    poster: ponte,
+    newToThem: true,
+  },
+  ...Array.from({ length: 7 }, (_, i) => plain(i + 1)),
+]
+
+/** The 3 tiles a pick opens: "Aberto 1" to 3 after the picked one. */
+const opened = (filmId: string): GridTile[] =>
+  [1, 2, 3].map((n) => ({
+    id: `tt9006${filmId.slice(-3)}${n}`,
+    title: `Aberto ${n} de ${filmId}`,
+    year: 2010 + n,
+    poster: null,
+    newToThem: true,
+  }))
+
+/** The server's calls, answered from the fixture tiles. */
+export const fixtureLoaders = (): SeedLoaders => ({
+  grid: async () => ({ tiles: GRID_TILES, maxPicks: 5 }),
+  expand: async ({ filmId }) => ({ tiles: opened(filmId) }),
+})
