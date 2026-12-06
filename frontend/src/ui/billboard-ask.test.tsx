@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Billboard } from './billboard'
 import { ASK } from './billboard-ask.copy'
-import { withPreset } from './billboard-ask'
+import { withPreset } from './billboard-ask-preset'
 import { BILLBOARD } from './billboard.copy'
 import { CLOSED, MODEL } from './billboard.fixture'
 
