@@ -6,6 +6,8 @@ import {
   draftFor,
   listedSessions,
   sessionPageInput,
+  surpriseInput,
+  surpriseParam,
   toldSession,
 } from './sessions'
 
@@ -39,6 +41,22 @@ describe('the Sessions server functions', () => {
       note: undefined,
     })
     expect(() => sessionPageInput(undefined)).toThrow('slug required')
+  })
+
+  it('reads Surpreenda-me’s drawn films from the address (#652)', () => {
+    expect(surpriseParam('sim')).toEqual([])
+    expect(surpriseParam('tt1,tt22')).toEqual(['tt1', 'tt22'])
+    expect(surpriseParam('tt1,../x')).toBeUndefined()
+    expect(surpriseParam(['tt1'])).toBeUndefined()
+    expect(surpriseParam(`tt${'1'.repeat(2001)}`)).toBeUndefined()
+    expect(surpriseInput({ session: 's1', after: 'tt1' })).toEqual({
+      session: 's1',
+      after: ['tt1'],
+    })
+    expect(surpriseInput({ session: 's1', after: 'x' })).toEqual({
+      session: 's1',
+      after: [],
+    })
   })
 
   it('finds what a told Session saw, and nothing for an open or unknown one', () => {
