@@ -57,13 +57,29 @@ function WantToWatch({
   )
 }
 
+/** Where the menu opens: to the left of the "…", but to its right on a
+ * poster of the grid's first column (3 columns, 4 from 560px, 5 from
+ * 1040px, as `Grid` lays them), which would open past the screen. */
+function sideOf(n: number) {
+  const first = (columns: number) => (n - 1) % columns === 0
+  return [
+    first(3) ? 'max-[559px]:right-auto max-[559px]:left-0' : '',
+    first(4)
+      ? 'min-[560px]:max-[1039px]:right-auto min-[560px]:max-[1039px]:left-0'
+      : '',
+    first(5) ? 'min-[1040px]:right-auto min-[1040px]:left-0' : '',
+  ].join(' ')
+}
+
 /** The "…" menu. */
 function Actions({
   film,
+  n,
   list,
   onList,
 }: {
   film: GalleryFilm
+  n: number
   list: string | null
   onList?: () => void
 }) {
@@ -79,7 +95,9 @@ function Actions({
         <span aria-hidden="true">…</span>
         <span className="sr-only">{GALLERY.actions}</span>
       </summary>
-      <div className="absolute right-0 bottom-full z-20 mb-xs w-max rounded-card border border-rule bg-surface p-xs">
+      <div
+        className={`absolute right-0 bottom-full z-20 mb-xs w-max rounded-card border border-rule bg-surface p-xs ${sideOf(n)}`}
+      >
         <WantToWatch list={list} onList={onList} />
         <a href={filmPath(film.id)} className={MENU_ROW}>
           {GALLERY.openFilm}
@@ -92,6 +110,7 @@ function Actions({
 /** "Já vi", "Desfazer" and the "…" menu, under the tape. */
 function Row({
   film,
+  n,
   mark,
   open,
   list,
@@ -100,6 +119,7 @@ function Row({
   onList,
 }: {
   film: GalleryFilm
+  n: number
   mark: Mark
   open: boolean
   list: string | null
@@ -130,7 +150,7 @@ function Row({
         </button>
       )}
       <span className="ml-auto">
-        <Actions film={film} list={list} onList={onList} />
+        <Actions film={film} n={n} list={list} onList={onList} />
       </span>
     </div>
   )
@@ -207,6 +227,7 @@ export function GalleryPoster({
       </a>
       <Row
         film={film}
+        n={n}
         mark={mark}
         open={open}
         list={list}
