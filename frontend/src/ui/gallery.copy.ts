@@ -7,6 +7,13 @@ const andList = (items: readonly string[]) =>
     ? items.join('')
     : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
 
+const LOOKED_IN = {
+  votos: 'mais votados',
+  nota: 'de nota mais alta',
+  ano: 'mais novos',
+  titulo: 'primeiros de A a Z',
+} as const
+
 export const GALLERY = {
   title: 'Galeria',
   lead: 'O Catálogo inteiro, filme a filme. Toque numa capa para abrir o filme.',
@@ -38,6 +45,18 @@ export const GALLERY = {
   seenYes: 'Já vi',
   seenNo: 'Não vi',
   watchlist: 'Na minha lista',
+  /** The streaming services (#559): only the films one offers in Brazil
+   * by subscription, free or with ads. */
+  services: 'Onde assistir',
+  servicesHint:
+    'Assinatura, grátis ou com anúncios. Aluguel e compra não contam.',
+  justWatch: 'Dados de onde assistir: JustWatch.',
+  /** Under a service, in place of the count: how far the pages looked, in
+   * the order of the page. */
+  looked: (n: number, sort: 'votos' | 'nota' | 'ano' | 'titulo') =>
+    `Procurei nos ${thousands(n)} ${LOOKED_IN[sort]} com esses filtros`,
+  lookMore: 'Procurar mais',
+  emptySoFar: 'Nenhum filme nesses serviços até aqui.',
   sort: 'Ordem',
   sorts: {
     votos: 'Mais votados',

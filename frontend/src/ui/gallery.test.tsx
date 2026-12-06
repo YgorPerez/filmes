@@ -19,6 +19,10 @@ const OPTIONS: GalleryView['options'] = {
   countries: [{ id: 'Q155', label: 'Brasil', films: 30 }],
   languages: [{ id: 'Q5146', label: 'português', films: 28 }],
   moods: ['leve', 'pra rir', 'assustador', 'conhecido'],
+  services: [
+    { id: 8, name: 'Netflix' },
+    { id: 337, name: 'Disney+' },
+  ],
 }
 
 const GALLERY: GalleryView = {
@@ -217,6 +221,100 @@ describe('GalleryScreen', () => {
         .getAttribute('href'),
     ).toBe('/galeria')
     expect(screen.getByText('0 filmes')).toBeTruthy()
+  })
+
+  it('has the streaming services as chips, checked by the address (#559)', async () => {
+    const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
+    render(
+      <GalleryScreen
+        gallery={GALLERY}
+        search={{ servico: '8' }}
+        onSearch={onSearch}
+      />,
+    )
+    const chip = (name: string) =>
+      within(filters()).getByRole('checkbox', { name, hidden: true })
+
+    expect(chip('Netflix')).toHaveProperty('checked', true)
+    await userEvent.click(chip('Disney+'))
+    expect(onSearch).toHaveBeenLastCalledWith({ servico: '8,337' })
+    expect(
+      within(filters()).getByText('Dados de onde assistir: JustWatch.'),
+    ).toBeTruthy()
+  })
+
+  describe('under a streaming service (#559)', () => {
+    const looked = (stopped: boolean): GalleryView => ({
+      ...GALLERY,
+      streaming: { looked: 200, stopped },
+    })
+
+    it('says how far it looked in place of the count, and “Procurar mais” looks further', () => {
+      render(<GalleryScreen gallery={looked(true)} search={{ servico: '8' }} />)
+
+      expect(
+        screen.getByText('Procurei nos 200 mais votados com esses filtros'),
+      ).toBeTruthy()
+      expect(screen.queryByText('1.234 filmes')).toBeNull()
+      expect(
+        screen
+          .getByRole('link', { name: 'Procurar mais' })
+          .getAttribute('href'),
+      ).toBe('/galeria?servico=8&paginas=2#filme-3')
+      expect(screen.queryByRole('link', { name: 'Mais filmes' })).toBeNull()
+    })
+
+    it('names the order it looked in', () => {
+      render(
+        <GalleryScreen
+          gallery={looked(true)}
+          search={{ servico: '8', ordem: 'ano' }}
+        />,
+      )
+
+      expect(
+        screen.getByText('Procurei nos 200 mais novos com esses filtros'),
+      ).toBeTruthy()
+    })
+
+    it('a full page is “Mais filmes”, as without the filter', () => {
+      render(
+        <GalleryScreen gallery={looked(false)} search={{ servico: '8' }} />,
+      )
+
+      expect(screen.getByRole('link', { name: 'Mais filmes' })).toBeTruthy()
+    })
+
+    it('with nothing found yet, says so and still looks further', () => {
+      render(
+        <GalleryScreen
+          gallery={{ ...looked(true), films: [] }}
+          search={{ servico: '8' }}
+        />,
+      )
+
+      expect(
+        screen.getByText('Nenhum filme nesses serviços até aqui.'),
+      ).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Procurar mais' })).toBeTruthy()
+    })
+
+    it('shows the engine’s warning when the filter is off', () => {
+      render(
+        <GalleryScreen
+          gallery={{
+            ...GALLERY,
+            warnings: ['O filtro de streaming não vale agora.'],
+          }}
+          search={{ servico: '8' }}
+        />,
+      )
+
+      expect(screen.getByRole('status').textContent).toBe(
+        'O filtro de streaming não vale agora.',
+      )
+      expect(screen.getByText('1.234 filmes')).toBeTruthy()
+    })
   })
 
   it('says the Galeria cannot open when the engine cannot run', () => {

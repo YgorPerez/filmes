@@ -38,6 +38,9 @@ export type GallerySearch = {
   readonly votos?: number
   readonly visto?: 'sim' | 'nao'
   readonly lista?: 'sim'
+  /** Streaming services by TMDB provider id, joined by commas ("8,337"):
+   * a film one of them offers in Brazil (#559). */
+  readonly servico?: string
   readonly ordem?: GallerySort
   /** How many pages the grid shows, from the first. */
   readonly paginas?: number
@@ -54,6 +57,7 @@ const KEYS = [
   'votos',
   'visto',
   'lista',
+  'servico',
   'ordem',
   'paginas',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
@@ -91,6 +95,23 @@ function moods(value: unknown) {
     .filter((name) => MOOD_NAME.test(name))
   return names.length === 0 ? undefined : [...new Set(names)].join(',')
 }
+
+/** The services, from the form's one value per chip, the router's array
+ * or a link's commas: provider ids, each once. */
+function services(value: unknown) {
+  const values = Array.isArray(value) ? value : [value]
+  const ids = values
+    .map((v) => (typeof v === 'number' ? String(v) : v))
+    .filter((v): v is string => typeof v === 'string')
+    .flatMap((v) => v.split(','))
+    .map((id) => id.trim())
+    .filter((id) => /^[1-9]\d{0,8}$/.test(id))
+  return ids.length === 0 ? undefined : [...new Set(ids)].join(',')
+}
+
+/** The services of the query, as provider ids. */
+export const servicesOf = (search: GallerySearch): number[] =>
+  search.servico === undefined ? [] : search.servico.split(',').map(Number)
 
 /** The Climas of the query, as a list. */
 export const moodsOf = (search: GallerySearch): string[] =>
@@ -139,6 +160,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
         ? search.visto
         : undefined,
     lista: search.lista === 'sim' ? 'sim' : undefined,
+    servico: services(search.servico),
     ordem: sort(search.ordem),
     paginas: pages(search.paginas),
   }
@@ -171,6 +193,7 @@ export function browseRequestOf(
       seen: search.visto === 'sim' ? 'seen' : 'unseen',
     }),
     ...(search.lista !== undefined && { onWatchlist: true }),
+    ...(search.servico !== undefined && { services: servicesOf(search) }),
     sort: SORT_OF[search.ordem ?? 'votos'],
   }
 }

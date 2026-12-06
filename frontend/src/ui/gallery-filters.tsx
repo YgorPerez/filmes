@@ -6,6 +6,7 @@ import {
   galleryHref,
   gallerySearch,
   moodsOf,
+  servicesOf,
   type GallerySearch,
 } from '#/content/gallery-search'
 import type { GalleryView } from '#/platform/gallery'
@@ -186,6 +187,39 @@ function MoodFields({
   )
 }
 
+/** The streaming services as chips (#559): a film one of the checked
+ * offers in Brazil by subscription, free or with ads. */
+function ServiceFields({
+  services,
+  search,
+}: {
+  services: GalleryView['options']['services']
+  search: GallerySearch
+}) {
+  const chosen = new Set(servicesOf(search))
+  return (
+    <fieldset className="flex flex-col gap-xs">
+      <legend className="mb-xs font-display text-field-label">
+        {GALLERY.services}
+      </legend>
+      <p className="text-meta text-ink-2">{GALLERY.servicesHint}</p>
+      <div className="flex flex-wrap gap-xs">
+        {services.map((service) => (
+          <Option
+            key={service.id}
+            name="servico"
+            value={String(service.id)}
+            defaultChecked={chosen.has(service.id)}
+          >
+            {service.name}
+          </Option>
+        ))}
+      </div>
+      <p className="text-meta text-ink-2">{GALLERY.justWatch}</p>
+    </fieldset>
+  )
+}
+
 const SEEN = [
   ['', GALLERY.seenAny],
   ['sim', GALLERY.seenYes],
@@ -300,7 +334,8 @@ export function GalleryFilters({
   path?: string
   /** Fields the form carries as they are (the rating mode's `pessoa`). */
   keep?: Readonly<Record<string, string>>
-  /** "Já vi?" and "Na minha lista": the rating mode has neither. */
+  /** "Já vi?", "Na minha lista" and the streaming services: the rating
+   * mode has none of them. */
   marks?: boolean
 }) {
   const kept = new URLSearchParams(keep).toString()
@@ -337,6 +372,7 @@ export function GalleryFilters({
         <Kept keep={keep} />
         <SelectFields options={options} search={search} />
         <MoodFields moods={options.moods} search={search} />
+        {marks && <ServiceFields services={options.services} search={search} />}
         {marks && <MarkFields search={search} />}
         <FormFoot cleared={filtersOn(search) > 0 ? cleared : null} />
       </form>
