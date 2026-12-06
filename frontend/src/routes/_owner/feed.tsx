@@ -1,29 +1,31 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { feedBefore, readFeedPage } from '#/content/feed'
 import { FeedScreen } from '#/ui/feed'
+import { useListPages } from '#/ui/kit/infinite-list'
+import { feedQuery } from '#/ui/social-queries'
 
 // The Feed (#599, map #459): what the Pessoas she follows left public, a
-// page at a time. `?antes=` is the page after another, for "Carregar mais"
-// before the JavaScript.
+// page at a time in an infinite query (#895, map #887). An old link with
+// `?antes=` opens the first page.
 export const Route = createFileRoute('/_owner/feed')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    antes: feedBefore(search.antes),
-  }),
-  loaderDeps: ({ search }) => ({ before: search.antes }),
-  loader: async ({ deps }) => {
-    const page = await readFeedPage({ data: { before: deps.before } })
-    // The engine cannot run here: the page that failed to open.
-    if (page === null) throw new Error('feed unavailable')
-    return { page }
+  loader: async ({ context }) => {
+    const query = feedQuery()
+    const feed = await context.queryClient.ensureInfiniteQueryData(query)
+    if (feed.pages[0] === null) {
+      // The engine cannot run here: the page that failed to open, and
+      // nothing kept for the next visit.
+      context.queryClient.removeQueries({ queryKey: query.queryKey })
+      throw new Error('feed unavailable')
+    }
   },
   component: FeedRoute,
 })
 
-const loadMore = (before: string) => readFeedPage({ data: { before } })
-
 function FeedRoute() {
-  const { page } = Route.useLoaderData()
-  const { antes } = Route.useSearch()
-  // A new page of the Feed starts the list again.
-  return <FeedScreen key={antes ?? ''} page={page} loadMore={loadMore} />
+  const list = useListPages(feedQuery())
+  const read = list.pages.filter((page) => page !== null)
+  const page = {
+    items: read.flatMap((p) => p.items),
+    next: read.at(-1)?.next ?? null,
+  }
+  return <FeedScreen page={page} more={list} />
 }

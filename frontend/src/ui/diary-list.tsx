@@ -1,71 +1,100 @@
-import { DIARY_PAGE_SIZE, diaryHref } from '#/content/diary-form'
+import type { MouseEvent } from 'react'
+import { diaryHref } from '#/content/diary-form'
 import { diaryEntryPath } from '#/content/reaction-form'
 import { DIARY } from './diary.copy'
 import { DiaryEntryForm, type DiaryEntryValues } from './diary-entry-form'
 import { shortDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
-import { Item, Items, Meta } from './person-parts'
+import type { MorePages } from './kit/more-button'
+import { PagedList } from './kit/paged-list'
+import { ITEM_ROW, ItemBody, Meta } from './person-parts'
 
 // Her Diário (#593): the entries, newest first, each with its day, its
 // Nota, whether it was a Revisão and whether only she sees it, then the
 // Resenha, folded behind "Mostrar spoiler" when it has one. Editar opens
-// the entry's form in its place; a long Diário goes by pages.
+// the entry's form in its place. The list grows as it scrolls (#895): the
+// next page comes as its end nears the screen, "Mais entradas" asks for it
+// by hand, and Editar keeps the pages read (`onEdit`).
 
 export type DiaryListEntry = DiaryEntryValues & { readonly film: string }
+
+/** An entry before it is measured: its lines and the buttons. */
+const ENTRY_ROW = 96
+
+const entryId = (entry: DiaryListEntry) => `entrada-${entry.id}`
+
+const WORDS = {
+  more: DIARY.more,
+  loading: DIARY.loadingMore,
+  failed: DIARY.moreFailed,
+  retry: DIARY.retry,
+}
 
 export function DiaryList({
   entries,
   total,
-  page = 1,
   editing,
   handle,
+  more,
+  onEdit,
 }: {
   entries: readonly DiaryListEntry[]
   /** Her entries on every page. */
   total: number
-  page?: number
   /** The entry whose form is open. */
   editing?: string
   /** Her slug: a public entry links to its page (#602). */
   handle?: string
+  /** The next page; none, the list holds what it has. */
+  more?: MorePages
+  /** Opens an entry's form without leaving the page, so the pages read
+   * stay; none, Editar is a plain link. */
+  onEdit?: (id: string) => void
 }) {
+  if (entries.length === 0) return <p className="text-ink-2">{DIARY.empty}</p>
   return (
-    <div className="flex flex-col gap-xl">
-      <Items empty={DIARY.empty}>
-        {entries.map((entry) =>
-          entry.id === editing ? (
-            <Item key={entry.id} id={`entrada-${entry.id}`}>
-              <h3 className="font-display text-field-label">
-                {DIARY.editing(entry.title)}
-              </h3>
-              <DiaryEntryForm
-                entry={entry}
-                page={page}
-                cancelTo={diaryHref({ page })}
-              />
-            </Item>
-          ) : (
-            <Entry key={entry.id} entry={entry} page={page} handle={handle} />
-          ),
-        )}
-      </Items>
-      <Pages page={page} total={total} />
-    </div>
+    <PagedList
+      items={entries}
+      keyOf={(entry) => entry.id}
+      itemId={entryId}
+      label={DIARY.listTitle}
+      itemClassName={ITEM_ROW}
+      estimateRow={ENTRY_ROW}
+      more={more}
+      hasMore={entries.length < total}
+      words={WORDS}
+      renderItem={(entry) =>
+        entry.id === editing ? (
+          <ItemBody>
+            <h3 className="font-display text-field-label">
+              {DIARY.editing(entry.title)}
+            </h3>
+            <DiaryEntryForm entry={entry} cancelTo={diaryHref({})} />
+          </ItemBody>
+        ) : (
+          <Entry entry={entry} handle={handle} onEdit={onEdit} />
+        )
+      }
+    />
   )
 }
 
 function Entry({
   entry,
-  page,
   handle,
+  onEdit,
 }: {
   entry: DiaryListEntry
-  page: number
   handle?: string
+  onEdit?: (id: string) => void
 }) {
+  const edit = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (onEdit === undefined) return
+    event.preventDefault()
+    onEdit(entry.id)
+  }
   return (
-    <Item
-      id={`entrada-${entry.id}`}
+    <ItemBody
       actions={
         <>
           {handle !== undefined && entry.visibility === 'public' && (
@@ -78,7 +107,8 @@ function Entry({
             </a>
           )}
           <a
-            href={diaryHref({ page, editing: entry.id })}
+            href={diaryHref({ editing: entry.id })}
+            onClick={edit}
             aria-label={DIARY.editLabel(entry.title)}
             className={buttonVariants({ variant: 'option' })}
           >
@@ -101,7 +131,7 @@ function Entry({
       {entry.writeup !== null && (
         <Writeup text={entry.writeup} spoiler={entry.spoiler} />
       )}
-    </Item>
+    </ItemBody>
   )
 }
 
@@ -118,30 +148,5 @@ function Writeup({ text, spoiler }: { text: string; spoiler: boolean }) {
       </summary>
       {body}
     </details>
-  )
-}
-
-/** Newer and older pages, when there is more than one. */
-function Pages({ page, total }: { page: number; total: number }) {
-  const last = Math.max(1, Math.ceil(total / DIARY_PAGE_SIZE))
-  if (last === 1) return null
-  const link = buttonVariants({ variant: 'option' })
-  return (
-    <nav
-      aria-label={DIARY.pages(page, last)}
-      className="flex flex-wrap items-center gap-sm"
-    >
-      {page > 1 && (
-        <a href={diaryHref({ page: page - 1 })} className={link}>
-          {DIARY.newer}
-        </a>
-      )}
-      <span className="text-meta text-ink-2">{DIARY.pages(page, last)}</span>
-      {page < last && (
-        <a href={diaryHref({ page: page + 1 })} className={link}>
-          {DIARY.older}
-        </a>
-      )}
-    </nav>
   )
 }
