@@ -217,15 +217,22 @@ interface SatisfactionAfter {
 
 /** The satisfaction of the Presentes right after each of `sessions` that
  * has Feedback and a chosen film, as the Regra would have weighed it then:
- * the history up to that Session. The oldest first. */
+ * the history up to that Session. The oldest first. With `household`, the
+ * history is that Casa's Sessions only (#626), as a Session of the Casa
+ * reads it right after one of them (#492). */
 export const satisfactionHistory = (
   db: Connection,
   attendees: ReadonlyArray<string>,
   window: number,
   sessions: ReadonlySet<string>,
+  household: string | null = null,
 ): Effect.Effect<ReadonlyArray<SatisfactionAfter>, SqliteError> =>
   Effect.gen(function* () {
-    const history = yield* readHistory(db)
+    const all = yield* readHistory(db)
+    const history =
+      household === null
+        ? all
+        : (ofHousehold(all, household) ?? { ...all, sessions: [] })
     const after: SatisfactionAfter[] = []
     for (const [index, session] of history.sessions.entries()) {
       if (!sessions.has(text(session, 'id'))) continue
