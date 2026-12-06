@@ -507,7 +507,7 @@ describe('the Cartaz model', () => {
     ).dropped.map((s) => `${s.position} ${s.title} (${s.reason})`)
 
     expect(reasons).toContain(`1 ${f[0]!.title} (seu Veto: “não vejo esse”)`)
-    expect(reasons).toContain(`2 ${f[1]!.title} (até 1h50)`)
+    expect(reasons).toContain(`4 ${f[3]!.title} (até 1h50)`)
   })
 })
 
