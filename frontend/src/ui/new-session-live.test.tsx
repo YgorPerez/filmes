@@ -49,6 +49,12 @@ vi.mock('./kit/film-search', () => ({
   },
 }))
 
+// The Grade de sementes's server functions (#499), answered from its
+// fixture.
+vi.mock('#/content/seed-grid', async () => ({
+  seedLoaders: (await import('./seed-grid.fixture')).fixtureLoaders(),
+}))
+
 const OPTIONS = {
   people: [{ person: 'bruno', name: 'Bruno', owner: true }],
   moods: [],
@@ -249,4 +255,17 @@ it('opens the Painel from its line, and Pronto or Esc closes it', async () => {
   await user.click(screen.getByRole('link', { name: /^Painel:/u }))
   await user.keyboard('{Escape}')
   expect(panel?.className).toContain('max-[899px]:hidden')
+})
+
+it('two tiles of the grid go to "Parecido com", and the Painel’s line names them (#499)', async () => {
+  render(<NewSession options={OPTIONS} attendees={['bruno']} />)
+  const user = userEvent.setup()
+  await user.click(
+    await screen.findByRole('button', { name: /^O Farol de Areia/u }),
+  )
+  await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
+  expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
+  expect(screen.getByRole('link', { name: /^Painel:/u }).textContent).toContain(
+    'parecidos com O Farol de Areia (2012) e Maré Baixa (2015)',
+  )
 })

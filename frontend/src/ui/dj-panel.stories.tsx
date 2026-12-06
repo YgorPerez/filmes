@@ -6,6 +6,9 @@ import { expect, userEvent, within } from 'storybook/test'
 import { DjPanel, DjSummary, usePanel } from './dj-panel'
 import { DJ_PANEL } from './dj-panel.copy'
 import { ERA, POPULARITY } from './dj-panel.fixture'
+import type { ChosenFilm } from './person-parts'
+import { SeedGrid, useSeedGrid } from './seed-grid'
+import { fixtureLoaders } from './seed-grid.fixture'
 import { startingTags } from './tag-chips'
 import { POPULAR_TAGS, searchFixtureTags } from './tag-picker.fixture'
 
@@ -21,6 +24,15 @@ function Held({
   moods?: string[]
   tags?: { tags?: string[]; onlyTags?: string[] }
 }) {
+  const [similar, setSimilar] = useState<readonly ChosenFilm[]>([])
+  const [loaders] = useState(fixtureLoaders)
+  const grid = useSeedGrid({
+    attendees: ['bruno'],
+    chosen: similar,
+    take: (film) => setSimilar((now) => [...now, film]),
+    drop: (id) => setSimilar((now) => now.filter((f) => f.id !== id)),
+    loaders,
+  })
   const sliders = [POPULARITY, ERA]
   const state = usePanel(sliders, panel, moods, () =>
     startingTags(tags ?? {}, POPULAR_TAGS),
@@ -42,6 +54,7 @@ function Held({
         tags={{ popular: POPULAR_TAGS, search: searchFixtureTags }}
         panel={state}
         live
+        seeds={<SeedGrid {...grid} chosen={similar} />}
       />
       <div className="sticky bottom-0 rounded-t-panel border border-rule bg-surface px-lg py-sm">
         <DjSummary
@@ -50,6 +63,7 @@ function Held({
           steps={state.steps}
           moods={checked}
           tags={state.chips.chips}
+          similar={similar.map((film) => film.label ?? film.id)}
           onOpen={state.onOpen}
         />
       </div>
@@ -112,6 +126,21 @@ export const WithTags: Story = {
   play: async ({ canvasElement }) => {
     await expect(line(canvasElement)).toHaveTextContent(
       'assalto · só time loop',
+    )
+  },
+}
+
+/** Films picked in the Grade de sementes (#499): the line names them. */
+export const WithSeeds: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(line(canvasElement))
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /^O Farol de Areia/u }),
+    )
+    await userEvent.click(canvas.getByRole('button', { name: /^Maré Baixa/u }))
+    await expect(line(canvasElement)).toHaveTextContent(
+      'parecidos com O Farol de Areia (2012) e Maré Baixa (2015)',
     )
   },
 }
