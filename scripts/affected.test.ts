@@ -78,4 +78,66 @@ describe('planForDiff', () => {
       })
     }
   })
+
+  it('every plan runs the smoke e2e spec, even for text alone', () => {
+    expect(planForDiff(['README.md']).e2e).toEqual(['login.e2e.ts'])
+    expect(planForDiff(['scripts/verify-push.ts']).e2e).toEqual([
+      'login.e2e.ts',
+    ])
+  })
+
+  it("an app area runs the smoke spec and that area's e2e specs", () => {
+    expect(planForDiff(['frontend/src/routes/importar/index.tsx']).e2e).toEqual(
+      ['login.e2e.ts', 'imports.e2e.ts'],
+    )
+    expect(planForDiff(['frontend/src/platform/billboard.ts']).e2e).toEqual([
+      'login.e2e.ts',
+      'billboard.e2e.ts',
+    ])
+  })
+
+  it('an app file no area claims runs only the smoke spec', () => {
+    expect(planForDiff(['frontend/src/ui/base.css']).e2e).toEqual([
+      'login.e2e.ts',
+    ])
+  })
+
+  it('an engine area runs the e2e specs of the screens over it', () => {
+    expect(planForDiff(['packages/engine/src/export/imdb.ts']).e2e).toEqual([
+      'login.e2e.ts',
+      'export.e2e.ts',
+    ])
+  })
+
+  it('the MCP server runs the MCP e2e spec', () => {
+    expect(
+      planForDiff(['packages/mcp-server/src/tools/recommend.ts']).e2e,
+    ).toEqual(['login.e2e.ts', 'mcp.e2e.ts'])
+  })
+
+  it('a changed e2e spec runs itself', () => {
+    expect(planForDiff(['frontend/e2e/owners.e2e.ts']).e2e).toEqual([
+      'login.e2e.ts',
+      'owners.e2e.ts',
+    ])
+  })
+
+  it('the e2e harness, the engine core, the config or the fixture run every e2e spec', () => {
+    for (const file of [
+      'frontend/e2e/support.ts',
+      'frontend/e2e/fake-google.ts',
+      'frontend/src/routes/__root.tsx',
+      'packages/engine/src/runtime/makeEngine.ts',
+      'config/weights.toml',
+      'tests/fixture/catalogo/filmes.csv',
+    ])
+      expect({ file, e2e: planForDiff([file]).e2e }).toEqual({
+        file,
+        e2e: 'all',
+      })
+  })
+
+  it('a full plan runs every e2e spec', () => {
+    expect(planForDiff(['pnpm-lock.yaml']).e2e).toBe('all')
+  })
 })
