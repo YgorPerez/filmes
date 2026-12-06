@@ -135,6 +135,7 @@ describe('recomendar --sessao (test_refazer_sessao)', () => {
         id: f.id,
         title: f.title,
         new: !before.has(f.id),
+        utility: f.utility,
         reason: filmReason(f.evidence),
       })),
     )
@@ -154,6 +155,7 @@ describe('recomendar --sessao (test_refazer_sessao)', () => {
           position: f.position,
           id: f.id,
           title: f.title,
+          utility: f.utility,
           reason: filmReason(f.evidence),
         })),
       },
@@ -374,6 +376,7 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
         id: f.id,
         title: f.title,
         new: f.new,
+        utility: f.utility,
         reason: filmReason(f.evidence),
       })),
     )
