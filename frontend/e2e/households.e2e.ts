@@ -4,7 +4,9 @@
 // pages are made for. `E2E_SCREENSHOTS=<folder>` saves a capture of each
 // screen there.
 
+import { listSessions } from '@filmes/engine'
 import {
+  engineRun,
   expect,
   loginAs,
   loginAsBruno,
@@ -74,4 +76,107 @@ test('a Dono who is not in a Casa gets the lost page for it', async ({
   )
   await expect(page.getByRole('link', { name: 'Ver as Casas' })).toBeVisible()
   await snap(page, info, 'casa-perdida')
+})
+
+test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa', async ({
+  page,
+}, info) => {
+  // Each project its own Casa and Presente: they run at once on one copy.
+  const name = `Padrões ${info.project.name}`
+  const other = info.project.name === 'desktop' ? 'Iara' : 'Teo'
+  await loginAsBruno(page)
+  await page.goto('/casas/nova')
+  await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
+  await page.getByRole('checkbox', { name: other }).check()
+  await page.getByRole('button', { name: 'Criar Casa' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+  const slug = decodeURIComponent(
+    new URL(page.url()).pathname.split('/').at(-1) ?? '',
+  )
+
+  const defaults = page.getByRole('region', { name: 'Padrões' })
+  await expect(defaults).toContainText('Sem padrões')
+  await defaults.getByText('Mudar os padrões', { exact: true }).click()
+  await defaults
+    .getByRole('group', { name: 'Clima' })
+    .getByRole('checkbox', { name: 'leve' })
+    .check()
+  await defaults.getByRole('checkbox', { name: 'Nada triste' }).check()
+  await defaults.getByLabel('Duração máxima', { exact: false }).fill('100')
+  await snap(page, info, 'casa-padroes-form')
+  await defaults.getByRole('button', { name: 'Salvar padrões' }).click()
+  await expect(defaults.getByRole('status')).toHaveText('Padrões salvos.')
+  await expect(defaults).toContainText('leve · até 1h40 · nada triste')
+  await snap(page, info, 'casa-padroes')
+
+  await page.goto('/sessoes/nova')
+  await expect(page.getByText('Só você · escolha quem mais')).toBeVisible()
+  const casa = page.getByRole('region', { name: 'Casa' })
+  await expect(casa).toContainText(`Bruno, ${other} · leve · até 1h40`)
+  await casa.getByRole('button', { name }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
+  await expect(
+    page
+      .getByRole('region', { name: 'Clima' })
+      .getByRole('checkbox', { name: 'leve' }),
+  ).toBeChecked()
+  await expect(
+    page.getByRole('checkbox', { name: 'Nada triste' }),
+  ).toBeChecked()
+  await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '100',
+  )
+  await expect(casa.getByRole('button', { name })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await snap(page, info, 'sessoes-nova-casa')
+
+  await page.getByRole('button', { name: 'Recomendar' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
+  const id = decodeURIComponent(
+    new URL(page.url()).pathname.split('/').at(-1) ?? '',
+  )
+  const opened = (
+    await engineRun((engine) => engine.run(listSessions))
+  ).sessions.find((s) => s.id === id)
+  expect(opened?.attendees).toEqual(['bruno', other.toLowerCase()])
+  expect(opened?.household?.household).toBe(slug)
+  expect(opened?.moods).toEqual(['leve'])
+
+  await page.goto('/sessoes')
+  await expect(
+    page.getByRole('listitem').filter({ hasText: name }),
+  ).toHaveCount(1)
+  await snap(page, info, 'sessoes-casa')
+})
+
+test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
+  page,
+}, info) => {
+  const name = `Serviços ${info.project.name}`
+  await loginAsBruno(page)
+  await page.goto('/casas/nova')
+  await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
+  await page.getByRole('button', { name: 'Criar Casa' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+
+  const services = page.getByRole('region', { name: 'Serviços' })
+  await services.getByRole('checkbox', { name: 'Netflix' }).check()
+  await services.getByRole('searchbox', { name: /Outro serviço/ }).fill('look')
+  await services.getByRole('checkbox', { name: 'Looke' }).check()
+  await snap(page, info, 'casa-servicos')
+  await services.getByRole('button', { name: 'Gravar serviços' }).click()
+  await expect(notice(page)).toHaveText('Serviços gravados.')
+
+  await page.reload()
+  await expect(
+    services.getByRole('checkbox', { name: 'Netflix' }),
+  ).toBeChecked()
+  await expect(services.getByRole('checkbox', { name: 'Looke' })).toBeChecked()
+  await expect(
+    services.getByRole('checkbox', { name: 'Max' }),
+  ).not.toBeChecked()
+  await snap(page, info, 'casa-servicos-gravados')
 })

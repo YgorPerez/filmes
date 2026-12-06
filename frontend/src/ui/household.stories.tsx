@@ -54,6 +54,16 @@ export const Everyone: Story = {
 
 export const Unavailable: Story = { args: { household: null } }
 
+/** The Padrões (#489), between the members and the bottom folds. */
+export const WithDefaults: Story = {
+  args: {
+    defaults: {
+      choices: { moods: ['leve', 'pra rir'], noMoods: ['assustador'] },
+      saved: true,
+    },
+  },
+}
+
 /** With the Lista da Casa between the members and the folds (#502). */
 export const WithList: Story = {
   args: { list: { section: LIST_SECTION, query: '' } },

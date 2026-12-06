@@ -394,7 +394,7 @@ export async function resolveSessionLink(
           ...(await tonightFor(front, sessao, selected, engine)),
           ...(await linkWanted(
             engine,
-            text(yamlToJson(front.get('casa') ?? null)),
+            text(yamlToJson(front.get('household') ?? null)),
             owner,
             selected.person,
           )),

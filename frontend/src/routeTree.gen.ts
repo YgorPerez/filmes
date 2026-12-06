@@ -45,6 +45,7 @@ import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/i
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as CasasCasaAcaoRouteImport } from './routes/casas/$casa/acao'
 import { Route as CasasCasaListaRouteImport } from './routes/casas/$casa/lista'
+import { Route as CasasCasaPadroesRouteImport } from './routes/casas/$casa/padroes'
 import { Route as CasasNovaEnviarRouteImport } from './routes/casas/nova/enviar'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FeedbackSessaoEnviarRouteImport } from './routes/feedback/$sessao/enviar'
@@ -253,6 +254,11 @@ const CasasCasaListaRoute = CasasCasaListaRouteImport.update({
   path: '/casas/$casa/lista',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CasasCasaPadroesRoute = CasasCasaPadroesRouteImport.update({
+  id: '/casas/$casa/padroes',
+  path: '/casas/$casa/padroes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CasasNovaEnviarRoute = CasasNovaEnviarRouteImport.update({
   id: '/casas/nova/enviar',
   path: '/casas/nova/enviar',
@@ -430,6 +436,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/lista': typeof CasasCasaListaRoute
+  '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
@@ -493,6 +500,7 @@ export interface FileRoutesByTo {
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/lista': typeof CasasCasaListaRoute
+  '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
@@ -559,6 +567,7 @@ export interface FileRoutesById {
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/lista': typeof CasasCasaListaRoute
+  '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
@@ -625,6 +634,7 @@ export interface FileRouteTypes {
     | '/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/lista'
+    | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
     | '/importar/$pessoa/acao'
@@ -688,6 +698,7 @@ export interface FileRouteTypes {
     | '/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/lista'
+    | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
     | '/importar/$pessoa/acao'
@@ -753,6 +764,7 @@ export interface FileRouteTypes {
     | '/_owner/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/lista'
+    | '/casas/$casa/padroes'
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
     | '/importar/$pessoa/acao'
@@ -807,6 +819,7 @@ export interface RootRouteChildren {
   NotasIndexRoute: typeof NotasIndexRoute
   CasasCasaAcaoRoute: typeof CasasCasaAcaoRoute
   CasasCasaListaRoute: typeof CasasCasaListaRoute
+  CasasCasaPadroesRoute: typeof CasasCasaPadroesRoute
   CasasNovaEnviarRoute: typeof CasasNovaEnviarRoute
   FeedbackSessaoEnviarRoute: typeof FeedbackSessaoEnviarRoute
   ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
@@ -1075,6 +1088,13 @@ declare module '@tanstack/react-router' {
       path: '/casas/$casa/lista'
       fullPath: '/casas/$casa/lista'
       preLoaderRoute: typeof CasasCasaListaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/casas/$casa/padroes': {
+      id: '/casas/$casa/padroes'
+      path: '/casas/$casa/padroes'
+      fullPath: '/casas/$casa/padroes'
+      preLoaderRoute: typeof CasasCasaPadroesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/casas/nova/enviar': {
@@ -1366,6 +1386,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotasIndexRoute: NotasIndexRoute,
   CasasCasaAcaoRoute: CasasCasaAcaoRoute,
   CasasCasaListaRoute: CasasCasaListaRoute,
+  CasasCasaPadroesRoute: CasasCasaPadroesRoute,
   CasasNovaEnviarRoute: CasasNovaEnviarRoute,
   FeedbackSessaoEnviarRoute: FeedbackSessaoEnviarRoute,
   ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,

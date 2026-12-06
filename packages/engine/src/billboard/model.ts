@@ -1161,8 +1161,8 @@ export const billboardModel = (
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
-          ...(typeof front.get('casa') === 'string' && {
-            household: front.get('casa') as string,
+          ...(typeof front.get('household') === 'string' && {
+            household: front.get('household') as string,
           }),
         }
       }),

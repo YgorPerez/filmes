@@ -275,7 +275,7 @@ describe('the pills a page gives', () => {
 })
 
 describe('where the list shows', () => {
-  it('sits between the members and the folds of the Casa’s page', () => {
+  it('sits after the members and the Serviços, before the folds', () => {
     render(
       <HouseholdScreen
         household={HOUSEHOLD}
@@ -286,7 +286,7 @@ describe('where the list shows', () => {
     const titles = screen
       .getAllByRole('heading', { level: 2 })
       .map((h) => h.textContent)
-    expect(titles).toEqual(['Quem está', 'Queremos ver'])
+    expect(titles).toEqual(['Quem está', 'Serviços', 'Queremos ver'])
   })
 
   it('says the Casa’s line on the Cartaz card', () => {
