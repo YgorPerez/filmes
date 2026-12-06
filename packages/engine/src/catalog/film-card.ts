@@ -11,13 +11,14 @@ import type { Run } from '../runtime/Run.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { titleSpan, type TitleSpan } from './shows.ts'
 
 export interface FilmCardRequest {
   /** The film's Catalog id (tt...). */
   readonly film: string
 }
 
-export interface FilmCard {
+export interface FilmCard extends TitleSpan {
   readonly id: string
   /** The Catalog's title. */
   readonly title: string
@@ -49,7 +50,7 @@ export const filmCard = (
     const found = yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const row = yield* db.get(
-          'SELECT id, titulo, ano, duracao_min FROM filmes WHERE id = ?',
+          'SELECT id, titulo, ano, duracao_min, kind FROM filmes WHERE id = ?',
           request.film,
         )
         if (row === undefined) return undefined
@@ -64,6 +65,11 @@ export const filmCard = (
           year: numOrNull(row, 'ano'),
           runtime: numOrNull(row, 'duracao_min'),
           directors: directors.map((d) => text(d, 'rotulo')),
+          ...(yield* titleSpan(
+            db,
+            request.film,
+            text(row, 'kind') === 'show' ? 'show' : 'film',
+          )),
         }
       }),
     )
