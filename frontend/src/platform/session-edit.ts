@@ -14,6 +14,7 @@ import {
   streamingServices,
   sessionRequestEditDraft,
   type Engine,
+  type ErrorOutput,
   type Mood,
   type Outcome,
 } from '@filmes/engine'
@@ -167,6 +168,23 @@ const draftFields = ({
   ...fields,
 })
 
+/** Why there is no draft: an unknown or told Session; null, logged, for
+ * anything else. */
+const noDraft = (failed: {
+  readonly output: ErrorOutput
+}): 'unknown' | 'closed' | null => {
+  const { code } = failed.output.error
+  if (code === 'unknown_session') return 'unknown'
+  if (code === 'closed_session') return 'closed'
+  return logged(failed)
+}
+
+/** Logs the engine's failure; the page has none to show. */
+const logged = (failed: Parameters<typeof logEngineError>[0]): null => {
+  logEngineError(failed)
+  return null
+}
+
 /** The edit page of Session `id` as `viewer` (the logged-in Dono's slug)
  * sees it; null when the engine cannot run here. With `draft`, a new
  * Session's choices ("Continuar nela", #548), the form comes filled with
@@ -178,25 +196,13 @@ export async function sessionEditPage(
   draft?: Partial<SessionRequestForm> | null,
 ): Promise<SessionEditPage | null> {
   const current = await edits.draft(id)
-  if (current.exitCode !== 0) {
-    const { code } = current.output.error
-    if (code === 'unknown_session') return 'unknown'
-    if (code === 'closed_session') return 'closed'
-    logEngineError(current)
-    return null
-  }
+  if (current.exitCode !== 0) return noDraft(current)
   const { attendees, household, ...fields } = current.output
   if (!attendees.includes(viewer)) return 'absent'
   const moods = await edits.moods()
-  if (moods.exitCode !== 0) {
-    logEngineError(moods)
-    return null
-  }
+  if (moods.exitCode !== 0) return logged(moods)
   const people = await edits.people(viewer)
-  if (people.exitCode !== 0) {
-    logEngineError(people)
-    return null
-  }
+  if (people.exitCode !== 0) return logged(people)
   const ours = await edits.ours(household, viewer)
   return {
     id,
