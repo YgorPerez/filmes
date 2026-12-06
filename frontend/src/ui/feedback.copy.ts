@@ -58,6 +58,33 @@ export const FEEDBACK = {
     submitting: 'Gravando…',
   },
 
+  /** A Sessão of séries (#523): what the Contar says of a show and its
+   * episodes where it says film. */
+  show: {
+    other: 'Outra série',
+    episode: (alone: boolean) =>
+      alone ? 'Até qual episódio você viu?' : 'Até qual episódio vocês viram?',
+    episodeLead: (alone: boolean) =>
+      alone
+        ? 'Fica visto do primeiro episódio que você ainda não tinha visto até este.'
+        : 'Fica visto, para cada um, do primeiro episódio que nem todos tinham visto até este.',
+    episodeLabel: 'Último episódio visto',
+    episodeOption: (code: string | null, title: string) =>
+      code === null ? title : `${code} · ${title}`,
+    reactionsLead: (alone: boolean) =>
+      alone
+        ? 'A nota, de 1 a 10, vai para o último episódio. Sem reação, os episódios ficam só como vistos.'
+        : 'A nota, de 1 a 10, vai para o último episódio. Para os outros, basta dizer se gostou. Sem reação, os episódios ficam só como vistos.',
+    refusals: {
+      filme:
+        'Escolha a série que vocês viram, outra série ou “não vimos nada”.',
+      desconhecido:
+        'Nenhuma série do Catálogo tem esse título. Confira o nome ou use o ID do IMDb (tt…).',
+      ambiguo:
+        'Mais de uma série tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
+    } satisfies Partial<Record<FeedbackRefusal, string>>,
+  },
+
   satisfaction: {
     title: 'Satisfação',
     lead: 'Na regra padrão, quem gostou menos dos últimos filmes ganha mais peso na próxima Sessão do grupo.',

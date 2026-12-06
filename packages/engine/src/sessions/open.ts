@@ -340,6 +340,8 @@ export interface SessionSummary extends OpenSession {
   readonly stars: Readonly<Record<string, number>>
   /** The films of earlier versions the current one no longer has. */
   readonly earlier: ReadonlyArray<EarlierFilm>
+  /** `show` for a Sessão of Séries de TV (#512). */
+  readonly kind: TitleKind
 }
 
 const contextOf = (front: YamlMapping): YamlMapping | null => {
@@ -388,6 +390,7 @@ const summary = (id: string, front: YamlMapping): SessionSummary => {
     additions: additionsOf(front),
     stars: starsOf(front),
     earlier: earlierFilmsOf(front),
+    kind: storedKind(front.get('context')),
   }
 }
 

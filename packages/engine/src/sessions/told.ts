@@ -30,6 +30,8 @@ export interface ToldFeedback {
   /** The chosen film's IMDb id; null is "não vimos nada". */
   readonly chosen: string | null
   readonly reactions: ReadonlyArray<ToldReaction>
+  /** With a Série de TV chosen, the episode they stopped at (#523). */
+  readonly upTo?: string
 }
 
 const LEVELS: ReadonlySet<YamlValue> = new Set(['liked', 'neutral', 'disliked'])
@@ -61,6 +63,9 @@ const toldReaction = (value: YamlValue): ToldReaction | null => {
   }
 }
 
+const upToOf = (value: YamlValue | undefined) =>
+  typeof value === 'string' && { upTo: value }
+
 /** The Feedback of Session `id`, or null while it is open. */
 export const recordedFeedback = (
   id: string,
@@ -77,5 +82,6 @@ export const recordedFeedback = (
       reactions: isSequence(list)
         ? list.flatMap((r) => toldReaction(r) ?? [])
         : [],
+      ...(isMapping(feedback) && upToOf(feedback.get('up_to'))),
     }
   })

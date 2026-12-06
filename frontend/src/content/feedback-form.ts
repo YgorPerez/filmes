@@ -9,7 +9,8 @@
 // 10 of the Cartaz's Já vi, #272, halved to the engine's 0,5 to 5) or
 // `relato:<gostou|neutro|nao-gostou>` (empty: no reaction) and
 // `comentario.<slug>` what she thought. `corrigir=sim` replaces a told
-// Session's Feedback (#344).
+// Session's Feedback (#344). In a Sessão of séries, `episodio.<tt da série>`
+// is the episode they stopped at (#523).
 
 import { all, field, searchAsked, within } from './form-fields'
 
@@ -52,6 +53,8 @@ export type FeedbackForm = {
   /** It corrects a told Session (#344). */
   correct?: boolean
   attendees?: string[]
+  /** With a Série de TV chosen, the episode they stopped at (#523). */
+  upTo?: string
 }
 
 /** Why not, in `?erro=`. */
@@ -177,6 +180,8 @@ export function parseFeedback(form: FormData): Parsed<FeedbackForm> {
   const film = filmOf(form)
   if ('refused' in film) return film
   if (film.ok === null && reactions.length > 0) return { refused: 'nada' }
+  const upTo = film.ok === null ? undefined : field(form, `episodio.${film.ok}`)
+  if (upTo !== undefined && !/^tt\d+$/.test(upTo)) return { refused: 'pedido' }
   const correct = field(form, 'corrigir') === 'sim'
   const attendees = all(form, 'presentes')
   return {
@@ -185,6 +190,7 @@ export function parseFeedback(form: FormData): Parsed<FeedbackForm> {
       reactions,
       ...(correct && { correct }),
       ...(form.has('presentes') && { attendees }),
+      ...(upTo !== undefined && { upTo }),
     },
   }
 }

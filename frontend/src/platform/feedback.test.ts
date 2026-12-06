@@ -98,6 +98,7 @@ function fake(
           disagreement: null,
         },
       },
+    episodes: async () => ({ exitCode: 0, output: { shows: {} } }),
     record,
   }
   return { feedback, record }
@@ -528,5 +529,44 @@ describe('correcting a told Session (#344)', () => {
     expect(response.headers.get('location')).toBe(
       `/sessoes/${SESSION.id}/contar?erro=pedido&corrigir=sim`,
     )
+  })
+})
+
+describe('a Sessão of séries', () => {
+  it('the Contar carries the episodes, and the form posts the one they stopped at', async () => {
+    const fixture = useFixture()
+    commitAll(fixture.data)
+    const engine = makeEngine(fixture.vars)
+    try {
+      const opened = await engine.run(
+        recommendSession({ attendees: ['dono'], count: 2, kind: 'show' }),
+        { owner: 'bruno' },
+      )
+      if (opened.exitCode !== 0) throw new Error(JSON.stringify(opened))
+      const id = opened.output.session.id
+      const feedback = feedbackFromEngine(engine, 'bruno')
+      const page = await feedbackPage(id, feedback)
+      if (page === null || page === 'unknown') throw new Error(String(page))
+      const first = page.recommendation[0]?.id ?? ''
+      expect(page.kind).toBe('show')
+      expect(page.shows?.[first]?.start).toEqual(expect.any(String))
+
+      const response = await feedbackAction(
+        post({ filme: 'tt9050701', 'episodio.tt9050701': 'tt9050712' }),
+        id,
+        BRUNO,
+        feedback,
+        new Notes(),
+        ORIGIN,
+      )
+      expect(response.headers.get('Location')).toBe(
+        `/sessoes/${id}?feito=contada`,
+      )
+      const told = await feedbackCorrection(id, feedback)
+      if (told === null || told === 'unknown') throw new Error(String(told))
+      expect(told.upTo).toBe('tt9050712')
+    } finally {
+      await engine.dispose()
+    }
   })
 })

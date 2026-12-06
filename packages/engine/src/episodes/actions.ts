@@ -65,7 +65,7 @@ export interface ProgressResult {
 const codeOf = (season: number | null, number: number | null) =>
   season === null || number === null ? null : `T${season}E${number}`
 
-const episodeJson = (row: Row): EpisodeJson => {
+export const episodeJson = (row: Row): EpisodeJson => {
   const season = numOrNull(row, 'temporada')
   const number = numOrNull(row, 'numero')
   return {
