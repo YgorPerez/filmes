@@ -3,7 +3,7 @@
 // marks that become a next-day question. Teo has no Nota (the fixture's
 // LEIAME), so nothing he has seen gets in the way.
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -82,6 +82,28 @@ describe('Stremio link', () => {
       false,
     )
     expect((await questions(fixture, 1)).map((q) => q.film)).toEqual([MILAGRES])
+  })
+
+  test('disconnecting with no marks leaves no file', async () => {
+    const fixture = useFixture()
+    await connect(fixture)
+
+    await fixture.ok(stremioDisconnect({ person: 'teo' }))
+
+    expect(existsSync(join(fixture.data, 'stremio/teo.json'))).toBe(false)
+    expect(await fixture.ok(stremioStatus({ person: 'teo' }))).toEqual({
+      person: 'teo',
+      connected: false,
+      since: null,
+    })
+  })
+
+  test('a file in the folder that is not a link is skipped', async () => {
+    const fixture = useFixture()
+    const token = await connect(fixture)
+    writeFileSync(join(fixture.data, 'stremio/README.md'), 'not a link\n')
+
+    expect(await fixture.ok(stremioOwner(token))).toBe('teo')
   })
 
   test('each Pessoa has her own link', async () => {
@@ -245,6 +267,41 @@ describe('Pergunta do Stremio', () => {
         rating: 4,
       }),
     )
+  })
+
+  test('answering one question leaves the others open', async () => {
+    const fixture = useFixture()
+    const token = await connect(fixture)
+    await fixture.ok(stremioOpened({ token, film: MILAGRES }))
+    await fixture.ok(stremioOpened({ token, film: CASA }))
+
+    await fixture.ok(stremioAnswer({ person: 'teo', film: MILAGRES }), on(1))
+
+    expect((await questions(fixture, 1)).map((q) => q.film)).toEqual([CASA])
+  })
+
+  test('a Nota she already recorded the same way is not recorded twice', async () => {
+    const fixture = useFixture()
+    const token = await connect(fixture)
+    await fixture.ok(stremioOpened({ token, film: MILAGRES }))
+    await fixture.ok(
+      personSeen({
+        person: 'teo',
+        film: MILAGRES,
+        rating: '8/10',
+        date: FIXTURE_TODAY,
+        source: 'Stremio',
+      }),
+    )
+    const page = await fixture.ok(personView('teo'))
+
+    const out = await fixture.ok(
+      stremioAnswer({ person: 'teo', film: MILAGRES, rating: 8 }),
+      on(1),
+    )
+
+    expect(out.seen).toBe(true)
+    expect(await fixture.ok(personView('teo'))).toEqual(page)
   })
 
   test('"não vi" closes the question and records nothing', async () => {
