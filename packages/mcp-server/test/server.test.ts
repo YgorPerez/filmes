@@ -33,6 +33,7 @@ describe('the server', () => {
         'browse_catalog',
         'person',
         'record_seen',
+        'household',
         'import',
         'import_queue',
         'export',

@@ -6,7 +6,7 @@ import {
   type ProgramSaveRefusal,
 } from '#/content/programs'
 import type { SessionPreset } from '#/platform/sessions'
-import { presetSummary } from './program-summary'
+import { presetSummary } from './preset-summary'
 import { useFetchForm } from './kit/fetch-form'
 import {
   Alert,

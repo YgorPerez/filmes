@@ -58,6 +58,8 @@ export const ERROR_CODES = [
   'ambiguous_open_question',
   // A Programa pessoal the Dono has not saved (#634).
   'unknown_program',
+  // A Casa that is not there, or that the Dono is not in (#485).
+  'unknown_household',
   // A film on no Lista do filmes of hers (#564).
   'unknown_watchlist',
 ] as const
@@ -68,7 +70,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
- * Voto after Hoje é este have them. */
+ * Voto after Hoje é este, a nomination and managing a Casa have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -129,6 +131,14 @@ const ERROR_REASONS = [
   'nomination_refused',
   // More than 4 Favoritos (#660, `invalid_usage`).
   'too_many_favorites',
+  // A Casa (#485, `invalid_usage`): managed by a Pessoa who is no Dono,
+  // taking out someone who is not in it, or its last Dono member.
+  'not_owner',
+  'not_member',
+  'last_owner',
+  // A Casa's Serviços (#494, `invalid_usage`): a provider id that is no
+  // streaming service of Brazil on TMDB's list.
+  'unknown_service',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

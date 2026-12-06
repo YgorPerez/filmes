@@ -116,68 +116,65 @@ const sent = () =>
     ].map((input) => [input.name, input.value]),
   )
 
-describe('the rating screen', () => {
-  it('links to the rating mode where the card of the Fila was (#571)', () => {
-    render(<RatingScreen queue={QUEUE} search={null} />)
-    expect(screen.queryByRole('article')).toBeNull()
-    expect(
-      screen
-        .getByRole('link', { name: RATINGS.ratingMode.link })
-        .getAttribute('href'),
-    ).toBe('/galeria/avaliar')
+it('links to the rating mode where the card of the Fila was (#571)', () => {
+  render(<RatingScreen queue={QUEUE} search={null} />)
+  expect(screen.queryByRole('article')).toBeNull()
+  expect(
+    screen
+      .getByRole('link', { name: RATINGS.ratingMode.link })
+      .getAttribute('href'),
+  ).toBe('/galeria/avaliar')
+})
+
+it('shows the film picked with its directors, year and runtime', () => {
+  render(<Picked />)
+  expect(card().getByRole('heading').textContent).toBe('Pequenos Milagres')
+  expect(card().getByText('Direção: Lia Couto · 2019 · 1 h 36')).toBeTruthy()
+  expect(
+    card()
+      .getAllByRole('button')
+      .map((b) => b.textContent),
+  ).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Não vi'])
+})
+
+it('takes a digit key as the Nota, 0 for 10, while the card has the focus', async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(<Picked />)
+  card().getByRole('button', { name: 'Nota 1' }).focus()
+  await user.keyboard('8')
+  expect(screen.queryByRole('article')).toBeNull()
+  rerender(<Picked card={picked('tt9000602', 'Casa Cheia', 2021)} />)
+  card().getByRole('button', { name: 'Nota 1' }).focus()
+  await user.keyboard('0')
+  expect(sent()).toMatchObject({
+    'nota.tt9000601': '8',
+    'nota.tt9000602': '10',
   })
+})
 
-  it('shows the film picked with its directors, year and runtime', () => {
-    render(<Picked />)
-    expect(card().getByRole('heading').textContent).toBe('Pequenos Milagres')
-    expect(card().getByText('Direção: Lia Couto · 2019 · 1 h 36')).toBeTruthy()
-    expect(
-      card()
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Não vi'])
-  })
+it('a Nota goes to the draft and the card gives way; Pronto posts the draft', async () => {
+  const user = userEvent.setup()
+  render(<Picked />)
 
-  it('takes a digit key as the Nota, 0 for 10, while the card has the focus', async () => {
-    const user = userEvent.setup()
-    const { rerender } = render(<Picked />)
-    card().getByRole('button', { name: 'Nota 1' }).focus()
-    await user.keyboard('8')
-    expect(screen.queryByRole('article')).toBeNull()
-    rerender(<Picked card={picked('tt9000602', 'Casa Cheia', 2021)} />)
-    card().getByRole('button', { name: 'Nota 1' }).focus()
-    await user.keyboard('0')
-    expect(sent()).toMatchObject({
-      'nota.tt9000601': '8',
-      'nota.tt9000602': '10',
-    })
-  })
+  await user.click(card().getByRole('button', { name: 'Nota 8' }))
 
-  it('a Nota goes to the draft and the card gives way; Pronto posts the draft', async () => {
-    const user = userEvent.setup()
-    render(<Picked />)
-
-    await user.click(card().getByRole('button', { name: 'Nota 8' }))
-
-    expect(screen.queryByRole('article')).toBeNull()
-    expect(
-      screen.getByRole('link', { name: RATINGS.ratingMode.link }),
-    ).toBeTruthy()
-    expect(
-      screen.getAllByText('Pequenos Milagres').at(-1)?.closest('li')
-        ?.textContent,
-    ).toContain('8')
-    expect(sent()).toEqual({ 'nota.tt9000601': '8' })
-    // With a Nota to send, Pronto turns into the screen's orange (#274).
-    expect(
-      screen.getByRole('button', { name: RATINGS.doneLabel(1) }).className,
-    ).toContain('bg-sticker-orange')
-    // What the tap did: said aloud and counted toward ten.
-    expect(
-      screen.getByText(RATINGS.announceRated(8, 'Pequenos Milagres')),
-    ).toBeTruthy()
-    expect(screen.getByText(RATINGS.progress(3, 10))).toBeTruthy()
-  })
+  expect(screen.queryByRole('article')).toBeNull()
+  expect(
+    screen.getByRole('link', { name: RATINGS.ratingMode.link }),
+  ).toBeTruthy()
+  expect(
+    screen.getAllByText('Pequenos Milagres').at(-1)?.closest('li')?.textContent,
+  ).toContain('8')
+  expect(sent()).toEqual({ 'nota.tt9000601': '8' })
+  // With a Nota to send, Pronto turns into the screen's orange (#274).
+  expect(
+    screen.getByRole('button', { name: RATINGS.doneLabel(1) }).className,
+  ).toContain('bg-sticker-orange')
+  // What the tap did: said aloud and counted toward ten.
+  expect(
+    screen.getByText(RATINGS.announceRated(8, 'Pequenos Milagres')),
+  ).toBeTruthy()
+  expect(screen.getByText(RATINGS.progress(3, 10))).toBeTruthy()
 })
 
 describe('the rating screen', () => {
@@ -368,67 +365,64 @@ describe('the rating card, at its edges', () => {
   })
 })
 
-describe('the rating screen and the Notas she has (#274)', () => {
-  it('says her Nota on a search result, without the ID, and its pick changes it', () => {
-    render(
-      <RatingScreen queue={QUEUE} search={SEARCH} rated={{ tt9000401: 10 }} />,
-    )
-    const results = screen.getByRole('region', { name: 'Buscar no Catálogo' })
-    expect(results.textContent).not.toContain('tt9000401')
-    expect(results.textContent).toContain(
-      'Direção: Rui Tavares · 40.000 votos · sua nota 10',
-    )
-    expect(
-      within(results)
-        .getByRole('link', { name: RATINGS.changeLabel('Fronteira (2008)') })
-        .getAttribute('href'),
-    ).toBe('/meu-gosto/notas?filme=tt9000401&buscar=fronteira')
-  })
+it('says her Nota on a search result, without the ID, and its pick changes it', () => {
+  render(
+    <RatingScreen queue={QUEUE} search={SEARCH} rated={{ tt9000401: 10 }} />,
+  )
+  const results = screen.getByRole('region', { name: 'Buscar no Catálogo' })
+  expect(results.textContent).not.toContain('tt9000401')
+  expect(results.textContent).toContain(
+    'Direção: Rui Tavares · 40.000 votos · sua nota 10',
+  )
+  expect(
+    within(results)
+      .getByRole('link', { name: RATINGS.changeLabel('Fronteira (2008)') })
+      .getAttribute('href'),
+  ).toBe('/meu-gosto/notas?filme=tt9000401&buscar=fronteira')
+})
 
-  it('opens a film no search found on its card, with her Nota', () => {
-    render(
-      <RatingScreen
-        queue={QUEUE}
-        search={null}
-        film="tt9000401"
-        rated={{ tt9000401: 10 }}
-        picked={{
-          id: 'tt9000401',
-          title: 'Fronteira',
-          titlePt: null,
-          brTitle: null,
-          originalTitle: 'Fronteira',
-          year: 2008,
-          runtime: 101,
-          directors: ['Rui Tavares'],
-          poster: null,
-          synopsis: null,
-          attributions: [],
-        }}
-      />,
-    )
-    expect(card().getByRole('heading').textContent).toBe('Fronteira')
-    expect(card().getByText(RATINGS.ratedNow(10))).toBeTruthy()
-  })
+it('opens a film no search found on its card, with her Nota', () => {
+  render(
+    <RatingScreen
+      queue={QUEUE}
+      search={null}
+      film="tt9000401"
+      rated={{ tt9000401: 10 }}
+      picked={{
+        id: 'tt9000401',
+        title: 'Fronteira',
+        titlePt: null,
+        brTitle: null,
+        originalTitle: 'Fronteira',
+        year: 2008,
+        runtime: 101,
+        directors: ['Rui Tavares'],
+        poster: null,
+        synopsis: null,
+        attributions: [],
+      }}
+    />,
+  )
+  expect(card().getByRole('heading').textContent).toBe('Fronteira')
+  expect(card().getByText(RATINGS.ratedNow(10))).toBeTruthy()
+})
 
-  it('keeps three circles in the bar, "+N" the last, and the count on one line', async () => {
-    const user = userEvent.setup()
-    const { rerender } = render(<RatingScreen queue={QUEUE} search={null} />)
-    for (const rating of [3, 4, 5, 6, 7]) {
-      rerender(
-        <Picked card={picked(`tt90010${rating}`, `Filme ${rating}`, 2000)} />,
-      )
-      await user.click(card().getByRole('button', { name: `Nota ${rating}` }))
-    }
-    const bar = screen.getByRole('region', { name: RATINGS.bar })
-    // Two discs and "+3": with "7 de 10 Notas" and Pronto, three circles
-    // are what fits one line at 390px.
-    expect(bar.textContent).toContain('+3')
-    // The unit on the bar, toward the goal too (#348).
-    expect(bar.textContent).toContain('7 de 10 Notas')
-    expect(
-      within(bar).getByRole('button', { name: RATINGS.doneLabel(5) })
-        .textContent,
-    ).toBe('Pronto · 5')
-  })
+it('keeps three circles in the bar, "+N" the last, and the count on one line', async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(<RatingScreen queue={QUEUE} search={null} />)
+  for (const rating of [3, 4, 5, 6, 7]) {
+    rerender(
+      <Picked card={picked(`tt90010${rating}`, `Filme ${rating}`, 2000)} />,
+    )
+    await user.click(card().getByRole('button', { name: `Nota ${rating}` }))
+  }
+  const bar = screen.getByRole('region', { name: RATINGS.bar })
+  // Two discs and "+3": with "7 de 10 Notas" and Pronto, three circles
+  // are what fits one line at 390px.
+  expect(bar.textContent).toContain('+3')
+  // The unit on the bar, toward the goal too (#348).
+  expect(bar.textContent).toContain('7 de 10 Notas')
+  expect(
+    within(bar).getByRole('button', { name: RATINGS.doneLabel(5) }).textContent,
+  ).toBe('Pronto · 5')
 })

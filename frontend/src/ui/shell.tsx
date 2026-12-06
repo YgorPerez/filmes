@@ -34,7 +34,8 @@ const TABS: readonly Tab[] = [
   { key: 'home', href: '/', icon: 'home' },
   { key: 'sessions', href: '/sessoes', icon: 'film' },
   { key: 'gallery', href: '/galeria', icon: 'gallery' },
-  { key: 'people', href: '/pessoas', icon: 'people' },
+  // The Casas are groups of Pessoas (#487), under their tab.
+  { key: 'people', href: '/pessoas', icon: 'people', also: ['/casas'] },
   // `/trakt` is reached from Meu gosto's imports (#274).
   { key: 'taste', href: '/meu-gosto', icon: 'taste', also: ['/trakt'] },
 ]

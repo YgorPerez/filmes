@@ -49,6 +49,9 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
     const query = text(read(data, 'answer', 'query'))
     return query ? `Buscar “${query}”` : 'Buscar'
   },
+  '/_owner/casas/': 'Casas',
+  '/_owner/casas/nova': 'Nova Casa',
+  '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
   '/_owner/meu-gosto/': 'Meu gosto',
   '/_owner/meu-gosto/notas': 'Dar notas',
   '/_owner/meu-gosto/importar': 'Importar',

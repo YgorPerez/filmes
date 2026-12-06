@@ -31,6 +31,7 @@ describe('the Indicação address', () => {
     expect(search.recusa).toHaveLength(300)
     expect(search.erro).toBe(1)
     expect(nominateSearch({ erro: 1 }).erro).toBe(1)
+    expect(nominateSearch({ buscar: ' farol ' }).buscar).toBe('farol')
   })
 
   it('drops an empty refusal and any other failure value', () => {

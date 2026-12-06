@@ -449,6 +449,38 @@ export {
 } from './sessions/join-code.ts'
 export { sessionJoinCode } from './sessions/join-code-on-demand.ts'
 export {
+  addHouseholdMember,
+  createHousehold,
+  deleteHousehold,
+  listHouseholds,
+  readHousehold,
+  removeHouseholdMember,
+  renameHousehold,
+  setHouseholdDefaults,
+  type SessionHousehold,
+  type CreateHouseholdInput,
+  type HouseholdJson,
+  type MemberInput,
+} from './households/households.ts'
+export {
+  setHouseholdServices,
+  streamingServices,
+  type HouseholdServicesInput,
+  type StreamingServicesJson,
+} from './households/services.ts'
+export {
+  COLLECTION_FORMATS,
+  type CollectionFormat,
+} from './households/collection-file.ts'
+export {
+  addToCollection,
+  householdCollection,
+  removeFromCollection,
+  type AddToCollectionInput,
+  type CollectionFilmJson,
+  type CollectionJson,
+} from './households/collection.ts'
+export {
   castVotes,
   votedBy,
   latestVotes,
@@ -706,6 +738,7 @@ export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
   WATCH_PROVIDER_KINDS,
+  type StreamingService,
   type WatchProvider,
   type WatchProviderKind,
   type WatchProviders,

@@ -269,6 +269,10 @@ function Header({
       {film.nomination && (
         <p className="font-display text-meta text-ink">{film.nomination}</p>
       )}
+      {/* The Casa has it (#656): Só o que temos let it in from its Coleção. */}
+      {film.collection && (
+        <p className="font-display text-meta text-ink">{film.collection}</p>
+      )}
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
           {[
