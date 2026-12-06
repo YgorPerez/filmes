@@ -59,10 +59,44 @@ export const LongList: Story = {
 }
 
 /** The button asks for the next page and the focus lands on its first
- * row. */
+ * row. The list is long enough that its end starts off the screen; going
+ * to the button may bring a page on its own first, so the focus lands on a
+ * row past the first forty, whichever page added it. */
 export const MoreByHand: Story = {
-  args: { items: names(1, 3), hasMore: true },
+  args: { items: names(1, 40), hasMore: true },
   render: function MoreByHand(args) {
+    const [items, setItems] = useState(args.items)
+    const more = {
+      more: () =>
+        setItems((shown) => [...shown, ...names(shown.length + 1, 3)]),
+      loading: false,
+      failed: false,
+    }
+    return (
+      <PagedList
+        {...args}
+        items={items}
+        more={more}
+        hasMore={items.length < 46}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Mais pessoas' }))
+    await waitFor(() => {
+      const focused = canvasElement.ownerDocument.activeElement
+      expect(focused?.tagName).toBe('A')
+      expect(Number(focused?.textContent?.replace('Pessoa ', ''))).toBeGreaterThan(40)
+    })
+  },
+}
+
+/** A short list whose end is on the screen asks for the next page on its
+ * own. */
+export const MoreOnItsOwn: Story = {
+  args: { items: names(1, 3), hasMore: true },
+  render: function MoreOnItsOwn(args) {
     const [items, setItems] = useState(args.items)
     const more = {
       more: () =>
@@ -81,10 +115,9 @@ export const MoreByHand: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Mais pessoas' }))
-    await waitFor(() =>
-      expect(canvas.getByRole('link', { name: 'Pessoa 4' })).toHaveFocus(),
-    )
+    await expect(
+      await canvas.findByRole('link', { name: 'Pessoa 6' }),
+    ).toBeVisible()
     await expect(
       canvas.queryByRole('button', { name: 'Mais pessoas' }),
     ).toBeNull()

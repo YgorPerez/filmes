@@ -61,9 +61,9 @@ export const LoadMore: Story = {
       />
     )
   },
+  // The end of two items is on the screen: the next page comes on its own.
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(page.getByRole('button', { name: FEED.more }))
     await expect(await page.findByText('Para ver com chuva')).toBeVisible()
     await expect(page.queryByRole('button', { name: FEED.more })).toBeNull()
   },
