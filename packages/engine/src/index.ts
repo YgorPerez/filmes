@@ -562,6 +562,25 @@ export {
   type FavoritesSetInput,
 } from './people/favorites.ts'
 export {
+  stremioAnswer,
+  stremioConnect,
+  stremioDisconnect,
+  stremioOpened,
+  stremioOwner,
+  stremioQuestions,
+  stremioStatus,
+  type StremioAnswerInput,
+  type StremioConnected,
+  type StremioQuestion,
+  type StremioStatus,
+} from './stremio/stremio.ts'
+export {
+  STREMIO_CATALOGS,
+  stremioCatalog,
+  type StremioCatalogKey,
+  type StremioFilm,
+} from './stremio/catalogs.ts'
+export {
   adjustmentId,
   DB_LEVELS,
   DB_LINKS,

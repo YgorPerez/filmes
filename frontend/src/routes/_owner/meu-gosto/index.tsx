@@ -5,9 +5,11 @@ import { readMyPrograms } from '#/content/programs-page'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readMyStart, readPersonPage } from '#/content/people'
+import { readStremioPanel } from '#/content/stremio-page'
 import { readTraktPage } from '#/content/trakt'
 import { PersonScreen } from '#/ui/person'
 import { ProgramList } from '#/ui/programs'
+import { StremioSection } from '#/ui/stremio'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218): her Notas,
 // what the setup guide left (the connector, the skipped steps), then her
@@ -20,14 +22,16 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     programa: isProgramAnswer(search.programa) ? search.programa : undefined,
   }),
   loader: async ({ context }) => {
-    const [page, start, trakt, queue, taste, programs] = await Promise.all([
-      readPersonPage({ data: context.owner.person }),
-      readMyStart(),
-      readTraktPage(),
-      readQueue(),
-      readTasteSummary(),
-      readMyPrograms(),
-    ])
+    const [page, start, trakt, queue, taste, programs, stremio] =
+      await Promise.all([
+        readPersonPage({ data: context.owner.person }),
+        readMyStart(),
+        readTraktPage(),
+        readQueue(),
+        readTasteSummary(),
+        readMyPrograms(),
+        readStremioPanel({ data: context.owner.person }),
+      ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
       queue?.items.filter((item) => item.people.includes(context.owner.person))
@@ -42,6 +46,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       pending,
       taste,
       programs,
+      stremio,
     }
   },
   component: MyTasteRoute,
@@ -49,8 +54,18 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
 
 function MyTasteRoute() {
   const { owner } = Route.useRouteContext()
-  const { feito, erro, em, campo, editar, item, programa } = Route.useSearch()
-  const { page, start, trakt, pending, taste, programs } = Route.useLoaderData()
+  const {
+    feito,
+    erro,
+    em,
+    campo,
+    editar,
+    item,
+    programa,
+    stremio: said,
+  } = Route.useSearch()
+  const { page, start, trakt, pending, taste, programs, stremio } =
+    Route.useLoaderData()
   return (
     <PersonScreen
       slug={owner.person}
@@ -66,6 +81,9 @@ function MyTasteRoute() {
       editing={editar}
       saved={item}
       programs={<ProgramList programs={programs} answer={programa} />}
+      stremio={
+        <StremioSection slug={owner.person} panel={stremio} answer={said} />
+      }
     />
   )
 }
