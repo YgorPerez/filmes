@@ -17,6 +17,76 @@ export const MOODS = [
   'desconhecido',
 ]
 
+/** The Painel of `config/panel.toml`, each step's label in order; a test
+ * keeps it equal to `panelSliders`. */
+export const PANEL = [
+  {
+    name: 'popularity',
+    label: 'Conhecido ↔ Desconhecido',
+    defaultStep: 3,
+    steps: [
+      'bem conhecido',
+      'conhecido',
+      'tanto faz',
+      'desconhecido',
+      'bem desconhecido',
+    ],
+  },
+  {
+    name: 'tone',
+    label: 'Leve ↔ Pesado',
+    defaultStep: 3,
+    steps: ['bem leve', 'mais leve', 'tanto faz', 'mais pesado', 'bem pesado'],
+  },
+  {
+    name: 'era',
+    label: 'Novo ↔ Clássico',
+    defaultStep: 3,
+    steps: [
+      'de 2015 pra cá',
+      'de 2000 pra cá',
+      'tanto faz',
+      'até 1999',
+      'até 1979',
+    ],
+  },
+  {
+    name: 'request',
+    label: 'Pedido ↔ Gosto',
+    defaultStep: 3,
+    steps: ['mais o pedido', 'pedido', 'equilibrado', 'gosto', 'mais o gosto'],
+  },
+  {
+    name: 'discovery',
+    label: 'Conhecido do gosto ↔ Descoberta',
+    defaultStep: 3,
+    steps: [
+      'só o conhecido',
+      '10% de apostas',
+      '20% de apostas',
+      '40% de apostas',
+      '60% de apostas',
+    ],
+  },
+  {
+    name: 'variety',
+    label: 'Parecidos entre si ↔ Variados',
+    defaultStep: 1,
+    steps: [
+      'tanto faz',
+      'um pouco variados',
+      'variados',
+      'bem variados',
+      'o mais variados',
+    ],
+  },
+] as const
+
+/** A step of the Painel. Its range, and a slider the Painel lacks, are
+ * the engine's to refuse, so they come back as `invalid_usage` with the
+ * engine's message. */
+const panelStep = z.number()
+
 const person = z
   .string()
   .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
@@ -254,22 +324,32 @@ export default defineTool({
           'fica nos refazeres seguintes sem repetir; mudar no meio da Sessão vale para os filmes que entram e tira o mantido que não passa',
       ),
     panel: z
-      .record(
-        z.string(),
-        z.union([
-          z.literal(1),
-          z.literal(2),
-          z.literal(3),
-          z.literal(4),
-          z.literal(5),
-        ]),
+      .object(
+        Object.fromEntries(
+          PANEL.map((slider) => [
+            slider.name,
+            panelStep
+              .optional()
+              .describe(
+                `${slider.label}: ${slider.steps
+                  .map(
+                    (label, i) =>
+                      `${i + 1} ${label}${i + 1 === slider.defaultStep ? ' (padrão)' : ''}`,
+                  )
+                  .join(', ')}`,
+              ),
+          ]),
+        ),
       )
+      .catchall(panelStep)
       .optional()
       .describe(
-        'o Painel: um passo de 1 a 5 por régua, pelo nome em código dela (as réguas e os passos estão em `panelSliders` do `billboard`). ' +
-          'Só empurra a ordem, nunca tira filme. Com session, fica nos refazeres seguintes sem repetir; ' +
-          'um Painel diferente do da versão (voltar tudo ao padrão também) troca a lista inteira. ' +
-          'Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
+        'o Painel: um passo de 1 a 5 por régua, só nas réguas que o Dono mexeu; a que falta fica no padrão. ' +
+          'Só empurra a ordem, nunca tira filme. Traduza o pedido em passos: "mais desconhecido" é popularity 4, ' +
+          '"bem desconhecido" popularity 5; "mais leve" tone 2, "bem pesado" tone 5; "algo recente" era 2, "clássico" era 4, ' +
+          '"bem antigo" era 5; "me surpreende" discovery 4, "sem arriscar" discovery 1; "variados" variety 3. ' +
+          'Com session, fica nos refazeres seguintes sem repetir; um Painel diferente do da versão ' +
+          '(`{}` volta tudo ao padrão) troca a lista inteira. Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
       ),
     noSimilar: z
       .boolean()
