@@ -23,6 +23,8 @@ export const LOGIN = {
     expirou: 'Este pedido para entrar venceu ou já foi usado. Entre de novo.',
     google: 'O Google não confirmou sua entrada. Tente de novo.',
     indisponivel: 'A entrada com Google está indisponível. Tente mais tarde.',
+    'muitas-contas':
+      'Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.',
   } satisfies Record<LoginRefusal, string>,
 } as const
 

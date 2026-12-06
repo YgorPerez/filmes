@@ -8,11 +8,13 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   accountAccess,
   exportRatings,
+  grantAccess,
   joinSession,
   listSessions,
   personCreate,
   personSessions,
   personView,
+  readPeople,
   readSession,
   readVisiblePeople,
   recommendSession,
@@ -156,6 +158,39 @@ describe('account isolation', () => {
       role: 'keeper',
     })
     expect(await codeOf(fixture.run(personView('marina'), {}, as))).toBe('ok')
+  })
+
+  test('a Dono an admin grants keeps only the Pessoas of before sign-up', async () => {
+    const fixture = useFixture()
+    const before = (await fixture.ok(readPeople)).map((p) => p.slug)
+    const { session } = await anaWithSession(fixture)
+    // Vera, a Dono of before sign-up, logs in after Ana signed up.
+    const vera = await signUp(fixture, 'vera', 'Vera')
+    await fixture.ok(
+      grantAccess({ person: 'iara', email: 'iara@example.org' }),
+      {},
+      { owner: 'bruno', account: null },
+    )
+
+    const iara = await signUp(fixture, 'iara', 'Iara')
+    const hers: RunOptions = { account: iara.account }
+
+    expect(iara.person).toBe('iara')
+    expect(
+      (await fixture.ok(readVisiblePeople, {}, hers)).map((p) => p.slug),
+    ).toEqual(before)
+    expect(
+      (await fixture.ok(readVisiblePeople, {}, { account: vera.account })).map(
+        (p) => p.slug,
+      ),
+    ).toEqual(before)
+    for (const person of ['ana', 'caio'])
+      expect(await codeOf(fixture.run(personView(person), {}, hers))).toBe(
+        'unknown_person',
+      )
+    expect(await codeOf(fixture.run(readSession(session), {}, hers))).toBe(
+      'unknown_session',
+    )
   })
 
   test('a Conta the edge names but users.sqlite lacks sees nothing', async () => {

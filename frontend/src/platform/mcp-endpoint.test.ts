@@ -9,6 +9,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeEngine } from '@filmes/engine'
+import { DatabaseSync } from 'node:sqlite'
 import {
   Client,
   discoverOAuthServerInfo,
@@ -28,10 +29,12 @@ import {
 import type { McpHttpHandler } from '@modelcontextprotocol/server'
 import { Auth } from './auth'
 import { mcpHandler, mcpRequest } from './mcp-endpoint'
+import { accountsFromEngine } from './owners'
 
-/** The web login's accounts: the MCP's login goes by the Donos alone. */
+/** Accounts for an Auth that never logs anyone in. */
 const NO_ACCOUNTS = {
   signIn: async () => null,
+  signUpsPerHour: async () => null,
   login: async () => null,
   idByEmail: async () => null,
 }
@@ -61,9 +64,14 @@ type Connection = {
 class Connector {
   clock = Date.now()
   email = 'bruno@example.org'
-  /** The Donos' emails (the login's gate, `owners.ts`, is tested there). */
-  readonly donos = new Set(['bruno@example.org'])
+  /** Accounts taken away, by e-mail; the rest are the engine's own. */
+  readonly gone = new Set<string>()
+  /** E-mails whose Pessoa the test makes admin. */
   readonly admins = new Set<string>()
+  readonly databasePath = join(
+    mkdtempSync(join(tmpdir(), 'mcp-auth-')),
+    'auth.sqlite',
+  )
   readonly auth: Auth
   readonly handler: McpHttpHandler
 
@@ -77,27 +85,22 @@ class Connector {
       await this.handler.close()
       await engine.dispose()
     })
+    const accounts = accountsFromEngine(engine)
     this.auth = new Auth({
       origin: ORIGIN,
       now: () => this.clock,
       clientId: 'client',
       clientSecret: 'secret',
-      databasePath: join(
-        mkdtempSync(join(tmpdir(), 'mcp-auth-')),
-        'auth.sqlite',
-      ),
-      owners: {
-        ownerByEmail: async (email) =>
-          this.donos.has(email)
-            ? {
-                person: email.split('@')[0]!,
-                name: '',
-                email,
-                admin: this.admins.has(email),
-              }
-            : null,
+      databasePath: this.databasePath,
+      accounts: {
+        ...accounts,
+        login: async (account) => {
+          const owner = await accounts.login(account)
+          return owner && !this.gone.has(owner.email)
+            ? { ...owner, admin: owner.admin || this.admins.has(owner.email) }
+            : null
+        },
       },
-      accounts: NO_ACCOUNTS,
       endpoints: {
         authorize: 'https://google.test/authorize',
         token: 'https://google.test/token',
@@ -114,6 +117,16 @@ class Connector {
               email_verified: true,
             })) as typeof fetch,
     })
+  }
+
+  /** `auth.sqlite`, for what no route shows. */
+  sql<A>(read: (db: DatabaseSync) => A): A {
+    const db = new DatabaseSync(this.databasePath)
+    try {
+      return read(db)
+    } finally {
+      db.close()
+    }
   }
 
   /** The app: login, connector, then a 404 for the rest. */
@@ -275,11 +288,10 @@ describe('discovery', () => {
 })
 
 describe('a tool call with the token', () => {
-  it('runs as the Pessoa the token belongs to', async () => {
+  it('runs as the account the token belongs to', async () => {
     const connector = new Connector(useFixture())
-    // Iara becomes a second Dono, so the Owner cannot be the default one.
-    connector.donos.add('iara@example.org')
-    const { tokens } = await connector.tokens('iara@example.org')
+    // Vera is a second Dono, so the Owner cannot be the default one.
+    const { tokens } = await connector.tokens('vera@example.org')
     expect(tokens).toMatchObject({
       token_type: 'Bearer',
       scope: 'mcp offline_access',
@@ -291,15 +303,63 @@ describe('a tool call with the token', () => {
       name: 'recommend',
       arguments: { attendees: ['dono'] },
     })
-    expect(toolOutput(result).attendees).toEqual(['iara'])
+    expect(toolOutput(result).attendees).toEqual(['vera'])
   })
 
-  it('stops once the Pessoa is no longer Dono', async () => {
+  it('makes the account of a brand-new e-mail, which sees only her own Pessoa', async () => {
+    const connector = new Connector(useFixture())
+    const { tokens } = await connector.tokens('nina@example.org')
+    const client = await connector.mcp(tokens.access_token)
+
+    const own = await client.callTool({
+      name: 'person',
+      arguments: { action: 'view', person: 'dono' },
+    })
+    const other = await client.callTool({
+      name: 'recommend',
+      arguments: { attendees: ['dono', 'bruno'] },
+    })
+
+    expect(toolOutput(own)).toMatchObject({ person: 'nina', owner: true })
+    expect(other.isError).toBe(true)
+    expect(toolOutput(other)).toMatchObject({
+      error: { code: 'unknown_person' },
+    })
+  })
+
+  it('sends an e-mail a Pessoa has without an account to claim her first', async () => {
+    const connector = new Connector(useFixture())
+    const { back } = await connector.authorize('iara@example.org')
+    expect(back.searchParams.get('error')).toBe('access_denied')
+    expect(back.searchParams.has('code')).toBe(false)
+  })
+
+  it('stops once the account is gone', async () => {
     const connector = new Connector(useFixture())
     const { tokens } = await connector.tokens('bruno@example.org')
     expect(await connector.status(tokens.access_token)).toBe(200)
-    connector.donos.delete('bruno@example.org')
+    connector.gone.add('bruno@example.org')
     expect(await connector.status(tokens.access_token)).toBe(401)
+  })
+
+  it('keeps a grant of a Dono of before working after the migration', async () => {
+    const connector = new Connector(useFixture())
+    const { tokens } = await connector.tokens('bruno@example.org')
+    // What the migration leaves of a grant made before it: no account.
+    connector.sql((db) => db.exec('UPDATE oauth_grants SET account = NULL'))
+
+    const client = await connector.mcp(tokens.access_token)
+    const result = await client.callTool({
+      name: 'recommend',
+      arguments: { attendees: ['dono'] },
+    })
+
+    expect(toolOutput(result).attendees).toEqual(['bruno'])
+    expect(
+      connector.sql((db) =>
+        db.prepare('SELECT account FROM oauth_grants').get(),
+      )?.account,
+    ).toEqual(expect.any(String))
   })
 })
 
@@ -410,7 +470,6 @@ describe('without the Google login', () => {
         mkdtempSync(join(tmpdir(), 'mcp-off-')),
         'auth.sqlite',
       ),
-      owners: { ownerByEmail: async () => null },
       accounts: NO_ACCOUNTS,
     })
     const send = (path: string, init?: RequestInit) =>
