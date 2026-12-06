@@ -1,0 +1,42 @@
+// The words of Continuar assistindo (#520): her shows in progress, the
+// next episode, and the sheet that marks the episodes she watched.
+
+/** "1 episódio", "3 episódios". */
+const episodes = (n: number) => (n === 1 ? '1 episódio' : `${n} episódios`)
+
+export const SHOW_PROGRESS = {
+  title: 'Continuar assistindo',
+  finished: 'Séries que terminou',
+  /** "T2E5 a seguir". */
+  next: (code: string | null) =>
+    code ? `${code} a seguir` : 'Próximo episódio',
+  /** "Terminou em T3E1". */
+  last: (code: string | null) => (code ? `Terminou em ${code}` : 'Terminou'),
+  seen: 'Vi',
+  /** The button's name for a screen reader: which episode of which show. */
+  seenLabel: (code: string | null, show: string) =>
+    `Vi ${code ?? 'o próximo episódio'} de ${show}`,
+  sheet: 'Marcar episódios',
+  sheetLabel: (show: string) => `Marcar episódios de ${show}`,
+  pick: 'Último episódio visto',
+  /** "Temporada 2". */
+  season: (n: number | null) =>
+    n === null ? 'Sem temporada' : `Temporada ${n}`,
+  /** "E5 · O Farol". */
+  option: (number: number | null, title: string) =>
+    number === null ? title : `E${number} · ${title}`,
+  markUpTo: 'Marcar até aqui',
+  marking: 'Marcando…',
+  /** What the last form did, beside the list. */
+  marked: (show: string, n: number) =>
+    n === 0
+      ? `${show}: esses episódios já estavam marcados.`
+      : `${show}: ${episodes(n)} marcado${n === 1 ? '' : 's'}.`,
+  undo: 'Desfazer',
+  undoLabel: (show: string) => `Desfazer o que marquei em ${show}`,
+  undone: (show: string) => `${show}: desfeito.`,
+  refused: (show: string) =>
+    `${show}: não deu para marcar. Tente de novo daqui a pouco.`,
+  /** A show the notice names that left the list. */
+  someShow: 'A série',
+} as const

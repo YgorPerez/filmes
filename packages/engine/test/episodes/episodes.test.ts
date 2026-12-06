@@ -11,7 +11,9 @@ import {
   personView,
   progress,
   recommend,
+  showEpisodes,
   unmarkEpisode,
+  unmarkEpisodes,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 
@@ -176,5 +178,61 @@ describe('episode history', () => {
         next: expect.objectContaining({ code: 'T2E1', title: 'Linha Nova' }),
       }),
     ])
+  })
+
+  test('a finished show is listed apart, with its last episode', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      markEpisodes({
+        person: 'iara',
+        show: VILA,
+        upTo: 'tt9050715',
+        date: '2026-11-10',
+      }),
+    )
+    const out = await fixture.ok(progress({ person: 'iara' }))
+    expect(out.shows).toEqual([])
+    expect(out.finished).toEqual([
+      expect.objectContaining({
+        show: VILA,
+        title: 'Vila Serena',
+        last: expect.objectContaining({ code: 'T3E1', title: 'Despedida' }),
+        watched: 5,
+        date: '2026-11-10',
+      }),
+    ])
+  })
+
+  test("a show's episodes in watching order, specials and unnumbered left out", async () => {
+    const fixture = useFixture()
+    const out = await fixture.ok(showEpisodes({ show: VILA }))
+    expect(out.episodes.map((e) => e.code)).toEqual([
+      'T1E1',
+      'T1E2',
+      'T2E1',
+      'T2E2',
+      'T3E1',
+    ])
+    const film = await fixture.run(showEpisodes({ show: 'tt0000001' }))
+    expect(film.exitCode).not.toBe(0)
+  })
+
+  test('unmarking several episodes at once undoes a marking', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
+    )
+    const marked = await fixture.ok(
+      markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050714' }),
+    )
+    const out = await fixture.ok(
+      unmarkEpisodes({
+        person: 'iara',
+        episodes: marked.marked.map((e) => e.episode),
+      }),
+    )
+    expect(out.removed).toEqual(['tt9050712', 'tt9050713', 'tt9050714'])
+    const shows = (await fixture.ok(progress({ person: 'iara' }))).shows
+    expect(shows.map((s) => s.next.code)).toEqual(['T1E2'])
   })
 })
