@@ -22,6 +22,7 @@ const fields = recommend.input.pick({
   onlyMoods: true,
   similar: true,
   seriesOrder: true,
+  exceptions: true,
 })
 
 export default defineTool({

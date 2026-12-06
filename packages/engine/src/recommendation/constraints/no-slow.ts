@@ -6,11 +6,12 @@
 import { Effect } from 'effect'
 import {
   pass,
+  tagDrop,
   type Constraint,
   type ConstraintModule,
   type ConstraintName,
 } from '../constraints.ts'
-import { markedByGroup } from '../vetoes.ts'
+import { taggedByGroup } from '../vetoes.ts'
 
 export interface NoSlowRequest {
   /** `--sem-lento`. */
@@ -24,16 +25,18 @@ export const tagGroupConstraint = (
   group: string,
 ): Constraint => ({
   name,
+  byTag: true,
   toJson: () => ({}),
   stored: () => ({ name }),
   result: () => ({}),
   evaluate: (context, films) =>
     Effect.gen(function* () {
-      const marked = yield* markedByGroup(context.db, group, context.weights)
+      const marked = yield* taggedByGroup(context.db, group, context.weights)
       return new Map(
-        [...films.keys()]
-          .filter((id) => !marked.has(id))
-          .map((id) => [id, pass()]),
+        [...films.keys()].map((id) => {
+          const tag = marked.get(id)
+          return [id, tag === undefined ? pass() : tagDrop(tag)]
+        }),
       )
     }),
 })
