@@ -102,19 +102,21 @@ const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
   ].filter((part) => part !== false)
 
 /** Whose films went through the resolution queue: Letterboxd's, the TV
- * Time backup's (#300), or both. */
-export type Resolved = 'letterboxd' | 'tvtime' | 'both'
+ * Time backup's (#300), or both; or only another CSV's titles (#645). */
+export type Resolved = 'letterboxd' | 'tvtime' | 'both' | 'csv'
 
 const RESOLVED: Record<Resolved, string> = {
   letterboxd: 'Letterboxd',
   tvtime: 'TV Time',
   both: 'Letterboxd e TV Time',
+  csv: 'Títulos do CSV',
 }
 
 const QUEUED_FROM: Record<Resolved, string> = {
   letterboxd: 'do Letterboxd',
   tvtime: 'do TV Time',
   both: 'do Letterboxd e do TV Time',
+  csv: 'do CSV',
 }
 
 const UNAVAILABLE =
@@ -127,6 +129,7 @@ const KINDS: Record<string, string> = {
   imdb: 'CSV do IMDb',
   simkl: 'Backup do Simkl',
   tvtime: 'Backup do TV Time',
+  csv: 'Outro CSV',
 }
 
 /** The Letterboxd user of an RSS import's address, `@nome`. */
@@ -160,6 +163,8 @@ export const PERSON_IMPORTS = {
       `${entered('O backup do Simkl entrou', done)}.${left(done.outside)}`,
     tvtime: (done: Gave) =>
       `${entered('O backup do TV Time entrou', done)}.${left(done.outside)}`,
+    csv: (done: Gave) =>
+      `${entered('O CSV entrou', done)}.${left(done.outside)}`,
     repetido: () => 'Esse arquivo já tinha entrado antes: nada mudou.',
     sincronizado: (done: Gave) =>
       done.facts === 0

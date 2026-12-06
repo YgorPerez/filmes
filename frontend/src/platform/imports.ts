@@ -14,6 +14,7 @@ import {
   exportSource,
   importImdb,
   importLetterboxd,
+  importMappedCsv,
   importLetterboxdRss,
   importSimkl,
   importTrakt,
@@ -25,6 +26,7 @@ import {
   syncTrakt,
   viewQueueDetailed,
   type Author,
+  type CsvPreview,
   type Engine,
   type ErrorOutput,
   type Outcome,
@@ -49,6 +51,7 @@ import {
   type QueueNotice,
   type QueueRefusal,
 } from '#/content/import-action'
+import type { CsvPreviewAnswer, CsvPreviewRequest } from '#/content/csv-map'
 import { importsPath, QUEUE_PATH } from '#/content/paths'
 import { queueFrom } from '#/content/queue-search'
 import { appEngine, logEngineError } from './engine'
@@ -182,6 +185,8 @@ export interface Imports {
     author: Author,
   ): Promise<Outcome<ImportDone>>
   decide(action: QueueAction, author: Author): Promise<Outcome<QueueDone>>
+  /** A mapped CSV's first rows resolved, nothing written (#645). */
+  preview(request: CsvPreviewRequest): Promise<Outcome<CsvPreview>>
 }
 
 const map = async <A, B>(
@@ -314,6 +319,21 @@ function runImport(
           outside: r.outsideCatalog.length,
         }),
       )
+    case 'csv':
+      return map(
+        run(
+          importMappedCsv({
+            person,
+            ...upload(action),
+            mapping: action.mapping,
+            author,
+          }),
+        ),
+        (r): ImportDone =>
+          r.dryRun
+            ? { notice: 'csv', facts: 0 }
+            : { ...filed('csv', r), outside: r.outsideCatalog.length },
+      )
     case 'remove':
       return map(
         run(removeImport({ file: action.file, person, author })),
@@ -384,7 +404,37 @@ export function importsFromEngine(engine: Engine): Imports {
     queue: () => queueOf(run),
     run: (person, action, author) => runImport(run, person, action, author),
     decide: (action, author) => runDecision(run, action, author),
+    preview: ({ person, original, text, mapping }) =>
+      map(
+        run(
+          importMappedCsv({
+            person,
+            original,
+            content: new TextEncoder().encode(text),
+            mapping,
+            // A dry run commits nothing: no one signs it.
+            author: { name: '', email: '' },
+            dryRun: true,
+          }),
+        ),
+        (r) => r.preview,
+      ),
   }
+}
+
+/** The preview the mapper shows, or the engine's reason in its words: a
+ * column the file lacks, a Nota off its scale (#645). */
+export async function csvPreview(
+  request: CsvPreviewRequest,
+  imports: Imports,
+): Promise<CsvPreviewAnswer> {
+  const done = await imports.preview(request)
+  if (done.exitCode === 0) return { ok: true, preview: done.output }
+  const { code, message } = done.output.error
+  if (code === 'invalid_file' || code === 'invalid_usage')
+    return { ok: false, message }
+  logEngineError(done)
+  return { ok: false, message: 'Não deu para ler o CSV agora.' }
 }
 
 /** What a page shows, or null (logged) when the engine cannot run here. */
@@ -577,6 +627,9 @@ export const appImportsPage = async (person: string, viewer: string) => {
 }
 
 export const appQueuePage = () => queuePage(appImports())
+
+export const appCsvPreview = (request: CsvPreviewRequest) =>
+  csvPreview(request, appImports())
 
 export const serveImportAction = (request: Request, person: string) => {
   const { owner, origin } = appPoster(request)

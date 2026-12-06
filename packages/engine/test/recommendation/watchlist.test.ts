@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   importImdb,
+  importMappedCsv,
   importLetterboxd,
   importSimkl,
   importTrakt,
@@ -274,6 +275,35 @@ describe('the watchlist', () => {
     expect((await fixture.ok(personImports('teo'))).imdb).toEqual({
       ratings: 0,
       watchlist: 1,
+    })
+  })
+
+  test('a film on another CSV’s Watchlist is the same Declarado (#645)', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      importMappedCsv({
+        person: 'teo',
+        original: 'quero-ver.csv',
+        content: new TextEncoder().encode(
+          'Filme;Ano;Quando\nJardim Suspenso;2017;2025-05-01\n',
+        ),
+        mapping: {
+          kind: 'watchlist',
+          title: 'Filme',
+          year: 'Ano',
+          date: 'Quando',
+        },
+        author: AUTHOR,
+      }),
+    )
+    const lines = await teoOnJardim(fixture)
+    expect(lines).toHaveLength(1)
+    expect(lines?.[0]).toMatchObject({
+      text: 'está numa lista importada',
+      source: 'CSV quero-ver.csv de Teo',
+      date: '2025-05-01',
+      strength: 'moderate',
+      contribution: 0.6,
     })
   })
 

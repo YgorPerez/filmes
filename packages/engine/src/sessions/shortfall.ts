@@ -21,11 +21,19 @@ export interface Shortfall {
   readonly similar: ReadonlyArray<string>
   /** What was relaxed to fill the list, in the order it was. */
   readonly relaxed: ReadonlyArray<ShortfallRelaxed>
+  /** The names of the people of Com fulano (#649), when it was asked: the
+   * list is short of films with them. Absent without it. */
+  readonly people?: ReadonlyArray<string>
 }
 
 const titlesOf = (recommendation: Recommendation): ReadonlyArray<string> => {
   const titles = recommendation.constraints['similar']?.['titles']
   return Array.isArray(titles) ? titles.map(String) : []
+}
+
+const peopleOf = (recommendation: Recommendation): ReadonlyArray<string> => {
+  const names = recommendation.constraints['with_person']?.['names']
+  return Array.isArray(names) ? names.map(String) : []
 }
 
 /** The Falta of a Recomendação that asked for `asked` films; undefined
@@ -37,7 +45,14 @@ export const shortfallOf = (
 ): Shortfall | undefined => {
   const found = recommendation.films.length
   if (found >= asked && relaxed.length === 0) return undefined
-  return { asked, found, similar: titlesOf(recommendation), relaxed }
+  const people = peopleOf(recommendation)
+  return {
+    asked,
+    found,
+    similar: titlesOf(recommendation),
+    relaxed,
+    ...(people.length > 0 && { people }),
+  }
 }
 
 /** After a relax that did not fill the list: how many came. */
@@ -48,10 +63,24 @@ const stillShort = (found: number, asked: number): string => {
     : ` Vieram ${found} dos ${asked} filmes pedidos.`
 }
 
+/** Without a Parecido, a list short of films with the people of Com
+ * fulano (#649): "Só vieram 3 filmes com Stanley Kubrick". */
+const withPeopleText = (
+  found: number,
+  asked: number,
+  people: ReadonlyArray<string>,
+): string => {
+  const names = listText(people)
+  if (found === 0) return `Nenhum filme com ${names} passou nas Restrições.`
+  return found === 1
+    ? `Só veio 1 filme com ${names}, dos ${asked} pedidos.`
+    : `Só vieram ${found} filmes com ${names}, dos ${asked} pedidos.`
+}
+
 /** The strip at the top of the Cartaz: "Acabaram os parecidos com Home
  * Alone; entraram 3 de antes de 1990". */
 export const shortfallText = (shortfall: Shortfall): string => {
-  const { asked, found, similar, relaxed } = shortfall
+  const { asked, found, similar, relaxed, people = [] } = shortfall
   const ranOut =
     similar.length > 0 ? `Acabaram os parecidos com ${listText(similar)}` : null
   if (relaxed.length > 0) {
@@ -64,6 +93,7 @@ export const shortfallText = (shortfall: Shortfall): string => {
   }
   if (ranOut !== null)
     return `${ranOut}: ${found === 1 ? 'veio 1' : `vieram ${found}`} dos ${asked} filmes pedidos.`
+  if (people.length > 0) return withPeopleText(found, asked, people)
   if (found === 0) return `Nenhum filme passou nas Restrições.`
   return found === 1
     ? `Só 1 filme passou nas Restrições, dos ${asked} pedidos.`
@@ -77,6 +107,7 @@ const isStoredShortfall = Schema.is(
     found: isCount,
     similar: Schema.optionalKey(Schema.Unknown),
     relaxed: Schema.optionalKey(Schema.Unknown),
+    people: Schema.optionalKey(Schema.Unknown),
   }),
 )
 const isStoredTitles = Schema.is(Schema.Array(Schema.String))
@@ -92,11 +123,12 @@ const isStoredRelaxed = Schema.is(
  * lists, and an incomplete refill entry cannot describe what came in. */
 export const storedShortfall = (value: unknown): Shortfall | undefined => {
   if (!isStoredShortfall(value)) return undefined
-  const { asked, found, similar, relaxed } = value
+  const { asked, found, similar, relaxed, people } = value
   return {
     asked,
     found,
     similar: isStoredTitles(similar) ? similar : [],
     relaxed: Array.isArray(relaxed) ? relaxed.filter(isStoredRelaxed) : [],
+    ...(isStoredTitles(people) && people.length > 0 && { people }),
   }
 }

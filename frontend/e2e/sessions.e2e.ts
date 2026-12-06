@@ -753,6 +753,78 @@ test('each Presente votes on the films; a no swaps the film and the Session is r
   })
 })
 
+// The trailer in place (#636): on the Session link, the film sheet plays
+// it without leaving the page, and the swipe keeps its place.
+test('a Presente plays a trailer in the film sheet and the swipe keeps its place', async ({
+  page,
+  browser,
+}, info) => {
+  const { person, name } = guestOf(info)
+  const opened = await openAsBruno({ attendees: ['dono', person], count: 10 })
+  // The fixture's one film with an official trailer in pt-BR (#289).
+  const title = 'As Horas Lentas'
+  const position = opened.films.findIndex((film) => film.title === title)
+  expect(position).toBeGreaterThanOrEqual(0)
+  const href = await brunoSharesWith(
+    page,
+    `/sessoes/${opened.session.id}`,
+    person,
+  )
+  await asParticipant(browser, href, async (participant) => {
+    // Never the network: YouTube's player is an empty page here.
+    await participant.route('https://www.youtube-nocookie.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+    )
+    await expect(participant.getByText(name, { exact: true })).toBeVisible()
+    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    const total = opened.films.length
+    if (position > 0) await firstYes(participant, total)
+    for (let n = 2; n <= position; n++) {
+      await expect(
+        participant.getByText(`Filme ${n} de ${total}`, { exact: true }),
+      ).toBeVisible()
+      await participant
+        .getByRole('button', { name: 'Sim', exact: true })
+        .click()
+    }
+    const place = participant.getByText(`Filme ${position + 1} de ${total}`, {
+      exact: true,
+    })
+    await expect(place).toBeVisible()
+    await expect(
+      participant.getByRole('heading', { name: title }),
+    ).toBeVisible()
+
+    await participant
+      .getByRole('button', { name: 'Mais sobre o filme' })
+      .click()
+    const sheet = participant.getByRole('dialog', { name: title })
+    await expect(participant.locator('iframe')).toHaveCount(0)
+    await sheet
+      .getByRole('button', { name: `Ver o trailer de ${title}` })
+      .click()
+    const frame = sheet.getByTitle(`Trailer de ${title}`)
+    await expect(frame).toHaveAttribute(
+      'src',
+      'https://www.youtube-nocookie.com/embed/hOrAsPtBr01?autoplay=1',
+    )
+    await snap(participant, info, 'sessao-votar-ficha-trailer')
+    // Esc takes the player out, never the sheet; the focus goes back.
+    await participant.keyboard.press('Escape')
+    await expect(frame).toHaveCount(0)
+    await expect(
+      sheet.getByRole('button', { name: `Ver o trailer de ${title}` }),
+    ).toBeFocused()
+    await sheet.getByRole('button', { name: 'Fechar' }).click()
+    await expect(sheet).toHaveCount(0)
+
+    await expect(place).toBeVisible()
+    await expect(
+      participant.getByRole('heading', { name: title }),
+    ).toBeVisible()
+  })
+})
+
 /** Drags the full-screen card up or down past the line, as a finger
  * would. */
 async function dragCard(participant: Page, dy: number) {

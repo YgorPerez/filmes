@@ -168,7 +168,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 /** The Session whose signature `chave` carries, or null: the link was
  * issued for it. */
-function signed(
+export function signed(
   { sessao, chave }: SessionLinkSearch,
   database: string,
 ): string | null {

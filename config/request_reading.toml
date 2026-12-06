@@ -99,6 +99,19 @@ good = [
 ]
 good_rating = 8
 
+[with_person]
+# Com fulano (#649): "um do Kubrick", "com a Fernanda Torres", "dirigido por
+# Agnès Varda". Depois de uma palavra de `before`, um nome de até
+# `max_words` palavras que a busca do Catálogo acha numa pessoa só (o nome
+# inteiro primeiro). Nome de mais de uma pessoa, ou nome de uma Pessoa do
+# filmes, não vira isto.
+before = [
+    "do", "da", "de", "com", "com o", "com a", "dirigido por", "dirigida por",
+    "dirigidos por", "escrito por", "escrita por", "estrelado por",
+    "estrelada por",
+]
+max_words = 4
+
 [child]
 # "criança de 7", "criança de 7 anos", "com criança" (sem idade vale L).
 words = ["criança", "crianças", "criancinha", "filho", "filha", "sobrinho", "sobrinha", "neto", "neta"]
