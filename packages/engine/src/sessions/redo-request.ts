@@ -92,6 +92,7 @@ const fromStored = (
       break
     case 'only_tag':
       request.onlyTags = (stored['tags'] as unknown[]).map(String)
+      break
     case 'min_rating':
       request.minRating = Number(stored['rating'])
       break

@@ -47,7 +47,7 @@ describe('household collection', () => {
     })
     assert.deepEqual(
       opened.films.map((f: { title: string }) => f.title).sort(),
-      ['As Horas Lentas', 'Sal e Ferrugem'],
+      ['As Horas Lentas', 'Sal & Ferrugem'],
     )
     assert.equal(opened.constraints.only_ours.household, 'casa-do-bruno')
 
