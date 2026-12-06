@@ -208,6 +208,32 @@ describe('the Cartaz of a Sessão of Séries de TV', () => {
 
     expect(model.films[0]).not.toHaveProperty('show')
   })
+
+  test('the Cartaz of a show Sessão says its kind (#804)', async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['dono'], count: 1, kind: 'show' }),
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: opened.session.id }),
+    )
+
+    expect(model.kind).toBe('show')
+  })
+
+  test('a film Sessão’s Cartaz carries no kind', async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['dono'], count: 1 }),
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: opened.session.id }),
+    )
+
+    expect(model).not.toHaveProperty('kind')
+  })
 })
 
 // TMDB for a show (#510): the recordings answer the /find with

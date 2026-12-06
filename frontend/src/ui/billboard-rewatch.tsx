@@ -2,6 +2,7 @@ import type { BillboardFilm, BillboardPerson } from '@filmes/engine'
 import { useState } from 'react'
 import type { FilmMarks } from './billboard-marks'
 import { Icon } from './billboard-icons'
+import { useTitleKind } from './billboard-kind'
 import { REWATCH } from './billboard-rewatch.copy'
 import { buttonVariants } from './kit/button-variants'
 import { MarkText } from './kit/option'
@@ -45,6 +46,7 @@ export function RewatchMarks({
 }) {
   const on = new Set(marks.rewatch)
   const [open, setOpen] = useState(false)
+  const show = useTitleKind() === 'show'
   if (!open && on.size === 0)
     return (
       <button
@@ -59,7 +61,7 @@ export function RewatchMarks({
   return (
     <div
       role="group"
-      aria-label={REWATCH.group(film.position)}
+      aria-label={REWATCH.group(film.position, show)}
       className="flex flex-wrap items-center gap-x-xs gap-y-sm"
     >
       <span className="mr-2xs font-display text-label text-ink-2 uppercase">

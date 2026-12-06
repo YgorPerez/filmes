@@ -37,7 +37,8 @@ import { ShortfallStrip } from './billboard-shortfall'
 import { buttonVariants } from './kit/button-variants'
 import { SessionQr } from './session-qr'
 import { Dropped, Legend, PeopleLegend } from './billboard-top'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD, titleKind } from './billboard.copy'
+import { BillboardKind, useTitleKind } from './billboard-kind'
 import { HandNote, ShelfLabel } from './kit/shelf-label'
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
@@ -277,10 +278,10 @@ function useQrDialog(
 
 function barMarks(billboard: BillboardModel, marks: Marks) {
   return {
-    summary: BILLBOARD.reply.summary({
-      ...markCounts(billboard, marks),
-      mood: false,
-    }),
+    summary: BILLBOARD.reply.summary(
+      { ...markCounts(billboard, marks), mood: false },
+      titleKind(billboard),
+    ),
     moods: otherMoods(billboard, marks),
   }
 }
@@ -323,6 +324,15 @@ function useBillboard({
 type Reply = ReturnType<typeof useBillboard>
 
 export function Billboard(props: Props) {
+  return (
+    <BillboardKind value={titleKind(props.billboard)}>
+      <KindedBillboard {...props} />
+    </BillboardKind>
+  )
+}
+
+/** The Cartaz, inside its kind's words (#804). */
+function KindedBillboard(props: Props) {
   const { billboard, layout = 'page', onExpand } = props
   const reply = useBillboard(props)
   const { marks } = reply
@@ -592,8 +602,11 @@ function Shelf({
       {empty && (
         <p className="text-ink-2">
           {viewed
-            ? BILLBOARD.view.empty(billboard.request.parts)
-            : BILLBOARD.empty}
+            ? BILLBOARD.view.empty(
+                billboard.request.parts,
+                titleKind(billboard),
+              )
+            : BILLBOARD.empty(titleKind(billboard))}
         </p>
       )}
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
@@ -890,6 +903,7 @@ function SharedLines({
   const known = new Map(people.map((p) => [p.slug, p]))
   const absent = new Set(without)
   const nobody = people.filter((p) => absent.has(p.slug))
+  const kind = useTitleKind()
   return (
     <div className="flex flex-col gap-xs pl-md">
       <p className="font-display text-label text-ink-2 uppercase">
@@ -901,7 +915,7 @@ function SharedLines({
         ))}
         {nobody.length > 0 && (
           <li className="text-evidence text-ink-2">
-            {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody))}
+            {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}
           </li>
         )}
       </ul>
