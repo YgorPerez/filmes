@@ -268,6 +268,40 @@ export class Auth {
     return this.cookie(token, SESSION_SECONDS)
   }
 
+  /** A deleted Conta (#606): every login of it, its MCP grants and their
+   * tokens, and the Trakt attempts of the Pessoas that went leave
+   * auth.sqlite, whose WAL is then emptied. The cookie that clears this
+   * browser's. */
+  eraseAccount(gone: {
+    account: string
+    email: string
+    people: readonly string[]
+  }) {
+    const db = this.database()
+    try {
+      db.exec('BEGIN IMMEDIATE')
+      db.prepare('DELETE FROM web_sessions WHERE account = ? OR email = ?').run(
+        gone.account,
+        gone.email,
+      )
+      // Each keeps its account since #524; one from before, only the e-mail.
+      for (const table of ['oauth_grants', 'oauth_codes', 'oauth_device_codes'])
+        db.prepare(
+          `DELETE FROM ${table} WHERE account = ? OR (account IS NULL AND email = ?)`,
+        ).run(gone.account, gone.email)
+      for (const person of gone.people) {
+        db.prepare('DELETE FROM trakt_attempts WHERE person = ?').run(person)
+        db.prepare('DELETE FROM trakt_grants WHERE person = ?').run(person)
+      }
+      db.exec('COMMIT')
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK')
+      db.close()
+    }
+    return this.cookie('', 0)
+  }
+
   private logout(request: Request) {
     const token = readCookie(request, this.sessionName)
     if (token) {

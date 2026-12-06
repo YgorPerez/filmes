@@ -85,7 +85,9 @@ export function openAuthDatabase(
   const db = new DatabaseSync(path)
   try {
     db.exec(
-      'PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;',
+      // `secure_delete`: a deleted row's bytes are zeroed, not left in a
+      // free page (#606).
+      'PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;',
     )
     db.exec('BEGIN IMMEDIATE')
     try {
