@@ -128,11 +128,13 @@ export const PosterFails: Story = {
       <FilmCover
         poster="/nao-existe.jpg"
         title="As Horas Lentas"
+        sizes="160px"
         className="w-[160px]"
       />
       <FilmCover
         poster="/nao-existe.jpg"
         title="As Horas Lentas"
+        sizes="64px"
         small
         className="w-[64px]"
       />
