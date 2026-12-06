@@ -878,6 +878,7 @@ export type {
 export {
   canSee,
   isPublic,
+  profileTarget,
   visibilityFor,
   type SocialItem,
   type Viewer,
@@ -891,6 +892,21 @@ export {
   type SetProfilePublicInput,
   type SetProfilePublicResult,
 } from './social/profile.ts'
+export {
+  listClone,
+  listCreate,
+  listDelete,
+  listEdit,
+  listGet,
+  listsOf,
+  type FilmListItemInput,
+  type FilmListItemJson,
+  type FilmListJson,
+  type ListCreateInput,
+  type ListEditInput,
+  type ListGetInput,
+  type ListsOfInput,
+} from './social/lists.ts'
 export {
   DIARY_PAGE_SIZE,
   WRITEUP_MAX,
@@ -910,32 +926,6 @@ export {
 } from './social/diary.ts'
 export type { DiaryEntry } from './social/diary-file.ts'
 export {
-  listClone,
-  listCreate,
-  listDelete,
-  listEdit,
-  listGet,
-  listsOf,
-  type FilmListItemInput,
-  type FilmListItemJson,
-  type FilmListJson,
-  type ListCreateInput,
-  type ListEditInput,
-  type ListGetInput,
-  type ListsOfInput,
-} from './social/lists.ts'
-export {
-  FEED_PAGE_SIZE,
-  feed,
-  type FeedDiaryEntry,
-  type FeedFilm,
-  type FeedInput,
-  type FeedItem,
-  type FeedList,
-  type FeedPage,
-  type FeedPerson,
-} from './social/feed.ts'
-export {
   FOLLOW_PAGE_SIZE,
   follow,
   followers,
@@ -947,3 +937,41 @@ export {
   type FollowPerson,
   type FollowResult,
 } from './social/follows.ts'
+export {
+  FLAG_REASONS,
+  FLAG_STATUSES,
+  FLAG_TEXT_MAX,
+  block,
+  dismissFlag,
+  flag,
+  flags,
+  hide,
+  profileHide,
+  unblock,
+  unhide,
+  type BlockInput,
+  type BlockResult,
+  type DismissFlagInput,
+  type DismissFlagResult,
+  type Flag,
+  type FlagInput,
+  type FlagReason,
+  type FlagResult,
+  type FlagStatus,
+  type FlagsInput,
+  type HideInput,
+  type HideResult,
+  type ProfileHideInput,
+  type UnhideInput,
+} from './social/moderation.ts'
+export {
+  FEED_PAGE_SIZE,
+  feed,
+  type FeedDiaryEntry,
+  type FeedFilm,
+  type FeedInput,
+  type FeedItem,
+  type FeedList,
+  type FeedPage,
+  type FeedPerson,
+} from './social/feed.ts'
