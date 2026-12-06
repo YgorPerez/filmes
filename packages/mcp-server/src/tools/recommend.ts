@@ -5,7 +5,7 @@ import {
 } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
-import { defineTool, imdbId, sessionId } from '../tool.ts'
+import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
 
 /** The Climas of `config/moods.toml`; a test keeps them equal. */
 export const MOODS = [
@@ -81,7 +81,19 @@ export default defineTool({
     attendees: z
       .array(person)
       .min(1)
-      .describe('Presentes da Sessão, ex.: ["dono", "ana"]'),
+      .optional()
+      .describe(
+        'Presentes da Sessão, ex.: ["dono", "ana"]; sem eles, só com household, que põe os membros da Casa',
+      ),
+    household: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'Sessão nova a partir de uma Casa (slug ou nome; "lá em casa" é a Casa do Dono, `household` list): sem attendees, ' +
+          'os membros dela são os Presentes, e cada padrão dela (Climas, Nada de, criança, duração, anos, idioma, só inédito, ' +
+          'nada lento, nada triste) vale quando o pedido não dá o campo; o que o pedido dá vence. A Sessão guarda a Casa. Sem session',
+      ),
     rule: z
       .enum(['default', 'average', 'by'])
       .optional()
@@ -280,10 +292,13 @@ export default defineTool({
         'com session: tira o filtro de parecido que a Sessão trazia (o Dono pediu outra coisa)',
       ),
   }),
-  run: ({ child, childAge, request, ...rest }) =>
+  run: ({ child, childAge, request, attendees, ...rest }) =>
     Effect.gen(function* () {
+      if (attendees === undefined && rest.household === undefined)
+        return yield* invalidUsage('informe attendees ou household')
       const recommendation = yield* recommendSession({
         ...rest,
+        attendees: attendees ?? [],
         request: request ?? null,
         ...(childAge !== undefined
           ? { child: childAge }

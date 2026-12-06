@@ -25,6 +25,7 @@ const CASA_DO_BRUNO = {
   members: ['bruno', 'iara', 'teo'],
   createdBy: 'bruno',
   createdOn: '2026-11-01',
+  defaults: {},
   services: [],
 }
 
@@ -121,6 +122,7 @@ test('creates a Casa with its creator in it, renames it and deletes it, keeping 
     members: ['vera', 'quim', 'bruno'],
     createdBy: 'vera',
     createdOn: '2026-11-20',
+    defaults: {},
     services: [],
   })
   const file = join(fixture.data, 'households', 'amigos-do-volei.md')

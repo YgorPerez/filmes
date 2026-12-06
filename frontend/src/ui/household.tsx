@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import {
   householdActionPath,
   type HouseholdNotice,
@@ -6,6 +6,7 @@ import {
 } from '#/content/household-form'
 import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
 import { shortDate } from './dates'
+import { HouseholdDefaultsSection } from './household-defaults'
 import { HouseholdServicesSection } from './household-services'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonVariants } from './kit/button-variants'
@@ -287,11 +288,17 @@ export function HouseholdScreen({
   self,
   notice,
   refusal,
+  defaults,
 }: {
   household: HouseholdPage | null
   self: string
   notice?: HouseholdNotice
   refusal?: HouseholdRefusal
+  /** The Padrões' Climas and what their form heard back (#489). */
+  defaults?: Omit<
+    ComponentProps<typeof HouseholdDefaultsSection>,
+    'slug' | 'defaults'
+  >
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
@@ -320,9 +327,16 @@ export function HouseholdScreen({
             <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>
           )}
           <Members household={household} self={self} />
+          {defaults && (
+            <HouseholdDefaultsSection
+              slug={household.household}
+              defaults={household.defaults}
+              {...defaults}
+            />
+          )}
           {/* The next tickets' sections go here, each its own component
-              reading its own field of `HouseholdPage`: Padrões (#489),
-              Serviços (#494), Lista da Casa (#502), Sessões (#492). */}
+              reading its own field of `HouseholdPage`: Lista da Casa
+              (#502), Sessões (#492). */}
           <HouseholdServicesSection
             household={household.household}
             services={household.services}
