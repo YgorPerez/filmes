@@ -43,6 +43,13 @@ export type GallerySearch = {
   /** Streaming services by TMDB provider id, joined by commas ("8,337"):
    * a film one of them offers in Brazil (#559). */
   readonly servico?: string
+  /** A curated list's Wikidata item, a key of `curated_lists.toml` (#658). */
+  readonly curadoria?: string
+  /** An award's Wikidata item, a key of `awards.toml`: the films that won
+   * it, or with `-indicado` the ones nominated (#658). */
+  readonly premio?: string
+  /** Only "Os 250 de maior nota" (#658). */
+  readonly maior_nota?: 'sim'
   readonly ordem?: GallerySort
   /** How many pages the grid shows, from the first. */
   readonly paginas?: number
@@ -61,6 +68,9 @@ const KEYS = [
   'visto',
   'lista',
   'servico',
+  'curadoria',
+  'premio',
+  'maior_nota',
   'ordem',
   'paginas',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
@@ -120,6 +130,31 @@ export const servicesOf = (search: GallerySearch): number[] =>
 export const moodsOf = (search: GallerySearch): string[] =>
   search.clima === undefined ? [] : search.clima.split(',')
 
+/** The suffix of an award that asks for its nominees. */
+const NOMINATED = '-indicado'
+
+const award = (value: unknown) =>
+  typeof value === 'string' && /^Q\d+(-indicado)?$/.test(value)
+    ? value
+    : undefined
+
+/** The award of the query and whether it asks for the winners or the
+ * nominees, in the engine's words. */
+function awardOf(search: GallerySearch) {
+  if (search.premio === undefined) return {}
+  const nominated = search.premio.endsWith(NOMINATED)
+  return {
+    award: nominated
+      ? search.premio.slice(0, -NOMINATED.length)
+      : search.premio,
+    awardStatus: nominated ? ('nominated' as const) : ('won' as const),
+  }
+}
+
+/** The `premio` of an award's winners, or of its nominees. */
+export const awardValue = (id: string, nominated: boolean) =>
+  nominated ? `${id}${NOMINATED}` : id
+
 function decade(value: unknown) {
   const n = numberOf(value)
   return n !== undefined && Number.isInteger(n) && n % 10 === 0 && n >= 1870
@@ -165,6 +200,9 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
         : undefined,
     lista: search.lista === 'sim' ? 'sim' : undefined,
     servico: services(search.servico),
+    curadoria: item(search.curadoria),
+    premio: award(search.premio),
+    maior_nota: search.maior_nota === 'sim' ? 'sim' : undefined,
     ordem: sort(search.ordem),
     paginas: pages(search.paginas),
   }
@@ -199,6 +237,9 @@ export function browseRequestOf(
     }),
     ...(search.lista !== undefined && { onWatchlist: true }),
     ...(search.servico !== undefined && { services: servicesOf(search) }),
+    ...(search.curadoria !== undefined && { curatedList: search.curadoria }),
+    ...awardOf(search),
+    ...(search.maior_nota !== undefined && { topRated: true }),
     sort: SORT_OF[search.ordem ?? 'votos'],
   }
 }

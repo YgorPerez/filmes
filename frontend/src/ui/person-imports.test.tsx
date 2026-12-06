@@ -25,9 +25,18 @@ const FILMS = {
   imdb: NO_FILMS,
   simkl: NO_FILMS,
   tvtime: NO_FILMS,
+  csv: NO_FILMS,
+  netflix: NO_FILMS,
 }
 /** No site left a film out (#348). */
-const NO_LEFT_OUT = { trakt: [], imdb: [], simkl: [], tvtime: [] }
+const NO_LEFT_OUT = {
+  trakt: [],
+  imdb: [],
+  simkl: [],
+  tvtime: [],
+  csv: [],
+  netflix: [],
+}
 
 const QUIM: PersonImportsView = {
   person: 'quim',
@@ -64,9 +73,11 @@ const QUIM: PersonImportsView = {
     discardedItems: [],
   },
   trakt: { ratings: 2, seen: 1, watchlist: 0 },
-  imdb: { ratings: 0 },
+  imdb: { ratings: 0, watchlist: 0 },
   simkl: { ratings: 0, seen: 0, watchlist: 0 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  csv: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  netflix: { ratings: 0, seen: 0, stated: 0, watchlist: 0, series: 0 },
   // The history's film has a Nota: no Já visto of its own (#274).
   films: { ...FILMS, trakt: { rated: 2, seen: 0, watchlist: 0 } },
   leftOut: NO_LEFT_OUT,
@@ -85,9 +96,11 @@ const EMPTY: PersonImportsView = {
     queue: [],
   },
   trakt: { ratings: 0, seen: 0, watchlist: 0 },
-  imdb: { ratings: 0 },
+  imdb: { ratings: 0, watchlist: 0 },
   simkl: { ratings: 0, seen: 0, watchlist: 0 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  csv: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  netflix: { ratings: 0, seen: 0, stated: 0, watchlist: 0, series: 0 },
   films: FILMS,
 }
 
@@ -271,7 +284,9 @@ describe('PersonImportsScreen', () => {
     ).toEqual([
       'https://www.imdb.com/list/ratings',
       'https://docs.simkl.org/how-to-use-simkl/advanced-usage/import-export-data/exporting-from-simkl/export-data-formats',
+      'https://www.netflix.com/viewingactivity',
     ])
+    expect(within(other).getByText(COPY.other.how('Netflix'))).toBeTruthy()
     const upload = form(OTHER)
     expect(new URL((upload as HTMLFormElement).action).search).toBe('?de=outro')
     expect(
@@ -466,6 +481,47 @@ describe('PersonImportsScreen', () => {
     expect(alone.textContent).not.toContain('Letterboxd')
   })
 
+  it('counts another CSV, whose titles go to the queue too (#645)', () => {
+    show({
+      ...EMPTY,
+      imports: [
+        {
+          kind: 'csv',
+          file: 'imports/quim/csv-e1.json',
+          date: '2026-11-23',
+          original: 'planilha.csv',
+        },
+      ],
+      letterboxd: { ...QUIM.letterboxd, films: 1, queued: 1 },
+      films: { ...QUIM.films, csv: { rated: 2, seen: 0, watchlist: 0 } },
+      leftOut: {
+        ...QUIM.leftOut,
+        csv: [{ name: null, year: null, id: 'tt9099999' }],
+      },
+    })
+    const results = section(COPY.results.title)
+    expect(results.textContent).toContain('Outro CSV: 2 Notas')
+    expect(results.textContent).toContain(COPY.results.queued(1, 'csv'))
+    expect(results.textContent).not.toContain('Letterboxd')
+    expect(section(COPY.files.title).textContent).toContain('Outro CSV')
+  })
+
+  it('has the CSV mapper only with a previewer', () => {
+    show(EMPTY)
+    expect(screen.queryByRole('form', { name: 'Outro CSV' })).toBeNull()
+    cleanup()
+    render(
+      <PersonImportsScreen
+        slug="quim"
+        page={EMPTY}
+        refusal="pedido"
+        refusedIn="csv"
+        previewCsv={async () => ({ ok: false, message: '' })}
+      />,
+    )
+    expect(screen.getByRole('form', { name: 'Outro CSV' })).toBeTruthy()
+  })
+
   it('says when no Pessoa has the name, or the engine cannot run', () => {
     render(<PersonImportsScreen slug="ninguem" page="unknown" />)
     expect(screen.getByRole('alert').textContent).toContain(COPY.unknown)
@@ -481,6 +537,17 @@ describe('PersonImportsScreen', () => {
     render(<PersonImportsScreen slug="quim" page={QUIM} done={done} />)
     expect(screen.getByRole('status').textContent).toBe(
       COPY.notices[notice](done),
+    )
+  })
+
+  it('counts the Netflix series episodes it left out (#644)', () => {
+    expect(
+      COPY.notices.netflix({ facts: 3, ratings: 0, seen: 2, series: 2 }),
+    ).toBe(
+      'O histórico da Netflix entrou: entraram 2 Já vistos novos. 2 episódios de série ficaram de fora.',
+    )
+    expect(COPY.notices.netflix({ facts: 1, ratings: 0, seen: 1 })).toBe(
+      'O histórico da Netflix entrou: entraram 1 Já visto novo.',
     )
   })
 
@@ -808,7 +875,7 @@ describe('what came in, site by site', () => {
           original: 'perfil antigo',
         },
       ],
-      imdb: { ratings: 3 },
+      imdb: { ratings: 3, watchlist: 0 },
       simkl: { ratings: 0, seen: 2, watchlist: 0 },
       films: {
         ...FILMS,
@@ -1013,7 +1080,7 @@ describe('pass 5 of the critique (#348)', () => {
           original: 'tv-time-export.zip',
         },
       ],
-      imdb: { ratings: 3 },
+      imdb: { ratings: 3, watchlist: 0 },
       films: { ...FILMS, imdb: { rated: 3, seen: 0, watchlist: 0 } },
       leftOut: {
         ...NO_LEFT_OUT,
@@ -1064,7 +1131,7 @@ describe('pass 5 of the critique (#348)', () => {
           original: 'letterboxd-quim.zip',
         },
       ],
-      imdb: { ratings: 3 },
+      imdb: { ratings: 3, watchlist: 0 },
       films: { ...FILMS, imdb: { rated: 3, seen: 0, watchlist: 0 } },
     })
     const user = userEvent.setup()

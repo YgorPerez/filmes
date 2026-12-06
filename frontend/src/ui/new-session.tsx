@@ -7,6 +7,7 @@ import {
   KIND_CHOICES,
   type KindChoice,
   MAX_CHILD_AGE,
+  MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   type SessionRequestForm,
@@ -30,6 +31,8 @@ import { startingTags } from './tag-chips'
 import { HouseholdChips } from './household-chips'
 import { ImportsFrame } from './imports'
 import { OnlyOurs } from './only-ours'
+import { SaveProgram } from './programs'
+import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { Option } from './kit/option'
@@ -51,6 +54,8 @@ import {
 } from './person-parts'
 import { durationOf, presetSummary } from './preset-summary'
 import { SESSIONS, spoken } from './sessions.copy'
+import { WithPeople } from './with-people'
+import { WITH_PEOPLE } from './with-people.copy'
 import { StaleSessions } from './stale-sessions'
 
 // --- "Em uma frase" ------------------------------------------------------------
@@ -270,6 +275,8 @@ const DETAILS_REFUSALS: ReadonlySet<SessionRequestRefusal> =
     'quantos',
     'anos',
     'crianca',
+    'nota',
+    'votos',
     'pedido',
     'servicos',
   ])
@@ -284,6 +291,8 @@ const detailsAsked = (asked: Asked) =>
     asked.language,
     asked.child,
     asked.by,
+    asked.minRating,
+    asked.minVotes,
   ].some((value) => value !== undefined) ||
   Boolean(
     asked.unseen ||
@@ -321,12 +330,15 @@ function limitsOf(data: FormData): string[] {
   const noMoods = data.getAll('sem-climas').map(String)
   const onlyMoods = data.getAll('so-climas').map(String)
   const child = fieldText(data, 'crianca')
+  const rating = fieldText(data, 'nota-minima')
   const more = [
     filled('desde') || filled('ate'),
     filled('idioma'),
     listed(data, 'gatilhos').length > 0,
+    filled('votos-minimos'),
   ].filter(Boolean).length
   return [
+    rating === '' ? null : night.minRating(Number(rating)),
     onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
     noMoods.length > 0 ? night.noMoods(noMoods) : null,
     data.has('sem-lento') ? night.noSlow : null,
@@ -396,20 +408,27 @@ export function NewSession({
   refusal,
   search = null,
   similar,
+  withPeople,
   draft = null,
   note,
   attendees,
+  programSaved,
   stale = NO_STALE,
 }: {
   options: RequestOptions | null
   refusal?: SessionRequestRefusal
   search?: SearchAnswer | null
   similar?: string
+  /** The people of "Com" to start with (`?com=`, the name page's "Nova
+   * Sessão com", #650): QIDs by comma. */
+  withPeople?: string
   draft?: NewSessionDraft | null
   note?: string
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
    * (#272). */
   attendees?: readonly string[]
+  /** "Salvar como Programa" went through (#635): `?programa=salvo`. */
+  programSaved?: boolean
   /** Her open Sessões from before today: asked about first (#546). */
   stale?: { sessions: readonly StaleSession[]; today: string | null }
 }) {
@@ -434,12 +453,14 @@ export function NewSession({
           key={`${note ?? ''} ${films ?? ''}`}
           options={options}
           similar={films}
+          withPeople={withPeople}
           draft={draft}
           pick={pick}
           search={search}
           note={note}
           refusal={refusal}
           attendees={attendees}
+          programSaved={programSaved}
         />
       )}
     </ImportsFrame>
@@ -488,12 +509,15 @@ function useNight(options: RequestOptions, asked: Asked) {
 type NewSessionFormProps = {
   options: RequestOptions
   similar?: string
+  withPeople?: string
   draft: NewSessionDraft | null
   pick: (id: string) => string
   search: SearchAnswer | null
   note?: string
   refusal?: SessionRequestRefusal
   attendees?: readonly string[]
+  /** "Salvar como Programa" went through (#635). */
+  programSaved?: boolean
 }
 
 /** The post in place: a refusal comes back on the form, in an alert. */
@@ -508,12 +532,14 @@ function useRequestPost(refusal: SessionRequestRefusal | undefined) {
 function NewSessionForm({
   options,
   similar,
+  withPeople,
   draft,
   pick,
   search,
   note,
   refusal,
   attendees,
+  programSaved,
 }: NewSessionFormProps) {
   const asked = startingFields(draft, attendees)
   const live = useHydrated()
@@ -594,7 +620,16 @@ function NewSessionForm({
           pick={pick}
           films={live ? films : null}
         />
+        <WithPeopleFold
+          people={peopleOf(asked, withPeople)}
+          refused={refused}
+        />
         <Details options={options} asked={asked} refused={refused} />
+        <SaveProgram
+          refusal={refused}
+          saved={programSaved}
+          busy={busy !== null}
+        />
       </div>
       <RecommendBar night={night} busy={busy} today={options.today}>
         <DjSummary
@@ -844,6 +879,32 @@ function Similar({
   )
 }
 
+/** The people "Com" starts with: the draft's, or the page's `?com=`. */
+const peopleOf = (asked: Asked, withPeople: string | undefined) =>
+  asked.withPeople ?? withPeople?.split(',') ?? []
+
+/** "Com um diretor ou ator?" (#650), open with people asked or a refusal
+ * about them. */
+function WithPeopleFold({
+  people,
+  refused,
+}: {
+  people: readonly string[]
+  refused: SessionRequestRefusal | null | undefined
+}) {
+  return (
+    <Disclosure
+      summary={WITH_PEOPLE.fold}
+      open={people.length > 0 || refused === 'com'}
+    >
+      <div className="flex flex-col gap-sm">
+        <p className="text-meta text-ink-2">{WITH_PEOPLE.lead}</p>
+        <WithPeople initial={people} />
+      </div>
+    </Disclosure>
+  )
+}
+
 function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
   const { form } = SESSIONS
   const chosen = ruleChoice(asked.rule)
@@ -946,7 +1007,8 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
 
 /** The Programas (#402): each chip posts the form with `programa=`, and
  * it comes back with the Programa's Climas and Restrições marked on top
- * of what the Dono had set. None without a Programa in `presets.toml`. */
+ * of what the Dono had set; the Dono's own come last, tagged (#635). None
+ * without a Programa. */
 function Presets({
   presets,
   busy,
@@ -973,7 +1035,9 @@ function Presets({
               {preset.name}
             </Submit>
             <span className="text-meta text-ink-2">
-              {presetSummary(preset.fields)}
+              {preset.own
+                ? `${PROGRAMS.own} · ${presetSummary(preset.fields)}`
+                : presetSummary(preset.fields)}
             </span>
           </li>
         ))}
@@ -1102,6 +1166,49 @@ function ChildAndYears({ asked }: { asked: Asked }) {
   )
 }
 
+const MIN_RATING_OPTIONS = [
+  { value: '', label: SESSIONS.form.minRatingNone },
+  ...MIN_RATINGS.map((rating) => ({
+    value: String(rating),
+    label: SESSIONS.form.minRatingChoice(rating),
+  })),
+]
+
+/** The vote counts offered; one asked that is not among them (by the
+ * chat) is offered too, so editing keeps it. */
+const MIN_VOTES = [10_000, 50_000, 100_000, 500_000]
+
+const minVotesOptions = (asked: number | undefined) => [
+  { value: '', label: SESSIONS.form.minVotesNone },
+  ...[...new Set([...MIN_VOTES, ...(asked === undefined ? [] : [asked])])]
+    .toSorted((a, b) => a - b)
+    .map((votes) => ({
+      value: String(votes),
+      label: SESSIONS.form.minVotesChoice(votes),
+    })),
+]
+
+/** The Nota mínima and the votes on the IMDb, side by side (#648). */
+function Popularity({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  return (
+    <div className={grid}>
+      <SelectField
+        name="nota-minima"
+        label={form.minRating}
+        options={MIN_RATING_OPTIONS}
+        defaultValue={inputValue(asked.minRating) ?? ''}
+      />
+      <SelectField
+        name="votos-minimos"
+        label={form.minVotes}
+        options={minVotesOptions(asked.minVotes)}
+        defaultValue={inputValue(asked.minVotes) ?? ''}
+      />
+    </div>
+  )
+}
+
 export function Constraints({
   asked,
   noMoods,
@@ -1145,6 +1252,7 @@ export function Constraints({
         chosen={asked.noMoods}
       />
       <ChildAndYears asked={asked} />
+      <Popularity asked={asked} />
       <TextField
         name="idioma"
         label={form.language}

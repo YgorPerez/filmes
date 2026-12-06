@@ -5,8 +5,13 @@ import {
   isSessionNotice,
 } from '#/content/billboard-reply'
 import { within } from '#/content/form-fields'
+import {
+  readRequestOptions,
+  readSessionPage,
+  readSurprise,
+  surpriseParam,
+} from '#/content/sessions'
 import { readCartazWanted } from '#/content/household-list'
-import { readRequestOptions, readSessionPage } from '#/content/sessions'
 import { CardWanted } from '#/ui/household-list-wanted'
 import { NotFound } from '#/ui/lost'
 import { SessionAttendees } from '#/ui/session-attendees'
@@ -23,11 +28,20 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     editar: search.editar === 'presentes' ? ('presentes' as const) : undefined,
     // Hoje é este from the Votos so far (#398).
     sugestao: search.sugestao === 'sim' ? ('sim' as const) : undefined,
+    // Surpreenda-me: `sim`, or the films drawn so far (#652).
+    surpresa:
+      typeof search.surpresa === 'string' && surpriseParam(search.surpresa)
+        ? search.surpresa
+        : undefined,
     erroPresentes: isAttendeeEditRefusal(search.erroPresentes)
       ? search.erroPresentes
       : undefined,
   }),
-  loaderDeps: ({ search }) => ({ nota: search.nota, editar: search.editar }),
+  loaderDeps: ({ search }) => ({
+    nota: search.nota,
+    editar: search.editar,
+    surpresa: search.surpresa,
+  }),
   // A post loads the page again itself, once (`useFetchForm`). A Sessão
   // that does not exist is the 404 (status and page), not a page that
   // says so.
@@ -42,7 +56,19 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     const wanted = page?.billboard
       ? await readCartazWanted({ data: page.billboard.household ?? null })
       : []
-    return { page, editing, people: options?.people ?? null, wanted }
+    const surprise =
+      deps.surpresa && page?.session.open
+        ? await readSurprise({
+            data: { session: params.sessao, after: deps.surpresa },
+          })
+        : null
+    return {
+      page,
+      editing,
+      people: options?.people ?? null,
+      surprise,
+      wanted,
+    }
   },
   component: SessionRoute,
   notFoundComponent: () => <NotFound what="session" />,
@@ -59,7 +85,7 @@ function wordsParam(value: unknown): string[] | undefined {
 
 function SessionRoute() {
   const { feito, erro, palavra, erroPresentes, sugestao } = Route.useSearch()
-  const { page, editing, people, wanted } = Route.useLoaderData()
+  const { page, editing, people, surprise, wanted } = Route.useLoaderData()
   const { sessao } = Route.useParams()
   if (page && editing)
     return (
@@ -83,6 +109,7 @@ function SessionRoute() {
         refusal={erro}
         words={palavra}
         suggest={sugestao === 'sim'}
+        surprise={surprise}
       />
     </CardWanted.Provider>
   )

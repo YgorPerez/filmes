@@ -5,8 +5,8 @@
 import { pyStrip } from '../compat/text.ts'
 import { csvRow } from '../export/csv.ts'
 import { pyDecodeUtf8 } from '../compat/utf8.ts'
-import { engineError } from '../runtime/EngineError.ts'
 import { CsvDictReader, CsvError } from './csv.ts'
+import { invalid } from './imdb-ratings.ts'
 import { Zip, ZipError } from './zip.ts'
 
 /** The GDPR export's films (and, in old exports, episodes with no show id,
@@ -18,10 +18,7 @@ const RATINGS = /^ratings-[a-z0-9-]*votes\.csv$/
 export const MOVIES = 'movies.json'
 export const SHOWS = 'shows.json'
 
-export const TCONST = /^tt[0-9]+$/
 const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/
-
-export const invalid = (message: string) => engineError('invalid_file', message)
 
 export const baseName = (path: string): string => path.split('/').at(-1) ?? path
 

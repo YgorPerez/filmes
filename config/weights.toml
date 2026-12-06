@@ -146,6 +146,13 @@ top = 5
 max_films = 10
 prior = 2
 
+[stats]
+# Os 250 de maior nota (#617, e a prateleira da Galeria do #658): os
+# `top_rated_size` filmes de maior nota no IMDb do Catálogo entre os que têm ao
+# menos `top_rated_min_votes` votos.
+top_rated_min_votes = 25000
+top_rated_size = 250
+
 [bet]
 # A Aposta (#178): a vaga `position` da Recomendação (0 desliga) vai para um
 # Candidato que a Regra deixou de fora, com Nota prevista média de pelo menos

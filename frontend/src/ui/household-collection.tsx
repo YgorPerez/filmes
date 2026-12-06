@@ -1,0 +1,155 @@
+import {
+  householdCollectionPath,
+  type CollectionNotice,
+  type CollectionRefusal,
+} from '#/content/household-collection'
+import type { CollectionFilm } from '#/platform/household-collection'
+import { COLLECTION } from './household-collection.copy'
+import { buttonVariants } from './kit/button-variants'
+import { Option } from './kit/option'
+import { PostForm } from './kit/post-form'
+import { Alert, Notice } from './kit/status'
+import { TargetField } from './person-parts'
+
+// A Casa's Coleção (#656), on its page after the Serviços: the films it
+// has on disc or as a file, which Só o que temos lets through even with no
+// streaming offer. Each film says how the Casa has it and has its "Tirar";
+// under them the Catálogo search and disco or arquivo put one more in
+// (a film it has already only changes the format). Each form is a plain
+// post to `/casas/<slug>/colecao`, so it works before the JavaScript.
+
+/** One film: its title, how the Casa has it, and "Tirar". */
+function FilmRow({
+  household,
+  film,
+}: {
+  household: string
+  film: CollectionFilm
+}) {
+  const title = COLLECTION.titled(film.title, film.year)
+  return (
+    <li className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
+      <span className="flex min-w-0 flex-1 basis-[200px] flex-wrap items-baseline gap-x-sm">
+        <span className="font-display text-row-title">{title}</span>
+        <span className="text-meta text-ink-2">
+          {COLLECTION.formats[film.format]}
+        </span>
+      </span>
+      <PostForm
+        action={householdCollectionPath(household)}
+        label={COLLECTION.removeLabel(film.title)}
+      >
+        {(busy) => (
+          <>
+            <input type="hidden" name="acao" value="tirar" />
+            <input type="hidden" name="filme" value={film.film} />
+            <button
+              type="submit"
+              disabled={busy}
+              aria-label={busy ? undefined : COLLECTION.removeLabel(film.title)}
+              className={buttonVariants({ variant: 'option' })}
+            >
+              {busy ? COLLECTION.removing : COLLECTION.remove}
+            </button>
+          </>
+        )}
+      </PostForm>
+    </li>
+  )
+}
+
+/** The Catálogo search and the format: one more film. */
+function AddForm({ household }: { household: string }) {
+  return (
+    <PostForm
+      action={householdCollectionPath(household)}
+      label={COLLECTION.addLabel}
+      className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg"
+    >
+      {(busy) => (
+        <>
+          <input type="hidden" name="acao" value="por" />
+          <TargetField name="filme" label={COLLECTION.film} scope="films" />
+          <fieldset className="flex flex-col gap-sm">
+            <legend className="mb-sm font-display text-field-label">
+              {COLLECTION.format}
+            </legend>
+            <div className="flex flex-wrap gap-sm">
+              {(['disco', 'arquivo'] as const).map((value) => (
+                <Option
+                  key={value}
+                  type="radio"
+                  name="formato"
+                  value={value}
+                  defaultChecked={value === 'disco'}
+                >
+                  {COLLECTION.formatChoices[value]}
+                </Option>
+              ))}
+            </div>
+          </fieldset>
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonVariants({
+              variant: 'commit',
+              className: 'self-start',
+            })}
+          >
+            {busy ? COLLECTION.adding : COLLECTION.add}
+          </button>
+        </>
+      )}
+    </PostForm>
+  )
+}
+
+/** The Coleção of the Casa `household`. `films` is null when it could not
+ * be read: the page says so, without the forms. */
+export function HouseholdCollectionSection({
+  household,
+  films,
+  notice,
+  refusal,
+}: {
+  household: string
+  films: readonly CollectionFilm[] | null
+  /** What the last post of the section did. */
+  notice?: CollectionNotice
+  refusal?: CollectionRefusal
+}) {
+  return (
+    <section
+      id="colecao"
+      aria-labelledby="colecao-titulo"
+      className="flex scroll-mt-2xl flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
+      <div className="flex flex-col gap-xs">
+        <h2 id="colecao-titulo" className="font-display text-title">
+          {COLLECTION.title}
+        </h2>
+        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+          {COLLECTION.lead}
+        </p>
+      </div>
+      {notice && <Notice>{COLLECTION.notices[notice]}</Notice>}
+      {refusal && <Alert>{COLLECTION.refusals[refusal]}</Alert>}
+      {films === null ? (
+        <Alert>{COLLECTION.unavailable}</Alert>
+      ) : (
+        <>
+          {films.length === 0 ? (
+            <p className="text-meta text-ink-2">{COLLECTION.empty}</p>
+          ) : (
+            <ul aria-label={COLLECTION.title} className="flex flex-col">
+              {films.map((film) => (
+                <FilmRow key={film.film} household={household} film={film} />
+              ))}
+            </ul>
+          )}
+          <AddForm household={household} />
+        </>
+      )}
+    </section>
+  )
+}

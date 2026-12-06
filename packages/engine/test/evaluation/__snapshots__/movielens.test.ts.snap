@@ -411,6 +411,10 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
           "people": 0.1,
         },
       },
+      "stats": {
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
+      },
       "strength": {
         "multiplier": {
           "guess": 0,
@@ -883,6 +887,10 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
           "people": 0.1,
         },
       },
+      "stats": {
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
+      },
       "strength": {
         "multiplier": {
           "guess": 0,
@@ -1352,6 +1360,10 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
           "neighbors": 0.2,
           "people": 0.1,
         },
+      },
+      "stats": {
+        "topRatedMinVotes": 25000,
+        "topRatedSize": 250,
       },
       "strength": {
         "multiplier": {

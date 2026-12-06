@@ -7,6 +7,7 @@ import {
   type ImportNotice,
   type ImportRefusal,
 } from '#/content/import-action'
+import type { CsvPreviewer } from '#/content/csv-map'
 import { personPath, QUEUE_PATH } from '#/content/paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './kit/field'
@@ -16,6 +17,7 @@ import { Icon } from './kit/icon'
 import { FoldRow } from './kit/fold-row'
 import { PostAnswers, PostForm } from './kit/post-form'
 import { usePostedFeedback } from './kit/posted-feedback'
+import { CsvMapper } from './csv-mapper'
 import { ImportsFrame } from './imports'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
 import { Slip } from './kit/slip'
@@ -85,12 +87,15 @@ export function PersonImportsScreen({
   done,
   refusal,
   refusedIn,
+  previewCsv,
 }: {
   slug: string
   page: PersonImportsView | 'unknown' | null
   done?: ImportDoneView
   refusal?: ImportRefusal
   refusedIn?: FormName
+  /** "Outro CSV"'s preview (#645); without it, the page has no mapper. */
+  previewCsv?: CsvPreviewer
 }) {
   const own = typeof page === 'object' && page?.own === true
   const name = typeof page === 'object' && page !== null ? page.name : slug
@@ -108,6 +113,7 @@ export function PersonImportsScreen({
             refusal={refusal}
             refusedIn={refusedIn}
             feedback={feedback}
+            previewCsv={previewCsv}
           />
         )}
       </ImportsFrame>
@@ -124,6 +130,7 @@ function ImportsPage({
   refusal,
   refusedIn,
   feedback,
+  previewCsv,
 }: {
   slug: string
   page: PersonImportsView
@@ -131,6 +138,7 @@ function ImportsPage({
   refusal?: ImportRefusal
   refusedIn?: FormName
   feedback: Ref<HTMLDivElement>
+  previewCsv?: CsvPreviewer
 }) {
   const inForm = refusal ? refusedForm(refusal, refusedIn) : undefined
   /** The refusal of `form`, when it is the one refused. */
@@ -141,6 +149,7 @@ function ImportsPage({
       page={page}
       refusedOf={refusedOf}
       feedback={inForm ? feedback : undefined}
+      previewCsv={previewCsv}
     />
   )
   return (
@@ -221,12 +230,15 @@ function Forms({
   page,
   refusedOf,
   feedback,
+  previewCsv,
 }: {
   slug: string
   page: PersonImportsView
   refusedOf: Refused
   feedback?: Ref<HTMLDivElement>
+  previewCsv?: CsvPreviewer
 }) {
+  const csvRefused = refusedOf('csv')
   const traktRefused = refusedOf('trakt')
   const otherRefused = refusedOf('outro')
   return (
@@ -247,6 +259,13 @@ function Forms({
         zipOpen={refusedOf('trakt-zip') !== undefined}
       />
       <OtherSites slug={slug} refused={otherRefused} />
+      {previewCsv && (
+        <CsvMapper
+          slug={slug}
+          preview={previewCsv}
+          refused={csvRefused && COPY.refusals[csvRefused]}
+        />
+      )}
     </div>
   )
 }
@@ -345,6 +364,7 @@ const SITE_OF: Readonly<Record<string, FilmSource>> = {
   imdb: 'imdb',
   simkl: 'simkl',
   tvtime: 'tvtime',
+  netflix: 'netflix',
 }
 
 /** What removing the import takes from her films (#348): her films of its
@@ -456,6 +476,12 @@ function Waiting({
  * same one as Letterboxd's (#300). */
 function resolvedFrom(page: PersonImports): Resolved {
   const kinds = new Set(page.imports.map(({ kind }) => kind))
+  const letterboxd = kinds.has('letterboxd') || kinds.has('letterboxd-rss')
+  // Only another CSV's titles went through it (#645), or only Netflix's
+  // (#644).
+  if (kinds.has('csv') && !letterboxd && !kinds.has('tvtime')) return 'csv'
+  if (kinds.has('netflix') && !letterboxd && !kinds.has('tvtime'))
+    return 'netflix'
   if (!kinds.has('tvtime')) return 'letterboxd'
   return kinds.has('letterboxd') || kinds.has('letterboxd-rss')
     ? 'both'
@@ -561,6 +587,8 @@ const SITES = [
   ['imdb', 'IMDb'],
   ['simkl', 'Simkl'],
   ['tvtime', 'TV Time'],
+  ['csv', 'Outro CSV'],
+  ['netflix', 'Netflix'],
 ] as const
 
 /** One line per other site that gave a film or left one out, counted by

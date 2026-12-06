@@ -97,6 +97,7 @@ import { sessionRedoRequest } from './redo-request.ts'
 import { shortfallOf } from './shortfall.ts'
 import { yesFromEveryVoter } from './votes.ts'
 import { versionWarnings } from './warnings.ts'
+import { withHouseholdCollection } from './household-collection.ts'
 
 /** An edit of a version that is no longer the current one. */
 const STALE_EDIT = 'a Sessão mudou; tente de novo'
@@ -565,7 +566,12 @@ const recommendInSession = (
   EngineServices | Run
 > =>
   Effect.gen(function* () {
-    const { request, household } = yield* withHousehold(given)
+    const fromHousehold = yield* withHousehold(given)
+    const { household } = fromHousehold
+    const request = yield* withHouseholdCollection(
+      fromHousehold.request,
+      household?.slug,
+    )
     const requested = yield* requestCount(request)
     const { keep, session } = yield* checkSessionRequest(request)
     const { today } = yield* Run

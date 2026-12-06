@@ -17,11 +17,11 @@ import {
   baseName,
   csvText,
   field,
-  invalid,
   isTvTimeBackup,
   MOVIES,
   SHOWS,
 } from './tvtime-zip.ts'
+import { invalid } from './imdb-ratings.ts'
 import { zipStored } from './zip-write.ts'
 import { Zip, ZipError } from './zip.ts'
 

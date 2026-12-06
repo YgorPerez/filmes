@@ -12,6 +12,7 @@ import {
   sessionDeletePath,
 } from '#/content/session-paths'
 import { sessionEditPath } from '#/content/session-edit'
+import { ownerPredictionBreakdown } from '#/content/prediction-breakdown'
 import type { CartazPage } from '#/platform/billboard'
 import type { PageReading } from '#/platform/reading'
 import type { SessionItem } from '#/platform/sessions'
@@ -30,11 +31,14 @@ import { ChosenReactions } from './billboard-chosen'
 import { Icon } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
+import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SeenCheck } from './seen-check'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { ShareSessionLink } from './session-link-share'
+import { SessionSurprise, type Surprise } from './session-surprise'
+import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
 import { FilmTitle } from './kit/film-title'
@@ -230,19 +234,22 @@ export function SessionList({
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
  * not take; `suggest`, that the Dono asked for Hoje é este from the Votos
- * so far (#398). No Voltar: the Sessões tab is the way back (#272). */
+ * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). No
+ * Voltar: the Sessões tab is the way back (#272). */
 export function SessionScreen({
   page,
   notice,
   refusal,
   words,
   suggest = false,
+  surprise = null,
 }: {
   page: CartazPage | 'unknown' | null
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
   suggest?: boolean
+  surprise?: Surprise | null
 }) {
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl pt-xl pb-3xl">
@@ -258,6 +265,7 @@ export function SessionScreen({
           refusal={refusal}
           words={words}
           suggest={suggest}
+          surprise={surprise}
         />
       )}
     </main>
@@ -799,11 +807,13 @@ function SessionBillboard({
   sent,
   unread,
   sessionLink,
+  joinCode,
 }: {
   id: string
   open: boolean
   shelf: CartazPage['billboard']
   sessionLink: CartazPage['sessionLink']
+  joinCode: CartazPage['joinCode']
   post: {
     onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
     busy: string | null
@@ -813,43 +823,50 @@ function SessionBillboard({
 }) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
-    <Billboard
-      billboard={shelf}
-      action={`${sessionPath(id)}/responder`}
-      post={{
-        onSubmit: post.onSubmit,
-        busy: post.busy !== null,
-        sending: post.busy === '',
-      }}
-      sent={sent}
-      unread={unread}
-      // Closed, the label is above the tape given back (#346).
-      request={open}
-      sessionLink={sessionLink}
-      after={
-        open && (
-          <p className="flex flex-wrap items-center gap-sm text-ink-2">
-            {SESSIONS.session.seenIt} <FeedbackLink session={id} />
-          </p>
-        )
-      }
-    />
+    <PredictionBreakdownLoader value={ownerPredictionBreakdown}>
+      <Billboard
+        billboard={shelf}
+        action={`${sessionPath(id)}/responder`}
+        post={{
+          onSubmit: post.onSubmit,
+          busy: post.busy !== null,
+          sending: post.busy === '',
+        }}
+        sent={sent}
+        unread={unread}
+        // Closed, the label is above the tape given back (#346).
+        request={open}
+        sessionLink={sessionLink}
+        joinCode={joinCode}
+        after={
+          open && (
+            <p className="flex flex-wrap items-center gap-sm text-ink-2">
+              {SESSIONS.session.seenIt} <FeedbackLink session={id} />
+            </p>
+          )
+        }
+      />
+    </PredictionBreakdownLoader>
   )
 }
 
-/** Hoje é este (#398) over the Cartaz: Confirmar and the ask only for a
- * Dono among the Presentes (the one who looks, "Você"). */
+/** Hoje é este (#398) over the Cartaz, after Todos toparam (#647):
+ * Confirmar and the ask only for a Dono among the Presentes (the one who
+ * looks, "Você"), and for her, before it is confirmed, Surpreenda-me
+ * (#652). */
 function Tonight({
   id,
   billboard,
   tonight,
   suggest,
+  surprise,
   post,
 }: {
   id: string
   billboard: NonNullable<CartazPage['billboard']>
   tonight: NonNullable<NonNullable<CartazPage['billboard']>['tonight']>
   suggest: boolean
+  surprise: Surprise | null
   post: {
     onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
     busy: string | null
@@ -860,18 +877,36 @@ function Tonight({
   const waiting = billboard.attendees
     .filter((person) => missing.has(person.slug))
     .map((person) => (person.owner ? 'você' : person.name))
+  const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
+  const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
   return (
-    <SessionTonight
-      tonight={tonight}
-      waiting={waiting}
-      shown={waiting.length === 0 || (attends && suggest)}
-      confirm={attends ? { action: `${sessionPath(id)}/hoje`, post } : null}
-      ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
-      feedback={feedbackPath(id)}
-      details={
-        billboard.films.find((f) => f.id === tonight.film)?.details ?? null
-      }
-    />
+    <>
+      {allYes && (
+        <SessionAllYes
+          film={allYes.id}
+          title={allYes.title}
+          confirm={confirm}
+        />
+      )}
+      <SessionTonight
+        tonight={tonight}
+        waiting={waiting}
+        shown={waiting.length === 0 || (attends && suggest)}
+        confirm={confirm}
+        ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
+        feedback={feedbackPath(id)}
+        details={
+          billboard.films.find((f) => f.id === tonight.film)?.details ?? null
+        }
+      />
+      {confirm && !tonight.confirmed && (
+        <SessionSurprise
+          page={sessionPath(id)}
+          surprise={surprise}
+          confirm={confirm}
+        />
+      )}
+    </>
   )
 }
 
@@ -881,12 +916,14 @@ function SessionView({
   refusal,
   words,
   suggest,
+  surprise,
 }: {
   page: CartazPage
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
   suggest: boolean
+  surprise: Surprise | null
 }) {
   const s = page.session
   const billboard = page.billboard
@@ -925,6 +962,7 @@ function SessionView({
           billboard={billboard}
           tonight={billboard.tonight}
           suggest={suggest}
+          surprise={surprise}
           post={{ onSubmit, busy }}
         />
       )}
@@ -941,6 +979,7 @@ function SessionView({
           }
           unread={unreadOf(asking, editing, unreadWords, setEditing)}
           sessionLink={page.sessionLink}
+          joinCode={page.joinCode}
         />
       </ClosedShelf>
     </>

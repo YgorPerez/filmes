@@ -113,10 +113,12 @@ async function regenerating(host: Host) {
 function Cartaz({
   billboard,
   sessionLink,
+  joinCode,
   host,
 }: {
   billboard: BillboardModel
   sessionLink: string | null
+  joinCode: string | null
   host: Host
 }) {
   const [sent, setSent] = useState(false)
@@ -138,6 +140,7 @@ function Cartaz({
       layout={layoutOf(host)}
       onExpand={host.fullscreen}
       sessionLink={sessionLink}
+      joinCode={joinCode}
     />
   )
 }
@@ -210,6 +213,7 @@ export function BillboardView({
             key={`${shown.billboard.session}:${shown.billboard.version}`}
             billboard={shown.billboard}
             sessionLink={shown.sessionLink}
+            joinCode={shown.joinCode}
             host={host}
           />
         </>

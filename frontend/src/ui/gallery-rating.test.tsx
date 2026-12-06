@@ -155,6 +155,11 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     expect(screen.getByRole('status').textContent).toBe('6 filmes gravados.')
 
     rerender(
+      <GalleryRatingScreen view={TEO} search={{ pessoa: 'teo', feito: 1 }} />,
+    )
+    expect(screen.getByRole('status').textContent).toBe('1 filme gravado.')
+
+    rerender(
       <GalleryRatingScreen
         view={TEO}
         search={{ pessoa: 'teo', erro: 'alvo' }}

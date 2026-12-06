@@ -28,14 +28,13 @@ import {
   csvText,
   dayOf,
   field,
-  invalid,
   jsonList,
   jsonMember,
   keptCsv,
   ratingsReader,
-  TCONST,
   voteLevel,
 } from './tvtime-zip.ts'
+import { TCONST, invalid } from './imdb-ratings.ts'
 import type { Zip } from './zip.ts'
 
 /** A show as the backup names it. */

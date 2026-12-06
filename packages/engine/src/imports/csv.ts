@@ -41,10 +41,14 @@ export class CsvReader {
   private fieldLength = 0
 
   private readonly strict: boolean
+  private readonly delimiter: string
 
-  constructor(text: string, strict = true) {
+  /** `delimiter` is the dialect's: a comma, or the `;` or tab of a
+   * spreadsheet's export (#645). */
+  constructor(text: string, strict = true, delimiter = ',') {
     this.lines = lines(text)
     this.strict = strict
+    this.delimiter = delimiter
   }
 
   private save() {
@@ -82,7 +86,7 @@ export class CsvReader {
         return
       case 'in_field':
         if (newline || char === EOL) this.endOfLine(char)
-        else if (char === ',') {
+        else if (char === this.delimiter) {
           this.save()
           this.state = 'start_field'
         } else this.add(char)
@@ -96,11 +100,12 @@ export class CsvReader {
         if (char === '"') {
           this.add(char)
           this.state = 'in_quoted_field'
-        } else if (char === ',') {
+        } else if (char === this.delimiter) {
           this.save()
           this.state = 'start_field'
         } else if (newline || char === EOL) this.endOfLine(char)
-        else if (this.strict) throw new CsvError(`',' expected after '"'`)
+        else if (this.strict)
+          throw new CsvError(`'${this.delimiter}' expected after '"'`)
         else {
           this.add(char)
           this.state = 'in_field'
@@ -120,7 +125,7 @@ export class CsvReader {
   private startField(char: string | null) {
     if (char === '\n' || char === '\r' || char === EOL) this.endOfLine(char)
     else if (char === '"') this.state = 'in_quoted_field'
-    else if (char === ',') this.save()
+    else if (char === this.delimiter) this.save()
     else {
       this.add(char)
       this.state = 'in_field'
@@ -167,8 +172,8 @@ export class CsvDictReader {
   private readonly reader: CsvReader
   private header: readonly string[] | null | undefined
 
-  constructor(text: string) {
-    this.reader = new CsvReader(text)
+  constructor(text: string, delimiter = ',') {
+    this.reader = new CsvReader(text, true, delimiter)
   }
 
   get fieldnames(): readonly string[] | null {

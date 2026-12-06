@@ -894,7 +894,11 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
   expect(
     sheet.getByRole('link', { name: '7,6 IMDb · 12 mil votos' }),
   ).toHaveProperty('href', 'https://www.imdb.com/title/tt9000101/')
-  expect(sheet.getByRole('link', { name: 'trailer' })).toBeTruthy()
+  // The trailer plays in place, nothing of YouTube before the tap (#636).
+  expect(
+    sheet.getByRole('button', { name: 'Ver o trailer de O Farol de Areia' }),
+  ).toBeTruthy()
+  expect(document.querySelector('iframe')).toBeNull()
   expect(sheet.getByText('Vencedor do Oscar de Melhor Fotografia')).toBeTruthy()
   expect(sheet.getByText('93% no Rotten Tomatoes')).toBeTruthy()
   expect(

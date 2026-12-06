@@ -49,6 +49,7 @@ import type {
 } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/critics.ts'
 import { NOMINATION_SOURCE } from '../recommendation/nomination.ts'
+import { IN_COLLECTION } from '../recommendation/constraints/only-ours.ts'
 import { AWARDS_TABLE } from '../recommendation/signals/awards.ts'
 import { canSeeSession } from '../people/visibility.ts'
 import { CURATED_LISTS_TABLE } from '../recommendation/signals/curated-lists.ts'
@@ -74,6 +75,7 @@ import {
   storedTonight,
   writeSession,
 } from './file.ts'
+import { newJoinCode } from './join-code.ts'
 import { sessionOrder } from './order.ts'
 import type { Shortfall } from './shortfall.ts'
 
@@ -197,6 +199,10 @@ export const recommendationFields = (
           const nomination = f.filmLines.find(
             (line) => line.source === NOMINATION_SOURCE,
           )?.text
+          // "na coleção da Casa" (#656), from Só o que temos.
+          const collection = f.filmLines.some(
+            (line) => line.person === null && line.text === IN_COLLECTION,
+          )
           return {
             position: f.position,
             id: f.id,
@@ -217,6 +223,7 @@ export const recommendationFields = (
             ...(householdList !== undefined && {
               household_list: householdList,
             }),
+            ...(collection && { collection: IN_COLLECTION }),
             // The Nota prevista the Cartaz shows (#175), kept with the
             // version so an old version's Cartaz does not move when the
             // neighbours do. Only the calibrated value (#210).
@@ -353,6 +360,8 @@ export const openSession = (
               'opened_at',
               new Date(yield* Clock.currentTimeMillis).toISOString(),
             ],
+            // Typed on `/participar` instead of the link (#646).
+            ['join_code', yield* newJoinCode],
           ])
           yield* syncSession(db, id, front)
           yield* writeSession(

@@ -5,8 +5,8 @@
 // (`service-worker-push.js`): the title, the body, the address it opens
 // and the tag that makes a newer Aviso of the Session replace the older.
 // The address is the Como foi page of the Pessoa, signed today, Contar
-// como foi of the Session, or the Session link with her chosen (the
-// Convite, #585). Without the VAPID key or the site's origin the sender
+// como foi of the Session, the Session link with her chosen (the Convite,
+// #585), or the film's page (the Chegou, #657). Without the VAPID key or the site's origin the sender
 // does not start, and no Convite goes. The Convites of a Session go right
 // after the commit that opened it or changed its Presentes, in the
 // background (`inviteAttendees`). Server only.
@@ -19,6 +19,7 @@ import {
   type NotificationRun,
   type NotificationSend,
 } from '@filmes/engine'
+import { filmPath } from '#/content/releases-address'
 import { feedbackPath } from '#/content/session-paths'
 import { appEngine, logEngineError } from './engine'
 import { quickReactionLink } from './quick-reaction'
@@ -52,6 +53,8 @@ async function addressOf(
 ): Promise<string | null> {
   const origin = serverEnv(env).APP_ORIGIN
   if (!origin) return null
+  if (notification.target === 'film')
+    return new URL(filmPath(notification.film), origin).href
   if (notification.target === 'sessionLink')
     return signedSessionLink(
       notification.session,

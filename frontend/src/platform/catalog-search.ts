@@ -34,7 +34,11 @@ function answerOf<A>(
   return { query, refused: 'indisponivel' }
 }
 
-/** Searches as the screen's scope asks: films only, or every kind. */
+/** The kinds each scope searches; every kind when absent. */
+const KINDS = { films: ['film'], people: ['person'], all: undefined } as const
+
+/** Searches as the screen's scope asks: films only, people only (Com,
+ * #650), or every kind. */
 export const catalogSearch = async (
   run: Engine['run'],
   query: string,
@@ -43,7 +47,7 @@ export const catalogSearch = async (
   answerOf(
     query,
     await run(
-      searchCatalog({ query, ...(scope === 'films' && { kinds: ['film'] }) }),
+      searchCatalog({ query, ...(KINDS[scope] && { kinds: KINDS[scope] }) }),
     ),
   )
 
