@@ -10,6 +10,7 @@ import { imdb, letterboxd, simkl, trakt } from './imports.ts'
 import { modelTags } from './model-tags.ts'
 import { people } from './people.ts'
 import { realCatalog } from './real-catalog.ts'
+import { searchIndex } from './search-index.ts'
 import { sessions } from './sessions.ts'
 import { similarity } from './similarity.ts'
 import { subgenres } from './subgenres.ts'
@@ -25,6 +26,7 @@ export const STEPS: ReadonlyArray<Step> = [
   csvTables,
   filmSeries,
   titles,
+  searchIndex,
   letterboxd,
   trakt,
   imdb,
