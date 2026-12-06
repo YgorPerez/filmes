@@ -312,6 +312,9 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "group": {
         "weight": 0.05,
       },
+      "householdList": {
+        "weight": 0.2,
+      },
       "imdbRating": {
         "weight": 0.3,
       },
@@ -429,6 +432,9 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "utility": {
         "k": 1,
         "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
       },
     },
   },
@@ -772,6 +778,9 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "group": {
         "weight": 0.05,
       },
+      "householdList": {
+        "weight": 0.2,
+      },
       "imdbRating": {
         "weight": 0.3,
       },
@@ -889,6 +898,9 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "utility": {
         "k": 1,
         "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
       },
     },
   },
@@ -1230,6 +1242,9 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "group": {
         "weight": 0.05,
       },
+      "householdList": {
+        "weight": 0.2,
+      },
       "imdbRating": {
         "weight": 0.3,
       },
@@ -1347,6 +1362,9 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "utility": {
         "k": 1,
         "maxEvidence": 5,
+      },
+      "watchProviders": {
+        "reach": 200,
       },
     },
   },

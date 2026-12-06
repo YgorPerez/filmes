@@ -20,6 +20,7 @@ const fields = recommend.input.pick({
   noViolence: true,
   noMoods: true,
   onlyMoods: true,
+  watchlistOnly: true,
   similar: true,
   seriesOrder: true,
   exceptions: true,

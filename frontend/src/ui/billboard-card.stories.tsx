@@ -4,8 +4,11 @@
 // with a Presente without a Fato, and six Presentes on a phone; the
 // trailer link, and a film without one; a synopsis only in English; a film the Dono saw before, whose
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
-// it on a phone's case, and four Presentes; the ClassInd badge and the
-// compact Ficha técnica, its fold opened, and a film with neither (#572).
+// it on a phone's case, and four Presentes; where to watch it, and no
+// offer in Brazil (#482); a film a Presente nominated (#506); a film on
+// the Lista da Casa, with its "Queremos ver" pill (#502); the ClassInd
+// badge and the compact Ficha técnica, its fold opened, and a film with
+// neither (#572).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
@@ -14,6 +17,10 @@ import { MODEL } from './billboard.fixture'
 import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 import type { FilmMarks } from './billboard-marks'
 import type { BillboardPerson } from '@filmes/engine'
+import { NO_OFFER, WITH_LOGOS } from './watch-providers.fixture'
+import { CASA_LIST } from './household-list.fixture'
+import { WANTED_COPY } from './household-list.copy'
+import { CardWanted } from './household-list-wanted'
 
 // A poster drawn here, so no story reaches the network for TMDB's.
 const POSTER =
@@ -71,6 +78,44 @@ export const WithMarks: Story = {
     const swap = canvas.getByRole('button', { name: 'Trocar' })
     await userEvent.click(swap)
     await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** On the Lista da Casa of the Session's Casa (#502): the line, and the
+ * pill pressed. */
+export const OnTheCasaList: Story = {
+  args: {
+    film: {
+      ...FILM,
+      id: CASA_LIST.films[0]!,
+      householdList: 'na lista da Casa (Iara pôs)',
+    },
+  },
+  decorators: [
+    (Story) => (
+      <CardWanted.Provider value={{ lists: [CASA_LIST], back: '/sessoes/x' }}>
+        <Story />
+      </CardWanted.Provider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('na lista da Casa (Iara pôs)')).toBeVisible()
+    await expect(
+      canvas.getByRole('button', {
+        name: WANTED_COPY.toggleLabel('Casa do Bruno', true),
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** Teo nominated it on the link (#506). */
+export const Nominated: Story = {
+  args: { film: { ...FILM, nomination: 'indicado por Teo' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('indicado por Teo'),
+    ).toBeVisible()
   },
 }
 
@@ -402,6 +447,22 @@ export const FourPresentes: Story = {
     await expect(a.top).toBeLessThanOrEqual(b.top)
     await expect(a.top === b.top ? a.left < b.left : true).toBe(true)
   },
+}
+
+/** Where to watch it in Brazil, under the header (#482). */
+export const WhereToWatch: Story = {
+  args: { film: { ...FILM, watchProviders: WITH_LOGOS } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('img', { name: 'Netflix' }),
+    ).toBeVisible()
+  },
+}
+
+/** TMDB knows it, with no offer in Brazil. */
+export const NowhereToWatch: Story = {
+  args: { film: { ...FILM, watchProviders: NO_OFFER } },
 }
 
 /** The ClassInd in the chips and the compact Ficha técnica, its fold

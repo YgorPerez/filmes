@@ -27,6 +27,7 @@ describe('the server', () => {
         'search_catalog',
         'film_details',
         'person',
+        'household',
         'record_seen',
         'import',
         'import_queue',

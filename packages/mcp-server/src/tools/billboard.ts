@@ -50,7 +50,7 @@ export default defineTool({
   description:
     'O Cartaz da Recomendação gravada numa Sessão, como dados: `billboard` traz o topo (`request.who` e `request.parts`, ' +
     'a leitura do pedido), os Presentes (`attendees`, com "Você" para o Dono), o que saiu na versão (`dropped`, com `reason`) e um card ' +
-    'por filme em `films` (position, title, originalTitle, poster, imdbRatingText, votesText, chips, synopsis (a primeira frase da sinopse do TMDB em português; sem ela, a em inglês, com `synopsisLanguage: "en"`), `trailer`, o link do trailer oficial no YouTube quando há, `new` quando o filme entrou nesta versão (o Cartaz não marca, só conta), ' +
+    'por filme em `films` (position, title, originalTitle, poster, imdbRatingText, votesText, chips, synopsis (a primeira frase da sinopse do TMDB em português; sem ela, a em inglês, com `synopsisLanguage: "en"`), `trailer`, o link do trailer oficial no YouTube quando há, `watchProviders`, onde assistir no Brasil (dados da JustWatch pelo TMDB: `flatrate` assinatura, `free` grátis, `ads` grátis com anúncios, `rent` aluguel e `buy` compra, cada serviço com id, name e logo, e `link`, a página do TMDB que leva à JustWatch; tudo vazio quando não há oferta no Brasil, ausente quando o TMDB não conhece o filme ou está sem chave), `new` quando o filme entrou nesta versão (o Cartaz não marca, só conta), ' +
     '`lines` com a Evidência mais forte de cada Presente, `coverage`, `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela), `cast` (os 3 primeiros do elenco), `details` (a Ficha técnica inteira do filme, a mesma de `film_details`, que o card do Cartaz mostra) e `predictedRatings`, a Nota prevista de 1 a 10 de cada Presente que tem uma, ' +
     'como a versão gravou; numa Sessão com Feedback, o Filme escolhido traz `reactions`, a Nota prevista gravada de cada Presente ao lado da nota (de 1 a 10) ou do Relato dela; se nenhum card mostra o Filme escolhido (fora da Recomendação ou fora de `films`), ele vem em `chosen`, com id, title, year, `details` e as mesmas `reactions`). Com `films`, o Cartaz traz só esses, na ordem dada e ' +
     'numerados de 1 em diante, e a Sessão guarda a lista como mostrada, para o Feedback registrar a posição do Filme escolhido nela. ' +
@@ -62,7 +62,7 @@ export default defineTool({
     'o Cartaz abre com "Nada agradou? O que vocês querem hoje?" acima da lista; no chat, pergunte ao Dono o que eles querem hoje antes de refazer. ' +
     'Com um Presente abaixo do mínimo de Notas, `seenCheck` traz a lista Quem já viu? dele, como em `recommend`; grave a resposta com `record_seen`. ' +
     'Com a Sessão aberta, `billboard.tonight` traz Hoje é este: o primeiro filme da ordem do grupo com os Votos de agora (antes de qualquer Voto, o da ordem atual; `film`, `title`), o Motivo (`reason`), ' +
-    '`waiting` (quem ainda não votou) e `confirmed` (um Dono já confirmou com `confirm_tonight`). ' +
+    '`waiting` (quem ainda não votou), `confirmed` (um Dono já confirmou com `confirm_tonight`) e `watchProviders`, o mesmo do card dele, quando há. ' +
     'Ao apresentar o Cartaz no chat, a linha de cada filme cita o `text` de `predictedRatings`, na ordem de `attendees`: ' +
     '"Fronteira (2008) — previsto: Ana 8,3, Bruno 7,1", com "Você" para o Dono; Presente sem Nota prevista fica fora da lista, ' +
     'e filme sem nenhuma não tem "previsto". ' +

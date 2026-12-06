@@ -617,6 +617,13 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_required: 'nome',
   name_too_long: 'nome',
   not_guest: 'indisponivel',
+  nomination_refused: 'indisponivel',
+  // Not met on create: managing a Casa (#485).
+  not_owner: 'indisponivel',
+  not_member: 'indisponivel',
+  last_owner: 'indisponivel',
+  // Not met on create: a Casa's Serviços (#494).
+  unknown_service: 'indisponivel',
   // Past the Conta's quota of Pessoas (#527); the others are not met on
   // create.
   people_quota: 'limite-pessoas',

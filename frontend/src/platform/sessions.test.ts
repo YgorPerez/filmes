@@ -114,7 +114,9 @@ describe('parseSessionRequest', () => {
       ok: { seriesOrder: 'off' },
     })
   })
+})
 
+describe('parseSessionRequest, the Restrições', () => {
   it('reads every Restrição into the engine’s request', () => {
     expect(
       parse([
@@ -136,6 +138,7 @@ describe('parseSessionRequest', () => {
         ['sem-lento', 'sim'],
         ['sem-violencia', 'sim'],
         ['sem-tristeza', 'sim'],
+        ['so-das-listas', 'sim'],
         ['sem-climas', 'assustador, '],
         ['serie', 'todos'],
       ]),
@@ -160,6 +163,7 @@ describe('parseSessionRequest', () => {
         noViolence: true,
         noSad: true,
         noMoods: ['assustador'],
+        watchlistOnly: true,
         seriesOrder: 'all',
       } satisfies SessionRequestForm,
     })

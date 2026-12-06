@@ -217,6 +217,13 @@ statement_weight = 1.0
 # demanda (OMDb para a classificação, Does the Dog Die para gatilho).
 on_demand_reach = 50
 
+[watch_providers]
+# Só o que temos (#496): só os filmes que chegariam a estas primeiras
+# posições perguntam ao TMDB onde estão no Brasil; os de depois não se
+# confirmam e saem. Mais que on_demand_reach: a consulta é barata e fica 7
+# dias no cache.
+reach = 200
+
 [model_tags]
 # Tags do modelo (#390, ADR 0009): o tom de um filme sem genoma, que subagentes
 # do Claude Code leram do enredo ou da sinopse. Decisão do Dono de 2026-11-28
@@ -250,6 +257,11 @@ weight = 0.1
 [critics]
 weight = 0.1
 
+# Bônus do filme na Lista da Casa, numa Sessão daquela Casa (#502), somado à
+# pontuação da Regra como o do Clima, com a linha "na lista da Casa (X pôs)".
+# Não é Fato nem mexe na utilidade de ninguém.
+[household_list]
+weight = 0.2
 # Trocado recente (#522): o filme Trocado por escolha (Trocar, Nunca mais, Voto
 # não; não o `trocar: já vi` nem o "Outras opções" com a tela toda) noutra
 # Sessão dos últimos `days` dias com algum Presente de hoje perde `weight` da

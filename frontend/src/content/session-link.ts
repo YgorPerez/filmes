@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeaders } from '@tanstack/react-start/server'
 import { ownerMiddleware } from './owner'
 import { sessionLinkHeaders, sessionLinkSearch } from './session-link-address'
+import { nominateSearch } from './nominate-address'
 import { voteSearch } from './session-votes-address'
 
 // The server functions of the Link da Sessão's public pages: the link
@@ -61,4 +62,16 @@ export const readVoteDeck = createServerFn({ method: 'GET' })
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appVoteDeck } = await import('#/platform/billboard')
     return appVoteDeck(data, context.owner?.person ?? null)
+  })
+
+/** The Indicação's film search for the chosen Presente (#506), or null. */
+export const readNominateSearch = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) =>
+    nominateSearch((value ?? {}) as Record<string, unknown>),
+  )
+  .handler(async ({ data, context }) => {
+    setResponseHeaders(new Headers(sessionLinkHeaders))
+    const { appNominateAnswer } = await import('#/platform/nominate')
+    return appNominateAnswer(data, context.owner?.person ?? null)
   })

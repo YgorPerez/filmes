@@ -56,6 +56,8 @@ export const ERROR_CODES = [
   'ambiguous_seen',
   'unknown_open_question',
   'ambiguous_open_question',
+  // A Casa that is not there, or that the Dono is not in (#485).
+  'unknown_household',
   // Over a Conta's write limit or quota (#527).
   'rate_limited',
   'quota_exceeded',
@@ -69,7 +71,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * reads it, never the PT-BR message. Only creating a Pessoa, giving or taking
  * her access, taking her out, reading her Trakt, editing her items,
  * changing a Session someone was not at, joining one by its link and a
- * Voto after Hoje é este have them. */
+ * Voto after Hoje é este, a nomination and managing a Casa have them. */
 const ERROR_REASONS = [
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
@@ -116,6 +118,17 @@ const ERROR_REASONS = [
   'name_required',
   'name_too_long',
   'not_guest',
+  // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
+  // IMDb minimum keeps out; the message says which.
+  'nomination_refused',
+  // A Casa (#485, `invalid_usage`): managed by a Pessoa who is no Dono,
+  // taking out someone who is not in it, or its last Dono member.
+  'not_owner',
+  'not_member',
+  'last_owner',
+  // A Casa's Serviços (#494, `invalid_usage`): a provider id that is no
+  // streaming service of Brazil on TMDB's list.
+  'unknown_service',
   // Which quota of the Conta a write met (#527, `quota_exceeded`): the
   // Pessoas she keeps, her open Sessions, the imports of the day.
   'people_quota',

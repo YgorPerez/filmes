@@ -88,7 +88,12 @@ export interface Feedback {
   sessions(told?: boolean): Promise<Outcome<FeedbackSession[]>>
   /** What a told Session's Feedback says; null while it is open. */
   told(session: string): Promise<Outcome<ToldFeedback | null>>
-  satisfaction(attendees: readonly string[]): Promise<Outcome<SatisfactionNow>>
+  /** As the Feedback of `session` weighs it: a Session of a Casa reads
+   * the Casa's Sessions (#492). */
+  satisfaction(
+    attendees: readonly string[],
+    session: string,
+  ): Promise<Outcome<SatisfactionNow>>
   /** Records the Feedback and closes the Session, as the Dono `owner`
    * (a slug). */
   record(
@@ -162,8 +167,11 @@ export function feedbackFromEngine(
       )
     },
     told: (session) => run(recordedFeedback(session)),
-    satisfaction: (attendees) =>
-      run(satisfactionNow(attendees), viewer === null ? {} : { owner: viewer }),
+    satisfaction: (attendees, session) =>
+      run(
+        satisfactionNow(attendees, session),
+        viewer === null ? {} : { owner: viewer },
+      ),
     record: (session, form, owner) =>
       run(recordFeedback(requestOf(session, form)), { owner }),
   }
@@ -204,6 +212,7 @@ async function withSatisfaction(
 ): Promise<FeedbackPage | null> {
   const satisfaction = await feedback.satisfaction(
     session.attendees.map((a) => a.person),
+    session.id,
   )
   if (satisfaction.exitCode !== 0) {
     logEngineError(satisfaction)

@@ -37,6 +37,12 @@ describe('page titles', () => {
     expect(titleOf(at('/_owner/pessoas/$pessoa/', { page: null }))).toBe(
       'filmes',
     )
+    expect(titleOf(at('/_owner/casas/nova'))).toBe('Nova Casa · filmes')
+    expect(
+      titleOf(
+        at('/_owner/casas/$casa/', { household: { name: 'Casa do Bruno' } }),
+      ),
+    ).toBe('Casa do Bruno · filmes')
   })
 
   it('says when the address leads nowhere', () => {

@@ -31,14 +31,15 @@ function Page({
 }
 
 /** The 404: the one orange "Ir para o início", and Ver Sessões for a Dono.
- * A Sessão that does not exist (`what="session"`) says so. Logged out
+ * A Sessão that does not exist (`what="session"`) says so; a Casa she is
+ * not in (`what="household"`) too, with Ver as Casas. Logged out
  * (`owner={false}`), the way in is Entrar, and the lead names no Sessão. */
 export function NotFound({
   owner = true,
   what = 'page',
 }: {
   owner?: boolean
-  what?: 'page' | 'session'
+  what?: 'page' | 'session' | 'household'
 }) {
   if (!owner)
     return (
@@ -48,13 +49,20 @@ export function NotFound({
         </a>
       </Page>
     )
-  const copy = what === 'session' ? LOST.sessionNotFound : LOST.notFound
+  const copy = {
+    page: LOST.notFound,
+    session: LOST.sessionNotFound,
+    household: LOST.householdNotFound,
+  }[what]
   return (
     <Page title={copy.title} lead={copy.lead}>
       <a href="/" className={buttonVariants()}>
         {copy.home}
       </a>
-      <a href="/sessoes" className={buttonVariants({ variant: 'option' })}>
+      <a
+        href={what === 'household' ? '/casas' : '/sessoes'}
+        className={buttonVariants({ variant: 'option' })}
+      >
         {copy.sessions}
       </a>
     </Page>
