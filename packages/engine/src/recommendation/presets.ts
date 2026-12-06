@@ -1,16 +1,20 @@
 // Programas [presets] (#402): fixed names in `presets.toml`, each with
 // Climas and Restrições. Nova Sessão shows them as chips that fill the form,
 // and the Leitura do pedido reads the name. A Programa is only a shorthand:
-// the request it fills is the same as the one typed field by field.
+// the request it fills is the same as the one typed field by field. A
+// Casa's defaults (#489) are the same fields, the Painel's steps too
+// (#505): `panel`, only the steps off the default.
 
 import { Effect, Schema } from 'effect'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { readConstraints } from './constraints/index.ts'
 import { resolveMoods } from './moods.ts'
+import { resolvePanel, type Panel } from './panel.ts'
 import type { RecommendRequest } from './recommend.ts'
 
-/** What a Programa fills of a request: Climas and Restrições. */
+/** What a Programa fills of a request: Climas, Restrições and the
+ * Painel. */
 export type PresetFields = Partial<
   Pick<
     RecommendRequest,
@@ -26,6 +30,7 @@ export type PresetFields = Partial<
     | 'noViolence'
     | 'noSad'
     | 'onlyOurs'
+    | 'panel'
   >
 >
 
@@ -49,6 +54,7 @@ const PresetToml = Schema.Struct({
   // Só o que temos (#500): the services are the Casa's, filled in when
   // the Session opens; in the request, `onlyOurs: {}`.
   only_ours: Schema.optionalKey(Schema.Boolean),
+  panel: Schema.optionalKey(Schema.Record(Schema.String, Schema.Int)),
 })
 type PresetToml = typeof PresetToml.Type
 
@@ -69,6 +75,7 @@ const PRESET_KEYS = [
   ['noViolence', 'no_violence'],
   ['noSad', 'no_sad'],
   ['onlyOurs', 'only_ours'],
+  ['panel', 'panel'],
 ] as const satisfies ReadonlyArray<
   readonly [keyof PresetFields, keyof PresetToml]
 >
@@ -144,8 +151,21 @@ const moodNames = (
     return moods.map((mood) => mood.name)
   })
 
+/** The Painel's steps off the default, none when every slider is at it. */
+const panelSteps = (
+  asked: Panel | undefined,
+  refuse: (why: string) => EngineError,
+) =>
+  Effect.gen(function* () {
+    if (asked === undefined) return undefined
+    const { steps } = yield* resolvePanel(asked).pipe(
+      Effect.mapError((error) => refuse(error.message)),
+    )
+    return Object.keys(steps).length === 0 ? undefined : steps
+  })
+
 /** The fields checked as a request would be, the Climas as `moods.toml`
- * spells them; `refuse` says why not. */
+ * spells them, the Painel only off the default; `refuse` says why not. */
 export const checkPresetFields = (
   fields: PresetFields,
   refuse: (why: string) => EngineError,
@@ -153,8 +173,9 @@ export const checkPresetFields = (
   Effect.gen(function* () {
     const moods = yield* moodNames(fields.moods, refuse)
     const noMoods = yield* moodNames(fields.noMoods, refuse)
+    const panel = yield* panelSteps(fields.panel, refuse)
     const checked: PresetFields = Object.fromEntries(
-      Object.entries({ ...fields, moods, noMoods }).filter(
+      Object.entries({ ...fields, moods, noMoods, panel }).filter(
         ([, field]) => field !== undefined,
       ),
     )

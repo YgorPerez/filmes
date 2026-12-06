@@ -126,23 +126,82 @@ function sign(session: string, key: Uint8Array) {
     .digest('base64url')
 }
 
+/** How long a Como foi link opens (#581): 14 days from the day it was
+ * issued. */
+const QUICK_REACTION_DAYS = 14
+const DAY_MS = 86_400_000
+
+const quickReactionMac = (
+  session: string,
+  person: string,
+  day: string,
+  key: Uint8Array,
+) =>
+  createHmac('sha256', key)
+    .update('como-foi:v1\0')
+    .update(`${session}\0${person}\0${day}`)
+    .digest('base64url')
+
+/** The key of a Como foi link (#581): the day it was issued (`YYYYMMDD`)
+ * and the HMAC, with the Session link's key, over the Session, the
+ * Presente, `como-foi` and that day. Null without a key yet. */
+export function quickReactionKey(
+  session: string,
+  person: string,
+  today: string,
+  database: string,
+): string | null {
+  const key = signingKey(database, true)
+  const day = today.replaceAll('-', '')
+  return key ? `${day}.${quickReactionMac(session, person, day, key)}` : null
+}
+
+/** Whether `chave` is the Como foi key of the Session and the Presente,
+ * issued at most 14 days before `today`. */
+export function quickReactionSigned(
+  session: string,
+  person: string,
+  chave: string,
+  today: string,
+  database: string,
+): boolean {
+  const parts = /^(\d{4})(\d{2})(\d{2})\.([\w-]{43})$/u.exec(chave)
+  if (parts === null) return false
+  const [, year, month, day, mac] = parts
+  const age =
+    (Date.parse(today) - Date.parse(`${year}-${month}-${day}`)) / DAY_MS
+  if (!(age >= 0 && age <= QUICK_REACTION_DAYS)) return false
+  const key = signingKey(database, false)
+  return (
+    key !== null &&
+    timingSafeEqual(
+      Buffer.from(mac!),
+      Buffer.from(
+        quickReactionMac(session, person, `${year}${month}${day}`, key),
+      ),
+    )
+  )
+}
+
 async function openSession(engine: Engine, session: string) {
   const result = await engine.run(readSession(session))
   if (result.exitCode !== 0 || !isOpen(result.output.frontmatter)) return null
   return result.output.frontmatter
 }
 
-/** The shareable address of `session`, signed: no check of who asks.
+/** The shareable address of `session`, signed, with `person` chosen when
+ * given (the Convite, #585): no check of who asks.
  * The MCP's `billboard` tool checks that itself (#396). */
 export function signedSessionLink(
   session: string,
   database: string,
   origin: string | undefined,
+  person?: string,
 ): string | null {
   if (!origin) return null
   const key = signingKey(database, true)
   return key
-    ? new URL(sessionLinkPath(session, sign(session, key)), origin).href
+    ? new URL(sessionLinkPath(session, sign(session, key), person), origin).href
     : null
 }
 

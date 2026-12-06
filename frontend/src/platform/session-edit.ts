@@ -28,7 +28,15 @@ import { serviceChoices, type OnlyOursChoice } from './only-ours'
 
 /** A Pessoa as the Sessions screens name her. `owner`: she is the Dono
  * looking (the logged-in Pessoa), or, with no one logged in, any Dono. */
-export type SessionPerson = { person: string; name: string; owner: boolean }
+export type SessionPerson = {
+  person: string
+  name: string
+  owner: boolean
+  /** In the form's options only: she has fewer Notas than the ruler's
+   * minimum and the Dono who looks may rate for her (herself, or a Pessoa
+   * who is no Dono), so the form links her to the rating mode (#571). */
+  ratingMode?: true
+}
 
 /** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
  * first; `toChoose`, only those the Conta has Acesso to (#516), and the
@@ -39,7 +47,8 @@ export async function sessionPeople(
   toChoose = false,
   keep: readonly string[] = [],
 ): Promise<Outcome<SessionPerson[]>> {
-  const listed = await engine.run(readPeople)
+  // To choose from, only the Pessoas the Conta sees.
+  const listed = await engine.run(toChoose ? readVisiblePeople : readPeople)
   if (listed.exitCode !== 0) return listed
   let chosen = listed.output
   if (toChoose) {

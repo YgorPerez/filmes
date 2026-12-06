@@ -19,10 +19,13 @@ import {
   letterboxdCsvPath,
   importsPath,
   QUEUE_PATH,
+  DIARY_PATH,
   RATINGS_PATH,
 } from '#/content/paths'
+import { ratingModeHref } from '#/content/gallery-rating'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
+import type { PushSettingsView } from '#/platform/push'
 import type { PersonPage } from '#/platform/people'
 import type { TasteSummary } from '@filmes/engine'
 import { Icon } from './kit/icon'
@@ -47,16 +50,20 @@ import {
   type Target,
 } from './person-parts'
 import { ClaimLinkRow } from './claim-link'
+import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
 import { usePreviewedPick } from './adjustment-preview'
 import {
   AdjustmentPreviewer,
   type PreviewAdjustment,
 } from './adjustment-previewer'
+import { DeleteAccountLink } from './account-deletion'
+import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
 import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
+import { PushSettings } from './push-settings'
 import { PERSON } from './person.copy'
 import { buttonVariants } from './kit/button-variants'
 import { shortDate, weekdayDate } from './dates'
@@ -164,10 +171,20 @@ type PersonScreenProps = {
   pending?: number
   /** On Meu gosto, her genres and directors. */
   taste?: TasteSummary | null
+  /** On Meu gosto, "Avisos neste aparelho" (#582): her browsers, null
+   * when the engine could not read them. */
+  push?: PushSettingsView | null
+  /** On Meu gosto, the switch of her Perfil (#594); none without a Conta. */
+  profile?: ReactNode
   /** Before the JavaScript, the item open for editing (`?editar=`). */
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
   saved?: string
+  /** What other screens add on top of Meu gosto: the notice of her
+   * hidden Perfil (#604). */
+  banner?: ReactNode
+  /** What other screens add at the foot of Meu gosto: Bloqueados (#604). */
+  children?: ReactNode
   /** With the JavaScript, the preview of an Ajuste before it is saved
    * (#544). */
   previewAdjustment?: PreviewAdjustment
@@ -195,14 +212,19 @@ export function PersonScreen({
   trakt = null,
   pending = 0,
   taste = null,
+  push,
+  profile,
   editing,
   saved,
+  banner,
+  children,
   previewAdjustment,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl min-[900px]:max-w-[1040px]">
+      {banner}
       {!own && (
         <a
           href="/pessoas"
@@ -229,12 +251,15 @@ export function PersonScreen({
                   trakt={trakt}
                   pending={pending}
                   taste={taste}
+                  push={push}
+                  profile={profile}
                 />
               </EditingItem>
             </AdjustmentPreviewer.Provider>
           </ActionForms>
         </PostedAt.Provider>
       )}
+      {children}
     </main>
   )
 }
@@ -247,6 +272,8 @@ type PersonColumnsProps = {
   trakt: TraktState
   pending: number
   taste: TasteSummary | null
+  push?: PushSettingsView | null
+  profile?: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -264,6 +291,8 @@ function PersonColumns({
   trakt,
   pending,
   taste,
+  push,
+  profile,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -287,6 +316,8 @@ function PersonColumns({
             pending={pending}
             taste={taste}
             notes={notes}
+            push={push}
+            profile={profile}
           />
         ) : (
           <>
@@ -315,6 +346,7 @@ function PersonColumns({
         />
       )}
       {!own && <RemovePerson slug={slug} page={page} />}
+      {own && <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />}
     </>
   )
 }
@@ -330,6 +362,8 @@ function OwnColumns({
   pending,
   taste,
   notes,
+  push,
+  profile,
 }: {
   slug: string
   page: PersonPage
@@ -337,6 +371,8 @@ function OwnColumns({
   pending: number
   taste: TasteSummary | null
   notes: ReactNode
+  push?: PushSettingsView | null
+  profile?: ReactNode
 }) {
   return (
     <>
@@ -350,6 +386,9 @@ function OwnColumns({
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
+        {push !== undefined && <PushSettings initial={push} />}
+        {profile}
+        <MyDataDownload />
       </div>
     </>
   )
@@ -629,7 +668,8 @@ function SessionsWith({ page }: { page: PersonPage }) {
 }
 
 /** Her Notas and where they come and go: Dar notas (only on Meu gosto: the
- * queue writes for the Dono logged in), her import, and, folded, the CSVs
+ * screen writes for the Dono logged in), the rating mode for a Pessoa she
+ * keeps below the ruler's minimum (#571), her import, and, folded, the CSVs
  * once she has a Nota. The list itself opens on demand: it can be long. */
 function Notes({
   slug,
@@ -671,6 +711,16 @@ function Notes({
           // An option: the glance's next step is the page's orange button.
           <a href={RATINGS_PATH} className={option}>
             {notes.rate}
+          </a>
+        )}
+        {!own && page.ratingMode && (
+          <a href={ratingModeHref({ pessoa: slug })} className={option}>
+            {notes.ratingMode(page.name)}
+          </a>
+        )}
+        {own && (
+          <a href={DIARY_PATH} className={option}>
+            {notes.diary}
           </a>
         )}
         <a href={importsPath(slug, own)} className={option}>
@@ -805,12 +855,13 @@ function NotesMore({
 }
 
 /** A Nota of the rating screen is a Já visto too; the Notas list shows it,
- * so Já vistos leaves it out. The engine's `RATING_SCREEN_SOURCE`. */
+ * so Já vistos leaves it out. The engine's `RATING_SCREEN_SOURCE`. A "Vi,
+ * sem nota" of the Galeria's rating mode (#569) has no Nota: it stays. */
 const SITE_RATINGS = 'notas no site'
 
 /** The Já vistos her page lists: what she said she saw, not her Notas. */
 const seenOf = (page: PersonPage) =>
-  page.seen.filter((s) => s.source !== SITE_RATINGS)
+  page.seen.filter((s) => s.source !== SITE_RATINGS || s.rating === null)
 
 /** Relatos have a ficha where a form can add one or one was told: not on
  * the Dono's own page until another Dono tells something. */

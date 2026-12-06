@@ -8,6 +8,8 @@ import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
 import { NominateInvite } from '#/ui/nominate'
 import { LinkSeenCheck } from '#/ui/seen-check'
+import { reminderLink } from '#/ui/push-client'
+import { PushOffer } from '#/ui/push-offer'
 import { LinkFilms } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
@@ -38,6 +40,8 @@ function SessionLinkFilms() {
   const { seenCheck } = Route.useLoaderData()
   const selected = participation?.selected
   if (!participation || !selected || !search.chave) return null
+  // Once her Votos are in, or Hoje é este is out (#583).
+  const remind = reminderLink(participation, search.chave)
   return (
     <>
       <LinkSeenCheck
@@ -57,6 +61,7 @@ function SessionLinkFilms() {
           selected.person,
         )}
       />
+      {remind && <PushOffer link={remind} />}
       <Invites
         participation={participation}
         chave={search.chave}

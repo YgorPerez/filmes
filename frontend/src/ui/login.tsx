@@ -25,7 +25,14 @@ import { Button } from './shadcn/button'
 // links the sources' credits. On `/entrar` the bar and the footer take the
 // card's 464px, so "filmes" sits over the card's left edge.
 
-export function Login({ refusal }: { refusal?: LoginRefusal }) {
+/** `deleted`: she just deleted her Conta (#606), and the page says so. */
+export function Login({
+  refusal,
+  deleted = false,
+}: {
+  refusal?: LoginRefusal
+  deleted?: boolean
+}) {
   const buttonLabel =
     refusal === 'reivindicar'
       ? LOGIN.otherAccount
@@ -56,6 +63,10 @@ export function Login({ refusal }: { refusal?: LoginRefusal }) {
               <Alert className="bg-surface text-evidence">
                 {LOGIN.refusals[refusal]}
               </Alert>
+            ) : deleted ? (
+              <p role="status" className="text-balance">
+                {LOGIN.deleted}
+              </p>
             ) : (
               <p className="text-balance">{LOGIN.lead}</p>
             )}

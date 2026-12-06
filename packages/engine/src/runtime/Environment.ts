@@ -88,6 +88,7 @@ export type ConfigName =
   | 'presets'
   | 'tag_labels'
   | 'limits'
+  | 'panel'
 
 const LocalToml = Schema.Struct({
   paths: Schema.optionalKey(

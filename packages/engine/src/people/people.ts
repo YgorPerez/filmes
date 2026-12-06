@@ -37,8 +37,10 @@ import {
   type Adjustment,
   type OpenQuestion,
   type Person,
+  type Profile,
   type Veto,
 } from './Person.ts'
+import { decodeWatchlist, encodeWatchlist } from './watchlist.ts'
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
@@ -231,6 +233,11 @@ const decodeSkippedSetup = (
     return Effect.succeed(steps)
   })
 
+/** The Perfil is public unless `profile.public` is `false` (#591). */
+const decodeProfile = (value: YamlValue | undefined): Profile => ({
+  public: !(isMapping(value) && value.get('public') === false),
+})
+
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
   const value = field(map, key)
@@ -287,6 +294,8 @@ const decodeParts = (
         file,
         listOf(frontmatter, 'skipped_setup'),
       ),
+      watchlist: yield* decodeWatchlist(file, listOf(frontmatter, 'watchlist')),
+      profile: decodeProfile(frontmatter.get('profile')),
       body,
     }
   })
@@ -384,6 +393,10 @@ export const encodePerson = (person: Person): YamlMapping => {
   front.set('imports', [...person.imports])
   if (person.skippedSetup.length > 0)
     front.set('skipped_setup', [...person.skippedSetup])
+  if (person.watchlist.length > 0)
+    front.set('watchlist', encodeWatchlist(person.watchlist))
+  if (!person.profile.public)
+    front.set('profile', new Map<string, YamlValue>([['public', false]]))
   return front
 }
 
@@ -587,6 +600,8 @@ export const createPerson = (
       openQuestions: [],
       imports: [],
       skippedSetup: [],
+      watchlist: [],
+      profile: { public: true },
       body: '',
     }
     yield* savePerson(person)

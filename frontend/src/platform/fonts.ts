@@ -92,6 +92,13 @@ const FILES: ReadonlyMap<string, File> = new Map<string, File>([
   ],
 ])
 
+/** The stylesheet and the faces, as a page asks for them: what the service
+ * worker keeps for the offline page (`pwa.ts`). */
+export const FONT_PATHS: readonly string[] = [
+  `${PREFIX}fonts.css`,
+  ...FACES.map((face) => `${PREFIX}${face.file}`),
+]
+
 /** The answer for `/fonts/*`, or null for any other path. */
 export function fontRequest(request: Request): Response | null {
   const { pathname } = new URL(request.url)

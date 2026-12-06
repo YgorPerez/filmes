@@ -13,6 +13,9 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
   FILMES_TRAKT_CLIENT_ID: optional(env.FILMES_TRAKT_CLIENT_ID),
   /** A base64-encoded 32-byte AES key, kept in the VPS app environment. */
   FILMES_TRAKT_TOKEN_KEY: optional(env.FILMES_TRAKT_TOKEN_KEY),
+  /** The VAPID private key for web push (ADR 0011): a base64 PKCS#8 P-256
+   * key that `prepare-vps.sh` generates once. Without it, push stays off. */
+  FILMES_VAPID_CHAVE: optional(env.FILMES_VAPID_CHAVE),
   /** Web sessions and the MCP connector's OAuth clients and tokens (ADR 0005, 0007). */
   AUTH_DATABASE_PATH: optional(env.AUTH_DATABASE_PATH) ?? '/data/auth.sqlite',
   /** The filmes-dados checkout, where the Pessoas (and their `email:`) are. */

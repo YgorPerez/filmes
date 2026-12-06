@@ -5,7 +5,11 @@
 
 import { ageRatings } from './age-ratings.ts'
 import { csvTables } from './csv-tables.ts'
+import { diary } from './diary.ts'
+import { filmLists } from './film-lists.ts'
 import { filmSeries } from './film-series.ts'
+import { follows } from './follows.ts'
+import { heartsComments } from './hearts-comments.ts'
 import { imdb, letterboxd, simkl, trakt } from './imports.ts'
 import { modelTags } from './model-tags.ts'
 import { people } from './people.ts'
@@ -18,10 +22,13 @@ import { tasteScales } from './taste-scales.ts'
 import { titles } from './titles.ts'
 import { tmdbExtras } from './tmdb-extras.ts'
 import { tmdbTitles } from './tmdb-titles.ts'
+import { titleKeys } from './title-keys.ts'
 import type { Step } from './Step.ts'
 
 export const STEPS: ReadonlyArray<Step> = [
   people,
+  diary,
+  follows,
   realCatalog,
   modelTags,
   subgenres,
@@ -29,6 +36,7 @@ export const STEPS: ReadonlyArray<Step> = [
   filmSeries,
   tmdbTitles,
   tmdbExtras,
+  titleKeys,
   titles,
   searchIndex,
   letterboxd,
@@ -39,4 +47,6 @@ export const STEPS: ReadonlyArray<Step> = [
   ageRatings,
   similarity,
   tasteScales,
+  filmLists,
+  heartsComments,
 ]

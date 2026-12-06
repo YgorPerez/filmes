@@ -94,7 +94,7 @@ type SentReply = Pick<
   | 'dropped'
   | 'seen'
 > &
-  Partial<Pick<BillboardReply, 'vetoes' | 'bringBack'>>
+  Partial<Pick<BillboardReply, 'vetoes' | 'bringBack' | 'panel'>>
 
 /** Who saw a film, and the Notas they gave, each with who gave it. */
 type Seen = {
@@ -163,10 +163,28 @@ function moodSentence(moods: SentReply['moods']) {
     : 'Tirei o clima.'
 }
 
+/** "Mexi no Painel.", "Voltei o Painel ao padrão." or nothing (#495). */
+function panelSentence(panel: SentReply['panel']) {
+  if (panel === undefined || panel === null) return false
+  return Object.keys(panel).length > 0
+    ? 'Mexi no Painel.'
+    : 'Voltei o Painel ao padrão.'
+}
+
+/** The `painel:` line of the context: each slider and step, or
+ * "padrão". */
+function panelLine(panel: SentReply['panel']) {
+  if (panel === undefined || panel === null) return false
+  const steps = Object.entries(panel)
+  return `painel: ${steps.length > 0 ? steps.map(([name, step]) => `${name} ${step}`).join(', ') : 'padrão'}`
+}
+
 /** "Refaz a lista?" or "Refaz a lista mantendo o resto?", when it redoes. */
 function redoSentence(reply: SentReply) {
   if (!reply.regenerate) return false
-  return reply.moods !== null || reply.keep.length === 0
+  return reply.moods !== null ||
+    (reply.panel ?? null) !== null ||
+    reply.keep.length === 0
     ? 'Refaz a lista?'
     : 'Refaz a lista mantendo o resto?'
 }
@@ -200,6 +218,7 @@ function spoken(
     ),
     moodSentence(reply.moods),
     back.length > 0 && `Traz de volta ${andList(back)}.`,
+    panelSentence(reply.panel),
     reply.addition !== null && `Acrescentei: “${line(reply.addition)}”.`,
     ...saidComments(reply).map(
       (c) =>
@@ -248,6 +267,7 @@ export function replyMessage(
       `clima: ${reply.moods.length > 0 ? reply.moods.join(', ') : 'nenhum'}`,
     back.length > 0 &&
       `trazer de volta: ${back.join(', ')} (bringBack; repita as Restrições da versão)`,
+    panelLine(reply.panel),
     reply.addition !== null && `acrescentar: ${line(reply.addition)}`,
     ...comments.map(
       (c) =>

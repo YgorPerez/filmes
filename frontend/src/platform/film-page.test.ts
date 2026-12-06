@@ -3,7 +3,7 @@
 import { makeEngine } from '@filmes/engine'
 import { expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { filmPageFor } from './film-page'
+import { filmPageFor, friendsWatchedFor } from './film-page'
 
 const withEngine = async <A>(
   vars: Record<string, string | undefined>,
@@ -44,6 +44,25 @@ it('an engine that cannot run is null, and the error is logged', async () => {
     expect(log).toHaveBeenCalledWith(
       expect.stringMatching(/^engine: missing_database: /),
     )
+  } finally {
+    log.mockRestore()
+  }
+})
+
+it('gives the friends who watched the film, and null when the engine fails', async () => {
+  const fixture = useFixture()
+  const friends = await withEngine(fixture.vars, (run) =>
+    friendsWatchedFor(run, 'tt9000101', 'bruno'),
+  )
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const failed = await withEngine(
+      { ...fixture.vars, FILMES_BANCO: `${fixture.root}/none.sqlite` },
+      (run) => friendsWatchedFor(run, 'tt9000101', 'bruno'),
+    )
+
+    expect(friends).toEqual({ film: 'tt9000101', friends: [], average: null })
+    expect(failed).toBeNull()
   } finally {
     log.mockRestore()
   }

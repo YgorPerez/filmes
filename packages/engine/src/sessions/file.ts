@@ -16,7 +16,8 @@
 //     feedback: null                      # {recorded_on, reactions} once given
 //
 // Later tickets add `shown`, `kept`, `dropped`, `replies`, `swapped`, `votes`,
-// `redone_on` and `versions` (the earlier versions, oldest first); the
+// `redone_on`, `versions` (the earlier versions, oldest first) and
+// `reminded` (`{slug: date}`, who got a Lembrete, #580); the
 // current version is the top of the frontmatter, numbered
 // `len(versions) + 1`.
 //
@@ -351,13 +352,15 @@ export const sessionVersions = (
   ]
 }
 
-/** The Aposta saved with a version's Recomendação, even if it moved on
- * the Cartaz. */
-export const storedBet = (version: YamlMapping): YamlMapping | undefined => {
+/** The Apostas saved with a version's Recomendação (one, or the
+ * Descoberta's share, #488), even if they moved on the Cartaz. */
+export const storedBets = (
+  version: YamlMapping,
+): ReadonlyArray<YamlMapping> => {
   const list = version.get('recommendation')
   return (isSequence(list) ? list : [])
     .filter(isMapping)
-    .find((film) => pyTruthy(film.get('bet') ?? false))
+    .filter((film) => pyTruthy(film.get('bet') ?? false))
 }
 
 const isTrue = Schema.is(Schema.Literal(true))

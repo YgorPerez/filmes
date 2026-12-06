@@ -5,6 +5,8 @@ export const SHELL = {
   items: {
     home: 'Início',
     sessions: 'Sessões',
+    gallery: 'Galeria',
+    feed: 'Feed',
     people: 'Pessoas',
     taste: 'Meu gosto',
   },
@@ -16,4 +18,6 @@ export const SHELL = {
    * fits one line at 390; "envio" is read aloud. */
   pushFailing: { hidden: 'envio ', shown: 'falhando' },
   logout: 'Sair',
+  /** The way in, on a public page a visitor reads (#594). */
+  signIn: 'Entrar',
 } as const

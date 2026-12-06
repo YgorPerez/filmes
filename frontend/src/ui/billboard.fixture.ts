@@ -3,6 +3,7 @@
 // that left. The fixture's films and texts (`tests/fixture`).
 
 import type { Billboard, FilmDetails } from '@filmes/engine'
+import { ERA, POPULARITY, VARIETY } from './dj-panel.fixture'
 import { EMPTY_DETAILS } from './film-details.fixture'
 
 const entity = (id: string, name: string) => ({ id, name })
@@ -62,6 +63,8 @@ export const MODEL: Billboard = {
   },
   moods: ['leve'],
   moodChoices: ['leve', 'pra rir', 'tenso'],
+  panel: {},
+  panelSliders: [POPULARITY, ERA, VARIETY],
   dropped: [
     {
       position: 2,

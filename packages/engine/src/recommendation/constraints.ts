@@ -64,6 +64,8 @@ export const CONSTRAINT_ORDER = [
   'no_mood', // nada de um Clima (#272, after Python left)
   'only_mood', // só de um Clima (#444)
   'series_order', // serie_na_ordem (#165, after Python left)
+  'tag', // tag pedida (#587): pulls, removes nothing
+  'only_tag', // só de uma tag (#587)
   'only_ours', // só o que temos (#496)
   'watchlist_only', // só das listas (#504)
   'no_violence', // nada violento (#539)

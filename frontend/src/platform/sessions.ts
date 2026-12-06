@@ -17,9 +17,15 @@
 
 import {
   listHouseholds,
+  peopleCounts,
+  readPeople,
   listSessions,
   openSessionOfToday,
   mergeReadFields,
+  panelSliders,
+  type PanelSlider,
+  popularTags,
+  type PopularTag,
   readMoods,
   readPresets,
   readRequest,
@@ -60,6 +66,7 @@ import {
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Notes } from './notes'
+import { inviteAttendees } from './notifications'
 import { pageReading, type PageReading } from './reading'
 
 export type { SessionPerson } from './session-edit'
@@ -106,13 +113,16 @@ export type SessionHouseholdChoice = {
 
 /** What the form offers: every Pessoa (the logged-in Dono first, and
  * checked), the Climas, the Climas "Nada de" can turn away (all but those
- * of popularity, which have nothing to remove by, #387) and the
- * Programas. */
+ * of popularity, which have nothing to remove by, #387), the Programas
+ * and the Painel's sliders (#493). */
 export type RequestOptions = {
   people: SessionPerson[]
   moods: string[]
   noMoods: string[]
   presets: readonly SessionPreset[]
+  sliders: readonly PanelSlider[]
+  /** The tags the picker suggests under its field (#588). */
+  popularTags: readonly PopularTag[]
   /** The Casas the Dono is in, by name (#489); none when absent. */
   households?: readonly SessionHouseholdChoice[]
   /** TMDB's services of Brazil, the most common first, for Só o que
@@ -183,11 +193,16 @@ function item(
   }
 }
 
+/** Sends, off the request, the Convites of Session `session` opened by the
+ * Dono `owner` (#585). */
+export type Invite = (session: string, owner: string) => void
+
 /** The Sessions as `viewer` (the logged-in Dono's slug) sees them: she is
- * the Dono among several (#131). */
+ * the Dono among several (#131). A Session opened goes to `invite`. */
 export function sessionsFromEngine(
   engine: Engine,
   viewer: string | null = null,
+  invite?: Invite,
 ): Sessions {
   const run = engine.run
   /** The Pessoas by name; to choose from, only those the Conta sees. */
@@ -254,18 +269,30 @@ export function sessionsFromEngine(
     async options() {
       const known = await people(true)
       if (known.exitCode !== 0) return known
+      const rateable = await rateableSlugs(engine, viewer)
+      if (rateable.exitCode !== 0) return rateable
       const moods = await run(readMoods)
       if (moods.exitCode !== 0) return moods
       const presets = await run(readPresets)
       if (presets.exitCode !== 0) return presets
+      const sliders = await run(panelSliders)
+      if (sliders.exitCode !== 0) return sliders
+      const popular = await run(popularTags())
+      if (popular.exitCode !== 0) return popular
       const theirs = viewer === null ? ok([]) : await households(viewer)
       if (theirs.exitCode !== 0) return theirs
       const open = await today(known.output)
       if (open.exitCode !== 0) return open
       return ok({
-        people: known.output,
+        people: known.output.map((p) =>
+          rateable.output.has(p.person)
+            ? { ...p, ratingMode: true as const }
+            : p,
+        ),
         ...moodChoices(moods.output),
         presets: presets.output,
+        sliders: sliders.output,
+        popularTags: popular.output.tags,
         households: theirs.output,
         services: viewer === null ? null : await offeredServices(),
         today: open.output,
@@ -277,15 +304,37 @@ export function sessionsFromEngine(
       const request =
         form.household === undefined ? form : { ...form, householdFilled: true }
       const opened = await run(recommendSession(request), { owner })
-      return opened.exitCode === 0
-        ? ok({
-            id: opened.output.session.id,
-            warnings: [...opened.output.warnings],
-          })
-        : opened
+      if (opened.exitCode !== 0) return opened
+      const { id } = opened.output.session
+      invite?.(id, owner)
+      return ok({ id, warnings: [...opened.output.warnings] })
     },
     read: (text, owner) => run(readRequest({ text }), { owner }),
   }
+}
+
+/** The Pessoas below the ruler's minimum whom `viewer` may rate for in the
+ * rating mode: herself, and whoever is no Dono (#571). */
+async function rateableSlugs(
+  engine: Engine,
+  viewer: string | null,
+): Promise<Outcome<Set<string>>> {
+  const [listed, counts] = await Promise.all([
+    engine.run(readPeople),
+    engine.run(peopleCounts),
+  ])
+  if (listed.exitCode !== 0) return listed
+  if (counts.exitCode !== 0) return counts
+  const few = new Set(
+    counts.output.filter((c) => c.fewRatings === true).map((c) => c.person),
+  )
+  return ok(
+    new Set(
+      listed.output
+        .filter((p) => few.has(p.slug) && (!p.owner || p.slug === viewer))
+        .map((p) => p.slug),
+    ),
+  )
 }
 
 /** The outcome's value, or null (logged) when the engine failed. */
@@ -562,6 +611,8 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       noSad: asked.noSad,
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
+      tags: asked.tags && [...asked.tags],
+      onlyTags: asked.onlyTags && [...asked.onlyTags],
       watchlistOnly: asked.watchlistOnly,
       onlyOurs: asked.onlyOurs?.services && {
         services: [...asked.onlyOurs.services],
@@ -574,7 +625,9 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
 // --- the app's -----------------------------------------------------------------
 
 const appSessions = (viewer: string | null = null) =>
-  sessionsFromEngine(appEngine(), viewer)
+  sessionsFromEngine(appEngine(), viewer, (session, owner) => {
+    void inviteAttendees(session, owner)
+  })
 
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
 export const appSessionList = (viewer: string) =>

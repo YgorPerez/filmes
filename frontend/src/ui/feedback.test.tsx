@@ -479,3 +479,18 @@ describe('a told Session’s form (#344)', () => {
     ).toBe('/sessoes/x/contar?corrigir=sim')
   })
 })
+
+it('gives each other Presente her Como foi link to copy, not while correcting', () => {
+  const page = {
+    ...PAGE,
+    quickLinks: [{ person: 'iara', name: 'Iara', url: 'https://x/como-foi' }],
+  }
+  const { rerender } = render(<FeedbackScreen session={PAGE.id} page={page} />)
+  expect(
+    screen.getByRole('button', { name: 'Copiar link de Iara' }),
+  ).toBeTruthy()
+  rerender(<FeedbackScreen session={PAGE.id} page={page} correcting />)
+  expect(
+    screen.queryByRole('button', { name: 'Copiar link de Iara' }),
+  ).toBeNull()
+})

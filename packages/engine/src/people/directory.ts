@@ -29,6 +29,7 @@ import {
   type WrittenBy,
 } from './actions.ts'
 import { personFile, readVisiblePeople, resolvePerson } from './people.ts'
+import { ownRatingCounts } from './rating-scale.ts'
 import { canSeeSession, forgetPerson } from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
@@ -38,6 +39,10 @@ export interface PersonCounts {
   /** Her Notas in force; null without a database. */
   readonly ratings: number | null
   readonly vetoes: number
+  /** Fewer Notas on her scale than `[rating_percentile] min_ratings`:
+   * the app calls her to the rating mode (#571); null without a
+   * database. */
+  readonly fewRatings: boolean | null
 }
 
 /** The database when it exists, else null: the counts read it only then. */
@@ -61,18 +66,24 @@ export const peopleCounts: Effect.Effect<
   Environment | Sqlite | DataStore
 > = Effect.gen(function* () {
   const people = yield* readVisiblePeople
-  const ratings = yield* readIfBuilt((db) =>
-    Effect.map(
-      db.all(
-        'SELECT pessoa, COUNT(*) AS n FROM notas_vigentes GROUP BY pessoa',
+  const { weights } = yield* Environment
+  const counts = yield* readIfBuilt((db) =>
+    Effect.all({
+      ratings: Effect.map(
+        db.all(
+          'SELECT pessoa, COUNT(*) AS n FROM notas_vigentes GROUP BY pessoa',
+        ),
+        (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])),
       ),
-      (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])),
-    ),
+      own: ownRatingCounts(db),
+    }),
   )
+  const needed = weights.rating_percentile.min_ratings
   return people.map((p) => ({
     person: p.slug,
-    ratings: ratings === null ? null : (ratings.get(p.slug) ?? 0),
+    ratings: counts === null ? null : (counts.ratings.get(p.slug) ?? 0),
     vetoes: p.vetoes.length,
+    fewRatings: counts === null ? null : (counts.own.get(p.slug) ?? 0) < needed,
   }))
 })
 
