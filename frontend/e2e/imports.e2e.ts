@@ -272,7 +272,8 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   )
   await expect(notice(page)).toHaveText(
     // The film of the history has a Nota too: no Já visto alone (#274).
-    'O ZIP do Trakt entrou: entraram 2 Notas novas.',
+    // The fixture's Séries de TV count apart from the films (#514).
+    'O ZIP do Trakt entrou: entraram 2 Notas novas. Séries de TV: entraram 2 séries e 5 episódios.',
   )
   await expect(section(page, RESULTS)).not.toContainText('Letterboxd:')
   // The card counts by film, as the notice (#274).
