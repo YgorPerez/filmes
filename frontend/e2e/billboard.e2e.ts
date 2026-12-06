@@ -425,13 +425,23 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
   await snap(page, info, 'cartaz-nota-prevista-card', card(page, at))
 
   // Under "Por que", the line of each one's Nota prevista; the name opens
-  // how many taste neighbours back it (#326).
-  const hint = 'pela nota de 3 pessoas de gosto parecido'
-  const name = card(page, at).getByRole('button', { name: `Você: ${hint}` })
+  // "Como chegamos nisso" (#651). The panel is computed when it opens, by
+  // the app, which keeps the default weights where nobody has taste
+  // neighbours: the Session recorded 8,8 with them on, the panel finds none.
+  const name = card(page, at).getByRole('button', {
+    name: 'Você 8,8: como chegamos nisso',
+  })
   await expect(card(page, at).locator('p', { hasText: 'previsto' })).toHaveText(
     /^previsto · Você 8,8/,
     { useInnerText: true },
   )
   await name.click()
-  await expect(card(page, at).getByText(hint)).toBeVisible()
+  await expect(name).toHaveAttribute('aria-expanded', 'true')
+  await expect(card(page, at).getByText('Como chegamos nisso')).toBeVisible()
+  await expect(
+    card(page, at).getByText(
+      'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
+    ),
+  ).toBeVisible()
+  await snap(page, info, 'cartaz-como-chegamos-nisso', card(page, at))
 })

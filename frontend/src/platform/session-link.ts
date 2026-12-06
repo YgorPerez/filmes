@@ -126,6 +126,25 @@ async function openSession(engine: Engine, session: string) {
   return result.output.frontmatter
 }
 
+/** The Presente the link names, when the link is good, its Session open
+ * and she is among its Presentes; never the Dono who opened it, whom the
+ * link alone does not speak for (#376). */
+export async function linkAttendee(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+): Promise<string | null> {
+  const session = signed(search, database)
+  if (session === null || !search.presente) return null
+  const front = await openSession(engine, session)
+  if (!front) return null
+  const owner = yamlToJson(front.get('owner') ?? null)
+  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  return search.presente !== owner && attendees.includes(search.presente)
+    ? search.presente
+    : null
+}
+
 /** The shareable address of `session`, signed: no check of who asks.
  * The MCP's `billboard` tool checks that itself (#396). */
 export function signedSessionLink(

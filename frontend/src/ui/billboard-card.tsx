@@ -17,6 +17,8 @@ import { BILLBOARD } from './billboard.copy'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls } from './billboard-card-marks'
+import { ExplainedPredicted } from './prediction-breakdown'
+import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { Icon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
 
@@ -312,22 +314,40 @@ export function EvidenceLine({
 
 /** Each Presente's Nota prevista, in the people's order, under the title
  * of "Por que": "previsto · Ana 8,3 · Iara 7,1". Her name carries the hint
- * of how many taste neighbours back it, when the version kept it. Who has
- * none is left out, and with nobody there is no line (#326). */
+ * of how many taste neighbours back it, when the version kept it; where
+ * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
+ * Who has none is left out, and with nobody there is no line (#326). */
 export function Predicted({
   ratings,
   people,
+  film,
 }: {
   ratings: readonly BillboardPrediction[]
   people: readonly BillboardPerson[]
+  /** The film's id, for the breakdown. */
+  film?: string
 }) {
   const { card } = BILLBOARD
+  const load = usePredictionBreakdownLoader()
   const predicted = new Map(ratings.map((p) => [p.person, p]))
   const shown = people.flatMap((person) => {
     const rating = predicted.get(person.slug)
     return rating ? [{ person, rating }] : []
   })
   if (shown.length === 0) return null
+  if (load !== null && film !== undefined)
+    return (
+      <ExplainedPredicted
+        title={card.predicted}
+        entries={shown.map(({ person, rating }) => ({
+          slug: person.slug,
+          label: person.label,
+          text: rating.text,
+        }))}
+        film={film}
+        load={load}
+      />
+    )
   return (
     <p className="text-meta text-ink-2 tabular-nums">
       {card.predicted}
@@ -383,7 +403,11 @@ function Why({
           {film.coverage}
         </span>
       </p>
-      <Predicted ratings={film.predictedRatings} people={people} />
+      <Predicted
+        ratings={film.predictedRatings}
+        people={people}
+        film={film.id}
+      />
       <ul aria-label={card.why} className="flex flex-col gap-2.25">
         {film.cautiousBetReason && (
           <li className="text-evidence text-ink-2">{film.cautiousBetReason}</li>
