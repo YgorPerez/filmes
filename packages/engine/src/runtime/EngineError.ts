@@ -136,6 +136,10 @@ const ERROR_REASONS = [
   'people_quota',
   'sessions_quota',
   'imports_quota',
+  // Deleting one's Conta (#606, `invalid_usage`): the handle typed does
+  // not match, or the store keeps every write in git history.
+  'wrong_handle',
+  'git_store',
   // Moderação (#603, `invalid_usage`): blocking or reporting herself, a
   // Conta that is no admin, a target of no known kind, a reason not in the
   // list, "other" with no text, a text too long.
