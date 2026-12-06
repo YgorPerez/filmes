@@ -95,7 +95,13 @@ function Card({ item }: { item: FeedCard }) {
       : publicListPath(person.handle, item.list.id)
   return (
     <li className="grid grid-cols-[64px_1fr] gap-lg border-t border-rule py-lg">
-      <FilmCover poster={item.poster} title={title} small className="w-full" />
+      <FilmCover
+        poster={item.poster}
+        title={title}
+        sizes="64px"
+        small
+        className="w-full"
+      />
       <div className="flex min-w-0 flex-col gap-xs">
         <p className="text-meta text-ink-2">
           <a

@@ -31,6 +31,7 @@ export const BrokenPoster: Story = {
         src="/nao-existe.jpg"
         title="Vento Norte"
         alt="Cartaz de Vento Norte"
+        sizes="120px"
       />
     ),
   },

@@ -209,10 +209,10 @@ it('a Session without films says so and has no Votar', () => {
 it('a tape shows the poster, else the title, and a small one its initial', () => {
   const { container } = render(
     <>
-      <FilmCover poster="/p.jpg" title="Com pôster" eager />
-      <FilmCover poster="/q.jpg" title="Preguiçoso" />
-      <FilmCover poster={null} title="Sem pôster" />
-      <FilmCover poster={null} title="«ébano»" small />
+      <FilmCover poster="/p.jpg" title="Com pôster" sizes="64px" load="eager" />
+      <FilmCover poster="/q.jpg" title="Preguiçoso" sizes="64px" />
+      <FilmCover poster={null} title="Sem pôster" sizes="64px" />
+      <FilmCover poster={null} title="«ébano»" sizes="64px" small />
     </>,
   )
   const images = [...container.querySelectorAll('img')]
@@ -228,8 +228,8 @@ it('a tape shows the poster, else the title, and a small one its initial', () =>
 it('a poster that fails to load falls back to the title on the cover', () => {
   const { container } = render(
     <>
-      <FilmCover poster="/quebrado.jpg" title="As Horas Lentas" />
-      <FilmCover poster="/quebrado.jpg" title="Horas" small />
+      <FilmCover poster="/quebrado.jpg" title="As Horas Lentas" sizes="64px" />
+      <FilmCover poster="/quebrado.jpg" title="Horas" sizes="64px" small />
     </>,
   )
   for (const img of container.querySelectorAll('img')) fireEvent.error(img)
@@ -243,7 +243,9 @@ it('a poster that already failed before hydration shows the title too', () => {
     .spyOn(HTMLImageElement.prototype, 'complete', 'get')
     .mockReturnValue(true)
   try {
-    render(<FilmCover poster="/quebrado.jpg" title="Dia de Feira" />)
+    render(
+      <FilmCover poster="/quebrado.jpg" title="Dia de Feira" sizes="64px" />,
+    )
     expect(screen.getByText('Dia de Feira')).toBeTruthy()
   } finally {
     complete.mockRestore()

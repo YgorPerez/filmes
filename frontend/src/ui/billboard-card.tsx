@@ -15,6 +15,7 @@ import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
 import { NewSticker, PriceSticker, Sticker } from './kit/sticker'
 import { TapeCase } from './kit/tape-case'
+import { TmdbImage } from './kit/tmdb-image'
 import { TrailerPlayer } from './kit/trailer-player'
 import { BILLBOARD } from './billboard.copy'
 import { BetStamp } from './billboard-bet'
@@ -96,10 +97,12 @@ function Poster({
             className="absolute inset-0 grid place-items-center p-md text-ink-2 no-underline"
           >
             {cover ? (
-              <img
+              <TmdbImage
                 src={film.poster}
+                kind="poster"
+                sizes="(min-width: 560px) 160px, 112px"
+                load={first ? 'priority' : 'lazy'}
                 alt={card.poster(film.title)}
-                loading={first ? 'eager' : 'lazy'}
                 onError={() => setBroken(true)}
                 // It may have failed before the page came alive.
                 ref={(img) => {
