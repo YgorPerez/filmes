@@ -848,6 +848,9 @@ function Tonight({
       confirm={attends ? { action: `${sessionPath(id)}/hoje`, post } : null}
       ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
       feedback={feedbackPath(id)}
+      details={
+        billboard.films.find((f) => f.id === tonight.film)?.details ?? null
+      }
     />
   )
 }

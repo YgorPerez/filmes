@@ -50,6 +50,37 @@ export {
 } from './catalog/film-card.ts'
 export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
 export {
+  filmDetails,
+  type CastMember,
+  type ClassIndRating,
+  type DetailEntity,
+  type FilmCrew,
+  type FilmDetails,
+  type FilmDetailsRequest,
+  type FilmTag,
+} from './catalog/film-details.ts'
+export {
+  filmPage,
+  type FilmPage,
+  type FilmPageLine,
+  type FilmPageRequest,
+  type FilmPageViewer,
+  type FilmPerson,
+  type FilmSeries,
+  type SeriesFilm,
+  type ViewerFact,
+} from './catalog/film-page.ts'
+export {
+  NAME_ROLES,
+  namePage,
+  type NameFilm,
+  type NamePage,
+  type NamePageRequest,
+  type NamePageViewer,
+  type NameRole,
+  type NameRoleFilms,
+} from './catalog/name-page.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
@@ -552,8 +583,8 @@ export {
   TMDB_NAME,
   Tmdb,
   type Card,
-  type FilmDetails,
   type Synopsis,
+  type TmdbMovie,
 } from './sources/Tmdb.ts'
 export {
   personAdjust,
@@ -769,6 +800,11 @@ export {
   type ModelTagsInput,
   type ModelTagsRecord,
 } from './catalog/model-tags.ts'
+export {
+  tagLabels,
+  tagLabelsPlan,
+  type TagLabels,
+} from './catalog/tag-labels.ts'
 export { withDatabaseFile } from './sqlite/Sqlite.ts'
 export { reloadData, type DataReload } from './data/reload.ts'
 export {

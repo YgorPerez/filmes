@@ -12,6 +12,7 @@ import {
   withAddition,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
+import { titledCatalog } from '../titled-catalog.ts'
 
 const change = (sql: string) =>
   Effect.gen(function* () {
@@ -327,6 +328,35 @@ describe('Parecido', () => {
         request: { similar: ['tt9001904'] },
       },
     ])
+  })
+
+  test('a Brazilian title finds the film (#469)', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, {
+      titles: [['tt9001904', 'O Poderoso Chefão', 'IMDb BR']],
+    })
+
+    const reading = await fixture.ok(
+      readRequest({ text: 'parecido com o poderoso chefao' }),
+      vars,
+    )
+
+    expect(reading.request).toEqual({ similar: ['tt9001904'] })
+  })
+
+  test('a Brazilian title that is the whole query wins over the others (#469)', async () => {
+    const fixture = useFixture()
+    // "Mar" is inside Maré Baixa, Mar Aberto, Café Amargo...
+    const vars = await titledCatalog(fixture, {
+      titles: [['tt9001904', 'Mar', 'IMDb BR']],
+    })
+
+    const reading = await fixture.ok(
+      readRequest({ text: 'parecido com Mar' }),
+      vars,
+    )
+
+    expect(reading.request).toEqual({ similar: ['tt9001904'] })
   })
 
   test('the whole title wins over one that starts with it', async () => {

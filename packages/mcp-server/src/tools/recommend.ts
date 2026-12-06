@@ -5,6 +5,7 @@ import {
 } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
+import { withFilmFacts } from '../film-facts.ts'
 import { defineTool, imdbId, sessionId } from '../tool.ts'
 import { withSeenCheck } from './record-seen.ts'
 
@@ -49,7 +50,8 @@ export default defineTool({
     '(person, text, source, date, strength, kind, factId, contribution); quem não tem Fato sobre o filme recebe a linha "sem fato". ' +
     'Fora das Evidências, cada filme traz `imdbUrl`, `genres` (do IMDb, em português), `poster` (pôster do TMDB em w185), ' +
     '`titlePt` e `synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
-    'e `coverage` ({withFact, attendees, withoutFact: slugs}). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
+    '`coverage` ({withFact, attendees, withoutFact: slugs}), `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela) ' +
+    'e `cast` (os 3 primeiros do elenco; o resto da Ficha técnica vem de `film_details`). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
     '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation}): ' +
     '`value` é a calibrada pelas Notas da própria Pessoa, a que o Cartaz mostra; `raw` é a dos vizinhos antes da Calibração. ' +
     'O filme com `bet: true` é a Aposta: a 5ª vaga vai para um filme com Nota prevista boa e pouca Evidência, sorteado pelo id da Sessão; ' +
@@ -296,8 +298,8 @@ export default defineTool({
       ),
   }),
   run: ({ child, childAge, request, ...rest }) =>
-    Effect.flatMap(
-      recommendSession({
+    Effect.gen(function* () {
+      const output = yield* recommendSession({
         ...rest,
         request: request ?? null,
         ...(childAge !== undefined
@@ -305,10 +307,11 @@ export default defineTool({
           : child
             ? { child: 0 }
             : {}),
-      }),
-      (result) =>
-        Effect.flatMap(withSeenCheck(result, result.session.id), (checked) =>
-          withAskRequest(checked, result.session.id),
-        ),
-    ),
+      })
+      const result = { ...output, films: yield* withFilmFacts(output.films) }
+      return yield* withAskRequest(
+        yield* withSeenCheck(result, output.session.id),
+        output.session.id,
+      )
+    }),
 })
