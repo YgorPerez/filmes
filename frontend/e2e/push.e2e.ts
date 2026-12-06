@@ -83,6 +83,12 @@ test('the switch stores her browser’s subscription and takes it out', async ({
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
   await expect(avisos.getByText(/\(este aparelho\)$/u)).toBeVisible()
+  // The Chegou (#657) is one of the kinds she can take or leave.
+  await expect(
+    avisos.getByRole('checkbox', {
+      name: 'Filme da lista chegou num serviço da Casa',
+    }),
+  ).toBeChecked()
   expect(await stored()).toEqual([endpoint])
   await snap(page, info, 'avisos-ligado', avisos)
 

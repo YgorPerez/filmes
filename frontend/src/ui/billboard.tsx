@@ -109,6 +109,9 @@ type Props = {
   /** The Link da Sessão, issued to the Dono of an open Session: "Mostrar
    * QR" opens it as a QR code, full screen (#396). */
   sessionLink?: string | null
+  /** The code typed on `/participar` instead of the link (#646), shown
+   * with the QR. */
+  joinCode?: string | null
 }
 
 /** Another tab changed the storage. */
@@ -269,6 +272,7 @@ function barPlace(fullscreen: boolean, viewed: boolean): BarPlace {
 function useQrDialog(
   billboard: BillboardModel,
   url: string | null | undefined,
+  code: string | null | undefined,
   expand: (() => void) | undefined,
 ): ReactNode {
   const [open, setOpen] = useState(false)
@@ -276,6 +280,7 @@ function useQrDialog(
   return (
     <SessionQr
       url={url}
+      code={code ?? null}
       open={open}
       onOpen={() => {
         setOpen(true)
@@ -318,6 +323,7 @@ function useBillboard({
   onSend,
   post,
   sessionLink,
+  joinCode,
   layout,
   onExpand,
 }: Props) {
@@ -330,6 +336,7 @@ function useBillboard({
   const qr = useQrDialog(
     billboard,
     sessionLink,
+    joinCode,
     layout === 'inline' ? onExpand : undefined,
   )
   const copy = sending.failure === 'copy' ? text : null
@@ -679,6 +686,7 @@ function Shelf({
         marks={marks}
         change={change}
         reactionsOnTop={viewed && linesOnTop(billboard)}
+        trailerInPlace={!viewed}
       />
       {billboard.open && !empty && !billboard.askRequest && (
         <ReplyBox
@@ -761,11 +769,19 @@ type CardsProps = {
   change: (next: Marks) => void
   /** The head says the chosen film's lines (#351). */
   reactionsOnTop: boolean
+  /** Not in the MCP Apps view, which loads no frame (#636). */
+  trailerInPlace: boolean
 }
 
 /** A card per film, under the section of its Motivo when there are
  * sections. */
-function Cards({ billboard, marks, change, reactionsOnTop }: CardsProps) {
+function Cards({
+  billboard,
+  marks,
+  change,
+  reactionsOnTop,
+  trailerInPlace,
+}: CardsProps) {
   const grouped = billboard.sections.length > 0
   const card = (film: Film) => (
     <BillboardCard
@@ -775,6 +791,7 @@ function Cards({ billboard, marks, change, reactionsOnTop }: CardsProps) {
       first={film === billboard.films[0]}
       level={grouped ? 3 : 2}
       reactionsOnTop={reactionsOnTop}
+      trailerInPlace={trailerInPlace}
       marks={billboard.open ? marksOf(marks, film.id) : undefined}
       onChange={
         billboard.open ? filmChange(billboard, marks, change, film) : undefined

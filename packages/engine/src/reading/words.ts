@@ -16,7 +16,9 @@ interface Token {
   readonly clause: number
 }
 
-const WORD = /[\p{L}\p{M}\p{N}]+/gu
+/** "7,5" and "8.5" are one word, a decimal number (#648). */
+const DECIMAL = /^\d+[.,]\d+$/u
+const WORD = /\d+[.,]\d+(?![\p{L}\p{M}\p{N}])|[\p{L}\p{M}\p{N}]+/gu
 const CLAUSE_END = /[,;.!?:\n]/u
 
 /** The keys of a phrase from the vocabulary ("Pra rir" is pra, rir). */
@@ -62,7 +64,10 @@ export const sentenceOf = (text: string): Sentence => {
       clause += 1
     last = match.index + match[0].length
     tokens.push({
-      key: searchKey(match[0]),
+      // A decimal's key is its number with a point: "7.5".
+      key: DECIMAL.test(match[0])
+        ? match[0].replace(',', '.')
+        : searchKey(match[0]),
       start: match.index,
       end: last,
       clause,

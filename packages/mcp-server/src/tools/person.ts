@@ -16,6 +16,9 @@ import {
   personVeto,
   personView,
   progress,
+  favoritesSet,
+  programRemove,
+  programSave,
   REMOVABLE,
   STATEMENT_REACTIONS,
   unmarkEpisode,
@@ -40,8 +43,11 @@ const ACTIONS = [
   'mark_episodes',
   'unmark_episode',
   'progress',
+  'program_save',
+  'program_remove',
   'watchlist_add',
   'watchlist_remove',
+  'favorites',
 ] as const
 
 /** What each action cannot go without. */
@@ -60,8 +66,11 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   mark_episodes: ['person', 'show'],
   unmark_episode: ['person', 'episode'],
   progress: ['person'],
+  program_save: ['program'],
+  program_remove: ['program'],
   watchlist_add: ['person', 'film'],
   watchlist_remove: ['person', 'film'],
+  favorites: ['person', 'films'],
 }
 
 /** Not an option, not blank. */
@@ -70,6 +79,47 @@ const word = (what: string) =>
 
 const imdbId = z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos')
 
+const program = z
+  .object({
+    name: word('nome do Programa').describe(
+      'o nome, até 40 letras; igual (sem maiúscula nem acento) a um fixo ou a outro do Dono é recusado',
+    ),
+    previous: word('nome do Programa')
+      .optional()
+      .describe(
+        'program_save: o nome do Programa do Dono que este substitui (renomear ou mudar), no mesmo lugar',
+      ),
+    moods: z
+      .array(z.string())
+      .optional()
+      .describe('Climas de config/moods.toml, como no recommend'),
+    noMoods: z
+      .array(z.string())
+      .optional()
+      .describe('Nada de um Clima, como no recommend'),
+    child: z
+      .number()
+      .int()
+      .min(0)
+      .max(17)
+      .optional()
+      .describe('idade da criança mais nova; 0 é criança sem idade'),
+    maxDuration: z.number().int().min(1).optional().describe('minutos'),
+    since: z.number().int().optional().describe('ano de estreia mínimo'),
+    until: z.number().int().optional().describe('ano de estreia máximo'),
+    language: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('idioma original (pt, en, fr...)'),
+    unseen: z.boolean().optional().describe('só filmes que ninguém viu'),
+    noSlow: z.boolean().optional().describe('nada lento'),
+    noSad: z.boolean().optional().describe('nada triste'),
+  })
+  .describe(
+    'program_save: o Programa do Dono, com pelo menos um Clima ou uma Restrição; program_remove: só o name',
+  )
+
 const input = z.object({
   action: z
     .enum(ACTIONS)
@@ -77,7 +127,8 @@ const input = z.object({
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
         'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
-        'watchlist_add (pôr na lista do filmes) ou watchlist_remove (tirar da lista do filmes)',
+        'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono), ' +
+        'watchlist_add (pôr na lista do filmes), watchlist_remove (tirar da lista do filmes) ou favorites (Favoritos)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -226,6 +277,13 @@ const input = z.object({
     .describe(
       'mark_episodes: a nota de 1 a 10 que a Pessoa deu ao episódio; só com um episódio. Não é Nota da série: 3 ou mais episódios com nota dão à série a Nota da mediana, se ela não deu Nota à série',
     ),
+  program: program.optional(),
+  films: z
+    .array(imdbId)
+    .optional()
+    .describe(
+      'favorites: os Favoritos da Pessoa, até 4 filmes (tt...) na ordem dela; a lista inteira substitui a anterior, e vazia tira todos',
+    ),
   clear: z
     .array(z.enum(['target', 'reaction', 'rating']))
     .optional()
@@ -350,6 +408,19 @@ const run = (i: Input) =>
           kind: i.remove!.kind,
           id: i.remove!.id,
         })
+      case 'program_save': {
+        const { name, previous, ...fields } = i.program!
+        return yield* programSave({
+          author,
+          name,
+          fields,
+          ...(previous !== undefined && { previous }),
+        })
+      }
+      case 'favorites':
+        return yield* favoritesSet({ author, person, films: i.films! })
+      case 'program_remove':
+        return yield* programRemove({ author, name: i.program!.name })
       case 'edit':
         return yield* personEdit({
           author,
@@ -417,10 +488,13 @@ export default defineTool({
     'mark_episodes: marca episódios de uma Série de TV (show) que a Pessoa viu, todos até upTo ou só episodes; um episódio ' +
     'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +
     'próximo (a série que acabou sai); unmark_episode tira um episódio marcado por engano. ' +
+    'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
+    'program_remove: tira um Programa dele pelo nome. ' +
     'watchlist_add: põe o filme (film) na lista do filmes da Pessoa, a Watchlist que ela tem no filmes, em nome do Dono; ' +
     'conta a favor dela como a lista do Letterboxd ou do Trakt, até ela ver o filme. watchlist_remove: tira o filme da ' +
-    'lista do filmes; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time) se tira lá, e o erro ' +
-    'diz onde. Falta de campo é erro invalid_usage. ' +
+    'lista do filmes; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
+    'diz onde. favorites: grava os Favoritos da Pessoa (films, até 4, na ordem dela), que aparecem na página dela e não ' +
+    'mexem na Recomendação. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',
   input,
   run,

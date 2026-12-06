@@ -22,7 +22,9 @@ import {
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import type { SqliteError } from '../sqlite/Sqlite.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { householdOffersFile } from './offers-file.ts'
+import { collectionFile } from './collection-file.ts'
 import {
   householdFile,
   readHouseholdFile,
@@ -109,14 +111,18 @@ const nameOf = (raw: string) => {
 export const change = <A>(
   slug: string,
   message: string,
-  use: (h: Household, dono: Person) => Effect.Effect<A, EngineError, DataStore>,
+  use: (
+    h: Household,
+    dono: Person,
+    db: Connection | null,
+  ) => Effect.Effect<A, EngineError | SqliteError, DataStore>,
 ): Effect.Effect<A, WriteError, DataStore | Run> =>
   Effect.gen(function* () {
     const dono = yield* requester
     const store = yield* DataStore
     return yield* store.transactionFiles(
       { author: authorOf(dono), message: `casa ${message} ${slug}` },
-      () => Effect.flatMap(visible(slug, dono), (h) => use(h, dono)),
+      (db) => Effect.flatMap(visible(slug, dono), (h) => use(h, dono, db)),
     )
   })
 
@@ -166,6 +172,7 @@ export const createHousehold = (
             services: [],
             list: [],
             episodes: [],
+            arrivals: new Map(),
             rest: new Map(),
           }
           yield* writeHousehold(household)
@@ -335,7 +342,10 @@ export const deleteHousehold = (input: {
 > =>
   change(input.household, 'excluir', (h) =>
     Effect.gen(function* () {
-      yield* (yield* DataStore).remove(householdFile(h.slug))
+      const store = yield* DataStore
+      yield* store.remove(householdFile(h.slug))
+      yield* store.remove(collectionFile(h.slug))
+      yield* store.remove(householdOffersFile(h.slug))
       return { household: h.slug }
     }),
   )

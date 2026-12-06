@@ -1,7 +1,7 @@
 // Imports (map #72, W5): a Pessoa's Letterboxd and Trakt exports, her
 // IMDb ratings CSV (#285), her Simkl backup (#299), her TV Time backup
-// (#300), her Letterboxd RSS, and the resolution queue the Letterboxd and
-// TV Time imports share.
+// (#300), her Netflix viewing history (#644), her Letterboxd RSS, and the
+// resolution queue the Letterboxd, TV Time and Netflix imports share.
 // The pages read through `Imports`; a Pessoa's forms post to
 // `/importar/<slug>/acao` and the queue's to `/fila/acao`, which run as the
 // logged-in Dono (the commit's author) and go back with what happened.
@@ -14,6 +14,8 @@ import {
   exportSource,
   importImdb,
   importLetterboxd,
+  importMappedCsv,
+  importNetflix,
   importLetterboxdRss,
   importSimkl,
   importTrakt,
@@ -25,6 +27,7 @@ import {
   syncTrakt,
   viewQueueDetailed,
   type Author,
+  type CsvPreview,
   type Engine,
   type ErrorOutput,
   type Outcome,
@@ -49,6 +52,7 @@ import {
   type QueueNotice,
   type QueueRefusal,
 } from '#/content/import-action'
+import type { CsvPreviewAnswer, CsvPreviewRequest } from '#/content/csv-map'
 import { importsPath, QUEUE_PATH } from '#/content/paths'
 import { queueFrom } from '#/content/queue-search'
 import { appEngine, logEngineError } from './engine'
@@ -167,6 +171,8 @@ export type ImportDone = {
   episodes?: number
   /** Trakt by the API (#515): a list of her shows did not answer. */
   showsMissing?: boolean
+  /** Netflix: the series episodes the file left out (#644). */
+  series?: number
 }
 
 export type QueueDone = {
@@ -188,6 +194,8 @@ export interface Imports {
     author: Author,
   ): Promise<Outcome<ImportDone>>
   decide(action: QueueAction, author: Author): Promise<Outcome<QueueDone>>
+  /** A mapped CSV's first rows resolved, nothing written (#645). */
+  preview(request: CsvPreviewRequest): Promise<Outcome<CsvPreview>>
 }
 
 const map = async <A, B>(
@@ -327,6 +335,26 @@ function runImport(
           episodes: r.episodes.new,
         }),
       )
+    case 'netflix':
+      return map(
+        run(importNetflix({ person, ...upload(action), author })),
+        (r) => ({ ...filed('netflix', r), series: r.series }),
+      )
+    case 'csv':
+      return map(
+        run(
+          importMappedCsv({
+            person,
+            ...upload(action),
+            mapping: action.mapping,
+            author,
+          }),
+        ),
+        (r): ImportDone =>
+          r.dryRun
+            ? { notice: 'csv', facts: 0 }
+            : { ...filed('csv', r), outside: r.outsideCatalog.length },
+      )
     case 'remove':
       return map(
         run(removeImport({ file: action.file, person, author })),
@@ -397,7 +425,37 @@ export function importsFromEngine(engine: Engine): Imports {
     queue: () => queueOf(run),
     run: (person, action, author) => runImport(run, person, action, author),
     decide: (action, author) => runDecision(run, action, author),
+    preview: ({ person, original, text, mapping }) =>
+      map(
+        run(
+          importMappedCsv({
+            person,
+            original,
+            content: new TextEncoder().encode(text),
+            mapping,
+            // A dry run commits nothing: no one signs it.
+            author: { name: '', email: '' },
+            dryRun: true,
+          }),
+        ),
+        (r) => r.preview,
+      ),
   }
+}
+
+/** The preview the mapper shows, or the engine's reason in its words: a
+ * column the file lacks, a Nota off its scale (#645). */
+export async function csvPreview(
+  request: CsvPreviewRequest,
+  imports: Imports,
+): Promise<CsvPreviewAnswer> {
+  const done = await imports.preview(request)
+  if (done.exitCode === 0) return { ok: true, preview: done.output }
+  const { code, message } = done.output.error
+  if (code === 'invalid_file' || code === 'invalid_usage')
+    return { ok: false, message }
+  logEngineError(done)
+  return { ok: false, message: 'Não deu para ler o CSV agora.' }
 }
 
 /** What a page shows, or null (logged) when the engine cannot run here. */
@@ -424,7 +482,8 @@ export async function importsPage(
 }
 
 /** The upload once its service is known by what the file holds; null when
- * it is none of Letterboxd's, Trakt's, IMDb's, Simkl's or TV Time's. */
+ * it is none of Letterboxd's, Trakt's, IMDb's, Simkl's, TV Time's or
+ * Netflix's. */
 function runOf(action: ImportAction): ImportRun | null {
   if (action.kind !== 'upload') return action
   const source = exportSource(action.content)
@@ -495,7 +554,7 @@ const query = (fields: Record<string, string | number | undefined>) => {
 }
 
 /** `POST /importar/<slug>/acao`: a Letterboxd, Trakt, Simkl or TV Time ZIP,
- * the IMDb CSV or the Simkl JSON (multipart, told apart by what it holds), the RSS (only with the Pessoa's consent,
+ * the IMDb or Netflix CSV or the Simkl JSON (multipart, told apart by what it holds), the RSS (only with the Pessoa's consent,
  * which the engine does not ask; on her own page the Dono answers for
  * herself), or removing an import; as the logged-in Dono, who signs the
  * commit. */
@@ -544,6 +603,7 @@ export async function importAction(
       series: done.shows || undefined,
       episodios: done.episodes || undefined,
       semseries: done.showsMissing ? 1 : undefined,
+      seriesfora: done.series || undefined,
     })}`,
   )
 }
@@ -595,6 +655,9 @@ export const appImportsPage = async (person: string, viewer: string) => {
 }
 
 export const appQueuePage = () => queuePage(appImports())
+
+export const appCsvPreview = (request: CsvPreviewRequest) =>
+  csvPreview(request, appImports())
 
 export const serveImportAction = async (request: Request, person: string) => {
   const { owner, origin } = await appPoster(request)

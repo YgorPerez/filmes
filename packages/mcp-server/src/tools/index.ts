@@ -7,6 +7,7 @@ import billboard from './billboard.ts'
 import browseCatalog from './browse-catalog.ts'
 import confirmTonight from './confirm-tonight.ts'
 import consult from './consult.ts'
+import contentNotes from './content-notes.ts'
 import deleteSession from './delete-session.ts'
 import diaryAdd from './diary-add.ts'
 import diaryList from './diary-list.ts'
@@ -26,8 +27,11 @@ import recommend from './recommend.ts'
 import recordFeedback from './record-feedback.ts'
 import filmDetails from './film-details.ts'
 import recordSeen from './record-seen.ts'
+import releases from './releases.ts'
 import searchCatalog from './search-catalog.ts'
 import searchTags from './search-tags.ts'
+import shelves from './shelves.ts'
+import surprise from './surprise.ts'
 import verifyAnswer from './verify-answer.ts'
 
 export const TOOLS: ReadonlyArray<Tool> = [
@@ -37,11 +41,15 @@ export const TOOLS: ReadonlyArray<Tool> = [
   answerBillboard,
   verifyAnswer,
   confirmTonight,
+  surprise,
   recordFeedback,
   editAttendees,
   editSessionRequest,
   deleteSession,
   searchCatalog,
+  contentNotes,
+  releases,
+  shelves,
   filmDetails,
   browseCatalog,
   searchTags,

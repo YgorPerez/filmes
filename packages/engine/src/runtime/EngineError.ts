@@ -67,6 +67,8 @@ export const ERROR_CODES = [
   'quota_exceeded',
   // The store refuses writes while the cutover runs (#483).
   'maintenance',
+  // A Programa pessoal the Dono has not saved (#634).
+  'unknown_program',
   // A film on no Lista do filmes of hers (#564).
   'unknown_watchlist',
 ] as const
@@ -123,9 +125,15 @@ const ERROR_REASONS = [
   // A guest joining by the Link da Sessão (#399, `invalid_usage`): no
   // name, a name too long, and an import by someone who is no guest of the
   // open Session.
+  // A Programa pessoal (#634) without a name or with one too long takes
+  // the first two as well.
   'name_required',
   'name_too_long',
   'not_guest',
+  // A Programa pessoal (#634, `invalid_usage`): a name some other Programa
+  // she sees has (folded), and one with neither Clima nor Restrição.
+  'program_name_taken',
+  'empty_program',
   // Taking off the Lista do filmes a film an import's watchlist has
   // (#564, `invalid_usage`): it is removed at that service.
   'imported_watchlist',
@@ -140,6 +148,8 @@ const ERROR_REASONS = [
   // A Casa's Serviços (#494, `invalid_usage`): a provider id that is no
   // streaming service of Brazil on TMDB's list.
   'unknown_service',
+  // More than 4 Favoritos (#660, `invalid_usage`).
+  'too_many_favorites',
   // A Conta opening or closing a Perfil that is not her own (#591,
   // `invalid_usage`).
   'not_self',
@@ -171,6 +181,10 @@ const ERROR_REASONS = [
   'invalid_reason',
   'text_required',
   'text_too_long',
+  // Restaurar de um pacote (#642, `invalid_usage`): a file that is no
+  // package of "Baixar meus dados", and one of a version it cannot read.
+  'not_my_data',
+  'unknown_version',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

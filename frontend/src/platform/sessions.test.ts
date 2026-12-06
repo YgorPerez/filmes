@@ -141,6 +141,8 @@ describe('parseSessionRequest, the Restrições', () => {
         ['sem-tristeza', 'sim'],
         ['so-das-listas', 'sim'],
         ['sem-climas', 'assustador, '],
+        ['nota-minima', '7.5'],
+        ['votos-minimos', '50000'],
         ['serie', 'todos'],
       ]),
     ).toEqual({
@@ -164,9 +166,24 @@ describe('parseSessionRequest, the Restrições', () => {
         noViolence: true,
         noSad: true,
         noMoods: ['assustador'],
+        minRating: 7.5,
+        minVotes: 50000,
         watchlistOnly: true,
         seriesOrder: 'all',
       } satisfies SessionRequestForm,
+    })
+  })
+})
+
+describe('parseSessionRequest, the Com field (#650)', () => {
+  it('takes the people chosen, by QID, once each', () => {
+    expect(parse([['com', 'Q9000001, Q9000002,Q9000001']])).toEqual({
+      ok: {
+        attendees: ['bruno', 'iara'],
+        rule: 'default',
+        moods: [],
+        withPeople: ['Q9000001', 'Q9000002'],
+      },
     })
   })
 })
@@ -254,6 +271,10 @@ describe('parseSessionRequest, on what is missing or wrong', () => {
     ['anos', [...BASIC, ['desde', '90']]],
     ['crianca', [...BASIC, ['crianca', '18']]],
     ['parecido', [...BASIC, ['parecido', 'Casa Cheia']]],
+    ['com', [...BASIC, ['com', 'Kubrick']]],
+    ['nota', [...BASIC, ['nota-minima', '8.3']]],
+    ['nota', [...BASIC, ['nota-minima', '6']]],
+    ['votos', [...BASIC, ['votos-minimos', '500']]],
   ])('refuses %s', (refused, fields) => {
     expect(parseSessionRequest(form(fields))).toEqual({ refused })
   })
@@ -354,6 +375,7 @@ describe('sessionRequestAction refusing', () => {
   it.each<[ErrorCode, string, string]>([
     ['invalid_usage', '--parecido tt1: filme fora do Catálogo', 'parecido'],
     ['invalid_usage', '--idioma vazio', 'pedido'],
+    ['unknown_target', "'Q9000001' não está no Catálogo", 'com'],
     ['unknown_person', 'não há Pessoa', 'pessoa'],
     ['ambiguous_person', 'duas Pessoas', 'pessoa'],
     ['quota_exceeded', 'já tem 30 Sessões abertas', 'limite-sessoes'],
@@ -732,8 +754,11 @@ describe('repeatDraft', () => {
         request: null,
         maxDuration: 120,
         noSlow: true,
+        minRating: 8,
+        minVotes: 10000,
         noViolence: true,
         similar: ['tt1'],
+        withPeople: ['Q9000001'],
       }),
     ).toEqual({
       fields: {
@@ -743,6 +768,9 @@ describe('repeatDraft', () => {
         count: 5,
         maxDuration: 120,
         noSlow: true,
+        minRating: 8,
+        minVotes: 10000,
+        withPeople: ['Q9000001'],
         noViolence: true,
       },
       reading: null,

@@ -1,4 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
+import { householdCollectionSearch } from '#/content/household-collection'
+import { readHouseholdCollection } from '#/content/household-collection-read'
 import { householdDefaultsSearch } from '#/content/household-defaults'
 import { readDefaultsChoices } from '#/content/household-defaults-read'
 import { householdSearch } from '#/content/household-form'
@@ -18,6 +20,7 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
   validateSearch: (search: Record<string, unknown>) => ({
     ...householdSearch(search),
     ...householdDefaultsSearch(search),
+    ...householdCollectionSearch(search),
     ...householdListSearch(search),
     ...showSearch(search),
   }),
@@ -25,16 +28,17 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
   loader: async ({ params, deps }) => {
     // The Lista da Casa (#502) beside the Casa: null for a Casa she is
     // not in, which is the 404 anyway. Its shows (#526) the same.
-    const [household, choices, list, shows] = await Promise.all([
+    const [household, choices, collection, list, shows] = await Promise.all([
       readHouseholdPage({ data: params.casa }),
       readDefaultsChoices(),
+      readHouseholdCollection({ data: params.casa }),
       readHouseholdListSection({
         data: { household: params.casa, query: deps.buscar },
       }),
       readHouseholdShows({ data: params.casa }),
     ])
     if (household === 'unknown') throw notFound()
-    return { household, choices, list, shows }
+    return { household, choices, collection, list, shows }
   },
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
@@ -47,11 +51,13 @@ function HouseholdRoute() {
     erro,
     padroes,
     'padroes-erro': defaultsRefusal,
+    colecao,
+    'colecao-erro': collectionRefusal,
     lista,
     buscar,
   } = search
   const { owner } = Route.useRouteContext()
-  const { household, choices, list, shows } = Route.useLoaderData()
+  const { household, choices, collection, list, shows } = Route.useLoaderData()
   const showDone = readShowDone(search)
   return (
     <HouseholdScreen
@@ -63,6 +69,11 @@ function HouseholdRoute() {
         choices,
         saved: padroes === 'salvos',
         refusal: defaultsRefusal,
+      }}
+      collection={{
+        films: collection,
+        notice: colecao,
+        refusal: collectionRefusal,
       }}
       list={{ section: list, query: buscar ?? '', notice: lista }}
       {...(shows && {

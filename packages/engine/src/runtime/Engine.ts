@@ -10,6 +10,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/limits.ts'
 import { nightlyLayer } from '../data/nightly.ts'
 import { sqliteDataStore } from '../data/SqliteStore.ts'
+import { ShelfCache } from '../recommendation/shelves.ts'
 import { DoesTheDogDie } from '../sources/DoesTheDogDie.ts'
 import { Omdb } from '../sources/Omdb.ts'
 import { Transport } from '../sources/Source.ts'
@@ -36,6 +37,7 @@ export type EngineServices =
   | DoesTheDogDie
   | Tmdb
   | Transport
+  | ShelfCache
 
 /** The on-demand sources, sharing one cache connection and one transport
  * (the network, or `FILMES_GRAVACOES`). */
@@ -73,6 +75,7 @@ export const engineLayer = (
         Today.layer,
         dataStoreLayer.pipe(Layer.provideMerge(Sqlite.layer)),
         sourcesLayer,
+        ShelfCache.layer,
       ),
     ),
     Layer.provideMerge(Environment.layerFrom(vars)),

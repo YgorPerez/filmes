@@ -116,6 +116,21 @@ it('says how to get push on an iPhone, and how to undo a block', () => {
   expect(screen.getByRole('alert').textContent).toBe(COPY.unsupported)
 })
 
+it('a kind with no name on the page shows as the engine calls it', () => {
+  render(
+    <PushSettingsPanel
+      {...panel}
+      view={{
+        kinds: ['someday'],
+        devices: [device(PHONE, 'Chrome no Android')],
+      }}
+      here="on"
+      endpoint={PHONE}
+    />,
+  )
+  expect(screen.getByRole('checkbox', { name: 'someday' })).toBeTruthy()
+})
+
 it('lists her devices, this one named, with Tirar and the kinds', async () => {
   const onKinds = vi.fn<(endpoint: string, kinds: string[] | null) => void>()
   const onRemove = vi.fn<(endpoint: string) => void>()

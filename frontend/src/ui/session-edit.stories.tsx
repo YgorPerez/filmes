@@ -17,6 +17,7 @@ const meta = {
         maxDuration: 120,
         minDuration: 90,
         noSlow: true,
+        minRating: 8,
         similar: ['tt9006701'],
       },
       moods: ['leve', 'tenso', 'terror', 'conhecido', 'desconhecido'],
@@ -86,3 +87,5 @@ export const OnlyOursFromHousehold: Story = {
     ).toBeVisible()
   },
 }
+/** "Salvar como Programa" went through (#635). */
+export const ProgramSaved: Story = { args: { programSaved: true } }

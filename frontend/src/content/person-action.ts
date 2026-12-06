@@ -4,6 +4,7 @@
 // the engine.
 
 import { field, oneOf, within } from './form-fields'
+import { isStremioAnswer } from './stremio'
 
 /** The form's `acao`, one per `pessoa` action the page offers. */
 const PERSON_ACTIONS = [
@@ -24,6 +25,8 @@ const PERSON_ACTIONS = [
   'remover-pessoa',
   // Her own page: a Conta that keeps her loses it (#518).
   'tirar-cuidador',
+  // Her Favoritos, the whole list in its new order (#660).
+  'favoritos',
 ] as const
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
@@ -64,6 +67,7 @@ export type PersonAction =
   | { kind: 'revoke' }
   | { kind: 'delete' }
   | { kind: 'dropKeeper'; keeper: string }
+  | { kind: 'favorites'; films: string[] }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
 export const LINKS = [
@@ -219,6 +223,24 @@ const dropKeeper: Reader = (form) => {
     : null
 }
 
+/** The most Favoritos a Pessoa has, as the engine's `FAVORITES_MAX`. */
+export const FAVORITES_MAX = 4
+
+/** Her Favoritos (#660): `filmes`, the list in its new order, and with
+ * `adicionar` the film of the add form (`filme`) at the end. */
+const favorites: Reader = (form) => {
+  const films = (field(form, 'filmes') ?? '').split(',').filter(Boolean)
+  if (field(form, 'adicionar') !== undefined) {
+    const film = field(form, 'filme')
+    if (film === undefined) return null
+    films.push(film)
+  }
+  if (films.length > FAVORITES_MAX) return null
+  return films.every((film) => /^tt\d+$/.test(film))
+    ? { kind: 'favorites', films }
+    : null
+}
+
 const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   declarar: statement('state'),
   relatar: statement('report'),
@@ -233,6 +255,7 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   'tirar-acesso': () => ({ kind: 'revoke' }),
   'remover-pessoa': () => ({ kind: 'delete' }),
   'tirar-cuidador': dropKeeper,
+  favoritos: favorites,
 }
 
 /** An action only an admin may take: giving or taking a Pessoa's access. */
@@ -308,6 +331,12 @@ const PROBLEMS: Partial<
     field(form, 'texto') ? null : { field: 'texto', problem: 'required' },
   'dar-acesso': (form) =>
     field(form, 'email') ? null : { field: 'email', problem: 'required' },
+  favoritos: (form) => {
+    if (field(form, 'adicionar') === undefined) return null
+    const film = field(form, 'filme')
+    if (!film) return { field: 'filme', problem: 'required' }
+    return /^tt\d+$/.test(film) ? null : { field: 'filme', problem: 'film' }
+  },
 }
 
 /** The first field of the form that its action would refuse, or null: the
@@ -367,6 +396,7 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
   'tirar-acesso': 'acesso',
   'remover-pessoa': 'remover-pessoa',
   'tirar-cuidador': 'cuidam',
+  favoritos: 'favoritos',
 }
 
 /** Where on her page the form's answer goes (#273): the id of the ficha
@@ -516,6 +546,8 @@ export const personSearch = (search: Record<string, unknown>) => ({
   editar: factIdParam(search.editar),
   // The item an edit just saved (#330): its fato_id, marked on the page.
   item: factIdParam(search.item),
+  // What her Stremio ficha did (#698).
+  stremio: isStremioAnswer(search.stremio) ? search.stremio : undefined,
 })
 
 /** A Relato's source when the form gives none: who told it, since several

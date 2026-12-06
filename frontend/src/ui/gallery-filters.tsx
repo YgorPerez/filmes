@@ -5,6 +5,7 @@ import {
   filtersOn,
   galleryHref,
   gallerySearch,
+  awardValue,
   moodsOf,
   servicesOf,
   type GallerySearch,
@@ -89,6 +90,13 @@ function Select({
 const labelled = (options: GalleryView['options']['genres']) =>
   options.map((option) => ({ value: option.id, label: option.label }))
 
+/** Each award twice (#658): its winners, then its nominees. */
+const awardChoices = (awards: GalleryView['options']['awards']) =>
+  awards.flatMap((award) => [
+    { value: awardValue(award.id, false), label: award.label },
+    { value: awardValue(award.id, true), label: GALLERY.nominees(award.label) },
+  ])
+
 /** The lists of choices, in the order the form shows them. */
 function SelectFields({
   options,
@@ -133,6 +141,18 @@ function SelectFields({
       name: 'idioma',
       value: search.idioma,
       choices: labelled(options.languages),
+    },
+    {
+      label: GALLERY.curatedList,
+      name: 'curadoria',
+      value: search.curadoria,
+      choices: labelled(options.curatedLists),
+    },
+    {
+      label: GALLERY.award,
+      name: 'premio',
+      value: search.premio,
+      choices: awardChoices(options.awards),
     },
     {
       label: GALLERY.rating,
@@ -372,6 +392,14 @@ export function GalleryFilters({
         <Kept keep={keep} />
         <SelectFields options={options} search={search} />
         <MoodFields moods={options.moods} search={search} />
+        <div className="flex">
+          <Option
+            name="maior_nota"
+            defaultChecked={search.maior_nota === 'sim'}
+          >
+            {GALLERY.topRated(options.topRated.size)}
+          </Option>
+        </div>
         {marks && <ServiceFields services={options.services} search={search} />}
         {marks && <MarkFields search={search} />}
         <FormFoot cleared={filtersOn(search) > 0 ? cleared : null} />

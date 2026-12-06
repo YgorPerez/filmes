@@ -265,6 +265,13 @@ A leitura pela API (#515) responde de `gravacoes/trakt/`: o perfil `teo_trakt` t
 - O Último Bonde (202) com 9, Rio Abaixo (303) com 7 e Pequenos Milagres (601) com 2: viram Notas 4,5, 3,5 e 1.
 - "Cais, Episódio 1" (`tt9028501`) é um episódio de série fora do Catálogo, com vírgula no título: fica de fora do import, no relatório.
 
+## Watchlist do IMDb
+
+`imdb/teo-watchlist.csv` está no formato do export da Watchlist do IMDb, com `Position`, `Const`, `Created` e as colunas `Your Rating` e `Date Rated` vazias (#643). Os testes o importam para o Teo.
+
+- Jardim Suspenso (301), criado em 2025-04-12: watchlist.
+- "Cais" (`tt9028502`) é uma série fora do Catálogo: fica de fora do import, no relatório.
+
 ## Backup do Simkl
 
 `simkl/SimklBackup.json` está no formato do backup do Simkl (Apps › Export › ".zip archive with .json file", #299), com IDs `simkl` inventados (`91000NN`). Os testes o importam para a Vera, sozinho ou dentro de um ZIP.
@@ -415,6 +422,8 @@ Arestas das Séries de TV (#509): O Vale Calado tem Ana Ruiz no roteiro e Rita L
 | Vila Serena (tt9050701) | 2019–2022 | 52.000, 8,4 | 3 temporadas (5 episódios) e um especial na temporada 0 (`tt9050711`–`16`) |
 | O Vale Calado (tt9050702) | 2023 | 18.000, 8,1 | minissérie, 3 episódios (`21`–`23`) |
 | Estação Norte (tt9050703) | 2015– | 9.000, 7,6 | 2 temporadas, ainda passando (`31`–`33`) |
+
+`netflix/NetflixViewingHistory.csv` é o "Atividade de visualização" da Netflix (#644), como uma conta brasileira o baixa: `Title,Date`, título em português, data dia/mês/ano. O Farol de Areia duas vezes e "Mare baixa" (Maré Baixa, sem acento) resolvem pelo título; Reprise tem dois filmes e vai para a fila; os dois episódios de Ruas Vazias são série e ficam de fora. Os testes importam para a Vera.
 
 ### Nada violento (#539)
 

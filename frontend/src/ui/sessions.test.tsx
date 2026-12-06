@@ -223,6 +223,7 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
       SESSION_EDIT.menu,
       'Link para os Presentes',
       'Copiar link',
+      'Compartilhar',
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
   })
@@ -392,7 +393,7 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
 
     await user.click(screen.getByRole('button', { name: 'Copiar link' }))
     expect(await navigator.clipboard.readText()).toBe(sessionLink)
-    expect(screen.getByRole('status').textContent).toBe('Link copiado')
+    expect(screen.getByText('Link copiado').getAttribute('role')).toBe('status')
   })
 
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
@@ -445,6 +446,7 @@ const TONIGHT_FILM = {
   reason: 'Porque você e Iara gostam de Rui Tavares',
   confirmed: false,
   waiting: [] as string[],
+  allYes: [] as string[],
 }
 
 /** The Cartaz with Hoje é este (#398); `owner`: Bruno is among the
@@ -535,6 +537,88 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
   })
 })
 
+describe('a Session’s page, Surpreenda-me (#652)', () => {
+  const drawn = {
+    after: ['tt9000101'],
+    draw: { film: 'tt9000403', title: 'A Volta do Mar', left: 1 },
+  }
+
+  it('offers the draw to a Dono among the Presentes', () => {
+    render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
+    const ask = screen.getByRole('link', { name: 'Surpreenda-me' })
+    expect(ask.getAttribute('href')).toBe(
+      '/sessoes/2026-11-20-iara?surpresa=sim',
+    )
+  })
+
+  it('shows the drawn film with Confirmar, Outro and the way out', () => {
+    render(<SessionScreen page={withTonight({})} surprise={drawn} />)
+    const form = screen.getByRole('form', { name: 'Surpresa' })
+    expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
+    const film = form.querySelector('input[name=filme]') as HTMLInputElement
+    expect(film.value).toBe('tt9000403')
+    expect(
+      screen.getByRole('link', { name: 'Outro' }).getAttribute('href'),
+    ).toBe('/sessoes/2026-11-20-iara?surpresa=tt9000101,tt9000403')
+    expect(
+      screen.getByRole('link', { name: 'Deixa pra lá' }).getAttribute('href'),
+    ).toBe('/sessoes/2026-11-20-iara')
+  })
+
+  it('has no Outro for the last film, and says when all came out', () => {
+    const last = { ...drawn, draw: { ...drawn.draw, left: 0 } }
+    const { unmount } = render(
+      <SessionScreen page={withTonight({})} surprise={last} />,
+    )
+    expect(screen.queryByRole('link', { name: 'Outro' })).toBeNull()
+    unmount()
+    render(
+      <SessionScreen
+        page={withTonight({})}
+        surprise={{ after: ['tt9000101'], draw: null }}
+      />,
+    )
+    expect(
+      screen.getByText('Todos os filmes da lista já saíram no sorteio.'),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Sortear de novo' })).toBeTruthy()
+  })
+
+  it('is not there once confirmed, nor for a Dono not among the Presentes', () => {
+    const { unmount } = render(
+      <SessionScreen page={withTonight({ confirmed: true })} />,
+    )
+    expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
+    unmount()
+    render(<SessionScreen page={withTonight({}, false)} />)
+    expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
+  })
+})
+
+describe('a Session’s page, Todos toparam (#647)', () => {
+  const ALL_YES = 'Todos toparam As Horas Lentas'
+
+  it('names the film every Presente said yes to, and the Dono confirms it', () => {
+    render(<SessionScreen page={withTonight({ allYes: ['tt9000104'] })} />)
+    const form = screen.getByRole('form', { name: ALL_YES })
+    expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
+    const film = form.querySelector('input[name=filme]') as HTMLInputElement
+    expect(film.value).toBe('tt9000104')
+  })
+
+  it('a Dono not among the Presentes sees it without Confirmar', () => {
+    const page = withTonight({ allYes: ['tt9000104'] }, false)
+    render(<SessionScreen page={page} />)
+    expect(screen.getByText(ALL_YES)).toBeTruthy()
+    expect(screen.queryByRole('form', { name: ALL_YES })).toBeNull()
+  })
+
+  it('without one, no banner', () => {
+    render(<SessionScreen page={withTonight({})} />)
+    expect(screen.queryByText(/Todos toparam/u)).toBeNull()
+  })
+})
+
 describe('a Session’s page, the Link da Sessão by hand and what the reply left', () => {
   it('shows the Link da Sessão to select when the clipboard refuses it', async () => {
     const user = userEvent.setup()
@@ -545,9 +629,11 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
     await user.click(screen.getByRole('button', { name: 'Copiar link' }))
-    expect(screen.getByRole('status').textContent).toBe(
-      'Selecione o link abaixo para copiar.',
-    )
+    expect(
+      screen
+        .getByText('Selecione o link abaixo para copiar.')
+        .getAttribute('role'),
+    ).toBe('status')
     const field = screen.getByRole('textbox', {
       name: 'Link para os Presentes',
     })

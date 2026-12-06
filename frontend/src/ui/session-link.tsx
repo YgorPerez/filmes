@@ -7,6 +7,8 @@ import { Avatar } from './kit/person'
 import { ShelfLabel } from './kit/shelf-label'
 import { FilmCover } from './kit/film-cover'
 import { PARTICIPATION } from './session-link.copy'
+import { sessionPath } from '#/content/session-paths'
+import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { VOTES } from './session-votes.copy'
 
@@ -290,6 +292,17 @@ function LinkFilmRow({
   )
 }
 
+/** Todos toparam (#647) on the link: Confirmar for the Dono who opened
+ * the Session, logged in. */
+function LinkAllYes({ view }: { view: SessionLinkView }) {
+  const film = view.films.find((f) => f.id === view.allYes?.[0])
+  if (film === undefined || view.tonight?.confirmed) return null
+  const confirm = view.selected?.owner
+    ? { action: `${sessionPath(view.session)}/hoje` }
+    : null
+  return <SessionAllYes film={film.id} title={film.title} confirm={confirm} />
+}
+
 /** The chosen Presente's home on the link: the night's shelf label, the
  * films in order with their tapes, Votar as the one orange button (or the
  * way back to her Votos), and the questions in a quiet block after. */
@@ -313,6 +326,7 @@ export function LinkFilms({
       className="flex flex-col gap-lg"
     >
       <LinkFilmsHead view={view} />
+      <LinkAllYes view={view} />
       {view.tonight && (
         <SessionTonight tonight={view.tonight} waiting={[]} shown />
       )}
