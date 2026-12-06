@@ -21,6 +21,7 @@ import { RATINGS } from './ratings.copy'
 const film = (id: string, title: string, year: number) => ({
   id,
   title,
+  originalTitle: null,
   year,
   genres: [],
   directors: [],
@@ -124,4 +125,47 @@ it('says it is writing while Pronto runs, and takes no second post', async () =>
   expect(writing.disabled).toBe(true)
   writing.form?.requestSubmit()
   expect(answered).toHaveBeenCalledOnce()
+})
+
+const GODFATHER_SEARCH = {
+  query: 'poderoso chefao',
+  found: {
+    query: 'poderoso chefao',
+    films: [
+      {
+        id: 'tt0068646',
+        title: 'The Godfather',
+        brTitle: 'O Poderoso Chefão',
+        originalTitle: 'The Godfather',
+        year: 1972,
+        votes: 2100000,
+        rating: null,
+        directors: ['Francis Ford Coppola'],
+        exact: true,
+      },
+    ],
+    people: [],
+    genres: [],
+    series: [],
+  },
+}
+
+it('finds a film by its Brazilian title and rates it under that title (#479)', () => {
+  render(<RatingScreen queue={QUEUE} search={GODFATHER_SEARCH} />)
+  expect(
+    screen.getByRole('link', {
+      name: RATINGS.pickLabel('O Poderoso Chefão (1972)'),
+    }),
+  ).toBeTruthy()
+  expect(screen.getByText('The Godfather')).toBeTruthy()
+  cleanup()
+
+  render(
+    <RatingScreen queue={QUEUE} search={GODFATHER_SEARCH} film="tt0068646" />,
+  )
+  const filmCard = within(screen.getByRole('article'))
+  expect(filmCard.getByRole('heading', { level: 2 }).textContent).toBe(
+    'O Poderoso Chefão',
+  )
+  expect(filmCard.getByText('The Godfather')).toBeTruthy()
 })

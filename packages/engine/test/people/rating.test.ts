@@ -34,6 +34,7 @@ describe('the Fila de Notas', () => {
     expect(queue.films[4]).toEqual({
       id: 'tt9000103',
       title: 'Cidade de Vidro',
+      originalTitle: null,
       year: 2018,
       genres: ['Crime', 'Drama'],
       directors: expect.any(Array),
@@ -167,7 +168,7 @@ describe('the film card', () => {
     expect(card).toMatchObject({
       id: 'tt9000601',
       title: 'Pequenos Milagres',
-      titlePt: null,
+      originalTitle: null,
       year: 2019,
       runtime: 96,
       poster: 'https://image.tmdb.org/t/p/w185/pEqUeNoSmIlAgReS9601.jpg',

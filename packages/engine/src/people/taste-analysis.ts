@@ -8,13 +8,14 @@ import { genreInPortuguese } from '../catalog/genres.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** The Notas of her Escala (#172): Tipo nota, in force, not pairwise. */
 const RATED = `SELECT filme_id, nota FROM notas_vigentes
   WHERE pessoa = ?1 AND tipo = 'nota' AND NOT par_a_par`
 
 const FILMS = `
-SELECT r.filme_id, r.nota, f.titulo, f.ano
+SELECT r.filme_id, r.nota, ${displayTitleSql('f')} AS titulo, f.ano
 FROM (${RATED}) r LEFT JOIN filmes f ON f.id = r.filme_id
 `
 

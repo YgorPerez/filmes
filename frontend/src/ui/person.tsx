@@ -60,6 +60,7 @@ import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PERSON } from './person.copy'
 import { buttonVariants } from './kit/button-variants'
 import { shortDate, weekdayDate } from './dates'
+import { FilmTitle } from './kit/film-title'
 
 type Statement = PersonPage['stated'][number]
 type Reaction = keyof typeof PERSON.reactions
@@ -750,7 +751,7 @@ function NotesList({
                 </span>
               }
             >
-              <span>{title}</span>
+              <FilmTitle title={title} />
               <Meta
                 parts={[
                   PERSON.ratingText(r.rating),

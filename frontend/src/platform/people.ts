@@ -717,7 +717,8 @@ export const appSetupGuide = (connected: (email: string) => boolean) =>
 
 // --- the app's -----------------------------------------------------------------
 
-const appPeople = () => peopleFromEngine(appEngine())
+/** `People` over the process's engine. */
+export const appPeople = () => peopleFromEngine(appEngine())
 
 /** The list for the app. */
 export const appPeopleList = () => peopleList(appPeople())
