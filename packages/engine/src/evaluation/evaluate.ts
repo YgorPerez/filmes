@@ -389,15 +389,18 @@ export const evaluate = (
     // it back), from the first SELECT on, so every measure sees one state of
     // the database. In WAL mode it blocks no writer; it only keeps the `-wal`
     // from being checkpointed past it, so the `-wal` grows until it ends.
-    const { onlineMeasures, sample, current, grid } = yield* sqlite.read((db) =>
-      measureInRead(db, {
-        weights: env.weights,
-        today: run.today,
-        movielensFolder,
-        manifest,
-        grid: request.grid ?? false,
-        progress,
-      }),
+    const { onlineMeasures, sample, current, grid } = yield* sqlite.read(
+      (db) =>
+        measureInRead(db, {
+          weights: env.weights,
+          today: run.today,
+          movielensFolder,
+          manifest,
+          grid: request.grid ?? false,
+          progress,
+        }),
+      // The cut's TEMP tables die with a connection of its own.
+      { temporary: true },
     )
 
     yield* progress(96, 'Gravando o relatório')
