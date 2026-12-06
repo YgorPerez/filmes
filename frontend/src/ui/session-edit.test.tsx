@@ -16,6 +16,7 @@ const PAGE = {
     moods: ['leve'],
     maxDuration: 120,
     noSlow: true,
+    minRating: 8,
     similar: ['tt9006701'],
   },
   moods: ['leve', 'tenso'],
@@ -36,6 +37,10 @@ it('is filled with the current version and posts to the Session’s edit', () =>
   expect(
     screen.getByRole('checkbox', { name: SESSION_EDIT.form.noSlow }),
   ).toHaveProperty('checked', true)
+  expect(screen.getByLabelText(SESSION_EDIT.form.minRating)).toHaveProperty(
+    'value',
+    '8',
+  )
   expect(
     screen.getByLabelText(new RegExp(SESSION_EDIT.form.similar)),
   ).toHaveProperty('value', 'tt9006701')
