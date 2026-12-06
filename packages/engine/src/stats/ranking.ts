@@ -10,7 +10,7 @@ import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 import { numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { asJson, type FilmSet } from './film-set.ts'
-import { SCALE_RATINGS } from './sections/ratings.ts'
+import { scaleRatings } from './sections/ratings.ts'
 
 /** A film of the set behind an item. */
 export interface StatsFilm {
@@ -48,11 +48,11 @@ export type RankingTuning = Weights['stats']
  * the films bound as `?2` (`?1` is her slug). */
 export type Links = string
 
-const linked = (links: Links) => `
+const linked = (set: FilmSet, links: Links) => `
 SELECT l.filme_id, l.chave, l.rotulo, ${displayTitleSql('f')} AS titulo, f.ano, r.nota
 FROM (${links}) l
 LEFT JOIN filmes f ON f.id = l.filme_id
-LEFT JOIN (${SCALE_RATINGS}) r ON r.filme_id = l.filme_id
+LEFT JOIN (${scaleRatings(set)}) r ON r.filme_id = l.filme_id
 `
 
 interface Group {
@@ -144,6 +144,7 @@ export const filmRows = (
 ): Effect.Effect<ReadonlyArray<Row>, SqliteError> =>
   db.all(
     linked(
+      set,
       'SELECT value AS filme_id, NULL AS chave, NULL AS rotulo FROM json_each(?2)',
     ),
     set.person,
@@ -158,6 +159,7 @@ export const ranking = (
   tuning: RankingTuning,
   label?: Label,
 ): Effect.Effect<StatsRanking, SqliteError> =>
-  Effect.map(db.all(linked(links), set.person, asJson(set.films)), (rows) =>
-    rankRows(rows, tuning, label),
+  Effect.map(
+    db.all(linked(set, links), set.person, asJson(set.films)),
+    (rows) => rankRows(rows, tuning, label),
   )

@@ -12,7 +12,12 @@ import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { num } from '../sqlite/row.ts'
-import { asJson, filmSet, type FilmSet } from './film-set.ts'
+import {
+  asJson,
+  filmSet,
+  type FilmSet,
+  type StatsAudience,
+} from './film-set.ts'
 import {
   groupStats,
   type ChosenReaction,
@@ -90,20 +95,29 @@ export interface YearInReview {
 export const offered = (year: number, today: string): boolean =>
   `${year}` < today.slice(0, 4) || today >= `${year}${OPENS_ON}`
 
+/** Her story of the year: the Retrospectiva without her Sessions, which
+ * is what her Perfil shows (#627). */
+export type YearStory = Omit<YearInReview, 'sessions' | 'favouriteChoice'>
+
 const YEARS = `SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) AS ano
   FROM assistidas WHERE pessoa = ?1 ORDER BY ano DESC`
 
-/** The years of her Retrospectivas on offer, the latest first: every year
- * she has an Assistida in, the current one from December 1st. */
-export const yearsInReview = (request: { readonly person: string }) =>
+/** The years on offer for her slug. */
+export const yearsOnOffer = (slug: string) =>
   Effect.gen(function* () {
-    const person = yield* resolvePerson(request.person)
     const today = (yield* Run).today
-    const rows = yield* (yield* Sqlite).read((db) => db.all(YEARS, person.slug))
+    const rows = yield* (yield* Sqlite).read((db) => db.all(YEARS, slug))
     return rows
       .map((row) => num(row, 'ano'))
       .filter((year) => offered(year, today))
   })
+
+/** The years of her Retrospectivas on offer, the latest first: every year
+ * she has an Assistida in, the current one from December 1st. */
+export const yearsInReview = (request: { readonly person: string }) =>
+  Effect.flatMap(resolvePerson(request.person), (person) =>
+    yearsOnOffer(person.slug),
+  )
 
 /** The viewings of the set, as her story tells them. */
 const viewingsOf = (
@@ -141,12 +155,10 @@ const fromDatabase = (
   slug: string,
   year: number,
   tuning: Parameters<typeof crew>[2],
-): Effect.Effect<
-  Omit<YearInReview, 'sessions' | 'favouriteChoice'>,
-  SqliteError
-> =>
+  audience: StatsAudience,
+): Effect.Effect<YearStory, SqliteError> =>
   Effect.gen(function* () {
-    const set = yield* filmSet(db, slug, { year })
+    const set = yield* filmSet(db, slug, { year }, audience)
     const rows = yield* filmRows(db, set)
     const films = new Map(
       rows.map((row) => {
@@ -213,21 +225,32 @@ const favourite = (
   return best?.choice ?? null
 }
 
-/** Her Retrospectiva of the year. Fails `unknown_person` on a name of no
- * one, and `invalid_usage` on a year not offered yet. */
-export const yearInReview = (request: YearInReviewRequest) =>
+/** Her story of the year as `audience` may see it; `invalid_usage` on a year not
+ * offered yet. */
+export const yearStory = (
+  slug: string,
+  year: number,
+  audience: StatsAudience,
+) =>
   Effect.gen(function* () {
-    const person = yield* resolvePerson(request.person)
-    const { year } = request
     if (!offered(year, (yield* Run).today))
       return yield* engineError(
         'invalid_usage',
         `a Retrospectiva de ${year} abre em 1º de dezembro de ${year}`,
       )
     const tuning = (yield* Environment).weights.stats
-    const story = yield* (yield* Sqlite).read((db) =>
-      fromDatabase(db, person.slug, year, tuning),
+    return yield* (yield* Sqlite).read((db) =>
+      fromDatabase(db, slug, year, tuning, audience),
     )
+  })
+
+/** Her Retrospectiva of the year. Fails `unknown_person` on a name of no
+ * one, and `invalid_usage` on a year not offered yet. */
+export const yearInReview = (request: YearInReviewRequest) =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const { year } = request
+    const story = yield* yearStory(person.slug, year, 'self')
     const group = yield* groupStats({
       people: [person.slug],
       period: { year },

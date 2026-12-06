@@ -1307,12 +1307,21 @@ export type {
   Viewing,
 } from './stats/film-set.ts'
 export {
+  publicStats,
+  publicYearInReview,
+  type PublicStats,
+  type PublicStatsInput,
+  type PublicYearInReview,
+  type PublicYearInReviewInput,
+} from './stats/public.ts'
+export {
   yearInReview,
   yearsInReview,
   type ReviewChoice,
   type ReviewViewing,
   type YearInReview,
   type YearInReviewRequest,
+  type YearStory,
 } from './stats/year-in-review.ts'
 export {
   groupYearInReview,

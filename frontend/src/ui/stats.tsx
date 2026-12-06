@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import type { PersonStats, StatsRanking } from '@filmes/engine'
 import { importsPath, personPath } from '#/content/paths'
 import type { StatsPage } from '#/platform/stats'
@@ -54,7 +55,7 @@ export function StatsScreen({
       {page === null ? (
         <Alert>{STATS.unavailable}</Alert>
       ) : page.stats.totals.films > 0 ? (
-        <Sections stats={page.stats} year={year} />
+        <StatsSections stats={page.stats} year={year} />
       ) : year === null ? (
         <Empty slug={slug} own={own} name={name} />
       ) : (
@@ -87,11 +88,18 @@ function Empty({
 const yearOf = (page: StatsPage | null) =>
   page === null || page.stats.period === 'all' ? null : page.stats.period.year
 
-function Sections({
+/** The sections a page shows: her own, or her Perfil's (#627), without
+ * the watchlist. */
+export type ShownStats = Omit<PersonStats, 'list' | 'progress'> & {
+  readonly progress: ComponentProps<typeof ProgressSlip>['progress']
+}
+
+/** Every section of the page, in order. */
+export function StatsSections({
   stats,
   year,
 }: {
-  stats: PersonStats
+  stats: ShownStats
   year: number | null
 }) {
   return (
@@ -114,7 +122,7 @@ function Sections({
   )
 }
 
-function Tiles({ totals }: { totals: PersonStats['totals'] }) {
+function Tiles({ totals }: { totals: ShownStats['totals'] }) {
   const hours = Math.round(totals.minutes / 60)
   const { tiles } = STATS
   return (
@@ -202,7 +210,7 @@ const isRanking = (value: unknown): value is StatsRanking =>
   Array.isArray((value as Partial<StatsRanking>).highestRated)
 
 /** The rankings the copy names that the engine returned with films. */
-function rankingsOf(stats: PersonStats) {
+function rankingsOf(stats: ShownStats) {
   const sections: Readonly<Record<string, unknown>> = stats
   return STATS.rankings.flatMap(({ section, part, title }) => {
     const value = sections[section]

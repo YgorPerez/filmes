@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { YearInReviewScreen } from './year-in-review'
-import { EMPTY_YEAR, FULL_YEAR, THIN_YEAR } from './year-in-review.fixture'
+import { EMPTY_REVIEW, FULL_YEAR, THIN_YEAR } from './year-in-review.fixture'
 
 const meta = {
   component: YearInReviewScreen,
@@ -25,7 +25,7 @@ export const FullYear: Story = {
 
 export const ThinYear: Story = { args: { slug: 'quim', page: THIN_YEAR } }
 
-export const Empty: Story = { args: { slug: 'iara', page: EMPTY_YEAR } }
+export const Empty: Story = { args: { slug: 'iara', page: EMPTY_REVIEW } }
 
 export const Own: Story = { args: { own: true } }
 
