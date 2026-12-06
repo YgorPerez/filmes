@@ -163,3 +163,25 @@ export const convertRating = (
   const rating = Object.hasOwn(table, key) ? table[key] : undefined
   return rating === undefined ? undefined : [system, rating]
 }
+
+/** ClassInd's badges. A "6" rounds up to 10, as every age conversion does,
+ * so the badge never lets a younger child in. */
+export type ClassIndRating = 'L' | '10' | '12' | '14' | '16' | '18'
+
+/** The badges, mildest first. */
+export const CLASSIND_BADGES: ReadonlyArray<ClassIndRating> = [
+  'L',
+  '10',
+  '12',
+  '14',
+  '16',
+  '18',
+]
+
+/** A ClassInd label ("ClassInd 14", "L", "AL") as a badge, or `null` when
+ * the table does not take it. */
+export const classIndBadge = (label: string): ClassIndRating | null => {
+  const converted = convertRating(CLASSIND, label)
+  if (converted === undefined) return null
+  return converted[1] === '6' ? '10' : converted[1]
+}
