@@ -137,101 +137,97 @@ describe('Home', () => {
 
 const card = () => screen.getByRole('region', { name: 'Última Sessão' })
 
-describe('Home, Como foi? (#546)', () => {
-  const STALE = [
-    {
-      id: SESSION.id,
-      date: SESSION.date,
-      attendees: ['bruno', 'teo'],
-      tonight: null,
-    },
-  ]
+const STALE = [
+  {
+    id: SESSION.id,
+    date: SESSION.date,
+    attendees: ['bruno', 'teo'],
+    tonight: null,
+  },
+]
 
-  it('asks first how each stale Sessão went, and not again in its stub', () => {
-    const { container } = show({ latest: SESSION, stale: STALE })
-    const asked = screen.getByRole('region', { name: 'Sessões para contar' })
-    expect(within(asked).getByRole('heading').textContent).toBe(
-      'Como foi a Sessão de Ontem?',
-    )
-    expect(container.innerHTML.indexOf('Como foi')).toBeLessThan(
-      container.innerHTML.indexOf('Pedir filme'),
-    )
-    expect(card().textContent).not.toContain('Falta contar como foi')
-    expect(
-      screen.getAllByRole('link', { name: 'Contar como foi' }),
-    ).toHaveLength(1)
-  })
+it('asks first how each stale Sessão went, and not again in its stub (#546)', () => {
+  const { container } = show({ latest: SESSION, stale: STALE })
+  const asked = screen.getByRole('region', { name: 'Sessões para contar' })
+  expect(within(asked).getByRole('heading').textContent).toBe(
+    'Como foi a Sessão de Ontem?',
+  )
+  expect(container.innerHTML.indexOf('Como foi')).toBeLessThan(
+    container.innerHTML.indexOf('Pedir filme'),
+  )
+  expect(card().textContent).not.toContain('Falta contar como foi')
+  expect(screen.getAllByRole('link', { name: 'Contar como foi' })).toHaveLength(
+    1,
+  )
 })
 
-describe('Home, the latest Sessão', () => {
-  it('shows it under "pedir filme", with its films and the way to tell how it went', () => {
-    const { container } = show({ latest: SESSION })
-    expect(
-      within(card()).getByRole('link', { name: /Última Sessão/ }),
-    ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
-    expect(card().textContent).toContain('Ontem · Você e Teo')
-    expect(card().textContent).toContain('algo leve')
-    expect(card().textContent).toContain('Falta contar como foi')
-    expect(
-      within(card()).getByRole('link', { name: 'Contar como foi' }),
-    ).toHaveProperty('pathname', '/sessoes/2026-11-21-1/contar')
-    const html = container.innerHTML
-    expect(html.indexOf('Pedir filme')).toBeLessThan(
-      html.indexOf('Última Sessão'),
-    )
-  })
+it('shows it under "pedir filme", with its films and the way to tell how it went', () => {
+  const { container } = show({ latest: SESSION })
+  expect(
+    within(card()).getByRole('link', { name: /Última Sessão/ }),
+  ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
+  expect(card().textContent).toContain('Ontem · Você e Teo')
+  expect(card().textContent).toContain('algo leve')
+  expect(card().textContent).toContain('Falta contar como foi')
+  expect(
+    within(card()).getByRole('link', { name: 'Contar como foi' }),
+  ).toHaveProperty('pathname', '/sessoes/2026-11-21-1/contar')
+  const html = container.innerHTML
+  expect(html.indexOf('Pedir filme')).toBeLessThan(
+    html.indexOf('Última Sessão'),
+  )
+})
 
-  it('keeps the last word of "Viram algum?" off a line of its own (#345)', () => {
-    show({ latest: SESSION })
-    expect(
-      within(card()).getByText('Viram algum? Conte qual e o que cada um achou.')
-        .className,
-    ).toContain('text-pretty')
-  })
+it('keeps the last word of "Viram algum?" off a line of its own (#345)', () => {
+  show({ latest: SESSION })
+  expect(
+    within(card()).getByText('Viram algum? Conte qual e o que cada um achou.')
+      .className,
+  ).toContain('text-pretty')
+})
 
-  it('makes each film a link to its card in the Cartaz, with its cover when there is one', () => {
-    show({
-      latest: SESSION,
-      covers: { tt1: 'https://image.example/tt1.jpg', tt2: null },
-    })
-    const films = within(card()).getByRole('list', { name: 'Filmes da Sessão' })
-    const links = within(films).getAllByRole('link')
-    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['1O Farol de Areia', '/sessoes/2026-11-21-1#filme-tt1'],
-      ['2Maré Baixa', '/sessoes/2026-11-21-1#filme-tt2'],
-    ])
-    expect(links[0]?.querySelector('img')?.getAttribute('src')).toBe(
-      'https://image.example/tt1.jpg',
-    )
-    expect(links[1]?.querySelector('img')).toBeNull()
+it('makes each film a link to its card in the Cartaz, with its cover when there is one', () => {
+  show({
+    latest: SESSION,
+    covers: { tt1: 'https://image.example/tt1.jpg', tt2: null },
   })
+  const films = within(card()).getByRole('list', { name: 'Filmes da Sessão' })
+  const links = within(films).getAllByRole('link')
+  expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['1O Farol de Areia', '/sessoes/2026-11-21-1#filme-tt1'],
+    ['2Maré Baixa', '/sessoes/2026-11-21-1#filme-tt2'],
+  ])
+  expect(links[0]?.querySelector('img')?.getAttribute('src')).toBe(
+    'https://image.example/tt1.jpg',
+  )
+  expect(links[1]?.querySelector('img')).toBeNull()
+})
 
-  it('drops a cover that fails to load, keeping the slot so the numbers line up', () => {
-    show({
-      latest: SESSION,
-      covers: { tt1: 'https://image.example/tt1.jpg', tt2: null },
-    })
-    const films = within(card()).getByRole('list', { name: 'Filmes da Sessão' })
-    const [first, second] = within(films).getAllByRole('link')
-    const img = first?.querySelector('img')
-    fireEvent.error(img!)
-    expect(first?.querySelector('img')).toBeNull()
-    expect(first?.firstElementChild?.className).toBe(
-      second?.firstElementChild?.className,
-    )
+it('drops a cover that fails to load, keeping the slot so the numbers line up', () => {
+  show({
+    latest: SESSION,
+    covers: { tt1: 'https://image.example/tt1.jpg', tt2: null },
   })
+  const films = within(card()).getByRole('list', { name: 'Filmes da Sessão' })
+  const [first, second] = within(films).getAllByRole('link')
+  const img = first?.querySelector('img')
+  fireEvent.error(img!)
+  expect(first?.querySelector('img')).toBeNull()
+  expect(first?.firstElementChild?.className).toBe(
+    second?.firstElementChild?.className,
+  )
+})
 
-  it('on the night it was made, leads back to the Cartaz first, and the Feedback is a link', () => {
-    show({ latest: SESSION, today: '2026-11-21' })
-    expect(card().textContent).toContain('Hoje · Você e Teo')
-    expect(
-      within(card()).getByRole('link', { name: 'Ver o Cartaz' }),
-    ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
-    expect(card().textContent).not.toContain('Falta contar como foi')
-    expect(
-      within(card()).getByRole('link', { name: 'Contar como foi' }),
-    ).toBeTruthy()
-  })
+it('on the night it was made, leads back to the Cartaz first, and the Feedback is a link', () => {
+  show({ latest: SESSION, today: '2026-11-21' })
+  expect(card().textContent).toContain('Hoje · Você e Teo')
+  expect(
+    within(card()).getByRole('link', { name: 'Ver o Cartaz' }),
+  ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
+  expect(card().textContent).not.toContain('Falta contar como foi')
+  expect(
+    within(card()).getByRole('link', { name: 'Contar como foi' }),
+  ).toBeTruthy()
 })
 
 describe('Home, the latest Sessão, its date and what comes next', () => {

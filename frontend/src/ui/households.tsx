@@ -118,6 +118,61 @@ function PersonBox({ person }: { person: HouseholdPerson }) {
  * plain POST that posts by `fetch` once the JavaScript is in; refused, it
  * comes back with why and the name typed. `people` is null when the engine
  * cannot run. */
+/** Who the new Casa starts with: a box per Pessoa. */
+function WhoField({ people }: { people: HouseholdPerson[] }) {
+  const copy = HOUSEHOLDS.new
+  return (
+    <fieldset className="flex flex-col">
+      <legend className="mb-xs font-display text-field-label">
+        {copy.who}
+      </legend>
+      {people.length === 0 ? (
+        <p className="text-meta text-ink-2">{copy.nobody}</p>
+      ) : (
+        people.map((person) => (
+          <PersonBox key={person.person} person={person} />
+        ))
+      )}
+    </fieldset>
+  )
+}
+
+/** The new Casa's name, with why it was refused. */
+function NameField({
+  name,
+  refusal,
+}: {
+  name?: string
+  refusal?: HouseholdRefusal
+}) {
+  const copy = HOUSEHOLDS.new
+  const problem = useId()
+  const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
+  return (
+    <FieldLabel
+      label={copy.name}
+      hint={copy.nameHint}
+      error={
+        nameRefused
+          ? { id: problem, text: HOUSEHOLDS.refusals[refusal] }
+          : undefined
+      }
+    >
+      <input
+        type="text"
+        name="nome"
+        required
+        maxLength={60}
+        defaultValue={name}
+        autoComplete="off"
+        aria-invalid={nameRefused || undefined}
+        aria-describedby={nameRefused ? problem : undefined}
+        className={`${FIELD} w-full`}
+      />
+    </FieldLabel>
+  )
+}
+
 export function NewHousehold({
   people,
   refusal,
@@ -128,7 +183,6 @@ export function NewHousehold({
   name?: string
 }) {
   const copy = HOUSEHOLDS.new
-  const problem = useId()
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
     <main className={COLUMN}>
@@ -149,39 +203,8 @@ export function NewHousehold({
               {refusal && !nameRefused && (
                 <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>
               )}
-              <FieldLabel
-                label={copy.name}
-                hint={copy.nameHint}
-                error={
-                  nameRefused
-                    ? { id: problem, text: HOUSEHOLDS.refusals[refusal] }
-                    : undefined
-                }
-              >
-                <input
-                  type="text"
-                  name="nome"
-                  required
-                  maxLength={60}
-                  defaultValue={name}
-                  autoComplete="off"
-                  aria-invalid={nameRefused || undefined}
-                  aria-describedby={nameRefused ? problem : undefined}
-                  className={`${FIELD} w-full`}
-                />
-              </FieldLabel>
-              <fieldset className="flex flex-col">
-                <legend className="mb-xs font-display text-field-label">
-                  {copy.who}
-                </legend>
-                {people.length === 0 ? (
-                  <p className="text-meta text-ink-2">{copy.nobody}</p>
-                ) : (
-                  people.map((person) => (
-                    <PersonBox key={person.person} person={person} />
-                  ))
-                )}
-              </fieldset>
+              <NameField name={name} refusal={refusal} />
+              <WhoField people={people} />
               <button
                 type="submit"
                 disabled={busy}

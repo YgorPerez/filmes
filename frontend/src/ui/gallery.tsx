@@ -8,6 +8,7 @@ import {
 import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilters } from './gallery-filters'
+import { GalleryShelves } from './gallery-shelves'
 import { GALLERY } from './gallery.copy'
 import {
   useNominations,
@@ -375,6 +376,11 @@ export function GalleryScreen({
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <PageHead title={GALLERY.title} lead={GALLERY.lead} />
+      <GalleryShelves
+        search={search}
+        topRated={gallery.options.topRated.size}
+        go={go && ((next) => go(next))}
+      />
       <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
         <GalleryFilters
           options={gallery.options}

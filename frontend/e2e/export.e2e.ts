@@ -1,7 +1,22 @@
 import { readFileSync } from 'node:fs'
-import { exportRatings, type ExportFormat } from '@filmes/engine'
+import {
+  exportRatings,
+  personVeto,
+  recordSeenBatch,
+  type ExportFormat,
+} from '@filmes/engine'
 import { type Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, section, tab, test } from './support'
+import {
+  addOwner,
+  engineRun,
+  expect,
+  loginAs,
+  loginAsBruno,
+  notice,
+  section,
+  tab,
+  test,
+} from './support'
 
 /** The file the engine writes for `person`, over the same fixture copy the
  * app serves. */
@@ -117,4 +132,66 @@ test('Meu gosto downloads all her data as a ZIP (#605)', async ({ page }) => {
   const saved = readFileSync(await file.path())
   expect(saved.subarray(0, 2).toString()).toBe('PK')
   expect(saved.includes('people/bruno.md')).toBe(true)
+})
+
+test('a package uploaded on Meu gosto is previewed, then restored (#642)', async ({
+  page,
+}) => {
+  // Two Donos of this project alone: mobile and desktop share the copy.
+  const project = test.info().project.name
+  const from = `pacote-${project}`
+  await addOwner(`Pacote ${project}`, `${from}@example.org`)
+  await addOwner(`Destino ${project}`, `destino-${project}@example.org`)
+  await engineRun((engine) =>
+    engine.run(
+      personVeto({ person: from, text: 'nunca mais', target: 'tt9000602' }),
+    ),
+  )
+  await engineRun((engine) =>
+    engine.run(
+      recordSeenBatch({
+        person: from,
+        films: [{ film: 'tt9000101', rating: 8 }, { film: 'tt9000201' }],
+      }),
+    ),
+  )
+  await loginAs(page, `${from}@example.org`)
+  await tab(page, 'Meu gosto').click()
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    section(page, 'Seus dados')
+      .getByRole('link', { name: 'Baixar meus dados' })
+      .click(),
+  ])
+  // The download's path has no extension; the picker wants a .zip.
+  const zip = {
+    name: file.suggestedFilename(),
+    mimeType: 'application/zip',
+    buffer: readFileSync(await file.path()),
+  }
+  await page.context().clearCookies()
+
+  await loginAs(page, `destino-${project}@example.org`)
+  await tab(page, 'Meu gosto').click()
+  const upload = page.getByRole('form', { name: 'Restaurar de um pacote' })
+  await upload.locator('input[type=file]').setInputFiles(zip)
+  await upload.getByRole('button', { name: 'Ver o que entra' }).click()
+
+  const preview = page.getByRole('form', { name: 'O que entra no seu gosto' })
+  await expect(preview).toContainText('O pacote é de outra conta')
+  await expect(preview.getByRole('listitem').first()).toContainText('Já vistos')
+  await preview.getByRole('button', { name: 'Restaurar' }).click()
+
+  await expect(page).toHaveURL(/\/meu-gosto\?restauro=feito/)
+  await expect(notice(page)).toHaveText(
+    'Pacote restaurado: o gosto dele já está no seu.',
+  )
+
+  // The same package again brings nothing new.
+  await upload.locator('input[type=file]').setInputFiles(zip)
+  await upload.getByRole('button', { name: 'Ver o que entra' }).click()
+  await expect(preview).toContainText('Nada novo')
+  await expect(preview.getByRole('button', { name: 'Restaurar' })).toHaveCount(
+    0,
+  )
 })

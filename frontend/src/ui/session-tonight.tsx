@@ -22,7 +22,8 @@ export type TonightFilm = {
 
 type Ask = string | (() => void)
 
-type Confirm = {
+/** Where Confirmar posts tonight's film (`filme`), and how in the app. */
+export type Confirm = {
   action: string
   post?: { onSubmit: FormEventHandler<HTMLFormElement>; busy: string | null }
 }
@@ -175,7 +176,8 @@ function Closed({ feedback }: { feedback: string | null }) {
   )
 }
 
-function ConfirmForm({
+/** Confirmar: posts `film` as tonight's film, under `label`. */
+export function ConfirmForm({
   confirm,
   film,
   label,

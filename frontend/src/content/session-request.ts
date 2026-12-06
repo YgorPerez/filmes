@@ -9,21 +9,23 @@
 // `quantos`, `pedido` (the Dono's words), and the Restrições: `duracao`
 // and `duracao-min` (minutes, #540), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
-// `sem-lento`, `sem-violencia` (#539), `sem-tristeza`, `so-das-listas` (checkboxes, #504),
-// `sem-climas` (repeated, the Climas turned away, #272, #346; a value may be
-// a comma list), and `serie` (`anterior` | `todos` | `tanto-faz`, the Série
-// na ordem, #165), and `casa` (the slug of the Casa the form was filled
-// from, #489; its chip posts `usar-casa`), and Só o que temos (#500):
-// `so-o-que-temos` (checkbox) with `servico` (repeated, TMDB provider ids);
-// with no `servico`, the Casa's. `continuar` (a Session's id) is "Continuar
-// nela" (#548): the form goes to that Session's edit instead of opening
-// another. The Painel (#493): one `painel-<slider>` per slider, its step
-// from 1 to 5, next to `painel-<slider>-padrao`, its default step, which the
-// request leaves out. The tag picker (#588): `tags` (repeated, every chip,
-// which pulls) and `so-tags` (repeated, the chips set to "só", which keep
-// only their films).
+// `sem-lento`, `sem-violencia` (#539), `sem-tristeza`, `so-das-listas`
+// (checkboxes, #504), `sem-climas` (repeated, the Climas turned away, #272,
+// #346; a value may be a comma list), `com` (the people of the Com fulano,
+// Wikidata QIDs by comma, #650), `serie` (`anterior` | `todos` |
+// `tanto-faz`, the Série na ordem, #165), and `casa` (the slug of the Casa
+// the form was filled from, #489; its chip posts `usar-casa`), and Só o que
+// temos (#500): `so-o-que-temos` (checkbox) with `servico` (repeated, TMDB
+// provider ids); with no `servico`, the Casa's. `continuar` (a Session's
+// id) is "Continuar nela" (#548): the form goes to that Session's edit
+// instead of opening another. The Painel (#493): one `painel-<slider>` per
+// slider, its step from 1 to 5, next to `painel-<slider>-padrao`, its
+// default step, which the request leaves out. The tag picker (#588): `tags`
+// (repeated, every chip, which pulls) and `so-tags` (repeated, the chips set
+// to "só", which keep only their films).
 
 import { all, field, oneOf, within } from './form-fields'
+import { PROGRAM_SAVE_REFUSALS } from './programs'
 
 /** The Regras the form offers, by their value in the form. */
 export const RULE_CHOICES = {
@@ -67,12 +69,15 @@ export type SessionRequestForm = {
   child?: number
   triggers?: string[]
   similar?: string[]
+  withPeople?: string[]
   unseen?: boolean
   noSlow?: boolean
   noViolence?: boolean
   noSad?: boolean
   noMoods?: string[]
   onlyMoods?: string[]
+  minRating?: number
+  minVotes?: number
   watchlistOnly?: boolean
   /** Só o que temos (#500): the services asked, or none for the Casa's. */
   onlyOurs?: { services?: number[] }
@@ -103,15 +108,23 @@ export const SESSION_REQUEST_REFUSALS = [
   'duracao-min',
   'anos',
   'crianca',
+  // A Nota mínima off the engine's steps, or votes out of its range (#648).
+  'nota',
+  'votos',
   // "Parecido com" holds something that is not an IMDb id, or a film the
   // Catálogo does not have.
   'parecido',
   // Só o que temos with no service marked and no Casa to take them from.
   'servicos',
+  // "Com" holds something that is not a Wikidata id, or a person with no
+  // film in the Catálogo (#650).
+  'com',
   // A Pessoa the engine does not know (removed since the page loaded).
   'pessoa',
   // Another value the engine refused.
   'pedido',
+  // "Salvar como Programa" (#635): no name, a name taken, nothing marked.
+  ...PROGRAM_SAVE_REFUSALS,
   // The Conta has as many open Sessions as `[quotas] open_sessions`
   // allows (#527).
   'limite-sessoes',
@@ -221,6 +234,22 @@ function attendeesAndRule(form: FormData) {
 
 const YEARS = [1870, 2100] as const
 
+/** The Nota mínima's choices (#648), the engine's steps above the floor:
+ * 7 is the floor every film already has. */
+export const MIN_RATINGS = [7.5, 8, 8.5, 9, 9.5] as const
+
+/** The votes' range (#648), the engine's. */
+const MIN_VOTES_RANGE = [1000, 1_000_000] as const
+
+/** The Nota mínima chosen, one of `MIN_RATINGS`, or `nota`. */
+function minRating(form: FormData): number | undefined {
+  const text = field(form, 'nota-minima')
+  if (text === undefined) return undefined
+  const value = Number(text)
+  if (!MIN_RATINGS.some((rating) => rating === value)) throw new Refused('nota')
+  return value
+}
+
 function years(form: FormData) {
   const since = integer(form, 'desde', YEARS, 'anos')
   const until = integer(form, 'ate', YEARS, 'anos')
@@ -233,6 +262,15 @@ function similar(form: FormData) {
   const ids = list(form, 'parecido')
   if (ids?.some((id) => !IMDB_ID.test(id))) throw new Refused('parecido')
   return ids
+}
+
+const QID = /^Q\d+$/
+
+/** The people of the Com fulano (#650): Wikidata ids, each once. */
+function withPeople(form: FormData) {
+  const ids = list(form, 'com')
+  if (ids?.some((id) => !QID.test(id))) throw new Refused('com')
+  return ids && [...new Set(ids)]
 }
 
 /** The Série na ordem asked for; nothing for the default mode, which the
@@ -286,12 +324,15 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     child: integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
     triggers: list(form, 'gatilhos'),
     similar: similar(form),
+    withPeople: withPeople(form),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
     noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
+    minRating: minRating(form),
+    minVotes: integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
     watchlistOnly: checked(form, 'so-das-listas'),
     onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
@@ -390,12 +431,17 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     child: loose(() => integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca')),
     triggers: list(form, 'gatilhos'),
     similar: list(form, 'parecido'),
+    withPeople: loose(() => withPeople(form)),
     unseen: checked(form, 'sem-ja-visto'),
     noSlow: checked(form, 'sem-lento'),
     noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
     noMoods: chips(form, 'sem-climas'),
     onlyMoods: chips(form, 'so-climas'),
+    minRating: loose(() => minRating(form)),
+    minVotes: loose(() =>
+      integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
+    ),
     watchlistOnly: checked(form, 'so-das-listas'),
     onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),

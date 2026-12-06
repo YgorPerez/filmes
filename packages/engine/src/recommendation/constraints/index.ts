@@ -16,6 +16,8 @@ import type {
 import { childModule, type ChildRequest } from './child.ts'
 import { exceptionsModule, type ExceptionsRequest } from './exceptions.ts'
 import { durationModule, type DurationRequest } from './duration.ts'
+import { minRatingModule, type MinRatingRequest } from './min-rating.ts'
+import { minVotesModule, type MinVotesRequest } from './min-votes.ts'
 import { minDurationModule, type MinDurationRequest } from './min-duration.ts'
 import { languageModule, type LanguageRequest } from './language.ts'
 import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
@@ -34,6 +36,7 @@ import { tagModule, type TagRequest } from './tag.ts'
 import { onlyTagModule, type OnlyTagRequest } from './only-tag.ts'
 import { triggerModule, type TriggerRequest } from './trigger.ts'
 import { unseenModule, type UnseenRequest } from './unseen.ts'
+import { withPersonModule, type WithPersonRequest } from './with-person.ts'
 import { yearModule, type YearRequest } from './year.ts'
 import {
   watchlistOnlyModule,
@@ -57,6 +60,9 @@ export type ConstraintRequest = YearRequest &
   SeriesOrderRequest &
   TagRequest &
   OnlyTagRequest &
+  MinRatingRequest &
+  MinVotesRequest &
+  WithPersonRequest &
   OnlyOursRequest &
   WatchlistOnlyRequest &
   MinDurationRequest &
@@ -81,6 +87,9 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   seriesOrderModule,
   tagModule,
   onlyTagModule,
+  minRatingModule,
+  minVotesModule,
+  withPersonModule,
   onlyOursModule,
   watchlistOnlyModule,
   noViolenceModule,

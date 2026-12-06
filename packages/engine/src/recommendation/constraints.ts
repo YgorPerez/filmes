@@ -66,6 +66,9 @@ export const CONSTRAINT_ORDER = [
   'series_order', // serie_na_ordem (#165, after Python left)
   'tag', // tag pedida (#587): pulls, removes nothing
   'only_tag', // só de uma tag (#587)
+  'min_rating', // nota mínima (#648)
+  'min_votes', // votos mínimos (#648)
+  'with_person', // com fulano (#649)
   'only_ours', // só o que temos (#496)
   'watchlist_only', // só das listas (#504)
   'no_violence', // nada violento (#539)

@@ -1,4 +1,10 @@
-import { billboard, isOpen, readSession, type Billboard } from '@filmes/engine'
+import {
+  billboard,
+  isOpen,
+  readSession,
+  sessionJoinCode,
+  type Billboard,
+} from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { billboardViewTool } from '../billboard-view.ts'
@@ -58,12 +64,12 @@ export default defineTool({
     'embaixo, o acrescentar. O texto que volta começa com `#cartaz <sessao> v<n>` e vai para `answer_billboard`. ' +
     '`billboard.panel` traz o Painel da versão, só as réguas fora do padrão ({régua: passo}), e `billboard.panelSliders` as réguas com os passos (`name`, `label`, `defaultStep`, `steps` com `step` e `label`); ' +
     'Devolve também `session`, `films` (quantos cards) e `warnings`; com a Sessão aberta e aberta por você, `sessionLink`, o Link para os Presentes, ' +
-    'que o Cartaz mostra como QR code em "Mostrar QR" para cada um entrar pelo celular e votar. ' +
+    'que o Cartaz mostra como QR code em "Mostrar QR" para cada um entrar pelo celular e votar, e `joinCode`, o código de 6 letras e números que se digita em /participar no lugar do link (na TV, num celular emprestado). ' +
     'Depois de duas versões seguidas com todos os filmes Trocados ou Já vi, `askRequest: true` (e `billboard.askRequest`, com os Programas): ' +
     'o Cartaz abre com "Nada agradou? O que vocês querem hoje?" acima da lista; no chat, pergunte ao Dono o que eles querem hoje antes de refazer. ' +
     'Com um Presente abaixo do mínimo de Notas, `seenCheck` traz a lista Quem já viu? dele, como em `recommend`; grave a resposta com `record_seen`. ' +
     'Com a Sessão aberta, `billboard.tonight` traz Hoje é este: o primeiro filme da ordem do grupo com os Votos de agora (antes de qualquer Voto, o da ordem atual; `film`, `title`), o Motivo (`reason`), ' +
-    '`waiting` (quem ainda não votou), `confirmed` (um Dono já confirmou com `confirm_tonight`) e `watchProviders`, o mesmo do card dele, quando há. ' +
+    '`waiting` (quem ainda não votou), `confirmed` (um Dono já confirmou com `confirm_tonight`), `watchProviders`, o mesmo do card dele, quando há, e `allYes`, os filmes a que todos os Presentes mandaram sim, na ordem do grupo (Todos toparam). ' +
     'Ao apresentar o Cartaz no chat, a linha de cada filme cita o `text` de `predictedRatings`, na ordem de `attendees`: ' +
     '"Fronteira (2008) — previsto: Ana 8,3, Bruno 7,1", com "Você" para o Dono; Presente sem Nota prevista fica fora da lista, ' +
     'e filme sem nenhuma não tem "previsto". ' +
@@ -88,9 +94,22 @@ export default defineTool({
         ...(films !== undefined && { shown: films }),
       }).pipe(Effect.map(withFacts))
       const link = yield* linkFor(session, context.sessionLink)
+      // The code typed on `/participar` instead of the link (#646).
+      const joinCode =
+        link === null
+          ? null
+          : yield* sessionJoinCode(session).pipe(
+              Effect.orElseSucceed(() => null),
+            )
       return yield* withAskRequest(
         yield* withSeenCheck(
-          link === null ? result : { ...result, sessionLink: link },
+          link === null
+            ? result
+            : {
+                ...result,
+                sessionLink: link,
+                ...(joinCode !== null && { joinCode }),
+              },
           session,
         ),
         session,
