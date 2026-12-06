@@ -124,6 +124,8 @@ Outro Dia Qualquer tem mais votos. Sua tag e seu escore ficam abaixo dos pisos, 
 
 Filmes `tt90530NN`, para o Clima com gênero do IMDb nas tags (#530): Trincheira Fria (53001, Drama e War) e Cerco Noturno (53002, Thriller) têm "tense" 0,95 no genoma, e só o segundo é tenso; Labirinto de Espelhos (53003, Action e Sci-Fi) tem "twist ending" 0,95 e "mindfuck" 0,92, fora do pra pensar; O Peso do Silêncio (53004, Drama) tem "philosophical" 0,9, que o sustenta. Os quatro têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
 
+Filmes `tt90535NN`, para o gênero em comum no caminho de conteúdo (#535): Ensaio Aberto (53501, Drama) e Bastidores do Farol (53502, Documentary) são de Helena Prado, cujas Notas do Bruno são em dramas. O primeiro fica com o teto do diretor; o documentário, sem gênero em comum, fica com Evidência no máximo fraca. Os dois têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
+
 Filmes `tt90528NN`, para o que a Aposta pode ser (#528): Curta Luminoso (52801, Comedy e Drama, 1h10), Arquivo Vivo (52802, Comedy e Documentary), Noite de Lobos (52803, Horror) e Riso Solto (52804, Comedy) são as Apostas da Rosa pelos vizinhos 210, 220 e 230, e a semente `rosa-68` os sorteia nessa ordem. Contrarregra (52805, Comedy), de Clara Bastos, a diretora das Notas dela, entra na lista e a faz de comédia. Os cinco têm 900 votos: só são Candidatos no teste que baixa o `min_votes`.
 
 O gênero comédia usa o QID real (`Q157443`), porque o vocabulário de Climas (`config/climas.toml`) aponta para QIDs reais. Tags e QIDs da fixture têm de existir nos vocabulários de `config/`; trocar uma tag de lá pode quebrar `test_clima.py`.
