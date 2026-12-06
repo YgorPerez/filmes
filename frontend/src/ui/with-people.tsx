@@ -7,13 +7,17 @@ import { searchCatalog } from './kit/film-search'
 import { useHydrated } from './kit/fetch-form'
 import { Icon } from './kit/icon'
 import { Alert } from './kit/status'
-import { TextField, useLiveSearch } from './person-parts'
+import { useLiveSearch } from './kit/live-search'
+import { TextField } from './person-parts'
 import { WITH_PEOPLE } from './with-people.copy'
 
 // "Com" (#650): the people of the Com fulano (`withPeople`). With the
 // JavaScript, a search of the Catálogo's people whose result, picked, is a
 // chip over the field the form posts (`com`, the QIDs by comma). Before
 // it, a field of QIDs, as the server reads it.
+
+/** The Catálogo's people for what the Dono types. */
+const searchPeople = (text: string) => searchCatalog(text, 'people')
 
 /** A person "Com" took: her QID, and her name once known. */
 type Chosen = { readonly id: string; readonly label?: string }
@@ -88,7 +92,7 @@ export function WithPeople({ initial = [] }: { initial?: readonly string[] }) {
 function LiveWithPeople({ initial }: { initial: readonly string[] }) {
   const people = useChosen(initial)
   useNames(people.chosen, people.name)
-  const search = useLiveSearch(true, '', null, 'people')
+  const search = useLiveSearch(true, '', null, searchPeople)
   const take = (person: Chosen) => {
     people.take(person)
     search.fill('')

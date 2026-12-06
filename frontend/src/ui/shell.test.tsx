@@ -79,6 +79,17 @@ describe('AppShell', () => {
       ])
   })
 
+  it('has the Catálogo search in the bar, a GET to /buscar', () => {
+    show()
+    const search = within(screen.getByRole('banner')).getByRole('search', {
+      name: 'Buscar filmes e pessoas',
+    })
+    expect(search.getAttribute('action')).toBe('/buscar')
+    expect(
+      within(search).getByRole('combobox', { name: 'Buscar filmes e pessoas' }),
+    ).toHaveProperty('name', 'q')
+  })
+
   it('opens the menu from the avatar, with Sair by POST', () => {
     show()
     const avatar = screen.getByRole('button', { name: 'Sua conta: Bruno' })

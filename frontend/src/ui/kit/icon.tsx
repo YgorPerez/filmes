@@ -77,6 +77,12 @@ const PATHS = {
     </>
   ),
   grip: <path d="M5 9h14M5 15h14" />,
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="M15 15l5 5" />
+    </>
+  ),
   alert: (
     <>
       <path d="M12 4l9 16H3z" />
