@@ -13,7 +13,8 @@ export const NOMINATE = {
   nominateFilm: (title: string) => `Indicar ${title}`,
   none: 'Nenhum filme do Catálogo com esse título.',
   short: 'Digite pelo menos 2 letras.',
-  unavailable: 'A busca não está disponível agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'A busca não está disponível agora. Tente de novo daqui a pouco.',
   refused: (reason: string) => `Não deu para indicar: ${reason}.`,
   failed: 'Não deu para indicar agora. Tente de novo.',
   back: 'Voltar para a lista',

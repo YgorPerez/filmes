@@ -9,10 +9,7 @@ import {
   currentVersion,
 } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
-import {
-  useFixture,
-  type Fixture,
-} from '../../../packages/engine/test/fixture'
+import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
 import { nominateAction, nominateAnswer } from './nominate'
 import { issueSessionLink } from './session-link'
@@ -105,7 +102,12 @@ test('the page searches the Catálogo only for a link that opens', async () => {
   const setup = await linkSession(fixture)
   try {
     const search = { ...setup.link, presente: 'teo', buscar: setup.film.title }
-    const answer = await nominateAnswer(search, setup.engine, setup.database, null)
+    const answer = await nominateAnswer(
+      search,
+      setup.engine,
+      setup.database,
+      null,
+    )
     expect(answer).toMatchObject({ query: setup.film.title })
     expect(
       await nominateAnswer(

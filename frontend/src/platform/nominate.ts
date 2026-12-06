@@ -11,7 +11,10 @@
 import { nominateFilm, type Engine } from '@filmes/engine'
 import { field } from '#/content/form-fields'
 import { nominatePath } from '#/content/nominate-address'
-import { sessionLinkPath, sessionLinkSearch } from '#/content/session-link-address'
+import {
+  sessionLinkPath,
+  sessionLinkSearch,
+} from '#/content/session-link-address'
 import { catalogSearch, type SearchAnswer } from './catalog-search'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, seeOther } from './form-post'
@@ -83,8 +86,7 @@ export async function nominateAction(
 export const appNominateAnswer = (
   search: Record<string, unknown> & { buscar?: string | undefined },
   viewer: string | null,
-) =>
-  nominateAnswer(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+) => nominateAnswer(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The Indicação's route, for the app. */
 export const serveNominate = (request: Request) => {

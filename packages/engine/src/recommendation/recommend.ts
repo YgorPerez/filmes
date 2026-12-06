@@ -945,7 +945,8 @@ const allNames = (
 ): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
   Effect.map(
     db.all('SELECT slug, nome FROM pessoas'),
-    (rows) => new Map(rows.map((row) => [text(row, 'slug'), text(row, 'nome')])),
+    (rows) =>
+      new Map(rows.map((row) => [text(row, 'slug'), text(row, 'nome')])),
   )
 
 /** The Pessoas' names, when a line names someone: the satisfaction's
