@@ -99,13 +99,21 @@ export const updateEmail = (db: DatabaseSync, id: string, email: string) =>
     )
     .run(email, id)
 
-export const insertAccount = (db: DatabaseSync, account: Account) => {
-  db.prepare('INSERT INTO accounts VALUES (?, ?, ?, ?, ?)').run(
+/** `beforeSignUp`: the account of a Dono of before sign-up (#815). */
+export const insertAccount = (
+  db: DatabaseSync,
+  account: Account,
+  beforeSignUp = false,
+) => {
+  db.prepare(
+    'INSERT INTO accounts (id, google_sub, email, created_on, person, before_sign_up) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(
     account.id,
     account.googleSub,
     account.email,
     account.createdOn,
     account.person,
+    beforeSignUp ? 1 : 0,
   )
   grantRole(db, account.id, account.person, 'self')
 }
@@ -119,6 +127,15 @@ export const grantRole = (
   db
     .prepare('INSERT OR IGNORE INTO person_access VALUES (?, ?, ?)')
     .run(person, account, role)
+
+/** Whether no sign-up account has Acesso to the Pessoa: she is of before
+ * sign-up, or only Donos of before sign-up look after her (#815). */
+export const keptBeforeSignUp = (db: DatabaseSync, person: string) =>
+  db
+    .prepare(
+      'SELECT 1 FROM person_access JOIN accounts ON accounts.id = person_access.account WHERE person_access.person = ? AND accounts.before_sign_up = 0',
+    )
+    .get(person) === undefined
 
 export const accessOf = (
   db: DatabaseSync,
