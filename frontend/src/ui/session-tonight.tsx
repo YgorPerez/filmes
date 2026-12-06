@@ -1,7 +1,4 @@
-import type {
-  FilmDetails as Details,
-  WatchProviders,
-} from '@filmes/engine'
+import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
