@@ -14,7 +14,9 @@ const meta = {
   decorators: [
     (Story) => (
       <ul aria-label="Filmes" className="w-[160px] p-lg">
-        <Story />
+        <li>
+          <Story />
+        </li>
       </ul>
     ),
   ],

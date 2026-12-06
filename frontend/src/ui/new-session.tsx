@@ -22,7 +22,8 @@ import type {
 } from '#/platform/sessions'
 import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
-import { DjPanel, DjSummary, usePanel } from './dj-panel'
+import { DjPanel, usePanel } from './dj-panel'
+import { DjSummary } from './dj-panel-parts'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags } from './tag-chips'
 import { HouseholdChips } from './household-chips'
@@ -37,18 +38,20 @@ import { AttendeeOptions } from './session-attendees'
 import {
   Alert,
   PostFailed,
-  ChosenFilms,
   Disclosure,
   Item,
   Notice,
-  PickFilm,
-  SessionFilmLookup,
-  type ChosenFilm,
   Section,
   SelectField,
   Submit,
   TextField,
 } from './person-parts'
+import {
+  ChosenFilms,
+  PickFilm,
+  SessionFilmLookup,
+  type ChosenFilm,
+} from './film-lookup'
 import { durationOf, presetSummary } from './preset-summary'
 import { SESSIONS, spoken } from './sessions.copy'
 import { WithPeople } from './with-people'

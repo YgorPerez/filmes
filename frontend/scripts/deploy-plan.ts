@@ -17,16 +17,30 @@
 // strips.
 
 /** The app on the VPS. */
-const APP = {
+export const APP = {
   container: 'filmes-app',
   folder: '/opt/filmes',
   /** The blue/green pair. temestudo has 3011/3031 and 3051, saude 3071. */
   ports: [3091, 3092],
   host: 'cinema.temestudo.cloud',
-  /** The one-line include the vhost reads the port from
-   * (`../nginx/filmes.conf`). */
+  /** The include the vhost reads the port from (`../nginx/filmes.conf`):
+   * the upstream of that port, which keeps connections to it open. The swap
+   * writes it with a comment that carries the address it reads the live port
+   * from, as in the include of before, so a deploy of older code still finds
+   * it. */
   include: '/etc/nginx/filmes/filmes-app.conf',
   vhost: '/etc/nginx/sites-available/filmes.conf',
+} as const
+
+/** The container's memory and the V8 heap inside it, for the 1 vCPU and
+ * 3.9 GB VPS that temestudo, saude and GoatCounter share; the two containers
+ * of a swap overlap for a moment. The heap stays well under the limit, for
+ * SQLite's page cache and Node's buffers, and past the limit the container
+ * may use up to 1 GB of the host's swap. */
+const APP_MEMORY = {
+  limit: '1536m',
+  withSwap: '2560m',
+  nodeOptions: '--max-old-space-size=1024',
 } as const
 
 /** The host configuration that comes from `../nginx/` on each deploy: the
@@ -122,6 +136,8 @@ export function vpsPaths(root = '') {
       at('/var/log/nginx/filmes'),
       at(`${APP.folder}/acme`),
       at('/etc/nginx/filmes'),
+      // The vhost's proxy_cache_path; Nginx hands it to its workers.
+      at('/var/cache/nginx/filmes'),
     ],
     /** The volume, mounted at `/data` in the container: the database
      * versions in `db/` (`<version>.sqlite`, from `db:publish`), and
@@ -343,7 +359,7 @@ ${chooseImage(image)}
 docker image inspect "${container}:sha-$SHA" >/dev/null 2>&1 || { echo "The VPS does not have the image ${container}:sha-$SHA." >&2; exit 1; }
 ${chooseDatabase(database, paths)}
 INCLUDE=${include}
-LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | cut -d: -f2 || true)
+LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 if [ "$LIVE" = "${ports[0]}" ]; then PORT=${ports[1]}; else PORT=${ports[0]}; fi
 NEW=${container}-next
 docker rm -f "$NEW" >/dev/null 2>&1 || true
@@ -352,6 +368,7 @@ if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
 docker run -d --name "$NEW" --restart unless-stopped --init \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
   --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \
+  --memory ${APP_MEMORY.limit} --memory-swap ${APP_MEMORY.withSwap} -e NODE_OPTIONS=${APP_MEMORY.nodeOptions} \
   -v ${paths.data}:/data \
   -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
 # With a database, the probe is /saude, which opens it: code of another
@@ -382,7 +399,7 @@ fi
 mkdir -p "$(dirname "$INCLUDE")"
 if [ -f "$INCLUDE" ]; then cp -a "$INCLUDE" "$INCLUDE.previous"; else rm -f "$INCLUDE.previous"; fi
 ${install}
-printf 'proxy_pass http://127.0.0.1:%s;\n' "$PORT" > "$INCLUDE"
+printf '# 127.0.0.1:%s\nproxy_pass http://filmes_%s;\n' "$PORT" "$PORT" > "$INCLUDE"
 if ! nginx -t 2>${paths.nginxTOutput}; then
   cat ${paths.nginxTOutput} >&2
   if [ -f "$INCLUDE.previous" ]; then mv -f "$INCLUDE.previous" "$INCLUDE"; else rm -f "$INCLUDE"; fi
