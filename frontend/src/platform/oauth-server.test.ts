@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { openAuthDatabase } from './auth-database'
 import { GoogleLogin } from './google-login'
-import { allowedRedirect, OAuthServer } from './oauth-server'
+import { accountOf, allowedRedirect, OAuthServer } from './oauth-server'
 
 const ORIGIN = 'https://cinema.example'
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback'
@@ -30,17 +30,30 @@ const location = (response: Response | null) =>
   new URL(response!.headers.get('location')!)
 
 /** The authorization server on a fresh `auth.sqlite`, with a clock, the
- * Donos' emails and a Google that signs `email` in. */
+ * accounts as the engine keeps them and a Google that signs `email` in. A
+ * sign-in makes the account of any e-mail but one a Pessoa has without an
+ * account (`claims`) and one past the sign-ups of its IP (`limited`, #527);
+ * `down` is an engine that cannot answer. */
 class Server {
   clock = Date.now()
   email = 'bruno@example.org'
-  readonly donos = new Set(['bruno@example.org'])
+  /** Each account's id by its e-mail. */
+  readonly accounts = new Map<string, string>()
+  /** Accounts that are no longer there. */
+  readonly gone = new Set<string>()
+  readonly claims = new Set<string>()
+  readonly limited = new Set<string>()
+  down = false
+  /** Runs inside the gate's account read: what changes meanwhile. */
+  meanwhile = () => {}
+  readonly path: string
   readonly verifier = randomBytes(32).toString('base64url')
   readonly google: GoogleLogin
   readonly oauth: OAuthServer
 
   constructor() {
     const path = join(mkdtempSync(join(tmpdir(), 'oauth-')), 'auth.sqlite')
+    this.path = path
     const database = () => openAuthDatabase(path)
     const now = () => this.clock
     this.google = new GoogleLogin({
@@ -60,6 +73,7 @@ class Server {
         )
           ? Response.json({ access_token: 'g' })
           : Response.json({
+              sub: this.email,
               email: this.email,
               email_verified: true,
             })) as typeof fetch,
@@ -69,14 +83,45 @@ class Server {
       origin: ORIGIN,
       google: this.google,
       database,
-      owners: {
-        ownerByEmail: (email) =>
-          this.donos.has(email)
-            ? { person: email.split('@')[0]!, email }
-            : null,
+      accounts: {
+        signIn: async ({ email }) => {
+          if (this.down) return null
+          if (this.claims.has(email)) return { kind: 'claim' }
+          if (this.limited.has(email)) return { kind: 'limited' }
+          const account = this.accounts.get(email) ?? `account-${email}`
+          this.accounts.set(email, account)
+          return {
+            kind: 'account',
+            account,
+            login: this.login(email),
+            created: true,
+          }
+        },
+        login: async (id) => {
+          this.meanwhile()
+          const email = [...this.accounts].find(([, a]) => a === id)?.[0]
+          return email && !this.gone.has(id) ? this.login(email) : null
+        },
+        idByEmail: async (email) => this.accounts.get(email) ?? null,
+        signUpsPerHour: async () => null,
       },
       now,
     })
+  }
+
+  /** Her own Pessoa: the e-mail's local part. */
+  login(email: string) {
+    return { person: email.split('@')[0]!, name: '', email, admin: false }
+  }
+
+  /** `auth.sqlite`, for what no route shows. */
+  sql<A>(read: (db: ReturnType<typeof openAuthDatabase>) => A): A {
+    const db = openAuthDatabase(this.path)
+    try {
+      return read(db)
+    } finally {
+      db.close()
+    }
   }
 
   send(path: string, init: RequestInit = {}) {
@@ -131,7 +176,7 @@ class Server {
       }),
     )
     if (!result.ok) throw new Error(result.reason)
-    return location(this.oauth.resume(result.email, result.payload, 'clear'))
+    return location(await this.oauth.resume(result, result.payload, 'clear'))
   }
 
   /** A registered client with a code from Bruno's login. */
@@ -485,27 +530,54 @@ describe('the routes', () => {
   })
 })
 
-describe('the Dono gate', () => {
-  it('sends a Google account that is not a Dono back to the client refused', async () => {
+describe('the account gate', () => {
+  it('makes the account of a new e-mail at the login, as the web does', async () => {
+    const server = new Server()
+    server.email = 'nina@example.org'
+    const tokens = await server.tokens()
+    const auth = await server.oauth.verifyAccessToken(tokens.access_token!)
+    expect(auth.extra).toMatchObject({
+      account: 'account-nina@example.org',
+      owner: { person: 'nina' },
+    })
+    expect(accountOf(auth)).toBe('account-nina@example.org')
+  })
+
+  it('sends an e-mail a Pessoa has without an account back refused', async () => {
     const server = new Server()
     server.email = 'iara@example.org'
+    server.claims.add('iara@example.org')
     const back = await server.callback(
       await server.authorize(await server.clientId()),
     )
     expect(back.origin + back.pathname).toBe(CLAUDE)
     expect(back.searchParams.get('error')).toBe('access_denied')
+    expect(back.searchParams.get('error_description')).toMatch(/claim/)
     expect(back.searchParams.get('state')).toBe('s')
     expect(back.searchParams.has('code')).toBe(false)
   })
 
-  it('refuses the code and the refresh once the Pessoa is no longer Dono', async () => {
+  it('tells the client to come back when the accounts cannot be read', async () => {
+    const server = new Server()
+    server.down = true
+    const back = await server.callback(
+      await server.authorize(await server.clientId()),
+    )
+    expect(back.searchParams.get('error')).toBe('temporarily_unavailable')
+    expect(back.searchParams.has('code')).toBe(false)
+  })
+
+  it('refuses the code, the token and the refresh once the account is gone', async () => {
     const server = new Server()
     const { clientId, code } = await server.code()
     const tokens = await server.tokens()
-    server.donos.clear()
+    server.gone.add('account-bruno@example.org')
     expect(
       await error(await server.exchange({ code, client_id: clientId })),
     ).toBe('invalid_grant')
+    await expect(
+      server.oauth.verifyAccessToken(tokens.access_token!),
+    ).rejects.toThrow(/invalid or expired/)
     const refresh = {
       grant_type: 'refresh_token',
       refresh_token: tokens.refresh_token!,
@@ -514,6 +586,76 @@ describe('the Dono gate', () => {
     expect(await error(await server.post('/oauth/token', refresh))).toBe(
       'invalid_grant',
     )
+  })
+
+  it('maps a grant from before accounts by its e-mail once, then keeps the id', async () => {
+    const server = new Server()
+    const tokens = await server.tokens()
+    const grantAccount = () =>
+      server.sql((db) => db.prepare('SELECT account FROM oauth_grants').get())
+        ?.account
+    server.sql((db) => db.exec('UPDATE oauth_grants SET account = NULL'))
+
+    const auth = await server.oauth.verifyAccessToken(tokens.access_token!)
+
+    expect(accountOf(auth)).toBe('account-bruno@example.org')
+    expect(grantAccount()).toBe('account-bruno@example.org')
+    // Another account takes the e-mail: the grant stays with its own.
+    server.accounts.set('bruno@example.org', 'account-other')
+    server.accounts.set('old@example.org', 'account-bruno@example.org')
+    const kept = await server.oauth.verifyAccessToken(tokens.access_token!)
+    expect(accountOf(kept)).toBe('account-bruno@example.org')
+  })
+
+  it('maps an old grant on its refresh too, and refuses one no account has', async () => {
+    const server = new Server()
+    const first = await server.tokens()
+    server.sql((db) => db.exec('UPDATE oauth_grants SET account = NULL'))
+    const refreshed = await json(
+      await server.post('/oauth/token', {
+        grant_type: 'refresh_token',
+        refresh_token: first.refresh_token!,
+        client_id: first.clientId!,
+      }),
+    )
+    expect(refreshed.token_type).toBe('Bearer')
+    expect(
+      server.sql((db) => db.prepare('SELECT account FROM oauth_grants').get())
+        ?.account,
+    ).toBe('account-bruno@example.org')
+
+    server.sql((db) => db.exec('UPDATE oauth_grants SET account = NULL'))
+    server.accounts.delete('bruno@example.org')
+    await expect(
+      server.oauth.verifyAccessToken(refreshed.access_token!),
+    ).rejects.toThrow(/invalid or expired/)
+    expect(
+      await error(
+        await server.post('/oauth/token', {
+          grant_type: 'refresh_token',
+          refresh_token: refreshed.refresh_token!,
+          client_id: first.clientId!,
+        }),
+      ),
+    ).toBe('invalid_grant')
+  })
+
+  it('refuses a refresh whose grant changed account since the gate', async () => {
+    const server = new Server()
+    const tokens = await server.tokens()
+    server.meanwhile = () =>
+      server.sql((db) =>
+        db.exec(`UPDATE oauth_grants SET account = 'account-other'`),
+      )
+    expect(
+      await error(
+        await server.post('/oauth/token', {
+          grant_type: 'refresh_token',
+          refresh_token: tokens.refresh_token!,
+          client_id: tokens.clientId!,
+        }),
+      ),
+    ).toBe('invalid_grant')
   })
 })
 
@@ -564,7 +706,7 @@ async function deviceLogin(server: Server, userCode: string) {
     }),
   )
   if (!result.ok) throw new Error(result.reason)
-  return server.oauth.resume(result.email, result.payload, 'clear')
+  return server.oauth.resume(result, result.payload, 'clear')
 }
 
 describe('the device flow', () => {
@@ -625,12 +767,47 @@ describe('the device flow', () => {
     ).toBe('slow_down')
   })
 
-  it('refuses a Google account that is not a Dono, and the client learns it', async () => {
+  it('refuses an e-mail a Pessoa has without an account, and the client learns it', async () => {
     const server = new Server()
     server.email = 'iara@example.org'
+    server.claims.add('iara@example.org')
     const device = await deviceStart(server)
     const page = await deviceLogin(server, device.user_code!)
     expect(page.status).toBe(403)
+    expect(await page.text()).toContain('reivindicá-la')
+    expect(
+      await error(await poll(server, device.clientId!, device.device_code!)),
+    ).toBe('access_denied')
+  })
+
+  it('refuses a new account past the sign-ups of the IP, and the client learns it', async () => {
+    const server = new Server()
+    server.email = 'novo@example.org'
+    server.limited.add('novo@example.org')
+    const device = await deviceStart(server)
+    const page = await deviceLogin(server, device.user_code!)
+    expect(page.status).toBe(429)
+    expect(await page.text()).toContain('Muitas contas novas')
+    expect(
+      await error(await poll(server, device.clientId!, device.device_code!)),
+    ).toBe('access_denied')
+  })
+
+  it('leaves the code waiting when the accounts cannot be read', async () => {
+    const server = new Server()
+    server.down = true
+    const device = await deviceStart(server)
+    const page = await deviceLogin(server, device.user_code!)
+    expect(page.status).toBe(503)
+    server.down = false
+    expect((await deviceLogin(server, device.user_code!)).status).toBe(200)
+  })
+
+  it('refuses the poll once the account that approved is gone', async () => {
+    const server = new Server()
+    const device = await deviceStart(server)
+    await deviceLogin(server, device.user_code!)
+    server.gone.add('account-bruno@example.org')
     expect(
       await error(await poll(server, device.clientId!, device.device_code!)),
     ).toBe('access_denied')

@@ -264,7 +264,7 @@ export const appStremioPanel = (slug: string, viewer: string) =>
 export const appStremioQuestions = (person: string) =>
   stremioQuestionsOf(appEngine(), person)
 
-export const serveStremioForm = (request: Request, slug: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveStremioForm = async (request: Request, slug: string) => {
+  const { owner, origin } = await appPoster(request)
   return stremioFormAction(request, slug, owner, appEngine(), origin)
 }

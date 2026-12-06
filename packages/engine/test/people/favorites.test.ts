@@ -1,8 +1,6 @@
 // Favoritos (#660): up to 4 films a Pessoa picks, in her order, kept in
 // filmes-dados as `favorites/<slug>.json`. They show on her page and never
 // reach the Recomendação: no Fato, no Evidência, no semente.
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   favoritesSet,
@@ -34,11 +32,10 @@ describe('Favoritos', () => {
     ]
     expect(set).toEqual({ person: 'iara', favorites: expected })
     expect(view.favorites).toEqual(expected)
-    expect(
-      JSON.parse(
-        readFileSync(join(fixture.data, 'favorites/iara.json'), 'utf8'),
-      ),
-    ).toEqual([CIDADE, FAROL])
+    expect(JSON.parse(fixture.docs.read('favorites/iara.json'))).toEqual([
+      CIDADE,
+      FAROL,
+    ])
   })
 
   test('set again, the new order replaces the old', async () => {
@@ -113,6 +110,6 @@ describe('Favoritos', () => {
 
     await fixture.ok(personDelete({ person: 'zeca' }))
 
-    expect(existsSync(join(fixture.data, 'favorites/zeca.json'))).toBe(false)
+    expect(fixture.docs.exists('favorites/zeca.json')).toBe(false)
   })
 })

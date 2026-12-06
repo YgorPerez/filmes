@@ -5,8 +5,6 @@
 // source without its key no longer reach only the chat. The kept films that
 // left and a short Parecido have their own place (`dropped`, the Falta).
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
   billboard,
@@ -17,7 +15,7 @@ import {
   yamlToJson,
   type RecommendSessionRequest,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 import { RECORDINGS } from '../sources/support.ts'
 
 const LIFTED =
@@ -38,7 +36,7 @@ const recommend = (fixture: Fixture, request: RecommendSessionRequest) =>
   fixture.ok(recommendSession(request))
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>

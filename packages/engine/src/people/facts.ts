@@ -151,7 +151,7 @@ export const seenId = (slug: string, seen: Seen): string =>
     ratingValue(seen.rating),
   )
 
-const groupPickId = (slug: string, pick: GroupPick): string =>
+export const groupPickId = (slug: string, pick: GroupPick): string =>
   factId(
     'escolhas_de_grupo',
     slug,

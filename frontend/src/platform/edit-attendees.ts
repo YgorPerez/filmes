@@ -10,7 +10,7 @@ import { inviteAttendees } from './notifications'
 const GONE = new Set(['unknown_session', 'closed_session', 'deleted_session'])
 
 export async function serveAttendeeEdit(request: Request, session: string) {
-  const { owner, origin } = appPoster(request)
+  const { owner, origin } = await appPoster(request)
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
   const form = await request.formData()

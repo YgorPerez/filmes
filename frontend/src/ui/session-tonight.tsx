@@ -1,5 +1,4 @@
-import type { FilmDetails as Details } from '@filmes/engine'
-import type { WatchProviders } from '@filmes/engine'
+import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
@@ -80,8 +79,8 @@ export function SessionTonight({
       <p className="text-ink-2">
         {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
       </p>
-      {details && <FilmDetails details={details} density="compact" />}
       <WatchProvidersBlock providers={tonight.watchProviders} />
+      {details && <FilmDetails details={details} density="compact" />}
       {tonight.confirmed ? (
         <Closed feedback={feedback} />
       ) : (

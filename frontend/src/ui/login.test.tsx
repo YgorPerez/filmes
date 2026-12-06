@@ -39,7 +39,7 @@ describe('Login', () => {
   })
 
   it('leaves the access line out when the refusal already says it', () => {
-    expect(renderToStaticMarkup(<Login refusal="nao-dono" />)).not.toContain(
+    expect(renderToStaticMarkup(<Login refusal="reivindicar" />)).not.toContain(
       LOGIN.access,
     )
   })
@@ -58,7 +58,7 @@ describe('the Trakt connection screen', () => {
   it('leads a visitor to the Google sign-in for Trakt', () => {
     expect(
       renderToStaticMarkup(<TraktScreen page={{ status: 'login' }} />),
-    ).toMatch(/<a href="\/auth\/trakt-google"[^>]*>Entrar com Google<\/a>/)
+    ).toMatch(/<a href="\/auth\/google"[^>]*>Entrar com Google<\/a>/)
   })
 
   it('asks for consent before connecting', () => {
@@ -108,7 +108,7 @@ describe('the Trakt connection screen', () => {
   })
 
   it.each([
-    ['login', 'Entre com o e-mail cadastrado no filmes.'],
+    ['login', 'Entre com a sua conta Google.'],
     ['trakt', 'O Trakt não concluiu a conexão. Tente de novo.'],
     [
       'consentimento',

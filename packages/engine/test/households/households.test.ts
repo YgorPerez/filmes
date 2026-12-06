@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
@@ -125,8 +124,8 @@ test('creates a Casa with its creator in it, renames it and deletes it, keeping 
     defaults: {},
     services: [],
   })
-  const file = join(fixture.data, 'households', 'amigos-do-volei.md')
-  expect(readFileSync(file, 'utf8')).toBe(
+  const file = join('households', 'amigos-do-volei.md')
+  expect(fixture.docs.read(file)).toBe(
     [
       '---',
       'name: Amigos do Vôlei',
@@ -162,10 +161,8 @@ test('creates a Casa with its creator in it, renames it and deletes it, keeping 
       AS_BRUNO,
     ),
   ).toEqual({ household: 'amigos-do-volei' })
-  expect(existsSync(file)).toBe(false)
-  expect(existsSync(join(fixture.data, 'sessions', `${session.id}.md`))).toBe(
-    true,
-  )
+  expect(fixture.docs.exists(file)).toBe(false)
+  expect(fixture.docs.exists(join('sessions', `${session.id}.md`))).toBe(true)
   expect(
     (
       await errorOf(
@@ -304,20 +301,22 @@ test('a Pessoa in two Casas lists both, as a member Dono sees them', async () =>
 
 test('keeps the fields a later version wrote', async () => {
   const fixture = useFixture()
-  const file = join(fixture.data, 'households', 'casa-do-bruno.md')
-  writeFileSync(
+  const file = join('households', 'casa-do-bruno.md')
+  fixture.docs.write(
     file,
-    readFileSync(file, 'utf8').replace(
-      'created_on: 2026-11-01\n',
-      'created_on: 2026-11-01\nlater_key:\n- 8\n',
-    ),
+    fixture.docs
+      .read(file)
+      .replace(
+        'created_on: 2026-11-01\n',
+        'created_on: 2026-11-01\nlater_key:\n- 8\n',
+      ),
   )
   await fixture.ok(
     renameHousehold({ household: 'casa-do-bruno', name: 'Lar' }),
     undefined,
     AS_BRUNO,
   )
-  expect(readFileSync(file, 'utf8')).toContain(
+  expect(fixture.docs.read(file)).toContain(
     'created_on: 2026-11-01\nlater_key: [8]\n',
   )
 })

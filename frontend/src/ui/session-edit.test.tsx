@@ -71,7 +71,7 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   expect(form.closest('form')?.querySelector('details')?.open).toBe(true)
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
-    ok: { attendees: ['bruno', 'teo'], moods: [], withPeople: ['Q9000006'] },
+    ok: { moods: [], withPeople: ['Q9000006'], attendees: ['bruno', 'teo'] },
   })
 })
 

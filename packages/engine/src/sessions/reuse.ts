@@ -104,9 +104,13 @@ const latestOfToday = (
     const found: Array<{ id: string; front: YamlMapping }> = []
     for (const id of yield* sessionIds) {
       if (!id.startsWith(today)) continue
+      // A deleted Session, or one the request's Conta does not see (#516),
+      // is none to reuse.
       const file = yield* readSession(id).pipe(
         Effect.catchIf(
-          (error) => error.code === 'deleted_session',
+          (error) =>
+            error.code === 'deleted_session' ||
+            error.code === 'unknown_session',
           () => Effect.succeed(null),
         ),
       )

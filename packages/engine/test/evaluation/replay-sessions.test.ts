@@ -1,6 +1,6 @@
 // `evaluate --replay-sessions` (#553): each Session's first request, rerun
 // with today's engine on the Facts known before that Session's date.
-import { appendFileSync, cpSync, readdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, cpSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -12,15 +12,12 @@ import {
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 
 /** Every Session file, by name, as the data folder has it. */
-const sessionFiles = (fixture: Fixture) => {
-  const folder = join(fixture.data, 'sessions')
-  return Object.fromEntries(
-    readdirSync(folder).map((name) => [
-      name,
-      readFileSync(join(folder, name), 'utf8'),
-    ]),
+const sessionFiles = (fixture: Fixture) =>
+  Object.fromEntries(
+    fixture.docs
+      .list('sessions')
+      .map((path) => [path, fixture.docs.read(path)]),
   )
-}
 
 /** The fixture's Catálogo with an old drama by Helena Prado, whom Bruno
  * rates high. */

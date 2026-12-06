@@ -89,8 +89,8 @@ export const appNominateAnswer = (
 ) => nominateAnswer(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The Indicação's route, for the app. */
-export const serveNominate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveNominate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return nominateAction(
     request,
     appEngine(),

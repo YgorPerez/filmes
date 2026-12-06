@@ -356,12 +356,15 @@ export const appNewHouseholdPage = (owner: Owner) =>
 export const appHouseholdPage = (household: string, owner: Owner) =>
   householdPage(household, appHouseholds(), owner)
 
-export const serveHouseholdCreate = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveHouseholdCreate = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return householdCreateAction(request, owner, appHouseholds(), origin)
 }
 
-export const serveHouseholdAction = (request: Request, household: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveHouseholdAction = async (
+  request: Request,
+  household: string,
+) => {
+  const { owner, origin } = await appPoster(request)
   return householdAction(request, household, owner, appHouseholds(), origin)
 }

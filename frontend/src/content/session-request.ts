@@ -108,6 +108,9 @@ export const SESSION_REQUEST_REFUSALS = [
   'pedido',
   // "Salvar como Programa" (#635): no name, a name taken, nothing marked.
   ...PROGRAM_SAVE_REFUSALS,
+  // The Conta has as many open Sessions as `[quotas] open_sessions`
+  // allows (#527).
+  'limite-sessoes',
   // The engine cannot run here, or failed in a way that passes: the reason
   // is in the log.
   'indisponivel',

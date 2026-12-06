@@ -137,30 +137,28 @@ describe('Home', () => {
 
 const card = () => screen.getByRole('region', { name: 'Última Sessão' })
 
-describe('Home, Como foi? (#546)', () => {
-  const STALE = [
-    {
-      id: SESSION.id,
-      date: SESSION.date,
-      attendees: ['bruno', 'teo'],
-      tonight: null,
-    },
-  ]
+const STALE = [
+  {
+    id: SESSION.id,
+    date: SESSION.date,
+    attendees: ['bruno', 'teo'],
+    tonight: null,
+  },
+]
 
-  it('asks first how each stale Sessão went, and not again in its stub', () => {
-    const { container } = show({ latest: SESSION, stale: STALE })
-    const asked = screen.getByRole('region', { name: 'Sessões para contar' })
-    expect(within(asked).getByRole('heading').textContent).toBe(
-      'Como foi a Sessão de Ontem?',
-    )
-    expect(container.innerHTML.indexOf('Como foi')).toBeLessThan(
-      container.innerHTML.indexOf('Pedir filme'),
-    )
-    expect(card().textContent).not.toContain('Falta contar como foi')
-    expect(
-      screen.getAllByRole('link', { name: 'Contar como foi' }),
-    ).toHaveLength(1)
-  })
+it('asks first how each stale Sessão went, and not again in its stub (#546)', () => {
+  const { container } = show({ latest: SESSION, stale: STALE })
+  const asked = screen.getByRole('region', { name: 'Sessões para contar' })
+  expect(within(asked).getByRole('heading').textContent).toBe(
+    'Como foi a Sessão de Ontem?',
+  )
+  expect(container.innerHTML.indexOf('Como foi')).toBeLessThan(
+    container.innerHTML.indexOf('Pedir filme'),
+  )
+  expect(card().textContent).not.toContain('Falta contar como foi')
+  expect(screen.getAllByRole('link', { name: 'Contar como foi' })).toHaveLength(
+    1,
+  )
 })
 
 it('shows it under "pedir filme", with its films and the way to tell how it went', () => {

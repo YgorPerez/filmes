@@ -22,7 +22,7 @@ import {
   shownFilms,
   storedTonight,
 } from '../../sessions/file.ts'
-import { quietSessions } from '../../sessions/stale.ts'
+import { quietSessions } from '../../sessions/quiet.ts'
 import { Sqlite } from '../../sqlite/Sqlite.ts'
 import {
   notifiedIn,

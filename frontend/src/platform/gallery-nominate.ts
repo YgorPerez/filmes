@@ -108,8 +108,8 @@ export async function nominateFromGalleryAction(
 }
 
 /** The Indicação for the app, as the logged-in Dono. */
-export const serveNominateFromGallery = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveNominateFromGallery = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return nominateFromGalleryAction(request, owner, appEngine(), origin)
 }
 
