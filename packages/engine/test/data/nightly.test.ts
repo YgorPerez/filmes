@@ -1,7 +1,8 @@
-// The nightly backup of users.sqlite (#480): a `VACUUM INTO` copy kept by
-// day and by week, then the export into the clone of filmes-dados, one
-// commit with the messages of the `changes` since the last one, and the
-// push. The remote is a bare repository in the test's folder. The test
+// The nightly backup of users.sqlite (#480, #825): a `VACUUM INTO` copy
+// kept by day and by week, and never past 30 days, then the export into the
+// clone of filmes-dados as one commit with no parent, which replaces the
+// last one (force-push with lease), its body the messages of the `changes`
+// since the last pushed one. The remote is a bare repository in the test's folder. The test
 // picks its store itself (the sqlite one), so it runs on the `git` project
 // only.
 
@@ -89,7 +90,7 @@ const errorOf = (outcome: Outcome<unknown>) => {
 }
 
 describe('the nightly export to filmes-dados', () => {
-  test('one commit with the messages of both writes, pushed; nothing the second time', async () => {
+  test('one commit that replaces the history, with the messages of both writes; nothing the second time', async () => {
     const fixture = useFixture()
     const { remote, backups, vars } = await nightOn(fixture)
     await fixture.ok(
@@ -103,8 +104,9 @@ describe('the nightly export to filmes-dados', () => {
 
     const first = await fixture.ok(nightlyBackup, vars)
 
+    // The fixture's 'initial' commit is gone from the remote's branch.
     const log = remoteLog(remote)
-    expect(log).toHaveLength(2)
+    expect(log).toHaveLength(1)
     const [subject, body] = log[0]!.split('|').slice(1)
     expect(log[0]).toMatch(/^filmes <>\|/)
     expect(subject).toBe('nightly export 2026-11-20')
@@ -121,39 +123,87 @@ describe('the nightly export to filmes-dados', () => {
 
     const second = await fixture.ok(nightlyBackup, vars)
 
-    expect(remoteLog(remote)).toHaveLength(2)
+    expect(remoteLog(remote)).toHaveLength(1)
     expect(second).toMatchObject({ commit: null, changes: 0 })
     // The same day's copy is replaced.
     expect(readdirSync(backups)).toEqual(['users-2026-11-20.sqlite'])
   })
 
-  test('lists only the changes after the last export', async () => {
+  test('the next night replaces the commit, listing only its own changes', async () => {
     const fixture = useFixture()
     const { remote, vars } = await nightOn(fixture)
     await fixture.ok(write(IARA, 'first night', 'a.md', '1\n'), vars)
+    await fixture.ok(write(IARA, 'gone soon', 'gone.md', 'x\n'), vars)
     await fixture.ok(nightlyBackup, vars)
-    await fixture.ok(write(BRUNO, 'second night', 'a.md', '2\n'), vars)
+    const first = git(remote, 'rev-parse', 'master').trim()
+    await fixture.ok(
+      Effect.flatMap(DataStore, (store) =>
+        store.transaction({ author: BRUNO, message: 'second night' }, () =>
+          Effect.andThen(store.write('a.md', '2\n'), store.remove('gone.md')),
+        ),
+      ),
+      vars,
+    )
 
     const night = await fixture.ok(nightlyBackup, vars)
 
     expect(night.changes).toBe(1)
-    const body = remoteLog(remote)[0]!.split('|')[2]
-    expect(body).toContain('Bruno: second night')
-    expect(body).not.toContain('first night')
+    const log = remoteLog(remote)
+    expect(log).toHaveLength(1)
+    expect(log[0]).toContain('Bruno: second night')
+    expect(log[0]).not.toContain('first night')
+    expect(git(remote, 'rev-list', '--all').trim()).toBe(night.commit)
+    expect(git(remote, 'ls-tree', '-r', '--name-only', 'master')).not.toContain(
+      'gone.md',
+    )
+    // Nor does the clone keep the night before.
+    expect(() => git(fixture.data, 'cat-file', '-e', first)).toThrow(
+      /Command failed/,
+    )
   })
 
-  test('keeps the commit when the push fails, and says so', async () => {
+  test('does not overwrite a remote that moved since the last push', async () => {
     const fixture = useFixture()
-    const { vars } = await nightOn(fixture)
+    const { remote, vars } = await nightOn(fixture)
+    const other = join(fixture.root, 'other')
+    git(fixture.root, 'clone', '--quiet', remote, other)
+    writeFileSync(join(other, 'elsewhere.md'), 'x\n')
+    git(other, 'add', 'elsewhere.md')
+    git(other, 'commit', '--quiet', '-m', 'from elsewhere')
+    git(other, 'push', '--quiet', 'origin', 'master')
+    const theirs = git(remote, 'rev-parse', 'master').trim()
     await fixture.ok(write(IARA, 'veto', 'a.md', '1\n'), vars)
+
+    const night = await fixture.ok(nightlyBackup, vars)
+
+    expect(git(remote, 'rev-parse', 'master').trim()).toBe(theirs)
+    expect(night.push).toMatchObject({ pending: 1 })
+    expect(night.push.lastError).toMatch(/stale info|rejected/)
+  })
+
+  test('keeps the commit when the push fails, says so, and lists that night again with the next', async () => {
+    const fixture = useFixture()
+    const { remote, vars } = await nightOn(fixture)
+    await fixture.ok(write(IARA, 'pushed night', 'a.md', '0\n'), vars)
+    await fixture.ok(nightlyBackup, vars)
+    await fixture.ok(write(IARA, 'failed night', 'a.md', '1\n'), vars)
     const nowhere = { ...vars, FILMES_DATA_REMOTE: join(fixture.root, 'x.git') }
 
-    const night = await fixture.ok(nightlyBackup, nowhere)
+    const failed = await fixture.ok(nightlyBackup, nowhere)
 
-    expect(night.commit).not.toBeNull()
-    expect(night.push).toMatchObject({ enabled: true, pending: 1 })
-    expect(night.push.failures).toBeGreaterThanOrEqual(1)
-    expect(night.push.lastError).toMatch(/git push exited with/)
+    expect(failed.commit).not.toBeNull()
+    expect(failed.push).toMatchObject({ enabled: true, pending: 1 })
+    expect(failed.push.failures).toBeGreaterThanOrEqual(1)
+    expect(failed.push.lastError).toMatch(/git push exited with/)
+
+    await fixture.ok(write(BRUNO, 'next night', 'a.md', '2\n'), vars)
+    const next = await fixture.ok(nightlyBackup, vars)
+
+    expect(next).toMatchObject({ changes: 2, push: { pending: 0 } })
+    const body = remoteLog(remote)[0]!
+    expect(body).toContain('Iara: failed night')
+    expect(body).toContain('Bruno: next night')
+    expect(body).not.toContain('pushed night')
   })
 
   test('needs filmes-dados to be a git repository', async () => {
@@ -227,6 +277,38 @@ describe('the nightly copies of users.sqlite', () => {
     } finally {
       copy.close()
     }
+  })
+})
+
+describe('the age of the copies', () => {
+  test('none is kept 30 days or more, whatever the rotation would keep', async () => {
+    const fixture = useFixture()
+    const { backups, vars } = await nightOn(fixture)
+    mkdirSync(backups, { recursive: true })
+    // The job failed for weeks: the 7 newest copies reach back to October.
+    for (const date of [
+      '2026-10-01',
+      '2026-10-20',
+      '2026-10-21',
+      '2026-10-22',
+      '2026-10-23',
+      '2026-10-24',
+    ])
+      writeFileSync(join(backups, `users-${date}.sqlite`), 'old')
+
+    const night = await fixture.ok(nightlyBackup, vars)
+
+    expect(readdirSync(backups).sort()).toEqual([
+      'users-2026-10-22.sqlite',
+      'users-2026-10-23.sqlite',
+      'users-2026-10-24.sqlite',
+      'users-2026-11-20.sqlite',
+    ])
+    expect(night.removed).toEqual([
+      'users-2026-10-21.sqlite',
+      'users-2026-10-20.sqlite',
+      'users-2026-10-01.sqlite',
+    ])
   })
 })
 
