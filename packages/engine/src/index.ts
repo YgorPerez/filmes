@@ -363,6 +363,7 @@ export {
   type ErrorReason,
 } from './runtime/EngineError.ts'
 export {
+  databasePath,
   Environment,
   SOURCE_KEY_VARIABLES,
   type ConfigName,
