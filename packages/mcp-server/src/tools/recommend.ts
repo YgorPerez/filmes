@@ -221,6 +221,13 @@ export default defineTool({
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
       ),
+    watchlistOnly: z
+      .boolean()
+      .optional()
+      .describe(
+        '"das nossas listas", "da watchlist": fica só o filme que está na watchlist de algum Presente ' +
+          '(Letterboxd, Trakt, Simkl ou TV Time, a do import mais recente); o filme que ela já viu sai da lista dela',
+      ),
     similar: z
       .array(imdbId)
       .min(1)

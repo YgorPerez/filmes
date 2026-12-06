@@ -118,6 +118,9 @@ phrases = ["que ninguém viu", "ninguém viu", "nada repetido", "sem repetir", "
 [no_slow]
 phrases = ["nada lento", "sem nada lento", "nada parado", "nada arrastado"]
 
+[watchlist_only]
+phrases = ["das nossas listas", "da nossa lista", "das listas", "da lista", "da watchlist", "das watchlists", "só da nossa lista", "só das listas", "da lista de quem quer ver", "que a gente quer ver", "que queremos ver"]
+
 [no_sad]
 phrases = ["nada triste", "sem tristeza", "nada deprimente", "nada de chorar"]
 
