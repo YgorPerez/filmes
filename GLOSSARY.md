@@ -43,9 +43,17 @@ _Evitar_: anônimo
 A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no filmes, as entradas do Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Nunca mostra o e-mail, os Vetos, os Relatos, os Ajustes, os Declarados, as Sessões e seus Presentes, a Nota prevista nem as Notas de um Import. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
 _Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
 
+**Visibilidade** [visibility, `canSee`; item social [social item, `SocialItem`]; quem olha [viewer, `Viewer`]]:
+A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma entrada do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
+_Evitar_: permissão, privacidade
+
 **Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
 O registro, que a própria Pessoa faz, de cada vez que viu um filme: o filme, a data (ou "não lembro"), uma Nota se quiser, se foi uma revisão, a Resenha se quiser, o Spoiler e se a entrada é pública ou só dela. Cada entrada é também um Já visto com o Diário como Fonte, e a Nota dela é uma Nota como as outras; mudar ou apagar a entrada muda ou apaga esse Fato.
 _Evitar_: histórico, log
+
+**Revisão** [rewatched, `rewatched`]:
+A marca, numa entrada do Diário, de que a Pessoa já tinha visto o filme antes. A revisão é uma entrada a mais, com o próprio Já visto; se as duas têm Nota, vale a mais recente, e a Evidência continua com uma linha só. Não é o Já vi, mas reveria [rewatch], que diz que ela veria de novo.
+_Evitar_: rewatch (é o Já vi, mas reveria), reprise
 
 **Resenha** [writeup, `writeup`]:
 O texto que a Pessoa escreve numa entrada do Diário sobre o filme. Não é Evidência nem tem Força: o motor lê a Nota da entrada, não o texto.
@@ -58,12 +66,12 @@ A marca de que uma Resenha conta o que acontece no filme. Quem lê vê a Resenha
 Uma coleção de filmes que a Pessoa monta e nomeia, numerada ou não, com uma nota de texto por filme, pública ou só dela. Copiar a Lista de outra Pessoa cria uma cópia privada que lembra de onde veio. Não é Evidência.
 _Evitar_: watchlist (é a lista de para ver de um serviço), lista curada (é a do Criterion e dos festivais), coleção
 
-**Seguir** [follow, `follow`]:
-Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público.
+**Seguir** [follow, `follow`; seguidores [followers]; quem ela segue [following]]:
+Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público, e só com a própria Conta.
 _Evitar_: amizade, adicionar
 
-**Feed** [feed, `Feed`]:
-O que chega de quem a Pessoa segue: as entradas públicas do Diário e as Listas públicas, das mais novas para as mais velhas. Notas de um Import e o que acontece nas Sessões nunca entram.
+**Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
+O que chega de quem a Pessoa segue: as entradas públicas do Diário, no dia em que foram escritas, e as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, das mais novas para as mais velhas. Notas de um Import e o que acontece nas Sessões nunca entram.
 _Evitar_: timeline, mural
 
 **Curtida** [heart, `heart`]:
@@ -75,7 +83,7 @@ O que uma Pessoa escreve embaixo de uma entrada do Diário ou de uma Lista de ou
 _Evitar_: comentário (é o que um Presente diz no Feedback), resposta
 
 **Denúncia** [flag, `flag`]:
-O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras.
+O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras. Nomeia o alvo [target] (`profile:beto`) e um motivo de uma lista fixa (spam, assédio, ódio, conteúdo sexual, spoiler, outro), com texto. Fica aberta até um admin a dispensar ou ocultar o alvo (#603).
 _Evitar_: relato (é o que o Dono diz do gosto de outra Pessoa), reclamação
 
 **Bloqueio** [block, `block`]:
@@ -83,7 +91,7 @@ O que uma Pessoa faz para não ter mais contato com outra. Vale nos dois sentido
 _Evitar_: silenciar, veto (é sobre filmes)
 
 **Oculto** [hidden, `hidden`]:
-O que um admin tirou de vista depois de uma Denúncia ou por conta própria. Some para todos, menos para quem o escreveu, que o vê com um aviso, e para os admins.
+O que um admin tirou de vista depois de uma Denúncia ou por conta própria, um item ou o Perfil inteiro, com quem, quando e por quê. Some para todos, menos para quem o escreveu, que o vê com um aviso, e para os admins. O Perfil Oculto leva junto todos os itens dela (#603).
 _Evitar_: apagado, removido
 
 ## Sessão

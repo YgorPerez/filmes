@@ -11,7 +11,8 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { parseAction, type PersonAction } from '#/content/person-action'
 import type { NewPersonForm } from '#/content/person-create'
-import { ownersFromEngine, type Owner } from './owners'
+import type { Owner } from './owners'
+import { peopleDirectory } from './people-directory'
 import {
   ownerAuthor,
   peopleFromEngine,
@@ -903,7 +904,10 @@ const useAccessForm = () => {
       ? response.headers.get('Location')
       : response.status
   }
-  const owners = ownersFromEngine(engine)
+  const directory = peopleDirectory(engine)
+  const owners = {
+    ownerByEmail: (email: string) => directory.byEmail(email, true),
+  }
   return { fixture, engine, people, send, owners }
 }
 

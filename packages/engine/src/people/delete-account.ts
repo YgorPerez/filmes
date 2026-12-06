@@ -3,8 +3,11 @@
 //
 // What goes: her own Pessoa; the Pessoas only she keeps (no other Conta has
 // Acesso to them, and none is a Dono); every document under their slug
-// (`people/<slug>.md`, `imports/<slug>/...`, and any later kind keyed the
-// same way); the Sessions whose Dono and Presentes all go. In a Session
+// (`people/<slug>.md`, `imports/<slug>/...`, her Diário, Listas, Seguir
+// and Bloqueios, and any later kind keyed the same way); the Sessions whose
+// Dono and Presentes all go. The Seguir and Bloqueios of others on her, the
+// Denúncias she made or about her, and the Oculto on her Perfil go too
+// (`social/forget.ts`). In a Session
 // another Conta sees, each of them becomes "Pessoa excluída"
 // (`sessions/anonymise.ts`). Another Pessoa's file that names her by name
 // says "Pessoa excluída" instead. The derived database loses their rows in
@@ -48,6 +51,7 @@ import {
   SESSIONS_FOLDER,
   writeSession,
 } from '../sessions/file.ts'
+import { forgetSocial } from '../social/forget.ts'
 import { savePersonAndSync } from './actions.ts'
 import { dropPeopleRows } from './forget-rows.ts'
 import { readPeople } from './people.ts'
@@ -56,6 +60,8 @@ import { readPeople } from './people.ts'
  * last one that has her goes at most 28 nights after; the screen promises
  * 30 days). */
 const BACKUP_DAYS = 30
+
+const MODERATION_FOLDER = 'moderation'
 
 const plusDays = (date: string, days: number) => {
   const at = new Date(`${date}T00:00:00Z`)
@@ -155,11 +161,15 @@ export interface DeletedAccount {
   readonly backupsUntil: string
 }
 
-/** A document under a slug: `people/<slug>.md`, `imports/<slug>/...`. The
- * Sessions are not: they go or stay by their Presentes. */
+/** A document under a slug: `people/<slug>.md`, `imports/<slug>/...`,
+ * `diary/<slug>/...`, `lists/<slug>/...`, `follows/<slug>.md`,
+ * `blocks/<slug>.md`. The Sessions are not: they go or stay by their
+ * Presentes. Nor is Moderação's, filed by id and shared by every Pessoa
+ * (`social/forget.ts` takes her out of it). */
 const ownedBy = (path: string, slugs: ReadonlySet<string>): boolean => {
   const parts = path.split('/')
-  if (parts[0] === SESSIONS_FOLDER) return false
+  if (parts[0] === SESSIONS_FOLDER || parts[0] === MODERATION_FOLDER)
+    return false
   const stem = (parts.at(-1) ?? '').split('.')[0] ?? ''
   return parts.slice(0, -1).some((part) => slugs.has(part)) || slugs.has(stem)
 }
@@ -231,6 +241,7 @@ export const deleteMyAccount = (input: DeleteMyAccountInput) =>
               removed.push(path)
             }
           const sessions = yield* sessionsOf(db, gone, removed)
+          removed.push(...(yield* forgetSocial(db, slugs)))
           for (const person of yield* readPeople) {
             const body = scrubWords(person.body, names)
             if (body !== person.body)

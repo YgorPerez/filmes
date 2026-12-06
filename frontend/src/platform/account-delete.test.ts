@@ -21,7 +21,7 @@ import { Route as Delete } from '#/routes/conta/excluir'
 import { Route as Page } from '#/routes/_owner/meu-gosto/excluir-conta'
 import { appAccountDeletion } from './account-delete'
 import { Auth } from './auth'
-import { accountsFromEngine, ownersFromEngine } from './owners'
+import { accountsFromEngine } from './owners'
 import { withRequestScope } from './request-scope'
 
 const ORIGIN = 'https://cinema.example'
@@ -53,7 +53,6 @@ async function veraLoggedIn(fixture: Fixture) {
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath,
-    owners: ownersFromEngine(engine),
     accounts: accountsFromEngine(engine),
     fetch: async (input) =>
       (input instanceof Request ? input.url : input.toString()).endsWith(

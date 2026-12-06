@@ -16,7 +16,7 @@ import {
 } from '../data/yaml.ts'
 import { DELETED_NAME, scrubWords } from '../data/erasure.ts'
 
-const DELETED_SLUG = 'pessoa-excluida'
+export const DELETED_SLUG = 'pessoa-excluida'
 
 /** Whether a Presente's slug is one of a deleted Pessoa. */
 const isDeletedSlug = (slug: string): boolean =>
