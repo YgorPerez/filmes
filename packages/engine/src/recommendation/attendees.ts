@@ -6,6 +6,7 @@ import { Effect } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { ownerOf } from '../runtime/Owner.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
@@ -27,12 +28,17 @@ const resolveOne = (
       }
       return owner
     }
-    const rows = yield* db.all(
+    const access = yield* AccountAccess
+    const found = yield* db.all(
       `SELECT slug FROM pessoas WHERE slug = ? COLLATE NOCASE OR nome = ? COLLATE NOCASE
        UNION SELECT pessoa FROM apelidos WHERE apelido = ? COLLATE NOCASE ORDER BY 1`,
       name,
       name,
       name,
+    )
+    // A Pessoa the Conta cannot see is not there for it (#516).
+    const rows = found.filter(
+      (row) => access === null || access.people.has(slugOf(row)),
     )
     const [first] = rows
     if (!first) {

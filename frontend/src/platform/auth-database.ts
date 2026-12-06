@@ -55,6 +55,10 @@ const migrations: readonly string[] = [
     scope TEXT NOT NULL, resource TEXT NOT NULL, email TEXT,
     denied INTEGER NOT NULL DEFAULT 0, polled_at INTEGER NOT NULL DEFAULT 0,
     expires_at INTEGER NOT NULL) STRICT;`,
+  // The account of a web session (#497): the gate is the account, which
+  // Google's `sub` names, and no longer the e-mail. A session from before
+  // has none and finds it by its e-mail.
+  `ALTER TABLE web_sessions ADD COLUMN account TEXT;`,
 ]
 
 export const tokenHash = (token: string) =>

@@ -1,0 +1,82 @@
+// users.sqlite, opened and migrated (#465): the sqlite store's documents
+// and, whichever store is on, the accounts (#497). Every open applies the
+// migrations of `users-schema/` the file lacks; its version is
+// `PRAGMA user_version`.
+
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { Effect } from 'effect'
+import { SqliteError } from '../sqlite/Sqlite.ts'
+import { USERS_MIGRATIONS } from './users-schema/index.ts'
+
+/** How long a connection waits for another process's write lock. */
+const BUSY_TIMEOUT_MS = 5000
+
+const checksum = (sql: string) =>
+  createHash('sha256').update(sql).digest('base64url')
+
+/** Applies the migrations the file lacks, in one write transaction. All
+ * synchronous: no other fiber runs between its BEGIN and its COMMIT. */
+const migrate = (db: DatabaseSync): void => {
+  db.exec('PRAGMA journal_mode = WAL')
+  const version = Number(
+    db.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0,
+  )
+  if (version >= USERS_MIGRATIONS.length) return
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL) STRICT',
+    )
+    for (const [index, sql] of USERS_MIGRATIONS.entries()) {
+      const number = index + 1
+      const applied = db
+        .prepare('SELECT checksum FROM schema_migrations WHERE version = ?')
+        .get(number)
+      if (applied && applied['checksum'] !== checksum(sql))
+        throw new Error(
+          `users.sqlite: migration ${number} changed after being applied`,
+        )
+      if (!applied) {
+        db.exec(sql)
+        db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(
+          number,
+          checksum(sql),
+        )
+      }
+    }
+    db.exec(`PRAGMA user_version = ${USERS_MIGRATIONS.length}`)
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export const sqliteError = (cause: unknown) =>
+  new SqliteError({
+    message: cause instanceof Error ? cause.message : String(cause),
+    cause,
+  })
+
+export const openUsers = (path: string) =>
+  Effect.try({
+    try: () => {
+      const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
+      try {
+        migrate(db)
+      } catch (error) {
+        db.close()
+        throw error
+      }
+      return db
+    },
+    catch: sqliteError,
+  })
+
+/** Closes a connection, rolling back what a failed use left open. */
+export const closeUsers = (db: DatabaseSync) =>
+  Effect.sync(() => {
+    if (db.isTransaction) db.exec('ROLLBACK')
+    db.close()
+  })
