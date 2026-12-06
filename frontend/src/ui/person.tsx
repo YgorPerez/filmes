@@ -5,6 +5,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react'
 import {
@@ -224,6 +225,16 @@ export function PersonScreen({
   )
 }
 
+type PersonColumnsProps = {
+  slug: string
+  page: PersonPage
+  own: boolean
+  start?: MyStart
+  trakt: TraktState
+  pending: number
+  taste: TasteSummary | null
+}
+
 /** From 900px, two columns in the order a phone reads them (#273): on
  * another Pessoa's page, what the Dono acts on at the left (the open
  * questions, the Vetos, the Já vistos) and her Sessões and Notas at the
@@ -239,19 +250,104 @@ function PersonColumns({
   trakt,
   pending,
   taste,
+}: PersonColumnsProps) {
+  const { spot } = useContext(PostedAt)
+  const posted = spot === undefined ? undefined : sectionOfSpot(spot)
+  const notes = (
+    <NotesAndCompatibility
+      slug={slug}
+      page={page}
+      own={own}
+      pending={pending}
+      trakt={trakt}
+    />
+  )
+  return (
+    <>
+      <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
+        {own ? (
+          <OwnColumns
+            slug={slug}
+            page={page}
+            start={start}
+            pending={pending}
+            taste={taste}
+            notes={notes}
+          />
+        ) : (
+          <>
+            <div className={column}>
+              <Taste slug={slug} page={page} />
+            </div>
+            <div className={column}>
+              <SessionsWith page={page} />
+              {notes}
+            </div>
+          </>
+        )}
+      </div>
+      <Refine
+        slug={slug}
+        page={page}
+        open={posted !== undefined && REFINE.has(posted)}
+      />
+      {!own && <RemovePerson slug={slug} page={page} />}
+    </>
+  )
+}
+
+const column = 'flex min-w-0 flex-col gap-2xl'
+
+/** Meu gosto's columns: the glance and the Notas, then what is in it and
+ * the taste. */
+function OwnColumns({
+  slug,
+  page,
+  start,
+  pending,
+  taste,
+  notes,
+}: {
+  slug: string
+  page: PersonPage
+  start?: MyStart
+  pending: number
+  taste: TasteSummary | null
+  notes: ReactNode
+}) {
+  return (
+    <>
+      <div className={column}>
+        <Glance page={page} start={start} pending={pending} taste={taste} />
+        {notes}
+      </div>
+      <div className={column}>
+        <Contents page={page} />
+        <Taste slug={slug} page={page} />
+        {/* The connector and the skipped steps go right, so the two
+            columns end near each other on a desktop (#274). */}
+        {start && <MyStartSections start={start} person={slug} />}
+      </div>
+    </>
+  )
+}
+
+/** Her Notas, the reading of her taste, then her Compatibilidade
+ * (#403). */
+function NotesAndCompatibility({
+  slug,
+  page,
+  own,
+  pending,
+  trakt,
 }: {
   slug: string
   page: PersonPage
   own: boolean
-  start?: MyStart
-  trakt: TraktState
   pending: number
-  taste: TasteSummary | null
+  trakt: TraktState
 }) {
-  const { spot } = useContext(PostedAt)
-  const posted = spot === undefined ? undefined : sectionOfSpot(spot)
-  const column = 'flex min-w-0 flex-col gap-2xl'
-  const notes = (
+  return (
     <>
       <Notes
         slug={slug}
@@ -267,57 +363,13 @@ function PersonColumns({
           name={page.name}
         />
       )}
-    </>
-  )
-  const compatibility = page.compatibility && (
-    <CompatibilitySection
-      name={page.name}
-      viewer={page.viewer.person}
-      compatibility={page.compatibility}
-    />
-  )
-  return (
-    <>
-      <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
-        {own ? (
-          <>
-            <div className={column}>
-              <Glance
-                page={page}
-                start={start}
-                pending={pending}
-                taste={taste}
-              />
-              {notes}
-              {compatibility}
-            </div>
-            <div className={column}>
-              <Contents page={page} />
-              <Taste slug={slug} page={page} />
-              {/* The connector and the skipped steps go right, so the two
-                  columns end near each other on a desktop (#274). */}
-              {start && <MyStartSections start={start} person={slug} />}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className={column}>
-              <Taste slug={slug} page={page} />
-            </div>
-            <div className={column}>
-              <SessionsWith page={page} />
-              {notes}
-              {compatibility}
-            </div>
-          </>
-        )}
-      </div>
-      <Refine
-        slug={slug}
-        page={page}
-        open={posted !== undefined && REFINE.has(posted)}
-      />
-      {!own && <RemovePerson slug={slug} page={page} />}
+      {page.compatibility && (
+        <CompatibilitySection
+          name={page.name}
+          viewer={page.viewer.person}
+          compatibility={page.compatibility}
+        />
+      )}
     </>
   )
 }
@@ -1856,7 +1908,6 @@ function EditForm({
 }) {
   const editing = useContext(Editing)
   const { held, warned } = editing.state
-  const hydrated = useHydrated()
   const item = useRef<HTMLLIElement>(null)
   // Opened (held 0), and each time leaving was held: the first field.
   useEffect(() => {
@@ -1888,38 +1939,47 @@ function EditForm({
           className="flex flex-col gap-xl"
           onInput={editing.touch}
           onChange={editing.touch}
-          onKeyDown={(event) => {
-            // Ctrl or ⌘ with Enter saves, from any field.
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault()
-              event.currentTarget.closest('form')?.requestSubmit()
-              return
-            }
-            if (event.key !== 'Escape') return
-            // Esc in the target search closes its results, not the form.
-            const field = event.target
-            if (field instanceof HTMLInputElement && field.type === 'search')
-              return
-            event.preventDefault()
-            editing.leave()
-          }}
+          onKeyDown={editKeys(editing.leave)}
         >
           {children}
         </div>
-        <span className="flex flex-wrap items-center gap-lg">
-          <Submit variant="commit">{PERSON.save}</Submit>
-          {hydrated ? (
-            <button type="button" onClick={editing.close} className={LINK}>
-              {PERSON.edit.cancel}
-            </button>
-          ) : (
-            <a href={`?#${itemAnchor(id)}`} className={LINK}>
-              {PERSON.edit.cancel}
-            </a>
-          )}
-        </span>
+        <EditButtons id={id} close={editing.close} />
       </ActionForm>
     </li>
+  )
+}
+
+/** Ctrl or ⌘ with Enter saves, from any field; Esc leaves, except in the
+ * target search, where it closes the results. */
+const editKeys = (leave: () => void) => (event: KeyboardEvent<HTMLElement>) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault()
+    event.currentTarget.closest('form')?.requestSubmit()
+    return
+  }
+  if (event.key !== 'Escape') return
+  const field = event.target
+  if (field instanceof HTMLInputElement && field.type === 'search') return
+  event.preventDefault()
+  leave()
+}
+
+/** Salvar, and Cancelar: a button once hydrated, a link before. */
+function EditButtons({ id, close }: { id: string; close: () => void }) {
+  const hydrated = useHydrated()
+  return (
+    <span className="flex flex-wrap items-center gap-lg">
+      <Submit variant="commit">{PERSON.save}</Submit>
+      {hydrated ? (
+        <button type="button" onClick={close} className={LINK}>
+          {PERSON.edit.cancel}
+        </button>
+      ) : (
+        <a href={`?#${itemAnchor(id)}`} className={LINK}>
+          {PERSON.edit.cancel}
+        </a>
+      )}
+    </span>
   )
 }
 
