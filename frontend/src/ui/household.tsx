@@ -6,6 +6,7 @@ import {
 } from '#/content/household-form'
 import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
 import { shortDate } from './dates'
+import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
@@ -286,11 +287,14 @@ export function HouseholdScreen({
   self,
   notice,
   refusal,
+  list,
 }: {
   household: HouseholdPage | null
   self: string
   notice?: HouseholdNotice
   refusal?: HouseholdRefusal
+  /** The Lista da Casa's section (#502), which its route reads apart. */
+  list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
@@ -322,6 +326,9 @@ export function HouseholdScreen({
           {/* The next tickets' sections go here, each its own component
               reading its own field of `HouseholdPage`: Padrões (#489),
               Serviços (#494), Lista da Casa (#502), Sessões (#492). */}
+          {list && (
+            <HouseholdListPanel household={household.household} {...list} />
+          )}
           <Manage household={household} refusal={refusal} />
         </>
       )}

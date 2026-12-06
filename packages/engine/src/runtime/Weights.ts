@@ -148,6 +148,9 @@ export const Weights = Schema.Struct({
   critics: Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
+  household_list: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
   no_sad: Schema.Struct({
     min_users_sad: Count,
     min_users_heavy_theme: Count,

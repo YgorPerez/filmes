@@ -45,6 +45,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
+import { householdListFilms } from '../households/list.ts'
 import { readBetRecord } from '../sessions/bet-record.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
@@ -226,6 +227,10 @@ export interface RankOptions {
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
   readonly relax?: boolean
+  /** The Lista da Casa of the Session's Casa (#502): film → the name of
+   * who put it there. Its films get a bonus and a line, and Só das listas
+   * keeps them. */
+  readonly householdList?: ReadonlyMap<string, string>
 }
 
 type Key = readonly PyOrderable[]
@@ -353,6 +358,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       weights,
       today: run.today,
       attendees,
+      householdFilms: new Set(options.householdList?.keys()),
     }
     const asked = makeConstraintSet(context, options.constraints ?? [])
     const scales = new Map<string, RatingScale>()
@@ -371,6 +377,9 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       moods: moods.moods,
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
       scales,
+      ...(options.householdList !== undefined && {
+        householdList: options.householdList,
+      }),
     }
     return {
       db,
@@ -1308,6 +1317,9 @@ export interface RecommendRequest extends ConstraintRequest {
   /** The Aposta's draws (#178); a Session gives its id. Without it, no
    * bet. */
   readonly seed?: string
+  /** The Casa the Session is of (#489), by slug: its Lista da Casa
+   * (#502) pulls the order. */
+  readonly household?: string
 }
 
 const resolveRule = (
@@ -1388,6 +1400,10 @@ export const rankRequest = (
     const names = request.attendees
       .flatMap((item) => item.split(','))
       .filter((name) => pyStrip(name) !== '')
+    const householdList =
+      request.household === undefined
+        ? undefined
+        : yield* householdListFilms(request.household)
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const attendees = yield* resolveAttendees(db, names)
@@ -1408,6 +1424,7 @@ export const rankRequest = (
           ...(regenerate !== undefined && { regenerate }),
           ...(seed !== undefined && { seed }),
           ...(request.session != null && { session: request.session }),
+          ...(householdList !== undefined && { householdList }),
         })
       }),
     )
