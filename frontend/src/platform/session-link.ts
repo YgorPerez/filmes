@@ -26,6 +26,7 @@ import {
   type PublicFilmCard,
   type ShownFilm,
   type VoteValue,
+  type WatchProviders,
   type YamlMapping,
 } from '@filmes/engine'
 import {
@@ -97,6 +98,8 @@ export type LinkTonight = {
   title: string
   reason: string | null
   confirmed: boolean
+  /** Where to watch it in Brazil (#482), as the Cartaz's card has it. */
+  watchProviders?: WatchProviders
 }
 
 function signingKey(path: string, issue: boolean): Uint8Array | null {
@@ -337,6 +340,9 @@ async function tonightFor(
       title: model?.title ?? tonight.title,
       reason: model?.reason ?? null,
       confirmed: tonight.confirmed,
+      ...(model?.watchProviders !== undefined && {
+        watchProviders: model.watchProviders,
+      }),
     },
   }
 }

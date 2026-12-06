@@ -135,6 +135,13 @@ top = 5
 max_films = 10
 prior = 2
 
+[stats]
+# Os 250 de maior nota (#617, e a prateleira da Galeria do #658): os
+# `top_rated_size` filmes de maior nota no IMDb do Catálogo entre os que têm ao
+# menos `top_rated_min_votes` votos.
+top_rated_min_votes = 25000
+top_rated_size = 250
+
 [bet]
 # A Aposta (#178): a vaga `position` da Recomendação (0 desliga) vai para um
 # Candidato que a Regra deixou de fora, com Nota prevista média de pelo menos
@@ -199,6 +206,13 @@ statement_weight = 1.0
 # Só os filmes que chegariam a estas primeiras posições consultam fonte sob
 # demanda (OMDb para a classificação, Does the Dog Die para gatilho).
 on_demand_reach = 50
+
+[watch_providers]
+# Só o que temos (#496): só os filmes que chegariam a estas primeiras
+# posições perguntam ao TMDB onde estão no Brasil; os de depois não se
+# confirmam e saem. Mais que on_demand_reach: a consulta é barata e fica 7
+# dias no cache.
+reach = 200
 
 [model_tags]
 # Tags do modelo (#390, ADR 0009): o tom de um filme sem genoma, que subagentes

@@ -28,8 +28,14 @@ export type SetupStepView = SetupStepState
 export type LatestSession = SessionItem
 
 /** Where the Dono stands in the guide: every step, done, skipped or
- * pending, and her Notas toward the 10 of Meu gosto. */
-export type SetupView = { steps: SetupStepView[]; ratings: number }
+ * pending, her Notas toward the 10 of Meu gosto, and whether she has
+ * fewer than the ruler's minimum, which calls her to the rating mode
+ * (#571). */
+export type SetupView = {
+  steps: SetupStepView[]
+  ratings: number
+  fewRatings: boolean
+}
 
 /** What the home shows. */
 export type HomeData = {
@@ -86,6 +92,7 @@ async function startData(
     setup: guide && {
       steps: guide.steps.map((s) => ({ ...s })),
       ratings: guide.ratings,
+      fewRatings: guide.fewRatings,
     },
     mcpUrl: origin === undefined ? null : `${origin}/mcp`,
   }

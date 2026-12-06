@@ -16,10 +16,12 @@ import { TrailerPlayer } from './kit/trailer-player'
 import { SHEET } from './film-sheet.copy'
 import { ContentNotesSection } from './content-notes'
 import { useContentNotesLoader } from './content-notes-loader'
+import { WatchProvidersBlock } from './watch-providers'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
 // page. The synopsis, the chips, the IMDb with its votes (a link), the
-// trailer played in place (#636), the awards and the critics, and "Por que" with
+// trailer played in place (#636), the awards and the critics, "Onde
+// assistir" (#482), and "Por que" with
 // the Nota prevista and the Evidence of whoever looks only: the server
 // sends a Presente her own and the Dono everyone's. The swipe's card opens
 // it, and so does the ranking step. The Notas de conteúdo (#639) fold in
@@ -113,6 +115,7 @@ export function FilmSheet({
           </ul>
         )}
         {loadNotes && <ContentNotesSection film={film.id} load={loadNotes} />}
+        <WatchProvidersBlock providers={sheet?.watchProviders} />
         {sheet && <SheetWhy film={film.id} sheet={sheet} people={people} />}
         {children}
       </div>

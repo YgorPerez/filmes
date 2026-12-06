@@ -9,7 +9,7 @@
 // `quantos`, `pedido` (the Dono's words), and the Restrições: `duracao`
 // (minutes), `desde`/`ate` (years), `idioma`, `crianca` (age, 0 = no age),
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
-// `sem-lento`, `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
+// `sem-lento`, `sem-tristeza`, `so-das-listas` (checkboxes, #504), `sem-climas` (repeated, the
 // Climas turned away, #272, #346; a value may be a comma list), `com` (the
 // people of the Com fulano, Wikidata QIDs by comma, #650), and `serie` (`anterior` |
 // `todos` | `tanto-faz`, the Série na ordem, #165).
@@ -66,6 +66,7 @@ export type SessionRequestForm = {
   onlyMoods?: string[]
   minRating?: number
   minVotes?: number
+  watchlistOnly?: boolean
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
 }
 
@@ -249,6 +250,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     onlyMoods: chips(form, 'so-climas'),
     minRating: minRating(form),
     minVotes: integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
+    watchlistOnly: checked(form, 'so-das-listas'),
     seriesOrder: seriesOrder(form),
   })
 
@@ -327,6 +329,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     minVotes: loose(() =>
       integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
     ),
+    watchlistOnly: checked(form, 'so-das-listas'),
     seriesOrder: seriesOrder(form),
   })
 }

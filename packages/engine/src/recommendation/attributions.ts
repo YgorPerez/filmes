@@ -10,7 +10,8 @@
 // `CREDITS` feeds the app's credits page (#292): every source the engine
 // reads, with these texts word for word and what the other licenses ask
 // (OMDb's CC BY-NC 4.0, MovieLens' "may not state or imply any
-// endorsement"), and nothing on the cards. Only the source, its site and
+// endorsement"), and nothing on the cards but JustWatch's line on the
+// "Onde assistir" block (#482). Only the source, its site and
 // its notice live here; what filmes takes from each is the page's copy
 // (`frontend/src/ui/credits.copy.ts`). A new source adds its line here and
 // its use there.
@@ -18,6 +19,7 @@
 import { casefold } from '../compat/text.ts'
 import { DDD_ATTRIBUTION, DDD_NAME } from '../sources/DoesTheDogDie.ts'
 import { TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
+import { JUSTWATCH_ATTRIBUTION } from '../sources/WatchProviders.ts'
 
 export interface Attribution {
   readonly source: string
@@ -73,6 +75,7 @@ const TEXTS: ReadonlyArray<Attribution> = [
 export type CreditSource =
   | 'IMDb'
   | 'TMDB'
+  | 'JustWatch'
   | 'Wikidata'
   | 'Wikipedia'
   | 'MovieLens'
@@ -112,6 +115,11 @@ export const CREDITS: ReadonlyArray<Credit> = [
     source: 'TMDB',
     url: 'https://www.themoviedb.org',
     notice: TMDB_ATTRIBUTION.text,
+  },
+  {
+    source: 'JustWatch',
+    url: 'https://www.justwatch.com/br',
+    notice: JUSTWATCH_ATTRIBUTION.text,
   },
   {
     source: 'Wikidata',
