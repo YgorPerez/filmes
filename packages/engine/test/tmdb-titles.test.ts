@@ -121,5 +121,6 @@ test('without the TMDB key, update warns and the rebuild goes on without the dum
   ])
   const titles = await run.brTitles()
   expect(titles['tt0108052']).toBe('A Lista de Schindler')
-  expect(titles['tt0133093']).toBeNull()
+  // Matrix has no TMDB title here, so the next source (IMDb BR, #467) gives it.
+  expect(titles['tt0133093']).toBe('Matrix')
 })
