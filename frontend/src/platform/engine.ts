@@ -15,6 +15,7 @@ import {
   type Vars,
 } from '@filmes/engine'
 import { peopleDirectory } from './people-directory'
+import { requestAccount } from './request-scope'
 import { serverEnv } from './server-env'
 import { traktConnection } from './trakt'
 
@@ -30,12 +31,45 @@ export function engineVars(env: NodeJS.ProcessEnv): Vars {
 
 let engine: Engine | undefined
 
-/** The process's engine. A broken environment (no `FILMES_CONFIG`) is not a
- * crash: every run answers with that error. */
-export const appEngine = (): Engine =>
+/** The process's one engine. A broken environment (no `FILMES_CONFIG`) is
+ * not a crash: every run answers with that error. */
+const processEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
     trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
   }))
+
+/** `base` as the request's Conta (#516): it sees only her Pessoas and
+ * Sessions. A request with no Conta (no login, the start-up reload) runs
+ * as the caller says: as the logged-in Pessoa's Conta, or seeing all. */
+export const asRequestAccount = (base: Engine): Engine => ({
+  run: (effect, options) => {
+    const account = requestAccount()
+    return base.run(
+      effect,
+      account === undefined ? options : { account, ...options },
+    )
+  },
+  dispose: base.dispose,
+})
+
+/** `base` for the Link da Sessão and the guest's link, whose HMAC names
+ * the Session and the Presente: it acts for the Session's Dono, whatever
+ * Conta the browser is logged in as. */
+export const asSessionLink = (base: Engine): Engine => ({
+  run: (effect, options) => base.run(effect, { ...options, account: null }),
+  dispose: base.dispose,
+})
+
+let app: Engine | undefined
+let link: Engine | undefined
+
+/** The process's engine, as the request's Conta. */
+export const appEngine = (): Engine =>
+  (app ??= asRequestAccount(processEngine()))
+
+/** The process's engine, for the links. */
+export const appLinkEngine = (): Engine =>
+  (link ??= asSessionLink(processEngine()))
 
 /** Reloads filmes-dados into the live database (#104): the database
  * `db:publish` swapped in was built from an older filmes-dados than the one

@@ -21,7 +21,7 @@ import {
   personState,
   personVeto,
   personView,
-  readPeople,
+  readVisiblePeople,
   readTagGroups,
   resolvePerson,
   revokeAccess,
@@ -157,7 +157,7 @@ const newOrSame = (added: boolean): PersonNotice =>
 export function peopleFromEngine(engine: Engine): People {
   return {
     list: () =>
-      chain(engine.run(readPeople), (people) =>
+      chain(engine.run(readVisiblePeople), (people) =>
         map(engine.run(peopleCounts), (counts) =>
           people.map(({ slug, name, aliases, owner }, i) => ({
             person: slug,

@@ -2,9 +2,17 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vite-plus/test'
-import { readPeople, makeEngine } from '@filmes/engine'
+import { readPeople, makeEngine, type Engine } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { appEngine, engineReady, engineVars, reloadOnStart } from './engine'
+import {
+  appEngine,
+  asRequestAccount,
+  asSessionLink,
+  engineReady,
+  engineVars,
+  reloadOnStart,
+} from './engine'
+import { setRequestAccount, withRequestScope } from './request-scope'
 
 describe('engineVars', () => {
   it('points the engine at the login folder and the live database', () => {
@@ -93,5 +101,54 @@ describe('engineReady', () => {
     const ready = engineReady()
     expect(engineReady()).toBe(ready)
     await expect(ready).resolves.toBeUndefined()
+  })
+})
+
+describe("the request's Conta (#516)", () => {
+  /** An engine that answers with the options it was run with. */
+  const echo: Engine = {
+    run: async (_effect, options) =>
+      ({ exitCode: 0, output: options }) as never,
+    dispose: async () => {},
+  }
+  const optionsOf = async (engine: Engine) =>
+    (await engine.run(readPeople)).output
+
+  it('runs every operation of a request as the Conta its login found', async () => {
+    const engine = asRequestAccount(echo)
+
+    const seen = await withRequestScope(async () => {
+      const before = await optionsOf(engine)
+      setRequestAccount('conta-a')
+      return [before, await optionsOf(engine)]
+    })
+
+    expect(seen).toEqual([undefined, { account: 'conta-a' }])
+    expect(await optionsOf(engine)).toBeUndefined()
+  })
+
+  it('keeps one request’s Conta from another running at the same time', async () => {
+    const engine = asRequestAccount(echo)
+    const request = (account: string) =>
+      withRequestScope(async () => {
+        setRequestAccount(account)
+        await Promise.resolve()
+        return optionsOf(engine)
+      })
+
+    const [a, b] = await Promise.all([request('conta-a'), request('conta-b')])
+
+    expect([a, b]).toEqual([{ account: 'conta-a' }, { account: 'conta-b' }])
+  })
+
+  it('runs the links seeing their Session, whoever is logged in', async () => {
+    const engine = asSessionLink(echo)
+
+    const seen = await withRequestScope(async () => {
+      setRequestAccount('conta-a')
+      return optionsOf(engine)
+    })
+
+    expect(seen).toEqual({ account: null })
   })
 })

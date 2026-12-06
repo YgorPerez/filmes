@@ -4,6 +4,7 @@ import { handleAuthRequest } from '#/platform/auth'
 import { engineReady } from '#/platform/engine'
 import { fontRequest } from '#/platform/fonts'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
+import { withRequestScope } from '#/platform/request-scope'
 import { handleTraktRequest } from '#/platform/trakt-page'
 import { withRequestLog } from '#/platform/request-log'
 
@@ -17,7 +18,9 @@ const ready = engineReady()
 // their `/.well-known/` metadata (`platform/mcp-endpoint.ts`), and the
 // fonts' `/fonts/*` (`platform/fonts.ts`), which needs no database. A form
 // the app posts by `fetch` (#235) gets its route's 303 as `{ to }`
-// (`content/fetch-answer.ts`), whichever route it posted to.
+// (`content/fetch-answer.ts`), whichever route it posted to. Each request
+// runs in its own scope, where the login leaves the Conta it found
+// (`platform/request-scope.ts`, #516).
 export default createServerEntry({
   fetch: withRequestLog(
     async (
@@ -27,11 +30,12 @@ export default createServerEntry({
       const font = fontRequest(request)
       if (font) return font
       await ready
-      return (
-        (await handleAuthRequest(request)) ??
-        (await handleTraktRequest(request)) ??
-        (await handleMcpRequest(request)) ??
-        answerFetch(request, await handler.fetch(request, ...rest))
+      return withRequestScope(
+        async () =>
+          (await handleAuthRequest(request)) ??
+          (await handleTraktRequest(request)) ??
+          (await handleMcpRequest(request)) ??
+          answerFetch(request, await handler.fetch(request, ...rest)),
       )
     },
   ),
