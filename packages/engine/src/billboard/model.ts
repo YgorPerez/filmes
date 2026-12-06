@@ -81,6 +81,11 @@ import {
 } from '../recommendation/constraints/series-order.ts'
 import { filmHeader, firstSentence } from '../recommendation/header.ts'
 import { readMoods } from '../recommendation/moods.ts'
+import {
+  panelSliders,
+  type Panel,
+  type PanelSlider,
+} from '../recommendation/panel.ts'
 import type { DropCause } from '../recommendation/kept.ts'
 import {
   readLine,
@@ -335,6 +340,10 @@ export interface Billboard {
   readonly moods: ReadonlyArray<string>
   /** Every Clima of the vocabulary, in its order: the Cartaz's chips. */
   readonly moodChoices: ReadonlyArray<string>
+  /** The Painel the version asked, its steps off the default (#495). */
+  readonly panel: Panel
+  /** Every slider of the Painel, in its order: the Cartaz's panel. */
+  readonly panelSliders: ReadonlyArray<PanelSlider>
   /** The Session is still open: it can take a reply. */
   readonly open: boolean
   /** Only when the Session has Feedback and its chosen film has no card. */
@@ -396,6 +405,14 @@ const mappings = (value: YamlValue | undefined): ReadonlyArray<YamlMapping> =>
 /** A text field, or null when missing or empty. */
 const textOf = (value: YamlValue | undefined): string | null =>
   value !== undefined && pyTruthy(value) ? pyStrValue(value) : null
+
+/** The Painel a context kept, its steps off the default (#481). */
+const storedPanel = (context: YamlValue | undefined): Panel => {
+  const panel = get(context, 'panel')
+  return panel !== undefined && isMapping(panel)
+    ? (yamlToJson(panel) as Panel)
+    : {}
+}
 
 const texts = (value: YamlValue | undefined): string[] =>
   listOf(value).map((v) => pyStrValue(v))
@@ -1133,6 +1150,8 @@ export const billboardModel = (
             : [],
           moods: texts(get(front.get('context'), 'moods')),
           moodChoices: (yield* readMoods).map((m) => m.name),
+          panel: storedPanel(front.get('context')),
+          panelSliders: yield* panelSliders,
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),

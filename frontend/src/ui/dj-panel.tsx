@@ -122,17 +122,22 @@ const numberOf = (value: number) => {
   return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text
 }
 
-function SliderRow({
+/** One slider: its name, the step it is at, the range, each step's label
+ * and number. `form` false leaves its fields unnamed: the Cartaz (#495)
+ * sends the panel in its text, not as fields. */
+export function SliderRow({
   slider,
   step,
   ends,
   onStep,
+  form = true,
 }: {
   slider: PanelSlider
   step: number
   /** The Climas that are steps of this slider: its two-ended chip. */
   ends: readonly string[]
   onStep: (slider: string, step: number) => void
+  form?: boolean
 }) {
   const label = useId()
   const at = slider.steps[step - 1]
@@ -148,7 +153,7 @@ function SliderRow({
       </div>
       <input
         type="range"
-        name={panelField(slider.name)}
+        name={form ? panelField(slider.name) : undefined}
         min={1}
         max={slider.steps.length}
         step={1}
@@ -158,11 +163,13 @@ function SliderRow({
         aria-valuetext={at && capitalized(at.label)}
         className="min-h-touch w-full cursor-pointer accent-ink"
       />
-      <input
-        type="hidden"
-        name={panelDefaultField(slider.name)}
-        value={slider.defaultStep}
-      />
+      {form && (
+        <input
+          type="hidden"
+          name={panelDefaultField(slider.name)}
+          value={slider.defaultStep}
+        />
+      )}
       <Ticks slider={slider} step={step} />
       <Ends slider={slider} step={step} ends={ends} onStep={onStep} />
     </div>

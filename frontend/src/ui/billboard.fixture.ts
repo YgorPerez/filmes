@@ -3,6 +3,7 @@
 // that left. The fixture's films and texts (`tests/fixture`).
 
 import type { Billboard } from '@filmes/engine'
+import { ERA, POPULARITY, VARIETY } from './dj-panel.fixture'
 
 export const MODEL: Billboard = {
   session: '2026-11-20-iara',
@@ -36,6 +37,8 @@ export const MODEL: Billboard = {
   },
   moods: ['leve'],
   moodChoices: ['leve', 'pra rir', 'tenso'],
+  panel: {},
+  panelSliders: [POPULARITY, ERA, VARIETY],
   dropped: [
     {
       position: 2,

@@ -41,6 +41,11 @@
 //   warning). When they differ from the current version's, the whole list
 //   is redone with them: `moods` says which, and `keep` is empty. It is the
 //   night's context, not taste, so nothing about it is written here.
+// - Painel (`painel: <slider> <step>, ...`, `painel: padrão`, #495): the
+//   steps the Dono moved on the Cartaz, a slider or step the Painel does
+//   not have being a warning. When they differ from the current version's
+//   (every slider back to its default too), the whole list is redone with
+//   them, as with the Clima: `panel` says which steps, off the default.
 //
 // It regenerates nothing. It returns what regenerating needs: `regenerate`
 // (a film dropped or acrescentar came), `keep` (the ids that stay, in
@@ -89,6 +94,7 @@ import { recordNeverAgain, type NeverAgainVeto } from '../people/never-again.ts'
 import { rewatchStatement } from '../people/rewatch.ts'
 import type { DropCause } from '../recommendation/kept.ts'
 import { resolveMoods, type Mood } from '../recommendation/moods.ts'
+import { panelSliders, type Panel } from '../recommendation/panel.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
@@ -107,7 +113,7 @@ import {
   type ShownFilm,
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/open.ts'
-import { NO_MOOD } from './text.ts'
+import { DEFAULT_PANEL, NO_MOOD } from './text.ts'
 
 // --- reading the text --------------------------------------------------------
 
@@ -121,6 +127,8 @@ const HEADER = new RegExp(
 )
 const ADDITION = new RegExp(`^${S}*acrescentar:${S}*(.*?)${S}*$`, 'u')
 const MOOD = new RegExp(`^${S}*clima:${S}*(.*?)${S}*$`, 'u')
+const PANEL = new RegExp(`^${S}*painel:${S}*(.*?)${S}*$`, 'u')
+const PANEL_STEP = new RegExp(`^(${NOT_S}+)${S}+(${D}+)$`, 'u')
 const FILM = new RegExp(
   `^${S}*(${D}+)${S}+(tt${D}+)((?:${S}+·${S}+.*)?)${S}*$`,
   'u',
@@ -155,6 +163,9 @@ export interface ReadReply {
   readonly addition: string | null
   /** The Climas of the `clima:` line, `[]` for `nenhum`; null without it. */
   readonly moods: ReadonlyArray<string> | null
+  /** Each `<slider> <step>` of the `painel:` line, as it came, `[]` for
+   * `padrão`; null without it (#495). */
+  readonly panel: ReadonlyArray<string> | null
   readonly films: ReadonlyArray<ReadMarks>
 }
 
@@ -249,6 +260,7 @@ export const readReply = (
       )
     let addition: string | null = null
     let moods: string[] | null = null
+    let panel: string[] | null = null
     const films: ReadMarks[] = []
     for (const line of lines.slice(start + 1)) {
       if (!pyStrip(line)) continue
@@ -263,6 +275,14 @@ export const readReply = (
           .split(',')
           .map(pyStrip)
           .filter((name) => name !== '' && name !== NO_MOOD)
+        continue
+      }
+      const moved = PANEL.exec(line)
+      if (moved && panel === null && films.length === 0) {
+        panel = group(moved, 1)
+          .split(',')
+          .map(pyStrip)
+          .filter((step) => step !== '' && step !== DEFAULT_PANEL)
         continue
       }
       const film = FILM.exec(line)
@@ -280,6 +300,7 @@ export const readReply = (
       version: digits(group(header, 2)),
       addition,
       moods,
+      panel,
       films,
     }
   })
@@ -341,6 +362,9 @@ export interface BillboardReply {
   readonly addition: string | null
   /** The Climas to redo with, when the Dono changed them; null when not. */
   readonly moods: ReadonlyArray<string> | null
+  /** The Painel to redo with, its steps off the default, when the Dono
+   * moved it (#495); null when not. */
+  readonly panel: Panel | null
   readonly comments: ReadonlyArray<FilmNote>
   readonly stars: ReadonlyArray<FilmNote>
   readonly seen: ReadonlyArray<ReplySeen>
@@ -529,6 +553,50 @@ const changedMoods = (
   return names.length === before.size && names.every((n) => before.has(n))
     ? null
     : names
+}
+
+/** The steps of the `painel:` line the Painel has, off the default; a
+ * slider or a step it does not have is a warning (#495). */
+const choosePanel = (asked: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const sliders = yield* panelSliders
+    const steps: Record<string, number> = {}
+    const warnings: string[] = []
+    for (const text of asked) {
+      const [, name = text, digits = ''] = PANEL_STEP.exec(text) ?? []
+      const slider = sliders.find((s) => s.name === name)
+      const step = Number(digits)
+      if (slider === undefined)
+        warnings.push(
+          `a régua '${name}' não está no Painel e ficou de fora. As réguas são ${sliders.map((s) => s.name).join(', ')}.`,
+        )
+      else if (!slider.steps.some((s) => s.step === step))
+        warnings.push(
+          `a régua '${name}' vai de 1 a ${slider.steps.length}: '${text}' ficou de fora`,
+        )
+      else if (step !== slider.defaultStep) steps[name] = step
+    }
+    return { steps: steps as Panel, warnings }
+  })
+
+/** The Painel chosen, when it is not the current version's; null when it
+ * is, or when the text moved none. */
+const changedPanel = (
+  current: YamlMapping,
+  chosen: Panel | undefined,
+): Panel | null => {
+  if (chosen === undefined) return null
+  const context = current.get('context')
+  const stored = isMapping(context) ? context.get('panel') : undefined
+  const before: Readonly<Record<string, unknown>> =
+    stored !== undefined && isMapping(stored)
+      ? (yamlToJson(stored) as Record<string, unknown>)
+      : {}
+  const names = Object.keys(chosen) as Array<keyof Panel>
+  const same =
+    names.length === Object.keys(before).length &&
+    names.every((n) => before[n] === chosen[n])
+  return same ? null : chosen
 }
 
 /** The open Session and the version the text is of. */
@@ -871,9 +939,11 @@ const replyResult = (input: {
   readonly swap: ReadonlySet<string>
   readonly vetoes: ReadonlyArray<NeverAgainVeto>
   readonly moods: string[] | null
+  readonly panel: Panel | null
   readonly warnings: ReadonlyArray<string>
 }): BillboardReply => {
-  const { id, read, opened, films, screen, seen, swap, moods } = input
+  const { id, read, opened, films, screen, seen, swap, moods, panel } = input
+  const wholeList = moods !== null || panel !== null
   const sawIt = new Map<string, string[]>()
   for (const s of seen)
     sawIt.set(s.film, [...(sawIt.get(s.film) ?? []), s.person])
@@ -897,11 +967,12 @@ const replyResult = (input: {
     session: { id, file: sessionRelative(id) },
     version: read.version,
     currentVersion: opened.currentNumber,
-    regenerate: dropped.length > 0 || read.addition !== null || moods !== null,
-    keep: moods === null ? keep : [],
+    regenerate: dropped.length > 0 || read.addition !== null || wholeList,
+    keep: wholeList ? [] : keep,
     dropped,
     addition: read.addition,
     moods,
+    panel,
     comments: films.flatMap((m) =>
       m.comment === null ? [] : [{ ...note(m), comment: m.comment }],
     ),
@@ -940,6 +1011,10 @@ interface ReplyInput {
     readonly moods: ReadonlyArray<Mood>
     readonly warnings: ReadonlyArray<string>
   } | null
+  readonly moved: {
+    readonly steps: Panel
+    readonly warnings: ReadonlyArray<string>
+  } | null
   readonly today: string
   readonly owner: string | undefined
 }
@@ -948,12 +1023,16 @@ interface ReplyInput {
  * once the text is read. */
 const recordReply = (input: ReplyInput) =>
   Effect.gen(function* () {
-    const { db, id, read, chosen, today, owner } = input
+    const { db, id, read, chosen, moved, today, owner } = input
     const opened = yield* openVersion(id, read)
     const { front, current, currentNumber, version } = opened
 
-    const warnings: string[] = [...(chosen?.warnings ?? [])]
+    const warnings: string[] = [
+      ...(chosen?.warnings ?? []),
+      ...(moved?.warnings ?? []),
+    ]
     const moods = changedMoods(current, chosen?.moods)
+    const panel = changedPanel(current, moved?.steps)
     const films = filmsOnVersion(read, version, warnings)
     if (owner === undefined && films.some((m) => m.never))
       return yield* invalid('nunca mais sem um Dono para o Veto')
@@ -1012,6 +1091,7 @@ const recordReply = (input: ReplyInput) =>
       swap,
       vetoes,
       moods,
+      panel,
       warnings,
     })
   })
@@ -1031,12 +1111,13 @@ export const answerBillboard = (
         `o texto é do cartaz da Sessão ${read.session}, não da ${id}`,
       )
     const chosen = read.moods === null ? null : yield* resolveMoods(read.moods)
+    const moved = read.panel === null ? null : yield* choosePanel(read.panel)
     const { today } = yield* Run
     const writer = yield* DataStore
     const owner = yield* sessionOwner(id)
     const author = yield* authorFor(owner)
     return yield* writer.transactionFiles(
       { author, message: `answer billboard ${id}` },
-      (db) => recordReply({ db, id, read, chosen, today, owner }),
+      (db) => recordReply({ db, id, read, chosen, moved, today, owner }),
     )
   })

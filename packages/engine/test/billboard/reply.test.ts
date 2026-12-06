@@ -857,6 +857,54 @@ describe('cartaz responder (test_cartaz_responder)', () => {
     expect(front(fixture, id)['replies']).toBeUndefined()
   })
 
+  test('another Painel redoes the whole list, and the same one asks nothing (#495)', async () => {
+    const fixture = useFixture()
+    const { id } = await open(fixture, 'iara')
+
+    const moved = await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\npainel: popularity 5, era 4\n`,
+    )
+    const same = await answer(fixture, id, `#cartaz ${id} v1\npainel: padrão\n`)
+
+    expect([moved.regenerate, moved.panel, moved.keep]).toEqual([
+      true,
+      { popularity: 5, era: 4 },
+      [],
+    ])
+    expect([same.regenerate, same.panel]).toEqual([false, null])
+  })
+
+  test('the Painel back to the default is another Painel too (#495)', async () => {
+    const fixture = useFixture()
+    const first = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'], panel: { era: 1 } }),
+    )
+    const id = first.session.id
+
+    const out = await answer(fixture, id, `#cartaz ${id} v1\npainel: padrão\n`)
+
+    expect([out.regenerate, out.panel]).toEqual([true, {}])
+  })
+
+  test('a slider or a step the Painel does not have is a warning (#495)', async () => {
+    const fixture = useFixture()
+    const { id } = await open(fixture, 'iara')
+
+    const out = await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\npainel: volume 2, era 9, tone 1\n`,
+    )
+
+    expect(out.panel).toEqual({ tone: 1 })
+    expect(out.warnings).toEqual([
+      expect.stringContaining("'volume'"),
+      expect.stringContaining("'era'"),
+    ])
+  })
+
   test('a Clima outside the vocabulary is a warning', async () => {
     const fixture = useFixture()
     const { id } = await open(fixture, 'iara')
@@ -1049,6 +1097,16 @@ describe('the text the Cartaz copies (test_cartaz_responde)', () => {
     expect(chose([])).toBe(
       '#cartaz s v2\nacrescentar: chegou a Ana\nclima: nenhum\n',
     )
+  })
+
+  test('the Painel the Dono moved goes after the Climas; all at the default is padrão (#495)', () => {
+    const moved = (panel: Record<string, number>) =>
+      billboardText({ ...state('s', 2, ['bruno'], ''), moods: ['leve'], panel })
+
+    expect(moved({ popularity: 5, era: 4 })).toBe(
+      '#cartaz s v2\nclima: leve\npainel: popularity 5, era 4\n',
+    )
+    expect(moved({})).toBe('#cartaz s v2\nclima: leve\npainel: padrão\n')
   })
 
   test('with nothing marked the text is only the header', () => {
