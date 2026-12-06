@@ -139,8 +139,11 @@ prior = 2
 # Estatísticas (#610, mapa #586): quantos itens cada lista de mais vistos ou
 # mais bem avaliados mostra (`top`), e quantos filmes com Nota um diretor, ator
 # ou país precisa para entrar nos mais bem avaliados (`min_films_highest_rated`).
+# Cada item mostra até `max_films` dos filmes dela, as Notas mais altas primeiro
+# (#615).
 top = 10
 min_films_highest_rated = 3
+max_films = 10
 
 [bet]
 # A Aposta (#178): a vaga `position` da Recomendação (0 desliga) vai para um
