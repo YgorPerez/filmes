@@ -61,7 +61,7 @@ const readFilms = (films: ReadonlyArray<SeenFilm>) =>
 
 /** Writes the Já vistos with Fonte `source` and today's date, in one
  * commit with `message`. */
-const writeSeenBatch = (
+export const writeSeenBatch = (
   input: SeenBatchInput,
   source: string,
   message: (count: number) => string,

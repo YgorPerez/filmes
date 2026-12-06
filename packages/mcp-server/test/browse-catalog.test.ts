@@ -19,7 +19,7 @@ describe('browse_catalog', () => {
     const byId = await c.ok('browse_catalog', { genres: ['Sci-Fi'] })
 
     assert.ok(names.includes('browse_catalog'))
-    // Labirinto de Espelhos (tt9053003, #536) is Sci-Fi with 900 votes.
+    // Labirinto de Espelhos (tt9053003) is the fixture's other Sci-Fi.
     assert.deepEqual(ids(page), [
       'tt9000102',
       'tt9000105',
