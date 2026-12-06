@@ -12,13 +12,14 @@ import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
 import { FilmCover } from './kit/film-cover'
+import { TrailerPlayer } from './kit/trailer-player'
 import { SHEET } from './film-sheet.copy'
 import { ContentNotesSection } from './content-notes'
 import { useContentNotesLoader } from './content-notes-loader'
 
 // A film's full sheet (#377): what the Cartaz's card says of it, over the
-// page. The synopsis, the chips, the IMDb with its votes and the trailer
-// (links, never a player), the awards and the critics, and "Por que" with
+// page. The synopsis, the chips, the IMDb with its votes (a link), the
+// trailer played in place (#636), the awards and the critics, and "Por que" with
 // the Nota prevista and the Evidence of whoever looks only: the server
 // sends a Presente her own and the Dono everyone's. The swipe's card opens
 // it, and so does the ranking step. The Notas de conteúdo (#639) fold in
@@ -96,6 +97,9 @@ export function FilmSheet({
             {sheet && <SheetChips sheet={sheet} />}
           </div>
         </div>
+        {sheet?.trailer && (
+          <TrailerPlayer trailer={sheet.trailer} title={film.title} />
+        )}
         {sheet?.synopsis && (
           <p className="max-w-[60ch] text-synopsis text-pretty">
             {sheet.synopsis}
@@ -116,8 +120,8 @@ export function FilmSheet({
   )
 }
 
-/** The chips, then the IMDb with its votes and the trailer, as the
- * Cartaz's card header has them. */
+/** The chips, then the IMDb with its votes, as the Cartaz's card header
+ * has them. */
 function SheetChips({ sheet }: { sheet: Sheet }) {
   return (
     <div className="flex flex-wrap items-center gap-x-xs">
@@ -134,16 +138,6 @@ function SheetChips({ sheet }: { sheet: Sheet }) {
           {BILLBOARD.card.imdb(sheet.imdbRatingText, sheet.votesText)}
         </span>
       </a>
-      {sheet.trailer && (
-        <a
-          href={sheet.trailer}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={LINK_CHIP}
-        >
-          <span className={LINK_CHIP_FACE}>{BILLBOARD.card.trailer}</span>
-        </a>
-      )}
     </div>
   )
 }
