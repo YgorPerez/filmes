@@ -24,3 +24,20 @@ steps = [
   { label = "desconhecido", value = -1 },
   { label = "bem desconhecido", value = -2 },
 ]
+
+# Bônus do Clima (o de [mood] em config/weights.toml, vezes o da Força, como
+# todo Clima): o número positivo multiplica o do Clima leve, o negativo o do
+# sombrio. Os Climas leve e sombrio continuam chips (nenhum passo tem o nome
+# deles), e com o mesmo Clima na mesma ponta vale o bônus maior, não a soma.
+# Só empurra: quem tira filme continua sendo o "só de um Clima" e o "nada de
+# um Clima".
+[tone]
+label = "Leve ↔ Pesado"
+default = 3
+steps = [
+  { label = "bem leve", value = 2 },
+  { label = "mais leve", value = 1 },
+  { label = "tanto faz", value = 0 },
+  { label = "mais pesado", value = -1 },
+  { label = "bem pesado", value = -2 },
+]
