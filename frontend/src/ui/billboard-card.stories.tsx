@@ -5,7 +5,7 @@
 // trailer link, and a film without one; a synopsis only in English; a film the Dono saw before, whose
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
 // it on a phone's case, and four Presentes; where to watch it, and no
-// offer in Brazil (#482).
+// offer in Brazil (#482); a film a Presente nominated (#506).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
@@ -71,6 +71,16 @@ export const WithMarks: Story = {
     const swap = canvas.getByRole('button', { name: 'Trocar' })
     await userEvent.click(swap)
     await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** Teo nominated it on the link (#506). */
+export const Nominated: Story = {
+  args: { film: { ...FILM, nomination: 'indicado por Teo' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('indicado por Teo'),
+    ).toBeVisible()
   },
 }
 

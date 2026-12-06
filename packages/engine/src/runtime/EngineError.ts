@@ -111,6 +111,9 @@ const ERROR_REASONS = [
   'name_required',
   'name_too_long',
   'not_guest',
+  // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
+  // IMDb minimum keeps out; the message says which.
+  'nomination_refused',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
