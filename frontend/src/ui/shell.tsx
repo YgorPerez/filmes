@@ -95,7 +95,6 @@ function Tabs({ path, place }: { path: string; place: 'top' | 'bottom' }) {
               <a
                 href={tab.href}
                 aria-current={current ? 'page' : undefined}
-                title={bottom || current ? undefined : SHELL.items[tab.key]}
                 className={`flex items-center font-display no-underline ${
                   bottom
                     ? 'min-h-[54px] flex-col justify-center gap-0.75 pt-1.25 text-tab'
