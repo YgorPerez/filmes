@@ -1,6 +1,7 @@
 import { REQUEST_READING_MAX_LENGTH } from '@filmes/engine/reading-limits'
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
 import type { SessionRequestRefusal } from '#/content/session-request'
+import { PROGRAMS } from './programs.copy'
 
 const quoted = (words: string) => `“${words}”`
 
@@ -297,6 +298,7 @@ export const SESSIONS = {
     pessoa:
       'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',
     pedido: 'Um valor do formulário não vale. Confira e peça de novo.',
+    ...PROGRAMS.refusals,
     indisponivel: 'Não deu para recomendar agora. Tente de novo daqui a pouco.',
     falha:
       'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',

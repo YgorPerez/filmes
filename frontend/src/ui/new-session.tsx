@@ -18,6 +18,9 @@ import type {
   SessionPreset,
 } from '#/platform/sessions'
 import { ImportsFrame } from './imports'
+import { durationOf, presetSummary } from './program-summary'
+import { SaveProgram } from './programs'
+import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { Option } from './kit/option'
@@ -322,35 +325,6 @@ function limitsOf(data: FormData): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-/** "até 2h", "até 1h50", "até 90min"; null with no minutes. */
-const durationOf = (minutes: number | undefined) => {
-  if (minutes === undefined || !(minutes > 0)) return null
-  const hours = Math.floor(minutes / 60)
-  return `até ${hours > 0 ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}` : `${minutes}min`}`
-}
-
-/** What a Programa marks, as the bar says the night: its Climas, then
- * its Restrições ("leve, pra rir · nada assustador · com criança"). */
-function presetSummary(fields: SessionPreset['fields']): string {
-  const { night, presetSummary: said } = SESSIONS.form
-  return [
-    fields.moods && fields.moods.length > 0 ? fields.moods.join(', ') : null,
-    fields.noMoods && fields.noMoods.length > 0
-      ? night.noMoods(fields.noMoods)
-      : null,
-    fields.child === undefined ? null : night.child(String(fields.child)),
-    durationOf(fields.maxDuration),
-    fields.since === undefined ? null : said.since(fields.since),
-    fields.until === undefined ? null : said.until(fields.until),
-    fields.language === undefined ? null : said.language(fields.language),
-    fields.noSlow ? night.noSlow : null,
-    fields.noSad ? night.noSad : null,
-    fields.unseen ? night.unseen : null,
-  ]
-    .filter((item): item is string => item !== null)
-    .join(' · ')
-}
-
 /** The night the form asks for so far, as the shelf label would say it:
  * who ("você", "vocês dois"), the duration, the Climas and the
  * Restrições. */
@@ -408,6 +382,7 @@ export function NewSession({
   draft = null,
   note,
   attendees,
+  programSaved,
 }: {
   options: RequestOptions | null
   refusal?: SessionRequestRefusal
@@ -418,6 +393,8 @@ export function NewSession({
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
    * (#272). */
   attendees?: readonly string[]
+  /** "Salvar como Programa" went through (#635): `?programa=salvo`. */
+  programSaved?: boolean
 }) {
   const { form } = SESSIONS
   // The films of the draft, then the ones "Usar" took since.
@@ -441,6 +418,7 @@ export function NewSession({
           note={note}
           refusal={refusal}
           attendees={attendees}
+          programSaved={programSaved}
         />
       )}
     </ImportsFrame>
@@ -479,6 +457,8 @@ type NewSessionFormProps = {
   note?: string
   refusal?: SessionRequestRefusal
   attendees?: readonly string[]
+  /** "Salvar como Programa" went through (#635). */
+  programSaved?: boolean
 }
 
 /** The post in place: a refusal comes back on the form, in an alert. */
@@ -499,6 +479,7 @@ function NewSessionForm({
   note,
   refusal,
   attendees,
+  programSaved,
 }: NewSessionFormProps) {
   const asked = startingFields(draft, attendees)
   const live = useHydrated()
@@ -543,6 +524,11 @@ function NewSessionForm({
           films={live ? films : null}
         />
         <Details options={options} asked={asked} refused={refused} />
+        <SaveProgram
+          refusal={refused}
+          saved={programSaved}
+          busy={busy !== null}
+        />
       </div>
       <RecommendBar night={night} busy={busy} />
     </form>
@@ -797,7 +783,8 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
 
 /** The Programas (#402): each chip posts the form with `programa=`, and
  * it comes back with the Programa's Climas and Restrições marked on top
- * of what the Dono had set. None without a Programa in `presets.toml`. */
+ * of what the Dono had set; the Dono's own come last, tagged (#635). None
+ * without a Programa. */
 function Presets({
   presets,
   busy,
@@ -824,7 +811,9 @@ function Presets({
               {preset.name}
             </Submit>
             <span className="text-meta text-ink-2">
-              {presetSummary(preset.fields)}
+              {preset.own
+                ? `${PROGRAMS.own} · ${presetSummary(preset.fields)}`
+                : presetSummary(preset.fields)}
             </span>
           </li>
         ))}

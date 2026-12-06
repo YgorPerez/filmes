@@ -6,6 +6,7 @@ import {
 import type { SessionEditPage } from '#/platform/session-edit'
 import { ImportsFrame } from './imports'
 import { Constraints, Moods, SeriesOrder } from './new-session'
+import { SaveProgram } from './programs'
 import { Alert, Disclosure, Section, Submit, TextField } from './person-parts'
 import { SESSION_EDIT } from './session-edit.copy'
 
@@ -20,10 +21,16 @@ export function SessionEditScreen({
   id,
   page,
   refusal,
+  note,
+  programSaved = false,
 }: {
   id: string
   page: SessionEditPage | null
   refusal?: SessionEditRefusal
+  /** The note the form came back with from "Salvar como Programa" (#635):
+   * a new one fills the form again. */
+  note?: string
+  programSaved?: boolean
 }) {
   return (
     <ImportsFrame back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
@@ -37,7 +44,12 @@ export function SessionEditScreen({
       ) : page === 'absent' ? (
         <Alert>{SESSION_EDIT.absent}</Alert>
       ) : (
-        <SessionEditForm page={page} refusal={refusal} />
+        <SessionEditForm
+          key={note}
+          page={page}
+          refusal={refusal}
+          programSaved={programSaved}
+        />
       )}
     </ImportsFrame>
   )
@@ -46,9 +58,11 @@ export function SessionEditScreen({
 function SessionEditForm({
   page,
   refusal,
+  programSaved,
 }: {
   page: Exclude<SessionEditPage, string>
   refusal?: SessionEditRefusal
+  programSaved: boolean
 }) {
   const path = sessionEditPath(page.id)
   return (
@@ -62,6 +76,8 @@ function SessionEditForm({
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
       <EditFields page={page} open={refusal !== undefined} />
       <Submit variant="primary">{SESSION_EDIT.submit}</Submit>
+      {/* After the form's own button, which Enter presses. */}
+      <SaveProgram refusal={refusal} saved={programSaved} />
     </form>
   )
 }

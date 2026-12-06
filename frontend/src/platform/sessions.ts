@@ -16,13 +16,13 @@ import {
   listSessions,
   mergeReadFields,
   readMoods,
-  readPresets,
+  presets,
   readRequest,
   recommendSession,
   type Engine,
   type ErrorOutput,
   type Outcome,
-  type Preset,
+  type ListedPreset,
   type RecommendSessionRequest,
   type RequestReading,
   sessionRedoRequest,
@@ -41,7 +41,10 @@ import {
   type SessionRequestForm,
   type SessionRequestRefusal,
 } from '#/content/session-request'
+import { programSaveAsked } from '#/content/programs'
 import { appEngine, logEngineError } from './engine'
+import type { Owner } from './owners'
+import { appPrograms, saveProgramFrom, type Programs } from './programs'
 import { appEdits, moodChoices, type SessionEdits } from './session-edit'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
@@ -72,8 +75,9 @@ export type SessionItem = {
   additions: string[]
 }
 
-/** A Programa as the form offers it: its name and what it marks. */
-export type SessionPreset = Preset
+/** A Programa as the form offers it: its name, what it marks, and
+ * whether it is the Dono's own (#635). */
+export type SessionPreset = ListedPreset
 
 /** What the form offers: every Pessoa (the logged-in Dono first, and
  * checked), the Climas, the Climas "Nada de" can turn away (all but those
@@ -91,7 +95,7 @@ export interface Sessions {
   /** Every Session, the latest first. */
   list(): Promise<Outcome<SessionItem[]>>
   options(): Promise<Outcome<RequestOptions>>
-  /** The Programas, in `presets.toml`'s order. */
+  /** The Programas, in `presets.toml`'s order, then the viewer's own. */
   presets(): Promise<Outcome<ReadonlyArray<SessionPreset>>>
   /** Opens a Session for the form's request, as the Dono `owner` (a
    * slug); gives its id and the Recomendação's warnings. */
@@ -169,15 +173,15 @@ export function sessionsFromEngine(
       if (known.exitCode !== 0) return known
       const moods = await run(readMoods)
       if (moods.exitCode !== 0) return moods
-      const presets = await run(readPresets)
-      if (presets.exitCode !== 0) return presets
+      const listed = await run(presets({ viewer }))
+      if (listed.exitCode !== 0) return listed
       return ok({
         people: known.output,
         ...moodChoices(moods.output),
-        presets: presets.output,
+        presets: listed.output,
       })
     },
-    presets: () => run(readPresets),
+    presets: () => run(presets({ viewer })),
     async open(form, owner) {
       const opened = await run(recommendSession(form), { owner })
       return opened.exitCode === 0
@@ -232,6 +236,27 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
       logEngineError(outcome)
       return failureOf(outcome)
   }
+}
+
+/** "Salvar como Programa" (#635): saves the form's Climas and Restrições
+ * under the name in `programa-nome`, and goes back to `path` with the form
+ * as the Dono left it (a note) and `?programa=salvo`, or `?erro=` saying
+ * why not. A field the form would refuse is refused first. */
+async function saveProgramAndBack(
+  form: FormData,
+  path: string,
+  owner: Owner,
+  programs: Programs,
+  notes: Notes,
+): Promise<Response> {
+  const draft = draftOf(form)
+  const token = notes.remember({ warnings: [], addition: null, form: draft })
+  const back = (query: string) =>
+    seeOther(`${path}?${query}${token ? `&nota=${token}` : ''}`)
+  const parsed = parseSessionEdit(form)
+  if ('refused' in parsed) return back(`erro=${parsed.refused}`)
+  const refused = await saveProgramFrom(form, parsed.ok, owner, programs)
+  return back(refused === null ? 'programa=salvo' : `erro=${refused}`)
 }
 
 /** "Ler": reads the sentence (`pedido`) and goes back to the form with
@@ -314,14 +339,24 @@ function searchSimilar(form: FormData, notes: Notes): Response {
  * this site (the `Origin`): the page gate does not cover this route. */
 export async function sessionRequestAction(
   request: Request,
-  owner: { readonly person: string } | null,
+  owner: Owner | null,
   sessions: Sessions,
   notes: Notes,
   origin: string | undefined,
+  /** "Salvar como Programa"'s engine: the app's when absent. */
+  programs?: Programs,
 ): Promise<Response> {
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
   const form = await request.formData()
+  if (programSaveAsked(form))
+    return saveProgramAndBack(
+      form,
+      '/sessoes/nova',
+      poster,
+      programs ?? appPrograms(),
+      notes,
+    )
   if (searchAsked(form, 'buscar')) return searchSimilar(form, notes)
   if (form.get('ler') === 'sim')
     return readSentence(form, poster.person, sessions, notes)
@@ -408,7 +443,13 @@ export const appRequestOptions = (viewer: string) =>
  * engine. */
 export const serveSessionRequest = (request: Request) => {
   const { owner, origin } = appPoster(request)
-  return sessionRequestAction(request, owner, appSessions(), appNotes(), origin)
+  return sessionRequestAction(
+    request,
+    owner,
+    appSessions(owner?.person ?? null),
+    appNotes(),
+    origin,
+  )
 }
 
 /** The draft of `/sessoes/nova?nota=`, for the app. */
@@ -442,16 +483,27 @@ function editRefusalOf(outcome: { output: ErrorOutput }): SessionEditRefusal {
 export async function sessionEditAction(
   request: Request,
   id: string,
-  owner: { readonly person: string } | null,
+  owner: Owner | null,
   edits: SessionEdits,
   notes: Notes,
   origin: string | undefined,
+  /** "Salvar como Programa"'s engine: the app's when absent. */
+  programs?: Programs,
 ): Promise<Response> {
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
   const back = (why: SessionEditRefusal) =>
     seeOther(`${sessionEditPath(id)}?erro=${why}`)
-  const parsed = parseSessionEdit(await request.formData())
+  const form = await request.formData()
+  if (programSaveAsked(form))
+    return saveProgramAndBack(
+      form,
+      sessionEditPath(id),
+      poster,
+      programs ?? appPrograms(),
+      notes,
+    )
+  const parsed = parseSessionEdit(form)
   if ('refused' in parsed) return back(parsed.refused)
   const done = await edits.edit(id, parsed.ok, poster.person)
   if (done.exitCode !== 0) return back(editRefusalOf(done))
