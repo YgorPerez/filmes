@@ -11,6 +11,7 @@ export const SHELL = {
   account: (name: string) => `Sua conta: ${name}`,
   signedInAs: 'Entrou com',
   menu: 'Conta',
+  releases: 'Lançamentos',
   operations: 'Operações',
   /** Beside Operações in the 240px menu: only "falhando" shows, so the row
    * fits one line at 390; "envio" is read aloud. */
