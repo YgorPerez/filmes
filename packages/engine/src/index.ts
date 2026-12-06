@@ -925,6 +925,17 @@ export {
   type ListsOfInput,
 } from './social/lists.ts'
 export {
+  FEED_PAGE_SIZE,
+  feed,
+  type FeedDiaryEntry,
+  type FeedFilm,
+  type FeedInput,
+  type FeedItem,
+  type FeedList,
+  type FeedPage,
+  type FeedPerson,
+} from './social/feed.ts'
+export {
   FOLLOW_PAGE_SIZE,
   follow,
   followers,
