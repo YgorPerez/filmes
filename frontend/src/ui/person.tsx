@@ -48,6 +48,7 @@ import {
 } from './person-parts'
 import { MyStartSections, type MyStart } from './my-start'
 import { CompatibilitySection } from './person-compatibility'
+import { KeepersFold } from './person-keepers'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PERSON } from './person.copy'
@@ -291,6 +292,14 @@ function PersonColumns({
         page={page}
         open={posted !== undefined && REFINE.has(posted)}
       />
+      {own && page.keepers && (
+        <KeepersFold
+          slug={slug}
+          keepers={page.keepers}
+          open={posted === 'cuidam' || undefined}
+          status={<SpotStatus id="cuidam" />}
+        />
+      )}
       {!own && <RemovePerson slug={slug} page={page} />}
     </>
   )
