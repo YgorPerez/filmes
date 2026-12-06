@@ -32,6 +32,27 @@ export interface Preset {
   readonly fields: PresetFields
 }
 
+/** A Programa as a list shows it: a fixed one, or one the Pessoa saved
+ * (`own`, #634). */
+export interface ListedPreset extends Preset {
+  readonly own: boolean
+}
+
+/** The keys of a Programa in `presets.toml` and in a Pessoa's saved file,
+ * by the request field each fills. */
+export const PRESET_KEYS = {
+  moods: 'moods',
+  noMoods: 'no_moods',
+  child: 'child',
+  maxDuration: 'max_duration',
+  since: 'since',
+  until: 'until',
+  language: 'language',
+  unseen: 'unseen',
+  noSlow: 'no_slow',
+  noSad: 'no_sad',
+} as const satisfies Record<keyof PresetFields, string>
+
 const PresetToml = Schema.Struct({
   moods: Schema.optionalKey(Schema.Array(Schema.String)),
   no_moods: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -47,12 +68,19 @@ const PresetToml = Schema.Struct({
 
 const PresetsToml = Schema.Record(Schema.String, Schema.Unknown)
 
-const refuse = (name: string, why: string) =>
+/** How a Programa that does not decode is refused, by where it is. */
+export type Refuse = (name: string, why: string) => EngineError
+
+const refuseConfig: Refuse = (name, why) =>
   engineError('invalid_config', `presets.toml ['${name}']: ${why}`)
 
 /** The Climas of `asked` as `moods.toml` spells them; one outside it is
  * `invalid_config`. */
-const moodNames = (name: string, asked: ReadonlyArray<string> | undefined) =>
+const moodNames = (
+  name: string,
+  asked: ReadonlyArray<string> | undefined,
+  refuse: Refuse,
+) =>
   Effect.gen(function* () {
     if (asked === undefined) return undefined
     const { moods, warnings } = yield* resolveMoods(asked)
@@ -62,16 +90,17 @@ const moodNames = (name: string, asked: ReadonlyArray<string> | undefined) =>
 
 /** One Programa, decoded and checked: its keys, its Climas and its
  * Restrições, as a request would be. */
-const presetOf = (
+export const presetOf = (
   name: string,
   value: unknown,
+  refuse: Refuse = refuseConfig,
 ): Effect.Effect<Preset, EngineError, Environment> =>
   Effect.gen(function* () {
     const toml = yield* Schema.decodeUnknownEffect(PresetToml, {
       onExcessProperty: 'error',
     })(value).pipe(Effect.mapError((error) => refuse(name, error.message)))
-    const moods = yield* moodNames(name, toml.moods)
-    const noMoods = yield* moodNames(name, toml.no_moods)
+    const moods = yield* moodNames(name, toml.moods, refuse)
+    const noMoods = yield* moodNames(name, toml.no_moods, refuse)
     const fields: PresetFields = Object.fromEntries(
       Object.entries({
         moods,
