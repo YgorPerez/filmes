@@ -7,8 +7,10 @@
 // The edit replaces the request: a field it leaves out is a Restrição
 // removed, the inherited ones too (the similar goes with `noSimilar`, the
 // Série na ordem back to its default); the Exceções (#537) only add up, as
-// on any refazer. The Presentes and the Regra stay
-// the current version's; the size (`count`) is the form's, or the current
+// on any refazer. The Presentes stay the current version's unless the edit
+// gives them (#548: a new Session continued in today's open one), and the
+// Regra stays, but "de fulano" with fulano gone falls back to the default;
+// the size (`count`) is the form's, or the current
 // one when it leaves it out. Each film that stays keeps its number. A told
 // Session refuses (`closed_session`), and so do a Dono who is not among the
 // Presentes and an edit of a version that is no longer the current one.
@@ -21,7 +23,7 @@ import {
 } from '../recommendation/constraints/series-order.ts'
 import type { RecommendSessionRequest } from './open.ts'
 import { currentVersion, shownFilms } from './file.ts'
-import { editSession, openSessionFront } from './redo.ts'
+import { editSession, forGroup, openSessionFront } from './redo.ts'
 import { sessionRedoRequest } from './redo-request.ts'
 
 /** What the edit form asks: the request and the Restrições, everything
@@ -48,6 +50,8 @@ export type SessionRequestEdit = Pick<
   | 'exceptions'
 > & {
   readonly moods: ReadonlyArray<string>
+  /** The new group (#548); the current Presentes when left out. */
+  readonly attendees?: ReadonlyArray<string>
   /** The version the edit was made on; the current one when left out. */
   readonly version?: number
 }
@@ -118,20 +122,22 @@ const aboutKeep = (warning: string) => warning.startsWith('--manter ')
  * that still pass. */
 export const editSessionRequest = (
   id: string,
-  { version, ...edit }: SessionRequestEdit,
+  { version, attendees, ...edit }: SessionRequestEdit,
 ) =>
   Effect.gen(function* () {
     const front = yield* openSessionFront(id)
     const current = yield* sessionRedoRequest(id)
     const keep = shownFilms(currentVersion(front)).map((film) => film.id)
+    const group =
+      attendees === undefined || attendees.length === 0
+        ? { attendees: current.attendees, rule: current.rule, by: current.by }
+        : yield* forGroup(current, attendees)
     const redone = yield* editSession(
       front,
       {
         ...edit,
-        attendees: current.attendees,
+        ...group,
         session: id,
-        rule: current.rule,
-        by: current.by,
         count: edit.count ?? current.count,
         // Empty words clear the ones the Session kept.
         request: edit.request ?? '',

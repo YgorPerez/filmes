@@ -536,21 +536,35 @@ export const redoWithAttendees = (
   people: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
-    const attendees = yield* (yield* Sqlite).read((db) =>
-      resolveAttendees(db, people),
-    )
     const request = yield* sessionRedoRequest(id)
     return yield* recommendInSession(
       {
         ...request,
-        attendees,
-        ...(request.by !== undefined &&
-          !attendees.includes(request.by) && {
-            rule: 'default' as const,
-            by: undefined,
-          }),
+        ...(yield* forGroup(request, people)),
         keep: shownFilms(currentVersion(front)).map((film) => film.id),
       },
       versionNumber(front),
     )
+  })
+
+/** The Presentes and the Regra of `request` for the group `people`: "de
+ * fulano" with fulano gone falls back to the default Regra. */
+export const forGroup = (
+  request: Pick<RecommendSessionRequest, 'rule' | 'by'>,
+  people: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
+    const attendees = yield* (yield* Sqlite).read((db) =>
+      resolveAttendees(db, people),
+    )
+    return {
+      attendees,
+      rule: request.rule,
+      by: request.by,
+      ...(request.by !== undefined &&
+        !attendees.includes(request.by) && {
+          rule: 'default' as const,
+          by: undefined,
+        }),
+    }
   })
