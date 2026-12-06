@@ -279,9 +279,7 @@ const orNull = (value: unknown) => (truthy(value) ? String(value) : null)
 const castOf = (body: unknown): ReadonlyArray<ExtrasCastMember> =>
   list(field(field(body, 'credits'), 'cast'))
     .filter((person) => text(field(person, 'name')) !== '')
-    .toSorted(
-      (a, b) => Number(field(a, 'order')) - Number(field(b, 'order')),
-    )
+    .toSorted((a, b) => Number(field(a, 'order')) - Number(field(b, 'order')))
     .slice(0, EXTRAS_CAST)
     .map((person) => {
       const photo = orNull(field(person, 'profile_path'))
