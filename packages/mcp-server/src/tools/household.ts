@@ -42,7 +42,9 @@ export default defineTool({
     '(`unknown_household`). `list` dá as Casas do Dono, ou as de `person` em que o Dono também está; `read` dá uma; ' +
     '`create` cria com `name` e `members` (o Dono entra sempre); `add_member` e `remove_member` põem e tiram `person`. ' +
     'O último Dono da Casa não sai (`invalid_usage`). Cada gravação é um commit em nome do Dono. ' +
-    'Devolve a Casa (`household`, `name`, `members`, `createdBy`, `createdOn`) ou `households`.',
+    'Devolve a Casa (`household`, `name`, `members`, `createdBy`, `createdOn`, `defaults`) ou `households`. ' +
+    '`defaults` são os padrões da Casa (os campos de um Programa: moods, noMoods, child, maxDuration, since, until, language, unseen, noSlow, noSad), ' +
+    'que o `recommend` com `household` usa; o Dono os edita no app, na página da Casa.',
   input: z.object({
     action: z
       .enum(ACTIONS)

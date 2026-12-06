@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+// A Casa's Padrões (#489) on its page, the Casa chips on Nova Sessão and the
+// Casa on the Sessions list.
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { HouseholdChips } from './household-chips'
+import { HouseholdDefaultsSection } from './household-defaults'
+import { HouseholdScreen } from './household'
+import { HOUSEHOLD } from './households.fixture'
+import { SessionList } from './sessions'
+
+afterEach(cleanup)
+
+const CHOICES = { moods: ['leve', 'tenso'], noMoods: ['assustador'] }
+
+describe('HouseholdDefaultsSection', () => {
+  it('says the Padrões in a line and posts the form with Nova Sessão’s fields', () => {
+    render(
+      <HouseholdDefaultsSection
+        slug="casa-do-bruno"
+        defaults={{
+          moods: ['leve'],
+          noMoods: ['assustador'],
+          child: 7,
+          since: 1990,
+          until: 1999,
+          language: 'pt',
+          unseen: true,
+          noSlow: true,
+        }}
+        choices={CHOICES}
+      />,
+    )
+    expect(
+      screen.getByText(
+        'leve · nada assustador · com criança de 7 anos · desde 1990 · até 1999 · idioma pt · nada lento · nada repetido',
+      ),
+    ).toBeTruthy()
+    const form = screen.getByRole('form', { name: 'Mudar os padrões' })
+    expect(form.getAttribute('action')).toBe('/casas/casa-do-bruno/padroes')
+    const checked = within(form)
+      .getAllByRole('checkbox')
+      .filter((box) => (box as HTMLInputElement).checked)
+      .map((box) => (box as HTMLInputElement).name)
+    expect(checked).toEqual([
+      'climas',
+      'sem-climas',
+      'sem-ja-visto',
+      'sem-lento',
+    ])
+    expect(
+      (within(form).getByRole('combobox') as HTMLSelectElement).value,
+    ).toBe('7')
+  })
+
+  it('says when there are none, when saved, refused, and when the Climas cannot load', () => {
+    const { rerender } = render(
+      <HouseholdDefaultsSection
+        slug="casa-do-bruno"
+        defaults={{}}
+        choices={CHOICES}
+        saved
+      />,
+    )
+    expect(screen.getByText(/Sem padrões/)).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Padrões salvos.')
+    rerender(
+      <HouseholdDefaultsSection
+        slug="casa-do-bruno"
+        defaults={{}}
+        choices={CHOICES}
+        refusal="anos"
+      />,
+    )
+    expect(screen.getByRole('alert').textContent).toContain('1870 e 2100')
+    expect(screen.getByText('Mudar os padrões').closest('details')?.open).toBe(
+      true,
+    )
+    rerender(
+      <HouseholdDefaultsSection
+        slug="casa-do-bruno"
+        defaults={{}}
+        choices={null}
+      />,
+    )
+    expect(screen.queryByRole('form')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toContain('Não deu')
+  })
+
+  it('sits on the Casa page between the members and the bottom folds', () => {
+    render(
+      <HouseholdScreen
+        household={HOUSEHOLD}
+        self="bruno"
+        defaults={{ choices: CHOICES }}
+      />,
+    )
+    const headings = screen
+      .getAllByRole('heading', { level: 2 })
+      .map((h) => h.textContent)
+    expect(headings).toEqual(['Quem está', 'Padrões'])
+  })
+})
+
+describe('HouseholdChips', () => {
+  const HOUSEHOLDS = [
+    {
+      household: 'casa-do-bruno',
+      name: 'Casa do Bruno',
+      members: ['bruno', 'iara'],
+      memberNames: ['Bruno', 'Iara'],
+      defaults: { moods: ['leve'] },
+    },
+  ]
+
+  it('offers each Casa as a chip, and keeps the one chosen for the Session', () => {
+    const { container, rerender } = render(
+      <form>
+        <HouseholdChips households={HOUSEHOLDS} busy={false} />
+      </form>,
+    )
+    const chip = screen.getByRole('button', { name: 'Casa do Bruno' })
+    expect(chip.getAttribute('name')).toBe('usar-casa')
+    expect(chip.getAttribute('value')).toBe('casa-do-bruno')
+    expect(screen.getByText('Bruno, Iara · leve')).toBeTruthy()
+    expect(container.querySelector('input[name="casa"]')).toBeNull()
+    rerender(
+      <form>
+        <HouseholdChips
+          households={HOUSEHOLDS}
+          chosen="casa-do-bruno"
+          busy={false}
+        />
+      </form>,
+    )
+    expect(
+      (container.querySelector('input[name="casa"]') as HTMLInputElement).value,
+    ).toBe('casa-do-bruno')
+    expect(screen.getByText('Começando da Casa do Bruno')).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Sem Casa' }).getAttribute('value'),
+    ).toBe('')
+  })
+
+  it('is not there without a Casa', () => {
+    const { container } = render(
+      <HouseholdChips households={[]} busy={false} />,
+    )
+    expect(container.textContent).toBe('')
+  })
+})
+
+describe('the Casa on the Sessions list', () => {
+  it('names the Casa a Session started from, or says it was deleted', () => {
+    const session = {
+      id: '2026-11-20-iara',
+      date: '2026-11-20',
+      request: 'lá em casa',
+      attendees: [{ person: 'bruno', name: 'Bruno', owner: true }],
+      recommendation: [],
+      open: true,
+      chosen: null,
+      moods: [],
+      constraints: [],
+      version: 1,
+      additions: [],
+    }
+    render(
+      <SessionList
+        sessions={[
+          { ...session, household: { name: 'Casa do Bruno', deleted: false } },
+          { ...session, id: 'b', household: { name: null, deleted: true } },
+          { ...session, id: 'c', household: null },
+        ]}
+      />,
+    )
+    const rows = screen.getAllByRole('listitem')
+    expect(rows[0]?.textContent).toContain('· Casa do Bruno')
+    expect(rows[1]?.textContent).toContain('· Casa excluída')
+    expect(rows[2]?.textContent).not.toContain('Casa')
+  })
+})

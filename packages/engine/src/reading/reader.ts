@@ -28,6 +28,7 @@ export type ReadField =
   | 'count'
   | 'by'
   | 'preset'
+  | 'household'
 
 /** The fields of a recommendation request a sentence can fill, with the
  * same names and values: what one item read, or a whole reading. */
@@ -53,7 +54,10 @@ export type ReadFields = Partial<
     | 'watchlistOnly'
     | 'similar'
   >
->
+> & {
+  /** The Casa the Session starts from (#489), by slug. */
+  readonly household?: string
+}
 
 /** One of the Pessoas or films a name or title may be: the id that goes in
  * the request, and how it reads. */
@@ -92,6 +96,8 @@ export interface ReadingContext {
   readonly longestName: number
   /** The logged-in Dono, or `null` when there is none. */
   readonly owner: PersonName | null
+  /** The Casas the Dono is in (#489), by slug. */
+  readonly households: ReadonlyArray<PersonName>
   /** The keys of the words that only join the others. */
   readonly fillers: ReadonlySet<string>
   /** The phrases that deny what follows them in their clause ("nada de",
