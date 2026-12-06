@@ -46,6 +46,7 @@ import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sess
 import { Route as FeedbackSessaoEnviarRouteImport } from './routes/feedback/$sessao/enviar'
 import { Route as ImportarPessoaIndexRouteImport } from './routes/importar/$pessoa/index'
 import { Route as ImportarPessoaAcaoRouteImport } from './routes/importar/$pessoa/acao'
+import { Route as MeuGostoProgramasEnviarRouteImport } from './routes/meu-gosto/programas/enviar'
 import { Route as ParticiparImportarIndexRouteImport } from './routes/participar/importar/index'
 import { Route as ParticiparImportarEnviarRouteImport } from './routes/participar/importar/enviar'
 import { Route as ParticiparPerguntasIndexRouteImport } from './routes/participar/perguntas/index'
@@ -251,6 +252,11 @@ const ImportarPessoaAcaoRoute = ImportarPessoaAcaoRouteImport.update({
   path: '/importar/$pessoa/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MeuGostoProgramasEnviarRoute = MeuGostoProgramasEnviarRouteImport.update({
+  id: '/meu-gosto/programas/enviar',
+  path: '/meu-gosto/programas/enviar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ParticiparImportarIndexRoute = ParticiparImportarIndexRouteImport.update({
   id: '/importar/',
   path: '/importar/',
@@ -388,6 +394,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
+  '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
   '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
@@ -444,6 +451,7 @@ export interface FileRoutesByTo {
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
+  '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
   '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
@@ -503,6 +511,7 @@ export interface FileRoutesById {
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
+  '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
   '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
@@ -562,6 +571,7 @@ export interface FileRouteTypes {
     | '/sessoes/nova'
     | '/feedback/$sessao/enviar'
     | '/importar/$pessoa/acao'
+    | '/meu-gosto/programas/enviar'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
     | '/participar/perguntas/grupos'
@@ -618,6 +628,7 @@ export interface FileRouteTypes {
     | '/sessoes/nova'
     | '/feedback/$sessao/enviar'
     | '/importar/$pessoa/acao'
+    | '/meu-gosto/programas/enviar'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
     | '/participar/perguntas/grupos'
@@ -676,6 +687,7 @@ export interface FileRouteTypes {
     | '/_owner/sessoes/nova'
     | '/feedback/$sessao/enviar'
     | '/importar/$pessoa/acao'
+    | '/meu-gosto/programas/enviar'
     | '/participar/importar/enviar'
     | '/participar/perguntas/enviar'
     | '/participar/perguntas/grupos'
@@ -723,6 +735,7 @@ export interface RootRouteChildren {
   NotasIndexRoute: typeof NotasIndexRoute
   FeedbackSessaoEnviarRoute: typeof FeedbackSessaoEnviarRoute
   ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
+  MeuGostoProgramasEnviarRoute: typeof MeuGostoProgramasEnviarRoute
   PessoasPessoaAcaoRoute: typeof PessoasPessoaAcaoRoute
   PessoasNovaEnviarRoute: typeof PessoasNovaEnviarRoute
   SessoesSessaoEditarPresentesRoute: typeof SessoesSessaoEditarPresentesRoute
@@ -997,6 +1010,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ImportarPessoaAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/meu-gosto/programas/enviar': {
+      id: '/meu-gosto/programas/enviar'
+      path: '/meu-gosto/programas/enviar'
+      fullPath: '/meu-gosto/programas/enviar'
+      preLoaderRoute: typeof MeuGostoProgramasEnviarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/participar/importar/': {
       id: '/participar/importar/'
       path: '/importar'
@@ -1222,6 +1242,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotasIndexRoute: NotasIndexRoute,
   FeedbackSessaoEnviarRoute: FeedbackSessaoEnviarRoute,
   ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,
+  MeuGostoProgramasEnviarRoute: MeuGostoProgramasEnviarRoute,
   PessoasPessoaAcaoRoute: PessoasPessoaAcaoRoute,
   PessoasNovaEnviarRoute: PessoasNovaEnviarRoute,
   SessoesSessaoEditarPresentesRoute: SessoesSessaoEditarPresentesRoute,
