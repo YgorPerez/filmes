@@ -93,7 +93,7 @@ interface Building {
 type Field = 'genome' | 'movielens' | 'genres' | 'imdbGenres'
 
 /** Every Tag, in name order. */
-const vocabulary = (
+export const vocabulary = (
   db: Connection,
 ): Effect.Effect<ReadonlyArray<Tag>, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
