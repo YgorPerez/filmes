@@ -10,7 +10,7 @@ const minutes = (n: number) =>
 export const RATINGS = {
   back: 'Meu gosto',
   title: 'Dar notas',
-  lead: 'Dê nota aos que viu. Pule os que não viu. Toque em Pronto no fim.',
+  lead: 'Busque um filme que viu e dê nota. Toque em Pronto no fim.',
   unavailable:
     'Não deu para abrir a tela de Notas: o site está com um problema, e ele ficou registrado no log do servidor.',
   queueLabel: 'Filme para dar Nota',
@@ -30,12 +30,16 @@ export const RATINGS = {
   undo: 'Voltar ao anterior',
   undoLabel: (title: string) => `Voltar a ${title}`,
   /** What a screen reader hears after a tap. */
-  announceRated: (rating: number, title: string, next: string | null) =>
-    `Nota ${rating} para ${title}.${next ? ` Próximo: ${next}.` : ''}`,
-  announceSkipped: (title: string, next: string | null) =>
-    `${title} pulado.${next ? ` Próximo: ${next}.` : ''}`,
+  announceRated: (rating: number, title: string) =>
+    `Nota ${rating} para ${title}.`,
+  announceSkipped: (title: string) => `${title} pulado.`,
   announceUndone: (title: string) => `De volta a ${title}.`,
-  over: 'Acabou a fila. Busque um filme pelo título para dar mais Notas.',
+  /** Where the Fila's card was (#571). */
+  ratingMode: {
+    title: 'Avaliar o que já vi',
+    text: 'Na Galeria, os filmes mais votados que você ainda não marcou: dê nota a muitos de uma vez.',
+    link: 'Avaliar o que já vi',
+  },
   /** The bar: how many she has, toward the goal until she reaches it. */
   progress: (n: number, goal: number) =>
     n < goal ? `${n} de ${goal} Notas` : notas(n),
@@ -67,7 +71,7 @@ export const RATINGS = {
   writtenNext: 'Pronto, já dá pra pedir filme.',
   moreRatings: 'Dar mais notas',
   /** The search under the card. */
-  searchLead: 'Não está na fila? Busque pelo título e dê nota direto.',
+  searchLead: 'Busque pelo título e dê nota direto.',
   pick: 'Dar nota',
   pickLabel: (title: string) => `Dar nota a ${title}`,
   /** A film she already gave a Nota (#274). */

@@ -18,6 +18,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { syncEpisodes } from '../episodes/facts.ts'
 import { readPeople } from './people.ts'
+import { DELETE_WATCHLIST, insertWatchlist } from './watchlist.ts'
 import {
   items,
   type Adjustment,
@@ -368,6 +369,7 @@ export const loadPerson = (
     yield* insertStatements(db, person)
     yield* insertSeen(db, person)
     yield* insertGroupPicks(db, person)
+    yield* insertWatchlist(db, person)
   })
 
 /** The Pessoa tables that came after databases already built: a sync
@@ -410,6 +412,7 @@ const deleteRows = (db: Connection, slug: string | null) => {
       `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%')`,
       `DELETE FROM ja_visto WHERE ${of}fato_id LIKE 'vistos:%'`,
       `DELETE FROM declarados WHERE ${of}fato_id LIKE 'declarados:%'`,
+      DELETE_WATCHLIST(slug !== null),
       ...[
         'vetos',
         'ajustes',

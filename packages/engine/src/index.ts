@@ -42,6 +42,23 @@ export {
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
+export {
+  BROWSE_LIMIT,
+  BROWSE_LIMIT_MAX,
+  BROWSE_SORTS,
+  browseCatalog,
+  browseOptions,
+  type BrowseFilm,
+  type BrowseOption,
+  type BrowseOptions,
+  type BrowsePage,
+  type BrowseRequest,
+  type BrowseSort,
+} from './catalog/browse.ts'
+export {
+  type BrowseService,
+  type BrowseStreaming,
+} from './catalog/browse-streaming.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   filmCard,
@@ -49,6 +66,12 @@ export {
   type FilmCardRequest,
 } from './catalog/film-card.ts'
 export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
+export {
+  watchProviders,
+  withWatchProviders,
+  type FilmWatchProviders,
+  type WatchProvidersRequest,
+} from './catalog/watch-providers.ts'
 export {
   EXPORT_FORMATS,
   exportRatings,
@@ -283,6 +306,7 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
+export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
 export {
   guestImportAuthor,
   joinSession,
@@ -479,6 +503,16 @@ export {
   type NewPerson,
 } from './people/people.ts'
 export {
+  watchlistAdd,
+  watchlistRemove,
+  type WatchlistAddInput,
+  type WatchlistEntryJson,
+  type WatchlistInput,
+  type WatchlistResult,
+} from './people/watchlist-edit.ts'
+export type { WatchlistEntry } from './people/watchlist.ts'
+export { personWatchlistOf, type WatchlistMark } from './people/watchlist-of.ts'
+export {
   adjustmentJson,
   openQuestionJson,
   personCreate,
@@ -554,6 +588,14 @@ export {
   type FilmDetails,
   type Synopsis,
 } from './sources/Tmdb.ts'
+export {
+  JUSTWATCH_ATTRIBUTION,
+  JUSTWATCH_NAME,
+  WATCH_PROVIDER_KINDS,
+  type WatchProvider,
+  type WatchProviderKind,
+  type WatchProviders,
+} from './sources/WatchProviders.ts'
 export {
   personAdjust,
   personQuestions,
@@ -829,15 +871,22 @@ export {
   RATING_SCREEN_SOURCE,
   personRate,
   personRatingsOf,
+  personSeenOf,
   ratingQueue,
   type GivenRating,
   type PersonRatingsOfRequest,
   type PersonRateInput,
   type PersonRateResult,
+  type SeenMark,
   type QueueFilm,
   type RatingQueue,
   type RatingQueueRequest,
 } from './people/rating.ts'
+export {
+  ratingProgress,
+  type RatingProgress,
+  type RatingProgressRequest,
+} from './people/rating-progress.ts'
 export {
   tasteSummary,
   type TasteSummary,
