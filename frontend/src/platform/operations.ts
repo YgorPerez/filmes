@@ -17,6 +17,7 @@ import {
   pushNow,
   pushStatus,
   readPeople,
+  storeAnswers,
   type ConsultResult,
   type ConsultValue,
   type Engine,
@@ -558,7 +559,11 @@ export const serveOperationsAction = async (request: Request) => {
 // `GET /saude` (#258): whether this app can serve from the database it was
 // given. The deploy's swap probes it on the new container before Nginx moves
 // over (`scripts/deploy-plan.ts`), so code whose schema does not match the
-// live database never goes live. Says one word, nothing about the server.
+// live database never goes live. It also reads the store (`storeAnswers`):
+// an unreadable users.sqlite or filmes-dados is `sem-dados`, so a container
+// that cannot reach the user data never goes live either (#483), and
+// `check-live.ts` asks it from outside. Says one word, nothing about the
+// server.
 
 /** The word for each state; anything else the engine refused is `falha`. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -568,10 +573,13 @@ const WORDS: Readonly<Record<string, string>> = {
 
 export async function health(engine: Engine): Promise<Response> {
   const outcome = await engine.run(checkDatabase)
+  const store = outcome.exitCode === 0 ? await engine.run(storeAnswers) : null
   const word =
-    outcome.exitCode === 0
-      ? 'ok'
-      : (WORDS[outcome.output.error.code] ?? 'falha')
+    outcome.exitCode !== 0
+      ? (WORDS[outcome.output.error.code] ?? 'falha')
+      : store?.exitCode === 0
+        ? 'ok'
+        : 'sem-dados'
   return new Response(`${word}\n`, {
     status: word === 'ok' ? 200 : 503,
     headers: {

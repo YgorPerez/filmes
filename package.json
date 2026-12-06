@@ -12,6 +12,7 @@
     "db:publish": "node frontend/scripts/db-publish.ts",
     "data:import": "node frontend/scripts/data-store.ts import",
     "data:export": "node frontend/scripts/data-store.ts export",
+    "data:nightly": "node frontend/scripts/data-store.ts nightly",
     "check": "vp check && node frontend/lint/folders.ts && node frontend/lint/stories.ts && vp run -r --cache test:coverage && vp test run --coverage && vp run --filter frontend --filter @filmes/engine fallow && vp run --filter frontend doctor",
     "fmt": "vp fmt",
     "lint": "vp lint",

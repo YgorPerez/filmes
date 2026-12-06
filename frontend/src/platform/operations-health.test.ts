@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vite-plus/test'
 import {
@@ -46,6 +47,29 @@ describe('health', () => {
         FILMES_BANCO: join(fixture.root, 'none.sqlite'),
       }),
     ).toEqual({ status: 503, body: 'sem-banco\n' })
+  })
+
+  it('is ok on a users.sqlite it can read, even an empty one (#483)', async () => {
+    const fixture = useFixture()
+    const vars = {
+      ...fixture.vars,
+      FILMES_DATA_STORE: 'sqlite',
+      FILMES_USERS_DB: join(fixture.root, 'health-users.sqlite'),
+    }
+    expect(await probe(vars)).toEqual({ status: 200, body: 'ok\n' })
+  })
+
+  it('says the user data is unreadable when users.sqlite is not a database (#483)', async () => {
+    const fixture = useFixture()
+    const broken = join(fixture.root, 'broken-users.sqlite')
+    writeFileSync(broken, 'not a database, only text long enough to be read')
+    expect(
+      await probe({
+        ...fixture.vars,
+        FILMES_DATA_STORE: 'sqlite',
+        FILMES_USERS_DB: broken,
+      }),
+    ).toEqual({ status: 503, body: 'sem-dados\n' })
   })
 })
 
