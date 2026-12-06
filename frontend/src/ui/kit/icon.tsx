@@ -62,6 +62,7 @@ const PATHS = {
     </>
   ),
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
   arrowUp: <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
   undo: (
     <>

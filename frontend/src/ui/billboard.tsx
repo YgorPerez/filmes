@@ -602,6 +602,7 @@ function Shelf({
         marks={marks}
         change={change}
         reactionsOnTop={viewed && linesOnTop(billboard)}
+        trailerInPlace={!viewed}
       />
       {billboard.open && !empty && (
         <ReplyBox
@@ -673,11 +674,19 @@ type CardsProps = {
   change: (next: Marks) => void
   /** The head says the chosen film's lines (#351). */
   reactionsOnTop: boolean
+  /** Not in the MCP Apps view, which loads no frame (#636). */
+  trailerInPlace: boolean
 }
 
 /** A card per film, under the section of its Motivo when there are
  * sections. */
-function Cards({ billboard, marks, change, reactionsOnTop }: CardsProps) {
+function Cards({
+  billboard,
+  marks,
+  change,
+  reactionsOnTop,
+  trailerInPlace,
+}: CardsProps) {
   const grouped = billboard.sections.length > 0
   const card = (film: Film) => (
     <BillboardCard
@@ -687,6 +696,7 @@ function Cards({ billboard, marks, change, reactionsOnTop }: CardsProps) {
       first={film === billboard.films[0]}
       level={grouped ? 3 : 2}
       reactionsOnTop={reactionsOnTop}
+      trailerInPlace={trailerInPlace}
       marks={billboard.open ? marksOf(marks, film.id) : undefined}
       onChange={
         billboard.open ? filmChange(billboard, marks, change, film) : undefined
