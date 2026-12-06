@@ -83,6 +83,43 @@ describe('sessionEditPage', () => {
     )
   })
 
+  it('names the Presentes and every Pessoa to choose from', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const page = await withEdits(fixture, (edits) =>
+      sessionEditPage(id, 'bruno', edits),
+    )
+    const form = page !== null && typeof page === 'object' ? page : null
+    expect(form?.attendees).toEqual(['bruno', 'iara'])
+    expect(form?.people[0]).toEqual({
+      person: 'bruno',
+      name: 'Bruno',
+      owner: true,
+    })
+    expect(form?.people.map((p) => p.person)).toContain('teo')
+  })
+
+  it('comes filled with a new Session’s choices, to continue in this one (#548)', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const page = await withEdits(fixture, (edits) =>
+      sessionEditPage(id, 'bruno', edits, {
+        attendees: ['bruno', 'iara', 'teo'],
+        rule: 'default',
+        moods: ['leve'],
+        request: 'algo leve',
+      }),
+    )
+    expect(page).toMatchObject({
+      id,
+      attendees: ['bruno', 'iara', 'teo'],
+      fields: { request: 'algo leve', moods: ['leve'] },
+    })
+    expect(
+      page !== null && typeof page === 'object' && page.fields,
+    ).not.toHaveProperty('maxDuration')
+  })
+
   it('says why there is no form', async () => {
     const fixture = useFixture()
     const { id, told } = await openAndTold(fixture)
@@ -118,6 +155,7 @@ describe('sessionEditAction', () => {
     const fields: [string, string][] = [
       ['pedido', 'algo curto'],
       ['duracao', '120'],
+      ['duracao-min', '90'],
       ['sem-lento', 'sim'],
     ]
     const [response, page] = await withEdits(fixture, async (edits) => [
@@ -128,8 +166,33 @@ describe('sessionEditAction', () => {
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({
-      fields: { request: 'algo curto', maxDuration: 120, noSlow: true },
+      fields: {
+        request: 'algo curto',
+        maxDuration: 120,
+        minDuration: 90,
+        noSlow: true,
+      },
     })
+  })
+
+  it('redoes the Session for the group the form checks (#548)', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const fields: [string, string][] = [
+      ['presentes-campo', 'sim'],
+      ['presentes', 'bruno'],
+      ['presentes', 'iara'],
+      ['presentes', 'teo'],
+      ['pedido', 'algo bom'],
+    ]
+    const [response, page] = await withEdits(fixture, async (edits) => [
+      await sendEdit(edits, id, fields),
+      await sessionEditPage(id, 'bruno', edits),
+    ])
+    expect((response as Response).headers.get('Location')).toMatch(
+      new RegExp(`^/sessoes/${id}\\?feito=regerada`),
+    )
+    expect(page).toMatchObject({ attendees: ['bruno', 'iara', 'teo'] })
   })
 
   it('goes back to the form saying why not', async () => {
@@ -141,12 +204,14 @@ describe('sessionEditAction', () => {
       where(await sendEdit(edits, id, [['parecido', 'tt0000001']])),
       where(await sendEdit(edits, id, [['duracao', '90']], 'vera')),
       where(await sendEdit(edits, told, [['duracao', '90']])),
+      where(await sendEdit(edits, id, [['presentes-campo', 'sim']])),
     ])
     expect(locations).toEqual([
       `/sessoes/${id}/pedido?erro=duracao`,
       `/sessoes/${id}/pedido?erro=parecido`,
       `/sessoes/${id}/pedido?erro=ausente`,
       `/sessoes/${told}/pedido?erro=fechada`,
+      `/sessoes/${id}/pedido?erro=presentes`,
     ])
   })
 })

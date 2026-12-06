@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { readMyModeration } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
@@ -42,18 +43,17 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       moderation,
       programs,
       stremio,
-    ] =
-      await Promise.all([
-        readPersonPage({ data: context.owner.person }),
-        readMyStart(),
-        readTraktPage(),
-        readQueue(),
-        readTasteSummary(),
-        readProfileSwitch(),
-        readMyModeration(),
-        readMyPrograms(),
-        readStremioPanel({ data: context.owner.person }),
-      ])
+    ] = await Promise.all([
+      readPersonPage({ data: context.owner.person }),
+      readMyStart(),
+      readTraktPage(),
+      readQueue(),
+      readTasteSummary(),
+      readProfileSwitch(),
+      readMyModeration(),
+      readMyPrograms(),
+      readStremioPanel({ data: context.owner.person }),
+    ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
       queue?.items.filter((item) => item.people.includes(context.owner.person))
@@ -90,8 +90,7 @@ function MyTasteRoute() {
     moderation,
     programs,
     stremio,
-  } =
-    Route.useLoaderData()
+  } = Route.useLoaderData()
   return (
     <PersonScreen
       slug={owner.person}
@@ -122,6 +121,9 @@ function MyTasteRoute() {
           panel={stremio}
           answer={search.stremio}
         />
+      }
+      previewAdjustment={(link, level) =>
+        readAdjustmentPreview({ data: { person: owner.person, link, level } })
       }
       banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
     >

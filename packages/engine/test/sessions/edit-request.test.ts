@@ -34,8 +34,9 @@ describe('editSessionRequest', () => {
   test('a new Restrição drops the kept film that breaks it and the place refills', async () => {
     const fixture = useFixture()
     const first = await open(fixture, { attendees: ['dono'] })
+    // Sal e Ferrugem, the fourth, runs 1h57.
     const f = first.films
-    expect(f[1]!.runtimeMinutes).toBeGreaterThan(110)
+    expect(f[3]!.runtimeMinutes).toBeGreaterThan(110)
     expect(f[0]!.runtimeMinutes).toBeLessThanOrEqual(110)
 
     const edited = plain(
@@ -49,11 +50,11 @@ describe('editSessionRequest', () => {
     expect(edited.session.version).toBe(2)
     expect(edited.films).toHaveLength(5)
     expect(edited.kept).toContain(f[0]!.id)
-    expect(edited.kept).not.toContain(f[1]!.id)
+    expect(edited.kept).not.toContain(f[3]!.id)
     expect(edited.dropped).toContainEqual(
-      expect.objectContaining({ id: f[1]!.id, cause: 'constraint' }),
+      expect.objectContaining({ id: f[3]!.id, cause: 'constraint' }),
     )
-    expect(edited.films[1]).toMatchObject({ new: true, position: 2 })
+    expect(edited.films[3]).toMatchObject({ new: true, position: 4 })
     expect(edited.films[0]).toMatchObject({ id: f[0]!.id, new: false })
     expect(edited.warnings.filter((w) => w.startsWith('--manter'))).toEqual([])
   })
@@ -226,9 +227,11 @@ describe('editSessionRequest', () => {
       request: 'algo bom',
       moods: ['leve'],
       maxDuration: 130,
+      minDuration: 80,
       noSlow: true,
       minRating: 7,
       minVotes: 1000,
+      noViolence: true,
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
@@ -242,9 +245,11 @@ describe('editSessionRequest', () => {
       moods: ['leve'],
       count: 10,
       maxDuration: 130,
+      minDuration: 80,
       noSlow: true,
       minRating: 7,
       minVotes: 1000,
+      noViolence: true,
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
@@ -279,5 +284,43 @@ describe('editSessionRequest', () => {
     expect(edited.dropped).toContainEqual(
       expect.objectContaining({ id: first.films[0]!.id, cause: 'constraint' }),
     )
+  })
+})
+
+describe('editSessionRequest with the Presentes (#548)', () => {
+  test('a new group and a new request make one new version of the same Session', async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, { attendees: ['dono'], count: 3 })
+
+    const edited = plain(
+      await fixture.ok(
+        editSessionRequest(first.session.id, {
+          moods: [],
+          request: 'algo bom',
+          attendees: ['dono', 'iara'],
+        }),
+        undefined,
+        AS_DONO,
+      ),
+    )
+
+    expect(edited.session).toMatchObject({ id: first.session.id, version: 2 })
+    expect(edited.attendees).toEqual(['bruno', 'iara'])
+    expect(edited.films).toHaveLength(3)
+  })
+
+  test('with no Presentes, the group stays', async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, { attendees: ['dono', 'iara'], count: 3 })
+
+    const edited = plain(
+      await fixture.ok(
+        editSessionRequest(first.session.id, { moods: [], request: 'outro' }),
+        undefined,
+        AS_DONO,
+      ),
+    )
+
+    expect(edited.attendees).toEqual(['bruno', 'iara'])
   })
 })

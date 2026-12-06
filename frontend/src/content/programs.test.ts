@@ -2,7 +2,6 @@
 // asks to save itself, and the edit form as the Dono left it.
 import { describe, expect, it } from 'vite-plus/test'
 import { parseProgramAction, programSaveAsked } from './programs'
-import { withEditDraft } from './session-edit'
 
 const form = (fields: [string, string][]) => {
   const body = new FormData()
@@ -63,23 +62,5 @@ describe('parseProgramAction', () => {
     ).toEqual({ kind: 'remove', name: 'A' })
     expect(parseProgramAction(form([['acao', 'tirar']]))).toBeNull()
     expect(parseProgramAction(form([['acao', 'outra']]))).toBeNull()
-  })
-})
-
-describe('withEditDraft', () => {
-  const page = { id: 's', fields: { moods: ['leve'], maxDuration: 90 } }
-
-  it('puts the note’s fields in place of the version’s, without who nor the Regra', () => {
-    expect(
-      withEditDraft(page, {
-        fields: { attendees: ['bruno'], rule: 'default', noSlow: true },
-      }),
-    ).toEqual({ id: 's', fields: { moods: [], noSlow: true } })
-  })
-
-  it('leaves the page as it was without a note, or without a form', () => {
-    expect(withEditDraft(page, null)).toBe(page)
-    expect(withEditDraft('closed', { fields: {} })).toBe('closed')
-    expect(withEditDraft(null, { fields: {} })).toBeNull()
   })
 })

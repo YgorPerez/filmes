@@ -66,6 +66,16 @@
   --color-genre-green: #36b35a;
   --color-genre-orange: #ff7a1a;
   --color-genre-pink: #ff5c9a;
+  /* The ClassInd badge (`age-rating.tsx`), in the official colours, the
+   * same in both themes. Its figure is `on-classind` on the 10, 16 and 18
+   * and `on-sticker` on the rest, each at 3:1 or more as large text. */
+  --color-classind-l: #0c9447;
+  --color-classind-10: #0f7dc2;
+  --color-classind-12: #f8c411;
+  --color-classind-14: #e67824;
+  --color-classind-16: #db2827;
+  --color-classind-18: #1d1815;
+  --color-on-classind: #ffffff;
   /* The floors of the Cartaz's MCP Apps view, set at run time from the
    * host's context (`mcp-view/mount-view.tsx`, #277): `card-floor` is the
    * inline card's own fill, the ground only in a dark frame whose host does

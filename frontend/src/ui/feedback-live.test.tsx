@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Contar como foi with the JavaScript in (#235): the form posts by
 // `fetch`, a refusal shown on top in place, and "Usar" takes the film
 // without leaving the page. The server's side is faked at its edges: the
@@ -93,7 +93,7 @@ it('shows the refusal the post came back with on top, keeping the form', async (
     ),
   )
   vi.stubGlobal('fetch', answered)
-  // jsdom lays nothing out: the alert scrolls into view in a browser.
+  // happy-dom lays nothing out: the alert scrolls into view in a browser.
   const scrolled = vi.fn<() => void>()
   Element.prototype.scrollIntoView = scrolled
   render(<FeedbackScreen session={PAGE.id} page={PAGE} />)

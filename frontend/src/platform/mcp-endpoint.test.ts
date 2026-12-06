@@ -418,6 +418,8 @@ describe('the ChatGPT pilot', () => {
       'verify_answer',
       'record_feedback',
       'search_catalog',
+      'film_details',
+      'record_seen',
     ])
     for (const tool of tools)
       expect(tool._meta?.securitySchemes).toEqual([

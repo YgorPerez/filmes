@@ -34,6 +34,7 @@ const meta = {
           own: false,
         },
       ],
+      today: null,
     },
   },
 } satisfies Meta<typeof NewSession>
@@ -55,6 +56,32 @@ export const Empty: Story = {
   },
 }
 
+/** An open Session of today (#548): continue in it, or open another. */
+export const TodayOpen: Story = {
+  args: {
+    options: {
+      ...meta.args.options,
+      today: {
+        id: '2026-11-20-iara',
+        attendees: [
+          { person: 'bruno', name: 'Bruno', owner: true },
+          { person: 'iara', name: 'Iara', owner: false },
+        ],
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(SESSIONS.form.today(['Iara']))).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: SESSIONS.form.continueToday }),
+    ).toBeEnabled()
+    await expect(
+      canvas.getByRole('button', { name: SESSIONS.form.another }),
+    ).toBeEnabled()
+  },
+}
+
 export const WithSearch: Story = {
   args: {
     similar: 'tt9000101',
@@ -70,6 +97,8 @@ export const WithSearch: Story = {
             votes: 32000,
             rating: null,
             directors: ['Helena Prado'],
+            brTitle: null,
+            originalTitle: null,
             exact: false,
           },
         ],
@@ -103,6 +132,7 @@ export const ReadDraft: Story = {
         similar: ['tt9001904'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
       },
       reading: {

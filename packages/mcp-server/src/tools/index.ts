@@ -23,6 +23,8 @@ import openSessions from './open-sessions.ts'
 import person from './person.ts'
 import recommend from './recommend.ts'
 import recordFeedback from './record-feedback.ts'
+import filmDetails from './film-details.ts'
+import recordSeen from './record-seen.ts'
 import releases from './releases.ts'
 import searchCatalog from './search-catalog.ts'
 import shelves from './shelves.ts'
@@ -43,9 +45,11 @@ export const TOOLS: ReadonlyArray<Tool> = [
   deleteSession,
   searchCatalog,
   contentNotes,
+  filmDetails,
   releases,
   shelves,
   person,
+  recordSeen,
   diaryAdd,
   diaryList,
   listCreate,

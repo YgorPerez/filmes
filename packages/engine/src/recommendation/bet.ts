@@ -17,6 +17,7 @@ import { guessStrength } from '../evidence/ruler.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { BetRecord } from '../sessions/bet-record.ts'
 import { NEUTRAL_UTILITY } from './rule.ts'
+import { RECENT_SWAPS_TABLE } from './signals/recent-swaps.ts'
 import { TASTE_NEIGHBORS_TABLE } from './signals/taste-neighbors.ts'
 
 export const CAUTIOUS_BET_REASON =
@@ -72,66 +73,56 @@ const normal = (seed: string, filmId: string, person: string): number => {
 const standardNormal = (u: number, v: number): number =>
   Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
 
-/** Marsaglia–Tsang gamma sampling. Work in logs so small prior shapes
- * can still be compared when their gamma samples underflow. */
-const logGamma = (shape: number, uniform: () => number): number => {
-  if (shape < 1)
-    return logGamma(shape + 1, uniform) + Math.log(uniform()) / shape
-  const d = shape - 1 / 3
-  const c = 1 / Math.sqrt(9 * d)
-  for (;;) {
-    const x = standardNormal(uniform(), uniform())
-    const root = 1 + c * x
-    if (root <= 0) continue
-    const v = root ** 3
-    const u = uniform()
-    if (
-      u < 1 - 0.0331 * x ** 4 ||
-      Math.log(u) < (x * x) / 2 + d * (1 - v + Math.log(v))
-    )
-      return Math.log(d) + Math.log(v)
-  }
-}
-
-/** Decide whether the group gets a bet and raise the individual floor
- * for a Presente whose posterior mean has fallen below the prior mean,
- * or lower it for one whose mean has risen. */
+/** The Presentes with history decide the group's bet (#525): each needs
+ * a posterior mean of at least `min_success_rate`, and `stop_failures`
+ * failures with no hit stop it. Presentes without history do not vote;
+ * with nobody having history, the bet is offered. The floors move for
+ * each Presente: up when her posterior mean has fallen below the prior
+ * mean, down when it has risen. */
 export const betPolicy = (
-  seed: string,
   attendees: ReadonlyArray<string>,
   records: ReadonlyMap<string, BetRecord>,
   weights: Weights['bet'],
 ) => {
   const floors = new Map<string, number>()
-  if (records.size === 0) return { offer: true, floors }
   const { prior_successes, prior_failures } = weights
   const priorMean = prior_successes / (prior_successes + prior_failures)
-  const draws = attendees.map((person) => {
+  let offer = true
+  for (const person of attendees) {
     const record = records.get(person)
-    const a = prior_successes + (record?.successes ?? 0)
-    const b = prior_failures + (record?.failures ?? 0)
-    const posteriorMean = a / (a + b)
-    const { min_predicted, min_predicted_floor, max_predicted_increase } =
-      weights
-    if (posteriorMean < priorMean) {
-      const shift = max_predicted_increase * (1 - posteriorMean / priorMean)
-      floors.set(person, min_predicted + shift)
-    } else if (
-      posteriorMean > priorMean &&
-      min_predicted > min_predicted_floor
-    ) {
-      const shift =
-        (max_predicted_increase * (posteriorMean - priorMean)) / (1 - priorMean)
-      floors.set(person, Math.max(min_predicted_floor, min_predicted - shift))
-    }
-    let draw = 0
-    const uniform = () =>
-      uniforms(`bet-record\u0000${seed}\u0000${person}\u0000${draw++}`)[0]
-    const success = logGamma(a, uniform)
-    const failure = logGamma(b, uniform)
-    return 1 / (1 + Math.exp(failure - success))
-  })
-  return { offer: mean(draws) >= weights.min_success_rate, floors }
+    if (record === undefined) continue
+    const a = prior_successes + record.successes
+    const posteriorMean = a / (a + prior_failures + record.failures)
+    const floor = betFloor(posteriorMean, priorMean, weights)
+    if (floor !== undefined) floors.set(person, floor)
+    if (
+      posteriorMean < weights.min_success_rate ||
+      (record.hits === 0 && record.misses >= weights.stop_failures)
+    )
+      offer = false
+  }
+  return { offer, floors }
+}
+
+/** The Presente's own minimum Nota prevista, when her record moved it. */
+const betFloor = (
+  posteriorMean: number,
+  priorMean: number,
+  weights: Weights['bet'],
+): number | undefined => {
+  const { min_predicted, min_predicted_floor, max_predicted_increase } = weights
+  if (posteriorMean < priorMean)
+    return (
+      min_predicted + max_predicted_increase * (1 - posteriorMean / priorMean)
+    )
+  if (posteriorMean > priorMean && min_predicted > min_predicted_floor)
+    return Math.max(
+      min_predicted_floor,
+      min_predicted -
+        (max_predicted_increase * (posteriorMean - priorMean)) /
+          (1 - priorMean),
+    )
+  return undefined
 }
 
 /** Whether the candidate's mean Nota prevista reaches `minPredicted`,
@@ -216,3 +207,8 @@ export const hasLittleEvidence = (
   )
   return facts.length <= weights.bet.max_facts
 }
+
+/** The Aposta skips a film Trocado in a recent Session (#522): its film
+ * lines carry the Trocado recente. */
+export const swappedRecently = (filmLines: ReadonlyArray<Evidence>): boolean =>
+  filmLines.some((e) => e.factId?.startsWith(`${RECENT_SWAPS_TABLE}:`))

@@ -28,6 +28,9 @@ describe('page titles', () => {
     expect(
       titleOf(at('/u/$handle', { page: { profile: { name: 'Ana' } } })),
     ).toBe('Ana · filmes')
+    expect(
+      titleOf(at('/_owner/nome/$id', { page: { name: 'Helena Prado' } })),
+    ).toBe('Helena Prado · filmes')
     expect(titleOf(at('/_owner/pessoas/$pessoa/', { page: null }))).toBe(
       'filmes',
     )

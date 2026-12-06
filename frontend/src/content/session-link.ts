@@ -5,10 +5,10 @@ import { sessionLinkHeaders, sessionLinkSearch } from './session-link-address'
 import { voteSearch } from './session-votes-address'
 
 // The server functions of the Link da Sessão's public pages: the link
-// itself (#180), the Perguntas par a par (#181) and the group swipe's deck
-// (#182). Each answers with the link's headers. The link and the deck
-// also know the logged-in Dono, if any: only she opens them as the opener
-// (her Cartaz's Votar, #376).
+// itself (#180), the Perguntas par a par (#181), the group swipe's deck
+// (#182) and Quem já viu? (#543). Each answers with the link's headers.
+// The link and the deck also know the logged-in Dono, if any: only she
+// opens them as the opener (her Cartaz's Votar, #376).
 
 const linkSearch = (value: unknown) =>
   sessionLinkSearch((value ?? {}) as Record<string, unknown>)
@@ -36,6 +36,15 @@ export const readPairwise = createServerFn({ method: 'GET' })
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appPairwisePage } = await import('#/platform/billboard')
     return appPairwisePage(data)
+  })
+
+/** Quem já viu? for the chosen Presente (#543), or null. */
+export const readLinkSeenCheck = createServerFn({ method: 'GET' })
+  .validator(linkSearch)
+  .handler(async ({ data }) => {
+    setResponseHeaders(new Headers(sessionLinkHeaders))
+    const { appLinkSeenCheck } = await import('#/platform/seen-check')
+    return appLinkSeenCheck(data)
   })
 
 /** The deck's search: the link's, and the films her sim missed. */

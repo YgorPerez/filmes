@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
-import { Environment, type PathName } from '../src/index.ts'
+import { databasePath, Environment, type PathName } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
 
 const environment = Effect.gen(function* () {
@@ -227,5 +227,23 @@ describe('paths', () => {
     expect(paths.catalog).toBe('/xdg/filmes/catalogo')
     expect(paths.database).toBe('/xdg/filmes/filmes.sqlite')
     expect(paths.versions).toBe(join(fixture.config, 'catalog-versions.json'))
+  })
+
+  test("db:pull's database path is the engine's: local.toml's, under the variable", async () => {
+    const fixture = useFixture()
+    const local = join(fixture.root, 'local.toml')
+    writeFileSync(local, '[paths]\ndatabase = "/from/local/filmes.sqlite"\n')
+
+    const fromLocal = await fixture.ok(databasePath, {
+      FILMES_LOCAL: local,
+      FILMES_BANCO: undefined,
+    })
+    const fromVariable = await fixture.ok(databasePath, {
+      FILMES_LOCAL: local,
+      FILMES_BANCO: '/from/variable.sqlite',
+    })
+
+    expect(fromLocal).toBe('/from/local/filmes.sqlite')
+    expect(fromVariable).toBe('/from/variable.sqlite')
   })
 })

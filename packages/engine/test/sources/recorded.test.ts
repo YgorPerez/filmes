@@ -298,6 +298,62 @@ describe('TMDB', () => {
     ])
   })
 
+  test('the extras give cast, BR certification, backdrop and BR titles', async () => {
+    const fixture = useFixture()
+
+    const extras = await fixture.ok(
+      Effect.gen(function* () {
+        const source = yield* tmdb
+        return {
+          full: yield* source.extras('tt9055801'),
+          other: yield* source.extras('tt9055802'),
+          empty: yield* source.extras('tt9000105'),
+          notFound: yield* source.extras('tt9000999'),
+        }
+      }),
+      RECORDED,
+    )
+
+    // Billing order by `order`, at most 10.
+    expect(extras.full?.cast).toHaveLength(10)
+    expect(extras.full?.cast.slice(0, 3)).toEqual([
+      {
+        tmdbId: 9055900,
+        name: 'Zeca Prates',
+        character: 'Tomé',
+        photo: 'https://image.tmdb.org/t/p/w185/zEcAPrAtEs.jpg',
+      },
+      { tmdbId: 9055901, name: 'Rita Novaes', character: 'Dora', photo: null },
+      {
+        tmdbId: 9055902,
+        name: 'Ana Tôrres',
+        character: 'Lia',
+        photo: 'https://image.tmdb.org/t/p/w185/aNaToRrEs.jpg',
+      },
+    ])
+    expect(extras.full).toMatchObject({
+      certificationBr: '16',
+      // The best-voted backdrop with no language beats a better-voted one in English.
+      backdrop: 'https://image.tmdb.org/t/p/w1280/fIcHaB.jpg',
+      alternativeTitlesBr: ['Ficha Cheia', 'A Ficha'],
+    })
+    expect(extras.other).toEqual({
+      cast: [],
+      // The theatrical one is empty: the digital one (4) before the TV's (5).
+      certificationBr: '10',
+      // No language-less backdrop: Portuguese before English.
+      backdrop: 'https://image.tmdb.org/t/p/w1280/vAzIaPt.jpg',
+      alternativeTitlesBr: [],
+    })
+    expect(extras.empty).toEqual({
+      cast: [],
+      certificationBr: null,
+      backdrop: null,
+      alternativeTitlesBr: [],
+    })
+    expect(extras.notFound).toBeNull()
+  })
+
   test('the cached search is read without creating the cache', async () => {
     const fixture = useFixture()
     const cache = join(fixture.root, 'filmes-cache.sqlite')

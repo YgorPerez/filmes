@@ -1,0 +1,55 @@
+// A copy of the fixture's catalog with more titles (#466, #469): an
+// original title on some films and rows in `titulos`, rebuilt into the
+// fixture's database. The shared catalog stays as it was, since the
+// recorded `evaluate` reports hash every fixture CSV.
+import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { rebuild, type Vars } from '../src/index.ts'
+import { ROOT, type Fixture } from './fixture.ts'
+
+export interface Titles {
+  /** IMDb's original title, by film. */
+  readonly originals?: Readonly<Record<string, string>>
+  /** Rows of `titulos`: film, title, Fonte. */
+  readonly titles?: ReadonlyArray<readonly [string, string, string]>
+  /** Other catalog files, by name, with their whole text. */
+  readonly files?: Readonly<Record<string, string>>
+}
+
+const withOriginals = (
+  csv: string,
+  originals: Readonly<Record<string, string>>,
+): string =>
+  csv
+    .split('\n')
+    .map((line, i) =>
+      line === ''
+        ? line
+        : i === 0
+          ? `${line},titulo_original`
+          : `${line},${originals[line.slice(0, line.indexOf(','))] ?? ''}`,
+    )
+    .join('\n')
+
+/** Rebuilds `fixture` over the catalog copy, and returns the vars that
+ * point at it. */
+export async function titledCatalog(
+  fixture: Fixture,
+  { originals = {}, titles = [], files = {} }: Titles,
+): Promise<Vars> {
+  const catalog = join(fixture.root, 'catalogo')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  const films = join(catalog, 'filmes.csv')
+  writeFileSync(films, withOriginals(readFileSync(films, 'utf8'), originals))
+  writeFileSync(
+    join(catalog, 'titulos.csv'),
+    ['filme_id,titulo,fonte', ...titles.map((row) => row.join(','))].join(
+      '\n',
+    ) + '\n',
+  )
+  for (const [name, text] of Object.entries(files))
+    writeFileSync(join(catalog, name), text)
+  const vars = { FILMES_CATALOGO: catalog }
+  await fixture.ok(rebuild, vars)
+  return vars
+}

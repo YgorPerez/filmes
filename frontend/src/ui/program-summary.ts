@@ -4,11 +4,22 @@
 import type { SessionPreset } from '#/platform/sessions'
 import { SESSIONS } from './sessions.copy'
 
-/** "até 2h", "até 1h50", "até 90min"; null with no minutes. */
-export const durationOf = (minutes: number | undefined) => {
+/** "2h", "1h50", "90min"; null with no minutes. */
+const timeOf = (minutes: number | undefined) => {
   if (minutes === undefined || !(minutes > 0)) return null
   const hours = Math.floor(minutes / 60)
-  return `até ${hours > 0 ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}` : `${minutes}min`}`
+  return hours > 0
+    ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
+    : `${minutes}min`
+}
+
+/** "até 2h", "pelo menos 1h30" (#540), "de 1h30 a 2h"; null with no
+ * minutes. */
+export const durationOf = (max: number | undefined, min?: number) => {
+  const [most, least] = [timeOf(max), timeOf(min)]
+  if (most && least) return `de ${least} a ${most}`
+  if (least) return `pelo menos ${least}`
+  return most && `até ${most}`
 }
 
 /** What a Programa marks, as the bar says the night: its Climas, then
@@ -26,6 +37,7 @@ export function presetSummary(fields: SessionPreset['fields']): string {
     fields.until === undefined ? null : said.until(fields.until),
     fields.language === undefined ? null : said.language(fields.language),
     fields.noSlow ? night.noSlow : null,
+    fields.noViolence ? night.noViolence : null,
     fields.noSad ? night.noSad : null,
     fields.unseen ? night.unseen : null,
   ]
