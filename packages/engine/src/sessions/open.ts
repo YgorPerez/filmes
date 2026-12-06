@@ -123,6 +123,16 @@ export const sessionContext = (
   })
 }
 
+/** `{ utility }` with the Presentes whose utility is known, or nothing. */
+const knownUtility = (
+  utility: Readonly<Record<string, number | null>>,
+): { utility?: Record<string, number> } => {
+  const known = Object.entries(utility).filter(
+    (entry): entry is [string, number] => entry[1] !== null,
+  )
+  return known.length > 0 ? { utility: Object.fromEntries(known) } : {}
+}
+
 /** The frontmatter fields that change when the Recomendação is redone
  * (`_campos_da_recomendacao`). Each film keeps its Motivo [reason] (#183),
  * which the Cartaz groups by: the body has no sign to find it again. */
@@ -176,6 +186,9 @@ export const recommendationFields = (
                 ),
               ),
             }),
+            // Each Presente's utility, for Puxou a escolha (#612) when no
+            // Ordem put the chosen film first. Unknown ones stay out.
+            ...knownUtility(f.utility),
             reason: filmReason(f.evidence),
           }
         }),
@@ -334,7 +347,7 @@ export interface SessionSummary extends OpenSession {
   readonly earlier: ReadonlyArray<EarlierFilm>
 }
 
-const contextOf = (front: YamlMapping): YamlMapping | null => {
+export const contextOf = (front: YamlMapping): YamlMapping | null => {
   const context = front.get('context')
   return pyTruthy(context) && isMapping(context) ? context : null
 }
@@ -342,7 +355,7 @@ const contextOf = (front: YamlMapping): YamlMapping | null => {
 /** The labels of the Restrições a context keeps: the duration first (the
  * Session keeps it apart, in `max_duration`), then the others in their
  * order. A Restrição no module knows has no label and is left out. */
-const contextLabels = (context: YamlMapping | null): string[] => {
+export const contextLabels = (context: YamlMapping | null): string[] => {
   if (context === null) return []
   const maxDuration = yamlToJson(context.get('max_duration') ?? null)
   const stored = yamlToJson(context.get('constraints') ?? null)

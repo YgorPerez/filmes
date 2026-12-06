@@ -344,6 +344,16 @@ export {
   type VoteValue,
 } from './sessions/votes.ts'
 export {
+  groupStats,
+  type ChosenReaction,
+  type GroupChosenFilm,
+  type GroupStats,
+  type GroupStatsRequest,
+  type GroupPeriod,
+  type GroupSwap,
+} from './stats/group/group-stats.ts'
+export type { StatsCount } from './stats/group/tally.ts'
+export {
   engineLayer,
   errorOutcome,
   makeEngine,
