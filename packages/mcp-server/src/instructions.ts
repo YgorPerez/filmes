@@ -29,6 +29,7 @@ Título ou nome vira ID com \`search_catalog\`, que serve a qualquer Dono: filme
 4. Restrições da Sessão: \`language\` (idioma original), \`childAge\` (idade da criança mais nova) ou \`child: true\` (só filmes livres se a idade faltar), \`triggers\` (temas do Does the Dog Die, em inglês) e \`unseen\`. O ano de lançamento vai em \`since\` e \`until\`, os dois inclusive: "de 1990 em diante" é \`since: 1990\`, "anos 80" é \`since: 1980\` com \`until: 1989\`. "Nada triste" ou "nada pesado" vira \`noSad: true\`; "nada lento" ou "nada parado" vira \`noSlow: true\`; "nada violento", "sem tiroteio" ou "sem sangue" vira \`noViolence: true\`. "Nada de terror" ou "sem comédia" vira \`noMoods\` com o nome do Clima (\`["assustador"]\`, \`["pra rir"]\`): tira os filmes dele, enquanto \`moods\` só puxa a ordem. "Só terror" ou "quero terror, não suspense" vira \`onlyMoods: ["assustador"]\`, com o mesmo Clima em \`moods\`: fica só o filme do gênero do Clima. O gênero como substantivo no centro do pedido também: "um terror", "filme de romance pra ver com uma garota", "suspense" ou "romance leve" vira \`onlyMoods\` do Clima (\`["assustador"]\`, \`["romântico"]\`, \`["tenso"]\`). O Clima como adjetivo ("algo tenso", "meio romântico") ou com ressalva ("tipo um terror", "pode ser comédia") vai só em \`moods\`. Um pedido de terror só com \`moods\` traz thriller de muito gosto na frente. "Algo igual X" vai em \`similar\`, como em "Algo igual X". Se a Restrição pedida não tiver campo, diga isso antes de recomendar. Não corte filmes à mão.
 5. Use a Regra padrão, salvo se o Dono pedir média simples (\`rule: "average"\`) ou a vez de uma Pessoa (\`rule: "by"\`, \`by\` com o nome dela). "Aniversário da Ana" é a vez da Ana. Vetos e Restrições valem com qualquer Regra.
 6. Já vi e Trocar de um filme do Cartaz se marcam no Cartaz. Para um filme fora dele ("Toy Story todo mundo já viu"), grave o Já visto com \`person\`, uma chamada por Pessoa; com \`unseen\`, a próxima \`recommend\` já o deixa de fora.
+7. Quando \`recommend\` ou \`billboard\` trazem \`seenCheck\`, algum Presente tem poucas Notas: mostre a ele, numa mensagem só, os filmes da lista Quem já viu? dele e pergunte quais já viu (e a nota, se lembrar). Grave a resposta inteira com \`record_seen\`, uma chamada por Pessoa, nunca um \`person\` por filme; depois refaça a Sessão com \`unseen\` se o Dono quiser só filmes que ninguém viu.
 
 ## Algo igual X
 
@@ -115,7 +116,7 @@ Ao terminar, diga o que entrou e quais alvos ficaram sem identificação.
 
 ### Já visto
 
-"Lopo viu, nota 8", "esse todo mundo já viu": \`action: "seen"\`, a Pessoa e \`film\`, uma chamada por Pessoa. Nota dita de 0 a 10 vai em \`rating\` como "8/10"; em estrelas, "4,5". A nota grava uma Nota, que pesa no gosto como as do Letterboxd. Com \`unseen\`, a próxima \`recommend\` deixa o filme de fora.
+"Lopo viu, nota 8", "esse todo mundo já viu": \`action: "seen"\`, a Pessoa e \`film\`, uma chamada por Pessoa. Vários filmes da mesma Pessoa ("já vi esses 12") vão juntos em \`record_seen\`, com a nota de 1 a 10 de cada um que tiver. Nota dita de 0 a 10 vai em \`rating\` como "8/10"; em estrelas, "4,5". A nota grava uma Nota, que pesa no gosto como as do Letterboxd. Com \`unseen\`, a próxima \`recommend\` deixa o filme de fora.
 
 ### Perguntas de gosto
 

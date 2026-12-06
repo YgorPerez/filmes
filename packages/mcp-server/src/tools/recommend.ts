@@ -1,6 +1,8 @@
 import { recommendSession, SERIES_ORDER_MODES } from '@filmes/engine'
+import { Effect } from 'effect'
 import { z } from 'zod'
 import { defineTool, imdbId, sessionId } from '../tool.ts'
+import { withSeenCheck } from './record-seen.ts'
 
 /** The Climas of `config/moods.toml`; a test keeps them equal. */
 export const MOODS = [
@@ -71,6 +73,8 @@ export default defineTool({
     'O Clima puxa a ordem e nunca tira filme. Com `session`, Climas diferentes dos da versão anterior (por nome, em qualquer ordem) trocam a lista inteira: ' +
     'ignoram `keep`, com aviso, e quem sai sem ser Já vi nem Trocado sai com `cause: mood` e pode voltar. Num refazer, repita os Climas da versão anterior. ' +
     'Uma Restrição ou um Veto do pedido tiram também o mantido que os viola, e o mantido abaixo da nota ou dos votos mínimos do IMDb sai, com aviso; gosto novo não tira mantido. ' +
+    'Quando um Presente tem menos Notas que o mínimo, `seenCheck` ({session, people: [{person, name, films}]}) traz a lista Quem já viu?: ' +
+    'os até 30 filmes com mais chance de entrar nesta lista que ele ainda não marcou como vistos. Pergunte quais já viu, numa mensagem só, e grave com `record_seen`. ' +
     'A resposta inclui `moods` (os Climas aceitos), `warnings` e `attributions`. Copie o texto do Does the Dog Die como veio.',
   input: z.object({
     attendees: z
@@ -258,13 +262,16 @@ export default defineTool({
       ),
   }),
   run: ({ child, childAge, request, ...rest }) =>
-    recommendSession({
-      ...rest,
-      request: request ?? null,
-      ...(childAge !== undefined
-        ? { child: childAge }
-        : child
-          ? { child: 0 }
-          : {}),
-    }),
+    Effect.flatMap(
+      recommendSession({
+        ...rest,
+        request: request ?? null,
+        ...(childAge !== undefined
+          ? { child: childAge }
+          : child
+            ? { child: 0 }
+            : {}),
+      }),
+      (result) => withSeenCheck(result, result.session.id),
+    ),
 })
