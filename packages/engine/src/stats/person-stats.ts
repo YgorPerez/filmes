@@ -16,7 +16,11 @@ import {
   type StatsAudience,
   type StatsPeriod,
 } from './film-set.ts'
-import { listInView, listsInView } from './progress/film-lists.ts'
+import {
+  listInView,
+  listsInView,
+  type ListInView,
+} from './progress/film-lists.ts'
 import { sections } from './sections/index.ts'
 
 export interface PersonStatsRequest {
@@ -44,6 +48,39 @@ export type PersonStats = {
   readonly list: StatsList | null
 } & Effect.Success<ReturnType<typeof sections>>
 
+/** Every section of her film set for the period, as `audience` may see
+ * it, narrowed
+ * to a Lista's films when one is given, with the progress on the Listas
+ * in view. */
+export const statsSections = (
+  slug: string,
+  period: StatsPeriod,
+  audience: StatsAudience,
+  list: ReadonlyArray<string> | null,
+  filmLists: ReadonlyArray<ListInView>,
+) =>
+  Effect.gen(function* () {
+    const environment = yield* Environment
+    const config = {
+      curatedLists: yield* environment.readConfig(
+        'curated_lists',
+        CuratedListsToml,
+      ),
+      awards: yield* environment.readConfig('awards', AwardsToml),
+    }
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.flatMap(filmSet(db, slug, period, audience), (all) =>
+        sections(
+          db,
+          list === null ? all : narrowTo(all, list),
+          environment.weights.stats,
+          config,
+          filmLists,
+        ),
+      ),
+    )
+  })
+
 /** Her stats for the period. Fails `unknown_person` on a name of no one,
  * as her page does, and `not_found` on a Lista she or the asker may not
  * see. */
@@ -56,36 +93,16 @@ export const personStats = (
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
-    const environment = yield* Environment
-    const config = {
-      curatedLists: yield* environment.readConfig(
-        'curated_lists',
-        CuratedListsToml,
-      ),
-      awards: yield* environment.readConfig('awards', AwardsToml),
-    }
     const list =
       request.list === undefined
         ? null
         : yield* listInView(person.slug, request.list)
-    const filmLists = yield* listsInView(person.slug)
-    const computed = yield* (yield* Sqlite).read((db) =>
-      Effect.flatMap(
-        filmSet(db, person.slug, request.period, request.audience),
-        (all) =>
-          sections(
-            db,
-            list === null
-              ? all
-              : narrowTo(
-                  all,
-                  list.items.map((item) => item.film),
-                ),
-            environment.weights.stats,
-            config,
-            filmLists,
-          ),
-      ),
+    const computed = yield* statsSections(
+      person.slug,
+      request.period,
+      request.audience ?? 'self',
+      list === null ? null : list.items.map((item) => item.film),
+      yield* listsInView(person.slug),
     )
     return {
       person: person.slug,

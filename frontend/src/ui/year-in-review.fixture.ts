@@ -120,7 +120,7 @@ export const THIN_YEAR: YearInReviewPage = {
 }
 
 /** Iara's 2025: nothing seen with a date. */
-export const EMPTY_YEAR: YearInReviewPage = {
+export const EMPTY_REVIEW: YearInReviewPage = {
   name: 'Iara',
   review: NOTHING,
   covers: {},

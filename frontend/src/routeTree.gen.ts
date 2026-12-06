@@ -110,6 +110,7 @@ import { Route as SessoesSessaoVistosRouteImport } from './routes/sessoes/$sessa
 import { Route as SessoesNovaEnviarRouteImport } from './routes/sessoes/nova/enviar'
 import { Route as StremioTokenSplatRouteImport } from './routes/stremio/$token/$'
 import { Route as UHandleIndexRouteImport } from './routes/u/$handle/index'
+import { Route as UHandleEstatisticasRouteImport } from './routes/u/$handle/estatisticas'
 import { Route as UHandleSeguidoresRouteImport } from './routes/u/$handle/seguidores'
 import { Route as UHandleSeguindoRouteImport } from './routes/u/$handle/seguindo'
 import { Route as UHandleSeguirRouteImport } from './routes/u/$handle/seguir'
@@ -127,6 +128,7 @@ import { Route as ComoFoiSessaoPessoaEnviarRouteImport } from './routes/como-foi
 import { Route as SessoesSessaoPedidoEnviarRouteImport } from './routes/sessoes/$sessao/pedido/enviar'
 import { Route as UHandleDiarioIdRouteImport } from './routes/u/$handle/diario/$id'
 import { Route as UHandleListaIdRouteImport } from './routes/u/$handle/lista/$id'
+import { Route as UHandleRetrospectivaAnoRouteImport } from './routes/u/$handle/retrospectiva/$ano'
 import { Route as OwnerCasasCasaRetrospectivaAnoRouteImport } from './routes/_owner/casas/$casa/retrospectiva/$ano'
 import { Route as OwnerPessoasPessoaCompararOutraRouteImport } from './routes/_owner/pessoas/$pessoa/comparar/$outra'
 import { Route as OwnerPessoasPessoaRetrospectivaAnoRouteImport } from './routes/_owner/pessoas/$pessoa/retrospectiva/$ano'
@@ -643,6 +645,11 @@ const UHandleIndexRoute = UHandleIndexRouteImport.update({
   path: '/u/$handle/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UHandleEstatisticasRoute = UHandleEstatisticasRouteImport.update({
+  id: '/u/$handle/estatisticas',
+  path: '/u/$handle/estatisticas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UHandleSeguidoresRoute = UHandleSeguidoresRouteImport.update({
   id: '/u/$handle/seguidores',
   path: '/u/$handle/seguidores',
@@ -735,6 +742,11 @@ const UHandleDiarioIdRoute = UHandleDiarioIdRouteImport.update({
 const UHandleListaIdRoute = UHandleListaIdRouteImport.update({
   id: '/u/$handle/lista/$id',
   path: '/u/$handle/lista/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UHandleRetrospectivaAnoRoute = UHandleRetrospectivaAnoRouteImport.update({
+  id: '/u/$handle/retrospectiva/$ano',
+  path: '/u/$handle/retrospectiva/$ano',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerCasasCasaRetrospectivaAnoRoute =
@@ -844,6 +856,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/vistos': typeof SessoesSessaoVistosRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
+  '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
   '/u/$handle/seguir': typeof UHandleSeguirRoute
@@ -870,6 +883,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/retrospectiva/$ano': typeof UHandleRetrospectivaAnoRoute
   '/casas/$casa/': typeof OwnerCasasCasaIndexRoute
   '/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
@@ -965,6 +979,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/vistos': typeof SessoesSessaoVistosRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
+  '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
   '/u/$handle/seguir': typeof UHandleSeguirRoute
@@ -991,6 +1006,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/retrospectiva/$ano': typeof UHandleRetrospectivaAnoRoute
   '/casas/$casa': typeof OwnerCasasCasaIndexRoute
   '/pessoas/$pessoa': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao': typeof OwnerSessoesSessaoIndexRoute
@@ -1089,6 +1105,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/vistos': typeof SessoesSessaoVistosRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
+  '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
   '/u/$handle/seguir': typeof UHandleSeguirRoute
@@ -1115,6 +1132,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/retrospectiva/$ano': typeof UHandleRetrospectivaAnoRoute
   '/_owner/casas/$casa/': typeof OwnerCasasCasaIndexRoute
   '/_owner/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/_owner/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
@@ -1213,6 +1231,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/vistos'
     | '/sessoes/nova/enviar'
     | '/stremio/$token/$'
+    | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
     | '/u/$handle/seguir'
@@ -1239,6 +1258,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/retrospectiva/$ano'
     | '/casas/$casa/'
     | '/pessoas/$pessoa/'
     | '/sessoes/$sessao/'
@@ -1334,6 +1354,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/vistos'
     | '/sessoes/nova/enviar'
     | '/stremio/$token/$'
+    | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
     | '/u/$handle/seguir'
@@ -1360,6 +1381,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/retrospectiva/$ano'
     | '/casas/$casa'
     | '/pessoas/$pessoa'
     | '/sessoes/$sessao'
@@ -1457,6 +1479,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/vistos'
     | '/sessoes/nova/enviar'
     | '/stremio/$token/$'
+    | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
     | '/u/$handle/seguir'
@@ -1483,6 +1506,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/retrospectiva/$ano'
     | '/_owner/casas/$casa/'
     | '/_owner/pessoas/$pessoa/'
     | '/_owner/sessoes/$sessao/'
@@ -1552,6 +1576,7 @@ export interface RootRouteChildren {
   SessoesSessaoVistosRoute: typeof SessoesSessaoVistosRoute
   SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
   StremioTokenSplatRoute: typeof StremioTokenSplatRoute
+  UHandleEstatisticasRoute: typeof UHandleEstatisticasRoute
   UHandleSeguidoresRoute: typeof UHandleSeguidoresRoute
   UHandleSeguindoRoute: typeof UHandleSeguindoRoute
   UHandleSeguirRoute: typeof UHandleSeguirRoute
@@ -1562,6 +1587,7 @@ export interface RootRouteChildren {
   SessoesSessaoPedidoEnviarRoute: typeof SessoesSessaoPedidoEnviarRoute
   UHandleDiarioIdRoute: typeof UHandleDiarioIdRoute
   UHandleListaIdRoute: typeof UHandleListaIdRoute
+  UHandleRetrospectivaAnoRoute: typeof UHandleRetrospectivaAnoRoute
   ComoFoiSessaoPessoaIndexRoute: typeof ComoFoiSessaoPessoaIndexRoute
 }
 
@@ -2274,6 +2300,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UHandleIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/u/$handle/estatisticas': {
+      id: '/u/$handle/estatisticas'
+      path: '/u/$handle/estatisticas'
+      fullPath: '/u/$handle/estatisticas'
+      preLoaderRoute: typeof UHandleEstatisticasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/u/$handle/seguidores': {
       id: '/u/$handle/seguidores'
       path: '/u/$handle/seguidores'
@@ -2391,6 +2424,13 @@ declare module '@tanstack/react-router' {
       path: '/u/$handle/lista/$id'
       fullPath: '/u/$handle/lista/$id'
       preLoaderRoute: typeof UHandleListaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$handle/retrospectiva/$ano': {
+      id: '/u/$handle/retrospectiva/$ano'
+      path: '/u/$handle/retrospectiva/$ano'
+      fullPath: '/u/$handle/retrospectiva/$ano'
+      preLoaderRoute: typeof UHandleRetrospectivaAnoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_owner/casas/$casa/retrospectiva/$ano': {
@@ -2599,6 +2639,7 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesSessaoVistosRoute: SessoesSessaoVistosRoute,
   SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,
   StremioTokenSplatRoute: StremioTokenSplatRoute,
+  UHandleEstatisticasRoute: UHandleEstatisticasRoute,
   UHandleSeguidoresRoute: UHandleSeguidoresRoute,
   UHandleSeguindoRoute: UHandleSeguindoRoute,
   UHandleSeguirRoute: UHandleSeguirRoute,
@@ -2609,6 +2650,7 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesSessaoPedidoEnviarRoute: SessoesSessaoPedidoEnviarRoute,
   UHandleDiarioIdRoute: UHandleDiarioIdRoute,
   UHandleListaIdRoute: UHandleListaIdRoute,
+  UHandleRetrospectivaAnoRoute: UHandleRetrospectivaAnoRoute,
   ComoFoiSessaoPessoaIndexRoute: ComoFoiSessaoPessoaIndexRoute,
 }
 export const routeTree = rootRouteImport

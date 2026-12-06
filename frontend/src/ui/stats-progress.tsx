@@ -6,9 +6,11 @@ import { STATS } from './stats.copy'
 // The progress of the Estatísticas (#621), Letterboxd's "n de N": each
 // curated list and the top rated, the winners of each prize, the Séries de
 // filmes she completed or almost did, her watchlist, and her Listas and
-// those of whom she follows (#631).
+// those of whom she follows (#631). Her Perfil (#627) leaves out the
+// watchlist and the Listas.
 
-type Progress = PersonStats['progress']
+type Progress = Omit<PersonStats['progress'], 'watchlist' | 'filmLists'> &
+  Partial<Pick<PersonStats['progress'], 'watchlist' | 'filmLists'>>
 
 interface Row {
   readonly key: string
@@ -81,19 +83,21 @@ export function ProgressSlip({
       : []),
   ]
   const series = seriesRows(progress.series)
-  const filmLists: ReadonlyArray<Row> = progress.filmLists.map((list) => ({
-    key: list.id,
-    label: list.title,
-    seen: list.seen,
-    total: list.total,
-    ...(list.owner === person ? {} : { note: copy.by(list.ownerName) }),
-  }))
+  const filmLists: ReadonlyArray<Row> = (progress.filmLists ?? []).map(
+    (list) => ({
+      key: list.id,
+      label: list.title,
+      seen: list.seen,
+      total: list.total,
+      ...(list.owner === person ? {} : { note: copy.by(list.ownerName) }),
+    }),
+  )
   if (
     filmLists.length === 0 &&
     lists.length === 0 &&
     progress.awards.length === 0 &&
     series.length === 0 &&
-    watchlist.listed === 0
+    (watchlist?.listed ?? 0) === 0
   )
     return null
   return (
@@ -102,7 +106,7 @@ export function ProgressSlip({
       <Rows title={copy.awards} rows={progress.awards} />
       <Rows title={copy.series} rows={series} />
       <Rows title={copy.filmLists} rows={filmLists} />
-      {watchlist.listed > 0 && (
+      {watchlist !== undefined && watchlist.listed > 0 && (
         <div className="flex flex-col gap-sm">
           <h3 className="font-display text-meta-strong text-ink">
             {copy.watchlist}

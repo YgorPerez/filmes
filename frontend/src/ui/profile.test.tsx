@@ -68,6 +68,8 @@ describe('ProfileScreen', () => {
     ).toEqual([
       ['2 seguidores', '/u/ana/seguidores'],
       ['segue 3', '/u/ana/seguindo'],
+      // Her Estatísticas (#627).
+      ['Estatísticas', '/u/ana/estatisticas'],
       // The title opens the entry's page (#602).
       ['O Farol de Areia', '/u/ana/diario/2026-11-20-1'],
       ['Mais recentes', '/u/ana'],
