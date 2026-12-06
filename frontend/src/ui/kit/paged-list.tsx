@@ -52,11 +52,21 @@ export function PagedList<T>({
     if (focusOn === null || focused.current === focusOn) return
     const item = items[focusOn]
     if (item === undefined) return
-    focused.current = focusOn
-    document
-      .getElementById(itemId(item))
-      ?.querySelector<HTMLElement>(FOCUSABLE)
-      ?.focus()
+    // The virtual grid draws the new rows a frame or two later: wait for
+    // the row before taking the focus, for a while.
+    let frame = 0
+    let tries = 0
+    const attempt = () => {
+      const target = document
+        .getElementById(itemId(item))
+        ?.querySelector<HTMLElement>(FOCUSABLE)
+      if (target) {
+        focused.current = focusOn
+        target.focus()
+      } else if (++tries < 60) frame = requestAnimationFrame(attempt)
+    }
+    attempt()
+    return () => cancelAnimationFrame(frame)
   }, [items, focusOn, itemId])
   const auto = more && hasMore && !more.failed ? more.more : undefined
   return (
