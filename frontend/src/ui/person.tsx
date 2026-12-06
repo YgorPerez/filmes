@@ -22,6 +22,7 @@ import {
   DIARY_PATH,
   RATINGS_PATH,
 } from '#/content/paths'
+import { ratingModeHref } from '#/content/gallery-rating'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import type { PersonPage } from '#/platform/people'
@@ -686,7 +687,8 @@ function SessionsWith({ page }: { page: PersonPage }) {
 }
 
 /** Her Notas and where they come and go: Dar notas (only on Meu gosto: the
- * queue writes for the Dono logged in), her import, and, folded, the CSVs
+ * screen writes for the Dono logged in), the rating mode for a Pessoa she
+ * keeps below the ruler's minimum (#571), her import, and, folded, the CSVs
  * once she has a Nota. The list itself opens on demand: it can be long. */
 function Notes({
   slug,
@@ -733,6 +735,11 @@ function Notes({
         {own && (
           <a href={DIARY_PATH} className={option}>
             {notes.diary}
+          </a>
+        )}
+        {!own && page.ratingMode && (
+          <a href={ratingModeHref({ pessoa: slug })} className={option}>
+            {notes.ratingMode(page.name)}
           </a>
         )}
         <a href={importsPath(slug, own)} className={option}>
@@ -867,12 +874,13 @@ function NotesMore({
 }
 
 /** A Nota of the rating screen is a Já visto too; the Notas list shows it,
- * so Já vistos leaves it out. The engine's `RATING_SCREEN_SOURCE`. */
+ * so Já vistos leaves it out. The engine's `RATING_SCREEN_SOURCE`. A "Vi,
+ * sem nota" of the Galeria's rating mode (#569) has no Nota: it stays. */
 const SITE_RATINGS = 'notas no site'
 
 /** The Já vistos her page lists: what she said she saw, not her Notas. */
 const seenOf = (page: PersonPage) =>
-  page.seen.filter((s) => s.source !== SITE_RATINGS)
+  page.seen.filter((s) => s.source !== SITE_RATINGS || s.rating === null)
 
 /** Relatos have a ficha where a form can add one or one was told: not on
  * the Dono's own page until another Dono tells something. */

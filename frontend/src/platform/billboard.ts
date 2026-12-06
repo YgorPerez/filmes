@@ -37,6 +37,7 @@ import {
 } from '@filmes/engine'
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
 import type { SessionLinkSearch } from '#/content/session-link-address'
+import { ownNominatePath } from '#/content/nominate-address'
 import { ownVotePath } from '#/content/session-votes-address'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
@@ -188,6 +189,8 @@ export type CartazPage = {
   /** Her own swipe on the link, for the Cartaz's Votar (#376): only for
    * the Dono who opened the Session and is among the Presentes. */
   voteLink?: string | null
+  /** Her own Indicação on the link (#506), as `voteLink`. */
+  nominateLink?: string | null
   deletion?: { hasFacts: boolean }
   /** The Presentes' Perguntas par a par that wait for the Dono (#181). */
   pairwise?: ReadonlyArray<WaitingAnswers>
@@ -329,6 +332,8 @@ export async function appCartazPage(
     joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
     voteLink:
       sessionLink && ownerAttends ? ownVotePath(sessionLink, viewer) : null,
+    nominateLink:
+      sessionLink && ownerAttends ? ownNominatePath(sessionLink, viewer) : null,
   }
 }
 

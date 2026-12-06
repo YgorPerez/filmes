@@ -40,6 +40,7 @@ import {
   type Profile,
   type Veto,
 } from './Person.ts'
+import { decodeWatchlist, encodeWatchlist } from './watchlist.ts'
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
@@ -294,6 +295,7 @@ const decodeParts = (
         listOf(frontmatter, 'skipped_setup'),
       ),
       profile: decodeProfile(frontmatter.get('profile')),
+      watchlist: yield* decodeWatchlist(file, listOf(frontmatter, 'watchlist')),
       body,
     }
   })
@@ -393,6 +395,8 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('skipped_setup', [...person.skippedSetup])
   if (!person.profile.public)
     front.set('profile', new Map<string, YamlValue>([['public', false]]))
+  if (person.watchlist.length > 0)
+    front.set('watchlist', encodeWatchlist(person.watchlist))
   return front
 }
 
@@ -597,6 +601,7 @@ export const createPerson = (
       imports: [],
       skippedSetup: [],
       profile: { public: true },
+      watchlist: [],
       body: '',
     }
     yield* savePerson(person)

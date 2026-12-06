@@ -54,6 +54,7 @@ import {
 import type { Level, Link } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { YamlValue } from '../data/yaml.ts'
+import type { WatchlistEntry } from './watchlist.ts'
 
 /** An Ajuste's elo [link], in the order of the file's error message. */
 export const LINKS = [
@@ -177,6 +178,8 @@ export interface Person {
    * (`profile: { public: false }`); only a Pessoa with her own Conta has
    * one (`social/visibility.ts`). */
   readonly profile: Profile
+  /** Her Lista do filmes (`watchlist:`, #564), in the order added. */
+  readonly watchlist: readonly WatchlistEntry[]
   readonly body: string
 }
 

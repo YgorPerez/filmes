@@ -1,0 +1,525 @@
+// The Galeria (#554, map #452): one page of the whole Catálogo, filtered and
+// in a fixed order, for browsing. The nota-7 floor and the vote minimum are
+// Recomendação rules, so they do not apply here; every filter is optional and
+// they combine with AND. Read-only and open to any Dono.
+//
+// Pages follow an opaque cursor: the sort, the last film's sort key and its
+// id, so a page starts right after the last one with no repeat and no gap
+// (keyset paging: `id` breaks every tie).
+
+import { Effect } from 'effect'
+import { resolvePerson } from '../people/people.ts'
+import { moodMembership } from '../recommendation/constraints/only-mood.ts'
+import { readMoods, resolveMoods, type Mood } from '../recommendation/moods.ts'
+import { Environment } from '../runtime/Environment.ts'
+import { Run } from '../runtime/Run.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
+import type { Weights } from '../runtime/Weights.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import { num, numOrNull, text } from '../sqlite/row.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  browseServices,
+  servicesOf,
+  streamingOn,
+  walkServices,
+  type BrowseService,
+  type BrowseStreaming,
+  type Position,
+} from './browse-streaming.ts'
+import {
+  shelfClauses,
+  shelfOptions,
+  type ShelfOptions,
+  type ShelfRequest,
+} from './browse-shelves.ts'
+import { genreInPortuguese, imdbGenresOf } from './genres.ts'
+
+export const BROWSE_SORTS = ['votes', 'rating', 'year', 'title'] as const
+export type BrowseSort = (typeof BROWSE_SORTS)[number]
+
+/** Films a page when the request names no limit, and the most it may. */
+export const BROWSE_LIMIT = 24
+export const BROWSE_LIMIT_MAX = 60
+
+export interface BrowseRequest extends ShelfRequest {
+  /** IMDb genres as `generos_imdb` names them ("Drama"): any of them. */
+  readonly genres?: ReadonlyArray<string>
+  /** Climas of `moods.toml`, by name: a film of any of them, by the test of
+   * "Só de um Clima" (`only_mood`); conhecido and desconhecido keep the films
+   * above or below the `[popularity]` midpoint of the IMDb votes (#557). */
+  readonly moods?: ReadonlyArray<string>
+  /** The first and the last year, both kept. */
+  readonly since?: number
+  readonly until?: number
+  /** A country's Wikidata item (the `pais` edge). */
+  readonly country?: string
+  /** An original language's Wikidata item. */
+  readonly language?: string
+  readonly minRating?: number
+  readonly minVotes?: number
+  /** Slug, name or alias of the Pessoa `seen` and `onWatchlist` are about;
+   * the logged-in Dono when absent. */
+  readonly person?: string
+  /** Only the films she has a Já visto of, or only the others. */
+  readonly seen?: 'seen' | 'unseen'
+  /** Only the films on her current Watchlist she has not seen. */
+  readonly onWatchlist?: boolean
+  /** Streaming services, by TMDB provider id: only the films one of them
+   * offers in Brazil by subscription, free or with ads, looked for on
+   * demand up to `[watch_providers] reach` films a page (#559). */
+  readonly services?: ReadonlyArray<number>
+  /** `votes` (the default) and `rating` and `year` go from the highest,
+   * `title` alphabetically. */
+  readonly sort?: BrowseSort
+  /** 1 to `BROWSE_LIMIT_MAX`. */
+  readonly limit?: number
+  /** The `next` of the page before. */
+  readonly cursor?: string
+}
+
+export interface BrowseFilm {
+  readonly id: string
+  readonly title: string
+  readonly year: number | null
+  readonly runtime: number | null
+  readonly rating: number | null
+  readonly votes: number
+  /** Its IMDb genres, in Portuguese, in the IMDb's order. */
+  readonly genres: ReadonlyArray<string>
+}
+
+export interface BrowsePage {
+  readonly films: ReadonlyArray<BrowseFilm>
+  /** The cursor of the next page, or null on the last. */
+  readonly next: string | null
+  /** How many films pass the filters, on every page; the streaming
+   * filter's are not counted. */
+  readonly total: number
+  /** Under the streaming filter, how far the pages looked. */
+  readonly streaming?: BrowseStreaming
+  /** With `services` asked: the source's warnings (no key, a failure). */
+  readonly warnings?: ReadonlyArray<string>
+}
+
+export interface BrowseOption {
+  /** The value the request takes: the IMDb genre name or the Wikidata
+   * item. */
+  readonly id: string
+  /** In Portuguese. */
+  readonly label: string
+  /** How many films of the Catálogo have it. */
+  readonly films: number
+}
+
+export interface BrowseOptions extends ShelfOptions {
+  readonly genres: ReadonlyArray<BrowseOption>
+  readonly countries: ReadonlyArray<BrowseOption>
+  readonly languages: ReadonlyArray<BrowseOption>
+  /** The Climas' names, in `moods.toml`'s order (#557). */
+  readonly moods: ReadonlyArray<string>
+  /** The streaming services the filter offers (#559). */
+  readonly services: ReadonlyArray<BrowseService>
+}
+
+/** The sort key of each order, never null, and its direction. */
+const SORT_KEY: Readonly<
+  Record<BrowseSort, { readonly key: string; readonly desc: boolean }>
+> = {
+  votes: { key: 'f.votos', desc: true },
+  rating: { key: 'coalesce(f.nota_imdb, -1)', desc: true },
+  year: { key: 'coalesce(f.ano, -1)', desc: true },
+  title: { key: 'f.chave_titulo', desc: false },
+}
+
+/** The sort, the last film's sort key and id, and under the streaming
+ * filter how many films the pages looked at so far. */
+type Cursor =
+  | readonly [BrowseSort, number | string, string]
+  | readonly [BrowseSort, number | string, string, number]
+
+const encodeCursor = (cursor: Cursor) =>
+  Buffer.from(JSON.stringify(cursor)).toString('base64url')
+
+function decodeCursor(cursor: string, sort: BrowseSort): Cursor | null {
+  try {
+    const value: unknown = JSON.parse(
+      Buffer.from(cursor, 'base64url').toString('utf8'),
+    )
+    if (
+      Array.isArray(value) &&
+      (value.length === 3 ||
+        (value.length === 4 && Number.isSafeInteger(value[3]))) &&
+      value[0] === sort &&
+      typeof value[1] === (sort === 'title' ? 'string' : 'number') &&
+      typeof value[2] === 'string'
+    )
+      return value as unknown as Cursor
+  } catch {
+    // Not base64 of JSON: the same answer as a well-formed foreign cursor.
+  }
+  return null
+}
+
+const invalid = (message: string) => engineError('invalid_usage', message)
+
+const isCount = (n: number | undefined) =>
+  n === undefined || (Number.isInteger(n) && n >= 0)
+
+interface Clause {
+  readonly sql: string
+  readonly params: ReadonlyArray<string | number>
+}
+
+/** A film of one of the Climas: the "Só de um Clima" test for those of tags
+ * and genres, and for those of popularity its IMDb votes above (conhecido)
+ * or below (desconhecido) the middle of the `[popularity]` log scale, where
+ * the Clima's pull changes sign. The squared votes against `low × high`
+ * keep the comparison in integers. */
+function moodClause(moods: ReadonlyArray<Mood>, weights: Weights): Clause {
+  const any: Clause[] = []
+  const membership = moods.filter((mood) => mood.popularity === null)
+  if (membership.length > 0) {
+    const { sql, params } = moodMembership(membership, weights)
+    any.push({ sql: `f.id IN (${sql})`, params })
+  }
+  const { votes_low: low, votes_high: high } = weights.popularity
+  for (const mood of moods.filter((m) => m.popularity !== null))
+    any.push({
+      sql: `f.votos * f.votos ${mood.popularity === 'known' ? '>' : '<'} ?`,
+      params: [low * high],
+    })
+  return {
+    sql: `(${any.map((clause) => clause.sql).join(' OR ')})`,
+    params: any.flatMap((clause) => clause.params),
+  }
+}
+
+/** The WHERE clause of the filters, with its parameters. */
+function filtersOf(
+  request: BrowseRequest,
+  person: string | null,
+  clauses: ReadonlyArray<Clause>,
+): { where: string[]; params: Array<string | number> } {
+  const where = clauses.map((clause) => clause.sql)
+  const params = clauses.flatMap((clause) => clause.params)
+  const genres = request.genres ?? []
+  if (genres.length > 0) {
+    where.push(
+      `f.id IN (SELECT filme_id FROM generos_imdb
+         WHERE genero IN (${genres.map(() => '?').join(', ')}))`,
+    )
+    params.push(...genres)
+  }
+  if (request.since !== undefined) {
+    where.push('f.ano >= ?')
+    params.push(request.since)
+  }
+  if (request.until !== undefined) {
+    where.push('f.ano <= ?')
+    params.push(request.until)
+  }
+  if (request.country !== undefined) {
+    where.push(
+      `f.id IN (SELECT filme_id FROM arestas
+         WHERE entidade_id = ? AND predicado = 'pais')`,
+    )
+    params.push(request.country)
+  }
+  if (request.language !== undefined) {
+    where.push(
+      'f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = ?)',
+    )
+    params.push(request.language)
+  }
+  if (request.minRating !== undefined) {
+    where.push('f.nota_imdb >= ?')
+    params.push(request.minRating)
+  }
+  if (request.minVotes !== undefined) {
+    where.push('f.votos >= ?')
+    params.push(request.minVotes)
+  }
+  if (person !== null && request.seen !== undefined) {
+    where.push(
+      `${request.seen === 'seen' ? '' : 'NOT '}EXISTS (
+         SELECT 1 FROM ja_vistos j WHERE j.pessoa = ? AND j.filme_id = f.id)`,
+    )
+    params.push(person)
+  }
+  if (person !== null && request.onWatchlist === true) {
+    // The Watchlist signal's: a film she has seen is no longer on it.
+    where.push(
+      `EXISTS (SELECT 1 FROM watchlist w WHERE w.pessoa = ? AND w.filme_id = f.id)
+       AND NOT EXISTS (SELECT 1 FROM ja_vistos j WHERE j.pessoa = ? AND j.filme_id = f.id)`,
+    )
+    params.push(person, person)
+  }
+  return { where, params }
+}
+
+/** The Climas' clause, or null with none asked. Fails `invalid_usage` on a
+ * name outside the vocabulary. */
+const moodsOf = (
+  names: ReadonlyArray<string> | undefined,
+): Effect.Effect<Clause | null, EngineError, Environment> =>
+  Effect.gen(function* () {
+    if (names === undefined || names.length === 0) return null
+    const { moods, warnings } = yield* resolveMoods(names)
+    if (warnings.length > 0) return yield* invalid(warnings.join(' '))
+    return moodClause(moods, (yield* Environment).weights)
+  })
+
+/** The request's checks and its cursor. */
+const checked = (
+  request: BrowseRequest,
+): Effect.Effect<
+  { sort: BrowseSort; limit: number; after: Cursor | null },
+  EngineError
+> =>
+  Effect.gen(function* () {
+    const sort = request.sort ?? 'votes'
+    if (!BROWSE_SORTS.includes(sort))
+      return yield* invalid(`a ordem é uma de: ${BROWSE_SORTS.join(', ')}`)
+    const limit = request.limit ?? BROWSE_LIMIT
+    if (!Number.isInteger(limit) || limit < 1 || limit > BROWSE_LIMIT_MAX)
+      return yield* invalid(`o limite da página vai de 1 a ${BROWSE_LIMIT_MAX}`)
+    if (
+      !isCount(request.minVotes) ||
+      !isCount(request.since) ||
+      !isCount(request.until) ||
+      (request.minRating !== undefined &&
+        !(request.minRating >= 0 && request.minRating <= 10))
+    )
+      return yield* invalid(
+        'os anos e os votos são inteiros, e a nota mínima vai de 0 a 10',
+      )
+    const after =
+      request.cursor === undefined ? null : decodeCursor(request.cursor, sort)
+    if (request.cursor !== undefined && after === null)
+      return yield* invalid('o cursor não é de uma página desta ordem')
+    return { sort, limit, after }
+  })
+
+type SqlRow = Parameters<typeof text>[0]
+
+/** A film of the order, with its place in it. */
+interface Row {
+  readonly id: string
+  readonly position: Position
+  readonly row: SqlRow
+}
+
+/** The filtered films in the order, after `after`, up to `n`. */
+const rowsAfter =
+  (sort: BrowseSort, where: ReadonlyArray<string>, params: Params) =>
+  (after: Position | null, n: number) => {
+    const { key, desc } = SORT_KEY[sort]
+    const page = [...where]
+    const pageParams = [...params]
+    if (after !== null) {
+      page.push(`(${key} ${desc ? '<' : '>'} ? OR (${key} = ? AND f.id > ?))`)
+      pageParams.push(after.key, after.key, after.id)
+    }
+    return Effect.gen(function* () {
+      const rows = yield* (yield* Sqlite).read((db) =>
+        db.all(
+          `SELECT f.id, f.titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos,
+                    ${key} AS chave
+             FROM filmes f
+             ${page.length === 0 ? '' : `WHERE ${page.join(' AND ')}`}
+             ORDER BY chave ${desc ? 'DESC' : 'ASC'}, f.id
+             LIMIT ?`,
+          ...pageParams,
+          n,
+        ),
+      )
+      return rows.map((row): Row => ({
+        row,
+        id: text(row, 'id'),
+        position: { key: row.chave as number | string, id: text(row, 'id') },
+      }))
+    })
+  }
+
+type Params = ReadonlyArray<string | number>
+
+/** The page's films, with their IMDb genres. */
+const filmsOf = (rows: ReadonlyArray<Row>) =>
+  Effect.gen(function* () {
+    const ids = rows.map((row) => row.id)
+    const genres =
+      ids.length === 0
+        ? new Map<string, string[]>()
+        : yield* (yield* Sqlite).read((db) => imdbGenresOf(db, ids))
+    return rows.map(({ id, row }): BrowseFilm => ({
+      id,
+      title: text(row, 'titulo'),
+      year: numOrNull(row, 'ano'),
+      runtime: numOrNull(row, 'duracao_min'),
+      rating: numOrNull(row, 'nota_imdb'),
+      votes: num(row, 'votos'),
+      genres: genres.get(id) ?? [],
+    }))
+  })
+
+const countOf = (where: ReadonlyArray<string>, params: Params) =>
+  Effect.gen(function* () {
+    const counted = yield* (yield* Sqlite).read((db) =>
+      db.get(
+        `SELECT count(*) AS n FROM filmes f
+         ${where.length === 0 ? '' : `WHERE ${where.join(' AND ')}`}`,
+        ...params,
+      ),
+    )
+    return Number(counted?.n ?? 0)
+  })
+
+const positionOf = (cursor: Cursor | null): Position | null =>
+  cursor === null ? null : { key: cursor[1], id: cursor[2] }
+
+/** How a page of one order is fetched and its cursor written. */
+interface Pager {
+  readonly fetch: ReturnType<typeof rowsAfter>
+  readonly cursorOf: (at: Position, looked?: number) => string
+  readonly limit: number
+  readonly after: Cursor | null
+}
+
+/** A page of the plain order: the next `limit` films. */
+const plainPage = ({ fetch, cursorOf, limit, after }: Pager) =>
+  Effect.gen(function* () {
+    const rows = yield* fetch(positionOf(after), limit + 1)
+    const shown = rows.slice(0, limit)
+    const last = shown.at(-1)
+    return {
+      films: yield* filmsOf(shown),
+      next:
+        rows.length > limit && last !== undefined
+          ? cursorOf(last.position)
+          : null,
+    }
+  })
+
+/** A page under the streaming filter: the walk from the cursor on, and
+ * how far the pages looked. */
+const servicesPage = (
+  services: ReadonlySet<number>,
+  { fetch, cursorOf, limit, after }: Pager,
+) =>
+  Effect.gen(function* () {
+    const before = after?.length === 4 ? after[3] : 0
+    const reach = (yield* Environment).weights.watch_providers.reach
+    const walk = yield* walkServices(
+      services,
+      { limit, reach },
+      positionOf(after),
+      fetch,
+    )
+    const looked = before + walk.looked
+    return {
+      films: yield* filmsOf(walk.kept),
+      next: walk.next === null ? null : cursorOf(walk.next, looked),
+      streaming: { looked, stopped: walk.stopped },
+    }
+  })
+
+/** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
+ * a negative minimum, a Clima outside the vocabulary, a curated list or an
+ * award outside the config, a service that is
+ * not a TMDB provider id or a cursor that is not this sort's, and
+ * `unknown_person` on a name of no one. */
+export const browseCatalog = (
+  request: BrowseRequest,
+): Effect.Effect<
+  BrowsePage,
+  EngineError | SqliteError,
+  Sqlite | DataStore | Environment | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    const { sort, limit, after } = yield* checked(request)
+    const services = yield* servicesOf(request.services)
+    const person =
+      request.seen !== undefined || request.onWatchlist === true
+        ? (yield* resolvePerson(request.person ?? 'dono')).slug
+        : null
+    const moods = yield* moodsOf(request.moods)
+    const { where, params } = filtersOf(request, person, [
+      ...(moods === null ? [] : [moods]),
+      ...(yield* shelfClauses(request)),
+    ])
+    const total = yield* countOf(where, params)
+    const pager: Pager = {
+      fetch: rowsAfter(sort, where, params),
+      cursorOf: (at, looked) =>
+        encodeCursor(
+          looked === undefined
+            ? [sort, at.key, at.id]
+            : [sort, at.key, at.id, looked],
+        ),
+      limit,
+      after,
+    }
+    if (services === null) return { ...(yield* plainPage(pager)), total }
+    const page = (yield* streamingOn)
+      ? yield* servicesPage(services, pager)
+      : yield* plainPage(pager)
+    return { ...page, total, warnings: yield* (yield* Run).warnings }
+  })
+
+const options = (
+  db: Connection,
+  sql: string,
+  label: (row: { id: string; rotulo: string }) => string = (row) => row.rotulo,
+): Effect.Effect<BrowseOption[], SqliteError> =>
+  Effect.map(db.all(sql), (rows) =>
+    rows
+      .map((row) => ({
+        id: text(row, 'id'),
+        label: label({ id: text(row, 'id'), rotulo: text(row, 'rotulo') }),
+        films: num(row, 'n'),
+      }))
+      .sort(
+        (a, b) => b.films - a.films || a.label.localeCompare(b.label, 'pt'),
+      ),
+  )
+
+/** The values of the Galeria's filters that some film has, with how many:
+ * the IMDb genres, the countries and the original languages, labelled in
+ * Portuguese, the Climas, and the shelves: the curated lists, the awards
+ * and the top rated (#658). */
+export const browseOptions: Effect.Effect<
+  BrowseOptions,
+  EngineError | SqliteError,
+  Sqlite | Environment
+> = Effect.gen(function* () {
+  const moods = (yield* readMoods).map((mood) => mood.name)
+  const services = yield* browseServices
+  const sqlite = yield* Sqlite
+  return yield* sqlite.read((db) =>
+    Effect.gen(function* () {
+      const genres = yield* options(
+        db,
+        `SELECT genero AS id, genero AS rotulo, count(DISTINCT filme_id) AS n
+           FROM generos_imdb GROUP BY genero`,
+        (row) => genreInPortuguese(row.id),
+      )
+      const countries = yield* options(
+        db,
+        `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
+           FROM (SELECT entidade_id AS id, count(DISTINCT filme_id) AS n
+                 FROM arestas WHERE predicado = 'pais' GROUP BY entidade_id) c
+           JOIN entidades e ON e.id = c.id
+           LEFT JOIN rotulos_wikidata r ON r.item = c.id`,
+      )
+      const languages = yield* options(
+        db,
+        `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
+           FROM idiomas_originais GROUP BY idioma_id`,
+      )
+      const shelves = yield* shelfOptions(db)
+      return { genres, countries, languages, moods, services, ...shelves }
+    }),
+  )
+})

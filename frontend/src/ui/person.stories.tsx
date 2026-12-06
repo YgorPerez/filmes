@@ -180,6 +180,18 @@ export const AnotherPerson: Story = {
   },
 }
 
+/** Below the ruler's minimum: the rating mode for her (#571). */
+export const AnotherPersonBelowMinimum: Story = {
+  args: { page: { ...IARA, ratingMode: true } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', {
+        name: PERSON.notes.ratingMode('Iara'),
+      }),
+    ).toHaveAttribute('href', '/galeria/avaliar?pessoa=iara')
+  },
+}
+
 /** With her own Escala, what she rates above her median, under the Notas
  * (#404). */
 export const AnotherPersonWithTasteAnalysis: Story = {
@@ -202,6 +214,7 @@ export const MyTaste: Story = {
     start: {
       setup: {
         ratings: 30,
+        fewRatings: false,
         steps: STEPS.map((step) => ({
           step,
           done: step === 'taste',

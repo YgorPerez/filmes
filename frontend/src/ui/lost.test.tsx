@@ -33,6 +33,17 @@ describe('NotFound', () => {
     ).toHaveProperty('pathname', '/sessoes')
   })
 
+  it('for a Casa she is not in, says no more than for one that does not exist', () => {
+    render(<NotFound what="household" />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      'Essa Casa não está na prateleira',
+    )
+    expect(screen.getByRole('link', { name: 'Ver as Casas' })).toHaveProperty(
+      'pathname',
+      '/casas',
+    )
+  })
+
   it('alone, leads in through Entrar, names no Sessão and ends with the credits', () => {
     render(
       <OutsideShell>

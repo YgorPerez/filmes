@@ -36,6 +36,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
     return date && `Sessão de ${weekdayDate(date)}`
   },
   '/_owner/sessoes/$sessao/contar': 'Contar como foi',
+  '/_owner/galeria/': 'Galeria',
   '/_owner/pessoas/': 'Pessoas',
   '/_owner/pessoas/$pessoa/': (data) => text(read(data, 'page', 'name')),
   '/_owner/pessoas/$pessoa/importar': (data) => {
@@ -44,6 +45,9 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   },
   '/_owner/filme/$id': (data) => text(read(data, 'page', 'title')),
   '/_owner/nome/$id': (data) => text(read(data, 'page', 'name')),
+  '/_owner/casas/': 'Casas',
+  '/_owner/casas/nova': 'Nova Casa',
+  '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
   '/_owner/meu-gosto/': 'Meu gosto',
   '/_owner/meu-gosto/notas': 'Dar notas',
   '/_owner/meu-gosto/importar': 'Importar',

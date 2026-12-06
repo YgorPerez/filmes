@@ -35,6 +35,7 @@ const SET_UP: HomeData = {
   setup: {
     steps: steps({ taste: 'done', import: 'skipped', connector: 'done' }),
     ratings: 12,
+    fewRatings: true,
   },
   latest: null,
   mcpUrl: 'https://cinema.example/mcp',
@@ -69,7 +70,10 @@ const show = (home: Partial<HomeData> = {}) =>
 const guiding = (
   state: Parameters<typeof steps>[0] = {},
   ratings = 4,
-): Partial<HomeData> => ({ setup: { steps: steps(state), ratings } })
+  fewRatings = true,
+): Partial<HomeData> => ({
+  setup: { steps: steps(state), ratings, fewRatings },
+})
 
 const link = (name: string | RegExp) => screen.getByRole('link', { name })
 const href = (name: string | RegExp) => link(name).getAttribute('href')
@@ -133,101 +137,97 @@ describe('Home', () => {
 
 const card = () => screen.getByRole('region', { name: 'Última Sessão' })
 
-describe('Home, Como foi? (#546)', () => {
-  const STALE = [
-    {
-      id: SESSION.id,
-      date: SESSION.date,
-      attendees: ['bruno', 'teo'],
-      tonight: null,
-    },
-  ]
+const STALE = [
+  {
+    id: SESSION.id,
+    date: SESSION.date,
+    attendees: ['bruno', 'teo'],
+    tonight: null,
+  },
+]
 
-  it('asks first how each stale Sessão went, and not again in its stub', () => {
-    const { container } = show({ latest: SESSION, stale: STALE })
-    const asked = screen.getByRole('region', { name: 'Sessões para contar' })
-    expect(within(asked).getByRole('heading').textContent).toBe(
-      'Como foi a Sessão de Ontem?',
-    )
-    expect(container.innerHTML.indexOf('Como foi')).toBeLessThan(
-      container.innerHTML.indexOf('Pedir filme'),
-    )
-    expect(card().textContent).not.toContain('Falta contar como foi')
-    expect(
-      screen.getAllByRole('link', { name: 'Contar como foi' }),
-    ).toHaveLength(1)
-  })
+it('asks first how each stale Sessão went, and not again in its stub (#546)', () => {
+  const { container } = show({ latest: SESSION, stale: STALE })
+  const asked = screen.getByRole('region', { name: 'Sessões para contar' })
+  expect(within(asked).getByRole('heading').textContent).toBe(
+    'Como foi a Sessão de Ontem?',
+  )
+  expect(container.innerHTML.indexOf('Como foi')).toBeLessThan(
+    container.innerHTML.indexOf('Pedir filme'),
+  )
+  expect(card().textContent).not.toContain('Falta contar como foi')
+  expect(screen.getAllByRole('link', { name: 'Contar como foi' })).toHaveLength(
+    1,
+  )
 })
 
-describe('Home, the latest Sessão', () => {
-  it('shows it under "pedir filme", with its films and the way to tell how it went', () => {
-    const { container } = show({ latest: SESSION })
-    expect(
-      within(card()).getByRole('link', { name: /Última Sessão/ }),
-    ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
-    expect(card().textContent).toContain('Ontem · Você e Teo')
-    expect(card().textContent).toContain('algo leve')
-    expect(card().textContent).toContain('Falta contar como foi')
-    expect(
-      within(card()).getByRole('link', { name: 'Contar como foi' }),
-    ).toHaveProperty('pathname', '/sessoes/2026-11-21-1/contar')
-    const html = container.innerHTML
-    expect(html.indexOf('Pedir filme')).toBeLessThan(
-      html.indexOf('Última Sessão'),
-    )
-  })
+it('shows it under "pedir filme", with its films and the way to tell how it went', () => {
+  const { container } = show({ latest: SESSION })
+  expect(
+    within(card()).getByRole('link', { name: /Última Sessão/ }),
+  ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
+  expect(card().textContent).toContain('Ontem · Você e Teo')
+  expect(card().textContent).toContain('algo leve')
+  expect(card().textContent).toContain('Falta contar como foi')
+  expect(
+    within(card()).getByRole('link', { name: 'Contar como foi' }),
+  ).toHaveProperty('pathname', '/sessoes/2026-11-21-1/contar')
+  const html = container.innerHTML
+  expect(html.indexOf('Pedir filme')).toBeLessThan(
+    html.indexOf('Última Sessão'),
+  )
+})
 
-  it('keeps the last word of "Viram algum?" off a line of its own (#345)', () => {
-    show({ latest: SESSION })
-    expect(
-      within(card()).getByText('Viram algum? Conte qual e o que cada um achou.')
-        .className,
-    ).toContain('text-pretty')
-  })
+it('keeps the last word of "Viram algum?" off a line of its own (#345)', () => {
+  show({ latest: SESSION })
+  expect(
+    within(card()).getByText('Viram algum? Conte qual e o que cada um achou.')
+      .className,
+  ).toContain('text-pretty')
+})
 
-  it('makes each film a link to its card in the Cartaz, with its cover when there is one', () => {
-    show({
-      latest: SESSION,
-      covers: { tt1: 'https://image.example/tt1.jpg', tt2: null },
-    })
-    const films = within(card()).getByRole('list', { name: 'Filmes da Sessão' })
-    const links = within(films).getAllByRole('link')
-    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['1O Farol de Areia', '/sessoes/2026-11-21-1#filme-tt1'],
-      ['2Maré Baixa', '/sessoes/2026-11-21-1#filme-tt2'],
-    ])
-    expect(links[0]?.querySelector('img')?.getAttribute('src')).toBe(
-      'https://image.example/tt1.jpg',
-    )
-    expect(links[1]?.querySelector('img')).toBeNull()
+it('makes each film a link to its card in the Cartaz, with its cover when there is one', () => {
+  show({
+    latest: SESSION,
+    covers: { tt1: 'https://image.example/tt1.jpg', tt2: null },
   })
+  const films = within(card()).getByRole('list', { name: 'Filmes da Sessão' })
+  const links = within(films).getAllByRole('link')
+  expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['1O Farol de Areia', '/sessoes/2026-11-21-1#filme-tt1'],
+    ['2Maré Baixa', '/sessoes/2026-11-21-1#filme-tt2'],
+  ])
+  expect(links[0]?.querySelector('img')?.getAttribute('src')).toBe(
+    'https://image.example/tt1.jpg',
+  )
+  expect(links[1]?.querySelector('img')).toBeNull()
+})
 
-  it('drops a cover that fails to load, keeping the slot so the numbers line up', () => {
-    show({
-      latest: SESSION,
-      covers: { tt1: 'https://image.example/tt1.jpg', tt2: null },
-    })
-    const films = within(card()).getByRole('list', { name: 'Filmes da Sessão' })
-    const [first, second] = within(films).getAllByRole('link')
-    const img = first?.querySelector('img')
-    fireEvent.error(img!)
-    expect(first?.querySelector('img')).toBeNull()
-    expect(first?.firstElementChild?.className).toBe(
-      second?.firstElementChild?.className,
-    )
+it('drops a cover that fails to load, keeping the slot so the numbers line up', () => {
+  show({
+    latest: SESSION,
+    covers: { tt1: 'https://image.example/tt1.jpg', tt2: null },
   })
+  const films = within(card()).getByRole('list', { name: 'Filmes da Sessão' })
+  const [first, second] = within(films).getAllByRole('link')
+  const img = first?.querySelector('img')
+  fireEvent.error(img!)
+  expect(first?.querySelector('img')).toBeNull()
+  expect(first?.firstElementChild?.className).toBe(
+    second?.firstElementChild?.className,
+  )
+})
 
-  it('on the night it was made, leads back to the Cartaz first, and the Feedback is a link', () => {
-    show({ latest: SESSION, today: '2026-11-21' })
-    expect(card().textContent).toContain('Hoje · Você e Teo')
-    expect(
-      within(card()).getByRole('link', { name: 'Ver o Cartaz' }),
-    ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
-    expect(card().textContent).not.toContain('Falta contar como foi')
-    expect(
-      within(card()).getByRole('link', { name: 'Contar como foi' }),
-    ).toBeTruthy()
-  })
+it('on the night it was made, leads back to the Cartaz first, and the Feedback is a link', () => {
+  show({ latest: SESSION, today: '2026-11-21' })
+  expect(card().textContent).toContain('Hoje · Você e Teo')
+  expect(
+    within(card()).getByRole('link', { name: 'Ver o Cartaz' }),
+  ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
+  expect(card().textContent).not.toContain('Falta contar como foi')
+  expect(
+    within(card()).getByRole('link', { name: 'Contar como foi' }),
+  ).toBeTruthy()
 })
 
 describe('Home, the latest Sessão, its date and what comes next', () => {
@@ -263,96 +263,112 @@ describe('Home, the latest Sessão, its date and what comes next', () => {
   })
 })
 
-describe('Home, the setup guide', () => {
-  it('lists two steps, each with its state, under what the guide buys her', () => {
-    show(guiding({ taste: 'done', import: 'skipped' }, 12))
-    const region = guide()!
-    expect(
-      within(region)
-        .getAllByRole('heading', { level: 3 })
-        .map((h) => h.textContent),
-    ).toEqual(['Meu gostofeito, 12 notas', 'Conector no Claude, falta fazer'])
-    expect(within(region).queryByRole('progressbar')).toBeNull()
-  })
+it('lists two steps, each with its state, under what the guide buys her', () => {
+  show(guiding({ taste: 'done', import: 'skipped' }, 12))
+  const region = guide()!
+  expect(
+    within(region)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent),
+  ).toEqual(['Meu gostofeito, 12 notas', 'Conector no Claude, falta fazer'])
+  expect(within(region).queryByRole('progressbar')).toBeNull()
+})
 
-  it('says what Meu gosto buys her only while it is pending', () => {
-    show(guiding())
-    expect(guide()!.textContent).toContain('a lista sai só com palpites')
-    cleanup()
-    show(guiding({ taste: 'done' }, 12))
-    expect(guide()!.textContent).not.toContain('palpites')
-    cleanup()
-    show(guiding({ taste: 'skipped' }))
-    expect(guide()!.textContent).not.toContain('palpites')
-  })
+it('says what Meu gosto buys her only while it is pending', () => {
+  show(guiding())
+  expect(guide()!.textContent).toContain('a lista sai só com palpites')
+  cleanup()
+  show(guiding({ taste: 'done' }, 12))
+  expect(guide()!.textContent).not.toContain('palpites')
+  cleanup()
+  show(guiding({ taste: 'skipped' }))
+  expect(guide()!.textContent).not.toContain('palpites')
+})
 
-  it('gives Meu gosto both ways to do it, and each pending step a "pular"', () => {
-    show(guiding())
-    const region = guide()!
-    const skips = region.querySelectorAll('form[action="/inicio/pular"]')
-    expect(
-      [...skips].map((form) => [
-        form.getAttribute('method'),
-        form.querySelector<HTMLInputElement>('input[name="passo"]')?.value,
-      ]),
-    ).toEqual([
-      ['post', 'taste'],
-      ['post', 'connector'],
-    ])
-    expect(
-      screen.getByRole('button', { name: 'Pular: Meu gosto' }),
-    ).toBeTruthy()
-    expect(href('Dar notas')).toBe('/meu-gosto/notas')
-    expect(href('Importar')).toBe('/meu-gosto/importar')
-  })
+it('gives Meu gosto both ways to do it, and each pending step a "pular"', () => {
+  show(guiding())
+  const region = guide()!
+  const skips = region.querySelectorAll('form[action="/inicio/pular"]')
+  expect(
+    [...skips].map((form) => [
+      form.getAttribute('method'),
+      form.querySelector<HTMLInputElement>('input[name="passo"]')?.value,
+    ]),
+  ).toEqual([
+    ['post', 'taste'],
+    ['post', 'connector'],
+  ])
+  expect(screen.getByRole('button', { name: 'Pular: Meu gosto' })).toBeTruthy()
+  expect(href('Importar')).toBe('/meu-gosto/importar')
+})
 
-  it('says what the connector is even behind Meu gosto, and folds how to add it', async () => {
-    const { container } = show(guiding())
-    expect(screen.getByRole('img', { name: '4 de 10 Notas' })).toBeTruthy()
-    expect(container.textContent).toContain(
-      'Para pedir filme conversando com o Claude',
-    )
-    expect(container.textContent).not.toContain('https://cinema.example/mcp')
-    expect(orange(container)).toHaveLength(1)
-    expect(orange(container)[0]?.textContent).toBe('Pedir filme')
-    // Closed, "Pular" sits beside the toggle.
-    const opener = screen.getByRole('button', { name: 'Ver como conectar' })
-    expect(opener.getAttribute('aria-expanded')).toBe('false')
-    expect(
-      opener.parentElement?.querySelector('input[value="connector"]'),
-    ).toBeTruthy()
-    await userEvent.click(opener)
-    expect(container.textContent).toContain('https://cinema.example/mcp')
-    const body = container.querySelector('#como-conectar')!
-    expect(document.activeElement).toBe(body)
-    // Open, "Fechar" comes last, after Copiar endereço and Pular.
-    const row = screen.getByRole('button', { name: 'Fechar' }).parentElement!
-    expect(
-      [...row.querySelectorAll('button')].map((b) => b.textContent),
-    ).toEqual(['Copiar endereço', 'Pular', 'Fechar'])
-    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
-    expect(container.textContent).not.toContain('https://cinema.example/mcp')
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: 'Ver como conectar' }),
-    )
-  })
+it('sends a Dono below the minimum of the ruler to the rating mode (#571)', () => {
+  show(guiding())
+  expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
+  expect(screen.queryByRole('link', { name: 'Dar notas' })).toBeNull()
+  cleanup()
+  // Meu gosto done with 12 Notas, still below the minimum.
+  show(guiding({ taste: 'done' }, 12))
+  expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
+})
 
-  it('folds the connector once she has a Sessão, even as the only step left', () => {
-    const { container } = show({
-      ...guiding({ taste: 'done' }, 12),
-      latest: SESSION,
-    })
-    expect(
-      screen.getByRole('button', { name: 'Ver como conectar' }),
-    ).toBeTruthy()
-    expect(container.textContent).not.toContain('Este passo se marca sozinho')
-  })
+it('keeps "Dar notas" from the minimum of the ruler on (#571)', () => {
+  show(guiding({}, 4, false))
+  expect(href('Dar notas')).toBe('/meu-gosto/notas')
+  expect(
+    screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
+  ).toBeNull()
+  cleanup()
+  show(guiding({ taste: 'done' }, 25, false))
+  expect(
+    screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
+  ).toBeNull()
+})
 
-  it('at zero Notas, says how long it takes instead of ten empty dots', () => {
-    show(guiding({}, 0))
-    expect(screen.queryByRole('img', { name: /de 10 Notas/ })).toBeNull()
-    expect(guide()!.textContent).toContain('Leva uns 2 minutos.')
+it('says what the connector is even behind Meu gosto, and folds how to add it', async () => {
+  const { container } = show(guiding())
+  expect(screen.getByRole('img', { name: '4 de 10 Notas' })).toBeTruthy()
+  expect(container.textContent).toContain(
+    'Para pedir filme conversando com o Claude',
+  )
+  expect(container.textContent).not.toContain('https://cinema.example/mcp')
+  expect(orange(container)).toHaveLength(1)
+  expect(orange(container)[0]?.textContent).toBe('Pedir filme')
+  // Closed, "Pular" sits beside the toggle.
+  const opener = screen.getByRole('button', { name: 'Ver como conectar' })
+  expect(opener.getAttribute('aria-expanded')).toBe('false')
+  expect(
+    opener.parentElement?.querySelector('input[value="connector"]'),
+  ).toBeTruthy()
+  await userEvent.click(opener)
+  expect(container.textContent).toContain('https://cinema.example/mcp')
+  const body = container.querySelector('#como-conectar')!
+  expect(document.activeElement).toBe(body)
+  // Open, "Fechar" comes last, after Copiar endereço and Pular.
+  const row = screen.getByRole('button', { name: 'Fechar' }).parentElement!
+  expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(
+    ['Copiar endereço', 'Pular', 'Fechar'],
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+  expect(container.textContent).not.toContain('https://cinema.example/mcp')
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Ver como conectar' }),
+  )
+})
+
+it('folds the connector once she has a Sessão, even as the only step left', () => {
+  const { container } = show({
+    ...guiding({ taste: 'done' }, 12),
+    latest: SESSION,
   })
+  expect(screen.getByRole('button', { name: 'Ver como conectar' })).toBeTruthy()
+  expect(container.textContent).not.toContain('Este passo se marca sozinho')
+})
+
+it('at zero Notas, says how long it takes instead of ten empty dots', () => {
+  show(guiding({}, 0))
+  expect(screen.queryByRole('img', { name: /de 10 Notas/ })).toBeNull()
+  expect(guide()!.textContent).toContain('Leva uns 2 minutos.')
 })
 
 describe('Home, the setup guide, the MCP URL and skipped steps', () => {

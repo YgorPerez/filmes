@@ -127,3 +127,22 @@ export const section = (page: Page, name: string) =>
 
 /** What the last action did (`role="status"`). */
 export const notice = (page: Page) => page.getByRole('status')
+
+/** A new Casa of Bruno's, named `name`, with `members` checked; logs Bruno
+ * in and gives the Casa's slug, from its page. */
+export async function newCasa(
+  page: Page,
+  name: string,
+  members: readonly string[] = [],
+) {
+  await loginAsBruno(page)
+  await page.goto('/casas/nova')
+  await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
+  for (const member of members)
+    await page.getByRole('checkbox', { name: member }).check()
+  await page.getByRole('button', { name: 'Criar Casa' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+  return decodeURIComponent(
+    new URL(page.url()).pathname.split('/').at(-1) ?? '',
+  )
+}

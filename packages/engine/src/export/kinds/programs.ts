@@ -6,6 +6,7 @@ const PREFIX = 'programs'
 export const programs: MyDataKind = {
   kind: 'programs',
   prefix: PREFIX,
-  about: 'programs/: os Programas que você salvou, com os Climas e as Restrições de cada um.',
+  about:
+    'programs/: os Programas que você salvou, com os Climas e as Restrições de cada um.',
   owns: byPerson(PREFIX),
 }

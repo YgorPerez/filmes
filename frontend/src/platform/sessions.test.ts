@@ -106,67 +106,67 @@ const BASIC: [string, string][] = [
 const parse = (fields: [string, string][]) =>
   parseSessionRequest(form([...BASIC, ...fields]))
 
-describe('parseSessionRequest', () => {
-  it('asks for no Série na ordem in its default mode, nor for a mode it does not offer', () => {
-    expect(parse([['serie', 'anterior']])).toEqual(parse([]))
-    expect(parse([['serie', 'sempre']])).toEqual(parse([]))
-    expect(parse([['serie', 'tanto-faz']])).toMatchObject({
-      ok: { seriesOrder: 'off' },
-    })
+it('asks for no Série na ordem in its default mode, nor for a mode it does not offer', () => {
+  expect(parse([['serie', 'anterior']])).toEqual(parse([]))
+  expect(parse([['serie', 'sempre']])).toEqual(parse([]))
+  expect(parse([['serie', 'tanto-faz']])).toMatchObject({
+    ok: { seriesOrder: 'off' },
   })
+})
 
-  it('reads every Restrição into the engine’s request', () => {
-    expect(
-      parse([
-        ['regra', 'de'],
-        ['de', 'iara'],
-        ['climas', 'leve'],
-        ['climas', 'pra rir'],
-        ['quantos', '4'],
-        ['pedido', ' eu e a Iara '],
-        ['duracao', '110'],
-        ['duracao-min', '80'],
-        ['desde', '1990'],
-        ['ate', '2010'],
-        ['idioma', 'pt'],
-        ['crianca', '0'],
-        ['gatilhos', 'animal morre, , aranhas'],
-        ['parecido', 'tt9000101, tt9000601'],
-        ['sem-ja-visto', 'sim'],
-        ['sem-lento', 'sim'],
-        ['sem-violencia', 'sim'],
-        ['sem-tristeza', 'sim'],
-        ['sem-climas', 'assustador, '],
-        ['nota-minima', '7.5'],
-        ['votos-minimos', '50000'],
-        ['serie', 'todos'],
-      ]),
-    ).toEqual({
-      ok: {
-        attendees: ['bruno', 'iara'],
-        rule: 'by',
-        by: 'iara',
-        moods: ['leve', 'pra rir'],
-        count: 4,
-        request: 'eu e a Iara',
-        maxDuration: 110,
-        minDuration: 80,
-        since: 1990,
-        until: 2010,
-        language: 'pt',
-        child: 0,
-        triggers: ['animal morre', 'aranhas'],
-        similar: ['tt9000101', 'tt9000601'],
-        unseen: true,
-        noSlow: true,
-        noViolence: true,
-        noSad: true,
-        noMoods: ['assustador'],
-        minRating: 7.5,
-        minVotes: 50000,
-        seriesOrder: 'all',
-      } satisfies SessionRequestForm,
-    })
+it('reads every Restrição into the engine’s request', () => {
+  expect(
+    parse([
+      ['regra', 'de'],
+      ['de', 'iara'],
+      ['climas', 'leve'],
+      ['climas', 'pra rir'],
+      ['quantos', '4'],
+      ['pedido', ' eu e a Iara '],
+      ['duracao', '110'],
+      ['duracao-min', '80'],
+      ['desde', '1990'],
+      ['ate', '2010'],
+      ['idioma', 'pt'],
+      ['crianca', '0'],
+      ['gatilhos', 'animal morre, , aranhas'],
+      ['parecido', 'tt9000101, tt9000601'],
+      ['sem-ja-visto', 'sim'],
+      ['sem-lento', 'sim'],
+      ['sem-violencia', 'sim'],
+      ['sem-tristeza', 'sim'],
+      ['so-das-listas', 'sim'],
+      ['sem-climas', 'assustador, '],
+      ['nota-minima', '7.5'],
+      ['votos-minimos', '50000'],
+      ['serie', 'todos'],
+    ]),
+  ).toEqual({
+    ok: {
+      attendees: ['bruno', 'iara'],
+      rule: 'by',
+      by: 'iara',
+      moods: ['leve', 'pra rir'],
+      count: 4,
+      request: 'eu e a Iara',
+      maxDuration: 110,
+      minDuration: 80,
+      since: 1990,
+      until: 2010,
+      language: 'pt',
+      child: 0,
+      triggers: ['animal morre', 'aranhas'],
+      similar: ['tt9000101', 'tt9000601'],
+      unseen: true,
+      noSlow: true,
+      noViolence: true,
+      noSad: true,
+      noMoods: ['assustador'],
+      minRating: 7.5,
+      minVotes: 50000,
+      watchlistOnly: true,
+      seriesOrder: 'all',
+    } satisfies SessionRequestForm,
   })
 })
 
@@ -881,6 +881,35 @@ describe('sessionsFromEngine, today’s open Session (#548)', () => {
           { person: 'iara', name: 'Iara', owner: false },
         ],
       })
+    } finally {
+      await engine.dispose()
+    }
+  })
+})
+
+describe('sessionsFromEngine, the rating mode for each Presente (#571)', () => {
+  it('marks who is below the minimum and may be rated for by the Dono who looks', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const people = async (viewer: string | null) =>
+        Object.fromEntries(
+          (
+            (await requestOptions(sessionsFromEngine(engine, viewer)))
+              ?.people ?? []
+          ).map((p) => [p.person, p.ratingMode ?? false]),
+        )
+      // Every Pessoa of the fixture has fewer than 20 Notas. A Dono rates
+      // only for herself: Vera is no one's to rate for but hers.
+      expect(await people('bruno')).toEqual({
+        bruno: true,
+        iara: true,
+        quim: true,
+        rosa: true,
+        teo: true,
+        vera: false,
+      })
+      expect((await people(null)).bruno).toBe(false)
     } finally {
       await engine.dispose()
     }
