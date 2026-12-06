@@ -172,6 +172,29 @@ describe('answer_billboard', () => {
     )
   })
 
+  test('a reply with painel: regenerates with that panel (#495)', async () => {
+    const { ok } = await connect(useFixture())
+    const first = await ok('recommend', { attendees: ['dono', 'iara'] })
+    const session = first.session.id
+
+    const reply = await ok('answer_billboard', {
+      session,
+      text: `#cartaz ${session} v1\npainel: popularity 5, era 4\n`,
+    })
+    assert.equal(reply.regenerate, true)
+    assert.deepEqual(reply.panel, { popularity: 5, era: 4 })
+
+    await ok('recommend', {
+      attendees: ['dono', 'iara'],
+      session,
+      keep: reply.keep,
+      panel: reply.panel,
+    })
+    const { billboard } = await ok('billboard', { session })
+    assert.equal(billboard.version, 2)
+    assert.deepEqual(billboard.panel, { popularity: 5, era: 4 })
+  })
+
   test('refills with comments only when the redo includes them', async () => {
     const { ok } = await connect(useFixture())
     const request = { attendees: ['dono'], count: 3 }

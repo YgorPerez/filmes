@@ -433,33 +433,38 @@ test('a name no Pessoa has says so', async ({ page }) => {
 })
 
 // The rating screen (#144), the Import's twin for a Dona with no Letterboxd
-// nor Trakt: she gives Notas from her Fila and from the search, passes a
-// film over, and Pronto writes them to her file in one go. Each project has
-// its own Dona, so the other tests never see her Notas.
-test('a Dona with no history rates from the Fila and the search, then Pronto', async ({
+// nor Trakt: the guide sends her to the Galeria's rating mode (#571), and
+// Dar notas keeps the search, where she rates two films and Pronto writes
+// them to her file in one go. Each project has its own Dona, so the other
+// tests never see her Notas.
+test('a Dona with no history is sent to the rating mode, and rates from the search', async ({
   page,
 }, info) => {
   const slug = `nina-${info.project.name}`
   const email = `${slug}@example.org`
   await addOwner(`Nina ${info.project.name}`, email)
   await loginAs(page, email)
-  await page.getByRole('link', { name: 'Dar notas' }).click()
-  await expect(page).toHaveURL(/\/meu-gosto\/notas$/)
+  await page.getByRole('link', { name: 'Avaliar o que já vi' }).click()
+  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+
+  await page.goto('/meu-gosto/notas')
+  await expect(
+    page.getByRole('link', { name: 'Avaliar o que já vi' }),
+  ).toHaveAttribute('href', '/galeria/avaliar')
+  await snap(page, info, 'notas')
 
   const card = page.getByRole('article', { name: 'Filme para dar Nota' })
-  await expect(card.getByRole('heading')).toHaveText('Pequenos Milagres')
-  await snap(page, info, 'notas')
-  await card.getByRole('button', { name: 'Nota 8' }).click()
-  await expect(card.getByRole('heading')).toHaveText('Casa Cheia')
-  await card.getByRole('button', { name: 'Não vi' }).click()
-  await expect(card.getByRole('heading')).not.toHaveText('Casa Cheia')
-
   const search = section(page, 'Buscar no Catálogo')
-  await search.getByRole('searchbox').fill('fronteira')
-  await search.getByRole('button', { name: 'Buscar' }).click()
-  await page.getByRole('link', { name: 'Dar nota a Fronteira (2008)' }).click()
-  await expect(card.getByRole('heading')).toHaveText('Fronteira')
-  await card.getByRole('button', { name: 'Nota 6' }).click()
+  const rate = async (query: string, film: string, rating: number) => {
+    await search.getByRole('searchbox').fill(query)
+    await search.getByRole('button', { name: 'Buscar' }).click()
+    await page.getByRole('link', { name: `Dar nota a ${film}` }).click()
+    await expect(card.getByRole('heading')).toHaveText(film.split(' (')[0]!)
+    await card.getByRole('button', { name: `Nota ${rating}` }).click()
+    await expect(card).toHaveCount(0)
+  }
+  await rate('fronteira', 'Fronteira (2008)', 6)
+  await rate('milagres', 'Pequenos Milagres (2019)', 8)
 
   const mine = section(page, 'Ainda não gravadas')
   await expect(mine.getByRole('listitem')).toHaveCount(2)
@@ -473,7 +478,9 @@ test('a Dona with no history rates from the Fila and the search, then Pronto', a
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(section(page, 'Ainda não gravadas')).toHaveCount(0)
   await page.getByRole('button', { name: 'Dar mais notas' }).click()
-  await expect(card.getByRole('heading')).not.toHaveText('Pequenos Milagres')
+  await expect(
+    page.getByRole('link', { name: 'Avaliar o que já vi' }),
+  ).toBeVisible()
   const view = await engineRun((engine) => engine.run(personView(slug)))
   expect(
     (view.ratings ?? [])

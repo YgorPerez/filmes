@@ -8,7 +8,7 @@ import { MODEL } from './billboard.fixture'
 import type { Marks } from './billboard-marks'
 import { ReplyBar, ReplyBox, SendButton, Status } from './billboard-reply'
 
-const NO_MARKS: Marks = { addition: '', moods: null, films: {} }
+const NO_MARKS: Marks = { addition: '', moods: null, panel: null, films: {} }
 
 /** The box with its marks held here, as the Cartaz holds them. */
 function Box({ kept }: { kept: boolean }) {

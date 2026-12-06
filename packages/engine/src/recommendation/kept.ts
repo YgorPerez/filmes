@@ -19,6 +19,7 @@
 //     {position, id, title, cause: 'veto', person: slug, text: 'the Veto as said'}
 //     {position, id, title, cause: 'min_rating', label: 'nota 6,5 no IMDb, abaixo de 7'}
 //     {position, id, title, cause: 'mood'}
+//     {position, id, title, cause: 'panel'}
 //
 // `position` is the film's number in the previous version. `seen` holds when
 // some Presente, of now or of the previous version, has a Já visto of the
@@ -35,6 +36,7 @@
 // Another Clima (#179) also replaces the whole list: whoever leaves without
 // being a Já vi nor swapped by the Dono has the `mood` cause. It stays
 // eligible: the Clima only pulls the order, and the film fell below the cut.
+// Another Painel (#481) too, with the `panel` cause.
 //
 // The film that comes back from the previous version does not get the "novo"
 // mark, kept or not.
@@ -54,7 +56,7 @@ import {
   engineOrder,
   isCautiousBet,
   shownFilms,
-  storedBet,
+  storedBets,
   type ShownFilm,
 } from '../sessions/file.ts'
 import { orderByRanking, rankSums } from '../sessions/votes.ts'
@@ -62,6 +64,7 @@ import { gesturedFilms } from '../sessions/seen-gestures.ts'
 import type { Candidate } from './candidates.ts'
 import type { Constraint, DropDetail } from './constraints.ts'
 import { constraintLabel } from './constraints/index.ts'
+import { nominatedBy, withNominated, type Nomination } from './nomination.ts'
 import type { UnseenBefore } from './constraints/series-order.ts'
 import { applyVetoes, type TagMinimums } from './vetoes.ts'
 
@@ -90,12 +93,19 @@ export interface Regenerate {
   /** The request asks for other Climas than the previous version's, which
    * also replaces the whole list. */
   readonly newMood: boolean
+  /** The request asks for another Painel than the previous version's
+   * (#481), which also replaces the whole list. */
+  readonly newPanel: boolean
   /** Film → who gave it a Vi e gostei / Vi e não gostei in the Session
    * (#378), waiting or not: a Já vi as the Cartaz's. */
   readonly gestured: ReadonlyMap<string, ReadonlyArray<string>>
-  /** The previous version's Aposta (#178), if any. */
-  readonly bet?: string
-  readonly cautiousBet?: boolean
+  /** The previous version's Apostas (#178, #488). */
+  readonly bets?: ReadonlyArray<string>
+  /** Those of them the Histórico de apostas made cautious. */
+  readonly cautiousBets?: ReadonlyArray<string>
+  /** Nominated film → who nominated it (#506). Each one is kept: in
+   * `positions`, at its number or the first free one. */
+  readonly nominated?: ReadonlyMap<string, ReadonlyArray<string>>
 }
 
 /** Why a film of the previous version left (an item of `dropped`, without
@@ -104,6 +114,7 @@ export type DropCause =
   | { readonly cause: 'seen'; readonly people: ReadonlyArray<string> }
   | { readonly cause: 'swapped' }
   | { readonly cause: 'mood' }
+  | { readonly cause: 'panel' }
   | RemovalCause
 
 /** Why a kept film was removed: a Restrição, a Veto or the minimum rating. */
@@ -141,11 +152,13 @@ export const rankKept = <A>(
 ): Regenerate => {
   const sums = regenerate.rankSums
   if (sums === undefined) return regenerate
-  const numbers = fixed
+  // Only what the Ordens rank moves: a nominated film keeps its number.
+  const ranked = fixed.filter((item) => sums.has(idOf(item)))
+  const numbers = ranked
     .map((item) => regenerate.positions.get(idOf(item)) ?? 0)
     .toSorted((p, q) => p - q)
   const positions = new Map(regenerate.positions)
-  orderByRanking(fixed, sums, idOf).forEach((item, i) =>
+  orderByRanking(ranked, sums, idOf).forEach((item, i) =>
     positions.set(idOf(item), numbers[i]!),
   )
   return { ...regenerate, positions }
@@ -154,6 +167,7 @@ export const rankKept = <A>(
 /** How a refazer regenerates: `keep`, the films asked to stay; `swapped`,
  * what the Dono swapped from the screen; `replacing`, the new Restrição
  * that replaces the whole list; `newMood`, whether the Climas changed;
+ * `newPanel`, whether the Painel changed;
  * `preservePositions`, whether each Mantido stays at its own number (an
  * edit of the Session) instead of the Votos ordering them. */
 export interface RegenerateOptions {
@@ -161,14 +175,25 @@ export interface RegenerateOptions {
   readonly swapped: ReadonlySet<string>
   readonly replacing: Constraint | undefined
   readonly newMood: boolean
+  readonly newPanel: boolean
   readonly preservePositions: boolean
+  /** The Session's open nominations (#506). */
+  readonly nominations?: ReadonlyArray<Nomination>
 }
 
 /** What stays and what was on the screen of the Session's current version,
  * and the warnings of the kept films that were not on it (`preparar`). */
 export const prepareRegenerate = (
   front: YamlMapping,
-  { keep, swapped, replacing, newMood, preservePositions }: RegenerateOptions,
+  {
+    keep,
+    swapped,
+    replacing,
+    newMood,
+    newPanel,
+    preservePositions,
+    nominations = [],
+  }: RegenerateOptions,
 ): { readonly regenerate: Regenerate; readonly warnings: string[] } => {
   const version = currentVersion(front)
   const screen = shownFilms(version)
@@ -180,8 +205,11 @@ export const prepareRegenerate = (
         `--manter ${id}: o filme não estava na versão anterior da Sessão; ficou de fora`,
     )
   const attendees = yamlToJson(version.get('attendees') ?? null)
-  const stored = storedBet(version)
-  const bet = stored?.get('id')
+  const stored = storedBets(version)
+  const bets = stored.map((film) => pyStrValue(film.get('id') ?? null))
+  const cautiousBets = stored
+    .filter(isCautiousBet)
+    .map((film) => pyStrValue(film.get('id') ?? null))
   const kept = keep.flatMap((id) => {
     const position = positions.get(id)
     return position === undefined ? [] : [[id, position] as const]
@@ -193,11 +221,12 @@ export const prepareRegenerate = (
         kept.map(([id]) => id),
       )
   const engine = engineOrder(version)
+  const nominated = nominatedBy(nominations)
   return {
     regenerate: {
       previous: screen,
       date: pyStrValue(version.get('date') ?? null),
-      positions: new Map(kept),
+      positions: withNominated(new Map(kept), nominated.keys()),
       ...(sums !== undefined && { rankSums: sums }),
       enginePositions: new Map(
         kept.map(([id, position]) => {
@@ -209,9 +238,11 @@ export const prepareRegenerate = (
       swapped,
       replacing,
       newMood,
+      newPanel,
       gestured: gesturedFilms(front),
-      ...(bet !== undefined && bet !== null && { bet: pyStrValue(bet) }),
-      ...(isCautiousBet(stored) && { cautiousBet: true }),
+      ...(bets.length > 0 && { bets }),
+      ...(cautiousBets.length > 0 && { cautiousBets }),
+      ...(nominated.size > 0 && { nominated }),
     },
     warnings,
   }
@@ -380,10 +411,26 @@ export const droppedFilms = (
         list.push({ ...base, ...byConstraint(regenerate.replacing) })
       else if (regenerate.newMood && !regenerate.swapped.has(film.id))
         list.push({ ...base, cause: 'mood' })
+      else if (regenerate.newPanel && !regenerate.swapped.has(film.id))
+        list.push({ ...base, cause: 'panel' })
       else list.push({ ...base, cause: 'swapped' })
     }
     return list
   })
+
+/** Why a nominated film did not enter (#506), as the reply says it:
+ * "Cais 3 tem o Veto de Iara (terror)". `name` gives a slug's name. */
+export const nominationRefusal = (
+  title: string,
+  cause: RemovalCause,
+  name: (slug: string) => string,
+): string => {
+  if (cause.cause === 'veto')
+    return `${title} tem o Veto de ${name(cause.person)} (${cause.text})`
+  if (cause.cause === 'constraint')
+    return `${title} não passa na Restrição ${cause.label ?? cause.constraint}`
+  return `${title}: ${cause.label}`
+}
 
 /** The warning of a kept film that left (`aviso`). */
 export const keptWarning = (

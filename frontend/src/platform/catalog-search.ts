@@ -6,9 +6,11 @@
 
 import {
   searchCatalog,
+  searchTags,
   type CatalogSearch,
   type Engine,
   type Outcome,
+  type TagMatch,
 } from '@filmes/engine'
 import type { CatalogScope } from '#/content/catalog-search'
 
@@ -20,18 +22,43 @@ export type SearchAnswer =
   | { readonly query: string; readonly found: CatalogSearch }
   | { readonly query: string; readonly refused: SearchRefusal }
 
-/** Searches as the screen's scope asks: films only, or every kind. */
-export async function catalogSearch(
-  run: Engine['run'],
+/** A search's answer from the engine's outcome. */
+function answerOf<A>(
   query: string,
-  scope: CatalogScope,
-): Promise<SearchAnswer> {
-  const outcome: Outcome<CatalogSearch> = await run(
-    searchCatalog({ query, ...(scope === 'films' && { kinds: ['film'] }) }),
-  )
+  outcome: Outcome<A>,
+): { query: string; found: A } | { query: string; refused: SearchRefusal } {
   if (outcome.exitCode === 0) return { query, found: outcome.output }
   const { code, message } = outcome.output.error
   if (code === 'invalid_usage') return { query, refused: 'curta' }
   console.error(`engine: ${code}: ${message}`)
   return { query, refused: 'indisponivel' }
+}
+
+/** Searches as the screen's scope asks: films only, or every kind. */
+export const catalogSearch = async (
+  run: Engine['run'],
+  query: string,
+  scope: CatalogScope,
+): Promise<SearchAnswer> =>
+  answerOf(
+    query,
+    await run(
+      searchCatalog({ query, ...(scope === 'films' && { kinds: ['film'] }) }),
+    ),
+  )
+
+/** The tag picker's search (#588): the tags and subgenres a request may
+ * name. */
+export type TagAnswer =
+  | { readonly query: string; readonly found: ReadonlyArray<TagMatch> }
+  | { readonly query: string; readonly refused: SearchRefusal }
+
+/** Searches the tag vocabulary (`searchTags`), as many as the picker
+ * lists. */
+export const tagSearch = async (
+  run: Engine['run'],
+  query: string,
+): Promise<TagAnswer> => {
+  const answer = answerOf(query, await run(searchTags({ query, limit: 8 })))
+  return 'found' in answer ? { query, found: answer.found.tags } : answer
 }

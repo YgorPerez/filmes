@@ -13,7 +13,7 @@ import { longestOf, makeReader, scan, type ReadingContext } from '../reader.ts'
 import { phraseOf, type Phrase, type Words } from '../words.ts'
 
 /** Whether one of `negations` starts before `i` in its clause. */
-const denied = (
+export const denied = (
   words: Words,
   i: number,
   negations: ReadonlyArray<Phrase>,

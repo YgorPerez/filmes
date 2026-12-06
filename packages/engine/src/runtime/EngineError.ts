@@ -56,6 +56,8 @@ export const ERROR_CODES = [
   'ambiguous_seen',
   'unknown_open_question',
   'ambiguous_open_question',
+  // A film on no Lista do filmes of hers (#564).
+  'unknown_watchlist',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -111,6 +113,12 @@ const ERROR_REASONS = [
   'name_required',
   'name_too_long',
   'not_guest',
+  // Taking off the Lista do filmes a film an import's watchlist has
+  // (#564, `invalid_usage`): it is removed at that service.
+  'imported_watchlist',
+  // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
+  // IMDb minimum keeps out; the message says which.
+  'nomination_refused',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

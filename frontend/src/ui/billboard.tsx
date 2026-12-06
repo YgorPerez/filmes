@@ -20,6 +20,7 @@ import {
   hasMarks,
   markCounts,
   markedFilms,
+  movedPanelWords,
   marksOf,
   withSwap,
   openStorage,
@@ -37,6 +38,11 @@ import { ShortfallStrip } from './billboard-shortfall'
 import { buttonVariants } from './kit/button-variants'
 import { SessionQr } from './session-qr'
 import { Dropped, Legend, PeopleLegend } from './billboard-top'
+import {
+  BillboardPanel,
+  BillboardPanelSummary,
+  PANEL_ID,
+} from './billboard-panel'
 import { BILLBOARD, titleKind } from './billboard.copy'
 import { BillboardKind, useTitleKind } from './billboard-kind'
 import { HandNote, ShelfLabel } from './kit/shelf-label'
@@ -283,6 +289,21 @@ function barMarks(billboard: BillboardModel, marks: Marks) {
       titleKind(billboard),
     ),
     moods: otherMoods(billboard, marks),
+    panel: movedPanelWords(billboard, marks),
+  }
+}
+
+/** Whether the Painel's fold is open: by the Dono's toggle, or once she
+ * moved a slider; the line on top opens it and scrolls to it (#495). */
+function usePanelFold(marks: Marks) {
+  const [open, setOpen] = useState<boolean | null>(null)
+  return {
+    open: open ?? marks.panel !== null,
+    setOpen,
+    show: () => {
+      setOpen(true)
+      document.getElementById(PANEL_ID)?.scrollIntoView?.({ block: 'start' })
+    },
   }
 }
 
@@ -308,7 +329,9 @@ function useBillboard({
     layout === 'inline' ? onExpand : undefined,
   )
   const copy = sending.failure === 'copy' ? text : null
+  const panel = usePanelFold(marks)
   return {
+    panel,
     message,
     setMessage,
     marks,
@@ -383,6 +406,13 @@ function BillboardBody({
 }: Props & { reply: Reply; replying: boolean }) {
   const fullscreen = layout === 'fullscreen'
   const { marks, qr } = reply
+  const panelLine = replying && (
+    <BillboardPanelSummary
+      billboard={billboard}
+      marks={marks}
+      onOpen={reply.panel.show}
+    />
+  )
   // What was marked, in a sentence ("1 Trocar e 1 Já vi"); the Clima
   // apart, in bold.
   const bar = replying && (
@@ -406,11 +436,12 @@ function BillboardBody({
       change={reply.change}
       canKeep={reply.canKeep}
       viewed={onSend !== undefined}
+      panel={reply.panel}
     />
   )
   if (fullscreen)
     return (
-      <FullscreenBody billboard={billboard} bar={bar} qr={qr}>
+      <FullscreenBody billboard={billboard} bar={bar} qr={qr} panel={panelLine}>
         {shelf}
       </FullscreenBody>
     )
@@ -420,6 +451,7 @@ function BillboardBody({
         billboard={billboard}
         shelf={shelf}
         qr={qr}
+        panel={panelLine}
         view={onSend !== undefined}
         after={after}
         request={request}
@@ -439,6 +471,7 @@ function BillboardTop({
   billboard: BillboardModel
   shelf: ReactNode
   qr: ReactNode
+  panel: ReactNode
   view: boolean
   after: ReactNode
   request: boolean
@@ -491,11 +524,14 @@ function FullscreenBody({
   billboard,
   bar,
   qr,
+  panel,
   children,
 }: {
   billboard: BillboardModel
   bar: ReactNode
   qr: ReactNode
+  /** The Painel's line, while a step is off its default (#495). */
+  panel: ReactNode
   children: ReactNode
 }) {
   const speech = billboard.request.speech
@@ -515,6 +551,7 @@ function FullscreenBody({
         </div>
       ))}
       {qr && <div className="flex">{qr}</div>}
+      {panel}
       <Standing billboard={billboard} block />
       {billboard.films.length > 0 && (
         <PeopleLegend billboard={billboard} named={linesOnTop(billboard)} />
@@ -530,15 +567,18 @@ function ViewTop({
   billboard,
   shelf,
   qr,
+  panel,
 }: {
   billboard: BillboardModel
   shelf: ReactNode
   qr: ReactNode
+  panel: ReactNode
 }) {
   return (
     <>
       <BillboardRequest billboard={billboard} compact="narrow" />
       {qr && <div className="flex">{qr}</div>}
+      {panel}
       <Standing billboard={billboard} block />
       <PeopleLegend billboard={billboard} named={linesOnTop(billboard)} />
       <Capped>{shelf}</Capped>
@@ -554,12 +594,15 @@ function PageTop({
   after,
   request,
   qr,
+  panel,
 }: {
   billboard: BillboardModel
   shelf: ReactNode
   after: ReactNode
   request: boolean
   qr: ReactNode
+  /** The Painel's line, while a step is off its default (#495). */
+  panel: ReactNode
 }) {
   return (
     <>
@@ -569,6 +612,7 @@ function PageTop({
           <Legend />
         </div>
         {qr && <div className="flex">{qr}</div>}
+        {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && <Dropped billboard={billboard} />}
       </div>
@@ -586,11 +630,13 @@ function Shelf({
   change,
   canKeep,
   viewed,
+  panel,
 }: {
   billboard: BillboardModel
   marks: Marks
   change: (next: Marks) => void
   canKeep: boolean
+  panel: ReturnType<typeof usePanelFold>
   /** In the MCP Apps view, inline, fullscreen or without one: under a
    * head that says where the version stands (`Standing`), as the web's
    * page is not. */
@@ -623,6 +669,17 @@ function Shelf({
           kept={canKeep}
           onAddition={(addition) => change({ ...marks, addition })}
           onMoods={(moods) => change({ ...marks, moods })}
+          panel={
+            billboard.panelSliders.length > 0 && (
+              <BillboardPanel
+                billboard={billboard}
+                marks={marks}
+                open={panel.open}
+                onOpen={panel.setOpen}
+                onPanel={(steps) => change({ ...marks, panel: steps })}
+              />
+            )
+          }
         />
       )}
     </>

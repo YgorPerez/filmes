@@ -43,7 +43,9 @@ import {
   swappedNow,
 } from '../recommendation/constraints/out-of-session.ts'
 import { prepareRegenerate, type Regenerate } from '../recommendation/kept.ts'
+import type { Nomination } from '../recommendation/nomination.ts'
 import { resolveMoods } from '../recommendation/moods.ts'
+import { resolvePanel, type Panel } from '../recommendation/panel.ts'
 import {
   rankRequest,
   requestCount,
@@ -80,6 +82,12 @@ import {
   type SessionRecommendation,
   type SessionRef,
 } from './open.ts'
+import {
+  checkNominator,
+  replacingHers,
+  setNominations,
+  storedNominations,
+} from './nominations.ts'
 import { readRefillComments, refillConstraints } from './refill-comments.ts'
 import { sessionRedoRequest } from './redo-request.ts'
 import { shortfallOf } from './shortfall.ts'
@@ -140,6 +148,29 @@ const otherMoods = (
     return names.length !== before.size || names.some((n) => !before.has(n))
   })
 
+/** The Painel's steps the current version kept (#481), off the default. */
+const storedPanel = (front: YamlMapping): Panel => {
+  const context = front.get('context')
+  const panel = isMapping(context) ? context.get('panel') : undefined
+  return panel !== undefined && pyTruthy(panel) && isMapping(panel)
+    ? (yamlToJson(panel) as Panel)
+    : {}
+}
+
+/** Whether `asked` is another Painel than the current version's: the steps
+ * off the default, slider by slider. */
+const otherPanel = (
+  front: YamlMapping,
+  asked: Panel | undefined,
+): Effect.Effect<boolean, EngineError, Environment> =>
+  Effect.gen(function* () {
+    const before: Readonly<Record<string, unknown>> = storedPanel(front)
+    const { steps } = yield* resolvePanel(asked)
+    const now: Readonly<Record<string, unknown>> = steps
+    const names = new Set([...Object.keys(before), ...Object.keys(now)])
+    return [...names].some((name) => before[name] !== now[name])
+  })
+
 /** The frontmatter after the refazer: the version that leaves goes to the
  * end of `versions`, and the top gets the new request and list. Returns
  * the new version's number. */
@@ -152,10 +183,20 @@ const redoFront = (
     readonly explicitSwaps: ReadonlyArray<string>
     readonly owner: string | undefined
     readonly today: string
+    readonly nominations: ReadonlyArray<Nomination> | undefined
   },
 ): number => {
   const { recommendation, context, swapped, explicitSwaps, owner, today } =
     input
+  if (input.nominations !== undefined) {
+    const refused = new Set(
+      (recommendation.refusedNominations ?? []).map((n) => n.id),
+    )
+    setNominations(
+      front,
+      input.nominations.filter((n) => !refused.has(n.film)),
+    )
+  }
   const previousSwaps = idsOf(front.get('swapped'))
   const [explicitSwap] = explicitSwaps
   if (owner !== undefined && explicitSwap && explicitSwaps.length === 1)
@@ -201,6 +242,7 @@ export const redoSession = (
   swapped: ReadonlySet<string>,
   explicitSwaps: ReadonlyArray<string>,
   expectedVersion?: number,
+  nominations?: ReadonlyArray<Nomination>,
 ): Effect.Effect<
   SessionRef,
   EngineError | SqliteError | GitError,
@@ -234,6 +276,7 @@ export const redoSession = (
             explicitSwaps,
             owner,
             today,
+            nominations,
           })
           yield* syncSession(db, id, front)
           yield* writeSession(
@@ -263,6 +306,7 @@ const prepareRedo = (
     readonly asking: RecommendSessionRequest
     readonly asked: ReadonlyArray<Constraint>
     readonly expectedVersion: number | undefined
+    readonly nominations: ReadonlyArray<Nomination>
   },
 ) =>
   Effect.gen(function* () {
@@ -275,11 +319,14 @@ const prepareRedo = (
       storedIn(front),
     )[0]
     const newMood = yield* otherMoods(front, asking.moods)
-    if ((replacing !== undefined || newMood) && keep.length > 0) {
+    const newPanel = yield* otherPanel(front, asking.panel)
+    if ((replacing !== undefined || newMood || newPanel) && keep.length > 0) {
       const why =
-        replacing === undefined
-          ? 'o Clima novo'
-          : (constraintLabel(replacing.stored()) ?? '')
+        replacing !== undefined
+          ? (constraintLabel(replacing.stored()) ?? '')
+          : newMood
+            ? 'o Clima novo'
+            : 'o Painel novo'
       warnings.push(
         `--manter ${keep.join(',')}: ignorado, ${why} troca a lista inteira`,
       )
@@ -299,8 +346,10 @@ const prepareRedo = (
       swapped,
       replacing,
       newMood,
+      newPanel,
       // An edit of the Session keeps each Mantido at its own number.
       preservePositions: start.expectedVersion !== undefined,
+      nominations: start.nominations,
     })
     warnings.push(...prepared.warnings)
     return { asking, asked, regenerate: prepared.regenerate, warnings }
@@ -320,8 +369,10 @@ const sessionRequest = (
   session: string | undefined,
   keep: ReadonlyArray<string>,
   expectedVersion: number | undefined,
+  today: string,
 ): Effect.Effect<
   {
+    readonly nominations?: ReadonlyArray<Nomination>
     readonly asking: RecommendSessionRequest
     readonly asked: ReadonlyArray<Constraint>
     readonly regenerate: Regenerate | undefined
@@ -349,6 +400,7 @@ const sessionRequest = (
           ? 'esta Sessão é de séries: para filmes, abra outra Sessão'
           : 'esta Sessão é de filmes: para séries, abra outra Sessão',
       )
+    const nominations = yield* nominationsOf(front, request.nominate, today)
     const asking = inheritConstraints(
       {
         ...request,
@@ -356,6 +408,8 @@ const sessionRequest = (
         count: request.count ?? sizeOf(front),
         // A refazer keeps the list's kind (#512).
         kind,
+        // A refazer without a Painel keeps the version's (#481).
+        panel: request.panel ?? storedPanel(front),
       },
       storedIn(front),
     )
@@ -365,16 +419,44 @@ const sessionRequest = (
       asking,
       asked,
       expectedVersion,
+      nominations,
     })
     const comments = request.refillComments
-    if (!comments?.length) return redo
+    if (!comments?.length) return { ...redo, nominations }
     const read = yield* readRefillComments(comments)
     return {
       ...redo,
+      nominations,
       refillMoods: read.moods ?? [],
       refillOnly: yield* refillConstraints(read, redo.regenerate),
     }
   })
+
+/** The Session's open nominations, with `nominate`'s in place of hers. */
+const nominationsOf = (
+  front: YamlMapping,
+  nominate: RecommendSessionRequest['nominate'],
+  date: string,
+) =>
+  Effect.gen(function* () {
+    const stored = storedNominations(front)
+    if (nominate === undefined) return stored
+    yield* checkNominator(front, nominate.person)
+    return replacingHers(stored, { ...nominate, date })
+  })
+
+/** Refused when the film `nominate` puts forward did not enter (#506). */
+const refuseNomination = (
+  nominate: RecommendSessionRequest['nominate'],
+  recommendation: Recommendation,
+) => {
+  const refused = recommendation.refusedNominations?.find(
+    (n) => n.id === nominate?.film,
+  )
+  return refused === undefined
+    ? Effect.void
+    : engineError('invalid_usage', refused.reason, 'nomination_refused')
+}
 
 /** `recomendar`: the Recomendação, and the Session it opens or, with
  * `session`, redoes. */
@@ -395,6 +477,12 @@ const recommendInSession = (
         '--manter só vale com --sessao: são os filmes da versão anterior que ficam',
       )
     const session = request.session || undefined
+    if (request.nominate !== undefined && session === undefined)
+      return yield* engineError(
+        'invalid_usage',
+        'só se indica filme para uma Sessão aberta',
+      )
+    const { today } = yield* Run
     // A new Session reads the Presentes' Trakt first (#269).
     const synced =
       session === undefined
@@ -403,8 +491,15 @@ const recommendInSession = (
             yield* authorFor((yield* Owner) ?? undefined),
           )
         : []
-    const { asking, asked, regenerate, warnings, refillMoods, refillOnly } =
-      yield* sessionRequest(request, session, keep, expectedVersion)
+    const {
+      asking,
+      asked,
+      regenerate,
+      warnings,
+      refillMoods,
+      refillOnly,
+      nominations,
+    } = yield* sessionRequest(request, session, keep, expectedVersion, today)
     const count = asking.count ?? requested
     // The Aposta's draws come from the Session id (#178).
     const rankedWithRelaxed = yield* rankRequest(
@@ -421,6 +516,7 @@ const recommendInSession = (
         : (db, attendees) => nextSessionId(db, attendees),
     )
     const { relaxed, ...ranked } = rankedWithRelaxed
+    yield* refuseNomination(request.nominate, ranked)
     const shortfall = shortfallOf(ranked, count, relaxed)
     const recommendation: Omit<SessionRecommendation, 'session'> = {
       ...ranked,
@@ -432,6 +528,7 @@ const recommendInSession = (
       recommendation.moods,
       asked,
       asking.kind,
+      recommendation.panel,
     )
     const ref =
       session !== undefined && regenerate !== undefined
@@ -442,6 +539,7 @@ const recommendInSession = (
             regenerate.swapped,
             requestIds(asking.swap),
             expectedVersion,
+            nominations,
           )
         : yield* openSession(recommendation, context)
     return { ...recommendation, session: ref }
@@ -501,15 +599,30 @@ export const redoWithAttendees = (
       resolveAttendees(db, people),
     )
     const request = yield* sessionRedoRequest(id)
+    return yield* redoKeepingScreen(id, front, {
+      attendees,
+      ...(request.by !== undefined &&
+        !attendees.includes(request.by) && {
+          rule: 'default' as const,
+          by: undefined,
+        }),
+    })
+  })
+
+/** Redoes open Session `id` (whose frontmatter is `front`) with the
+ * request its current version asked, `more` over it, keeping every film
+ * on the screen that still passes, each at its own number. */
+export const redoKeepingScreen = (
+  id: string,
+  front: YamlMapping,
+  more: Partial<RecommendSessionRequest>,
+) =>
+  Effect.gen(function* () {
+    const request = yield* sessionRedoRequest(id)
     return yield* recommendInSession(
       {
         ...request,
-        attendees,
-        ...(request.by !== undefined &&
-          !attendees.includes(request.by) && {
-            rule: 'default' as const,
-            by: undefined,
-          }),
+        ...more,
         keep: shownFilms(currentVersion(front)).map((film) => film.id),
       },
       versionNumber(front),

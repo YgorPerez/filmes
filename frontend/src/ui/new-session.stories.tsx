@@ -2,6 +2,8 @@
 // "Ler" read, refused, and without the engine.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { POPULARITY } from './dj-panel.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
 
@@ -11,7 +13,8 @@ const meta = {
     options: {
       people: [
         { person: 'bruno', name: 'Bruno', owner: true },
-        { person: 'iara', name: 'Iara', owner: false },
+        // Below the ruler's minimum: the rating mode beside her (#571).
+        { person: 'iara', name: 'Iara', owner: false, ratingMode: true },
         { person: 'quim', name: 'Quim', owner: false },
       ],
       moods: ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido'],
@@ -29,6 +32,8 @@ const meta = {
         },
         { name: 'Encontro', fields: { moods: ['tenso'], unseen: true } },
       ],
+      sliders: [POPULARITY],
+      popularTags: POPULAR_TAGS,
     },
   },
 } satisfies Meta<typeof NewSession>
@@ -100,9 +105,15 @@ export const ReadDraft: Story = {
         unseen: true,
         noSlow: true,
         noSad: true,
+        watchlistOnly: true,
       },
       reading: {
-        understood: ['Presente: Iara', 'Clima: leve', 'só pra rir'],
+        understood: [
+          'Presente: Iara',
+          'Clima: leve',
+          'só pra rir',
+          'só das listas',
+        ],
         notUnderstood: ['pipoca', 'traz o vinho'],
         ambiguities: [
           {

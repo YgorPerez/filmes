@@ -72,6 +72,8 @@ export type ConfigName =
   | 'tag_vetoes'
   | 'request_reading'
   | 'presets'
+  | 'tag_labels'
+  | 'panel'
 
 const LocalToml = Schema.Struct({
   paths: Schema.optionalKey(

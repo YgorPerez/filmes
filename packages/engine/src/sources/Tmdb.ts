@@ -1,11 +1,12 @@
 // TMDB (`filmes/sob_demanda/tmdb.py`): the film search by title and year,
 // for what Wikidata did not resolve in the Letterboxd import, and the card
 // (poster, Portuguese title, synopsis) of the Recommendation's films, and
-// the trailer (#289) and the synopsis (#385) of the Cartaz's.
-// Cached for 6 months; the key is FILMES_TMDB_CHAVE (the v3 key, sent as
+// the trailer (#289), the synopsis (#385) and where to watch it in Brazil
+// (#478) of the Cartaz's. Cached for 6 months, where to watch for 7 days
+// (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
 // `api_key`, or the v4 read token, sent in the header).
 //
-// Seven requests, each one cache entry and one recording file:
+// Eight requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -17,6 +18,8 @@
 //                                  for the trailer, with the TMDB id the /find gave
 //     sinopse-<id>-en-US           GET /movie/<id>?language=en-US, for the English synopsis
 //                                  of a film with no pt-BR one, with the same id
+//     provedores-<id>-BR           GET /movie/<id>/watch/providers, where to watch it,
+//                                  with the same id (`WatchProviders.ts`)
 //
 // A Série de TV [show] (#510) has the same /find, which answers it in
 // `tv_results` instead of `movie_results`; its trailer and English synopsis
@@ -39,8 +42,8 @@
 // The search takes the title as the export gave it; the hash tells apart
 // titles with the same slug. The import and the card are two profiles of the
 // one API, as in the Python (`TMDB` and `CapasTMDB`): each is switched off
-// on its own and warns with its own consequence; the trailer and the
-// synopsis belong to the card. The trailer is the official one on YouTube, in pt-BR if there is
+// on its own and warns with its own consequence; the trailer, the
+// synopsis and where to watch belong to the card. The trailer is the official one on YouTube, in pt-BR if there is
 // one, else in English: a link, never a player. The synopsis is the pt-BR
 // overview, else the English one. TMDB's terms ask for
 // `TMDB_ATTRIBUTION` wherever its data shows.
@@ -61,6 +64,7 @@ import {
   type Transport,
 } from './Source.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
+import { watchProvidersOf, type WatchProviders } from './WatchProviders.ts'
 
 export const TMDB_NAME = 'TMDB'
 export const TMDB_ATTRIBUTION = {
@@ -88,6 +92,9 @@ const POSTERS: SourceProfile = {
   id: 'tmdb-posters',
   withoutIt: 'os filmes saem sem capa, sem título em português e sem sinopse',
 }
+
+/** Where to watch changes more often than the rest of the card. */
+const PROVIDERS: SourceProfile = { ...POSTERS, validityDays: 7 }
 
 /** The cache key of a search. */
 const searchKey = (kind: 'filme' | 'serie', title: string, year: number) => {
@@ -357,6 +364,12 @@ export class Tmdb extends Context.Service<
     readonly synopsis: (
       tconst: string,
     ) => Effect.Effect<Synopsis | null, SourceError, Run>
+    /** Where to watch the film in Brazil, from the card's lookup and the
+     * film it gave; null with no answer or a film TMDB does not know, all
+     * kinds empty when TMDB has no entry for Brazil. */
+    readonly watchProviders: (
+      tconst: string,
+    ) => Effect.Effect<WatchProviders | null, SourceError, Run>
   }
 >()('@filmes/engine/sources/Tmdb') {
   static readonly layer: Layer.Layer<
@@ -471,6 +484,18 @@ export class Tmdb extends Context.Service<
               ))?.body,
             )
             return en === null ? null : { text: en, language: 'en' as const }
+          }),
+        watchProviders: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found === undefined || id === undefined) return null
+            const answer = yield* ask(
+              PROVIDERS,
+              `provedores-${found.prefix}${id}-BR`,
+              `${found.path}/${id}/watch/providers`,
+            )
+            return answer === undefined ? null : watchProvidersOf(answer.body)
           }),
       })
     }),

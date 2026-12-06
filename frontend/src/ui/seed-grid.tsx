@@ -1,0 +1,327 @@
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import type { SeedLoaders } from '#/content/seed-grid'
+import type { GridTile } from '#/platform/seed-grid'
+import { FilmCover } from './kit/film-cover'
+import { Icon } from './kit/icon'
+import type { ChosenFilm } from './person-parts'
+import { SEED_GRID } from './seed-grid.copy'
+
+// The Grade de sementes (#499, map #455): "filmes como o de hoje", poster
+// tiles the engine proposes for the Presentes checked (`seedGrid`). A tap
+// picks a tile for "Parecido com" (the form's `parecido`, which the grid
+// shares with the Catálogo search) and opens, right after it, the 3 most
+// similar films (`expandSeed`, once per tile); a second tap lets it go. At
+// the engine's maximum (5) the other tiles dim. On a night of Séries de TV
+// (the form's `tipo`, #531) the tiles are shows, loaded again when the kind
+// changes. Above the grid, "Sua escolha" with a badge to let each pick go. A film the search took and
+// the grid does not show comes first, with its title on the cover. It
+// needs the JavaScript: before it, "Parecido com" is the field of ids.
+
+/** The picks' label, as the search writes it: "Title (year)". */
+const tileLabel = (tile: Pick<GridTile, 'title' | 'year'>) =>
+  tile.year === null ? tile.title : `${tile.title} (${tile.year})`
+
+type Loaded = { tiles: readonly GridTile[]; maxPicks: number }
+
+/** The picks the grid does not show, as tiles to lead it. */
+const pickedTiles = (
+  chosen: readonly ChosenFilm[],
+  tiles: readonly GridTile[],
+): GridTile[] =>
+  chosen
+    .filter((film) => !tiles.some((tile) => tile.id === film.id))
+    .map((film) => ({
+      id: film.id,
+      title: film.label ?? film.id,
+      year: null,
+      poster: null,
+      newToThem: false,
+    }))
+
+/** `opened` right after the tile `after`, each film once. */
+const insertAfter = (
+  tiles: readonly GridTile[],
+  after: string,
+  opened: readonly GridTile[],
+) => {
+  const fresh = opened.filter((o) => !tiles.some((tile) => tile.id === o.id))
+  const at = tiles.findIndex((tile) => tile.id === after) + 1
+  return [...tiles.slice(0, at), ...fresh, ...tiles.slice(at)]
+}
+
+/** Films or Séries de TV, as the Recomendação the grid seeds (#531). */
+type Kind = 'film' | 'show'
+
+/** The kind as the server functions take it: nothing for films. */
+const kindParam = (kind: Kind) => (kind === 'show' ? { kind } : {})
+
+/** The grid as the server answered it for the Presentes and kind `key`. */
+type Answered = { key: string; grid: Loaded | 'refused' }
+
+/** The grid for the Presentes `attendees`, the picks `chosen` first,
+ * loaded again when the Presentes change (null while it loads); and the
+ * tiles already opened, which start again with each grid. */
+function useLoaded(
+  attendees: readonly string[],
+  chosen: readonly ChosenFilm[],
+  loaders: SeedLoaders,
+  kind: Kind,
+) {
+  const [answered, setAnswered] = useState<Answered | null>(null)
+  const expanded = useRef(new Set<string>())
+  const people = attendees.join(',')
+  const key = people === '' ? '' : `${kind}:${people}`
+  const picks = useEffectEvent(() => chosen.slice(0, 5).map((film) => film.id))
+  useEffect(() => {
+    if (key === '') return
+    let live = true
+    const show = (grid: Answered['grid']) => {
+      if (!live) return
+      expanded.current = new Set()
+      setAnswered({ key, grid })
+    }
+    const [asked = 'film', names = ''] = key.split(':')
+    loaders
+      .grid({
+        attendees: names.split(','),
+        picked: picks(),
+        ...kindParam(asked as Kind),
+      })
+      .then((answer) => show('tiles' in answer ? answer : 'refused'))
+      .catch(() => show('refused'))
+    return () => {
+      live = false
+    }
+  }, [key, loaders])
+  const loaded = answered?.key === key ? answered.grid : null
+  const setTiles = (tiles: (now: readonly GridTile[]) => GridTile[]) =>
+    setAnswered((now) =>
+      now && typeof now.grid === 'object'
+        ? { ...now, grid: { ...now.grid, tiles: tiles(now.grid.tiles) } }
+        : now,
+    )
+  return { loaded, setTiles, key, expanded }
+}
+
+export function useSeedGrid({
+  attendees,
+  chosen,
+  take,
+  drop,
+  loaders,
+  kind = 'film',
+}: {
+  attendees: readonly string[]
+  chosen: readonly ChosenFilm[]
+  take: (film: ChosenFilm) => void
+  drop: (id: string) => void
+  loaders: SeedLoaders
+  /** Films (the default) or Séries de TV (#531). */
+  kind?: Kind
+}) {
+  const { loaded, setTiles, key, expanded } = useLoaded(
+    attendees,
+    chosen,
+    loaders,
+    kind,
+  )
+  const tiles = typeof loaded === 'object' && loaded ? loaded.tiles : []
+  const maxPicks = typeof loaded === 'object' && loaded ? loaded.maxPicks : 5
+  const open = (tile: GridTile) => {
+    if (expanded.current.has(tile.id)) return
+    expanded.current.add(tile.id)
+    const shown = tiles.map((t) => t.id)
+    loaders
+      .expand({
+        attendees: [...attendees],
+        filmId: tile.id,
+        shown,
+        ...kindParam(kind),
+      })
+      .then(
+        (answer) => {
+          if (!('tiles' in answer)) return
+          setTiles((now) => insertAfter(now, tile.id, answer.tiles))
+        },
+        () => undefined,
+      )
+  }
+  const onToggle = (tile: GridTile) => {
+    if (chosen.some((film) => film.id === tile.id)) return drop(tile.id)
+    if (chosen.length >= maxPicks) return
+    take({ id: tile.id, label: tileLabel(tile) })
+    open(tile)
+  }
+  return {
+    state:
+      key === ''
+        ? ('noAttendees' as const)
+        : loaded === null
+          ? ('loading' as const)
+          : loaded === 'refused'
+            ? ('refused' as const)
+            : ('ready' as const),
+    tiles: [...pickedTiles(chosen, tiles), ...tiles],
+    maxPicks,
+    kind,
+    onToggle,
+    onRemove: drop,
+  }
+}
+
+/** "Sua escolha · N": each pick with its badge to let it go. */
+function Picks({
+  chosen,
+  onRemove,
+}: {
+  chosen: readonly ChosenFilm[]
+  onRemove: (id: string) => void
+}) {
+  if (chosen.length === 0) return null
+  return (
+    <div className="flex flex-col gap-xs">
+      <span className="font-display text-field-label">
+        {SEED_GRID.chosen(chosen.length)}
+      </span>
+      <ul
+        aria-label={SEED_GRID.chosen(chosen.length)}
+        className="flex flex-wrap gap-sm"
+      >
+        {chosen.map((film) => {
+          const label = film.label ?? film.id
+          return (
+            <li
+              key={film.id}
+              className="flex min-h-touch items-center gap-xs rounded-pill border border-ink bg-surface pl-md text-meta font-semibold"
+            >
+              {label}
+              <button
+                type="button"
+                onClick={() => onRemove(film.id)}
+                aria-label={SEED_GRID.remove(label)}
+                className="grid min-h-touch min-w-touch place-items-center"
+              >
+                <Icon name="close" className="size-4" />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+/** A tile: the cover, a ring and a check once picked, dim when the picks
+ * are full; the title under it, and "novo pra vocês" when no Presente has
+ * seen it. */
+function Tile({
+  tile,
+  picked,
+  dim,
+  onToggle,
+}: {
+  tile: GridTile
+  picked: boolean
+  dim: boolean
+  onToggle: (tile: GridTile) => void
+}) {
+  const label = tileLabel(tile)
+  return (
+    <li className="flex min-w-0 flex-col gap-xs">
+      <button
+        type="button"
+        aria-pressed={picked}
+        aria-disabled={dim || undefined}
+        onClick={() => !dim && onToggle(tile)}
+        className={`relative flex flex-col gap-xs rounded-case text-left ${picked ? 'ring-4 ring-ink ring-offset-2 ring-offset-surface' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+      >
+        <FilmCover poster={tile.poster} title={tile.title} className="w-full" />
+        {picked && (
+          <span
+            aria-hidden
+            className="absolute top-1 right-1 grid size-7 place-items-center rounded-pill bg-ink text-surface"
+          >
+            <Icon name="check" className="size-4" />
+          </span>
+        )}
+        <span className="text-meta leading-tight font-semibold [overflow-wrap:anywhere]">
+          {label}
+        </span>
+      </button>
+      {tile.newToThem && (
+        <span className="font-display text-label text-ink-2 uppercase">
+          {SEED_GRID.newToThem}
+        </span>
+      )}
+    </li>
+  )
+}
+
+/** The grid's state as the Dono reads it, before the tiles. */
+function Waiting({
+  state,
+  kind,
+}: {
+  state: 'noAttendees' | 'loading'
+  kind: Kind
+}) {
+  const shows = kind === 'show'
+  return (
+    <p className="text-meta text-ink-2">
+      {state === 'noAttendees'
+        ? shows
+          ? SEED_GRID.showNoAttendees
+          : SEED_GRID.noAttendees
+        : shows
+          ? SEED_GRID.showLoading
+          : SEED_GRID.loading}
+    </p>
+  )
+}
+
+export function SeedGrid({
+  state,
+  tiles,
+  chosen,
+  maxPicks,
+  onToggle,
+  onRemove,
+  kind,
+}: ReturnType<typeof useSeedGrid> & { chosen: readonly ChosenFilm[] }) {
+  const heading = useId()
+  if (state === 'refused') return null
+  const picked = new Set(chosen.map((film) => film.id))
+  const full = chosen.length >= maxPicks
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-lg">
+      <div className="flex flex-col gap-xs">
+        <h3 id={heading} className="font-display text-field-label">
+          {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
+        </h3>
+        <p className="text-meta text-ink-2">{SEED_GRID.lead}</p>
+      </div>
+      <Picks chosen={chosen} onRemove={onRemove} />
+      {full && (
+        <p className="text-meta font-semibold">{SEED_GRID.full(maxPicks)}</p>
+      )}
+      {state === 'ready' ? (
+        <ul
+          aria-labelledby={heading}
+          className="grid grid-cols-3 gap-md sm:grid-cols-4 lg:grid-cols-6"
+        >
+          {tiles.map((tile) => (
+            <Tile
+              key={tile.id}
+              tile={tile}
+              picked={picked.has(tile.id)}
+              dim={full && !picked.has(tile.id)}
+              onToggle={onToggle}
+            />
+          ))}
+        </ul>
+      ) : (
+        <Waiting state={state} kind={kind} />
+      )}
+    </section>
+  )
+}
