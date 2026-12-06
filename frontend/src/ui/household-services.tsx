@@ -129,15 +129,8 @@ function Others({
   )
 }
 
-export function HouseholdServicesSection({
-  household,
-  services,
-}: {
-  /** The Casa's slug. */
-  household: string
-  services: HouseholdServices
-}) {
-  const heading = useId()
+/** The Serviços picked on the form: the Casa's, then each pressed. */
+function usePicked(services: HouseholdServices) {
   const [picked, setPicked] = useState<ReadonlySet<number>>(
     () => new Set(services.chosen.map((s) => s.id)),
   )
@@ -148,6 +141,37 @@ export function HouseholdServicesSection({
       else next.delete(id)
       return next
     })
+  return { picked, toggle }
+}
+
+/** The form's foot: Salvar, and the list's source when it came. */
+function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-md">
+      <button
+        type="submit"
+        disabled={busy}
+        className={buttonVariants({ variant: 'commit' })}
+      >
+        {busy ? SERVICES.saving : SERVICES.save}
+      </button>
+      {listed && (
+        <span className="text-source text-ink-2">{SERVICES.attribution}</span>
+      )}
+    </div>
+  )
+}
+
+export function HouseholdServicesSection({
+  household,
+  services,
+}: {
+  /** The Casa's slug. */
+  household: string
+  services: HouseholdServices
+}) {
+  const heading = useId()
+  const { picked, toggle } = usePicked(services)
   const offered = services.offered
   const common = offered?.slice(0, COMMON_SERVICES) ?? []
   const rest = offered?.slice(COMMON_SERVICES) ?? []
@@ -199,20 +223,7 @@ export function HouseholdServicesSection({
             {rest.length > 0 && (
               <Others rest={rest} picked={picked} toggle={toggle} />
             )}
-            <div className="flex flex-wrap items-center gap-md">
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonVariants({ variant: 'commit' })}
-              >
-                {busy ? SERVICES.saving : SERVICES.save}
-              </button>
-              {offered !== null && (
-                <span className="text-source text-ink-2">
-                  {SERVICES.attribution}
-                </span>
-              )}
-            </div>
+            <ServicesSubmit busy={busy} listed={offered !== null} />
           </>
         )}
       </PostForm>
