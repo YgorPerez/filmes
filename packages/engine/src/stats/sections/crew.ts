@@ -26,6 +26,14 @@ WHERE a.predicado = '${predicate}'
   AND a.filme_id IN (SELECT value FROM json_each(?2))${filter}
 `
 
+/** Her directors alone, for the comparison of two Pessoas (#622). */
+export const directors = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsRanking, SqliteError> =>
+  ranking(db, set, edges('diretor'), tuning)
+
 export const crew = (
   db: Connection,
   set: FilmSet,
@@ -34,7 +42,7 @@ export const crew = (
   const rank = (predicate: string, filter?: string) =>
     ranking(db, set, edges(predicate, filter), tuning)
   return Effect.all({
-    directors: rank('diretor'),
+    directors: directors(db, set, tuning),
     cast: rank('elenco', ` AND ${TOP_BILLED}`),
     writers: rank('roteiro'),
     cinematographers: rank('fotografia'),
