@@ -1,4 +1,7 @@
+import type { FilmDetails as Details } from '@filmes/engine'
 import type { FormEventHandler } from 'react'
+import { AgeRating } from './age-rating'
+import { FilmDetails } from './film-details'
 import { buttonVariants } from './kit/button-variants'
 import { TONIGHT } from './session-tonight.copy'
 
@@ -21,7 +24,9 @@ export type Confirm = {
 }
 
 /** Hoje é este (#398), on the Session's page and on the Link da Sessão:
- * tonight's film, the first of the group order, with its Motivo. Once
+ * tonight's film, the first of the group order, with its Motivo and,
+ * where the Cartaz has them, its ClassInd and compact Ficha técnica
+ * (#572). Once
  * everyone voted (or the Dono asked: `shown`), the suggestion, with
  * Confirmar for a Dono among the Presentes (`confirm`, posted with
  * `filme`); before, who is still voting and, for the Dono, the way to ask
@@ -34,6 +39,7 @@ export function SessionTonight({
   confirm = null,
   ask = null,
   feedback = null,
+  details = null,
 }: {
   tonight: TonightFilm
   /** The names of the Presentes who have not voted yet. */
@@ -47,6 +53,9 @@ export function SessionTonight({
   ask?: Ask | null
   /** "Contar como foi"; null where there is none. */
   feedback?: string | null
+  /** The film's Ficha técnica, as its card on the Cartaz has it (#572);
+   * null where there is none (the Link da Sessão). */
+  details?: Details | null
 }) {
   if (!tonight.confirmed && !shown)
     return <Waiting waiting={waiting} ask={ask} />
@@ -59,12 +68,14 @@ export function SessionTonight({
       <h2 id="hoje-e-este" className="text-meta text-ink-2">
         {heading}
       </h2>
-      <p className="font-display text-step-title text-balance">
+      <p className="flex items-center gap-sm font-display text-step-title text-balance">
         {tonight.title}
+        {details?.ageRating && <AgeRating rating={details.ageRating} />}
       </p>
       <p className="text-ink-2">
         {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
       </p>
+      {details && <FilmDetails details={details} density="compact" />}
       {tonight.confirmed ? (
         <Closed feedback={feedback} />
       ) : (

@@ -99,6 +99,8 @@ const CONFIGURATION: { file: RegExp; line?: RegExp }[] = [
   { file: /(?:^|\/)tsconfig[^/]*\.json$/ },
   { file: /^frontend\/lint\/(?![^/]+\.test\.ts$)[^/]+\.ts$/ },
   { file: /^\.github\/suppression-ceiling\.json$/ },
+  // The per-file test ceiling (`.github/scripts/test-ceiling.ts`).
+  { file: /^\.github\/test-ceiling\.json$/ },
   {
     file: /(?:^|\/)package\.json$/,
     line: /fallow|react-doctor|"check"|"lint"|"doctor"|coverage/,

@@ -164,7 +164,7 @@ bet_marks: [{person: bruno, film: tt9000105, kind: swapped, rating: null, date: 
   writeFileSync(
     weights,
     readFileSync(weights, 'utf8').replace(
-      'min_success_rate = 0.25',
+      'min_success_rate = 0.3',
       'min_success_rate = 0.0',
     ),
   )

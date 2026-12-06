@@ -1,9 +1,15 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // Operações as an admin uses it: the console's form and what it shows for
 // each answer, the evaluation's states and its live progress, and the push's
 // card. The banner of the Dono pages is the shell's (`shell.test.tsx`).
 import type { PushStatus } from '@filmes/engine'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { OPERATIONS_REFUSALS, parseOperation } from '#/content/operations-form'
@@ -17,6 +23,7 @@ import type {
 import { Operations } from './operations'
 import { OPERATIONS } from './operations.copy'
 import { EvaluationSection } from './operations-evaluation'
+import { REPLAY } from './operations.fixture'
 
 afterEach(cleanup)
 
@@ -42,6 +49,7 @@ const page = (over: Partial<OperationsPage> = {}): OperationsPage => ({
   push: STATUS,
   evaluation: IDLE,
   consult: null,
+  replay: null,
   schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
   ...over,
 })
@@ -213,7 +221,7 @@ describe('the console, a table wider than the card', () => {
     limit: 200,
   }
 
-  // jsdom lays nothing out: the widths are the browser's at 390px.
+  // happy-dom lays nothing out: the widths are the browser's at 390px.
   const widths = (scroll: number, client: number) => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(
       scroll,
@@ -430,8 +438,10 @@ describe('the evaluation, the focus when the run ends', () => {
   it('gives the verdict the focus the progress had', async () => {
     follow(DONE)
     await screen.findByText(/^Terminou em/)
-    expect(document.activeElement?.textContent).toBe(
-      'A lista acerta 40% das Notas altas reservadas, com 4 Pessoas.',
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe(
+        'A lista acerta 40% das Notas altas reservadas, com 4 Pessoas.',
+      ),
     )
   })
 
@@ -775,5 +785,31 @@ describe('the page', () => {
     expect(screen.getAllByRole('alert')[0]!.textContent).toContain(
       OPERATIONS.refusals[refusal],
     )
+  })
+})
+
+describe('the replay of the Sessions (#553)', () => {
+  it('asks by the query, then gives the averages and each Session', () => {
+    show(page())
+    const area = region(OPERATIONS.replay.title)
+    expect(within(area).queryByRole('table')).toBeNull()
+    const button = within(area).getByRole('button', {
+      name: OPERATIONS.replay.run,
+    })
+    expect(button.closest('form')?.getAttribute('method')).toBe('get')
+    cleanup()
+
+    show(page({ replay: REPLAY }))
+    const shown = region(OPERATIONS.replay.title)
+    expect(within(shown).getByText('2 Sessões')).toBeTruthy()
+    expect(
+      within(shown)
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.textContent),
+    ).toEqual([
+      '2026-11-22-iara-lorenzo3812.40040%',
+      '2026-11-29-lorenzo11.204.0000%',
+    ])
   })
 })

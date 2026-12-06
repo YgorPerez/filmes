@@ -7,6 +7,7 @@ import type { SessionEditPage } from '#/platform/session-edit'
 import { ImportsFrame } from './imports'
 import { Constraints, Moods, SeriesOrder } from './new-session'
 import { SaveProgram } from './programs'
+import { AttendeeOptions } from './session-attendees'
 import { Alert, Disclosure, Section, Submit, TextField } from './person-parts'
 import { SESSION_EDIT } from './session-edit.copy'
 import { WithPeople } from './with-people'
@@ -14,8 +15,9 @@ import { WithPeople } from './with-people'
 const inputValue = (value: number | undefined) =>
   value === undefined ? undefined : String(value)
 
-/** `/sessoes/<id>/pedido`: the request and Restrições of an open Session,
- * filled with its current version (#372). Saving is a plain POST to
+/** `/sessoes/<id>/pedido`: the Presentes, the request and Restrições of
+ * an open Session, filled with its current version (#372), or with a new
+ * Session's choices that "Continuar nela" brought (#548). Saving is a plain POST to
  * `/sessoes/<id>/pedido/enviar`, which redoes the Session with the films
  * that still pass, or comes back here with the refusal in `?erro=`. `page` is null when the engine cannot run here. */
 export function SessionEditScreen({
@@ -75,6 +77,9 @@ function SessionEditForm({
     >
       <p className="text-ink-2">{SESSION_EDIT.lead}</p>
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
+      {/* The Presentes too (#548): a field with nobody checked is refused. */}
+      <input type="hidden" name="presentes-campo" value="sim" />
+      <AttendeeOptions people={page.people} selected={page.attendees} />
       <EditFields page={page} open={refusal !== undefined} />
       <Submit variant="primary">{SESSION_EDIT.submit}</Submit>
       {/* After the form's own button, which Enter presses. */}
@@ -113,6 +118,14 @@ function EditFields({
           label={form.duration}
           hint={form.durationHint}
           defaultValue={inputValue(asked.maxDuration)}
+        />
+        <TextField
+          name="duracao-min"
+          type="number"
+          min={1}
+          label={form.minDuration}
+          hint={form.durationHint}
+          defaultValue={inputValue(asked.minDuration)}
         />
       </Section>
       <Disclosure

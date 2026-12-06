@@ -79,6 +79,10 @@ export const SESSIONS = {
     menu: 'Mais ações da Sessão',
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
+    /** The head's edit buttons of an open Session (#548): Editar Presentes
+     * and Editar pedido, out of the ⋯ menu too. */
+    editPeople: 'Pessoas',
+    editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
     seenIt: 'Já viram um filme?',
     notices: {
@@ -93,6 +97,8 @@ export const SESSIONS = {
       contada: 'Feedback gravado e Sessão fechada.',
       corrigida: 'Correção gravada: o que foi contado agora é este.',
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
+      vistos: 'Já vistos gravados. A lista foi refeita sem eles.',
+      'vistos-nenhum': 'Nenhum filme marcado: a lista ficou como estava.',
     } satisfies Record<SessionNotice, string>,
     refusals: {
       nada: 'Nada marcado ainda.',
@@ -200,6 +206,7 @@ export const SESSIONS = {
       minRating: (rating: number) =>
         `nota ${String(rating).replace('.', ',')}+`,
       noSlow: 'nada lento',
+      noViolence: 'nada violento',
       noSad: 'nada triste',
       unseen: 'nada repetido',
       child: (age: string) =>
@@ -232,6 +239,8 @@ export const SESSIONS = {
     /** The duration out of the fold (#272), under its own question. */
     time: 'Quanto tempo vocês têm?',
     duration: 'Duração máxima',
+    /** The Duração mínima (#540). */
+    minDuration: 'Duração mínima',
     durationHint: 'em minutos',
     since: 'Lançado desde',
     until: 'Lançado até',
@@ -249,6 +258,7 @@ export const SESSIONS = {
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
     unseen: 'Só filmes que ninguém viu',
     noSlow: 'Nada lento',
+    noViolence: 'Nada violento',
     noSad: 'Nada triste',
     /** The Climas turned away (#272): “nada de terror”. */
     noMoods: 'Nada de',
@@ -277,6 +287,14 @@ export const SESSIONS = {
     seriesOrderDefault: 'padrão',
     submit: 'Recomendar',
     submitting: 'Abrindo…',
+    /** The open Session of today the Dono is in (#548), by the others'
+     * names. */
+    today: (others: readonly string[]) =>
+      others.length > 0
+        ? `Você tem a Sessão de hoje com ${andNames(others)} aberta.`
+        : 'Você tem a Sessão de hoje aberta.',
+    continueToday: 'Continuar nela',
+    another: 'Abrir outra',
     searchFold: 'Parecido com um filme?',
     searchLabel: 'Buscar pelo título ou ID do IMDb',
     details: 'Mais opções',
@@ -289,6 +307,7 @@ export const SESSIONS = {
     de: '“O gosto de uma Pessoa” precisa de uma Pessoa entre os Presentes.',
     quantos: 'Escolha de 1 a 50 filmes.',
     duracao: 'A duração máxima precisa ser de pelo menos um minuto.',
+    'duracao-min': 'A duração mínima precisa ser de pelo menos um minuto.',
     anos: 'Use anos de quatro dígitos, do mais antigo para o mais recente.',
     crianca: 'A idade da criança vai de 0 a 17.',
     nota: 'Escolha a nota mínima na lista, de 7,5 a 9,5.',
