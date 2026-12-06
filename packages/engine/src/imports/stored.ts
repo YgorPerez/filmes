@@ -5,11 +5,18 @@
 import { createHash } from 'node:crypto'
 import { Effect } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
+import { checkImportsQuota } from '../data/limits.ts'
 import { isMapping, pyStrValue, type YamlMapping } from '../data/yaml.ts'
 import { savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
+
+/** The kind of the snapshots of her Trakt profile read by the API (#269):
+ * each holds her whole history, so only the latest one counts. A new
+ * Session reads it, so it is no import of the day's quota (#527). */
+export const TRAKT_API_KIND = 'trakt-api'
 
 /** The Pessoa's import records of a kind. */
 const recordsOf = (person: Person, kind: string): YamlMapping[] =>
@@ -63,7 +70,7 @@ export const storeImport = (
   original: string,
   content: Uint8Array,
   extension: string,
-): Effect.Effect<Stored, EngineError, DataStore | Run> =>
+): Effect.Effect<Stored, EngineError, DataStore | Environment | Run> =>
   Effect.gen(function* () {
     const sha = createHash('sha256').update(content).digest('hex')
     const same = recordsOf(person, kind).find(
@@ -71,9 +78,10 @@ export const storeImport = (
     )
     if (same !== undefined)
       return { person, file: pyStrValue(same.get('file') ?? null), new: false }
+    const { today } = yield* Run
+    if (kind !== TRAKT_API_KIND) yield* checkImportsQuota(today, TRAKT_API_KIND)
     const file = `imports/${person.slug}/${kind}-${sha}.${extension}`
     yield* (yield* DataStore).write(file, content)
-    const { today } = yield* Run
     const record: YamlMapping = new Map<string, string>([
       ['kind', kind],
       ['file', file],

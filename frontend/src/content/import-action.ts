@@ -224,6 +224,9 @@ const IMPORT_REFUSALS = [
   'trakt-sem',
   'trakt-off',
   'trakt-fonte',
+  // The Conta made as many imports today as `[quotas] imports_per_day`
+  // allows (#527).
+  'limite-imports',
   'indisponivel',
   // The engine failed in a way waiting does not fix (#258).
   'falha',
