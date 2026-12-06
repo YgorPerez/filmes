@@ -56,6 +56,8 @@ export const ERROR_CODES = [
   'ambiguous_seen',
   'unknown_open_question',
   'ambiguous_open_question',
+  // A Programa pessoal the Dono has not saved (#634).
+  'unknown_program',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -108,9 +110,15 @@ const ERROR_REASONS = [
   // A guest joining by the Link da Sessão (#399, `invalid_usage`): no
   // name, a name too long, and an import by someone who is no guest of the
   // open Session.
+  // A Programa pessoal (#634) without a name or with one too long takes
+  // the first two as well.
   'name_required',
   'name_too_long',
   'not_guest',
+  // A Programa pessoal (#634, `invalid_usage`): a name some other Programa
+  // she sees has (folded), and one with neither Clima nor Restrição.
+  'program_name_taken',
+  'empty_program',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
