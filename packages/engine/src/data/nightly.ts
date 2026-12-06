@@ -34,7 +34,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { Clock, DateTime, Duration, Effect, Layer } from 'effect'
+import { Clock, DateTime, Effect, Layer } from 'effect'
 import { engineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { TIME_ZONE, Today } from '../runtime/Today.ts'
@@ -301,12 +301,22 @@ export const nightlyBackup = Effect.gen(function* () {
   } satisfies NightlyBackup
 })
 
+/** Sleeps on a timer that does not hold the process: the app's server
+ * closes on SIGTERM (a swap's `docker stop`) and the process then ends,
+ * where a plain sleep until 04:00 kept it up until the SIGKILL (#483). */
+const sleepWithoutHolding = (ms: number) =>
+  Effect.callback<void>((resume) => {
+    const timer = setTimeout(() => resume(Effect.void), ms)
+    timer.unref()
+    return Effect.sync(() => clearTimeout(timer))
+  })
+
 /** Sleeps until 04:00, runs the job and logs what it did, forever. A
  * failure goes to the log and waits for the next night. */
 const nightlySchedule = Effect.forever(
   Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
-    yield* Effect.sleep(Duration.millis(nightlyDelay(now)))
+    yield* sleepWithoutHolding(nightlyDelay(now))
     yield* nightlyBackup.pipe(
       Effect.flatMap((night) =>
         Effect.logInfo(

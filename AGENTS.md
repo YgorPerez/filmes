@@ -35,7 +35,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
     **/golden/             vetores de ouro (*.jsonl.gz) do Python, gravados uma vez
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz (MCP Apps e web)
-  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-build.ts, db-rebuild.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh; ADR 0006)
+  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-build.ts, db-rebuild.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh; ADR 0006)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), e folders.ts, que confere esta árvore no `pnpm check`
   nginx/                   vhost, TLS, formato de log sem query e rotação que o deploy instala na VPS
   Dockerfile               a imagem: só o .output do build
@@ -103,13 +103,18 @@ pnpm catalog:update                  # baixa e fixa os dumps (FILMES_CATALOGO) n
 pnpm model-tags prepare|merge --out <pasta>  # o lote das Tags do modelo, com subagentes do Claude Code entre os dois passos (ADR 0009)
 pnpm db:publish --build --dry-run    # monta o SQLite com o `rebuild` a partir do filmes-dados e mostra o plano
 pnpm db:publish --build              # monta e publica na VPS (ADR 0006)
+pnpm data:import <filmes-dados> <users.sqlite>   # a pasta em git para dentro do users.sqlite (#477)
+pnpm data:export <users.sqlite> <pasta>          # e de volta
+pnpm data:nightly                    # o backup e o export da noite, uma vez, com as variáveis do app (#483)
 ```
 
 Uma mudança em `packages/engine/src/rebuild/schema/*.sql` muda o `SCHEMA_VERSION` (um teste dá o número novo), e o deploy dela é recusado até o banco acompanhar: depois do merge, `git -C <filmes-dados> pull` e `pnpm db:publish --build` a partir daquele commit, que sobe a imagem e o banco juntos (#258).
 
 Para brincar com a fixture, os testes já montam o banco: `useFixture()` no Vitest e, no app, o `frontend/playwright.config.ts` mostra as variáveis que sobem o app sobre ela.
 
-`FILMES_DATA_STORE=sqlite` guarda os documentos de filmes-dados em `FILMES_USERS_DB` (ou `<banco>-users.sqlite`), não na pasta em git (#465). O padrão continua `git`, e as suítes do motor e do MCP rodam nos dois.
+`FILMES_DATA_STORE=sqlite` guarda os documentos de filmes-dados em `FILMES_USERS_DB` (ou `<banco>-users.sqlite`), não na pasta em git (#465). O padrão do motor continua `git`, e as suítes do motor e do MCP rodam nos dois. Na VPS, o deploy fixa `FILMES_USERS_DB=/data/users.sqlite` no `app.env`, fora de `db/` (cuja retenção apaga as versões velhas), e as Contas moram lá nos dois stores. A troca da produção para `sqlite` e a volta para `git` são o `frontend/scripts/cutover-wizard.sh` (`--rollback` para voltar), um passo por vez de `vps.ts --store <passo>` (`storePlan` em `deploy-plan.ts`): manutenção, clone em dia, `data:import`, `sqlite`, o export da noite à mão com diff vazio, abrir; a volta é manutenção, `data:export` com commit e push, `git`. Os passos rodam o `ops/data-store.mjs` que o `pnpm build` empacota na imagem (`frontend/vite.ops.config.ts`) num contêiner descartável da imagem no ar, e imprimem contagens e commits, nunca um documento. `FILMES_MAINTENANCE=1` faz o store recusar toda gravação com `maintenance` (o app diz `indisponivel`) e deixa as leituras; o `/saude` lê o store, e o `check-live.ts` pergunta a ele.
+
+Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` continua lendo o clone dele em servidor-azul, que fica até um dia atrás do `users.sqlite`, e o reload da subida do app (`reloadData`) lê o `users.sqlite` pelo store e preenche essa diferença no banco novo.
 
 As fontes sob demanda leem a chave de `FILMES_OMDB_CHAVE`, `FILMES_DDD_CHAVE` e `FILMES_TMDB_CHAVE`; sem chave, a Recomendação sai com um aviso em `warnings`. As respostas ficam 30 dias em `FILMES_CACHE` (ou `<banco>-cache.sqlite`), que o `rebuild` não apaga. Com `FILMES_GRAVACOES=tests/fixture/gravacoes`, as fontes leem respostas gravadas em vez da rede, como nos testes. Falha passageira é tentada até 3 vezes; se persistir, a fonte fica desligada até o fim da execução.
 

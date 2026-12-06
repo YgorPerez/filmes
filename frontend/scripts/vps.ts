@@ -6,6 +6,7 @@
 //     [FILMES_DATA_REMOTE=<git URL> FILMES_DATA_DEPLOY_KEY=<the key's text>] \
 //     node scripts/vps.ts --publish .output <sha>
 //   … node scripts/vps.ts --rollback [<sha>]
+//   … node scripts/vps.ts --store <step>
 //
 // `--publish` sends the `.output`, the `Dockerfile`, the vhost and the log
 // rotation (`../nginx/`), builds the `filmes-app:sha-<sha>` image on the VPS
@@ -14,6 +15,8 @@
 // 0005): the key goes to the VPS inside the step's script, through ssh's
 // stdin. `--rollback` swaps to an image the VPS already
 // has: the previous deploy's, without the SHA, or the requested SHA's.
+// `--store` runs one step of the cutover to users.sqlite, or of its
+// rollback (#483, `storePlan`); `cutover-wizard.sh` calls it step by step.
 //
 // What each step does on the VPS is the plan (`deploy-plan.ts`, ADR 0006).
 // Here lives only what follows it: over SSH, or, in `vps.test.ts`, in a bash
@@ -33,8 +36,10 @@ import {
   HOST_CONFIG,
   type DataRepo,
   type Step,
+  type StoreStep,
   publishPlan,
   rollbackPlan,
+  storePlan,
   prologue,
   vpsPaths,
 } from './deploy-plan.ts'
@@ -215,6 +220,23 @@ export function rollback({
   followThePlan({ steps, vps, say, now })
 }
 
+/** One step of the cutover to users.sqlite or of its rollback, on the
+ * VPS. */
+export function store({
+  step,
+  vps,
+  say,
+  now,
+  paths,
+}: {
+  step: StoreStep
+  vps: Vps
+  say: (l: string) => void
+  now?: () => number
+} & Omit<Parameters<typeof storePlan>[0], 'step'>) {
+  followThePlan({ steps: storePlan({ step, paths }), vps, say, now })
+}
+
 /** filmes-dados' remote and deploy key from the environment: both, or
  * neither (the deploy then leaves the VPS's as they are). The message names
  * the variable, never its value. */
@@ -264,9 +286,10 @@ if (import.meta.main) {
     if (mode === '--publish' && a && b)
       publish({ output: resolve(a), sha: b, dataRepo, vps, say })
     else if (mode === '--rollback') rollback({ sha: a, vps, say })
+    else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
     else
       stop(
-        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <.output> <sha> | --rollback [<sha>]',
+        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <.output> <sha> | --rollback [<sha>] | --store <step>',
       )
   }
 }

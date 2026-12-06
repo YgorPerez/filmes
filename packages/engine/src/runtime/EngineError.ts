@@ -59,6 +59,8 @@ export const ERROR_CODES = [
   // Over a Conta's write limit or quota (#527).
   'rate_limited',
   'quota_exceeded',
+  // The store refuses writes while the cutover runs (#483).
+  'maintenance',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]

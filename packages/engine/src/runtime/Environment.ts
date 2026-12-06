@@ -27,8 +27,10 @@
 //     FILMES_BACKUPS       the nightly `VACUUM INTO` copies of users.sqlite
 //                          (#480); set, with the sqlite store, the nightly
 //                          backup and export run      [paths] backups
+//     FILMES_MAINTENANCE   `1`: every store write is refused with
+//                          `maintenance`, reads go on (the cutover, #483)
 //
-// The last five came after the Python engine (which never committed), so
+// The last six came after the Python engine (which never committed), so
 // they are named in English like the app's `FILMES_DATABASE`. Environment
 // only, never local.toml: only the VPS pushes (ADR 0005).
 //
@@ -176,6 +178,8 @@ export interface EnvironmentShape {
   readonly dataKey: Redacted.Redacted<string> | undefined
   /** `FILMES_DATA_STORE`: `git` unless it says `sqlite`. */
   readonly dataStore: DataStoreKind
+  /** `FILMES_MAINTENANCE=1`: the store refuses every write (#483). */
+  readonly maintenance: boolean
   /** `FILMES_HOJE` when set. Code asks `Run` (or `Today`) for today, never
    * this. */
   readonly fixedToday: string | undefined
@@ -292,6 +296,13 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
       `FILMES_DATA_STORE inválido: '${dataStore}' (git ou sqlite)`,
     )
 
+  const maintenance = get('FILMES_MAINTENANCE') ?? '0'
+  if (maintenance !== '0' && maintenance !== '1')
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_MAINTENANCE inválido: '${maintenance}' (0 ou 1)`,
+    )
+
   const pinned = get('FILMES_HOJE')
   const today = pinned === undefined ? undefined : yield* checkToday(pinned)
 
@@ -303,6 +314,7 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     dataRemote: get('FILMES_DATA_REMOTE'),
     dataKey: dataKey === undefined ? undefined : Redacted.make(dataKey),
     dataStore,
+    maintenance: maintenance === '1',
     fixedToday: today,
     path: pathIn(paths),
     readConfig: (name, schema) =>
