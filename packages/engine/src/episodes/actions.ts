@@ -5,8 +5,9 @@
 //
 // Progresso: the furthest watched episode by (season, number), season 0
 // (the specials) and unnumbered episodes left out, and the episode after it
-// in `episodios`. A show with no next episode is finished; one with only
-// specials watched has not started. Neither is in progress.
+// in `episodios`. A show with no next episode is finished (#520 lists it
+// apart); one with only specials watched has not started. Neither is in
+// progress.
 
 import { Effect } from 'effect'
 import { pyReprStr } from '../compat/text.ts'
@@ -56,10 +57,21 @@ export interface ShowProgress {
   readonly date: string
 }
 
+/** A show she watched to its last numbered episode (#520). */
+export interface FinishedShow {
+  readonly show: string
+  readonly title: string
+  readonly last: EpisodeJson
+  readonly watched: number
+  readonly date: string
+}
+
 export interface ProgressResult {
   readonly person: string
   /** Her shows in progress, the latest watched first. */
   readonly shows: readonly ShowProgress[]
+  /** The shows she finished, the latest watched first (#520). */
+  readonly finished: readonly FinishedShow[]
 }
 
 const codeOf = (season: number | null, number: number | null) =>
@@ -78,7 +90,7 @@ export const episodeJson = (row: Row): EpisodeJson => {
 }
 
 /** The show's episodes in watching order: seasons from 1, numbered. */
-const showEpisodes = (db: Connection, show: string) =>
+const orderedEpisodes = (db: Connection, show: string) =>
   Effect.map(
     db.all(
       `SELECT id, temporada, numero, titulo FROM episodios
@@ -99,21 +111,21 @@ const showProgress = (db: Connection, slug: string, row: Row) =>
         show,
       )).map((r) => text(r, 'episodio_id')),
     )
-    const episodes = yield* showEpisodes(db, show)
+    const episodes = yield* orderedEpisodes(db, show)
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
     const last = episodes[at]
+    if (at === -1 || last === undefined) return null
+    const base = {
+      show,
+      title: text(row, 'titulo'),
+      last,
+      watched: num(row, 'vistos'),
+      date: text(row, 'data'),
+    }
     const next = episodes[at + 1]
-    if (at === -1 || last === undefined || next === undefined) return []
-    return [
-      {
-        show,
-        title: text(row, 'titulo'),
-        last,
-        next,
-        watched: num(row, 'vistos'),
-        date: text(row, 'data'),
-      } satisfies ShowProgress,
-    ]
+    return next === undefined
+      ? ({ ...base, finished: true } as const)
+      : ({ ...base, next, finished: false } as const)
   })
 
 const progressIn = (db: Connection, slug: string) =>
@@ -124,10 +136,22 @@ const progressIn = (db: Connection, slug: string) =>
        WHERE v.pessoa = ? GROUP BY v.serie_id ORDER BY data DESC, v.serie_id`,
       slug,
     )
-    const shows = yield* Effect.forEach(rows, (row) =>
+    const read = yield* Effect.forEach(rows, (row) =>
       showProgress(db, slug, row),
     )
-    return shows.flat()
+    const shows: ShowProgress[] = []
+    const finished: FinishedShow[] = []
+    for (const show of read) {
+      if (show === null) continue
+      if (show.finished) {
+        const { finished: _, ...rest } = show
+        finished.push(rest)
+      } else {
+        const { finished: _, ...rest } = show
+        shows.push(rest)
+      }
+    }
+    return { shows, finished }
   })
 
 /** Her shows in progress, each with the next episode. */
@@ -136,11 +160,33 @@ export const progress = (input: {
 }): Effect.Effect<ProgressResult, EngineError | SqliteError, PersonServices> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    const shows = yield* (yield* Sqlite).read((db) =>
+    const read = yield* (yield* Sqlite).read((db) =>
       progressIn(db, person.slug),
     )
-    return { person: person.slug, shows }
+    return { person: person.slug, ...read }
   })
+
+export interface ShowEpisodesResult {
+  readonly show: string
+  readonly title: string
+  /** In watching order: seasons from 1, numbered (#520's marking sheet). */
+  readonly episodes: readonly EpisodeJson[]
+}
+
+/** The episodes of a Série de TV, the ones a Pessoa marks one after the
+ * other. */
+export const showEpisodes = (input: {
+  readonly show: string
+}): Effect.Effect<ShowEpisodesResult, EngineError | SqliteError, Sqlite> =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) =>
+      Effect.gen(function* () {
+        const title = yield* showTitle(db, input.show)
+        const episodes = yield* orderedEpisodes(db, input.show)
+        return { show: input.show, title, episodes }
+      }),
+    ),
+  )
 
 export interface MarkEpisodesInput extends WrittenBy {
   /** Slug, name or alias; "dono" is the Dono. */
@@ -213,7 +259,7 @@ const chosen = (db: Connection, input: MarkEpisodesInput) =>
       return yield* Effect.forEach([...new Set(input.episodes)], find)
     }
     const end = yield* find(input.upTo!)
-    const ordered = yield* showEpisodes(db, input.show)
+    const ordered = yield* orderedEpisodes(db, input.show)
     const at = ordered.findIndex((e) => e.episode === end.episode)
     return at === -1 ? [end] : ordered.slice(0, at + 1)
   })
@@ -286,7 +332,7 @@ const writeMarking = (input: MarkEpisodesInput) =>
       }
       yield* writeHistory(person.slug, lines)
       yield* syncEpisodes(db, person.slug)
-      const shows = yield* progressIn(db, person.slug)
+      const { shows } = yield* progressIn(db, person.slug)
       const result: MarkEpisodesResult = {
         person: person.slug,
         show: input.show,
@@ -316,20 +362,60 @@ export interface UnmarkEpisodeResult {
 export const unmarkEpisode = (
   input: UnmarkEpisodeInput,
 ): Effect.Effect<UnmarkEpisodeResult, PersonWriteError, PersonServices> =>
-  writePerson(
-    input,
-    `episódios ${input.person}: desmarcar ${input.episode}`,
-    (maybeDb) =>
-      Effect.gen(function* () {
-        const db = yield* required(maybeDb)
-        const person = yield* resolvePerson(input.person)
-        const history = yield* readHistory(person.slug)
-        const rest = history.filter((h) => h.episode !== input.episode)
-        const removed = rest.length !== history.length
-        if (removed) {
-          yield* writeHistory(person.slug, rest)
-          yield* syncEpisodes(db, person.slug)
-        }
-        return { person: person.slug, episode: input.episode, removed }
-      }),
+  Effect.map(
+    unmarkIn(input, [input.episode], `desmarcar ${input.episode}`),
+    (out) => ({
+      person: out.person,
+      episode: input.episode,
+      removed: out.removed.length > 0,
+    }),
+  )
+
+export interface UnmarkEpisodesInput extends WrittenBy {
+  readonly person: string
+  /** The episodes (tt...), as a marking gave them: undoing it (#520). */
+  readonly episodes: readonly string[]
+}
+
+export interface UnmarkEpisodesResult {
+  readonly person: string
+  /** The ones that were marked, in her history's order. */
+  readonly removed: readonly string[]
+}
+
+/** Takes the episodes out of her history in one write. */
+export const unmarkEpisodes = (
+  input: UnmarkEpisodesInput,
+): Effect.Effect<UnmarkEpisodesResult, PersonWriteError, PersonServices> =>
+  input.episodes.length === 0
+    ? invalidUsage('episodes não pode ser vazio')
+    : unmarkIn(
+        input,
+        input.episodes,
+        `desmarcar ${String(input.episodes.length)} episódios`,
+      )
+
+const unmarkIn = (
+  by: WrittenBy & { readonly person: string },
+  episodes: readonly string[],
+  what: string,
+) =>
+  writePerson(by, `episódios ${by.person}: ${what}`, (maybeDb) =>
+    Effect.gen(function* () {
+      const db = yield* required(maybeDb)
+      const person = yield* resolvePerson(by.person)
+      const history = yield* readHistory(person.slug)
+      const gone = new Set(episodes)
+      const removed = history
+        .filter((h) => gone.has(h.episode))
+        .map((h) => h.episode)
+      if (removed.length > 0) {
+        yield* writeHistory(
+          person.slug,
+          history.filter((h) => !gone.has(h.episode)),
+        )
+        yield* syncEpisodes(db, person.slug)
+      }
+      return { person: person.slug, removed }
+    }),
   )
