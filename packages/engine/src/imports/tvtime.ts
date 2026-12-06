@@ -208,7 +208,7 @@ export const importTvTime = (
   Environment | Sqlite | Run | Tmdb | DataStore
 > =>
   Effect.gen(function* () {
-    const zip = tvTimeZip(input.original, input.content)
+    const zip = yield* attempt(() => tvTimeZip(input.original, input.content))
     // Read first: a file that does not read is refused before anything.
     yield* attempt(() => readTvTimeBackup(input.original, zip))
     const shows = yield* attempt(() => readTvTimeShows(input.original, zip))

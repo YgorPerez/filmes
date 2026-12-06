@@ -4,6 +4,7 @@ import type {
   BillboardReaction,
 } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
+import { useTitleKind } from './billboard-kind'
 import { CHOSEN } from './billboard-chosen.copy'
 import { Avatar } from './kit/person'
 
@@ -44,8 +45,9 @@ function Lines({
   const known = new Map(people.map((p) => [p.slug, p]))
   const reacted = new Set(reactions.map((r) => r.person))
   const silent = people.filter((p) => !reacted.has(p.slug))
+  const kind = useTitleKind()
   return (
-    <ul aria-label={CHOSEN.title} className="flex flex-col gap-xs">
+    <ul aria-label={CHOSEN.title(kind)} className="flex flex-col gap-xs">
       {reactions.map((reaction) => {
         const person = known.get(reaction.person)
         return (
@@ -95,12 +97,13 @@ export function ChosenReactions({
   labelOnly?: boolean
 }) {
   const Label = level === 3 ? 'h4' : 'h3'
+  const kind = useTitleKind()
   if (reactions.length === 0) return null
   if (bare) return <Lines reactions={reactions} people={people} />
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
       <Label className="font-display text-label text-ink-2 uppercase">
-        {CHOSEN.title}
+        {CHOSEN.title(kind)}
       </Label>
       {!labelOnly && <Lines reactions={reactions} people={people} />}
     </div>
@@ -116,6 +119,7 @@ export function ChosenFilm({
   chosen: BillboardChosen | undefined
   people: readonly BillboardPerson[]
 }) {
+  const kind = useTitleKind()
   if (!chosen) return null
   const id = `escolhido-${chosen.id}`
   return (
@@ -124,7 +128,7 @@ export function ChosenFilm({
       className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl"
     >
       <h2 id={id} className="font-display text-label text-ink-2 uppercase">
-        {CHOSEN.title}
+        {CHOSEN.title(kind)}
       </h2>
       <p className="font-display text-title">
         {CHOSEN.film(chosen.title, chosen.year)}

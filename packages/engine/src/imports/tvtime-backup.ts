@@ -27,7 +27,8 @@
 // one, and towatch (or `is_watched: false`) is the watchlist. A Série de
 // TV on her watchlist becomes a row naming the tconst the kept copy holds.
 import { casefold, isalnum, pyStrip } from '../compat/text.ts'
-import { CsvDictReader } from './csv.ts'
+import { CsvDictReader, CsvError } from './csv.ts'
+import { appExportAsLiberator } from './tvtime-app-export.ts'
 import type { LetterboxdRow } from './letterboxd-export.ts'
 import {
   keptRatings,
@@ -80,6 +81,7 @@ const KEPT_RECORD_COLUMNS = [...RECORD_COLUMNS, 'movie_name'] as const
 /** The fields of a Liberator film the reader takes. */
 const KEPT_MOVIE_FIELDS = [
   'title',
+  'year',
   'created_at',
   'watched_at',
   'is_watched',
@@ -239,9 +241,11 @@ const readLiberator = (
     const title = field(entry, 'title')
     const added = dayOf(field(entry, 'created_at'))
     const rating = field(entry, 'rating')
+    const year = field(entry, 'year')
     const film: Watch = {
       name: typeof title === 'string' ? pyStrip(title) : '',
-      year: null,
+      // The app export's (#796); the Liberator has none.
+      year: typeof year === 'number' ? releaseYear(`${year}-`) : null,
       imdb: typeof imdb === 'string' && TCONST.test(imdb) ? imdb : null,
       watched: [],
       listed: null,
@@ -292,13 +296,24 @@ const showMembers = (members: BackupMembers): ShowMembers =>
     ? { kind: 'gdpr', v2: members.v2, ratings: members.ratings }
     : { kind: 'liberator', shows: members.shows }
 
-/** The backup as a ZIP: the Liberator's `movies.json` sent alone (the MCP
- * takes only that, so the GDPR export never goes through the chat) is put
- * in one; a ZIP is as it came. */
-export const tvTimeZip = (name: string, content: Uint8Array): Uint8Array =>
-  name.toLowerCase().endsWith('.json')
+/** The backup as a ZIP: the app's own export (#796), zipped or one of its
+ * files alone, becomes the Liberator's; the Liberator's `movies.json` sent
+ * alone (the MCP takes only that, so the GDPR export never goes through
+ * the chat) is put in one; a ZIP is as it came. A file of the app export
+ * that breaks the format throws `invalid_file`. */
+export const tvTimeZip = (name: string, content: Uint8Array): Uint8Array => {
+  let liberator: Uint8Array | null
+  try {
+    liberator = appExportAsLiberator(name, content)
+  } catch (error) {
+    if (error instanceof CsvError) throw invalid(`${name}: ${error.message}`)
+    throw error
+  }
+  if (liberator !== null) return liberator
+  return name.toLowerCase().endsWith('.json')
     ? zipStored([{ name: MOVIES, content }])
     : content
+}
 
 /** The Séries de TV of a TV Time backup (#517): its episodes and the shows
  * on her watchlist. A file that breaks the format throws `invalid_file`. */

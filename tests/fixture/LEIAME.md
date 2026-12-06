@@ -266,7 +266,7 @@ A leitura pela API (#515) responde de `gravacoes/trakt/`: o perfil `teo_trakt` t
 
 ## Backups do TV Time
 
-`tvtime/` tem os dois backups do TV Time (#300), com nomes e colunas dos reais (pesquisa #288). Os testes montam o ZIP: `gdpr-data/` vai dentro da pasta `gdpr-data/`, como no export real; `liberator/` vai na raiz. Os testes importam para a Vera.
+`tvtime/` tem os três backups do TV Time (#300, #796), com nomes e colunas dos reais (pesquisa #288). Os testes montam o ZIP: `gdpr-data/` vai dentro da pasta `gdpr-data/`, como no export real; `liberator/` vai na raiz. Os testes importam para a Vera.
 
 `gdpr-data/` é o export GDPR, sem ID de filme. Os filmes são as linhas `movie` de `tracking-prod-records.csv` e se resolvem pelo slug em inglês de `alpha_range_key` e pelo ano de `release_date`:
 
@@ -294,6 +294,8 @@ A leitura pela API (#515) responde de `gravacoes/trakt/`: o perfil `teo_trakt` t
 - Jardim Suspenso tem `is_watched: false`: vai para a watchlist.
 - Filme Perdido tem `imdb: "-1"` e fica na fila, sem ano. Fora do Catálogo (`tt9099999`) não está no Catálogo e sai no relatório.
 - `lists.json` é isca: o import guarda só o `movies.json` e o `shows.json`.
+
+`app-export/` é o export do próprio app do TV Time (#796), com as colunas e a ordem dos exports reais das fixtures do Trakt (pesquisa #508): `tvtime-movies.csv`, `tvtime-series.csv` e `tvtime-series-episodes.csv`, com os mesmos filmes, séries e episódios do `liberator/`, sem nota nenhuma (o export do app não tem). O `uuid` e o `series_uuid` levam `CONTA-NAO-LER`, que a cópia guardada não pode ter. Os testes montam o ZIP com os CSVs numa pasta `export/`, e o JSON do app a partir do `liberator/`, sem as notas.
 
 ## RSS do Letterboxd
 
