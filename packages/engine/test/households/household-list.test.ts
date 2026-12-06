@@ -146,7 +146,7 @@ const forBrunoAndIara = (fixture: Fixture, household?: string) =>
   engineRecommendation(fixture, {
     attendees: ['bruno', 'iara'],
     count: 100,
-    ...(household !== undefined && { householdListOf: household }),
+    ...(household !== undefined && { household: household }),
   })
 
 test('in a Session of the Casa, a film on its list gets the bonus and the line', async () => {
@@ -185,7 +185,7 @@ test('the bonus is `[household_list] weight`', async () => {
   await add(fixture, JARDIM)
   const out = await engineRecommendation(
     fixture,
-    { attendees: ['bruno', 'iara'], count: 100, householdListOf: CASA },
+    { attendees: ['bruno', 'iara'], count: 100, household: CASA },
     weightsWith(
       fixture,
       '[household_list]\nweight = 0.2',
@@ -209,7 +209,7 @@ test('Só das listas keeps a film on the Lista da Casa with no Watchlist entry',
       attendees: ['bruno', 'iara'],
       count: 100,
       watchlistOnly: true,
-      ...(household !== undefined && { householdListOf: household }),
+      ...(household !== undefined && { household: household }),
     })
 
   expect((await only(CASA)).films.map((f) => f.id)).toContain(JARDIM)

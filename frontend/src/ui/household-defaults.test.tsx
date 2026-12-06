@@ -98,7 +98,12 @@ describe('HouseholdDefaultsSection', () => {
     const headings = screen
       .getAllByRole('heading', { level: 2 })
       .map((h) => h.textContent)
-    expect(headings).toEqual(['Quem está', 'Padrões', 'Serviços'])
+    expect(headings).toEqual([
+      'Quem está',
+      'Padrões',
+      'Serviços',
+      'Sessões da Casa',
+    ])
   })
 })
 
