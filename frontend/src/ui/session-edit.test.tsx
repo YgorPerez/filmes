@@ -21,6 +21,12 @@ const PAGE = {
   },
   moods: ['leve', 'tenso'],
   noMoods: ['leve', 'tenso'],
+  attendees: ['bruno', 'teo'],
+  people: [
+    { person: 'bruno', name: 'Bruno', owner: true },
+    { person: 'iara', name: 'Iara', owner: false },
+    { person: 'teo', name: 'Teo', owner: false },
+  ],
 }
 
 it('is filled with the current version and posts to the Session’s edit', () => {
@@ -47,6 +53,18 @@ it('is filled with the current version and posts to the Session’s edit', () =>
     'pathname',
     `/sessoes/${ID}`,
   )
+})
+
+it('checks the Presentes it was given, among every Pessoa (#548)', () => {
+  const { container } = render(<SessionEditScreen id={ID} page={PAGE} />)
+  const checked = (name: string) =>
+    screen.getByRole('checkbox', { name: new RegExp(name) })
+  expect(checked('Bruno')).toHaveProperty('checked', true)
+  expect(checked('Iara')).toHaveProperty('checked', false)
+  expect(checked('Teo')).toHaveProperty('checked', true)
+  expect(
+    container.querySelector('input[name="presentes-campo"]'),
+  ).toHaveProperty('value', 'sim')
 })
 
 it('says why the form was refused', () => {

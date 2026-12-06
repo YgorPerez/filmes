@@ -248,3 +248,41 @@ describe('editSessionRequest', () => {
     })
   })
 })
+
+describe('editSessionRequest with the Presentes (#548)', () => {
+  test('a new group and a new request make one new version of the same Session', async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, { attendees: ['dono'], count: 3 })
+
+    const edited = plain(
+      await fixture.ok(
+        editSessionRequest(first.session.id, {
+          moods: [],
+          request: 'algo bom',
+          attendees: ['dono', 'iara'],
+        }),
+        undefined,
+        AS_DONO,
+      ),
+    )
+
+    expect(edited.session).toMatchObject({ id: first.session.id, version: 2 })
+    expect(edited.attendees).toEqual(['bruno', 'iara'])
+    expect(edited.films).toHaveLength(3)
+  })
+
+  test('with no Presentes, the group stays', async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, { attendees: ['dono', 'iara'], count: 3 })
+
+    const edited = plain(
+      await fixture.ok(
+        editSessionRequest(first.session.id, { moods: [], request: 'outro' }),
+        undefined,
+        AS_DONO,
+      ),
+    )
+
+    expect(edited.attendees).toEqual(['bruno', 'iara'])
+  })
+})

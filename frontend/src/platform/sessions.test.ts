@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   makeEngine,
+  recommendSession,
   REQUEST_READING_MAX_LENGTH,
   type ErrorCode,
   type Outcome,
@@ -272,6 +273,34 @@ describe('sessionRequestAction', () => {
     const token = /&nota=([\w-]+)$/.exec(location)?.[1]
     expect(location).toMatch(/^\/sessoes\/2026-11-20-iara\?feito=aberta&nota=/)
     expect(notes.recall(token)).toEqual({ warnings, addition: null })
+  })
+})
+
+describe('“Continuar nela” in sessionRequestAction (#548)', () => {
+  it('opens nothing: goes to the edit of today’s Session with the form in a note', async () => {
+    const { sessions, open } = fake()
+    const notes = new Notes()
+    const response = await act(
+      post([
+        ...BASIC,
+        ['presentes', 'teo'],
+        ['pedido', 'algo leve'],
+        ['climas', 'leve'],
+        ['continuar', '2026-11-20-iara'],
+      ]),
+      sessions,
+      BRUNO,
+      notes,
+    )
+    const location = response.headers.get('Location') ?? ''
+    expect(location).toMatch(/^\/sessoes\/2026-11-20-iara\/pedido\?nota=/)
+    expect(open).not.toHaveBeenCalled()
+    const token = /nota=([\w-]+)$/.exec(location)?.[1]
+    expect(notes.recall(token)?.form).toMatchObject({
+      attendees: ['bruno', 'iara', 'teo'],
+      request: 'algo leve',
+      moods: ['leve'],
+    })
   })
 })
 
@@ -747,6 +776,7 @@ const expectFreshFixture = async (sessions: Sessions) => {
   expect(options?.noMoods).toContain('assustador')
   expect(options?.noMoods).not.toContain('conhecido')
   expect(options?.presets.map((p) => p.name)).toContain('Encontro')
+  expect(options?.today).toBeNull()
   expect(await sessionList(sessions)).toEqual([])
 }
 
@@ -801,6 +831,30 @@ describe('sessionsFromEngine', () => {
       await engine.dispose()
     }
   }, 60_000) // a real git commit: slow on a loaded machine
+})
+
+describe('sessionsFromEngine, today’s open Session (#548)', () => {
+  it('offers the open Session of today the Dono is in', async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'iara'], count: 2 }),
+      {},
+      { owner: 'bruno' },
+    )
+    const engine = makeEngine(fixture.vars)
+    try {
+      const options = await requestOptions(sessionsFromEngine(engine, 'bruno'))
+      expect(options?.today).toEqual({
+        id: opened.session.id,
+        attendees: [
+          { person: 'bruno', name: 'Bruno', owner: true },
+          { person: 'iara', name: 'Iara', owner: false },
+        ],
+      })
+    } finally {
+      await engine.dispose()
+    }
+  })
 })
 
 describe('sessionsFromEngine, the film’s title (#272)', () => {
