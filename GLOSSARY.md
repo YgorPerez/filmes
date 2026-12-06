@@ -30,6 +30,13 @@ _Evitar_: vincular, mesclar
 O link assinado que um `keeper` faz para alguém Reivindicar uma Pessoa: vale uma vez, por 7 dias, e pode ser revogado (#521).
 _Evitar_: convite
 
+**Exclusão da conta** [account deletion, `deleteMyAccount`; Apagamento [erasure, `erasures`]]:
+A Conta apaga a si mesma, de vez (LGPD art. 18, #606): a Pessoa dela, as Pessoas que só ela cuida, as Sessões em que só elas estavam, a Conta e os Acessos. Cada documento apagado deixa em `erasures` só o hash do caminho, para uma cópia restaurada esquecê-la de novo.
+
+**Pessoa excluída** [deleted Pessoa, `pessoa-excluida`]:
+Quem fica no lugar de uma Pessoa da Exclusão da conta numa Sessão que outra Conta vê: conta como Presente, sem nome, reações nem Votos.
+_Evitar_: anônimo
+
 ## Lado público
 
 **Perfil** [profile, `Profile`]:

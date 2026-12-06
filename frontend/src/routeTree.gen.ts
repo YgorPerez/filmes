@@ -19,6 +19,7 @@ import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as ContaExcluirRouteImport } from './routes/conta/excluir'
 import { Route as DiarioEnviarRouteImport } from './routes/diario/enviar'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
@@ -46,6 +47,7 @@ import { Route as OwnerDiarioIndexRouteImport } from './routes/_owner/diario/ind
 import { Route as OwnerListasIndexRouteImport } from './routes/_owner/listas/index'
 import { Route as OwnerListasIdRouteImport } from './routes/_owner/listas/$id'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
+import { Route as OwnerMeuGostoExcluirContaRouteImport } from './routes/_owner/meu-gosto/excluir-conta'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
 import { Route as OwnerMeuGostoNotasRouteImport } from './routes/_owner/meu-gosto/notas'
@@ -129,6 +131,11 @@ const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   id: '/operacoes',
   path: '/operacoes',
   getParentRoute: () => OwnerRoute,
+} as any)
+const ContaExcluirRoute = ContaExcluirRouteImport.update({
+  id: '/conta/excluir',
+  path: '/conta/excluir',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DiarioEnviarRoute = DiarioEnviarRouteImport.update({
   id: '/diario/enviar',
@@ -266,6 +273,12 @@ const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   path: '/meu-gosto/',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerMeuGostoExcluirContaRoute =
+  OwnerMeuGostoExcluirContaRouteImport.update({
+    id: '/meu-gosto/excluir-conta',
+    path: '/meu-gosto/excluir-conta',
+    getParentRoute: () => OwnerRoute,
+  } as any)
 const OwnerMeuGostoFilaRoute = OwnerMeuGostoFilaRouteImport.update({
   id: '/meu-gosto/fila',
   path: '/meu-gosto/fila',
@@ -456,6 +469,7 @@ export interface FileRoutesByFullPath {
   '/trakt': typeof TraktRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/conta/excluir': typeof ContaExcluirRoute
   '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -480,6 +494,7 @@ export interface FileRoutesByFullPath {
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
   '/listas/$id': typeof OwnerListasIdRoute
+  '/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -526,6 +541,7 @@ export interface FileRoutesByTo {
   '/trakt': typeof TraktRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/conta/excluir': typeof ContaExcluirRoute
   '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -551,6 +567,7 @@ export interface FileRoutesByTo {
   '/notas': typeof NotasIndexRoute
   '/participar': typeof ParticiparIndexRoute
   '/listas/$id': typeof OwnerListasIdRoute
+  '/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -600,6 +617,7 @@ export interface FileRoutesById {
   '/trakt': typeof TraktRoute
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/conta/excluir': typeof ContaExcluirRoute
   '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -625,6 +643,7 @@ export interface FileRoutesById {
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
   '/_owner/listas/$id': typeof OwnerListasIdRoute
+  '/_owner/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/_owner/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/_owner/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -675,6 +694,7 @@ export interface FileRouteTypes {
     | '/trakt'
     | '/feed'
     | '/operacoes'
+    | '/conta/excluir'
     | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -699,6 +719,7 @@ export interface FileRouteTypes {
     | '/notas/'
     | '/participar/'
     | '/listas/$id'
+    | '/meu-gosto/excluir-conta'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
     | '/meu-gosto/notas'
@@ -745,6 +766,7 @@ export interface FileRouteTypes {
     | '/trakt'
     | '/feed'
     | '/operacoes'
+    | '/conta/excluir'
     | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -770,6 +792,7 @@ export interface FileRouteTypes {
     | '/notas'
     | '/participar'
     | '/listas/$id'
+    | '/meu-gosto/excluir-conta'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
     | '/meu-gosto/notas'
@@ -818,6 +841,7 @@ export interface FileRouteTypes {
     | '/trakt'
     | '/_owner/feed'
     | '/_owner/operacoes'
+    | '/conta/excluir'
     | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -843,6 +867,7 @@ export interface FileRouteTypes {
     | '/notas/'
     | '/participar/'
     | '/_owner/listas/$id'
+    | '/_owner/meu-gosto/excluir-conta'
     | '/_owner/meu-gosto/fila'
     | '/_owner/meu-gosto/importar'
     | '/_owner/meu-gosto/notas'
@@ -890,6 +915,7 @@ export interface RootRouteChildren {
   ParticiparRoute: typeof ParticiparRouteWithChildren
   SaudeRoute: typeof SaudeRoute
   TraktRoute: typeof TraktRoute
+  ContaExcluirRoute: typeof ContaExcluirRoute
   DiarioEnviarRoute: typeof DiarioEnviarRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
@@ -1000,6 +1026,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/operacoes'
       preLoaderRoute: typeof OwnerOperacoesRouteImport
       parentRoute: typeof OwnerRoute
+    }
+    '/conta/excluir': {
+      id: '/conta/excluir'
+      path: '/conta/excluir'
+      fullPath: '/conta/excluir'
+      preLoaderRoute: typeof ContaExcluirRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/diario/enviar': {
       id: '/diario/enviar'
@@ -1188,6 +1221,13 @@ declare module '@tanstack/react-router' {
       path: '/meu-gosto'
       fullPath: '/meu-gosto/'
       preLoaderRoute: typeof OwnerMeuGostoIndexRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/meu-gosto/excluir-conta': {
+      id: '/_owner/meu-gosto/excluir-conta'
+      path: '/meu-gosto/excluir-conta'
+      fullPath: '/meu-gosto/excluir-conta'
+      preLoaderRoute: typeof OwnerMeuGostoExcluirContaRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/meu-gosto/fila': {
@@ -1436,6 +1476,7 @@ interface OwnerRouteChildren {
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerListasIdRoute: typeof OwnerListasIdRoute
+  OwnerMeuGostoExcluirContaRoute: typeof OwnerMeuGostoExcluirContaRoute
   OwnerMeuGostoFilaRoute: typeof OwnerMeuGostoFilaRoute
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
@@ -1457,6 +1498,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerIndexRoute: OwnerIndexRoute,
   OwnerListasIdRoute: OwnerListasIdRoute,
+  OwnerMeuGostoExcluirContaRoute: OwnerMeuGostoExcluirContaRoute,
   OwnerMeuGostoFilaRoute: OwnerMeuGostoFilaRoute,
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
@@ -1511,6 +1553,7 @@ const rootRouteChildren: RootRouteChildren = {
   ParticiparRoute: ParticiparRouteWithChildren,
   SaudeRoute: SaudeRoute,
   TraktRoute: TraktRoute,
+  ContaExcluirRoute: ContaExcluirRoute,
   DiarioEnviarRoute: DiarioEnviarRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
