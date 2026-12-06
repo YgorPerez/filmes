@@ -27,6 +27,7 @@ const publicOf = (page: StatsPage, handle: string): PublicStats => {
     mostWatchedFilms: stats.mostWatchedFilms,
     crowd: stats.crowd,
     themes: stats.themes,
+    shows: stats.shows,
     progress: {
       lists: stats.progress.lists,
       awards: stats.progress.awards,
@@ -58,6 +59,7 @@ const reviewOf = (
       repeats: review.repeats,
       released: review.released,
       streak: review.streak,
+      shows: review.shows,
     },
   }
 }
