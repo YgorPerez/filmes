@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeEngine, type Engine } from '@filmes/engine'
 import { afterAll, describe, expect, it, vi } from 'vite-plus/test'
-import { accountsFromEngine, ownersFromEngine } from './owners'
+import { accountsFromEngine } from './owners'
+import { peopleDirectory } from './people-directory'
 
 const engines: Engine[] = []
 afterAll(() => Promise.all(engines.map((engine) => engine.dispose())))
@@ -16,7 +17,8 @@ function ownersOver(root: string) {
     FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
   })
   engines.push(engine)
-  return ownersFromEngine(engine)
+  const people = peopleDirectory(engine)
+  return { ownerByEmail: (email: string) => people.byEmail(email, true) }
 }
 
 function repo(folder: string, people: Record<string, string>) {
