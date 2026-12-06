@@ -2,7 +2,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { isNoteToken } from '#/content/billboard-reply'
 import { searchFor, searchParam, similarParam } from '#/content/catalog-search'
 import { isSessionRequestRefusal } from '#/content/session-request'
-import { draftFor, readRequestOptions } from '#/content/sessions'
+import {
+  draftFor,
+  readRequestOptions,
+  readStaleSessions,
+} from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
 
 export const Route = createFileRoute('/_owner/sessoes/nova')({
@@ -24,12 +28,13 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     repetir: search.repetir,
   }),
   loader: async ({ deps }) => {
-    const [options, search, draft] = await Promise.all([
+    const [options, search, draft, stale] = await Promise.all([
       readRequestOptions(),
       searchFor(deps.buscar, 'films'),
       draftFor(deps.nota, deps.repetir),
+      readStaleSessions(),
     ])
-    return { options, search, draft }
+    return { options, search, draft, stale }
   },
   component: NewSessionPage,
 })
@@ -46,7 +51,7 @@ function peopleParam(value: unknown): string | undefined {
 
 function NewSessionPage() {
   const { erro, parecido, nota, repetir, presentes } = Route.useSearch()
-  const { options, search, draft } = Route.useLoaderData()
+  const { options, search, draft, stale } = Route.useLoaderData()
   return (
     <NewSession
       options={options}
@@ -56,6 +61,7 @@ function NewSessionPage() {
       search={search}
       similar={parecido}
       attendees={presentes?.split(',')}
+      stale={stale}
     />
   )
 }
