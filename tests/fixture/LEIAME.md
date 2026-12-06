@@ -58,6 +58,8 @@ Créditos do IMDb (`elenco_principal_imdb.csv`, `atores_imdb.csv`): os 3 primeir
 
 Ficha técnica (#558): Ficha Completa (`tt9055801`) tem uma entidade `Q90558NN` em cada predicado que a Ficha mostra (diretor, roteiro, fotografia, produtor, música, país, estúdio, distribuidora e quatro de elenco), dois idiomas originais, ClassInd 14 e MPA R. `rotulos_wikidata.csv` dá à fotógrafa um rótulo em português e ao produtor só o inglês e o `mul`, para a ordem dos rótulos. No IMDb, o segundo crédito (`nm9055899`) não tem item no Wikidata e fica fora do elenco. Ficha Vazia (`tt9055802`) não tem nada além do título. Os dois têm 500 votos e nunca são Candidatos.
 
+Tags da Ficha (#565): `tests/fixture/film_tags/` fica fora do catálogo da fixture, e o teste a acrescenta a uma cópia, para não mexer na média das tags do genoma dos outros filmes. Tags do Genoma (`tt9056501`) tem oito tags só dela no genoma, uma escondida (`great`) e uma sem rótulo (`made up tag`), e uma do MovieLens que o genoma vence; Genoma Fraco (`tt9056503`) tem uma tag abaixo de 0,6; Tags do MovieLens (`tt9056502`) só tem tags do MovieLens, uma com 2 usuários e duas com o mesmo rótulo (`007`).
+
 Notas de outras Pessoas, para os testes de grupo (`test_grupo.py`):
 
 | Pessoa | Notas | Para que serve |

@@ -2,13 +2,17 @@
 // languages, studios, distributors, crew by role, cast and the ClassInd
 // rating, read from the rebuilt SQLite, and from TMDB's extras (#563) the
 // cast with photos and characters, the BR certification when Wikidata has
-// no ClassInd, and the backdrop. Computed when a screen asks, never saved in
-// a Session. A later ticket fills `tags`.
+// no ClassInd, and the backdrop, and its top own tags in Portuguese (#565).
+// Computed when a screen asks, never saved in a Session.
 
 import { Effect } from 'effect'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import type { Run } from '../runtime/Run.ts'
+import {
+  GENOME_MIN_RELEVANCE,
+  MOVIELENS_TAG_MIN_USERS,
+} from '../evidence/ruler.ts'
 import { Tmdb, TMDB_ATTRIBUTION, type Extras } from '../sources/Tmdb.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
@@ -19,6 +23,7 @@ import {
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
+import { tagLabels, type TagLabels } from './tag-labels.ts'
 import {
   CLASSIND,
   CLASSIND_BADGES,
@@ -54,8 +59,10 @@ export interface FilmCrew {
 
 export type { ClassIndRating }
 
-/** One own tag of the film, in Portuguese (filled by a later ticket). */
+/** One own tag of the film: the tag as its source has it, for a link, and
+ * its label from `config/tag_labels.toml`. */
 export interface FilmTag {
+  readonly tag: string
   readonly label: string
 }
 
@@ -74,6 +81,8 @@ export interface FilmDetails {
   /** Wikidata's ClassInd, else TMDB's BR certification. */
   readonly ageRating: ClassIndRating | null
   readonly ageRatingSource: 'Wikidata' | 'TMDB' | null
+  /** The first `TAGS_MAX` own tags with a label, in own-tag order: the
+   * genome's, else MovieLens'. Never a Tag do modelo. */
   readonly tags: ReadonlyArray<FilmTag>
   /** The backdrop's URL, from TMDB. */
   readonly backdrop: string | null
@@ -87,6 +96,7 @@ export interface FilmDetailsRequest {
 }
 
 const CAST_MAX = 10
+const TAGS_MAX = 5
 
 const LABEL = `COALESCE(NULLIF(r.pt, ''), NULLIF(r.en, ''), NULLIF(r.mul, ''), e.rotulo)`
 
@@ -202,6 +212,43 @@ const ageRatingOf = (
     },
   )
 
+/** The film's own tags (`posicoes_das_tags`) that back a Clima: the
+ * genome's at the mood minimum, else, without a genome, MovieLens' from
+ * the minimum of users; only the labelled ones, each label once, up to
+ * `TAGS_MAX`. */
+const tagsOf = (
+  db: Connection,
+  film: string,
+  labels: TagLabels,
+): Effect.Effect<ReadonlyArray<FilmTag>, SqliteError> =>
+  Effect.gen(function* () {
+    const genome =
+      (yield* db.get(
+        'SELECT 1 FROM genoma WHERE filme_id = ? LIMIT 1',
+        film,
+      )) !== undefined
+    const [table, column, minimum] = genome
+      ? (['genoma', 'relevancia', GENOME_MIN_RELEVANCE] as const)
+      : (['tags_movielens', 'usuarios', MOVIELENS_TAG_MIN_USERS] as const)
+    const rows = yield* db.all(
+      `SELECT p.tag FROM posicoes_das_tags p
+       JOIN ${table} t ON t.filme_id = p.filme_id AND t.tag = p.tag
+       WHERE p.fonte = ? AND p.filme_id = ? AND t.${column} >= ?
+       ORDER BY p.posicao, p.tag`,
+      table,
+      film,
+      minimum,
+    )
+    const tags: FilmTag[] = []
+    for (const row of rows) {
+      const tag = text(row, 'tag')
+      const label = labels.labels.get(tag.toLowerCase())
+      if (label !== undefined && !tags.some((t) => t.label === label))
+        tags.push({ tag, label })
+    }
+    return tags.slice(0, TAGS_MAX)
+  })
+
 /** What the Ficha has before TMDB: the Catálogo's cast in full. */
 interface CatalogDetails extends Omit<FilmDetails, 'cast'> {
   readonly cast: ReadonlyArray<DetailEntity>
@@ -210,6 +257,7 @@ interface CatalogDetails extends Omit<FilmDetails, 'cast'> {
 const catalogDetails = (
   db: Connection,
   film: string,
+  labels: TagLabels,
 ): Effect.Effect<CatalogDetails, EngineError | SqliteError> =>
   Effect.gen(function* () {
     const row = yield* db.get(
@@ -242,7 +290,7 @@ const catalogDetails = (
       cast: yield* castOf(db, film, role('cast')),
       ageRating,
       ageRatingSource: ageRating === null ? null : 'Wikidata',
-      tags: [],
+      tags: yield* tagsOf(db, film, labels),
       backdrop: null,
       attributions: [],
     }
@@ -316,8 +364,9 @@ export const filmDetails = (
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb
+    const labels = yield* tagLabels
     const found = yield* sqlite.read((db) =>
-      Effect.forEach(request.films, (film) => catalogDetails(db, film)),
+      Effect.forEach(request.films, (film) => catalogDetails(db, film, labels)),
     )
     return yield* Effect.forEach(found, (details) =>
       Effect.map(tmdb.extras(details.id), (extras) =>
