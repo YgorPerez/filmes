@@ -14,7 +14,7 @@ import { Slip } from './kit/slip'
 import { Button } from './shadcn/button'
 
 // The pages without a Dono, so outside the app shell: `/entrar`, and
-// `/trakt` for a Pessoa who is not a Dono (a Dono sees it in the shell).
+// `/trakt` before the login (a Dono sees it in the shell).
 //
 // `/entrar`: the case-black bar with "filmes" and one card with the one
 // orange button. The button is a link, since `/auth/google` answers a GET with the
@@ -27,7 +27,7 @@ import { Button } from './shadcn/button'
 
 export function Login({ refusal }: { refusal?: LoginRefusal }) {
   const buttonLabel =
-    refusal === 'nao-dono'
+    refusal === 'reivindicar'
       ? LOGIN.otherAccount
       : refusal === 'indisponivel'
         ? LOGIN.retry
@@ -65,7 +65,7 @@ export function Login({ refusal }: { refusal?: LoginRefusal }) {
             >
               {buttonLabel}
             </a>
-            {refusal !== 'nao-dono' && (
+            {refusal !== 'reivindicar' && (
               <p className="border-t border-dashed border-card-stock-ink/40 pt-lg text-meta text-pretty">
                 {LOGIN.access}
               </p>
@@ -138,7 +138,7 @@ function TraktBody({ page }: { page: TraktPage }) {
       <>
         <p>{TRAKT.login}</p>
         <a
-          href="/auth/trakt-google"
+          href="/auth/google"
           className={buttonVariants({ variant: 'primary' })}
         >
           {TRAKT.google}

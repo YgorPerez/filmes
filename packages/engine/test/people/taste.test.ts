@@ -6,7 +6,6 @@
 // tests/test_veto_por_tag_e_nota_imdb.py. What a Veto or an Ajuste does to a
 // Recomendação comes with the Recomendação's port; these check the rows it
 // reads, synced at once and equal to a reload's.
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -29,7 +28,7 @@ import {
   type Run,
   type YamlValue,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 // Terror (Q9001801) is the genre of Porão Escuro, A Casa do Fim and
 // Explosão Final.
@@ -40,11 +39,9 @@ const FAROL = 'tt9000101'
 const PEQUENOS_MILAGRES = 'tt9000601'
 const CASA_CHEIA = 'tt9000602'
 
-const file = (fixture: Fixture, slug: string) =>
-  join(fixture.data, 'people', `${slug}.md`)
+const file = (slug: string) => doc('people', `${slug}.md`)
 
-const read = (fixture: Fixture, slug: string) =>
-  readFileSync(file(fixture, slug), 'utf8')
+const read = (fixture: Fixture, slug: string) => fixture.docs.read(file(slug))
 
 const split = (text: string) => {
   const end = text.indexOf('\n---', 4)

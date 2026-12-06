@@ -4,6 +4,21 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     environment: 'node',
+    // Every test runs once per DataStore (#465): filmes-dados in git, and
+    // the same documents in users.sqlite (`test/fixture.ts`). One store
+    // after the other, so the suite never runs twice at once on a loaded
+    // machine.
+    projects: [
+      { extends: true, test: { name: 'git', sequence: { groupOrder: 0 } } },
+      {
+        extends: true,
+        test: {
+          sequence: { groupOrder: 1 },
+          name: 'sqlite',
+          env: { FILMES_ENGINE_TEST_STORE: 'sqlite' },
+        },
+      },
+    ],
     // Every call runs the real engine on a copy of the fixture; the limit is
     // the engine's, for the same loaded machine.
     testTimeout: 30_000,

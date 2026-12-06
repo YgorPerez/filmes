@@ -2,11 +2,9 @@
 // engine operations of #370, #371 and #372.
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { consult, personVeto } from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
-import { useFixture } from '../../engine/test/fixture.ts'
+import { doc, useFixture } from '../../engine/test/fixture.ts'
 import { connect, type Connected } from './connect.ts'
 
 /** A Session of Bruno (the stdio Dono) and Quim, told with a Nota each. */
@@ -30,8 +28,7 @@ async function toldSession({ ok }: Connected) {
 const sessionNotas = (id: string) =>
   consult(`SELECT count(*) FROM notas WHERE sessao = '${id}'`)
 
-const sessionFile = (connected: Connected, id: string) =>
-  join(connected.fixture.data, 'sessions', `${id}.md`)
+const sessionFile = (id: string) => doc('sessions', `${id}.md`)
 
 describe('delete_session', () => {
   test('erase removes the file and the Session leaves the list', async () => {
@@ -43,7 +40,7 @@ describe('delete_session', () => {
       { session },
     )
 
-    assert.equal(existsSync(sessionFile(connected, session)), false)
+    assert.equal(connected.fixture.docs.exists(sessionFile(session)), false)
     const { rows } = await connected.fixture.ok(sessionNotas(session))
     assert.deepEqual(rows, [[0]])
   })
@@ -55,7 +52,7 @@ describe('delete_session', () => {
     await connected.ok('delete_session', { session, mode: 'keep_taste' })
 
     assert.match(
-      readFileSync(sessionFile(connected, session), 'utf8'),
+      connected.fixture.docs.read(sessionFile(session)),
       /deleted_on: 2026-11-20/,
     )
     const { rows } = await connected.fixture.ok(sessionNotas(session))
@@ -73,10 +70,7 @@ describe('delete_session', () => {
     })
 
     assert.equal(refused.error.code, 'invalid_usage')
-    assert.equal(
-      existsSync(join(fixture.data, 'sessions', `${session}.md`)),
-      true,
-    )
+    assert.equal(fixture.docs.exists(sessionFile(session)), true)
   })
 })
 
