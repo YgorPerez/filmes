@@ -8,6 +8,7 @@ import type { Signal } from './Signal.ts'
 
 export const panel: Signal = {
   module: 'panel',
+  requested: true,
   forFilm: (round) =>
     Effect.map(
       Effect.forEach(SLIDERS, (slider) =>

@@ -62,6 +62,9 @@ export interface Signal {
   readonly forPerson?: (round: Round, person: string) => SignalEffect
   /** Film lines, about no one (`person` null). */
   readonly forFilm?: (round: Round) => SignalEffect
+  /** Whether the film lines are a request bonus, what the request asked
+   * for: the Pedido ↔ Gosto slider multiplies them (#490). */
+  readonly requested?: boolean
 }
 
 const candidateLists = new WeakMap<ReadonlyMap<string, Candidate>, string>()
