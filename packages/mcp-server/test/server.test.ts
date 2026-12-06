@@ -112,6 +112,17 @@ describe('the server', () => {
     )
   })
 
+  test("continues today's open Session instead of opening another (#548)", async () => {
+    const { client } = await connect(useFixture())
+
+    const instructions = client.getInstructions() ?? ''
+
+    assert.match(
+      instructions,
+      /Sessão aberta de hoje[^\n]*`edit_attendees`[^\n]*não um `recommend` novo/,
+    )
+  })
+
   test("asks for each Presente's Nota prevista on the film's line", async () => {
     const { client } = await connect(useFixture())
 
