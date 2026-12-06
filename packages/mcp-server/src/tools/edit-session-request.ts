@@ -22,6 +22,7 @@ const fields = recommend.input.pick({
   onlyTags: true,
   similar: true,
   seriesOrder: true,
+  panel: true,
 })
 
 export default defineTool({
@@ -36,7 +37,7 @@ export default defineTool({
     'ainda passam ficam no número, os que uma Restrição ou um Veto novos tiram saem em `dropped` e as vagas ganham filme ' +
     'novo; Climas novos ou um parecido novo trocam a lista inteira. A edição substitui o pedido: mande-o inteiro, com o que ' +
     'continua valendo, porque o campo que falta é Restrição tirada (o parecido e a Série na ordem também; `moods: []` tira os ' +
-    'Climas). `count` muda o tamanho da lista; sem ele, fica o da versão atual. Os Presentes e a Regra ficam os da versão ' +
+    'Climas). O Painel (`panel`) é a exceção: sem ele, fica o da versão atual; `{}` volta tudo ao padrão, e um Painel diferente troca a lista inteira. `count` muda o tamanho da lista; sem ele, fica o da versão atual. Os Presentes e a Regra ficam os da versão ' +
     'atual; para mudar os Presentes, use `edit_attendees`. ' +
     'Sessão já contada responde `closed_session`, e só um Dono entre os Presentes edita. Devolve o mesmo que `recommend`, ' +
     'com `session.version` nova: depois, chame `billboard`.',
