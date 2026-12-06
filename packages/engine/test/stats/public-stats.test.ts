@@ -153,6 +153,18 @@ test('a guest, a kid, a closed Perfil and an unknown handle are not found', asyn
     ).toBe('not_found')
 })
 
+test('a year counts her public entry and not the private one', async () => {
+  const { fixture } = await withAna(useFixture())
+
+  const stats = await fixture.ok(
+    publicStats({ handle: 'ana', viewer: null, period: { year: 2026 } }),
+  )
+
+  // Both entries have a watch day in 2026 (#630); only the public one shows.
+  expect(stats.totals.films).toBe(1)
+  expect(stats.calendar.days.map((d) => d.date)).toEqual(['2026-11-18'])
+})
+
 // publicYearInReview:
 test('her story of the year, without her Sessions', async () => {
   const { fixture, session } = await withAna(useFixture())
