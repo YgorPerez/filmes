@@ -117,6 +117,10 @@ import {
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
+import { storedWarnings } from '../sessions/warnings.ts'
+import { asksRequest } from '../sessions/ask-request.ts'
+import { removedStrip, type BillboardRemoved } from './removed.ts'
+import { readPresets } from '../recommendation/presets.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 
 /** The person colours of the design (`person-1` to `person-6`), by the
@@ -327,6 +331,14 @@ export interface Billboard {
    * (#357): "Acabaram os parecidos com Home Alone; entraram 3 de antes de
    * 1990". Absent with a full list. */
   readonly shortfall?: string
+  /** The version's Recomendação warnings, each once (#550): a Veto the
+   * request lifted, a Clima outside the vocabulary, a source without its
+   * key. The Cartaz says them under the Falta while the Session is open.
+   * Absent without any. */
+  readonly warnings?: ReadonlyArray<string>
+  /** What the tag Restrições took out of the top, by Restrição (#538), for
+   * "Trazer de volta"; only while the Session is open and something was. */
+  readonly removed?: ReadonlyArray<BillboardRemoved>
   readonly films: ReadonlyArray<BillboardFilm>
   /** The films by Motivo, in order: every film in one section. None in a
    * Session from before #183. */
@@ -342,6 +354,15 @@ export interface Billboard {
   /** Only while the Session is open, once a Presente voted or a Dono
    * confirmed tonight's film (#398). */
   readonly tonight?: BillboardTonight
+  /** Nada agradou? (#549): only when the two versions before this one had
+   * every film Trocado or Já vi; the Cartaz asks for a new request above
+   * the list, with the Programas' names as chips beside the Climas. */
+  readonly askRequest?: BillboardAskRequest
+}
+
+export interface BillboardAskRequest {
+  /** Every Programa of `presets.toml`, in its order. */
+  readonly presets: ReadonlyArray<string>
 }
 
 export interface BillboardRequestInput {
@@ -353,6 +374,12 @@ export interface BillboardRequestInput {
    * film, in the Session's order; absent, everyone's (#377). The group
    * swipe shows a Presente only her own. */
   readonly viewers?: ReadonlyArray<string>
+}
+
+/** The version's warnings, as the model carries them (#550). */
+const warningsOf = (front: YamlMapping) => {
+  const warnings = storedWarnings(yamlToJson(front.get('warnings') ?? null))
+  return warnings.length > 0 ? { warnings } : {}
 }
 
 /** `cartaz`: the model, how many films it has and the warnings. */
@@ -1098,6 +1125,7 @@ export const billboardModel = (
         const shortfall = storedShortfall(
           yamlToJson(front.get('shortfall') ?? null),
         )
+        const removed = isOpen(front) ? yield* removedStrip(db, front) : []
         const chosenBlock =
           feedback === null || cards.some((c) => c.id === feedback.chosen)
             ? null
@@ -1127,6 +1155,8 @@ export const billboardModel = (
           ...(shortfall !== undefined && {
             shortfall: shortfallText(shortfall),
           }),
+          ...warningsOf(front),
+          ...(removed.length > 0 && { removed }),
           films: cards,
           sections: withReasons
             ? sectionsOf(cards, reasons, people, films)
@@ -1136,6 +1166,9 @@ export const billboardModel = (
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
+          ...(asksRequest(front) && {
+            askRequest: { presets: (yield* readPresets).map((p) => p.name) },
+          }),
         }
       }),
     )

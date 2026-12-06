@@ -51,6 +51,7 @@ const OPTIONS = {
   moods: [],
   noMoods: [],
   presets: [],
+  today: null,
 }
 
 beforeEach(() => {

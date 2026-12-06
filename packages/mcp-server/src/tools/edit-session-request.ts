@@ -7,6 +7,7 @@ const fields = recommend.input.pick({
   request: true,
   count: true,
   maxDuration: true,
+  minDuration: true,
   since: true,
   until: true,
   language: true,
@@ -16,10 +17,12 @@ const fields = recommend.input.pick({
   unseen: true,
   noSad: true,
   noSlow: true,
+  noViolence: true,
   noMoods: true,
   onlyMoods: true,
   similar: true,
   seriesOrder: true,
+  exceptions: true,
 })
 
 export default defineTool({

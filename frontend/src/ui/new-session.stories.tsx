@@ -29,6 +29,7 @@ const meta = {
         },
         { name: 'Encontro', fields: { moods: ['tenso'], unseen: true } },
       ],
+      today: null,
     },
   },
 } satisfies Meta<typeof NewSession>
@@ -46,6 +47,32 @@ export const Empty: Story = {
     await expect(canvas.getByRole('checkbox', { name: 'Iara' })).toBeEnabled()
     await expect(
       canvas.getByRole('button', { name: 'Noite com as crianças' }),
+    ).toBeEnabled()
+  },
+}
+
+/** An open Session of today (#548): continue in it, or open another. */
+export const TodayOpen: Story = {
+  args: {
+    options: {
+      ...meta.args.options,
+      today: {
+        id: '2026-11-20-iara',
+        attendees: [
+          { person: 'bruno', name: 'Bruno', owner: true },
+          { person: 'iara', name: 'Iara', owner: false },
+        ],
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(SESSIONS.form.today(['Iara']))).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: SESSIONS.form.continueToday }),
+    ).toBeEnabled()
+    await expect(
+      canvas.getByRole('button', { name: SESSIONS.form.another }),
     ).toBeEnabled()
   },
 }
@@ -98,6 +125,7 @@ export const ReadDraft: Story = {
         similar: ['tt9001904'],
         unseen: true,
         noSlow: true,
+        noViolence: true,
         noSad: true,
       },
       reading: {

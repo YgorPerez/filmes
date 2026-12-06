@@ -253,6 +253,37 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
   })
 })
 
+describe('the head’s edit buttons (#548)', () => {
+  it('puts “Pessoas” and “Pedido” in the head of an open Session', () => {
+    render(<SessionScreen page={PAGE} />)
+    const id = PAGE.session.id
+    expect(
+      screen.getByRole('link', { name: SESSIONS.session.editPeople }),
+    ).toHaveProperty(
+      'href',
+      expect.stringMatching(`/sessoes/${id}\\?editar=presentes$`),
+    )
+    expect(
+      screen.getByRole('link', { name: SESSIONS.session.editRequest }),
+    ).toHaveProperty('href', expect.stringMatching(`/sessoes/${id}/pedido$`))
+  })
+
+  it('has none for a Dono who was not there, nor on a told Session', () => {
+    const absent = {
+      ...PAGE.session,
+      attendees: PAGE.session.attendees.map((a) => ({ ...a, owner: false })),
+    }
+    const told = { ...PAGE.session, open: false }
+    for (const session of [absent, told]) {
+      render(<SessionScreen page={{ ...PAGE, session }} />)
+      expect(
+        screen.queryByRole('link', { name: SESSIONS.session.editRequest }),
+      ).toBeNull()
+      cleanup()
+    }
+  })
+})
+
 describe('the head’s ⋯ menu, “Editar pedido” (#372)', () => {
   it('offers "Editar pedido" only to a Dono who was there (#372)', async () => {
     const user = userEvent.setup()

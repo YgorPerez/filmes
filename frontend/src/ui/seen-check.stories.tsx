@@ -1,0 +1,73 @@
+// Quem já viu? (#543): the films a Presente with few Notas has already
+// seen, marked on the Session's page or on the Link da Sessão.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
+import { LinkSeenCheck, SeenCheck } from './seen-check'
+import { SEEN_CHECK } from './seen-check.copy'
+import { IARA, TEO } from './seen-check.fixture'
+
+const meta = {
+  component: SeenCheck,
+  args: { people: [TEO, IARA], action: '/sessoes/2026-11-20-teo/vistos' },
+} satisfies Meta<typeof SeenCheck>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+/** The Dono's page: one grid per Presente. */
+export const ForEachPresente: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: SEEN_CHECK.title }),
+    ).toBeVisible()
+    // Folded under one line per Presente, the Cartaz stays in view.
+    await expect(canvas.getByText(SEEN_CHECK.summary('Iara', 3))).toBeVisible()
+    for (const box of canvas.getAllByRole('checkbox', { hidden: true }))
+      await expect(box).not.toBeVisible()
+  },
+}
+
+/** On the link she marks her own; a marked film offers her Nota. */
+export const OnTheLink: Story = {
+  args: {
+    people: [TEO],
+    action: '/participar/vistos',
+    fields: { sessao: '2026-11-20-teo', chave: 'k'.repeat(43) },
+    self: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByText(SEEN_CHECK.showOwn(5)))
+    await userEvent.click(
+      canvas.getByRole('checkbox', { name: /O Farol de Areia/u }),
+    )
+    await expect(
+      canvas.getByRole('combobox', {
+        name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
+      }),
+    ).toBeVisible()
+    await expect(canvas.getByText(SEEN_CHECK.marked(1))).toBeVisible()
+  },
+}
+
+export const Failed: Story = {
+  args: { people: [TEO], self: true, failed: true },
+}
+
+/** The link after Pronto: only what happened. */
+export const LinkAnswered: Story = {
+  render: () => (
+    <LinkSeenCheck
+      person={TEO}
+      link={{ sessao: '2026-11-20-teo', chave: 'k'.repeat(43) }}
+      answered="feito"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      SEEN_CHECK.done,
+    )
+  },
+}
