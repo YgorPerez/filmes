@@ -15,6 +15,7 @@ import { StatTile } from './kit/stat-tile'
 import { Alert } from './kit/status'
 import { NewSessionLink } from './session-parts'
 import { GROUP_STATS, percent } from './group-stats.copy'
+import { membersOf, nameIn, type Member } from './group-members'
 import { GROUP_YEAR_IN_REVIEW } from './group-year-in-review.copy'
 
 // A group's Estatísticas (#623, map #586), at `/estatisticas/grupo?p=a,b`:
@@ -24,24 +25,6 @@ import { GROUP_YEAR_IN_REVIEW } from './group-year-in-review.copy'
 // each one's Satisfação after every told Session, her Aposta hit rate and
 // the Compatibilidade of each pair. Each Pessoa keeps one colour, by her
 // order in the address.
-
-export interface Member {
-  readonly slug: string
-  readonly name: string
-  readonly color: number
-  readonly initial: string
-}
-
-export const membersOf = (people: GroupStatsPage['people']): Member[] =>
-  people.map((p, index) => ({
-    ...p,
-    color: index + 1,
-    initial: p.name.charAt(0).toUpperCase(),
-  }))
-
-/** Her name by slug, the slug for someone the page does not know. */
-export const nameIn = (members: readonly Member[]) => (slug: string) =>
-  members.find((m) => m.slug === slug)?.name ?? slug
 
 export function GroupStatsScreen({
   slugs,

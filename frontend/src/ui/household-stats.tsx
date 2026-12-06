@@ -1,5 +1,6 @@
 import type { GroupStatsPage } from '#/platform/group-stats'
-import { GroupStatsSections, membersOf } from './group-stats'
+import { membersOf } from './group-members'
+import { GroupStatsSections } from './group-stats'
 import { HOUSEHOLD_STATS } from './household-stats.copy'
 import { Alert } from './kit/status'
 

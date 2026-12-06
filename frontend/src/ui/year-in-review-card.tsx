@@ -1,6 +1,7 @@
 import type { PublicYearInReview, StatsFilm } from '@filmes/engine'
 import { formatNumber } from './kit/format-number'
 import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
+import { cardFilms, type CardFormat } from './year-in-review-card-films'
 
 // The Retrospectiva's share image (#628, map #586): her year on the tape's
 // black case, as one SVG the server turns into a PNG
@@ -15,30 +16,11 @@ import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
 // before rendering. Text never wraps in an SVG, so each line is cut to its
 // width by an estimate of Rubik's letters.
 
-export type CardFormat = 'story' | 'og'
-
-export const CARD_SIZE: Readonly<
+const CARD_SIZE: Readonly<
   Record<CardFormat, { readonly width: number; readonly height: number }>
 > = {
   story: { width: 1080, height: 1920 },
   og: { width: 1200, height: 630 },
-}
-
-/** The films the card shows: her highest Notas, else the first and the
- * last of the year. */
-export const cardFilms = (
-  review: PublicYearInReview,
-  format: CardFormat,
-): ReadonlyArray<StatsFilm> => {
-  const films =
-    review.top.length > 0
-      ? review.top
-      : [review.first, review.last].filter(
-          (film, i, all): film is NonNullable<typeof film> =>
-            film !== null &&
-            all.findIndex((other) => other?.filmId === film.filmId) === i,
-        )
-  return films.slice(0, format === 'story' ? 5 : 3)
 }
 
 const RUBIK = 'Rubik'
@@ -48,16 +30,15 @@ const MARKER = 'Permanent Marker'
  * card's edge, never exact. */
 const EM = 0.52
 
+const GRAPHEMES = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' })
+
 /** The letters of `text` as a reader sees them (an accent with its
  * letter). */
 const lettersOf = (text: string) =>
-  Array.from(
-    new Intl.Segmenter('pt-BR', { granularity: 'grapheme' }).segment(text),
-    (part) => part.segment,
-  )
+  Array.from(GRAPHEMES.segment(text), (part) => part.segment)
 
 /** `text` cut with "…" to fit `width` pixels at `size`. */
-export const fitText = (text: string, width: number, size: number): string => {
+const fitText = (text: string, width: number, size: number): string => {
   const letters = Math.floor(width / (size * EM))
   const chars = lettersOf(text)
   return chars.length <= letters

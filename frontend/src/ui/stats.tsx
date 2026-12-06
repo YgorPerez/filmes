@@ -20,7 +20,8 @@ import { CalendarSlip } from './stats-calendar'
 import { CrowdSlip } from './stats-crowd'
 import { ProgressSlip } from './stats-progress'
 import { RankingSlip } from './stats-ranking'
-import { hasShows, ShowsSections } from './stats-shows'
+import { hasShows, tabYears } from './stats-kinds'
+import { ShowsSections } from './stats-shows'
 import { StatsKindTabs, StatsYearTabs } from './stats-tabs'
 import { STATS } from './stats.copy'
 
@@ -110,15 +111,6 @@ function Empty({
     </div>
   )
 }
-
-/** The year tabs: her years with a film or an episode (#629). */
-export const tabYears = (stats: Pick<ShownStats, 'calendar' | 'shows'>) =>
-  [
-    ...new Set([
-      ...stats.calendar.years,
-      ...stats.shows.years.map((y) => y.year),
-    ]),
-  ].toSorted((a, b) => a - b)
 
 /** The kind switch over the year tabs, once she has a Série de TV or the
  * page counts more than films. */
@@ -212,7 +204,7 @@ export type ShownStats = Omit<PersonStats, 'list' | 'progress'> & {
 }
 
 /** Every section of the page, in order. */
-export function StatsSections({
+function StatsSections({
   stats,
   year,
 }: {

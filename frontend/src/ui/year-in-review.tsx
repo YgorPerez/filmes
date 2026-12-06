@@ -15,7 +15,7 @@ import { PageHead } from './kit/page-head'
 import { Slip } from './kit/slip'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './person-parts'
-import { hasShows } from './stats-shows'
+import { hasShows } from './stats-kinds'
 import { StatsKindTabs } from './stats-tabs'
 import { STATS } from './stats.copy'
 import { YEAR_IN_REVIEW } from './year-in-review.copy'
@@ -80,7 +80,7 @@ export function YearInReviewScreen({
 }
 
 /** Whether the story has anything of the kind to tell. */
-export const reviewHas = (review: YearStory, kind: StatsKind) =>
+const reviewHas = (review: YearStory, kind: StatsKind) =>
   kind === 'films'
     ? review.totals.viewings > 0
     : kind === 'shows'
@@ -122,7 +122,7 @@ export function ReviewBody({
 }
 
 /** The story, read top to bottom. */
-export function YearStoryView({
+function YearStoryView({
   review,
   covers,
   kind = 'films',
