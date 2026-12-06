@@ -71,6 +71,7 @@ const linesOf = (round: Round, tag: Tag) =>
 
 export const tag: Signal = {
   module: 'tag',
+  requested: true,
   forFilm: (round) =>
     Effect.map(
       Effect.forEach(round.tags, (t) => linesOf(round, t)),
