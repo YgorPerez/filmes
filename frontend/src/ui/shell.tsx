@@ -291,16 +291,28 @@ export function AppShell({
  * footer knows when it is on the credits. */
 export function OutsideShell({
   path = '',
+  signIn = false,
   children,
 }: {
   path?: string
+  /** "Entrar" at the bar's right, for a public page a visitor reads
+   * (the Perfil, #594). */
+  signIn?: boolean
   children: ReactNode
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="bg-case text-case-ink">
-        <div className={`${BAR} max-w-[720px]`}>
+        <div className={`${BAR} max-w-[720px] justify-between`}>
           <Brand />
+          {signIn && (
+            <a
+              href="/entrar"
+              className="inline-flex min-h-touch items-center font-display text-control text-case-ink underline underline-offset-3"
+            >
+              {SHELL.signIn}
+            </a>
+          )}
         </div>
       </header>
       {children}
