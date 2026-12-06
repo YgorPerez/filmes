@@ -465,6 +465,71 @@ describe('the whole sentence', () => {
     })
   })
 
+  test('a genre noun as the head of its clause is the only Clima', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(
+      fixture,
+      'filme de romance pra ver com uma garota',
+    )
+
+    expect(reading.request).toEqual({
+      onlyMoods: ['romântico'],
+      moods: ['romântico'],
+    })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['filme de romance', 'só romântico'],
+    ])
+    expect(await fields(fixture, 'suspense')).toEqual({
+      onlyMoods: ['tenso'],
+      moods: ['tenso'],
+    })
+    expect(await fields(fixture, 'terror')).toEqual({
+      onlyMoods: ['assustador'],
+      moods: ['assustador'],
+    })
+    expect(await fields(fixture, 'um suspense, nada lento')).toEqual({
+      onlyMoods: ['tenso'],
+      moods: ['tenso'],
+      noSlow: true,
+    })
+  })
+
+  test('the genre noun after a Clima adjective still heads the request', async () => {
+    const fixture = useFixture()
+
+    expect(await fields(fixture, 'Filme leve, de romance')).toEqual({
+      moods: ['leve', 'romântico'],
+      onlyMoods: ['romântico'],
+    })
+    expect(await fields(fixture, 'filme leve de romance')).toEqual({
+      moods: ['leve', 'romântico'],
+      onlyMoods: ['romântico'],
+    })
+    expect(await fields(fixture, 'romance leve')).toEqual({
+      moods: ['romântico', 'leve'],
+      onlyMoods: ['romântico'],
+    })
+  })
+
+  test('a Clima as an adjective or a hedged noun only pulls the order', async () => {
+    const fixture = useFixture()
+
+    expect(await fields(fixture, 'algo meio romântico')).toEqual({
+      moods: ['romântico'],
+    })
+    expect(await fields(fixture, 'algo tenso')).toEqual({ moods: ['tenso'] })
+    expect(await fields(fixture, 'com um pouco de romance')).toEqual({
+      moods: ['romântico'],
+    })
+    expect(await fields(fixture, 'pode ser um terror')).toEqual({
+      moods: ['assustador'],
+    })
+    expect(await fields(fixture, 'um terror, pode ser')).toEqual({
+      moods: ['assustador'],
+    })
+  })
+
   test('a Clima of popularity turned away is its opposite', async () => {
     const fixture = useFixture()
 
