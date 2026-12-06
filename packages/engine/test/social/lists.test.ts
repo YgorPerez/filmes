@@ -244,8 +244,9 @@ describe('a Lista', () => {
     expect(
       await fixture.ok(listGet({ id: source.id, viewer: 'ana' }), {}, ana.as),
     ).toEqual(source)
-    expect(fixture.docs.read(`lists/beto/${copy.id}.md`)).toContain(
-      `cloned_from: ${source.id}\n`,
+    // An id of hex digits alone (one in about a hundred) is quoted in YAML.
+    expect(fixture.docs.read(`lists/beto/${copy.id}.md`)).toMatch(
+      new RegExp(`\ncloned_from: '?${source.id}'?\n`),
     )
   })
 
