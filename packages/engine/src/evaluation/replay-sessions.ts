@@ -266,14 +266,17 @@ export const replaySessions: Effect.Effect<
 > = Effect.gen(function* () {
   const run = yield* Run
   const sessions = yield* replayable
-  const replayed = yield* (yield* Sqlite).read((db) =>
-    Effect.gen(function* () {
-      yield* db.exec('BEGIN')
-      yield* prepareCut(db)
-      const out: SessionReplay[] = []
-      for (const replay of sessions) out.push(yield* replayOne(db, replay))
-      return out
-    }),
+  const replayed = yield* (yield* Sqlite).read(
+    (db) =>
+      Effect.gen(function* () {
+        yield* db.exec('BEGIN')
+        yield* prepareCut(db)
+        const out: SessionReplay[] = []
+        for (const replay of sessions) out.push(yield* replayOne(db, replay))
+        return out
+      }),
+    // The cut's TEMP tables die with a connection of its own.
+    { temporary: true },
   )
   return {
     date: run.today,

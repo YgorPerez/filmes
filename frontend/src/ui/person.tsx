@@ -47,11 +47,10 @@ import {
   RemoveForm,
   SelectField,
   Submit,
-  TargetField,
   TextField,
   useRefusedInPlace,
-  type Target,
 } from './person-parts'
+import { TargetField, type Target } from './film-lookup'
 import { ClaimLinkRow } from './claim-link'
 import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'

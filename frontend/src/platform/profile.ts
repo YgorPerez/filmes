@@ -16,6 +16,7 @@ import {
   type DiaryList,
   type Engine,
   type FilmListJson,
+  type Outcome,
   type PublicProfile,
 } from '@filmes/engine'
 import type { ProfileNotice } from '#/content/profile'
@@ -77,6 +78,31 @@ async function countsOf(
   )
 }
 
+/** A page of her Diário as `viewer` sees it, with how many pages there
+ * are and the counts of each public entry (#895: the pages after the
+ * first, as the Perfil scrolls). */
+export type ProfileDiaryPage = { diary: ProfilePage['diary'] }
+
+/** Her Diário's page as `diaryList` gave it, with how many pages there
+ * are and the counts of its public entries; null when the engine could not
+ * read it (logged). */
+async function diaryOf(
+  engine: Engine,
+  diary: Outcome<DiaryList>,
+  viewer: string | null,
+  pageSize: number,
+): Promise<ProfilePage['diary'] | null> {
+  if (diary.exitCode !== 0) {
+    logEngineError(diary)
+    return null
+  }
+  return {
+    ...diary.output,
+    pages: Math.max(1, Math.ceil(diary.output.total / pageSize)),
+    counts: await countsOf(engine, diary.output.entries, viewer),
+  }
+}
+
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
  * none for him, null when the engine cannot run. */
 export async function profilePage(
@@ -88,27 +114,37 @@ export async function profilePage(
 ): Promise<ProfilePage | 'unknown' | null> {
   const profile = await profileOf(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const [diary, lists] = await Promise.all([
+  const [read, lists] = await Promise.all([
     engine.run(diaryList({ handle, viewer, page, pageSize })),
     engine.run(listsOf({ handle, viewer })),
   ])
-  if (diary.exitCode !== 0) {
-    logEngineError(diary)
+  if (read.exitCode !== 0) {
+    logEngineError(read)
     return null
   }
   if (lists.exitCode !== 0) {
     logEngineError(lists)
     return null
   }
-  return {
-    profile,
-    diary: {
-      ...diary.output,
-      pages: Math.max(1, Math.ceil(diary.output.total / pageSize)),
-      counts: await countsOf(engine, diary.output.entries, viewer),
-    },
-    lists: lists.output.lists,
-  }
+  const diary = await diaryOf(engine, read, viewer, pageSize)
+  return diary === null ? null : { profile, diary, lists: lists.output.lists }
+}
+
+/** Page `page` of the Diário of the Perfil at `handle`, without the rest
+ * of the Perfil; `'unknown'` where she has none for him, null when the
+ * engine cannot run. */
+export async function profileDiaryPage(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+  page: number,
+  pageSize = DIARY_PAGE_SIZE,
+): Promise<ProfileDiaryPage | 'unknown' | null> {
+  const profile = await profileOf(engine, handle, viewer)
+  if (profile === null || profile === 'unknown') return profile
+  const read = await engine.run(diaryList({ handle, viewer, page, pageSize }))
+  const diary = await diaryOf(engine, read, viewer, pageSize)
+  return diary === null ? null : { diary }
 }
 
 /** `/u/<handle>/diario/<id>` (#602): one entry of her Diário; its
@@ -194,6 +230,13 @@ export const appProfilePage = (
   viewer: string | null,
   page: number,
 ) => profilePage(appEngine(), handle, viewer, page)
+
+/** A page of the Perfil's Diário for the app. */
+export const appProfileDiaryPage = (
+  handle: string,
+  viewer: string | null,
+  page: number,
+) => profileDiaryPage(appEngine(), handle, viewer, page)
 
 /** `/u/<handle>/diario/<id>` for the app. */
 export const appDiaryEntryPage = (

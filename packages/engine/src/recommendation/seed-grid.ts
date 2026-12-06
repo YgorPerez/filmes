@@ -14,6 +14,7 @@
 // gives the same grid.
 
 import { Effect } from 'effect'
+import { cachedRead } from '../runtime/ResultCache.ts'
 import { compareTuple } from '../compat/compare.ts'
 import { ratingPercentile } from '../evidence/ruler.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
@@ -95,6 +96,8 @@ interface Pool {
   readonly weights: Weights
   readonly attendees: ReadonlyArray<string>
   readonly candidates: ReadonlyMap<string, Candidate>
+  /** Every Candidato, before the Vetos. */
+  readonly eligible: ReadonlyArray<string>
   readonly seen: ReadonlySet<string>
 }
 
@@ -117,6 +120,7 @@ const openPool = (
       weights,
       attendees,
       candidates: remaining,
+      eligible: [...eligible.keys()],
       seen: new Set(seen.map((row) => text(row, 'filme_id'))),
     }
   })
@@ -219,17 +223,43 @@ const mostSimilar = (
   count: number,
 ): GridEffect<ReadonlyArray<Candidate>> =>
   Effect.gen(function* () {
-    const { similar, model_tags } = pool.weights
-    const pairs = yield* measure(pool.db, reference, similar, model_tags, among)
-    return [...pairs]
-      .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
-      .sort((a, b) => compareTuple([-a[1], a[0]], [-b[1], b[0]]))
-      .slice(0, count)
-      .flatMap(([id]) => {
-        const film = pool.candidates.get(id)
-        return film === undefined ? [] : [film]
-      })
+    const amongSet = new Set(among)
+    const ranked = yield* similarRanking(pool, reference)
+    const films: Candidate[] = []
+    for (const id of ranked) {
+      if (films.length >= count) break
+      const film = amongSet.has(id) ? pool.candidates.get(id) : undefined
+      if (film !== undefined) films.push(film)
+    }
+    return films
   })
+
+/** Every Candidato with something in common with `reference`, the most
+ * similar first; on a tie, by id. A pair's Parecença does not depend on
+ * the other films measured, so the ranking over every Candidato, read
+ * once per database file (`Connection.memo`, #888), gives any subset's
+ * order: the grid, its redraws and each `expandSeed` measure a seed once. */
+const similarRanking = (
+  pool: Pool,
+  reference: string,
+): GridEffect<ReadonlyArray<string>> =>
+  pool.db.memo(
+    `seed-grid-similar:${reference}`,
+    Effect.gen(function* () {
+      const { similar, model_tags } = pool.weights
+      const pairs = yield* measure(
+        pool.db,
+        reference,
+        similar,
+        model_tags,
+        pool.eligible,
+      )
+      return [...pairs]
+        .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
+        .sort((a, b) => compareTuple([-a[1], a[0]], [-b[1], b[0]]))
+        .map(([id]) => id)
+    }),
+  )
 
 /** The tiles under construction, each film once. */
 class Tiles {
@@ -285,7 +315,7 @@ const checkPicked = (
     : Effect.void
 
 /** The grid for the Presentes, with the picked tiles first. */
-export const seedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
+const computeSeedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
   Effect.gen(function* () {
     const picked = request.picked ?? []
     yield* checkPicked(picked)
@@ -305,7 +335,7 @@ export const seedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
 
 /** The 3 Candidatos most similar to a picked tile that the grid does not
  * show, to go right after it. */
-export const expandSeed = (
+const computeExpandSeed = (
   request: ExpandSeedRequest,
 ): GridEffect<ReadonlyArray<SeedTile>> =>
   withPool(request, (pool) =>
@@ -320,4 +350,19 @@ export const expandSeed = (
       )
       return films.map((film) => tileOf(pool, film, 'similar', request.filmId))
     }),
+  )
+
+/** The grid for the Presentes, from the cache of results when the data did
+ * not change (#890). */
+export const seedGrid = (request: SeedGridRequest) =>
+  cachedRead('seedGrid', request, { perViewer: true }, computeSeedGrid(request))
+
+/** `expandSeed`, from the cache of results when the data did not change
+ * (#890). */
+export const expandSeed = (request: ExpandSeedRequest) =>
+  cachedRead(
+    'expandSeed',
+    request,
+    { perViewer: true },
+    computeExpandSeed(request),
   )

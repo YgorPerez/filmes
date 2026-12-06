@@ -426,9 +426,6 @@ describe('the ChatGPT pilot', () => {
       expect(tool._meta?.securitySchemes).toEqual([
         { type: 'oauth2', scopes: ['mcp'] },
       ])
-    expect(tools.find((tool) => tool.name === 'billboard')?._meta?.ui).toEqual({
-      resourceUri: 'ui://filmes/cartaz.html',
-    })
     await expect(
       client.callTool({
         name: 'person',

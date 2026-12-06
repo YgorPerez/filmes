@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The follow button on another's Perfil, and the lists of who follows it.
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { FollowButton } from './follow-button'
 import { FollowListScreen } from './follow-list'
 
@@ -83,7 +83,7 @@ describe('FollowListScreen', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 
-  it('is empty, and pages a long list', () => {
+  it('is empty, and asks for the next page of a long list by hand (#895)', () => {
     render(
       <FollowListScreen
         side="following"
@@ -94,19 +94,17 @@ describe('FollowListScreen', () => {
     )
     expect(screen.getByText('Beto não segue ninguém ainda.')).toBeTruthy()
     cleanup()
+    const more = vi.fn<() => void>()
     render(
       <FollowListScreen
         side="following"
         handle="beto"
         name="Beto"
-        list={{ ...list(1, 2, true), total: 101 }}
+        list={{ ...list(1, 1, true), total: 101 }}
+        more={{ more, loading: false, failed: false }}
       />,
     )
-    expect(
-      screen.getByRole('link', { name: 'Anteriores' }).getAttribute('href'),
-    ).toBe('/u/beto/seguindo')
-    expect(
-      screen.getByRole('link', { name: 'Próximos' }).getAttribute('href'),
-    ).toBe('/u/beto/seguindo?pagina=3')
+    fireEvent.click(screen.getByRole('button', { name: 'Mais pessoas' }))
+    expect(more).toHaveBeenCalled()
   })
 })

@@ -109,3 +109,27 @@ export const Refused: Story = {
     )
   },
 }
+
+/** The longest Lista: only the rows near the screen are drawn, and the form
+ * still holds all 500 films. */
+export const FiveHundred: Story = {
+  args: {
+    list: {
+      ...LIST,
+      items: Array.from({ length: 500 }, (_, i) => ({
+        film: `tt${String(9100000 + i)}`,
+        title: `Filme ${i + 1}`,
+        year: 1950 + (i % 75),
+        note: i % 7 === 0 ? `Nota do filme ${i + 1}.` : null,
+      })),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll('ol > li').length).toBeLessThan(
+      100,
+    )
+    await expect(
+      canvasElement.querySelectorAll('input[name=filme]'),
+    ).toHaveLength(500)
+  },
+}

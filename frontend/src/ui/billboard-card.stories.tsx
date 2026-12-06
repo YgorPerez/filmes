@@ -299,25 +299,6 @@ export const WithTrailer: Story = {
   },
 }
 
-/** The MCP Apps view loads no frame: the trailer is a chip that opens
- * YouTube in a new tab. */
-export const TrailerAsLink: Story = {
-  args: { trailerInPlace: false },
-  play: async ({ canvasElement }) => {
-    const trailer = within(canvasElement).getByRole('link', {
-      name: 'trailer',
-    })
-    await expect(trailer).toHaveAttribute(
-      'href',
-      'https://www.youtube.com/watch?v=hOrAsPtBr01',
-    )
-    await expect(trailer).toHaveAttribute('target', '_blank')
-    await expect(
-      within(canvasElement).queryByRole('button', { name: /Ver o trailer/u }),
-    ).toBeNull()
-  },
-}
-
 /** TMDB has no official trailer in pt-BR or English: no trailer. */
 export const WithoutTrailer: Story = {
   args: { film: { ...FILM, trailer: undefined } },

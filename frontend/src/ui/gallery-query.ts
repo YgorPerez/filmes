@@ -1,0 +1,49 @@
+import { readGallery, readRatingMode } from '#/content/gallery'
+import type { RatingModeSearch } from '#/content/gallery-rating'
+import type { GallerySearch } from '#/content/gallery-search'
+import type { GalleryPage, GalleryView } from '#/platform/gallery'
+import type { RatingModeView } from '#/platform/gallery-rating'
+import { cursorListQuery } from './kit/infinite-list'
+
+// The Galeria's pages as TanStack Query holds them (#894): one infinite
+// query per address, which the route's loader fills and the screen grows
+// as the grid scrolls. Client-safe.
+
+/** The Galeria of `search`, a page at a time. */
+export const galleryQuery = (search: GallerySearch) =>
+  cursorListQuery(
+    ['galeria', search],
+    (cursor) => readGallery({ data: { search, cursor } }),
+    (page: GalleryPage) => page.next,
+  )
+
+/** The rating mode of `search` (#569), a page at a time: each page says
+ * whose taste again, and holds a page of the Galeria. */
+export const ratingModeQuery = (search: RatingModeSearch) =>
+  cursorListQuery(
+    ['galeria', 'avaliar', search],
+    (cursor) => readRatingMode({ data: { search, cursor } }),
+    (view: RatingModeView) =>
+      view.kind === 'page' ? (view.gallery?.next ?? null) : null,
+  )
+
+/** The Galeria the pages hold, or null when the first could not be read:
+ * the films in order, how far the streaming filter looked (the last
+ * page's) and the pages' warnings, each once. */
+export function galleryViewOf(
+  pages: ReadonlyArray<GalleryPage | null>,
+): GalleryView | null {
+  const first = pages[0]
+  if (first?.options === undefined) return null
+  const read = pages.filter((page) => page !== null)
+  const last = read.at(-1)
+  const warnings = [...new Set(read.flatMap((page) => page.warnings ?? []))]
+  return {
+    films: read.flatMap((page) => page.films),
+    total: first.total,
+    more: last?.next != null,
+    ...(last?.streaming !== undefined && { streaming: last.streaming }),
+    ...(warnings.length > 0 && { warnings }),
+    options: first.options,
+  }
+}

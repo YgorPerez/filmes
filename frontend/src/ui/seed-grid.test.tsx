@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
 // The Grade de sementes (#499, map #455): tiles to pick "like tonight",
 // the picks above, 3 similar tiles after each pick, at most 5.
 import {
@@ -12,7 +12,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { SeedLoaders } from '#/content/seed-grid'
-import type { ChosenFilm } from './person-parts'
+import type { ChosenFilm } from './film-lookup'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { SEED_GRID, joined } from './seed-grid.copy'
 import { GRID_TILES, fixtureLoaders } from './seed-grid.fixture'
@@ -182,6 +182,36 @@ it('stays out when the server refuses', async () => {
   render(<Held loaders={loaders} />)
   await waitFor(() => expect(loaders.grid).toHaveBeenCalled())
   expect(screen.queryByRole('heading', { name: SEED_GRID.title })).toBeNull()
+})
+
+it('waits to load until its section comes near the screen', async () => {
+  // The browser's IntersectionObserver, which jsdom lacks: one, whose
+  // callback the test calls.
+  let seen: (entries: { isIntersecting: boolean }[]) => void = () => {}
+  const disconnect = vi.fn<() => void>()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof seen) {
+        seen = callback
+      }
+      observe() {}
+      disconnect = disconnect
+    },
+  )
+  try {
+    const loaders = spied()
+    render(<Held loaders={loaders} />)
+    expect(screen.getByText(SEED_GRID.loading)).toBeTruthy()
+    seen([{ isIntersecting: false }])
+    expect(loaders.grid).not.toHaveBeenCalled()
+    seen([{ isIntersecting: true }])
+    await screen.findByRole('button', { name: /^O Farol de Areia/u })
+    expect(loaders.grid).toHaveBeenCalledTimes(1)
+    expect(disconnect).toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 describe('joined', () => {

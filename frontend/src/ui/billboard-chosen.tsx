@@ -89,7 +89,6 @@ export function ChosenReactions({
   people,
   level = 2,
   bare = false,
-  labelOnly = false,
 }: {
   reactions: readonly BillboardReaction[]
   people: readonly BillboardPerson[]
@@ -97,8 +96,6 @@ export function ChosenReactions({
   /** The lines alone, under a title of the caller's: the told Session's
    * "Fita devolvida" (#272). */
   bare?: boolean
-  /** The label alone: the lines are on the Cartaz's head (#351). */
-  labelOnly?: boolean
 }) {
   const Label = level === 3 ? 'h4' : 'h3'
   const kind = useTitleKind()
@@ -109,7 +106,7 @@ export function ChosenReactions({
       <Label className="font-display text-label text-ink-2 uppercase">
         {CHOSEN.title(kind)}
       </Label>
-      {!labelOnly && <Lines reactions={reactions} people={people} />}
+      <Lines reactions={reactions} people={people} />
     </div>
   )
 }

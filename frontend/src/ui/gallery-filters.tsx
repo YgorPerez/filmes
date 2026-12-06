@@ -321,7 +321,7 @@ const Kept = ({ keep }: { keep: Readonly<Record<string, string>> }) =>
  * outside it ("Tirar os filtros", the back button). A change the form made
  * keeps the controls, the focus where it was and the phone's sheet open. */
 function useFormGeneration(search: GallerySearch) {
-  const href = galleryHref({ ...search, paginas: undefined })
+  const href = galleryHref(search)
   const [shown, setShown] = useState({
     href,
     generation: 0,

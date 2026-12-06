@@ -11,7 +11,7 @@ export const askedParts = (parts: readonly string[]) =>
   parts.filter((part) => !FIXED.test(part))
 
 /** The duration limit ("até 20min"), when the request has one. */
-export const isDuration = (part: string) => part.startsWith('até ')
+const isDuration = (part: string) => part.startsWith('até ')
 
 const IN_WORDS = [
   '',

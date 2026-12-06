@@ -11,7 +11,6 @@ import { DIARY } from './diary.copy'
 type SearchAnswer = NonNullable<ComponentProps<typeof DiaryScreen>['search']>
 
 const DIARY_PAGE = {
-  page: 1,
   total: 2,
   entries: [
     {
