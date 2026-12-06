@@ -16,6 +16,7 @@ import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
+import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamentos'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
@@ -97,6 +98,11 @@ const TraktRoute = TraktRouteImport.update({
 const OwnerIndexRoute = OwnerIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerLancamentosRoute = OwnerLancamentosRouteImport.update({
+  id: '/lancamentos',
+  path: '/lancamentos',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
@@ -357,6 +363,7 @@ export interface FileRoutesByFullPath {
   '/participar': typeof ParticiparRouteWithChildren
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -411,6 +418,7 @@ export interface FileRoutesByTo {
   '/entrar': typeof EntrarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -469,6 +477,7 @@ export interface FileRoutesById {
   '/participar': typeof ParticiparRouteWithChildren
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
+  '/_owner/lancamentos': typeof OwnerLancamentosRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
@@ -528,6 +537,7 @@ export interface FileRouteTypes {
     | '/participar'
     | '/saude'
     | '/trakt'
+    | '/lancamentos'
     | '/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -582,6 +592,7 @@ export interface FileRouteTypes {
     | '/entrar'
     | '/saude'
     | '/trakt'
+    | '/lancamentos'
     | '/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -639,6 +650,7 @@ export interface FileRouteTypes {
     | '/participar'
     | '/saude'
     | '/trakt'
+    | '/_owner/lancamentos'
     | '/_owner/operacoes'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
@@ -773,6 +785,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof OwnerIndexRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/lancamentos': {
+      id: '/_owner/lancamentos'
+      path: '/lancamentos'
+      fullPath: '/lancamentos'
+      preLoaderRoute: typeof OwnerLancamentosRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/operacoes': {
@@ -1115,6 +1134,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface OwnerRouteChildren {
+  OwnerLancamentosRoute: typeof OwnerLancamentosRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerMeuGostoFilaRoute: typeof OwnerMeuGostoFilaRoute
@@ -1132,6 +1152,7 @@ interface OwnerRouteChildren {
 }
 
 const OwnerRouteChildren: OwnerRouteChildren = {
+  OwnerLancamentosRoute: OwnerLancamentosRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerIndexRoute: OwnerIndexRoute,
   OwnerMeuGostoFilaRoute: OwnerMeuGostoFilaRoute,
