@@ -34,6 +34,7 @@ import {
 import { RatingDisc } from './person-marks'
 import { RATINGS } from './ratings.copy'
 import { FilmTitle } from './kit/film-title'
+import { foundTitle } from './search-items'
 import { buttonVariants } from './kit/button-variants'
 import { Button } from './shadcn/button'
 
@@ -95,7 +96,13 @@ function filmsLeft(
     film === undefined || taken(draft, film)
       ? undefined
       : found
-        ? { ...found, genres: [], runtime: null }
+        ? {
+            ...found,
+            title: foundTitle(found).title,
+            originalTitle: foundTitle(found).original,
+            genres: [],
+            runtime: null,
+          }
         : card?.id === film
           ? {
               id: card.id,

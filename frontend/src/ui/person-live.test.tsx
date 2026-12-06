@@ -32,14 +32,29 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// The Catálogo the Veto's target finds: one genre, whatever is typed.
+// The Catálogo the Veto's target finds: one genre, whatever is typed; and
+// a film by its Brazilian title (#479).
 vi.mock('./kit/film-search', () => {
   const answer = (query: string) =>
     Promise.resolve({
       query,
       found: {
         query,
-        films: [],
+        films: query.includes('chefao')
+          ? [
+              {
+                id: 'tt0068646',
+                title: 'The Godfather',
+                brTitle: 'O Poderoso Chefão',
+                originalTitle: 'The Godfather',
+                year: 1972,
+                votes: 2100000,
+                rating: null,
+                directors: ['Francis Ford Coppola'],
+                exact: true,
+              },
+            ]
+          : [],
         people: [],
         genres: [
           {
@@ -350,5 +365,37 @@ it('lets a pending “Tirar de vez” go once another form posts (#347)', async 
   ).toBeNull()
   expect(
     screen.getByRole('button', { name: PERSON.removeLabel('nunca vê terror') }),
+  ).toBeTruthy()
+})
+
+/** Opens `add` in the region `title` and finds “O Poderoso Chefão” by its
+ * Brazilian title in the form's target. */
+async function pickGodfather(title: string, add: string) {
+  const user = userEvent.setup()
+  const region = within(await screen.findByRole('region', { name: title }))
+  await user.click(region.getByText(add))
+  const form = within(region.getByRole('form', { name: add }))
+  await user.type(
+    form.getByRole('searchbox', { name: /^(Diga o quê|Filme)/ }),
+    'poderoso chefao',
+  )
+  const pick = await form.findByRole('button', {
+    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  })
+  expect(form.getByText('The Godfather')).toBeTruthy()
+  await user.click(pick)
+  const chip = PERSON.targetChip('O Poderoso Chefão (1972)', PERSON.filmKind)
+  return form.getByRole('button', { name: PERSON.clearTarget(chip) })
+}
+
+it('finds a Já visto’s film by its Brazilian title (#479)', async () => {
+  showRouted()
+  expect(await pickGodfather(PERSON.seen.title, PERSON.seen.add)).toBeTruthy()
+})
+
+it('finds a Veto’s film by its Brazilian title (#479)', async () => {
+  showRouted()
+  expect(
+    await pickGodfather(PERSON.vetoes.title, PERSON.vetoes.add),
   ).toBeTruthy()
 })

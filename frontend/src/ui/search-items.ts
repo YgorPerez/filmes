@@ -24,15 +24,24 @@ export const searchPath = (query: string) =>
 const fold = (text: string) =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-export function filmItem(film: FilmMatch): SearchItem {
-  const shown = film.brTitle ?? film.title
+/** The title a found film shows, the Brazilian one first, and its
+ * original when it differs: the same in every film field (#479). The
+ * engine's search gives the Catálogo title, not the display one, yet. */
+export function foundTitle(film: FilmMatch): {
+  title: string
+  original: string | null
+} {
+  const title = film.brTitle ?? film.title
   const original = film.originalTitle ?? film.title
+  return { title, original: fold(original) === fold(title) ? null : original }
+}
+
+export function filmItem(film: FilmMatch): SearchItem {
   return {
     key: film.id,
     href: `/filme/${film.id}`,
-    title: shown,
+    ...foundTitle(film),
     year: film.year,
-    original: fold(original) === fold(shown) ? null : original,
     meta: film.directors.join(', '),
   }
 }

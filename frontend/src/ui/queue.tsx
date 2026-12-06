@@ -14,6 +14,7 @@ import { PosterCover, TapeCase } from './kit/tape-case'
 import { Alert, Notice, Submit, TextField } from './person-parts'
 import { Button } from './shadcn/button'
 import { FilmTitle } from './kit/film-title'
+import { foundTitle } from './search-items'
 
 /** What the last decision did, and on which film (`item`, to take it
  * back, and its `title`). */
@@ -450,7 +451,8 @@ function Found({ item, answer }: { item: QueueEntry; answer: SearchAnswer }) {
       </p>
       <ul className="flex flex-col">
         {films.map((film) => {
-          const label = QUEUE.item(film.title, film.year)
+          const { title, original } = foundTitle(film)
+          const label = QUEUE.item(title, film.year)
           const directors = film.directors.join(', ')
           return (
             <li
@@ -458,7 +460,12 @@ function Found({ item, answer }: { item: QueueEntry; answer: SearchAnswer }) {
               className="flex items-center justify-between gap-md border-rule py-sm not-first:border-t"
             >
               <span className="flex min-w-0 flex-col">
-                <span className="font-display text-row-title">{label}</span>
+                <FilmTitle
+                  title={title}
+                  year={film.year}
+                  original={original}
+                  titleClassName="font-display text-row-title"
+                />
                 {directors && (
                   <span className="text-meta text-ink-2">{directors}</span>
                 )}
