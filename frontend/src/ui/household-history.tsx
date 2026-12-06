@@ -1,0 +1,89 @@
+import { useId } from 'react'
+import { sessionPath } from '#/content/session-paths'
+import type {
+  HouseholdHistoryView,
+  HouseholdReaction,
+} from '#/platform/households'
+import { weekdayDate } from './dates'
+import { HISTORY } from './household-history.copy'
+import { Meta } from './person-parts'
+import { Alert } from './kit/status'
+
+// A Casa's Sessões (#492), on its page after the Serviços: the Satisfação
+// of each member over the Casa's own Sessions, which is what a Session of
+// the Casa weighs, and the Sessions that started from it, the latest
+// first, each a link to its page with the film and what each one said.
+
+/** What she said of the film, in words; null with no reaction. */
+const reactionText = (r: HouseholdReaction): string | null =>
+  r.rating !== null
+    ? HISTORY.rating(r.name, r.rating)
+    : r.report === null
+      ? null
+      : HISTORY.report[r.report](r.name)
+
+/** The Casa's Sessões; `history` null when they did not open. */
+export function HouseholdHistorySection({
+  history,
+}: {
+  history: HouseholdHistoryView | null
+}) {
+  const heading = useId()
+  return (
+    <section
+      aria-labelledby={heading}
+      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
+      <div className="flex flex-col gap-xs">
+        <h2 id={heading} className="font-display text-title">
+          {HISTORY.title}
+        </h2>
+        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+          {HISTORY.lead}
+        </p>
+      </div>
+      {history === null ? (
+        <Alert>{HISTORY.unavailable}</Alert>
+      ) : history.sessions.length === 0 ? (
+        <p className="text-meta text-ink-2">{HISTORY.none}</p>
+      ) : (
+        <>
+          {history.satisfaction.length === 0 ? (
+            <p className="text-meta text-ink-2">{HISTORY.noSatisfaction}</p>
+          ) : (
+            <ul
+              aria-label={HISTORY.satisfactionLabel}
+              className="flex flex-col gap-xs"
+            >
+              {history.satisfaction.map((m) => (
+                <li key={m.person} className="text-body">
+                  {HISTORY.satisfaction(m.name, m.value, m.sessions)}
+                </li>
+              ))}
+            </ul>
+          )}
+          <ul aria-label={HISTORY.title} className="flex flex-col">
+            {history.sessions.map((s) => (
+              <li key={s.id} className="border-rule not-first:border-t">
+                <a
+                  href={sessionPath(s.id)}
+                  className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
+                >
+                  <span className="font-semibold">
+                    {s.open ? HISTORY.open : (s.film ?? HISTORY.nothingChosen)}
+                  </span>
+                  <Meta
+                    parts={[
+                      weekdayDate(s.date),
+                      ...s.reactions.map(reactionText),
+                    ]}
+                  />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}

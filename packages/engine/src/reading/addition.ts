@@ -23,6 +23,7 @@ export const ADDITION_FIELDS: ReadonlyArray<ReadField> = [
   'noMoods',
   'onlyMoods',
   'tags',
+  'watchlistOnly',
   'similar',
   'preset',
   'panel',

@@ -11,6 +11,8 @@
 // word of taste ("odeia") is not read: taste is never read from text.
 
 import { Effect, Schema } from 'effect'
+import type { DataStore } from '../data/DataStore.ts'
+import { readHouseholds } from '../households/Household.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { ownerOf } from '../runtime/Owner.ts'
@@ -96,8 +98,8 @@ const LISTS = [
 ] as const
 
 /** `part` over `into`: a list joined to the one there, in order and each
- * value once; the Painel slider by slider; any other field, `part`'s when
- * it has one. How a reading's
+ * value once (the services of Só o que temos too); the Painel slider by
+ * slider; any other field, `part`'s when it has one. How a reading's
  * items make its request, and how the web puts a reading on a request. */
 export const mergeReadFields = <R extends ReadFields>(
   into: R,
@@ -109,9 +111,22 @@ export const mergeReadFields = <R extends ReadFields>(
     const added = part[key]
     if (before && added) lists[key] = [...new Set([...before, ...added])]
   }
-  const panel = into.panel &&
-    part.panel && { panel: { ...into.panel, ...part.panel } }
-  return { ...into, ...part, ...lists, ...panel }
+  const services = [
+    ...(into.onlyOurs?.services ?? []),
+    ...(part.onlyOurs?.services ?? []),
+  ]
+  return {
+    ...into,
+    ...part,
+    ...lists,
+    ...(into.panel &&
+      part.panel && { panel: { ...into.panel, ...part.panel } }),
+    ...(into.onlyOurs &&
+      part.onlyOurs && {
+        onlyOurs:
+          services.length > 0 ? { services: [...new Set(services)] } : {},
+      }),
+  }
 }
 
 /** The Pessoas by each key they answer to, and the Dono. */
@@ -153,6 +168,16 @@ const peopleOf = (
       owner: owner === null ? null : person(owner),
     }
   })
+
+/** The Casas the Dono is in, by slug; none without a Dono. */
+const householdsOf = (owner: PersonName | null) =>
+  owner === null
+    ? Effect.succeed([])
+    : Effect.map(readHouseholds, (all) =>
+        all
+          .filter((h) => h.members.includes(owner.slug))
+          .map((h) => ({ slug: h.slug, name: h.name })),
+      )
 
 interface Chosen extends Claim {
   readonly field: ReadField
@@ -197,7 +222,7 @@ const prepareReading = (
 ): Effect.Effect<
   Omit<Reading, 'blocked'> & { readonly taste: ReadonlyArray<Phrase> },
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     const file = yield* (yield* Environment).readConfig(
@@ -210,8 +235,10 @@ const prepareReading = (
       ),
     )
     const sqlite = yield* Sqlite
+    const people = yield* sqlite.read(peopleOf)
     const context: ReadingContext = {
-      ...(yield* sqlite.read(peopleOf)),
+      ...people,
+      households: yield* householdsOf(people.owner),
       fillers: new Set(phrasesOf(common.fillers).map((p) => p.join(' '))),
       negations: phrasesOf(common.negation.words),
     }
@@ -325,7 +352,7 @@ export const readRequest = (
 ): Effect.Effect<
   RequestReading,
   EngineError | SqliteError,
-  Sqlite | Environment
+  Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
     if (request.text.length > REQUEST_READING_MAX_LENGTH)

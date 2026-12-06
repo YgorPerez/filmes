@@ -1,0 +1,90 @@
+// A Casa's Padrões (#489): the line of what a Session from the Casa marks,
+// and the folded form that changes it.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { ERA, POPULARITY } from './dj-panel.fixture'
+import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
+import { HouseholdDefaultsSection } from './household-defaults'
+
+const CHOICES = {
+  moods: ['leve', 'pra rir', 'tenso', 'conhecido'],
+  noMoods: ['leve', 'pra rir', 'tenso', 'assustador'],
+  sliders: [POPULARITY, ERA],
+}
+
+const meta = {
+  component: HouseholdDefaultsSection,
+  args: {
+    slug: 'casa-do-bruno',
+    defaults: {
+      moods: ['leve'],
+      noMoods: ['assustador'],
+      child: 0,
+      maxDuration: 110,
+      noSad: true,
+    },
+    choices: CHOICES,
+  },
+} satisfies Meta<typeof HouseholdDefaultsSection>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Defaults: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(
+        'leve · nada assustador · com criança · até 1h50 · nada triste',
+      ),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByText(HOUSEHOLD_DEFAULTS.edit))
+    const save = canvas.getByRole('button', {
+      name: HOUSEHOLD_DEFAULTS.submit,
+    })
+    await expect(save).toBeVisible()
+    await expect(save.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    await expect(
+      within(canvas.getByRole('group', { name: 'Clima' })).getByRole(
+        'checkbox',
+        { name: 'leve' },
+      ),
+    ).toBeChecked()
+  },
+}
+
+/** The Painel's steps (#505) lead the line, and each slider starts at the
+ * Casa's step. */
+export const WithPanel: Story = {
+  args: { defaults: { moods: ['leve'], panel: { popularity: 4, era: 5 } } },
+  play: async ({ canvasElement, userEvent }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('Desconhecido · Bem clássico · leve'),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByText(HOUSEHOLD_DEFAULTS.edit))
+    const sliders = within(
+      canvas.getByRole('group', { name: HOUSEHOLD_DEFAULTS.panel }),
+    ).getAllByRole('slider')
+    await expect(sliders[0]).toHaveValue('4')
+    await expect(sliders[1]).toHaveValue('5')
+  },
+}
+
+export const None: Story = { args: { defaults: {} } }
+
+export const Saved: Story = { args: { saved: true } }
+
+/** A refusal opens the form, to fix it. */
+export const Refused: Story = {
+  args: { refusal: 'anos' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: HOUSEHOLD_DEFAULTS.submit }),
+    ).toBeVisible()
+  },
+}
+
+export const Unavailable: Story = { args: { choices: null } }

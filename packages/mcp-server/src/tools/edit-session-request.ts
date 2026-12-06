@@ -20,6 +20,7 @@ const fields = recommend.input.pick({
   onlyMoods: true,
   tags: true,
   onlyTags: true,
+  watchlistOnly: true,
   similar: true,
   seriesOrder: true,
   panel: true,
