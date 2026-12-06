@@ -33,6 +33,8 @@ import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
+import { Route as PerfilPublicoRouteImport } from './routes/perfil/publico'
+import { Route as UHandleRouteImport } from './routes/u/$handle'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
@@ -183,6 +185,16 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
   id: '/votos',
   path: '/votos',
   getParentRoute: () => ParticiparRoute,
+} as any)
+const PerfilPublicoRoute = PerfilPublicoRouteImport.update({
+  id: '/perfil/publico',
+  path: '/perfil/publico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UHandleRoute = UHandleRouteImport.update({
+  id: '/u/$handle',
+  path: '/u/$handle',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   id: '/meu-gosto/',
@@ -362,6 +374,8 @@ export interface FileRoutesByFullPath {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/perfil/publico': typeof PerfilPublicoRoute
+  '/u/$handle': typeof UHandleRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -415,6 +429,8 @@ export interface FileRoutesByTo {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/perfil/publico': typeof PerfilPublicoRoute
+  '/u/$handle': typeof UHandleRoute
   '/': typeof OwnerIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
@@ -472,6 +488,8 @@ export interface FileRoutesById {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/perfil/publico': typeof PerfilPublicoRoute
+  '/u/$handle': typeof UHandleRoute
   '/_owner/': typeof OwnerIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
@@ -530,6 +548,8 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/perfil/publico'
+    | '/u/$handle'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -583,6 +603,8 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/perfil/publico'
+    | '/u/$handle'
     | '/'
     | '/exportar'
     | '/feedback'
@@ -639,6 +661,8 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/perfil/publico'
+    | '/u/$handle'
     | '/_owner/'
     | '/exportar/'
     | '/feedback/'
@@ -692,6 +716,8 @@ export interface RootRouteChildren {
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
+  PerfilPublicoRoute: typeof PerfilPublicoRoute
+  UHandleRoute: typeof UHandleRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
@@ -881,6 +907,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/participar/votos'
       preLoaderRoute: typeof ParticiparVotosRouteImport
       parentRoute: typeof ParticiparRoute
+    }
+    '/perfil/publico': {
+      id: '/perfil/publico'
+      path: '/perfil/publico'
+      fullPath: '/perfil/publico'
+      preLoaderRoute: typeof PerfilPublicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$handle': {
+      id: '/u/$handle'
+      path: '/u/$handle'
+      fullPath: '/u/$handle'
+      preLoaderRoute: typeof UHandleRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_owner/meu-gosto/': {
       id: '/_owner/meu-gosto/'
@@ -1173,6 +1213,8 @@ const rootRouteChildren: RootRouteChildren = {
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
+  PerfilPublicoRoute: PerfilPublicoRoute,
+  UHandleRoute: UHandleRoute,
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,
