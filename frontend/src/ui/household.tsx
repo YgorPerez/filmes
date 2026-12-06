@@ -300,7 +300,7 @@ export function HouseholdScreen({
   /** The Padrões' Climas and what their form heard back (#489). */
   defaults?: Omit<
     ComponentProps<typeof HouseholdDefaultsSection>,
-    'slug' | 'defaults'
+    'slug' | 'defaults' | 'hasServices'
   >
   /** The Lista da Casa's section (#502), which its route reads apart. */
   list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
@@ -336,6 +336,7 @@ export function HouseholdScreen({
             <HouseholdDefaultsSection
               slug={household.household}
               defaults={household.defaults}
+              hasServices={household.services.chosen.length > 0}
               {...defaults}
             />
           )}

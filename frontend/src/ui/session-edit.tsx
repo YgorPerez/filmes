@@ -99,10 +99,19 @@ function EditFields({
       </Section>
       <Disclosure
         summary={form.details}
-        open={open || (asked.similar?.length ?? 0) > 0}
+        open={
+          open ||
+          (asked.similar?.length ?? 0) > 0 ||
+          asked.onlyOurs !== undefined
+        }
       >
         <div className="flex flex-col gap-3xl">
-          <Constraints asked={asked} noMoods={page.noMoods} />
+          <Constraints
+            asked={asked}
+            noMoods={page.noMoods}
+            ours={page.ours}
+            sendHousehold
+          />
           <TextField
             name="parecido"
             label={form.similar}

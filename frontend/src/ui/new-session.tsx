@@ -10,6 +10,7 @@ import {
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
 import type { SearchAnswer } from '#/platform/catalog-search'
+import type { OnlyOursChoice } from '#/platform/only-ours'
 import type { PageReading } from '#/platform/reading'
 import type {
   NewSessionDraft,
@@ -18,6 +19,7 @@ import type {
 } from '#/platform/sessions'
 import { HouseholdChips } from './household-chips'
 import { ImportsFrame } from './imports'
+import { OnlyOurs } from './only-ours'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { Option } from './kit/option'
@@ -252,7 +254,14 @@ const ruleChoice = (rule: Asked['rule']) =>
 /** The refusals about a field under "Mais opções", which opens to show
  * it. */
 const DETAILS_REFUSALS: ReadonlySet<SessionRequestRefusal> =
-  new Set<SessionRequestRefusal>(['de', 'quantos', 'anos', 'crianca', 'pedido'])
+  new Set<SessionRequestRefusal>([
+    'de',
+    'quantos',
+    'anos',
+    'crianca',
+    'pedido',
+    'servicos',
+  ])
 
 /** Whether the draft set a field under "Mais opções": then it comes
  * open, so what "Ler" or the Dono filled stays in sight. */
@@ -265,7 +274,13 @@ const detailsAsked = (asked: Asked) =>
     asked.child,
     asked.by,
   ].some((value) => value !== undefined) ||
-  Boolean(asked.unseen || asked.noSlow || asked.noSad || asked.watchlistOnly) ||
+  Boolean(
+    asked.unseen ||
+    asked.noSlow ||
+    asked.noSad ||
+    asked.watchlistOnly ||
+    asked.onlyOurs,
+  ) ||
   (asked.noMoods?.length ?? 0) > 0 ||
   (asked.onlyMoods?.length ?? 0) > 0 ||
   (asked.triggers?.length ?? 0) > 0 ||
@@ -306,6 +321,7 @@ function limitsOf(data: FormData): string[] {
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-ja-visto') ? night.unseen : null,
     data.has('so-das-listas') ? night.watchlistOnly : null,
+    data.has('so-o-que-temos') ? night.onlyOurs : null,
     child === '' ? null : night.child(child),
     more > 0 ? night.more(more) : null,
   ].filter((item): item is string => item !== null)
@@ -550,6 +566,20 @@ function Duration({
   )
 }
 
+/** What Só o que temos offers (#500): the services of the Casa the form
+ * was filled from, when it has some, or the picker. */
+const oursOf = (options: RequestOptions, asked: Asked): OnlyOursChoice => {
+  const household = options.households?.find(
+    (h) => h.household === asked.household && h.services.length > 0,
+  )
+  return {
+    household: household
+      ? { name: household.name, services: household.services }
+      : null,
+    offered: options.services ?? null,
+  }
+}
+
 /** "Mais opções": the Restrições, the Regra and the Série na ordem, open
  * when the draft set one or a refusal is about one. */
 function Details({
@@ -570,7 +600,11 @@ function Details({
       }
     >
       <div className="flex flex-col gap-3xl">
-        <Constraints asked={asked} noMoods={options.noMoods} />
+        <Constraints
+          asked={asked}
+          noMoods={options.noMoods}
+          ours={oursOf(options, asked)}
+        />
         <Rule options={options} asked={asked} />
         <SeriesOrder asked={asked} />
       </div>
@@ -918,10 +952,16 @@ function ChildAndYears({ asked }: { asked: Asked }) {
 export function Constraints({
   asked,
   noMoods,
+  ours,
+  sendHousehold,
 }: {
   asked: Asked
   /** The Climas "Só de" and "Nada de" can name. */
   noMoods: readonly string[]
+  /** Só o que temos (#500): the Casa's services, or the picker. */
+  ours: OnlyOursChoice
+  /** The form posts the Casa's services with the chip (the edit form). */
+  sendHousehold?: boolean
 }) {
   const { form } = SESSIONS
   return (
@@ -932,6 +972,11 @@ export function Constraints({
       plain
     >
       <OnOff asked={asked} />
+      <OnlyOurs
+        choice={ours}
+        asked={asked.onlyOurs}
+        sendHousehold={sendHousehold}
+      />
       <MoodChips
         name="so-climas"
         label={form.onlyMoods}

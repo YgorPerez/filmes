@@ -2,13 +2,14 @@
 // the Casa takes, the same fields as a Programa (`config/presets.toml`). The
 // Casa page's "Padrões" form posts to `POST /casas/<slug>/padroes`, with the
 // field names of Nova Sessão (`climas`, `sem-climas`, `crianca`, `duracao`,
-// `desde`, `ate`, `idioma`, `sem-ja-visto`, `sem-lento`, `sem-tristeza`), and
-// goes back to the Casa page with `?padroes=salvos` or `?padroes-erro=`.
+// `desde`, `ate`, `idioma`, `sem-ja-visto`, `sem-lento`, `sem-tristeza`,
+// `so-o-que-temos`, #500), and goes back to the Casa page with
+// `?padroes=salvos` or `?padroes-erro=`.
 // Shared by the page and the server, so nothing here imports the engine.
 
 import { householdPath } from './household-form'
 import {
-  parseSessionEdit,
+  parseRestrictions,
   type SessionRequestEditForm,
   type SessionRequestRefusal,
 } from './session-request'
@@ -31,7 +32,10 @@ export type HouseholdDefaults = {
   | 'unseen'
   | 'noSlow'
   | 'noSad'
->
+> & {
+    /** Só o que temos (#500), with the Casa's services: `{}`. */
+    readonly onlyOurs?: { readonly services?: readonly number[] }
+  }
 
 const DEFAULT_FIELDS = [
   'moods',
@@ -71,7 +75,7 @@ const isRefusal = (value: unknown): value is HouseholdDefaultsRefusal =>
 export function parseHouseholdDefaults(
   form: FormData,
 ): { ok: HouseholdDefaults } | { refused: HouseholdDefaultsRefusal } {
-  const parsed = parseSessionEdit(form)
+  const parsed = parseRestrictions(form)
   if ('refused' in parsed)
     return { refused: isRefusal(parsed.refused) ? parsed.refused : 'pedido' }
   const defaults: HouseholdDefaults = {}
@@ -81,6 +85,7 @@ export function parseHouseholdDefaults(
       continue
     Object.assign(defaults, { [field]: value })
   }
+  if (parsed.ok.onlyOurs) Object.assign(defaults, { onlyOurs: {} })
   return { ok: defaults }
 }
 

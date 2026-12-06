@@ -273,10 +273,11 @@ export default defineTool({
       .object({
         services: z
           .array(z.number().int().positive())
+          .optional()
           .describe(
             'os ids dos provedores no TMDB (Netflix 8, Prime Video 119, Disney+ 337, Max 1899, Globoplay 307, ' +
-              'Apple TV+ 350, Paramount+ 531, Mubi 11); para "só o que temos", os `services` da Casa (`household` read); ' +
-              'vazio, com session, tira o filtro que a Sessão trazia',
+              'Apple TV+ 350, Paramount+ 531, Mubi 11); para "só o que temos" numa Sessão nova com household, deixe de fora: ' +
+              'valem os `services` da Casa; vazio, com session, tira o filtro que a Sessão trazia',
           ),
       })
       .optional()

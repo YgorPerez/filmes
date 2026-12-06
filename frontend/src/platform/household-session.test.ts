@@ -184,6 +184,7 @@ describe('a Session opened from a Casa', () => {
         members: ['bruno', 'iara', 'teo'],
         memberNames: ['Bruno', 'Iara', 'Teo'],
         defaults: { moods: ['leve'], noSad: true, maxDuration: 120 },
+        services: [],
       },
     ])
     expect(
