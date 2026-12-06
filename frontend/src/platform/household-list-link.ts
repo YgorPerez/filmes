@@ -5,18 +5,13 @@
 // Session's Dono signs the change (ADR 0005). Server only.
 
 import type { Engine } from '@filmes/engine'
-import { field } from '#/content/form-fields'
 import { parseHouseholdListForm } from '#/content/household-list-form'
-import {
-  sessionLinkPath,
-  sessionLinkSearch,
-} from '#/content/session-link-address'
+import { sessionLinkPath } from '#/content/session-link-address'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, seeOther } from './form-post'
 import { changeList } from './household-list'
-import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
-import { resolveSessionLink } from './session-link'
+import { linkPost, resolveSessionLink } from './session-link'
 
 /** `POST /participar/lista`: changes the list as the link's Presente and
  * goes back to `volta`, else the link's film list; `lista=falha` after it
@@ -29,14 +24,9 @@ export async function linkListAction(
   origin: string | undefined,
   viewer: string | null,
 ): Promise<Response> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const form = await request.formData()
-  const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
-    presente: field(form, 'presente'),
-  })
+  const posted = await linkPost(request, origin)
+  if (posted instanceof Response) return posted
+  const { form, search } = posted
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected || !link.wanted || !search.chave)
     return seeOther('/participar')
