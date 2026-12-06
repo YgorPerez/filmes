@@ -6,6 +6,7 @@ import { expect, test } from 'vite-plus/test'
 import {
   importLetterboxd,
   personCreate,
+  personRate,
   personSeen,
   personStats,
   type Vars,
@@ -270,6 +271,23 @@ test('a Pessoa without Já vistos has empty sections', async () => {
     countries: 0,
   })
   expect(stats.ratings).toEqual({ count: 0, mean: null, buckets: [] })
+  expect(stats.decades).toEqual([])
+})
+
+test('a Série de TV is left out: her Nota of a show is no film', async () => {
+  const fixture = useFixture()
+  await fixture.ok(
+    personRate({
+      person: 'teo',
+      ratings: [{ film: 'tt9050701', rating: 9 }],
+      author: AUTHOR,
+    }),
+  )
+
+  const stats = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
+
+  expect(stats.totals.films).toBe(0)
+  expect(stats.ratings.count).toBe(0)
   expect(stats.decades).toEqual([])
 })
 
