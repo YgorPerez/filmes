@@ -13,7 +13,8 @@ import { Icon } from './kit/icon'
 import { Option } from './kit/option'
 import { PressedPill } from './kit/pressed-pill'
 import type { TagAnswer } from '#/platform/catalog-search'
-import { TagPicker, tagsSummary, useTagChips, type TagChip } from './tag-picker'
+import { tagsSummary, useTagChips, type TagChip } from './tag-chips'
+import { TagPicker } from './tag-picker'
 
 // The Painel (#493, map #455), as the DJ of Wave: one slider per entry of
 // the engine's `panelSliders()`, snapped to its 5 steps, each step with its

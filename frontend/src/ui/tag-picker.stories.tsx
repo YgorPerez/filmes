@@ -3,7 +3,8 @@
 // tags under the field.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { TagPicker, startingTags, useTagChips } from './tag-picker'
+import { startingTags, useTagChips } from './tag-chips'
+import { TagPicker } from './tag-picker'
 import { POPULAR_TAGS, searchFixtureTags } from './tag-picker.fixture'
 
 /** The picker, its chips held here as the Painel holds them. */
