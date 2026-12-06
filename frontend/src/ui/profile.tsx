@@ -11,9 +11,9 @@ import { PROFILE } from './profile.copy'
 // newest first, a page at a time: each entry with the day she watched it
 // (or that she does not remember), her Nota, whether she saw it again and
 // her Resenha, folded when it has a Spoiler. What the engine gives is
-// already what the visitor may see (the Visibilidade). Two slots wait for
-// the tickets that fill them: the follow button (#599) under the name and
-// her Listas (#596) after the Diário.
+// already what the visitor may see (the Visibilidade). Who follows her and
+// whom she follows link to their lists, and the follow button (#599) sits
+// under the numbers; her Listas (#596) wait in a slot after the Diário.
 
 /** A page of her Diário, as the route has it. */
 export type ProfileDiary = {
@@ -30,7 +30,7 @@ export function ProfileScreen({
 }: {
   profile: PublicProfile
   diary: ProfileDiary
-  /** The follow button, once #599 lands. */
+  /** The follow button (#599), for a logged-in Pessoa on another's Perfil. */
   follow?: ReactNode
   /** Her public Listas, once #596 lands. */
   lists?: ReactNode
@@ -50,8 +50,22 @@ export function ProfileScreen({
         >
           <li>{counts.diary(profile.counts.diary)}</li>
           <li>{counts.lists(profile.counts.lists)}</li>
-          <li>{counts.followers(profile.counts.followers)}</li>
-          <li>{counts.following(profile.counts.following)}</li>
+          <li>
+            <a
+              href={`/u/${profile.handle}/seguidores`}
+              className="text-ink-2 underline underline-offset-3"
+            >
+              {counts.followers(profile.counts.followers)}
+            </a>
+          </li>
+          <li>
+            <a
+              href={`/u/${profile.handle}/seguindo`}
+              className="text-ink-2 underline underline-offset-3"
+            >
+              {counts.following(profile.counts.following)}
+            </a>
+          </li>
         </ul>
         {follow}
       </header>
@@ -84,7 +98,10 @@ function Diary({ handle, diary }: { handle: string; diary: ProfileDiary }) {
 function Entry({ entry }: { entry: DiaryEntryJson }) {
   const { diary } = PROFILE
   return (
-    <li className="flex flex-col gap-xs border-t border-rule py-lg">
+    <li
+      id={`diario-${entry.id}`}
+      className="flex scroll-mt-3xl flex-col gap-xs border-t border-rule py-lg"
+    >
       <h3 className="font-display text-row-title text-balance">
         {entry.title}
       </h3>
