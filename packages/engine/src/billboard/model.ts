@@ -257,6 +257,8 @@ export interface BillboardFilm {
   readonly critics?: ReadonlyArray<string>
   /** "indicado por Teo" (#506), saved with the version. */
   readonly nomination?: string
+  /** "na lista da Casa (Iara pôs)" (#502), saved with the version. */
+  readonly householdList?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -353,6 +355,9 @@ export interface Billboard {
   /** Only while the Session is open, once a Presente voted or a Dono
    * confirmed tonight's film (#398). */
   readonly tonight?: BillboardTonight
+  /** The Casa the Session is of (#489), by slug: the Cartaz puts a film on
+   * its Lista (#502). */
+  readonly household?: string
 }
 
 export interface BillboardRequestInput {
@@ -943,6 +948,7 @@ const filmCard = (
     const curatedLists = labels('curated_lists')
     const critics = labels('critics')
     const nomination = recorded?.get('nomination')
+    const householdList = recorded?.get('household_list')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -980,6 +986,7 @@ const filmCard = (
       ...(curatedLists.length > 0 && { curatedLists }),
       ...(critics.length > 0 && { critics }),
       ...(typeof nomination === 'string' && { nomination }),
+      ...(typeof householdList === 'string' && { householdList }),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(film, input.relayedByYou),
@@ -1154,6 +1161,9 @@ export const billboardModel = (
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
+          ...(typeof front.get('casa') === 'string' && {
+            household: front.get('casa') as string,
+          }),
         }
       }),
     )

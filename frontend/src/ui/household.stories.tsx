@@ -5,6 +5,7 @@ import { expect, within } from 'storybook/test'
 import { HouseholdScreen } from './household'
 import { HOUSEHOLD } from './households.fixture'
 import { HOUSEHOLDS } from './households.copy'
+import { LIST_SECTION } from './household-list.fixture'
 
 const meta = {
   component: HouseholdScreen,
@@ -52,3 +53,8 @@ export const Everyone: Story = {
 }
 
 export const Unavailable: Story = { args: { household: null } }
+
+/** With the Lista da Casa between the members and the folds (#502). */
+export const WithList: Story = {
+  args: { list: { section: LIST_SECTION, query: '' } },
+}

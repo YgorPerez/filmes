@@ -2,7 +2,8 @@
 // (#504). Only the film on some Presente's current Watchlist stays: the
 // list of her latest import that has one, less the films she has seen, as
 // the Watchlist signal reads it. A film she saw stays while it is on
-// another Presente's list. The card already says whose list it is on (the
+// another Presente's list. In a Session of a Casa, a film on the Lista da
+// Casa (#502) stays too. The card already says whose list it is on (the
 // Watchlist Evidence), so the Restrição adds no line. Stored in the
 // version and brought back by a redo; it never relaxes.
 
@@ -27,7 +28,10 @@ const watchlistOnly: Constraint = {
         `SELECT DISTINCT w.filme_id ${WANTED} AND w.pessoa IN (${context.attendees.map(() => '?').join(', ')})`,
         ...context.attendees,
       )
-      const wanted = new Set(rows.map((row) => text(row, 'filme_id')))
+      const wanted = new Set([
+        ...rows.map((row) => text(row, 'filme_id')),
+        ...(context.householdFilms ?? []),
+      ])
       return new Map(
         [...films.keys()]
           .filter((id) => wanted.has(id))

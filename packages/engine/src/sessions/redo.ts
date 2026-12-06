@@ -108,6 +108,18 @@ export const openSessionFront = (
     return frontmatter
   })
 
+/** The Casa of the redo: the request's, else the Session's `casa`
+ * (#489, #502). */
+const householdOf = (
+  request: RecommendSessionRequest,
+  front: YamlMapping,
+): { readonly household?: string } => {
+  const stored = front.get('casa')
+  const household =
+    request.household ?? (typeof stored === 'string' ? stored : undefined)
+  return household === undefined ? {} : { household }
+}
+
 /** The Restrições the current version stored (`context.constraints`). */
 /** The Dono's words the current version kept: a refazer without words of
  * its own carries them on, so the Cartaz keeps her note (#277). */
@@ -368,6 +380,7 @@ const sessionRequest = (
       {
         ...request,
         request: request.request ?? storedRequest(front),
+        ...householdOf(request, front),
         count: request.count ?? sizeOf(front),
       },
       storedIn(front),
@@ -498,7 +511,7 @@ const recommendInSession = (
             expectedVersion,
             nominations,
           )
-        : yield* openSession(recommendation, context)
+        : yield* openSession(recommendation, context, asking.household)
     return { ...recommendation, session: ref }
   })
 
