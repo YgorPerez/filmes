@@ -32,6 +32,7 @@ import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { SessionDelete } from './session-delete'
 import { ShareSessionLink } from './session-link-share'
+import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
 
@@ -776,7 +777,8 @@ function SessionBillboard({
   )
 }
 
-/** Hoje é este (#398) over the Cartaz: Confirmar and the ask only for a
+/** Hoje é este (#398) over the Cartaz, after Todos toparam (#647):
+ * Confirmar and the ask only for a
  * Dono among the Presentes (the one who looks, "Você"). */
 function Tonight({
   id,
@@ -799,15 +801,26 @@ function Tonight({
   const waiting = billboard.attendees
     .filter((person) => missing.has(person.slug))
     .map((person) => (person.owner ? 'você' : person.name))
+  const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
+  const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
   return (
-    <SessionTonight
-      tonight={tonight}
-      waiting={waiting}
-      shown={waiting.length === 0 || (attends && suggest)}
-      confirm={attends ? { action: `${sessionPath(id)}/hoje`, post } : null}
-      ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
-      feedback={feedbackPath(id)}
-    />
+    <>
+      {allYes && (
+        <SessionAllYes
+          film={allYes.id}
+          title={allYes.title}
+          confirm={confirm}
+        />
+      )}
+      <SessionTonight
+        tonight={tonight}
+        waiting={waiting}
+        shown={waiting.length === 0 || (attends && suggest)}
+        confirm={confirm}
+        ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
+        feedback={feedbackPath(id)}
+      />
+    </>
   )
 }
 

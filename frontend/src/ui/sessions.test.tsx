@@ -429,6 +429,7 @@ const TONIGHT_FILM = {
   reason: 'Porque você e Iara gostam de Rui Tavares',
   confirmed: false,
   waiting: [] as string[],
+  allYes: [] as string[],
 }
 
 /** The Cartaz with Hoje é este (#398); `owner`: Bruno is among the
@@ -500,6 +501,30 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
     expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
     const tell = screen.getByRole('link', { name: 'conte como foi' })
     expect(tell.getAttribute('href')).toBe('/sessoes/2026-11-20-iara/contar')
+  })
+})
+
+describe('a Session’s page, Todos toparam (#647)', () => {
+  const ALL_YES = 'Todos toparam As Horas Lentas'
+
+  it('names the film every Presente said yes to, and the Dono confirms it', () => {
+    render(<SessionScreen page={withTonight({ allYes: ['tt9000104'] })} />)
+    const form = screen.getByRole('form', { name: ALL_YES })
+    expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
+    const film = form.querySelector('input[name=filme]') as HTMLInputElement
+    expect(film.value).toBe('tt9000104')
+  })
+
+  it('a Dono not among the Presentes sees it without Confirmar', () => {
+    const page = withTonight({ allYes: ['tt9000104'] }, false)
+    render(<SessionScreen page={page} />)
+    expect(screen.getByText(ALL_YES)).toBeTruthy()
+    expect(screen.queryByRole('form', { name: ALL_YES })).toBeNull()
+  })
+
+  it('without one, no banner', () => {
+    render(<SessionScreen page={withTonight({})} />)
+    expect(screen.queryByText(/Todos toparam/u)).toBeNull()
   })
 })
 
