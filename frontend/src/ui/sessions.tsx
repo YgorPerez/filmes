@@ -31,6 +31,7 @@ import { Icon } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { SessionDelete } from './session-delete'
+import { NOMINATE } from './nominate.copy'
 import { ShareSessionLink } from './session-link-share'
 import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
@@ -358,6 +359,14 @@ function HeadActions({ page }: { page: CartazPage }) {
           >
             <Icon name="people" />
             {SESSIONS.editAttendees.title}
+          </a>
+        </li>
+      )}
+      {page.nominateLink && (
+        <li>
+          <a href={page.nominateLink} className={MENU_ROW}>
+            <Icon name="film" />
+            {NOMINATE.invite}
           </a>
         </li>
       )}
