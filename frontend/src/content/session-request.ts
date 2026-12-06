@@ -15,6 +15,7 @@
 // `todos` | `tanto-faz`, the Série na ordem, #165).
 
 import { all, field, oneOf, within } from './form-fields'
+import { PROGRAM_SAVE_REFUSALS } from './programs'
 
 /** The Regras the form offers, by their value in the form. */
 export const RULE_CHOICES = {
@@ -95,6 +96,8 @@ export const SESSION_REQUEST_REFUSALS = [
   'pessoa',
   // Another value the engine refused.
   'pedido',
+  // "Salvar como Programa" (#635): no name, a name taken, nothing marked.
+  ...PROGRAM_SAVE_REFUSALS,
   // The engine cannot run here, or failed in a way that passes: the reason
   // is in the log.
   'indisponivel',
