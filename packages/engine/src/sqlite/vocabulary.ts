@@ -28,6 +28,8 @@ export const LINK_PREDICATE: Readonly<Record<Link, string>> = {
   // stored from Wikidata's P344 and P162.
   cinematography: 'fotografia',
   producer: 'produtor',
+  // A Série de TV's creator, Wikidata's P170 (#509).
+  creator: 'criador',
 }
 
 /** `nivel` of `ajustes`. */
