@@ -3,8 +3,9 @@
 // added here, with its table in `config/panel.toml`.
 
 import { popularity } from './popularity.ts'
+import { tone } from './tone.ts'
 
-export const SLIDERS = [popularity] as const
+export const SLIDERS = [popularity, tone] as const
 
 /** A slider's name in code, as the request and `panel.toml` say it. */
 export type SliderName = (typeof SLIDERS)[number]['name']
