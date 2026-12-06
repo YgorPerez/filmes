@@ -42,16 +42,13 @@ const text = (result: ToolResult): string => {
  * `useFixture()`), closed when the test ends. `owner` is the logged-in
  * Pessoa the server runs every call as; `vars` add to (or, `undefined`,
  * remove from) the fixture's; `edge` is what the HTTP edge adds: her Conta
- * (`account`, #524), what it says of her (`admin`), the app's address
- * (`appOrigin`) and the Link da Sessão's signature (`sessionLink`). */
+ * (`account`, #524), what it says of her (`admin`) and the Link da
+ * Sessão's signature (`sessionLink`). */
 export async function connect(
   fixture: Fixture,
   owner: string | null = null,
   vars: Vars = {},
-  edge: Pick<
-    McpServerOptions,
-    'account' | 'admin' | 'appOrigin' | 'sessionLink'
-  > = {},
+  edge: Pick<McpServerOptions, 'account' | 'admin' | 'sessionLink'> = {},
 ): Promise<Connected> {
   const engine = makeEngine({ ...fixture.vars, ...vars })
   const server = createMcpServer({

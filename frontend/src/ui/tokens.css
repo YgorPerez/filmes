@@ -12,8 +12,7 @@
  *
  * Dark: the `dark-*` pairs replace the light ones under
  * `prefers-color-scheme: dark`, unless the page says otherwise in
- * `data-theme` on the root: the MCP Apps view follows the host's theme
- * that way. An element with `data-theme="dark"` is dark in both themes:
+ * `data-theme` on the root. An element with `data-theme="dark"` is dark in both themes:
  * the swipe's deck and the sheet it opens, on the case's black (#420). The case, the shelf label and the stickers stay the same in
  * both themes (The Same Objects Rule). */
 
@@ -76,17 +75,6 @@
   --color-classind-16: #db2827;
   --color-classind-18: #1d1815;
   --color-on-classind: #ffffff;
-  /* The floors of the Cartaz's MCP Apps view, set at run time from the
-   * host's context (`mcp-view/mount-view.tsx`, #277): `card-floor` is the
-   * inline card's own fill, the ground only in a dark frame whose host does
-   * not say its floor; `view-floor` is what the frame sits on, the host's
-   * own background when it gives one. Outside the view, nothing and the
-   * surface. */
-  --color-card-floor: var(--card-floor, transparent);
-  --color-view-floor: var(
-    --view-floor,
-    var(--card-floor, var(--color-surface))
-  );
 
   --font-*: initial;
   --font-display: Rubik, system-ui, sans-serif;
