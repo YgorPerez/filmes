@@ -4,6 +4,8 @@
 // Shared by the pages and the server (`platform/imports.ts`), so nothing
 // here imports the engine.
 
+import type { CsvMapping } from '@filmes/engine'
+import { csvMappingOf } from './csv-map'
 import { field, within } from './form-fields'
 
 /** A file as uploaded (a ZIP, IMDb's CSV or Simkl's JSON): its name and its
@@ -19,6 +21,8 @@ export type ImportAction =
   // Her Trakt by the API (#269): a public username, or null for her
   // connected account or the username she was linked to before.
   | { kind: 'trakt-sync'; user: string | null }
+  // A CSV of anywhere, with the columns she mapped (#645).
+  | ({ kind: 'csv'; mapping: CsvMapping } & Upload)
 
 /** What the engine runs: the upload once its service is known. */
 export type ImportRun =
@@ -114,16 +118,28 @@ type ImportParser = (
 const consented = (form: FormData, own: boolean) =>
   own || field(form, 'consentimento') === 'sim'
 
-/** A file uploaded: a ZIP, IMDb's CSV or Simkl's JSON. */
-const parseUpload: ImportParser = async (form) => {
+/** The file of the form, or null without one. */
+const uploadOf = async (form: FormData, fallback: string) => {
   const file = form.get('arquivo')
-  if (file === null || typeof file === 'string' || file.size === 0)
-    return 'arquivo'
+  if (file === null || typeof file === 'string' || file.size === 0) return null
   return {
-    kind: 'upload',
-    original: file.name || 'import.zip',
+    original: file.name || fallback,
     content: new Uint8Array(await file.arrayBuffer()),
   }
+}
+
+/** A file uploaded: a ZIP, IMDb's CSV or Simkl's JSON. */
+const parseUpload: ImportParser = async (form) => {
+  const upload = await uploadOf(form, 'import.zip')
+  return upload ? { kind: 'upload', ...upload } : 'arquivo'
+}
+
+/** A CSV with its mapping (#645). */
+const parseCsv: ImportParser = async (form) => {
+  const upload = await uploadOf(form, 'import.csv')
+  if (upload === null) return 'arquivo'
+  const mapping = csvMappingOf(form)
+  return mapping ? { kind: 'csv', mapping, ...upload } : 'pedido'
 }
 
 /** Her Letterboxd profile's diary. */
@@ -154,6 +170,7 @@ const IMPORT_PARSERS: ReadonlyMap<string, ImportParser> = new Map([
     },
   ],
   ['trakt', parseTrakt],
+  ['csv', parseCsv],
 ])
 
 export function parseQueue(form: FormData): QueueAction | null {
@@ -186,6 +203,8 @@ const IMPORT_NOTICES = [
   'imdb',
   'simkl',
   'tvtime',
+  // A CSV of anywhere, as she mapped it (#645).
+  'csv',
   // The same file again: kept once, nothing new.
   'repetido',
   // An import removed: `novos` Fatos less.
@@ -270,6 +289,8 @@ const IMPORT_FORMS = [
   'trakt',
   // The Trakt ZIP, folded in the Trakt slip (#274).
   'trakt-zip',
+  // Another CSV, with its mapping (#645).
+  'csv',
 ] as const
 
 export type ImportForm = (typeof IMPORT_FORMS)[number]
@@ -282,6 +303,11 @@ export function refusedForm(
   sent: ImportForm | undefined,
 ): ImportForm | null {
   if (sent === 'trakt') return 'trakt'
+  if (
+    sent === 'csv' &&
+    ['arquivo', 'origem', 'grande', 'pedido'].includes(refusal)
+  )
+    return 'csv'
   if (['consentimento', 'usuario', 'rss', 'fonte'].includes(refusal))
     return 'perfil'
   if (['arquivo', 'origem', 'grande'].includes(refusal))

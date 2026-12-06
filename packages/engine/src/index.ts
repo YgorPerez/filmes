@@ -725,6 +725,24 @@ export {
   type ImdbOutside,
 } from './imports/imdb.ts'
 export {
+  importMappedCsv,
+  PREVIEW_ROWS,
+  type CsvDryRun,
+  type CsvImported,
+  type CsvImportInput,
+  type CsvOutside,
+  type CsvPreview,
+  type PreviewRow,
+  type PreviewStatus,
+} from './imports/csv-mapped.ts'
+export {
+  CSV_FILE_KINDS,
+  CSV_SCALES,
+  type CsvFileKind,
+  type CsvMapping,
+  type CsvScale,
+} from './imports/csv-mapped-file.ts'
+export {
   importSimkl,
   type SimklFactCounts,
   type SimklImport,

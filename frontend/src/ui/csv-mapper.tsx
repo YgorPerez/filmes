@@ -1,0 +1,334 @@
+import { useId, useState } from 'react'
+import type { PreviewRow } from '@filmes/engine'
+import {
+  CSV_COLUMNS,
+  CSV_KINDS,
+  csvColumnsOf,
+  csvTextOf,
+  guessColumn,
+  type CsvColumn,
+  type CsvKindField,
+  type CsvPreviewAnswer,
+  type CsvPreviewer,
+} from '#/content/csv-map'
+import { CSV_MAPPER as COPY } from './csv-mapper.copy'
+import { FIELD } from './kit/field'
+import { FieldLabel } from './kit/field-label'
+import { FilePicker } from './kit/file-picker'
+import { Option } from './kit/option'
+import { PostForm } from './kit/post-form'
+import { Alert, Section, Submit } from './person-parts'
+import { Button } from './shadcn/button'
+
+// "Outro CSV" (#645): any CSV, with the columns she maps. The browser reads
+// the header, so each field offers the file's columns (the likely one
+// picked first); "Ver a prévia" asks the server for the first 20 rows
+// resolved, nothing written, and only then "Importar" posts the file and
+// the mapping like the page's other forms. Changing the mapping takes the
+// preview away until she asks again.
+
+/** The file read in the browser: its name, text and columns. */
+type Picked = { original: string; text: string; columns: string[] }
+
+type Columns = Record<CsvColumn, string>
+
+const NO_COLUMNS: Columns = {
+  imdb: '',
+  title: '',
+  year: '',
+  date: '',
+  rating: '',
+}
+
+const guessAll = (columns: readonly string[]): Columns => ({
+  imdb: guessColumn(columns, 'imdb'),
+  title: guessColumn(columns, 'title'),
+  year: guessColumn(columns, 'year'),
+  date: guessColumn(columns, 'date'),
+  rating: guessColumn(columns, 'rating'),
+})
+
+const optional = (value: string) => (value === '' ? undefined : value)
+
+/** The mapper's state and what changes it. */
+function useMapping(slug: string, preview: CsvPreviewer) {
+  const [picked, setPicked] = useState<Picked | null>(null)
+  const [kind, setKind] = useState<CsvKindField>('notas')
+  const [columns, setColumns] = useState<Columns>(NO_COLUMNS)
+  const [scale, setScale] = useState('10')
+  const [answer, setAnswer] = useState<CsvPreviewAnswer | null>(null)
+  const [asking, setAsking] = useState(false)
+  const changed =
+    <A,>(set: (value: A) => void) =>
+    (value: A) => {
+      set(value)
+      setAnswer(null)
+    }
+  const pick = async (file: File | null) => {
+    setAnswer(null)
+    if (file === null) return setPicked(null)
+    const text = csvTextOf(new Uint8Array(await file.arrayBuffer()))
+    const found = csvColumnsOf(text)
+    setPicked({ original: file.name, text, columns: found })
+    setColumns(guessAll(found))
+  }
+  const rated = kind !== 'lista' && columns.rating !== ''
+  const ask = async () => {
+    if (picked === null) return
+    setAsking(true)
+    setAnswer(
+      await preview({
+        person: slug,
+        original: picked.original,
+        text: picked.text,
+        mapping: {
+          kind: CSV_KINDS[kind],
+          imdb: optional(columns.imdb),
+          title: optional(columns.title),
+          year: optional(columns.year),
+          date: optional(columns.date),
+          rating: rated ? columns.rating : undefined,
+          scale: rated ? (Number(scale) as 5 | 10 | 100) : undefined,
+        },
+      }),
+    )
+    setAsking(false)
+  }
+  return {
+    picked,
+    kind,
+    columns,
+    scale,
+    rated,
+    answer,
+    asking,
+    pick,
+    ask,
+    setKind: changed(setKind),
+    setScale: changed(setScale),
+    setColumn: (of: CsvColumn) =>
+      changed((value: string) =>
+        setColumns((all) => ({ ...all, [of]: value })),
+      ),
+  }
+}
+
+/** "Outro CSV": the file, the mapping, the preview and the import. */
+export function CsvMapper({
+  slug,
+  preview,
+  refused,
+}: {
+  slug: string
+  preview: CsvPreviewer
+  /** The server's refusal of the last post of this form. */
+  refused?: string
+}) {
+  const state = useMapping(slug, preview)
+  const { picked, answer } = state
+  const film = state.columns.imdb !== '' || state.columns.title !== ''
+  return (
+    <Section id="outro-csv" title={COPY.title} lead={COPY.lead}>
+      <PostForm
+        action={`/importar/${encodeURIComponent(slug)}/acao?de=csv`}
+        upload
+        label={COPY.title}
+        className="flex flex-col gap-xl"
+      >
+        {(busy) => (
+          <>
+            <input type="hidden" name="acao" value="csv" />
+            <FilePicker
+              name="arquivo"
+              label={COPY.file}
+              accept=".csv,text/csv,.txt,text/plain"
+              extensions={['.csv', '.txt']}
+              wrongType={COPY.wrongType}
+              copy={COPY.picker}
+              error={refused}
+              onPick={(file) => void state.pick(file)}
+            />
+            {picked && <Mapping state={state} columns={picked.columns} />}
+            {picked && !film && <Alert>{COPY.needsFilm}</Alert>}
+            {picked && film && (
+              <Button
+                type="button"
+                variant="option"
+                className="self-start"
+                disabled={state.asking}
+                onClick={() => void state.ask()}
+              >
+                {state.asking ? COPY.previewing : COPY.preview}
+              </Button>
+            )}
+            {answer && !answer.ok && <Alert>{answer.message}</Alert>}
+            {answer?.ok && (
+              <>
+                <Preview {...answer.preview} />
+                <Submit disabled={busy}>
+                  {busy ? COPY.busy : COPY.submit}
+                </Submit>
+              </>
+            )}
+          </>
+        )}
+      </PostForm>
+    </Section>
+  )
+}
+
+type State = ReturnType<typeof useMapping>
+
+/** The kind, each column and the scale. */
+function Mapping({ state, columns }: { state: State; columns: string[] }) {
+  return (
+    <div className="flex flex-col gap-lg">
+      <fieldset className="flex flex-col gap-xs">
+        <legend className="mb-xs font-display text-field-label">
+          {COPY.kind}
+        </legend>
+        <div className="flex flex-wrap gap-xs">
+          {(Object.keys(CSV_KINDS) as CsvKindField[]).map((kind) => (
+            <Option
+              key={kind}
+              type="radio"
+              name="tipo"
+              value={kind}
+              checked={state.kind === kind}
+              onChange={(on) => on && state.setKind(kind)}
+            >
+              {COPY.kinds[kind]}
+            </Option>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid gap-lg min-[480px]:grid-cols-2">
+        {(Object.keys(CSV_COLUMNS) as CsvColumn[])
+          .filter((of) => of !== 'rating' || state.kind !== 'lista')
+          .map((of) => (
+            <ColumnSelect
+              key={of}
+              of={of}
+              columns={columns}
+              value={state.columns[of]}
+              onChange={state.setColumn(of)}
+            />
+          ))}
+        {state.rated && (
+          <FieldLabel label={COPY.scale}>
+            <select
+              name="escala"
+              value={state.scale}
+              onChange={(e) => state.setScale(e.target.value)}
+              className={FIELD}
+            >
+              {COPY.scales.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </FieldLabel>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const HINTS: Partial<Record<CsvColumn, string>> = {
+  imdb: COPY.filmHint,
+  date: COPY.dateHint,
+}
+
+/** One field's column: the file's columns, or none. */
+function ColumnSelect({
+  of,
+  columns,
+  value,
+  onChange,
+}: {
+  of: CsvColumn
+  columns: string[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <FieldLabel label={COPY.columns[of]} hint={HINTS[of]}>
+      <select
+        name={CSV_COLUMNS[of]}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={FIELD}
+      >
+        <option value="">{COPY.none}</option>
+        {columns.map((column) => (
+          <option key={column} value={column}>
+            {column}
+          </option>
+        ))}
+      </select>
+    </FieldLabel>
+  )
+}
+
+/** "O Farol de Areia (2012)", or the id the row named. */
+const inFile = (row: PreviewRow) => {
+  const name = row.title ?? row.imdb ?? ''
+  return row.year === null ? name : `${name} (${row.year})`
+}
+
+const filmCell = (row: PreviewRow) =>
+  row.film
+    ? `${row.film.title}${row.film.year === null ? '' : ` (${row.film.year})`}`
+    : COPY.status[row.status === 'outside' ? 'outside' : 'queued']
+
+/** The first rows as the import will read them. */
+function Preview({
+  rows,
+  total,
+  counts,
+}: {
+  rows: readonly PreviewRow[]
+  total: number
+  counts: { resolved: number; queued: number; outside: number }
+}) {
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-md">
+      <h3 id={id} className="font-display text-row-title">
+        {COPY.previewTitle(rows.length, total)}
+      </h3>
+      <p className="text-evidence">
+        {COPY.counts(counts.resolved, counts.queued, counts.outside)}
+      </p>
+      <div className="overflow-x-auto">
+        <table aria-labelledby={id} className="w-full text-left text-meta">
+          <thead>
+            <tr className="text-ink-2">
+              {Object.values(COPY.head).map((head) => (
+                <th key={head} scope="col" className="py-2xs pr-md font-normal">
+                  {head}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.line} className="border-t border-rule">
+                <td className="py-2xs pr-md tabular-nums">{row.line}</td>
+                <td className="py-2xs pr-md">{inFile(row)}</td>
+                <td className="py-2xs pr-md tabular-nums">
+                  {row.rating ?? ''}
+                </td>
+                <td className="py-2xs pr-md tabular-nums">
+                  {COPY.date(row.date)}
+                </td>
+                <td className="py-2xs pr-md">{filmCell(row)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
