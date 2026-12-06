@@ -221,6 +221,26 @@ export default defineTool({
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
       ),
+    minRating: z
+      .number()
+      .min(7)
+      .max(9.5)
+      .multipleOf(0.5)
+      .optional()
+      .describe(
+        '"só coisa nota 8", "nota 7,5 ou mais", "bem avaliado" (8): a nota mínima do IMDb, de 7 a 9,5 de meio em meio. ' +
+          'Sai o filme abaixo dela; 7 é o piso que todo filme já tem. Com session, fica nos refazeres do app; nunca afrouxa',
+      ),
+    minVotes: z
+      .number()
+      .int()
+      .min(1000)
+      .max(1_000_000)
+      .optional()
+      .describe(
+        '"nada obscuro demais": o mínimo de votos no IMDb, de 1.000 (o piso) a 1.000.000. Sai o filme com menos votos; ' +
+          'nunca afrouxa. "muito conhecido" é o Clima conhecido em moods, não isto',
+      ),
     similar: z
       .array(imdbId)
       .min(1)

@@ -384,6 +384,8 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       noSad: asked.noSad,
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
+      minRating: asked.minRating,
+      minVotes: asked.minVotes,
     },
     reading: null,
   }
