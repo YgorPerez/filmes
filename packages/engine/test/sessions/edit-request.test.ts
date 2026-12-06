@@ -227,8 +227,8 @@ describe('editSessionRequest', () => {
       maxDuration: 130,
       minDuration: 80,
       noSlow: true,
-      tags: ['enemies to lovers'],
       noViolence: true,
+      tags: ['enemies to lovers'],
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
@@ -244,8 +244,8 @@ describe('editSessionRequest', () => {
       maxDuration: 130,
       minDuration: 80,
       noSlow: true,
-      tags: ['enemies to lovers'],
       noViolence: true,
+      tags: ['enemies to lovers'],
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })

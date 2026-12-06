@@ -7,6 +7,7 @@ import { NewSticker, Sticker } from './kit/sticker'
 import { PosterCover } from './kit/tape-case'
 import { VOTES } from './session-votes.copy'
 import { GROW, type useSwipe, type Vote } from './vote-swipe'
+import { FilmTitle } from './kit/film-title'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of
 // 2026-11-28: Tinder's card): the whole poster at the deck's width, with
@@ -106,7 +107,6 @@ export function VoteCard({
 }) {
   const titleId = useId()
   const style = cardStyle(top, behind)
-  const poster = film.card?.poster?.replace('/w342/', '/w780/') ?? null
   return (
     <article
       aria-labelledby={top ? titleId : undefined}
@@ -121,16 +121,7 @@ export function VoteCard({
       style={style}
       className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-panel bg-surface-2 text-center font-display text-page-title text-balance text-ink-2 select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
-      <PosterCover
-        src={poster}
-        title={film.title}
-        alt=""
-        fallback={
-          <span aria-hidden="true" className="mb-[40%] px-2xl">
-            {film.title}
-          </span>
-        }
-      />
+      <CardPoster film={film} />
       {top?.stamp && <Stamp vote={top.stamp} near={top.near} />}
       <div className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-case-ink">
         <CardText
@@ -139,18 +130,39 @@ export function VoteCard({
           heading={top?.heading}
           prediction={ownPrediction(film, viewer)}
         />
-        {top && (
-          <button
-            type="button"
-            onClick={top.open}
-            aria-label={VOTES.more}
-            className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink"
-          >
-            <Icon name="arrowUp" className="size-6" />
-          </button>
-        )}
+        {top && <MoreButton open={top.open} />}
       </div>
     </article>
+  )
+}
+
+/** The whole poster, larger than the card's; the title without one. */
+function CardPoster({ film }: { film: Film }) {
+  return (
+    <PosterCover
+      src={film.card?.poster?.replace('/w342/', '/w780/') ?? null}
+      title={film.title}
+      alt=""
+      fallback={
+        <span aria-hidden="true" className="mb-[40%] px-2xl">
+          {film.title}
+        </span>
+      }
+    />
+  )
+}
+
+/** The way to the film's full sheet. */
+function MoreButton({ open }: { open: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={open}
+      aria-label={VOTES.more}
+      className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink"
+    >
+      <Icon name="arrowUp" className="size-6" />
+    </button>
   )
 }
 
@@ -174,19 +186,16 @@ function CardText({
           title, which keeps the column's whole width for its three
           lines (round 3 of #420). */}
       {film.new && <NewSticker className="mb-2xs self-start" />}
-      <h2
+      <FilmTitle
+        as="h2"
         id={titleId}
-        ref={heading}
+        titleRef={heading}
         tabIndex={heading ? -1 : undefined}
-        className="line-clamp-3 min-w-0 font-display text-page-title text-balance outline-none"
-      >
-        {film.title}
-      </h2>
-      {film.card?.originalTitle && (
-        <p className="truncate font-body text-meta text-case-ink-2">
-          {film.card.originalTitle}
-        </p>
-      )}
+        title={film.title}
+        original={film.card?.originalTitle}
+        titleClassName="line-clamp-3 min-w-0 font-display text-page-title text-balance outline-none"
+        originalClassName="truncate text-case-ink-2"
+      />
       {/* The ClassInd badge (#573) and the public facts, then her own
           Nota prevista on its line: the facts line stays short and never
           wraps into a dot (rounds 2 to 5 of #420). Each fact stays

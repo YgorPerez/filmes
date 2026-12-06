@@ -85,6 +85,22 @@ export const OPERATIONS = {
       `O envio dos dados falhou ${failures} vezes seguidas. ${commits(pending)} na fila.`,
     bannerLink: 'Ver Operações',
   },
+  notifications: {
+    title: 'Avisos do dia',
+    lead: 'Todo dia ao meio-dia, os Lembretes vão para os aparelhos inscritos.',
+    never: 'Nenhum envio ainda.',
+    last: (iso: string) => `Último envio em ${time(iso)}.`,
+    counts: (sent: number, dropped: number, failed: number) =>
+      [
+        sent === 1 ? '1 enviado' : `${count(sent)} enviados`,
+        dropped === 1
+          ? '1 aparelho tirado'
+          : `${count(dropped)} aparelhos tirados`,
+        failed === 1 ? '1 falha' : `${count(failed)} falhas`,
+      ].join(' · '),
+    unfinished: (iso: string) =>
+      `O envio de ${time(iso)} começou e não terminou. O de amanhã tenta de novo.`,
+  },
   evaluation: {
     title: 'Avaliar a Recomendação',
     lead: 'Compara as Recomendações com as Notas e com o Feedback das últimas Sessões. O relatório fica salvo com a data de hoje; outro no mesmo dia o substitui.',

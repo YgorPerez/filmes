@@ -1,8 +1,9 @@
 // What the deploy checks from outside, over the internet, after putting the
 // app live, copied from pesquisa-relacionamentos (`check-live.ts` there): the
 // `/` page arrives as HTML, each `/assets/*.js` and `/assets/*.css` it cites
-// arrives with its type, and not as an HTML error page, and http leads to
-// https with the query along. `deploy.yml` calls it like this, from
+// arrives with its type, and not as an HTML error page, `/saude` says `ok`
+// (the database opens and the user data store answers a read, #483), and
+// http leads to https with the query along. `deploy.yml` calls it like this, from
 // `frontend/`:
 //
 //   node scripts/check-live.ts cinema.temestudo.cloud <sha>
@@ -91,6 +92,17 @@ async function checkOnce(fetch: Fetch, host: string, mark: string) {
     if (!right) throw new Failure(`${path} arrived with ${status} and ${type}`)
     lines.push(`${host}: ${path} arrives as ${type}`)
   }
+
+  const health = await fetch(`${base}saude`, {
+    ...NO_CACHE,
+    signal: AbortSignal.timeout(15_000),
+  })
+  const word = (await health.text()).trim()
+  if (health.status !== 200 || word !== 'ok')
+    throw new Failure(
+      `/saude answered ${health.status} ${excerpt(word) || '(empty)'}: the database or the user data does not answer`,
+    )
+  lines.push(`${host}: /saude says ok (database and user data)`)
 
   const http = `http://${host}/?x=1`
   const https = `https://${host}/?x=1`

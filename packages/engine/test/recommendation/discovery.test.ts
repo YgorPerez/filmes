@@ -4,8 +4,6 @@
 // neighbours, once `[taste_neighbors]` is lowered; with `max_facts` raised
 // and their 5 in more films he has no Fact on, more films may be bets.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -150,11 +148,9 @@ describe('the Histórico de apostas with several Apostas', () => {
       Promise.all(
         seeds.map((seed) => bruno(fixture, vars, { seed, panel: {} })),
       )
-    const folder = join(fixture.data, 'sessions')
-    mkdirSync(folder, { recursive: true })
     for (let i = 1; i <= 20; i++)
-      writeFileSync(
-        join(folder, `two-bets-${i}.md`),
+      fixture.docs.write(
+        `sessions/two-bets-${i}.md`,
         `---
 date: 2026-11-19
 owner: iara

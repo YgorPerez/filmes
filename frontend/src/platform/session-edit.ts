@@ -8,10 +8,14 @@
 
 import {
   editSessionRequest,
+  readHousehold,
   readMoods,
   readPeople,
+  readVisiblePeople,
+  streamingServices,
   sessionRequestEditDraft,
   type Engine,
+  type ErrorOutput,
   type Mood,
   type Outcome,
 } from '@filmes/engine'
@@ -20,6 +24,7 @@ import type {
   SessionRequestForm,
 } from '#/content/session-request'
 import { appEngine, logEngineError } from './engine'
+import { serviceChoices, type OnlyOursChoice } from './only-ours'
 
 /** A Pessoa as the Sessions screens name her. `owner`: she is the Dono
  * looking (the logged-in Pessoa), or, with no one logged in, any Dono. */
@@ -34,16 +39,27 @@ export type SessionPerson = {
 }
 
 /** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
- * first. */
+ * first; `toChoose`, only those the Conta has Acesso to (#516), and the
+ * Presentes `keep` of a Session it sees. */
 export async function sessionPeople(
   engine: Engine,
   viewer: string | null,
+  toChoose = false,
+  keep: readonly string[] = [],
 ): Promise<Outcome<SessionPerson[]>> {
-  const listed = await engine.run(readPeople)
+  // To choose from, only the Pessoas the Conta sees.
+  const listed = await engine.run(toChoose ? readVisiblePeople : readPeople)
   if (listed.exitCode !== 0) return listed
+  let chosen = listed.output
+  if (toChoose) {
+    const visible = await engine.run(readVisiblePeople)
+    if (visible.exitCode !== 0) return visible
+    const slugs = new Set([...visible.output.map((p) => p.slug), ...keep])
+    chosen = listed.output.filter((p) => slugs.has(p.slug))
+  }
   return {
     exitCode: 0,
-    output: listed.output
+    output: chosen
       .map((p) => ({
         person: p.slug,
         name: p.name,
@@ -73,6 +89,8 @@ export type SessionEditPage =
       readonly moods: readonly string[]
       /** The Climas "Nada de" can turn away (#387). */
       readonly noMoods: readonly string[]
+      /** Só o que temos: the Casa's services, or a pick (#500). */
+      readonly ours: OnlyOursChoice
     }
   | 'unknown'
   | 'closed'
@@ -81,15 +99,25 @@ export type SessionEditPage =
 /** What the edit needs from the engine. */
 export interface SessionEdits {
   /** The current request and the Presentes of open Session `id`. */
-  draft(
-    id: string,
-  ): Promise<
-    Outcome<SessionRequestEditForm & { readonly attendees: readonly string[] }>
+  draft(id: string): Promise<
+    Outcome<
+      SessionRequestEditForm & {
+        readonly attendees: readonly string[]
+        readonly household?: string
+      }
+    >
   >
+  /** What Só o que temos offers on Session `id`, from its Casa
+   * `household` as the Dono `viewer` sees it (#500). */
+  ours(household: string | undefined, viewer: string): Promise<OnlyOursChoice>
   /** The Climas as chips, and the ones "Nada de" can turn away. */
   moods(): Promise<Outcome<ReturnType<typeof moodChoices>>>
-  /** Every Pessoa as `viewer` sees them. */
-  people(viewer: string): Promise<Outcome<SessionPerson[]>>
+  /** The Pessoas `viewer`'s Conta can choose, and the Presentes
+   * `attendees` the Session already has. */
+  people(
+    viewer: string,
+    attendees: readonly string[],
+  ): Promise<Outcome<SessionPerson[]>>
   /** Redoes Session `id` with `form`, as the Dono `owner` (a slug); gives
    * the Recomendação's warnings. */
   edit(
@@ -114,13 +142,34 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
         },
       }
     },
+    ours: async (household, viewer) => {
+      const listed = await run(streamingServices)
+      const offered = listed.exitCode === 0 ? listed.output.services : null
+      const casa =
+        household === undefined
+          ? null
+          : await run(readHousehold({ household }), { owner: viewer })
+      // A Casa gone, or one she is not in, gives no services.
+      const theirs = casa?.exitCode === 0 ? casa.output : null
+      return {
+        household:
+          theirs && theirs.services.length > 0
+            ? {
+                name: theirs.name,
+                services: serviceChoices(theirs.services, offered),
+              }
+            : null,
+        offered,
+      }
+    },
     moods: async () => {
       const read = await run(readMoods)
       return read.exitCode === 0
         ? { exitCode: 0, output: moodChoices(read.output) }
         : read
     },
-    people: (viewer) => sessionPeople(engine, viewer),
+    people: (viewer, attendees) =>
+      sessionPeople(engine, viewer, true, attendees),
     edit: async (id, form, owner) => {
       const done = await run(editSessionRequest(id, form), { owner })
       return done.exitCode === 0
@@ -131,16 +180,35 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
 }
 
 /** A new Session's form (`draft`, kept in a note) as the edit's fields:
- * all but the Presentes and the Regra. */
+ * all but the Presentes, the Regra and the Casa (the Session keeps its
+ * own). */
 const draftFields = ({
   attendees: _attendees,
   rule: _rule,
   by: _by,
+  household: _household,
   ...fields
 }: Partial<SessionRequestForm>): SessionRequestEditForm => ({
   moods: [],
   ...fields,
 })
+
+/** Why there is no draft: an unknown or told Session; null, logged, for
+ * anything else. */
+const noDraft = (failed: {
+  readonly output: ErrorOutput
+}): 'unknown' | 'closed' | null => {
+  const { code } = failed.output.error
+  if (code === 'unknown_session') return 'unknown'
+  if (code === 'closed_session') return 'closed'
+  return logged(failed)
+}
+
+/** Logs the engine's failure; the page has none to show. */
+const logged = (failed: Parameters<typeof logEngineError>[0]): null => {
+  logEngineError(failed)
+  return null
+}
 
 /** The edit page of Session `id` as `viewer` (the logged-in Dono's slug)
  * sees it; null when the engine cannot run here. With `draft`, a new
@@ -153,31 +221,21 @@ export async function sessionEditPage(
   draft?: Partial<SessionRequestForm> | null,
 ): Promise<SessionEditPage | null> {
   const current = await edits.draft(id)
-  if (current.exitCode !== 0) {
-    const { code } = current.output.error
-    if (code === 'unknown_session') return 'unknown'
-    if (code === 'closed_session') return 'closed'
-    logEngineError(current)
-    return null
-  }
-  const { attendees, ...fields } = current.output
+  if (current.exitCode !== 0) return noDraft(current)
+  const { attendees, household, ...fields } = current.output
   if (!attendees.includes(viewer)) return 'absent'
   const moods = await edits.moods()
-  if (moods.exitCode !== 0) {
-    logEngineError(moods)
-    return null
-  }
-  const people = await edits.people(viewer)
-  if (people.exitCode !== 0) {
-    logEngineError(people)
-    return null
-  }
+  if (moods.exitCode !== 0) return logged(moods)
+  const people = await edits.people(viewer, attendees)
+  if (people.exitCode !== 0) return logged(people)
+  const ours = await edits.ours(household, viewer)
   return {
     id,
     fields: draft ? draftFields(draft) : fields,
     attendees: draft?.attendees?.length ? draft.attendees : attendees,
     people: people.output,
     ...moods.output,
+    ours,
   }
 }
 

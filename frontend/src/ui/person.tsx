@@ -19,11 +19,13 @@ import {
   letterboxdCsvPath,
   importsPath,
   QUEUE_PATH,
+  DIARY_PATH,
   RATINGS_PATH,
 } from '#/content/paths'
 import { ratingModeHref } from '#/content/gallery-rating'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
+import type { PushSettingsView } from '#/platform/push'
 import type { PersonPage } from '#/platform/people'
 import type { ShowDone } from '#/content/show-progress'
 import type { ShowsView } from '#/platform/show-progress'
@@ -50,18 +52,25 @@ import {
   useRefusedInPlace,
   type Target,
 } from './person-parts'
+import { ClaimLinkRow } from './claim-link'
+import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
 import { usePreviewedPick } from './adjustment-preview'
 import {
   AdjustmentPreviewer,
   type PreviewAdjustment,
 } from './adjustment-previewer'
+import { DeleteAccountLink } from './account-deletion'
+import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
 import { CompatibilitySection } from './person-compatibility'
+import { KeepersFold } from './person-keepers'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
+import { PushSettings } from './push-settings'
 import { PERSON } from './person.copy'
 import { buttonVariants } from './kit/button-variants'
 import { shortDate, weekdayDate } from './dates'
+import { FilmTitle } from './kit/film-title'
 
 type Statement = PersonPage['stated'][number]
 type Reaction = keyof typeof PERSON.reactions
@@ -165,6 +174,11 @@ type PersonScreenProps = {
   pending?: number
   /** On Meu gosto, her genres and directors. */
   taste?: TasteSummary | null
+  /** On Meu gosto, "Avisos neste aparelho" (#582): her browsers, null
+   * when the engine could not read them. */
+  push?: PushSettingsView | null
+  /** On Meu gosto, the switch of her Perfil (#594); none without a Conta. */
+  profile?: ReactNode
   /** Before the JavaScript, the item open for editing (`?editar=`). */
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
@@ -174,6 +188,11 @@ type PersonScreenProps = {
   shows?: ShowsView | null
   /** What the last marking of an episode did. */
   showDone?: ShowDone
+  /** What other screens add on top of Meu gosto: the notice of her
+   * hidden Perfil (#604). */
+  banner?: ReactNode
+  /** What other screens add at the foot of Meu gosto: Bloqueados (#604). */
+  children?: ReactNode
   /** With the JavaScript, the preview of an Ajuste before it is saved
    * (#544). */
   previewAdjustment?: PreviewAdjustment
@@ -201,16 +220,21 @@ export function PersonScreen({
   trakt = null,
   pending = 0,
   taste = null,
+  push,
+  profile,
   editing,
   saved,
   shows = null,
   showDone,
+  banner,
+  children,
   previewAdjustment,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl min-[900px]:max-w-[1040px]">
+      {banner}
       {!own && (
         <a
           href="/pessoas"
@@ -247,12 +271,15 @@ export function PersonScreen({
                       />
                     )
                   }
+                  push={push}
+                  profile={profile}
                 />
               </EditingItem>
             </AdjustmentPreviewer.Provider>
           </ActionForms>
         </PostedAt.Provider>
       )}
+      {children}
     </main>
   )
 }
@@ -267,6 +294,8 @@ type PersonColumnsProps = {
   taste: TasteSummary | null
   /** Continuar assistindo (#520). */
   shows: ReactNode
+  push?: PushSettingsView | null
+  profile?: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -285,6 +314,8 @@ function PersonColumns({
   pending,
   taste,
   shows,
+  push,
+  profile,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -309,6 +340,8 @@ function PersonColumns({
             taste={taste}
             notes={notes}
             shows={shows}
+            push={push}
+            profile={profile}
           />
         ) : (
           <>
@@ -328,7 +361,17 @@ function PersonColumns({
         page={page}
         open={posted !== undefined && REFINE.has(posted)}
       />
+      {!own && !page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
+      {own && page.keepers && (
+        <KeepersFold
+          slug={slug}
+          keepers={page.keepers}
+          open={posted === 'cuidam' || undefined}
+          status={<SpotStatus id="cuidam" />}
+        />
+      )}
       {!own && <RemovePerson slug={slug} page={page} />}
+      {own && <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />}
     </>
   )
 }
@@ -345,6 +388,8 @@ function OwnColumns({
   taste,
   notes,
   shows,
+  push,
+  profile,
 }: {
   slug: string
   page: PersonPage
@@ -353,6 +398,8 @@ function OwnColumns({
   taste: TasteSummary | null
   notes: ReactNode
   shows: ReactNode
+  push?: PushSettingsView | null
+  profile?: ReactNode
 }) {
   return (
     <>
@@ -367,6 +414,9 @@ function OwnColumns({
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
+        {push !== undefined && <PushSettings initial={push} />}
+        {profile}
+        <MyDataDownload />
       </div>
     </>
   )
@@ -696,6 +746,11 @@ function Notes({
             {notes.ratingMode(page.name)}
           </a>
         )}
+        {own && (
+          <a href={DIARY_PATH} className={option}>
+            {notes.diary}
+          </a>
+        )}
         <a href={importsPath(slug, own)} className={option}>
           {notes.import}
         </a>
@@ -774,7 +829,7 @@ function NotesList({
                 </span>
               }
             >
-              <span>{title}</span>
+              <FilmTitle title={title} />
               <Meta
                 parts={[
                   PERSON.ratingText(r.rating),

@@ -2,8 +2,7 @@
 // one, writing one back, and the body sections. The pytest twins are the
 // file-level parts of tests/test_pessoa.py and test_perguntas_abertas.py;
 // the `pessoa` command and the DB sync come with #87.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import * as names from '../python-names.ts'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -29,7 +28,7 @@ import {
   type OpenQuestion,
   type Person,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, onSqlite, useFixture, type Fixture } from '../fixture.ts'
 
 /** Carol, as tests/test_pessoa.py wrote her, in English keys. */
 const CAROL = `---
@@ -54,14 +53,13 @@ Amiga da faculdade.
 - 2026-04-04 · descrição do Dono · específico · não gosta de Davi Couto (Q9001803) · "acha o Davi Couto canastrão"
 `
 
-const file = (fixture: Fixture, slug: string) =>
-  join(fixture.data, 'people', `${slug}.md`)
+const file = (slug: string) => doc('people', `${slug}.md`)
 
 const write = (fixture: Fixture, slug: string, text: string) =>
-  writeFileSync(file(fixture, slug), text, 'utf8')
+  fixture.docs.write(file(slug), text)
 
 const frontmatter = (fixture: Fixture, slug: string) => {
-  const text = readFileSync(file(fixture, slug), 'utf8')
+  const text = fixture.docs.read(file(slug))
   const value = parseYaml(text.slice(4, text.indexOf('\n---', 4)))
   return value instanceof Map ? Object.fromEntries(value) : value
 }
@@ -76,7 +74,7 @@ const errorOf = async <A, E>(
 }
 
 const person = (fixture: Fixture, slug: string) =>
-  fixture.ok(readPerson(file(fixture, slug)))
+  fixture.ok(readPerson(file(slug)))
 
 /** A broken Pessoa file: what it has, its text and the message. */
 const INVALID_FILES: ReadonlyArray<[string, string, string]> = [
@@ -259,15 +257,13 @@ describe('reading the Pessoas', () => {
 
     const error = await errorOf(
       fixture,
-      Effect.flatMap(readPerson(file(fixture, 'carol')), (p) =>
-        items(p, 'reports'),
-      ),
+      Effect.flatMap(readPerson(file('carol')), (p) => items(p, 'reports')),
     )
 
     expect(error.message).toContain('linha 10 do corpo: Relato fora do formato')
   })
 
-  test('no filmes-dados is missing_data', async () => {
+  test.skipIf(onSqlite)('no filmes-dados is missing_data', async () => {
     const fixture = useFixture()
     rmSync(fixture.data, { recursive: true })
 
@@ -279,7 +275,7 @@ describe('reading the Pessoas', () => {
 
   test('no people folder is no Pessoa', async () => {
     const fixture = useFixture()
-    rmSync(join(fixture.data, 'people'), { recursive: true })
+    fixture.docs.remove('people')
 
     expect(await fixture.ok(readPeople)).toEqual([])
   })
@@ -294,7 +290,7 @@ describe('reading the Pessoas', () => {
 
     expect(error.code).toBe('invalid_data')
     expect(error.message).toContain(message)
-    expect(error.message).toContain(file(fixture, 'ana'))
+    expect(error.message).toContain(file('ana'))
   })
 
   test('a frontmatter that is a number is a defect, as in Python', async () => {
@@ -532,7 +528,7 @@ describe('creating a Pessoa', () => {
       vetoes: [],
       imports: [],
     })
-    expect(readFileSync(file(fixture, 'ana'), 'utf8')).toBe(
+    expect(fixture.docs.read(file('ana'))).toBe(
       '---\nname: Ana Lima\naliases: [Ana, Aninha]\nvetoes: []\nimports: []\n---\n',
     )
   })
@@ -611,7 +607,7 @@ describe('writing a Pessoa back', () => {
 
     await fixture.ok(savePerson(bruno))
 
-    expect(readFileSync(file(fixture, 'bruno'), 'utf8')).toBe(
+    expect(fixture.docs.read(file('bruno'))).toBe(
       [
         '---',
         'name: Bruno',
@@ -664,7 +660,7 @@ describe('the sections of a Pessoa', () => {
     await fixture.ok(savePerson(updated))
 
     expect(added).toBe(true)
-    const text = readFileSync(file(fixture, 'carol'), 'utf8')
+    const text = fixture.docs.read(file('carol'))
     expect(text).toContain('Amiga da faculdade.')
     expect(text.indexOf('canastrão')).toBeLessThan(
       text.indexOf('"odeia filme lento"'),
@@ -877,9 +873,9 @@ describe('the sections of a Pessoa', () => {
     const fixture = useFixture()
     write(fixture, 'carol', CAROL)
 
-    expect(
-      await fixture.ok(decodePerson(file(fixture, 'carol'), CAROL)),
-    ).toEqual(await person(fixture, 'carol'))
+    expect(await fixture.ok(decodePerson(file('carol'), CAROL))).toEqual(
+      await person(fixture, 'carol'),
+    )
   })
 })
 

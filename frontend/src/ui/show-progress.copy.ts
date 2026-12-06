@@ -13,9 +13,14 @@ export const SHOW_PROGRESS = {
   /** "Terminou em T3E1". */
   last: (code: string | null) => (code ? `Terminou em ${code}` : 'Terminou'),
   seen: 'Vi',
+  /** A Casa's (#526): they watched it together. */
+  seenTogether: 'Vimos',
+  /** Under the title on a Casa's page (#526). */
+  together:
+    'Onde a Casa parou em cada série: numa Sessão com todos, ou marcado aqui. Marcar pela Casa marca cada um também.',
   /** The button's name for a screen reader: which episode of which show. */
-  seenLabel: (code: string | null, show: string) =>
-    `Vi ${code ?? 'o próximo episódio'} de ${show}`,
+  seenLabel: (seen: string, code: string | null, show: string) =>
+    `${seen} ${code ?? 'o próximo episódio'} de ${show}`,
   sheet: 'Marcar episódios',
   sheetLabel: (show: string) => `Marcar episódios de ${show}`,
   pick: 'Último episódio visto',

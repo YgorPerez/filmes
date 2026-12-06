@@ -21,8 +21,9 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from './actions.ts'
-import { writeSeenBatch, type SeenFilm } from './seen-batch.ts'
+import { writeSeenBatch } from './seen-batch.ts'
 import type { DataStore } from '../data/DataStore.ts'
+import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
 
 /** Films in the Fila when the request names no limit, and the most it may. */
 export const RATING_QUEUE_LIMIT = 50
@@ -40,6 +41,8 @@ export interface RatingQueueRequest {
 }
 
 export interface QueueFilm extends FilmRef {
+  /** The original title when it differs from `title` (#470). */
+  readonly originalTitle: string | null
   /** Its IMDb genres, in Portuguese, in the IMDb's order. */
   readonly genres: ReadonlyArray<string>
   /** The directors' labels, in name order, so she knows the film. */
@@ -56,6 +59,7 @@ export interface RatingQueue {
 }
 
 type PoolFilm = FilmRef & {
+  readonly originalTitle: string | null
   readonly genre: string | null
   readonly runtime: number | null
 }
@@ -111,6 +115,32 @@ const directorsOf = (
     },
   )
 
+/** The films she has not seen, the most voted first, varied, `limit` of
+ * them. */
+const queueOrder = (db: Connection, person: string, limit: number) =>
+  Effect.gen(function* () {
+    const rows = yield* db.all(
+      `SELECT f.id, ${titleColumnsSql('f')}, f.ano, f.duracao_min,
+              (SELECT genero FROM generos_imdb g WHERE g.filme_id = f.id AND g.ordem = 1) AS genero
+       FROM filmes f
+       WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?)
+       ORDER BY f.votos DESC, f.id
+       LIMIT ?`,
+      person,
+      limit * POOL_FACTOR,
+    )
+    return varied(
+      rows.map((row) => ({
+        id: text(row, 'id'),
+        ...titlesOfRow(row),
+        year: numOrNull(row, 'ano'),
+        runtime: numOrNull(row, 'duracao_min'),
+        genre: row.genero === null ? null : text(row, 'genero'),
+      })),
+      limit,
+    )
+  })
+
 /** The Pessoa's Fila de Notas. Fails `invalid_usage` on a limit out of
  * range, `unknown_person` on a name of no one. */
 export const ratingQueue = (
@@ -131,26 +161,7 @@ export const ratingQueue = (
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
-        const rows = yield* db.all(
-          `SELECT f.id, f.titulo, f.ano, f.duracao_min,
-                  (SELECT genero FROM generos_imdb g WHERE g.filme_id = f.id AND g.ordem = 1) AS genero
-           FROM filmes f
-           WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?)
-           ORDER BY f.votos DESC, f.id
-           LIMIT ?`,
-          person.slug,
-          limit * POOL_FACTOR,
-        )
-        const order = varied(
-          rows.map((row) => ({
-            id: text(row, 'id'),
-            title: text(row, 'titulo'),
-            year: numOrNull(row, 'ano'),
-            runtime: numOrNull(row, 'duracao_min'),
-            genre: row.genero === null ? null : text(row, 'genero'),
-          })),
-          limit,
-        )
+        const order = yield* queueOrder(db, person.slug, limit)
         const rated = yield* db.get(
           'SELECT COUNT(DISTINCT filme_id) AS n FROM notas WHERE pessoa = ?',
           person.slug,
@@ -162,9 +173,10 @@ export const ratingQueue = (
         return {
           person: person.slug,
           rated: Number(rated?.n ?? 0),
-          films: order.map(({ id, title, year, runtime }) => ({
+          films: order.map(({ id, title, originalTitle, year, runtime }) => ({
             id,
             title,
+            originalTitle,
             year,
             genres: genres.get(id) ?? [],
             directors: directors.get(id) ?? [],
@@ -272,18 +284,6 @@ export interface PersonRateResult {
   readonly added: number
 }
 
-const writeRatings = (
-  input: PersonRateInput,
-  films: ReadonlyArray<SeenFilm>,
-): Effect.Effect<PersonRateResult, PersonWriteError, PersonServices> =>
-  films.length === 0
-    ? invalidUsage('nenhuma nota para gravar')
-    : writeSeenBatch(
-        { ...input, films },
-        RATING_SCREEN_SOURCE,
-        (count) => `pessoa notas ${input.person}: ${count}`,
-      )
-
 /** Records the Notas the Pessoa gave on the rating screen, each a Já visto
  * with its Nota of 1 to 10, and the films she saw without one, in one
  * commit. A Nota off the scale or a film out of the Catálogo refuses them
@@ -291,7 +291,17 @@ const writeRatings = (
 export const personRate = (
   input: PersonRateInput,
 ): Effect.Effect<PersonRateResult, PersonWriteError, PersonServices> =>
-  writeRatings(input, [
-    ...(input.seen ?? []).map((film) => ({ film, rating: null })),
-    ...input.ratings,
-  ])
+  input.ratings.length === 0 && (input.seen ?? []).length === 0
+    ? invalidUsage('nenhuma nota para gravar')
+    : writeSeenBatch(
+        {
+          ...input,
+          // A film also given a Nota keeps it: the later entry wins.
+          films: [
+            ...(input.seen ?? []).map((film) => ({ film, rating: null })),
+            ...input.ratings,
+          ],
+        },
+        RATING_SCREEN_SOURCE,
+        (count) => `pessoa notas ${input.person}: ${count}`,
+      )

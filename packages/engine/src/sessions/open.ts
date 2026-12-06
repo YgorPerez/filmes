@@ -50,18 +50,24 @@ import type {
 import { CRITICS_TABLE } from '../recommendation/critics.ts'
 import { NOMINATION_SOURCE } from '../recommendation/nomination.ts'
 import { AWARDS_TABLE } from '../recommendation/signals/awards.ts'
+import { canSeeSession } from '../people/visibility.ts'
 import { CURATED_LISTS_TABLE } from '../recommendation/signals/curated-lists.ts'
+import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/household-list.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  sessionHousehold,
+  type SessionHousehold,
+} from '../households/households.ts'
 import { syncSession } from './database.ts'
 import {
   currentVersion,
   isOpen,
   newSessionId,
-  readSession,
+  readAnySession,
   sessionBody,
   sessionIds,
   sessionRelative,
@@ -88,6 +94,15 @@ export interface RecommendSessionRequest extends RecommendRequest {
   /** A Presente nominates a film for the open Session (#506): it enters
    * after the Mantidos, or the redo is refused with the reason. */
   readonly nominate?: { readonly person: string; readonly film: string }
+  /** A new Session started from a Casa (#489), by slug or name: its
+   * members are the Presentes when `attendees` is empty, each of its
+   * defaults fills the field the request leaves out, and the Session
+   * records it (`household:`). */
+  readonly household?: string
+  /** The request already carries the Casa's members and defaults as the
+   * Dono left them (the app's form, filled by the Casa's chip): the Casa
+   * is only recorded. */
+  readonly householdFilled?: boolean
   /** Films a tag Restrição took out that the Dono brings back (#538): on a
    * refazer they join the Exceções and come in after the screen's films,
    * one place more each. */
@@ -174,6 +189,10 @@ export const recommendationFields = (
           const critics = f.filmLines
             .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
             .map((line) => line.text)
+          // "na lista da Casa (Iara pôs)" (#502), as the Cartaz shows it.
+          const householdList = f.filmLines.find((line) =>
+            line.factId?.startsWith(`${HOUSEHOLD_LIST_TABLE}:`),
+          )?.text
           // "indicado por Teo" (#506), as the Cartaz shows it.
           const nomination = f.filmLines.find(
             (line) => line.source === NOMINATION_SOURCE,
@@ -181,11 +200,13 @@ export const recommendationFields = (
           return {
             position: f.position,
             id: f.id,
+            // The title every screen shows, Brazilian first (#470); a
+            // Session written before it has the Catálogo's here and the
+            // Portuguese one in `title_pt`.
             title: f.title,
-            // The title the Cartaz shows (TMDB's in Portuguese), for the
-            // screens that name the film from the Session (#272); `title`
-            // stays the Catálogo's, which the Feedback matches.
-            ...(f.titlePt && f.titlePt !== f.title && { title_pt: f.titlePt }),
+            ...(f.originalTitle !== null && {
+              original_title: f.originalTitle,
+            }),
             ...('new' in f && { new: f.new }),
             ...(f.bet && { bet: true }),
             ...(f.cautiousBet && { cautious_bet: true }),
@@ -193,6 +214,9 @@ export const recommendationFields = (
             ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
             ...(critics.length > 0 && { critics }),
             ...(nomination !== undefined && { nomination }),
+            ...(householdList !== undefined && {
+              household_list: householdList,
+            }),
             // The Nota prevista the Cartaz shows (#175), kept with the
             // version so an old version's Cartaz does not move when the
             // neighbours do. Only the calibrated value (#210).
@@ -288,6 +312,7 @@ export const authorFor = (
 export const openSession = (
   recommendation: Recommendation,
   context: YamlValue,
+  household?: string,
   reuse?: string,
 ): Effect.Effect<
   SessionRef,
@@ -316,6 +341,9 @@ export const openSession = (
           const front = new Map<string, YamlValue>([
             ['date', today],
             ['owner', owners[0] ?? null],
+            ...(household === undefined
+              ? []
+              : [['household', household] as const]),
             ...recommendationFields(recommendation, context),
             ['chosen', null],
             ['chosen_in_recommendation', null],
@@ -371,6 +399,8 @@ export interface SessionSummary extends OpenSession {
   readonly earlier: ReadonlyArray<EarlierFilm>
   /** `show` for a Sessão of Séries de TV (#512). */
   readonly kind: TitleKind
+  /** The Casa it started from (#489), or null. */
+  readonly household: SessionHousehold | null
 }
 
 const contextOf = (front: YamlMapping): YamlMapping | null => {
@@ -394,7 +424,11 @@ const contextLabels = (context: YamlMapping | null): string[] => {
   return asked.flatMap((c) => askedConstraintLabel(c) ?? [])
 }
 
-const summary = (id: string, front: YamlMapping): SessionSummary => {
+const summary = (
+  id: string,
+  front: YamlMapping,
+  household: SessionHousehold | null,
+): SessionSummary => {
   const context = contextOf(front)
   const recommendation = front.get('recommendation')
   const moods = yamlToJson(context?.get('moods') ?? null)
@@ -420,7 +454,14 @@ const summary = (id: string, front: YamlMapping): SessionSummary => {
     stars: starsOf(front),
     earlier: earlierFilmsOf(front),
     kind: storedKind(front.get('context')),
+    household,
   }
+}
+
+/** The slug of the Casa the Session started from, if any. */
+const householdOf = (front: YamlMapping): string | null => {
+  const household = front.get('household')
+  return typeof household === 'string' && household !== '' ? household : null
 }
 
 /** The fields `sessoes-abertas` gives, as the Python engine's. */
@@ -434,7 +475,7 @@ const openFields = (s: SessionSummary): OpenSession => ({
   version: s.version,
 })
 
-/** Every Session, the latest first: by date, then, on the same day, by
+/** Every Session the request's Conta sees (#516), the latest first: by date, then, on the same day, by
  * when it was opened (#346; a Session from before has no time and comes
  * after), then by id. Reads the files only. */
 export const listSessions: Effect.Effect<
@@ -443,16 +484,22 @@ export const listSessions: Effect.Effect<
   EngineServices
 > = Effect.gen(function* () {
   const list: Array<{ session: SessionSummary; key: PyOrderable[] }> = []
+  const viewer = yield* Owner
   for (const id of yield* sessionIds) {
-    const file = yield* readSession(id).pipe(
+    const file = yield* readAnySession(id).pipe(
       Effect.catchIf(
         (error) => error.code === 'deleted_session',
         () => Effect.succeed(null),
       ),
     )
-    if (file === null) continue
+    if (file === null || !(yield* canSeeSession(file.frontmatter))) continue
     const front = file.frontmatter
-    const session = summary(id, front)
+    const slug = householdOf(front)
+    const session = summary(
+      id,
+      front,
+      slug === null ? null : yield* sessionHousehold(slug, viewer),
+    )
     const [date, ...rest] = sessionOrder(session)
     const opened = front.get('opened_at')
     list.push({

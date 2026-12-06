@@ -359,6 +359,13 @@ describe('the pages', () => {
     expect(await feedbackPage('2026-11-19', feedback)).toBe('unknown')
   })
 
+  it('asks the satisfaction as the Session weighs it, by its id (#492)', async () => {
+    const { feedback } = fake()
+    const asked = vi.spyOn(feedback, 'satisfaction')
+    await feedbackPage(SESSION.id, feedback)
+    expect(asked).toHaveBeenCalledWith(['bruno', 'quim'], SESSION.id)
+  })
+
   it('is unavailable when the engine cannot run, and logs why', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const broken = fake({ sessions: failure('missing_database') }).feedback

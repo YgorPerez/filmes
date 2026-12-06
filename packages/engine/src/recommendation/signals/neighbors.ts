@@ -35,6 +35,7 @@ import type { Strength } from '../../evidence/strength.ts'
 import type { Row } from '../../sqlite/Sqlite.ts'
 import { kindOf } from '../../sqlite/vocabulary.ts'
 import { candidatesJson, scaleOf, type Round, type Signal } from './Signal.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 /** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
  * `ambos`, `fonte`, `data`, and the Candidate's `avaliacoes` and `altas`
@@ -83,7 +84,7 @@ export const neighborEvidence = (
 const NEIGHBORS = `
 SELECT v.vizinho_id AS candidato, v.fato_id, v.base, v.ambos, v.fonte, v.data,
        a.avaliacoes, a.altas,
-       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo, f.titulo, f.ano
+       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo, ${displayTitleSql('f')} AS titulo, f.ano
 FROM notas_vigentes n
 JOIN vizinhos v ON v.filme_id = n.filme_id
 JOIN filmes f   ON f.id = n.filme_id

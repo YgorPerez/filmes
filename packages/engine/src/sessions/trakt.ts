@@ -10,6 +10,7 @@ import {
   traktTimestamp as timestamp,
   writeTrakt,
 } from '../sources/Trakt.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 const FAILED = 'O Feedback foi salvo. O envio ao Trakt falhou.'
 
@@ -64,7 +65,10 @@ const filmName = (film: string) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const row = yield* sqlite.read((db) =>
-      db.get('SELECT titulo, ano FROM filmes WHERE id = ?', film),
+      db.get(
+        `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+        film,
+      ),
     )
     return row ? filmText(text(row, 'titulo'), numOrNull(row, 'ano')) : film
   })

@@ -6,7 +6,7 @@
 // offers a new one like the film.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type {
   NominateAnswer,
   NominationSession,
@@ -65,74 +65,73 @@ const nominateTo = async (name: RegExp) => {
   await userEvent.click(within(poster()).getByRole('button', { name }))
 }
 
-describe('the Galeria’s Indicação', () => {
-  it('posts the Session and the film and says it entered', async () => {
-    const send = answering({ nominated: 'entrou' })
-    screenWith(SESSIONS, send)
+// the Galeria’s Indicação:
+it('posts the Session and the film and says it entered', async () => {
+  const send = answering({ nominated: 'entrou' })
+  screenWith(SESSIONS, send)
 
-    await nominateTo(/sex, 20 nov com Iara e Teo$/)
+  await nominateTo(/sex, 20 nov com Iara e Teo$/)
 
-    const form = send.mock.calls[0]![0]
-    expect([...form.entries()]).toEqual([
-      ['sessao', '2026-11-20-a'],
-      ['filme', 'tt9000104'],
-    ])
-    expect(screen.getByRole('status').textContent).toBe(
-      'As Horas Lentas entrou na Sessão.',
-    )
-  })
+  const form = send.mock.calls[0]![0]
+  expect([...form.entries()]).toEqual([
+    ['sessao', '2026-11-20-a'],
+    ['filme', 'tt9000104'],
+  ])
+  expect(screen.getByRole('status').textContent).toBe(
+    'As Horas Lentas entrou na Sessão.',
+  )
+})
 
-  it('says a film already on the list was nominated anyway', async () => {
-    screenWith(SESSIONS, answering({ nominated: 'na-lista' }))
+it('says a film already on the list was nominated anyway', async () => {
+  screenWith(SESSIONS, answering({ nominated: 'na-lista' }))
 
-    await nominateTo(/qua, 18 nov$/)
+  await nominateTo(/qua, 18 nov$/)
 
-    expect(screen.getByRole('status').textContent).toBe(
-      'As Horas Lentas já estava na lista da Sessão; agora diz que você indicou.',
-    )
-  })
+  expect(screen.getByRole('status').textContent).toBe(
+    'As Horas Lentas já estava na lista da Sessão; agora diz que você indicou.',
+  )
+})
 
-  it('says why the engine refused it', async () => {
-    screenWith(
-      SESSIONS,
-      answering({ refused: 'As Horas Lentas tem o Veto de Iara (terror)' }),
-    )
+it('says why the engine refused it', async () => {
+  screenWith(
+    SESSIONS,
+    answering({ refused: 'As Horas Lentas tem o Veto de Iara (terror)' }),
+  )
 
-    await nominateTo(/sex, 20 nov/)
+  await nominateTo(/sex, 20 nov/)
 
-    expect(screen.getByRole('status').textContent).toBe(
-      'Não entrou: As Horas Lentas tem o Veto de Iara (terror).',
-    )
-  })
+  expect(screen.getByRole('status').textContent).toBe(
+    'Não entrou: As Horas Lentas tem o Veto de Iara (terror).',
+  )
+})
 
-  it('says a failure', async () => {
-    screenWith(SESSIONS, answering({ error: 'sessao' }))
+it('says a failure', async () => {
+  screenWith(SESSIONS, answering({ error: 'sessao' }))
 
-    await nominateTo(/sex, 20 nov/)
+  await nominateTo(/sex, 20 nov/)
 
-    expect(screen.getByRole('status').textContent).toBe(
-      'Esta Sessão não está mais aberta para você indicar.',
-    )
-  })
+  expect(screen.getByRole('status').textContent).toBe(
+    'Esta Sessão não está mais aberta para você indicar.',
+  )
+})
 
-  it('offers a new Session like the film when none is open', async () => {
-    screenWith([], answering({ nominated: 'entrou' }))
+it('offers a new Session like the film when none is open', async () => {
+  screenWith([], answering({ nominated: 'entrou' }))
 
-    await userEvent.click(within(poster()).getByText('Mais ações'))
+  await userEvent.click(within(poster()).getByText('Mais ações'))
 
-    expect(
-      within(poster())
-        .getByRole('link', { name: 'Nova Sessão com este' })
-        .getAttribute('href'),
-    ).toBe('/sessoes/nova?parecido=tt9000104')
-    expect(within(poster()).queryByText('Indicar para a Sessão')).toBeNull()
-  })
+  expect(
+    within(poster())
+      .getByRole('link', { name: 'Nova Sessão com este' })
+      .getAttribute('href'),
+  ).toBe('/sessoes/nova?parecido=tt9000104')
+  expect(within(poster()).queryByText('Indicar para a Sessão')).toBeNull()
+})
 
-  it('has no Session rows before the script can post', async () => {
-    screenWith(SESSIONS)
+it('has no Session rows before the script can post', async () => {
+  screenWith(SESSIONS)
 
-    await userEvent.click(within(poster()).getByText('Mais ações'))
+  await userEvent.click(within(poster()).getByText('Mais ações'))
 
-    expect(within(poster()).queryByText('Indicar para a Sessão')).toBeNull()
-  })
+  expect(within(poster()).queryByText('Indicar para a Sessão')).toBeNull()
 })

@@ -167,7 +167,7 @@ describe('importTvTime with Séries de TV, the GDPR export', () => {
     const fixture = useFixture()
     const report = await importZip(fixture, GDPR_ZIP)
 
-    const zip = new Zip(readFileSync(join(fixture.data, report.file)))
+    const zip = new Zip(fixture.docs.bytes(report.file))
     expect(zip.names()).toEqual([
       'gdpr-data/ratings-live-votes.csv',
       'gdpr-data/tracking-prod-records-v2.csv',
@@ -237,7 +237,7 @@ describe('importTvTime with Séries de TV, the Liberator export', () => {
       ['tt9050732', '2026-10-03', 'conversa com o Dono', null],
       ['tt9050733', '2024-05-03', 'TV Time de Vera', 10],
     ])
-    const file = readFileSync(join(fixture.data, 'episodes/vera.md'), 'utf8')
+    const file = fixture.docs.read('episodes/vera.md')
     expect(file).toContain(
       '- 2026-11-20 · TV Time de Vera · Vila Serena (tt9050701) · T1E2 A Maré Volta (tt9050712) · sem data · nota 6\n',
     )
@@ -246,7 +246,7 @@ describe('importTvTime with Séries de TV, the Liberator export', () => {
       [VALE, '2024-02-10', 'TV Time de Vera'],
     ])
 
-    const kept = new Zip(readFileSync(join(fixture.data, report.file)))
+    const kept = new Zip(fixture.docs.bytes(report.file))
     expect(kept.names()).toEqual(['movies.json', 'shows.json'])
     const shows = kept.read('shows.json').toString('utf8')
     expect(shows).not.toContain('CONTA-NAO-LER')

@@ -5,7 +5,9 @@ import {
   isSessionNotice,
 } from '#/content/billboard-reply'
 import { within } from '#/content/form-fields'
+import { readCartazWanted } from '#/content/household-list'
 import { readRequestOptions, readSessionPage } from '#/content/sessions'
+import { CardWanted } from '#/ui/household-list-wanted'
 import { NotFound } from '#/ui/lost'
 import { SessionAttendees } from '#/ui/session-attendees'
 import { SessionScreen } from '#/ui/sessions'
@@ -36,7 +38,11 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     if (page === 'unknown') throw notFound()
     const editing = deps.editar && page?.session.attendees.some((a) => a.owner)
     const options = editing ? await readRequestOptions() : null
-    return { page, editing, people: options?.people ?? null }
+    // The Lista da Casa each card toggles (#502).
+    const wanted = page?.billboard
+      ? await readCartazWanted({ data: page.billboard.household ?? null })
+      : []
+    return { page, editing, people: options?.people ?? null, wanted }
   },
   component: SessionRoute,
   notFoundComponent: () => <NotFound what="session" />,
@@ -53,7 +59,8 @@ function wordsParam(value: unknown): string[] | undefined {
 
 function SessionRoute() {
   const { feito, erro, palavra, erroPresentes, sugestao } = Route.useSearch()
-  const { page, editing, people } = Route.useLoaderData()
+  const { page, editing, people, wanted } = Route.useLoaderData()
+  const { sessao } = Route.useParams()
   if (page && editing)
     return (
       <SessionAttendees
@@ -63,12 +70,20 @@ function SessionRoute() {
       />
     )
   return (
-    <SessionScreen
-      page={page}
-      notice={feito}
-      refusal={erro}
-      words={palavra}
-      suggest={sugestao === 'sim'}
-    />
+    <CardWanted.Provider
+      value={
+        wanted.length > 0
+          ? { lists: wanted, back: `/sessoes/${encodeURIComponent(sessao)}` }
+          : null
+      }
+    >
+      <SessionScreen
+        page={page}
+        notice={feito}
+        refusal={erro}
+        words={palavra}
+        suggest={sugestao === 'sim'}
+      />
+    </CardWanted.Provider>
   )
 }

@@ -9,6 +9,7 @@ import { useTitleKind } from './billboard-kind'
 import { FilmDetails } from './film-details'
 import { CHOSEN } from './billboard-chosen.copy'
 import { Avatar } from './kit/person'
+import { FilmTitle } from './kit/film-title'
 
 // The chosen film on a closed Cartaz (#264): below "Por que", opened by
 // the same dashed rule, one line per Presente with the Nota prevista the
@@ -133,12 +134,17 @@ export function ChosenFilm({
       <h2 id={id} className="font-display text-label text-ink-2 uppercase">
         {CHOSEN.title(kind)}
       </h2>
-      <p className="flex items-center gap-sm font-display text-title">
-        {CHOSEN.film(chosen.title, chosen.year)}
+      <div className="flex items-center gap-sm">
+        <FilmTitle
+          as="p"
+          title={chosen.title}
+          year={chosen.year}
+          titleClassName="font-display text-title"
+        />
         {chosen.details.ageRating && (
           <AgeRating rating={chosen.details.ageRating} />
         )}
-      </p>
+      </div>
       <FilmDetails details={chosen.details} density="compact" />
       {chosen.reactions.length > 0 && (
         <Lines reactions={chosen.reactions} people={people} />

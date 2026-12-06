@@ -177,7 +177,16 @@ export interface Person {
   readonly skippedSetup: readonly SetupStep[]
   /** Her Lista do filmes (`watchlist:`, #564), in the order added. */
   readonly watchlist: readonly WatchlistEntry[]
+  /** Her Perfil (#591): public unless she turned it off
+   * (`profile: { public: false }`); only a Pessoa with her own Conta has
+   * one (`social/visibility.ts`). */
+  readonly profile: Profile
   readonly body: string
+}
+
+/** The Perfil's switch, as her file keeps it. */
+export interface Profile {
+  readonly public: boolean
 }
 
 /** The same open question: the same subject when both have one; otherwise

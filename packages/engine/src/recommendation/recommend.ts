@@ -46,6 +46,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Weights } from '../runtime/Weights.ts'
+import { householdListFilms } from '../households/list.ts'
 import { readBetRecord } from '../sessions/bet-record.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
@@ -81,6 +82,7 @@ import { criticsLines } from './critics.ts'
 import { diversify, type Scored } from './diversity.ts'
 import {
   groupSatisfaction,
+  householdOfSession,
   satisfactionLine,
   type GroupSatisfaction,
 } from './group-satisfaction.ts'
@@ -101,8 +103,8 @@ import {
   type RemovalCause,
   type Regenerate,
 } from './kept.ts'
-import { betFits, onlyMoodsOf } from './bet-fit.ts'
 import { nominationLine } from './nomination.ts'
+import { betFits, onlyMoodsOf } from './bet-fit.ts'
 import { resolveMoods } from './moods.ts'
 import { resolveTags } from './tag-vocabulary.ts'
 import { resolvePanel, type Panel } from './panel.ts'
@@ -146,7 +148,6 @@ export interface PredictedRating {
 export interface RecommendedFilm extends FilmHeader {
   readonly position: number
   readonly id: string
-  readonly title: string
   readonly year: number | null
   readonly runtimeMinutes: number | null
   readonly coverage: {
@@ -247,12 +248,19 @@ export interface RankOptions {
   readonly seed?: string
   /** The Session being redone, excluded from its own bet record. */
   readonly session?: string
+  /** The Casa a new Session starts from (#489): its Satisfação reads the
+   * Casa's Sessions (#492). A redo reads its Session's Casa. */
+  readonly household?: string
   /** A short list relaxes the Parecido, then the year, to fill `count`
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
   readonly relax?: boolean
   /** Films or Séries de TV (#512); films when absent. */
   readonly kind?: TitleKind
+  /** The Lista da Casa of the Session's Casa (#502): film → the name of
+   * who put it there. Its films get a bonus and a line, and Só das listas
+   * keeps them. */
+  readonly householdList?: ReadonlyMap<string, string>
   /** Record what the tag Restrições took out of the top (#537): the
    * Session's Recomendação asks for it. */
   readonly recordRemoved?: boolean
@@ -395,6 +403,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       weights,
       today: run.today,
       attendees,
+      householdFilms: new Set(options.householdList?.keys()),
     }
     const asked = makeConstraintSet(context, options.constraints ?? [])
     const scales = new Map<string, RatingScale>()
@@ -415,6 +424,9 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       ...(refill.length > 0 && { refillMoods: { moods: refill, kept } }),
       tags: tags.tags,
       scales,
+      ...(options.householdList !== undefined && {
+        householdList: options.householdList,
+      }),
       ...(options.session !== undefined && { session: options.session }),
       // A year Restrição, or the Novo ↔ Clássico slider off its default.
       yearAsked:
@@ -508,13 +520,20 @@ const satisfactionOf = (
   readonly adjustment: ReadonlyMap<string, number>
 }> =>
   Effect.gen(function* () {
-    const { attendees } = r.options
+    const { attendees, session } = r.options
     const group: GroupSatisfaction | null =
       usesSatisfaction(r.rule) && attendees.length > 1
         ? yield* groupSatisfaction(
             r.db,
             attendees,
             r.weights.satisfaction.window,
+            {
+              household:
+                r.options.household ??
+                (session === undefined
+                  ? null
+                  : yield* householdOfSession(r.db, session)),
+            },
           )
         : null
     const factor = r.weights.satisfaction.factor
@@ -773,9 +792,9 @@ const drawBet = (
     readonly pool: ReadonlyArray<Ordered>
     readonly candidates: ReadonlyArray<Ordered>
     readonly regular: ReadonlyArray<Ordered>
-    readonly slots: number
     /** The films on the list the bet completes (#528). */
     readonly listed: ReadonlyArray<string>
+    readonly slots: number
   },
 ): RankEffect<BetFill> =>
   Effect.gen(function* () {
@@ -860,8 +879,8 @@ const withBet = (
       pool,
       candidates,
       regular,
-      slots: count,
       listed: [...chosen, ...regular].map((item) => item.film.id),
+      slots: count,
     })
   })
 
@@ -1213,7 +1232,6 @@ const recommendedFilm = (
     return {
       position,
       id: film.id,
-      title: film.title,
       year: film.year,
       runtimeMinutes: film.runtimeMinutes,
       ...(yield* filmHeader(r.db, film)),
@@ -1285,7 +1303,7 @@ const recommendation = (
             lines.map((e) => e.source),
           ),
         ),
-        ...films.filter((f) => f.poster || f.titlePt).map(() => 'TMDB'),
+        ...films.filter((f) => f.poster || f.synopsis).map(() => 'TMDB'),
       ]),
       ...(regenerate !== undefined && {
         kept: films.filter((f) => r.kept(f.id)).map((f) => f.id),
@@ -1304,6 +1322,35 @@ const recommendation = (
       ...(yield* refusedIn(r, done.removed)),
       ...(done.tagRemoved.length > 0 && { removed: done.tagRemoved }),
     }
+  })
+
+/** What the tag Restrições and the Vetos by tag group took out of the top
+ * (#537): the films they removed, ordered as the ones that passed, and
+ * merged into that order. */
+const tagRemovals = (
+  r: Ranking,
+  adjustment: ReadonlyMap<string, number>,
+  ordered: ReadonlyArray<Ordered>,
+): RankEffect<ReadonlyArray<RemovedFilm>> =>
+  Effect.gen(function* () {
+    if (!r.options.recordRemoved) return []
+    const by = new Map([...r.vetoes.removedByTag, ...r.asked.removedByTag])
+    const films = new Map(
+      [...by.keys()].flatMap((id) => {
+        const film = r.eligible.get(id)
+        return film === undefined ? [] : [[id, film] as const]
+      }),
+    )
+    if (films.size === 0) return []
+    const removed: Ranking = { ...r, round: { ...r.round, candidates: films } }
+    const signals = yield* signalEvidence(removed.round)
+    return removedInReach(
+      ordered,
+      orderFilms(removed, { ...signals, adjustment }).ordered,
+      r.weights.constraints.on_demand_reach,
+      by,
+      byKey,
+    )
   })
 
 /** `nominatedBy` of a film of the refazer, when someone nominated it. */
@@ -1345,35 +1392,6 @@ const filmTitle = (r: Ranking, id: string): RankEffect<string> =>
     if (film !== undefined) return film.title
     const row = yield* r.db.get('SELECT titulo FROM filmes WHERE id = ?', id)
     return row === undefined ? id : text(row, 'titulo')
-  })
-
-/** What the tag Restrições and the Vetos by tag group took out of the top
- * (#537): the films they removed, ordered as the ones that passed, and
- * merged into that order. */
-const tagRemovals = (
-  r: Ranking,
-  adjustment: ReadonlyMap<string, number>,
-  ordered: ReadonlyArray<Ordered>,
-): RankEffect<ReadonlyArray<RemovedFilm>> =>
-  Effect.gen(function* () {
-    if (!r.options.recordRemoved) return []
-    const by = new Map([...r.vetoes.removedByTag, ...r.asked.removedByTag])
-    const films = new Map(
-      [...by.keys()].flatMap((id) => {
-        const film = r.eligible.get(id)
-        return film === undefined ? [] : [[id, film] as const]
-      }),
-    )
-    if (films.size === 0) return []
-    const removed: Ranking = { ...r, round: { ...r.round, candidates: films } }
-    const signals = yield* signalEvidence(removed.round)
-    return removedInReach(
-      ordered,
-      orderFilms(removed, { ...signals, adjustment }).ordered,
-      r.weights.constraints.on_demand_reach,
-      by,
-      byKey,
-    )
   })
 
 /** The Restrições relaxed to let the placed films in, each with the films
@@ -1483,6 +1501,10 @@ export interface RecommendRequest extends ConstraintRequest {
   readonly seed?: string
   /** Films or Séries de TV, never both (#512); films when absent. */
   readonly kind?: TitleKind
+  /** The slug of the Casa the Session is of (#489): its Lista da Casa
+   * (#502) pulls the order, and its Sessions make the Satisfação window
+   * (#492). A redo gives its Session's. */
+  readonly household?: string
 }
 
 const resolveRule = (
@@ -1568,6 +1590,10 @@ export const rankRequestOn = (
     const names = request.attendees
       .flatMap((item) => item.split(','))
       .filter((name) => pyStrip(name) !== '')
+    const householdList =
+      request.household === undefined
+        ? undefined
+        : yield* householdListFilms(request.household)
     const attendees = yield* resolveAttendees(db, names)
     const rule = yield* resolveRule(db, request, attendees)
     const seed =
@@ -1590,6 +1616,10 @@ export const rankRequestOn = (
       ...(regenerate !== undefined && { regenerate }),
       ...(seed !== undefined && { seed }),
       ...(request.session != null && { session: request.session }),
+      ...(householdList !== undefined && { householdList }),
+      ...(request.household !== undefined && {
+        household: request.household,
+      }),
     })
   })
 

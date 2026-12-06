@@ -16,6 +16,7 @@ const KEY = 'filmes-notas:teo'
 const film = (id: string, title: string, year: number) => ({
   id,
   title,
+  originalTitle: null,
   year,
   genres: [],
   directors: [],
@@ -70,9 +71,7 @@ const picked = (
 ): FilmCard => ({
   id,
   title,
-  titlePt: null,
-  brTitle: null,
-  originalTitle: title,
+  originalTitle: null,
   kind: 'film',
   year,
   endYear: null,
@@ -240,8 +239,8 @@ describe('the rating screen', () => {
         film="tt9000401"
         loadCard={(id) =>
           Promise.resolve({
-            ...picked(id, 'Fronteira', 2008),
-            titlePt: 'A Fronteira',
+            ...picked(id, 'A Fronteira', 2008),
+            originalTitle: 'Fronteira',
             poster: 'https://image.tmdb.org/t/p/w185/p.jpg',
             synopsis: 'Dois irmãos atravessam a serra.',
           })
@@ -249,7 +248,7 @@ describe('the rating screen', () => {
       />,
     )
     expect((await card().findByRole('heading')).textContent).toBe('A Fronteira')
-    expect(await card().findByText(RATINGS.original('Fronteira'))).toBeTruthy()
+    expect(await card().findByText('Fronteira')).toBeTruthy()
     expect(card().getByText('Dois irmãos atravessam a serra.')).toBeTruthy()
     expect(
       card().getByRole('img', { name: RATINGS.poster('A Fronteira') }),
@@ -399,10 +398,8 @@ describe('the rating screen and the Notas she has (#274)', () => {
         picked={{
           id: 'tt9000401',
           title: 'Fronteira',
-          titlePt: null,
+          originalTitle: null,
           kind: 'film',
-          brTitle: null,
-          originalTitle: 'Fronteira',
           year: 2008,
           endYear: null,
           seasons: null,

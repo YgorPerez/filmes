@@ -64,10 +64,10 @@ export const CONSTRAINT_ORDER = [
   'no_mood', // nada de um Clima (#272, after Python left)
   'only_mood', // só de um Clima (#444)
   'series_order', // serie_na_ordem (#165, after Python left)
-  'only_ours', // só o que temos (#496)
-  'watchlist_only', // só das listas (#504)
   'tag', // tag pedida (#587): pulls, removes nothing
   'only_tag', // só de uma tag (#587)
+  'only_ours', // só o que temos (#496)
+  'watchlist_only', // só das listas (#504)
   'no_violence', // nada violento (#539)
   'min_duration', // duração mínima (#540)
   'exceptions', // as Exceções da Sessão (#537)
@@ -141,6 +141,8 @@ export interface ConstraintContext {
   readonly weights: Weights
   readonly today: string
   readonly attendees: ReadonlyArray<string>
+  /** The films on the Lista da Casa of the Session's Casa (#502). */
+  readonly householdFilms?: ReadonlySet<string>
 }
 
 export type ConstraintEffect<A> = Effect.Effect<

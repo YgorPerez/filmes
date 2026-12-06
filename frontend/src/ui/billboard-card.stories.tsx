@@ -6,7 +6,8 @@
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
 // it on a phone's case, and four Presentes; a Série de TV, with its
 // seasons and its episodes' runtime (#512); where to watch it, and no
-// offer in Brazil (#482); a film a Presente nominated (#506); the ClassInd
+// offer in Brazil (#482); a film a Presente nominated (#506); a film on
+// the Lista da Casa, with its "Queremos ver" pill (#502); the ClassInd
 // badge and the compact Ficha técnica, its fold opened, and a film with
 // neither (#572).
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -18,6 +19,9 @@ import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 import type { FilmMarks } from './billboard-marks'
 import type { BillboardPerson } from '@filmes/engine'
 import { NO_OFFER, WITH_LOGOS } from './watch-providers.fixture'
+import { CASA_LIST } from './household-list.fixture'
+import { WANTED_COPY } from './household-list.copy'
+import { CardWanted } from './household-list-wanted'
 
 // A poster drawn here, so no story reaches the network for TMDB's.
 const POSTER =
@@ -75,6 +79,34 @@ export const WithMarks: Story = {
     const swap = canvas.getByRole('button', { name: 'Trocar' })
     await userEvent.click(swap)
     await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** On the Lista da Casa of the Session's Casa (#502): the line, and the
+ * pill pressed. */
+export const OnTheCasaList: Story = {
+  args: {
+    film: {
+      ...FILM,
+      id: CASA_LIST.films[0]!,
+      householdList: 'na lista da Casa (Iara pôs)',
+    },
+  },
+  decorators: [
+    (Story) => (
+      <CardWanted.Provider value={{ lists: [CASA_LIST], back: '/sessoes/x' }}>
+        <Story />
+      </CardWanted.Provider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('na lista da Casa (Iara pôs)')).toBeVisible()
+    await expect(
+      canvas.getByRole('button', {
+        name: WANTED_COPY.toggleLabel('Casa do Bruno', true),
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
   },
 }
 

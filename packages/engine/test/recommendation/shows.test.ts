@@ -6,8 +6,6 @@
 // does not give, with episodes of 29, 31 and 30 minutes.
 
 import { describe, expect, test } from 'vite-plus/test'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import {
   billboard,
   billboardModel,
@@ -117,10 +115,7 @@ describe('a Sessão of Séries de TV', () => {
       recommendSession({ attendees: ['dono'], count: 2, kind: 'show' }),
     )
     const id = opened.session.id
-    const file = readFileSync(
-      join(fixture.data, 'sessions', `${id}.md`),
-      'utf8',
-    )
+    const file = fixture.docs.read(`sessions/${id}.md`)
 
     const redone = await fixture.ok(
       recommendSession({ attendees: ['dono'], session: id, swap: [] }),
@@ -160,10 +155,7 @@ describe('a Sessão of Séries de TV', () => {
     const opened = await fixture.ok(
       recommendSession({ attendees: ['dono'], count: 2 }),
     )
-    const file = readFileSync(
-      join(fixture.data, 'sessions', `${opened.session.id}.md`),
-      'utf8',
-    )
+    const file = fixture.docs.read(`sessions/${opened.session.id}.md`)
 
     expect(file).not.toContain('kind: show')
     expect(opened).not.toHaveProperty('kind')
@@ -255,7 +247,7 @@ describe('TMDB for a Série de TV (#510)', () => {
 
     expect(card).toMatchObject({
       title: 'Vila Serena',
-      titlePt: null,
+      originalTitle: null,
       kind: 'show',
       year: 2019,
       endYear: 2022,

@@ -1,4 +1,9 @@
-import type { FilmPage, FilmPageViewer } from '@filmes/engine'
+import type {
+  FilmPage,
+  FilmPageViewer,
+  FriendsWatched as FriendsWatchedData,
+} from '@filmes/engine'
+import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import type { ShowDone } from '#/content/show-progress'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
@@ -6,18 +11,21 @@ import { Alert } from './kit/status'
 import { BILLBOARD } from './billboard.copy'
 import { EvidenceLine, LINK_CHIP, LINK_CHIP_FACE } from './billboard-card'
 import { shortDate } from './dates'
+import { FilmActions, FilmActionStatus } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
 import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
 import { FilmCover } from './kit/film-cover'
 import { ShowSeasons } from './show-seasons'
+import { FilmTitle } from './kit/film-title'
+import { FriendsWatched } from './friends-watched'
 
 // The film page (#472), `/filme/<id>`: the poster, the titles, the chips
 // and the IMDb as the film sheet has them, the synopsis whole, the credits
 // (each name links to its page, `/nome/<QID>`), the series in release
 // order, the awards and curated lists, and the logged-in Dono's own part:
 // her Nota, Já visto, watchlist, Vetos and Declarados on the film, her Nota
-// prevista and "Por que". Read-only: the actions come in #473.
+// prevista and "Por que", and her actions on it (#473, `film-actions.tsx`).
 //
 // A Série de TV (#529) has the same page at `/serie/<id>`: its year range
 // and episode length in the chips, its seasons with the viewer's progress
@@ -28,28 +36,48 @@ import { ShowSeasons } from './show-seasons'
 // page's own credits; the TMDB backdrop behind the header, under a dark
 // scrim (no backdrop, the plain header); the ClassInd badge beside the
 // year and the duration; and the critics' score with the distinctions.
+//
+// The map #459 (#600) adds, in her part, "Registrar no diário" (the
+// Diário's form with the film picked) and "Amigos que viram" under it.
 
-/** The page, or the block that says the engine failed (`null`). A show's
- * page (#529) takes what its last marking did (`done`). */
+/** The page, or the block that says the engine failed (`null`), with what
+ * the last action did (`notice`) or why not (`refusal`); without `friends`
+ * (not read, or the read failed), no "Amigos que viram". A show's page
+ * (#529) takes what its last marking did (`done`). */
 export function FilmScreen({
   page,
+  notice,
+  refusal,
+  friends = null,
   done,
 }: {
   page: FilmPage | null
+  notice?: FilmNotice
+  refusal?: FilmRefusal
+  friends?: FriendsWatchedData | null
   done?: ShowDone
 }) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl max-[480px]:px-lg min-[900px]:max-w-[1040px]">
+      <FilmActionStatus notice={notice} refusal={refusal} />
       {page === null ? (
         <Alert>{FILM_PAGE.unavailable}</Alert>
       ) : (
-        <FilmBody page={page} done={done} />
+        <FilmBody page={page} friends={friends} done={done} />
       )}
     </main>
   )
 }
 
-function FilmBody({ page, done }: { page: FilmPage; done?: ShowDone }) {
+function FilmBody({
+  page,
+  friends,
+  done,
+}: {
+  page: FilmPage
+  friends: FriendsWatchedData | null
+  done?: ShowDone
+}) {
   return (
     <div className="grid gap-2xl min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-xl">
@@ -73,7 +101,14 @@ function FilmBody({ page, done }: { page: FilmPage; done?: ShowDone }) {
         <Lines heading={FILM_PAGE.critics} lines={page.critics} />
         <FilmDetails details={page.details} />
       </div>
-      {page.viewer && <ViewerPart viewer={page.viewer} kind={page.kind} />}
+      {page.viewer && (
+        <ViewerPart
+          film={page.id}
+          kind={page.kind}
+          viewer={page.viewer}
+          friends={friends}
+        />
+      )}
     </div>
   )
 }
@@ -112,12 +147,12 @@ function HeaderGrid({ page }: { page: FilmPage }) {
         className="w-full self-start"
       />
       <div className="flex min-w-0 flex-col gap-sm">
-        <h1 className="font-display text-page-title text-balance">
-          {page.title}
-        </h1>
-        {page.originalTitle && (
-          <p className="text-meta text-ink-2">{page.originalTitle}</p>
-        )}
+        <FilmTitle
+          as="h1"
+          title={page.title}
+          original={page.originalTitle}
+          titleClassName="font-display text-page-title text-balance"
+        />
         <FilmChips page={page} />
       </div>
     </div>
@@ -226,14 +261,19 @@ function LinkChip({ href, children }: { href: string; children: string }) {
   )
 }
 
-/** The Dono's own part: her Fatos on the film, then her Nota prevista and
- * "Por que". */
+/** The Dono's own part: "Registrar no diário", her Fatos on the film,
+ * then her Nota prevista and "Por que", what she can do with the film, and
+ * "Amigos que viram". */
 function ViewerPart({
-  viewer,
+  film,
   kind,
+  viewer,
+  friends,
 }: {
-  viewer: FilmPageViewer
+  film: string
   kind: FilmPage['kind']
+  viewer: FilmPageViewer
+  friends: FriendsWatchedData | null
 }) {
   // On a show, her progress says what she watched, beside the seasons.
   const facts = viewerFacts(
@@ -244,6 +284,12 @@ function ViewerPart({
       aria-label={kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}
       className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg min-[900px]:border-t-0 min-[900px]:pt-0"
     >
+      <a
+        href={`/diario?filme=${encodeURIComponent(film)}`}
+        className={`${buttonVariants()} self-start`}
+      >
+        {FILM_PAGE.logDiary}
+      </a>
       {facts.length > 0 && (
         <ul className="flex flex-col gap-xs">
           {facts.map((fact) => (
@@ -257,6 +303,8 @@ function ViewerPart({
         </p>
       )}
       <WhyLines lines={viewer.lines} />
+      <FilmActions film={film} viewer={viewer} />
+      {friends && <FriendsWatched friends={friends} />}
     </section>
   )
 }
