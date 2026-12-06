@@ -117,6 +117,8 @@ import {
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
+import { asksRequest } from '../sessions/ask-request.ts'
+import { readPresets } from '../recommendation/presets.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 
 /** The person colours of the design (`person-1` to `person-6`), by the
@@ -342,6 +344,15 @@ export interface Billboard {
   /** Only while the Session is open, once a Presente voted or a Dono
    * confirmed tonight's film (#398). */
   readonly tonight?: BillboardTonight
+  /** Nada agradou? (#549): only when the two versions before this one had
+   * every film Trocado or Já vi; the Cartaz asks for a new request above
+   * the list, with the Programas' names as chips beside the Climas. */
+  readonly askRequest?: BillboardAskRequest
+}
+
+export interface BillboardAskRequest {
+  /** Every Programa of `presets.toml`, in its order. */
+  readonly presets: ReadonlyArray<string>
 }
 
 export interface BillboardRequestInput {
@@ -1136,6 +1147,9 @@ export const billboardModel = (
           open: isOpen(front),
           ...(chosenBlock !== null && { chosen: chosenBlock }),
           ...(tonight !== null && { tonight }),
+          ...(asksRequest(front) && {
+            askRequest: { presets: (yield* readPresets).map((p) => p.name) },
+          }),
         }
       }),
     )

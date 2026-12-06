@@ -42,6 +42,18 @@ describe('recommend', () => {
     }
   })
 
+  test('the same request again returns the Session it opened, with reused (#547)', async () => {
+    const { ok } = await connect(useFixture())
+    const request = { attendees: ['dono', 'iara'], request: 'algo leve' }
+
+    const first = await ok('recommend', request)
+    const again = await ok('recommend', request)
+
+    assert.equal(first.reused, undefined)
+    assert.equal(again.reused, true)
+    assert.deepEqual(again.session, first.session)
+  })
+
   test('a short list says whose similar films ran out and what came in', async () => {
     const { ok } = await connect(useFixture())
 
