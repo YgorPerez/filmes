@@ -5,7 +5,7 @@ import { awardStrength } from '../../evidence/ruler.ts'
 import { Environment } from '../../runtime/Environment.ts'
 import type { Signal } from './Signal.ts'
 
-const AwardsToml = Schema.Record(
+export const AwardsToml = Schema.Record(
   Schema.String,
   Schema.Struct({ win: Schema.String, nomination: Schema.String }),
 )
