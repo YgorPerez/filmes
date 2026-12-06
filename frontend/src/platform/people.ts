@@ -588,6 +588,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   not_owner: 'indisponivel',
   not_member: 'indisponivel',
   last_owner: 'indisponivel',
+  // Not met on create: a Casa's Serviços (#494).
+  unknown_service: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
