@@ -906,3 +906,15 @@ export {
   type ListGetInput,
   type ListsOfInput,
 } from './social/lists.ts'
+export {
+  FOLLOW_PAGE_SIZE,
+  follow,
+  followers,
+  following,
+  unfollow,
+  type FollowInput,
+  type FollowList,
+  type FollowListInput,
+  type FollowPerson,
+  type FollowResult,
+} from './social/follows.ts'
