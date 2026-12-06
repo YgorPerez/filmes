@@ -8,6 +8,7 @@ import {
   readPeople,
   type Engine,
   type GroupStats,
+  type GroupStatsRequest,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
 
@@ -38,9 +39,22 @@ export async function groupStatsPage(
   viewer: string,
 ): Promise<GroupStatsPage | 'unknown' | null> {
   if (people.length === 0) return 'unknown'
-  const stats = await engine.run(groupStats({ people }), { owner: viewer })
+  return groupStatsView(engine, { people }, viewer)
+}
+
+/** The stats of a group or of a Casa (#626) as `viewer` sees them, with
+ * names and posters: `'unknown'` when the Pessoa or the Casa is no one's
+ * to her, null when the engine cannot run here. */
+export async function groupStatsView(
+  engine: Engine,
+  request: GroupStatsRequest,
+  viewer: string,
+): Promise<GroupStatsPage | 'unknown' | null> {
+  const stats = await engine.run(groupStats(request), { owner: viewer })
   if (stats.exitCode !== 0) {
-    if (stats.output.error.code === 'unknown_person') return 'unknown'
+    const { code } = stats.output.error
+    if (code === 'unknown_person' || code === 'unknown_household')
+      return 'unknown'
     logEngineError(stats)
     return null
   }
