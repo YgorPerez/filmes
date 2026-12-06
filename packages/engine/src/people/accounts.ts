@@ -3,9 +3,11 @@
 //
 // - A `sub` with an account is that account; the e-mail Google gives now
 //   replaces the old one, and the account stays.
-// - A new `sub` whose e-mail is a Dono's of before sign-up links to her
-//   Pessoa and keeps every Pessoa of the moment (`keeper`), so "Vários
-//   Donos" stays as it was for them. Only while no account is her yet.
+// - A new `sub` whose e-mail is a Dono's of before sign-up, or one an admin
+//   made Dono (`grantAccess`), links to her Pessoa and keeps the Pessoas of
+//   before sign-up (`keeper`), so "Vários Donos" stays as it was for them:
+//   every Pessoa no sign-up account has Acesso to (#815). Only while no
+//   account is her yet.
 // - A new `sub` whose e-mail a Pessoa has otherwise (not Dono, or already an
 //   account) is left to the claim tickets (#518): `claim`, no account.
 // - Any other gets a new Pessoa, named by Google, `owner: true`, with the
@@ -23,6 +25,7 @@ import {
   accountBySub,
   grantRole,
   insertAccount,
+  keptBeforeSignUp,
   personTaken,
   readAccounts,
   updateEmail,
@@ -147,7 +150,8 @@ const newAccount = (
   person,
 })
 
-/** The account of a Dono of before sign-up, keeper of every Pessoa. */
+/** The account of a Dono of before sign-up, keeper of every Pessoa no
+ * sign-up account has Acesso to. */
 const linkOwner = (identity: GoogleIdentity, email: string, slug: string) =>
   Effect.gen(function* () {
     const { today } = yield* Run
@@ -156,9 +160,11 @@ const linkOwner = (identity: GoogleIdentity, email: string, slug: string) =>
       if (personTaken(db, slug) || accountByEmail(db, email) !== null)
         return null
       const created = newAccount(identity, email, today, slug)
-      insertAccount(db, created)
-      for (const other of people)
-        if (other !== slug) grantRole(db, created.id, other, 'keeper')
+      const kept = people.filter(
+        (other) => other !== slug && keptBeforeSignUp(db, other),
+      )
+      insertAccount(db, created, true)
+      for (const other of kept) grantRole(db, created.id, other, 'keeper')
       return created
     })
     if (account === null) return CLAIM
