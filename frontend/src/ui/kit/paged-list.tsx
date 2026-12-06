@@ -55,7 +55,7 @@ export function PagedList<T>({
     // The virtual grid draws the new rows a frame or two later: wait for
     // the row before taking the focus, for a while.
     let frame = 0
-    let tries = 0
+    const tries = { left: 60 }
     const attempt = () => {
       const target = document
         .getElementById(itemId(item))
@@ -63,7 +63,7 @@ export function PagedList<T>({
       if (target) {
         focused.current = focusOn
         target.focus()
-      } else if (++tries < 60) frame = requestAnimationFrame(attempt)
+      } else if (tries.left-- > 0) frame = requestAnimationFrame(attempt)
     }
     attempt()
     return () => cancelAnimationFrame(frame)

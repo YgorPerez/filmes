@@ -86,8 +86,9 @@ export const MoreByHand: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Mais pessoas' }))
     await waitFor(() => {
       const focused = canvasElement.ownerDocument.activeElement
-      expect(focused?.tagName).toBe('A')
-      expect(Number(focused?.textContent?.replace('Pessoa ', ''))).toBeGreaterThan(40)
+      const number = Number(focused?.textContent?.replace('Pessoa ', ''))
+      if (focused?.tagName !== 'A' || !(number > 40))
+        throw new Error('the focus is not on an added row')
     })
   },
 }
