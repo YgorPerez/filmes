@@ -138,6 +138,19 @@ describe('GalleryScreen', () => {
     ).toBe('Filtros · 2')
   })
 
+  it('keeps a vote count the address asks for outside the choices', () => {
+    render(<GalleryScreen gallery={GALLERY} search={{ votos: 500 }} />)
+    const votes = within(filters()).getByLabelText('Votos no IMDb')
+
+    expect(votes).toHaveProperty('value', '500')
+    expect(
+      within(votes).getByRole('option', {
+        name: '500 ou mais',
+        hidden: true,
+      }),
+    ).toBeTruthy()
+  })
+
   it('with the JavaScript, applies the filters at once and goes back to the first page', async () => {
     const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
     render(
