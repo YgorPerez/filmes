@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { DiaryEntryJson, PublicProfile } from '@filmes/engine'
+import { publicStatsPath } from '#/content/paths'
 import { diaryEntryPath } from '#/content/reaction-form'
 import type { EntryCounts } from '#/platform/profile'
 import { shortDate } from './dates'
@@ -9,6 +10,7 @@ import { buttonVariants } from './kit/button-variants'
 import { PageHead } from './kit/page-head'
 import { Notice } from './kit/status'
 import { PROFILE } from './profile.copy'
+import { PUBLIC_STATS } from './public-stats.copy'
 
 // `/u/<handle>` (#594, map #459): a Pessoa's Perfil, open to anyone. Her
 // name, since when she is here, what she has in numbers, then her Diário
@@ -20,7 +22,8 @@ import { PROFILE } from './profile.copy'
 // follows her and whom she follows link to their lists, and the follow
 // button (#599) sits under the numbers; Moderação (#604) puts the notice of
 // a hidden Perfil under the name and Denunciar and Bloquear after the
-// follow button. Her Listas (#596) come after the Diário.
+// follow button. Her Listas (#596) come after the Diário. Her
+// Estatísticas (#627) are the last of the numbers.
 
 /** A page of her Diário, as the route has it. */
 export type ProfileDiary = {
@@ -80,6 +83,14 @@ export function ProfileScreen({
               className="text-ink-2 underline underline-offset-3"
             >
               {counts.following(profile.counts.following)}
+            </a>
+          </li>
+          <li>
+            <a
+              href={publicStatsPath(profile.handle)}
+              className="text-ink-2 underline underline-offset-3"
+            >
+              {PUBLIC_STATS.link}
             </a>
           </li>
         </ul>

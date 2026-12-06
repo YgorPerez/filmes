@@ -9,7 +9,7 @@ import type { Connection, Row, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull, text } from '../../sqlite/row.ts'
 import { asJson, type FilmSet } from '../film-set.ts'
 import type { RankingTuning } from '../ranking.ts'
-import { SCALE_RATINGS } from './ratings.ts'
+import { scaleRatings } from './ratings.ts'
 
 export interface CrowdFilm {
   readonly film: string
@@ -35,9 +35,9 @@ export interface StatsCrowd {
   readonly mostBelow: ReadonlyArray<CrowdFilm>
 }
 
-const CROWD = `
+const CROWD = (set: FilmSet) => `
 SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.nota_imdb, r.nota
-FROM (${SCALE_RATINGS}) r JOIN filmes f ON f.id = r.filme_id
+FROM (${scaleRatings(set)}) r JOIN filmes f ON f.id = r.filme_id
 WHERE f.nota_imdb IS NOT NULL
 `
 
@@ -83,6 +83,6 @@ export const crowd = (
   set: FilmSet,
   tuning: RankingTuning,
 ): Effect.Effect<StatsCrowd, SqliteError> =>
-  Effect.map(db.all(CROWD, set.person, asJson(set.films)), (rows) =>
+  Effect.map(db.all(CROWD(set), set.person, asJson(set.films)), (rows) =>
     summary(rows.map(crowdFilm), tuning.top),
   )

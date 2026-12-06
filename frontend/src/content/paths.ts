@@ -44,6 +44,14 @@ export const statsPath = (person: string, year: number | null = null) =>
 export const yearInReviewPath = (person: string, year: number) =>
   `/pessoas/${slug(person)}/retrospectiva/${year}`
 
+/** Her Estatísticas on her Perfil (#627); with a year, its tab. */
+export const publicStatsPath = (handle: string, year: number | null = null) =>
+  `/u/${slug(handle)}/estatisticas${year === null ? '' : `?ano=${year}`}`
+
+/** Her Retrospectiva of a year on her Perfil (#627). */
+export const publicYearInReviewPath = (handle: string, year: number) =>
+  `/u/${slug(handle)}/retrospectiva/${year}`
+
 /** Her taste beside another Pessoa's (#622). */
 export const comparePath = (person: string, other: string) =>
   `/pessoas/${slug(person)}/comparar/${slug(other)}`
