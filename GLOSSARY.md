@@ -75,6 +75,9 @@ _Evitar_: sequência, franquia, saga
 A Restrição que tira os filmes de um Clima que o Dono não quer hoje ("nada de terror", "sem comédia"): um dos gêneros do Clima ou uma das tags dele com o mínimo do Veto por grupo. O Clima puxa a ordem; esta só tira. Um Clima de popularidade não entra: "nada muito conhecido" é o Clima desconhecido.
 _Evitar_: clima negativo, anticlima
 
+**Nada violento** [no violence, `no_violence`, `noViolence`]:
+A Restrição que tira o filme violento ("nada violento", "sem tiroteio", "sem sangue"), de qualquer gênero: uma das tags do grupo `violent` de `config/tag_vetoes.toml` com o mínimo do Veto por grupo. O mesmo grupo serve de alvo de Veto, que é como ela passa de uma Sessão para outra.
+
 **Só de um Clima** [only mood, `only_mood`, `onlyMoods`]:
 A Restrição que deixa só os filmes de um Clima ("só terror", "só comédia"): um dos gêneros do IMDb do Clima (o assustador é Horror) ou, no Clima sem gênero do IMDb, uma Tag própria dele. O Clima pedido assim também puxa a ordem. Um Clima de popularidade não tira nada.
 _Evitar_: só clima, filtro de gênero

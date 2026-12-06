@@ -204,6 +204,19 @@ describe('recommend', () => {
     assert.ok(!titles(output).includes('Drama Juvenil'))
   })
 
+  test('noViolence reaches the engine as nada violento (#539)', async () => {
+    const { ok } = await connect(useFixture())
+
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      noViolence: true,
+    })
+
+    // The violent films of the fixture have 900 votes: none is a Candidato.
+    assert.deepEqual(output.constraints.no_violence, { removed: 0 })
+  })
+
   test('noMoods drops the film of a Clima turned away', async () => {
     const { ok } = await connect(useFixture())
 
