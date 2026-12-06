@@ -1,0 +1,14 @@
+// The words of the strip of what a tag Restrição took out (#538), on the
+// Cartaz.
+export const REMOVED = {
+  /** The strip's folded line: "3 tirados por nada triste: 50/50
+   * (depressing), Deserto Branco (tearjerker)". */
+  line: (text: string, films: readonly { title: string; tag: string }[]) =>
+    `${text}: ${films.map((f) => `${f.title} (${f.tag})`).join(', ')}`,
+  bringBack: 'Trazer de volta',
+  /** The pressed button: it goes with Enviar. */
+  brought: 'Volta ✓',
+  /** The button's name for a screen reader. */
+  bringBackLabel: (title: string) => `Trazer de volta ${title}`,
+  hint: 'Enviar refaz a lista com ele no fim; o resto fica.',
+} as const

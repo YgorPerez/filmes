@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import {
   makeEngine,
   recommendSession,
+  type Billboard,
   type ErrorCode,
   type Outcome,
 } from '@filmes/engine'
@@ -334,6 +335,46 @@ describe('billboardsFromEngine', () => {
 
       const wrong = await billboards.answer(id, `#cartaz outra v1\n`, 'bruno')
       expect(wrong).toMatchObject({ exitCode: 2, stage: 'answer' })
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000) // real git commits: slow on a loaded machine
+})
+
+describe('billboardsFromEngine brings a film back (#538)', () => {
+  it('redoes with the film a tag Restrição took out, at the end, and the strip no longer lists it', async () => {
+    const fixture = useFixture()
+    commitAll(fixture.data)
+    const engine = makeEngine(fixture.vars)
+    const sad = 'tt9000601'
+    const removedIds = (model: Billboard) =>
+      (model.removed ?? []).flatMap((g) => g.films.map((f) => f.id))
+    try {
+      const opened = await engine.run(
+        recommendSession({ attendees: ['bruno'], noSad: true }),
+        { owner: 'bruno' },
+      )
+      if (opened.exitCode !== 0) throw new Error('not opened')
+      const id = opened.output.session.id
+      const before = opened.output.films.map((f) => f.id)
+      const billboards = billboardsFromEngine(engine)
+      const made = await billboards.model(id)
+      if (made.exitCode !== 0) throw new Error('no model')
+      expect(removedIds(made.output.model)).toContain(sad)
+
+      const back = await billboards.answer(
+        id,
+        `#cartaz ${id} v1\ntrazer: ${sad}\n`,
+        'bruno',
+      )
+      expect(back).toMatchObject({ exitCode: 0, output: { regenerated: true } })
+
+      const redone = await billboards.model(id)
+      if (redone.exitCode !== 0) throw new Error('no model')
+      const { model } = redone.output
+      expect(model.version).toBe(2)
+      expect(model.films.map((f) => f.id)).toEqual([...before, sad])
+      expect(removedIds(model)).not.toContain(sad)
     } finally {
       await engine.dispose()
     }
