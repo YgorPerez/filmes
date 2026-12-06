@@ -12,14 +12,14 @@ export const LOGIN = {
   lead: 'Sua lista da noite e as suas Sessões ficam aqui.',
   /** Who gets in: anyone with Google (#497). */
   access:
-    'Qualquer conta Google entra: na primeira vez, o filmes cria a sua Pessoa.',
+    'Qualquer conta Google entra: na primeira vez, o filmes cria a sua Pessoa, ou passa a você a que já tem o seu e-mail.',
   google: 'Entrar com Google',
   otherAccount: 'Usar outra conta Google',
   /** Sign-in is off on this server: the quiet way to try it again. */
   retry: 'Tentar de novo',
   refusals: {
     reivindicar:
-      'Já existe uma Pessoa no filmes com este e-mail do Google. Peça a quem cuida dela para passá-la a você, ou entre com outra conta.',
+      'Já existe uma Pessoa no filmes com este e-mail do Google, e ela já é de outra conta. Entre com a conta Google que você usou antes, ou com outra.',
     expirou: 'Este pedido para entrar venceu ou já foi usado. Entre de novo.',
     google: 'O Google não confirmou sua entrada. Tente de novo.',
     indisponivel: 'A entrada com Google está indisponível. Tente mais tarde.',

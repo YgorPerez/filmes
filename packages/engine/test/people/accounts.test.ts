@@ -118,15 +118,6 @@ describe('the Donos of before sign-up', () => {
     ).toEqual(people.filter((p) => p !== 'vera').sort())
   })
 
-  test('a Pessoa with the e-mail who is not Dono is left to be claimed', async () => {
-    const fixture = useFixture()
-
-    expect(
-      await fixture.ok(signIn(google('g-iara', 'iara@example.org', 'Iara'))),
-    ).toEqual({ kind: 'claim' })
-    expect(fixture.docs.exists('people/iara-2.md')).toBe(false)
-  })
-
   test('a Dono whose Pessoa is already an account is not linked again', async () => {
     const fixture = useFixture()
     await account(fixture, google('g-vera', 'vera@example.org'))

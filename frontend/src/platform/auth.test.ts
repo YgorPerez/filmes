@@ -246,9 +246,24 @@ describe('the Google login', () => {
     })
   })
 
-  it('leaves a Pessoa with the email who is not Dono to be claimed', async () => {
-    const { login, session, setIdentity } = setup()
+  it('gives a Pessoa with the email who is not Dono to her, as her own (#518)', async () => {
+    const { login, session, owner, setIdentity } = setup()
     setIdentity({ email: 'iara@example.org', email_verified: true })
+    const response = (await login())!
+    expect(response.headers.get('location')).toBe('/')
+    expect(await owner(session(response))).toMatchObject({
+      person: 'iara',
+      email: 'iara@example.org',
+    })
+  })
+
+  it('refuses a second Google account with the e-mail of a Pessoa already claimed', async () => {
+    const { login, session, setIdentity } = setup()
+    setIdentity({ email: 'vera@example.org', email_verified: true, sub: 'v' })
+    await login()
+    setIdentity({ email: 'vera@novo.org', email_verified: true, sub: 'v' })
+    await login()
+    setIdentity({ email: 'vera@example.org', email_verified: true, sub: 'w' })
     const response = (await login())!
     expect(response.headers.get('location')).toBe('/entrar?recusa=reivindicar')
     expect(session(response)).toBeUndefined()

@@ -6,8 +6,9 @@
 // - A new `sub` whose e-mail is a Dono's of before sign-up links to her
 //   Pessoa and keeps every Pessoa of the moment (`keeper`), so "Vários
 //   Donos" stays as it was for them. Only while no account is her yet.
-// - A new `sub` whose e-mail a Pessoa has otherwise (not Dono, or already an
-//   account) is left to the claim tickets (#518): `claim`, no account.
+// - A new `sub` whose e-mail a Pessoa has otherwise claims her (#518,
+//   `claim.ts`): she is the account's own Pessoa, made Dono. Already an
+//   account's: `claim`, no account.
 // - Any other gets a new Pessoa, named by Google, `owner: true`, with the
 //   e-mail. The account takes the slug first, inside users.sqlite's lock, so
 //   two sign-ups at once never pick the same one; the file follows, and an
@@ -34,6 +35,7 @@ import { DataStore } from '../data/DataStore.ts'
 import { casefold, personSlug, pyStrip } from '../compat/text.ts'
 import { Run } from '../runtime/Run.ts'
 import { personCreate } from './actions.ts'
+import { claimByEmail, finishClaim } from './claim.ts'
 import {
   normalizeEmail,
   ownerByEmail,
@@ -200,12 +202,19 @@ export const signIn = (identity: GoogleIdentity) =>
         yield* writeAccounts((db) => updateEmail(db, known.id, email))
       const account = yield* readAccounts((db) => accountById(db, known.id))
       if (account === null) return CLAIM
-      return signedIn(account, yield* ownPerson(account, identity), false)
+      const person = yield* ownPerson(account, identity)
+      return signedIn(account, yield* finishClaim(account, person), false)
     }
     const owner = yield* ownerByEmail(email)
     if (owner !== null) return yield* linkOwner(identity, email, owner.person)
-    if ((yield* personByEmail(email)) !== null) return CLAIM
-    return yield* signUp(identity, email)
+    const found = yield* personByEmail(email)
+    if (found === null) return yield* signUp(identity, email)
+    const { today } = yield* Run
+    const claimed = yield* claimByEmail(
+      newAccount(identity, email, today, found.person),
+    )
+    if (claimed === null) return CLAIM
+    return signedIn(claimed, yield* readPersonBySlug(claimed.person), false)
   })
 
 /** The `self` Pessoa of a logged-in account, while she is Dono; null for an
