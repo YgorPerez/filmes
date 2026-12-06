@@ -188,7 +188,7 @@ test('reports its progress, step by step', async () => {
   expect(events).toContainEqual({
     progress: 16,
     total: 17,
-    message: 'Buscando os títulos em português no TMDB',
+    message: 'Buscando os títulos em português e os extras no TMDB',
   })
   expect(events.at(-1)).toEqual({
     progress: 17,

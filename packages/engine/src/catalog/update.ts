@@ -9,8 +9,9 @@
 // With `FILMES_GRAVACOES`, the "network" is `<recordings>/catalogo/<name>`
 // (without `.gz`): tests never download.
 //
-// The TMDB pt-BR titles of the Candidatos (#468) come last, from the
-// IMDb dumps just pinned, through the sources' cache (`tmdb-titles.ts`).
+// The TMDB pt-BR titles of the Candidatos (#468) and their extras (#568)
+// come last, from the IMDb dumps just pinned, through the sources' cache
+// (`tmdb-titles.ts`, `tmdb-extras.ts`).
 //
 // The gzip files are compressed by Node's zlib, so their bytes (and SHA-256)
 // differ from Python's; what they inflate to is the same (a decision of
@@ -60,6 +61,7 @@ import {
 } from './model-tags.ts'
 import { GROUPLENS_SOURCES, validateZip } from './review.ts'
 import { gzipBytes } from './text-source.ts'
+import { prefetchTmdbExtras } from './tmdb-extras.ts'
 import { prefetchTmdbTitles } from './tmdb-titles.ts'
 import {
   GENOME,
@@ -71,6 +73,7 @@ import {
   ML_LATEST,
   MODEL_TAGS,
   MOVIELENS,
+  TMDB_EXTRAS,
   TMDB_TITLES,
   wikidataName,
 } from './versions.ts'
@@ -732,27 +735,42 @@ const labels = (run: UpdateRun, progress: Fraction) =>
 /** Where the TMDB titles are asked, for the manifest. */
 const TMDB_FIND_URL = 'https://api.themoviedb.org/3/find'
 
-/** The TMDB pt-BR titles of the Candidatos (#468), pinned unless the key
- * is missing. */
+/** Where the TMDB extras are asked, for the manifest. */
+const TMDB_MOVIE_URL = 'https://api.themoviedb.org/3/movie'
+
+/** Pins `text` as the dump `name`, asked of TMDB at `url`; nothing when
+ * the key is missing (`undefined`). */
+const keepTmdb = (
+  run: UpdateRun,
+  name: string,
+  url: string,
+  text: string | undefined,
+) =>
+  Effect.gen(function* () {
+    if (text === undefined) return
+    yield* attempt(() =>
+      compress(Readable.from([Buffer.from(text)]), join(run.folder, name)),
+    )
+    yield* keep(run, name, { source: 'TMDB', url, date: run.today })
+  })
+
+/** The TMDB pt-BR titles (#468) and extras (#568) of the Candidatos,
+ * pinned unless the key is missing. */
 const tmdbTitles = (run: UpdateRun) =>
   Effect.gen(function* () {
-    const text = yield* prefetchTmdbTitles({
+    const dumps = {
       catalog: run.catalog,
       basics: { ...run.dumps[IMDB_BASICS]! },
       ratings: { ...run.dumps[IMDB_RATINGS]! },
-    }).pipe(Effect.mapError((error) => failure(error.message)))
-    if (text === undefined) return
-    yield* attempt(() =>
-      compress(
-        Readable.from([Buffer.from(text)]),
-        join(run.folder, TMDB_TITLES),
-      ),
+    }
+    const titles = yield* prefetchTmdbTitles(dumps).pipe(
+      Effect.mapError((error) => failure(error.message)),
     )
-    yield* keep(run, TMDB_TITLES, {
-      source: 'TMDB',
-      url: TMDB_FIND_URL,
-      date: run.today,
-    })
+    yield* keepTmdb(run, TMDB_TITLES, TMDB_FIND_URL, titles)
+    const extras = yield* prefetchTmdbExtras(dumps).pipe(
+      Effect.mapError((error) => failure(error.message)),
+    )
+    yield* keepTmdb(run, TMDB_EXTRAS, TMDB_MOVIE_URL, extras)
   })
 
 /** The dumps downloaded first, in Python's order. */
@@ -767,7 +785,7 @@ const DOWNLOADS = [
 ]
 
 /** The progress steps: the downloads, the Wikidata groups, the
- * competitions, the labels and the TMDB titles. */
+ * competitions, the labels and the TMDB titles and extras. */
 const STEPS = DOWNLOADS.length + GROUPS.length + 3
 
 /** Every download of one run, in Python's order, then the manifest. */
@@ -814,7 +832,7 @@ const downloadAll = (
     yield* progress({
       progress: steps - 1,
       total: steps,
-      message: 'Buscando os títulos em português no TMDB',
+      message: 'Buscando os títulos em português e os extras no TMDB',
     })
     yield* tmdbTitles(run)
     yield* attempt(async () => writeManifest(versions, run.dumps))

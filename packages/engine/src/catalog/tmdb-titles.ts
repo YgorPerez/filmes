@@ -41,7 +41,7 @@ interface TmdbTitle {
 }
 
 /** The pinned IMDb dumps `update` reads the Candidatos from. */
-interface ImdbDumps {
+export interface ImdbDumps {
   readonly catalog: string
   readonly basics: Dump
   readonly ratings: Dump
@@ -64,7 +64,7 @@ const rated = async (dumps: ImdbDumps, minVotes: number, minRating: number) => {
 
 /** The Candidatos' tconsts, in title.basics' order: rated films (not adult)
  * with enough votes and a rating at the minimum. */
-const candidateIds = (dumps: ImdbDumps) =>
+export const candidateIds = (dumps: ImdbDumps) =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const { min_votes, min_imdb_rating } = weights.catalog

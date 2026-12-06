@@ -36,6 +36,10 @@ export const MODEL_TAGS = 'model-tags.jsonl.gz'
 /** Optional: the TMDB pt-BR titles of the Candidatos, prefetched by
  * `update` (#468). Never committed: TMDB's data is not ours to share. */
 export const TMDB_TITLES = 'tmdb-titulos-pt-br.jsonl.gz'
+/** Optional: the TMDB extras of the Candidatos (BR certification, cast,
+ * backdrop, BR alternative titles), prefetched by `update` (#568). Never
+ * committed, like the titles. */
+export const TMDB_EXTRAS = 'tmdb-extras.jsonl.gz'
 const GROUPLENS = [MOVIELENS, GENOME]
 
 /** One pinned dump. */
@@ -103,6 +107,7 @@ const checkNames = (names: ReadonlySet<string>): void => {
     COMPETITIONS,
     MODEL_TAGS,
     TMDB_TITLES,
+    TMDB_EXTRAS,
   ])
   if (!subset(required, names))
     throw new Invalid('faltam os dumps do IMDb ou os rótulos do Wikidata')
