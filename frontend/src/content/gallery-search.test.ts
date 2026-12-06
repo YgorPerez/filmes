@@ -116,3 +116,27 @@ describe('filtersOn', () => {
     ).toBe(2)
   })
 })
+
+describe('Clima (#557)', () => {
+  it('reads one or more Climas, from the chips of a GET form or a link', () => {
+    // The form sends `clima` once per chip; the router may hand an array.
+    expect(gallerySearch({ clima: ['assustador', 'pra rir'] })).toEqual({
+      clima: 'assustador,pra rir',
+    })
+    expect(gallerySearch({ clima: 'romântico,ação,romântico' })).toEqual({
+      clima: 'romântico,ação',
+    })
+    expect(gallerySearch({ clima: ['', 'x<y>'] })).toEqual({})
+  })
+
+  it('asks the engine for the Climas and writes them back in the link', () => {
+    expect(browseRequestOf({ clima: 'assustador,pra rir' }, 'bruno')).toEqual({
+      moods: ['assustador', 'pra rir'],
+      sort: 'votes',
+    })
+    expect(galleryHref({ clima: 'pra rir', genero: 'Drama' })).toBe(
+      '/galeria?genero=Drama&clima=pra+rir',
+    )
+    expect(filtersOn({ clima: 'assustador,pra rir' })).toBe(1)
+  })
+})
