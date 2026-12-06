@@ -67,11 +67,11 @@ export function useFetchForm(
     setFailed(true)
   }
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  /** Posts `form` by `fetch`, as if `submitter` pressed: for a button
+   * outside its form (the `form` attribute), which has no submit event of
+   * its own to take. */
+  const send = (form: HTMLFormElement, submitter: HTMLElement | null) => {
     if (running.current) return
-    const form = event.currentTarget
-    const submitter = (event.nativeEvent as SubmitEvent).submitter
     running.current = true
     setBusy(submitter?.getAttribute('name') ?? '')
     setFailed(false)
@@ -90,7 +90,12 @@ export function useFetchForm(
       })
   }
 
-  return { onSubmit, busy, failed }
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    send(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter)
+  }
+
+  return { onSubmit, send, busy, failed }
 }
 
 /** `onSubmit` for a `<form method="get">` to a page of the app (the
