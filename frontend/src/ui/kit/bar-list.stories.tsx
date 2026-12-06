@@ -46,3 +46,6 @@ export const Films: Story = {
     ],
   },
 }
+
+/** Hers beside another's (#622): the bars in her colour. */
+export const InHerColour: Story = { args: { color: 2 } }

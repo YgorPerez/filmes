@@ -1,7 +1,7 @@
 import { makeEngine } from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { statsPage } from './stats'
+import { comparePage, statsPage } from './stats'
 
 describe('statsPage', () => {
   it('gives her name and her Estatísticas of all time', async () => {
@@ -27,6 +27,32 @@ describe('statsPage', () => {
     const engine = makeEngine(fixture.vars)
     try {
       expect(await statsPage(engine, 'ninguem')).toBe('unknown')
+    } finally {
+      await engine.dispose()
+    }
+  })
+})
+
+describe('comparePage', () => {
+  it('gives the two side by side, in the order asked', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const page = await comparePage(engine, 'bruno', 'quim')
+      if (page === null || page === 'unknown') throw new Error(String(page))
+      expect(page.people.map((p) => p.name)).toEqual(['Bruno', 'Quim'])
+      expect(page.shared).toBe(4)
+    } finally {
+      await engine.dispose()
+    }
+  })
+
+  it('says unknown for a name of no one, or one Pessoa twice', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      expect(await comparePage(engine, 'bruno', 'ninguem')).toBe('unknown')
+      expect(await comparePage(engine, 'bruno', 'bruno')).toBe('unknown')
     } finally {
       await engine.dispose()
     }
