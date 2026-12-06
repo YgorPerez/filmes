@@ -232,6 +232,8 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
     case 'unknown_person':
     case 'ambiguous_person':
       return 'pessoa'
+    case 'quota_exceeded':
+      return 'limite-sessoes'
     default:
       logEngineError(outcome)
       return failureOf(outcome)

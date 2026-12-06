@@ -54,6 +54,7 @@ function joinRefusal(outcome: { output: ErrorOutput }): JoinRefusal {
   if (reason === 'name_required' || reason === 'invalid_slug') return 'nome'
   if (reason === 'reserved_name' || code === 'person_exists') return 'existe'
   if (reason === 'name_too_long') return 'longo'
+  if (code === 'quota_exceeded') return 'limite'
   logEngineError(outcome)
   return 'falha'
 }
