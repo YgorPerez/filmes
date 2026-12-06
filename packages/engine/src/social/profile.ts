@@ -20,6 +20,7 @@ import { existingUsers } from '../people/visibility.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { visibleListCount } from './lists.ts'
 import { visibilityFor, type Viewer } from './visibility.ts'
 
 export interface PublicProfileInput {
@@ -77,7 +78,12 @@ export const publicProfile = (
       name: person.name,
       memberSince: account.createdOn,
       public: person.profile.public,
-      counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      counts: {
+        diary: 0,
+        lists: yield* visibleListCount(person.slug, rule),
+        followers: 0,
+        following: 0,
+      },
     }
   })
 
