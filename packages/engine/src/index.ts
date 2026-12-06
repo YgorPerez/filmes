@@ -892,6 +892,24 @@ export {
   type SetProfilePublicResult,
 } from './social/profile.ts'
 export {
+  DIARY_PAGE_SIZE,
+  WRITEUP_MAX,
+  diaryAdd,
+  diaryEdit,
+  diaryEntry,
+  diaryList,
+  diaryRemove,
+  type DiaryAddInput,
+  type DiaryEditInput,
+  type DiaryEntryInput,
+  type DiaryEntryJson,
+  type DiaryList,
+  type DiaryListInput,
+  type DiaryRemoveInput,
+  type DiaryRemoveResult,
+} from './social/diary.ts'
+export type { DiaryEntry } from './social/diary-file.ts'
+export {
   FOLLOW_PAGE_SIZE,
   follow,
   followers,
