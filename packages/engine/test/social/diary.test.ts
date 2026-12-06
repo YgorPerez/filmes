@@ -46,199 +46,198 @@ const factsOf = async (fixture: Fixture, person: string, film: string) =>
     )
   ).rows
 
-describe('writing the Diário', () => {
-  test('an entry is a document, and its Nota a Fato of the Fonte "diário"', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
+// writing the Diário:
+test('an entry is a document, and its Nota a Fato of the Fonte "diário"', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
 
-    const entry = await fixture.ok(
-      diaryAdd({
-        film: 'tt9000101',
-        watched: '2026-11-18',
-        rating: 9,
-        writeup: '  O farol   no fim. ',
-      }),
-      {},
-      ana.as,
-    )
-
-    expect(entry).toEqual({
-      id: '2026-11-20-1',
-      author: 'ana',
+  const entry = await fixture.ok(
+    diaryAdd({
       film: 'tt9000101',
-      title: 'O Farol de Areia',
       watched: '2026-11-18',
       rating: 9,
-      rewatched: false,
-      writeup: 'O farol   no fim.',
-      spoiler: false,
-      visibility: 'public',
-      created: FIXTURE_TODAY,
-      factId: entry.factId,
-    })
-    expect(entry.factId).toMatch(/^diario:/)
-    const file = fixture.docs.read('diary/ana/2026-11-20-1.md')
-    expect(file).toContain('film: tt9000101\n')
-    expect(file).toContain('O farol   no fim.')
-    expect(await factsOf(fixture, 'ana', 'tt9000101')).toEqual([
-      [entry.factId, 'nota', 4.5, '2026-11-18', 'diário'],
-    ])
+      writeup: '  O farol   no fim. ',
+    }),
+    {},
+    ana.as,
+  )
+
+  expect(entry).toEqual({
+    id: '2026-11-20-1',
+    author: 'ana',
+    film: 'tt9000101',
+    title: 'O Farol de Areia',
+    watched: '2026-11-18',
+    rating: 9,
+    rewatched: false,
+    writeup: 'O farol   no fim.',
+    spoiler: false,
+    visibility: 'public',
+    created: FIXTURE_TODAY,
+    factId: entry.factId,
   })
+  expect(entry.factId).toMatch(/^diario:/)
+  const file = fixture.docs.read('diary/ana/2026-11-20-1.md')
+  expect(file).toContain('film: tt9000101\n')
+  expect(file).toContain('O farol   no fim.')
+  expect(await factsOf(fixture, 'ana', 'tt9000101')).toEqual([
+    [entry.factId, 'nota', 4.5, '2026-11-18', 'diário'],
+  ])
+})
 
-  test('without a Nota it is a Já visto, dated today when she does not remember', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
+test('without a Nota it is a Já visto, dated today when she does not remember', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
 
-    const entry = await fixture.ok(
-      diaryAdd({ film: 'tt9000102', watched: null }),
-      {},
-      ana.as,
-    )
+  const entry = await fixture.ok(
+    diaryAdd({ film: 'tt9000102', watched: null }),
+    {},
+    ana.as,
+  )
 
-    expect(entry).toMatchObject({ watched: null, rating: null, writeup: null })
-    expect(await factsOf(fixture, 'ana', 'tt9000102')).toEqual([
-      [entry.factId, 'declarado', null, FIXTURE_TODAY, 'diário'],
-    ])
-  })
+  expect(entry).toMatchObject({ watched: null, rating: null, writeup: null })
+  expect(await factsOf(fixture, 'ana', 'tt9000102')).toEqual([
+    [entry.factId, 'declarado', null, FIXTURE_TODAY, 'diário'],
+  ])
+})
 
-  test('editing the Nota edits the same Fato; removing the entry removes it', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    const added = await fixture.ok(
-      diaryAdd({ film: 'tt9000101', rating: 6 }),
-      {},
-      ana.as,
-    )
+test('editing the Nota edits the same Fato; removing the entry removes it', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const added = await fixture.ok(
+    diaryAdd({ film: 'tt9000101', rating: 6 }),
+    {},
+    ana.as,
+  )
 
-    const edited = await fixture.ok(
-      diaryEdit({
-        id: added.id,
-        rating: 8,
-        spoiler: true,
-        writeup: 'Ele morre.',
-      }),
-      {},
-      ana.as,
-    )
-    expect(edited).toMatchObject({
+  const edited = await fixture.ok(
+    diaryEdit({
       id: added.id,
       rating: 8,
       spoiler: true,
       writeup: 'Ele morre.',
-      edited: FIXTURE_TODAY,
-      factId: added.factId,
-    })
-    expect(await factsOf(fixture, 'ana', 'tt9000101')).toEqual([
-      [added.factId, 'nota', 4, FIXTURE_TODAY, 'diário'],
-    ])
-
-    const unrated = await fixture.ok(
-      diaryEdit({ id: added.id, rating: null, writeup: null, watched: null }),
-      {},
-      ana.as,
-    )
-    expect(unrated).toMatchObject({
-      rating: null,
-      writeup: null,
-      watched: null,
-    })
-    expect(await factsOf(fixture, 'ana', 'tt9000101')).toEqual([
-      [added.factId, 'declarado', null, FIXTURE_TODAY, 'diário'],
-    ])
-
-    const removed = await fixture.ok(diaryRemove({ id: added.id }), {}, ana.as)
-    expect(removed).toEqual({ id: added.id, removed: true })
-    expect(await factsOf(fixture, 'ana', 'tt9000101')).toEqual([])
-    expect(fixture.docs.exists(`diary/ana/${added.id}.md`)).toBe(false)
+    }),
+    {},
+    ana.as,
+  )
+  expect(edited).toMatchObject({
+    id: added.id,
+    rating: 8,
+    spoiler: true,
+    writeup: 'Ele morre.',
+    edited: FIXTURE_TODAY,
+    factId: added.factId,
   })
+  expect(await factsOf(fixture, 'ana', 'tt9000101')).toEqual([
+    [added.factId, 'nota', 4, FIXTURE_TODAY, 'diário'],
+  ])
 
-  test('a Revisão is a second entry, and still one Nota in force', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    const first = await fixture.ok(
-      diaryAdd({ film: 'tt9000101', watched: '2025-01-10', rating: 6 }),
-      {},
-      ana.as,
-    )
-
-    const again = await fixture.ok(
-      diaryAdd({
-        film: 'tt9000101',
-        watched: '2026-11-19',
-        rating: 10,
-        rewatched: true,
-      }),
-      {},
-      ana.as,
-    )
-
-    expect(again).toMatchObject({ id: '2026-11-20-2', rewatched: true })
-    expect((await factsOf(fixture, 'ana', 'tt9000101')).length).toBe(2)
-    const inForce = await fixture.ok(
-      consult(
-        "SELECT fato_id, nota FROM notas_vigentes WHERE pessoa = 'ana' AND filme_id = 'tt9000101'",
-      ),
-    )
-    expect(inForce.rows).toEqual([[again.factId, 5]])
-    expect(first.factId).not.toBe(again.factId)
+  const unrated = await fixture.ok(
+    diaryEdit({ id: added.id, rating: null, writeup: null, watched: null }),
+    {},
+    ana.as,
+  )
+  expect(unrated).toMatchObject({
+    rating: null,
+    writeup: null,
+    watched: null,
   })
+  expect(await factsOf(fixture, 'ana', 'tt9000101')).toEqual([
+    [added.factId, 'declarado', null, FIXTURE_TODAY, 'diário'],
+  ])
 
-  test('the logged-in Pessoa writes without a Conta, as a script would', async () => {
-    const fixture = useFixture()
+  const removed = await fixture.ok(diaryRemove({ id: added.id }), {}, ana.as)
+  expect(removed).toEqual({ id: added.id, removed: true })
+  expect(await factsOf(fixture, 'ana', 'tt9000101')).toEqual([])
+  expect(fixture.docs.exists(`diary/ana/${added.id}.md`)).toBe(false)
+})
 
-    const entry = await fixture.ok(
-      diaryAdd({ film: 'tt9000103' }),
-      {},
-      { owner: 'bruno' },
-    )
+test('a Revisão is a second entry, and still one Nota in force', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const first = await fixture.ok(
+    diaryAdd({ film: 'tt9000101', watched: '2025-01-10', rating: 6 }),
+    {},
+    ana.as,
+  )
 
-    expect(entry).toMatchObject({ author: 'bruno', watched: FIXTURE_TODAY })
+  const again = await fixture.ok(
+    diaryAdd({
+      film: 'tt9000101',
+      watched: '2026-11-19',
+      rating: 10,
+      rewatched: true,
+    }),
+    {},
+    ana.as,
+  )
+
+  expect(again).toMatchObject({ id: '2026-11-20-2', rewatched: true })
+  expect((await factsOf(fixture, 'ana', 'tt9000101')).length).toBe(2)
+  const inForce = await fixture.ok(
+    consult(
+      "SELECT fato_id, nota FROM notas_vigentes WHERE pessoa = 'ana' AND filme_id = 'tt9000101'",
+    ),
+  )
+  expect(inForce.rows).toEqual([[again.factId, 5]])
+  expect(first.factId).not.toBe(again.factId)
+})
+
+test('the logged-in Pessoa writes without a Conta, as a script would', async () => {
+  const fixture = useFixture()
+
+  const entry = await fixture.ok(
+    diaryAdd({ film: 'tt9000103' }),
+    {},
+    { owner: 'bruno' },
+  )
+
+  expect(entry).toMatchObject({ author: 'bruno', watched: FIXTURE_TODAY })
+})
+
+test('what it refuses', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const add = (input: Parameters<typeof diaryAdd>[0], as = ana.as) =>
+    failure(fixture.run(diaryAdd(input), {}, as))
+
+  expect(await add({ film: 'tt9000101' }, {})).toMatchObject({
+    code: 'invalid_usage',
   })
+  expect(await add({ film: 'nm0000001' })).toMatchObject({
+    code: 'invalid_usage',
+  })
+  expect(await add({ film: 'tt0000000' })).toMatchObject({
+    code: 'unknown_target',
+  })
+  expect(await add({ film: 'tt9000101', rating: 11 })).toMatchObject({
+    code: 'invalid_usage',
+  })
+  expect(await add({ film: 'tt9000101', watched: 'ontem' })).toMatchObject({
+    code: 'invalid_usage',
+  })
+  expect(await add({ film: 'tt9000101', watched: '2026-11-21' })).toMatchObject(
+    { code: 'invalid_usage' },
+  )
+  expect(
+    await add({ film: 'tt9000101', writeup: 'a'.repeat(20_001) }),
+  ).toMatchObject({ code: 'invalid_usage' })
+})
 
-  test('what it refuses', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    const add = (input: Parameters<typeof diaryAdd>[0], as = ana.as) =>
-      failure(fixture.run(diaryAdd(input), {}, as))
+test('only her own entries are hers to edit or remove', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const beto = await signUp(fixture, 'beto', 'Beto')
+  const entry = await fixture.ok(diaryAdd({ film: 'tt9000101' }), {}, ana.as)
 
-    expect(await add({ film: 'tt9000101' }, {})).toMatchObject({
-      code: 'invalid_usage',
-    })
-    expect(await add({ film: 'nm0000001' })).toMatchObject({
-      code: 'invalid_usage',
-    })
-    expect(await add({ film: 'tt0000000' })).toMatchObject({
-      code: 'unknown_target',
-    })
-    expect(await add({ film: 'tt9000101', rating: 11 })).toMatchObject({
-      code: 'invalid_usage',
-    })
-    expect(await add({ film: 'tt9000101', watched: 'ontem' })).toMatchObject({
-      code: 'invalid_usage',
-    })
+  for (const id of [entry.id, 'nenhuma', '../ana/x'])
     expect(
-      await add({ film: 'tt9000101', watched: '2026-11-21' }),
-    ).toMatchObject({ code: 'invalid_usage' })
-    expect(
-      await add({ film: 'tt9000101', writeup: 'a'.repeat(20_001) }),
-    ).toMatchObject({ code: 'invalid_usage' })
-  })
-
-  test('only her own entries are hers to edit or remove', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    const beto = await signUp(fixture, 'beto', 'Beto')
-    const entry = await fixture.ok(diaryAdd({ film: 'tt9000101' }), {}, ana.as)
-
-    for (const id of [entry.id, 'nenhuma', '../ana/x'])
-      expect(
-        await failure(fixture.run(diaryEdit({ id, rating: 3 }), {}, beto.as)),
-      ).toMatchObject({ code: 'not_found' })
-    expect(
-      await failure(fixture.run(diaryRemove({ id: entry.id }), {}, beto.as)),
+      await failure(fixture.run(diaryEdit({ id, rating: 3 }), {}, beto.as)),
     ).toMatchObject({ code: 'not_found' })
-    expect(fixture.docs.exists(`diary/ana/${entry.id}.md`)).toBe(true)
-  })
+  expect(
+    await failure(fixture.run(diaryRemove({ id: entry.id }), {}, beto.as)),
+  ).toMatchObject({ code: 'not_found' })
+  expect(fixture.docs.exists(`diary/ana/${entry.id}.md`)).toBe(true)
 })
 
 describe('reading the Diário', () => {

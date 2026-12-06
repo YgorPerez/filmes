@@ -143,19 +143,21 @@ const derivedRowsOf = (database: string, slugs: readonly string[]) => {
   ]
 }
 
-describe.skipIf(!onSqlite)('deleteMyAccount', () => {
-  test('says what goes before she confirms', async () => {
-    const fixture = useFixture()
-    const { as } = await world(fixture)
+// deleteMyAccount:
+test.skipIf(!onSqlite)('says what goes before she confirms', async () => {
+  const fixture = useFixture()
+  const { as } = await world(fixture)
 
-    expect(await fixture.ok(accountDeletion, {}, as)).toEqual({
-      handle: 'ana',
-      people: ['Caio'],
-      backupsUntil: '2026-12-20',
-    })
+  expect(await fixture.ok(accountDeletion, {}, as)).toEqual({
+    handle: 'ana',
+    people: ['Caio'],
+    backupsUntil: '2026-12-20',
   })
+})
 
-  test('nothing of hers is readable after, and Beto’s Session shows "Pessoa excluída"', async () => {
+test.skipIf(!onSqlite)(
+  'nothing of hers is readable after, and Beto’s Session shows "Pessoa excluída"',
+  async () => {
     const fixture = useFixture()
     const { as, own, shared } = await world(fixture)
     await fixture.ok(
@@ -208,9 +210,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
       front.feedback.reactions.map((r: { person: string }) => r.person),
     ).toEqual(['beto'])
     expect(JSON.stringify(front)).not.toContain('"vote":')
-  })
+  },
+)
 
-  test('the Conta, her Acessos and her trail leave users.sqlite', async () => {
+test.skipIf(!onSqlite)(
+  'the Conta, her Acessos and her trail leave users.sqlite',
+  async () => {
     const fixture = useFixture()
     const { ana, as } = await world(fixture)
 
@@ -244,18 +249,24 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
     expect(
       rows(users, 'SELECT COUNT(*) AS n FROM erasures')[0]?.['n'],
     ).toBeGreaterThan(0)
-  })
+  },
+)
 
-  test('the derived database keeps no row of them', async () => {
+test.skipIf(!onSqlite)(
+  'the derived database keeps no row of them',
+  async () => {
     const fixture = useFixture()
     const { as } = await world(fixture)
 
     await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, as)
 
     expect(derivedRowsOf(fixture.database, ['ana', 'caio'])).toEqual([])
-  })
+  },
+)
 
-  test('the start-up reload drops a Pessoa and a Session the store no longer has', async () => {
+test.skipIf(!onSqlite)(
+  'the start-up reload drops a Pessoa and a Session the store no longer has',
+  async () => {
     const fixture = useFixture()
     const { as, own } = await world(fixture)
     // A database built before the deletion (a `db:publish` of an older
@@ -272,9 +283,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
     expect(
       rows(fixture.database, 'SELECT * FROM sessoes WHERE id = ?', own),
     ).toEqual([])
-  })
+  },
+)
 
-  test('logging in again with her Google makes a new, empty Conta', async () => {
+test.skipIf(!onSqlite)(
+  'logging in again with her Google makes a new, empty Conta',
+  async () => {
     const fixture = useFixture()
     const { ana, as } = await world(fixture)
     await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, as)
@@ -293,9 +307,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
       { account: again.account },
     )
     expect(view.vetoes).toEqual([])
-  })
+  },
+)
 
-  test('a Pessoa another Conta also keeps stays, and so do Beto’s', async () => {
+test.skipIf(!onSqlite)(
+  'a Pessoa another Conta also keeps stays, and so do Beto’s',
+  async () => {
     const fixture = useFixture()
     const { as, beto } = await world(fixture)
     // Beto keeps Caio too.
@@ -310,9 +327,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
     expect(result.people).toEqual(['ana'])
     expect(fixture.docs.exists('people/caio.md')).toBe(true)
     expect(fixture.docs.exists('people/beto.md')).toBe(true)
-  })
+  },
+)
 
-  test('in an open Session she leaves the Presentes, and the Session goes on', async () => {
+test.skipIf(!onSqlite)(
+  'in an open Session she leaves the Presentes, and the Session goes on',
+  async () => {
     const fixture = useFixture()
     const { as } = await world(fixture)
     const open = await fixture.ok(
@@ -333,9 +353,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
       { owner: 'beto', account: null },
     )
     expect(redone.session.id).toBe(id)
-  })
+  },
+)
 
-  test('two of them in one told Session are two Pessoas excluídas', async () => {
+test.skipIf(!onSqlite)(
+  'two of them in one told Session are two Pessoas excluídas',
+  async () => {
     const fixture = useFixture()
     const { as } = await world(fixture)
     const shared = await fixture.ok(
@@ -365,9 +388,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
     expect(
       front.feedback.reactions.map((r: { person: string }) => r.person),
     ).toEqual(['beto'])
-  })
+  },
+)
 
-  test('her Diário, Listas, Seguir, Bloqueios and Denúncias go, and others’ stop naming her', async () => {
+test.skipIf(!onSqlite)(
+  'her Diário, Listas, Seguir, Bloqueios and Denúncias go, and others’ stop naming her',
+  async () => {
     const fixture = useFixture()
     /** A Conta, logged in; an admin with `admin: true` in her file. */
     const user = async (sub: string, name: string, isAdmin = false) => {
@@ -473,9 +499,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
         list.id,
       ),
     ]).toEqual([])
-  })
+  },
+)
 
-  test('her Curtidas and Comentários públicos go, and those others left on her items too', async () => {
+test.skipIf(!onSqlite)(
+  'her Curtidas and Comentários públicos go, and those others left on her items too',
+  async () => {
     const fixture = useFixture()
     const user = async (sub: string, name: string, isAdmin = false) => {
       const { account, person } = await signUp(fixture, sub, name)
@@ -582,9 +611,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
       { person: 'carla', target: hisEntry },
       { id: carlas.id },
     ])
-  })
+  },
+)
 
-  test('another Pessoa’s file that names her says "Pessoa excluída"', async () => {
+test.skipIf(!onSqlite)(
+  'another Pessoa’s file that names her says "Pessoa excluída"',
+  async () => {
     const fixture = useFixture()
     const { as } = await world(fixture)
     const file = 'people/beto.md'
@@ -598,9 +630,12 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
     const text = fixture.docs.read(file)
     expect(text).toContain('"a Pessoa excluída diz que ele ama terror"')
     expect(text).not.toContain('Ana')
-  })
+  },
+)
 
-  test('a Dono of before sign-up leaves the Pessoas of before while another Dono is there', async () => {
+test.skipIf(!onSqlite)(
+  'a Dono of before sign-up leaves the Pessoas of before while another Dono is there',
+  async () => {
     const fixture = useFixture()
     const bruno = await fixture.ok(
       signIn({ sub: 'bruno', email: 'bruno@example.org', name: 'Bruno' }),
@@ -619,32 +654,32 @@ describe.skipIf(!onSqlite)('deleteMyAccount', () => {
     expect(fixture.docs.exists('people/bruno.md')).toBe(false)
     for (const slug of ['iara', 'teo', 'vera'])
       expect(fixture.docs.exists(`people/${slug}.md`)).toBe(true)
+  },
+)
+
+test.skipIf(!onSqlite)('the wrong handle deletes nothing', async () => {
+  const fixture = useFixture()
+  const { as } = await world(fixture)
+
+  const outcome = await fixture.run(
+    deleteMyAccount({ confirm: 'Ana ' }),
+    {},
+    as,
+  )
+
+  expect(outcome.output).toMatchObject({
+    error: { code: 'invalid_usage', reason: 'wrong_handle' },
   })
+  expect(fixture.docs.exists('people/ana.md')).toBe(true)
+})
 
-  test('the wrong handle deletes nothing', async () => {
-    const fixture = useFixture()
-    const { as } = await world(fixture)
+test.skipIf(!onSqlite)('a run without a Conta deletes nothing', async () => {
+  const fixture = useFixture()
+  await world(fixture)
 
-    const outcome = await fixture.run(
-      deleteMyAccount({ confirm: 'Ana ' }),
-      {},
-      as,
-    )
-
-    expect(outcome.output).toMatchObject({
-      error: { code: 'invalid_usage', reason: 'wrong_handle' },
-    })
-    expect(fixture.docs.exists('people/ana.md')).toBe(true)
-  })
-
-  test('a run without a Conta deletes nothing', async () => {
-    const fixture = useFixture()
-    await world(fixture)
-
-    expect(await codeOf(fixture.run(deleteMyAccount({ confirm: 'ana' })))).toBe(
-      'invalid_usage',
-    )
-  })
+  expect(await codeOf(fixture.run(deleteMyAccount({ confirm: 'ana' })))).toBe(
+    'invalid_usage',
+  )
 })
 
 describe.skipIf(onSqlite)('deleteMyAccount on the git store', () => {
