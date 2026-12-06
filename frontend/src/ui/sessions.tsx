@@ -33,6 +33,7 @@ import { PairwiseAnswers } from './pairwise-answers'
 import { SessionDelete } from './session-delete'
 import { ShareSessionLink } from './session-link-share'
 import { SessionSurprise, type Surprise } from './session-surprise'
+import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
 
@@ -781,9 +782,10 @@ function SessionBillboard({
   )
 }
 
-/** Hoje é este (#398) over the Cartaz: Confirmar and the ask only for a
- * Dono among the Presentes (the one who looks, "Você"), and for her,
- * before it is confirmed, Surpreenda-me (#652). */
+/** Hoje é este (#398) over the Cartaz, after Todos toparam (#647):
+ * Confirmar and the ask only for a Dono among the Presentes (the one who
+ * looks, "Você"), and for her, before it is confirmed, Surpreenda-me
+ * (#652). */
 function Tonight({
   id,
   billboard,
@@ -807,18 +809,26 @@ function Tonight({
   const waiting = billboard.attendees
     .filter((person) => missing.has(person.slug))
     .map((person) => (person.owner ? 'você' : person.name))
-  const confirm = { action: `${sessionPath(id)}/hoje`, post }
+  const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
+  const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
   return (
     <>
+      {allYes && (
+        <SessionAllYes
+          film={allYes.id}
+          title={allYes.title}
+          confirm={confirm}
+        />
+      )}
       <SessionTonight
         tonight={tonight}
         waiting={waiting}
         shown={waiting.length === 0 || (attends && suggest)}
-        confirm={attends ? confirm : null}
+        confirm={confirm}
         ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
         feedback={feedbackPath(id)}
       />
-      {attends && !tonight.confirmed && (
+      {confirm && !tonight.confirmed && (
         <SessionSurprise
           page={sessionPath(id)}
           surprise={surprise}

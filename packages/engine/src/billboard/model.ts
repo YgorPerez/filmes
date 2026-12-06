@@ -298,6 +298,9 @@ export interface BillboardTonight {
    * voted, and the suggestion shows by itself; otherwise only a Dono who
    * asks for it sees it. */
   readonly waiting: ReadonlyArray<string>
+  /** Todos toparam (#647): the films every Presente sent a yes to, in the
+   * group order; they show at once. Empty once confirmed. */
+  readonly allYes: ReadonlyArray<string>
 }
 
 /** A run of neighbouring films with the same Motivo, under its title. */
@@ -860,6 +863,7 @@ const tonightCard = (
       section === undefined || section.kind === 'other' ? null : section.title,
     confirmed: tonight.confirmed,
     waiting: tonight.waiting,
+    allYes: tonight.allYes,
   }
 }
 
