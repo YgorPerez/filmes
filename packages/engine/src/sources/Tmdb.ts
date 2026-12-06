@@ -5,7 +5,7 @@
 // Cached for 6 months; the key is FILMES_TMDB_CHAVE (the v3 key, sent as
 // `api_key`, or the v4 read token, sent in the header).
 //
-// Seven requests, each one cache entry and one recording file:
+// Nine requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -17,12 +17,19 @@
 //                                  for the trailer, with the TMDB id the /find gave
 //     sinopse-<id>-en-US           GET /movie/<id>?language=en-US, for the English synopsis
 //                                  of a film with no pt-BR one, with the same id
+//     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
+//                                  for what tells two films of the same title apart
+//     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
+//                                  release_dates,images,alternative_titles
+//                                  &include_image_language=pt,null,en, for the Ficha técnica's
+//                                  cast photos, BR certification and backdrop (#563),
+//                                  with the id the /find gave
 //
 // The search takes the title as the export gave it; the hash tells apart
 // titles with the same slug. The import and the card are two profiles of the
 // one API, as in the Python (`TMDB` and `CapasTMDB`): each is switched off
 // on its own and warns with its own consequence; the trailer and the
-// synopsis belong to the card. The trailer is the official one on YouTube, in pt-BR if there is
+// synopsis, and the extras, belong to the card. The trailer is the official one on YouTube, in pt-BR if there is
 // one, else in English: a link, never a player. The synopsis is the pt-BR
 // overview, else the English one. TMDB's terms ask for
 // `TMDB_ATTRIBUTION` wherever its data shows.
@@ -30,6 +37,7 @@
 import { createHash } from 'node:crypto'
 import { Context, Effect, Layer } from 'effect'
 import { letterboxdSlug, pyStrip } from '../compat/index.ts'
+import { classIndBadge, type ClassIndRating } from '../catalog/age-rating.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
@@ -52,6 +60,7 @@ export const TMDB_ATTRIBUTION = {
 
 const URL = 'https://api.themoviedb.org/3'
 const IMAGES = 'https://image.tmdb.org/t/p/w185'
+const BACKDROPS = 'https://image.tmdb.org/t/p/w1280'
 const YOUTUBE = 'https://www.youtube.com/watch?v='
 
 const SEARCH: SourceProfile = {
@@ -238,6 +247,99 @@ const cardOf = (answer: CachedAnswer | undefined): Card => {
   }
 }
 
+/** One actor of TMDB's cast. */
+export interface ExtrasCastMember {
+  readonly tmdbId: number
+  readonly name: string
+  readonly character: string | null
+  /** The photo's URL, at w185. */
+  readonly photo: string | null
+}
+
+/** What the Ficha técnica takes from TMDB (#563). */
+export interface Extras {
+  /** The first `EXTRAS_CAST` by billing order. */
+  readonly cast: ReadonlyArray<ExtrasCastMember>
+  readonly certificationBr: ClassIndRating | null
+  /** The backdrop's URL, at w1280. */
+  readonly backdrop: string | null
+  readonly alternativeTitlesBr: ReadonlyArray<string>
+}
+
+const EXTRAS_CAST = 10
+/** The BR release types whose certification counts, the first preferred:
+ * theatrical, digital, physical, premiere, limited, TV. */
+const RELEASE_TYPES = [3, 4, 5, 1, 2, 6]
+/** The backdrop's languages, the first preferred. */
+const BACKDROP_LANGUAGES = [null, 'pt', 'en']
+
+const isBr = (entry: unknown) => field(entry, 'iso_3166_1') === 'BR'
+const orNull = (value: unknown) => (truthy(value) ? String(value) : null)
+
+const castOf = (body: unknown): ReadonlyArray<ExtrasCastMember> =>
+  list(field(field(body, 'credits'), 'cast'))
+    .filter((person) => text(field(person, 'name')) !== '')
+    .toSorted((a, b) => Number(field(a, 'order')) - Number(field(b, 'order')))
+    .slice(0, EXTRAS_CAST)
+    .map((person) => {
+      const photo = orNull(field(person, 'profile_path'))
+      return {
+        tmdbId: Number(field(person, 'id')),
+        name: text(field(person, 'name')),
+        character: orNull(field(person, 'character')),
+        photo: photo === null ? null : `${IMAGES}${photo}`,
+      }
+    })
+
+const certificationOf = (body: unknown): ClassIndRating | null => {
+  const releases = list(field(field(body, 'release_dates'), 'results'))
+    .filter(isBr)
+    .flatMap((country) => list(field(country, 'release_dates')))
+  for (const type of RELEASE_TYPES)
+    for (const release of releases) {
+      if (field(release, 'type') !== type) continue
+      const label = text(field(release, 'certification'))
+      const badge = label === '' ? null : classIndBadge(label)
+      if (badge !== null) return badge
+    }
+  return null
+}
+
+const backdropOf = (body: unknown): string | null => {
+  const backdrops = list(field(field(body, 'images'), 'backdrops'))
+  for (const language of BACKDROP_LANGUAGES) {
+    let best: unknown
+    for (const image of backdrops)
+      if (
+        (field(image, 'iso_639_1') ?? null) === language &&
+        truthy(field(image, 'file_path')) &&
+        (best === undefined ||
+          Number(field(image, 'vote_average')) >
+            Number(field(best, 'vote_average')))
+      )
+        best = image
+    if (best !== undefined)
+      return `${BACKDROPS}${String(field(best, 'file_path'))}`
+  }
+  return null
+}
+
+const extrasOf = (answer: CachedAnswer | undefined): Extras | null => {
+  const body = answer?.body
+  if (!truthy(body)) return null
+  return {
+    cast: castOf(body),
+    certificationBr: certificationOf(body),
+    backdrop: backdropOf(body),
+    alternativeTitlesBr: list(
+      field(field(body, 'alternative_titles'), 'titles'),
+    )
+      .filter(isBr)
+      .map((title) => text(field(title, 'title')))
+      .filter((title) => title !== ''),
+  }
+}
+
 export class Tmdb extends Context.Service<
   Tmdb,
   {
@@ -284,6 +386,11 @@ export class Tmdb extends Context.Service<
     readonly synopsis: (
       tconst: string,
     ) => Effect.Effect<Synopsis | null, SourceError, Run>
+    /** Cast, BR certification, backdrop and BR titles, from the card's
+     * lookup and the film's extras; `null` with no answer. */
+    readonly extras: (
+      tconst: string,
+    ) => Effect.Effect<Extras | null, SourceError, Run>
   }
 >()('@filmes/engine/sources/Tmdb') {
   static readonly layer: Layer.Layer<
@@ -369,6 +476,19 @@ export class Tmdb extends Context.Service<
               }))?.body,
             )
             return en === null ? null : { text: en, language: 'en' as const }
+          }),
+        extras: (tconst) =>
+          Effect.gen(function* () {
+            const id = foundId(yield* find(tconst))
+            if (id === undefined) return null
+            return extrasOf(
+              yield* ask(POSTERS, `extras-${id}`, `/movie/${id}`, {
+                language: 'pt-BR',
+                append_to_response:
+                  'credits,release_dates,images,alternative_titles',
+                include_image_language: 'pt,null,en',
+              }),
+            )
           }),
       })
     }),

@@ -1,8 +1,10 @@
 // The Ficha técnica (#558): what the Catálogo knows of a film beyond its
 // card, read from the rebuilt SQLite only.
+import { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
-import { filmDetails } from '../src/index.ts'
+import { filmDetails, Run, TMDB_ATTRIBUTION } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
+import { RECORDED } from './sources/support.ts'
 
 test('a film with crew, country, language and a ClassInd row comes out with each', async () => {
   const fixture = useFixture()
@@ -38,8 +40,10 @@ test('a film with crew, country, language and a ClassInd row comes out with each
     ],
     // ClassInd only, never the MPA's R.
     ageRating: '14',
+    ageRatingSource: 'Wikidata',
     tags: [],
     backdrop: null,
+    attributions: [],
   })
 })
 
@@ -67,8 +71,10 @@ test('a film with nothing comes out with empty lists and nulls, in the order ask
     },
     cast: [],
     ageRating: null,
+    ageRatingSource: null,
     tags: [],
     backdrop: null,
+    attributions: [],
   })
 })
 
@@ -86,4 +92,95 @@ test('an id out of the Catálogo fails unknown_target', async () => {
       message: 'tt0000000 não está no Catálogo',
     },
   })
+})
+
+test('with TMDB, the cast comes with photos and characters, matched to the Catálogo by name', async () => {
+  const fixture = useFixture()
+
+  const [details] = await fixture.ok(
+    filmDetails({ films: ['tt9055801'] }),
+    RECORDED,
+  )
+
+  // TMDB's billing order, up to 10.
+  expect(details?.cast).toHaveLength(10)
+  expect(details?.cast.slice(0, 4)).toEqual([
+    {
+      id: 'Q9055811',
+      name: 'Zeca Prates',
+      photo: 'https://image.tmdb.org/t/p/w185/zEcAPrAtEs.jpg',
+      character: 'Tomé',
+    },
+    // No one of that name in the film's cast: no link.
+    { id: null, name: 'Rita Novaes', photo: null, character: 'Dora' },
+    // "Ana Tôrres" folds to the Catálogo's "Ana Torres", whose name it takes.
+    {
+      id: 'Q9055810',
+      name: 'Ana Torres',
+      photo: 'https://image.tmdb.org/t/p/w185/aNaToRrEs.jpg',
+      character: 'Lia',
+    },
+    { id: null, name: 'Figurante 1', photo: null, character: 'Passageiro 1' },
+  ])
+  // Wikidata's ClassInd 14 wins over TMDB's 16.
+  expect(details).toMatchObject({
+    ageRating: '14',
+    ageRatingSource: 'Wikidata',
+    backdrop: 'https://image.tmdb.org/t/p/w1280/fIcHaB.jpg',
+    attributions: [TMDB_ATTRIBUTION],
+  })
+})
+
+test("with no ClassInd in Wikidata, the age rating is TMDB's BR certification", async () => {
+  const fixture = useFixture()
+
+  const [details] = await fixture.ok(
+    filmDetails({ films: ['tt9055802'] }),
+    RECORDED,
+  )
+
+  expect(details).toMatchObject({
+    cast: [],
+    ageRating: '10',
+    ageRatingSource: 'TMDB',
+    backdrop: 'https://image.tmdb.org/t/p/w1280/vAzIaPt.jpg',
+    attributions: [TMDB_ATTRIBUTION],
+  })
+})
+
+test("an empty TMDB answer leaves the Catálogo's Ficha", async () => {
+  const fixture = useFixture()
+
+  const [withTmdb] = await fixture.ok(
+    filmDetails({ films: ['tt9000105'] }),
+    RECORDED,
+  )
+  const [catalogOnly] = await fixture.ok(filmDetails({ films: ['tt9000105'] }))
+
+  expect(withTmdb).toEqual(catalogOnly)
+  expect(withTmdb?.attributions).toEqual([])
+})
+
+test("without the TMDB key, the Catálogo's Ficha and the card's warning once", async () => {
+  const fixture = useFixture()
+
+  const { details, warnings } = await fixture.ok(
+    Effect.gen(function* () {
+      const details = yield* filmDetails({ films: ['tt9055801', 'tt9055802'] })
+      return { details, warnings: yield* (yield* Run).warnings }
+    }),
+    { FILMES_TMDB_CHAVE: undefined },
+  )
+
+  expect(details[0]?.cast[0]).toEqual({
+    id: 'Q9055811',
+    name: 'Zeca Prates',
+    photo: null,
+    character: null,
+  })
+  expect(details.map((d) => d.backdrop)).toEqual([null, null])
+  expect(details[1]?.ageRating).toBeNull()
+  expect(warnings).toEqual([
+    'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse',
+  ])
 })
