@@ -63,8 +63,18 @@ export type SignIn =
     }
   /** A Pessoa already has the e-mail: only a claim gives her an account. */
   | { readonly kind: 'claim' }
+  /** This login would make a new account, and the caller allowed none:
+   * the sign-ups of her IP this hour (#527). */
+  | { readonly kind: 'limited' }
 
 const CLAIM: SignIn = { kind: 'claim' }
+
+export interface SignInOptions {
+  /** Whether this login may make a new account and her Pessoa (#527): the
+   * login callback says no past `[sign_ups] per_hour_per_ip`. An account
+   * that exists, and a Dono of before sign-up, log in all the same. */
+  readonly newAccounts?: boolean
+}
 
 /** The login of a Pessoa read from her file, if she is Dono. */
 const loginOf = (person: Person, email: string): PersonLogin | null =>
@@ -191,7 +201,10 @@ const signUp = (identity: GoogleIdentity, email: string) =>
   })
 
 /** The account of this Google login, made at the first one. */
-export const signIn = (identity: GoogleIdentity) =>
+export const signIn = (
+  identity: GoogleIdentity,
+  { newAccounts = true }: SignInOptions = {},
+) =>
   Effect.gen(function* () {
     const email = normalizeEmail(identity.email)
     const known = yield* readAccounts((db) => accountBySub(db, identity.sub))
@@ -205,6 +218,7 @@ export const signIn = (identity: GoogleIdentity) =>
     const owner = yield* ownerByEmail(email)
     if (owner !== null) return yield* linkOwner(identity, email, owner.person)
     if ((yield* personByEmail(email)) !== null) return CLAIM
+    if (!newAccounts) return { kind: 'limited' } satisfies SignIn
     return yield* signUp(identity, email)
   })
 

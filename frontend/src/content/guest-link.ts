@@ -11,7 +11,14 @@ import { sessionLinkSearch } from './session-link-address'
 export const GUEST_JOIN_ACTION = '/participar/entrar'
 
 /** Why her name did not get her in, on the link's names (`entrada`). */
-const JOIN_REFUSALS = ['nome', 'longo', 'existe', 'falha'] as const
+const JOIN_REFUSALS = [
+  'nome',
+  'longo',
+  'existe',
+  // The Session Dono's Conta keeps as many Pessoas as it may (#527).
+  'limite',
+  'falha',
+] as const
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number]
 
 const isJoinRefusal = within(JOIN_REFUSALS)
@@ -50,6 +57,8 @@ const NOT_ON_LINK = [
   'item',
   'trakt-sem',
   'trakt-fonte',
+  // The link runs with no Conta, so no quota (#527).
+  'limite-imports',
 ] as const
 
 /** Why an import from the link did not run: the import page's refusals,
