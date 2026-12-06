@@ -497,9 +497,10 @@ test('a film trilogy, under film series only through P279, is in order (#793)', 
       )
     ).films.map((film) => film.title)
 
-  expect(await films('off')).toContain('The Matrix')
-  expect(await films('previous')).not.toContain('The Matrix')
-  expect(await films('previous')).toContain("Schindler's List")
+  // The Brazilian titles, which every output shows first (#470).
+  expect(await films('off')).toContain('Matrix')
+  expect(await films('previous')).not.toContain('Matrix')
+  expect(await films('previous')).toContain('A Lista de Schindler')
 })
 
 test('the release date is the first day of the earliest year (#165)', async () => {
