@@ -164,6 +164,8 @@ type PersonScreenProps = {
   saved?: string
   /** On Meu gosto, her own Programas (#635). */
   programs?: ReactNode
+  /** Her Stremio ficha (#698). */
+  stremio?: ReactNode
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -191,6 +193,7 @@ export function PersonScreen({
   editing,
   saved,
   programs,
+  stremio,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
@@ -222,6 +225,7 @@ export function PersonScreen({
                 pending={pending}
                 taste={taste}
                 programs={programs}
+                stremio={stremio}
               />
             </EditingItem>
           </ActionForms>
@@ -240,6 +244,7 @@ type PersonColumnsProps = {
   pending: number
   taste: TasteSummary | null
   programs?: ReactNode
+  stremio?: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -258,6 +263,7 @@ function PersonColumns({
   pending,
   taste,
   programs,
+  stremio,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -292,12 +298,14 @@ function PersonColumns({
             favorites={favorites}
             notes={notes}
             programs={programs}
+            stremio={stremio}
           />
         ) : (
           <>
             <div className={column}>
               {favorites}
               <Taste slug={slug} page={page} />
+              {stremio}
             </div>
             <div className={column}>
               <SessionsWith page={page} />
@@ -329,6 +337,7 @@ function OwnColumns({
   favorites,
   notes,
   programs,
+  stremio,
 }: {
   slug: string
   page: PersonPage
@@ -338,6 +347,7 @@ function OwnColumns({
   favorites: ReactNode
   notes: ReactNode
   programs?: ReactNode
+  stremio?: ReactNode
 }) {
   return (
     <>
@@ -350,6 +360,7 @@ function OwnColumns({
         <Contents page={page} />
         <Taste slug={slug} page={page} />
         {programs}
+        {stremio}
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}

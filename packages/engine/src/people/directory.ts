@@ -9,6 +9,7 @@
 // gone. A Dono keeps her file too: her access comes off first.
 
 import { favoritesPath } from './favorites.ts'
+import { stremioPath } from '../stremio/path.ts'
 import { existsSync } from 'node:fs'
 import { Effect } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
@@ -242,6 +243,7 @@ export const personDelete = (
       yield* store.ready
       yield* store.remove(personFile(person.slug))
       yield* store.remove(favoritesPath(person.slug))
+      yield* store.remove(stremioPath(person.slug))
       if (db !== null)
         yield* Effect.forEach(
           [

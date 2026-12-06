@@ -61,6 +61,7 @@ import { Route as ParticiparPerguntasIndexRouteImport } from './routes/participa
 import { Route as ParticiparPerguntasEnviarRouteImport } from './routes/participar/perguntas/enviar'
 import { Route as ParticiparPerguntasGruposRouteImport } from './routes/participar/perguntas/grupos'
 import { Route as PessoasPessoaAcaoRouteImport } from './routes/pessoas/$pessoa/acao'
+import { Route as PessoasPessoaStremioRouteImport } from './routes/pessoas/$pessoa/stremio'
 import { Route as PessoasNovaEnviarRouteImport } from './routes/pessoas/nova/enviar'
 import { Route as SessoesSessaoEditarPresentesRouteImport } from './routes/sessoes/$sessao/editar-presentes'
 import { Route as SessoesSessaoExcluirRouteImport } from './routes/sessoes/$sessao/excluir'
@@ -68,6 +69,7 @@ import { Route as SessoesSessaoHojeRouteImport } from './routes/sessoes/$sessao/
 import { Route as SessoesSessaoPerguntasRouteImport } from './routes/sessoes/$sessao/perguntas'
 import { Route as SessoesSessaoResponderRouteImport } from './routes/sessoes/$sessao/responder'
 import { Route as SessoesNovaEnviarRouteImport } from './routes/sessoes/nova/enviar'
+import { Route as StremioTokenSplatRouteImport } from './routes/stremio/$token/$'
 import { Route as OwnerPessoasPessoaIndexRouteImport } from './routes/_owner/pessoas/$pessoa/index'
 import { Route as OwnerPessoasPessoaImportarRouteImport } from './routes/_owner/pessoas/$pessoa/importar'
 import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/sessoes/$sessao/index'
@@ -339,6 +341,11 @@ const PessoasPessoaAcaoRoute = PessoasPessoaAcaoRouteImport.update({
   path: '/pessoas/$pessoa/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PessoasPessoaStremioRoute = PessoasPessoaStremioRouteImport.update({
+  id: '/pessoas/$pessoa/stremio',
+  path: '/pessoas/$pessoa/stremio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PessoasNovaEnviarRoute = PessoasNovaEnviarRouteImport.update({
   id: '/pessoas/nova/enviar',
   path: '/pessoas/nova/enviar',
@@ -373,6 +380,11 @@ const SessoesSessaoResponderRoute = SessoesSessaoResponderRouteImport.update({
 const SessoesNovaEnviarRoute = SessoesNovaEnviarRouteImport.update({
   id: '/sessoes/nova/enviar',
   path: '/sessoes/nova/enviar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StremioTokenSplatRoute = StremioTokenSplatRouteImport.update({
+  id: '/stremio/$token/$',
+  path: '/stremio/$token/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerPessoasPessoaIndexRoute = OwnerPessoasPessoaIndexRouteImport.update({
@@ -453,6 +465,7 @@ export interface FileRoutesByFullPath {
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
   '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
   '/pessoas/$pessoa/acao': typeof PessoasPessoaAcaoRoute
+  '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
@@ -460,6 +473,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
+  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/galeria/': typeof OwnerGaleriaIndexRoute
   '/meu-gosto/': typeof OwnerMeuGostoIndexRoute
   '/pessoas/': typeof OwnerPessoasIndexRoute
@@ -518,6 +532,7 @@ export interface FileRoutesByTo {
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
   '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
   '/pessoas/$pessoa/acao': typeof PessoasPessoaAcaoRoute
+  '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
@@ -525,6 +540,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
+  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/galeria': typeof OwnerGaleriaIndexRoute
   '/meu-gosto': typeof OwnerMeuGostoIndexRoute
   '/pessoas': typeof OwnerPessoasIndexRoute
@@ -586,6 +602,7 @@ export interface FileRoutesById {
   '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
   '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
   '/pessoas/$pessoa/acao': typeof PessoasPessoaAcaoRoute
+  '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
@@ -593,6 +610,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
+  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/_owner/galeria/': typeof OwnerGaleriaIndexRoute
   '/_owner/meu-gosto/': typeof OwnerMeuGostoIndexRoute
   '/_owner/pessoas/': typeof OwnerPessoasIndexRoute
@@ -654,6 +672,7 @@ export interface FileRouteTypes {
     | '/participar/perguntas/enviar'
     | '/participar/perguntas/grupos'
     | '/pessoas/$pessoa/acao'
+    | '/pessoas/$pessoa/stremio'
     | '/pessoas/nova/enviar'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
@@ -661,6 +680,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
+    | '/stremio/$token/$'
     | '/galeria/'
     | '/meu-gosto/'
     | '/pessoas/'
@@ -719,6 +739,7 @@ export interface FileRouteTypes {
     | '/participar/perguntas/enviar'
     | '/participar/perguntas/grupos'
     | '/pessoas/$pessoa/acao'
+    | '/pessoas/$pessoa/stremio'
     | '/pessoas/nova/enviar'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
@@ -726,6 +747,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
+    | '/stremio/$token/$'
     | '/galeria'
     | '/meu-gosto'
     | '/pessoas'
@@ -786,6 +808,7 @@ export interface FileRouteTypes {
     | '/participar/perguntas/enviar'
     | '/participar/perguntas/grupos'
     | '/pessoas/$pessoa/acao'
+    | '/pessoas/$pessoa/stremio'
     | '/pessoas/nova/enviar'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
@@ -793,6 +816,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
+    | '/stremio/$token/$'
     | '/_owner/galeria/'
     | '/_owner/meu-gosto/'
     | '/_owner/pessoas/'
@@ -837,6 +861,7 @@ export interface RootRouteChildren {
   ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
   MeuGostoProgramasEnviarRoute: typeof MeuGostoProgramasEnviarRoute
   PessoasPessoaAcaoRoute: typeof PessoasPessoaAcaoRoute
+  PessoasPessoaStremioRoute: typeof PessoasPessoaStremioRoute
   PessoasNovaEnviarRoute: typeof PessoasNovaEnviarRoute
   SessoesSessaoEditarPresentesRoute: typeof SessoesSessaoEditarPresentesRoute
   SessoesSessaoExcluirRoute: typeof SessoesSessaoExcluirRoute
@@ -844,6 +869,7 @@ export interface RootRouteChildren {
   SessoesSessaoPerguntasRoute: typeof SessoesSessaoPerguntasRoute
   SessoesSessaoResponderRoute: typeof SessoesSessaoResponderRoute
   SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
+  StremioTokenSplatRoute: typeof StremioTokenSplatRoute
   FeedbackSessaoIndexRoute: typeof FeedbackSessaoIndexRoute
   ImportarPessoaIndexRoute: typeof ImportarPessoaIndexRoute
   SessoesSessaoPedidoEnviarRoute: typeof SessoesSessaoPedidoEnviarRoute
@@ -1215,6 +1241,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PessoasPessoaAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pessoas/$pessoa/stremio': {
+      id: '/pessoas/$pessoa/stremio'
+      path: '/pessoas/$pessoa/stremio'
+      fullPath: '/pessoas/$pessoa/stremio'
+      preLoaderRoute: typeof PessoasPessoaStremioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pessoas/nova/enviar': {
       id: '/pessoas/nova/enviar'
       path: '/pessoas/nova/enviar'
@@ -1262,6 +1295,13 @@ declare module '@tanstack/react-router' {
       path: '/sessoes/nova/enviar'
       fullPath: '/sessoes/nova/enviar'
       preLoaderRoute: typeof SessoesNovaEnviarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stremio/$token/$': {
+      id: '/stremio/$token/$'
+      path: '/stremio/$token/$'
+      fullPath: '/stremio/$token/$'
+      preLoaderRoute: typeof StremioTokenSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_owner/pessoas/$pessoa/': {
@@ -1412,6 +1452,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,
   MeuGostoProgramasEnviarRoute: MeuGostoProgramasEnviarRoute,
   PessoasPessoaAcaoRoute: PessoasPessoaAcaoRoute,
+  PessoasPessoaStremioRoute: PessoasPessoaStremioRoute,
   PessoasNovaEnviarRoute: PessoasNovaEnviarRoute,
   SessoesSessaoEditarPresentesRoute: SessoesSessaoEditarPresentesRoute,
   SessoesSessaoExcluirRoute: SessoesSessaoExcluirRoute,
@@ -1419,6 +1460,7 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesSessaoPerguntasRoute: SessoesSessaoPerguntasRoute,
   SessoesSessaoResponderRoute: SessoesSessaoResponderRoute,
   SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,
+  StremioTokenSplatRoute: StremioTokenSplatRoute,
   FeedbackSessaoIndexRoute: FeedbackSessaoIndexRoute,
   ImportarPessoaIndexRoute: ImportarPessoaIndexRoute,
   SessoesSessaoPedidoEnviarRoute: SessoesSessaoPedidoEnviarRoute,
