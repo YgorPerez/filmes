@@ -62,7 +62,8 @@ function knownMoods(
   search: GallerySearch,
   options: BrowseOptions,
 ): GallerySearch {
-  const known = moodsOf(search).filter((mood) => options.moods.includes(mood))
+  const vocabulary = new Set(options.moods)
+  const known = moodsOf(search).filter((mood) => vocabulary.has(mood))
   return {
     ...search,
     clima: known.length === 0 ? undefined : known.join(','),
