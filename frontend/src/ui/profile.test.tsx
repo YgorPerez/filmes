@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+// The Perfil and Meu gosto's switch: what a visitor reads, and the POST.
+import { cleanup, render, screen } from '@testing-library/react'
+import type { DiaryEntryJson } from '@filmes/engine'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { ProfileScreen } from './profile'
+import { ProfileSwitch } from './profile-switch'
+
+afterEach(cleanup)
+
+const ENTRY: DiaryEntryJson = {
+  id: '2026-11-20-1',
+  author: 'ana',
+  film: 'tt9000101',
+  title: 'O Farol de Areia',
+  watched: null,
+  rating: 7,
+  rewatched: true,
+  writeup: 'Um.\n\nDois.',
+  spoiler: false,
+  visibility: 'public',
+  created: '2026-11-20',
+  factId: 'diario:x',
+}
+
+const PROFILE = {
+  handle: 'ana',
+  name: 'Ana',
+  memberSince: '2026-11-02',
+  public: true,
+  counts: { diary: 1, lists: 1, followers: 2, following: 3 },
+}
+
+describe('ProfileScreen', () => {
+  it('reads her numbers, the entry and its paragraphs, with the slots', () => {
+    render(
+      <ProfileScreen
+        profile={PROFILE}
+        diary={{
+          page: 2,
+          pages: 3,
+          entries: [ENTRY],
+          counts: { '2026-11-20-1': { hearts: 2, comments: 1 } },
+        }}
+        follow={<button type="button">Seguir</button>}
+        lists={<section aria-label="Listas" />}
+      />,
+    )
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(
+      expect.arrayContaining([
+        '1 filme no Diário',
+        '1 Lista',
+        '2 seguidores',
+        'segue 3',
+      ]),
+    )
+    expect(screen.getByText('não lembra quando')).toBeTruthy()
+    expect(screen.getByLabelText('nota 7 de 10').textContent).toBe('7/10')
+    expect(screen.getByText('revisto')).toBeTruthy()
+    expect(screen.getByText('Dois.')).toBeTruthy()
+    expect(screen.getByText('2 curtidas · 1 comentário')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Listas' })).toBeTruthy()
+    expect(
+      screen
+        .getAllByRole('link')
+        .map((a) => [a.textContent, a.getAttribute('href')]),
+    ).toEqual([
+      ['2 seguidores', '/u/ana/seguidores'],
+      ['segue 3', '/u/ana/seguindo'],
+      // The title opens the entry's page (#602).
+      ['O Farol de Areia', '/u/ana/diario/2026-11-20-1'],
+      ['Mais recentes', '/u/ana'],
+      ['Anteriores', '/u/ana?pagina=3'],
+    ])
+  })
+})
+
+describe('ProfileSwitch', () => {
+  it('posts the opposite of what it shows', () => {
+    const { container, rerender } = render(<ProfileSwitch handle="ana" open />)
+    const value = () =>
+      container.querySelector<HTMLInputElement>('input[name=publico]')?.value
+    expect(value()).toBe('nao')
+    rerender(<ProfileSwitch handle="ana" open={false} notice="aberto" />)
+    expect(value()).toBe('sim')
+    expect(screen.getByRole('status').textContent).toContain('aberto')
+  })
+})

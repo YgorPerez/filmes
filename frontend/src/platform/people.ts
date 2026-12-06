@@ -642,11 +642,31 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   last_owner: 'indisponivel',
   // Not met on create: a Casa's Serviços (#494).
   unknown_service: 'indisponivel',
+  // Not met on create: deleting one's Conta (#606).
+  wrong_handle: 'indisponivel',
+  git_store: 'indisponivel',
+  // Not met on create: closing a Perfil not her own (#591).
+  not_self: 'indisponivel',
+  // Not met on create: a Lista over its films (#595).
+  too_many_films: 'indisponivel',
+  // Not met on create: a Seguir (#597).
+  self_follow: 'indisponivel',
+  no_account: 'indisponivel',
+  // Not met on create: a Curtida or a Comentário público (#601).
+  invalid_target: 'indisponivel',
+  self_heart: 'indisponivel',
   // Past the Conta's quota of Pessoas (#527); the others are not met on
   // create.
   people_quota: 'limite-pessoas',
   sessions_quota: 'indisponivel',
   imports_quota: 'indisponivel',
+  // Not met on create: Moderação (#603).
+  self_block: 'indisponivel',
+  self_flag: 'indisponivel',
+  not_admin: 'indisponivel',
+  invalid_reason: 'indisponivel',
+  text_required: 'indisponivel',
+  text_too_long: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it

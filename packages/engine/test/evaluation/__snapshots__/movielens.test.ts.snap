@@ -309,6 +309,9 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "percentile": 0.1,
         "weight": 0.2,
       },
+      "filmLists": {
+        "maxFilms": 500,
+      },
       "group": {
         "weight": 0.05,
       },
@@ -775,6 +778,9 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "percentile": 0.1,
         "weight": 0.2,
       },
+      "filmLists": {
+        "maxFilms": 500,
+      },
       "group": {
         "weight": 0.05,
       },
@@ -1238,6 +1244,9 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "minFilms": 20,
         "percentile": 0.1,
         "weight": 0.2,
+      },
+      "filmLists": {
+        "maxFilms": 500,
       },
       "group": {
         "weight": 0.05,

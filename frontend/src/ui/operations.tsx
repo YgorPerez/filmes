@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type {
   OperationsNotice,
   OperationsRefusal,
@@ -21,11 +22,14 @@ export function Operations({
   notice,
   refusal,
   readEvaluation,
+  children,
 }: {
   page: OperationsPage
   notice?: OperationsNotice
   refusal?: OperationsRefusal
   readEvaluation: () => Promise<EvaluationPanel>
+  /** What other screens add at the foot: the Denúncias (#604). */
+  children?: ReactNode
 }) {
   const showRefusal =
     refusal && (refusal !== 'sem-pasta' || page.evaluation.folder !== 'unset')
@@ -57,6 +61,7 @@ export function Operations({
         started={notice === 'avaliando'}
       />
       <ReplaySection replay={page.replay} />
+      {children}
     </main>
   )
 }

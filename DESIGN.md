@@ -574,7 +574,7 @@ Em qualquer modo, alvos de toque de 44px ou mais, como no resto do filmes.
 
 ### App web
 
-O topo é a barra do estojo: preta, 4px 16px, 56px de altura, com "filmes" (ou o nome da Sessão e, à direita em case-ink-2, "versão 2") e o avatar do Dono, que abre o menu dela. No celular, a navegação é uma barra de cinco abas fixa embaixo: Início, Sessões, Galeria, Pessoas e Meu gosto. A partir de 900px, as mesmas abas sobem para a barra do topo, ao lado de "filmes", e a barra de baixo some. Operações não é aba: mora no menu do avatar, só para admin. Cada tela mora num lugar só: a home não repete as abas. As telas de Sessão abrem com a etiqueta da prateleira do pedido. Na view do MCP Apps não há topo nem abas: só o Cartaz.
+O topo é a barra do estojo: preta, 4px 16px, 56px de altura, com "filmes" (ou o nome da Sessão e, à direita em case-ink-2, "versão 2") e o avatar do Dono, que abre o menu dela. No celular, a navegação é uma barra de seis abas fixa embaixo: Início, Sessões, Galeria, Feed, Pessoas e Meu gosto. A partir de 900px, as mesmas abas sobem para a barra do topo, ao lado de "filmes", e a barra de baixo some. Operações não é aba: mora no menu do avatar, só para admin. Cada tela mora num lugar só: a home não repete as abas. As telas de Sessão abrem com a etiqueta da prateleira do pedido. Na view do MCP Apps não há topo nem abas: só o Cartaz.
 
 ## Elevation & Depth
 

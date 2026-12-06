@@ -1,0 +1,113 @@
+import type { FilmCard } from '@filmes/engine'
+import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
+import { DIARY_PATH, MY_TASTE } from '#/content/paths'
+import type { SearchAnswer } from '#/platform/catalog-search'
+import { DIARY } from './diary.copy'
+import { DiaryEntryForm } from './diary-entry-form'
+import { DiaryList, type DiaryListEntry } from './diary-list'
+import { ImportsFrame } from './imports'
+import { PageHead } from './kit/page-head'
+import { Alert, CatalogSearch, Notice, Section } from './person-parts'
+
+/** What the page lists: one page of her entries, as `diaryList` gives. */
+export type DiaryPage = {
+  /** Her slug, for the public page of each entry (#602). */
+  readonly handle?: string
+  readonly page: number
+  readonly total: number
+  readonly entries: readonly DiaryListEntry[]
+}
+
+/** The address that picks a film of the search: its form, with the search
+ * kept. */
+const pickIn = (search: SearchAnswer | null) => (id: string) => {
+  const params = new URLSearchParams({ filme: id })
+  if (search) params.set('buscar', search.query)
+  return `${DIARY_PATH}?${params.toString()}#registrar`
+}
+
+const filmTitle = (film: FilmCard) => {
+  const title = film.titlePt ?? film.title
+  return film.year === null ? title : `${title} (${film.year})`
+}
+
+/** Her Diário (`DIARY_PATH`, #593): what the last post did, the search
+ * that picks the film to register (or the form of the one she picked),
+ * then her entries. `diary` is null when the engine cannot run here. */
+export function DiaryScreen({
+  diary,
+  search,
+  picked,
+  editing,
+  notice,
+  refusal,
+}: {
+  diary: DiaryPage | null
+  search: SearchAnswer | null
+  /** The film she picked to register, when the Catálogo has it. */
+  picked: FilmCard | null
+  editing?: string
+  notice?: DiaryNotice
+  refusal?: DiaryRefusal
+}) {
+  return (
+    <ImportsFrame back={DIARY.back} backTo={MY_TASTE}>
+      <PageHead title={DIARY.title} lead={DIARY.lead} />
+      {notice && <Notice>{DIARY.notices[notice]}</Notice>}
+      {refusal && <Alert>{DIARY.refusals[refusal]}</Alert>}
+      {diary === null ? (
+        <Alert>{DIARY.unavailable}</Alert>
+      ) : (
+        <>
+          {picked ? (
+            <Register film={picked} />
+          ) : (
+            <CatalogSearch
+              action={DIARY_PATH}
+              scope="films"
+              answer={search}
+              pick={pickIn(search)}
+              pickAs={{ text: DIARY.pick, label: DIARY.pickLabel }}
+              lead={DIARY.searchLead}
+            />
+          )}
+          <Section
+            id="entradas"
+            title={DIARY.listTitle}
+            lead={diary.total > 0 ? DIARY.count(diary.total) : undefined}
+          >
+            <DiaryList
+              entries={diary.entries}
+              total={diary.total}
+              page={diary.page}
+              editing={editing}
+              handle={diary.handle}
+            />
+          </Section>
+        </>
+      )}
+    </ImportsFrame>
+  )
+}
+
+/** The form of the film she picked, and the way back to the search. */
+function Register({ film }: { film: FilmCard }) {
+  const title = filmTitle(film)
+  return (
+    <div id="registrar" className="scroll-mt-2xl">
+      <Section
+        id="registrar-titulo"
+        title={DIARY.register(title)}
+        lead={DIARY.registerLead}
+      >
+        <DiaryEntryForm film={{ id: film.id, title }} />
+        <a
+          href={DIARY_PATH}
+          className="text-link text-ink-2 underline underline-offset-3"
+        >
+          {DIARY.otherFilm}
+        </a>
+      </Section>
+    </div>
+  )
+}

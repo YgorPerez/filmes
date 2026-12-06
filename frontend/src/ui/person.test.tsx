@@ -1115,6 +1115,9 @@ describe('the Notas section', () => {
     expect(
       within(notes).queryByRole('link', { name: PERSON.notes.rate }),
     ).toBeNull()
+    expect(
+      within(notes).queryByRole('link', { name: PERSON.notes.diary }),
+    ).toBeNull()
     await userEvent.setup().click(within(notes).getByText(PERSON.notes.list(1)))
     expect(within(notes).getByText(/Fronteira/)).toBeTruthy()
   })
@@ -1153,6 +1156,7 @@ describe('the Notas section', () => {
     ).toBeTruthy()
     const notes = section(PERSON.notes.title)
     expect(link(notes, PERSON.notes.rate)).toBe('/meu-gosto/notas')
+    expect(link(notes, PERSON.notes.diary)).toBe('/diario')
     expect(link(notes, PERSON.notes.import)).toBe('/meu-gosto/importar')
     expect(link(notes, PERSON.notes.download)).toBe(
       '/exportar/imdb.csv?pessoa=bruno',
