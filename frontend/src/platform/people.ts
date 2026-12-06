@@ -34,6 +34,8 @@ import {
   type Engine,
   type ErrorOutput,
   type ErrorReason,
+  type Level,
+  type Link,
   type Outcome,
   type PersonSessions,
   type PersonView,
@@ -66,6 +68,7 @@ import {
 } from '#/content/person-create'
 import type { CatalogScope } from '#/content/catalog-search'
 import { personPath } from '#/content/paths'
+import { adjustmentPreview } from './adjustment-preview'
 import { catalogSearch, tagSearch } from './catalog-search'
 import { seedExpansion, seedTiles } from './seed-grid'
 import { appEngine, logEngineError } from './engine'
@@ -735,3 +738,10 @@ export const appSeedTiles = (request: Parameters<typeof seedTiles>[1]) =>
 export const appSeedExpansion = (
   request: Parameters<typeof seedExpansion>[1],
 ) => seedExpansion(appEngine().run, request)
+
+/** The preview of an Ajuste for the app's Pessoa page (#544). */
+export const appAdjustmentPreview = (
+  person: string,
+  link: Link,
+  level: Level,
+) => adjustmentPreview(appEngine().run, person, link, level)

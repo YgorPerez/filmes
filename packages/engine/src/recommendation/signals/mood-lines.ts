@@ -21,6 +21,7 @@ export const moodLines = (round: Round, m: Mood) => {
         {
           genome: round.weights.mood.genome_own_tags,
           movielens: round.weights.mood.movielens_own_tags,
+          genres: m.tagGenres,
         },
       )
     : Effect.sync(() => popularityLines(round, m.name, popularity))

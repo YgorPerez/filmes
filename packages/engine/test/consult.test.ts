@@ -186,3 +186,15 @@ test('lists the tables and views with their columns, for the console', async () 
   const names = schema.map((t) => t.name)
   expect(names).toEqual([...names].sort())
 })
+
+test('reads the Catálogo search index, whose FTS5 reads a pragma (#469)', async () => {
+  const fixture = useFixture()
+
+  const result = await fixture.ok(
+    consult(
+      'SELECT t.chave FROM titulos_busca_fts JOIN titulos_busca t ON t.rowid = titulos_busca_fts.rowid WHERE titulos_busca_fts MATCH \'"cheia"\' ORDER BY 1',
+    ),
+  )
+
+  expect(result.rows).toEqual([['casa cheia'], ['mare cheia']])
+})

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Catálogo search card (#128): a plain GET form to the page itself,
 // and the answer with the IDs to copy or to "Usar".
 import { cleanup, render, screen, within } from '@testing-library/react'
@@ -23,6 +23,8 @@ const FOUND: SearchAnswer = {
         votes: 40000,
         rating: 7.2,
         directors: ['Rui Tavares'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
       {
@@ -32,6 +34,8 @@ const FOUND: SearchAnswer = {
         votes: 8000,
         rating: null,
         directors: [],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],
@@ -89,6 +93,7 @@ it('puts the film lookup in the same form as the request', () => {
         presets: [],
         sliders: [],
         popularTags: [],
+        today: null,
       }}
       search={null}
       similar="tt1"

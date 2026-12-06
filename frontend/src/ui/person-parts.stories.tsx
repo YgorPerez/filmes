@@ -36,6 +36,8 @@ const FOUND: SearchAnswer = {
         votes: 40000,
         rating: 7.2,
         directors: ['Rui Tavares'],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
       {
@@ -45,6 +47,8 @@ const FOUND: SearchAnswer = {
         votes: 8000,
         rating: null,
         directors: [],
+        brTitle: null,
+        originalTitle: null,
         exact: false,
       },
     ],

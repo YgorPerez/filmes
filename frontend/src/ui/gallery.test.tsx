@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Galeria as the Dono browses it (#556): the posters, the count, the
 // filters (a plain GET form, read back by the route's own parser) and
 // "Mais filmes", a link to one more page.

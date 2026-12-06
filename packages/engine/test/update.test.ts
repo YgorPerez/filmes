@@ -34,6 +34,7 @@ const ALL_DUMPS = [
   'ml-latest.zip',
   'title.principals.tsv.gz',
   'title.episode.tsv.gz',
+  'title.akas.tsv.gz',
   'wikidata-atores.json.gz',
   'wikidata-series.json.gz',
   'wikidata-subgeneros.json.gz',
@@ -173,27 +174,32 @@ test('reports its progress, step by step', async () => {
 
   expect(events[0]).toEqual({
     progress: 0,
-    total: 17,
+    total: 19,
     message: 'Baixando ml-32m.zip',
   })
   expect(events).toContainEqual({
-    progress: 7,
-    total: 17,
+    progress: 8,
+    total: 19,
     message: 'Consultando o QLever (ids)',
   })
   expect(events).toContainEqual({
-    progress: 15,
-    total: 17,
+    progress: 16,
+    total: 19,
     message: 'Lendo as competições na Wikipedia',
   })
   expect(events).toContainEqual({
-    progress: 16,
-    total: 17,
+    progress: 17,
+    total: 19,
     message: 'Consultando o QLever (rótulos)',
   })
+  expect(events).toContainEqual({
+    progress: 18,
+    total: 19,
+    message: 'Buscando os títulos em português e os extras no TMDB',
+  })
   expect(events.at(-1)).toEqual({
-    progress: 17,
-    total: 17,
+    progress: 19,
+    total: 19,
     message: 'Versões do Catálogo gravadas',
   })
 })
@@ -828,8 +834,8 @@ test('a group QLever fails is asked to the WDQS by property', async () => {
     'wikidata-ids-P4835.json.gz',
   ])
   expect(events).toContainEqual({
-    progress: 7.1,
-    total: 17,
+    progress: 8.1,
+    total: 19,
     message:
       'QLever falhou (ids): HTTP Error 500: Server Error. Consultando o WDQS por predicado.',
   })

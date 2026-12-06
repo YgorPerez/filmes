@@ -24,7 +24,6 @@ import {
   makeEvidence,
   moodGenreStrength,
   movielensTagStrength,
-  neighborStrength,
   pathStrength,
   ratingText,
   requestMetadataStrength,
@@ -39,7 +38,6 @@ import {
   guessStrength,
   HIGH_RATING,
   MIN_NEIGHBOR_BASE,
-  MIN_NEIGHBOR_PERCENT,
   SEEN_STRENGTH,
   STATED_YEARS,
   type Evidence,
@@ -124,8 +122,6 @@ const rulerCalls: Record<string, (args: Tagged[]) => unknown> = {
     linkStrength(strength(str(given)), link(str(predicate))),
   forca_ajustada: ([given, adjustment]) =>
     adjustedStrength(strength(str(given)), level(str(adjustment))),
-  forca_vizinhanca: ([base, both, ceiling]) =>
-    neighborStrength(num(base), num(both), strength(str(ceiling))),
   forca_tag_movielens: ([users]) => movielensTagStrength(num(users)),
   forca_genoma: ([relevance]) => genomeStrength(num(relevance)),
   descer: ([given]) => weaken(strength(str(given))),
@@ -141,8 +137,14 @@ describe('the Força ruler', () => {
   type RulerRow = { fn: string; args: Tagged[]; out: Tagged }
   /** Python read a Nota by absolute thresholds; the engine reads it by its
    * percentile on the Pessoa's scale (#172, `percentile.test.ts`), so the
-   * vectors of the Nota, seed and Feedback rulers no longer apply. */
-  const PERCENTILE = new Set(['forca_nota', 'forca_semente', 'forca_feedback'])
+   * vectors of the Nota, seed and Feedback rulers no longer apply. Nor do
+   * the neighbourhood's, read by the lift since #519 (`neighbors.test.ts`). */
+  const PERCENTILE = new Set([
+    'forca_nota',
+    'forca_semente',
+    'forca_feedback',
+    'forca_vizinhanca',
+  ])
   const rows = golden<RulerRow & { constant?: string }>('ruler', FOLDER).filter(
     (row) => !PERCENTILE.has(row.fn),
   )
@@ -182,8 +184,14 @@ describe('the Força ruler', () => {
   type RulerRow = { fn: string; args: Tagged[]; out: Tagged }
   /** Python read a Nota by absolute thresholds; the engine reads it by its
    * percentile on the Pessoa's scale (#172, `percentile.test.ts`), so the
-   * vectors of the Nota, seed and Feedback rulers no longer apply. */
-  const PERCENTILE = new Set(['forca_nota', 'forca_semente', 'forca_feedback'])
+   * vectors of the Nota, seed and Feedback rulers no longer apply. Nor do
+   * the neighbourhood's, read by the lift since #519 (`neighbors.test.ts`). */
+  const PERCENTILE = new Set([
+    'forca_nota',
+    'forca_semente',
+    'forca_feedback',
+    'forca_vizinhanca',
+  ])
   const rows = golden<RulerRow & { constant?: string }>('ruler', FOLDER).filter(
     (row) => !PERCENTILE.has(row.fn),
   )
@@ -196,12 +204,11 @@ describe('the Força ruler', () => {
     )
     expect(
       matches(
-        [HIGH_RATING, STATED_YEARS, MIN_NEIGHBOR_BASE, MIN_NEIGHBOR_PERCENT],
+        [HIGH_RATING, STATED_YEARS, MIN_NEIGHBOR_BASE],
         [
           constants['NOTA_ALTA'],
           constants['ANOS_DITO'],
           constants['BASE_MINIMA_VIZINHANCA'],
-          constants['PORCENTO_MINIMO_VIZINHANCA'],
         ],
       ),
     ).toBe(true)
