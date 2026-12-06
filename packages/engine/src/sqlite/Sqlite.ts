@@ -26,6 +26,13 @@
 // closes the idle connections of the old one, a lent one closes when it
 // comes back, and the next lend opens the new file.
 //
+// `version` stamps what a read can see, for the cache of read results
+// (`ResultCache`, #890): the file's identity, its and its `-wal`'s change
+// time and size (another process's write or swap), and a count of this
+// process's writes, which every `write`, `exclusive` and `replace` bumps
+// before and after it runs (filmes-dados and users.sqlite are written under
+// the same lock).
+//
 // The database is in WAL mode (#125): readers never block the writer, so
 // `evaluate`'s one read transaction of minutes leaves Feedback and imports
 // alone. `rebuild` leaves its file in WAL, and the writer switches a file
@@ -394,6 +401,18 @@ const identityOf = (path: string): string | undefined => {
     : `${path}\0${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
 }
 
+/** What changes when the file at `path` or its `-wal` is written or
+ * swapped; `undefined` when the file is not there. */
+const changeStampOf = (path: string): string | undefined => {
+  const identity = identityOf(path)
+  if (identity === undefined) return undefined
+  const stamps = [path, `${path}-wal`].map((at) => {
+    const stat = statSync(at, { throwIfNoEntry: false, bigint: true })
+    return stat === undefined ? '-' : `${stat.mtimeNs}:${stat.size}`
+  })
+  return `${identity}\0${stamps.join('\0')}`
+}
+
 /** A connection of the pool, with the file it opened. */
 interface Pooled {
   readonly db: DatabaseSync
@@ -430,6 +449,10 @@ export class Sqlite extends Context.Service<
     readonly replace: <A, E, R>(
       effect: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>
+    /** What a read sees now: another value after any write of this
+     * process (`write`, `exclusive`, `replace`) or another file or write
+     * at the path. `missing_database` when the file is not there. */
+    readonly version: Effect.Effect<string, EngineError | SqliteError>
   }
 >()('@filmes/engine/sqlite/Sqlite') {
   static readonly layer: Layer.Layer<Sqlite, never, Environment> = Layer.effect(
@@ -447,6 +470,20 @@ export class Sqlite extends Context.Service<
       // The writer a `write` holds: a new file found by a read meanwhile
       // leaves it to that `write` to close.
       let writing: Pooled | undefined
+      // This process's writes, bumped before and after each one.
+      let generation = 0
+      const bumping = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.ensuring(
+          Effect.andThen(
+            Effect.sync(() => {
+              generation += 1
+            }),
+            effect,
+          ),
+          Effect.sync(() => {
+            generation += 1
+          }),
+        )
 
       const closeAll = () => {
         current = undefined
@@ -557,31 +594,48 @@ export class Sqlite extends Context.Service<
               ),
         write: (use) =>
           writeLock.withPermits(1)(
-            Effect.acquireUseRelease(
-              Effect.tap(lendWriter, (lent) =>
-                Effect.sync(() => {
-                  writing = lent
-                }),
-              ),
-              ({ connection }) =>
-                connection.exec('BEGIN IMMEDIATE').pipe(
-                  Effect.andThen(() => use(connection)),
-                  Effect.tap(() => connection.exec('COMMIT')),
+            bumping(
+              Effect.acquireUseRelease(
+                Effect.tap(lendWriter, (lent) =>
+                  Effect.sync(() => {
+                    writing = lent
+                  }),
                 ),
-              // A failed or interrupted use leaves the transaction open.
-              (lent) =>
-                Effect.sync(() => {
-                  writing = undefined
-                  if (lent !== writer) closeNow(lent.db)
-                  else if (lent.db.isTransaction) lent.db.exec('ROLLBACK')
-                }),
+                ({ connection }) =>
+                  connection.exec('BEGIN IMMEDIATE').pipe(
+                    Effect.andThen(() => use(connection)),
+                    Effect.tap(() => connection.exec('COMMIT')),
+                  ),
+                // A failed or interrupted use leaves the transaction open.
+                (lent) =>
+                  Effect.sync(() => {
+                    writing = undefined
+                    if (lent !== writer) closeNow(lent.db)
+                    else if (lent.db.isTransaction) lent.db.exec('ROLLBACK')
+                  }),
+              ),
             ),
           ),
-        exclusive: (effect) => writeLock.withPermits(1)(effect),
+        exclusive: (effect) => writeLock.withPermits(1)(bumping(effect)),
         replace: (effect) =>
           writeLock.withPermits(1)(
-            Effect.andThen(Effect.sync(closeAll), effect),
+            bumping(Effect.andThen(Effect.sync(closeAll), effect)),
           ),
+        // Stamped with a reader lent, which has opened the file: the
+        // first connection to a file in WAL creates its `-wal`.
+        version: Effect.flatMap(environment.path('database'), (path) =>
+          Effect.acquireUseRelease(
+            lendReader,
+            () =>
+              Effect.suspend(() => {
+                const stamp = changeStampOf(path)
+                return stamp === undefined
+                  ? Effect.fail(missingDatabase(path))
+                  : Effect.succeed(`${stamp}\0${generation}`)
+              }),
+            returnReader,
+          ),
+        ),
       })
     }),
   )
