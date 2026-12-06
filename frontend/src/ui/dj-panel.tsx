@@ -6,12 +6,14 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react'
 import { panelDefaultField, panelField } from '#/content/session-request'
 import { DJ_PANEL } from './dj-panel.copy'
 import { Icon } from './kit/icon'
 import { Option } from './kit/option'
 import { PressedPill } from './kit/pressed-pill'
+import { SEED_GRID } from './seed-grid.copy'
 import type { TagAnswer } from '#/platform/catalog-search'
 import { tagsSummary, useTagChips, type TagChip } from './tag-chips'
 import { TagPicker } from './tag-picker'
@@ -64,12 +66,14 @@ function startingSteps(
 }
 
 /** The summary line's items: the steps off the default ("Desconhecido"),
- * then the Climas checked, then the tags ("só heist"). */
+ * then the Climas checked, then the tags ("só heist"), then the films of
+ * the Parecido ("parecidos com X e Y", #499). */
 function panelSummary(
   sliders: readonly PanelSlider[],
   steps: PanelSteps,
   moods: readonly string[],
   tags: readonly TagChip[],
+  similar: readonly string[],
 ): string[] {
   const moved = sliders.flatMap((slider) => {
     const step = steps[slider.name] ?? slider.defaultStep
@@ -78,7 +82,12 @@ function panelSummary(
       ? []
       : [capitalized(label)]
   })
-  return [...moved, ...moods, ...tagsSummary(tags)]
+  return [
+    ...moved,
+    ...moods,
+    ...tagsSummary(tags),
+    ...(similar.length > 0 ? [SEED_GRID.summary(similar)] : []),
+  ]
 }
 
 /** The panel's state: each slider's step, the tag chips (those `tags`
@@ -301,6 +310,7 @@ export function DjPanel({
   tags: { popular, search },
   panel: { steps, setStep: onStep, chips, open, onClose },
   live,
+  seeds,
 }: {
   /** For the summary line's link (`#id`). */
   id: string
@@ -318,6 +328,8 @@ export function DjPanel({
   panel: ReturnType<typeof usePanel>
   /** The JavaScript runs: on a phone, the panel is a sheet. */
   live: boolean
+  /** The Grade de sementes, last (#499). */
+  seeds?: ReactNode
 }) {
   const heading = useId()
   const sheet = useRef<HTMLElement>(null)
@@ -357,6 +369,7 @@ export function DjPanel({
           search={search}
           live={live}
         />
+        {seeds}
       </section>
     </>
   )
@@ -371,6 +384,7 @@ export function DjSummary({
   steps,
   moods,
   tags = [],
+  similar = [],
   onOpen,
 }: {
   /** The panel's id. */
@@ -381,9 +395,11 @@ export function DjSummary({
   moods: readonly string[]
   /** The tag chips. */
   tags?: readonly TagChip[]
+  /** The films of the Parecido, by their labels (#499). */
+  similar?: readonly string[]
   onOpen?: () => void
 }) {
-  const summary = panelSummary(sliders, steps, moods, tags)
+  const summary = panelSummary(sliders, steps, moods, tags, similar)
   const text = summary.length > 0 ? summary.join(' · ') : DJ_PANEL.allDefault
   return (
     <a
