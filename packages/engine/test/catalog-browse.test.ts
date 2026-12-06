@@ -145,7 +145,10 @@ describe('Clima (#557)', () => {
 
     // Grito no Sótão and Noite de Lobos are Horror; Rastro Frio is a Thriller whose own MovieLens tags are
     // creepy and scary, and Porão Escuro a horror film only in Wikidata.
-    expect(page.films.map((f) => f.title)).toEqual(['Noite de Lobos', 'Grito no Sótão'])
+    expect(page.films.map((f) => f.title)).toEqual([
+      'Noite de Lobos',
+      'Grito no Sótão',
+    ])
   })
 
   test('the same films as "Só de um Clima" among the Candidatos', async () => {
