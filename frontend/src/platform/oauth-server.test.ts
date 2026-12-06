@@ -32,7 +32,8 @@ const location = (response: Response | null) =>
 /** The authorization server on a fresh `auth.sqlite`, with a clock, the
  * accounts as the engine keeps them and a Google that signs `email` in. A
  * sign-in makes the account of any e-mail but one a Pessoa has without an
- * account (`claims`); `down` is an engine that cannot answer. */
+ * account (`claims`) and one past the sign-ups of its IP (`limited`, #527);
+ * `down` is an engine that cannot answer. */
 class Server {
   clock = Date.now()
   email = 'bruno@example.org'
@@ -41,6 +42,7 @@ class Server {
   /** Accounts that are no longer there. */
   readonly gone = new Set<string>()
   readonly claims = new Set<string>()
+  readonly limited = new Set<string>()
   down = false
   /** Runs inside the gate's account read: what changes meanwhile. */
   meanwhile = () => {}
@@ -85,6 +87,7 @@ class Server {
         signIn: async ({ email }) => {
           if (this.down) return null
           if (this.claims.has(email)) return { kind: 'claim' }
+          if (this.limited.has(email)) return { kind: 'limited' }
           const account = this.accounts.get(email) ?? `account-${email}`
           this.accounts.set(email, account)
           return {
@@ -100,6 +103,7 @@ class Server {
           return email && !this.gone.has(id) ? this.login(email) : null
         },
         idByEmail: async (email) => this.accounts.get(email) ?? null,
+        signUpsPerHour: async () => null,
       },
       now,
     })
@@ -771,6 +775,19 @@ describe('the device flow', () => {
     const page = await deviceLogin(server, device.user_code!)
     expect(page.status).toBe(403)
     expect(await page.text()).toContain('reivindicá-la')
+    expect(
+      await error(await poll(server, device.clientId!, device.device_code!)),
+    ).toBe('access_denied')
+  })
+
+  it('refuses a new account past the sign-ups of the IP, and the client learns it', async () => {
+    const server = new Server()
+    server.email = 'novo@example.org'
+    server.limited.add('novo@example.org')
+    const device = await deviceStart(server)
+    const page = await deviceLogin(server, device.user_code!)
+    expect(page.status).toBe(429)
+    expect(await page.text()).toContain('Muitas contas novas')
     expect(
       await error(await poll(server, device.clientId!, device.device_code!)),
     ).toBe('access_denied')
