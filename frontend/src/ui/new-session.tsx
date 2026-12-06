@@ -525,6 +525,7 @@ function NewSessionForm({
       <HouseholdChips
         households={options.households ?? []}
         chosen={asked.household}
+        sliders={options.sliders}
         busy={busy !== null}
       />
       <AttendeeOptions people={options.people} selected={asked.attendees} />

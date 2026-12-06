@@ -4,7 +4,10 @@ import type {
 } from '#/content/household-defaults'
 import { householdDefaultsPath } from '#/content/household-defaults'
 import { MAX_CHILD_AGE } from '#/content/session-request'
+import type { PanelSlider } from '@filmes/engine'
+import { useState } from 'react'
 import type { DefaultsChoices } from '#/platform/household-defaults'
+import { SliderRow } from './dj-panel'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { buttonVariants } from './kit/button-variants'
 import { FoldRow } from './kit/fold-row'
@@ -18,7 +21,8 @@ import { SESSIONS } from './sessions.copy'
 // A Casa's Padrões (#489), a section of the Casa page: what a Session started
 // from the Casa marks, in one line, and the form that changes it, folded.
 // The fields are Nova Sessão's, with its names, so the server reads them as
-// it reads that form.
+// it reads that form; the Painel's sliders too (#505), each at the Casa's
+// step, so a Session started from the Casa starts its Painel there.
 
 const copy = HOUSEHOLD_DEFAULTS
 const form = SESSIONS.form
@@ -75,6 +79,37 @@ function MoodGroup({
   )
 }
 
+/** The Painel's sliders at the Casa's steps (#505). The Climas that are
+ * a slider's step stay chips above, as the other Climas. */
+function PanelGroup({
+  sliders,
+  panel,
+}: {
+  sliders: readonly PanelSlider[]
+  panel: Readonly<Record<string, number>> | undefined
+}) {
+  const [steps, setSteps] = useState(() => ({ ...panel }))
+  if (sliders.length === 0) return null
+  const onStep = (slider: string, step: number) =>
+    setSteps((now) => ({ ...now, [slider]: step }))
+  return (
+    <fieldset className="flex flex-col gap-lg">
+      <legend className="mb-sm font-display text-field-label">
+        {copy.panel}
+      </legend>
+      {sliders.map((slider) => (
+        <SliderRow
+          key={slider.name}
+          slider={slider}
+          step={steps[slider.name] ?? slider.defaultStep}
+          ends={[]}
+          onStep={onStep}
+        />
+      ))}
+    </fieldset>
+  )
+}
+
 function DefaultsForm({
   slug,
   defaults,
@@ -105,6 +140,7 @@ function DefaultsForm({
             moods={choices.noMoods}
             chosen={defaults.noMoods}
           />
+          <PanelGroup sliders={choices.sliders} panel={defaults.panel} />
           <div className={pills}>
             <Option name="sem-ja-visto" defaultChecked={defaults.unseen}>
               {form.unseen}
@@ -183,7 +219,7 @@ export function HouseholdDefaultsSection({
   saved?: boolean
   refusal?: HouseholdDefaultsRefusal
 }) {
-  const summary = presetSummary(defaults)
+  const summary = presetSummary(defaults, choices?.sliders)
   return (
     <section
       id="padroes"

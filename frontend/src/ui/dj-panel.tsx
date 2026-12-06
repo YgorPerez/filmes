@@ -13,6 +13,7 @@ import { DJ_PANEL } from './dj-panel.copy'
 import { Icon } from './kit/icon'
 import { Option } from './kit/option'
 import { PressedPill } from './kit/pressed-pill'
+import { capitalized, movedSteps } from './preset-summary'
 import { SEED_GRID } from './seed-grid.copy'
 import type { TagAnswer } from '#/platform/catalog-search'
 import { tagsSummary, useTagChips, type TagChip } from './tag-chips'
@@ -31,9 +32,6 @@ import { TagPicker } from './tag-picker'
 
 /** The step of each slider, by its name in code. */
 type PanelSteps = Readonly<Record<string, number>>
-
-const capitalized = (text: string) =>
-  text.charAt(0).toUpperCase() + text.slice(1)
 
 /** The step whose label is the Clima `mood`, if a slider has one. */
 const stepOfMood = (sliders: readonly PanelSlider[], mood: string) => {
@@ -75,15 +73,8 @@ function panelSummary(
   tags: readonly TagChip[],
   similar: readonly string[],
 ): string[] {
-  const moved = sliders.flatMap((slider) => {
-    const step = steps[slider.name] ?? slider.defaultStep
-    const label = slider.steps[step - 1]?.label
-    return step === slider.defaultStep || label === undefined
-      ? []
-      : [capitalized(label)]
-  })
   return [
-    ...moved,
+    ...movedSteps(sliders, steps),
     ...moods,
     ...tagsSummary(tags),
     ...(similar.length > 0 ? [SEED_GRID.summary(similar)] : []),

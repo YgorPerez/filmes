@@ -2,12 +2,14 @@
 // and the folded form that changes it.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { ERA, POPULARITY } from './dj-panel.fixture'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { HouseholdDefaultsSection } from './household-defaults'
 
 const CHOICES = {
   moods: ['leve', 'pra rir', 'tenso', 'conhecido'],
   noMoods: ['leve', 'pra rir', 'tenso', 'assustador'],
+  sliders: [POPULARITY, ERA],
 }
 
 const meta = {
@@ -49,6 +51,24 @@ export const Defaults: Story = {
         { name: 'leve' },
       ),
     ).toBeChecked()
+  },
+}
+
+/** The Painel's steps (#505) lead the line, and each slider starts at the
+ * Casa's step. */
+export const WithPanel: Story = {
+  args: { defaults: { moods: ['leve'], panel: { popularity: 4, era: 5 } } },
+  play: async ({ canvasElement, userEvent }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('Desconhecido · Bem clássico · leve'),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByText(HOUSEHOLD_DEFAULTS.edit))
+    const sliders = within(
+      canvas.getByRole('group', { name: HOUSEHOLD_DEFAULTS.panel }),
+    ).getAllByRole('slider')
+    await expect(sliders[0]).toHaveValue('4')
+    await expect(sliders[1]).toHaveValue('5')
   },
 }
 

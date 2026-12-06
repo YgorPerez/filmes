@@ -2,7 +2,8 @@
 // the Casa takes, the same fields as a Programa (`config/presets.toml`). The
 // Casa page's "Padrões" form posts to `POST /casas/<slug>/padroes`, with the
 // field names of Nova Sessão (`climas`, `sem-climas`, `crianca`, `duracao`,
-// `desde`, `ate`, `idioma`, `sem-ja-visto`, `sem-lento`, `sem-tristeza`), and
+// `desde`, `ate`, `idioma`, `sem-ja-visto`, `sem-lento`, `sem-tristeza`,
+// and the Painel's `painel-<slider>` next to its default, #505), and
 // goes back to the Casa page with `?padroes=salvos` or `?padroes-erro=`.
 // Shared by the page and the server, so nothing here imports the engine.
 
@@ -31,6 +32,7 @@ export type HouseholdDefaults = {
   | 'unseen'
   | 'noSlow'
   | 'noSad'
+  | 'panel'
 >
 
 const DEFAULT_FIELDS = [
@@ -44,6 +46,7 @@ const DEFAULT_FIELDS = [
   'unseen',
   'noSlow',
   'noSad',
+  'panel',
 ] as const satisfies ReadonlyArray<keyof HouseholdDefaults>
 
 /** Why the form was refused, in `?padroes-erro=`: a field Nova Sessão
