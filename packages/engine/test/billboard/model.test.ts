@@ -647,6 +647,23 @@ describe('the Cartaz model', () => {
 })
 
 describe('the Cartaz model', () => {
+  test("a Nota mínima above the floor takes the floor's place on the top", async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      minRating: 8,
+      minVotes: 5000,
+    })
+
+    const { request } = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(request.parts).toEqual(['nota 8+ no IMDb', '5.000+ votos no IMDb'])
+  })
+})
+
+describe('the Cartaz model', () => {
   test('a Session written by hand with no context reads as an empty request', async () => {
     const fixture = useFixture()
     const session = await recommend(fixture, { attendees: ['dono'] })

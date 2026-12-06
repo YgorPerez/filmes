@@ -188,6 +188,27 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page.getByLabel('Criança')).toHaveValue('7')
 })
 
+test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', async ({
+  page,
+}) => {
+  // Reads only, so both projects run it: no Session is opened.
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+
+  await page
+    .getByLabel('Em uma frase', { exact: false })
+    .fill('algo leve, nota 8 ou mais')
+  await page.getByRole('button', { name: 'Ler' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+
+  const select = page.getByLabel('Nota mínima no IMDb')
+  await expect(select).toHaveValue('8')
+  await expect(page.getByRole('status')).toContainText('nota 8+ no IMDb')
+  await select.selectOption('9')
+  await expect(page.getByText(/· nota 9\+/)).toBeVisible()
+})
+
 test('the form says why it refused, and “o gosto de uma Pessoa” orders', async ({
   page,
 }, info) => {
