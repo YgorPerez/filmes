@@ -22,8 +22,8 @@ const change = (sql: string) =>
     yield* sqlite.write((db) => db.run(sql))
   })
 
-const fixtureWithShortFilm = async (): Promise<Fixture> => {
-  const fixture = useFixture()
+/** Maré Baixa down to 75 minutes, Cidade de Vidro with no runtime. */
+const shorten = async (fixture: Fixture): Promise<Fixture> => {
   await fixture.ok(
     change("UPDATE filmes SET duracao_min = 75 WHERE id = 'tt9000102'"),
   )
@@ -37,7 +37,7 @@ const all = (fixture: Fixture, request: Partial<RecommendRequest> = {}) =>
   engineRecommendation(fixture, { attendees: ['dono'], count: 100, ...request })
 
 test('removes the 75-minute film and keeps the one with no runtime', async () => {
-  const fixture = await fixtureWithShortFilm()
+  const fixture = await shorten(useFixture())
   expect(titles(await all(fixture))).toContain('Maré Baixa')
 
   const out = await all(fixture, { minDuration: 90 })
@@ -45,9 +45,10 @@ test('removes the 75-minute film and keeps the one with no runtime', async () =>
   expect(titles(out)).not.toContain('Maré Baixa') // 75 min
   expect(titles(out)).toContain('Cidade de Vidro') // no runtime
   expect(titles(out)).toContain('As Horas Lentas') // 104 min
-  for (const f of out.films)
-    if (f.runtimeMinutes !== null)
-      expect(f.runtimeMinutes).toBeGreaterThanOrEqual(90)
+  const runtimes = out.films.flatMap((f) =>
+    f.runtimeMinutes === null ? [] : [f.runtimeMinutes],
+  )
+  expect(Math.min(...runtimes)).toBeGreaterThanOrEqual(90)
   expect(out.constraints['min_duration']).toMatchObject({
     minMinutes: 90,
     removed: expect.any(Number),
@@ -55,7 +56,7 @@ test('removes the 75-minute film and keeps the one with no runtime', async () =>
 })
 
 test('a film that lasts long enough shows the line, one with no runtime shows none', async () => {
-  const out = await all(await fixtureWithShortFilm(), { minDuration: 90 })
+  const out = await all(await shorten(useFixture()), { minDuration: 90 })
 
   expect(
     film(out, 'As Horas Lentas').filmLines.map((line) => line.text),
@@ -68,7 +69,7 @@ test('a film that lasts long enough shows the line, one with no runtime shows no
 })
 
 test('with the maximum, only the films in between pass', async () => {
-  const out = await all(await fixtureWithShortFilm(), {
+  const out = await all(await shorten(useFixture()), {
     minDuration: 100,
     maxDuration: 104,
   })
