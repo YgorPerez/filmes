@@ -58,28 +58,68 @@ function FilmToggle({
 }
 
 /** One Presente's grid, a form to `action` with her slug and `fields`
- * (the link's key, on the link). */
+ * (the link's key, on the link), folded under a line with her name (or,
+ * on the link, "Mostrar os filmes"): the grid is 30 posters, and the
+ * Cartaz, the answers waiting for the Dono and the swipe stay in view
+ * until someone opens it. Open when the last post failed. */
 function PersonGrid({
   person,
   action,
   fields,
   named,
+  open,
 }: {
   person: SeenCheckPerson
   action: string
   fields: Readonly<Record<string, string>>
   named: boolean
+  open: boolean
 }) {
   const [marked, setMarked] = useState(0)
+  const count = person.films.length
+  return (
+    <details
+      open={open}
+      className="group rounded-card border border-rule bg-surface-2 px-md py-sm"
+    >
+      <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-display font-bold text-ink">
+        {named
+          ? SEEN_CHECK.summary(person.name, count)
+          : SEEN_CHECK.showOwn(count)}
+      </summary>
+      <PersonForm
+        person={person}
+        action={action}
+        fields={fields}
+        marked={marked}
+        onToggle={(on) => setMarked((n) => n + (on ? 1 : -1))}
+      />
+    </details>
+  )
+}
+
+/** The grid's form: the marks and "Pronto". */
+function PersonForm({
+  person,
+  action,
+  fields,
+  marked,
+  onToggle,
+}: {
+  person: SeenCheckPerson
+  action: string
+  fields: Readonly<Record<string, string>>
+  marked: number
+  onToggle: (checked: boolean) => void
+}) {
   return (
     <PostForm
       action={action}
       label={SEEN_CHECK.legend(person.name)}
-      className="flex flex-col gap-md"
+      className="flex flex-col gap-md pt-sm pb-xs"
     >
       {(busy) => (
         <>
-          {named && <h3 className="font-display font-bold">{person.name}</h3>}
           {Object.entries(fields).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
@@ -90,11 +130,7 @@ function PersonGrid({
             </legend>
             <ul className="grid grid-cols-3 gap-sm min-[560px]:grid-cols-5">
               {person.films.map((film) => (
-                <FilmToggle
-                  key={film.id}
-                  film={film}
-                  onToggle={(on) => setMarked((n) => n + (on ? 1 : -1))}
-                />
+                <FilmToggle key={film.id} film={film} onToggle={onToggle} />
               ))}
             </ul>
           </fieldset>
@@ -155,6 +191,7 @@ export function SeenCheck({
           action={action}
           fields={fields}
           named={!self}
+          open={failed}
         />
       ))}
     </section>

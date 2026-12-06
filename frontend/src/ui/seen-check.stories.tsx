@@ -22,7 +22,9 @@ export const ForEachPresente: Story = {
     await expect(
       canvas.getByRole('heading', { name: SEEN_CHECK.title }),
     ).toBeVisible()
-    await expect(canvas.getByRole('heading', { name: 'Iara' })).toBeVisible()
+    // Folded under one line per Presente, the Cartaz stays in view.
+    await expect(canvas.getByText(SEEN_CHECK.summary('Iara', 3))).toBeVisible()
+    await expect(canvas.queryByRole('checkbox')).toBeNull()
   },
 }
 
@@ -36,6 +38,7 @@ export const OnTheLink: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByText(SEEN_CHECK.showOwn(5)))
     await userEvent.click(
       canvas.getByRole('checkbox', { name: /O Farol de Areia/u }),
     )
