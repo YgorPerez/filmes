@@ -47,6 +47,8 @@ import {
   type Target,
 } from './person-parts'
 import { MyStartSections, type MyStart } from './my-start'
+import { DeleteAccountLink } from './account-deletion'
+import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
 import { CompatibilitySection } from './person-compatibility'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
@@ -292,6 +294,7 @@ function PersonColumns({
         open={posted !== undefined && REFINE.has(posted)}
       />
       {!own && <RemovePerson slug={slug} page={page} />}
+      {own && <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />}
     </>
   )
 }
