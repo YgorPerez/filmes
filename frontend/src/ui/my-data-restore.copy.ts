@@ -42,6 +42,7 @@ export const MY_DATA_RESTORE = {
     seen: count('Já visto (com ou sem nota)', 'Já vistos (com ou sem nota)'),
     imports: count('import de outro site', 'imports de outros sites'),
     stated: count('Declarado', 'Declarados'),
+    watchlist: count('filme da sua lista', 'filmes da sua lista'),
     vetoes: count('Veto', 'Vetos'),
     adjustments: count('Ajuste', 'Ajustes'),
     groupPicks: count('Escolha de grupo', 'Escolhas de grupo'),

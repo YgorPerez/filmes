@@ -27,6 +27,7 @@ const COUNTS = {
   stated: 0,
   seen: 12,
   groupPicks: 0,
+  watchlist: 0,
   imports: 1,
   programs: 0,
 }
