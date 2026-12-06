@@ -63,8 +63,8 @@ _Evitar_: watchlist (é a lista de para ver de um serviço), lista curada (é a 
 Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público, e só com a própria Conta.
 _Evitar_: amizade, adicionar
 
-**Feed** [feed, `Feed`]:
-O que chega de quem a Pessoa segue: as entradas públicas do Diário e as Listas públicas, das mais novas para as mais velhas. Notas de um Import e o que acontece nas Sessões nunca entram.
+**Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
+O que chega de quem a Pessoa segue: as entradas públicas do Diário, no dia em que foram escritas, e as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, das mais novas para as mais velhas. Notas de um Import e o que acontece nas Sessões nunca entram.
 _Evitar_: timeline, mural
 
 **Curtida** [heart, `heart`]:
