@@ -319,7 +319,7 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>`
  * series counts for the Série na ordem (#165), so the series dump says
  * which of the two each class falls under (`?raiz`). */
 export const FILM_SERIES = 'Q24856'
-export const MEDIA_FRANCHISE = 'Q196600'
+const MEDIA_FRANCHISE = 'Q196600'
 const SERIES = [FILM_SERIES, MEDIA_FRANCHISE]
 
 const SCOPES: Readonly<Record<string, string>> = {

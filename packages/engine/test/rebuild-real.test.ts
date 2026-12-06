@@ -370,30 +370,48 @@ test('keeps only the series that is a film series', async () => {
   ).toEqual([['tt0133093', 'Q1210827']])
 })
 
-test('says whether each series falls under film series or media franchise (#165)', async () => {
+const entity = (q: string) => ({
+  type: 'uri',
+  value: `http://www.wikidata.org/entity/${q}`,
+})
+const property = (p: string) => ({
+  type: 'uri',
+  value: `http://www.wikidata.org/prop/direct/${p}`,
+})
+
+/** A recorded SPARQL dump with `edit` applied to its bindings. */
+const editedDump = (
+  file: string,
+  edit: (
+    bindings: Array<Record<string, unknown>>,
+  ) => Array<Record<string, unknown>>,
+) => {
   const recorded = JSON.parse(
-    readFileSync(join(RECORDED, 'catalogo/wikidata-series.json'), 'utf8'),
+    readFileSync(join(RECORDED, `catalogo/${file}`), 'utf8'),
   ) as { results: { bindings: Array<Record<string, unknown>> } }
-  const uri = (q: string) => ({
-    type: 'uri',
-    value: `http://www.wikidata.org/entity/${q}`,
-  })
-  const p31 = { type: 'uri', value: 'http://www.wikidata.org/prop/direct/P31' }
-  const bindings = [
-    ...recorded.results.bindings,
-    // A franchise class below Q196600.
-    { item: uri('Q1'), p: p31, valor: uri('Q2'), raiz: uri('Q196600') },
-    // A dump from before #165, without ?raiz: the root only when the class
-    // is one.
-    { item: uri('Q3'), p: p31, valor: uri('Q196600') },
-    { item: uri('Q4'), p: p31, valor: uri('Q5') },
-  ]
+  return replacing(
+    `${file}.gz`,
+    gzipSync(
+      JSON.stringify({
+        results: { bindings: edit(recorded.results.bindings) },
+      }),
+    ),
+  )
+}
+
+test('says whether each series falls under film series or media franchise (#165)', async () => {
   const query = await rebuilt(
     usePinnedDumps(
-      replacing(
-        'wikidata-series.json.gz',
-        gzipSync(JSON.stringify({ results: { bindings } })),
-      ),
+      editedDump('wikidata-series.json', (bindings) => [
+        ...bindings,
+        // A franchise class below Q196600.
+        {
+          item: entity('Q1'),
+          p: property('P31'),
+          valor: entity('Q2'),
+          raiz: entity('Q196600'),
+        },
+      ]),
     ),
   )
 
@@ -404,9 +422,78 @@ test('says whether each series falls under film series or media franchise (#165)
   ).toEqual([
     ['Q1', 'Q2', 'Q196600'],
     ['Q1210827', 'Q24856', 'Q24856'],
-    ['Q3', 'Q196600', 'Q196600'],
-    ['Q4', 'Q5', null],
   ])
+})
+
+test('refuses a series dump without ?raiz, from before #165 (#793)', async () => {
+  // The dump pinned until #793: a series whose class reaches Q24856 only
+  // through P279 (a film trilogy) would load without a root, and the Série
+  // na ordem would skip it.
+  const pinned = usePinnedDumps(
+    editedDump('wikidata-series.json', (bindings) =>
+      bindings.map((row) =>
+        Object.fromEntries(
+          Object.entries(row).filter(([key]) => key !== 'raiz'),
+        ),
+      ),
+    ),
+  )
+
+  expect(errorOf(await pinned.fixture.run(rebuild, pinned.vars))).toEqual({
+    code: 'invalid_catalog',
+    message:
+      'o dump wikidata-series.json.gz não tem a coluna ?raiz (anterior ao #165): ' +
+      'fixe-o de novo com pnpm catalog:update.',
+  })
+})
+
+test('a film trilogy, under film series only through P279, is in order (#793)', async () => {
+  // The Matrix series as a film trilogy (Q13593818), as the Godfather
+  // trilogy is, with Schindler's List (1993) invented as its first film and
+  // The Matrix (1999) its second. The dono never saw Schindler's List.
+  const pinned = usePinnedDumps((dumps) =>
+    [
+      editedDump('wikidata-series.json', () => [
+        {
+          item: entity('Q1210827'),
+          p: property('P31'),
+          valor: entity('Q13593818'),
+          raiz: entity('Q24856'),
+        },
+      ]),
+      editedDump('wikidata-conteudo.json', (bindings) =>
+        bindings.map((row) =>
+          (row['valor'] as { value: string }).value.endsWith('/Q26705935')
+            ? { ...row, valor: entity('Q1210827') }
+            : row,
+        ),
+      ),
+      editedDump('wikidata-ids.json', (bindings) => [
+        ...bindings,
+        {
+          item: entity('Q83495'),
+          p: property('P577'),
+          valor: { type: 'literal', value: '1999-03-31T00:00:00Z' },
+        },
+      ]),
+    ].reduce((list, edit) => edit(list), dumps),
+  )
+  const query = await rebuilt(pinned)
+  expect(
+    await query("SELECT raiz FROM series_de_filmes WHERE item = 'Q1210827'"),
+  ).toEqual([['Q24856']])
+
+  const films = async (seriesOrder: 'previous' | 'off') =>
+    (
+      await pinned.fixture.ok(
+        recommend({ attendees: ['dono'], seriesOrder }),
+        pinned.vars,
+      )
+    ).films.map((film) => film.title)
+
+  expect(await films('off')).toContain('The Matrix')
+  expect(await films('previous')).not.toContain('The Matrix')
+  expect(await films('previous')).toContain("Schindler's List")
 })
 
 test('the release date is the first day of the earliest year (#165)', async () => {
