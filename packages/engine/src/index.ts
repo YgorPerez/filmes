@@ -603,6 +603,13 @@ export {
   type PersonSessions,
 } from './people/directory.ts'
 export {
+  normalizeEmail,
+  ownerByEmail,
+  personByEmail,
+  personByLoginSlug,
+  type PersonLogin,
+} from './people/logins.ts'
+export {
   grantAccess,
   revokeAccess,
   type AccessResult,

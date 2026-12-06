@@ -404,8 +404,8 @@ export const appRequestOptions = (viewer: string) =>
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveSessionRequest = (request: Request) => {
-  const { owner, origin } = appPoster(request)
+export const serveSessionRequest = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
   return sessionRequestAction(request, owner, appSessions(), appNotes(), origin)
 }
 
@@ -463,7 +463,7 @@ export async function sessionEditAction(
 }
 
 /** The edit form's route for the app. */
-export const serveSessionEdit = (request: Request, id: string) => {
-  const { owner, origin } = appPoster(request)
+export const serveSessionEdit = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
   return sessionEditAction(request, id, owner, appEdits(), appNotes(), origin)
 }

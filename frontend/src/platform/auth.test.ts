@@ -3,16 +3,27 @@ import { cpSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeEngine, revokeAccess } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { Auth, authFromEnvironment } from './auth'
-import { ownersFromDataRepo } from './owners'
-import { peopleFromDataRepo } from './people-directory'
+import { ownersFromEngine } from './owners'
+import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 
 const ORIGIN = 'http://localhost:3000'
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback'
 const FIXTURE = join(import.meta.dirname, '../../../tests/fixture/dados')
+
+/** An engine with `data` as filmes-dados, for this test. */
+function engineOver(data: string) {
+  const engine = makeEngine({
+    FILMES_CONFIG: join(import.meta.dirname, '../../../config'),
+    FILMES_DADOS: data,
+    FILMES_LOCAL: join(tmpdir(), 'filmes-no-local.toml'),
+  })
+  onTestFinished(() => engine.dispose())
+  return engine
+}
 
 type Identity = { email: string; email_verified: boolean }
 
@@ -53,14 +64,15 @@ function setup(
     email_verified: true,
   }
   const google = fakeGoogle(options.identity ?? (() => identity))
+  const engine = engineOver(options.data ?? FIXTURE)
   const auth = new Auth({
     origin: ORIGIN,
     clientId: options.configured === false ? undefined : 'client',
     clientSecret: 'secret',
     databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-    owners: ownersFromDataRepo(options.data ?? FIXTURE),
+    owners: ownersFromEngine(engine),
     personByEmail: options.trakt
-      ? peopleFromDataRepo(options.data ?? FIXTURE).byEmail
+      ? (email) => peopleDirectory(engine).byEmail(email)
       : undefined,
     endpoints: {
       authorize: 'https://google.test/authorize',
@@ -165,7 +177,7 @@ describe('the Google login', () => {
     const { login, session, owner } = setup()
     const response = (await login())!
     expect(response.headers.get('location')).toBe('/')
-    expect(owner(session(response))).toEqual({
+    expect(await owner(session(response))).toEqual({
       person: 'bruno',
       name: 'Bruno',
       email: 'bruno@example.org',
@@ -249,7 +261,7 @@ describe('the Google login, off and scoped', () => {
     expect(
       (await request('/auth/callback?state=s&code=c'))!.headers.get('location'),
     ).toBe('/entrar?recusa=indisponivel')
-    expect(owner('local-session=anything')).toBeNull()
+    expect(await owner('local-session=anything')).toBeNull()
   })
 
   it('answers only under /auth/', async () => {
@@ -282,7 +294,7 @@ describe('the Trakt sign-in', () => {
     expect(response.headers.get('location')).toBe('/trakt')
     const cookie = ctx.session(response)!
     expect(cookie).toBeDefined()
-    expect(ctx.owner(cookie)).toBeNull()
+    expect(await ctx.owner(cookie)).toBeNull()
     const request = new Request(`${ORIGIN}/trakt`, { headers: { cookie } })
     expect(ctx.auth.verifiedSession(request)?.email).toBe('iara@example.org')
   })
@@ -302,13 +314,13 @@ describe('the session', () => {
     cpSync(FIXTURE, data, { recursive: true })
     const { login, session, owner } = setup({ data })
     const cookie = session((await login())!)
-    expect(owner(cookie)?.person).toBe('bruno')
+    expect((await owner(cookie))?.person).toBe('bruno')
 
     writeFileSync(
       join(data, 'people/bruno.md'),
       '---\nname: Bruno\nemail: bruno@example.org\n---\n',
     )
-    expect(owner(cookie)).toBeNull()
+    expect(await owner(cookie)).toBeNull()
   })
 
   it('ends on the web and on the MCP when an admin takes her access away (#166)', async () => {
@@ -319,7 +331,7 @@ describe('the session', () => {
     setIdentity({ email: 'vera@example.org', email_verified: true })
     const cookie = session((await login())!)
     const token = await connector()
-    expect(owner(cookie)?.person).toBe('vera')
+    expect((await owner(cookie))?.person).toBe('vera')
     expect((await auth.oauth!.verifyAccessToken(token)).extra).toMatchObject({
       owner: { person: 'vera' },
     })
@@ -337,7 +349,7 @@ describe('the session', () => {
       await engine.dispose()
     }
 
-    expect(owner(cookie)).toBeNull()
+    expect(await owner(cookie)).toBeNull()
     await expect(auth.oauth!.verifyAccessToken(token)).rejects.toThrow(
       /invalid or expired/,
     )
@@ -349,8 +361,8 @@ describe('the session, logging in and out', () => {
     const { login, session, owner } = setup()
     const first = session((await login())!)!
     const second = session((await login(first))!)
-    expect(owner(second)?.person).toBe('bruno')
-    expect(owner(first)).toBeNull()
+    expect((await owner(second))?.person).toBe('bruno')
+    expect(await owner(first)).toBeNull()
   })
 
   it('logs out only from this site', async () => {
@@ -361,7 +373,7 @@ describe('the session, logging in and out', () => {
       headers: { cookie, origin: 'https://evil.test' },
     })
     expect(elsewhere!.status).toBe(403)
-    expect(owner(cookie)).not.toBeNull()
+    expect(await owner(cookie)).not.toBeNull()
 
     const response = await request('/auth/logout', {
       method: 'POST',
@@ -371,13 +383,13 @@ describe('the session, logging in and out', () => {
     expect(response!.headers.get('set-cookie')).toMatch(
       /^local-session=; .*Max-Age=0/,
     )
-    expect(owner(cookie)).toBeNull()
+    expect(await owner(cookie)).toBeNull()
   })
 
-  it('is no one without a cookie or with an unknown one', () => {
+  it('is no one without a cookie or with an unknown one', async () => {
     const { owner } = setup()
-    expect(owner()).toBeNull()
-    expect(owner('local-session=unknown')).toBeNull()
+    expect(await owner()).toBeNull()
+    expect(await owner('local-session=unknown')).toBeNull()
   })
 })
 
@@ -388,7 +400,7 @@ describe('on https', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-      owners: ownersFromDataRepo(FIXTURE),
+      owners: ownersFromEngine(engineOver(FIXTURE)),
     })
     const response = await auth.handle(
       new Request('https://cinema.example/auth/google'),
@@ -407,7 +419,7 @@ describe('on https', () => {
       clientId: 'client',
       clientSecret: 'secret',
       databasePath: join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-      owners: ownersFromDataRepo(FIXTURE),
+      owners: ownersFromEngine(engineOver(FIXTURE)),
     })
     const response = await auth.handle(
       new Request('http://cinema.example/auth/google'),
