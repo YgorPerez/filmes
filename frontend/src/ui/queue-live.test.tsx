@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The resolution queue with the JavaScript in (#240): each form posts by
 // `fetch`, the page goes where the route answers through the router, and
 // what it says scrolls into view. The server's side is faked at its edge,

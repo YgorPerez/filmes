@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The app shell around every Dono page: the top bar with the avatar's
 // menu, the four tabs in their two places, and the push strip for an admin.
 import type { PushStatus } from '@filmes/engine'

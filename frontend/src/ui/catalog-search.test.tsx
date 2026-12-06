@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Catálogo search card (#128): a plain GET form to the page itself,
 // and the answer with the IDs to copy or to "Usar".
 import { cleanup, render, screen, within } from '@testing-library/react'
