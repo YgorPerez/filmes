@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import {
   RATING_CHOICES,
   REPORT_CHOICES,
@@ -35,6 +35,24 @@ import {
   NightRequest,
 } from './session-parts'
 
+type FeedbackScreenProps = {
+  session: string
+  page: FeedbackPage | 'unknown' | null
+  /** No open Session by that id, but a told one: what they saw (#272),
+   * and whether the Dono looking was there to correct it (#344). */
+  told?: { title: string | null; mine: boolean }
+  /** The form corrects a told Session, filled with what was told (#344). */
+  correcting?: boolean
+  editAttendees?: boolean
+  /** "Não vimos nada" comes marked: what the corrected Session told. */
+  nothing?: boolean
+  refusal?: FeedbackRefusal
+  search?: SearchAnswer | null
+  film?: string
+  draft?: FeedbackDraft | null
+  note?: string
+}
+
 /** `feedbackPath(<sessao>)`: the form that records the Session's Feedback and
  * closes it, and the satisfaction of its Presentes now. A plain POST to
  * `/feedback/<sessao>/enviar`: it works before the JavaScript. `page` is
@@ -55,34 +73,15 @@ export function FeedbackScreen({
   correcting = false,
   editAttendees = false,
   nothing = false,
-}: {
-  session: string
-  page: FeedbackPage | 'unknown' | null
-  /** No open Session by that id, but a told one: what they saw (#272),
-   * and whether the Dono looking was there to correct it (#344). */
-  told?: { title: string | null; mine: boolean }
-  /** The form corrects a told Session, filled with what was told (#344). */
-  correcting?: boolean
-  editAttendees?: boolean
-  /** "Não vimos nada" comes marked: what the corrected Session told. */
-  nothing?: boolean
-  refusal?: FeedbackRefusal
-  search?: SearchAnswer | null
-  film?: string
-  draft?: FeedbackDraft | null
-  note?: string
-}) {
-  const path = feedbackPath(session)
-  const pick = (id: string) => {
-    const params = new URLSearchParams({ filme: id })
-    if (search) params.set('buscar', search.query)
-    if (note) params.set('nota', note)
-    if (correcting) params.set('corrigir', 'sim')
-    if (editAttendees && page && page !== 'unknown')
-      for (const attendee of page.attendees)
-        params.append('presentes', attendee.person)
-    return `${path}?${params.toString()}`
-  }
+}: FeedbackScreenProps) {
+  const pick = pickHref({
+    session,
+    search,
+    note,
+    correcting,
+    attendees:
+      editAttendees && page && page !== 'unknown' ? page.attendees : [],
+  })
   return (
     <ImportsFrame back={FEEDBACK.back} backTo={sessionPath(session)}>
       {page === null ? (
@@ -109,6 +108,32 @@ export function FeedbackScreen({
       )}
     </ImportsFrame>
   )
+}
+
+/** Where "Usar" goes with a film: the form again, with the search, the
+ * note, the correction and the Presentes edited kept. */
+function pickHref({
+  session,
+  search,
+  note,
+  correcting,
+  attendees,
+}: {
+  session: string
+  search: SearchAnswer | null
+  note: string | undefined
+  correcting: boolean
+  attendees: readonly FeedbackAttendee[]
+}) {
+  return (id: string) => {
+    const params = new URLSearchParams({ filme: id })
+    if (search) params.set('buscar', search.query)
+    if (note) params.set('nota', note)
+    if (correcting) params.set('corrigir', 'sim')
+    for (const attendee of attendees)
+      params.append('presentes', attendee.person)
+    return `${feedbackPath(session)}?${params.toString()}`
+  }
 }
 
 /** No open Session to tell (#272): told already, with what they saw and
@@ -183,18 +208,7 @@ function Heading({
   )
 }
 
-function FeedbackForm({
-  session,
-  page,
-  film,
-  search,
-  draft,
-  pick,
-  refusal,
-  correcting,
-  editAttendees,
-  nothing,
-}: {
+type FeedbackFormProps = {
   session: string
   page: FeedbackPage
   film?: string
@@ -205,40 +219,52 @@ function FeedbackForm({
   correcting: boolean
   editAttendees: boolean
   nothing: boolean
-}) {
-  const { form } = FEEDBACK
+}
+
+/** The film chosen, from the page or the search, and whether it is one
+ * off the shelf. */
+function useChoice({
+  page,
+  film,
+  search,
+  nothing,
+}: Pick<FeedbackFormProps, 'page' | 'film' | 'search' | 'nothing'>) {
   const listed = shelfOf(page).some((item) => item.id === film)
   const other = !listed && (film !== undefined || search !== null)
   const [choice, setChoice] = useState(() =>
     firstChoice(page, film, other, nothing),
   )
+  // A refusal about the film goes once a film is chosen (#272).
+  const [fixed, setFixed] = useState(false)
+  const choose = (value: typeof choice) => {
+    setChoice(value)
+    setFixed(true)
+  }
+  return { other, choice, choose, fixed }
+}
+
+function FeedbackForm(props: FeedbackFormProps) {
+  const { session, page, film, search, draft, pick, refusal, correcting } =
+    props
+  const { other, choice, choose, fixed } = useChoice(props)
   const { refused, alert, onAnswer } = useRefusalInPlace(
     refusal,
     refusalOn(isFeedbackRefusal, feedbackPath(session)),
   )
   const { onSubmit, busy, failed } = useFetchForm(onAnswer)
-  // A refusal about the film goes once a film is chosen (#272).
-  const [fixed, setFixed] = useState(false)
-  const alone = page.attendees.length === 1
   return (
     <form
       method="post"
       action={`/feedback/${encodeURIComponent(session)}/enviar`}
-      aria-label={form.label}
+      aria-label={FEEDBACK.form.label}
       className="group/feedback flex flex-col gap-3xl"
       onSubmit={onSubmit}
     >
-      {/* Enter in any field sends the form: the first submit button is the
-          one Enter presses. With a search not run yet in its field, the
-          server searches instead (`searchAsked`). */}
-      <button type="submit" name="tecla" value="enter" hidden>
-        {form.submit}
-      </button>
-      {correcting && <input type="hidden" name="corrigir" value="sim" />}
-      {editAttendees &&
-        page.attendees.map(({ person }) => (
-          <input key={person} type="hidden" name="presentes" value={person} />
-        ))}
+      <HiddenFields
+        page={page}
+        correcting={correcting}
+        editAttendees={props.editAttendees}
+      />
       {refused && !(fixed && FILM_REFUSALS.has(refused)) && (
         <div ref={alert}>
           <Alert>{FEEDBACK.refusals[refused]}</Alert>
@@ -252,39 +278,79 @@ function FeedbackForm({
         search={search}
         pick={pick}
         choice={choice}
-        onChoose={(value) => {
-          setChoice(value)
-          setFixed(true)
-        }}
+        onChoose={choose}
       />
 
-      {/* The reactions once a film is chosen, before the JavaScript too;
-          none for "não vimos nada". */}
-      <fieldset
-        disabled={choice === 'nada'}
-        className="hidden min-w-0 group-has-[input[name=filme]:checked]/feedback:block group-has-[input[value=nada]:checked]/feedback:hidden"
-      >
-        <Section
-          id="reacoes"
-          title={form.reactions(alone)}
-          lead={form.reactionsLead(alone)}
-        >
-          <div className="flex flex-col">
-            {page.attendees.map((attendee, index) => (
-              <Reaction
-                key={attendee.person}
-                attendee={attendee}
-                index={index}
-                kept={draft?.[attendee.person]}
-              />
-            ))}
-          </div>
-        </Section>
-      </fieldset>
+      <Reactions page={page} draft={draft} none={choice === 'nada'} />
 
-      {!alone && <Satisfaction page={page} />}
+      {page.attendees.length > 1 && <Satisfaction page={page} />}
       <SendBar busy={busy !== null} correcting={correcting} />
     </form>
+  )
+}
+
+/** Enter in any field sends the form: the first submit button is the one
+ * Enter presses. With a search not run yet in its field, the server
+ * searches instead (`searchAsked`). The correction and the Presentes
+ * edited go hidden. */
+function HiddenFields({
+  page,
+  correcting,
+  editAttendees,
+}: {
+  page: FeedbackPage
+  correcting: boolean
+  editAttendees: boolean
+}) {
+  return (
+    <>
+      <button type="submit" name="tecla" value="enter" hidden>
+        {FEEDBACK.form.submit}
+      </button>
+      {correcting && <input type="hidden" name="corrigir" value="sim" />}
+      {editAttendees &&
+        page.attendees.map(({ person }) => (
+          <input key={person} type="hidden" name="presentes" value={person} />
+        ))}
+    </>
+  )
+}
+
+/** The reactions once a film is chosen, before the JavaScript too; none
+ * for "não vimos nada". */
+function Reactions({
+  page,
+  draft,
+  none,
+}: {
+  page: FeedbackPage
+  draft: FeedbackDraft | null
+  none: boolean
+}) {
+  const { form } = FEEDBACK
+  const alone = page.attendees.length === 1
+  return (
+    <fieldset
+      disabled={none}
+      className="hidden min-w-0 group-has-[input[name=filme]:checked]/feedback:block group-has-[input[value=nada]:checked]/feedback:hidden"
+    >
+      <Section
+        id="reacoes"
+        title={form.reactions(alone)}
+        lead={form.reactionsLead(alone)}
+      >
+        <div className="flex flex-col">
+          {page.attendees.map((attendee, index) => (
+            <Reaction
+              key={attendee.person}
+              attendee={attendee}
+              index={index}
+              kept={draft?.[attendee.person]}
+            />
+          ))}
+        </div>
+      </Section>
+    </fieldset>
   )
 }
 
@@ -367,18 +433,13 @@ function FilmChoice({
 }) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
-  const live = useHydrated()
-  const selected =
-    search && 'found' in search
-      ? search.found.films.find((item) => item.id === film)
-      : undefined
-  // The title of the film the field holds, until the Dono types over it.
-  const [title, setTitle] = useState(other ? selected?.title : undefined)
-  const take = (picked: { id: string; label: string }) => {
-    const inList = shelfOf(page).some((item) => item.id === picked.id)
-    onChoose(inList ? picked.id : 'outro')
-    setTitle(inList ? undefined : picked.label)
-  }
+  const { title, setTitle, take } = useOtherFilm({
+    page,
+    film,
+    other,
+    search,
+    onChoose,
+  })
   const radio = (value: string) => ({
     type: 'radio' as const,
     shape: 'row' as const,
@@ -393,45 +454,118 @@ function FilmChoice({
     <Section id="filme" title={form.film(alone)}>
       <fieldset className="group/film flex min-w-0 flex-col gap-sm">
         <legend className="sr-only">{form.film(alone)}</legend>
-        {page.recommendation.map((item) => (
-          <Option key={item.id} {...radio(item.id)}>
-            <span className="flex items-center gap-md">
-              <PriceSticker compact>{item.position}</PriceSticker>
-              <span className="font-display text-row-title">{item.title}</span>
-              <Stars stars={page.stars[item.id]} />
-            </span>
-          </Option>
-        ))}
-        {page.earlier.length > 0 && (
-          <p className="pt-sm text-meta font-semibold text-ink-2">
-            {form.earlier}
-          </p>
-        )}
-        {page.earlier.map((item) => (
-          <Option key={item.id} {...radio(item.id)}>
-            <span className="flex items-center gap-md">
-              <span className="font-display text-row-title">{item.title}</span>
-              <Stars stars={page.stars[item.id]} />
-            </span>
-          </Option>
-        ))}
+        <ShelfOptions page={page} radio={radio} />
         <Option {...radio('outro')}>{form.other}</Option>
-        <div className="hidden flex-col gap-sm rounded-field border border-rule bg-surface-2 p-lg group-has-[input[value=outro]:checked]/film:flex">
-          {title && <p className="font-semibold">{title}</p>}
-          <SessionFilmLookup
-            name="busca"
-            label={form.search}
-            value={other ? (film ?? search?.query) : undefined}
-            answer={search}
-            pick={pick}
-            onPick={live ? take : undefined}
-            fill
-            onType={() => setTitle(undefined)}
-          />
-        </div>
+        <OtherFilm
+          title={title}
+          value={other ? (film ?? search?.query) : undefined}
+          search={search}
+          pick={pick}
+          take={take}
+          onType={() => setTitle(undefined)}
+        />
         <Option {...radio('nada')}>{form.nothing(alone)}</Option>
       </fieldset>
     </Section>
+  )
+}
+
+/** The title of the film the search field holds, until the Dono types
+ * over it; a film picked off the shelf is chosen there. */
+function useOtherFilm({
+  page,
+  film,
+  other,
+  search,
+  onChoose,
+}: {
+  page: FeedbackPage
+  film: string | undefined
+  other: boolean
+  search: SearchAnswer | null
+  onChoose: (value: string) => void
+}) {
+  const selected =
+    search && 'found' in search
+      ? search.found.films.find((item) => item.id === film)
+      : undefined
+  const [title, setTitle] = useState(other ? selected?.title : undefined)
+  const take = (picked: { id: string; label: string }) => {
+    const inList = shelfOf(page).some((item) => item.id === picked.id)
+    onChoose(inList ? picked.id : 'outro')
+    setTitle(inList ? undefined : picked.label)
+  }
+  return { title, setTitle, take }
+}
+
+/** "Outro filme": the Catálogo search, under the title picked. */
+function OtherFilm({
+  title,
+  value,
+  search,
+  pick,
+  take,
+  onType,
+}: {
+  title: string | undefined
+  value: string | undefined
+  search: SearchAnswer | null
+  pick: (id: string) => string
+  take: (picked: { id: string; label: string }) => void
+  onType: () => void
+}) {
+  const live = useHydrated()
+  return (
+    <div className="hidden flex-col gap-sm rounded-field border border-rule bg-surface-2 p-lg group-has-[input[value=outro]:checked]/film:flex">
+      {title && <p className="font-semibold">{title}</p>}
+      <SessionFilmLookup
+        name="busca"
+        label={FEEDBACK.form.search}
+        value={value}
+        answer={search}
+        pick={pick}
+        onPick={live ? take : undefined}
+        fill
+        onType={onType}
+      />
+    </div>
+  )
+}
+
+/** The films of the Cartaz, numbered, then the ones of earlier
+ * versions. */
+function ShelfOptions({
+  page,
+  radio,
+}: {
+  page: FeedbackPage
+  radio: (value: string) => Omit<ComponentProps<typeof Option>, 'children'>
+}) {
+  return (
+    <>
+      {page.recommendation.map((item) => (
+        <Option key={item.id} {...radio(item.id)}>
+          <span className="flex items-center gap-md">
+            <PriceSticker compact>{item.position}</PriceSticker>
+            <span className="font-display text-row-title">{item.title}</span>
+            <Stars stars={page.stars[item.id]} />
+          </span>
+        </Option>
+      ))}
+      {page.earlier.length > 0 && (
+        <p className="pt-sm text-meta font-semibold text-ink-2">
+          {FEEDBACK.form.earlier}
+        </p>
+      )}
+      {page.earlier.map((item) => (
+        <Option key={item.id} {...radio(item.id)}>
+          <span className="flex items-center gap-md">
+            <span className="font-display text-row-title">{item.title}</span>
+            <Stars stars={page.stars[item.id]} />
+          </span>
+        </Option>
+      ))}
+    </>
   )
 }
 
