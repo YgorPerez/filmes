@@ -156,6 +156,8 @@ type PersonScreenProps = {
   pending?: number
   /** On Meu gosto, her genres and directors. */
   taste?: TasteSummary | null
+  /** On Meu gosto, the switch of her Perfil (#594); none without a Conta. */
+  profile?: ReactNode
   /** Before the JavaScript, the item open for editing (`?editar=`). */
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
@@ -184,6 +186,7 @@ export function PersonScreen({
   trakt = null,
   pending = 0,
   taste = null,
+  profile,
   editing,
   saved,
 }: PersonScreenProps) {
@@ -216,6 +219,7 @@ export function PersonScreen({
                 trakt={trakt}
                 pending={pending}
                 taste={taste}
+                profile={profile}
               />
             </EditingItem>
           </ActionForms>
@@ -233,6 +237,7 @@ type PersonColumnsProps = {
   trakt: TraktState
   pending: number
   taste: TasteSummary | null
+  profile?: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -250,6 +255,7 @@ function PersonColumns({
   trakt,
   pending,
   taste,
+  profile,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -273,6 +279,7 @@ function PersonColumns({
             pending={pending}
             taste={taste}
             notes={notes}
+            profile={profile}
           />
         ) : (
           <>
@@ -307,6 +314,7 @@ function OwnColumns({
   pending,
   taste,
   notes,
+  profile,
 }: {
   slug: string
   page: PersonPage
@@ -314,6 +322,7 @@ function OwnColumns({
   pending: number
   taste: TasteSummary | null
   notes: ReactNode
+  profile?: ReactNode
 }) {
   return (
     <>
@@ -327,6 +336,7 @@ function OwnColumns({
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
+        {profile}
       </div>
     </>
   )

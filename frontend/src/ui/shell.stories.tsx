@@ -3,7 +3,7 @@
 import type { PushStatus } from '@filmes/engine'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { AppShell } from './shell'
+import { AppShell, OutsideShell } from './shell'
 
 const FAILING: PushStatus = {
   enabled: true,
@@ -61,5 +61,25 @@ export const AdminWithFailingPush: Story = {
     )
     const row = canvas.getByRole('link', { name: /^Operações/ })
     await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+  },
+}
+
+/** A public page a visitor reads (the Perfil, #594): "filmes" and Entrar,
+ * none of the Dono's tabs nor her avatar. */
+export const OutsideWithSignIn: Story = {
+  render: () => (
+    <OutsideShell signIn>
+      <main className="p-2xl">Uma página pública.</main>
+    </OutsideShell>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('link', { name: 'Entrar' })).toHaveAttribute(
+      'href',
+      '/entrar',
+    )
+    await expect(
+      canvas.queryByRole('navigation', { name: 'Seções' }),
+    ).toBeNull()
   },
 }
