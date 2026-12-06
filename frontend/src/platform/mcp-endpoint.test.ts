@@ -32,6 +32,7 @@ import { mcpHandler, mcpRequest } from './mcp-endpoint'
 /** The web login's accounts: the MCP's login goes by the Donos alone. */
 const NO_ACCOUNTS = {
   signIn: async () => null,
+  signUpsPerHour: async () => null,
   login: async () => null,
   idByEmail: async () => null,
 }

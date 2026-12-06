@@ -3,10 +3,12 @@
 // fixture's Donos (Bruno, Vera) keep what they had: their first login links
 // the account to their Pessoa and keeps every Pessoa of the moment.
 
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   accountAccess,
   accountLogin,
+  grantAccess,
   readPeople,
   revokeAccess,
   signIn,
@@ -116,6 +118,31 @@ describe('the Donos of before sign-up', () => {
     expect(
       access.filter((a) => a.role === 'keeper').map((a) => a.person),
     ).toEqual(people.filter((p) => p !== 'vera').sort())
+  })
+
+  test('users.sqlite from before #815 knows its Donos of before sign-up', async () => {
+    const fixture = useFixture()
+    const people = (await fixture.ok(readPeople)).map((p) => p.slug)
+    await account(fixture, google('g-vera', 'vera@example.org'))
+    await account(fixture, google('g-ana', 'ana@example.org', 'Ana'))
+    // The file as it was before the migration that marks them.
+    const db = new DatabaseSync(fixture.usersDb)
+    db.exec(
+      'ALTER TABLE accounts DROP COLUMN before_sign_up; DELETE FROM schema_migrations WHERE version = 3; PRAGMA user_version = 2',
+    )
+    db.close()
+    await fixture.ok(
+      grantAccess({ person: 'iara', email: 'iara@example.org' }),
+      {},
+      { owner: 'bruno' },
+    )
+
+    const iara = await account(fixture, google('g-iara', 'iara@example.org'))
+
+    const kept = (await fixture.ok(accountAccess(iara.account)))
+      .filter((a) => a.role === 'keeper')
+      .map((a) => a.person)
+    expect(kept).toEqual(people.filter((p) => p !== 'iara').sort())
   })
 
   test('a Dono whose Pessoa is already an account is not linked again', async () => {
