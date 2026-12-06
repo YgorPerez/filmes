@@ -27,6 +27,7 @@ export type ReadField =
   | 'count'
   | 'by'
   | 'preset'
+  | 'panel'
 
 /** The fields of a recommendation request a sentence can fill, with the
  * same names and values: what one item read, or a whole reading. */
@@ -51,6 +52,7 @@ export type ReadFields = Partial<
     | 'tags'
     | 'onlyTags'
     | 'similar'
+    | 'panel'
   >
 >
 
