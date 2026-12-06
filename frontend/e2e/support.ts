@@ -102,6 +102,18 @@ export function makeBrunoAdmin() {
     writeFileSync(file, text.replace(/^---\n/, '---\nadmin: true\n'))
 }
 
+/** Lets a Conta keep `open` Sessions open on the copy, for a file whose
+ * tests open more of them as Bruno than `[quotas] open_sessions` and leave
+ * them open. The engine's tests check the quota itself. */
+export function roomForOpenSessions(open: number) {
+  const file = join(engineRoot(), 'config/limits.toml')
+  const text = readFileSync(file, 'utf8')
+  writeFileSync(
+    file,
+    text.replace(/^open_sessions = \d+$/m, `open_sessions = ${open}`),
+  )
+}
+
 /** `loginAs` Bruno. */
 export const loginAsBruno = (page: Page) => loginAs(page, 'bruno@example.org')
 
@@ -125,8 +137,13 @@ export async function snap(
 export const section = (page: Page, name: string) =>
   page.getByRole('region', { name, exact: true })
 
-/** What the last action did (`role="status"`). */
-export const notice = (page: Page) => page.getByRole('status')
+/** What the last action did (`role="status"`), not the state line beside a
+ * switch (the push switch on Meu gosto says whether this device gets
+ * avisos, also as a status). */
+export const notice = (page: Page) =>
+  page
+    .getByRole('status')
+    .and(page.locator(':not([role="switch"] ~ [role="status"])'))
 
 /** A new Casa of Bruno's, named `name`, with `members` checked; logs Bruno
  * in and gives the Casa's slug, from its page. */
