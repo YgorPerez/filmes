@@ -16,14 +16,14 @@ export const RECORDS = 'tracking-prod-records.csv'
 const RECORDS_V2 = 'tracking-prod-records-v2.csv'
 const RATINGS = /^ratings-[a-z0-9-]*votes\.csv$/
 export const MOVIES = 'movies.json'
-const SHOWS = 'shows.json'
+export const SHOWS = 'shows.json'
 
 export const TCONST = /^tt[0-9]+$/
 const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/
 
 export const invalid = (message: string) => engineError('invalid_file', message)
 
-const baseName = (path: string): string => path.split('/').at(-1) ?? path
+export const baseName = (path: string): string => path.split('/').at(-1) ?? path
 
 /** A calendar day written as `YYYY-MM-DD`. */
 const isDay = (text: string): boolean => {
