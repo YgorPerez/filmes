@@ -28,7 +28,8 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
   src/compat/              as regras de texto, número e ordem do motor antigo que a saída mantém
   src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<campo>.ts, vocabulário em config/request_reading.toml
-  src/<área>/              o resto: people, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult, data
+  src/data/                o `DataStore`, a costura de todo dado de usuário (a pasta filmes-dados ou `users.sqlite`, ADR 0010), e as migrações de `users.sqlite` em users-schema/
+  src/<área>/              o resto: people, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult
   test/                    Vitest pela costura de test/fixture.ts; o global-setup monta a fixture com o `rebuild` do motor
     **/__snapshots__/      saídas inteiras gravadas do motor em Python antes de ele sair (test/expected.ts)
     **/golden/             vetores de ouro (*.jsonl.gz) do Python, gravados uma vez
@@ -69,7 +70,7 @@ Adaptado do `AGENTS.md` do pesquisa-relacionamentos.
 1. **Um push no ramo padrão publica o site.** Com o deploy do #79, o GitHub Actions publica em `cinema.temestudo.cloud` a cada push no `master`. Dê push no `master` só quando o usuário pedir; trabalho de ticket vai para o ramo `ticket/*`.
 2. **O checkout principal é compartilhado.** Outras sessões trabalham nele enquanto você trabalha. Lá, nunca troque de ramo, nunca `git add -A` (adicione por caminho) e nunca reformate arquivo que você não tocou. Trabalhe num worktree.
 3. **Matar por padrão.** Pare só o PID que você guardou ao subir, ou o dono da porta do seu worktree. Nunca pare `node`, `vite` ou Chrome por nome ou padrão (`pkill`, `killall`): outras sessões rodam os seus.
-4. **Segredos e dados privados.** O filmes-dados é privado (gosto e e-mail de Pessoas reais), e a deploy key dele, as chaves `FILMES_*_CHAVE`, `config/local.toml`, o cliente OAuth do Google e o acesso à VPS são segredos. Nunca os leia para um log, um commit ou um comentário, e nunca troque um secret do GitHub sem perguntar. Teste e experimento usam `tests/fixture/dados` ou uma cópia; só a VPS escreve no filmes-dados (ADR 0005).
+4. **Segredos e dados privados.** O filmes-dados e o `users.sqlite` são privados (gosto e e-mail de Pessoas reais), e a deploy key dele, as chaves `FILMES_*_CHAVE`, `config/local.toml`, o cliente OAuth do Google e o acesso à VPS são segredos. Nunca os leia para um log, um commit ou um comentário, e nunca troque um secret do GitHub sem perguntar. O mesmo vale para `users.sqlite`, que guarda as Contas e, com `FILMES_DATA_STORE=sqlite`, o dado de usuário que o filmes-dados guardava. Teste e experimento usam `tests/fixture/dados` ou uma cópia; dado de usuário só se lê e escreve pelo `DataStore`, e só a VPS escreve no de verdade (ADR 0010).
 
 ## Verificar
 
