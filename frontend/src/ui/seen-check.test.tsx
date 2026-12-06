@@ -15,6 +15,12 @@ it("posts each Presente's marks with her slug, and a Nota only once marked", asy
   render(<SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" />)
   const form = screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })
   expect(form.getAttribute('action')).toBe('/sessoes/s/vistos')
+  // Folded under her line until the Dono opens it.
+  const fold = form.closest('details')!
+  expect(fold.open).toBe(false)
+  expect(fold.querySelector('summary')?.textContent).toBe(
+    SEEN_CHECK.summary('Teo', 5),
+  )
   expect(
     form.querySelector<HTMLInputElement>('input[name="presente"]')?.value,
   ).toBe('teo')
@@ -54,7 +60,9 @@ it('on the link, her own grid carries the link and no name over it', () => {
   expect(
     form.querySelector<HTMLInputElement>('input[name="chave"]')?.value,
   ).toBe('k')
-  expect(screen.queryByRole('heading', { name: 'Teo' })).toBeNull()
+  expect(screen.getByText(SEEN_CHECK.showOwn(5))).toBeTruthy()
+  // A failed post comes back open.
+  expect(form.closest('details')?.open).toBe(true)
   expect(screen.getByText(SEEN_CHECK.lead(true))).toBeTruthy()
   expect(screen.getByText(SEEN_CHECK.failed)).toBeTruthy()
 })

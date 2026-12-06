@@ -8,6 +8,11 @@ export const SEEN_CHECK = {
     self
       ? 'Toque nos filmes que você já viu. Eles saem da lista desta Sessão; a nota é opcional.'
       : 'Quem tem poucas notas: toque nos filmes que cada um já viu. Eles saem da lista, e o resto fica no lugar. A nota é opcional.',
+  /** The folded grid's line, on the Session's page and on the link. */
+  summary: (name: string, count: number) =>
+    `${name}: ${count === 1 ? '1 filme' : `${count} filmes`} para marcar`,
+  showOwn: (count: number) =>
+    count === 1 ? 'Mostrar o filme' : `Mostrar os ${count} filmes`,
   legend: (name: string) => `Filmes que ${name} já viu`,
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,

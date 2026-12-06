@@ -59,7 +59,7 @@ const field = (form: FormData, name: string) => {
 
 /** The marked films (`filme`), each with its Nota (`nota-<id>`) when
  * one was chosen. */
-export function markedFilms(form: FormData): SeenFilm[] {
+function markedFilms(form: FormData): SeenFilm[] {
   return form
     .getAll('filme')
     .filter((film): film is string => typeof film === 'string')

@@ -50,6 +50,14 @@ async function expectGone(session: string, marked: ReadonlyArray<string>) {
   }).toPass()
 }
 
+/** Opens the folded grid by its line, until the grid shows. */
+async function unfold(page: Page, line: RegExp, grid: Locator) {
+  await expect(async () => {
+    if (!(await grid.isVisible())) await page.getByText(line).click()
+    await expect(grid).toBeVisible({ timeout: 1000 })
+  }).toPass()
+}
+
 const linkFor = async (page: Page, person: string) => {
   await page.getByLabel('Mais ações da Sessão').click()
   const shared = await page
@@ -70,7 +78,8 @@ test('the Dono marks three films Teo has seen and the next version has none of t
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
   const grid = page.getByRole('form', { name: 'Filmes que Teo já viu' })
-  await expect(grid).toBeVisible()
+  await expect(grid).toBeHidden()
+  await unfold(page, /^Teo: \d+ filmes para marcar$/u, grid)
   await snap(page, info, 'quem-ja-viu-antes')
 
   await markAndSend(grid, opened.films)
@@ -106,7 +115,7 @@ test('Quim marks three films on the Session link and the next version has none o
     const quim = await guest.newPage()
     await quim.goto(href)
     const grid = quim.getByRole('form', { name: 'Filmes que Quim já viu' })
-    await expect(grid).toBeVisible()
+    await unfold(quim, /^Mostrar os \d+ filmes$/u, grid)
     await snap(quim, info, 'quem-ja-viu-link-antes')
 
     await markAndSend(grid, opened.films)
