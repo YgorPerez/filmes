@@ -136,6 +136,17 @@ export default defineTool({
         'com session: filmes que o Dono trocou, gravados como Trocados da Sessão antes de refazer; não voltam mais nela. ' +
           '"Nenhum desses, quero outros" no chat: passe todos os da tela',
       ),
+    nominate: z
+      .object({
+        person: person.describe('o Presente que indica (slug)'),
+        film: imdbId.describe('o filme indicado (tt... do IMDb)'),
+      })
+      .optional()
+      .describe(
+        'com session: um Presente indica um filme para a Sessão. Se passa nos Vetos de todos e nas Restrições, entra logo depois ' +
+          'dos mantidos (sem tirar nenhum) com a linha "indicado por X" em `filmLines` e `nominatedBy` no filme; não é Fato nem grava gosto. ' +
+          'Se não passa, nada muda e o erro diz por quê. Uma indicação aberta por Presente na Sessão: a nova substitui a dela, e os refazeres seguintes a mantêm',
+      ),
     refillComments: z
       .array(z.string())
       .optional()
@@ -220,6 +231,13 @@ export default defineTool({
         '"só terror", "só comédia", "quero terror mesmo": os únicos Climas do vocabulário de moods. Fica só o ' +
           'filme de um dos gêneros do IMDb do Clima (assustador é Horror, tenso é Thriller), ou, no Clima sem ' +
           'gênero do IMDb, de uma Tag própria dele. Ponha o mesmo Clima em moods para ele também puxar a ordem',
+      ),
+    watchlistOnly: z
+      .boolean()
+      .optional()
+      .describe(
+        '"das nossas listas", "da watchlist": fica só o filme que está na watchlist de algum Presente ' +
+          '(Letterboxd, Trakt, Simkl ou TV Time, a do import mais recente); o filme que ela já viu sai da lista dela',
       ),
     similar: z
       .array(imdbId)
