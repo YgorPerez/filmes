@@ -32,7 +32,9 @@ export const FourFilms: Story = {
   args: { favorites: FOUR },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Cidade de Vidro (2018)')).toBeVisible()
+    // The title shows on the slip and again in the editor's list.
+    const [shown] = canvas.getAllByText('Cidade de Vidro (2018)')
+    await expect(shown).toBeVisible()
   },
 }
 
