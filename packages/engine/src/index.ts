@@ -488,6 +488,15 @@ export {
   type NewPerson,
 } from './people/people.ts'
 export {
+  watchlistAdd,
+  watchlistRemove,
+  type WatchlistAddInput,
+  type WatchlistEntryJson,
+  type WatchlistInput,
+  type WatchlistResult,
+} from './people/watchlist-edit.ts'
+export type { WatchlistEntry } from './people/watchlist.ts'
+export {
   adjustmentJson,
   openQuestionJson,
   personCreate,
