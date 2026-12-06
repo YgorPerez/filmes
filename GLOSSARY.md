@@ -104,7 +104,7 @@ Um nome fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") com
 _Evitar_: preset, modelo, atalho
 
 **Painel** [panel, `Panel`, `panelSliders`]:
-As réguas de 5 passos do pedido, como as do DJ do Wave (mapa #455): Conhecido ↔ Desconhecido e as que vierem. Cada régua [slider, `SliderName`] de `config/panel.toml` dá o rótulo e o número de cada passo e o passo padrão; o número só empurra a ordem, nunca tira filme. A versão da Sessão guarda em `context.panel` só os passos fora do padrão (#481).
+As réguas de 5 passos do pedido, como as do DJ do Wave (mapa #455): Conhecido ↔ Desconhecido, Leve ↔ Pesado e as que vierem. Cada régua [slider, `SliderName`] de `config/panel.toml` dá o rótulo e o número de cada passo e o passo padrão; o número só empurra a ordem, nunca tira filme. A versão da Sessão guarda em `context.panel` só os passos fora do padrão (#481).
 _Evitar_: DJ, filtros, sliders
 
 **Grade de sementes** [seed grid, `seedGrid`, `SeedTile`, `expandSeed`]:
