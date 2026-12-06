@@ -197,6 +197,24 @@ describe('the cinema.temestudo.cloud vhost, its uploads and files', () => {
     )
   })
 
+  test('the service worker and the manifest always go back to the app (#576)', () => {
+    const https = servers.find((s) =>
+      named(s.children, 'listen').some((l) => l.args.includes('ssl')),
+    )
+    const pwa = named(https?.children, 'location').find(
+      (l) => l.args[0] === '~' && new RegExp(l.args[1]).test('/sw.js'),
+    )
+    const pattern = new RegExp(pwa?.args[1] ?? '^$')
+    expect(pattern.test('/manifest.webmanifest')).toBe(true)
+    expect(pattern.test('/sw.jsx')).toBe(false)
+    expect(named(pwa?.children, 'include').map((d) => d.args[0])).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
+    expect(named(pwa?.children, 'add_header').map((d) => d.args)).toEqual([
+      ['Cache-Control', 'no-cache', 'always'],
+    ])
+  })
+
   test('the deploy installs every file here, each under a filmes name', () => {
     expect(HOST_CONFIG.map(([name]) => name).sort()).toEqual([
       'filmes.conf',
