@@ -274,6 +274,7 @@ export {
   type SessionRef,
   type SessionSummary,
 } from './sessions/open.ts'
+export { staleSessions, type StaleSession } from './sessions/stale.ts'
 export {
   openSessionFront,
   recommendSession,
@@ -281,6 +282,7 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
+export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
 export {
   guestImportAuthor,
   joinSession,
