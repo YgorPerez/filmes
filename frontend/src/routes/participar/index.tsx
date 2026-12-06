@@ -3,6 +3,8 @@ import { guestImportPath } from '#/content/guest-link'
 import { pairwisePath } from '#/content/pairwise-address'
 import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
+import { reminderLink } from '#/ui/push-client'
+import { PushOffer } from '#/ui/push-offer'
 import { LinkFilms } from '#/ui/session-link'
 
 export const Route = createFileRoute('/participar/')({
@@ -14,6 +16,8 @@ function SessionLinkFilms() {
   const search = Route.useSearch()
   const selected = participation?.selected
   if (!participation || !selected || !search.chave) return null
+  // Once her Votos are in, or Hoje é este is out (#583).
+  const remind = reminderLink(participation, search.chave)
   return (
     <>
       <LinkFilms
@@ -28,6 +32,7 @@ function SessionLinkFilms() {
           selected.person,
         )}
       />
+      {remind && <PushOffer link={remind} />}
       {/* A guest brings her own Letterboxd or Trakt (#399). */}
       {selected.guest && (
         <GuestTasteInvite
