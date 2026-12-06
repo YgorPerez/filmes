@@ -5,7 +5,7 @@ import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { GROUP_PICK } from './group-pick.copy'
 import type { PairwiseLink } from './pairwise'
-import { FilmCover } from './session-link'
+import { FilmCover } from './kit/film-cover'
 
 /** One group: a checkbox with the group's name, its labels and its three
  * tapes, each over its title. The whole card is the checkbox's label, so a

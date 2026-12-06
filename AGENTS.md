@@ -108,6 +108,8 @@ Uma mudança em `packages/engine/src/rebuild/schema/*.sql` muda o `SCHEMA_VERSIO
 
 Para brincar com a fixture, os testes já montam o banco: `useFixture()` no Vitest e, no app, o `frontend/playwright.config.ts` mostra as variáveis que sobem o app sobre ela.
 
+`FILMES_DATA_STORE=sqlite` guarda os documentos de filmes-dados em `FILMES_USERS_DB` (ou `<banco>-users.sqlite`), não na pasta em git (#465). O padrão continua `git`, e as suítes do motor e do MCP rodam nos dois.
+
 As fontes sob demanda leem a chave de `FILMES_OMDB_CHAVE`, `FILMES_DDD_CHAVE` e `FILMES_TMDB_CHAVE`; sem chave, a Recomendação sai com um aviso em `warnings`. As respostas ficam 30 dias em `FILMES_CACHE` (ou `<banco>-cache.sqlite`), que o `rebuild` não apaga. Com `FILMES_GRAVACOES=tests/fixture/gravacoes`, as fontes leem respostas gravadas em vez da rede, como nos testes. Falha passageira é tentada até 3 vezes; se persistir, a fonte fica desligada até o fim da execução.
 
 Um erro do motor sai como `{"error": {"code", "message"}}`, com código de saída diferente de 0; código 2 é uso inválido (`invalid_usage`).

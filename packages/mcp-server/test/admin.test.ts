@@ -1,19 +1,19 @@
 // The admin tools (#110): `consult` (the old servidor.test's two cases) and
 // `evaluate` (avaliar.test), only for a Pessoa with `admin: true`.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'vite-plus/test'
 import { ADMIN_ONLY } from '../src/server.ts'
-import { useFixture, type Fixture } from '../../engine/test/fixture.ts'
+import { doc, useFixture, type Fixture } from '../../engine/test/fixture.ts'
 import { connect } from './connect.ts'
 
 /** Gives the Pessoa `admin: true` in her file. */
 const makeAdmin = (fixture: Fixture, slug: string) => {
-  const file = join(fixture.data, 'people', `${slug}.md`)
-  writeFileSync(
+  const file = doc('people', `${slug}.md`)
+  fixture.docs.write(
     file,
-    readFileSync(file, 'utf8').replace(/^---\n/, '---\nadmin: true\n'),
+    fixture.docs.read(file).replace(/^---\n/, '---\nadmin: true\n'),
   )
 }
 
@@ -60,10 +60,10 @@ describe('consult', () => {
   test('with no Dono in the data and no login, no one is admin', async () => {
     const fixture = useFixture()
     makeAdmin(fixture, 'bruno')
-    const bruno = join(fixture.data, 'people', 'bruno.md')
-    writeFileSync(
+    const bruno = doc('people', 'bruno.md')
+    fixture.docs.write(
       bruno,
-      readFileSync(bruno, 'utf8').replace(/^owner: true\n/m, ''),
+      fixture.docs.read(bruno).replace(/^owner: true\n/m, ''),
     )
 
     assert.deepEqual(
