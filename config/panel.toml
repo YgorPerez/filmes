@@ -24,3 +24,22 @@ steps = [
   { label = "desconhecido", value = -1 },
   { label = "bem desconhecido", value = -2 },
 ]
+
+# Bônus pelo ano do filme (#486): o número positivo puxa os novos, o
+# negativo os clássicos, e o bônus é weight vezes o número. O primeiro ano
+# de new_from e de classic_until vale para o passo ±1, o segundo para o ±2;
+# os rótulos dizem os mesmos anos. Filme sem ano não ganha nada. Nunca tira
+# filme; a Restrição de ano continua como está.
+[era]
+label = "Novo ↔ Clássico"
+default = 3
+steps = [
+  { label = "de 2015 pra cá", value = 2 },
+  { label = "de 2000 pra cá", value = 1 },
+  { label = "tanto faz", value = 0 },
+  { label = "até 1999", value = -1 },
+  { label = "até 1979", value = -2 },
+]
+weight = 0.1
+new_from = [2000, 2015]
+classic_until = [1999, 1979]
