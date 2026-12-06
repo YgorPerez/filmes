@@ -909,3 +909,15 @@ export {
   type DiaryRemoveResult,
 } from './social/diary.ts'
 export type { DiaryEntry } from './social/diary-file.ts'
+export {
+  FOLLOW_PAGE_SIZE,
+  follow,
+  followers,
+  following,
+  unfollow,
+  type FollowInput,
+  type FollowList,
+  type FollowListInput,
+  type FollowPerson,
+  type FollowResult,
+} from './social/follows.ts'
