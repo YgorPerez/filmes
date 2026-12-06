@@ -19,7 +19,7 @@ type Options = {
 
 /** The path as the log writes it: a Stremio add-on path (#698) carries its
  * token in the second segment, which becomes `-`. */
-const loggedPath = (url: string) =>
+export const loggedPath = (url: string) =>
   new URL(url).pathname.replace(/^\/stremio\/[^/]*/, '/stremio/-')
 
 /** Wraps the server's `fetch`. `rest` are the options Start passes after the
