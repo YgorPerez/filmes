@@ -7,6 +7,7 @@ const fields = recommend.input.pick({
   request: true,
   count: true,
   maxDuration: true,
+  minDuration: true,
   since: true,
   until: true,
   language: true,

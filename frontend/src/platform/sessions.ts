@@ -374,6 +374,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       count: asked.count,
       request: asked.request ?? undefined,
       maxDuration: asked.maxDuration,
+      minDuration: asked.minDuration,
       since: asked.since,
       until: asked.until,
       language: asked.language,

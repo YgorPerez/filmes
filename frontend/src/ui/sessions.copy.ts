@@ -228,6 +228,8 @@ export const SESSIONS = {
     /** The duration out of the fold (#272), under its own question. */
     time: 'Quanto tempo vocês têm?',
     duration: 'Duração máxima',
+    /** The Duração mínima (#540). */
+    minDuration: 'Duração mínima',
     durationHint: 'em minutos',
     since: 'Lançado desde',
     until: 'Lançado até',
@@ -277,6 +279,7 @@ export const SESSIONS = {
     de: '“O gosto de uma Pessoa” precisa de uma Pessoa entre os Presentes.',
     quantos: 'Escolha de 1 a 50 filmes.',
     duracao: 'A duração máxima precisa ser de pelo menos um minuto.',
+    'duracao-min': 'A duração mínima precisa ser de pelo menos um minuto.',
     anos: 'Use anos de quatro dígitos, do mais antigo para o mais recente.',
     crianca: 'A idade da criança vai de 0 a 17.',
     parecido:

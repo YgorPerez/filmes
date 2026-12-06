@@ -92,6 +92,37 @@ describe('each kind of field alone', () => {
     expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
   })
 
+  // #540: "umas 2h30" is about that, so a quarter of an hour more.
+  test.each([
+    ['umas 2h30', 165],
+    ['umas 2 horas e meia', 165],
+    ['cerca de 2h', 135],
+    ['por volta de 90 minutos', 105],
+    ['mais ou menos 1h30', 105],
+  ])('approximate duration: "%s" is %i minutes', async (text, minutes) => {
+    expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
+  })
+
+  test.each([
+    ['nada curto', 90],
+    ['filme longo', 90],
+    ['não estou afim de ver filme curto', 90],
+    ['mais de 1h30', 90],
+    ['pelo menos 2h', 120],
+    ['no mínimo 100 minutos', 100],
+  ])('minimum duration: "%s" is %i minutes', async (text, minutes) => {
+    expect(await fields(useFixture(), text)).toEqual({ minDuration: minutes })
+  })
+
+  test('"entre 1h30 e 2h" is both ends', async () => {
+    const reading = await read(useFixture(), 'entre 1h30 e 2h')
+
+    expect(reading.request).toEqual({ minDuration: 90, maxDuration: 120 })
+    expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+      ['entre 1h30 e 2h', 'de 1h30 a 2h'],
+    ])
+  })
+
   test.each([
     ['tem criança de 7', 7],
     ['com uma criança de 7 anos', 7],
