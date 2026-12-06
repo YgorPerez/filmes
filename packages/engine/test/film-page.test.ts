@@ -3,7 +3,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
-import { filmPage, personState, personVeto, type Vars } from '../src/index.ts'
+import {
+  filmPage,
+  personSeen,
+  personState,
+  personVeto,
+  type Vars,
+} from '../src/index.ts'
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
 import { titledCatalog } from './titled-catalog.ts'
 
@@ -155,11 +161,53 @@ test('the viewer’s Veto on one of the film’s entities and her Declarado on i
   const page = await fixture.ok(filmPage({ id: 'tt9001801', viewer: 'bruno' }))
 
   expect(page.viewer?.vetoes).toEqual([
-    { text: 'nunca vê terror', target: 'Terror' },
+    {
+      id: expect.any(String),
+      text: 'nunca vê terror',
+      target: 'Terror',
+      onFilm: false,
+    },
   ])
   expect(page.viewer?.statements).toEqual([
-    { text: 'odiei o final', date: '2026-11-02', source: 'conversa' },
+    {
+      id: expect.any(String),
+      text: 'odiei o final',
+      date: '2026-11-02',
+      source: 'conversa',
+    },
   ])
+})
+
+// #473: the page takes a Veto on the film out by its fato_id, and says
+// which Vetos are on the film itself.
+test('a Veto on the film itself, with the fato_id that removes it', async () => {
+  const fixture = useFixture()
+  const veto = await fixture.ok(
+    personVeto({ person: 'bruno', text: 'nunca mais', target: 'tt9001801' }),
+  )
+
+  const page = await fixture.ok(filmPage({ id: 'tt9001801', viewer: 'bruno' }))
+
+  expect(page.viewer?.vetoes).toEqual([
+    {
+      id: veto.veto.factId,
+      text: 'nunca mais',
+      target: 'Porão Escuro',
+      onFilm: true,
+    },
+  ])
+})
+
+// #473: a Nota from her file carries the fato_id that edits it in place.
+test('a Nota written on the site, with the fato_id that edits it', async () => {
+  const fixture = useFixture()
+  const seen = await fixture.ok(
+    personSeen({ person: 'bruno', film: 'tt9001801', rating: '6/10' }),
+  )
+
+  const page = await fixture.ok(filmPage({ id: 'tt9001801', viewer: 'bruno' }))
+
+  expect(page.viewer?.rating).toMatchObject({ id: seen.seen.factId, value: 6 })
 })
 
 test('the Brazilian title first, the original below it', async () => {
