@@ -125,7 +125,9 @@ describe('HouseholdListPanel', () => {
     )
     expect(screen.getByText(/Nenhum filme/)).toBeTruthy()
   })
+})
 
+describe('HouseholdListPanel, more', () => {
   it('says what the last post did, and when the list cannot open', () => {
     const { rerender } = render(
       <HouseholdListPanel

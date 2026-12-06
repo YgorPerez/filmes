@@ -238,17 +238,17 @@ describe('the Casa pages over the engine', () => {
   })
 })
 
-describe('a Casa’s Serviços (#494)', () => {
-  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-  const act = (households: Households, fields: [string, string][]) =>
-    householdAction(
-      post('/casas/casa-do-bruno/acao', [['acao', 'servicos'], ...fields]),
-      'casa-do-bruno',
-      BRUNO,
-      households,
-      ORIGIN,
-    ).then(locationOf)
+const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+const act = (households: Households, fields: [string, string][]) =>
+  householdAction(
+    post('/casas/casa-do-bruno/acao', [['acao', 'servicos'], ...fields]),
+    'casa-do-bruno',
+    BRUNO,
+    households,
+    ORIGIN,
+  ).then(locationOf)
 
+describe('a Casa’s Serviços (#494)', () => {
   it('offers TMDB’s services of Brazil and saves the ones marked', async () => {
     const households = useFixtureHouseholds(TMDB)
     const before = await householdPage('casa-do-bruno', households, BRUNO)
@@ -283,7 +283,9 @@ describe('a Casa’s Serviços (#494)', () => {
       (await households.read('casa-do-bruno', BRUNO)).output,
     ).toMatchObject({ services: [] })
   })
+})
 
+describe('a Casa’s Serviços (#494), more', () => {
   it('refuses a service not on the list, and a new one without it', async () => {
     expect(await act(useFixtureHouseholds(TMDB), [['servico', '9999']])).toBe(
       '/casas/casa-do-bruno?erro=servico',
@@ -365,7 +367,9 @@ describe('the Casa’s Sessões (#492)', () => {
       },
     })
   })
+})
 
+describe('the Casa’s Sessões (#492), the Satisfação', () => {
   it('shows the rest of the page when the history does not open', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const households = useFixtureHouseholds()

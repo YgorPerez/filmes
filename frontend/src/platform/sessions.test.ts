@@ -114,7 +114,9 @@ describe('parseSessionRequest', () => {
       ok: { seriesOrder: 'off' },
     })
   })
+})
 
+describe('parseSessionRequest, the Restrições', () => {
   it('reads every Restrição into the engine’s request', () => {
     expect(
       parse([
