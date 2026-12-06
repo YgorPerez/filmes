@@ -1,3 +1,4 @@
+import type { PanelSlider } from '@filmes/engine'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { Section, Submit } from './person-parts'
@@ -15,8 +16,11 @@ export function HouseholdChips({
   households,
   chosen,
   busy,
+  sliders = [],
 }: {
   households: readonly SessionHouseholdChoice[]
+  /** The Painel's sliders, to name the Casa's steps (#505). */
+  sliders?: readonly PanelSlider[]
   /** The Casa the form was filled from, by slug. */
   chosen?: string
   busy: boolean
@@ -46,7 +50,7 @@ export function HouseholdChips({
               {h.name}
             </Submit>
             <span className="text-meta text-ink-2">
-              {[h.memberNames.join(', '), presetSummary(h.defaults)]
+              {[h.memberNames.join(', '), presetSummary(h.defaults, sliders)]
                 .filter((part) => part !== '')
                 .join(' · ')}
             </span>

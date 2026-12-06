@@ -97,6 +97,27 @@ describe('the Padrões form', () => {
     )
   })
 
+  it('saves the Painel’s steps off the default (#505)', async () => {
+    const engine = useEngine()
+    expect(
+      await send(householdDefaultsFromEngine(engine), [
+        ['painel-popularity', '4'],
+        ['painel-popularity-padrao', '3'],
+        ['painel-tone', '3'],
+        ['painel-tone-padrao', '3'],
+        ['painel-era', '5'],
+        ['painel-era-padrao', '3'],
+      ]),
+    ).toBe('/casas/casa-do-bruno?padroes=salvos#padroes')
+    const read = await engine.run(
+      readHousehold({ household: 'casa-do-bruno' }),
+      { owner: 'bruno' },
+    )
+    expect(read.exitCode === 0 && read.output.defaults).toEqual({
+      panel: { popularity: 4, era: 5 },
+    })
+  })
+
   it('refuses what Nova Sessão refuses, and what the engine refuses', async () => {
     const port = householdDefaultsFromEngine(useEngine())
     expect(await send(port, [['duracao', 'muito']])).toBe(
@@ -150,6 +171,7 @@ describe('the Padrões form', () => {
     expect(choices?.moods).toContain('conhecido')
     expect(choices?.noMoods).toContain('assustador')
     expect(choices?.noMoods).not.toContain('conhecido')
+    expect(choices?.sliders.map((s) => s.name)).toContain('popularity')
   })
 })
 

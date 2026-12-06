@@ -12,12 +12,14 @@
 //     defaults:
 //       moods: [leve]
 //       no_sad: true
+//       panel:
+//         popularity: 4
 //     services: [8, 307]
 //     ---
 //
 // `defaults` (#489) are the Programa fields of `presets.toml`, with its
-// keys, that a Session started from the Casa takes; absent when there are
-// none. `services` are its Serviços (#494), TMDB provider ids, absent with
+// keys, the Painel's steps off the default too (#505), that a Session
+// started from the Casa takes; absent when there are none. `services` are its Serviços (#494), TMDB provider ids, absent with
 // none. The keys this version does not know (the list of later tickets)
 // are kept as they are and written back after these.
 
@@ -164,13 +166,18 @@ export const readHouseholds: Effect.Effect<
   return found.filter((h): h is Household => h !== null)
 })
 
-/** A default as YAML: a number is an int (minutes, years, an age). */
+/** A default as YAML: a number is an int (minutes, years, an age); the
+ * Painel (#505) a map of slider to step. */
 const defaultYaml = (value: unknown): YamlValue =>
   typeof value === 'number'
     ? pyInt(value)
     : Array.isArray(value)
       ? value.map(String)
-      : (value as string | boolean)
+      : typeof value === 'object' && value !== null
+        ? new Map(
+            Object.entries(value).map(([k, v]) => [k, defaultYaml(v)] as const),
+          )
+        : (value as string | boolean)
 
 /** The `defaults:` entry, none when the Casa has none. */
 const defaultsEntry = (

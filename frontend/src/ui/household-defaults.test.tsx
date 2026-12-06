@@ -1,17 +1,28 @@
 // @vitest-environment jsdom
 // A Casa's Padrões (#489) on its page, the Casa chips on Nova Sessão and the
 // Casa on the Sessions list.
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { HouseholdChips } from './household-chips'
 import { HouseholdDefaultsSection } from './household-defaults'
 import { HouseholdScreen } from './household'
+import { ERA, POPULARITY } from './dj-panel.fixture'
 import { HOUSEHOLD } from './households.fixture'
 import { SessionList } from './sessions'
 
 afterEach(cleanup)
 
-const CHOICES = { moods: ['leve', 'tenso'], noMoods: ['assustador'] }
+const CHOICES = {
+  moods: ['leve', 'tenso'],
+  noMoods: ['assustador'],
+  sliders: [POPULARITY, ERA],
+}
 
 describe('HouseholdDefaultsSection', () => {
   it('says the Padrões in a line and posts the form with Nova Sessão’s fields', () => {
@@ -51,6 +62,32 @@ describe('HouseholdDefaultsSection', () => {
     expect(
       (within(form).getByRole('combobox') as HTMLSelectElement).value,
     ).toBe('7')
+  })
+
+  it('puts the Painel’s steps first in the line and starts each slider there (#505)', () => {
+    render(
+      <HouseholdDefaultsSection
+        slug="casa-do-bruno"
+        defaults={{ moods: ['leve'], panel: { popularity: 4 } }}
+        choices={CHOICES}
+      />,
+    )
+    expect(screen.getByText('Desconhecido · leve')).toBeTruthy()
+    const form = screen.getByRole('form', { name: 'Mudar os padrões' })
+    const sliders = within(form).getAllByRole('slider') as HTMLInputElement[]
+    expect(sliders.map((s) => [s.name, s.value])).toEqual([
+      ['painel-popularity', '4'],
+      ['painel-era', '3'],
+    ])
+    fireEvent.change(sliders[1]!, { target: { value: '5' } })
+    expect((sliders[1] as HTMLInputElement).value).toBe('5')
+    expect(
+      (
+        form.querySelector(
+          'input[name="painel-era-padrao"]',
+        ) as HTMLInputElement
+      ).value,
+    ).toBe('3')
   })
 
   it('says when there are none, when saved, refused, and when the Climas cannot load', () => {
@@ -109,7 +146,7 @@ describe('HouseholdChips', () => {
       name: 'Casa do Bruno',
       members: ['bruno', 'iara'],
       memberNames: ['Bruno', 'Iara'],
-      defaults: { moods: ['leve'] },
+      defaults: { moods: ['leve'], panel: { popularity: 5 as const } },
     },
   ]
 
@@ -123,6 +160,18 @@ describe('HouseholdChips', () => {
     expect(chip.getAttribute('name')).toBe('usar-casa')
     expect(chip.getAttribute('value')).toBe('casa-do-bruno')
     expect(screen.getByText('Bruno, Iara · leve')).toBeTruthy()
+    rerender(
+      <form>
+        <HouseholdChips
+          households={HOUSEHOLDS}
+          sliders={[POPULARITY]}
+          busy={false}
+        />
+      </form>,
+    )
+    expect(
+      screen.getByText('Bruno, Iara · Bem desconhecido · leve'),
+    ).toBeTruthy()
     expect(container.querySelector('input[name="casa"]')).toBeNull()
     rerender(
       <form>

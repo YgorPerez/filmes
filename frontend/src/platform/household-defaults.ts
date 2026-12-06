@@ -6,7 +6,9 @@
 // Server only.
 
 import {
+  panelSliders,
   readMoods,
+  type PanelSlider,
   setHouseholdDefaults,
   type Engine,
   type Outcome,
@@ -23,8 +25,12 @@ import type { Owner } from './owners'
 import { moodChoices } from './session-edit'
 
 /** The Climas the form offers: all of them for the Climas, and the ones
- * "Nada de" can turn away (#387). */
-export type DefaultsChoices = { moods: string[]; noMoods: string[] }
+ * "Nada de" can turn away (#387); and the Painel's sliders (#505). */
+export type DefaultsChoices = {
+  moods: string[]
+  noMoods: string[]
+  sliders: readonly PanelSlider[]
+}
 
 /** What the Padrões need from the engine, as the Dono. */
 export interface HouseholdDefaultsPort {
@@ -41,9 +47,13 @@ export const householdDefaultsFromEngine = (
 ): HouseholdDefaultsPort => ({
   choices: async () => {
     const moods = await engine.run(readMoods)
-    return moods.exitCode === 0
-      ? { exitCode: 0, output: moodChoices(moods.output) }
-      : moods
+    if (moods.exitCode !== 0) return moods
+    const sliders = await engine.run(panelSliders)
+    if (sliders.exitCode !== 0) return sliders
+    return {
+      exitCode: 0,
+      output: { ...moodChoices(moods.output), sliders: sliders.output },
+    }
   },
   set: (household, defaults, owner) =>
     engine.run(setHouseholdDefaults({ household, defaults }), {
