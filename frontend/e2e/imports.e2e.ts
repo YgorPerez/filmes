@@ -456,9 +456,9 @@ test('the Dono imports a Netflix viewing history', async ({ page }, info) => {
     join(FIXTURE, 'netflix/NetflixViewingHistory.csv'),
     'utf8',
   )
-    .split('\r\n')
+    .split(/\r?\n/)
     .filter((line) => !/Reprise|Ninguém/.test(line))
-    .join('\r\n')
+    .join('\n')
   await upload(
     page,
     'NetflixViewingHistory.csv',
