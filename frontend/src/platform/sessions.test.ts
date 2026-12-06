@@ -133,6 +133,7 @@ describe('parseSessionRequest', () => {
         ['sem-ja-visto', 'sim'],
         ['sem-lento', 'sim'],
         ['sem-tristeza', 'sim'],
+        ['so-das-listas', 'sim'],
         ['sem-climas', 'assustador, '],
         ['nota-minima', '7.5'],
         ['votos-minimos', '50000'],
@@ -159,6 +160,7 @@ describe('parseSessionRequest', () => {
         noMoods: ['assustador'],
         minRating: 7.5,
         minVotes: 50000,
+        watchlistOnly: true,
         seriesOrder: 'all',
       } satisfies SessionRequestForm,
     })
@@ -822,6 +824,35 @@ describe('sessionsFromEngine', () => {
       await engine.dispose()
     }
   }, 60_000) // a real git commit: slow on a loaded machine
+})
+
+describe('sessionsFromEngine, the rating mode for each Presente (#571)', () => {
+  it('marks who is below the minimum and may be rated for by the Dono who looks', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const people = async (viewer: string | null) =>
+        Object.fromEntries(
+          (
+            (await requestOptions(sessionsFromEngine(engine, viewer)))
+              ?.people ?? []
+          ).map((p) => [p.person, p.ratingMode ?? false]),
+        )
+      // Every Pessoa of the fixture has fewer than 20 Notas. A Dono rates
+      // only for herself: Vera is no one's to rate for but hers.
+      expect(await people('bruno')).toEqual({
+        bruno: true,
+        iara: true,
+        quim: true,
+        rosa: true,
+        teo: true,
+        vera: false,
+      })
+      expect((await people(null)).bruno).toBe(false)
+    } finally {
+      await engine.dispose()
+    }
+  })
 })
 
 describe('sessionsFromEngine, the film’s title (#272)', () => {

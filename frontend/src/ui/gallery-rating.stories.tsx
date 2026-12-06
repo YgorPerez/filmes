@@ -1,0 +1,102 @@
+// The Galeria's rating mode (#569): a Pessoa with no Nota yet, the strip a
+// tap opens, twelve films in the draft, and the page after Pronto.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
+import type { RatingModeView } from '#/platform/gallery-rating'
+import { GALLERY_PAGE } from './gallery.fixture'
+import { GalleryRatingScreen } from './gallery-rating'
+
+const ALEX: RatingModeView = {
+  kind: 'page',
+  person: 'alex',
+  name: 'Alex',
+  self: false,
+  rated: 0,
+  needed: 20,
+  gallery: GALLERY_PAGE,
+}
+
+const meta = {
+  component: GalleryRatingScreen,
+  args: { view: ALEX, search: { pessoa: 'alex' } },
+  beforeEach: () => {
+    try {
+      window.localStorage.removeItem('filmes-galeria-nao-vi:alex')
+    } catch {
+      // No storage: nothing was hidden.
+    }
+  },
+} satisfies Meta<typeof GalleryRatingScreen>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+const posters = (canvas: HTMLElement) =>
+  within(within(canvas).getByRole('list', { name: 'Filmes' })).getAllByRole(
+    'button',
+  )
+
+/** A Pessoa with no Nota: the whole way to the ruler's 20 ahead. */
+export const EmptyPessoa: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('Avaliando como Alex')).toBeVisible()
+    await expect(
+      page.getByText('0 de 20 para a régua ler o gosto dela'),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pronto' })).toBeDisabled()
+  },
+}
+
+/** A tap on a poster: the 1–10 strip at the foot of the screen. */
+export const StripOpen: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(posters(canvasElement)[0]!)
+    await expect(
+      within(canvasElement).getByRole('group', {
+        name: 'Nota de Pequenos Milagres',
+      }),
+    ).toBeVisible()
+  },
+}
+
+/** Twelve films in the draft: eleven Notas by the digits, one seen. */
+export const TwelvePending: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    for (const [i, button] of posters(canvasElement).slice(0, 11).entries()) {
+      await userEvent.click(button)
+      await userEvent.keyboard(String((i % 9) + 1))
+    }
+    await userEvent.click(posters(canvasElement)[11]!)
+    await userEvent.click(page.getByRole('button', { name: 'Vi, sem nota' }))
+    await expect(page.getByText('11 notas · 1 vista sem nota')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pronto' })).toBeEnabled()
+  },
+}
+
+/** Back from Pronto: what was written, and 6 Notas of 20. */
+export const AfterPronto: Story = {
+  args: {
+    view: { ...ALEX, rated: 6 },
+    search: { pessoa: 'alex', feito: 7 },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('status')).toHaveTextContent(
+      '7 filmes gravados.',
+    )
+    await expect(
+      page.getByText('6 de 20 para a régua ler o gosto dela'),
+    ).toBeVisible()
+  },
+}
+
+/** Another Dono: she rates for herself. */
+export const OtherDono: Story = {
+  args: {
+    view: { kind: 'refused', reason: 'dono' },
+    search: { pessoa: 'vera' },
+  },
+}

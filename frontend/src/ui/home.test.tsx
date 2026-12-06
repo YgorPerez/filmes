@@ -35,6 +35,7 @@ const SET_UP: HomeData = {
   setup: {
     steps: steps({ taste: 'done', import: 'skipped', connector: 'done' }),
     ratings: 12,
+    fewRatings: true,
   },
   latest: null,
   mcpUrl: 'https://cinema.example/mcp',
@@ -68,7 +69,10 @@ const show = (home: Partial<HomeData> = {}) =>
 const guiding = (
   state: Parameters<typeof steps>[0] = {},
   ratings = 4,
-): Partial<HomeData> => ({ setup: { steps: steps(state), ratings } })
+  fewRatings = true,
+): Partial<HomeData> => ({
+  setup: { steps: steps(state), ratings, fewRatings },
+})
 
 const link = (name: string | RegExp) => screen.getByRole('link', { name })
 const href = (name: string | RegExp) => link(name).getAttribute('href')
@@ -275,8 +279,30 @@ describe('Home, the setup guide', () => {
     expect(
       screen.getByRole('button', { name: 'Pular: Meu gosto' }),
     ).toBeTruthy()
-    expect(href('Dar notas')).toBe('/meu-gosto/notas')
     expect(href('Importar')).toBe('/meu-gosto/importar')
+  })
+
+  it('sends a Dono below the minimum of the ruler to the rating mode (#571)', () => {
+    show(guiding())
+    expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
+    expect(screen.queryByRole('link', { name: 'Dar notas' })).toBeNull()
+    cleanup()
+    // Meu gosto done with 12 Notas, still below the minimum.
+    show(guiding({ taste: 'done' }, 12))
+    expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
+  })
+
+  it('keeps "Dar notas" from the minimum of the ruler on (#571)', () => {
+    show(guiding({}, 4, false))
+    expect(href('Dar notas')).toBe('/meu-gosto/notas')
+    expect(
+      screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
+    ).toBeNull()
+    cleanup()
+    show(guiding({ taste: 'done' }, 25, false))
+    expect(
+      screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
+    ).toBeNull()
   })
 
   it('says what the connector is even behind Meu gosto, and folds how to add it', async () => {

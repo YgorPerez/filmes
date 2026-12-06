@@ -20,6 +20,15 @@ const PATHS = {
       <path d="M15.6 14.6c2.4-.3 4.4 1.1 4.9 3.9" />
     </>
   ),
+  // Four covers, two by two: the Galeria (#556).
+  gallery: (
+    <>
+      <rect x="4" y="3.5" width="6.5" height="7.5" rx="1" />
+      <rect x="13.5" y="3.5" width="6.5" height="7.5" rx="1" />
+      <rect x="4" y="13" width="6.5" height="7.5" rx="1" />
+      <rect x="13.5" y="13" width="6.5" height="7.5" rx="1" />
+    </>
+  ),
   taste: (
     <path d="M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.3c0 5.2-7.5 9.6-7.5 9.6z" />
   ),

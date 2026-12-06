@@ -14,9 +14,13 @@ import {
 } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
 
-/** Codes of what Python never did: a Sessão excluída (map #369) and a
- * Programa pessoal (#634). */
-const ENGINE_ONLY_CODES = ['deleted_session', 'unknown_program']
+/** Codes of what Python never did: a Sessão excluída (map #369), a
+ * Programa pessoal (#634) and a film on no Lista do filmes (#564). */
+const ENGINE_ONLY_CODES = [
+  'deleted_session',
+  'unknown_program',
+  'unknown_watchlist',
+]
 
 const readDatabase = Effect.gen(function* () {
   const sqlite = yield* Sqlite

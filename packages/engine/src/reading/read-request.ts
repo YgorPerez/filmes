@@ -93,7 +93,8 @@ const LISTS = [
 ] as const
 
 /** `part` over `into`: a list joined to the one there, in order and each
- * value once; any other field, `part`'s when it has one. How a reading's
+ * value once (the services of Só o que temos too); any other field,
+ * `part`'s when it has one. How a reading's
  * items make its request, and how the web puts a reading on a request. */
 export const mergeReadFields = <R extends ReadFields>(
   into: R,
@@ -105,7 +106,20 @@ export const mergeReadFields = <R extends ReadFields>(
     const added = part[key]
     if (before && added) lists[key] = [...new Set([...before, ...added])]
   }
-  return { ...into, ...part, ...lists }
+  const services = [
+    ...(into.onlyOurs?.services ?? []),
+    ...(part.onlyOurs?.services ?? []),
+  ]
+  return {
+    ...into,
+    ...part,
+    ...lists,
+    ...(into.onlyOurs &&
+      part.onlyOurs && {
+        onlyOurs:
+          services.length > 0 ? { services: [...new Set(services)] } : {},
+      }),
+  }
 }
 
 /** The Pessoas by each key they answer to, and the Dono. */
