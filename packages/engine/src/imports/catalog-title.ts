@@ -41,7 +41,7 @@ const filmsAround = (
   )
 
 const only = (ids: readonly string[]): string | null =>
-  ids.length === 1 ? (ids[0] ?? null) : null
+  ids.length === 1 ? String(ids[0]) : null
 
 /** Each wanted film's tconst, when one film alone answers; by
  * `<title>|<year>` as `titledKey` writes it. */

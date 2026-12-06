@@ -47,7 +47,7 @@ const textOf = (content: Uint8Array): string | null => {
 
 const headerOf = (text: string): readonly string[] | null => {
   try {
-    return new CsvDictReader(text).fieldnames ?? null
+    return new CsvDictReader(text).fieldnames
   } catch (error) {
     if (error instanceof CsvError) return null
     throw error
@@ -79,10 +79,11 @@ const dayFirst = (dates: readonly string[]): boolean => {
   })
   if (parts.some((p) => Number(p[1]) > 12)) return true
   if (parts.some((p) => Number(p[2]) > 12)) return false
-  return parts.every((p) => (p[3] ?? '').length === 4)
+  return parts.every((p) => String(p[3]).length === 4)
 }
 
-const pad = (part: string | undefined) => (part ?? '').padStart(2, '0')
+// The regexes' groups are not optional: each one matched.
+const pad = (part: string | undefined) => String(part).padStart(2, '0')
 
 /** A date as `YYYY-MM-DD`, or null when it is none. */
 const dayOf = (cell: string, dmy: boolean): string | null => {
@@ -91,8 +92,8 @@ const dayOf = (cell: string, dmy: boolean): string | null => {
   let day: string
   if (iso) day = `${iso[1]}-${pad(iso[2])}-${pad(iso[3])}`
   else if (slashed) {
-    const [, a, b, y = ''] = slashed
-    const year = y.length === 2 ? `20${y}` : y
+    const [, a, b, y] = slashed
+    const year = String(y).length === 2 ? `20${y}` : String(y)
     day = dmy ? `${year}-${pad(b)}-${pad(a)}` : `${year}-${pad(a)}-${pad(b)}`
   } else return null
   return isDay(day) ? day : null
