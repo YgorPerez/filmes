@@ -74,6 +74,13 @@ export {
 export { IMDB_HEADER } from './export/imdb.ts'
 export { resolveAttendees } from './recommendation/attendees.ts'
 export {
+  predictionBreakdown,
+  type ExplainedPrediction,
+  type PredictionBreakdown,
+  type PredictionBreakdownRequest,
+  type PredictionSpread,
+} from './recommendation/prediction-breakdown.ts'
+export {
   attributionsOf,
   CREDITS,
   TRAKT_ATTRIBUTION,
