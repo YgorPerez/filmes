@@ -340,7 +340,7 @@ describe('when the nightly runs', () => {
     const script = [
       `import { makeEngine, storeAnswers } from ${JSON.stringify(index)}`,
       'const engine = makeEngine(JSON.parse(process.env.ENGINE_VARS))',
-      'console.log((await engine.run(storeAnswers)).exitCode)',
+      'process.stdout.write(String((await engine.run(storeAnswers)).exitCode))',
     ].join('\n')
 
     const child = spawnSync(
