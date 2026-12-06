@@ -27,6 +27,14 @@ export const MODERATION = {
     confirm: 'Bloquear',
     sending: 'Bloqueando…',
   },
+  hide: {
+    open: 'Ocultar',
+    title: (subject: string) => `Ocultar ${subject}?`,
+    lead: 'Some para todos, menos para quem escreveu, que vê um aviso com o motivo, e para os admins. As denúncias abertas sobre ele ficam resolvidas.',
+    reason: 'Motivo, que quem escreveu vê',
+    confirm: 'Ocultar',
+    sending: 'Ocultando…',
+  },
   blocked: {
     title: 'Bloqueados',
     lead: 'Quem você bloqueou não vê nada seu, e você não vê nada dela.',
@@ -61,6 +69,7 @@ export const MODERATION = {
     ocultado: 'Ocultado. A denúncia foi resolvida.',
     mantido: 'Denúncia dispensada. O item continua no ar.',
     'perfil-ocultado': 'Perfil ocultado, com tudo o que ela escreveu.',
+    'item-ocultado': 'Ocultado. Só quem escreveu e os admins o veem agora.',
   } satisfies Record<ModerationNotice, string>,
   refusals: {
     pedido: 'Esse pedido não deu certo. Recarregue a página e tente de novo.',
@@ -72,8 +81,7 @@ export const MODERATION = {
   } satisfies Record<ModerationRefusal, string>,
 } as const
 
-/** What a target is and how the dialog names it, by its kind; the Diário,
- * the Listas and the Comentários públicos add theirs. */
+/** What a target is and how the dialog names it, by its kind. */
 const TARGET_KINDS: Readonly<
   Record<
     string,
@@ -83,6 +91,18 @@ const TARGET_KINDS: Readonly<
   profile: {
     label: (name) => `Perfil de ${name}`,
     subject: (name) => `o Perfil de ${name}`,
+  },
+  diary: {
+    label: (name) => `Entrada do Diário de ${name}`,
+    subject: (name) => `a entrada do Diário de ${name}`,
+  },
+  list: {
+    label: (name) => `Lista de ${name}`,
+    subject: (name) => `a Lista de ${name}`,
+  },
+  comment: {
+    label: (name) => `Comentário de ${name}`,
+    subject: (name) => `o comentário de ${name}`,
   },
 }
 

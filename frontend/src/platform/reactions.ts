@@ -46,6 +46,13 @@ export type ReactionsData = {
   readonly more: boolean
 }
 
+/** Nothing to show: an item gone in between, or an engine failure, which
+ * goes to the log. */
+const unread = (outcome: { output: ErrorOutput }) => {
+  if (outcome.output.error.code !== 'not_found') logEngineError(outcome)
+  return null
+}
+
 /** The item's Curtidas and comments for `viewer`; null when it is not
  * there for her, or the engine cannot run (logged). */
 export async function reactionsOf(
@@ -63,12 +70,8 @@ export async function reactionsOf(
     engine.run(socialCounts({ targets: [target], viewer })),
     engine.run(publicComments({ target, viewer })),
   ])
-  for (const outcome of [counts, thread])
-    if (outcome.exitCode !== 0) {
-      if (outcome.output.error.code !== 'not_found') logEngineError(outcome)
-      return null
-    }
-  if (counts.exitCode !== 0 || thread.exitCode !== 0) return null
+  if (counts.exitCode !== 0) return unread(counts)
+  if (thread.exitCode !== 0) return unread(thread)
   const [count] = counts.output
   return {
     target,

@@ -1,9 +1,11 @@
 // Curtidas and comments (#602, map #459): Dona B writes a public Diário
 // entry; Dona A, another Conta, opens its page from B's Perfil, hearts it
 // and comments; a visitor with no login reads both, with the way in; B
-// removes A's comment on her entry. One pair of Donas per project.
+// removes A's comment on her entry. Then A comments on B's public Lista,
+// and B reports the comment from the Lista's page (#604's dialog). One
+// pair of Donas per test and project.
 
-import { diaryAdd, diaryList } from '@filmes/engine'
+import { diaryAdd, diaryList, listCreate, listsOf } from '@filmes/engine'
 import {
   addOwner,
   engineRun,
@@ -39,6 +41,38 @@ async function writeEntry(slug: string): Promise<string> {
     ),
   )
   return entry.id
+}
+
+/** The Lista's pair, apart from the entry's: the two tests run at once,
+ * and a Dona's first login makes her Conta. */
+const listDonasOf = (project: string) =>
+  project === 'desktop'
+    ? {
+        a: { name: 'Lia', slug: 'lia', email: 'lia@example.org' },
+        b: { name: 'Mel', slug: 'mel', email: 'mel@example.org' },
+      }
+    : {
+        a: { name: 'Nina', slug: 'nina', email: 'nina@example.org' },
+        b: { name: 'Olga', slug: 'olga', email: 'olga@example.org' },
+      }
+
+/** Her public Lista, once: a retry finds it there. */
+async function writeList(slug: string): Promise<string> {
+  const written = await engineRun((engine) =>
+    engine.run(listsOf({ handle: slug, viewer: slug })),
+  )
+  const first = written.lists[0]
+  if (first) return first.id
+  const list = await engineRun((engine) =>
+    engine.run(
+      listCreate({
+        title: 'Faróis e marés',
+        items: [{ film: 'tt9000101', note: 'O farol no fim.' }],
+      }),
+      { owner: slug },
+    ),
+  )
+  return list.id
 }
 
 test('one Conta hearts and comments on another’s Diário entry, which she removes', async ({
@@ -105,5 +139,51 @@ test('one Conta hearts and comments on another’s Diário entry, which she remo
   } finally {
     await author.close()
     await visitor.close()
+  }
+})
+
+test('one Conta comments on another’s Lista, who reports the comment', async ({
+  page,
+  browser,
+}, info) => {
+  const { a, b } = listDonasOf(info.project.name)
+  await addOwner(a.name, a.email)
+  await addOwner(b.name, b.email)
+  const author = await browser.newContext({
+    viewport: page.viewportSize(),
+    isMobile: info.project.name === 'mobile',
+  })
+  const bPage = await author.newPage()
+  try {
+    await loginAs(bPage, b.email)
+    const id = await writeList(b.slug)
+    const path = `/u/${b.slug}/lista/${id}`
+
+    await loginAs(page, a.email)
+    await page.goto(path)
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Faróis e marés' }),
+    ).toBeVisible()
+    const comment = `Que lista! (${info.project.name})`
+    await page.getByLabel('Seu comentário').fill(comment)
+    await page.getByRole('button', { name: 'Comentar' }).click()
+    await expect(notice(page)).toContainText('Comentário publicado.')
+    await expect(page.getByText(comment)).toBeVisible()
+    await snap(page, info, 'reactions-list-commented')
+
+    await bPage.goto(path)
+    const said = bPage.getByRole('listitem').filter({ hasText: comment })
+    await said.getByRole('button', { name: 'Denunciar' }).click()
+    const dialog = bPage.getByRole('dialog', {
+      name: `Denunciar o comentário de ${a.name}?`,
+    })
+    await dialog.getByLabel('Spam').check()
+    await dialog.getByRole('button', { name: 'Enviar denúncia' }).click()
+    await expect(notice(bPage)).toContainText('Denúncia enviada.')
+    await expect(dialog).toBeHidden()
+    await expect(bPage).toHaveURL(new RegExp(`${path}\\?moderacao=denunciado`))
+    await snap(bPage, info, 'reactions-list-reported')
+  } finally {
+    await author.close()
   }
 })

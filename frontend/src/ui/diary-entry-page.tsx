@@ -22,6 +22,7 @@ export function DiaryEntryScreen({
   answer,
   editing,
   moderation,
+  notice,
 }: {
   author: { readonly handle: string; readonly name: string }
   entry: DiaryEntryJson
@@ -30,6 +31,8 @@ export function DiaryEntryScreen({
   answer?: ReactionAnswer
   editing?: string
   moderation?: (comment: PublicCommentJson) => ReactNode
+  /** What the last Moderação form said. */
+  notice?: ReactNode
 }) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
@@ -66,6 +69,7 @@ export function DiaryEntryScreen({
           answer={answer}
           editing={editing}
           moderation={moderation}
+          notice={notice}
         />
       )}
     </main>

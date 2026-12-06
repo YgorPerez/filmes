@@ -134,7 +134,9 @@ describe('the comments', () => {
       'editar-comentario',
     )
   })
+})
 
+describe('what the comments say', () => {
   it('says what the last post did, or why not', () => {
     show({}, { answer: 'comentado' })
     expect(screen.getByRole('status').textContent).toMatch(
