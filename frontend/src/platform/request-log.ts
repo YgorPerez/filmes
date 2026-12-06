@@ -1,7 +1,8 @@
 // The log of each request on the server, modeled on pesquisa-relacionamentos
 // (`frontend/src/platform/request-log.ts`): one stdout line per request,
 // `GET /sessoes 200 12ms`, which `docker logs` shows. The query and the
-// fragment stay out (an OAuth `code`, a search), and the body, the cookies,
+// fragment stay out (an OAuth `code`, a search), as does a Stremio add-on
+// token (#698), and the body, the cookies,
 // the e-mail and the IP never enter the line (map #72, "Observability").
 
 type Fetch<Rest extends unknown[]> = (
@@ -16,6 +17,11 @@ type Options = {
   now?: () => number
 }
 
+/** The path as the log writes it: a Stremio add-on path (#698) carries its
+ * token in the second segment, which becomes `-`. */
+const loggedPath = (url: string) =>
+  new URL(url).pathname.replace(/^\/stremio\/[^/]*/, '/stremio/-')
+
 /** Wraps the server's `fetch`. `rest` are the options Start passes after the
  * request, which go on as they came. */
 export function withRequestLog<Rest extends unknown[]>(
@@ -25,7 +31,7 @@ export function withRequestLog<Rest extends unknown[]>(
   return async (request, ...rest) => {
     const start = now()
     const line = (status: number) =>
-      `${request.method} ${new URL(request.url).pathname} ${status} ${Math.round(now() - start)}ms`
+      `${request.method} ${loggedPath(request.url)} ${status} ${Math.round(now() - start)}ms`
     let response: Response
     try {
       response = await fetch(request, ...rest)
