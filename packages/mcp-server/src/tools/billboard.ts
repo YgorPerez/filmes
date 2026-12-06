@@ -2,6 +2,7 @@ import { billboard, isOpen, readSession } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { billboardViewTool } from '../billboard-view.ts'
+import { withSeenCheck } from './record-seen.ts'
 import {
   defineTool,
   imdbId,
@@ -42,6 +43,7 @@ export default defineTool({
     'embaixo, o acrescentar. O texto que volta começa com `#cartaz <sessao> v<n>` e vai para `answer_billboard`. ' +
     'Devolve também `session`, `films` (quantos cards) e `warnings`; com a Sessão aberta e aberta por você, `sessionLink`, o Link para os Presentes, ' +
     'que o Cartaz mostra como QR code em "Mostrar QR" para cada um entrar pelo celular e votar. ' +
+    'Com um Presente abaixo do mínimo de Notas, `seenCheck` traz a lista Quem já viu? dele, como em `recommend`; grave a resposta com `record_seen`. ' +
     'Com a Sessão aberta, `billboard.tonight` traz Hoje é este: o primeiro filme da ordem do grupo com os Votos de agora (antes de qualquer Voto, o da ordem atual; `film`, `title`), o Motivo (`reason`), ' +
     '`waiting` (quem ainda não votou) e `confirmed` (um Dono já confirmou com `confirm_tonight`). ' +
     'Ao apresentar o Cartaz no chat, a linha de cada filme cita o `text` de `predictedRatings`, na ordem de `attendees`: ' +
@@ -68,6 +70,9 @@ export default defineTool({
         ...(films !== undefined && { shown: films }),
       })
       const link = yield* linkFor(session, context.sessionLink)
-      return link === null ? result : { ...result, sessionLink: link }
+      return yield* withSeenCheck(
+        link === null ? result : { ...result, sessionLink: link },
+        session,
+      )
     }),
 })
