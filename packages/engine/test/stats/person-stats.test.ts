@@ -193,6 +193,13 @@ describe('personStats', () => {
     ])
     // Monday to Sunday: two on 01-01, Tuesdays 01-09 and 03-05, Wednesday 01-17.
     expect(calendar.weekdays).toEqual([2, 2, 1, 0, 0, 0, 0])
+    // Each day with an Assistida, for the year's calendar heat (#621).
+    expect(calendar.days).toEqual([
+      { date: '2024-01-01', viewings: 2 },
+      { date: '2024-01-09', viewings: 1 },
+      { date: '2024-01-17', viewings: 1 },
+      { date: '2024-03-05', viewings: 1 },
+    ])
     expect(calendar.busyDays).toBe(1)
     expect(calendar.repeats).toEqual({ first: 3, repeats: 2 })
     expect(calendar.released).toEqual({ inYear: 1, earlier: 3 })
@@ -241,6 +248,7 @@ describe('personStats', () => {
       months: [],
       weeks: [],
       weekdays: [],
+      days: [],
       busyDays: 0,
       streak: null,
       repeats: { first: 0, repeats: 0 },

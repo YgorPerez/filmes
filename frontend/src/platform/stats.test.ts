@@ -20,6 +20,22 @@ describe('statsPage', () => {
     }
   })
 
+  it('gives her Estatísticas of a year, with the years for the tabs', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const all = await statsPage(engine, 'bruno')
+      if (all === null || all === 'unknown') throw new Error(String(all))
+      const year = 2024
+      const page = await statsPage(engine, 'bruno', year)
+      if (page === null || page === 'unknown') throw new Error(String(page))
+      expect(page.stats.period).toEqual({ year })
+      expect(page.stats.calendar.years).toEqual(all.stats.calendar.years)
+    } finally {
+      await engine.dispose()
+    }
+  })
+
   it('says unknown for a name of no one', async () => {
     const fixture = useFixture()
     const engine = makeEngine(fixture.vars)

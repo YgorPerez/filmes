@@ -16,8 +16,9 @@ export interface BarItem {
   readonly poster?: string | null
 }
 
-/** The bar: its length is `share` (0 to 1) of the row's width. */
-function Bar({ share }: { share: number }) {
+/** The bar: its length is `share` (0 to 1) of the row's width. The
+ * Estatísticas' progress draws its "n de N" with it too (#621). */
+export function Bar({ share }: { share: number }) {
   return (
     <svg aria-hidden="true" className="h-2 w-full" focusable="false">
       <rect className="fill-surface-2" height="100%" rx="2" width="100%" />
