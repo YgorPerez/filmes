@@ -26,6 +26,7 @@ export const TWO: GroupStatsPage = {
     { slug: 'iara', name: 'Iara' },
   ],
   covers: {},
+  reviewYears: [2026, 2025],
   stats: {
     ...NONE,
     people: ['bruno', 'iara'],
@@ -129,6 +130,7 @@ export const FOUR: GroupStatsPage = {
     { slug: 'rosa', name: 'Rosa' },
   ],
   covers: {},
+  reviewYears: [],
   stats: {
     ...NONE,
     people: ['bruno', 'iara', 'teo', 'rosa'],
@@ -182,6 +184,7 @@ export const FOUR: GroupStatsPage = {
 export const NO_FEEDBACK: GroupStatsPage = {
   people: TWO.people,
   covers: {},
+  reviewYears: [],
   stats: {
     ...NONE,
     people: ['bruno', 'iara'],
@@ -207,5 +210,6 @@ export const NO_FEEDBACK: GroupStatsPage = {
 export const NEVER: GroupStatsPage = {
   people: TWO.people,
   covers: {},
+  reviewYears: [],
   stats: { ...NONE, people: ['bruno', 'iara'] },
 }

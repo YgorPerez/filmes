@@ -10,6 +10,7 @@ import {
   type GroupStats,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
+import { groupReviewYears } from './group-year-in-review'
 
 export interface GroupStatsPage {
   /** In the order asked, each once. */
@@ -20,6 +21,9 @@ export interface GroupStatsPage {
   readonly stats: GroupStats
   /** Each film's poster, or null, by IMDb id. */
   readonly covers: Readonly<Record<string, string | null>>
+  /** The years of the group's Retrospectivas on offer to the viewer
+   * (#625): none when she is not in the group. */
+  readonly reviewYears: readonly number[]
 }
 
 /** The films whose posters the page shows. */
@@ -44,9 +48,10 @@ export async function groupStatsPage(
     logEngineError(stats)
     return null
   }
-  const [listed, covers] = await Promise.all([
+  const [listed, covers, reviewYears] = await Promise.all([
     engine.run(readPeople),
     engine.run(filmCovers({ films: shown(stats.output) })),
+    groupReviewYears(engine, { people: stats.output.people }, viewer),
   ])
   const names = new Map(
     listed.exitCode === 0 ? listed.output.map((p) => [p.slug, p.name]) : [],
@@ -58,6 +63,7 @@ export async function groupStatsPage(
     })),
     stats: stats.output,
     covers: covers.exitCode === 0 ? covers.output : {},
+    reviewYears,
   }
 }
 

@@ -5,6 +5,7 @@
 
 import { Effect } from 'effect'
 import { yamlToJson, type YamlMapping } from '../../data/yaml.ts'
+import { readHousehold } from '../../households/households.ts'
 import { resolvePerson } from '../../people/people.ts'
 import { engineError } from '../../runtime/EngineError.ts'
 import { readableReactions, type ReportLevel } from '../../sessions/facts.ts'
@@ -29,8 +30,12 @@ import { tally, type StatsCount } from './tally.ts'
 export type GroupPeriod = StatsPeriod
 
 export interface GroupStatsRequest {
-  /** Slugs, names or nicknames, or "dono". */
-  readonly people: ReadonlyArray<string>
+  /** Slugs, names or nicknames, or "dono". With `household`, left out:
+   * the Casa's members. */
+  readonly people?: ReadonlyArray<string>
+  /** A Casa's slug or name (#625): its members over its own Sessions
+   * (`household:`), with the Casa's Satisfação window (#492). */
+  readonly household?: string
   readonly period?: GroupPeriod
 }
 
@@ -102,13 +107,21 @@ const slugsOf = (names: ReadonlyArray<string>) =>
     return [...new Set(slugs)]
   })
 
-const groupSessions = (people: ReadonlyArray<string>, period: GroupPeriod) =>
+const groupSessions = (
+  people: ReadonlyArray<string>,
+  period: GroupPeriod,
+  household: string | null,
+) =>
   Effect.gen(function* () {
     const mayView = yield* sessionAccess
     const found: GroupSession[] = []
     for (const summary of (yield* listSessions).sessions) {
       const attendees = attendeesOf(summary)
-      if (!people.every((p) => attendees.includes(p))) continue
+      const ours =
+        household === null
+          ? people.every((p) => attendees.includes(p))
+          : summary.household?.household === household
+      if (!ours) continue
       if (!inPeriod(summary.date, period) || !mayView(attendees)) continue
       found.push({
         summary,
@@ -173,11 +186,33 @@ const meanVersions = (sessions: ReadonlyArray<GroupSession>): number =>
           100,
       ) / 100
 
-/** The group stats of `people` over `period` (all time by default). */
+/** Who the stats are of: the Pessoas asked, or a Casa's members. */
+const groupOf = (request: GroupStatsRequest) =>
+  Effect.gen(function* () {
+    if (request.household === undefined)
+      return { people: yield* slugsOf(request.people ?? []), household: null }
+    if (request.people !== undefined)
+      return yield* engineError(
+        'invalid_usage',
+        'diga as Pessoas ou a Casa, não as duas',
+      )
+    const household = yield* readHousehold({ household: request.household })
+    return {
+      people: [...household.members],
+      household: household.household,
+    }
+  })
+
+/** The group stats of `people`, or of a Casa, over `period` (all time by
+ * default). */
 export const groupStats = (request: GroupStatsRequest) =>
   Effect.gen(function* () {
-    const people = yield* slugsOf(request.people)
-    const sessions = yield* groupSessions(people, request.period ?? 'all')
+    const { people, household } = yield* groupOf(request)
+    const sessions = yield* groupSessions(
+      people,
+      request.period ?? 'all',
+      household,
+    )
     const chosen = sessions.flatMap(choiceOf)
     return {
       people,
@@ -194,6 +229,7 @@ export const groupStats = (request: GroupStatsRequest) =>
       satisfaction: yield* satisfactionOverTime(
         people,
         new Set(sessions.map((s) => s.summary.id)),
+        household,
       ),
       bets: yield* betHitRates(
         people,
