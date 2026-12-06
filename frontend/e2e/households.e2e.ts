@@ -87,7 +87,8 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   page,
 }, info) => {
   // Each project its own Casa and Presente: they run at once on one copy.
-  const name = `Padrões ${info.project.name}`
+  // A retry runs on the same copy, where the first attempt's Casa stays.
+  const name = `Padrões ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`
   const other = info.project.name === 'desktop' ? 'Iara' : 'Teo'
   await loginAsBruno(page)
   await page.goto('/casas/nova')
@@ -121,11 +122,15 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await casa.getByRole('button', { name }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
+  // The Clima chips are in the Painel (#493), a closed sheet on a phone.
   await expect(
     page
-      .getByRole('region', { name: 'Clima' })
-      .getByRole('checkbox', { name: 'leve' }),
+      .getByRole('group', { name: 'Clima', exact: true, includeHidden: true })
+      .getByRole('checkbox', { name: 'leve', includeHidden: true }),
   ).toBeChecked()
+  await expect(page.getByRole('link', { name: /^Painel:/u })).toContainText(
+    'leve',
+  )
   await expect(
     page.getByRole('checkbox', { name: 'Nada triste' }),
   ).toBeChecked()
