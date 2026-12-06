@@ -36,8 +36,8 @@ test('reads films from the fixture database', async () => {
 test('the fixture data and config are the English ones', () => {
   const fixture = useFixture()
 
-  expect(existsSync(join(fixture.data, 'people'))).toBe(true)
-  expect(existsSync(join(fixture.data, 'pessoas'))).toBe(false)
+  expect(fixture.docs.exists('people')).toBe(true)
+  expect(fixture.docs.exists('pessoas')).toBe(false)
   expect(existsSync(join(fixture.config, 'weights.toml'))).toBe(true)
   expect(existsSync(join(fixture.config, 'local.toml'))).toBe(false)
 })

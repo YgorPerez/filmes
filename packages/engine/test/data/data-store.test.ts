@@ -1,8 +1,6 @@
 // The DataStore over the fixture's filmes-dados: documents by their
 // relative path, through the engine's own layer.
 
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -10,7 +8,7 @@ import {
   ENGINE_AUTHOR,
   type DataStoreShape,
 } from '../../src/index.ts'
-import { useFixture } from '../fixture.ts'
+import { onSqlite, useFixture } from '../fixture.ts'
 
 const store = <A, E>(use: (s: DataStoreShape) => Effect.Effect<A, E>) =>
   Effect.flatMap(DataStore, use)
@@ -19,9 +17,7 @@ describe('DataStore', () => {
   test('reads a Pessoa by her path in filmes-dados', async () => {
     const fixture = useFixture()
     const text = await fixture.ok(store((s) => s.read('people/bruno.md')))
-    expect(text).toBe(
-      readFileSync(join(fixture.data, 'people/bruno.md'), 'utf8'),
-    )
+    expect(text).toBe(fixture.docs.read('people/bruno.md'))
   })
 
   test('a path with no document reads as null', async () => {
@@ -52,14 +48,12 @@ describe('DataStore', () => {
         ),
       ),
     )
-    expect(readFileSync(join(fixture.data, 'scratch/a.md'), 'utf8')).toBe(
-      'olá\n',
-    )
+    expect(fixture.docs.read('scratch/a.md')).toBe('olá\n')
     expect(
       await fixture.ok(store((s) => s.readBytes('imports/zed/b.bin'))),
     ).toEqual(bytes)
     await fixture.ok(store((s) => s.remove('scratch/a.md')))
-    expect(existsSync(join(fixture.data, 'scratch/a.md'))).toBe(false)
+    expect(fixture.docs.exists('scratch/a.md')).toBe(false)
     await fixture.ok(store((s) => s.remove('scratch/a.md')))
   })
 
@@ -71,14 +65,17 @@ describe('DataStore', () => {
       })
   })
 
-  test('without FILMES_DADOS, a read is missing_config', async () => {
-    const fixture = useFixture()
-    const outcome = await fixture.run(
-      store((s) => s.read('people/bruno.md')),
-      { FILMES_DADOS: undefined },
-    )
-    expect(outcome).toMatchObject({
-      output: { error: { code: 'missing_config' } },
-    })
-  })
+  test.skipIf(onSqlite)(
+    'without FILMES_DADOS, a read is missing_config',
+    async () => {
+      const fixture = useFixture()
+      const outcome = await fixture.run(
+        store((s) => s.read('people/bruno.md')),
+        { FILMES_DADOS: undefined },
+      )
+      expect(outcome).toMatchObject({
+        output: { error: { code: 'missing_config' } },
+      })
+    },
+  )
 })

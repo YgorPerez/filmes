@@ -11,18 +11,34 @@ Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com e
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
 **Dono** [owner, `owner`]:
-A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Pode haver mais de um (#131); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
+A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
 _Evitar_: usuário, admin
 
-**Acesso** [access, `grantAccess`, `revokeAccess`]:
-O e-mail do Google que faz uma Pessoa ser Dono e entrar no site e no conector. Um admin dá o Acesso a uma Pessoa que já existe e o tira na página dela; sem ele, o próximo pedido da conta é recusado, e o gosto dela fica (#166).
-_Evitar_: conta, permissão
+**Conta** [account, `Account`]:
+Quem entra no site e no conector com o Google, identificada pelo `sub` do Google, não pelo e-mail. O cadastro é aberto: criar a Conta cria também a Pessoa dela, de quem ela é Dono (`self`). A Conta fica em `users.sqlite` ([ADR 0010](docs/adr/0010-user-data-in-sqlite-on-the-vps.md)).
+_Evitar_: usuário, login, perfil
+
+**Acesso** [access, `PersonAccess`; papel [role: `self`, `keeper`]]:
+Quais Contas veem e editam uma Pessoa: `self` é a Conta que é ela, `keeper` uma Conta que cuida dela (quem a criou, como o Dono da Sessão de um convidado, ou um Dono de antes do cadastro aberto). Uma Sessão fica visível para quem tem Acesso ao Dono dela e para a Conta `self` de cada Presente (#516). Antes do cadastro aberto, o Acesso era o e-mail que um admin dava a uma Pessoa para ela ser Dono (`grantAccess`, `revokeAccess`, #166).
+_Evitar_: permissão, compartilhamento
+
+**Reivindicar** [claim, `claim`]:
+Uma Conta passar a ser a Pessoa (`self`) que já existia sem Conta, um convidado ou alguém que um Dono descreveu: pelo e-mail verificado igual no cadastro (#518) ou por um Link de reivindicação (#521). Quem cuidava dela continua `keeper`, e ela pode tirá-lo. Uma Conta cuja Pessoa já tem Notas não reivindica outra.
+_Evitar_: vincular, mesclar
+
+**Link de reivindicação** [claim link, `ClaimLink`]:
+O link assinado que um `keeper` faz para alguém Reivindicar uma Pessoa: vale uma vez, por 7 dias, e pode ser revogado (#521).
+_Evitar_: convite
 
 ## Lado público
 
 **Perfil** [profile, `Profile`]:
 A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no filmes, as entradas do Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Nunca mostra o e-mail, os Vetos, os Relatos, os Ajustes, os Declarados, as Sessões e seus Presentes, a Nota prevista nem as Notas de um Import. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
 _Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
+
+**Visibilidade** [visibility, `canSee`; item social [social item, `SocialItem`]; quem olha [viewer, `Viewer`]]:
+A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma entrada do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
+_Evitar_: permissão, privacidade
 
 **Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
 O registro, que a própria Pessoa faz, de cada vez que viu um filme: o filme, a data (ou "não lembro"), uma Nota se quiser, se foi uma revisão, a Resenha se quiser, o Spoiler e se a entrada é pública ou só dela. Cada entrada é também um Já visto com o Diário como Fonte, e a Nota dela é uma Nota como as outras; mudar ou apagar a entrada muda ou apaga esse Fato.

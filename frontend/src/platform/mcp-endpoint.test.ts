@@ -29,6 +29,13 @@ import type { McpHttpHandler } from '@modelcontextprotocol/server'
 import { Auth } from './auth'
 import { mcpHandler, mcpRequest } from './mcp-endpoint'
 
+/** The web login's accounts: the MCP's login goes by the Donos alone. */
+const NO_ACCOUNTS = {
+  signIn: async () => null,
+  login: async () => null,
+  idByEmail: async () => null,
+}
+
 const ORIGIN = 'http://localhost:3000'
 const SERVER = `${ORIGIN}/mcp`
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback'
@@ -80,7 +87,7 @@ class Connector {
         'auth.sqlite',
       ),
       owners: {
-        ownerByEmail: (email) =>
+        ownerByEmail: async (email) =>
           this.donos.has(email)
             ? {
                 person: email.split('@')[0]!,
@@ -90,6 +97,7 @@ class Connector {
               }
             : null,
       },
+      accounts: NO_ACCOUNTS,
       endpoints: {
         authorize: 'https://google.test/authorize',
         token: 'https://google.test/token',
@@ -101,6 +109,7 @@ class Connector {
         )
           ? Response.json({ access_token: 'google-token' })
           : Response.json({
+              sub: this.email,
               email: this.email,
               email_verified: true,
             })) as typeof fetch,
@@ -401,7 +410,8 @@ describe('without the Google login', () => {
         mkdtempSync(join(tmpdir(), 'mcp-off-')),
         'auth.sqlite',
       ),
-      owners: { ownerByEmail: () => null },
+      owners: { ownerByEmail: async () => null },
+      accounts: NO_ACCOUNTS,
     })
     const send = (path: string, init?: RequestInit) =>
       mcpRequest(new Request(`${ORIGIN}${path}`, init), auth, {} as never)

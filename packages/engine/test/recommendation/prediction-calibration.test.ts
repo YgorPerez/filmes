@@ -8,7 +8,7 @@
 // on her films they are kinder than she is (percentile 0,5 + hers / 2).
 // They gave 3 to A Prova (tt9021020), a Candidate where Vera has no Fact.
 // With `min_ratings` 9, Vera is read on her own scale.
-import { appendFileSync, cpSync, readFileSync } from 'node:fs'
+import { appendFileSync, cpSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -21,7 +21,7 @@ import {
   type Recommendation,
   type Vars,
 } from '../../src/index.ts'
-import { ROOT, useFixture, type Fixture } from '../fixture.ts'
+import { doc, ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
 import {
   engineRecommendation,
@@ -264,10 +264,7 @@ describe('the calibrated Nota prevista', () => {
       vars,
       { owner: 'vera' },
     )
-    const text = readFileSync(
-      join(fixture.data, 'sessions', `${session.id}.md`),
-      'utf8',
-    )
+    const text = fixture.docs.read(doc('sessions', `${session.id}.md`))
     const front = yamlToJson(
       parseYaml(text.slice(4, text.indexOf('\n---', 4))),
     ) as { recommendation: Array<Record<string, unknown>> }

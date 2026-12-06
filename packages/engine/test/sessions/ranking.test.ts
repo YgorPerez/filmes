@@ -4,8 +4,6 @@
 // ranker has not placed counts as the middle of her list; ties, or nobody
 // ranked yet, go by the Regra de escolha.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   castVotes,
@@ -17,7 +15,7 @@ import {
   type CastVotes,
   type SessionRecommendation,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const open = async (fixture: Fixture) => {
   const out = await fixture.ok(
@@ -32,7 +30,7 @@ const open = async (fixture: Fixture) => {
 }
 
 const front = (fixture: Fixture, id: string) => {
-  const text = readFileSync(join(fixture.data, 'sessions', `${id}.md`), 'utf8')
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
     parseYaml(text.slice(4, text.indexOf('\n---', 4))),
   ) as Record<string, any>
