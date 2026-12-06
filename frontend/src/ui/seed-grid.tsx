@@ -17,7 +17,7 @@ import { SEED_GRID } from './seed-grid.copy'
 // needs the JavaScript: before it, "Parecido com" is the field of ids.
 
 /** The picks' label, as the search writes it: "Title (year)". */
-export const tileLabel = (tile: Pick<GridTile, 'title' | 'year'>) =>
+const tileLabel = (tile: Pick<GridTile, 'title' | 'year'>) =>
   tile.year === null ? tile.title : `${tile.title} (${tile.year})`
 
 type Loaded = { tiles: readonly GridTile[]; maxPicks: number }
