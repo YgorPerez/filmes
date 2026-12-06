@@ -21,6 +21,7 @@ import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { visibleDiaryCount } from './diary.ts'
+import { visibleListCount } from './lists.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import { followCounts } from './follows.ts'
 import { visibilityFor, type Viewer } from './visibility.ts'
@@ -87,7 +88,7 @@ export const publicProfile = (
       public: person.profile.public,
       counts: {
         diary: yield* visibleDiaryCount(person.slug, rule.canSee),
-        lists: 0,
+        lists: yield* visibleListCount(person.slug, rule),
         ...follows,
       },
     }

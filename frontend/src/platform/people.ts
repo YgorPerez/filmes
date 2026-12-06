@@ -585,6 +585,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   not_guest: 'indisponivel',
   // Not met on create: closing a Perfil not her own (#591).
   not_self: 'indisponivel',
+  // Not met on create: a Lista over its films (#595).
+  too_many_films: 'indisponivel',
   // Not met on create: a Seguir (#597).
   self_follow: 'indisponivel',
   no_account: 'indisponivel',
