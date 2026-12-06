@@ -10,9 +10,10 @@ import { EvaluationSection } from './operations-evaluation'
 import { OPERATIONS } from './operations.copy'
 import { Alert } from './operations-parts'
 import { PushSection } from './operations-push'
+import { ReplaySection } from './operations-replay'
 
 /** `/operacoes`, for an admin: the push of filmes-dados, `evaluate` with
- * its progress, and the console. While pushes fail, the push comes first,
+ * its progress, the console and the replay of the Sessions. While pushes fail, the push comes first,
  * across the column: it is what needs doing. */
 export function Operations({
   page,
@@ -53,6 +54,7 @@ export function Operations({
         read={readEvaluation}
         started={notice === 'avaliando'}
       />
+      <ReplaySection replay={page.replay} />
     </main>
   )
 }

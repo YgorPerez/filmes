@@ -19,13 +19,14 @@ import {
   pyStrValue,
   pyTruthy,
   yamlToJson,
+  type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import type { RuleName } from '../recommendation/rule.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
-import { readSession } from './file.ts'
+import { currentVersion, readSession } from './file.ts'
 import type { RecommendSessionRequest } from './open.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
@@ -67,8 +68,14 @@ const fromStored = (
     case 'unseen':
       request.unseen = true
       break
+    case 'min_duration':
+      request.minDuration = Number(stored['min_minutes'])
+      break
     case 'no_slow':
       request.noSlow = true
+      break
+    case 'no_violence':
+      request.noViolence = true
       break
     case 'no_sad':
       request.noSad = true
@@ -82,6 +89,32 @@ const fromStored = (
   }
 }
 
+/** The request a version of a Session asked (its Presentes, Regra,
+ * Climas, words, duration and stored Restrições), without the Session. */
+export const versionRequest = (
+  version: YamlMapping,
+): Mutable<RecommendSessionRequest> => {
+  const context = version.get('context')
+  const rule = version.get('rule')
+  const request: Mutable<RecommendSessionRequest> = {
+    attendees: texts(version.get('attendees')),
+    moods: texts(get(context, 'moods')),
+  }
+  const name = json(get(rule, 'name'))
+  if (name === 'average' || name === 'by') request.rule = name as RuleName
+  if (name === 'by') request.by = String(json(get(rule, 'person')))
+  const films = version.get('recommendation')
+  if (isSequence(films) && films.length > 0) request.count = films.length
+  const words = json(get(context, 'request'))
+  if (typeof words === 'string') request.request = words
+  const max = numberOr(json(get(context, 'max_duration')))
+  if (max !== undefined) request.maxDuration = max
+  const stored = json(get(context, 'constraints'))
+  for (const item of Array.isArray(stored) ? stored : [])
+    fromStored(request, item as StoredConstraint & Record<string, unknown>)
+  return request
+}
+
 /** The request that redoes Session `id` as its current version asked;
  * `keep` and `swap` are the caller's. */
 export const sessionRedoRequest = (
@@ -92,25 +125,6 @@ export const sessionRedoRequest = (
   Environment | DataStore
 > =>
   Effect.gen(function* () {
-    const { frontmatter: front } = yield* readSession(id)
-    const context = front.get('context')
-    const rule = front.get('rule')
-    const request: Mutable<RecommendSessionRequest> = {
-      attendees: texts(front.get('attendees')),
-      session: id,
-      moods: texts(get(context, 'moods')),
-    }
-    const name = json(get(rule, 'name'))
-    if (name === 'average' || name === 'by') request.rule = name as RuleName
-    if (name === 'by') request.by = String(json(get(rule, 'person')))
-    const films = front.get('recommendation')
-    if (isSequence(films) && films.length > 0) request.count = films.length
-    const words = json(get(context, 'request'))
-    if (typeof words === 'string') request.request = words
-    const max = numberOr(json(get(context, 'max_duration')))
-    if (max !== undefined) request.maxDuration = max
-    const stored = json(get(context, 'constraints'))
-    for (const item of Array.isArray(stored) ? stored : [])
-      fromStored(request, item as StoredConstraint & Record<string, unknown>)
-    return request
+    const { frontmatter } = yield* readSession(id)
+    return { ...versionRequest(currentVersion(frontmatter)), session: id }
   })

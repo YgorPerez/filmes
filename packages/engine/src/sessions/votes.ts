@@ -172,6 +172,21 @@ export const latestVotes = (
   return votes
 }
 
+/** The films every Presente who voted in the Session says yes to, by her
+ * standing Votos (#537). */
+export const yesFromEveryVoter = (front: YamlMapping): ReadonlySet<string> => {
+  const voters = [...new Set(sessionVotes(front).map((v) => v.person))]
+  const [first, ...rest] = voters.map((person) => latestVotes(front, person))
+  return new Set(
+    [...(first ?? [])]
+      .filter(
+        ([film, vote]) =>
+          vote === 'yes' && rest.every((votes) => votes.get(film) === 'yes'),
+      )
+      .map(([film]) => film),
+  )
+}
+
 /** The films of the current screen that came in after `person`'s last
  * Voto in the Session: none shown in or before the version her last
  * submission went to. Before her first Voto nothing is new to her (#380).
