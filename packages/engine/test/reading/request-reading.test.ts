@@ -171,6 +171,18 @@ describe('each kind of field alone', () => {
   })
 
   test.each([
+    'das nossas listas',
+    'da watchlist',
+    'só da nossa lista',
+    'da lista de quem quer ver',
+  ])('só das listas: "%s"', async (text) => {
+    const reading = await read(useFixture(), text)
+
+    expect(reading.request).toEqual({ watchlistOnly: true })
+    expect(reading.understood.map((i) => i.label)).toEqual(['só das listas'])
+  })
+
+  test.each([
     ['5 filmes', 5],
     ['só 3', 3],
     ['três filmes', 3],
@@ -463,6 +475,28 @@ describe('the whole sentence', () => {
     expect(await fields(fixture, 'só conhecido')).toEqual({
       moods: ['conhecido'],
     })
+  })
+
+  test('"só o que temos" asks for the Casa’s services; "só na Netflix", for that one (#496)', async () => {
+    const fixture = useFixture()
+
+    const ours = await read(fixture, 'só o que temos, nada lento')
+    expect(ours.request).toEqual({ onlyOurs: {}, noSlow: true })
+    expect(ours.understood.map((i) => [i.field, i.words, i.label])).toEqual([
+      ['onlyOurs', 'só o que temos', 'só no que vocês têm'],
+      ['noSlow', 'nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'somente o que a gente tem')).toEqual({
+      onlyOurs: {},
+    })
+
+    const netflix = await read(fixture, 'só na Netflix')
+    expect(netflix.request).toEqual({ onlyOurs: { services: [8] } })
+    expect(netflix.understood.map((i) => i.label)).toEqual(['só Netflix'])
+    expect(await fields(fixture, 'só na netflix e só no prime video')).toEqual({
+      onlyOurs: { services: [8, 119] },
+    })
+    expect(await fields(fixture, 'Netflix')).toEqual({})
   })
 
   test('a Clima of popularity turned away is its opposite', async () => {
