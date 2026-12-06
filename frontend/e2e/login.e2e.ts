@@ -49,7 +49,10 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   ).toBeVisible()
 
   await page.goto('/meu-gosto')
-  await expect(page.getByRole('heading', { name: 'nina.souza' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Meu gosto', level: 1 }),
+  ).toBeVisible()
+  await expect(page.getByText('Nas Sessões, você é nina.souza.')).toBeVisible()
   await page.goto('/sessoes')
   await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()
 })
