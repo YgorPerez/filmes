@@ -832,6 +832,8 @@ function FilmCardView({
               src={card?.poster ?? null}
               title={shown}
               alt={RATINGS.poster(shown)}
+              sizes="(min-width: 640px) 120px, 96px"
+              load="priority"
             />
           }
         />
