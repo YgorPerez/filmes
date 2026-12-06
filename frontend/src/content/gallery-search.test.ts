@@ -160,3 +160,19 @@ describe('streaming services (#559)', () => {
     expect(filtersOn(search)).toBe(2)
   })
 })
+
+describe('Filmes / Séries (#531)', () => {
+  it('reads `tipo=serie` as the Séries de TV, anything else as films', () => {
+    expect(gallerySearch({ tipo: 'serie' })).toEqual({ tipo: 'serie' })
+    expect(gallerySearch({ tipo: 'filme' })).toEqual({})
+    expect(gallerySearch({ tipo: 'episodio' })).toEqual({})
+  })
+
+  it('asks the engine for one kind and keeps it first in the link, not as a filter', () => {
+    const search = gallerySearch({ tipo: 'serie', genero: 'Drama' })
+    expect(browseRequestOf(search, 'ygor').kind).toBe('show')
+    expect(browseRequestOf({}, 'ygor').kind).toBeUndefined()
+    expect(galleryHref(search)).toBe('/galeria?tipo=serie&genero=Drama')
+    expect(filtersOn(search)).toBe(1)
+  })
+})
