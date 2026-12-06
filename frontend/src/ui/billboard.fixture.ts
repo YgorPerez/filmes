@@ -9,7 +9,7 @@ const entity = (id: string, name: string) => ({ id, name })
 
 /** As Horas Lentas' Ficha técnica (#572): ClassInd 12, Portuguese, and a
  * cast from TMDB, the second actor with no Catálogo match. */
-export const HOURS_DETAILS: FilmDetails = {
+const HOURS_DETAILS: FilmDetails = {
   ...EMPTY_DETAILS,
   id: 'tt9000104',
   runtime: '1h44',
