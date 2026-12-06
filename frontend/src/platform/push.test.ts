@@ -82,9 +82,7 @@ test('sets the Aviso kinds of one of her devices', async () => {
 test('refuses another site, no Dono, a malformed body and an unknown kind', async () => {
   const { engine, act } = usePushFixture()
   const body = { action: 'subscribe', subscription: PHONE }
-  expect((await act(body, { origin: 'https://evil.example' })).status).toBe(
-    403,
-  )
+  expect((await act(body, { origin: 'https://evil.example' })).status).toBe(403)
   const anonymous = await pushAction(post(body), engine, null, ORIGIN)
   expect(anonymous.status).toBe(401)
   expect((await act({ action: 'subscribe' })).status).toBe(400)

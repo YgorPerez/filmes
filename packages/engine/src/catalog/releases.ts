@@ -5,6 +5,7 @@
 // not still shows, with TMDB's title, poster and date. No Evidence, no Fato.
 // Without TMDB, the list is empty and the request warns.
 
+import { resolvePanel } from '../recommendation/panel.ts'
 import { Effect } from 'effect'
 import { pyRound } from '../compat/index.ts'
 import { resolvePerson } from '../people/people.ts'
@@ -158,6 +159,8 @@ const predictedFor = (
       candidates: new Map(films.map((film) => [film.id, film])),
       attendees: [viewer],
       moods: [],
+      panel: (yield* resolvePanel(undefined)).values,
+      tags: [],
       scales: new Map([[viewer, yield* readRatingScale(db, viewer, weights)]]),
     }
     const predictions = yield* predictRatings(round, viewer)

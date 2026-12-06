@@ -79,6 +79,7 @@ describe('where it shows', () => {
     render(
       <FilmSheet
         film={{
+          id: film!.id,
           title: film!.title,
           originalTitle: null,
           poster: null,

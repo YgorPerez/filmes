@@ -377,11 +377,6 @@ describe('recommend', () => {
     )
   })
 
-    // The Dono of the fixture has no watchlist: nothing passes.
-    assert.ok(output.constraints.watchlist_only.removed > 0)
-    assert.deepEqual(titles(output), [])
-  })
-
   test('keep leaves the kept film in its place and says what left', async () => {
     const { ok } = await connect(useFixture())
     const first = await ok('recommend', { attendees: ['dono', 'iara'] })
