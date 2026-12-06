@@ -33,24 +33,63 @@ const SKIPPED = Symbol('no Trakt consent')
 const failure = (reason: string) =>
   new SourceFailure({ reason, transient: false })
 
-/** The IMDb ids in Trakt's `not_found.movies`, or `null` when the answer
- * has no such list. */
+/** What a send posts: films, episodes or both, as Trakt's sync takes them. */
+export interface TraktItems {
+  readonly movies?: ReadonlyArray<unknown>
+  readonly episodes?: ReadonlyArray<unknown>
+}
+
+/** The IMDb ids in Trakt's `not_found.movies` and `not_found.episodes`, or
+ * `null` when the answer has neither list. */
 const notFound = (response: unknown): ReadonlyArray<string> | null => {
-  const movies = field(field(response, 'not_found'), 'movies')
-  if (!Array.isArray(movies)) return null
-  return movies.flatMap((movie: unknown) => {
-    const imdb = field(field(movie, 'ids'), 'imdb')
+  const missing = field(response, 'not_found')
+  const lists = [field(missing, 'movies'), field(missing, 'episodes')].filter(
+    Array.isArray,
+  )
+  if (lists.length === 0) return null
+  return lists.flat().flatMap((item: unknown) => {
+    const imdb = field(field(item, 'ids'), 'imdb')
     return typeof imdb === 'string' ? [imdb] : []
   })
 }
 
-/** Posts `movies` to the Pessoa's Trakt. `null` when she has not consented,
- * `TRAKT_REVOKED` when her grant was refused; otherwise the films Trakt did
+// Only the date is known. Noon UTC keeps the date in the app's time zone
+// and gives a stable timestamp when Trakt deduplicates a retried POST.
+export const traktTimestamp = (date: string) => `${date}T12:00:00.000Z`
+
+/** Runs a send to Trakt after the write it follows: the warnings it
+ * gathered, with `failed` added when Trakt failed, took too long or the
+ * send broke. The write stays either way. */
+export const guardTraktSend = <E, R>(
+  failed: string,
+  send: (warnings: string[]) => Effect.Effect<ReadonlyArray<string>, E, R>,
+): Effect.Effect<ReadonlyArray<string>, never, R> => {
+  const warnings: string[] = []
+  return send(warnings).pipe(
+    // Leave room for the write under the web proxy's timeout.
+    Effect.timeoutOrElse({
+      duration: '45 seconds',
+      orElse: () => Effect.succeed([...warnings, failed]),
+    }),
+    // A bug, not Trakt: logged without the tokens or the request, and the
+    // write still answers with the warning.
+    Effect.catchDefect((defect) =>
+      Effect.logError(
+        'Trakt sync defect',
+        defect instanceof Error ? `${defect.name}: ${defect.message}` : '',
+      ).pipe(Effect.as([...warnings, failed])),
+    ),
+    Effect.orElseSucceed(() => [...warnings, failed]),
+  )
+}
+
+/** Posts `body` to the Pessoa's Trakt. `null` when she has not consented,
+ * `TRAKT_REVOKED` when her grant was refused; otherwise the titles Trakt did
  * not find, which are a gap in its data and not a failure: the rest was
  * written. */
 export const writeTrakt = (
   kind: 'history' | 'ratings',
-  movies: ReadonlyArray<unknown>,
+  body: TraktItems,
   connection: TraktConnection,
   person: string,
 ) =>
@@ -67,7 +106,6 @@ export const writeTrakt = (
       if (token === TRAKT_REVOKED) return TRAKT_REVOKED
     }
     const path = `/sync/${kind}`
-    const body = { movies }
     const json = JSON.stringify(body)
     const hash = createHash('sha256').update(json).digest('hex').slice(0, 12)
     const response = yield* transport.answer(
