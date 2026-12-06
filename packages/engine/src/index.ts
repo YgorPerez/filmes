@@ -353,6 +353,9 @@ export {
   type GroupSwap,
 } from './stats/group/group-stats.ts'
 export type { StatsCount } from './stats/group/tally.ts'
+export type { SatisfactionPoint } from './stats/group/satisfaction.ts'
+export type { BetHitRate } from './stats/group/bets.ts'
+export type { PairStat } from './stats/group/compatibility.ts'
 export {
   engineLayer,
   errorOutcome,
