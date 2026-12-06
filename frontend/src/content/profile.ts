@@ -16,7 +16,8 @@ export type ProfileNotice = (typeof PROFILE_NOTICES)[number]
 export const profileNotice = (value: unknown): ProfileNotice | undefined =>
   within(PROFILE_NOTICES)(value) ? value : undefined
 
-/** `?pagina=` of `/u/<handle>`: a whole number from 1, else the first. */
+/** A page number a server function takes: a whole number from 1, else
+ * the first. */
 export const profilePageNumber = (value: unknown): number => {
   const page = Number(value)
   return Number.isInteger(page) && page >= 1 ? page : 1
@@ -38,6 +39,26 @@ export const readProfilePage = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appProfilePage } = await import('#/platform/profile')
     return appProfilePage(data.handle, context.owner?.person ?? null, data.page)
+  })
+
+/** A page after the first of the Diário on `/u/<handle>` (#895), as the
+ * logged-in Pessoa (or nobody) sees it. */
+export const readProfileDiary = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => {
+    const { handle, page } = (data ?? {}) as {
+      handle?: unknown
+      page?: unknown
+    }
+    return { handle: pathSlug(handle), page: profilePageNumber(page) }
+  })
+  .handler(async ({ context, data }) => {
+    const { appProfileDiaryPage } = await import('#/platform/profile')
+    return appProfileDiaryPage(
+      data.handle,
+      context.owner?.person ?? null,
+      data.page,
+    )
   })
 
 /** One entry of her Diário with its Curtidas and comments (#602), as the

@@ -1,17 +1,18 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
-import { readMyDiary } from '#/content/diary'
-import {
-  diaryPage,
-  isDiaryId,
-  isDiaryNotice,
-  isDiaryRefusal,
-} from '#/content/diary-form'
+import { isDiaryId, isDiaryNotice, isDiaryRefusal } from '#/content/diary-form'
 import { readFilmCard } from '#/content/ratings'
 import { DiaryScreen } from '#/ui/diary'
+import { useListPages } from '#/ui/kit/infinite-list'
+import { PostAnswers } from '#/ui/kit/post-form'
+import { myDiaryQuery } from '#/ui/social-queries'
 
 // Her Diário (#593): the Catálogo search and the form that registers the
-// film she picked, then her entries, newest first, each with Editar.
+// film she picked, then her entries, newest first, each with Editar. The
+// entries come a page at a time in an infinite query (#895, map #887); an
+// old link with `?pagina=` opens the first page. Editar opens the form in
+// place without leaving the page, so the pages read stay, and a post reads
+// them again.
 export const Route = createFileRoute('/_owner/diario/')({
   validateSearch: (search) => ({
     feito: isDiaryNotice(search.feito) ? search.feito : undefined,
@@ -19,35 +20,68 @@ export const Route = createFileRoute('/_owner/diario/')({
     buscar: searchParam(search.buscar),
     filme: filmParam(search.filme),
     editar: isDiaryId(search.editar) ? search.editar : undefined,
-    pagina: diaryPage(search.pagina),
   }),
   loaderDeps: ({ search }) => ({
     buscar: search.buscar,
     filme: search.filme,
-    pagina: search.pagina,
   }),
-  loader: async ({ deps }) => {
-    const [diary, search, picked] = await Promise.all([
-      readMyDiary({ data: { page: deps.pagina } }),
+  loader: async ({ deps, context }) => {
+    const [, search, picked] = await Promise.all([
+      context.queryClient.ensureInfiniteQueryData(myDiaryQuery()),
       searchFor(deps.buscar, 'films'),
       deps.filme ? readFilmCard({ data: { id: deps.filme } }) : null,
     ])
-    return { diary, search, picked }
+    return { search, picked }
   },
   component: DiaryRoute,
 })
 
 function DiaryRoute() {
   const { feito, erro, editar } = Route.useSearch()
-  const { diary, search, picked } = Route.useLoaderData()
+  const { search, picked } = Route.useLoaderData()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const { queryClient } = Route.useRouteContext()
+  const query = myDiaryQuery()
+  const list = useListPages(query)
+  const first = list.pages[0] ?? null
+  const read = list.pages.filter((page) => page !== null)
+  const diary =
+    first === null
+      ? null
+      : {
+          handle: first.handle,
+          total: first.total,
+          entries: read.flatMap((page) => page.entries),
+        }
+  // A post changed an entry: the pages read are read again as the page
+  // goes to the answer.
+  const posted = () => {
+    void queryClient.invalidateQueries({ queryKey: query.queryKey })
+    return false
+  }
   return (
-    <DiaryScreen
-      diary={diary}
-      search={search}
-      picked={picked}
-      editing={editar}
-      notice={feito}
-      refusal={erro}
-    />
+    <PostAnswers onAnswer={posted}>
+      <DiaryScreen
+        diary={diary}
+        search={search}
+        picked={picked}
+        editing={editar}
+        notice={feito}
+        refusal={erro}
+        more={list}
+        onEdit={(id) =>
+          navigate({
+            search: (was) => ({
+              ...was,
+              editar: id,
+              feito: undefined,
+              erro: undefined,
+            }),
+            hash: `entrada-${id}`,
+            resetScroll: false,
+          })
+        }
+      />
+    </PostAnswers>
   )
 }

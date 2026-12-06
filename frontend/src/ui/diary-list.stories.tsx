@@ -1,7 +1,7 @@
 // Her Diário's entries (#593): the day, the Nota, a Revisão, a private one,
-// a Resenha, one folded behind "Mostrar spoiler", and the pages.
+// a Resenha, one folded behind "Mostrar spoiler", and the next page (#895).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { DIARY } from './diary.copy'
 import { DiaryList, type DiaryListEntry } from './diary-list'
 
@@ -76,9 +76,15 @@ export const EditingOne: Story = {
   },
 }
 
-/** The second of three pages. */
-export const Pages: Story = {
-  args: { page: 2, total: 45 },
+/** More entries than the page holds: the button asks for the next. */
+export const More: Story = {
+  args: { total: 45, more: { more: fn(), loading: false, failed: false } },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: DIARY.more }),
+    )
+    await expect(args.more?.more).toHaveBeenCalled()
+  },
 }
 
 export const Empty: Story = { args: { entries: [], total: 0 } }
