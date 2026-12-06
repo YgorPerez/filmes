@@ -17,12 +17,13 @@ import {
   recommendSession,
   sendDueNotifications,
   subscribePush,
+  type Engine,
 } from '@filmes/engine'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { quickReactionPath } from '#/content/quick-reaction-address'
 import { feedbackPath } from '#/content/session-paths'
-import { notificationSender } from './notifications'
+import { notificationSender, startNotificationSender } from './notifications'
 
 const ORIGIN = 'https://cinema.example'
 
@@ -193,5 +194,67 @@ test('a Session without a film sends its Dono to Contar como foi', async () => {
     })
   } finally {
     await engine.dispose()
+  }
+})
+
+test('without the site’s origin no push goes out, and the Aviso counts as failed', async () => {
+  const fixture = useFixture()
+  await dueSession(fixture)
+  const bruno = browser('https://push.example/bruno')
+  await fixture.ok(subscribePush('bruno', bruno.subscription))
+  const service = pushService()
+  const engine = makeEngine(fixture.vars)
+  const send = notificationSender({
+    engine,
+    database: join(fixture.root, 'auth.sqlite'),
+    env: { FILMES_VAPID_CHAVE: vapidKey() },
+    fetch: service.fetch,
+  })
+
+  try {
+    expect(await engine.run(sendDueNotifications(send))).toMatchObject({
+      exitCode: 0,
+      output: { sent: 0, dropped: 0, failed: 1 },
+    })
+    expect(service.posts).toEqual([])
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('the sender stays off without the VAPID key or the origin, and starts once with both', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  /** An engine whose schedule ends at once, failed. */
+  type Failed = {
+    exitCode: 1
+    output: { error: { code: string; message: string } }
+  }
+  const run = vi.fn<() => Promise<Failed>>(async () => ({
+    exitCode: 1,
+    output: { error: { code: 'internal', message: 'sem banco' } },
+  }))
+  const engine = { run } as unknown as Engine
+
+  try {
+    startNotificationSender(engine, { APP_ORIGIN: ORIGIN })
+    startNotificationSender(engine, { FILMES_VAPID_CHAVE: vapidKey() })
+    expect(run).not.toHaveBeenCalled()
+    expect(log).toHaveBeenCalledWith(
+      'notifications: no VAPID key or APP_ORIGIN, sender off',
+    )
+
+    const both = { FILMES_VAPID_CHAVE: vapidKey(), APP_ORIGIN: ORIGIN }
+    startNotificationSender(engine, both)
+    startNotificationSender(engine, both)
+    // The server's own start (the process's engine and env) finds it running.
+    startNotificationSender()
+    expect(run).toHaveBeenCalledTimes(1)
+    // The sender's own handler was attached first, so it has run by now.
+    await run.mock.results[0]?.value
+    expect(error).toHaveBeenCalledWith('engine: internal: sem banco')
+  } finally {
+    log.mockRestore()
+    error.mockRestore()
   }
 })
