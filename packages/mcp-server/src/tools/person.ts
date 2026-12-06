@@ -3,6 +3,7 @@ import {
   EDITABLE,
   LEVELS,
   LINKS,
+  markEpisodes,
   personAdjust,
   personCreate,
   personEdit,
@@ -14,8 +15,10 @@ import {
   personState,
   personVeto,
   personView,
+  progress,
   REMOVABLE,
   STATEMENT_REACTIONS,
+  unmarkEpisode,
 } from '@filmes/engine'
 import { z } from 'zod'
 import { defineTool, invalidUsage, ownerAuthor, personName } from '../tool.ts'
@@ -32,6 +35,9 @@ const ACTIONS = [
   'questions',
   'remove',
   'edit',
+  'mark_episodes',
+  'unmark_episode',
+  'progress',
 ] as const
 
 /** What each action cannot go without. */
@@ -47,18 +53,24 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   questions: ['person'],
   remove: ['person', 'remove'],
   edit: ['person', 'edit'],
+  mark_episodes: ['person', 'show'],
+  unmark_episode: ['person', 'episode'],
+  progress: ['person'],
 }
 
 /** Not an option, not blank. */
 const word = (what: string) =>
   z.string().trim().min(1).regex(/^[^-]/, `${what} não pode começar com '-'`)
 
+const imdbId = z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos')
+
 const input = z.object({
   action: z
     .enum(ACTIONS)
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
-        'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover) ou edit (editar)',
+        'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
+        'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio) ou progress (séries em andamento)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -142,7 +154,9 @@ const input = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'data AAAA-MM-DD')
     .optional()
-    .describe('AAAA-MM-DD; padrão hoje'),
+    .describe(
+      'AAAA-MM-DD; padrão hoje. Em mark_episodes, o dia em que viu; sem ela, os episódios ficam "sem data"',
+    ),
   remove: z
     .object({
       kind: z
@@ -178,6 +192,30 @@ const input = z.object({
     .optional()
     .describe(
       'edit: o item a corrigir; text, film, entity, group, reaction, source e rating mandados trocam o que ele tem, o resto fica',
+    ),
+  show: imdbId
+    .optional()
+    .describe('mark_episodes: a Série de TV (tt...), como search_catalog a dá'),
+  episode: imdbId
+    .optional()
+    .describe('unmark_episode: o episódio (tt...) a desmarcar'),
+  upTo: imdbId
+    .optional()
+    .describe(
+      'mark_episodes: marca todos os episódios até este (tt...), na ordem de temporada e número, sem os especiais',
+    ),
+  episodes: z
+    .array(imdbId)
+    .optional()
+    .describe('mark_episodes: ou só estes episódios (tt...)'),
+  episodeRating: z
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .optional()
+    .describe(
+      'mark_episodes: a nota de 1 a 10 que a Pessoa deu ao episódio; só com um episódio. Não é Nota da série: 3 ou mais episódios com nota dão à série a Nota da mediana, se ela não deu Nota à série',
     ),
   clear: z
     .array(z.enum(['target', 'reaction', 'rating']))
@@ -315,6 +353,21 @@ const run = (i: Input) =>
           ...cleared(i, 'reaction', i.reaction),
           ...cleared(i, 'rating', i.rating),
         })
+      case 'mark_episodes':
+        return yield* markEpisodes({
+          author,
+          person,
+          show: i.show!,
+          ...(i.upTo !== undefined && { upTo: i.upTo }),
+          ...(i.episodes !== undefined && { episodes: i.episodes }),
+          ...(i.episodeRating !== undefined && { rating: i.episodeRating }),
+          ...(i.source !== undefined && { source: i.source }),
+          ...dated,
+        })
+      case 'unmark_episode':
+        return yield* unmarkEpisode({ author, person, episode: i.episode! })
+      case 'progress':
+        return yield* progress({ person })
     }
   })
 
@@ -341,7 +394,10 @@ export default defineTool({
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +
     'lugar (edit.kind e edit.id); manda só o que muda (text, film, entity, group, reaction, source; no Já visto, rating e ' +
     'source, o filme não muda) e clear para tirar alvo, reação ou Nota; o item mantém a data e ganha "editado" com a data ' +
-    'de hoje; o que veio de import ou do Feedback não se edita. Falta de campo é erro invalid_usage. ' +
+    'de hoje; o que veio de import ou do Feedback não se edita. ' +
+    'mark_episodes: marca episódios de uma Série de TV (show) que a Pessoa viu, todos até upTo ou só episodes; um episódio ' +
+    'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +
+    'próximo (a série que acabou sai); unmark_episode tira um episódio marcado por engano. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',
   input,
   run,
