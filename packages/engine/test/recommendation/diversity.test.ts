@@ -3,11 +3,11 @@
 // already above it`, with the Parecença of `--parecido` measured from the
 // film above.
 //
-// In the fixture, Bruno's order by the Regra is As Horas Lentas (104) and
-// Sal e Ferrugem (105), both 0.947 and by Helena Prado, then Noite de
-// Estreia (Otávio Lins, 0.8604), Cidade de Vidro (Helena, 0.7661), A Volta
-// do Mar (Rui Tavares, 0.7548) and Vento Norte (Marta Quintal, 0.7111),
-// with the Decaimento of his Notas (#173).
+// In the fixture, Bruno's order by the Regra is As Horas Lentas (Helena
+// Prado, 0.947), Noite de Estreia (Otávio Lins, 0.8604), A Volta do Mar (Rui
+// Tavares, 0.7548), Sal e Ferrugem (Helena, 0.7195: no IMDb genre in common
+// with his Helena dramas, so her link is weak, #535) and Vento Norte (Marta
+// Quintal, 0.7111), with the Decaimento of his Notas (#173).
 // These films have no MovieLens data, so the Parecença from a Helena film
 // is the director (1) and the IMDb genres (Jaccard), weight 0.1 each: 0.5
 // to Sal e Ferrugem (no genre in common), 2/3 to Cidade de Vidro (Drama of
@@ -34,9 +34,9 @@ const diverse = (
 // visto weighs 3 (#440).
 const BY_RULE = [
   'As Horas Lentas',
-  'Sal e Ferrugem',
   'Noite de Estreia',
   'A Volta do Mar',
+  'Sal e Ferrugem',
   'Vento Norte',
 ]
 
@@ -49,16 +49,15 @@ describe('diversity in the final order', () => {
       diverse(fixture),
     )
 
-    // λ 0.8. Second place: Sal e Ferrugem 0.8 × 0.947 − 0.2 × 0.5 = 0.658
-    // loses to Noite de Estreia 0.8 × 0.8604 = 0.688. Third: Sal e Ferrugem
-    // beats A Volta do Mar (0.604). Fourth: A Volta do Mar beats Cidade de
-    // Vidro (0.613 − 0.2 × 2/3 = 0.480). Fifth: Vento Norte (0.569).
+    // λ 0.8. Sal e Ferrugem, 0.8 × 0.7195 − 0.2 × 0.5 = 0.476, loses the
+    // fourth place to Vento Norte (0.8 × 0.7111 = 0.569) and the fifth to A
+    // Casa das Marés (0.8 × 0.6933 = 0.555), out of the five.
     expect(titles(out)).toEqual([
       'As Horas Lentas',
       'Noite de Estreia',
-      'Sal e Ferrugem',
       'A Volta do Mar',
       'Vento Norte',
+      'A Casa das Marés',
     ])
     // Positions follow the new order; the utility stays the Regra's.
     expect(out.films.map((f) => f.position)).toEqual([1, 2, 3, 4, 5])
@@ -77,16 +76,16 @@ describe('diversity in the final order', () => {
     const out = await engineRecommendation(
       fixture,
       { attendees: ['dono'] },
-      diverse(fixture, [['depth = 10', 'depth = 2']]),
+      diverse(fixture, [['depth = 10', 'depth = 4']]),
     )
 
-    // Noite de Estreia takes the second place; the rest follow the Regra.
+    // Vento Norte takes the fourth place; the fifth follows the Regra.
     expect(titles(out)).toEqual([
       'As Horas Lentas',
       'Noite de Estreia',
-      'Sal e Ferrugem',
       'A Volta do Mar',
       'Vento Norte',
+      'Sal e Ferrugem',
     ])
   })
 })
@@ -100,7 +99,7 @@ describe('diversity in the final order', () => {
       diverse(fixture, [['pool = 30', 'pool = 2']]),
     )
 
-    // Only As Horas Lentas and Sal e Ferrugem compete: nothing moves.
+    // Only As Horas Lentas and Noite de Estreia compete: nothing moves.
     expect(titles(out)).toEqual(BY_RULE)
   })
 
@@ -121,16 +120,16 @@ describe('diversity in the final order', () => {
     )
 
     // The other four were swapped and stay out of the Session. The best
-    // free film by the Regra, Cidade de Vidro (0.8 × 0.7661 = 0.613), is a
-    // Helena film like the kept one: 0.613 − 0.2 × 2/3 = 0.480 puts it after
-    // A Casa das Marés (0.555), Fronteira II (0.523), Maré Cheia (0.522) and
-    // Luz de Inverno (0.501), out of the five.
+    // free film by the Regra, Sal e Ferrugem (0.8 × 0.7195 = 0.576), is a
+    // Helena film like the kept one: 0.576 − 0.2 × 0.5 = 0.476 puts it after
+    // Fronteira II (0.523), Maré Cheia (0.522), Luz de Inverno (0.501) and
+    // Silêncio no Lago, out of the five.
     expect(titles(redone)).toEqual([
       'As Horas Lentas',
-      'A Casa das Marés',
       'Fronteira II',
       'Maré Cheia',
       'Luz de Inverno',
+      'Silêncio no Lago',
     ])
     expect(redone.kept).toEqual(['tt9000104'])
   })
