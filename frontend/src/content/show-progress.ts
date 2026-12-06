@@ -1,0 +1,111 @@
+// Continuar assistindo (#520): the forms that mark a Pessoa's episodes
+// (`POST /series/marcar`) and what the page hears back in its query. Shared
+// by the pages and the server (`platform/show-progress.ts`), so nothing here
+// imports the engine.
+
+import { all, field, oneOf } from './form-fields'
+import { personPath } from './paths'
+
+/** Where every marking form posts. */
+export const SHOW_MARK_PATH = '/series/marcar'
+
+const EPISODE = /^tt\d+$/
+const WHERE = ['inicio', 'pessoa'] as const
+
+/** The page a form comes back to: the home or her page. */
+export type ShowFormWhere = (typeof WHERE)[number]
+
+/** What a marking form asks: every episode of the show up to `upTo` (with
+ * `now`, "Vi": the one she just watched, dated today), or taking out the
+ * ones a marking just marked (the undo). */
+export type ShowAction =
+  | { kind: 'mark'; person: string; show: string; upTo: string; now: boolean }
+  | { kind: 'undo'; person: string; show: string; episodes: string[] }
+
+/** The form's action, or null when a field is missing or wrong. */
+export function parseShowAction(form: FormData): ShowAction | null {
+  const person = field(form, 'pessoa')
+  const show = field(form, 'serie')
+  if (!person || !show || !EPISODE.test(show)) return null
+  if (field(form, 'acao') === 'desfazer') {
+    const episodes = all(form, 'episodio')
+    return episodes.length > 0 && episodes.every((e) => EPISODE.test(e))
+      ? { kind: 'undo', person, show, episodes }
+      : null
+  }
+  const upTo = field(form, 'ate')
+  return upTo && EPISODE.test(upTo)
+    ? { kind: 'mark', person, show, upTo, now: field(form, 'agora') === 'sim' }
+    : null
+}
+
+/** The page the form names (`voltar`); her page by default. */
+export const whereOf = (form: FormData): ShowFormWhere =>
+  oneOf(WHERE, field(form, 'voltar')) ?? 'pessoa'
+
+/** The address of the page a form comes back to. */
+export const showPagePath = (
+  where: ShowFormWhere,
+  person: string,
+  self: boolean,
+) => (where === 'inicio' ? '/' : personPath(person, self))
+
+/** What the last marking did, as the query says it. */
+export type ShowDone =
+  | { kind: 'marked'; show: string; episodes: string[] }
+  | { kind: 'undone'; show: string }
+  | { kind: 'refused'; show: string }
+
+const RESULTS = ['marcado', 'desfeito', 'recusado'] as const
+
+/** The query a marking comes back with: `serie`, `resultado` and, for a
+ * marking, the episodes it marked (`marcados`), which its undo takes out. */
+export function showDoneQuery(done: ShowDone): Record<string, string> {
+  const result = {
+    marked: 'marcado',
+    undone: 'desfeito',
+    refused: 'recusado',
+  } as const
+  return {
+    serie: done.show,
+    resultado: result[done.kind],
+    ...(done.kind === 'marked' && { marcados: done.episodes.join(',') }),
+  }
+}
+
+/** The query's part a page with the list keeps (`validateSearch`); every
+ * key optional, so a link to the page needs none. */
+export type ShowSearch = {
+  serie?: string
+  resultado?: (typeof RESULTS)[number]
+  marcados?: string
+}
+
+export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
+  serie:
+    typeof search.serie === 'string' && EPISODE.test(search.serie)
+      ? search.serie
+      : undefined,
+  resultado: oneOf(
+    RESULTS,
+    typeof search.resultado === 'string' ? search.resultado : undefined,
+  ),
+  marcados:
+    typeof search.marcados === 'string' &&
+    /^(?:tt\d+(?:,tt\d+)*)?$/.test(search.marcados)
+      ? search.marcados
+      : undefined,
+})
+
+/** `showSearch` read back as what happened; undefined for none. */
+export function readShowDone(search: ShowSearch): ShowDone | undefined {
+  const { serie: show, resultado, marcados } = search
+  if (show === undefined || resultado === undefined) return undefined
+  if (resultado === 'desfeito') return { kind: 'undone', show }
+  if (resultado === 'recusado') return { kind: 'refused', show }
+  return {
+    kind: 'marked',
+    show,
+    episodes: marcados ? marcados.split(',') : [],
+  }
+}
