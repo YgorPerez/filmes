@@ -13,7 +13,7 @@
 
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
-import { episodeJson, type EpisodeJson } from '../episodes/actions.ts'
+import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
 import { syncEpisodes } from '../episodes/facts.ts'
 import {
   readHistory,
@@ -35,18 +35,6 @@ export const isShow = (db: Connection, id: string) =>
   Effect.map(
     db.get("SELECT 1 AS found FROM filmes WHERE id = ? AND kind = 'show'", id),
     (row) => row !== undefined,
-  )
-
-/** The show's episodes one watches in a row: seasons from 1, numbered. */
-const watchingOrder = (db: Connection, show: string) =>
-  Effect.map(
-    db.all(
-      `SELECT id, temporada, numero, titulo FROM episodios
-       WHERE serie_id = ? AND temporada > 0 AND numero IS NOT NULL
-       ORDER BY temporada, numero, id`,
-      show,
-    ),
-    (rows) => rows.map(episodeJson),
   )
 
 /** Her history without the Sessão's own lines. */
@@ -84,7 +72,7 @@ const episodesToTell = (
     const out: Record<string, ShowEpisodes> = {}
     for (const show of new Set(shows)) {
       if (!(yield* isShow(db, show))) continue
-      const episodes = yield* watchingOrder(db, show)
+      const episodes = yield* orderedEpisodes(db, show)
       out[show] = {
         episodes,
         start: startOf(episodes, histories)?.episode ?? null,
@@ -179,7 +167,7 @@ export const writeNightEpisodes = (
     )
     let marked: readonly EpisodeJson[] = []
     if (night !== null) {
-      const ordered = yield* watchingOrder(db, night.show.id)
+      const ordered = yield* orderedEpisodes(db, night.show.id)
       const start = startOf(
         ordered,
         input.attendees.map((p) => kept.get(p) ?? []),

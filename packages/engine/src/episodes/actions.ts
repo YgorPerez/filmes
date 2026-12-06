@@ -77,7 +77,7 @@ export interface ProgressResult {
 const codeOf = (season: number | null, number: number | null) =>
   season === null || number === null ? null : `T${season}E${number}`
 
-export const episodeJson = (row: Row): EpisodeJson => {
+const episodeJson = (row: Row): EpisodeJson => {
   const season = numOrNull(row, 'temporada')
   const number = numOrNull(row, 'numero')
   return {
@@ -90,7 +90,7 @@ export const episodeJson = (row: Row): EpisodeJson => {
 }
 
 /** The show's episodes in watching order: seasons from 1, numbered. */
-const orderedEpisodes = (db: Connection, show: string) =>
+export const orderedEpisodes = (db: Connection, show: string) =>
   Effect.map(
     db.all(
       `SELECT id, temporada, numero, titulo FROM episodios
