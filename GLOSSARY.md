@@ -30,6 +30,9 @@ Sessão que saiu da lista, da Satisfação e do Histórico de apostas. Só um Do
 **Link da Sessão** [session link, `sessionLink`]:
 O endereço que o Dono da Sessão compartilha com os Presentes. Cada Presente se identifica pelo nome e pode participar enquanto a Sessão estiver aberta, sem login. O link dá acesso aos filmes da versão atual e às interações da Sessão, sem expor o gosto das Pessoas (#180).
 
+**Código da Sessão** [join code, `join_code`, `joinCode`, `sessionByCode`]:
+Seis letras e números de uma Sessão aberta, que se digitam em `/participar` no lugar do Link da Sessão (numa TV, num celular emprestado) e levam a ele. Sem letras que se confundem (I, L, O, 0, 1), sem diferença de maiúscula, único entre as Sessões abertas. A Sessão contada ou excluída o libera (#646).
+
 **Convidado do link** [guest, `guests`, `joinSession`]:
 Quem entrou na Sessão pelo "Não estou na lista" do Link da Sessão: deu o nome, virou Pessoa no filmes-dados e Presente da Sessão, que é refeita com ela. A Sessão guarda o slug dela em `guests:`. Só ela, enquanto a Sessão está aberta e ela continua entre os Presentes, traz o próprio Letterboxd ou Trakt pelo link, sem o sim do Dono; o Dono pode tirá-la dos Presentes depois (#399).
 
@@ -304,6 +307,10 @@ _Evitar_: seleção, coleção (para o conjunto das listas)
 
 **Nota da crítica** [critics' score, `critics`]:
 O Tomatometer do Rotten Tomatoes e o Metascore do Metacritic, lidos da resposta do OMDb só para os filmes que chegam às primeiras posições. Aparece como linha do filme no Cartaz ("93% no Rotten Tomatoes"), soma um bônus que só reordena essas posições e não conta como Fato.
+
+**Nota de conteúdo** [content note, `ContentNote`; o conjunto de um filme, `contentNotes`]:
+O que o Does the Dog Die diz de um filme num dos temas de `config/content_notes.toml` ("um cachorro morre", "abuso sexual", "sustos"): sim, não ou incerto, com os votos, pela mesma regra do Gatilho. O nome do tema vem citado como o site escreve. Só informa: não é Fato, não vira Evidência e não mexe na ordem; quem tira filme por um tema é o Gatilho, Restrição da Sessão (#638).
+_Evitar_: aviso de gatilho, classificação (que é a etária)
 
 **Nota** [rating, `Rating`]:
 A avaliação que uma Pessoa deu a um filme, sempre dita com o nome de quem deu.

@@ -76,6 +76,10 @@ export const SESSION_QR = {
   lead: 'Aponte a câmera para o código: cada um toca no seu nome e vota nos filmes.',
   image: 'QR code do link para os Presentes',
   close: 'Fechar',
+  /** Under the QR (#646): where to type the code, on a TV browser or a
+   * phone without a camera. */
+  codeLead: (where: string) => `Sem câmera? Abra ${where} e digite o código:`,
+  code: 'Código da Sessão',
 } as const
 
 /** "Bruno, Iara e Quim". */
