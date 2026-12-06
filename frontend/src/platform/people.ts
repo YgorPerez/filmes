@@ -586,6 +586,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   name_required: 'nome',
   name_too_long: 'nome',
   not_guest: 'indisponivel',
+  // Not met on create: deleting one's Conta (#606).
+  wrong_handle: 'indisponivel',
+  git_store: 'indisponivel',
   // Not met on create: closing a Perfil not her own (#591).
   not_self: 'indisponivel',
   // Not met on create: a Lista over its films (#595).

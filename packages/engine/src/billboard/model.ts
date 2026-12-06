@@ -47,6 +47,7 @@
 // Recomendação, in that order and numbered from 1: the list the Dono sees.
 // `billboard` then records them in `shown` (`sessao.mostrar`).
 
+import { presenteName } from '../sessions/anonymise.ts'
 import { Effect } from 'effect'
 import { pyFixed, pyRepr, pyRound } from '../compat/number.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
@@ -447,7 +448,7 @@ export const billboardPeople = (
 ): ReadonlyArray<BillboardPerson> => {
   const listed = attendees.map((slug) => ({
     slug,
-    name: names.get(slug) ?? slug,
+    name: presenteName(slug, names),
   }))
   return listed.map(({ slug, name }, position) => {
     const others = listed

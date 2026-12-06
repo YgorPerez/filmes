@@ -50,3 +50,13 @@ export const Unavailable: Story = {
     ).toHaveAttribute('href', '/auth/google')
   },
 }
+
+/** After "Excluir minha conta" (#606). */
+export const AccountDeleted: Story = {
+  args: { deleted: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      LOGIN.deleted,
+    )
+  },
+}
