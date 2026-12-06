@@ -8,6 +8,7 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { Auth, authFromEnvironment } from './auth'
 import { openAuthDatabase, tokenHash } from './auth-database'
 import { accountsFromEngine, ownersFromEngine } from './owners'
+import { requestAccount, withRequestScope } from './request-scope'
 import { serverEnv } from './server-env'
 
 const ORIGIN = 'http://localhost:3000'
@@ -216,6 +217,22 @@ describe('the Google login', () => {
       admin: false,
     })
     expect(existsSync(join(data, 'people/nina-costa.md'))).toBe(true)
+  })
+
+  it('leaves her account in the request, which runs the engine as her (#516)', async () => {
+    const { login, session, owner, setIdentity } = setup()
+    setIdentity({ email: 'nina@example.org', email_verified: true, sub: 'n' })
+    const cookie = session((await login())!)
+
+    const [nobody, nina] = await withRequestScope(async () => {
+      await owner('local-session=anything')
+      const before = requestAccount()
+      await owner(cookie)
+      return [before, requestAccount()]
+    })
+
+    expect(nobody).toBeUndefined()
+    expect(nina).toMatch(/^[0-9a-f-]{36}$/)
   })
 
   it('keeps the account when the email changes on Google', async () => {
