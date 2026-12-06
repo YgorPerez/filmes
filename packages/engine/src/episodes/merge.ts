@@ -1,5 +1,5 @@
 // Episodes an import brings into a Pessoa's episode history (#514): the
-// Trakt export now, TV Time next (#517). Each resolved episode becomes a
+// Trakt export and the TV Time backups (#517). Each resolved episode becomes a
 // line of her `episodes/<slug>.md` with the import's Fonte, so an episode
 // seen in two imports, or marked by hand, stays one Fato. A line she
 // already has keeps its date and Fonte; the import's rating replaces the
@@ -21,8 +21,11 @@ export interface ImportedEpisode {
   /** The episode (tt...) and its label ("T1E2 A Maré Volta"). */
   readonly episode: string
   readonly episodeLabel: string
-  /** YYYY-MM-DD. */
+  /** YYYY-MM-DD; the day of the import when `undated`. */
   readonly date: string
+  /** The import has no day she watched it (a TV Time Liberator episode
+   * with no `watched_at`, #517): the line says `sem data`. */
+  readonly undated?: boolean
   /** Her episode rating, 1 to 10. */
   readonly rating: number | null
 }
@@ -36,7 +39,7 @@ interface EpisodesMerged {
 
 const lineOf = (e: ImportedEpisode, source: string): WatchedEpisode => ({
   ...e,
-  undated: false,
+  undated: e.undated ?? false,
   source,
 })
 

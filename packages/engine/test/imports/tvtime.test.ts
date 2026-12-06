@@ -67,19 +67,23 @@ const query = (fixture: Fixture, sql: string) =>
     }),
   )
 
+/** Her Fatos on films: tvtime-shows.test.ts has the Séries de TV. */
+const FILMS =
+  "pessoa = 'vera' AND filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')"
+
 const veraFacts = (fixture: Fixture) =>
   Promise.all([
     query(
       fixture,
-      "SELECT filme_id, nota, data, fonte FROM notas WHERE pessoa = 'vera' ORDER BY filme_id, data",
+      `SELECT filme_id, nota, data, fonte FROM notas WHERE ${FILMS} ORDER BY filme_id, data`,
     ),
     query(
       fixture,
-      "SELECT filme_id, data, fonte FROM ja_visto WHERE pessoa = 'vera' ORDER BY filme_id, data",
+      `SELECT filme_id, data, fonte FROM ja_visto WHERE ${FILMS} ORDER BY filme_id, data`,
     ),
     query(
       fixture,
-      "SELECT filme_id, data, fonte FROM watchlist WHERE pessoa = 'vera' ORDER BY filme_id",
+      `SELECT filme_id, data, fonte FROM watchlist WHERE ${FILMS} ORDER BY filme_id`,
     ),
   ])
 
@@ -134,7 +138,7 @@ describe('importTvTime, the GDPR export', () => {
     })
   })
 
-  test('keeps only the film files: credentials, emotions and episodes stay out', async () => {
+  test('keeps only the film and show files: credentials, emotions and the account stay out', async () => {
     const fixture = useFixture()
     const report = await importZip(fixture, GDPR_ZIP)
 
@@ -142,6 +146,7 @@ describe('importTvTime, the GDPR export', () => {
     expect(report.file).toMatch(/^imports\/vera\/tvtime-[0-9a-f]{64}\.zip$/)
     expect(kept.names).toEqual([
       'gdpr-data/ratings-live-votes.csv',
+      'gdpr-data/tracking-prod-records-v2.csv',
       'gdpr-data/tracking-prod-records.csv',
     ])
     for (const decoy of [
@@ -149,7 +154,7 @@ describe('importTvTime, the GDPR export', () => {
       'SENHA-NAO-LER',
       'vera@example.org',
       'EMOCAO-NAO-LER',
-      'SERIE-NAO-LER',
+      'CONTA-NAO-LER',
       'user_id',
       '4242',
     ])
@@ -270,11 +275,13 @@ describe('importTvTime, the Liberator export', () => {
     expect(watchlist).toEqual([['tt9000301', '2024-10-05', 'TV Time de Vera']])
 
     const kept = unzipped(readFileSync(join(fixture.data, report.file)))
-    expect(kept.names).toEqual(['movies.json'])
-    expect(kept.text).not.toContain('SERIE-NAO-LER')
+    expect(kept.names).toEqual(['movies.json', 'shows.json'])
     expect(kept.text).not.toContain('LISTA-NAO-LER')
     // Without TV Time's own ids: the IMDb id and what the reader takes.
-    expect(kept.text).not.toContain('tvdb')
+    const movies = new Zip(readFileSync(join(fixture.data, report.file)))
+      .read('movies.json')
+      .toString('utf8')
+    expect(movies).not.toContain('tvdb')
     expect(kept.text).not.toContain('uuid')
   })
 })
@@ -378,11 +385,12 @@ describe('personImports', () => {
     ])
 
     const removed = await fixture.ok(removeImport({ file, author: AUTHOR }))
+    // O Vale Calado, a Série de TV on her list (#517), goes too.
     expect(removed.removedFacts).toEqual({
       ratings: 2,
       seen: 3,
       stated: 0,
-      watchlist: 1,
+      watchlist: 2,
     })
     expect((await veraFacts(fixture)).flat()).toEqual([])
   })

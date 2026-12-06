@@ -82,7 +82,7 @@ export const RATING_PROPERTIES: ReadonlySet<string> = new Set([
 /** The manifest's Wikidata dump groups and their properties, in Python's
  * order (a group is one dump, or one dump per property). */
 export const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['ids', ['P345', 'P4947', 'P6127', 'P4983', 'P577']],
+  ['ids', ['P345', 'P4947', 'P6127', 'P4983', 'P577', 'P4835']],
   ['elenco', ['P161']],
   [
     'conteudo',
