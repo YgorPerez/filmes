@@ -10,7 +10,12 @@ import {
   type BrowseRequest,
 } from '@filmes/engine'
 import { z } from 'zod'
-import { asRequestOwner, defineTool, invalidUsage, personName } from '../tool.ts'
+import {
+  asRequestOwner,
+  defineTool,
+  invalidUsage,
+  personName,
+} from '../tool.ts'
 
 /** Lowercase, without accents: "Ficção Cientifica" finds "Ficção científica". */
 const fold = (name: string) =>
@@ -141,7 +146,9 @@ export default defineTool({
       Effect.gen(function* () {
         const named = { genres, country, language }
         const resolved =
-          genres === undefined && country === undefined && language === undefined
+          genres === undefined &&
+          country === undefined &&
+          language === undefined
             ? {}
             : yield* resolveNames(named, yield* browseOptions)
         const request: BrowseRequest = {
