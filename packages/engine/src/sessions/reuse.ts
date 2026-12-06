@@ -18,6 +18,7 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
+import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { isOpen, readSession, sessionIds } from './file.ts'
 
@@ -89,14 +90,17 @@ const repeats = (
       requestOf(front) === ask.request &&
       ruleOf(front) === ask.rule))
 
-/** The Session of today that this open repeats, the latest opened, or
+/** The Session of today, among those `keeps` takes, opened last; or
  * undefined. Reads the files only. */
-export const reusableSession = (
-  ask: OpenAsk,
-): Effect.Effect<ReusedSession | undefined, EngineError, DataStore | Run> =>
+const latestOfToday = (
+  keeps: (front: YamlMapping, today: string) => boolean,
+): Effect.Effect<
+  { id: string; front: YamlMapping } | undefined,
+  EngineError,
+  DataStore | Run
+> =>
   Effect.gen(function* () {
     const { today } = yield* Run
-    const now = yield* Clock.currentTimeMillis
     const found: Array<{ id: string; front: YamlMapping }> = []
     for (const id of yield* sessionIds) {
       if (!id.startsWith(today)) continue
@@ -106,16 +110,57 @@ export const reusableSession = (
           () => Effect.succeed(null),
         ),
       )
-      if (file !== null && repeats(file.frontmatter, ask, today, now))
+      if (file !== null && keeps(file.frontmatter, today))
         found.push({ id, front: file.frontmatter })
     }
-    const latest = found
+    return found
       .map((s) => ({
         ...s,
         key: [textOf(s.front.get('opened_at')) ?? '', s.id],
       }))
       .toSorted((a, b) => compareTuple(b.key, a.key))[0]
+  })
+
+/** The Session of today that this open repeats, the latest opened, or
+ * undefined. Reads the files only. */
+export const reusableSession = (
+  ask: OpenAsk,
+): Effect.Effect<ReusedSession | undefined, EngineError, DataStore | Run> =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis
+    const latest = yield* latestOfToday((front, today) =>
+      repeats(front, ask, today, now),
+    )
     return latest === undefined
       ? undefined
       : { id: latest.id, versioned: hasVersion(latest.front) }
   })
+
+/** An open Session of today, as a new Session offers to continue it
+ * (#548). */
+export interface SessionOfToday {
+  readonly id: string
+  /** The Presentes, by slug. */
+  readonly attendees: ReadonlyArray<string>
+}
+
+/** The open Session of today the logged-in Dono is among the Presentes
+ * of, opened last; null when there is none, or no one is logged in. A new
+ * Session offers to continue it instead (#548). Reads the files only. */
+export const openSessionOfToday: Effect.Effect<
+  SessionOfToday | null,
+  EngineError,
+  DataStore | Run
+> = Effect.gen(function* () {
+  const owner = yield* Owner
+  if (owner === null) return null
+  const latest = yield* latestOfToday(
+    (front, today) =>
+      isOpen(front) &&
+      textOf(front.get('date')) === today &&
+      attendeesOf(front).includes(owner),
+  )
+  return latest === undefined
+    ? null
+    : { id: latest.id, attendees: attendeesOf(latest.front) }
+})
