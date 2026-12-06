@@ -4,7 +4,6 @@
 
 import { Effect, Schema } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
-import { filmTitles } from '../catalog/title.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
@@ -72,7 +71,9 @@ const toCandidate = (row: typeof FilmRow.Type): Candidate => {
   }
   return {
     id: row.id,
-    title: filmTitles(names).title,
+    // `filmTitles(names).title` without the search keys of its original,
+    // which every Candidate of every round would pay for.
+    title: names.brTitle ?? names.originalTitle,
     ...names,
     year: row.ano,
     runtimeMinutes: row.duracao_min,
