@@ -34,7 +34,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
     **/golden/             vetores de ouro (*.jsonl.gz) do Python, gravados uma vez
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz (MCP Apps e web)
-  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-build.ts, db-rebuild.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh; ADR 0006)
+  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, db-build.ts, db-rebuild.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh; ADR 0006)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), e folders.ts, que confere esta árvore no `pnpm check`
   nginx/                   vhost, TLS, formato de log sem query e rotação que o deploy instala na VPS
   Dockerfile               a imagem: só o .output do build
@@ -102,7 +102,10 @@ pnpm catalog:update                  # baixa e fixa os dumps (FILMES_CATALOGO) n
 pnpm model-tags prepare|merge --out <pasta>  # o lote das Tags do modelo, com subagentes do Claude Code entre os dois passos (ADR 0009)
 pnpm db:publish --build --dry-run    # monta o SQLite com o `rebuild` a partir do filmes-dados e mostra o plano
 pnpm db:publish --build              # monta e publica na VPS (ADR 0006)
+pnpm db:pull [--dry-run]             # baixa o banco publicado na VPS para o caminho do banco desta máquina
 ```
+
+O `db:pull` usa o mesmo acesso do `db:publish` (as variáveis `VPS_*`; `set -a; . ./.env.deploy; set +a` antes) e baixa o banco que a VPS serve para `FILMES_BANCO` ou `[paths] database` do `config/local.toml`, com o rsync mandando só o que mudou. Ele recusa quando o schema do banco publicado não é o `SCHEMA_VERSION` deste checkout: rode-o de um checkout do código que está no ar. Um `-wal` com páginas ao lado do banco local também é recusa. A saída não mostra o host nem a chave.
 
 Uma mudança em `packages/engine/src/rebuild/schema/*.sql` muda o `SCHEMA_VERSION` (um teste dá o número novo), e o deploy dela é recusado até o banco acompanhar: depois do merge, `git -C <filmes-dados> pull` e `pnpm db:publish --build` a partir daquele commit, que sobe a imagem e o banco juntos (#258).
 
