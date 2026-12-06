@@ -75,7 +75,11 @@ describe('the tag search', () => {
     const { tags } = await useFixture().ok(searchTags({ query: 'FEEL good' }))
 
     expect(tags).toEqual([
-      { name: 'feel-good', label: 'alto astral', sources: ['genome', 'movielens'] },
+      {
+        name: 'feel-good',
+        label: 'alto astral',
+        sources: ['genome', 'movielens'],
+      },
       { name: 'feel good movie', label: 'alto astral', sources: ['genome'] },
     ])
   })
