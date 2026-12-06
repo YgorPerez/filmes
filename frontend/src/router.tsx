@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { createRouter, useRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { LoadFailed, NotFound } from './ui/lost'
-import { OutsideShell } from './ui/shell'
+import { OutsideShell } from './ui/outside-shell'
 import { routeTree } from './routeTree.gen'
 
 // The server creates one router per request. An address that leads nowhere
