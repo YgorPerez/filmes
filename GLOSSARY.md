@@ -523,6 +523,10 @@ _Evitar_: só watchlist, lista de desejos
 Os filmes que a Casa quer ver ("queremos ver"), que qualquer membro põe e tira. Nas Sessões da Casa, cada um ganha um bônus na pontuação da Regra, com a linha "na lista da Casa (X pôs)"; não é Fato nem muda a utilidade de ninguém (#502).
 _Evitar_: watchlist da casa, favoritos
 
+**Progresso da Casa** [household progress, `householdProgress`]:
+Onde uma Casa parou numa Série de TV: o episódio mais adiante visto numa Sessão com todos os membros, ou marcado "pela Casa", e o próximo. Marcar pela Casa marca também o histórico de episódios de cada membro (#526).
+_Evitar_: progresso do grupo, episódio da casa
+
 **Relato** [report, `report`]:
 O que o Dono disse sobre o gosto de outra Pessoa, como "Leo odeia filme lento". Vale menos que a própria Pessoa dizendo.
 _Evitar_: descrição, declarado
