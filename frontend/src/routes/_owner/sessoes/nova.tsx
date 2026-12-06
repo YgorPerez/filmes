@@ -17,6 +17,8 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
         ? search.repetir
         : undefined,
     presentes: peopleParam(search.presentes),
+    // "Salvar como Programa" went through (#635).
+    programa: search.programa === 'salvo' ? ('salvo' as const) : undefined,
   }),
   loaderDeps: ({ search }) => ({
     buscar: search.buscar,
@@ -45,7 +47,8 @@ function peopleParam(value: unknown): string | undefined {
 }
 
 function NewSessionPage() {
-  const { erro, parecido, nota, repetir, presentes } = Route.useSearch()
+  const { erro, parecido, nota, repetir, presentes, programa } =
+    Route.useSearch()
   const { options, search, draft } = Route.useLoaderData()
   return (
     <NewSession
@@ -56,6 +59,7 @@ function NewSessionPage() {
       search={search}
       similar={parecido}
       attendees={presentes?.split(',')}
+      programSaved={programa === 'salvo'}
     />
   )
 }

@@ -144,6 +144,23 @@ describe('AppShell, the tabs and the menu', () => {
     ).toBe('page')
   })
 
+  it('puts the Lançamentos in the menu for any Dono, marked on its page', () => {
+    show({ path: '/lancamentos' })
+    const menu = menuOf(screen.getByRole('button', { name: /Sua conta/ }))
+    const link = within(menu).getByRole('link', {
+      name: 'Lançamentos',
+      hidden: true,
+    })
+
+    expect(link).toHaveProperty('pathname', '/lancamentos')
+    expect(link.getAttribute('aria-current')).toBe('page')
+    expect(
+      screen
+        .getByRole('button', { name: 'Sua conta: Bruno' })
+        .getAttribute('aria-current'),
+    ).toBe('page')
+  })
+
   it('says in the menu which Google e-mail entered', () => {
     show()
     const menu = menuOf(screen.getByRole('button', { name: /Sua conta/ }))

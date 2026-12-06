@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
+import { RELEASES_PATH } from '#/content/releases-address'
 import { Icon, type IconName } from './kit/icon'
 import { MENU_ROW } from './kit/menu-row'
 import { Avatar } from './kit/person'
@@ -10,7 +11,7 @@ import { SHELL } from './shell.copy'
 
 // The app shell (DESIGN.md, Barra do topo e abas): the case-black top bar
 // with "filmes" and the Dono's avatar, which opens her menu (Operações for
-// an admin, and Sair); on the phone the four tabs sit fixed at the bottom,
+// an admin, Lançamentos and Sair); on the phone the four tabs sit fixed at the bottom,
 // and from 900px they move up into the top bar. An admin also sees, under
 // the bar, the strip of a push that keeps failing. Under the page, the
 // footer with the sources' credits (#292). Every Dono page sits in it;
@@ -38,6 +39,9 @@ const TABS: readonly Tab[] = [
 
 const under = (path: string, root: string) =>
   path === root || path.startsWith(`${root}/`)
+
+/** The pages reached from the account menu. */
+const MENU_PAGES = [RELEASES_PATH, '/operacoes'] as const
 
 /** The tab `path` belongs to: Início only for `/` itself. */
 const isCurrent = (tab: Tab, path: string) =>
@@ -130,22 +134,24 @@ function PushStrip({ status, wide }: { status: PushStatus; wide: boolean }) {
 export type ShellOwner = { name: string; admin: boolean; email: string }
 
 /** The Dono's avatar, a button that opens her menu: her name and the
- * Google e-mail she entered with, Operações for an admin (saying so while
- * the push keeps failing), and Sair by POST. A native popover: it opens
- * without the JavaScript, and a tap outside or Esc closes it. On a page of
- * the menu (Operações), the avatar is the current place: `aria-current` and
- * the tabs' orange disc behind it. */
+ * Google e-mail she entered with, the Lançamentos (#641), Operações for an
+ * admin (saying so while the push keeps failing), and Sair by POST. A
+ * native popover: it opens without the JavaScript, and a tap outside or Esc
+ * closes it. On a page of the menu (Lançamentos, Operações), the avatar is
+ * the current place: `aria-current` and the tabs' orange disc behind it. */
 function AccountMenu({
   owner,
   alert,
-  current,
+  path,
   wide,
 }: {
   owner: ShellOwner
   alert: PushStatus | null
-  current: boolean
+  path: string
   wide: boolean
 }) {
+  const current = MENU_PAGES.some((page) => under(path, page))
+  const operations = under(path, '/operacoes')
   return (
     <>
       <button
@@ -185,11 +191,21 @@ function AccountMenu({
           </p>
         </div>
         <ul className="flex flex-col">
+          <li>
+            <a
+              href={RELEASES_PATH}
+              aria-current={under(path, RELEASES_PATH) ? 'page' : undefined}
+              className={MENU_ROW}
+            >
+              <Icon name="film" />
+              {SHELL.releases}
+            </a>
+          </li>
           {owner.admin && (
             <li>
               <a
                 href="/operacoes"
-                aria-current={current ? 'page' : undefined}
+                aria-current={operations ? 'page' : undefined}
                 className={MENU_ROW}
               >
                 <Icon name="tools" />
@@ -259,12 +275,7 @@ export function AppShell({
           <Brand />
           <Tabs path={path} place="top" />
           <div className="ml-auto flex items-center">
-            <AccountMenu
-              owner={owner}
-              alert={alert}
-              current={under(path, '/operacoes')}
-              wide={wide}
-            />
+            <AccountMenu owner={owner} alert={alert} path={path} wide={wide} />
           </div>
         </div>
       </header>

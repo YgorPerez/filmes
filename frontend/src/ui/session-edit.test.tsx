@@ -68,3 +68,14 @@ it('has no form for a told Session, a Dono who was not there or none', () => {
     cleanup()
   }
 })
+
+it('saves the form as a Programa from a fold after its own button (#635)', () => {
+  render(<SessionEditScreen id={ID} page={PAGE} programSaved />)
+  const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+  const buttons = [...form.querySelectorAll('button[type="submit"]')]
+  expect(buttons.map((b) => b.textContent)).toEqual([
+    SESSION_EDIT.submit,
+    'Salvar Programa',
+  ])
+  expect(screen.getByText(/Programa salvo/)).toBeTruthy()
+})
