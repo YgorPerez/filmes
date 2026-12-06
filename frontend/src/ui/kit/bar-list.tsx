@@ -16,14 +16,27 @@ export interface BarItem {
   readonly poster?: string | null
 }
 
-/** The bar: its length is `share` (0 to 1) of the row's width. The
- * Estatísticas' progress draws its "n de N" with it too (#621). */
-export function Bar({ share }: { share: number }) {
+// One class per person colour, written out so Tailwind finds them.
+const FILL = [
+  'fill-person-1',
+  'fill-person-2',
+  'fill-person-3',
+  'fill-person-4',
+  'fill-person-5',
+  'fill-person-6',
+]
+
+/** The bar: its length is `share` (0 to 1) of the row's width, in ink's
+ * stamp or a Pessoa's colour. The Estatísticas' progress draws its "n de
+ * N" with it too (#621). */
+export function Bar({ share, color }: { share: number; color?: number }) {
   return (
     <svg aria-hidden="true" className="h-2 w-full" focusable="false">
       <rect className="fill-surface-2" height="100%" rx="2" width="100%" />
       <rect
-        className="fill-stamp"
+        className={
+          color === undefined ? 'fill-stamp' : FILL[(color - 1) % FILL.length]
+        }
         height="100%"
         rx="2"
         width={`${Math.max(share * 100, share > 0 ? 1 : 0)}%`}
@@ -32,7 +45,15 @@ export function Bar({ share }: { share: number }) {
   )
 }
 
-function Row({ item, max }: { item: BarItem; max: number }) {
+function Row({
+  item,
+  max,
+  color,
+}: {
+  item: BarItem
+  max: number
+  color?: number
+}) {
   return (
     <li className="flex items-center gap-sm">
       {item.poster === undefined ? null : (
@@ -56,7 +77,7 @@ function Row({ item, max }: { item: BarItem; max: number }) {
             {formatNumber(item.value)}
           </span>
         </span>
-        <Bar share={max > 0 ? item.value / max : 0} />
+        <Bar share={max > 0 ? item.value / max : 0} color={color} />
       </div>
     </li>
   )
@@ -65,17 +86,26 @@ function Row({ item, max }: { item: BarItem; max: number }) {
 export function BarList({
   caption,
   items,
+  color,
 }: {
   /** The list's name, for a screen reader; the page titles it on screen. */
   caption: string
   /** In the order to show, the biggest usually first. */
   items: readonly BarItem[]
+  /** A Pessoa's colour, 1 to 6, when the list is hers beside another's
+   * (#622); left out, the bars are the stamp. */
+  color?: number
 }) {
   const max = Math.max(0, ...items.map((item) => item.value))
   return (
     <ol aria-label={caption} className="flex flex-col gap-md">
       {items.map((item) => (
-        <Row key={`${item.label}-${item.href ?? ''}`} item={item} max={max} />
+        <Row
+          key={`${item.label}-${item.href ?? ''}`}
+          item={item}
+          max={max}
+          color={color}
+        />
       ))}
     </ol>
   )
