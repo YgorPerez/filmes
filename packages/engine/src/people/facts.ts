@@ -16,6 +16,7 @@ import { casefold } from '../compat/text.ts'
 import type { Kind, Link } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { syncEpisodes } from '../episodes/facts.ts'
 import { readPeople } from './people.ts'
 import {
   items,
@@ -444,6 +445,8 @@ export const syncPerson = (
     yield* createMissingTables(db)
     yield* deleteRows(db, person.slug)
     yield* loadPerson(db, person)
+    // A Nota of a show she now gave or took back changes its derived one.
+    yield* syncEpisodes(db, person.slug)
   }).pipe(
     Effect.catchTag('SqliteError', (error) => Effect.fail(outdated(error))),
   )

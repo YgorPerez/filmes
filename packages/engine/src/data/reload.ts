@@ -7,6 +7,7 @@
 // `33_imdb` since #285, `34_simkl` since #299), in that order, over the rows the build put there.
 
 import { Effect } from 'effect'
+import { reloadEpisodes } from '../episodes/facts.ts'
 import { reloadImdb } from '../imports/imdb.ts'
 import { reloadLetterboxd } from '../imports/letterboxd.ts'
 import { reloadSimkl } from '../imports/simkl.ts'
@@ -22,7 +23,8 @@ export interface DataReload {
 }
 
 /** Reloads the database's rows from filmes-dados: every Pessoa, her
- * Letterboxd, Trakt, IMDb and Simkl imports, and every Session. Each step is its own
+ * Letterboxd, Trakt, IMDb and Simkl imports, every Session and the episode
+ * histories (#513). Each step is its own
  * write; the app holds its requests until the last one ends. */
 export const reloadData = Effect.gen(function* () {
   const people = yield* reloadPeople
@@ -31,5 +33,6 @@ export const reloadData = Effect.gen(function* () {
   yield* reloadImdb
   yield* reloadSimkl
   const sessions = yield* reloadSessions
+  yield* reloadEpisodes
   return { people, sessions } satisfies DataReload
 })
