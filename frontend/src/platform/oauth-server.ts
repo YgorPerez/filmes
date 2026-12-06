@@ -45,6 +45,10 @@ type Holder = { account: string; owner: Owner }
 /** What Google says of the login `resume` finishes. */
 type Identity = { sub: string; email: string; name: string | null }
 
+/** The login's account, made at the first one: the caller's, which counts
+ * the sign-ups of the client's IP (#527), or the accounts' own. */
+export type AccountSignIn = (identity: Identity) => Promise<SignIn | null>
+
 export type OAuthServerOptions = {
   /** The site's address (`APP_ORIGIN`): the issuer. */
   origin: string
@@ -484,18 +488,19 @@ export class OAuthServer {
   }
 
   /** The Google callback of an `/oauth/authorize`: the account of the
-   * login, made at the first one, then our own code to the client. `clear`
-   * forgets the Google attempt. */
+   * login, made at the first one by `signIn`, then our own code to the
+   * client. `clear` forgets the Google attempt. */
   async resume(
     identity: Identity,
     payload: string,
     clear: string,
+    signIn: AccountSignIn = (login) => this.options.accounts.signIn(login),
   ): Promise<Response> {
     const parsed = JSON.parse(payload) as Pending | { device: string }
     if ('device' in parsed)
-      return this.approveDevice(identity, parsed.device, clear)
+      return this.approveDevice(await signIn(identity), parsed.device, clear)
     const pending = parsed
-    const signed = await this.options.accounts.signIn(identity)
+    const signed = await signIn(identity)
     const refuse = (error: string, description: string) =>
       this.toClient(
         pending.redirectUri,
@@ -511,6 +516,11 @@ export class OAuthServer {
       return refuse(
         'access_denied',
         'A Pessoa of filmes has this e-mail: claim her on the site first.',
+      )
+    if (signed.kind === 'limited')
+      return refuse(
+        'access_denied',
+        'Too many new accounts from this network in the last hour; try again in an hour.',
       )
     const code = random()
     const now = this.options.now()
@@ -743,8 +753,7 @@ export class OAuthServer {
   /** The Google callback of a device login: the account of the login, made
    * at the first one, then the device code is hers, for the client's next
    * poll. When the accounts cannot be read, the code keeps waiting. */
-  private async approveDevice(identity: Identity, key: string, clear: string) {
-    const signed = await this.options.accounts.signIn(identity)
+  private approveDevice(signed: SignIn | null, key: string, clear: string) {
     const page = signed
       ? this.deviceAnswer(signed, key)
       : devicePage(
@@ -757,7 +766,8 @@ export class OAuthServer {
   }
 
   /** The device code approved by the account, or refused for an e-mail a
-   * Pessoa has without one: the page that says so. A refused e-mail is not
+   * Pessoa has without one or for a new account past the sign-ups of the
+   * client's IP (#527): the page that says so. A refused e-mail is not
    * kept: the row only says it was refused. */
   private deviceAnswer(signed: SignIn, key: string) {
     const account = signed.kind === 'account' ? signed : null
@@ -782,10 +792,16 @@ export class OAuthServer {
         '<p>Peça um novo código ao aplicativo e tente de novo.</p>',
         400,
       )
-    return account
+    if (account)
+      return devicePage(
+        'Pronto, conectado',
+        `<p>O aplicativo agora usa o filmes como ${escapeHtml(account.login.person)}. Pode fechar esta página e voltar a ele.</p>`,
+      )
+    return signed.kind === 'limited'
       ? devicePage(
-          'Pronto, conectado',
-          `<p>O aplicativo agora usa o filmes como ${escapeHtml(account.login.person)}. Pode fechar esta página e voltar a ele.</p>`,
+          'Muitas contas novas',
+          '<p>Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.</p>',
+          429,
         )
       : devicePage(
           'Esta Pessoa precisa ser reivindicada',

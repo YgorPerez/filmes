@@ -21,6 +21,7 @@ import {
   type GoogleEndpoints,
 } from './google-login'
 import { appEngine } from './engine'
+import type { GoogleIdentity } from '@filmes/engine'
 import { OAuthServer } from './oauth-server'
 import { accountsFromEngine, type AccountDirectory, type Owner } from './owners'
 import { setRequestAccount } from './request-scope'
@@ -189,23 +190,32 @@ export class Auth {
       return refused(result.reason === 'expired' ? 'expirou' : 'google', [
         clear,
       ])
-    // The MCP connector's login (`oauth-server.ts`) answers its client; it
-    // makes the account too, as below.
-    if (result.purpose === 'mcp' && this.oauth)
-      return this.oauth.resume(result, result.payload, clear)
-    if (result.purpose !== 'web') return refused('expirou', [clear])
     const ip = clientIpHash(request)
-    const signed = await this.options.accounts.signIn(result, {
-      newAccounts: await this.signUpsLeft(ip),
-    })
+    const signIn = (identity: GoogleIdentity) => this.signIn(identity, ip)
+    // The MCP connector's login (`oauth-server.ts`) answers its client; it
+    // makes the account too, as below, under the same limit.
+    if (result.purpose === 'mcp' && this.oauth)
+      return this.oauth.resume(result, result.payload, clear, signIn)
+    if (result.purpose !== 'web') return refused('expirou', [clear])
+    const signed = await signIn(result)
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
     if (signed.kind === 'limited') return refused('muitas-contas', [clear])
-    if (signed.created) this.countSignUp(ip)
     return redirect('/', [
       this.createSession(request, signed.login.email, signed.account),
       clear,
     ])
+  }
+
+  /** The login's account, made only while the client's IP may still make
+   * one this hour (#527), and then counted: the web login's and the MCP
+   * connector's alike. */
+  private async signIn(identity: GoogleIdentity, ip: string) {
+    const signed = await this.options.accounts.signIn(identity, {
+      newAccounts: await this.signUpsLeft(ip),
+    })
+    if (signed?.kind === 'account' && signed.created) this.countSignUp(ip)
+    return signed
   }
 
   /** Whether the client's IP may still make a new account this hour

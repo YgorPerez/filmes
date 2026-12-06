@@ -2,6 +2,8 @@
 // Conta, which sees only her own Pessoas and Sessions.
 
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { personCreate, recommendSession, signIn } from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../engine/test/fixture.ts'
@@ -127,6 +129,33 @@ describe('the server of a Conta (#524)', () => {
       (await as.error('person', { action: 'view', person: 'bruno' })).error
         .code,
       'unknown_person',
+    )
+  })
+
+  test('meets the Conta’s quotas of #527 on a tool call', async () => {
+    const fixture = useFixture()
+    const limits = join(fixture.config, 'limits.toml')
+    writeFileSync(
+      limits,
+      readFileSync(limits, 'utf8').replace(/^people = \d+/m, 'people = 1'),
+    )
+    const ana = await fixture.ok(
+      signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+    )
+    assert.equal(ana.kind, 'account')
+    if (ana.kind !== 'account') return
+
+    const as = await connect(
+      fixture,
+      ana.login.person,
+      {},
+      { account: ana.account },
+    )
+
+    await as.ok('person', { action: 'create', name: 'Caio' })
+    assert.equal(
+      (await as.error('person', { action: 'create', name: 'Duda' })).error.code,
+      'quota_exceeded',
     )
   })
 })
