@@ -12,6 +12,7 @@ import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
 import { NewSticker, PriceSticker, Sticker } from './kit/sticker'
 import { TapeCase } from './kit/tape-case'
+import { TrailerPlayer } from './kit/trailer-player'
 import { BILLBOARD } from './billboard.copy'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
@@ -22,8 +23,9 @@ import { AgainstMark, Strength } from './billboard-top'
 // One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
 // with the price sticker (and NOVO on a film that came in with this
 // version, #380), the header (the synopsis, in English when TMDB has no
-// pt-BR one, #385; the IMDb and, when TMDB has one, the trailer on
-// YouTube: a link, never a player, #289), "Por que cada um
+// pt-BR one, #385; the IMDb), the trailer on YouTube, when TMDB has one
+// (#289), played in place on its own row (#636; in the MCP Apps view,
+// which loads no frame, a link among the chips), "Por que cada um
 // vai gostar", opened by each Presente's Nota prevista (#326), and, while
 // the Session takes a reply, the marks (`billboard-card-marks.tsx`). A grid:
 // the case on the left (112px, 160px from 560px), the header on the right;
@@ -178,8 +180,15 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The film's chips, then the IMDb and the trailer as linked chips. */
-function Chips({ film }: { film: BillboardFilm }) {
+/** The film's chips, then the IMDb and, in the MCP Apps view, the trailer
+ * as linked chips. */
+function Chips({
+  film,
+  trailerLink,
+}: {
+  film: BillboardFilm
+  trailerLink: boolean
+}) {
   const { card } = BILLBOARD
   return (
     <div className="flex flex-wrap items-center gap-x-xs">
@@ -196,7 +205,7 @@ function Chips({ film }: { film: BillboardFilm }) {
           {card.imdb(film.imdbRatingText, film.votesText)}
         </span>
       </a>
-      {film.trailer && (
+      {trailerLink && film.trailer && (
         <a
           href={film.trailer}
           target="_blank"
@@ -214,10 +223,12 @@ function Header({
   film,
   id,
   level,
+  trailerLink,
 }: {
   film: BillboardFilm
   id: string
   level: Level
+  trailerLink: boolean
 }) {
   const Title = level === 3 ? 'h3' : 'h2'
   return (
@@ -246,7 +257,7 @@ function Header({
           {film.synopsis}
         </p>
       )}
-      <Chips film={film} />
+      <Chips film={film} trailerLink={trailerLink} />
       {(film.awards || film.curatedLists || film.critics) && (
         <ul className="text-meta text-ink-2">
           {[
@@ -466,6 +477,7 @@ export function BillboardCard({
   marks,
   onChange,
   reactionsOnTop = false,
+  trailerInPlace = true,
 }: {
   film: BillboardFilm
   people: readonly BillboardPerson[]
@@ -476,6 +488,9 @@ export function BillboardCard({
   /** The Cartaz's head says the chosen film's lines: the card keeps only
    * its label (#351). */
   reactionsOnTop?: boolean
+  /** False in the MCP Apps view, which loads no frame: the trailer is a
+   * link (#636). */
+  trailerInPlace?: boolean
 }) {
   const { seen, stamp } = stampOf(film, people, marks)
   return (
@@ -490,7 +505,17 @@ export function BillboardCard({
         stamp={stamp}
         everyone={seen.length === people.length}
       />
-      <Header film={film} id={`filme-${film.id}`} level={level} />
+      <Header
+        film={film}
+        id={`filme-${film.id}`}
+        level={level}
+        trailerLink={!trailerInPlace}
+      />
+      {trailerInPlace && film.trailer && (
+        <div className="col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
+          <TrailerPlayer trailer={film.trailer} title={film.title} />
+        </div>
+      )}
       <Why film={film} people={people} open={marks !== undefined} />
       {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
       {film.reactions && (
