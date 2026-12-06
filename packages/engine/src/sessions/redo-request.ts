@@ -79,6 +79,12 @@ const fromStored = (
     case 'only_mood':
       request.onlyMoods = (stored['moods'] as unknown[]).map(String)
       break
+    case 'min_rating':
+      request.minRating = Number(stored['rating'])
+      break
+    case 'min_votes':
+      request.minVotes = Number(stored['votes'])
+      break
   }
 }
 
