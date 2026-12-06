@@ -10,6 +10,8 @@ export const LOGIN_REFUSALS = [
   'google',
   // Login is not configured on this server.
   'indisponivel',
+  // Too many new accounts from her network this hour (#527).
+  'muitas-contas',
 ] as const
 
 export type LoginRefusal = (typeof LOGIN_REFUSALS)[number]
