@@ -48,7 +48,13 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/fila': 'Fila de resolução',
   '/trakt': 'Trakt',
   '/creditos': 'Créditos',
-  '/u/$handle': (data) => text(read(data, 'page', 'profile', 'name')),
+  '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
+  '/u/$handle/lista/$id': (data) => text(read(data, 'list', 'title')),
+  '/_owner/listas/': 'Suas Listas',
+  '/_owner/listas/$id': (data) => {
+    const title = text(read(data, 'list', 'title'))
+    return title && `Editar ${title}`
+  },
   '/_owner/operacoes': 'Operações',
   // The link's pages: the names until a Presente is chosen (#275).
   '/participar': (data) => text(read(data, 'title')),

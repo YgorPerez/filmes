@@ -4,6 +4,9 @@ import {
   profilePageNumber,
   readProfilePage,
 } from '#/content/profile'
+import { MY_LISTS, publicListPath } from '#/content/list-form'
+import { ListShelf } from '#/ui/film-list'
+import { FILM_LIST } from '#/ui/film-list.copy'
 import { NotFound } from '#/ui/lost'
 import { ProfileScreen } from '#/ui/profile'
 import { AppShell, OutsideShell } from '#/ui/shell'
@@ -13,7 +16,7 @@ import { AppShell, OutsideShell } from '#/ui/shell'
 // shell with no tab marked. A closed Perfil, a Pessoa without her own Conta
 // and an unknown handle are the same 404. Never indexed (`noindex`, in the
 // head and the header).
-export const Route = createFileRoute('/u/$handle')({
+export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
     pagina:
       search.pagina === undefined
@@ -55,7 +58,24 @@ function ProfileNotFound() {
 function ProfileRoute() {
   const { owner } = Route.useRouteContext()
   const { page } = Route.useLoaderData()
-  const screen = <ProfileScreen profile={page.profile} diary={page.diary} />
+  const { handle } = page.profile
+  const screen = (
+    <ProfileScreen
+      profile={page.profile}
+      diary={page.diary}
+      lists={
+        <ListShelf
+          lists={page.lists}
+          href={(list) => publicListPath(handle, list.id)}
+          more={
+            owner?.person === handle
+              ? { href: MY_LISTS, text: FILM_LIST.shelf.mine }
+              : undefined
+          }
+        />
+      }
+    />
+  )
   if (!owner) return <OutsideShell signIn>{screen}</OutsideShell>
   return (
     <AppShell owner={owner} path="" alert={null}>

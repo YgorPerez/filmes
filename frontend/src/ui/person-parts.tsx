@@ -1370,6 +1370,7 @@ export function SessionFilmLookup({
   value,
   pick,
   onPick,
+  pickAs,
   fill: fills = false,
   onType,
 }: Pick & {
@@ -1414,7 +1415,14 @@ export function SessionFilmLookup({
         )}
       </div>
       <input type="hidden" name="buscado" value={query.trim()} />
-      {answer && <CatalogResults answer={answer} pick={pick} onPick={take} />}
+      {answer && (
+        <CatalogResults
+          answer={answer}
+          pick={pick}
+          onPick={take}
+          pickAs={pickAs}
+        />
+      )}
     </section>
   )
 }
