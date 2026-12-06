@@ -10,8 +10,9 @@ import {
 
 /** The import page's query, as its routes keep it: what the last form
  * did (`feito`, with `novos`, `notas`, `vistos`, `mudaram`, `mudou`,
- * `iguais`, `lista`, `fora`, and Trakt's `series` and `episodios`) or why not (`erro`, with the form it came from in
- * `de`). */
+ * `iguais`, `lista`, `fora`, and Trakt's `series`, `episodios` and
+ * `semseries`, the shows that did not come) or why not (`erro`, with the
+ * form it came from in `de`). */
 export const importsSearch = (search: Record<string, unknown>) => ({
   feito: isImportNotice(search.feito) ? search.feito : undefined,
   erro: isImportRefusal(search.erro) ? search.erro : undefined,
@@ -26,6 +27,7 @@ export const importsSearch = (search: Record<string, unknown>) => ({
   fora: countOf(search.fora),
   series: countOf(search.series),
   episodios: countOf(search.episodios),
+  semseries: String(search.semseries) === '1' ? 1 : undefined,
 })
 
 /** What the last form did, as the page shows it, from the query. */
@@ -41,6 +43,7 @@ export const doneOf = ({
   fora,
   series,
   episodios,
+  semseries,
 }: ReturnType<typeof importsSearch>) =>
   feito && {
     notice: feito,
@@ -54,4 +57,5 @@ export const doneOf = ({
     outside: fora,
     shows: series,
     episodes: episodios,
+    showsMissing: semseries === 1 || undefined,
   }
