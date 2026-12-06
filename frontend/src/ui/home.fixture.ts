@@ -61,4 +61,5 @@ export const HOME_DATA: HomeData = {
   mcpUrl: MCP_URL,
   today: '2026-11-22',
   covers: {},
+  stale: [],
 }
