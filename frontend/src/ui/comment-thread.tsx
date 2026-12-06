@@ -68,14 +68,7 @@ export function CommentThread({
       aria-labelledby="comentarios-titulo"
       className="flex scroll-mt-2xl flex-col gap-lg"
     >
-      <h3 id="comentarios-titulo" className="font-display text-row-title">
-        {COPY.title}
-        {total > 0 && (
-          <span className="ml-sm text-meta font-normal text-ink-2 tabular-nums">
-            {COPY.count(total)}
-          </span>
-        )}
-      </h3>
+      <ThreadTitle total={total} />
       {comments.length === 0 ? (
         <p className="text-ink-2">{COPY.empty}</p>
       ) : (
@@ -104,6 +97,20 @@ export function CommentThread({
         />
       )}
     </section>
+  )
+}
+
+/** "Comentários", with how many when there are any. */
+function ThreadTitle({ total }: { total: number }) {
+  return (
+    <h3 id="comentarios-titulo" className="font-display text-row-title">
+      {COPY.title}
+      {total > 0 && (
+        <span className="ml-sm text-meta font-normal text-ink-2 tabular-nums">
+          {COPY.count(total)}
+        </span>
+      )}
+    </h3>
   )
 }
 
@@ -155,16 +162,7 @@ function Comment({
       id={`comentario-${said.id}`}
       className="flex scroll-mt-2xl flex-col gap-xs border-t border-rule py-lg"
     >
-      <p className="flex flex-wrap items-baseline gap-x-md text-meta text-ink-2 tabular-nums">
-        <a
-          href={`/u/${encodeURIComponent(said.author)}`}
-          className="font-semibold text-ink underline-offset-3 hover:underline"
-        >
-          {said.name}
-        </a>
-        <span>{shortDate(said.written)}</span>
-        {said.edited !== null && <span>{COPY.edited}</span>}
-      </p>
+      <CommentByline said={said} />
       {said.hidden && (
         <Notice>
           {REACTIONS.hidden(shortDate(said.hidden.on), said.hidden.reason)}
@@ -196,6 +194,22 @@ function Comment({
         </div>
       )}
     </li>
+  )
+}
+
+/** Who wrote it, when, and whether it was edited. */
+function CommentByline({ said }: { said: PublicCommentJson }) {
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-md text-meta text-ink-2 tabular-nums">
+      <a
+        href={`/u/${encodeURIComponent(said.author)}`}
+        className="font-semibold text-ink underline-offset-3 hover:underline"
+      >
+        {said.name}
+      </a>
+      <span>{shortDate(said.written)}</span>
+      {said.edited !== null && <span>{COPY.edited}</span>}
+    </p>
   )
 }
 

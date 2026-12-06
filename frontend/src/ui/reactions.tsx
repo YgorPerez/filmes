@@ -33,36 +33,13 @@ export function Reactions({
   /** What the last Moderação form said (`ModerationStatus`). */
   notice?: ReactNode
 }) {
-  const { viewer } = data
   return (
     <section
       id="curtidas"
       aria-label={REACTIONS.title}
       className="flex scroll-mt-2xl flex-col gap-xl"
     >
-      <div className="flex flex-wrap items-center gap-md">
-        <HeartButton
-          target={data.target}
-          hearts={data.hearts}
-          hearted={data.hearted}
-          state={
-            viewer === null
-              ? 'signed-out'
-              : viewer === data.owner
-                ? 'own'
-                : 'can'
-          }
-          back={back}
-        />
-        {viewer === null && (
-          <a
-            href="/entrar"
-            className="text-link text-ink-2 underline underline-offset-3"
-          >
-            {REACTIONS.signIn}
-          </a>
-        )}
-      </div>
+      <HeartRow data={data} back={back} />
       {notice}
       {answer &&
         (DONE_ANSWERS.has(answer) ? (
@@ -76,11 +53,37 @@ export function Reactions({
         total={data.total}
         more={data.more}
         owner={data.owner}
-        viewer={viewer}
+        viewer={data.viewer}
         back={back}
         editing={editing}
         moderation={moderation}
       />
     </section>
+  )
+}
+
+/** The heart, by who looks, and the way in for nobody logged in. */
+function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
+  const { viewer } = data
+  return (
+    <div className="flex flex-wrap items-center gap-md">
+      <HeartButton
+        target={data.target}
+        hearts={data.hearts}
+        hearted={data.hearted}
+        state={
+          viewer === null ? 'signed-out' : viewer === data.owner ? 'own' : 'can'
+        }
+        back={back}
+      />
+      {viewer === null && (
+        <a
+          href="/entrar"
+          className="text-link text-ink-2 underline underline-offset-3"
+        >
+          {REACTIONS.signIn}
+        </a>
+      )}
+    </div>
   )
 }

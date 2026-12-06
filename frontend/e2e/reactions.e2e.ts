@@ -5,6 +5,7 @@
 // and B reports the comment from the Lista's page (#604's dialog). One
 // pair of Donas per test and project.
 
+import type { Browser, Page, TestInfo } from '@playwright/test'
 import { diaryAdd, diaryList, listCreate, listsOf } from '@filmes/engine'
 import {
   addOwner,
@@ -75,16 +76,26 @@ async function writeList(slug: string): Promise<string> {
   return list.id
 }
 
+/** Another browser, as the test's page is (a phone or not). */
+const contextLike = (browser: Browser, page: Page, info: TestInfo) =>
+  browser.newContext({
+    viewport: page.viewportSize(),
+    isMobile: info.project.name === 'mobile',
+  })
+
+/** She comments `text` on the page's item. */
+async function postComment(page: Page, text: string) {
+  await page.getByLabel('Seu comentário').fill(text)
+  await page.getByRole('button', { name: 'Comentar' }).click()
+  await expect(notice(page)).toContainText('Comentário publicado.')
+}
+
 test('one Conta hearts and comments on another’s Diário entry, which she removes', async ({
   page,
   browser,
 }, info) => {
   const { a, b } = donasOf(info.project.name)
-  const context = () =>
-    browser.newContext({
-      viewport: page.viewportSize(),
-      isMobile: info.project.name === 'mobile',
-    })
+  const context = () => contextLike(browser, page, info)
   await addOwner(a.name, a.email)
   await addOwner(b.name, b.email)
   const author = await context()
@@ -109,9 +120,7 @@ test('one Conta hearts and comments on another’s Diário entry, which she remo
     ).toHaveAttribute('aria-pressed', 'true')
 
     const comment = `Que farol! (${info.project.name})`
-    await page.getByLabel('Seu comentário').fill(comment)
-    await page.getByRole('button', { name: 'Comentar' }).click()
-    await expect(notice(page)).toContainText('Comentário publicado.')
+    await postComment(page, comment)
     await expect(page.getByText(comment)).toBeVisible()
     await expect(page.getByLabel('Seu comentário')).toHaveValue('')
     await snap(page, info, 'reactions-commented')
@@ -149,10 +158,7 @@ test('one Conta comments on another’s Lista, who reports the comment', async (
   const { a, b } = listDonasOf(info.project.name)
   await addOwner(a.name, a.email)
   await addOwner(b.name, b.email)
-  const author = await browser.newContext({
-    viewport: page.viewportSize(),
-    isMobile: info.project.name === 'mobile',
-  })
+  const author = await contextLike(browser, page, info)
   const bPage = await author.newPage()
   try {
     await loginAs(bPage, b.email)
@@ -165,9 +171,7 @@ test('one Conta comments on another’s Lista, who reports the comment', async (
       page.getByRole('heading', { level: 1, name: 'Faróis e marés' }),
     ).toBeVisible()
     const comment = `Que lista! (${info.project.name})`
-    await page.getByLabel('Seu comentário').fill(comment)
-    await page.getByRole('button', { name: 'Comentar' }).click()
-    await expect(notice(page)).toContainText('Comentário publicado.')
+    await postComment(page, comment)
     await expect(page.getByText(comment)).toBeVisible()
     await snap(page, info, 'reactions-list-commented')
 

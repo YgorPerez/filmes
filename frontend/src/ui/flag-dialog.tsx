@@ -64,29 +64,48 @@ export function ModerationDialog({
                 </p>
                 <input type="hidden" name="voltar" value={back} />
                 {children}
-                <div className="flex flex-wrap justify-end gap-sm">
-                  <button
-                    type="button"
-                    className={buttonVariants({ variant: 'option' })}
-                    onClick={() => dialog.current?.close()}
-                    disabled={busy}
-                  >
-                    {MODERATION.flag.cancel}
-                  </button>
-                  <button
-                    type="submit"
-                    className={buttonVariants({ variant: 'commit' })}
-                    disabled={busy}
-                  >
-                    {busy ? sending : submit}
-                  </button>
-                </div>
+                <DialogButtons
+                  busy={busy}
+                  close={() => dialog.current?.close()}
+                  submit={busy ? sending : submit}
+                />
               </>
             )}
           </PostForm>
         </PostAnswers>
       </dialog>
     </>
+  )
+}
+
+/** Cancelar, which closes the dialog, and the submit. */
+function DialogButtons({
+  busy,
+  close,
+  submit,
+}: {
+  busy: boolean
+  close: () => void
+  submit: string
+}) {
+  return (
+    <div className="flex flex-wrap justify-end gap-sm">
+      <button
+        type="button"
+        className={buttonVariants({ variant: 'option' })}
+        onClick={close}
+        disabled={busy}
+      >
+        {MODERATION.flag.cancel}
+      </button>
+      <button
+        type="submit"
+        className={buttonVariants({ variant: 'commit' })}
+        disabled={busy}
+      >
+        {submit}
+      </button>
+    </div>
   )
 }
 

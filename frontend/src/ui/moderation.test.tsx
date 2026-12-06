@@ -8,7 +8,7 @@ import { CommentModeration } from './comment-moderation'
 import { FlagsQueue } from './flags-queue'
 import { HiddenNotice } from './hidden-notice'
 import { ModerationStatus } from './moderation-status'
-import { targetLabel } from './moderation.copy'
+import { targetLabel, targetSubject } from './moderation.copy'
 import { ProfileModeration } from './profile-moderation'
 import { comment } from './reactions.fixture'
 
@@ -157,6 +157,9 @@ describe('CommentModeration, by who looks', () => {
       ['comment:2026-11-20-1', 'Comentário de Beto'],
     ] as const)
       expect(targetLabel(target, 'Beto')).toBe(label)
+    // A kind this page does not know yet: the target itself.
+    expect(targetLabel('song:x', 'Beto')).toBe('song:x')
+    expect(targetSubject('song:x', 'Beto')).toBe('song:x')
   })
 })
 
