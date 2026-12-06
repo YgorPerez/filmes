@@ -12,10 +12,6 @@ import { monthName, STATS } from './stats.copy'
 // time), the shows with the most episodes, the creators and the genres.
 // The page shows them under "Séries" and "Tudo".
 
-/** Whether she has anything to show: a show or an episode in the period. */
-export const hasShows = (shows: StatsShows) =>
-  shows.shows > 0 || shows.episodes > 0
-
 export function ShowsSections({
   shows,
   year,

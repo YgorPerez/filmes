@@ -21,11 +21,8 @@ import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm?inline'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import tokens from '#/ui/tokens.css?raw'
-import {
-  cardFilms,
-  YearInReviewCard,
-  type CardFormat,
-} from '#/ui/year-in-review-card'
+import { YearInReviewCard } from '#/ui/year-in-review-card'
+import { cardFilms, type CardFormat } from '#/ui/year-in-review-card-films'
 import permanentMarker400 from '../fonts/permanent-marker-latin-400.ttf?inline'
 import rubik500 from '../fonts/rubik-latin-500.ttf?inline'
 import rubik800 from '../fonts/rubik-latin-800.ttf?inline'
@@ -157,7 +154,7 @@ export interface ImageRequest {
 
 /** Her Retrospectiva as a PNG; `'unknown'` where the page is the 404, null
  * when the engine cannot run (logged). */
-export async function yearInReviewImage(
+async function yearInReviewImage(
   engine: Engine,
   request: ImageRequest,
   fetchImage: FetchImage,
