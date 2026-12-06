@@ -13,6 +13,7 @@ import {
   recommendSession,
   sessionTonight,
 } from '@filmes/engine'
+import type { Page } from '@playwright/test'
 import {
   engineRun,
   expect,
@@ -23,9 +24,11 @@ import {
   test,
 } from './support'
 
-/** A `pushManager` that subscribes without a push service. */
+/** A `pushManager` that subscribes without a push service; the
+ * subscription outlives a page load, as a real one does. */
 function stubPushManager(endpoint: string) {
-  let subscribed = false
+  const KEY = 'stub-push-subscribed'
+  const subscribed = () => sessionStorage.getItem(KEY) !== null
   const subscription = {
     endpoint,
     toJSON: () => ({
@@ -33,14 +36,14 @@ function stubPushManager(endpoint: string) {
       keys: { p256dh: 'BStubKey', auth: 'stubAuth' },
     }),
     unsubscribe: async () => {
-      subscribed = false
+      sessionStorage.removeItem(KEY)
       return true
     },
   }
   const pushManager = {
-    getSubscription: async () => (subscribed ? subscription : null),
+    getSubscription: async () => (subscribed() ? subscription : null),
     subscribe: async () => {
-      subscribed = true
+      sessionStorage.setItem(KEY, '1')
       return subscription
     },
   }
@@ -202,4 +205,109 @@ test('a push shows the Aviso, and its click opens the Como foi page', async ({
     }),
   ).toBeVisible()
   expect(await shown()).toEqual([])
+})
+
+// The Session link (#583): a Presente without a login opts in for herself
+// after sending her Votos; the write signs as the Session's Dono.
+
+/** Opens a Session of one film as Bruno with `person`; its shared link. */
+async function sharedLink(page: Page, person: string) {
+  const opened = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: ['dono', person], count: 1 }), {
+      owner: 'bruno',
+    }),
+  )
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await page.getByLabel('Mais ações da Sessão').click()
+  const href = await page
+    .getByRole('link', { name: 'Link para os Presentes' })
+    .getAttribute('href')
+  if (!href) throw new Error('the Session had no link')
+  return new URL(href, page.url())
+}
+
+test('a Presente opts in to the Lembrete from the Session link', async ({
+  page,
+  browser,
+}, info) => {
+  const [person, name] =
+    info.project.name === 'desktop' ? ['rosa', 'Rosa'] : ['quim', 'Quim']
+  const endpoint = `https://push.example/link-${info.project.name}`
+  const stored = async (slug: string) =>
+    (await engineRun((engine) => engine.run(pushSubscriptions(slug)))).map(
+      (s) => s.endpoint,
+    )
+  await loginAsBruno(page)
+  const link = await sharedLink(page, person)
+  const other = await sharedLink(page, 'teo')
+
+  const guest = await browser.newContext()
+  try {
+    await guest.grantPermissions(['notifications'])
+    const participant = await guest.newPage()
+    await participant.addInitScript(stubPushManager, endpoint)
+    await participant.route('**/avisos/chave', (route) =>
+      route.fulfill({ json: { publicKey: 'BAEC' } }),
+    )
+    await participant.goto(link.href)
+    await participant.getByRole('link', { name, exact: true }).click()
+    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    const yes = participant.getByRole('button', { name: 'Sim', exact: true })
+    // A tap before the deck hydrates does nothing: tap until it counts.
+    await expect(async () => {
+      if (await yes.isVisible()) await yes.click()
+      await expect(
+        participant.getByRole('button', { name: 'Enviar votos' }),
+      ).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await participant.getByRole('button', { name: 'Enviar votos' }).click()
+
+    const offer = participant.getByRole('complementary', {
+      name: 'Quer um lembrete amanhã pra dar a nota?',
+    })
+    await offer.getByRole('button', { name: 'Quero' }).click()
+    await expect(offer.getByRole('status')).toHaveText(
+      'Pronto: amanhã chega o lembrete neste aparelho.',
+    )
+    expect(await stored(person)).toEqual([endpoint])
+    await snap(participant, info, 'link-lembrete-ligado', offer)
+
+    // Once hers, the film list asks no more.
+    await participant.goto(`${link.pathname}${link.search}&presente=${person}`)
+    await expect(
+      participant.getByRole('heading', { name: 'Filmes da Sessão' }),
+    ).toBeVisible()
+    await expect(offer).toHaveCount(0)
+
+    // Another Session's link cannot subscribe her: she is not among its
+    // Presentes.
+    const refused = await participant.evaluate(
+      async ({ sessao, chave, presente }) =>
+        (
+          await fetch('/participar/avisos', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              sessao,
+              chave,
+              presente,
+              action: 'subscribe',
+              subscription: {
+                endpoint: 'https://push.example/other',
+                keys: { p256dh: 'BStubKey', auth: 'stubAuth' },
+              },
+            }),
+          })
+        ).status,
+      {
+        sessao: other.searchParams.get('sessao'),
+        chave: other.searchParams.get('chave'),
+        presente: person,
+      },
+    )
+    expect(refused).toBe(404)
+    expect(await stored(person)).toEqual([endpoint])
+  } finally {
+    await guest.close()
+  }
 })

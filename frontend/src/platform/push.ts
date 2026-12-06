@@ -66,15 +66,16 @@ type PushRequest =
   | { action: 'unsubscribe'; endpoint: string }
   | { action: 'kinds'; endpoint: string; kinds: string[] | null }
 
-const isText = (value: unknown): value is string =>
+export const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0
 
-const record = (value: unknown): Record<string, unknown> =>
+export const record = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null
     ? (value as Record<string, unknown>)
     : {}
 
-const subscriptionOf = (value: unknown) => {
+/** The browser's subscription in a posted body, or null. */
+export const subscriptionOf = (value: unknown) => {
   const s = record(value)
   const keys = record(s.keys)
   return isText(s.endpoint) && isText(keys.p256dh) && isText(keys.auth)
@@ -129,7 +130,8 @@ function change(
   }
 }
 
-const answer = (status: number, body: unknown) =>
+/** A JSON answer no cache keeps. */
+export const answer = (status: number, body: unknown) =>
   Response.json(body, {
     status,
     headers: { 'Cache-Control': 'private, no-store' },
