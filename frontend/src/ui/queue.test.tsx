@@ -96,7 +96,7 @@ describe('QueueScreen', () => {
     expect(within(lost).queryByText(QUEUE.candidates)).toBeNull()
     const wind = card('Vento Norte (2020)')
     expect(within(wind).getByText(QUEUE.candidates)).toBeTruthy()
-    expect(within(wind).getByText(QUEUE.original('Nordwind'))).toBeTruthy()
+    expect(within(wind).getByText('Nordwind')).toBeTruthy()
     // The twins told apart: a poster and a synopsis.
     expect(
       within(wind).getByRole('img', {

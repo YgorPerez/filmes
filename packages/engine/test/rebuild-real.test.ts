@@ -710,7 +710,8 @@ test('a recommendation from the real catalog gives the IMDb credit', async () =>
     pinned.vars,
   )
 
-  expect(output.films[0]!.title).toBe('The Matrix')
+  // The Wikidata pt-br label is its Brazilian title (#470).
+  expect(output.films[0]!.title).toBe('Matrix')
   expect(output.attributions).toContainEqual({
     source: 'IMDb',
     text: 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.',
@@ -722,29 +723,20 @@ test('the original title comes from title.basics and the Brazilian one from the 
   await rebuilt(pinned)
   const titlesOf = async (film: string) => {
     const card = await pinned.fixture.ok(filmCard({ film }), pinned.vars)
-    return [card.title, card.originalTitle, card.brTitle]
+    return [card.title, card.originalTitle]
   }
 
   // Two Days has only IMDb akas: the BR one without types beats the
   // festival one written before it, and a type not listed comes last.
-  expect(await titlesOf('tt0017839')).toEqual([
-    'Two Days',
-    'Dva dnya',
-    'Dois Dias',
-  ])
+  expect(await titlesOf('tt0017839')).toEqual(['Dois Dias', 'Dva dnya'])
   // Schindler's List has a BR aka (imdbDisplay over working) and both
   // Wikidata labels: the aka wins.
   expect(await titlesOf('tt0108052')).toEqual([
-    "Schindler's List",
-    "Schindler's List",
     'A Lista de Schindler',
+    "Schindler's List",
   ])
   // The Matrix has no BR aka: the Wikidata pt-br label beats the pt one.
-  expect(await titlesOf('tt0133093')).toEqual([
-    'The Matrix',
-    'The Matrix',
-    'Matrix',
-  ])
+  expect(await titlesOf('tt0133093')).toEqual(['Matrix', 'The Matrix'])
 })
 
 test('keeps only the BR and original akas of films in the Catálogo (#467)', async () => {
@@ -776,7 +768,7 @@ test('takes a manifest without the IMDb akas (#467)', async () => {
     filmCard({ film: 'tt0108052' }),
     pinned.vars,
   )
-  expect(card.brTitle).toBe('Lista de Schindler, A')
+  expect(card.title).toBe('Lista de Schindler, A')
 })
 
 test('the genres of a recommendation come from title.basics', async () => {
@@ -789,10 +781,10 @@ test('the genres of a recommendation come from title.basics', async () => {
   )
 
   const genres = Object.fromEntries(
-    output.films.map((film) => [film.title, film.genres]),
+    output.films.map((film) => [film.id, film.genres]),
   )
-  expect(genres['The Matrix']).toEqual(['Ação', 'Ficção científica'])
-  expect(genres["Schindler's List"]).toEqual(['Biografia', 'Drama', 'História'])
+  expect(genres['tt0133093']).toEqual(['Ação', 'Ficção científica'])
+  expect(genres['tt0108052']).toEqual(['Biografia', 'Drama', 'História'])
 })
 
 test("poster, Portuguese title and synopsis come from TMDB's real pt-BR find", async () => {
@@ -806,12 +798,12 @@ test("poster, Portuguese title and synopsis come from TMDB's real pt-BR find", a
     { ...pinned.vars, FILMES_TMDB_CHAVE: 'x' },
   )
 
-  const matrix = output.films.find((film) => film.title === 'The Matrix')!
+  const matrix = output.films.find((film) => film.id === 'tt0133093')!
   expect(matrix.imdbUrl).toBe('https://www.imdb.com/title/tt0133093/')
   expect(matrix.poster).toBe(
     'https://image.tmdb.org/t/p/w185/lDqMDI3xpbB9UQRyeXfei0MXhqb.jpg',
   )
-  expect(matrix.titlePt).toBe('Matrix')
+  expect([matrix.title, matrix.originalTitle]).toEqual(['Matrix', 'The Matrix'])
   expect(matrix.synopsis).toBe(
     'O jovem programador Thomas Anderson é atormentado por estranhos pesadelos ' +
       'em que está sempre conectado por cabos a um imenso sistema de computadores do futuro.',

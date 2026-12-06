@@ -12,9 +12,9 @@ type Item = {
   title_pt?: unknown
 }
 
-/** The Recomendação's films, by the title the Cartaz shows (TMDB's in
- * Portuguese, `title_pt`, #272), else the Catálogo's; a film with no title
- * shows its id. */
+/** The Recomendação's films, by the title the Cartaz shows: `title`,
+ * Brazilian first since #470; a Session from before it kept the
+ * Portuguese one in `title_pt` (#272). A film with no title shows its id. */
 export const sessionFilms = (recommendation: unknown): SessionFilm[] =>
   (Array.isArray(recommendation) ? (recommendation as Item[]) : []).map(
     (item) => ({

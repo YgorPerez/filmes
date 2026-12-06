@@ -159,11 +159,13 @@ export const recommendationFields = (
           return {
             position: f.position,
             id: f.id,
+            // The title every screen shows, Brazilian first (#470); a
+            // Session written before it has the Catálogo's here and the
+            // Portuguese one in `title_pt`.
             title: f.title,
-            // The title the Cartaz shows (TMDB's in Portuguese), for the
-            // screens that name the film from the Session (#272); `title`
-            // stays the Catálogo's, which the Feedback matches.
-            ...(f.titlePt && f.titlePt !== f.title && { title_pt: f.titlePt }),
+            ...(f.originalTitle !== null && {
+              original_title: f.originalTitle,
+            }),
             ...('new' in f && { new: f.new }),
             ...(f.bet && { bet: true }),
             ...(f.cautiousBet && { cautious_bet: true }),

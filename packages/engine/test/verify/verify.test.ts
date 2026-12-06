@@ -9,7 +9,6 @@ import {
   recommendSession,
   recordFeedback,
   verifyAnswer,
-  type RecommendedFilm,
   type RecommendSessionRequest,
   type SessionRecommendation,
   type Vars,
@@ -184,7 +183,7 @@ Drama, Mistério · [IMDb](https://www.imdb.com/title/tt9000104/)
 - **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(forte, nota)*
 - **Teo:** sem fato *(fraca, palpite)*
 
-**2. Sal e Ferrugem** (2023, 1h57)\\
+**2. Sal & Ferrugem** (2023, 1h57)\\
 Aventura, Ficção científica, Suspense · [IMDb](https://www.imdb.com/title/tt9000105/)
 - **Teo:** sem fato *(fraca, palpite)*
 
@@ -192,7 +191,7 @@ Depois, me conte o que viram e como foi.`
 
     expect(out.films.map((f) => f.title)).toEqual([
       'As Horas Lentas',
-      'Sal e Ferrugem',
+      'Sal & Ferrugem',
     ])
     expect(await verify(fixture, out.session.id, answer)).toEqual({
       valid: true,
@@ -206,11 +205,10 @@ describe('answer verification', () => {
     const fixture = useFixture()
     const out = await ownerAndTeo(fixture, 2, TMDB)
 
-    expect(
-      out.films.map(
-        (f) => (f as RecommendedFilm & { titlePt: string }).titlePt,
-      ),
-    ).toEqual(['As Horas Lentas', 'Sal & Ferrugem'])
+    expect(out.films.map((f) => [f.title, f.originalTitle])).toEqual([
+      ['As Horas Lentas', null],
+      ['Sal & Ferrugem', 'Sal e Ferrugem'],
+    ])
     expect(await verify(fixture, out.session.id, IN_BLOCKS)).toEqual({
       valid: true,
       invalidLines: [],

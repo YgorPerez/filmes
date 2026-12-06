@@ -10,6 +10,7 @@ import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
 import type { FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
+import { FilmTitle } from './kit/film-title'
 import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
 import { NewSticker, PriceSticker, Sticker } from './kit/sticker'
@@ -228,18 +229,14 @@ function Header({
     <div className="flex min-w-0 flex-col gap-sm">
       {/* The anchor of a tape on the home (`#filme-…`): room above for the
        * card's padding, the price sticker and a gutter (#271). */}
-      <Title
+      <FilmTitle
+        as={Title}
         id={id}
-        className="flex scroll-mt-10 flex-col gap-y-0.5 font-display text-title"
-      >
-        <span className="sr-only">{film.position}</span>
-        <span>{film.title}</span>
-        {film.originalTitle && (
-          <span className="font-body text-meta text-ink-2">
-            {film.originalTitle}
-          </span>
-        )}
-      </Title>
+        title={film.title}
+        original={film.originalTitle}
+        before={<span className="sr-only">{film.position} </span>}
+        titleClassName="scroll-mt-10 font-display text-title"
+      />
       {film.synopsis && (
         // TMDB's English overview when it has no pt-BR one (#385): a screen
         // reader reads it in English.

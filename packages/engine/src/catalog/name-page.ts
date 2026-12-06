@@ -8,14 +8,14 @@ import { imdbRatingLabel, votesText } from '../billboard/model.ts'
 import type { Level } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { levelOf, LINK_PREDICATE } from '../sqlite/vocabulary.ts'
-import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
+import { num, numOrNull, text } from '../sqlite/row.ts'
 import {
   Sqlite,
   type Connection,
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { searchKey } from './search-key.ts'
+import { titlesOfRow } from './title.ts'
 
 export interface NamePageRequest {
   /** The name's Wikidata id (Q...). */
@@ -105,23 +105,12 @@ const FILMS_SQL = `
 const roleOf = (predicate: string): NameRole =>
   NAME_ROLES.find((r) => LINK_PREDICATE[r] === predicate)!
 
-/** The display title and the original below it (#451's rule, without
- * the on-demand TMDB title this page does not ask for). */
-const titles = (row: Row) => {
-  const original = textOrNull(row, 'titulo_original') ?? text(row, 'titulo')
-  const title = textOrNull(row, 'titulo_br') ?? original
-  return {
-    title,
-    originalTitle: searchKey(original) === searchKey(title) ? null : original,
-  }
-}
-
 const filmOf = (row: Row, viewer: boolean): NameFilm => {
   const rating = numOrNull(row, 'nota_imdb')
   const nota = numOrNull(row, 'nota')
   return {
     id: text(row, 'id'),
-    ...titles(row),
+    ...titlesOfRow(row),
     year: numOrNull(row, 'ano'),
     imdbRating: rating,
     imdbRatingText: rating === null ? null : imdbRatingLabel(rating),

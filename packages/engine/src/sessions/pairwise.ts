@@ -64,6 +64,7 @@ import {
   type GestureReaction,
 } from './seen-gestures.ts'
 import { waitingList, type WaitingList } from './waiting.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** The chosen film's Nota: 3,5 of 5, weak on the ruler. */
 export const PAIRWISE_RATING = 3.5
@@ -158,7 +159,7 @@ const sessionFor = (request: PairwiseRequest) =>
   readAttendedSession(request.session, request.person)
 
 const QUESTION_FILMS = `
-SELECT f.id, f.titulo, f.ano
+SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
 FROM entropia_movielens e
 JOIN filmes f ON f.id = e.filme_id
 WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?1)
@@ -168,7 +169,7 @@ ORDER BY e.entropia * ln(e.avaliacoes) DESC, f.votos DESC, f.id
 LIMIT ?3`
 
 const BY_VOTES = `
-SELECT f.id, f.titulo, f.ano
+SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
 FROM filmes f
 WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?1)
   AND f.id NOT IN (SELECT filme_id FROM adultos)
@@ -180,7 +181,7 @@ LIMIT ?3`
 /** Each id, with its title and year; an id out of the Catálogo is its own
  * title. */
 const FILMS_BY_ID = `
-SELECT j.value AS id, COALESCE(f.titulo, j.value) AS titulo, f.ano
+SELECT j.value AS id, COALESCE(${displayTitleSql('f')}, j.value) AS titulo, f.ano
 FROM json_each(?) j LEFT JOIN filmes f ON f.id = j.value`
 
 const filmOf = (row: Row): FilmRef => ({
