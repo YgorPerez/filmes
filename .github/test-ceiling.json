@@ -3,6 +3,7 @@
   "ceiling": {
     "packages/engine/test/rebuild-real.test.ts": 116,
     "packages/engine/test/evaluation/evaluate.test.ts": 50,
+    "packages/mcp-server/test/recommend.test.ts": 10,
     "packages/engine/test/rebuild.test.ts": 45,
     "packages/engine/test/evaluation/movielens.test.ts": 45,
     "packages/engine/test/recommendation/bet.test.ts": 34,
