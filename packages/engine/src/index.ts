@@ -858,12 +858,18 @@ export type {
 export {
   markEpisodes,
   progress,
+  showEpisodes,
   unmarkEpisode,
+  unmarkEpisodes,
   type EpisodeJson,
+  type FinishedShow,
   type MarkEpisodesInput,
   type MarkEpisodesResult,
   type ProgressResult,
+  type ShowEpisodesResult,
   type ShowProgress,
   type UnmarkEpisodeInput,
   type UnmarkEpisodeResult,
+  type UnmarkEpisodesInput,
+  type UnmarkEpisodesResult,
 } from './episodes/actions.ts'

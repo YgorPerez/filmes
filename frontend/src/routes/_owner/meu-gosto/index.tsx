@@ -2,8 +2,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { readQueue } from '#/content/imports'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
-import { readMyStart, readPersonPage } from '#/content/people'
+import { readMyStart, readPersonPage, readShows } from '#/content/people'
 import { readTraktPage } from '#/content/trakt'
+import { readShowDone, showSearch } from '#/content/show-progress'
 import { PersonScreen } from '#/ui/person'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218): her Notas,
@@ -11,14 +12,18 @@ import { PersonScreen } from '#/ui/person'
 // taste (#222).
 export const Route = createFileRoute('/_owner/meu-gosto/')({
   staticData: { wide: true },
-  validateSearch: personSearch,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...personSearch(search),
+    ...showSearch(search),
+  }),
   loader: async ({ context }) => {
-    const [page, start, trakt, queue, taste] = await Promise.all([
+    const [page, start, trakt, queue, taste, shows] = await Promise.all([
       readPersonPage({ data: context.owner.person }),
       readMyStart(),
       readTraktPage(),
       readQueue(),
       readTasteSummary(),
+      readShows({ data: context.owner.person }),
     ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
@@ -33,6 +38,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
           : null,
       pending,
       taste,
+      shows,
     }
   },
   component: MyTasteRoute,
@@ -40,8 +46,9 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
 
 function MyTasteRoute() {
   const { owner } = Route.useRouteContext()
-  const { feito, erro, em, campo, editar, item } = Route.useSearch()
-  const { page, start, trakt, pending, taste } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const { feito, erro, em, campo, editar, item } = search
+  const { page, start, trakt, pending, taste, shows } = Route.useLoaderData()
   return (
     <PersonScreen
       slug={owner.person}
@@ -56,6 +63,8 @@ function MyTasteRoute() {
       problem={readProblemParam(campo)}
       editing={editar}
       saved={item}
+      shows={shows}
+      showDone={readShowDone(search)}
     />
   )
 }
