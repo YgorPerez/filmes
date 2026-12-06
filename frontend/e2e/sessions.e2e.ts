@@ -8,6 +8,7 @@
 
 import {
   billboardModel,
+  sessionTonight,
   castVotes,
   listSessions,
   recommendSession,
@@ -1054,7 +1055,11 @@ async function confirmTonight(
   await page.goto(`/sessoes/${session}`)
   await expect(page.getByText(/^1º na ordem do grupo/u)).toBeVisible()
   await snap(page, info, 'sessao-hoje-sugestao')
-  await page.getByRole('button', { name: 'Confirmar' }).click()
+  // Everyone said yes to it too: Todos toparam (#647) has its own Confirmar.
+  await page
+    .getByRole('form', { name: 'Hoje é este?' })
+    .getByRole('button', { name: 'Confirmar' })
+    .click()
   // No notice: the Cartaz itself says it, as for a redo.
   await expect(page.getByRole('heading', { name: 'Hoje é este' })).toBeVisible()
   await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
@@ -1112,6 +1117,56 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   await expect(
     page.getByRole('radio', { name: new RegExp(first, 'u') }),
   ).toBeChecked()
+})
+
+// Todos toparam (#647): once every Presente sent a yes to one film, the
+// link and the Cartaz say so at once, and the Dono confirms that film as
+// Hoje é este from the banner.
+test('everyone said yes to a film: the link and the Cartaz say so, and the Dono confirms it', async ({
+  page,
+  browser,
+}, info) => {
+  const { person } = guestOf(info)
+  // A group no other test opens (see the Dono's Votar below).
+  const opened = await openAsBruno({
+    attendees: ['dono', person, 'iara', 'teo'],
+    count: 2,
+  })
+  const session = opened.session.id
+  const [first, second] = opened.films.map((film) => film.id) as [
+    string,
+    string,
+  ]
+  const title = (
+    await engineRun((engine) => engine.run(billboardModel({ session })))
+  ).films.find((film) => film.id === second)!.title
+  for (const who of ['iara', 'teo', 'bruno'])
+    await castYes(session, who, [second], false)
+  await castYes(session, person, [first, second], false)
+
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}`)
+  const banner = page.getByRole('form', { name: `Todos toparam ${title}` })
+  await expect(banner).toBeVisible()
+  await snap(page, info, 'sessao-todos-toparam')
+  const href = await sessionLinkFor(page, person)
+  await asParticipant(browser, href, async (participant) => {
+    await expect(
+      participant.getByText(`Todos toparam ${title}`, { exact: true }),
+    ).toBeVisible()
+    await snap(participant, info, 'link-todos-toparam')
+  })
+
+  await banner.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Hoje é este', exact: true }),
+  ).toBeVisible()
+  await expect(banner).toHaveCount(0)
+  const tonight = await engineRun((engine) =>
+    engine.run(sessionTonight(session)),
+  )
+  expect(tonight).toMatchObject({ film: second, confirmed: true })
 })
 
 // The Dono's own Votar (#376): from her Cartaz, the group swipe opens as
