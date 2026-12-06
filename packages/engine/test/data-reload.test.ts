@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  diaryAdd,
   importTrakt,
   personCreate,
   personSeen,
@@ -97,6 +98,12 @@ describe('reloadData', () => {
     const { session } = await fixture.ok(
       recommendSession({ attendees: ['dono', 'bruno'] }),
     )
+    await fixture.ok(
+      diaryAdd({ film: 'tt9000103', rating: 7, writeup: 'Vidro.' }),
+      {},
+      { owner: 'bruno' },
+    )
+    await fixture.ok(diaryAdd({ film: 'tt9000104' }), {}, { owner: 'bruno' })
 
     const reload = await fixture.ok(reloadData, { FILMES_BANCO: before })
 
