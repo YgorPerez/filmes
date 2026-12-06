@@ -36,11 +36,7 @@ const BET_SHELF_SIZE = 5
 const MOOD_SHELVES = 3
 const SESSIONS_READ = 10
 /** The Climas of a Pessoa whose Sessions name fewer. */
-const FALLBACK_MOODS: ReadonlyArray<string> = [
-  'leve',
-  'tenso',
-  'pra pensar',
-]
+const FALLBACK_MOODS: ReadonlyArray<string> = ['leve', 'tenso', 'pra pensar']
 
 export type ShelfKey = 'for_you' | 'mood' | 'watchlist' | 'bet'
 
