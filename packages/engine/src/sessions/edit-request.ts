@@ -30,6 +30,7 @@ export type SessionRequestEdit = Pick<
   | 'request'
   | 'count'
   | 'maxDuration'
+  | 'minDuration'
   | 'since'
   | 'until'
   | 'language'
@@ -54,6 +55,7 @@ const EDIT_FIELDS = [
   'request',
   'count',
   'maxDuration',
+  'minDuration',
   'since',
   'until',
   'language',

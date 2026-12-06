@@ -308,11 +308,22 @@ function limitsOf(data: FormData): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-/** "até 2h", "até 1h50", "até 90min"; null with no minutes. */
-const durationOf = (minutes: number | undefined) => {
+/** "2h", "1h50", "90min"; null with no minutes. */
+const timeOf = (minutes: number | undefined) => {
   if (minutes === undefined || !(minutes > 0)) return null
   const hours = Math.floor(minutes / 60)
-  return `até ${hours > 0 ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}` : `${minutes}min`}`
+  return hours > 0
+    ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
+    : `${minutes}min`
+}
+
+/** "até 2h", "pelo menos 1h30" (#540), "de 1h30 a 2h"; null with no
+ * minutes. */
+const durationOf = (max: number | undefined, min?: number) => {
+  const [most, least] = [timeOf(max), timeOf(min)]
+  if (most && least) return `de ${least} a ${most}`
+  if (least) return `pelo menos ${least}`
+  return most && `até ${most}`
 }
 
 /** What a Programa marks, as the bar says the night: its Climas, then
@@ -353,7 +364,7 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
         : SESSIONS.form.together(people.length)
   return [
     who,
-    durationOf(Number(data.get('duracao'))),
+    durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
     ...data.getAll('climas').map(String),
     ...limitsOf(data),
   ].filter((item): item is string => item !== null)
@@ -519,7 +530,10 @@ function NewSessionForm({
       <AttendeeOptions people={options.people} selected={asked.attendees} />
       <Presets presets={options.presets} busy={busy} />
       <Moods moods={options.moods} asked={asked} />
-      <Duration maxDuration={asked.maxDuration} />
+      <Duration
+        maxDuration={asked.maxDuration}
+        minDuration={asked.minDuration}
+      />
       <div className="flex flex-col gap-sm">
         <Similar
           open={similarOpen(search, similar, refused, films.chosen)}
@@ -551,8 +565,10 @@ function EnterSends({ note }: { note: string | undefined }) {
 
 function Duration({
   maxDuration,
+  minDuration,
 }: {
   maxDuration: Parameters<typeof inputValue>[0]
+  minDuration: Parameters<typeof inputValue>[0]
 }) {
   const { form } = SESSIONS
   return (
@@ -565,6 +581,14 @@ function Duration({
           label={form.duration}
           hint={form.durationHint}
           defaultValue={inputValue(maxDuration)}
+        />
+        <TextField
+          name="duracao-min"
+          type="number"
+          min={1}
+          label={form.minDuration}
+          hint={form.durationHint}
+          defaultValue={inputValue(minDuration)}
         />
       </div>
     </Section>

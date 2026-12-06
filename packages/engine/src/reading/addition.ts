@@ -12,7 +12,7 @@ import type { ReadField, ReadFields } from './reader.ts'
 export const ADDITION_FIELDS: ReadonlyArray<ReadField> = [
   'attendees',
   'moods',
-  'maxDuration',
+  'duration',
   'child',
   'year',
   'language',
