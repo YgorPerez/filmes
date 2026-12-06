@@ -8,6 +8,7 @@ import {
   browseOptions,
   filmCards,
   personSeenOf,
+  personWatchlistOf,
   type BrowseOptions,
   type BrowsePage,
   type BrowseRequest,
@@ -36,6 +37,9 @@ export interface GalleryFilm {
   /** The JÁ VI stamp (#562): her Nota of 1 to 10, `seen` for a Já visto
    * without one, or null for a film she has not seen. */
   readonly seen: SeenMark | null
+  /** The list it is on (#566): `filmes` for her Lista do filmes, the
+   * service's name for an imported one, or null. */
+  readonly watchlist: string | null
 }
 
 export interface GalleryView {
@@ -133,11 +137,11 @@ export async function galleryPage(
   if (pages === null) return null
   const films = pages.flatMap((page) => page.films)
   const ids = films.map((film) => film.id)
-  const [cards, seen] = await Promise.all([
+  const about = { person: subject, films: ids }
+  const [cards, seen, lists] = await Promise.all([
     engine.run(filmCards(ids), owner).then(valueOf),
-    engine
-      .run(personSeenOf({ person: subject, films: ids }), owner)
-      .then(valueOf),
+    engine.run(personSeenOf(about), owner).then(valueOf),
+    engine.run(personWatchlistOf(about), owner).then(valueOf),
   ])
   const cardOf = new Map(cards?.map((card) => [card.id, card]))
   return {
@@ -148,6 +152,7 @@ export async function galleryPage(
       rating: ratingText(film.rating),
       poster: cardOf.get(film.id)?.poster ?? null,
       seen: seen?.[film.id] ?? null,
+      watchlist: lists?.[film.id] ?? null,
     })),
     total: pages[0]?.total ?? 0,
     more: pages.at(-1)?.next != null,

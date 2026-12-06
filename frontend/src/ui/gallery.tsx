@@ -10,6 +10,11 @@ import { GalleryFilters } from './gallery-filters'
 import { GALLERY } from './gallery.copy'
 import { GalleryPoster, SeenSheet } from './gallery-poster'
 import { useSeenMarks, type SeenMarks, type SendSeen } from './gallery-seen'
+import {
+  useWatchlistMarks,
+  type SendWatchlist,
+  type WatchlistMarks,
+} from './gallery-watchlist'
 import { buttonVariants } from './kit/button-variants'
 import { useHydrated } from './kit/fetch-form'
 import { PageHead } from './kit/page-head'
@@ -30,12 +35,14 @@ function Grid({
   films,
   focusOn,
   seen,
+  lists,
   live,
 }: {
   films: GalleryView['films']
   seen: SeenMarks
-  /** The script is on and can post a Já vi. */
-  live: boolean
+  lists: WatchlistMarks
+  /** The script is on and can post a Já vi, and a "Quero ver". */
+  live: { readonly seen: boolean; readonly list: boolean }
   /** The poster whose link takes the focus once it is on the page: the
    * first one "Mais filmes" added. */
   focusOn: number | null
@@ -57,7 +64,9 @@ function Grid({
           anchor={posterAnchor(i + 1)}
           mark={seen.markOf(film)}
           open={seen.open?.id === film.id}
-          onSeen={live ? () => seen.setOpen(film) : undefined}
+          list={lists.listOf(film)}
+          onSeen={live.seen ? () => seen.setOpen(film) : undefined}
+          onList={live.list ? () => void lists.toggle(film) : undefined}
           onUndo={
             seen.undoOf(film).length > 0
               ? () => void seen.undo(film)
@@ -202,6 +211,7 @@ export function GalleryScreen({
   search,
   onSearch,
   sendSeen,
+  sendWatchlist,
 }: {
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
@@ -211,10 +221,17 @@ export function GalleryScreen({
   onSearch?: (next: GallerySearch, hash?: string) => void
   /** Posts a poster's Já vi (#562); none, no "Já vi". */
   sendSeen?: SendSeen
+  /** Posts a poster's "Quero ver" (#566); none, no toggle. */
+  sendWatchlist?: SendWatchlist
 }) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
-  const live = useHydrated() && sendSeen !== undefined
+  const hydrated = useHydrated()
+  const live = {
+    seen: hydrated && sendSeen !== undefined,
+    list: hydrated && sendWatchlist !== undefined,
+  }
   const seen = useSeenMarks(sendSeen)
+  const lists = useWatchlistMarks(sendWatchlist)
   if (gallery === null) return <Unavailable />
   const go =
     onSearch &&
@@ -250,6 +267,7 @@ export function GalleryScreen({
               films={gallery.films}
               focusOn={focusOn}
               seen={seen}
+              lists={lists}
               live={live}
             />
           )}
@@ -265,7 +283,10 @@ export function GalleryScreen({
       <SeenSheet
         film={seen.open}
         mark={seen.open && seen.markOf(seen.open)}
-        refused={seen.refused && GALLERY.seenRefusals[seen.refused]}
+        refused={
+          (seen.refused && GALLERY.seenRefusals[seen.refused]) ??
+          (lists.refused && GALLERY.listRefusals[lists.refused])
+        }
         onSay={(said) => seen.open && void seen.say(seen.open, said)}
         onClose={() => seen.setOpen(null)}
       />
