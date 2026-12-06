@@ -3,6 +3,10 @@
 // accents nor punctuation), the year within ± 1 as the Letterboxd import
 // takes it, the exact year winning. Two films at the same distance are
 // ambiguous, and the row goes on to the resolution chain and its queue.
+//
+// A row with no year (the Netflix history's, #644) takes the one film of
+// any year whose title is the row's whole, folded: the "exact" match of
+// the Catálogo search. Two films, or none, and it waits in the queue.
 import { Effect } from 'effect'
 import { searchKey } from '../catalog/search-key.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
@@ -37,7 +41,7 @@ const filmsAround = (
   )
 
 const only = (ids: readonly string[]): string | null =>
-  ids.length === 1 ? (ids[0] ?? null) : null
+  ids.length === 1 ? String(ids[0]) : null
 
 /** Each wanted film's tconst, when one film alone answers; by
  * `<title>|<year>` as `titledKey` writes it. */
@@ -68,6 +72,34 @@ export const filmsByTitle = (
 export const titledKey = (film: TitledFilm): string =>
   `${film.title}|${film.year}`
 
+/** Each title's tconst when one film of the Catálogo, of any year, has it
+ * whole, folded (`searchKey`); by `searchKey(title)`. One pass over the
+ * Catálogo for all of them. */
+const filmsByAnyTitle = (
+  db: Connection,
+  titles: readonly string[],
+): Effect.Effect<Map<string, string>, SqliteError> =>
+  Effect.gen(function* () {
+    const keys = [...new Set(titles.map(searchKey))].filter((k) => k !== '')
+    const found = new Map<string, string>()
+    if (keys.length === 0) return found
+    const rows = yield* db.all(
+      `SELECT id, k FROM (SELECT id, search_key(titulo) AS k FROM filmes)
+       WHERE k IN (SELECT value FROM json_each(?)) ORDER BY id`,
+      JSON.stringify(keys),
+    )
+    const ids = new Map<string, string[]>()
+    for (const row of rows) {
+      const key = String(row.k)
+      ids.set(key, [...(ids.get(key) ?? []), String(row.id)])
+    }
+    for (const [key, films] of ids) {
+      const id = only(films)
+      if (id !== null) found.set(key, id)
+    }
+    return found
+  })
+
 /** The rows, those that look first at the Catálogo's titles with the film
  * named when one answers. */
 export const withCatalogTitles = (
@@ -81,11 +113,18 @@ export const withCatalogTitles = (
         : [],
     )
     const found = yield* filmsByTitle(db, wanted)
+    const anyYear = yield* filmsByAnyTitle(
+      db,
+      rows.flatMap((row) => (row.byAnyTitle && !row.imdb ? [row.name] : [])),
+    )
     return rows.map((row) => {
-      const id =
-        row.byCatalogTitle && row.year !== null
-          ? found.get(titledKey({ title: row.name, year: row.year }))
-          : undefined
+      const id = row.imdb
+        ? undefined
+        : row.byAnyTitle
+          ? anyYear.get(searchKey(row.name))
+          : row.byCatalogTitle && row.year !== null
+            ? found.get(titledKey({ title: row.name, year: row.year }))
+            : undefined
       return id === undefined ? row : { ...row, imdb: id }
     })
   })

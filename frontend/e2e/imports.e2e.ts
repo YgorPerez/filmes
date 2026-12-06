@@ -260,7 +260,7 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   await expect(
     page.getByRole('form', { name: LETTERBOXD_UPLOAD }).getByRole('alert'),
   ).toContainText(
-    'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl nem do TV Time.',
+    'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
   )
 
   await upload(
@@ -444,6 +444,42 @@ test('the Dono imports a TV Time backup', async ({ page }, info) => {
   })
 })
 
+test('the Dono imports a Netflix viewing history', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Nadia is the desktop’s')
+  await addPerson('Nadia')
+  await loginAsBruno(page)
+  await page.goto('/importar/nadia')
+
+  // The fixture's history without the titles that wait in the shared
+  // queue: two films and two series episodes.
+  const history = readFileSync(
+    join(FIXTURE, 'netflix/NetflixViewingHistory.csv'),
+    'utf8',
+  )
+    .split(/\r?\n/)
+    .filter((line) => !/Reprise|Ninguém/.test(line))
+    .join('\n')
+  await upload(
+    page,
+    'NetflixViewingHistory.csv',
+    Buffer.from(history),
+    'text/csv',
+    'outro',
+  )
+  await expect(notice(page)).toHaveText(
+    'O histórico da Netflix entrou: entraram 2 Já vistos novos. 2 episódios de série ficaram de fora.',
+  )
+  await expect(section(page, RESULTS)).toContainText('Netflix: 2 Já vistos')
+  await snap(page, info, 'importar-netflix')
+  expect((await importsOf('nadia')).netflix).toEqual({
+    ratings: 0,
+    seen: 3,
+    stated: 0,
+    watchlist: 0,
+    series: 2,
+  })
+})
+
 test('the RSS needs her consent, a Dono and this site', async ({
   page,
   baseURL,
@@ -562,7 +598,7 @@ test.describe('with the JavaScript off', () => {
       /\/meu-gosto\/importar\?erro=origem&de=letterboxd$/,
     )
     await expect(page.getByRole('alert')).toContainText(
-      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl nem do TV Time.',
+      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
     )
   })
 })

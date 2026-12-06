@@ -364,6 +364,7 @@ const SITE_OF: Readonly<Record<string, FilmSource>> = {
   imdb: 'imdb',
   simkl: 'simkl',
   tvtime: 'tvtime',
+  netflix: 'netflix',
 }
 
 /** What removing the import takes from her films (#348): her films of its
@@ -476,8 +477,11 @@ function Waiting({
 function resolvedFrom(page: PersonImports): Resolved {
   const kinds = new Set(page.imports.map(({ kind }) => kind))
   const letterboxd = kinds.has('letterboxd') || kinds.has('letterboxd-rss')
-  // Only another CSV's titles went through it (#645).
+  // Only another CSV's titles went through it (#645), or only Netflix's
+  // (#644).
   if (kinds.has('csv') && !letterboxd && !kinds.has('tvtime')) return 'csv'
+  if (kinds.has('netflix') && !letterboxd && !kinds.has('tvtime'))
+    return 'netflix'
   if (!kinds.has('tvtime')) return 'letterboxd'
   return kinds.has('letterboxd') || kinds.has('letterboxd-rss')
     ? 'both'
@@ -584,6 +588,7 @@ const SITES = [
   ['simkl', 'Simkl'],
   ['tvtime', 'TV Time'],
   ['csv', 'Outro CSV'],
+  ['netflix', 'Netflix'],
 ] as const
 
 /** One line per other site that gave a film or left one out, counted by
