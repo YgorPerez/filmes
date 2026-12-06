@@ -1,8 +1,10 @@
 import type { FilmPage, FilmPageViewer, FilmPerson } from '@filmes/engine'
+import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import { Alert } from './kit/status'
 import { BILLBOARD } from './billboard.copy'
 import { EvidenceLine, LINK_CHIP, LINK_CHIP_FACE } from './billboard-card'
 import { shortDate } from './dates'
+import { FilmActions, FilmActionStatus } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
 import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
@@ -13,12 +15,22 @@ import { FilmCover } from './kit/film-cover'
 // (each name links to its page, `/nome/<QID>`), the series in release
 // order, the awards and curated lists, and the logged-in Dono's own part:
 // her Nota, Já visto, watchlist, Vetos and Declarados on the film, her Nota
-// prevista and "Por que". Read-only: the actions come in #473.
+// prevista and "Por que", and her actions on it (#473, `film-actions.tsx`).
 
-/** The page, or the block that says the engine failed (`null`). */
-export function FilmScreen({ page }: { page: FilmPage | null }) {
+/** The page, or the block that says the engine failed (`null`), with what
+ * the last action did (`notice`) or why not (`refusal`). */
+export function FilmScreen({
+  page,
+  notice,
+  refusal,
+}: {
+  page: FilmPage | null
+  notice?: FilmNotice
+  refusal?: FilmRefusal
+}) {
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl max-[480px]:px-lg min-[900px]:max-w-[1040px]">
+      <FilmActionStatus notice={notice} refusal={refusal} />
       {page === null ? (
         <Alert>{FILM_PAGE.unavailable}</Alert>
       ) : (
@@ -47,7 +59,7 @@ function FilmBody({ page }: { page: FilmPage }) {
         ))}
         <Distinctions lines={[...page.awards, ...page.curatedLists]} />
       </div>
-      {page.viewer && <ViewerPart viewer={page.viewer} />}
+      {page.viewer && <ViewerPart film={page.id} viewer={page.viewer} />}
     </div>
   )
 }
@@ -196,8 +208,14 @@ function PeopleLinks({ people }: { people: readonly FilmPerson[] }) {
 }
 
 /** The Dono's own part: her Fatos on the film, then her Nota prevista and
- * "Por que". */
-function ViewerPart({ viewer }: { viewer: FilmPageViewer }) {
+ * "Por que", then what she can do with the film. */
+function ViewerPart({
+  film,
+  viewer,
+}: {
+  film: string
+  viewer: FilmPageViewer
+}) {
   const facts = viewerFacts(viewer)
   return (
     <section
@@ -217,6 +235,7 @@ function ViewerPart({ viewer }: { viewer: FilmPageViewer }) {
         </p>
       )}
       <WhyLines lines={viewer.lines} />
+      <FilmActions film={film} viewer={viewer} />
     </section>
   )
 }
