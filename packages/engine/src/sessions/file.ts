@@ -299,6 +299,7 @@ export const VERSION_EXTRAS = [
   'votes',
   'bet_marks',
   'shortfall',
+  'warnings',
   'engine_order',
   'removed',
 ] as const
