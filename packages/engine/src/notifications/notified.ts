@@ -30,7 +30,7 @@ export const markNotified = (request: MarkNotifiedRequest) =>
         Effect.gen(function* () {
           const { frontmatter, body } = yield* readSessionFile(request.session)
           const before = frontmatter.get(field)
-          const notified = new Map<YamlValue, YamlValue>(
+          const notified = new Map<string, YamlValue>(
             isMapping(before) ? before : [],
           )
           if (notified.has(request.person)) return

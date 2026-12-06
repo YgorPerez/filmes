@@ -27,6 +27,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/recommendation/      Candidatos, utilidade, ordem; signals/<caminho>.ts, constraints/<nome>.ts
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
   src/compat/              as regras de texto, número e ordem do motor antigo que a saída mantém
+  src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
   src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<campo>.ts, vocabulário em config/request_reading.toml
   src/<área>/              o resto: people, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult, data
   test/                    Vitest pela costura de test/fixture.ts; o global-setup monta a fixture com o `rebuild` do motor

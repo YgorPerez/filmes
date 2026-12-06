@@ -116,7 +116,11 @@ describe('Lembrete', () => {
     const fixture = useFixture()
     const kept = await openOn(fixture, '2026-11-19')
     await fixture.ok(
-      recordFeedback({ session: kept, film: 'Pequenos Milagres', ratings: ['bruno=4'] }),
+      recordFeedback({
+        session: kept,
+        film: 'Pequenos Milagres',
+        ratings: ['bruno=4'],
+      }),
       ON('2026-11-19'),
     )
     await fixture.ok(

@@ -3,7 +3,12 @@
 // home's "Como foi?" card (#546) may ask for its own window.
 
 import { Effect } from 'effect'
-import { isMapping, pyStrValue, pyTruthy, type YamlValue } from '../data/yaml.ts'
+import {
+  isMapping,
+  pyStrValue,
+  pyTruthy,
+  type YamlValue,
+} from '../data/yaml.ts'
 import type { YamlMapping } from '../data/yaml.ts'
 import { isDeleted, readSessionFile, sessionIds } from './file.ts'
 
@@ -27,7 +32,10 @@ export const lastActivity = (front: YamlMapping): string => {
     dateOf(front.get('redone_on')),
     isMapping(tonight) ? dateOf(tonight.get('date')) : null,
     ...(isMapping(feedback)
-      ? [dateOf(feedback.get('recorded_on')), dateOf(feedback.get('corrected_on'))]
+      ? [
+          dateOf(feedback.get('recorded_on')),
+          dateOf(feedback.get('corrected_on')),
+        ]
       : []),
   ].filter((date): date is string => date !== null)
   return dates.sort().at(-1) ?? ''
