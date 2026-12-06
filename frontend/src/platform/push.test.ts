@@ -38,7 +38,7 @@ describe('the push opt-in of Meu gosto', () => {
   test('subscribing stores her browser with its device label, and taking it out removes it', async () => {
     const { engine, act } = usePushFixture()
     expect(await pushSettings('iara', engine)).toEqual({
-      kinds: ['reminder'],
+      kinds: ['reminder', 'invite'],
       devices: [],
     })
 
@@ -50,9 +50,12 @@ describe('the push opt-in of Meu gosto', () => {
       createdOn: '2026-11-20',
       kinds: null,
     }
-    expect(await on.json()).toEqual({ kinds: ['reminder'], devices: [device] })
+    expect(await on.json()).toEqual({
+      kinds: ['reminder', 'invite'],
+      devices: [device],
+    })
     expect(await pushSettings('iara', engine)).toEqual({
-      kinds: ['reminder'],
+      kinds: ['reminder', 'invite'],
       devices: [device],
     })
 

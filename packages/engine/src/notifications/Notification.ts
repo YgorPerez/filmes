@@ -10,9 +10,10 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 
 /** Where tapping the Aviso leads: the Como foi page of the Session and the
- * Pessoa (`quickReaction`), or Contar como foi of the Session (`tell`).
- * The sender builds the URL. */
-export type NotificationTarget = 'quickReaction' | 'tell'
+ * Pessoa (`quickReaction`), Contar como foi of the Session (`tell`), or
+ * the Session link with the Pessoa chosen (`sessionLink`). The sender
+ * builds the URL. */
+export type NotificationTarget = 'quickReaction' | 'tell' | 'sessionLink'
 
 export interface Notification {
   readonly kind: string
