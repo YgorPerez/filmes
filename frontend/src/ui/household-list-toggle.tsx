@@ -1,4 +1,10 @@
-import { useContext, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import {
   householdListPath,
   LINK_LIST_PATH,
@@ -9,7 +15,9 @@ import { CardWanted, SheetWanted, type ListLink } from './household-list-wanted'
 import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import { MarkText, PRESSED_PILL } from './kit/option'
+import { useFetchForm } from './kit/fetch-form'
 import { PostAnswers, PostForm } from './kit/post-form'
+import { PostFailed } from './kit/status'
 
 // "Queremos ver" (#502): a pill per Casa that puts the film on its Lista da
 // Casa or takes it off, pressed while the film is on it. On a Cartaz card
@@ -19,62 +27,122 @@ import { PostAnswers, PostForm } from './kit/post-form'
 // where it is and the pill flips once the server took it. A failure goes
 // to the Casa's page, which says so.
 
-function Pill({
-  list,
-  film,
-  back,
-  link,
-  one,
-}: {
+/** The id of the form a Cartaz card's pill posts by, for `film` and the
+ * Casa `household`: inside the Cartaz's reply form, the pill's own form
+ * cannot nest (the browser drops it, and the pill would post the reply),
+ * so the Cartaz puts it after the reply form (`CardWantedForms`) and the
+ * pill's fields name it (`form`). */
+const wantedFormId = (household: string, film: string) =>
+  `lista-${household}-${film}`
+
+/** The Cartaz is a form: its cards' pills post by the forms after it. */
+export const InReplyForm = createContext(false)
+
+type PillProps = {
   list: WantedList
   film: string
   back: string
   link?: ListLink
   one: boolean
-}) {
-  const [on, setOn] = useState(() => list.films.includes(film))
-  const label = WANTED_COPY.toggleLabel(list.name, on)
+}
+
+type PillState = {
+  on: boolean
+  busy: boolean
+  /** The form the fields post by, when it is not the one around them. */
+  form?: string
+  onPress?: (event: MouseEvent<HTMLButtonElement>) => void
+}
+
+/** The post's fields, hidden: what to do with which film, where to come
+ * back, and the link's own when a Presente posts. */
+const pillValues = ({ film, back, link }: PillProps, on: boolean) => ({
+  acao: on ? 'tirar' : 'por',
+  filme: film,
+  volta: back,
+  ...(link && {
+    sessao: link.session,
+    chave: link.token,
+    presente: link.person,
+  }),
+})
+
+function PillFields({
+  on,
+  busy,
+  form,
+  onPress,
+  ...pill
+}: PillProps & PillState) {
   return (
-    <PostAnswers
-      onAnswer={(to) => {
-        if (to.includes('lista=falha')) return false
-        setOn(!on)
-        return true
-      }}
-    >
+    <>
+      {Object.entries(pillValues(pill, on)).map(([name, value]) => (
+        <input key={name} type="hidden" form={form} name={name} value={value} />
+      ))}
+      <button
+        type="submit"
+        form={form}
+        disabled={busy}
+        aria-pressed={on}
+        aria-label={WANTED_COPY.toggleLabel(pill.list.name, on)}
+        onClick={onPress}
+        className={buttonVariants({
+          variant: 'option',
+          className: `gap-sm ${PRESSED_PILL}`,
+        })}
+      >
+        {on && <Icon name="check" className="size-4 shrink-0" />}
+        <MarkText>{WANTED_COPY.toggle(pill.list.name, pill.one)}</MarkText>
+      </button>
+    </>
+  )
+}
+
+/** Whether the answer `to` took: the pill flips; a failure goes to the
+ * Casa's page. */
+const flipOn = (on: boolean, setOn: (on: boolean) => void) => (to: string) => {
+  if (to.includes('lista=falha')) return false
+  setOn(!on)
+  return true
+}
+
+function Pill(props: PillProps) {
+  const { list, film, link } = props
+  const [on, setOn] = useState(() => list.films.includes(film))
+  return (
+    <PostAnswers onAnswer={flipOn(on, setOn)}>
       <PostForm
         action={link ? LINK_LIST_PATH : householdListPath(list.household)}
-        label={label}
+        label={WANTED_COPY.toggleLabel(list.name, on)}
       >
-        {(busy) => (
-          <>
-            <input type="hidden" name="acao" value={on ? 'tirar' : 'por'} />
-            <input type="hidden" name="filme" value={film} />
-            <input type="hidden" name="volta" value={back} />
-            {link && (
-              <>
-                <input type="hidden" name="sessao" value={link.session} />
-                <input type="hidden" name="chave" value={link.token} />
-                <input type="hidden" name="presente" value={link.person} />
-              </>
-            )}
-            <button
-              type="submit"
-              disabled={busy}
-              aria-pressed={on}
-              aria-label={label}
-              className={buttonVariants({
-                variant: 'option',
-                className: `gap-sm ${PRESSED_PILL}`,
-              })}
-            >
-              {on && <Icon name="check" className="size-4 shrink-0" />}
-              <MarkText>{WANTED_COPY.toggle(list.name, one)}</MarkText>
-            </button>
-          </>
-        )}
+        {(busy) => <PillFields {...props} on={on} busy={busy} />}
       </PostForm>
     </PostAnswers>
+  )
+}
+
+/** A Cartaz card's pill inside the reply form: its fields name the form
+ * after it, and with the JavaScript the press posts that form by `fetch`. */
+function ReplyPill(props: PillProps) {
+  const { list, film } = props
+  const [on, setOn] = useState(() => list.films.includes(film))
+  const { send, busy, failed } = useFetchForm(flipOn(on, setOn))
+  return (
+    <span className="contents">
+      <PostFailed failed={failed} />
+      <PillFields
+        {...props}
+        on={on}
+        busy={busy !== null}
+        form={wantedFormId(list.household, film)}
+        onPress={(event) => {
+          const form = event.currentTarget.form
+          if (!form) return
+          event.preventDefault()
+          send(form, event.currentTarget)
+        }}
+      />
+    </span>
   )
 }
 
@@ -93,19 +161,18 @@ export function WantedToggle({
   link?: ListLink
   className?: string
 }): ReactNode {
+  const inReply = useContext(InReplyForm)
   if (lists.length === 0) return null
   return (
     <div className={`flex flex-wrap gap-sm ${className ?? ''}`}>
-      {lists.map((list) => (
-        <Pill
-          key={list.household}
-          list={list}
-          film={film}
-          back={back}
-          link={link}
-          one={lists.length === 1}
-        />
-      ))}
+      {lists.map((list) => {
+        const pill = { list, film, back, link, one: lists.length === 1 }
+        return inReply ? (
+          <ReplyPill key={list.household} {...pill} />
+        ) : (
+          <Pill key={list.household} {...pill} />
+        )
+      })}
     </div>
   )
 }
@@ -136,5 +203,27 @@ export function SheetWantedToggle({ film }: { film: string }): ReactNode {
       link={wanted.link}
       className="justify-center"
     />
+  )
+}
+
+/** The forms the pills of a Cartaz in reply post by (`InReplyForm`), one
+ * per film and list, after the reply form; empty, the fields are the
+ * pills'. */
+export function CardWantedForms({
+  films,
+}: {
+  films: readonly string[]
+}): ReactNode {
+  const wanted = useContext(CardWanted)
+  if (wanted === null) return null
+  return wanted.lists.flatMap((list) =>
+    films.map((film) => (
+      <form
+        key={wantedFormId(list.household, film)}
+        id={wantedFormId(list.household, film)}
+        method="post"
+        action={householdListPath(list.household)}
+      />
+    )),
   )
 }

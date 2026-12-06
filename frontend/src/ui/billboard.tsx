@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { BillboardCard, EvidenceLine } from './billboard-card'
+import { CardWantedForms, InReplyForm } from './household-list-toggle'
 import { ChosenFilm } from './billboard-chosen'
 import { linesOnTop } from './billboard-closed'
 import { InlineBillboard, Standing, type RowTag } from './billboard-inline'
@@ -346,15 +347,18 @@ export function Billboard(props: Props) {
   const body = <BillboardBody {...props} reply={reply} replying={replying} />
   if (!replying) return body
   return (
-    <ReplyForm
-      action={props.action}
-      onSubmit={reply.submit}
-      text={reply.text}
-      addition={marks.addition}
-      busy={props.post?.busy}
-    >
-      {body}
-    </ReplyForm>
+    <>
+      <ReplyForm
+        action={props.action}
+        onSubmit={reply.submit}
+        text={reply.text}
+        addition={marks.addition}
+        busy={props.post?.busy}
+      >
+        <InReplyForm.Provider value>{body}</InReplyForm.Provider>
+      </ReplyForm>
+      <CardWantedForms films={billboard.films.map((film) => film.id)} />
+    </>
   )
 }
 

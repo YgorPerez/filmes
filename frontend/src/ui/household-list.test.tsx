@@ -16,6 +16,7 @@ import {
 } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { Billboard } from './billboard'
 import { BillboardCard } from './billboard-card'
 import { MODEL } from './billboard.fixture'
 import { HouseholdScreen } from './household'
@@ -271,6 +272,53 @@ describe('the pills a page gives', () => {
       chave: 'k',
       presente: 'teo',
     })
+  })
+})
+
+describe('the pills of a Cartaz in reply', () => {
+  const cartaz = () =>
+    render(
+      <CardWanted.Provider value={{ lists: [CASA_LIST], back: '/sessoes/x' }}>
+        <Billboard billboard={MODEL} />
+      </CardWanted.Provider>,
+    )
+  const pill = () =>
+    within(screen.getAllByRole('article')[0]!).getByRole<HTMLButtonElement>(
+      'button',
+      { name: /Pôr na lista/ },
+    )
+
+  it('post by a form after the reply form, never one inside it', () => {
+    const { container } = cartaz()
+    expect(container.querySelectorAll('form form')).toHaveLength(0)
+    const form = pill().form!
+    expect(form.getAttribute('action')).toBe('/casas/casa-do-bruno/lista')
+    expect(form.closest('form[aria-label="Cartaz"]')).toBeNull()
+    expect(fields(form)).toEqual({
+      acao: 'por',
+      filme: MODEL.films[0]!.id,
+      volta: '/sessoes/x',
+    })
+  })
+
+  it('flip in place when the server took it, without sending the reply', async () => {
+    const fetch = vi.fn(
+      async () => new Response(JSON.stringify({ to: '/sessoes/x' })),
+    )
+    vi.stubGlobal('fetch', fetch)
+    cartaz()
+    await userEvent.click(pill())
+    await waitFor(() =>
+      expect(
+        within(screen.getAllByRole('article')[0]!)
+          .getByRole('button', { name: /Tirar da lista/ })
+          .getAttribute('aria-pressed'),
+      ).toBe('true'),
+    )
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      'http://localhost:3000/casas/casa-do-bruno/lista',
+      expect.anything(),
+    )
   })
 })
 
