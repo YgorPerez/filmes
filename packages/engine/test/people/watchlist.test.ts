@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   importLetterboxd,
   personSeen,
+  personWatchlistOf,
   watchlistAdd,
   watchlistRemove,
 } from '../../src/index.ts'
@@ -187,5 +188,28 @@ describe('the Lista do filmes', () => {
     )
 
     expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
+  })
+})
+
+describe('the Galeria’s mark of her lists (#566)', () => {
+  test('says which list has each film: hers in filmes first', async () => {
+    const fixture = useFixture()
+    const marks = () =>
+      fixture.ok(
+        personWatchlistOf({
+          person: 'teo',
+          films: [JARDIM, 'tt9000601', JARDIM],
+        }),
+      )
+    expect(await marks()).toEqual({})
+
+    await importLetterboxdZip(fixture, letterboxdWatchlist(ON_LETTERBOXD))
+    expect(await marks()).toEqual({ [JARDIM]: 'Letterboxd' })
+
+    await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
+    expect(await marks()).toEqual({ [JARDIM]: 'filmes' })
+    expect(
+      await fixture.ok(personWatchlistOf({ person: 'teo', films: [] })),
+    ).toEqual({})
   })
 })

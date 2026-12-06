@@ -30,6 +30,7 @@ const GALLERY: GalleryView = {
       rating: '7,4',
       poster: 'https://image.tmdb.org/t/p/w342/hOrAsLeNtAs9104.jpg',
       seen: null,
+      watchlist: null,
     },
     {
       id: 'tt9000105',
@@ -38,6 +39,7 @@ const GALLERY: GalleryView = {
       rating: null,
       poster: null,
       seen: null,
+      watchlist: null,
     },
   ],
   total: 1234,
