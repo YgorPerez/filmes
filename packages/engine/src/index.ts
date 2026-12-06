@@ -835,6 +835,20 @@ export {
   type RatingQueueRequest,
 } from './people/rating.ts'
 export {
+  recordSeenBatch,
+  SEEN_CHECK_SOURCE,
+  type SeenBatchInput,
+  type SeenBatchResult,
+  type SeenFilm,
+} from './people/seen-batch.ts'
+export {
+  seenCheck,
+  SEEN_CHECK_FILMS,
+  type SeenCheck,
+  type SeenCheckFilm,
+  type SeenCheckPerson,
+} from './sessions/seen-check.ts'
+export {
   tasteSummary,
   type TasteSummary,
   type TasteSummaryRequest,

@@ -111,7 +111,9 @@ const storedRequest = (front: YamlMapping): string | null => {
   return request !== undefined && pyTruthy(request) ? pyStrValue(request) : null
 }
 
-const storedIn = (front: YamlMapping): ReadonlyArray<StoredConstraint> => {
+export const storedIn = (
+  front: YamlMapping,
+): ReadonlyArray<StoredConstraint> => {
   const context = front.get('context')
   const list =
     pyTruthy(context) && isMapping(context)
