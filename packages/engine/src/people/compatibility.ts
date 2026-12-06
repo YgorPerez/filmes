@@ -73,13 +73,25 @@ WHERE a.pessoa = ?1 AND b.pessoa = ?2
 ORDER BY a.filme_id
 `
 
-interface SharedFilm extends CompatibilityFilm {
+/** A film both rated, with each one's percentile on her own Escala. */
+export interface SharedFilm extends CompatibilityFilm {
+  /** Hers and the other's, 0 to 1. */
+  readonly percentiles: readonly [number, number]
   /** The difference of the two percentiles, 0 to 1. */
   readonly gap: number
   /** Their mean percentile: between two films as close, the one both
    * liked more agrees first. */
   readonly height: number
 }
+
+/** A shared film as the page shows it. */
+export const compatibilityFilm = ({
+  filmId,
+  title,
+  year,
+  mine,
+  theirs,
+}: SharedFilm): CompatibilityFilm => ({ filmId, title, year, mine, theirs })
 
 /** The two farthest ends of the films, `films` from each, never one film
  * in both. */
@@ -88,7 +100,6 @@ const ends = (
   films: number,
 ): Pick<PairCompatibility, 'agree' | 'diverge'> => {
   const side = Math.min(films, Math.floor(shared.length / 2))
-  const film = ({ gap: _gap, height: _height, ...f }: SharedFilm) => f
   const closest = [...shared].sort(
     (a, b) => a.gap - b.gap || b.height - a.height,
   )
@@ -96,21 +107,21 @@ const ends = (
     (a, b) => b.gap - a.gap || b.height - a.height,
   )
   return {
-    agree: closest.slice(0, side).map(film),
-    diverge: farthest.slice(0, side).map(film),
+    agree: closest.slice(0, side).map(compatibilityFilm),
+    diverge: farthest.slice(0, side).map(compatibilityFilm),
   }
 }
 
-const pair = (
+/** Every film the two rated, each Nota read on its giver's Escala. */
+export const sharedFilms = (
   db: Connection,
   slug: string,
   scale: RatingScale,
-  other: { readonly slug: string; readonly name: string },
+  other: string,
   otherScale: RatingScale,
-  films: number,
-) =>
-  Effect.map(db.all(SHARED, slug, other.slug), (rows): PairCompatibility => {
-    const shared = rows.map((row): SharedFilm => {
+): Effect.Effect<ReadonlyArray<SharedFilm>, SqliteError> =>
+  Effect.map(db.all(SHARED, slug, other), (rows) =>
+    rows.map((row): SharedFilm => {
       const mine = num(row, 'minha')
       const theirs = num(row, 'dela')
       const [p, q] = [
@@ -123,20 +134,29 @@ const pair = (
         year: numOrNull(row, 'ano'),
         mine: 2 * mine,
         theirs: 2 * theirs,
+        percentiles: [p, q],
         gap: Math.abs(p - q),
         height: (p + q) / 2,
       }
-    })
-    // NaN with no film shared: below the minimum, it never leaves.
-    const gaps = shared.reduce((sum, f) => sum + f.gap, 0)
-    return {
-      person: other.slug,
-      name: other.name,
-      shared: shared.length,
-      agreement: 1 - gaps / shared.length,
-      ...ends(shared, films),
-    }
-  })
+    }),
+  )
+
+/** The two of them over the films both rated. */
+export const pairOf = (
+  other: { readonly slug: string; readonly name: string },
+  shared: ReadonlyArray<SharedFilm>,
+  films: number,
+): PairCompatibility => {
+  // NaN with no film shared: below the minimum, it never leaves.
+  const gaps = shared.reduce((sum, f) => sum + f.gap, 0)
+  return {
+    person: other.slug,
+    name: other.name,
+    shared: shared.length,
+    agreement: 1 - gaps / shared.length,
+    ...ends(shared, films),
+  }
+}
 
 /** Her Compatibilidade with each other Pessoa. Fails `unknown_person` on
  * a name of no one. */
@@ -159,7 +179,10 @@ export const personCompatibility = (
           people.filter((p) => p.slug !== person.slug),
           (other) =>
             Effect.flatMap(readRatingScale(db, other.slug, weights), (s) =>
-              pair(db, person.slug, scale, other, s, films),
+              Effect.map(
+                sharedFilms(db, person.slug, scale, other.slug, s),
+                (shared) => pairOf(other, shared, films),
+              ),
             ),
         )
       }),

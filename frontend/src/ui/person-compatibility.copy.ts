@@ -13,6 +13,9 @@ export const COMPATIBILITY = {
   agreement: (value: number) => `${Math.round(value * 100)}% de acordo`,
   shared: (n: number) =>
     n === 1 ? '1 filme em comum' : `${n} filmes em comum`,
+  /** The link to the two side by side (#622). */
+  compare: 'Comparar',
+  compareLabel: (name: string) => `Comparar com ${name}`,
   agree: 'Concordam em',
   diverge: 'Discordam em',
   film: (title: string, year: number | null) =>

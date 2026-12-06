@@ -2,7 +2,7 @@
 // Pessoa that shares enough rated films with her, most agreement first,
 // with the films where the two agree and diverge most.
 import type { Compatibility, CompatibilityFilm } from '@filmes/engine'
-import { personPath } from '#/content/paths'
+import { comparePath, personPath } from '#/content/paths'
 import { Slip } from './kit/slip'
 import { Meta } from './person-parts'
 import { COMPATIBILITY } from './person-compatibility.copy'
@@ -18,7 +18,7 @@ export function CompatibilitySection({
   viewer: string
   compatibility: Compatibility
 }) {
-  const { others, minShared } = compatibility
+  const { person, others, minShared } = compatibility
   return (
     <Slip
       id="compatibilidade"
@@ -48,6 +48,13 @@ export function CompatibilitySection({
                     COMPATIBILITY.shared(other.shared),
                   ]}
                 />
+                <a
+                  href={comparePath(person, other.person)}
+                  aria-label={COMPATIBILITY.compareLabel(other.name)}
+                  className="text-meta text-ink underline"
+                >
+                  {COMPATIBILITY.compare}
+                </a>
               </p>
               <Films
                 title={COMPATIBILITY.agree}
