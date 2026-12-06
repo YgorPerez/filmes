@@ -17,8 +17,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 const EPISODES_FOLDER = 'episodes'
 
-const episodesFile = (slug: string): string =>
-  `${EPISODES_FOLDER}/${slug}.md`
+const episodesFile = (slug: string): string => `${EPISODES_FOLDER}/${slug}.md`
 
 const TITLE = '## Episódios vistos'
 
