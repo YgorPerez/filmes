@@ -235,7 +235,7 @@ De onde um Fato veio: uma base pública, o export de uma Pessoa, uma resposta de
 _Evitar_: origem
 
 **Import** [import, `import`; tipo [kind: `letterboxd`, `letterboxd-rss`, `trakt`, `trakt-api`, `imdb`, `simkl`, `tvtime`]]:
-Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações do IMDb, o backup do Simkl, o do TV Time, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
+Um export de uma Pessoa (o ZIP do Letterboxd ou do Trakt, o CSV de avaliações ou da Watchlist do IMDb, o backup do Simkl, o do TV Time, o RSS público do Letterboxd dela ou a foto do Trakt dela lida pela API) guardado no repo de dados e registrado no arquivo dela. Do backup do TV Time (o export GDPR ou o do TV Time Liberator) fica só a parte dos filmes: as linhas de filme, com as colunas que o import lê, nunca as credenciais da conta, as séries nem o `user_id`. É a Fonte das Notas, dos Já vistos e da Watchlist que traz; tirar o Import tira os Fatos que só ele trazia. O RSS só entra com o sim da Pessoa.
 _Evitar_: upload; "sincronização" para o Import de um arquivo (o termo vale só para a Leitura do Trakt)
 
 **Conexão com o Trakt** [Trakt connection, `TraktConnection`; o registro, `trakt_grants`]:
@@ -319,7 +319,7 @@ _Evitar_: envelhecimento, validade
 O que uma Pessoa disse sobre o próprio gosto ou sobre um filme, por exemplo num questionário ou numa review que ela escreveu.
 
 **Watchlist** [watchlist, `watchlist`]:
-Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl ou no TV Time. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. Vale a watchlist do import mais recente que traz uma.
+Os filmes que uma Pessoa marcou para ver no Letterboxd, no Trakt, no Simkl, no TV Time ou no IMDb. Cada um é um Declarado a favor, de Força moderada, até ela ter Já visto o filme. Vale a watchlist do import mais recente que traz uma.
 
 **Relato** [report, `report`]:
 O que o Dono disse sobre o gosto de outra Pessoa, como "Leo odeia filme lento". Vale menos que a própria Pessoa dizendo.
