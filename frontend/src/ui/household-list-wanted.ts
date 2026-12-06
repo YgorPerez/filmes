@@ -25,3 +25,6 @@ export const SheetWanted = createContext<{
   readonly link: ListLink
   readonly back: string
 } | null>(null)
+
+/** The Cartaz is a form: its cards' pills post by the forms after it. */
+export const InReplyForm = createContext(false)
