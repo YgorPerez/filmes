@@ -7,6 +7,8 @@ import {
   readHouseholdListSection,
 } from '#/content/household-list'
 import { readHouseholdPage } from '#/content/households'
+import { readHouseholdShows } from '#/content/household-shows'
+import { readShowDone, showSearch } from '#/content/show-progress'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/lost'
 
@@ -17,26 +19,29 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     ...householdSearch(search),
     ...householdDefaultsSearch(search),
     ...householdListSearch(search),
+    ...showSearch(search),
   }),
   loaderDeps: ({ search }) => ({ buscar: search.buscar }),
   loader: async ({ params, deps }) => {
     // The Lista da Casa (#502) beside the Casa: null for a Casa she is
-    // not in, which is the 404 anyway.
-    const [household, choices, list] = await Promise.all([
+    // not in, which is the 404 anyway. Its shows (#526) the same.
+    const [household, choices, list, shows] = await Promise.all([
       readHouseholdPage({ data: params.casa }),
       readDefaultsChoices(),
       readHouseholdListSection({
         data: { household: params.casa, query: deps.buscar },
       }),
+      readHouseholdShows({ data: params.casa }),
     ])
     if (household === 'unknown') throw notFound()
-    return { household, choices, list }
+    return { household, choices, list, shows }
   },
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
 })
 
 function HouseholdRoute() {
+  const search = Route.useSearch()
   const {
     feito,
     erro,
@@ -44,9 +49,10 @@ function HouseholdRoute() {
     'padroes-erro': defaultsRefusal,
     lista,
     buscar,
-  } = Route.useSearch()
+  } = search
   const { owner } = Route.useRouteContext()
-  const { household, choices, list } = Route.useLoaderData()
+  const { household, choices, list, shows } = Route.useLoaderData()
+  const showDone = readShowDone(search)
   return (
     <HouseholdScreen
       household={household}
@@ -59,6 +65,9 @@ function HouseholdRoute() {
         refusal: defaultsRefusal,
       }}
       list={{ section: list, query: buscar ?? '', notice: lista }}
+      {...(shows && {
+        shows: { shows, ...(showDone && { done: showDone }) },
+      })}
     />
   )
 }

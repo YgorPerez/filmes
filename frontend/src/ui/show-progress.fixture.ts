@@ -67,3 +67,10 @@ export const SHOWS: ShowsView = {
     },
   ],
 }
+
+/** The Casa do Bruno's (#526): the same shows, where the Casa stopped. */
+export const HOUSEHOLD_SHOWS = {
+  household: 'casa-do-bruno',
+  watching: SHOWS.watching,
+  finished: SHOWS.finished,
+}
