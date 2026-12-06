@@ -37,6 +37,10 @@ export const Rated: Story = {
   },
 }
 
+export const AfterAnAction: Story = {
+  args: { page: FILM_PAGE_RATED, notice: 'nota' },
+}
+
 export const WithoutViewer: Story = {
   args: { page: { ...FILM_PAGE_SAMPLE, viewer: null } },
 }
