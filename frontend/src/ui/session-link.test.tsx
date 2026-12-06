@@ -9,8 +9,8 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { FilmCover } from './kit/film-cover'
 import {
-  FilmCover,
   LinkFilms,
   LinkHeader,
   LinkPicker,
