@@ -1500,6 +1500,27 @@ describe('Meu gosto in the second person', () => {
     expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
   })
 
+  it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#569)', () => {
+    const page: PersonPage = {
+      ...MY_PAGE,
+      seen: [
+        ...MY_PAGE.seen,
+        {
+          film: 'tt9000702',
+          title: 'A Última Estação',
+          rating: null,
+          date: '2026-11-20',
+          source: RATING_SCREEN_SOURCE,
+          factId: 'vistos:10',
+        },
+      ],
+    }
+    render(<PersonScreen slug="bruno" page={page} />)
+    const seen = section(PERSON.seen.title)
+    expect(within(seen).getByText('A Última Estação')).toBeTruthy()
+    expect(within(seen).queryByText('Fronteira')).toBeNull()
+  })
+
   it('names the next step after ten Notas', () => {
     const setup = (done: boolean): MyStart => ({
       mcpUrl: 'https://filmes.example/mcp',
