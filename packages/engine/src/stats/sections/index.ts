@@ -6,15 +6,26 @@ import { Effect } from 'effect'
 import type { Connection } from '../../sqlite/Sqlite.ts'
 import type { FilmSet } from '../film-set.ts'
 import { calendar } from './calendar.ts'
+import type { RankingTuning } from '../ranking.ts'
+import { countries } from './countries.ts'
+import { crew } from './crew.ts'
 import { decades } from './decades.ts'
+import { genres } from './genres.ts'
+import { languages } from './languages.ts'
+import { mostWatchedFilms } from './most-watched.ts'
 import { ratings } from './ratings.ts'
 import { totals } from './totals.ts'
 
 /** Every section over the set. */
-export const sections = (db: Connection, set: FilmSet) =>
+export const sections = (db: Connection, set: FilmSet, tuning: RankingTuning) =>
   Effect.all({
     totals: totals(db, set),
     ratings: ratings(db, set),
     decades: decades(db, set),
     calendar: calendar(db, set),
+    genres: genres(db, set, tuning),
+    countries: countries(db, set, tuning),
+    languages: languages(db, set, tuning),
+    crew: crew(db, set, tuning),
+    mostWatchedFilms: mostWatchedFilms(db, set, tuning),
   })
