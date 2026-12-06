@@ -6,8 +6,9 @@ import { discovery } from './discovery.ts'
 import { era } from './era.ts'
 import { popularity } from './popularity.ts'
 import { tone } from './tone.ts'
+import { variety } from './variety.ts'
 
-export const SLIDERS = [popularity, tone, era, discovery] as const
+export const SLIDERS = [popularity, tone, era, discovery, variety] as const
 
 /** A slider's name in code, as the request and `panel.toml` say it. */
 export type SliderName = (typeof SLIDERS)[number]['name']
