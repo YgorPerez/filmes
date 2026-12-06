@@ -72,7 +72,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         },
         "recall50": 0,
         "retrieved": 0,
-        "similarityTop5": 0.1604078014094849,
+        "similarityTop5": 0.1595633717873395,
         "withEvidence": 3394,
       },
       "people": {
@@ -206,7 +206,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.31704280277115016,
+        "similarityTop5": 0.3163417813978276,
         "withEvidence": 14,
       },
     },
@@ -392,6 +392,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "genomeTags": 15,
         "genomeTagsConsidered": 40,
         "movielensTags": 20,
+        "orderWeight": 0.3,
         "weight": {
           "genome": 0.35,
           "genre": 0.1,
@@ -850,6 +851,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "genomeTags": 15,
         "genomeTagsConsidered": 40,
         "movielensTags": 20,
+        "orderWeight": 0.3,
         "weight": {
           "genome": 0.35,
           "genre": 0.1,
@@ -1306,6 +1308,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "genomeTags": 15,
         "genomeTagsConsidered": 40,
         "movielensTags": 20,
+        "orderWeight": 0.3,
         "weight": {
           "genome": 0.35,
           "genre": 0.1,
