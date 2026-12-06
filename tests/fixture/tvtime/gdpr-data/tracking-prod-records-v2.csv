@@ -1,2 +1,15 @@
-s_id,ep_id,type,created_at,series_name,user_id
-9028500,9028501,watch,2023-02-02 20:00:00,SERIE-NAO-LER,4242
+created_at,user_id,key,total_series_runtime,updated_at,total_movies_runtime,movie_watch_count,ep_watch_count,series_follow_count,uuid,is_archived,is_followed,s_id,is_for_later,most_recent_ep_watched,followed_at,runtime,bulk_type,s_no,ep_no,is_unitary,ep_id,rewatch_count,gsi,is_special,movie_name,series_name,season_number,episode_number
+2026-07-01 12:00:00,4242,tracking-stats,9000,,,5,9,4,,,,,,,,,,,,,,,,,,,,
+2021-02-04 22:11:37,4242,watch-episode-CONTA-NAO-LER-8701,,2021-02-04 22:11:37,,,,,CONTA-NAO-LER-8701,,,390701,,,,45,,1,1,,8701,,,,,Vila Serena,,
+2021-02-05 21:00:00,4242,watch-episode-CONTA-NAO-LER-8702,,2021-02-05 21:00:00,,,,,CONTA-NAO-LER-8702,,,390701,,,,45,,1,2,,8702,,,,,Vila Serena,,
+2021-03-01 21:00:00,4242,watch-episode-CONTA-NAO-LER-,,2021-03-01 21:00:00,,,,,CONTA-NAO-LER-,,,390701,,,,45,,,,,8703,,,,,Vila Serena,2,1
+2023-01-01 20:00:00,4242,rewatch-episode-CONTA-NAO-LER-8701,,2023-01-01 20:00:00,,,,,CONTA-NAO-LER-8701,,,390701,,,,45,,1,1,,8701,1,,,,Vila Serena,,
+2021-12-25 19:00:00,4242,watch-episode-CONTA-NAO-LER-8706,,2021-12-25 19:00:00,,,,,CONTA-NAO-LER-8706,,,390701,,,,45,,0,1,,8706,,,true,,Vila Serena,,
+2022-06-01 21:00:00,4242,watch-episode-CONTA-NAO-LER-8799,,2022-06-01 21:00:00,,,,,CONTA-NAO-LER-8799,,,390701,,,,45,,4,1,,8799,,,,,Vila Serena,,
+2024-05-01 21:00:00,4242,watch-episode-CONTA-NAO-LER-8731,,2024-05-01 21:00:00,,,,,CONTA-NAO-LER-8731,,,390703,,,,45,,1,1,,8731,,,,,Estação Norte,,
+2024-05-03 21:00:00,4242,watch-episode-CONTA-NAO-LER-8733,,2024-05-03 21:00:00,,,,,CONTA-NAO-LER-8733,,,390703,,,,45,,2,1,,8733,,,,,Estação Norte,,
+2022-01-01 20:00:00,4242,watch-episode-CONTA-NAO-LER-8991,,2022-01-01 20:00:00,,,,,CONTA-NAO-LER-8991,,,399999,,,,45,,1,1,,8991,,,,,Série Perdida,,
+2021-02-01 10:00:00,4242,user-series-CONTA-NAO-LER-390701,,2021-02-01 10:00:00,,,,,CONTA-NAO-LER-390701,false,true,390701,false,,2021-02-01 10:00:00,,,,,,,,,,,Vila Serena,,
+2024-02-10 09:00:00,4242,user-series-CONTA-NAO-LER-390702,,2024-02-10 09:00:00,,,,,CONTA-NAO-LER-390702,false,true,390702,true,,2024-02-10 09:00:00,,,,,,,,,,,O Vale Calado,,
+2023-03-03 09:00:00,4242,user-series-CONTA-NAO-LER-399999,,2023-03-03 09:00:00,,,,,CONTA-NAO-LER-399999,false,true,399999,true,,2023-03-03 09:00:00,,,,,,,,,,,Série Perdida,,
+2020-05-05 09:00:00,4242,user-series-CONTA-NAO-LER-390703,,2020-05-05 09:00:00,,,,,CONTA-NAO-LER-390703,true,true,390703,false,,2020-05-05 09:00:00,,,,,,,,,,,Estação Norte,,

@@ -9,7 +9,7 @@ import { isImdbRatings } from './imdb-ratings.ts'
 import { findCsvs } from './letterboxd-export.ts'
 import { isSimklBackup } from './simkl-backup.ts'
 import { isTraktFile } from './trakt-export.ts'
-import { isTvTimeBackup } from './tvtime-backup.ts'
+import { isTvTimeBackup } from './tvtime-zip.ts'
 import { Zip, ZipError } from './zip.ts'
 
 export type ExportSource = 'letterboxd' | 'trakt' | 'imdb' | 'simkl' | 'tvtime'

@@ -161,8 +161,8 @@ export type ImportDone = {
   watchlist?: number
   /** Trakt, IMDb, Simkl or TV Time films the Catalog could not resolve. */
   outside?: number
-  /** Trakt (#514): Séries de TV with a new Nota or on the watchlist, and
-   * episodes new in her history, apart from the films. */
+  /** Trakt (#514) and TV Time (#517): Séries de TV with a new Nota or on
+   * the watchlist, and episodes new in her history, apart from the films. */
   shows?: number
   episodes?: number
 }
@@ -318,6 +318,8 @@ function runImport(
         (r) => ({
           ...filed('tvtime', r),
           outside: r.outsideCatalog.length,
+          shows: r.newShowFacts.watchlist,
+          episodes: r.episodes.new,
         }),
       )
     case 'remove':
