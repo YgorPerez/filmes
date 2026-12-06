@@ -569,7 +569,7 @@ describe('the Cartaz shows, a section’s reason once (#346), and no film', () =
 
   it('that nothing passed the Restrições', () => {
     render(<Billboard billboard={{ ...MODEL, films: [] }} />)
-    expect(screen.getByText(BILLBOARD.empty)).toBeTruthy()
+    expect(screen.getByText(BILLBOARD.empty())).toBeTruthy()
     expect(screen.queryByRole('form')).toBeNull()
   })
 })
@@ -1144,7 +1144,7 @@ describe('the inline card', () => {
       screen.getByRole('list', { name: 'Filme escolhido' }).textContent,
     ).toBe('BVocê: previsto 8,3 · deu 6 de 10IIara: gostou')
     const rows = within(
-      screen.getByRole('list', { name: BILLBOARD.view.list }),
+      screen.getByRole('list', { name: BILLBOARD.view.list() }),
     ).getAllByRole('listitem')
     expect(within(rows[0]!).getByText(BILLBOARD.view.tag.chosen)).toBeTruthy()
     expect(within(rows[1]!).queryByText(BILLBOARD.view.tag.chosen)).toBeNull()
@@ -1189,7 +1189,7 @@ describe('the inline card', () => {
     cleanup()
     render(<Billboard billboard={MODEL} layout="inline" onExpand={expand} />)
     const rows = within(
-      screen.getByRole('list', { name: BILLBOARD.view.list }),
+      screen.getByRole('list', { name: BILLBOARD.view.list() }),
     ).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
       '1As Horas LentasTrocar2021 · 1h44',
@@ -1471,7 +1471,7 @@ describe('the Cartaz, what weighs against a film (#272)', () => {
       `Você: já viu ${BILLBOARD.against}Letterboxd do Bruno`,
     )
     expect(
-      screen.getByText(BILLBOARD.againstLegend, { exact: false }),
+      screen.getByText(BILLBOARD.againstLegend(), { exact: false }),
     ).toBeTruthy()
   })
 

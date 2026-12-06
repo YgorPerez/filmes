@@ -13,6 +13,7 @@ import { Avatar } from './kit/person'
 import { NewSticker, PriceSticker, Sticker } from './kit/sticker'
 import { TapeCase } from './kit/tape-case'
 import { BILLBOARD } from './billboard.copy'
+import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls } from './billboard-card-marks'
@@ -365,6 +366,7 @@ function Why({
   open: boolean
 }) {
   const { card } = BILLBOARD
+  const kind = useTitleKind()
   const known = byslug(people)
   const without = film.withoutFact.flatMap((slug) => known.get(slug) ?? [])
   if (
@@ -396,7 +398,7 @@ function Why({
         ))}
         {without.length > 0 && (
           <li className="text-evidence text-ink-2">
-            {card.withoutFact(namesOf(without))}
+            {card.withoutFact(namesOf(without), kind)}
           </li>
         )}
       </ul>
