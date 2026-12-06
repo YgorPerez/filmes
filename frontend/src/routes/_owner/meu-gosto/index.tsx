@@ -1,31 +1,40 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readQueue } from '#/content/imports'
+import { readMyModeration } from '#/content/moderation'
+import { moderationSearch } from '#/content/moderation-form'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readMyStart, readPersonPage } from '#/content/people'
 import { profileNotice, readProfileSwitch } from '#/content/profile'
 import { readTraktPage } from '#/content/trakt'
+import { BlockedPeople } from '#/ui/blocked-people'
+import { HiddenNotice } from '#/ui/hidden-notice'
+import { ModerationStatus } from '#/ui/moderation-status'
 import { PersonScreen } from '#/ui/person'
 import { ProfileSwitch } from '#/ui/profile-switch'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218): her Notas,
 // what the setup guide left (the connector, the skipped steps), then her
-// taste (#222), and the switch of her Perfil (#594).
+// taste (#222), the switch of her Perfil (#594) and, at the foot, whom she
+// blocks and, when an admin hid her Perfil, the notice (#604).
 export const Route = createFileRoute('/_owner/meu-gosto/')({
   staticData: { wide: true },
   validateSearch: (search: Record<string, unknown>) => ({
     ...personSearch(search),
+    ...moderationSearch(search),
     perfil: profileNotice(search.perfil),
   }),
   loader: async ({ context }) => {
-    const [page, start, trakt, queue, taste, profile] = await Promise.all([
-      readPersonPage({ data: context.owner.person }),
-      readMyStart(),
-      readTraktPage(),
-      readQueue(),
-      readTasteSummary(),
-      readProfileSwitch(),
-    ])
+    const [page, start, trakt, queue, taste, profile, moderation] =
+      await Promise.all([
+        readPersonPage({ data: context.owner.person }),
+        readMyStart(),
+        readTraktPage(),
+        readQueue(),
+        readTasteSummary(),
+        readProfileSwitch(),
+        readMyModeration(),
+      ])
     // The films of her imports that wait for her in the queue (#274).
     const pending =
       queue?.items.filter((item) => item.people.includes(context.owner.person))
@@ -40,6 +49,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
       pending,
       taste,
       profile,
+      moderation,
     }
   },
   component: MyTasteRoute,
@@ -47,8 +57,10 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
 
 function MyTasteRoute() {
   const { owner } = Route.useRouteContext()
-  const { feito, erro, em, campo, editar, item, perfil } = Route.useSearch()
-  const { page, start, trakt, pending, taste, profile } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const { feito, erro, em, campo, editar, item, perfil } = search
+  const { page, start, trakt, pending, taste, profile, moderation } =
+    Route.useLoaderData()
   return (
     <PersonScreen
       slug={owner.person}
@@ -72,6 +84,14 @@ function MyTasteRoute() {
       problem={readProblemParam(campo)}
       editing={editar}
       saved={item}
-    />
+      banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
+    >
+      <BlockedPeople people={moderation.blocked}>
+        <ModerationStatus
+          notice={search.moderacao}
+          refusal={search['moderacao-erro']}
+        />
+      </BlockedPeople>
+    </PersonScreen>
   )
 }

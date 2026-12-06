@@ -27,6 +27,7 @@ import { Route as FilaIndexRouteImport } from './routes/fila/index'
 import { Route as FilaAcaoRouteImport } from './routes/fila/acao'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as InicioPularRouteImport } from './routes/inicio/pular'
+import { Route as ModeracaoAcaoRouteImport } from './routes/moderacao/acao'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
 import { Route as NotasEnviarRouteImport } from './routes/notas/enviar'
 import { Route as OperacoesAcaoRouteImport } from './routes/operacoes/acao'
@@ -157,6 +158,11 @@ const ImportarIndexRoute = ImportarIndexRouteImport.update({
 const InicioPularRoute = InicioPularRouteImport.update({
   id: '/inicio/pular',
   path: '/inicio/pular',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModeracaoAcaoRoute = ModeracaoAcaoRouteImport.update({
+  id: '/moderacao/acao',
+  path: '/moderacao/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotasIndexRoute = NotasIndexRouteImport.update({
@@ -388,6 +394,7 @@ export interface FileRoutesByFullPath {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -446,6 +453,7 @@ export interface FileRoutesByTo {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -508,6 +516,7 @@ export interface FileRoutesById {
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/inicio/pular': typeof InicioPularRoute
+  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -571,6 +580,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -629,6 +639,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -690,6 +701,7 @@ export interface FileRouteTypes {
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/inicio/pular'
+    | '/moderacao/acao'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -751,6 +763,7 @@ export interface RootRouteChildren {
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   FilaAcaoRoute: typeof FilaAcaoRoute
   InicioPularRoute: typeof InicioPularRoute
+  ModeracaoAcaoRoute: typeof ModeracaoAcaoRoute
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
@@ -902,6 +915,13 @@ declare module '@tanstack/react-router' {
       path: '/inicio/pular'
       fullPath: '/inicio/pular'
       preLoaderRoute: typeof InicioPularRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/moderacao/acao': {
+      id: '/moderacao/acao'
+      path: '/moderacao/acao'
+      fullPath: '/moderacao/acao'
+      preLoaderRoute: typeof ModeracaoAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notas/': {
@@ -1273,6 +1293,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   FilaAcaoRoute: FilaAcaoRoute,
   InicioPularRoute: InicioPularRoute,
+  ModeracaoAcaoRoute: ModeracaoAcaoRoute,
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,

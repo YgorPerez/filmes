@@ -970,6 +970,12 @@ export {
   type UnhideInput,
 } from './social/moderation.ts'
 export {
+  blocking,
+  flagQueue,
+  type BlockedPerson,
+  type FlagView,
+} from './social/moderation-views.ts'
+export {
   FEED_PAGE_SIZE,
   feed,
   type FeedDiaryEntry,
