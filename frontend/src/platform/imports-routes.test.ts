@@ -45,6 +45,11 @@ describe('the Imports routes', () => {
       shows: 2,
       episodes: 5,
     })
+    // The Trakt read whose shows did not come (#515).
+    expect(
+      doneOf(importsSearch({ feito: 'sincronizado', semseries: '1' })),
+    ).toMatchObject({ notice: 'sincronizado', showsMissing: true })
+    expect(person({ semseries: 'x' })).toEqual({})
     expect(
       person({ feito: '<b>', erro: 'x', novos: -1, fora: 'muitos' }),
     ).toEqual({

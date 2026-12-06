@@ -41,7 +41,9 @@ import {
   hasTraktWatchlist,
   readTraktExport,
   readTraktSnapshot,
+  readTraktSnapshotTv,
   readTraktTv,
+  type TraktEpisodeRow,
   type TraktFilm,
   type TraktRow,
 } from './trakt-export.ts'
@@ -105,8 +107,8 @@ interface PersonTraktRows {
 
 /** The rows of every export the Pessoa has stored, in record order, then
  * those of her latest API snapshot, which has her whole profile; the
- * watchlist only from the latest of them with one. The shows come from
- * the exports only. */
+ * watchlist only from the latest of them with one. The shows come the same
+ * way (#515); a snapshot read before them has no show watchlist. */
 export const personTraktRows = (
   person: Person,
 ): Effect.Effect<PersonTraktRows, EngineError, Environment | DataStore> =>
@@ -121,17 +123,27 @@ export const personTraktRows = (
         attempt(() => ({
           rows: readTraktSnapshot(basename(path), content),
           hasWatchlist: true,
+          tv: readTraktSnapshotTv(basename(path), content),
         })),
     )
     const latest = snapshots.at(-1)
     const isWatchlist = (row: TraktRow) => row.watchlist
+    const showRows = exports.map((e) => ({
+      rows: e.shows,
+      hasWatchlist: e.hasWatchlist,
+    }))
     return {
       films: withLatestWatchlist(
         latest === undefined ? exports : [...exports, latest],
         isWatchlist,
       ),
       shows: withLatestWatchlist(
-        exports.map((e) => ({ rows: e.shows, hasWatchlist: e.hasWatchlist })),
+        latest === undefined
+          ? showRows
+          : [
+              ...showRows,
+              { rows: latest.tv.shows, hasWatchlist: latest.tv.hasWatchlist },
+            ],
         isWatchlist,
       ),
     }
@@ -371,9 +383,9 @@ export const traktFactCounts = (
   })
 
 /** Her Trakt Fatos on Séries de TV (#514): Notas and watchlist. */
-type TraktShowCounts = Readonly<Record<'ratings' | 'watchlist', number>>
+export type TraktShowCounts = Readonly<Record<'ratings' | 'watchlist', number>>
 
-const traktShowCounts = (
+export const traktShowCounts = (
   db: Connection,
   slug: string,
 ): Effect.Effect<TraktShowCounts, SqliteError> =>
@@ -385,7 +397,7 @@ const traktShowCounts = (
   })
 
 /** What an export gave to her episode history (#514). */
-interface TraktEpisodesImported {
+export interface TraktEpisodesImported {
   /** Episodes that came into her history. */
   readonly new: number
   /** Episode ratings set or changed. */
@@ -421,14 +433,13 @@ export interface TraktImportInput {
   readonly author: Author
 }
 
-/** The export's episodes into her history (#514). */
-const importEpisodes = (
+/** Episodes of an export or a snapshot into her history (#514, #515). */
+export const mergeTraktEpisodes = (
   db: Connection,
   person: Person,
-  input: TraktImportInput,
-) =>
+  rows: readonly TraktEpisodeRow[],
+): Effect.Effect<TraktEpisodesImported, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
-    const rows = yield* attempt(() => readTraktTv(input.content).episodes)
     const { episodes, unresolved } = yield* resolveTraktEpisodes(db, rows)
     const merged = yield* mergeImportedEpisodes(
       db,
@@ -478,7 +489,11 @@ export const importTrakt = (
             kept.person,
             yield* personTraktRows(kept.person),
           )
-          const episodes = yield* importEpisodes(db, kept.person, input)
+          const episodes = yield* mergeTraktEpisodes(
+            db,
+            kept.person,
+            yield* attempt(() => readTraktTv(input.content).episodes),
+          )
           const after = yield* traktFactCounts(db, person.slug)
           const showsAfter = yield* traktShowCounts(db, person.slug)
           return {
