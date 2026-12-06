@@ -69,8 +69,9 @@ export const DIARY = {
   rewatch: 'revisão',
   privateTag: 'só você',
   showSpoiler: 'Mostrar spoiler',
-  /** The pages of a long Diário. */
-  newer: 'Mais recentes',
-  older: 'Mais antigas',
-  pages: (page: number, total: number) => `página ${page} de ${total}`,
+  /** The next page of a long Diário (#895). */
+  more: 'Mais entradas',
+  loadingMore: 'Carregando mais entradas…',
+  moreFailed: 'Não deu para trazer mais entradas.',
+  retry: 'Tentar de novo',
 }

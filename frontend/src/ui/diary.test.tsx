@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 // The Diário page (#593): the search that picks the film, the form that
 // registers it, her entries newest first, each with Editar and its form in
-// place, a spoiler Resenha folded, and the pages of a long Diário.
+// place, a spoiler Resenha folded, and the next page of a long one (#895).
 import type { FilmCard } from '@filmes/engine'
-import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { DiaryScreen, type DiaryPage } from './diary'
 import { DIARY } from './diary.copy'
@@ -26,7 +32,6 @@ const entry = (over: Partial<DiaryListEntry> = {}): DiaryListEntry => ({
 })
 
 const DIARY_PAGE: DiaryPage = {
-  page: 1,
   total: 3,
   entries: [
     entry({ writeup: 'O farol no fim.' }),
@@ -91,10 +96,10 @@ it('folds a spoiler Resenha behind "Mostrar spoiler"', () => {
 })
 
 it('says when there is none, and one entry in the singular', () => {
-  show({ diary: { page: 1, total: 0, entries: [] } })
+  show({ diary: { total: 0, entries: [] } })
   expect(screen.getByText(DIARY.empty)).toBeTruthy()
   cleanup()
-  show({ diary: { page: 1, total: 1, entries: [entry()] } })
+  show({ diary: { total: 1, entries: [entry()] } })
   expect(region(DIARY.listTitle).textContent).toContain('1 entrada')
 })
 
@@ -126,43 +131,31 @@ it('opens the form of the entry being edited, in its place, with what it says', 
   })
 })
 
-it('goes by pages, and an edit keeps the page', () => {
+it('asks for more entries by hand, and Editar opens the form in place (#895)', () => {
+  const more = vi.fn<() => void>()
+  const onEdit = vi.fn<(id: string) => void>()
   show({
-    diary: { ...DIARY_PAGE, page: 2, total: 45 },
-    editing: '2026-11-20-1',
+    diary: { ...DIARY_PAGE, total: 45 },
+    more: { more, loading: false, failed: false },
+    onEdit,
   })
-  const pages = screen.getByRole('navigation', {
-    name: DIARY.pages(2, 3),
+  fireEvent.click(screen.getByRole('button', { name: DIARY.more }))
+  expect(more).toHaveBeenCalled()
+  const edit = screen.getByRole('link', {
+    name: DIARY.editLabel('O Farol de Areia'),
   })
-  const href = (name: string) =>
-    within(pages).getByRole('link', { name }).getAttribute('href')
-  expect(href(DIARY.newer)).toBe('/diario')
-  expect(href(DIARY.older)).toBe('/diario?pagina=3')
-  const form = screen.getByRole('form', {
-    name: DIARY.editing('O Farol de Areia'),
-  })
-  expect(new FormData(form as HTMLFormElement).get('pagina')).toBe('2')
-  expect(new FormData(form as HTMLFormElement).get('nota')).toBe('9/10')
-  expect(new FormData(form as HTMLFormElement).get('visibilidade')).toBe(
-    'publica',
+  // Without the JavaScript the link opens the form; with it, the page
+  // stays, with the pages it read.
+  expect(edit.getAttribute('href')).toBe(
+    '/diario?editar=2026-11-20-1#entrada-2026-11-20-1',
   )
-  expect(
-    new FormData(
-      screen.getByRole('form', { name: DIARY.remove }) as HTMLFormElement,
-    ).get('pagina'),
-  ).toBe('2')
-  expect(
-    screen.getByRole('link', { name: DIARY.cancel }).getAttribute('href'),
-  ).toBe('/diario?pagina=2')
+  fireEvent.click(edit)
+  expect(onEdit).toHaveBeenCalledWith('2026-11-20-1')
 })
 
-it('has no pages on the last one, only the way back', () => {
-  show({ diary: { ...DIARY_PAGE, page: 3, total: 45 } })
-  const pages = screen.getByRole('navigation', { name: DIARY.pages(3, 3) })
-  expect(within(pages).queryByRole('link', { name: DIARY.older })).toBeNull()
-  expect(
-    within(pages).getByRole('link', { name: DIARY.newer }).getAttribute('href'),
-  ).toBe('/diario?pagina=2')
+it('has no button once every entry is on the page', () => {
+  show({ more: { more: vi.fn<() => void>(), loading: false, failed: false } })
+  expect(screen.queryByRole('button', { name: DIARY.more })).toBeNull()
 })
 
 describe('registering a film', () => {
