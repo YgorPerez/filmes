@@ -44,6 +44,15 @@ export {
 export { searchKey } from './catalog/search-key.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
+  releases,
+  RELEASES_AFTER,
+  RELEASES_BEFORE,
+  type Release,
+  type Releases,
+  type ReleaseSort,
+  type ReleasesRequest,
+} from './catalog/releases.ts'
+export {
   filmCard,
   type FilmCard,
   type FilmCardRequest,
