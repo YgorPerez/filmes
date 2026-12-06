@@ -23,6 +23,8 @@ As duas pedem filme para uma noite concreta: sozinhas, em casal, com amigos ou c
 
 As outras Pessoas (quem assiste junto) não entram no app. Elas aparecem como Presentes, com gosto, Vetos e Notas, e o Dono fala por elas.
 
+Com o cadastro aberto (mapa #458), quem entra com o Google é Dono da própria Pessoa e ganha um lado público (mapa #459, ADR 0012): um Perfil em `/u/<slug>` com o Diário, as Resenhas e as Listas que ela marcou como públicas, quem ela segue e um Feed de quem segue, com Curtidas, Comentários públicos, Denúncia, Bloqueio e "Baixar meus dados". O Perfil é dela e só dela: convidado, criança e Pessoa sem Conta nunca aparecem, o e-mail nunca aparece, e o que alimenta a Recomendação (Vetos, Relatos, Declarados, Notas importadas, Sessões) fica privado. As páginas públicas não entram nos buscadores (`noindex`).
+
 ## Product Purpose
 
 O filmes recomenda filmes para quem vai assistir junto e mostra, para cada Presente, o Fato que sustenta o motivo. O Dono diz quem está, quanto tempo tem e o que a noite pede; recebe uma Recomendação de 5 filmes; marca no Cartaz o que já viu, o que quer trocar e o que achou; e, depois da Sessão, conta o que viram e como foi, o que alimenta o gosto e a Satisfação.
@@ -52,7 +54,7 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 - Gosto permanente só é gravado depois de um sim do Dono. Contexto da noite regera direto.
 - O guia da home nunca bloqueia: dá para pedir filme desde o primeiro login.
 - Operações (`consult`, `evaluate`) só para `admin: true`.
-- Fora do escopo: cadastro aberto, outras línguas, rede social, streaming, notificações.
+- Fora do escopo: outras línguas, streaming, notificações.
 - Atribuição das fontes: o mínimo que os termos de cada uma pedem, numa página de Créditos (`/creditos`) aberta a qualquer um e ligada do rodapé de toda página. Nada nos cards. Decisão do Dono, mapa #279 (#292).
 - A decidir: o nome que aparece na tela (o repo se chama `filmes`; o domínio é `cinema.finalsend.com.br`).
 
