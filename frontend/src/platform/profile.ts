@@ -8,12 +8,14 @@ import {
   DIARY_PAGE_SIZE,
   diaryEntry,
   diaryList,
+  listsOf,
   publicProfile,
   setProfilePublic,
   socialCounts,
   type DiaryEntryJson,
   type DiaryList,
   type Engine,
+  type FilmListJson,
   type PublicProfile,
 } from '@filmes/engine'
 import type { ProfileNotice } from '#/content/profile'
@@ -35,8 +37,8 @@ async function profileOf(
   return null
 }
 
-/** What `/u/<handle>` shows: the Perfil and a page of the Diário, with how
- * many pages there are. */
+/** What `/u/<handle>` shows: the Perfil, a page of the Diário, with how
+ * many pages there are, and her Listas (#596). */
 export type ProfilePage = {
   profile: PublicProfile
   diary: DiaryList & {
@@ -45,6 +47,7 @@ export type ProfilePage = {
      * (#602). */
     counts: Readonly<Record<string, EntryCounts>>
   }
+  lists: readonly FilmListJson[]
 }
 
 /** How many Curtidas and comments an entry has, as the viewer sees them. */
@@ -85,9 +88,16 @@ export async function profilePage(
 ): Promise<ProfilePage | 'unknown' | null> {
   const profile = await profileOf(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const diary = await engine.run(diaryList({ handle, viewer, page, pageSize }))
+  const [diary, lists] = await Promise.all([
+    engine.run(diaryList({ handle, viewer, page, pageSize })),
+    engine.run(listsOf({ handle, viewer })),
+  ])
   if (diary.exitCode !== 0) {
     logEngineError(diary)
+    return null
+  }
+  if (lists.exitCode !== 0) {
+    logEngineError(lists)
     return null
   }
   return {
@@ -97,6 +107,7 @@ export async function profilePage(
       pages: Math.max(1, Math.ceil(diary.output.total / pageSize)),
       counts: await countsOf(engine, diary.output.entries, viewer),
     },
+    lists: lists.output.lists,
   }
 }
 

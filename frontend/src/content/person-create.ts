@@ -33,6 +33,8 @@ export const PERSON_CREATE_REFUSALS = [
   'email',
   // Another Pessoa has that e-mail.
   'email-usado',
+  // The Conta keeps as many Pessoas as `[quotas] people` allows (#527).
+  'limite-pessoas',
   // The engine cannot run here, or failed in a way that passes: the reason
   // is in the log.
   'indisponivel',

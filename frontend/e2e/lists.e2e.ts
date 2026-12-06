@@ -1,0 +1,138 @@
+// The Listas (#596, map #459): a Dona of each project (they share the copy)
+// logs in, so her Conta makes her Perfil, and creates a Lista from Meu
+// gosto's "Suas Listas". In the editor she puts three films in by the
+// search, moves one up by a click and again by the keyboard, numbers it,
+// writes a note, makes it public and saves. A visitor with no login opens
+// it under her Perfil, in her order with the numbers and the note, and
+// finds it on the Perfil; another Dona copies it to hers.
+
+import { type Page } from '@playwright/test'
+import { addOwner, expect, loginAs, notice, snap, test } from './support'
+
+/** The two Donas of the project: the one who writes the Lista and the
+ * one who copies it. */
+const donasOf = (project: string) =>
+  project === 'desktop'
+    ? {
+        dona: { name: 'Paula', slug: 'paula', email: 'paula@example.org' },
+        other: { name: 'Rita', email: 'rita@example.org' },
+      }
+    : {
+        dona: { name: 'Quitéria', slug: 'quiteria', email: 'quit@example.org' },
+        other: { name: 'Sônia', email: 'sonia@example.org' },
+      }
+
+/** Searches the Catálogo in the editor and puts the film in. */
+async function putIn(page: Page, query: string, title: RegExp) {
+  const field = page.getByRole('searchbox', { name: /Buscar no Catálogo/ })
+  await field.fill(query)
+  await page.getByRole('button', { name: title }).click()
+}
+
+/** The films of the editor, in order. */
+const editorFilms = (page: Page) =>
+  // The search's results have a "Filmes" of their own.
+  page.locator('#filmes').getByRole('heading', { level: 3 })
+
+test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copies it', async ({
+  page,
+  browser,
+}, info) => {
+  const { dona, other } = donasOf(info.project.name)
+  await addOwner(dona.name, dona.email)
+  await addOwner(other.name, other.email)
+  await loginAs(page, dona.email)
+
+  await page.goto('/meu-gosto')
+  await page.getByRole('link', { name: 'Suas Listas' }).click()
+  await expect(page).toHaveURL(/\/listas$/)
+  await page.getByRole('textbox', { name: 'Título' }).fill('Faróis e marés')
+  await page.getByRole('button', { name: 'Criar lista' }).click()
+  await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
+  await expect(notice(page)).toHaveText('Lista criada.')
+  const editor = page.url().split('?')[0]!
+  const id = decodeURIComponent(editor.split('/').at(-1)!)
+
+  await putIn(page, 'Farol', /^Pôr O Farol de Areia/)
+  await putIn(page, 'Maré', /^Pôr Maré Baixa/)
+  await putIn(page, 'Cidade', /^Pôr Cidade de Vidro/)
+  await expect(editorFilms(page)).toHaveText([
+    /O Farol de Areia/,
+    /Maré Baixa/,
+    /Cidade de Vidro/,
+  ])
+  // Up by a click, then by the keyboard: the focus stays on the film.
+  await page.getByRole('button', { name: /^Subir Cidade de Vidro/ }).click()
+  await page.keyboard.press('Enter')
+  await expect(
+    page.getByRole('button', { name: /^Descer Cidade de Vidro/ }),
+  ).toBeFocused()
+  await page.getByRole('checkbox', { name: 'Numerada' }).check()
+  await page
+    .getByRole('textbox', { name: /^Nota sobre O Farol de Areia/ })
+    .fill('O farol no fim.')
+  await page.getByRole('radio', { name: /^Pública/ }).check()
+  await snap(page, info, 'list-editor')
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await expect(page).toHaveURL(/\?feito=salva$/)
+  await expect(notice(page)).toHaveText('Lista salva.')
+  await expect(editorFilms(page)).toHaveText([
+    '1ºCidade de Vidro (2018)',
+    '2ºO Farol de Areia (2012)',
+    '3ºMaré Baixa (2015)',
+  ])
+
+  const visitor = await browser.newContext({
+    viewport: page.viewportSize(),
+    isMobile: info.project.name === 'mobile',
+  })
+  const anonymous = await visitor.newPage()
+  const copier = await browser.newContext({
+    viewport: page.viewportSize(),
+    isMobile: info.project.name === 'mobile',
+  })
+  const rita = await copier.newPage()
+  try {
+    const response = await anonymous.goto(`/u/${dona.slug}/lista/${id}`)
+    expect(response?.status()).toBe(200)
+    expect(response?.headers()['x-robots-tag']).toBe('noindex')
+    await expect(
+      anonymous.getByRole('heading', { level: 1, name: 'Faróis e marés' }),
+    ).toBeVisible()
+    await expect(anonymous.getByRole('heading', { level: 2 })).toHaveText([
+      '1ºCidade de Vidro (2018)',
+      '2ºO Farol de Areia (2012)',
+      '3ºMaré Baixa (2015)',
+    ])
+    await expect(anonymous.getByText('O farol no fim.')).toBeVisible()
+    await expect(anonymous.getByRole('link', { name: dona.name })).toBeVisible()
+    await expect(
+      anonymous.getByRole('button', { name: 'Copiar para mim' }),
+    ).toHaveCount(0)
+    expect(await anonymous.content()).not.toContain(dona.email)
+    await snap(anonymous, info, 'list-public')
+
+    await anonymous.getByRole('link', { name: dona.name }).click()
+    await expect(anonymous).toHaveURL(new RegExp(`/u/${dona.slug}$`))
+    await expect(
+      anonymous.getByRole('link', { name: 'Faróis e marés' }),
+    ).toBeVisible()
+    await snap(anonymous, info, 'list-on-profile')
+
+    await loginAs(rita, other.email)
+    await rita.goto(`/u/${dona.slug}/lista/${id}`)
+    await snap(rita, info, 'list-public-logged-in')
+    await rita.getByRole('button', { name: 'Copiar para mim' }).click()
+    await expect(rita).toHaveURL(/\/listas\/[^/?]+\?feito=copiada$/)
+    await expect(notice(rita)).toContainText('Lista copiada')
+    await expect(rita.getByRole('textbox', { name: 'Título' })).toHaveValue(
+      'Faróis e marés',
+    )
+    await expect(rita.getByRole('radio', { name: /^Privada/ })).toBeChecked()
+    await expect(editorFilms(rita)).toHaveCount(3)
+    expect(rita.url()).not.toContain(encodeURIComponent(id))
+  } finally {
+    await visitor.close()
+    await copier.close()
+  }
+})
