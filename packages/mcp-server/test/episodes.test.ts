@@ -56,3 +56,33 @@ describe('person episodes', () => {
     assert.match(out.error.message, /show/)
   })
 })
+
+describe('the Feedback of a Sessão of séries', () => {
+  test('record_feedback marks the episodes up to upTo', async () => {
+    const c = await connect(useFixture())
+    const opened = (await c.ok('recommend', {
+      attendees: ['iara'],
+      count: 2,
+      kind: 'show',
+    })) as { session: { id: string } }
+    const told = (await c.ok('record_feedback', {
+      session: opened.session.id,
+      film: 'tt9050701',
+      upTo: 'tt9050712',
+      ratings: [{ person: 'iara', rating: 8, scale: 10 }],
+    })) as { episodes: { code: string }[] }
+    assert.deepEqual(
+      told.episodes.map((e) => e.code),
+      ['T1E1', 'T1E2'],
+    )
+
+    const progress = (await c.ok('person', {
+      action: 'progress',
+      person: 'iara',
+    })) as { shows: { show: string; next: { code: string } }[] }
+    assert.deepEqual(
+      progress.shows.map((s) => [s.show, s.next.code]),
+      [['tt9050701', 'T2E1']],
+    )
+  })
+})

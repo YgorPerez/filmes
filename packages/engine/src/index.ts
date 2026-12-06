@@ -261,6 +261,10 @@ export {
   type ToldReaction,
 } from './sessions/told.ts'
 export {
+  feedbackEpisodes,
+  type ShowEpisodes,
+} from './sessions/show-episodes.ts'
+export {
   listSessions,
   openSession,
   openSessions,
