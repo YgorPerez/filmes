@@ -1086,7 +1086,11 @@ test('everyone said yes to a film: the link and the Cartaz say so, and the Dono 
   })
 
   await banner.getByRole('button', { name: 'Confirmar' }).click()
-  await expect(page.getByRole('heading', { name: 'Hoje é este' })).toBeVisible()
+  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Hoje é este', exact: true }),
+  ).toBeVisible()
+  await expect(banner).toHaveCount(0)
   const tonight = await engineRun((engine) =>
     engine.run(sessionTonight(session)),
   )
