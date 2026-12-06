@@ -1,4 +1,9 @@
-import { recommendSession, SERIES_ORDER_MODES } from '@filmes/engine'
+import { Effect } from 'effect'
+import {
+  recommendSession,
+  SERIES_ORDER_MODES,
+  withProgram,
+} from '@filmes/engine'
 import { z } from 'zod'
 import { defineTool, imdbId, sessionId } from '../tool.ts'
 
@@ -240,9 +245,19 @@ export default defineTool({
       .describe(
         'com session: tira o filtro de parecido que a Sessão trazia (o Dono pediu outra coisa)',
       ),
+    program: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe(
+        'um Programa pelo nome, sem diferença de maiúscula nem de acento: um fixo ("Encontro") ou um que o Dono salvou ' +
+          '(person program_save). Marca os Climas e as Restrições dele por baixo do que o pedido diz: os Climas se juntam, ' +
+          'e o resto do pedido vale sobre o do Programa. A Sessão não grava o Programa. Desconhecido é unknown_program',
+      ),
   }),
-  run: ({ child, childAge, request, ...rest }) =>
-    recommendSession({
+  run: ({ child, childAge, request, program, ...rest }) => {
+    const asked = {
       ...rest,
       request: request ?? null,
       ...(childAge !== undefined
@@ -250,5 +265,9 @@ export default defineTool({
         : child
           ? { child: 0 }
           : {}),
-    }),
+    }
+    return program === undefined
+      ? recommendSession(asked)
+      : Effect.flatMap(withProgram(program, asked), recommendSession)
+  },
 })
