@@ -7,6 +7,7 @@
 
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
 import { DataStore } from '../data/DataStore.ts'
+import { ShelfCache } from '../recommendation/shelves.ts'
 import { DoesTheDogDie } from '../sources/DoesTheDogDie.ts'
 import { Omdb } from '../sources/Omdb.ts'
 import { Transport } from '../sources/Source.ts'
@@ -31,6 +32,7 @@ export type EngineServices =
   | DoesTheDogDie
   | Tmdb
   | Transport
+  | ShelfCache
 
 /** The on-demand sources, sharing one cache connection and one transport
  * (the network, or `FILMES_GRAVACOES`). */
@@ -52,6 +54,7 @@ export const engineLayer = (
     Today.layer,
     DataStore.git.pipe(Layer.provideMerge(Sqlite.layer)),
     sourcesLayer,
+    ShelfCache.layer,
   ).pipe(Layer.provideMerge(Environment.layerFrom(vars)))
 
 export interface ErrorOutput {
