@@ -22,6 +22,10 @@ const appPlugins = (): PluginOption[] => [
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  // resvg's WebAssembly goes into the share image's chunk as an asset
+  // (`?inline`, `platform/year-in-review-image.ts`, #628): Vite only takes
+  // a `.wasm` as `?init` otherwise.
+  assetsInclude: ['**/*.wasm'],
   plugins: process.env.VITEST ? [viteReact()] : appPlugins(),
   test: {
     include: [
