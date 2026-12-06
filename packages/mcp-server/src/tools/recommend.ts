@@ -261,6 +261,15 @@ export default defineTool({
           'parecidos, outros filmes enchem a lista depois deles, e `shortfall` diz isso. O pedido é da noite: não grava gosto. Com session, fica nos ' +
           'refazeres seguintes sem repetir; referências novas trocam a lista inteira',
       ),
+    bringBack: z
+      .array(imdbId)
+      .min(1)
+      .optional()
+      .describe(
+        'com session: filmes de `removed` que o Dono trouxe de volta (o `bringBack` do answer_billboard). Viram Exceções ' +
+          'e entram no fim da lista, um lugar a mais cada, depois dos mantidos. Repita as Restrições da versão atual ' +
+          '(nada triste, nada lento...), que o refazer não herda',
+      ),
     exceptions: z
       .array(imdbId)
       .min(1)
