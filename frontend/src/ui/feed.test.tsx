@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// The Feed: each card, the empty hint, and "Carregar mais" as a link and,
-// with the JavaScript, adding the next page under this one.
+// The Feed: each card, the empty hint, and "Carregar mais", which asks for
+// the next page by hand (#895).
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { excerpt } from './excerpt'
 import { FeedScreen } from './feed'
 import { FEED_ITEMS } from './feed.fixture'
@@ -59,37 +59,31 @@ it('hints how to follow when it is empty, with no one suggested', () => {
   expect(
     screen.getByRole('heading', { name: 'Seu Feed está vazio' }),
   ).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Carregar mais' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Carregar mais' })).toBeNull()
 })
 
-it('links to the next page before the JavaScript', () => {
-  render(<FeedScreen page={{ items: FEED_ITEMS.slice(0, 1), next: 'k 1' }} />)
-  const more = screen.getByRole('link', { name: 'Carregar mais' })
-  expect(more.getAttribute('href')).toBe('/feed?antes=k%201')
-  fireEvent.click(more)
-})
-
-it('adds the next page under this one, and says when it fails', async () => {
-  const pages: Record<
-    string,
-    { items: typeof FEED_ITEMS; next: string | null } | null
-  > = {
-    a: { items: FEED_ITEMS.slice(1, 2), next: 'b' },
-    b: null,
-  }
-  render(
+it('asks for the next page by hand, and says when it failed (#895)', () => {
+  const more = vi.fn<() => void>()
+  const page = { items: FEED_ITEMS.slice(0, 1), next: 'a' }
+  const { rerender } = render(
+    <FeedScreen page={page} more={{ more, loading: false, failed: false }} />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Carregar mais' }))
+  expect(more).toHaveBeenCalled()
+  rerender(
+    <FeedScreen page={page} more={{ more, loading: false, failed: true }} />,
+  )
+  expect(screen.getByText('Não deu para carregar mais agora.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+  // The last page says it is the end, with no button.
+  rerender(
     <FeedScreen
-      page={{ items: FEED_ITEMS.slice(0, 1), next: 'a' }}
-      loadMore={async (before) => pages[before] ?? null}
+      page={{ ...page, next: null }}
+      more={{ more, loading: false, failed: false }}
     />,
   )
-  fireEvent.click(screen.getByRole('link', { name: 'Carregar mais' }))
-  expect(await screen.findByText('Cais 2')).toBeTruthy()
-  expect(screen.getByText('O Farol de Areia')).toBeTruthy()
-  fireEvent.click(screen.getByRole('link', { name: 'Carregar mais' }))
-  expect(
-    await screen.findByText(/Não deu para carregar mais agora/),
-  ).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Carregar mais' })).toBeNull()
+  expect(screen.getByText('Isso é tudo por enquanto.')).toBeTruthy()
 })
 
 describe('excerpt', () => {

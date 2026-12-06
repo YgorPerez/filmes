@@ -12,7 +12,12 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { Route as Switch } from '#/routes/perfil/publico'
 import type { Owner } from './owners'
-import { profileAction, profilePage, profileSwitch } from './profile'
+import {
+  profileAction,
+  profileDiaryPage,
+  profilePage,
+  profileSwitch,
+} from './profile'
 
 const ORIGIN = 'http://localhost'
 
@@ -98,6 +103,28 @@ it('pages the Diário', async () => {
   if (second === null || second === 'unknown') throw new Error('no page')
   expect(second.diary).toMatchObject({ page: 2, pages: 2, total: 3 })
   expect(second.diary.entries).toHaveLength(1)
+})
+
+it('reads a later page of the Diário alone, as the Perfil scrolls (#895)', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  for (const film of ['tt9000101', 'tt9000102', 'tt9000103'])
+    await fixture.ok(diaryAdd({ film }), {}, ana.as)
+
+  await withEngine(fixture, async (engine) => {
+    const second = await profileDiaryPage(engine, 'ana', null, 2, 2)
+    if (second === null || second === 'unknown') throw new Error('no page')
+    expect(second).not.toHaveProperty('profile')
+    expect(second.diary).toMatchObject({ page: 2, pages: 2, total: 3 })
+    expect(second.diary.entries).toHaveLength(1)
+    expect(await profileDiaryPage(engine, 'bruno', null, 2)).toBe('unknown')
+  })
+  const broken = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
+  try {
+    expect(await profileDiaryPage(broken, 'ana', null, 2)).toBeNull()
+  } finally {
+    await broken.dispose()
+  }
 })
 
 it('is unknown for a handle with no Perfil, and for a closed one to others', async () => {

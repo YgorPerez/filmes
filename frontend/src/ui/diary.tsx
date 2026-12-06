@@ -6,15 +6,16 @@ import { DIARY } from './diary.copy'
 import { DiaryEntryForm } from './diary-entry-form'
 import { DiaryList, type DiaryListEntry } from './diary-list'
 import { ImportsFrame } from './imports'
+import type { MorePages } from './kit/more-button'
 import { PageHead } from './kit/page-head'
 import { Alert, Notice, Section } from './person-parts'
 import { CatalogSearch } from './film-lookup'
 
-/** What the page lists: one page of her entries, as `diaryList` gives. */
+/** What the page lists: her entries on the pages read so far (#895). */
 export type DiaryPage = {
   /** Her slug, for the public page of each entry (#602). */
   readonly handle?: string
-  readonly page: number
+  /** Her entries on every page. */
   readonly total: number
   readonly entries: readonly DiaryListEntry[]
 }
@@ -42,6 +43,8 @@ export function DiaryScreen({
   editing,
   notice,
   refusal,
+  more,
+  onEdit,
 }: {
   diary: DiaryPage | null
   search: SearchAnswer | null
@@ -50,6 +53,11 @@ export function DiaryScreen({
   editing?: string
   notice?: DiaryNotice
   refusal?: DiaryRefusal
+  /** The next page of her entries (#895); none, the list holds what it
+   * has. */
+  more?: MorePages
+  /** Opens an entry's form without leaving the page. */
+  onEdit?: (id: string) => void
 }) {
   return (
     <ImportsFrame back={DIARY.back} backTo={MY_TASTE}>
@@ -80,9 +88,10 @@ export function DiaryScreen({
             <DiaryList
               entries={diary.entries}
               total={diary.total}
-              page={diary.page}
               editing={editing}
               handle={diary.handle}
+              more={more}
+              onEdit={onEdit}
             />
           </Section>
         </>
