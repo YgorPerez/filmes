@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The evaluation's report on Operações: each block of a section, the
 // weights that copy back as TOML, and the copy the browser refuses.
 import { cleanup, render, screen } from '@testing-library/react'

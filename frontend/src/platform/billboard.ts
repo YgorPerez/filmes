@@ -5,7 +5,8 @@
 // acrescentar came or the Dono chose other Climas, the Recomendação is
 // redone with the films that stay (`recommendSession` with `keep`, from the
 // request the current version asked, `sessionRedoRequest`, and the Climas
-// the reply chose). The page then shows the new version: the
+// the reply chose, with the films the Dono brought back past a tag
+// Restrição, #538). The page then shows the new version: the
 // kept films at their number, and on top how many left and came in.
 //
 // The acrescentar is read by the Leitura do pedido (#200) and what it
@@ -29,6 +30,7 @@ import {
   type Billboard,
   type Engine,
   sessionDeletion,
+  type SeenCheckPerson,
   type WaitingAnswers,
   type ErrorOutput,
   type Outcome,
@@ -46,6 +48,7 @@ import {
   pairwiseWaiting,
 } from './pairwise'
 import { pageReading, type PageReading } from './reading'
+import { sessionSeenCheck } from './seen-check'
 import { serverEnv } from './server-env'
 import {
   closedSessionLink,
@@ -114,7 +117,7 @@ export function billboardsFromEngine(
         owner,
       })
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
-      const { keep, moods, dropped, warnings, addition, comments } =
+      const { keep, moods, dropped, warnings, addition, comments, bringBack } =
         reply.output
       const read =
         addition === null
@@ -139,6 +142,7 @@ export function billboardsFromEngine(
       const regenerate =
         dropped.length > 0 ||
         moods !== null ||
+        bringBack.length > 0 ||
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
@@ -152,6 +156,8 @@ export function billboardsFromEngine(
         recommendSession({
           ...(reading ? withAddition(chosen, reading.request) : chosen),
           keep: [keep.join(',')],
+          // Trazer de volta (#538): the films come in at the end.
+          ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
           refillComments: comments.flatMap(({ comment }) => comment ?? []),
         }),
         { owner },
@@ -182,6 +188,8 @@ export type CartazPage = {
   deletion?: { hasFacts: boolean }
   /** The Presentes' Perguntas par a par that wait for the Dono (#181). */
   pairwise?: ReadonlyArray<WaitingAnswers>
+  /** Quem já viu? for the Presentes with few Notas (#543). */
+  seenCheck?: ReadonlyArray<SeenCheckPerson>
 }
 
 export async function cartazPage(
@@ -296,6 +304,7 @@ export async function appCartazPage(
   const page = {
     ...made,
     pairwise: await pairwiseWaiting(id, engine),
+    seenCheck: await sessionSeenCheck(id, engine),
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
   // A told Session is a record: only its own reactions, never the

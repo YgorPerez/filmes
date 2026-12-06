@@ -51,6 +51,10 @@ export const Poster: Story = {
       canvas.getByRole('heading', { name: first.title }),
     ).toBeVisible()
     await expect(canvas.getByRole('button', { name: VOTES.more })).toBeVisible()
+    // The ClassInd badge with the year and the runtime (#573).
+    await expect(
+      canvas.getByRole('img', { name: 'Classificação indicativa: 14 anos' }),
+    ).toBeVisible()
   },
 }
 
@@ -59,10 +63,15 @@ export const Stamped: Story = {
   args: { top: { ...top, stamp: 'yes', near: 1 } },
 }
 
-/** Without a poster, the title on the cover. */
+/** Without a poster, the title on the cover; a film for everyone. */
 export const WithoutPoster: Story = {
   args: {
     film: { ...second, card: second.card && { ...second.card, poster: null } },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('img', { name: 'Livre' }),
+    ).toBeVisible()
   },
 }
 

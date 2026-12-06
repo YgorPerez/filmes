@@ -49,5 +49,8 @@ test("the Restrições' order is the Python modules', in English, then the ones 
     'no_mood',
     'only_mood',
     'series_order',
+    'no_violence',
+    'min_duration',
+    'exceptions',
   ])
 })

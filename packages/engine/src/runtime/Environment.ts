@@ -85,6 +85,7 @@ export type ConfigName =
   | 'request_reading'
   | 'presets'
   | 'limits'
+  | 'tag_labels'
 
 const LocalToml = Schema.Struct({
   paths: Schema.optionalKey(
@@ -309,3 +310,11 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
       readConfigFile(join(config, `${name}.toml`), schema),
   })
 })
+
+/** Where the derived SQLite lives on this machine (`FILMES_BANCO`, or
+ * `[paths] database` in local.toml), for `pnpm db:pull`. */
+export const databasePath: Effect.Effect<string, EngineError, Environment> =
+  Effect.gen(function* () {
+    const environment = yield* Environment
+    return yield* environment.path('database')
+  })

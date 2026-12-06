@@ -28,8 +28,12 @@ import {
 import { storedVotes } from './votes.ts'
 
 export interface BetRecord {
+  /** The decayed weights, for the posterior. */
   readonly successes: number
   readonly failures: number
+  /** How many outcomes of each, undecayed (#525). */
+  readonly hits: number
+  readonly misses: number
 }
 
 const BetMark = Schema.Struct({
@@ -271,9 +275,11 @@ export const readBetRecord = (round: Round, currentSession?: string) =>
       }).pipe(Effect.orElseSucceed(() => null))
       if (history === null) continue
       for (const [person, films] of history) {
-        let { successes, failures } = records.get(person) ?? {
+        let { successes, failures, hits, misses } = records.get(person) ?? {
           successes: 0,
           failures: 0,
+          hits: 0,
+          misses: 0,
         }
         for (const { success, date } of films.values()) {
           const weight = ratingDecay(
@@ -281,10 +287,15 @@ export const readBetRecord = (round: Round, currentSession?: string) =>
             round.today,
             round.weights.rating_decay,
           )
-          if (success) successes += weight
-          else failures += weight
+          if (success) {
+            successes += weight
+            hits += 1
+          } else {
+            failures += weight
+            misses += 1
+          }
         }
-        records.set(person, { successes, failures })
+        records.set(person, { successes, failures, hits, misses })
       }
     }
     return records
