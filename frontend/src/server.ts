@@ -4,6 +4,7 @@ import { handleAuthRequest } from '#/platform/auth'
 import { engineReady } from '#/platform/engine'
 import { fontRequest } from '#/platform/fonts'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
+import { startNotificationSender } from '#/platform/notifications'
 import { pwaRequest } from '#/platform/pwa'
 import { handleTraktRequest } from '#/platform/trakt'
 import { withRequestLog } from '#/platform/request-log'
@@ -11,6 +12,10 @@ import { withRequestLog } from '#/platform/request-log'
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.
 const ready = engineReady()
+
+// The daily Avisos (#584), once the engine is reloaded: every day at 12:00
+// in São Paulo, and now if today's run is missing.
+void ready.then(() => startNotificationSender())
 
 // The TanStack Start server, with each request logged without the query
 // (`platform/request-log.ts`). The login's `/auth/*` answers before the app

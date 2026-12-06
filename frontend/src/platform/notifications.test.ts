@@ -1,0 +1,197 @@
+// The daily sender's push (#584): each due Aviso goes to her browsers as a
+// web push through an injected fetch, with the address it opens; a 410
+// drops the browser, and a second run that day sends nothing.
+
+import {
+  createDecipheriv,
+  createECDH,
+  generateKeyPairSync,
+  hkdfSync,
+  randomBytes,
+} from 'node:crypto'
+import { join } from 'node:path'
+import {
+  confirmTonight,
+  makeEngine,
+  pushSubscriptions,
+  recommendSession,
+  sendDueNotifications,
+  subscribePush,
+} from '@filmes/engine'
+import { expect, test } from 'vite-plus/test'
+import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
+import { quickReactionPath } from '#/content/quick-reaction-address'
+import { feedbackPath } from '#/content/session-paths'
+import { notificationSender } from './notifications'
+
+const ORIGIN = 'https://cinema.example'
+
+/** A VAPID key made for the test, never a real one. */
+const vapidKey = () =>
+  generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    .privateKey.export({ format: 'der', type: 'pkcs8' })
+    .toString('base64')
+
+/** A browser: its Inscrição, and how it reads a message for it. */
+function browser(endpoint: string) {
+  const ecdh = createECDH('prime256v1')
+  ecdh.generateKeys()
+  const auth = randomBytes(16)
+  const hkdf = (salt: Buffer, ikm: Buffer, info: string | Buffer, n: number) =>
+    Buffer.from(hkdfSync('sha256', ikm, salt, info, n))
+  /** RFC 8291 from the browser's side. */
+  const read = (body: Uint8Array) => {
+    const all = Buffer.from(body)
+    const salt = all.subarray(0, 16)
+    const sender = all.subarray(21, 21 + all[20]!)
+    const record = all.subarray(21 + all[20]!)
+    const info = Buffer.concat([
+      Buffer.from('WebPush: info\0'),
+      ecdh.getPublicKey(),
+      sender,
+    ])
+    const ikm = hkdf(auth, ecdh.computeSecret(sender), info, 32)
+    const decipher = createDecipheriv(
+      'aes-128-gcm',
+      hkdf(salt, ikm, 'Content-Encoding: aes128gcm\0', 16),
+      hkdf(salt, ikm, 'Content-Encoding: nonce\0', 12),
+    )
+    decipher.setAuthTag(record.subarray(-16))
+    const plain = Buffer.concat([
+      decipher.update(record.subarray(0, -16)),
+      decipher.final(),
+    ])
+    return JSON.parse(plain.subarray(0, -1).toString()) as Record<
+      string,
+      string
+    >
+  }
+  return {
+    subscription: {
+      endpoint,
+      keys: {
+        p256dh: ecdh.getPublicKey().toString('base64url'),
+        auth: auth.toString('base64url'),
+      },
+      device: 'Chrome no Android',
+    },
+    read,
+  }
+}
+
+/** A push service: 201, or the status listed for the endpoint. */
+function pushService(statuses: Record<string, number> = {}) {
+  const posts: { endpoint: string; body: Uint8Array }[] = []
+  const fetch = (endpoint: string, init?: RequestInit) => {
+    posts.push({ endpoint, body: init?.body as Uint8Array })
+    return Promise.resolve(
+      new Response(null, { status: statuses[endpoint] ?? 201 }),
+    )
+  }
+  return { posts, fetch: fetch as typeof globalThis.fetch }
+}
+
+/** Bruno's Session with Iara and Teo, tonight's film confirmed on the 19th:
+ * on the 20th each is due a Lembrete. */
+async function dueSession(fixture: Fixture) {
+  const on19 = { FILMES_HOJE: '2026-11-19' }
+  const out = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'iara', 'teo'], count: 2 }),
+    on19,
+  )
+  await fixture.ok(
+    confirmTonight({ session: out.session.id, film: out.films[0]!.id }),
+    on19,
+    { owner: 'bruno' },
+  )
+  return out.session.id
+}
+
+test('each due Presente’s browser gets one push that opens her Como foi page', async () => {
+  const fixture = useFixture()
+  const session = await dueSession(fixture)
+  const bruno = browser('https://push.example/bruno')
+  const iara = browser('https://push.example/iara')
+  const gone = browser('https://push.example/old')
+  await fixture.ok(subscribePush('bruno', bruno.subscription))
+  await fixture.ok(subscribePush('iara', gone.subscription))
+  await fixture.ok(subscribePush('iara', iara.subscription))
+  const service = pushService({ [gone.subscription.endpoint]: 410 })
+  const engine = makeEngine(fixture.vars)
+  const send = notificationSender({
+    engine,
+    database: join(fixture.root, 'auth.sqlite'),
+    env: { FILMES_VAPID_CHAVE: vapidKey(), APP_ORIGIN: ORIGIN },
+    fetch: service.fetch,
+  })
+
+  try {
+    const run = await engine.run(sendDueNotifications(send))
+    expect(run).toMatchObject({
+      exitCode: 0,
+      output: { sent: 2, dropped: 1, failed: 0 },
+    })
+    // Teo has no browser: no push.
+    expect(service.posts.map((p) => p.endpoint)).toEqual([
+      'https://push.example/bruno',
+      'https://push.example/old',
+      'https://push.example/iara',
+    ])
+    const message = iara.read(service.posts[2]!.body)
+    expect(message).toMatchObject({
+      title: expect.stringMatching(/^Como foi .+\?$/u),
+      body: 'Dá a nota em 1 toque',
+      tag: `reminder:${session}`,
+    })
+    const url = new URL(message['url']!)
+    expect(url.origin).toBe(ORIGIN)
+    expect(url.pathname).toBe(quickReactionPath(session, 'iara'))
+    expect(url.searchParams.get('chave')).toMatch(/^20261120\./u)
+    expect(new URL(bruno.read(service.posts[0]!.body)['url']!).pathname).toBe(
+      quickReactionPath(session, 'bruno'),
+    )
+    const left = await engine.run(pushSubscriptions('iara'))
+    expect(left.exitCode === 0 && left.output.map((s) => s.endpoint)).toEqual([
+      'https://push.example/iara',
+    ])
+
+    service.posts.length = 0
+    expect(await engine.run(sendDueNotifications(send))).toEqual({
+      exitCode: 0,
+      output: null,
+    })
+    expect(service.posts).toEqual([])
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('a Session without a film sends its Dono to Contar como foi', async () => {
+  const fixture = useFixture()
+  const { session } = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'iara'], count: 2 }),
+    { FILMES_HOJE: '2026-11-19' },
+  )
+  const bruno = browser('https://push.example/bruno')
+  await fixture.ok(subscribePush('bruno', bruno.subscription))
+  const service = pushService()
+  const engine = makeEngine(fixture.vars)
+  const send = notificationSender({
+    engine,
+    database: join(fixture.root, 'auth.sqlite'),
+    env: { FILMES_VAPID_CHAVE: vapidKey(), APP_ORIGIN: ORIGIN },
+    fetch: service.fetch,
+  })
+
+  try {
+    await engine.run(sendDueNotifications(send))
+    expect(bruno.read(service.posts[0]!.body)).toEqual({
+      title: 'O que vocês viram ontem?',
+      body: 'Conte como foi a Sessão',
+      url: `${ORIGIN}${feedbackPath(session.id)}`,
+      tag: `reminder:${session.id}`,
+    })
+  } finally {
+    await engine.dispose()
+  }
+})
