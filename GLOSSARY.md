@@ -45,7 +45,7 @@ _Evitar_: filtro, bloqueio
 O Veto de um filme dado num toque, cada um por si: o Dono no Cartaz, cada Presente no Link da Sessão e na ficha do filme. O filme sai da lista como Trocado dela, e o Veto é gravado nela na hora, sem esperar o sim do Dono, porque ela fala por si (#400).
 _Evitar_: bloquear, nunca
 
-**Ajuste** [adjustment, `Adjustment`; elo [link: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`]; nível [level: `none`, `low`, `normal`, `high`]]:
+**Ajuste** [adjustment, `Adjustment`; elo [link: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]; nível [level: `none`, `low`, `normal`, `high`]]:
 Quanto um Elo entre filmes (diretor, roteiro, elenco, série, gênero, fotografia, produtor) pesa para uma Pessoa: nada, pouco, normal ou muito. "Pro Lopo ator não importa" é o Ajuste de elenco dele em nada. Vale para o que o motor deduz das Notas dela; o que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
 _Evitar_: peso da Pessoa, importância, preferência
 
@@ -294,8 +294,8 @@ _Evitar_: categoria
 **Metadado** [metadata, `metadata`]:
 Um Fato sobre o filme em si, vindo de uma base pública: elenco, diretor, gênero, duração, classificação.
 
-**Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`]:
-A mesma entidade em dois filmes, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata) e produtor (P162). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283).
+**Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]:
+A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283).
 _Evitar_: aresta (é a linha do banco), relação
 
 **Prêmio ou indicação** [award or nomination, `awards`]:

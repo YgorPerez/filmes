@@ -368,7 +368,9 @@ Filmes `tt90284NN`, com entidades `Q90284NN`, para o caminho de conteúdo por fo
 
 ### Séries de TV (#507)
 
-Em `filmes.csv`, a coluna `kind` separa o filme (`film`) da Série de TV (`show`), e `ano_fim` dá o último ano de uma Série de TV (vazio enquanto passa). Um CSV que acrescenta filmes a uma cópia do Catálogo traz as mesmas colunas. `episodios.csv` dá os Episódios de cada uma. Nenhuma tem diretor, aresta ou Nota; são os Candidatos da Recomendação de séries (#512). Estação Norte não tem duração no IMDb: a dela é a mediana dos Episódios (30 min).
+Em `filmes.csv`, a coluna `kind` separa o filme (`film`) da Série de TV (`show`), e `ano_fim` dá o último ano de uma Série de TV (vazio enquanto passa). Um CSV que acrescenta filmes a uma cópia do Catálogo traz as mesmas colunas. `episodios.csv` dá os Episódios de cada uma. Nenhuma tem diretor nem Nota (as arestas vêm abaixo); são os Candidatos da Recomendação de séries (#512). Estação Norte não tem duração no IMDb: a dela é a mediana dos Episódios (30 min).
+
+Arestas das Séries de TV (#509): O Vale Calado tem Ana Ruiz no roteiro e Rita Lobo no elenco, como O Farol de Areia e Ponte Aérea, que o Bruno avaliou; Rita Lobo fica fora dos 3 primeiros créditos do IMDb dela (`nm9003501`–`03`). Leo Matos (`Q9050901`, `criador`) criou Vila Serena e Estação Norte. Nina Teles (`Q9050902`) está no elenco de Vila Serena e de Pequenos Milagres (601), que ninguém avaliou.
 
 | Série de TV | Anos | Votos e nota | Episódios |
 |---|---|---|---|

@@ -31,6 +31,7 @@ export const CATALOG_SEARCH = {
     genre: 'gênero',
     cinematography: 'fotografia',
     producer: 'produção',
+    creator: 'criação',
   } satisfies Record<Link, string>,
   films,
   votes: (n: number) => `${n.toLocaleString('pt-BR')} votos`,
