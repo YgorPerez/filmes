@@ -10,7 +10,7 @@ import {
 
 /** The import page's query, as its routes keep it: what the last form
  * did (`feito`, with `novos`, `notas`, `vistos`, `mudaram`, `mudou`,
- * `iguais`, `lista` and `fora`) or why not (`erro`, with the form it came from in
+ * `iguais`, `lista`, `fora` and `series`) or why not (`erro`, with the form it came from in
  * `de`). */
 export const importsSearch = (search: Record<string, unknown>) => ({
   feito: isImportNotice(search.feito) ? search.feito : undefined,
@@ -24,6 +24,7 @@ export const importsSearch = (search: Record<string, unknown>) => ({
   iguais: countOf(search.iguais),
   lista: countOf(search.lista),
   fora: countOf(search.fora),
+  series: countOf(search.series),
 })
 
 /** What the last form did, as the page shows it, from the query. */
@@ -37,6 +38,7 @@ export const doneOf = ({
   iguais,
   lista,
   fora,
+  series,
 }: ReturnType<typeof importsSearch>) =>
   feito && {
     notice: feito,
@@ -48,4 +50,5 @@ export const doneOf = ({
     repeated: iguais ?? 0,
     watchlist: lista ?? 0,
     outside: fora,
+    series,
   }

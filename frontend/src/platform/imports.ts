@@ -1,7 +1,7 @@
 // Imports (map #72, W5): a Pessoa's Letterboxd and Trakt exports, her
 // IMDb ratings CSV (#285), her Simkl backup (#299), her TV Time backup
-// (#300), her Letterboxd RSS, and the resolution queue the Letterboxd and
-// TV Time imports share.
+// (#300), her Netflix viewing history (#644), her Letterboxd RSS, and the
+// resolution queue the Letterboxd, TV Time and Netflix imports share.
 // The pages read through `Imports`; a Pessoa's forms post to
 // `/importar/<slug>/acao` and the queue's to `/fila/acao`, which run as the
 // logged-in Dono (the commit's author) and go back with what happened.
@@ -15,6 +15,7 @@ import {
   importImdb,
   importLetterboxd,
   importMappedCsv,
+  importNetflix,
   importLetterboxdRss,
   importSimkl,
   importTrakt,
@@ -164,6 +165,8 @@ export type ImportDone = {
   watchlist?: number
   /** Trakt, IMDb, Simkl or TV Time films the Catalog could not resolve. */
   outside?: number
+  /** Netflix: the series episodes the file left out (#644). */
+  series?: number
 }
 
 export type QueueDone = {
@@ -319,6 +322,11 @@ function runImport(
           outside: r.outsideCatalog.length,
         }),
       )
+    case 'netflix':
+      return map(
+        run(importNetflix({ person, ...upload(action), author })),
+        (r) => ({ ...filed('netflix', r), series: r.series }),
+      )
     case 'csv':
       return map(
         run(
@@ -461,7 +469,8 @@ export async function importsPage(
 }
 
 /** The upload once its service is known by what the file holds; null when
- * it is none of Letterboxd's, Trakt's, IMDb's, Simkl's or TV Time's. */
+ * it is none of Letterboxd's, Trakt's, IMDb's, Simkl's, TV Time's or
+ * Netflix's. */
 function runOf(action: ImportAction): ImportRun | null {
   if (action.kind !== 'upload') return action
   const source = exportSource(action.content)
@@ -530,7 +539,7 @@ const query = (fields: Record<string, string | number | undefined>) => {
 }
 
 /** `POST /importar/<slug>/acao`: a Letterboxd, Trakt, Simkl or TV Time ZIP,
- * the IMDb CSV or the Simkl JSON (multipart, told apart by what it holds), the RSS (only with the Pessoa's consent,
+ * the IMDb or Netflix CSV or the Simkl JSON (multipart, told apart by what it holds), the RSS (only with the Pessoa's consent,
  * which the engine does not ask; on her own page the Dono answers for
  * herself), or removing an import; as the logged-in Dono, who signs the
  * commit. */
@@ -576,6 +585,7 @@ export async function importAction(
       iguais: done.repeated || undefined,
       lista: done.watchlist || undefined,
       fora: done.outside,
+      series: done.series || undefined,
     })}`,
   )
 }
