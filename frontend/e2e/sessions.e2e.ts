@@ -324,9 +324,9 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
     'parecidos com O Farol de Areia (2012) e ',
   )
   await snap(page, info, 'sessoes-nova-sementes')
-  const similar = (await page
-    .locator('input[name="parecido"]')
-    .inputValue()).split(',')
+  const similar = (
+    await page.locator('input[name="parecido"]').inputValue()
+  ).split(',')
   expect(similar).toHaveLength(2)
   expect(similar[0]).toBe('tt9000101')
   await ask(page)
