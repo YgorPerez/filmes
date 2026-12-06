@@ -37,6 +37,8 @@ export interface SimklRow {
   readonly rating: number | null
   /** `2025-03-08`, in UTC; null when the backup gives no day. */
   readonly date: string | null
+  /** The day of `last_watched_at`: the film's Assistida (#609). */
+  readonly watchedOn: string | null
 }
 
 const DATE_FIELDS = [
@@ -131,18 +133,28 @@ const filmOf = (data: Json | undefined): SimklFilm => {
   }
 }
 
-/** The first day of the entry's date fields; a date that does not read is
- * `invalid_file`. */
+/** The day of one date field, null when absent or "I don't remember"; a
+ * date that does not read is `invalid_file`. */
+const fieldDay = (
+  entry: { [key: string]: Json },
+  field: string,
+  where: string,
+): string | null => {
+  const value = entry[field]
+  if (value === undefined || value === null) return null
+  const instant = typeof value === 'string' ? pyIsoInstantUtc(value) : null
+  if (instant === null) throw invalid(`${where}: data inválida em ${field}`)
+  return instant === DONT_REMEMBER ? null : instant.slice(0, 10)
+}
+
+/** The first day of the entry's date fields. */
 const dayOf = (
   entry: { [key: string]: Json },
   where: string,
 ): string | null => {
   for (const field of DATE_FIELDS) {
-    const value = entry[field]
-    if (value === undefined || value === null) continue
-    const instant = typeof value === 'string' ? pyIsoInstantUtc(value) : null
-    if (instant === null) throw invalid(`${where}: data inválida em ${field}`)
-    if (instant !== DONT_REMEMBER) return instant.slice(0, 10)
+    const day = fieldDay(entry, field, where)
+    if (day !== null) return day
   }
   return null
 }
@@ -174,7 +186,13 @@ const rowOf = (
           ? 'watchlist'
           : null
   if (kind === null) return null
-  return { film: filmOf(data), kind, rating, date: dayOf(entry, where) }
+  return {
+    film: filmOf(data),
+    kind,
+    rating,
+    date: dayOf(entry, where),
+    watchedOn: fieldDay(entry, 'last_watched_at', where),
+  }
 }
 
 /** The films of a backup's top level, in its order: `movies`, then the

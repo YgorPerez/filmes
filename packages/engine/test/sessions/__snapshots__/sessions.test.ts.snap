@@ -30,53 +30,64 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
   ],
   "ja_visto": [
     {
+      "assistida": "2026-11-20",
       "data": "2026-11-20",
       "fato_id": "ja_visto:0fefa8a9fc4a",
       "filme_id": "tt9000302",
       "fonte": "Feedback da Sessão 2026-11-20",
       "pessoa": "bruno",
+      "reprise": 0,
       "sessao": "2026-11-20-teo",
       "tipo": "declarado",
     },
     {
+      "assistida": "2026-11-20",
       "data": "2026-11-20",
       "fato_id": "ja_visto:19b7ef66aea8",
       "filme_id": "tt9000302",
       "fonte": "Feedback da Sessão 2026-11-20",
       "pessoa": "teo",
+      "reprise": 0,
       "sessao": "2026-11-20-iara-teo",
       "tipo": "relato",
     },
     {
+      "assistida": "2026-11-20",
       "data": "2026-11-20",
       "fato_id": "ja_visto:2e7574b0ec4d",
       "filme_id": "tt9000302",
       "fonte": "Feedback da Sessão 2026-11-20",
       "pessoa": "teo",
+      "reprise": 0,
       "sessao": "2026-11-20-teo",
       "tipo": "relato",
     },
     {
+      "assistida": "2026-11-20",
       "data": "2026-11-20",
       "fato_id": "ja_visto:7ff8400226ae",
       "filme_id": "tt9000302",
       "fonte": "Feedback da Sessão 2026-11-20",
       "pessoa": "bruno",
+      "reprise": 0,
       "sessao": "2026-11-20-iara-teo",
       "tipo": "declarado",
     },
     {
+      "assistida": "2026-11-20",
       "data": "2026-11-20",
       "fato_id": "ja_visto:c98a74096ce2",
       "filme_id": "tt9000302",
       "fonte": "Feedback da Sessão 2026-11-20",
       "pessoa": "iara",
+      "reprise": 0,
       "sessao": "2026-11-20-iara-teo",
       "tipo": "relato",
     },
   ],
   "notas": [
     {
+      "assistida": null,
       "data": "2025-04-01",
       "fato_id": "notas:00a4c6a38e45",
       "filme_id": "tt9005502",
@@ -88,6 +99,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-05-01",
       "fato_id": "notas:0906589e6e51",
       "filme_id": "tt9005503",
@@ -99,6 +111,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-07-01",
       "fato_id": "notas:0938fb5f1dd3",
       "filme_id": "tt9000401",
@@ -110,6 +123,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-02-03",
       "fato_id": "notas:28261aa463f3",
       "filme_id": "tt9000102",
@@ -121,6 +135,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-06-01",
       "fato_id": "notas:2a22e7f5030c",
       "filme_id": "tt9012602",
@@ -132,6 +147,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-03-01",
       "fato_id": "notas:2e6c4adae25e",
       "filme_id": "tt9005501",
@@ -143,6 +159,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2024-02-10",
       "fato_id": "notas:303a1960042b",
       "filme_id": "tt9000102",
@@ -154,6 +171,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-01-20",
       "fato_id": "notas:366c06dce36b",
       "filme_id": "tt9000202",
@@ -165,6 +183,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2026-11-20",
       "fato_id": "notas:40d8415fe1e1",
       "filme_id": "tt9000302",
@@ -176,6 +195,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-06-01",
       "fato_id": "notas:42f3753649c9",
       "filme_id": "tt9000101",
@@ -187,6 +207,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-07-01",
       "fato_id": "notas:4617b2220fd7",
       "filme_id": "tt9016502",
@@ -198,6 +219,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-05-20",
       "fato_id": "notas:4b38c8922ac7",
       "filme_id": "tt9000501",
@@ -209,6 +231,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2026-11-20",
       "fato_id": "notas:55b8304ff645",
       "filme_id": "tt9000302",
@@ -220,6 +243,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2023-03-03",
       "fato_id": "notas:6243a5069e4b",
       "filme_id": "tt9000303",
@@ -231,6 +255,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2024-05-05",
       "fato_id": "notas:7ac2818d80a0",
       "filme_id": "tt9000301",
@@ -242,6 +267,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2019-01-10",
       "fato_id": "notas:817ff2d6cb7d",
       "filme_id": "tt9000401",
@@ -253,6 +279,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-09-14",
       "fato_id": "notas:9467460efe14",
       "filme_id": "tt9000201",
@@ -264,6 +291,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2023-09-15",
       "fato_id": "notas:a3cae5822e6f",
       "filme_id": "tt9000103",
@@ -275,6 +303,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-04-12",
       "fato_id": "notas:baca9076ca89",
       "filme_id": "tt9000101",
@@ -286,6 +315,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2018-07-07",
       "fato_id": "notas:ca05d981a710",
       "filme_id": "tt9000402",
@@ -297,6 +327,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-06-01",
       "fato_id": "notas:d60cec04c3c8",
       "filme_id": "tt9012601",
@@ -308,6 +339,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2024-11-02",
       "fato_id": "notas:e78298af7f4a",
       "filme_id": "tt9000201",
@@ -319,6 +351,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-03-01",
       "fato_id": "notas:f1308dad4e38",
       "filme_id": "tt9000501",
@@ -330,6 +363,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2025-08-30",
       "fato_id": "notas:f4b506c39d2a",
       "filme_id": "tt9000401",
@@ -341,6 +375,7 @@ exports[`the Feedback’s Fatos in the database > a reload gives the rows the Fe
       "tipo": "nota",
     },
     {
+      "assistida": null,
       "data": "2024-08-08",
       "fato_id": "notas:f75032111f70",
       "filme_id": "tt9000503",

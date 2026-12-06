@@ -53,6 +53,8 @@ export interface LetterboxdRow {
   readonly watchedOn: string | null
   /** 0,5 to 5. */
   readonly rating: number | null
+  /** The diary's (or the RSS's) Rewatch flag (#609). */
+  readonly rewatch?: boolean
   /** Plain text, without HTML. */
   readonly review: string | null
   readonly tags: readonly string[]
@@ -86,6 +88,13 @@ export const rowKey = (row: LetterboxdRow): string =>
 /** The Fato's date: the day she watched it when the export says, else the
  * day she logged it. */
 export const rowDay = (row: LetterboxdRow): string => row.watchedOn ?? row.date
+
+/** The day of the row's Assistida (#609): the Watched Date of a diary,
+ * review or RSS entry; null when the date only says when it was logged. */
+export const rowViewing = (row: LetterboxdRow): string | null =>
+  row.file === 'diary' || row.file === 'reviews' || row.file === RSS_FILE
+    ? row.watchedOn
+    : null
 
 const invalid = (message: string) => engineError('invalid_file', message)
 
@@ -177,6 +186,7 @@ const readCsv = (file: ExportFile, text: string): LetterboxdRow[] => {
       date: day(row.get('Date') ?? null, where, true),
       watchedOn: day(row.get('Watched Date') ?? null, where, false),
       rating: rating(row.get('Rating') ?? null, where),
+      rewatch: pyStrip(row.get('Rewatch') ?? '') === 'Yes',
       review: reviewText(row.get('Review') ?? null),
       tags: (row.get('Tags') ?? '')
         .split(',')

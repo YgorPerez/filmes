@@ -8,6 +8,7 @@
 //     letterboxd:filmTitle, letterboxd:filmYear   the export's (Name, Year)
 //     letterboxd:watchedDate                      the day she watched it (absent on a review without a diary entry)
 //     letterboxd:memberRating                     0,5 to 5, when there is one
+//     letterboxd:rewatch                          Yes on a Rewatch
 //     tmdb:movieId                                the film's TMDB id
 //     pubDate                                     when the entry was published
 //
@@ -228,6 +229,7 @@ export const readLetterboxdRss = (
       date: published(textOf(item, '', 'pubDate'), where),
       watchedOn: watched(textOf(item, LETTERBOXD, 'watchedDate'), where),
       rating: rating(textOf(item, LETTERBOXD, 'memberRating'), where),
+      rewatch: textOf(item, LETTERBOXD, 'rewatch') === 'Yes',
       review: null,
       tags: [],
       tmdb: textOf(item, TMDB, 'movieId') || null,
