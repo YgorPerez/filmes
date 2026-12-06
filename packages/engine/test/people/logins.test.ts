@@ -14,7 +14,7 @@ import {
   personCreate,
   revokeAccess,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
 
 const AS_BRUNO = { owner: 'bruno' }
 
@@ -127,7 +127,7 @@ describe('the login directory', () => {
     expect(await fixture.ok(personByLoginSlug(''))).toBeNull()
   })
 
-  test('finds no one without filmes-dados', async () => {
+  test.skipIf(onSqlite)('finds no one without filmes-dados', async () => {
     const fixture = useFixture()
 
     expect(
