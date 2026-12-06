@@ -7,6 +7,7 @@
 
 import { resolvePanel } from '../recommendation/panel.ts'
 import { Effect } from 'effect'
+import { cachedRead } from '../runtime/ResultCache.ts'
 import { pyRound } from '../compat/index.ts'
 import { resolvePerson } from '../people/people.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
@@ -174,7 +175,7 @@ const byPredicted = (a: Release, b: Release) =>
 
 /** The Lançamentos in the window, by date or by the viewer's Nota prevista
  * (a stable sort: a tie, or no Nota prevista, keeps the date order). */
-export const releases = (
+const computeReleases = (
   request: ReleasesRequest,
 ): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
@@ -209,3 +210,10 @@ export const releases = (
       warnings: yield* run.warnings,
     }
   })
+
+/** The Lançamentos, from the cache of results for the day when the data
+ * did not change (#890). A list that warned is never kept. */
+export const releases = (
+  request: ReleasesRequest,
+): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
+  cachedRead('releases', request, { perViewer: true }, computeReleases(request))

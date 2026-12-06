@@ -12,6 +12,7 @@
 // Nothing reads the clock: the same data gives the same grid.
 
 import { Effect } from 'effect'
+import { cachedRead } from '../runtime/ResultCache.ts'
 import { compareTuple } from '../compat/compare.ts'
 import { ratingPercentile } from '../evidence/ruler.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
@@ -265,7 +266,7 @@ const checkPicked = (
     : Effect.void
 
 /** The grid for the Presentes, with the picked tiles first. */
-export const seedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
+const computeSeedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
   Effect.gen(function* () {
     const picked = request.picked ?? []
     yield* checkPicked(picked)
@@ -285,7 +286,7 @@ export const seedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
 
 /** The 3 Candidatos most similar to a picked tile that the grid does not
  * show, to go right after it. */
-export const expandSeed = (
+const computeExpandSeed = (
   request: ExpandSeedRequest,
 ): GridEffect<ReadonlyArray<SeedTile>> =>
   withPool(request.attendees, (pool) =>
@@ -300,4 +301,19 @@ export const expandSeed = (
       )
       return films.map((film) => tileOf(pool, film, 'similar', request.filmId))
     }),
+  )
+
+/** The grid for the Presentes, from the cache of results when the data did
+ * not change (#890). */
+export const seedGrid = (request: SeedGridRequest) =>
+  cachedRead('seedGrid', request, { perViewer: true }, computeSeedGrid(request))
+
+/** `expandSeed`, from the cache of results when the data did not change
+ * (#890). */
+export const expandSeed = (request: ExpandSeedRequest) =>
+  cachedRead(
+    'expandSeed',
+    request,
+    { perViewer: true },
+    computeExpandSeed(request),
   )

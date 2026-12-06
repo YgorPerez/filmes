@@ -48,7 +48,6 @@
     "frontend/src/platform/trakt.test.ts": 8,
     "frontend/src/ui/new-session.test.tsx": 11,
     "packages/engine/test/imports/trakt.test.ts": 8,
-    "frontend/src/mcp-view/billboard-view.test.tsx": 7,
     "frontend/src/platform/imports.test.ts": 7,
     "packages/engine/test/people/edit.test.ts": 7,
     "packages/engine/test/recommendation/constraints/series-order.test.ts": 7,

@@ -74,7 +74,7 @@ export function QrDialog({
       onClose={onClose}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-ground p-lg text-ink backdrop:bg-ground"
     >
-      <div className="mx-auto flex h-full max-w-[560px] flex-col items-center justify-center gap-lg pt-(--host-inset-top) pb-(--host-inset-bottom) text-center">
+      <div className="mx-auto flex h-full max-w-[560px] flex-col items-center justify-center gap-lg text-center">
         <h2 id={heading} className="font-display text-page-title">
           {SESSION_QR.title}
         </h2>

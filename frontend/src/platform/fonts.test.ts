@@ -1,6 +1,4 @@
-// The self-hosted fonts at `/fonts/*`, as a browser and the Cartaz's MCP
-// Apps view get them: the view lives in the host's sandbox, on another
-// origin, so each answer must let any origin read it.
+// The self-hosted fonts at `/fonts/*`, as the app's pages get them.
 
 import { describe, expect, it } from 'vite-plus/test'
 import { fontRequest } from './fonts'
@@ -9,7 +7,7 @@ const get = (path: string, method = 'GET') =>
   fontRequest(new Request(`https://cinema.example${path}`, { method }))
 
 describe('the /fonts/ route', () => {
-  it('serves each face as woff2 any origin can load, cached', async () => {
+  it('serves each face as woff2, cached', async () => {
     for (const file of [
       'rubik-latin-500.woff2',
       'rubik-latin-700.woff2',
@@ -20,10 +18,6 @@ describe('the /fonts/ route', () => {
 
       expect(response?.status).toBe(200)
       expect(response?.headers.get('content-type')).toBe('font/woff2')
-      expect(response?.headers.get('access-control-allow-origin')).toBe('*')
-      expect(response?.headers.get('cross-origin-resource-policy')).toBe(
-        'cross-origin',
-      )
       expect(response?.headers.get('cache-control')).toMatch(/public/u)
       const bytes = new Uint8Array(await response!.arrayBuffer())
       expect(new TextDecoder().decode(bytes.slice(0, 4))).toBe('wOF2')
@@ -37,7 +31,6 @@ describe('the /fonts/ route', () => {
     expect(response?.headers.get('content-type')).toBe(
       'text/css; charset=utf-8',
     )
-    expect(response?.headers.get('access-control-allow-origin')).toBe('*')
     expect(css.match(/@font-face/gu)).toHaveLength(4)
     expect(css).toContain("font-family: 'Rubik'")
     expect(css).toContain("font-family: 'Permanent Marker'")
