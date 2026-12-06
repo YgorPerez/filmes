@@ -50,6 +50,12 @@ export {
 } from './catalog/film-card.ts'
 export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
 export {
+  contentNotes,
+  type ContentNote,
+  type ContentNotes,
+  type ContentNotesRequest,
+} from './catalog/content-notes.ts'
+export {
   EXPORT_FORMATS,
   exportRatings,
   type ExportFormat,
@@ -340,6 +346,13 @@ export {
   type ConfirmTonightRequest,
   type Tonight,
 } from './sessions/tonight.ts'
+export {
+  JOIN_CODE_ALPHABET,
+  JOIN_CODE_LENGTH,
+  sessionByCode,
+  type JoinCodeMatch,
+} from './sessions/join-code.ts'
+export { sessionJoinCode } from './sessions/join-code-on-demand.ts'
 export {
   castVotes,
   votedBy,

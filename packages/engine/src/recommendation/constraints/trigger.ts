@@ -18,6 +18,7 @@ import {
   DDD_NAME,
   DoesTheDogDie,
   findTopic,
+  topicState,
 } from '../../sources/DoesTheDogDie.ts'
 import {
   drop,
@@ -26,8 +27,6 @@ import {
   type ConstraintModule,
   type Verdict,
 } from '../constraints.ts'
-
-const MIN_VOTES = 3
 
 export interface TriggerRequest {
   /** `--gatilho`, repeatable: Does the Dog Die topics to avoid. */
@@ -66,8 +65,7 @@ const trigger = (themes: ReadonlyArray<string>): Constraint => ({
         const topic = topics ? findTopic(topics, asked) : undefined
         if (topics === undefined || topic === undefined)
           lines.push(noInformation(film.id, asked))
-        else if (topic.yes + topic.no >= MIN_VOTES && topic.yes > topic.no)
-          return drop()
+        else if (topicState(topic) === 'yes') return drop()
         else
           lines.push(
             requestLine(
