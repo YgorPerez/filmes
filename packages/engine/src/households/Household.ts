@@ -13,12 +13,14 @@
 //       moods: [leve]
 //       no_sad: true
 //     services: [8, 307]
+//     arrivals: {tt9000105: 2026-11-28}
 //     ---
 //
 // `defaults` (#489) are the Programa fields of `presets.toml`, with its
 // keys, that a Session started from the Casa takes; absent when there are
 // none. `services` are its Serviços (#494), TMDB provider ids, absent with
-// none. The keys this version does not know (the list of later tickets)
+// none. `arrivals` (#657) are the films the Chegou already told the Casa
+// about, with the day: once per film and Casa, ever. The keys this version does not know (the list of later tickets)
 // are kept as they are and written back after these.
 
 import { Effect } from 'effect'
@@ -62,6 +64,8 @@ export interface Household {
   readonly defaults: PresetFields
   /** Its Serviços (#494): TMDB provider ids, in the order they were set. */
   readonly services: readonly number[]
+  /** The films the Chegou told it about (#657), with the day. */
+  readonly arrivals: ReadonlyMap<string, string>
   /** The frontmatter keys this version does not read, kept for the
    * next write. */
   readonly rest: YamlMapping
@@ -74,6 +78,7 @@ const KNOWN = new Set([
   'created_on',
   'defaults',
   'services',
+  'arrivals',
 ])
 
 const invalid = (message: string) => engineError('invalid_data', message)
@@ -116,6 +121,9 @@ const decodeHousehold = (
       return yield* invalid(
         `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
       )
+    const arrivals = frontmatter.get('arrivals') ?? new Map()
+    if (!isMapping(arrivals))
+      return yield* invalid(`${file}: arrivals precisa ser um mapa`)
     return {
       slug,
       name,
@@ -126,6 +134,9 @@ const decodeHousehold = (
         invalid(`${file}: defaults: ${why}`),
       ),
       services: ids,
+      arrivals: new Map(
+        [...arrivals].map(([film, day]) => [film, pyStrValue(day)]),
+      ),
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
   })
@@ -200,6 +211,18 @@ export const writeHousehold = (
             ? []
             : ([
                 ['services', household.services.map((id) => pyInt(id))],
+              ] as const)),
+          ...(household.arrivals.size === 0
+            ? []
+            : ([
+                [
+                  'arrivals',
+                  new Map(
+                    [...household.arrivals].map(
+                      ([film, day]) => [film, pyDate(day)] as const,
+                    ),
+                  ),
+                ],
               ] as const)),
           ...household.rest,
         ]),

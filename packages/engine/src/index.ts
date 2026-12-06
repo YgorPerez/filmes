@@ -324,6 +324,11 @@ export {
   type FeedbackResult,
 } from './sessions/feedback.ts'
 export {
+  addReaction,
+  type AddReactionRequest,
+  type AddReactionResult,
+} from './sessions/reaction.ts'
+export {
   recordedFeedback,
   type ToldFeedback,
   type ToldReaction,
@@ -456,6 +461,50 @@ export {
   type CastVotesRequest,
   type VoteValue,
 } from './sessions/votes.ts'
+export { dueNotifications } from './notifications/due.ts'
+export {
+  markNotified,
+  type MarkNotifiedRequest,
+} from './notifications/notified.ts'
+export { NOTIFICATION_KINDS } from './notifications/kinds/index.ts'
+export {
+  lastNotificationRun,
+  notificationDelay,
+  notificationSchedule,
+  sendDueNotifications,
+  type NotificationRun,
+} from './notifications/daily.ts'
+export {
+  type NotificationSend,
+  type PushOutcome,
+  type Tally as NotificationTally,
+} from './notifications/deliver.ts'
+export { sendSessionInvites } from './notifications/invites.ts'
+export {
+  dropPushSubscription,
+  pushSubscriptions,
+  setPushKinds,
+  subscribePush,
+  takesKind,
+  unsubscribePush,
+  type NewPushSubscription,
+  type PushKeys,
+  type PushSubscription,
+  type PushWriteOptions,
+} from './notifications/subscriptions.ts'
+export { deviceLabel } from './notifications/device.ts'
+export type {
+  FilmNotification,
+  Notification,
+  NotificationKind,
+  NotificationTarget,
+  SessionNotification,
+} from './notifications/Notification.ts'
+export {
+  lastActivity,
+  staleSessions,
+  type StaleSession,
+} from './sessions/stale.ts'
 export {
   engineLayer,
   errorOutcome,
