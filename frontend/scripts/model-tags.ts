@@ -318,7 +318,7 @@ const readDump = (config: string): ReadonlyArray<ModelTagsRecord> => {
 }
 
 /** Which titles a batch tags: films, Séries de TV or both. */
-export type Kind = 'film' | 'show' | undefined
+type Kind = 'film' | 'show' | undefined
 
 /** The Candidates with no genome row, minus `leave`, in id order. */
 const filmsToTag = (
