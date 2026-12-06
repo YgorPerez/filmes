@@ -1,0 +1,102 @@
+// The Como foi page (#581): a Presente's Nota in one tap, the answer, a
+// refused key and a Session with no film yet.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import farol from './fixture-posters/tt9000101.svg?url'
+import { QuickReaction } from './quick-reaction'
+import { QUICK_REACTION } from './quick-reaction.copy'
+
+const FILM = {
+  state: 'film',
+  name: 'Teo',
+  film: { id: 'tt9000101', title: 'O Farol de Areia', poster: farol },
+  rating: null,
+  session: null,
+} as const
+
+const meta = {
+  component: QuickReaction,
+  args: {
+    view: FILM,
+    action: '/como-foi/s/teo/enviar',
+    chave: '20261120.k',
+    change: '/como-foi/s/teo?chave=20261120.k&mudar=1',
+  },
+  decorators: [
+    (Story) => (
+      <main className="mx-auto max-w-[640px] px-2xl py-3xl max-[480px]:px-lg">
+        <Story />
+      </main>
+    ),
+  ],
+} satisfies Meta<typeof QuickReaction>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+/** The ten Notas, wrapping on a phone, and "Não vi". */
+export const Unrated: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: 'Como foi O Farol de Areia, Teo?' }),
+    ).toBeVisible()
+    await expect(
+      canvas.getAllByRole('button', { name: /de 10$/u }),
+    ).toHaveLength(10)
+    await expect(
+      canvas.getByRole('button', { name: QUICK_REACTION.notSeen }),
+    ).toBeVisible()
+  },
+}
+
+/** Her Nota is in, with Mudar and, for a Dono, the Session. */
+export const Rated: Story = {
+  args: { view: { ...FILM, rating: 8, session: '/sessoes/s' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Anotado: 8 de 10',
+    )
+    await expect(
+      canvas.getByRole('link', { name: QUICK_REACTION.change }),
+    ).toBeVisible()
+  },
+}
+
+/** A tampered or old key. */
+export const Expired: Story = {
+  args: { view: { state: 'expired' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', {
+        name: QUICK_REACTION.expired,
+      }),
+    ).toBeVisible()
+  },
+}
+
+/** No film yet, for someone who is not a Dono. */
+export const NoFilm: Story = {
+  args: { view: { state: 'noFilm', tell: null } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', {
+        name: QUICK_REACTION.noFilm,
+      }),
+    ).toBeVisible()
+  },
+}
+
+/** No film yet, for a Dono: to Contar como foi. */
+export const NoFilmDono: Story = {
+  args: { view: { state: 'noFilm', tell: '/sessoes/s/contar' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', {
+        name: QUICK_REACTION.tellLink,
+      }),
+    ).toHaveAttribute('href', '/sessoes/s/contar')
+  },
+}
