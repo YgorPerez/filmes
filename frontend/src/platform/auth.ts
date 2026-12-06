@@ -53,7 +53,10 @@ const HOUR = 60 * 60 * 1000
 
 /** The hash of the client's IP: the last address of `X-Forwarded-For`, the
  * one Nginx appends (`nginx/filmes.conf`), since the client may write the
- * ones before it. Without the header (no Nginx in front), one bucket. */
+ * ones before it. Behind Cloudflare that address is the visitor's, which
+ * Nginx takes from `CF-Connecting-IP` only on a connection from Cloudflare
+ * (`nginx/cloudflare-ips.conf`, #893). Without the header (no Nginx in
+ * front), one bucket. */
 function clientIpHash(request: Request) {
   const forwarded = request.headers.get('x-forwarded-for') ?? ''
   const ip = forwarded.split(',').at(-1)?.trim() || 'local'

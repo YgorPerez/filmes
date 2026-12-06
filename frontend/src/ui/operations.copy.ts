@@ -80,9 +80,6 @@ export const OPERATIONS = {
     lastError: 'Último erro do Git',
     retry: 'Tentar enviar agora',
     sending: 'Enviando…',
-    banner: (pending: number, failures: number) =>
-      `O envio dos dados falhou ${failures} vezes seguidas. ${commits(pending)} na fila.`,
-    bannerLink: 'Ver Operações',
   },
   notifications: {
     title: 'Avisos do dia',

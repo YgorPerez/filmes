@@ -104,7 +104,7 @@ export const rebuild: Effect.Effect<
     dirname(resolve(target)),
     `${basename(target)}.${randomBytes(6).toString('hex')}.novo`,
   )
-  return yield* (yield* Sqlite).exclusive(
+  return yield* (yield* Sqlite).replace(
     Effect.acquireUseRelease(
       Effect.succeed(temporary),
       (file) =>

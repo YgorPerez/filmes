@@ -1,5 +1,11 @@
 import type { FilmListJson } from '@filmes/engine'
-import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from 'react'
 import {
   dropped,
   LIST_ACTIONS,
@@ -19,9 +25,10 @@ import { Icon } from './kit/icon'
 import { Option } from './kit/option'
 import { PageHead } from './kit/page-head'
 import { Alert, Notice } from './kit/status'
+import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 import { ImportsFrame } from './imports'
 import { LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'
-import { SessionFilmLookup } from './person-parts'
+import { SessionFilmLookup } from './film-lookup'
 import { Button } from './shadcn/button'
 
 // Her Lista's editor (#596, map #459), at `/listas/<id>`: the title, the
@@ -36,6 +43,13 @@ import { Button } from './shadcn/button'
 // saved until "Salvar". Before the JavaScript, each arrow and "Tirar" is a
 // submit of the whole form, which the server saves with the move, and the
 // search's button sends the form too, coming back with the results.
+//
+// A Lista holds up to 500 films, so with the JavaScript only the rows near
+// the screen are on the page (#896, map #887). Nothing the form sends lives
+// in a row: the films and the notes are in the state, and the form posts
+// them from hidden fields, so a note typed in a row scrolled away is kept
+// and saved. A drag near the top or the bottom of the window scrolls it,
+// and the rows that come into view take the drop.
 
 const itemsOf = (list: FilmListJson): EditorItem[] =>
   list.items.map((i) => ({
@@ -47,6 +61,37 @@ const itemsOf = (list: FilmListJson): EditorItem[] =>
 
 const nameOf = (item: EditorItem) =>
   item.year === null ? item.title : `${item.title} (${item.year})`
+
+/** One film a row: the list is a plain column. */
+const ONE_COLUMN: GridColumns = [{ from: 0, count: 1 }]
+
+/** A row's height before it is measured: the title, the note, the buttons. */
+const ROW_HEIGHT = 200
+
+/** How close to the window's edge a drag scrolls it, and by how much a
+ * `dragover` (a few each second), in px. */
+const EDGE = 80
+const STEP = 24
+
+/** While a film is dragged, a drag near the window's top or bottom scrolls
+ * it, for the rows past the screen to come in; and the drag that ends
+ * after its row left the page (it fires no `dragend`) is over at the next
+ * move of the mouse. */
+function useDragScroll(dragging: boolean, stop: () => void) {
+  useEffect(() => {
+    if (!dragging) return
+    const over = (e: globalThis.DragEvent) => {
+      if (e.clientY < EDGE) window.scrollBy(0, -STEP)
+      else if (e.clientY > window.innerHeight - EDGE) window.scrollBy(0, STEP)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('mousemove', stop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('mousemove', stop)
+    }
+  }, [dragging, stop])
+}
 
 /** The id of a row's button, to give it the focus back after a move. */
 const buttonId = (film: string, what: 'up' | 'down' | 'remove') =>
@@ -80,13 +125,18 @@ function Editor({
   const [ranked, setRanked] = useState(initial.ranked)
   const [dirty, setDirty] = useState(false)
   const [said, say] = useState('')
-  const [dragged, setDragged] = useState<number | null>(null)
+  // The film dragged, by its id: its row may leave the page on the way.
+  const [dragged, setDragged] = useState<string | null>(null)
+  const [stopDrag] = useState(() => () => setDragged(null))
+  useDragScroll(dragged !== null, stopDrag)
   // Where the focus goes once a move or "Tirar" is on screen: after the
   // render that shows it, and once.
   const focusAfter = useRef<(() => HTMLElement | null) | null>(null)
   useLayoutEffect(() => {
-    focusAfter.current?.()?.focus()
+    const target = focusAfter.current?.()
     focusAfter.current = null
+    target?.focus()
+    target?.scrollIntoView?.({ block: 'nearest' })
   })
 
   const change = (next: EditorItem[]) => {
@@ -135,11 +185,12 @@ function Editor({
   }
 
   const drop = (to: number) => {
-    if (dragged === null) return
-    const item = items[dragged]
-    const next = dropped(items, dragged, to)
+    const from = items.findIndex((i) => i.film === dragged)
     setDragged(null)
-    if (!item || next.indexOf(item) === dragged) return
+    const item = items[from]
+    if (!item) return
+    const next = dropped(items, from, to)
+    if (next.indexOf(item) === from) return
     change(next)
     say(text.films.moved(nameOf(item), next.indexOf(item) + 1, next.length))
   }
@@ -190,16 +241,22 @@ function Editor({
           {items.length === 0 ? (
             <p className="text-ink-2">{text.films.empty}</p>
           ) : (
-            <ol className="flex flex-col">
-              {items.map((item, index) => (
+            <VirtualGrid
+              ordered
+              items={items}
+              keyOf={(item) => item.film}
+              label={text.films.title}
+              columns={ONE_COLUMN}
+              estimateRow={ROW_HEIGHT}
+              className="flex flex-col"
+              renderItem={(item, index) => (
                 <Row
-                  key={item.film}
                   item={item}
                   index={index}
                   count={items.length}
                   ranked={ranked}
                   live={live}
-                  dragging={dragged === index}
+                  dragging={dragged === item.film}
                   onNote={(note) =>
                     change(
                       items.map((i, n) => (n === index ? { ...i, note } : i)),
@@ -207,13 +264,22 @@ function Editor({
                   }
                   onMove={(by) => move(index, by)}
                   onRemove={() => remove(index)}
-                  onDragStart={() => setDragged(index)}
-                  onDragEnd={() => setDragged(null)}
+                  onDragStart={() => setDragged(item.film)}
+                  onDragEnd={stopDrag}
                   onDrop={() => drop(index)}
                 />
-              ))}
-            </ol>
+              )}
+            />
           )}
+          {/* What the form saves, from the state: a row off the page has
+              no fields. Before the JavaScript, each row has its own. */}
+          {live &&
+            items.map((item) => (
+              <span key={item.film} hidden>
+                <input type="hidden" name="filme" value={item.film} />
+                <input type="hidden" name="nota" value={item.note} />
+              </span>
+            ))}
           <p aria-live="polite" className="sr-only">
             {said}
           </p>
@@ -379,7 +445,7 @@ function Row({
     e.dataTransfer.dropEffect = 'move'
   }
   return (
-    <li
+    <div
       className={`flex flex-col gap-sm border-t border-rule py-lg ${dragging ? 'opacity-50' : ''}`}
       onDragOver={live ? over : undefined}
       onDrop={
@@ -391,7 +457,7 @@ function Row({
           : undefined
       }
     >
-      <input type="hidden" name="filme" value={item.film} />
+      {!live && <input type="hidden" name="filme" value={item.film} />}
       <div className="flex items-start gap-sm">
         {live && (
           <span
@@ -418,7 +484,7 @@ function Row({
       <label className="flex flex-col gap-xs">
         <span className="sr-only">{films.note(name)}</span>
         <textarea
-          name="nota"
+          name={live ? undefined : 'nota'}
           rows={2}
           value={item.note}
           placeholder={films.notePlaceholder}
@@ -463,6 +529,6 @@ function Row({
           {films.removeText}
         </button>
       </div>
-    </li>
+    </div>
   )
 }

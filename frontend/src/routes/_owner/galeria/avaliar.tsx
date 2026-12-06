@@ -4,23 +4,28 @@ import {
   useNavigate,
 } from '@tanstack/react-router'
 import { useCallback, useRef } from 'react'
-import { readRatingMode } from '#/content/gallery'
 import { ratingModeSearch } from '#/content/gallery-rating'
+import { galleryViewOf, ratingModeQuery } from '#/ui/gallery-query'
 import { GalleryRatingScreen } from '#/ui/gallery-rating'
 import { GALLERY_RATING } from '#/ui/gallery-rating.copy'
+import { useListPages } from '#/ui/kit/infinite-list'
 
 export const Route = createFileRoute('/_owner/galeria/avaliar')({
   validateSearch: ratingModeSearch,
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => readRatingMode({ data: deps }),
+  loader: async ({ deps, context }) => {
+    await context.queryClient.ensureInfiniteQueryData(ratingModeQuery(deps))
+  },
   staticData: { wide: true },
   component: RatingModeRoute,
 })
 
 function RatingModeRoute() {
+  const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  // Leaving by one of the app's links with a draft asks first; a filter or
-  // "Mais filmes" stays on this page and keeps the draft.
+  const list = useListPages(ratingModeQuery(search))
+  // Leaving by one of the app's links with a draft asks first; a filter
+  // stays on this page and keeps the draft.
   const pending = useRef(0)
   useBlocker({
     shouldBlockFn: ({ next }) =>
@@ -32,13 +37,16 @@ function RatingModeRoute() {
   const onPending = useCallback((count: number) => {
     pending.current = count
   }, [])
+  const first = list.pages[0] ?? { kind: 'unavailable' as const }
   return (
     <GalleryRatingScreen
-      view={Route.useLoaderData()}
-      search={Route.useSearch()}
-      onSearch={(next, hash) =>
-        navigate({ search: next, hash, resetScroll: hash === undefined })
-      }
+      view={first}
+      gallery={galleryViewOf(
+        list.pages.map((page) => (page?.kind === 'page' ? page.gallery : null)),
+      )}
+      more={list}
+      search={search}
+      onSearch={(next) => navigate({ search: next })}
       onPending={onPending}
     />
   )

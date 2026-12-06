@@ -107,7 +107,7 @@ export function VoteCard({
 }) {
   const titleId = useId()
   const style = cardStyle(top, behind)
-  const poster = film.card?.poster?.replace('/w342/', '/w780/') ?? null
+  const poster = film.card?.poster ?? null
   return (
     <article
       aria-labelledby={top ? titleId : undefined}
@@ -126,6 +126,8 @@ export function VoteCard({
         src={poster}
         title={film.title}
         alt=""
+        sizes="(min-width: 540px) 460px, 95vw"
+        load={top ? 'priority' : 'eager'}
         fallback={
           <span aria-hidden="true" className="mb-[40%] px-2xl">
             {film.title}

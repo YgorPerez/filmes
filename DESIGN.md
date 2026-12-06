@@ -420,7 +420,7 @@ O Dono escolheu este mundo no #142, vendo lado a lado os três protótipos do #1
 
 Recusa o cartaz de streaming (grade escura de capas com brilho), o formulário cinza e a nostalgia de enfeite (fita VHS rasgada, chiado, textura de papel envelhecido). A locadora aqui é cor chapada, adesivo e etiqueta, não filtro.
 
-Celular primeiro. O Cartaz roda em dois lugares, com o mesmo componente React: dentro do Claude, como view do MCP Apps num WebView, e no app web.
+Celular primeiro. O Cartaz roda no app web. No Claude, o MCP manda ao Dono o Link da Sessão, que abre o Cartaz no app (#899).
 
 **Key Characteristics:**
 
@@ -478,7 +478,7 @@ Neutros frios fazem a tela. Os adesivos e as cores dos Presentes têm um papel c
 
 **The Four Stickers Rule.** Laranja, amarelo, rosa e violeta são adesivos e carimbos, e cada um tem só os papéis listados acima. Um quinto uso (um título laranja, um fundo amarelo de seção, um rosa de alerta) é proibido. Erro usa tinta com ícone de alerta e texto, sem cor de adesivo.
 
-**The One Orange Button Rule.** Cada tela, ou cada modo da view do Claude, tem no máximo um botão laranja. As outras ações são opções em pílula (contorno) ou links sublinhados.
+**The One Orange Button Rule.** Cada tela tem no máximo um botão laranja. As outras ações são opções em pílula (contorno) ou links sublinhados.
 
 **The Sticker Ink Rule.** Texto sobre adesivo é sempre on-sticker (#121417), no claro e no escuro. Adesivo nunca leva texto branco.
 
@@ -495,13 +495,13 @@ Neutros frios fazem a tela. Os adesivos e as cores dos Presentes têm um papel c
 **Body Font:** fonte do sistema (system-ui, -apple-system, Segoe UI, Roboto, sans-serif)
 **Mono:** ui-monospace, só no endereço do conector
 
-As duas fontes vão auto-hospedadas no app, em woff2, só nos pesos usados (Rubik 500, 700, 800 com o subconjunto latino; Permanent Marker 400). Nada vem do Google Fonts em produção. Na view do MCP Apps elas não vão embutidas no recurso `ui://`: o CSP do MCP Apps nunca aceita fonte em `data:` (o `font-src` padrão é `'none'`; o declarado é `'self'` mais `resourceDomains`). A view carrega as duas da origem do app (`https://cinema.finalsend.com.br`), declarada em `resourceDomains` no `_meta.ui.csp` do recurso, junto da origem das capas. Se a fonte não chegar, cada papel cai no fallback e as regras abaixo continuam valendo. `font-display: swap` nas duas.
+As duas fontes vão auto-hospedadas no app, em woff2, só nos pesos usados (Rubik 500, 700, 800 com o subconjunto latino; Permanent Marker 400). Nada vem do Google Fonts em produção. Se a fonte não chegar, cada papel cai no fallback e as regras abaixo continuam valendo. `font-display: swap` nas duas.
 
 **Character:** a Rubik é a letra redonda e gorda de adesivo, etiqueta e placa de loja: legível em 12px, amigável sem ser infantil. A Permanent Marker é o pincel atômico do balconista: só o que alguém escreveria à mão num papel. A fonte do sistema deixa a leitura com cara de app do celular de quem usa.
 
 ### Hierarchy
 
-- **Shelf label** (Rubik 800, 17px, 1.15, 0.01em, maiúsculas): o pedido na etiqueta da prateleira; 15px na versão compacta (Claude inline e topo da tela cheia).
+- **Shelf label** (Rubik 800, 17px, 1.15, 0.01em, maiúsculas): o pedido na etiqueta da prateleira; 15px na versão compacta.
 - **Hand** (Permanent Marker 400, 18px, 1.2): a fala do Dono no papel amarelo (16px na versão compacta), o título do que saiu em "Saiu da prateleira" (15px), a data na ficha da última Sessão (16px), "Falta contar como foi" (19px), a nota do balconista (15px).
 - **Price** (Rubik 800, 18px, 1): o número no adesivo de preço; 14px na lista compacta e na marca do passo do guia.
 - **Sticker** (Rubik 800, 12px, 1, 0.06em, maiúsculas): "NOVO", "APOSTA"; "TROCAR" em 15px.
@@ -551,30 +551,11 @@ Os adesivos saem para fora do estojo: o de preço fica 9px para cima e para a es
 
 ### Dentro do Claude
 
-No Claude, o Cartaz é uma view do MCP Apps: um só arquivo HTML com o JS e o CSS dentro, e só as fontes e as capas vindas de fora, das origens declaradas no CSP do recurso. O tema segue o `theme` do contexto do host (`light` ou `dark`) quando ele vier, e `prefers-color-scheme` quando não. O quadro declara o `color-scheme` do tema: onde a página em volta declara outro, o Chrome pinta um fundo opaco atrás do quadro, e esse fundo tem a polaridade dos tokens (escuro no tema escuro, claro no claro), nunca a tinta escura sobre branco. Quando o host diz o próprio fundo (`--color-background-primary` do `styles` do contexto), o quadro o pinta de ponta a ponta, e esse fundo do Chrome nunca aparece em volta dos cantos do card. Ele tem dois modos:
-
-- **Card inline, compacto.** É o que aparece na conversa. No celular a conversa é dona da rolagem vertical: a altura do card inline tem teto, o que passa dele é cortado e não há rolagem interna. Por isso o card inline mostra, de cima para baixo, sem fundo próprio (fica sobre o chão do Claude, claro ou escuro), com fio de 1px e raio 14px; só no tema escuro de um host que não diz o próprio fundo o card põe o chão do Cartaz por baixo, dentro do fio e do raio, porque atrás de um quadro escuro numa página sem `color-scheme` o Chrome pinta um quadrado quase preto:
-  1. a etiqueta da prateleira compacta (15px) com o papel amarelo da fala do Dono (16px); o Claude já diz de que app é o card, então não há rótulo acima dela;
-  2. depois de um refazer, uma linha em meta com o que saiu e o que entrou ("Saiu: Cais 2 (trocado) · entrou: Fronteira"); a tela cheia e o host sem tela cheia dizem a mesma linha. Numa Sessão fechada, no lugar dela, "Sessão fechada · Filme escolhido: X" e, embaixo, a linha de cada Presente com a Nota prevista e a Reação ("Você: previsto 8,3 · deu 8 de 10", com o Dono logado como "Você", como no resto do Cartaz); a tela cheia e o host sem tela cheia abrem com essas mesmas linhas;
-  3. a lista das 5 fitas, uma linha cada, de 6px de raio sobre superfície: lombada preta de 8px à esquerda, com fio de 1px em estojo-borda (no escuro ela não some), adesivo de preço de 26px, título em Rubik 700 15px (corta com reticências), a etiqueta pequena do que foi marcado (TROCAR em rosa, JÁ VI com contorno de tinta, ESCOLHIDO em verde na Sessão fechada; Rubik 800 12px maiúsculo, raio 3px) e "2021 · 1h44" em meta à direita; nenhum filme leva marca de "novo" (#326);
-  4. sem nada marcado, uma ação na largura toda: "Marcar" (opção com ícone de expandir, que abre a tela cheia). Depois de marcar na tela cheia, o que foi marcado com o nome dos filmes, uma linha em meta por tipo, cortada com reticências ("Trocar: Cais 2", "Já vi: Fronteira (Iara)"), o link "Limpar", e duas ações lado a lado, metade cada: "Marcar" e "Enviar" (botão laranja). Não há Enviar para mandar nada;
-  5. depois do Enviar, "Enviado" em negrito sobre as mesmas linhas, a linha de status ("A lista nova vem no chat, abaixo deste Cartaz.", que continua certa quando a lista nova chega numa mensagem abaixo) e uma ação só, "Marcar de novo", como link discreto. A mesma resposta nunca sai duas vezes.
-
-  Uma Recomendação sem filme não tem lista nem ação: diz os limites que o Dono pediu e o que pedir no chat ("Nenhum filme passou no limite até 30min. Peça no chat com mais tempo ou menos limites."). A nota mínima do IMDb vale sempre, então não entra nem aí nem na etiqueta. Enquanto o resultado não chega, o card mostra a etiqueta e 5 linhas vazias, na altura do card pronto (a etiqueta em duas linhas no celular, onde ela costuma quebrar). Um erro sai dentro do mesmo card, com o ícone de alerta e uma frase com o próximo passo ("Não achei essa Sessão. Peça a lista de novo no chat."), nunca o texto do motor. A view tem um h1 só para leitor de tela ("Cartaz: Vocês dois").
-
-  São 4 dados por filme (posição, título, ano, duração). Nada de capa, Evidência nem chips no inline; um filme marcado fica na linha dele, com a etiqueta pequena, até regerar, e o resumo diz o que vai com o Enviar.
-
-- **Tela cheia, para marcar vários filmes.** "Marcar" pede `fullscreen` ao host. No topo, fixa, sobre o chão com fio embaixo, só a etiqueta compacta numa linha (corta com reticências) e, da segunda versão em diante, "v2" em meta ao lado. No meio, rolando, o papel amarelo da fala do Dono, a linha do que saiu e entrou (ou, na Sessão fechada, "Sessão fechada · Filme escolhido: X" com a linha de cada Presente, que o bloco do filme escolhido sem card não repete), a legenda dos Presentes e, numa linha própria, a da Força, os cards inteiros e a caixa do acrescentar. No pé, fixa, a barra de envio na largura toda, sobre superfície com fio em cima, acima da caixa de mensagem que o Claude sobrepõe: a view lê o `safeAreaInsets` do contexto do host (o `env(safe-area-inset-*)` é 0 dentro do quadro). Sem barra (Sessão fechada ou sem filme), o fim do conteúdo também fica acima da caixa de mensagem. Um Enviar que refaz a lista pede o modo inline de volta, porque a lista nova vem no chat que a tela cheia cobre; se o host não volta, a linha de status diz "Feche a tela cheia: a lista nova vem no chat.". O conteúdo do topo, do meio e da barra fica na coluna do app web (720px com 16px de cada lado), centrada; o fundo da barra vai de ponta a ponta. Não há painel lateral no celular: são só esses dois modos.
-
-- **Sem tela cheia.** Um host sem `fullscreen` mostra o Cartaz inteiro no quadro, com a altura do conteúdo, a partir de 560px sobre o chão com o fio de 1px e o raio de 14px do card inline e 12px por dentro; mais estreito, sem esse chão, os cards ocupam a largura do quadro, como na coluna da tela cheia, para os chips, as estrelas e o Já vi caberem numa linha: a prateleira para em 880px, com "Ver o Cartaz inteiro" embaixo, e a barra de envio vem logo depois, sempre à mão.
-
-No Claude, o Copiar pro chat só aparece na barra (e no card inline) quando o Enviar não pôde ir: com o host sem como chamar a ferramenta ("Não dá pra enviar por aqui. Toque em Copiar e cole no chat."). Uma recusa passageira diz "Não consegui enviar. Tente de novo ou copie pro chat." e o Enviar vira "Tentar de novo". O Enviar grava a resposta e manda ao chat uma mensagem nas palavras do Dono ("Troquei Cais 2. Iara já viu Fronteira (nota 8). Refaz a lista mantendo o resto?"), que termina com "(pelo Cartaz · v<n>)"; os IDs e o resto que o Claude precisa vão no contexto do modelo, nunca no balão, nem num host sem esse contexto (lá o Claude lê a Sessão). Um segundo Enviar da mesma versão começa com "Corrigindo o que mandei:". Depois de enviar, o card inline diz "A lista nova vem no chat, abaixo deste Cartaz." e o "Marcar de novo" vira link discreto.
-
-Em qualquer modo, alvos de toque de 44px ou mais, como no resto do filmes.
+O Claude não mostra o Cartaz como tela: o `recommend` e o `billboard` do MCP devolvem o Link da Sessão, e o Dono abre o Cartaz no app. MCP Apps removido em 2026-12-06 (#899, mapa #887).
 
 ### App web
 
-O topo é a barra do estojo: preta, 4px 16px, 56px de altura, com "filmes" (ou o nome da Sessão e, à direita em case-ink-2, "versão 2") e o avatar do Dono, que abre o menu dela. No celular, a navegação é uma barra de seis abas fixa embaixo: Início, Sessões, Galeria, Feed, Pessoas e Meu gosto. A partir de 900px, as mesmas abas sobem para a barra do topo, ao lado de "filmes", só com o ícone (a aba atual leva também o nome: as seis, com nome, não cabem nos 720px), e a barra de baixo some. Operações não é aba: mora no menu do avatar, só para admin. Cada tela mora num lugar só: a home não repete as abas. As telas de Sessão abrem com a etiqueta da prateleira do pedido. Na view do MCP Apps não há topo nem abas: só o Cartaz.
+O topo é a barra do estojo: preta, 4px 16px, 56px de altura, com "filmes" (ou o nome da Sessão e, à direita em case-ink-2, "versão 2") e o avatar do Dono, que abre o menu dela. No celular, a navegação é uma barra de seis abas fixa embaixo: Início, Sessões, Galeria, Feed, Pessoas e Meu gosto. A partir de 900px, as mesmas abas sobem para a barra do topo, ao lado de "filmes", só com o ícone (a aba atual leva também o nome: as seis, com nome, não cabem nos 720px), e a barra de baixo some. Operações não é aba: mora no menu do avatar, só para admin. Cada tela mora num lugar só: a home não repete as abas. As telas de Sessão abrem com a etiqueta da prateleira do pedido.
 
 ## Elevation & Depth
 
@@ -635,7 +616,7 @@ Os cards ficam sob o título do Motivo deles, na ordem da Recomendação: um tí
 
 ### Adesivos de estado
 
-- **NOVO:** amarelo, Rubik 800 12px maiúsculo, girado 9°, no canto de cima à direita do estojo, 10px para fora. No Cartaz (web e MCP Apps), só no filme que entrou nesta versão; no swipe e na ordenação, no filme que entrou depois do último Voto de quem olha, à direita do título na ordenação e, no swipe, logo acima dele, sobre o gradiente do pé do card (a exceção da Flat Color Rule), para o título ficar com a largura toda (#380, #420). O card inline do Claude não leva o adesivo: a linha "entrou:" já diz.
+- **NOVO:** amarelo, Rubik 800 12px maiúsculo, girado 9°, no canto de cima à direita do estojo, 10px para fora. No Cartaz, só no filme que entrou nesta versão; no swipe e na ordenação, no filme que entrou depois do último Voto de quem olha, à direita do título na ordenação e, no swipe, logo acima dele, sobre o gradiente do pé do card (a exceção da Flat Color Rule), para o título ficar com a largura toda (#380, #420). O card inline do Claude não leva o adesivo: a linha "entrou:" já diz.
 - **TROCAR:** rosa, Rubik 800 15px maiúsculo, girado -9°, colado no meio da capa (40% da altura). Desmarcar Trocar tira o adesivo.
 - **JÁ VI de alguns:** o mesmo carimbo de contorno do JÁ VI de todos, com o avatar de cada Presente que marcou depois da palavra (#272). Um Já vi nunca deixa a capa sem marca, nem o Já visto que o motor já conhece: quem viu antes da Sessão carimba a capa com VISTO ANTES, o mesmo carimbo, sempre com o avatar de cada um que viu, e a opção dela fica solta, porque ela não marcou nada neste Cartaz; um Já vi marcado aqui troca o carimbo para JÁ VI, com quem marcou e quem o motor já sabia (#272).
 - **APOSTA:** carimbo violeta (stamp; dark-stamp no escuro) num retalho de superfície com contorno de 2px, Rubik 800 12px maiúsculo, girado -6°, no canto de baixo à esquerda da capa, 17px acima do pé do estojo e para fora como o adesivo de preço. Só na Aposta da Recomendação. É carimbo, não adesivo: o palpite do balconista. Fica longe do NOVO, que vai no canto de cima à direita. O título do carimbo diz por quê ("pouca Evidência, mas quem tem gosto parecido deu nota alta").
@@ -681,11 +662,9 @@ Cinco estrelas de 24px, cada uma num alvo de 44×44px. Acesas em star e preenchi
 
 ### Botão principal
 
-Laranja-preço, Rubik 800 15px maiúsculo em on-sticker, pílula de 44px, 0 22px. No Cartaz é "Enviar", que manda as marcações para a conversa no Claude ou regera no app. Ele mora na barra de envio, com o resumo do que foi marcado ao lado. Sem nada marcado, o botão fica e, ao tocar, avisa "Nada marcado ainda".
+Laranja-preço, Rubik 800 15px maiúsculo em on-sticker, pílula de 44px, 0 22px. No Cartaz é "Enviar", que grava as marcações e regera. Ele mora na barra de envio, com o resumo do que foi marcado ao lado. Sem nada marcado, o botão fica e, ao tocar, avisa "Nada marcado ainda".
 
 O **botão grande** da home ("Pedir filme", com ícone de +) ocupa a largura toda, 60px de altura, raio 14px, Rubik 800 18px.
-
-No Claude, o Enviar manda o texto por `ui/message`, e o Claude só age com o sim de quem usa. Até ela aceitar as mensagens do app, o Claude pede para ela permitir a mensagem ou põe o texto na caixa de mensagem para ela mandar: um toque a mais, que o desenho conta como parte do fluxo. O sucesso do envio pode chegar antes dessa decisão, então a view diz "Enviado para a conversa", nunca "Regerado". O envio sai só do toque no botão, sem nova tentativa nem timer, em texto de até 8.000 caracteres. As marcações vivem só na view: se o Claude recarregar a view, ela volta do HTML, e o que precisa sobreviver fica no servidor.
 
 ### Acrescentar
 
@@ -695,7 +674,7 @@ Caixa em superfície, fio de 1px, raio 12px, 14px de padding, depois do último 
 
 O Clima escolhido, quando não é o da versão, vem em negrito no resumo ("Clima: leve, pra rir"), porque refaz a lista inteira. Depois de enviada, a mesma resposta deixa o Enviar como "Enviado ✓", desligado, até uma marcação mudar; um status velho ("Nada marcado ainda.") some na primeira marcação.
 
-O resumo do que foi marcado e o Enviar ficam numa barra que gruda no pé da tela enquanto o Cartaz está nela, a um polegar de qualquer filme (#221). Superfície, fio de 1px, 8px 12px, o resumo em meta tinta clara à esquerda (em frase: "1 Trocar, 1 Já vi e estrelas em 1 filme"; vazio sem nada marcado) e o Enviar à direita; a linha de status ("Copiado. Cole no chat.", "Nada marcado ainda.") embaixo. No app, a barra encosta na barra de abas do celular (68px acima do pé) e, a partir de 900px, no pé da janela, com raio de 14px só em cima e fio em cima e dos lados. Na tela cheia do Claude ela é o pé fixo, na largura toda. No Claude sem tela cheia, a view tem a altura do conteúdo e a barra fica no fim. Sem resposta (Sessão com Feedback), não há barra.
+O resumo do que foi marcado e o Enviar ficam numa barra que gruda no pé da tela enquanto o Cartaz está nela, a um polegar de qualquer filme (#221). Superfície, fio de 1px, 8px 12px, o resumo em meta tinta clara à esquerda (em frase: "1 Trocar, 1 Já vi e estrelas em 1 filme"; vazio sem nada marcado) e o Enviar à direita; a linha de status ("Nada marcado ainda.") embaixo. No app, a barra encosta na barra de abas do celular (68px acima do pé) e, a partir de 900px, no pé da janela, com raio de 14px só em cima e fio em cima e dos lados. Sem resposta (Sessão com Feedback), não há barra.
 
 ### Campos
 
@@ -808,7 +787,6 @@ Círculo de 24px na cor do Presente, inicial em Rubik 700 11px em on-person. Vaz
 - Seleção de texto em sticker-yellow a 53%, texto em tinta.
 - Foco: anel de 2px em focus, afastado 2px, em todo controle.
 - Caret dos campos em tinta.
-- Rolagem da tela cheia: barra fina em fio sobre fundo transparente.
 - Números de ano, duração, nota e contagem em algarismos tabulares.
 
 ## Do's and Don'ts
@@ -825,8 +803,7 @@ Círculo de 24px na cor do Presente, inicial em Rubik 700 11px em on-person. Vaz
 - **Do** manter um só botão laranja por tela ou modo.
 - **Do** manter alvos de toque de 44px ou mais.
 - **Do** conferir cada componente no claro e no escuro, a 360px e a 390px.
-- **Do** servir Rubik e Permanent Marker da origem do app, declarada no CSP do recurso do MCP Apps; nunca em `data:` nem do Google Fonts.
-- **Do** manter o card inline do Claude compacto (Marcar e, com algo marcado, o resumo e o Enviar; 4 dados por filme) e marcar vários filmes na tela cheia.
+- **Do** servir Rubik e Permanent Marker da origem do app; nunca do Google Fonts.
 - **Do** deixar o Enviar na barra de envio, que gruda no pé, e não no fim da página.
 
 ### Don't:

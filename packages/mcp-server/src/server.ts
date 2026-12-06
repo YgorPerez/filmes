@@ -8,7 +8,6 @@
 import { Effect } from 'effect'
 import type { Engine, EvaluationProgress } from '@filmes/engine'
 import { McpServer, type ServerContext } from '@modelcontextprotocol/server'
-import { registerBillboardView } from './billboard-view.ts'
 import { INSTRUCTIONS } from './instructions.ts'
 import { isAdmin, type Tool, type ToolContext } from './tool.ts'
 import { TOOLS } from './tools/index.ts'
@@ -34,11 +33,9 @@ export interface McpServerOptions {
   readonly admin?: boolean
   /** The OAuth scope required by the HTTP bearer check, when applicable. */
   readonly oauthScope?: string
-  /** The app's address (`APP_ORIGIN`), when the server runs in the app:
-   * the Cartaz's view loads the fonts from it. */
-  readonly appOrigin?: string
   /** Signs the Link da Sessão of a Session (#396), when the server runs in
-   * the app: the Cartaz's "Mostrar QR". */
+   * the app: `recommend` and `billboard` give it to the Dono, who opens the
+   * Cartaz in the app (#899). */
   readonly sessionLink?: (session: string) => string | null
 }
 
@@ -81,8 +78,8 @@ const contextOf = (
  * one ("não há Sessão 'x' em /srv/.../sessions"). */
 const SERVER_PATH = /(?:\/[^\s/'"`]+){2,}\/?/gu
 
-/** The engine's error without the server's paths: the chat and the
- * Cartaz's view show its message, and only the last folder says anything
+/** The engine's error without the server's paths: the chat shows its
+ * message, and only the last folder says anything
  * to them (#277). */
 const withoutPaths = (output: unknown): unknown => {
   if (typeof output !== 'object' || output === null || !('error' in output))
@@ -113,7 +110,6 @@ export function createMcpServer({
   tools = TOOLS,
   admin,
   oauthScope,
-  appOrigin,
   sessionLink,
 }: McpServerOptions): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
@@ -124,14 +120,11 @@ export function createMcpServer({
         description: tool.description,
         inputSchema: tool.input,
         annotations: tool.annotations,
-        ...(oauthScope
-          ? {
-              _meta: {
-                ...tool.meta,
-                securitySchemes: [{ type: 'oauth2', scopes: [oauthScope] }],
-              },
-            }
-          : tool.meta && { _meta: tool.meta }),
+        ...(oauthScope && {
+          _meta: {
+            securitySchemes: [{ type: 'oauth2', scopes: [oauthScope] }],
+          },
+        }),
       },
       async (input: unknown, ctx: ServerContext) => {
         const options = {
@@ -150,6 +143,5 @@ export function createMcpServer({
         return answer(outcome.output, outcome.exitCode !== 0)
       },
     )
-  registerBillboardView(server, appOrigin)
   return server
 }

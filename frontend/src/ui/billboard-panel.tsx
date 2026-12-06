@@ -1,7 +1,7 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { chosenPanel, panelWords, type Marks } from './billboard-marks'
-import { DjSummary, SliderRow } from './dj-panel'
+import { DjSummary, SliderRow } from './dj-panel-parts'
 import { DJ_PANEL } from './dj-panel.copy'
 import { Icon } from './kit/icon'
 
