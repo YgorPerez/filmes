@@ -117,6 +117,7 @@ import {
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/open.ts'
 import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
+import { storedWarnings } from '../sessions/warnings.ts'
 import { asksRequest } from '../sessions/ask-request.ts'
 import { readPresets } from '../recommendation/presets.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
@@ -329,6 +330,11 @@ export interface Billboard {
    * (#357): "Acabaram os parecidos com Home Alone; entraram 3 de antes de
    * 1990". Absent with a full list. */
   readonly shortfall?: string
+  /** The version's Recomendação warnings, each once (#550): a Veto the
+   * request lifted, a Clima outside the vocabulary, a source without its
+   * key. The Cartaz says them under the Falta while the Session is open.
+   * Absent without any. */
+  readonly warnings?: ReadonlyArray<string>
   readonly films: ReadonlyArray<BillboardFilm>
   /** The films by Motivo, in order: every film in one section. None in a
    * Session from before #183. */
@@ -364,6 +370,12 @@ export interface BillboardRequestInput {
    * film, in the Session's order; absent, everyone's (#377). The group
    * swipe shows a Presente only her own. */
   readonly viewers?: ReadonlyArray<string>
+}
+
+/** The version's warnings, as the model carries them (#550). */
+const warningsOf = (front: YamlMapping) => {
+  const warnings = storedWarnings(yamlToJson(front.get('warnings') ?? null))
+  return warnings.length > 0 ? { warnings } : {}
 }
 
 /** `cartaz`: the model, how many films it has and the warnings. */
@@ -1138,6 +1150,7 @@ export const billboardModel = (
           ...(shortfall !== undefined && {
             shortfall: shortfallText(shortfall),
           }),
+          ...warningsOf(front),
           films: cards,
           sections: withReasons
             ? sectionsOf(cards, reasons, people, films)
