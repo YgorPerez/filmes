@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { makeEngine, recommendSession } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import {
   useFixture,
   type Fixture,
@@ -97,109 +97,103 @@ async function saveFromNewSession(
   })
 }
 
-describe('“Salvar como Programa” in Nova Sessão', () => {
-  it('saves the Climas and Restrições, lists the Programa after the fixed ones, and keeps the form', async () => {
-    const saved = await saveFromNewSession(useFixtureWithPresets(), [
-      ...FRIDAY,
-      ['programa-nome', 'Sexta leve'],
-      ['salvar-programa', 'sim'],
-    ])
+// “Salvar como Programa” in Nova Sessão:
+it('saves the Climas and Restrições, lists the Programa after the fixed ones, and keeps the form', async () => {
+  const saved = await saveFromNewSession(useFixtureWithPresets(), [
+    ...FRIDAY,
+    ['programa-nome', 'Sexta leve'],
+    ['salvar-programa', 'sim'],
+  ])
 
-    expect(saved.location).toMatch(
-      /^\/sessoes\/nova\?programa=salvo&nota=[\w-]+$/,
-    )
-    expect(saved.draft?.fields).toMatchObject({
-      moods: ['leve'],
-      maxDuration: 120,
-      noSad: true,
-      request: 'algo para sexta',
-    })
-    expect(saved.presets).toEqual([
-      ['Encontro', false],
-      ['Sexta leve', true],
-    ])
-    expect(saved.own?.[0]?.fields).toEqual({
-      moods: ['leve'],
-      maxDuration: 120,
-      noSad: true,
-    })
+  expect(saved.location).toMatch(
+    /^\/sessoes\/nova\?programa=salvo&nota=[\w-]+$/,
+  )
+  expect(saved.draft?.fields).toMatchObject({
+    moods: ['leve'],
+    maxDuration: 120,
+    noSad: true,
+    request: 'algo para sexta',
   })
-
-  it('saves on Enter while the name field holds a name', async () => {
-    const saved = await saveFromNewSession(useFixtureWithPresets(), [
-      ...FRIDAY,
-      ['programa-nome', 'Sexta leve'],
-      ['tecla', 'enter'],
-    ])
-    expect(saved.location).toMatch(/programa=salvo/)
-  })
-
-  it('says why not, in pt-BR reasons, keeping the form', async () => {
-    const fixture = useFixtureWithPresets()
-    const where = async (fields: [string, string][]) =>
-      (
-        await saveFromNewSession(fixture, [
-          ...fields,
-          ['salvar-programa', 'sim'],
-        ])
-      ).location
-    expect(await where([...FRIDAY, ['programa-nome', 'encontro']])).toMatch(
-      /^\/sessoes\/nova\?erro=programa-usado&nota=/,
-    )
-    expect(await where([...FRIDAY])).toMatch(/erro=programa-nome/)
-    expect(await where([...FRIDAY, ['programa-nome', 'x'.repeat(41)]])).toMatch(
-      /erro=programa-nome/,
-    )
-    expect(
-      await where([
-        ['presentes', 'bruno'],
-        ['programa-nome', 'Nada'],
-      ]),
-    ).toMatch(/erro=programa-vazio/)
-    expect(
-      await where([
-        ['presentes', 'bruno'],
-        ['duracao', 'muito'],
-        ['programa-nome', 'X'],
-      ]),
-    ).toMatch(/erro=duracao/)
+  expect(saved.presets).toEqual([
+    ['Encontro', false],
+    ['Sexta leve', true],
+  ])
+  expect(saved.own?.[0]?.fields).toEqual({
+    moods: ['leve'],
+    maxDuration: 120,
+    noSad: true,
   })
 })
 
-describe('“Salvar como Programa” in Editar o pedido', () => {
-  it('saves it and goes back to the edit form with what was typed', async () => {
-    const fixture = useFixtureWithPresets()
-    const { session } = await fixture.ok(
-      recommendSession({ attendees: ['bruno'], count: 2 }),
-      {},
-      { owner: 'bruno' },
+it('saves on Enter while the name field holds a name', async () => {
+  const saved = await saveFromNewSession(useFixtureWithPresets(), [
+    ...FRIDAY,
+    ['programa-nome', 'Sexta leve'],
+    ['tecla', 'enter'],
+  ])
+  expect(saved.location).toMatch(/programa=salvo/)
+})
+
+it('says why not, in pt-BR reasons, keeping the form', async () => {
+  const fixture = useFixtureWithPresets()
+  const where = async (fields: [string, string][]) =>
+    (await saveFromNewSession(fixture, [...fields, ['salvar-programa', 'sim']]))
+      .location
+  expect(await where([...FRIDAY, ['programa-nome', 'encontro']])).toMatch(
+    /^\/sessoes\/nova\?erro=programa-usado&nota=/,
+  )
+  expect(await where([...FRIDAY])).toMatch(/erro=programa-nome/)
+  expect(await where([...FRIDAY, ['programa-nome', 'x'.repeat(41)]])).toMatch(
+    /erro=programa-nome/,
+  )
+  expect(
+    await where([
+      ['presentes', 'bruno'],
+      ['programa-nome', 'Nada'],
+    ]),
+  ).toMatch(/erro=programa-vazio/)
+  expect(
+    await where([
+      ['presentes', 'bruno'],
+      ['duracao', 'muito'],
+      ['programa-nome', 'X'],
+    ]),
+  ).toMatch(/erro=duracao/)
+})
+
+// “Salvar como Programa” in Editar o pedido:
+it('saves it and goes back to the edit form with what was typed', async () => {
+  const fixture = useFixtureWithPresets()
+  const { session } = await fixture.ok(
+    recommendSession({ attendees: ['bruno'], count: 2 }),
+    {},
+    { owner: 'bruno' },
+  )
+  const notes = new Notes()
+  const location = await withEngine(fixture, async (engine) => {
+    const response = await sessionEditAction(
+      post(`/sessoes/${session.id}/pedido/enviar`, [
+        ['climas', 'tenso'],
+        ['sem-lento', 'sim'],
+        ['programa-nome', 'Tensão'],
+        ['salvar-programa', 'sim'],
+      ]),
+      session.id,
+      BRUNO,
+      sessionEditsFromEngine(engine),
+      notes,
+      ORIGIN,
+      programsFromEngine(engine),
     )
-    const notes = new Notes()
-    const location = await withEngine(fixture, async (engine) => {
-      const response = await sessionEditAction(
-        post(`/sessoes/${session.id}/pedido/enviar`, [
-          ['climas', 'tenso'],
-          ['sem-lento', 'sim'],
-          ['programa-nome', 'Tensão'],
-          ['salvar-programa', 'sim'],
-        ]),
-        session.id,
-        BRUNO,
-        sessionEditsFromEngine(engine),
-        notes,
-        ORIGIN,
-        programsFromEngine(engine),
-      )
-      return response.headers.get('Location') ?? ''
-    })
-    expect(location).toMatch(
-      new RegExp(`^/sessoes/${session.id}/pedido\\?programa=salvo&nota=`),
-    )
-    const token = new URL(location, ORIGIN).searchParams.get('nota')
-    expect(newSessionDraft(token ?? undefined, notes)?.fields).toMatchObject({
-      moods: ['tenso'],
-      noSlow: true,
-    })
+    return response.headers.get('Location') ?? ''
+  })
+  expect(location).toMatch(
+    new RegExp(`^/sessoes/${session.id}/pedido\\?programa=salvo&nota=`),
+  )
+  const token = new URL(location, ORIGIN).searchParams.get('nota')
+  expect(newSessionDraft(token ?? undefined, notes)?.fields).toMatchObject({
+    moods: ['tenso'],
+    noSlow: true,
   })
 })
 
@@ -212,98 +206,97 @@ const act = (programs: Programs, fields: [string, string][]) =>
     ORIGIN,
   ).then((response) => response.headers.get('Location'))
 
-describe('programsAction, on Meu gosto', () => {
-  it('renames in place, keeping what it marks, and takes one out', async () => {
-    const fixture = useFixtureWithPresets()
-    await withEngine(fixture, async (engine) => {
-      const programs = programsFromEngine(engine)
-      const save = (name: string) =>
-        programs.save({ name, fields: { noSlow: true } }, BRUNO)
-      await save('Primeiro')
-      await save('Segundo')
+// programsAction, on Meu gosto:
+it('renames in place, keeping what it marks, and takes one out', async () => {
+  const fixture = useFixtureWithPresets()
+  await withEngine(fixture, async (engine) => {
+    const programs = programsFromEngine(engine)
+    const save = (name: string) =>
+      programs.save({ name, fields: { noSlow: true } }, BRUNO)
+    await save('Primeiro')
+    await save('Segundo')
 
-      expect(
-        await act(programs, [
-          ['acao', 'renomear'],
-          ['anterior', 'Primeiro'],
-          ['nome', 'Domingo'],
-        ]),
-      ).toBe('/meu-gosto?programa=renomeado#programas')
-      expect(
-        await act(programs, [
-          ['acao', 'tirar'],
-          ['nome', 'Segundo'],
-        ]),
-      ).toBe('/meu-gosto?programa=tirado#programas')
+    expect(
+      await act(programs, [
+        ['acao', 'renomear'],
+        ['anterior', 'Primeiro'],
+        ['nome', 'Domingo'],
+      ]),
+    ).toBe('/meu-gosto?programa=renomeado#programas')
+    expect(
+      await act(programs, [
+        ['acao', 'tirar'],
+        ['nome', 'Segundo'],
+      ]),
+    ).toBe('/meu-gosto?programa=tirado#programas')
 
-      const own = await programs.own('bruno')
-      expect(own).toEqual({
-        exitCode: 0,
-        output: [{ name: 'Domingo', fields: { noSlow: true }, own: true }],
-      })
+    const own = await programs.own('bruno')
+    expect(own).toEqual({
+      exitCode: 0,
+      output: [{ name: 'Domingo', fields: { noSlow: true }, own: true }],
     })
   })
+})
 
-  it('says why not', async () => {
-    const fixture = useFixtureWithPresets()
-    await withEngine(fixture, async (engine) => {
-      const programs = programsFromEngine(engine)
-      await programs.save({ name: 'Meu', fields: { unseen: true } }, BRUNO)
-      const rename = (previous: string, name: string) =>
-        act(programs, [
-          ['acao', 'renomear'],
-          ['anterior', previous],
-          ['nome', name],
-        ])
-      expect(await rename('Meu', 'Encontro')).toBe(
-        '/meu-gosto?programa=programa-usado#programas',
-      )
-      expect(await rename('Meu', ' ')).toBe(
-        '/meu-gosto?programa=programa-nome#programas',
-      )
-      expect(await rename('Outro', 'Novo')).toBe(
-        '/meu-gosto?programa=programa-sumiu#programas',
-      )
-      expect(
-        await act(programs, [
-          ['acao', 'tirar'],
-          ['nome', 'Outro'],
-        ]),
-      ).toBe('/meu-gosto?programa=programa-sumiu#programas')
-    })
+it('says why not', async () => {
+  const fixture = useFixtureWithPresets()
+  await withEngine(fixture, async (engine) => {
+    const programs = programsFromEngine(engine)
+    await programs.save({ name: 'Meu', fields: { unseen: true } }, BRUNO)
+    const rename = (previous: string, name: string) =>
+      act(programs, [
+        ['acao', 'renomear'],
+        ['anterior', previous],
+        ['nome', name],
+      ])
+    expect(await rename('Meu', 'Encontro')).toBe(
+      '/meu-gosto?programa=programa-usado#programas',
+    )
+    expect(await rename('Meu', ' ')).toBe(
+      '/meu-gosto?programa=programa-nome#programas',
+    )
+    expect(await rename('Outro', 'Novo')).toBe(
+      '/meu-gosto?programa=programa-sumiu#programas',
+    )
+    expect(
+      await act(programs, [
+        ['acao', 'tirar'],
+        ['nome', 'Outro'],
+      ]),
+    ).toBe('/meu-gosto?programa=programa-sumiu#programas')
   })
+})
 
-  it('refuses a form it does not send, and another site’s', async () => {
-    const programs = {} as Programs
-    expect(
-      (
-        await programsAction(
-          post('/meu-gosto/programas/enviar', [['acao', 'outra']]),
-          BRUNO,
-          programs,
-          ORIGIN,
-        )
-      ).status,
-    ).toBe(400)
-    expect(
-      (
-        await programsAction(
-          post('/meu-gosto/programas/enviar', []),
-          BRUNO,
-          programs,
-          'https://outro.example',
-        )
-      ).status,
-    ).toBe(403)
-    expect(
-      (
-        await programsAction(
-          post('/meu-gosto/programas/enviar', []),
-          null,
-          programs,
-          ORIGIN,
-        )
-      ).headers.get('Location'),
-    ).toBe('/entrar')
-  })
+it('refuses a form it does not send, and another site’s', async () => {
+  const programs = {} as Programs
+  expect(
+    (
+      await programsAction(
+        post('/meu-gosto/programas/enviar', [['acao', 'outra']]),
+        BRUNO,
+        programs,
+        ORIGIN,
+      )
+    ).status,
+  ).toBe(400)
+  expect(
+    (
+      await programsAction(
+        post('/meu-gosto/programas/enviar', []),
+        BRUNO,
+        programs,
+        'https://outro.example',
+      )
+    ).status,
+  ).toBe(403)
+  expect(
+    (
+      await programsAction(
+        post('/meu-gosto/programas/enviar', []),
+        null,
+        programs,
+        ORIGIN,
+      )
+    ).headers.get('Location'),
+  ).toBe('/entrar')
 })

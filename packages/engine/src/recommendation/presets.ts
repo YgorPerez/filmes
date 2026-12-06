@@ -47,7 +47,7 @@ export interface ListedPreset extends Preset {
 
 /** The keys of a Programa in `presets.toml` and in a Pessoa's saved file,
  * by the request field each fills. */
-export const PRESET_KEYS = {
+const PRESET_KEYS = {
   moods: 'moods',
   noMoods: 'no_moods',
   child: 'child',

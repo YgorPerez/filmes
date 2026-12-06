@@ -201,7 +201,7 @@ export async function linkAttendee(
   engine: Engine,
   database: string,
 ): Promise<string | null> {
-  const session = signed(search, database)
+  const session = signedSession(search, database)
   if (session === null || !search.presente) return null
   const front = await openSession(engine, session)
   if (!front) return null
@@ -256,7 +256,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 /** The Session whose signature `chave` carries, or null: the link was
  * issued for it. */
-export function signed(
+export function signedSession(
   { sessao, chave }: SessionLinkSearch,
   database: string,
 ): string | null {
@@ -280,7 +280,7 @@ export async function closedSessionLink(
   engine: Engine,
   database: string,
 ): Promise<ClosedSession | null> {
-  const session = signed(search, database)
+  const session = signedSession(search, database)
   if (session === null) return null
   const result = await engine.run(readSession(session))
   if (result.exitCode !== 0)
@@ -452,7 +452,7 @@ export async function resolveSessionLink(
   database: string,
   viewer: string | null,
 ): Promise<SessionLinkView | null> {
-  const sessao = signed(search, database)
+  const sessao = signedSession(search, database)
   if (sessao === null) return null
   const { presente } = search
   const front = await openSession(engine, sessao)
