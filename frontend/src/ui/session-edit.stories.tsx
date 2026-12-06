@@ -20,6 +20,12 @@ const meta = {
       },
       moods: ['leve', 'tenso', 'terror', 'conhecido', 'desconhecido'],
       noMoods: ['leve', 'tenso', 'terror'],
+      attendees: ['bruno', 'iara'],
+      people: [
+        { person: 'bruno', name: 'Bruno', owner: true },
+        { person: 'iara', name: 'Iara', owner: false },
+        { person: 'teo', name: 'Teo', owner: false },
+      ],
     },
   },
 } satisfies Meta<typeof SessionEditScreen>
@@ -32,6 +38,7 @@ export const Filled: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByLabelText(/O pedido/)).toHaveValue('algo bom')
+    await expect(page.getByRole('checkbox', { name: /Iara/ })).toBeChecked()
     await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()

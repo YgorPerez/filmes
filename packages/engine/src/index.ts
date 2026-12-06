@@ -282,6 +282,7 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
+export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
 export {
   guestImportAuthor,
   joinSession,
