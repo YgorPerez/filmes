@@ -1,5 +1,7 @@
 # Markdown and git are the store, and the VPS is its only writer
 
+**Superseded by [ADR 0010](0010-user-data-in-sqlite-on-the-vps.md)** (map #458): user data moves to `users.sqlite` on the VPS behind the `DataStore` seam, and filmes-dados becomes its nightly export.
+
 Pessoas and Sessions live as Markdown with YAML frontmatter in filmes-dados, a private git repository, and everything else is derived: the SQLite database is rebuilt from the catalog dumps plus those files. Online, two Donos write through the web app and the MCP connector, and Ygor used to edit the files and run the engine on his own machine.
 
 ## Decision
