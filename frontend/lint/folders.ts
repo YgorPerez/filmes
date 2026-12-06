@@ -51,6 +51,7 @@ const ENGINE_AREAS = [
   'sessions',
   'sources',
   'sqlite',
+  'stremio',
   'verify',
 ]
 
