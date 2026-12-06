@@ -5,8 +5,9 @@
 // server (`platform/households.ts`), so nothing here imports the engine.
 //
 // Fields (PT, as the other forms): `nome`, the Casa's name; `pessoas`
-// (checkboxes, the new Casa's members besides the Dono) and `pessoa` (the
-// one to put in or take out).
+// (checkboxes, the new Casa's members besides the Dono), `pessoa` (the
+// one to put in or take out) and `servico` (checkboxes, the TMDB ids of the
+// Casa's Serviços, #494).
 
 import { all, field, oneOf, within } from './form-fields'
 
@@ -31,11 +32,18 @@ export type HouseholdAction =
   | { kind: 'add'; person: string }
   | { kind: 'remove'; person: string }
   | { kind: 'delete' }
+  | { kind: 'services'; services: number[] }
 
-const ACTIONS = ['renomear', 'por', 'tirar', 'excluir'] as const
+const ACTIONS = ['renomear', 'por', 'tirar', 'excluir', 'servicos'] as const
 
 /** What a Casa page says after a form went through. */
-const HOUSEHOLD_NOTICES = ['criada', 'renomeada', 'posta', 'tirada'] as const
+const HOUSEHOLD_NOTICES = [
+  'criada',
+  'renomeada',
+  'posta',
+  'tirada',
+  'servicos',
+] as const
 export type HouseholdNotice = (typeof HOUSEHOLD_NOTICES)[number]
 const isHouseholdNotice = within(HOUSEHOLD_NOTICES)
 
@@ -51,6 +59,10 @@ const HOUSEHOLD_REFUSALS = [
   'fora',
   // Taking out the Casa's last Dono.
   'ultimo-dono',
+  // A Serviço that is not on TMDB's list of Brazil (#494).
+  'servico',
+  // A new Serviço while TMDB's list cannot be read.
+  'servicos-fora',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.
@@ -86,6 +98,12 @@ export function parseHouseholdAction(
   if (action === 'renomear') {
     const name = field(form, 'nome')
     return name === undefined ? 'nome' : { kind: 'rename', name }
+  }
+  if (action === 'servicos') {
+    const ids = all(form, 'servico').map(Number)
+    return ids.every((id) => Number.isSafeInteger(id) && id > 0)
+      ? { kind: 'services', services: ids }
+      : 'servico'
   }
   if (action === undefined) return 'acao'
   const person = field(form, 'pessoa')

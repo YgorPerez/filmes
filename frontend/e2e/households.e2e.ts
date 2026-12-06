@@ -75,3 +75,32 @@ test('a Dono who is not in a Casa gets the lost page for it', async ({
   await expect(page.getByRole('link', { name: 'Ver as Casas' })).toBeVisible()
   await snap(page, info, 'casa-perdida')
 })
+
+test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
+  page,
+}, info) => {
+  const name = `Serviços ${info.project.name}`
+  await loginAsBruno(page)
+  await page.goto('/casas/nova')
+  await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
+  await page.getByRole('button', { name: 'Criar Casa' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+
+  const services = page.getByRole('region', { name: 'Serviços' })
+  await services.getByRole('checkbox', { name: 'Netflix' }).check()
+  await services.getByRole('searchbox', { name: /Outro serviço/ }).fill('look')
+  await services.getByRole('checkbox', { name: 'Looke' }).check()
+  await snap(page, info, 'casa-servicos')
+  await services.getByRole('button', { name: 'Gravar serviços' }).click()
+  await expect(notice(page)).toHaveText('Serviços gravados.')
+
+  await page.reload()
+  await expect(
+    services.getByRole('checkbox', { name: 'Netflix' }),
+  ).toBeChecked()
+  await expect(services.getByRole('checkbox', { name: 'Looke' })).toBeChecked()
+  await expect(
+    services.getByRole('checkbox', { name: 'Max' }),
+  ).not.toBeChecked()
+  await snap(page, info, 'casa-servicos-gravados')
+})
