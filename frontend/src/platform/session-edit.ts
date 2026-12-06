@@ -8,7 +8,9 @@
 
 import {
   editSessionRequest,
+  readHousehold,
   readMoods,
+  streamingServices,
   sessionRequestEditDraft,
   type Engine,
   type Mood,
@@ -16,6 +18,7 @@ import {
 } from '@filmes/engine'
 import type { SessionRequestEditForm } from '#/content/session-request'
 import { appEngine, logEngineError } from './engine'
+import { serviceChoices, type OnlyOursChoice } from './only-ours'
 
 /** The Climas as chips: every one, and the ones "Nada de" can turn away. */
 export const moodChoices = (moods: ReadonlyArray<Mood>) => ({
@@ -32,6 +35,8 @@ export type SessionEditPage =
       readonly moods: readonly string[]
       /** The Climas "Nada de" can turn away (#387). */
       readonly noMoods: readonly string[]
+      /** Só o que temos: the Casa's services, or a pick (#500). */
+      readonly ours: OnlyOursChoice
     }
   | 'unknown'
   | 'closed'
@@ -40,11 +45,17 @@ export type SessionEditPage =
 /** What the edit needs from the engine. */
 export interface SessionEdits {
   /** The current request and the Presentes of open Session `id`. */
-  draft(
-    id: string,
-  ): Promise<
-    Outcome<SessionRequestEditForm & { readonly attendees: readonly string[] }>
+  draft(id: string): Promise<
+    Outcome<
+      SessionRequestEditForm & {
+        readonly attendees: readonly string[]
+        readonly household?: string
+      }
+    >
   >
+  /** What Só o que temos offers on Session `id`, from its Casa
+   * `household` as the Dono `viewer` sees it (#500). */
+  ours(household: string | undefined, viewer: string): Promise<OnlyOursChoice>
   /** The Climas as chips, and the ones "Nada de" can turn away. */
   moods(): Promise<Outcome<ReturnType<typeof moodChoices>>>
   /** Redoes Session `id` with `form`, as the Dono `owner` (a slug); gives
@@ -69,6 +80,26 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
           ...(fields as SessionRequestEditForm),
           attendees: [...attendees],
         },
+      }
+    },
+    ours: async (household, viewer) => {
+      const listed = await run(streamingServices)
+      const offered = listed.exitCode === 0 ? listed.output.services : null
+      const casa =
+        household === undefined
+          ? null
+          : await run(readHousehold({ household }), { owner: viewer })
+      // A Casa gone, or one she is not in, gives no services.
+      const theirs = casa?.exitCode === 0 ? casa.output : null
+      return {
+        household:
+          theirs && theirs.services.length > 0
+            ? {
+                name: theirs.name,
+                services: serviceChoices(theirs.services, offered),
+              }
+            : null,
+        offered,
       }
     },
     moods: async () => {
@@ -101,14 +132,15 @@ export async function sessionEditPage(
     logEngineError(draft)
     return null
   }
-  const { attendees, ...fields } = draft.output
+  const { attendees, household, ...fields } = draft.output
   if (!attendees.includes(viewer)) return 'absent'
   const moods = await edits.moods()
   if (moods.exitCode !== 0) {
     logEngineError(moods)
     return null
   }
-  return { id, fields, ...moods.output }
+  const ours = await edits.ours(household, viewer)
+  return { id, fields, ...moods.output, ours }
 }
 
 // --- the app's -----------------------------------------------------------------

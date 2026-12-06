@@ -12,13 +12,15 @@ import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
 import { SelectField, TextField } from './person-parts'
+import { ONLY_OURS } from './only-ours.copy'
 import { presetSummary } from './preset-summary'
 import { SESSIONS } from './sessions.copy'
 
 // A Casa's Padrões (#489), a section of the Casa page: what a Session started
 // from the Casa marks, in one line, and the form that changes it, folded.
 // The fields are Nova Sessão's, with its names, so the server reads them as
-// it reads that form.
+// it reads that form. Só o que temos (#500) shows once the Casa has
+// Serviços, or is already a default: it takes the Casa's.
 
 const copy = HOUSEHOLD_DEFAULTS
 const form = SESSIONS.form
@@ -79,10 +81,12 @@ function DefaultsForm({
   slug,
   defaults,
   choices,
+  hasServices,
 }: {
   slug: string
   defaults: HouseholdDefaults
   choices: DefaultsChoices
+  hasServices: boolean
 }) {
   const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
@@ -116,6 +120,19 @@ function DefaultsForm({
               {form.noSad}
             </Option>
           </div>
+          {(hasServices || defaults.onlyOurs) && (
+            <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+              <Option
+                name="so-o-que-temos"
+                defaultChecked={defaults.onlyOurs !== undefined}
+              >
+                {ONLY_OURS.chip}
+              </Option>
+              <span className="text-meta text-ink-2">
+                {ONLY_OURS.householdLead}
+              </span>
+            </div>
+          )}
           <div className={grid}>
             <SelectField
               name="crianca"
@@ -174,12 +191,15 @@ export function HouseholdDefaultsSection({
   slug,
   defaults,
   choices,
+  hasServices = false,
   saved = false,
   refusal,
 }: {
   slug: string
   defaults: HouseholdDefaults
   choices: DefaultsChoices | null
+  /** The Casa has Serviços: Só o que temos can be a default (#500). */
+  hasServices?: boolean
   saved?: boolean
   refusal?: HouseholdDefaultsRefusal
 }) {
@@ -203,7 +223,12 @@ export function HouseholdDefaultsSection({
         <Alert>{copy.unavailable}</Alert>
       ) : (
         <FoldRow summary={copy.edit} open={refusal !== undefined}>
-          <DefaultsForm slug={slug} defaults={defaults} choices={choices} />
+          <DefaultsForm
+            slug={slug}
+            defaults={defaults}
+            choices={choices}
+            hasServices={hasServices}
+          />
         </FoldRow>
       )}
     </section>
