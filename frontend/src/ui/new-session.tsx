@@ -1,4 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react'
+import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
@@ -37,6 +38,7 @@ import {
   TextField,
 } from './person-parts'
 import { SESSIONS, spoken } from './sessions.copy'
+import { StaleSessions } from './stale-sessions'
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -399,6 +401,8 @@ const similarHref =
  * folded until it is needed, the Catálogo search (`search`) fills
  * "Parecido com" (`similar`). `draft` is the form "Ler" filled, kept in the
  * note `note`: the form comes back with it. */
+const NO_STALE = { sessions: [], today: null }
+
 export function NewSession({
   options,
   refusal,
@@ -407,6 +411,7 @@ export function NewSession({
   draft = null,
   note,
   attendees,
+  stale = NO_STALE,
 }: {
   options: RequestOptions | null
   refusal?: SessionRequestRefusal
@@ -417,6 +422,8 @@ export function NewSession({
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
    * (#272). */
   attendees?: readonly string[]
+  /** Her open Sessões from before today: asked about first (#546). */
+  stale?: { sessions: readonly StaleSession[]; today: string | null }
 }) {
   const { form } = SESSIONS
   // The films of the draft, then the ones "Usar" took since.
@@ -427,6 +434,11 @@ export function NewSession({
   return (
     <ImportsFrame back={SESSIONS.back} backTo="/sessoes">
       <h1 className="font-display text-counter-title">{form.title}</h1>
+      <StaleSessions
+        sessions={stale.sessions}
+        today={stale.today}
+        back="/sessoes/nova"
+      />
       {options === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (

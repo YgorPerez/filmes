@@ -274,6 +274,7 @@ export {
   type SessionRef,
   type SessionSummary,
 } from './sessions/open.ts'
+export { staleSessions, type StaleSession } from './sessions/stale.ts'
 export {
   openSessionFront,
   recommendSession,
