@@ -5,6 +5,7 @@
 // titles is a place in `BR_TITLE_SOURCES`.
 
 import { Effect } from 'effect'
+import { TMDB_PT_BR_TITLE } from '../../catalog/tmdb-titles.ts'
 import type { Step } from './Step.ts'
 
 /** The Fonte of IMDb's primaryTitle (`filmes.titulo`). */
@@ -18,7 +19,7 @@ const WIKIDATA_PT_TITLE = 'Wikidata pt'
  * IMDb `title.akas` region BR, the Wikidata `pt-br` label, then the `pt`
  * one. Within a source, the first row it wrote wins. */
 const BR_TITLE_SOURCES: ReadonlyArray<string> = [
-  'TMDB pt-BR',
+  TMDB_PT_BR_TITLE,
   'IMDb BR',
   'Wikidata pt-br',
   WIKIDATA_PT_TITLE,
