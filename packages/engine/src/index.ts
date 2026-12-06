@@ -54,6 +54,13 @@ export {
   type ReleasesRequest,
 } from './catalog/releases.ts'
 export {
+  shelves,
+  type Shelf,
+  type ShelfKey,
+  type Shelves,
+  type ShelvesRequest,
+} from './recommendation/shelves.ts'
+export {
   filmCard,
   type FilmCard,
   type FilmCardRequest,

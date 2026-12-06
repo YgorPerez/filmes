@@ -119,6 +119,9 @@ Todos os filmes que o sistema conhece.
 **Lançamento** [release, `Release`, `releases`]:
 Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas do TMDB de agora nos cinemas e de próximas estreias. Pode estar fora do Catálogo, e aí vem só com o título, o cartaz e a data do TMDB. No do Catálogo, quem olha vê a Nota prevista dela; não é Evidência nem Fato.
 
+**Prateleira** [shelf, `Shelf`, `shelves`]:
+Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
+
 **Candidato** [candidate, `Candidate`]:
 Um filme do Catálogo que sobreviveu aos Vetos e às Restrições de uma Sessão e entra na ordenação.
 

@@ -20,6 +20,7 @@ import recommend from './recommend.ts'
 import recordFeedback from './record-feedback.ts'
 import releases from './releases.ts'
 import searchCatalog from './search-catalog.ts'
+import shelves from './shelves.ts'
 import verifyAnswer from './verify-answer.ts'
 
 export const TOOLS: ReadonlyArray<Tool> = [
@@ -36,6 +37,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   searchCatalog,
   contentNotes,
   releases,
+  shelves,
   person,
   importTool,
   importQueue,

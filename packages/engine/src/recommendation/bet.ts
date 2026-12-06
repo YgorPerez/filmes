@@ -134,6 +134,29 @@ export const betPolicy = (
   return { offer: mean(draws) >= weights.min_success_rate, floors }
 }
 
+/** Whether the candidate's mean Nota prevista reaches `minPredicted`,
+ * with each Presente's floor from the Histórico de apostas. */
+const reachesMinimum =
+  (minPredicted: number, floors: ReadonlyMap<string, number>) =>
+  (candidate: BetCandidate): boolean => {
+    const odds = [...candidate.odds]
+    if (odds.length === 0) return false
+    const minimum = (person: string) => floors.get(person) ?? minPredicted
+    // Relax the original group average by the minimums that went down.
+    // A minimum that went up is still a requirement for that Presente.
+    return (
+      mean(odds.map(([, o]) => o.value)) >=
+        minPredicted +
+          mean(
+            odds.map(([person]) => Math.min(0, minimum(person) - minPredicted)),
+          ) &&
+      odds.every(
+        ([person, o]) =>
+          minimum(person) <= minPredicted || o.value >= minimum(person),
+      )
+    )
+  }
+
 /** The films whose mean Nota prevista reaches `minPredicted`, by their
  * draw, the largest first; on a tie, by id. */
 export const drawBets = (
@@ -143,26 +166,7 @@ export const drawBets = (
   floors: ReadonlyMap<string, number> = new Map(),
 ): ReadonlyArray<string> =>
   candidates
-    .filter((candidate) => {
-      const odds = [...candidate.odds]
-      if (odds.length === 0) return false
-      const minimum = (person: string) => floors.get(person) ?? minPredicted
-      // Relax the original group average by the minimums that went down.
-      // A minimum that went up is still a requirement for that Presente.
-      return (
-        mean(odds.map(([, o]) => o.value)) >=
-          minPredicted +
-            mean(
-              odds.map(([person]) =>
-                Math.min(0, minimum(person) - minPredicted),
-              ),
-            ) &&
-        odds.every(
-          ([person, o]) =>
-            minimum(person) <= minPredicted || o.value >= minimum(person),
-        )
-      )
-    })
+    .filter(reachesMinimum(minPredicted, floors))
     .map((c) => ({
       id: c.id,
       draw: mean(
@@ -174,6 +178,23 @@ export const drawBets = (
       ),
     }))
     .toSorted((a, b) => b.draw - a.draw || (a.id < b.id ? -1 : 1))
+    .map((c) => c.id)
+
+/** The best Apostas, for the Aposta shelf (#653): the films whose mean
+ * Nota prevista reaches `minPredicted`, by that mean, the highest first;
+ * on a tie, by id. No draw. */
+export const bestBets = (
+  candidates: ReadonlyArray<BetCandidate>,
+  minPredicted: number,
+  floors: ReadonlyMap<string, number> = new Map(),
+): ReadonlyArray<string> =>
+  candidates
+    .filter(reachesMinimum(minPredicted, floors))
+    .map((c) => ({
+      id: c.id,
+      value: mean([...c.odds].map(([, o]) => o.value)),
+    }))
+    .toSorted((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1))
     .map((c) => c.id)
 
 /** Little Evidence: no Presente saw the film, none has a utility below
