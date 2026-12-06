@@ -111,7 +111,12 @@ describe('evaluate', () => {
 
   test('tries the weight grid without progress, and is admin only', async () => {
     const fixture = useFixture()
-    const vars = { FILMES_AVALIACOES: join(fixture.root, 'avaliacoes') }
+    // On this day only Bruno has Notas: the grid measures one Pessoa, not
+    // the fixture's four. The engine's tests check the grid itself.
+    const vars = {
+      FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
+      FILMES_HOJE: '2025-01-01',
+    }
     assert.deepEqual(
       await (await connect(fixture, 'bruno', vars)).error('evaluate'),
       ADMIN_ONLY,
@@ -122,10 +127,10 @@ describe('evaluate', () => {
       await connect(fixture, 'bruno', vars)
     ).ok('evaluate', { grid: true })
 
+    assert.equal(evaluation.offline.people.people, 1)
     assert.equal(evaluation.grid.best.length, 3)
     assert.ok(existsSync(evaluation.file))
-    // 300 weight sets × 4 Pessoas: about 20 s alone, more under a full check.
-  }, 180_000)
+  })
 })
 
 describe('the admin option of an edge that knows the Pessoa', () => {
