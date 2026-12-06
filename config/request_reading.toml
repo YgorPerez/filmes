@@ -51,6 +51,24 @@ words = ["nada", "nada de", "sem", "não"]
 [only]
 words = ["só", "somente", "apenas"]
 
+# O substantivo de gênero de um Clima como núcleo do pedido ("filme de
+# romance", "um suspense", "terror", "romance leve") também é a Restrição
+# "só de um Clima" (#532). Núcleo: no começo da oração, só com palavras de
+# `before` ou outros Climas antes dele ("filme leve de romance"). O Clima
+# dito como adjetivo ("algo tenso", "meio romântico") só puxa a ordem, e
+# uma das `hedges` na oração, ou no começo da seguinte ("tipo", "meio",
+# "um terror, pode ser"), também deixa o substantivo só puxando a ordem.
+[genre_nouns]
+before = ["um", "uma", "uns", "umas", "filme", "filmes", "de", "do", "da"]
+hedges = ["tipo", "meio", "meio que", "um pouco de", "com um pouco de", "pode ser", "talvez"]
+
+[genre_nouns.moods]
+"romântico" = ["romance"]
+tenso = ["suspense", "thriller"]
+assustador = ["terror", "horror"]
+"pra rir" = ["comédia"]
+"ação" = ["ação", "aventura"]
+
 [attendees]
 # Quem diz uma destas é o Dono logado.
 me = ["eu", "comigo"]
