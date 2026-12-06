@@ -8,7 +8,7 @@ Cada termo traz, entre colchetes, o nome que ele tem no código, em inglês ([AD
 
 **Pessoa** [person, `Person`]:
 Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com ele.
-_Evitar_: usuário, amigo, perfil
+_Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
 **Dono** [owner, `owner`]:
 A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Pode haver mais de um (#131); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
@@ -17,6 +17,55 @@ _Evitar_: usuário, admin
 **Acesso** [access, `grantAccess`, `revokeAccess`]:
 O e-mail do Google que faz uma Pessoa ser Dono e entrar no site e no conector. Um admin dá o Acesso a uma Pessoa que já existe e o tira na página dela; sem ele, o próximo pedido da conta é recusado, e o gosto dela fica (#166).
 _Evitar_: conta, permissão
+
+## Lado público
+
+**Perfil** [profile, `Profile`]:
+A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no filmes, as entradas do Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Nunca mostra o e-mail, os Vetos, os Relatos, os Ajustes, os Declarados, as Sessões e seus Presentes, a Nota prevista nem as Notas de um Import. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
+_Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
+
+**Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
+O registro, que a própria Pessoa faz, de cada vez que viu um filme: o filme, a data (ou "não lembro"), uma Nota se quiser, se foi uma revisão, a Resenha se quiser, o Spoiler e se a entrada é pública ou só dela. Cada entrada é também um Já visto com o Diário como Fonte, e a Nota dela é uma Nota como as outras; mudar ou apagar a entrada muda ou apaga esse Fato.
+_Evitar_: histórico, log
+
+**Resenha** [writeup, `writeup`]:
+O texto que a Pessoa escreve numa entrada do Diário sobre o filme. Não é Evidência nem tem Força: o motor lê a Nota da entrada, não o texto.
+_Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário
+
+**Spoiler** [spoiler, `spoiler`]:
+A marca de que uma Resenha conta o que acontece no filme. Quem lê vê a Resenha escondida até pedir para abrir.
+
+**Lista** [film list, `FilmList`]:
+Uma coleção de filmes que a Pessoa monta e nomeia, numerada ou não, com uma nota de texto por filme, pública ou só dela. Copiar a Lista de outra Pessoa cria uma cópia privada que lembra de onde veio. Não é Evidência.
+_Evitar_: watchlist (é a lista de para ver de um serviço), lista curada (é a do Criterion e dos festivais), coleção
+
+**Seguir** [follow, `follow`]:
+Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público.
+_Evitar_: amizade, adicionar
+
+**Feed** [feed, `Feed`]:
+O que chega de quem a Pessoa segue: as entradas públicas do Diário e as Listas públicas, das mais novas para as mais velhas. Notas de um Import e o que acontece nas Sessões nunca entram.
+_Evitar_: timeline, mural
+
+**Curtida** [heart, `heart`]:
+O coração que uma Pessoa dá a uma entrada do Diário ou a uma Lista de outra.
+_Evitar_: like, gostei (são Reações)
+
+**Comentário público** [public comment, `PublicComment`]:
+O que uma Pessoa escreve embaixo de uma entrada do Diário ou de uma Lista de outra, que o Perfil mostra a quem pode vê-la.
+_Evitar_: comentário (é o que um Presente diz no Feedback), resposta
+
+**Denúncia** [flag, `flag`]:
+O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Comentário público ou um Perfil que fere as regras.
+_Evitar_: relato (é o que o Dono diz do gosto de outra Pessoa), reclamação
+
+**Bloqueio** [block, `block`]:
+O que uma Pessoa faz para não ter mais contato com outra. Vale nos dois sentidos: nenhuma das duas vê o Perfil, o Diário, as Listas e os Comentários públicos da outra, nem a segue, curte ou comenta, e quem seguia a outra deixa de seguir.
+_Evitar_: silenciar, veto (é sobre filmes)
+
+**Oculto** [hidden, `hidden`]:
+O que um admin tirou de vista depois de uma Denúncia ou por conta própria. Some para todos, menos para quem o escreveu, que o vê com um aviso, e para os admins.
+_Evitar_: apagado, removido
 
 ## Sessão
 
@@ -28,7 +77,7 @@ _Evitar_: pedido, noite, rolê
 Sessão que saiu da lista, da Satisfação e do Histórico de apostas. Só um Dono entre os Presentes a exclui. Com Fatos da Sessão, ele escolhe entre Manter o gosto e Apagar tudo. Manter o gosto deixa o arquivo com `deleted_on`, e os Fatos que guardam o gosto continuam valendo com a Sessão como Fonte. Apagar tudo tira o arquivo, os Fatos da Sessão e o Já visto e o Declarado marcados no Cartaz, e deixa no lugar do arquivo o marcador `<id>.deleted`, que reserva o ID. O Link da Sessão avisa da exclusão nos dois casos (#370).
 
 **Link da Sessão** [session link, `sessionLink`]:
-O endereço que o Dono da Sessão compartilha com os Presentes. Cada Presente se identifica pelo nome e pode participar enquanto a Sessão estiver aberta, sem login. O link dá acesso aos filmes da versão atual e às interações da Sessão, sem expor o gosto das Pessoas (#180).
+O endereço que o Dono da Sessão compartilha com os Presentes. Cada Presente se identifica pelo nome e pode participar enquanto a Sessão estiver aberta, sem login. O link dá acesso aos filmes da versão atual e às interações da Sessão, sem expor o gosto das Pessoas, nem o de quem tem Perfil público (#180, mapa #459).
 
 **Convidado do link** [guest, `guests`, `joinSession`]:
 Quem entrou na Sessão pelo "Não estou na lista" do Link da Sessão: deu o nome, virou Pessoa no filmes-dados e Presente da Sessão, que é refeita com ela. A Sessão guarda o slug dela em `guests:`. Só ela, enquanto a Sessão está aberta e ela continua entre os Presentes, traz o próprio Letterboxd ou Trakt pelo link, sem o sim do Dono; o Dono pode tirá-la dos Presentes depois (#399).
@@ -231,7 +280,7 @@ Um dado guardado no banco, com Fonte e data. Ex.: Ana deu 4,5 a Paddington 2 em 
 _Evitar_: dado, sinal
 
 **Fonte** [source, `source`]:
-De onde um Fato veio: uma base pública, o export de uma Pessoa, uma resposta de questionário, uma descrição do Dono ou o Feedback de uma Sessão.
+De onde um Fato veio: uma base pública, o export de uma Pessoa, uma resposta de questionário, uma descrição do Dono, o Feedback de uma Sessão ou o Diário da própria Pessoa.
 _Evitar_: origem
 
 **Import** [import, `import`; tipo [kind: `letterboxd`, `letterboxd-rss`, `trakt`, `trakt-api`, `imdb`, `simkl`, `tvtime`]]:
@@ -327,6 +376,7 @@ _Evitar_: descrição, declarado
 
 **Review** [review, `review`]:
 Um sinal tirado de opiniões de terceiros, que não estão entre as Pessoas, como as tags de uma base pública ou quantos estranhos que gostaram de um filme gostaram de outro.
+_Evitar_: resenha (é o texto do Diário)
 
 **Vizinhos de gosto** [taste neighbors, `tasteNeighbors`]:
 Os usuários do MovieLens mais perto do gosto de uma Pessoa: os que, nos filmes que ela também viu, deram notas no mesmo percentil que as dela, cada um lido na própria escala. Quantos e com quantos filmes em comum ficam em `[taste_neighbors]` de `config/weights.toml`. O que eles deram a um Candidato é uma Review ("23 pessoas de gosto parecido deram 8,6 de 10 em média a este filme"), com Força pela régua: quantos o viram, quanto concordam e quanto dividem com ela.
