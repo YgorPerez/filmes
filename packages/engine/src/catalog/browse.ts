@@ -9,6 +9,10 @@
 
 import { Effect } from 'effect'
 import { resolvePerson } from '../people/people.ts'
+import { moodMembership } from '../recommendation/constraints/only-mood.ts'
+import { readMoods, resolveMoods, type Mood } from '../recommendation/moods.ts'
+import { Environment } from '../runtime/Environment.ts'
+import type { Weights } from '../runtime/Weights.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
@@ -25,6 +29,10 @@ export const BROWSE_LIMIT_MAX = 60
 export interface BrowseRequest {
   /** IMDb genres as `generos_imdb` names them ("Drama"): any of them. */
   readonly genres?: ReadonlyArray<string>
+  /** Climas of `moods.toml`, by name: a film of any of them, by the test of
+   * "Só de um Clima" (`only_mood`); conhecido and desconhecido keep the films
+   * above or below the `[popularity]` midpoint of the IMDb votes (#557). */
+  readonly moods?: ReadonlyArray<string>
   /** The first and the last year, both kept. */
   readonly since?: number
   readonly until?: number
@@ -83,6 +91,8 @@ export interface BrowseOptions {
   readonly genres: ReadonlyArray<BrowseOption>
   readonly countries: ReadonlyArray<BrowseOption>
   readonly languages: ReadonlyArray<BrowseOption>
+  /** The Climas' names, in `moods.toml`'s order (#557). */
+  readonly moods: ReadonlyArray<string>
 }
 
 /** The sort key of each order, never null, and its direction. */
@@ -124,13 +134,47 @@ const invalid = (message: string) => engineError('invalid_usage', message)
 const isCount = (n: number | undefined) =>
   n === undefined || (Number.isInteger(n) && n >= 0)
 
+interface Clause {
+  readonly sql: string
+  readonly params: ReadonlyArray<string | number>
+}
+
+/** A film of one of the Climas: the "Só de um Clima" test for those of tags
+ * and genres, and for those of popularity its IMDb votes above (conhecido)
+ * or below (desconhecido) the middle of the `[popularity]` log scale, where
+ * the Clima's pull changes sign. The squared votes against `low × high`
+ * keep the comparison in integers. */
+function moodClause(moods: ReadonlyArray<Mood>, weights: Weights): Clause {
+  const any: Clause[] = []
+  const membership = moods.filter((mood) => mood.popularity === null)
+  if (membership.length > 0) {
+    const { sql, params } = moodMembership(membership, weights)
+    any.push({ sql: `f.id IN (${sql})`, params })
+  }
+  const { votes_low: low, votes_high: high } = weights.popularity
+  for (const mood of moods.filter((m) => m.popularity !== null))
+    any.push({
+      sql: `f.votos * f.votos ${mood.popularity === 'known' ? '>' : '<'} ?`,
+      params: [low * high],
+    })
+  return {
+    sql: `(${any.map((clause) => clause.sql).join(' OR ')})`,
+    params: any.flatMap((clause) => clause.params),
+  }
+}
+
 /** The WHERE clause of the filters, with its parameters. */
 function filtersOf(
   request: BrowseRequest,
   person: string | null,
+  moods: Clause | null,
 ): { where: string[]; params: Array<string | number> } {
   const where: string[] = []
   const params: Array<string | number> = []
+  if (moods !== null) {
+    where.push(moods.sql)
+    params.push(...moods.params)
+  }
   const genres = request.genres ?? []
   if (genres.length > 0) {
     where.push(
@@ -186,12 +230,28 @@ function filtersOf(
   return { where, params }
 }
 
+/** The Climas' clause, or null with none asked. Fails `invalid_usage` on a
+ * name outside the vocabulary. */
+const moodsOf = (
+  names: ReadonlyArray<string> | undefined,
+): Effect.Effect<Clause | null, EngineError, Environment> =>
+  Effect.gen(function* () {
+    if (names === undefined || names.length === 0) return null
+    const { moods, warnings } = yield* resolveMoods(names)
+    if (warnings.length > 0) return yield* invalid(warnings.join(' '))
+    return moodClause(moods, (yield* Environment).weights)
+  })
+
 /** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
- * a negative minimum or a cursor that is not this sort's, and
- * `unknown_person` on a name of no one. */
+ * a negative minimum, a Clima outside the vocabulary or a cursor that is not
+ * this sort's, and `unknown_person` on a name of no one. */
 export const browseCatalog = (
   request: BrowseRequest,
-): Effect.Effect<BrowsePage, EngineError | SqliteError, Sqlite | DataStore> =>
+): Effect.Effect<
+  BrowsePage,
+  EngineError | SqliteError,
+  Sqlite | DataStore | Environment
+> =>
   Effect.gen(function* () {
     const sort = request.sort ?? 'votes'
     if (!BROWSE_SORTS.includes(sort))
@@ -218,8 +278,10 @@ export const browseCatalog = (
         ? (yield* resolvePerson(request.person ?? 'dono')).slug
         : null
 
+    const moods = yield* moodsOf(request.moods)
+
     const { key, desc } = SORT_KEY[sort]
-    const { where, params } = filtersOf(request, person)
+    const { where, params } = filtersOf(request, person, moods)
     const whereSql = where.length === 0 ? '' : `WHERE ${where.join(' AND ')}`
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
@@ -296,12 +358,13 @@ const options = (
 
 /** The values of the Galeria's filters that some film has, with how many:
  * the IMDb genres, the countries and the original languages, labelled in
- * Portuguese. */
+ * Portuguese, and the Climas. */
 export const browseOptions: Effect.Effect<
   BrowseOptions,
   EngineError | SqliteError,
-  Sqlite
+  Sqlite | Environment
 > = Effect.gen(function* () {
+  const moods = (yield* readMoods).map((mood) => mood.name)
   const sqlite = yield* Sqlite
   return yield* sqlite.read((db) =>
     Effect.gen(function* () {
@@ -324,7 +387,7 @@ export const browseOptions: Effect.Effect<
         `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
            FROM idiomas_originais GROUP BY idioma_id`,
       )
-      return { genres, countries, languages }
+      return { genres, countries, languages, moods }
     }),
   )
 })

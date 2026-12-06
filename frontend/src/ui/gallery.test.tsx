@@ -18,6 +18,7 @@ const OPTIONS: GalleryView['options'] = {
   ],
   countries: [{ id: 'Q155', label: 'Brasil', films: 30 }],
   languages: [{ id: 'Q5146', label: 'português', films: 28 }],
+  moods: ['leve', 'pra rir', 'assustador', 'conhecido'],
 }
 
 const GALLERY: GalleryView = {
@@ -151,6 +152,27 @@ describe('GalleryScreen', () => {
       genero: 'Drama',
       visto: 'nao',
     })
+  })
+
+  it('has the Climas as chips, checked by the address, that narrow the Galeria at once', async () => {
+    const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
+    render(
+      <GalleryScreen
+        gallery={GALLERY}
+        search={{ clima: 'leve' }}
+        onSearch={onSearch}
+      />,
+    )
+    const form = filters()
+    const chip = (name: string) =>
+      within(form).getByRole('checkbox', { name, hidden: true })
+
+    expect(chip('leve')).toHaveProperty('checked', true)
+    expect(chip('conhecido')).toHaveProperty('checked', false)
+    await userEvent.click(chip('assustador'))
+    expect(onSearch).toHaveBeenLastCalledWith({ clima: 'leve,assustador' })
+    await userEvent.click(chip('leve'))
+    expect(onSearch).toHaveBeenLastCalledWith({ clima: 'assustador' })
   })
 
   it('keeps the control the Dono changed, and starts over when the address changes elsewhere', async () => {
