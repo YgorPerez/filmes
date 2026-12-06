@@ -377,6 +377,52 @@ const countOf = (where: ReadonlyArray<string>, params: Params) =>
 const positionOf = (cursor: Cursor | null): Position | null =>
   cursor === null ? null : { key: cursor[1], id: cursor[2] }
 
+/** How a page of one order is fetched and its cursor written. */
+interface Pager {
+  readonly fetch: ReturnType<typeof rowsAfter>
+  readonly cursorOf: (at: Position, looked?: number) => string
+  readonly limit: number
+  readonly after: Cursor | null
+}
+
+/** A page of the plain order: the next `limit` films. */
+const plainPage = ({ fetch, cursorOf, limit, after }: Pager) =>
+  Effect.gen(function* () {
+    const rows = yield* fetch(positionOf(after), limit + 1)
+    const shown = rows.slice(0, limit)
+    const last = shown.at(-1)
+    return {
+      films: yield* filmsOf(shown),
+      next:
+        rows.length > limit && last !== undefined
+          ? cursorOf(last.position)
+          : null,
+    }
+  })
+
+/** A page under the streaming filter: the walk from the cursor on, and
+ * how far the pages looked. */
+const servicesPage = (
+  services: ReadonlySet<number>,
+  { fetch, cursorOf, limit, after }: Pager,
+) =>
+  Effect.gen(function* () {
+    const before = after?.length === 4 ? after[3] : 0
+    const reach = (yield* Environment).weights.watch_providers.reach
+    const walk = yield* walkServices(
+      services,
+      { limit, reach },
+      positionOf(after),
+      fetch,
+    )
+    const looked = before + walk.looked
+    return {
+      films: yield* filmsOf(walk.kept),
+      next: walk.next === null ? null : cursorOf(walk.next, looked),
+      streaming: { looked, stopped: walk.stopped },
+    }
+  })
+
 /** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
  * a negative minimum, a Clima outside the vocabulary, a service that is
  * not a TMDB provider id or a cursor that is not this sort's, and
@@ -395,45 +441,28 @@ export const browseCatalog = (
       request.seen !== undefined || request.onWatchlist === true
         ? (yield* resolvePerson(request.person ?? 'dono')).slug
         : null
-    const moods = yield* moodsOf(request.moods)
-    const { where, params } = filtersOf(request, person, moods)
-    const total = yield* countOf(where, params)
-    const fetch = rowsAfter(sort, where, params)
-    const cursorOf = (at: Position, looked?: number) =>
-      encodeCursor(
-        looked === undefined
-          ? [sort, at.key, at.id]
-          : [sort, at.key, at.id, looked],
-      )
-    if (services === null || !(yield* streamingOn)) {
-      const rows = yield* fetch(positionOf(after), limit + 1)
-      const shown = rows.slice(0, limit)
-      const last = shown.at(-1)
-      return {
-        films: yield* filmsOf(shown),
-        next:
-          rows.length > limit && last !== undefined
-            ? cursorOf(last.position)
-            : null,
-        total,
-        ...(services !== null && { warnings: yield* (yield* Run).warnings }),
-      }
-    }
-    const before = after?.length === 4 ? after[3] : 0
-    const walk = yield* walkServices(
-      services,
-      { limit, reach: (yield* Environment).weights.watch_providers.reach },
-      positionOf(after),
-      fetch,
+    const { where, params } = filtersOf(
+      request,
+      person,
+      yield* moodsOf(request.moods),
     )
-    const looked = before + walk.looked
-    return {
-      films: yield* filmsOf(walk.kept),
-      next: walk.next === null ? null : cursorOf(walk.next, looked),
-      total,
-      streaming: { looked, stopped: walk.stopped },
-      warnings: yield* (yield* Run).warnings,
+    const total = yield* countOf(where, params)
+    const pager: Pager = {
+      fetch: rowsAfter(sort, where, params),
+      cursorOf: (at, looked) =>
+        encodeCursor(
+          looked === undefined
+            ? [sort, at.key, at.id]
+            : [sort, at.key, at.id, looked],
+        ),
+      limit,
+      after,
     }
+    if (services === null) return { ...(yield* plainPage(pager)), total }
+    const page = (yield* streamingOn)
+      ? yield* servicesPage(services, pager)
+      : yield* plainPage(pager)
+    return { ...page, total, warnings: yield* (yield* Run).warnings }
   })
 
 const options = (

@@ -33,7 +33,7 @@ export interface BrowseStreaming {
   readonly stopped: boolean
 }
 
-export const STREAMING_OFF =
+const STREAMING_OFF =
   'O filtro de streaming não vale agora: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.'
 
 /** The asked services, each once, or null with none. Fails
@@ -91,6 +91,26 @@ export interface Walk<Row> {
 /** The films asked in one batch. */
 const BATCH = 24
 
+/** Looks at `rows` in order, keeping those `offers` put on one of
+ * `services`, until `room` are kept: the kept, how many were looked at,
+ * and whether some were left unlooked. */
+function scan<Row>(
+  rows: ReadonlyArray<Row>,
+  offers: ReadonlyArray<WatchProviders | null>,
+  services: ReadonlySet<number>,
+  room: number,
+) {
+  const kept: Row[] = []
+  let looked = 0
+  while (looked < rows.length && kept.length < room) {
+    const row = rows[looked]
+    if (row !== undefined && onService(offers[looked] ?? null, services))
+      kept.push(row)
+    looked += 1
+  }
+  return { kept, looked, left: looked < rows.length }
+}
+
 /** Walks the films after `from` (`fetch` gives up to `n` of them in the
  * order) and keeps those on one of `services`, until `limit` are kept or
  * `reach` were looked at. */
@@ -109,21 +129,16 @@ export const walkServices = <Row extends WalkRow, E, R>(
     while (more && kept.length < bounds.limit && looked < bounds.reach) {
       const n = Math.min(BATCH, bounds.reach - looked)
       const rows = yield* fetch(at, n)
-      more = rows.length === n
       const offers = yield* Effect.forEach(
         rows,
         (row) => tmdb.watchProviders(row.id),
         { concurrency: ON_DEMAND_CONCURRENCY },
       )
-      for (const [i, row] of rows.entries()) {
-        looked += 1
-        at = row.position
-        if (onService(offers[i] ?? null, services)) kept.push(row)
-        if (kept.length === bounds.limit) {
-          more ||= i < rows.length - 1
-          break
-        }
-      }
+      const batch = scan(rows, offers, services, bounds.limit - kept.length)
+      kept.push(...batch.kept)
+      looked += batch.looked
+      at = rows[batch.looked - 1]?.position ?? at
+      more = rows.length === n || batch.left
     }
     return {
       kept,
