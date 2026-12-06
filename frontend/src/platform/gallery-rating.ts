@@ -22,7 +22,7 @@ import {
 } from '#/content/gallery-rating'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
-import { galleryPage, type GalleryView } from './gallery'
+import { galleryPage, type GalleryPage } from './gallery'
 
 /** The logged-in Dono who rates: her Pessoa, and her name and e-mail for
  * the commit. */
@@ -41,8 +41,9 @@ export type RatingModeView =
       readonly self: boolean
       readonly rated: number
       readonly needed: number
-      /** Null when the engine cannot run here. */
-      readonly gallery: GalleryView | null
+      /** The page of the Galeria asked for; null when the engine cannot
+       * run here. */
+      readonly gallery: GalleryPage | null
     }
   | { readonly kind: 'refused'; readonly reason: 'dono' | 'pessoa' }
   | { readonly kind: 'unavailable' }
@@ -73,11 +74,13 @@ async function whose(
     : { kind: 'ok', progress }
 }
 
-/** The rating mode `search` asks for, as the Dono `viewer` sees it. */
+/** The rating mode `search` asks for, as the Dono `viewer` sees it, with
+ * the page of the Galeria after `cursor` (the first without one, #894). */
 export async function ratingModePage(
   engine: Engine,
   viewer: Viewer,
   search: RatingModeSearch,
+  cursor?: string,
 ): Promise<RatingModeView> {
   const found = await whose(engine, viewer, search.pessoa)
   if (found.kind === 'refused')
@@ -92,12 +95,10 @@ export async function ratingModePage(
     self: progress.person === viewer.person,
     rated: progress.rated,
     needed: progress.needed,
-    gallery: await galleryPage(
-      engine,
-      viewer.person,
-      unseenSearch(search),
-      progress.person,
-    ),
+    gallery: await galleryPage(engine, viewer.person, unseenSearch(search), {
+      subject: progress.person,
+      cursor,
+    }),
   }
 }
 
@@ -137,8 +138,11 @@ export async function rateModeAction(
 }
 
 /** The rating mode for the app, as the logged-in Dono sees it. */
-export const appRatingMode = (viewer: Viewer, search: RatingModeSearch) =>
-  ratingModePage(appEngine(), viewer, search)
+export const appRatingMode = (
+  viewer: Viewer,
+  search: RatingModeSearch,
+  cursor?: string,
+) => ratingModePage(appEngine(), viewer, search, cursor)
 
 /** Pronto for the app, as the logged-in Dono. */
 export const serveRateMode = async (request: Request) => {

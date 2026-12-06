@@ -13,12 +13,17 @@ const ALEX: RatingModeView = {
   self: false,
   rated: 0,
   needed: 20,
-  gallery: GALLERY_PAGE,
+  gallery: {
+    films: GALLERY_PAGE.films,
+    total: GALLERY_PAGE.total,
+    next: null,
+    options: GALLERY_PAGE.options,
+  },
 }
 
 const meta = {
   component: GalleryRatingScreen,
-  args: { view: ALEX, search: { pessoa: 'alex' } },
+  args: { view: ALEX, gallery: GALLERY_PAGE, search: { pessoa: 'alex' } },
   beforeEach: () => {
     try {
       window.localStorage.removeItem('filmes-galeria-nao-vi:alex')
