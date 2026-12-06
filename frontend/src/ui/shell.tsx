@@ -12,9 +12,10 @@ import { SHELL } from './shell.copy'
 
 // The app shell (DESIGN.md, Barra do topo e abas): the case-black top bar
 // with "filmes", the Catálogo search (#476) and the Dono's avatar, which
-// opens her menu (Operações for an admin, and Sair); on the phone the six tabs sit fixed at the bottom,
-// and from 900px they move up into the top bar. An admin also sees, under
-// the bar, the strip of a push that keeps failing. Under the page, the
+// opens her menu (Operações for an admin, and Sair); on the phone the six
+// tabs sit fixed at the bottom, and from 900px they move up into the top
+// bar, as icons with the current tab's name. An admin also sees, under the
+// bar, the strip of a push that keeps failing. Under the page, the
 // footer with the sources' credits (#292). Every Dono page sits in it;
 // `/entrar` and the Cartaz's MCP Apps view do not. The bar and the footer
 // share the page's column (720px, or 1040px for a `wide` page), so at the
@@ -94,10 +95,11 @@ function Tabs({ path, place }: { path: string; place: 'top' | 'bottom' }) {
               <a
                 href={tab.href}
                 aria-current={current ? 'page' : undefined}
+                title={bottom || current ? undefined : SHELL.items[tab.key]}
                 className={`flex items-center font-display no-underline ${
                   bottom
                     ? 'min-h-[54px] flex-col justify-center gap-0.75 pt-1.25 text-tab'
-                    : 'min-h-touch gap-xs rounded-nav-row pr-md pl-2xs text-control'
+                    : `min-h-touch gap-xs rounded-nav-row pl-2xs text-control ${current ? 'pr-md' : 'pr-2xs'}`
                 } ${
                   current
                     ? `font-bold ${bottom ? 'text-ink' : 'text-case-ink'}`
@@ -107,7 +109,11 @@ function Tabs({ path, place }: { path: string; place: 'top' | 'bottom' }) {
                 }`}
               >
                 <TabIcon icon={tab.icon} current={current} />
-                {SHELL.items[tab.key]}
+                {/* Six tabs do not fit the top bar's 720px with their
+                    names: there, only the current one shows it. */}
+                <span className={bottom || current ? undefined : 'sr-only'}>
+                  {SHELL.items[tab.key]}
+                </span>
               </a>
             </li>
           )

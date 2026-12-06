@@ -87,7 +87,10 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
       page.getByRole('region', { name: 'Perfil público' }),
     )
     await toggle.click()
-    await expect(notice(page)).toContainText('Seu Perfil está fechado')
+    // Meu gosto has the push card's status too (#582).
+    await expect(
+      notice(page).filter({ hasText: 'Seu Perfil está fechado' }),
+    ).toBeVisible()
     await expect(
       page.getByRole('switch', { name: 'Perfil público' }),
     ).not.toBeChecked()
