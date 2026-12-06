@@ -25,9 +25,10 @@ const FILMS = {
   imdb: NO_FILMS,
   simkl: NO_FILMS,
   tvtime: NO_FILMS,
+  csv: NO_FILMS,
 }
 /** No site left a film out (#348). */
-const NO_LEFT_OUT = { trakt: [], imdb: [], simkl: [], tvtime: [] }
+const NO_LEFT_OUT = { trakt: [], imdb: [], simkl: [], tvtime: [], csv: [] }
 
 const QUIM: PersonImportsView = {
   person: 'quim',
@@ -67,6 +68,7 @@ const QUIM: PersonImportsView = {
   imdb: { ratings: 0, watchlist: 0 },
   simkl: { ratings: 0, seen: 0, watchlist: 0 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  csv: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
   // The history's film has a Nota: no Já visto of its own (#274).
   films: { ...FILMS, trakt: { rated: 2, seen: 0, watchlist: 0 } },
   leftOut: NO_LEFT_OUT,
@@ -88,6 +90,7 @@ const EMPTY: PersonImportsView = {
   imdb: { ratings: 0, watchlist: 0 },
   simkl: { ratings: 0, seen: 0, watchlist: 0 },
   tvtime: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
+  csv: { ratings: 0, seen: 0, stated: 0, watchlist: 0 },
   films: FILMS,
 }
 
@@ -479,6 +482,47 @@ describe('PersonImportsScreen', () => {
     expect(alone.textContent).toContain('TV Time: 4 filmes')
     expect(alone.textContent).toContain(COPY.results.queued(1, 'tvtime'))
     expect(alone.textContent).not.toContain('Letterboxd')
+  })
+
+  it('counts another CSV, whose titles go to the queue too (#645)', () => {
+    show({
+      ...EMPTY,
+      imports: [
+        {
+          kind: 'csv',
+          file: 'imports/quim/csv-e1.json',
+          date: '2026-11-23',
+          original: 'planilha.csv',
+        },
+      ],
+      letterboxd: { ...QUIM.letterboxd, films: 1, queued: 1 },
+      films: { ...QUIM.films, csv: { rated: 2, seen: 0, watchlist: 0 } },
+      leftOut: {
+        ...QUIM.leftOut,
+        csv: [{ name: null, year: null, id: 'tt9099999' }],
+      },
+    })
+    const results = section(COPY.results.title)
+    expect(results.textContent).toContain('Outro CSV: 2 Notas')
+    expect(results.textContent).toContain(COPY.results.queued(1, 'csv'))
+    expect(results.textContent).not.toContain('Letterboxd')
+    expect(section(COPY.files.title).textContent).toContain('Outro CSV')
+  })
+
+  it('has the CSV mapper only with a previewer', () => {
+    show(EMPTY)
+    expect(screen.queryByRole('form', { name: 'Outro CSV' })).toBeNull()
+    cleanup()
+    render(
+      <PersonImportsScreen
+        slug="quim"
+        page={EMPTY}
+        refusal="pedido"
+        refusedIn="csv"
+        previewCsv={async () => ({ ok: false, message: '' })}
+      />,
+    )
+    expect(screen.getByRole('form', { name: 'Outro CSV' })).toBeTruthy()
   })
 
   it('says when no Pessoa has the name, or the engine cannot run', () => {

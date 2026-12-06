@@ -66,6 +66,9 @@ export interface LetterboxdRow {
   /** The tconst, when the export names it (the TV Time Liberator's): the
    * film needs no resolution. */
   readonly imdb?: string | null
+  /** Look first at the Catálogo's titles (`catalog-title.ts`): the
+   * generic CSV's rows (#645). */
+  readonly byCatalogTitle?: boolean
 }
 
 /** A stable id for the pair (Name, Year), even when two names make the
