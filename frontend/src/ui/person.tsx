@@ -160,6 +160,8 @@ type PersonScreenProps = {
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
   saved?: string
+  /** On Meu gosto, her own Programas (#635). */
+  programs?: ReactNode
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -186,6 +188,7 @@ export function PersonScreen({
   taste = null,
   editing,
   saved,
+  programs,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
@@ -216,6 +219,7 @@ export function PersonScreen({
                 trakt={trakt}
                 pending={pending}
                 taste={taste}
+                programs={programs}
               />
             </EditingItem>
           </ActionForms>
@@ -233,6 +237,7 @@ type PersonColumnsProps = {
   trakt: TraktState
   pending: number
   taste: TasteSummary | null
+  programs?: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -250,6 +255,7 @@ function PersonColumns({
   trakt,
   pending,
   taste,
+  programs,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -273,6 +279,7 @@ function PersonColumns({
             pending={pending}
             taste={taste}
             notes={notes}
+            programs={programs}
           />
         ) : (
           <>
@@ -307,6 +314,7 @@ function OwnColumns({
   pending,
   taste,
   notes,
+  programs,
 }: {
   slug: string
   page: PersonPage
@@ -314,6 +322,7 @@ function OwnColumns({
   pending: number
   taste: TasteSummary | null
   notes: ReactNode
+  programs?: ReactNode
 }) {
   return (
     <>
@@ -324,6 +333,7 @@ function OwnColumns({
       <div className={column}>
         <Contents page={page} />
         <Taste slug={slug} page={page} />
+        {programs}
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}
