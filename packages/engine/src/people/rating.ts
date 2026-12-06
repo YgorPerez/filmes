@@ -10,24 +10,18 @@
 import { Effect } from 'effect'
 import { genreInPortuguese } from '../catalog/genres.ts'
 import type { FilmRef } from '../catalog/search.ts'
-import { readRating } from '../data/rating.ts'
+import { resolvePerson } from './people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
-  dateOf,
   invalidUsage,
-  required,
-  savePersonAndSync,
-  writePerson,
   type PersonServices,
   type PersonWriteError,
   type WrittenBy,
 } from './actions.ts'
-import { targetLabel } from './facts.ts'
-import { resolvePerson } from './people.ts'
-import { addItem, type Person } from './Person.ts'
+import { writeSeenBatch } from './seen-batch.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
 /** Films in the Fila when the request names no limit, and the most it may. */
@@ -266,37 +260,10 @@ export interface PersonRateResult {
 export const personRate = (
   input: PersonRateInput,
 ): Effect.Effect<PersonRateResult, PersonWriteError, PersonServices> =>
-  Effect.gen(function* () {
-    if (input.ratings.length === 0)
-      return yield* invalidUsage('nenhuma nota para gravar')
-    const ratings = new Map<string, number>()
-    for (const { film, rating } of input.ratings) {
-      if (!film.startsWith('tt'))
-        return yield* invalidUsage(`não é um ID de filme (tt...): ${film}`)
-      ratings.set(film, (yield* readRating(`${rating}/10`)).rating)
-    }
-    return yield* writePerson(
-      input,
-      `pessoa notas ${input.person}: ${ratings.size}`,
-      (db) =>
-        Effect.gen(function* () {
-          let person: Person = yield* resolvePerson(input.person)
-          const date = yield* dateOf(undefined)
-          let added = 0
-          for (const [film, rating] of ratings) {
-            const label = yield* targetLabel(yield* required(db), film)
-            const result = yield* addItem(person, 'seen', {
-              date,
-              source: RATING_SCREEN_SOURCE,
-              target: film,
-              label,
-              rating,
-            })
-            person = result.person
-            if (result.added) added += 1
-          }
-          if (added > 0) yield* savePersonAndSync(db, person)
-          return { person: person.slug, added }
-        }),
-    )
-  })
+  input.ratings.length === 0
+    ? invalidUsage('nenhuma nota para gravar')
+    : writeSeenBatch(
+        { ...input, films: input.ratings },
+        RATING_SCREEN_SOURCE,
+        (count) => `pessoa notas ${input.person}: ${count}`,
+      )
