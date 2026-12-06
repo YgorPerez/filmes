@@ -48,6 +48,7 @@ import {
 } from './person-parts'
 import { MyStartSections, type MyStart } from './my-start'
 import { CompatibilitySection } from './person-compatibility'
+import { FavoritesSlip } from './person-favorites'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PERSON } from './person.copy'
@@ -160,6 +161,8 @@ type PersonScreenProps = {
   editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
   saved?: string
+  /** On Meu gosto, her own Programas (#635). */
+  programs?: ReactNode
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -186,6 +189,7 @@ export function PersonScreen({
   taste = null,
   editing,
   saved,
+  programs,
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
@@ -216,6 +220,7 @@ export function PersonScreen({
                 trakt={trakt}
                 pending={pending}
                 taste={taste}
+                programs={programs}
               />
             </EditingItem>
           </ActionForms>
@@ -233,6 +238,7 @@ type PersonColumnsProps = {
   trakt: TraktState
   pending: number
   taste: TasteSummary | null
+  programs?: ReactNode
 }
 
 /** From 900px, two columns in the order a phone reads them (#273): on
@@ -250,9 +256,19 @@ function PersonColumns({
   trakt,
   pending,
   taste,
+  programs,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
+  const favorites = (
+    <FavoritesSlip
+      slug={slug}
+      favorites={page.favorites}
+      own={own}
+      open={posted === 'favoritos' || undefined}
+      status={<SpotStatus id="favoritos" />}
+    />
+  )
   const notes = (
     <NotesAndCompatibility
       slug={slug}
@@ -272,11 +288,14 @@ function PersonColumns({
             start={start}
             pending={pending}
             taste={taste}
+            favorites={favorites}
             notes={notes}
+            programs={programs}
           />
         ) : (
           <>
             <div className={column}>
+              {favorites}
               <Taste slug={slug} page={page} />
             </div>
             <div className={column}>
@@ -306,24 +325,30 @@ function OwnColumns({
   start,
   pending,
   taste,
+  favorites,
   notes,
+  programs,
 }: {
   slug: string
   page: PersonPage
   start?: MyStart
   pending: number
   taste: TasteSummary | null
+  favorites: ReactNode
   notes: ReactNode
+  programs?: ReactNode
 }) {
   return (
     <>
       <div className={column}>
         <Glance page={page} start={start} pending={pending} taste={taste} />
+        {favorites}
         {notes}
       </div>
       <div className={column}>
         <Contents page={page} />
         <Taste slug={slug} page={page} />
+        {programs}
         {/* The connector and the skipped steps go right, so the two
             columns end near each other on a desktop (#274). */}
         {start && <MyStartSections start={start} person={slug} />}

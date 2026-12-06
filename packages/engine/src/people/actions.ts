@@ -48,6 +48,7 @@ import {
   vetoId,
   type StatementTable,
 } from './facts.ts'
+import { favoritesOf, type FavoriteJson } from './favorites.ts'
 import { personTasteAnalysis, type TasteAnalysis } from './taste-analysis.ts'
 import {
   createPerson,
@@ -163,6 +164,8 @@ export interface PersonView extends PersonSummary {
   readonly seen: readonly SeenJson[]
   readonly openQuestions: readonly OpenQuestionJson[]
   readonly imports: readonly unknown[]
+  /** Her Favoritos (#660), in her order; none without a database. */
+  readonly favorites: readonly FavoriteJson[]
   /** Null without a database, with the `warning`. */
   readonly ratings: readonly RatingJson[] | null
   /** Only when requested and enough films have a leave-one-out prediction. */
@@ -418,7 +421,12 @@ export const personView = (
     const env = yield* Environment
     const path = yield* env.path('database')
     if (!(yield* Effect.sync(() => existsSync(path))))
-      return { ...view, ratings: null, warning: NO_DATABASE_WARNING }
+      return {
+        ...view,
+        favorites: [],
+        ratings: null,
+        warning: NO_DATABASE_WARNING,
+      }
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const imported = yield* importedStated(db, slug, today)
@@ -431,6 +439,7 @@ export const personView = (
         return {
           ...view,
           stated: [...stated, ...imported],
+          favorites: yield* favoritesOf(db, slug),
           ratings: yield* ratingsOf(db, slug),
           ...(predictionError !== null && { predictionError }),
           ...(tasteAnalysis !== null && { tasteAnalysis }),

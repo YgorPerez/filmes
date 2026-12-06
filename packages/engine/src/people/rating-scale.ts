@@ -5,9 +5,18 @@
 
 import { Effect } from 'effect'
 import { ratingScale, type RatingScale } from '../evidence/ruler.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import { Environment } from '../runtime/Environment.ts'
+import type { EngineError } from '../runtime/EngineError.ts'
 import type { Weights } from '../runtime/Weights.ts'
-import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type Connection,
+  type Row,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
 import { num } from '../sqlite/row.ts'
+import { resolvePerson } from './people.ts'
 
 const OWN = `
 SELECT nota, count(*) AS quantidade FROM notas_vigentes
@@ -45,4 +54,24 @@ export const readRatingScale = (
       yield* db.all('SELECT nota, quantidade FROM notas_movielens'),
     )
     return ratingScale(own, population, weights.rating_percentile)
+  })
+
+export interface FewRatingsRequest {
+  /** Slug, name or alias; "dono" is the Dono. */
+  readonly person: string
+}
+
+/** Whether the Pessoa has fewer Notas of her own than `[rating_percentile]
+ * min_ratings` (`hasFewRatings`): the home leaves her Prateleiras out. */
+export const fewRatings = (
+  request: FewRatingsRequest,
+): Effect.Effect<
+  boolean,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
+  Effect.gen(function* () {
+    const { slug } = yield* resolvePerson(request.person)
+    const { weights } = yield* Environment
+    return yield* (yield* Sqlite).read((db) => hasFewRatings(db, slug, weights))
   })

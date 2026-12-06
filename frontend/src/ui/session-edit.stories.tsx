@@ -50,3 +50,6 @@ export const Told: Story = {
 }
 
 export const Absent: Story = { args: { page: 'absent' } }
+
+/** "Salvar como Programa" went through (#635). */
+export const ProgramSaved: Story = { args: { programSaved: true } }
