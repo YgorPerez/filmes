@@ -77,7 +77,7 @@ const input = z.object({
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
         'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
-          'watchlist_add (pôr na lista do filmes) ou watchlist_remove (tirar da lista do filmes)',
+        'watchlist_add (pôr na lista do filmes) ou watchlist_remove (tirar da lista do filmes)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
