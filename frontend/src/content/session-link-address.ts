@@ -34,7 +34,11 @@ export function sessionLinkHome({
 
 /** The pages under the link a name can lead to, keeping the page the
  * link asked for (#275). */
-const CHILDREN = new Set(['/participar/votar', '/participar/perguntas'])
+const CHILDREN = new Set([
+  '/participar/votar',
+  '/participar/perguntas',
+  '/participar/indicar',
+])
 
 /** The page the link asked for: one of its child pages, else the names. */
 export function askedLinkPage(pathname: string): string {

@@ -1,0 +1,45 @@
+import { searchParam } from './catalog-search'
+import { sessionLinkSearch } from './session-link-address'
+
+// The Indicação's address (#506), `/participar/indicar`, shared by the
+// pages and the server, so nothing here imports the engine.
+
+/** `/participar/indicar`, with the link's key and the chosen Presente. */
+export function nominatePath(
+  session: string,
+  token: string,
+  person: string,
+): string {
+  const query = new URLSearchParams({
+    sessao: session,
+    chave: token,
+    presente: person,
+  })
+  return `/participar/indicar?${query}`
+}
+
+/** The page's search: the link's, the film search (`buscar`), why the
+ * engine refused the film (`recusa`, as it said it) and `erro` when the
+ * nomination failed for another reason. */
+export const nominateSearch = (search: Record<string, unknown>) => ({
+  ...sessionLinkSearch(search),
+  buscar: searchParam(search.buscar),
+  recusa:
+    typeof search.recusa === 'string' && search.recusa !== ''
+      ? search.recusa.slice(0, 300)
+      : undefined,
+  erro: search.erro === 1 || search.erro === '1' ? (1 as const) : undefined,
+})
+
+export type NominateSearch = ReturnType<typeof nominateSearch>
+
+/** The Indicação of the link `sessionLink` as `person`: the Dono's, from
+ * her Cartaz. The link opens it as her only while she is logged in. */
+export function ownNominatePath(sessionLink: string, person: string): string {
+  const query = new URL(sessionLink).searchParams
+  return nominatePath(
+    query.get('sessao') ?? '',
+    query.get('chave') ?? '',
+    person,
+  )
+}

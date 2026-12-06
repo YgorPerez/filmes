@@ -195,7 +195,7 @@ async function shownTitles(
 /** One Session's Votos and redo at a time, in this process. */
 const queues = new Map<string, Promise<unknown>>()
 
-function oneAtATime<A>(session: string, task: () => Promise<A>): Promise<A> {
+export function oneAtATime<A>(session: string, task: () => Promise<A>): Promise<A> {
   const run = (queues.get(session) ?? Promise.resolve()).then(task, task)
   const settled = run.catch(() => undefined)
   queues.set(session, settled)
