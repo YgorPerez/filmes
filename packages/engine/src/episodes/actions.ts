@@ -90,7 +90,7 @@ const episodeJson = (row: Row): EpisodeJson => {
 }
 
 /** The show's episodes in watching order: seasons from 1, numbered. */
-const orderedEpisodes = (db: Connection, show: string) =>
+export const orderedEpisodes = (db: Connection, show: string) =>
   Effect.map(
     db.all(
       `SELECT id, temporada, numero, titulo FROM episodios

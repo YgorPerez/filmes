@@ -61,6 +61,7 @@ function FeedbackRoute() {
       refusal={erro}
       search={data.search}
       film={'film' in data ? data.film : filme}
+      upTo={'upTo' in data ? data.upTo : undefined}
       nothing={'nothing' in data && data.nothing}
       draft={data.draft}
       note={data.noted ? nota : undefined}

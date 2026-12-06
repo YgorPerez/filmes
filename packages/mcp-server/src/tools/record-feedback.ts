@@ -38,7 +38,10 @@ export default defineTool({
     'pergunte só por quem faltou. Mostre o registro e só chame depois da confirmação do Dono. Para corrigir uma ' +
     'Sessão já contada, leia o que foi contado (`billboard`) e mande o Feedback inteiro de novo com `correct: true`: ' +
     'ele substitui o anterior, e o Trakt recebe só o que mudou. Se os Presentes mudaram ("o Teo não estava, era o Leo"), ' +
-    'mande também `attendees` com a lista inteira: quem saiu perde a reação, quem entrou pode reagir.',
+    'mande também `attendees` com a lista inteira: quem saiu perde a reação, quem entrou pode reagir. ' +
+    'Numa Sessão de séries, `film` é a Série de TV e `upTo` o episódio em que pararam (ID do IMDb do episódio): o motor ' +
+    'marca, para cada Presente, do episódio seguinte ao mais adiantado que todos já viram até ele; sem `upTo`, só esse ' +
+    'primeiro. A Nota de cada um vira a nota do último episódio, não Nota da série. Pergunte até qual episódio viram.',
   input: z
     .object({
       session: sessionId(
@@ -50,6 +53,13 @@ export default defineTool({
         .optional()
         .describe(
           'Filme escolhido: título (pode levar o ano entre parênteses) ou ID',
+        ),
+      upTo: z
+        .string()
+        .regex(/^tt\d+$/, 'o ID do IMDb do episódio, tt...')
+        .optional()
+        .describe(
+          'só com uma Série de TV escolhida: o episódio (tt...) em que pararam',
         ),
       nothing: z
         .boolean()
@@ -120,9 +130,18 @@ export default defineTool({
       message: 'mande film ou nothing: true, um dos dois',
       path: ['film'],
     }),
-  run: ({ session, film, correct, attendees, ratings = [], reports = [] }) => {
+  run: ({
+    session,
+    film,
+    upTo,
+    correct,
+    attendees,
+    ratings = [],
+    reports = [],
+  }) => {
     const feedback = recordFeedback({
       session,
+      ...(upTo !== undefined && { upTo }),
       ...(correct === true && { correct }),
       ...(attendees !== undefined && { attendees }),
       film: film ?? null,
