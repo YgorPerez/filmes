@@ -162,9 +162,7 @@ describe('the tag search', () => {
       film(out, 'Dia de Feira').filmLines.filter((l) =>
         l.text.startsWith('tag:'),
       ),
-    ).toEqual([
-      expect.objectContaining({ text: 'tag: de inimigos a amantes' }),
-    ])
+    ).toEqual([expect.objectContaining({ text: 'tag: de inimigos a amantes' })])
     expect((await fixture.ok(searchTags({ query: 'writers' }))).tags).toEqual([
       expect.objectContaining({ name: 'writers', label: null }),
     ])
