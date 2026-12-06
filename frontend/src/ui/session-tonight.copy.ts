@@ -35,3 +35,14 @@ export const TONIGHT = {
   /** Todos toparam (#647): a film every Presente sent a yes to. */
   allYes: (title: string) => `Todos toparam ${title}`,
 } as const
+
+/** Surpreenda-me (#652): a film drawn from the Session's list. */
+export const SURPRISE = {
+  ask: 'Surpreenda-me',
+  heading: 'Surpresa',
+  how: 'Sorteado da lista da Sessão; o começo dela sai mais.',
+  other: 'Outro',
+  drop: 'Deixa pra lá',
+  done: 'Todos os filmes da lista já saíram no sorteio.',
+  again: 'Sortear de novo',
+} as const
