@@ -283,6 +283,10 @@ genome_tags = 15
 genome_tags_considered = 40
 # Tags do MovieLens da referência que buscam filmes: as de mais peso (TF-IDF).
 movielens_tags = 20
+# Com o Parecido, a pontuação da Regra ganha este peso vezes a Parecença com a
+# referência mais parecida, como o bônus do Clima (#534): a Parecença também
+# ordena, não só filtra.
+order_weight = 0.3
 
 [similar.weight]
 # Parecença de 0 a 1: soma destes pesos vezes a parecença de cada fonte (0 a 1).

@@ -171,6 +171,7 @@ export const Weights = Schema.Struct({
     genome_tags: Count,
     genome_tags_considered: Count,
     movielens_tags: Count,
+    order_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     /** By similarity source, in file order. */
     weight: Schema.Record(Schema.String, Weight),
   }),
