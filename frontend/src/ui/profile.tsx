@@ -12,8 +12,8 @@ import { PROFILE } from './profile.copy'
 // (or that she does not remember), her Nota, whether she saw it again and
 // her Resenha, folded when it has a Spoiler. What the engine gives is
 // already what the visitor may see (the Visibilidade). Two slots wait for
-// the tickets that fill them: the follow button (#597) under the name and
-// her Listas (#595) after the Diário.
+// the tickets that fill them: the follow button (#599) under the name and
+// her Listas (#596) after the Diário.
 
 /** A page of her Diário, as the route has it. */
 export type ProfileDiary = {
@@ -30,9 +30,9 @@ export function ProfileScreen({
 }: {
   profile: PublicProfile
   diary: ProfileDiary
-  /** The follow button, once #597 lands. */
+  /** The follow button, once #599 lands. */
   follow?: ReactNode
-  /** Her public Listas, once #595 lands. */
+  /** Her public Listas, once #596 lands. */
   lists?: ReactNode
 }) {
   const { counts } = PROFILE
