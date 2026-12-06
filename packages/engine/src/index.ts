@@ -349,8 +349,8 @@ export {
   type GroupChosenFilm,
   type GroupStats,
   type GroupStatsRequest,
+  type GroupPeriod,
   type GroupSwap,
-  type StatsPeriod,
 } from './stats/group/group-stats.ts'
 export type { StatsCount } from './stats/group/tally.ts'
 export {
@@ -861,3 +861,12 @@ export type {
   TasteFilm,
   TasteItem,
 } from './people/taste-analysis.ts'
+export {
+  personStats,
+  type PersonStats,
+  type PersonStatsRequest,
+} from './stats/person-stats.ts'
+export type { FilmSet, StatsPeriod } from './stats/film-set.ts'
+export type { StatsTotals } from './stats/sections/totals.ts'
+export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'
+export type { StatsDecade } from './stats/sections/decades.ts'
