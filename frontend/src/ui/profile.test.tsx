@@ -60,6 +60,8 @@ describe('ProfileScreen', () => {
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([
+      ['2 seguidores', '/u/ana/seguidores'],
+      ['segue 3', '/u/ana/seguindo'],
       ['Mais recentes', '/u/ana'],
       ['Anteriores', '/u/ana?pagina=3'],
     ])
