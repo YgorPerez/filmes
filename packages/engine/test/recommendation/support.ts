@@ -2,10 +2,11 @@
 // edge prints it, the same against the output recorded for the test
 // (`expected.ts`), and a weights file with one value changed.
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'vite-plus/test'
 import {
+  rebuild,
   recommend,
   type Recommendation,
   type RecommendedFilm,
@@ -102,3 +103,21 @@ export const evidenceOf = (
 export const withoutPosterWarning = (
   warnings: ReadonlyArray<string>,
 ): string[] => warnings.filter((w) => !w.startsWith('TMDB '))
+
+/** Rebuilds the fixture over a catalog copy with the six films of
+ * `tests/fixture/model_tags` (`model-tags.test.ts`). */
+export const addModelTags = async (fixture: Fixture): Promise<void> => {
+  const catalog = join(fixture.root, 'catalog')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  for (const file of ['filmes.csv', 'generos_imdb.csv', 'tags_do_modelo.csv']) {
+    const csv = readFileSync(
+      join(ROOT, 'tests/fixture/model_tags', file),
+      'utf8',
+    )
+    appendFileSync(
+      join(catalog, file),
+      file === 'tags_do_modelo.csv' ? csv : csv.slice(csv.indexOf('\n') + 1),
+    )
+  }
+  await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
+}

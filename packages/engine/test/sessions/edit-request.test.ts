@@ -225,6 +225,7 @@ describe('editSessionRequest', () => {
       moods: ['leve'],
       maxDuration: 130,
       noSlow: true,
+      tags: ['enemies to lovers'],
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })
@@ -239,6 +240,7 @@ describe('editSessionRequest', () => {
       count: 10,
       maxDuration: 130,
       noSlow: true,
+      tags: ['enemies to lovers'],
       similar: [ESCREVER_CARTAS],
       seriesOrder: 'all',
     })

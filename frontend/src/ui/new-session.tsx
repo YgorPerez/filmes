@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import {
   DEFAULT_KIND_CHOICE,
   DEFAULT_SERIES_ORDER_CHOICE,
@@ -19,6 +19,11 @@ import type {
   RequestOptions,
   SessionPreset,
 } from '#/platform/sessions'
+import { searchTagsFor } from '#/content/tag-search'
+import { seedLoaders } from '#/content/seed-grid'
+import { DjPanel, DjSummary, usePanel } from './dj-panel'
+import { SeedGrid, useSeedGrid } from './seed-grid'
+import { startingTags } from './tag-chips'
 import { ImportsFrame } from './imports'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
@@ -342,8 +347,8 @@ function presetSummary(fields: SessionPreset['fields']): string {
 }
 
 /** The night the form asks for so far, as the shelf label would say it:
- * who ("você", "vocês dois"), the duration, the Climas and the
- * Restrições. */
+ * who ("você", "vocês dois"), the duration and the Restrições; the
+ * Climas go on the Painel's line (#493). */
 function nightOf(data: FormData, options: RequestOptions): string[] {
   const people = data.getAll('presentes').map(String)
   const one = options.people.find((p) => p.person === people[0])
@@ -359,7 +364,6 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
     who,
     data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,
     durationOf(Number(data.get('duracao'))),
-    ...data.getAll('climas').map(String),
     ...limitsOf(data),
   ].filter((item): item is string => item !== null)
 }
@@ -447,18 +451,30 @@ const startingFields = (
 
 /** The night the form asks for so far, kept as the Dono changes it: on
  * the bar by Recomendar (#272). */
-function useNight(options: RequestOptions) {
+function useNight(options: RequestOptions, asked: Asked) {
   const [night, setNight] = useState<string[] | null>(null)
-  const listen = (event: FormEvent<HTMLFormElement>) =>
-    setNight(nightOf(new FormData(event.currentTarget), options))
-  // What the form starts with, once it is in the page.
-  const start = useCallback(
-    (form: HTMLFormElement | null) => {
-      if (form) setNight(nightOf(new FormData(form), options))
+  const [moods, setMoods] = useState<readonly string[]>(asked.moods ?? [])
+  const [attendees, setAttendees] = useState<readonly string[]>([])
+  const read = useCallback(
+    (form: HTMLFormElement) => {
+      const data = new FormData(form)
+      setNight(nightOf(data, options))
+      setMoods(data.getAll('climas').map(String))
+      const people = data.getAll('presentes').map(String)
+      setAttendees((now) => (now.join() === people.join() ? now : people))
     },
     [options],
   )
-  return { night, listen, start }
+  const listen = (event: FormEvent<HTMLFormElement>) =>
+    read(event.currentTarget)
+  // What the form starts with, once it is in the page.
+  const start = useCallback(
+    (form: HTMLFormElement | null) => {
+      if (form) read(form)
+    },
+    [read],
+  )
+  return { night, moods, attendees, listen, start }
 }
 
 type NewSessionFormProps = {
@@ -495,7 +511,23 @@ function NewSessionForm({
   const live = useHydrated()
   const { refused, alert, onSubmit, busy, failed } = useRequestPost(refusal)
   const films = useChosenFilms(similar)
-  const { night, listen, start } = useNight(options)
+  const {
+    night,
+    moods,
+    attendees: present,
+    listen,
+    start,
+  } = useNight(options, asked)
+  const grid = useSeedGrid({
+    attendees: present,
+    chosen: films.chosen,
+    take: films.take,
+    drop: films.drop,
+    loaders: seedLoaders,
+  })
+  const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
+    startingTags(asked, options.popularTags),
+  )
   return (
     <form
       ref={start}
@@ -524,7 +556,16 @@ function NewSessionForm({
       <AttendeeOptions people={options.people} selected={asked.attendees} />
       <Kind asked={asked} />
       <Presets presets={options.presets} busy={busy} />
-      <Moods moods={options.moods} asked={asked} />
+      <DjPanel
+        id="painel"
+        sliders={options.sliders}
+        moods={options.moods}
+        chosen={asked.moods}
+        tags={{ popular: options.popularTags, search: searchTagsFor }}
+        panel={panel}
+        live={live}
+        seeds={live && <SeedGrid {...grid} chosen={films.chosen} />}
+      />
       <Duration maxDuration={asked.maxDuration} />
       <div className="flex flex-col gap-sm">
         <Similar
@@ -536,7 +577,17 @@ function NewSessionForm({
         />
         <Details options={options} asked={asked} refused={refused} />
       </div>
-      <RecommendBar night={night} busy={busy} />
+      <RecommendBar night={night} busy={busy}>
+        <DjSummary
+          panel="painel"
+          sliders={options.sliders}
+          steps={panel.steps}
+          moods={moods}
+          tags={panel.chips.chips}
+          similar={films.chosen.map((film) => film.label ?? film.id)}
+          onOpen={live ? panel.onOpen : undefined}
+        />
+      </RecommendBar>
     </form>
   )
 }
@@ -610,19 +661,25 @@ function Details({
 function RecommendBar({
   night,
   busy,
+  children,
 }: {
   night: readonly string[] | null
   busy: string | null
+  /** The Painel's line, above the rest (#493). */
+  children: ReactNode
 }) {
   const { form } = SESSIONS
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
-      <p className="min-w-0 font-display text-label text-ink-2 uppercase">
-        {night?.join(' · ')}
-      </p>
-      <Submit variant="primary" disabled={busy !== null} className="shrink-0">
-        {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
-      </Submit>
+    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+      {children}
+      <div className="flex items-center justify-between gap-md">
+        <p className="min-w-0 font-display text-label text-ink-2 uppercase">
+          {night?.join(' · ')}
+        </p>
+        <Submit variant="primary" disabled={busy !== null} className="shrink-0">
+          {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
+        </Submit>
+      </div>
     </div>
   )
 }

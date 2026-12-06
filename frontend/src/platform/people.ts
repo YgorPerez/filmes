@@ -66,7 +66,8 @@ import {
 } from '#/content/person-create'
 import type { CatalogScope } from '#/content/catalog-search'
 import { personPath } from '#/content/paths'
-import { catalogSearch } from './catalog-search'
+import { catalogSearch, tagSearch } from './catalog-search'
+import { seedExpansion, seedTiles } from './seed-grid'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
@@ -722,3 +723,15 @@ export const servePersonCreate = (request: Request) => {
  * Pessoa page's first, and Nova Sessão's and Feedback's. */
 export const appCatalogSearch = (query: string, scope: CatalogScope) =>
   catalogSearch(appEngine().run, query, scope)
+
+/** The tag picker's search for Nova Sessão (#588). */
+export const appTagSearch = (query: string) => tagSearch(appEngine().run, query)
+
+/** The Grade de sementes for Nova Sessão (#499). */
+export const appSeedTiles = (request: Parameters<typeof seedTiles>[1]) =>
+  seedTiles(appEngine().run, request)
+
+/** The 3 tiles a picked tile opens (#499). */
+export const appSeedExpansion = (
+  request: Parameters<typeof seedExpansion>[1],
+) => seedExpansion(appEngine().run, request)

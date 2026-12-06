@@ -6,6 +6,8 @@
 // id from the page it lands on. `E2E_SCREENSHOTS=<folder>` saves a capture
 // of each screen.
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   billboardModel,
   castVotes,
@@ -23,6 +25,7 @@ import {
 } from '@playwright/test'
 import {
   tab,
+  engineRoot,
   engineRun,
   expect,
   loginAs,
@@ -35,10 +38,28 @@ import {
 const ask = (page: Page) =>
   page.getByRole('button', { name: 'Recomendar' }).click()
 
-/** The id of the Session whose page is open. */
-/** A Clima asked, apart from the same chip under "Nada de" (#346). */
+/** A Clima asked, apart from the same chip under "Nada de" (#346); in
+ * the Painel (#493), which on a phone is a sheet. */
 const mood = (page: Page, name: string) =>
-  page.getByRole('region', { name: 'Clima' }).getByRole('checkbox', { name })
+  page
+    .getByRole('group', { name: 'Clima', exact: true, includeHidden: true })
+    .getByRole('checkbox', { name, includeHidden: true })
+
+/** Does `act` in the Painel: on a phone its line opens the sheet first,
+ * and Esc closes it after. */
+async function inPanel(page: Page, act: () => Promise<void>) {
+  const panel = page.locator('#painel')
+  const sheet = !(await panel.isVisible())
+  if (sheet) await page.getByRole('link', { name: /^Painel:/u }).click()
+  await act()
+  if (sheet) {
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+  }
+}
+
+const checkMood = (page: Page, name: string) =>
+  inPanel(page, () => mood(page, name).check())
 
 /** Nova Sessão once it has hydrated: the bar by Recomendar says the night
  * only then, and a click before it posts the form plainly. */
@@ -97,7 +118,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await page.getByRole('checkbox', { name: 'Iara' }).check()
-  await mood(page, 'leve').check()
+  await checkMood(page, 'leve')
   await page.getByText('Mais opções', { exact: true }).click()
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
   await page.getByLabel('Em uma frase', { exact: false }).fill('eu e a Iara')
@@ -149,7 +170,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
 
   // What the Dono set before "Ler" stays: the reading fills on top.
-  await mood(page, 'pra rir').check()
+  await checkMood(page, 'pra rir')
   const sentence =
     'eu e a Iara, algo leve, até 2h, tem criança de 7, nada lento, parecido com Reprise, com pipoca'
   await page.getByLabel('Em uma frase', { exact: false }).fill(sentence)
@@ -223,6 +244,102 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   const id = openedId(page)
   expect((await sessionFile(id))?.attendees).toEqual(['bruno', 'quim'])
   await snap(page, info, 'sessoes-aberta')
+})
+
+test('a step of the Painel goes into the Session’s version (#493)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the sheet is the phone’s')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const line = page.getByRole('link', { name: /^Painel:/u })
+  await expect(line).toHaveText('Tudo no padrão')
+  await inPanel(page, async () => {
+    const slider = page.getByRole('slider', {
+      name: 'Conhecido ↔ Desconhecido',
+    })
+    await slider.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Desconhecido')
+    await snap(page, info, 'sessoes-nova-painel')
+  })
+  await expect(line).toHaveText('Desconhecido')
+  await ask(page)
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
+})
+
+test('a tag the picker finds goes into the Session’s version (#588)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page
+    .getByRole('searchbox', { name: 'Subgênero ou tag' })
+    .fill('enemies')
+  await page.getByRole('button', { name: 'Pôr enemies to lovers' }).click()
+  await page
+    .getByRole('group', { name: 'Como enemies to lovers pesa' })
+    .getByRole('button', { name: 'só' })
+    .click()
+  await expect(page.getByRole('link', { name: /^Painel:/u })).toHaveText(
+    'só enemies to lovers',
+  )
+  await snap(page, info, 'sessoes-nova-tags')
+  await ask(page)
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  expect(file).toMatch(/only_tag[\s\S]*enemies to lovers/u)
+})
+
+test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const grid = page.getByRole('list', { name: 'Filmes como o de hoje' })
+  const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
+  await farol.click()
+  await expect(farol).toHaveAttribute('aria-pressed', 'true')
+  // The pick opens 3 similar tiles right after it; the second is one.
+  const second = grid.getByRole('listitem').nth(1).getByRole('button')
+  await second.click()
+  await expect(page.getByText('Sua escolha · 2')).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Painel:/u })).toContainText(
+    'parecidos com O Farol de Areia (2012) e ',
+  )
+  await snap(page, info, 'sessoes-nova-sementes')
+  const similar = (
+    await page.locator('input[name="parecido"]').inputValue()
+  ).split(',')
+  expect(similar).toHaveLength(2)
+  expect(similar[0]).toBe('tt9000101')
+  await ask(page)
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
+  )
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
+    'utf8',
+  )
+  for (const id of similar)
+    expect(file).toMatch(new RegExp(String.raw`similar[\s\S]*${id}`, 'u'))
 })
 
 /** Each project's Presente of its own, slug and name. */

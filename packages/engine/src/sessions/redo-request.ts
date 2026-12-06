@@ -4,13 +4,13 @@
 // Claude repeats the flags itself.
 //
 // It reads the current version: the Presentes, the Regra, the Climas, the
-// words, the maximum duration and each stored Restrição back into its
-// request field. Four stored Restrições are not repeated, because the
-// refazer brings them itself: the similar, the Série na ordem and Só o que
-// temos (`inherit`), and the out of session (on with any `session`). A
-// stored Restrição with no field (the legacy no_repeat) is left out, as the
-// Cartaz's top leaves it out. The count is the size of the current
-// Recomendação, so the screen keeps its size.
+// words, the maximum duration, the Painel's steps and each stored Restrição
+// back into its request field. Four stored Restrições are not repeated,
+// because the refazer brings them itself: the similar, the Série na ordem
+// and Só o que temos (`inherit`), and the out of session (on with any
+// `session`). A stored Restrição with no field (the legacy no_repeat) is
+// left out, as the Cartaz's top leaves it out. The count is the size of the
+// current Recomendação, so the screen keeps its size.
 
 import { Effect } from 'effect'
 import {
@@ -22,6 +22,7 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
+import type { Panel } from '../recommendation/panel.ts'
 import type { RuleName } from '../recommendation/rule.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
@@ -82,6 +83,12 @@ const fromStored = (
     case 'watchlist_only':
       request.watchlistOnly = true
       break
+    case 'tag':
+      request.tags = (stored['tags'] as unknown[]).map(String)
+      break
+    case 'only_tag':
+      request.onlyTags = (stored['tags'] as unknown[]).map(String)
+      break
   }
 }
 
@@ -113,6 +120,9 @@ export const sessionRedoRequest = (
     const max = numberOr(json(get(context, 'max_duration')))
     if (max !== undefined) request.maxDuration = max
     if (storedKind(context) === 'show') request.kind = 'show'
+    const panel = json(get(context, 'panel'))
+    if (typeof panel === 'object' && panel !== null && !Array.isArray(panel))
+      request.panel = panel as Panel
     const stored = json(get(context, 'constraints'))
     for (const item of Array.isArray(stored) ? stored : [])
       fromStored(request, item as StoredConstraint & Record<string, unknown>)

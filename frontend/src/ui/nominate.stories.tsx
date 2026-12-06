@@ -34,6 +34,7 @@ const FOUND = {
     people: [],
     genres: [],
     series: [],
+    shows: [],
   },
 }
 
@@ -78,7 +79,7 @@ export const NothingFound: Story = {
   args: {
     answer: {
       query: 'zzz',
-      found: { query: 'zzz', films: [], people: [], genres: [], series: [] },
+      found: { query: 'zzz', films: [], people: [], genres: [], series: [], shows: [] },
     },
   },
 }

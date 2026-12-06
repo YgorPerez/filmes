@@ -138,6 +138,29 @@ export {
 } from './recommendation/header.ts'
 export { readMoods, resolveMoods, type Mood } from './recommendation/moods.ts'
 export {
+  POPULAR_TAGS_LIMIT,
+  popularTags,
+  type PopularTag,
+  type PopularTagsRequest,
+} from './recommendation/popular-tags.ts'
+export {
+  searchTags,
+  TAG_SEARCH_LIMIT,
+  TAG_SEARCH_LIMIT_MAX,
+  type TagMatch,
+  type TagSearch,
+  type TagSearchRequest,
+  type TagSource,
+} from './recommendation/tag-vocabulary.ts'
+export {
+  panelSliders,
+  type Panel,
+  type PanelSlider,
+  type PanelStep,
+  type PanelStepNumber,
+  type SliderName,
+} from './recommendation/panel.ts'
+export {
   readPresets,
   type Preset,
   type PresetFields,
@@ -922,3 +945,15 @@ export {
   type UnmarkEpisodesInput,
   type UnmarkEpisodesResult,
 } from './episodes/actions.ts'
+export {
+  expandSeed,
+  SEED_EXPANSION,
+  SEED_GRID_SIZE,
+  SEED_PICKS_MAX,
+  seedGrid,
+  type ExpandSeedRequest,
+  type SeedGrid,
+  type SeedGridRequest,
+  type SeedTileOrigin,
+  type SeedTile,
+} from './recommendation/seed-grid.ts'

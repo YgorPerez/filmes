@@ -334,13 +334,15 @@ export const sessionVersions = (
   ]
 }
 
-/** The Aposta saved with a version's Recomendação, even if it moved on
- * the Cartaz. */
-export const storedBet = (version: YamlMapping): YamlMapping | undefined => {
+/** The Apostas saved with a version's Recomendação (one, or the
+ * Descoberta's share, #488), even if they moved on the Cartaz. */
+export const storedBets = (
+  version: YamlMapping,
+): ReadonlyArray<YamlMapping> => {
   const list = version.get('recommendation')
   return (isSequence(list) ? list : [])
     .filter(isMapping)
-    .find((film) => pyTruthy(film.get('bet') ?? false))
+    .filter((film) => pyTruthy(film.get('bet') ?? false))
 }
 
 const isTrue = Schema.is(Schema.Literal(true))
