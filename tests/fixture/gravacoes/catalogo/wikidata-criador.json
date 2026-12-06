@@ -1,0 +1,55 @@
+{
+    "head": {
+        "vars": [
+            "item",
+            "p",
+            "valor"
+        ]
+    },
+    "results": {
+        "bindings": [
+            {
+                "item": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q208048"
+                },
+                "p": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/prop/direct/P170"
+                },
+                "valor": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q2263"
+                }
+            },
+            {
+                "item": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q23572"
+                },
+                "p": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/prop/direct/P170"
+                },
+                "valor": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1151388"
+                }
+            },
+            {
+                "item": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q23572"
+                },
+                "p": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/prop/direct/P170"
+                },
+                "valor": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q503997"
+                }
+            }
+        ]
+    }
+}
