@@ -2,7 +2,14 @@
 // forms of `/moderacao/acao` (Denunciar, Bloquear, Desbloquear and the
 // admins' Ocultar, Manter and Ocultar perfil), the admins' queue, her
 // Bloqueados and the notice of what an admin hid.
-import { makeEngine, signIn, type Engine } from '@filmes/engine'
+import {
+  comment,
+  diaryAdd,
+  makeEngine,
+  publicComments,
+  signIn,
+  type Engine,
+} from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   useFixture,
@@ -208,6 +215,88 @@ describe('Denunciar and the admins’ queue', () => {
     expect(notAdmin.status).toBe(403)
     expect(location(unknown)).toBe('/meu-gosto?moderacao-erro=pedido')
     expect(await as(fixture, ana, (m) => flagsQueuePage(m))).toBeNull()
+  })
+})
+
+/** Ana's public entry, with Beto's comment on it. */
+const commented = async (fixture: Fixture) => {
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const beto = await signUp(fixture, 'beto', 'Beto')
+  const carla = await signUp(fixture, 'carla', 'Carla')
+  const byAna = { account: ana.account, owner: 'ana' }
+  const entry = await fixture.ok(
+    diaryAdd({ film: 'tt9000101', writeup: 'O farol.' }),
+    {},
+    byAna,
+  )
+  const said = await fixture.ok(
+    comment({ target: `diary:${entry.id}`, text: 'Chato demais.' }),
+    {},
+    { account: beto.account, owner: 'beto' },
+  )
+  return { ana, beto, carla, back: `/u/ana/diario/${entry.id}`, said }
+}
+
+describe('a Comentário público (#602)', () => {
+  it('Carla reports it from the entry’s page, which the queue names', async () => {
+    const fixture = useFixture()
+    const { carla, back, said } = await commented(fixture)
+    const dora = makeAdmin(fixture, await signUp(fixture, 'dora', 'Dora'))
+
+    const sent = await act(fixture, carla, {
+      acao: 'denunciar',
+      alvo: `comment:${said.id}`,
+      motivo: 'harassment',
+      voltar: back,
+    })
+
+    expect(location(sent)).toBe(`${back}?moderacao=denunciado#comentarios`)
+    expect(await as(fixture, dora, (m) => flagsQueuePage(m))).toEqual([
+      expect.objectContaining({
+        target: `comment:${said.id}`,
+        ownerName: 'Beto',
+        reporterName: 'Carla',
+      }),
+    ])
+  })
+})
+
+describe('an admin’s Ocultar of a Comentário público', () => {
+  it('an admin hides it at once, resolving its Denúncia; no one else may', async () => {
+    const fixture = useFixture()
+    const { carla, back, said } = await commented(fixture)
+    const dora = makeAdmin(fixture, await signUp(fixture, 'dora', 'Dora'))
+    await act(fixture, carla, {
+      acao: 'denunciar',
+      alvo: `comment:${said.id}`,
+      motivo: 'spam',
+    })
+    const hide = {
+      acao: 'ocultar-item',
+      alvo: `comment:${said.id}`,
+      motivo: 'harassment',
+      voltar: back,
+    }
+
+    const refused = await act(fixture, carla, hide)
+    const hidden = await act(fixture, dora, hide)
+
+    expect(refused.status).toBe(403)
+    expect(location(hidden)).toBe(`${back}?moderacao=item-ocultado#comentarios`)
+    expect(await as(fixture, dora, (m) => flagsQueuePage(m))).toEqual([])
+    const thread = (user: User) =>
+      fixture.ok(
+        publicComments({ target: said.target, viewer: user.owner.person }),
+        {},
+        { account: user.account, owner: user.owner.person },
+      )
+    expect((await thread(carla)).comments).toEqual([])
+    expect((await thread(dora)).comments).toEqual([
+      expect.objectContaining({
+        id: said.id,
+        hidden: { on: '2026-11-20', reason: 'Assédio' },
+      }),
+    ])
   })
 })
 

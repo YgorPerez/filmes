@@ -151,6 +151,7 @@ const NOTICES: Readonly<Record<ModerationAction['kind'], ModerationNotice>> = {
   hide: 'ocultado',
   dismiss: 'mantido',
   'profile-hide': 'perfil-ocultado',
+  'hide-target': 'item-ocultado',
 }
 
 async function run(
@@ -164,6 +165,8 @@ async function run(
       return moderation.block(action.handle)
     case 'unblock':
       return moderation.unblock(action.handle)
+    case 'hide-target':
+      return moderation.hide(action.target, FLAG_REASON_LABELS[action.reason])
     default:
       return decide(moderation, action)
   }
@@ -184,12 +187,18 @@ export async function moderationAction(
   const action = parseModeration(form)
   const back = moderationBack(form)
   if (action === undefined) return seeOther(`${back}?moderacao-erro=pedido`)
-  if ('id' in action && !poster.admin)
+  if (('id' in action || action.kind === 'hide-target') && !poster.admin)
     return new Response('Só para admin', { status: 403 })
   const answer: Answer =
     action.kind === 'block' || action.kind === 'unblock'
       ? { to: BLOCKED, notice: NOTICES[action.kind], hash: '#bloqueados' }
-      : { to: back, notice: NOTICES[action.kind] }
+      : {
+          to: back,
+          notice: NOTICES[action.kind],
+          // A comment's page lands back at its comments.
+          ...('target' in action &&
+            action.target.startsWith('comment:') && { hash: '#comentarios' }),
+        }
   const done = await run(moderation, action)
   if (done === 'gone') return seeOther(`${back}?moderacao-erro=sumiu`)
   if (done.exitCode !== 0)

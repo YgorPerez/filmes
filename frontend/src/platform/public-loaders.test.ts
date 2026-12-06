@@ -1,4 +1,4 @@
-// The public pages' loaders (#594, #596): a Perfil or a Lista the engine
+// The public pages' loaders (#594, #596, #602): a Perfil or a Lista the engine
 // says is unknown is the 404, an engine that cannot run is the error page,
 // and what it found is the page. The server functions are faked: their own
 // tests run the engine.
@@ -11,6 +11,7 @@ const answers = vi.hoisted(() => ({
   profile: null as unknown,
   list: null as unknown,
   follow: null as unknown,
+  reactions: null as unknown,
 }))
 
 vi.mock('#/content/profile', async (original) => ({
@@ -20,6 +21,9 @@ vi.mock('#/content/profile', async (original) => ({
 vi.mock('#/content/follows', async (original) => ({
   ...(await original<object>()),
   readFollowState: () => Promise.resolve(answers.follow),
+}))
+vi.mock('#/content/reactions', () => ({
+  readReactions: () => Promise.resolve(answers.reactions),
 }))
 vi.mock('#/content/lists', async (original) => ({
   ...(await original<object>()),
@@ -44,6 +48,7 @@ beforeEach(() => {
   answers.profile = null
   answers.list = null
   answers.follow = null
+  answers.reactions = null
 })
 
 describe('the Perfil’s loader', () => {
@@ -84,8 +89,14 @@ describe('the public Lista’s loader', () => {
     expect(await thrown(load())).toEqual(new Error('list unavailable'))
   })
 
-  it('gives the Lista', async () => {
-    answers.list = { list: { id: '0a1b2c3d4e' } }
-    expect(await load()).toEqual({ list: { id: '0a1b2c3d4e' } })
+  it('gives the Lista, with its reactions when it is public (#602)', async () => {
+    answers.reactions = { hearts: 1 }
+    answers.list = { list: { id: '0a1b2c3d4e', visibility: 'public' } }
+    expect(await load()).toEqual({
+      page: answers.list,
+      reactions: { hearts: 1 },
+    })
+    answers.list = { list: { id: '0a1b2c3d4e', visibility: 'private' } }
+    expect(await load()).toEqual({ page: answers.list, reactions: null })
   })
 })

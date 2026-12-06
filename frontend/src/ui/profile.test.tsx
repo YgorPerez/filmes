@@ -36,7 +36,12 @@ describe('ProfileScreen', () => {
     render(
       <ProfileScreen
         profile={PROFILE}
-        diary={{ page: 2, pages: 3, entries: [ENTRY] }}
+        diary={{
+          page: 2,
+          pages: 3,
+          entries: [ENTRY],
+          counts: { '2026-11-20-1': { hearts: 2, comments: 1 } },
+        }}
         follow={<button type="button">Seguir</button>}
         lists={<section aria-label="Listas" />}
       />,
@@ -53,6 +58,7 @@ describe('ProfileScreen', () => {
     expect(screen.getByLabelText('nota 7 de 10').textContent).toBe('7/10')
     expect(screen.getByText('revisto')).toBeTruthy()
     expect(screen.getByText('Dois.')).toBeTruthy()
+    expect(screen.getByText('2 curtidas · 1 comentário')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Listas' })).toBeTruthy()
     expect(
@@ -62,6 +68,8 @@ describe('ProfileScreen', () => {
     ).toEqual([
       ['2 seguidores', '/u/ana/seguidores'],
       ['segue 3', '/u/ana/seguindo'],
+      // The title opens the entry's page (#602).
+      ['O Farol de Areia', '/u/ana/diario/2026-11-20-1'],
       ['Mais recentes', '/u/ana'],
       ['Anteriores', '/u/ana?pagina=3'],
     ])

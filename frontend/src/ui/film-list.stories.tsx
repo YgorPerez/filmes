@@ -1,11 +1,14 @@
 // A Lista as anyone sees it (`/u/<handle>/lista/<id>`): numbered with
 // posters and notes, to another Pessoa who may copy it, to her with
-// "Editar", and empty; and the shelf of her Listas on the Perfil.
+// "Editar", empty, and with its Curtidas and comments (#602); and the
+// shelf of her Listas on the Perfil.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { FilmListJson } from '@filmes/engine'
 import { expect, within } from 'storybook/test'
 import { FilmListScreen, ListShelf } from './film-list'
 import { FILM_LIST } from './film-list.copy'
+import { Reactions } from './reactions'
+import { REACTIONS_DATA } from './reactions.fixture'
 import farol from './fixture-posters/tt9000101.svg?url'
 import milagres from './fixture-posters/tt9000601.svg?url'
 
@@ -89,6 +92,25 @@ export const Empty: Story = {
   args: { list: { ...LIST, items: [], description: null } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(FILM_LIST.empty)).toBeVisible()
+  },
+}
+
+/** A public Lista with its Curtidas and comments under the films. */
+export const WithReactions: Story = {
+  args: {
+    viewer: 'other',
+    reactions: (
+      <Reactions
+        data={{ ...REACTIONS_DATA, target: 'list:farois-1' }}
+        back="/u/ana/lista/farois-1"
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('region', { name: 'Curtidas e comentários' }),
+    ).toBeVisible()
   },
 }
 
