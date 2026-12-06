@@ -239,6 +239,21 @@ export default defineTool({
           'all ("só se viram todos os anteriores") ou off ("tanto faz"). Só com pedido do Dono. Com session, ' +
           'fica nos refazeres seguintes sem repetir; mudar no meio da Sessão vale para os filmes que entram e tira o mantido que não passa',
       ),
+    onlyOurs: z
+      .object({
+        services: z
+          .array(z.number().int().positive())
+          .describe(
+            'os ids dos provedores no TMDB (Netflix 8, Prime Video 119, Disney+ 337, Max 1899, Globoplay 307, ' +
+              'Apple TV+ 350, Paramount+ 531, Mubi 11); vazio, com session, tira o filtro que a Sessão trazia',
+          ),
+      })
+      .optional()
+      .describe(
+        '"só o que temos", "só na Netflix": fica só o filme que um dos serviços tem no Brasil por assinatura, ' +
+          'grátis ou com anúncios (aluguel e compra não contam). Filme sem dado do Brasil não se confirma e sai. ' +
+          'Sem a chave do TMDB, não vale e vem um aviso em warnings. Nunca afrouxa; com session, fica nos refazeres seguintes sem repetir',
+      ),
     noSimilar: z
       .boolean()
       .optional()
