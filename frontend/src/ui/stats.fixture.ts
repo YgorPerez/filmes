@@ -171,6 +171,7 @@ const BRUNO_CALENDAR: PersonStats['calendar'] = {
 /** Bruno: hundreds of films, Notas all over, every ranking filled. */
 export const FULL: StatsPage = {
   name: 'Bruno',
+  reviewYears: [2025, 2024],
   stats: {
     ...NOTHING,
     person: 'bruno',
@@ -247,6 +248,7 @@ export const FULL: StatsPage = {
 /** Quim: four films, two Notas: nothing has enough for "Maior nota". */
 export const FEW: StatsPage = {
   name: 'Quim',
+  reviewYears: [],
   stats: {
     ...NOTHING,
     person: 'quim',
@@ -268,11 +270,15 @@ export const FEW: StatsPage = {
 }
 
 /** Iara: nothing seen yet. */
-export const EMPTY: StatsPage = { name: 'Iara', stats: NOTHING }
+export const EMPTY: StatsPage = {
+  name: 'Iara',
+  stats: NOTHING,
+  reviewYears: [],
+}
 
 /** Bruno's 2025: a busy January, a streak, and a film seen twice. */
 export const YEAR: StatsPage = {
-  name: 'Bruno',
+  ...FULL,
   stats: {
     ...FULL.stats,
     period: { year: 2025 },
@@ -315,7 +321,7 @@ export const YEAR: StatsPage = {
 
 /** Bruno's 2023: no Assistida with a date. */
 export const EMPTY_YEAR: StatsPage = {
-  name: 'Bruno',
+  ...FULL,
   stats: {
     ...NOTHING,
     person: 'bruno',

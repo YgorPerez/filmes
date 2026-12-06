@@ -1,0 +1,36 @@
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { pathYear, readYearInReviewPage } from '#/content/year-in-review'
+import { UnknownPerson } from '#/ui/person'
+import { YearInReviewScreen } from '#/ui/year-in-review'
+
+// A Pessoa's Retrospectiva of a year (#624), from her Estatísticas. No
+// Pessoa with the slug, or a year not offered yet, is a 404.
+export const Route = createFileRoute(
+  '/_owner/pessoas/$pessoa/retrospectiva/$ano',
+)({
+  loader: async ({ params }) => {
+    const year = pathYear(params.ano)
+    if (year === null) throw notFound()
+    const page = await readYearInReviewPage({
+      data: { person: params.pessoa, year },
+    })
+    if (page === 'unknown') throw notFound()
+    return { page, year }
+  },
+  notFoundComponent: UnknownPerson,
+  component: YearInReviewRoute,
+})
+
+function YearInReviewRoute() {
+  const { pessoa } = Route.useParams()
+  const { owner } = Route.useRouteContext()
+  const { page, year } = Route.useLoaderData()
+  return (
+    <YearInReviewScreen
+      slug={pessoa}
+      own={pessoa === owner.person}
+      year={year}
+      page={page}
+    />
+  )
+}

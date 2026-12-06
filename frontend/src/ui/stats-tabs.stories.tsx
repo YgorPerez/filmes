@@ -1,4 +1,5 @@
-// The year tabs of the Estatísticas (#621): all time, a year, many years.
+// The year tabs of the Estatísticas (#621): all time, a year with and
+// without its Retrospectiva (#624), many years.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { StatsYearTabs } from './stats-tabs'
@@ -6,7 +7,12 @@ import { StatsYearTabs } from './stats-tabs'
 const meta = {
   component: StatsYearTabs,
   parameters: { layout: 'padded', axe: true },
-  args: { slug: 'bruno', years: [2022, 2024, 2025], current: null },
+  args: {
+    slug: 'bruno',
+    years: [2022, 2024, 2025],
+    current: null,
+    reviewYears: [2025, 2024, 2022],
+  },
 } satisfies Meta<typeof StatsYearTabs>
 
 export default meta
@@ -23,7 +29,19 @@ export const AllTime: Story = {
   },
 }
 
-export const AYear: Story = { args: { current: 2024 } }
+export const AYearWithItsRetrospectiva: Story = {
+  args: { current: 2024 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('link', { name: 'Retrospectiva de 2024 →' }),
+    ).toHaveAttribute('href', '/pessoas/bruno/retrospectiva/2024')
+  },
+}
+
+export const AYearWithoutRetrospectiva: Story = {
+  args: { current: 2025, reviewYears: [2024, 2022] },
+}
 
 export const ManyYears: Story = {
   args: {
