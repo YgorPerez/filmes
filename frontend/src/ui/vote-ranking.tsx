@@ -11,7 +11,7 @@ import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import { FilmSheet } from './film-sheet'
 import { NeverAgainButton } from './never-again'
-import { FilmCover } from './session-link'
+import { FilmCover } from './kit/film-cover'
 import type { Undone } from './vote-order'
 import { VOTES } from './session-votes.copy'
 
@@ -76,10 +76,8 @@ export function VoteRanking({
   drop: (id: string, to?: Undone) => void
   back: () => void
 }) {
-  const heading = useRef<HTMLHeadingElement>(null)
   const [open, setOpen] = useState<string | null>(null)
   const { rows, dragging, handle } = useDragRows(move)
-  useEffect(() => heading.current?.focus(), [])
   const sheet = films.find((f) => f.id === open)
   const onKey = (i: number) => (event: KeyboardEvent) => {
     const to =
@@ -90,21 +88,7 @@ export function VoteRanking({
   }
   return (
     <>
-      <div className="flex flex-col gap-xs">
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          className="font-display text-step-title"
-        >
-          {VOTES.rankTitle}
-        </h2>
-        <p className="text-meta text-ink-2">
-          <span className="pointer-fine:hidden">{VOTES.rankHint.touch}</span>
-          <span className="hidden pointer-fine:inline">
-            {VOTES.rankHint.keys}
-          </span>
-        </p>
-      </div>
+      <RankHeading />
       <ol aria-label={VOTES.rankList} className="flex flex-col">
         {films.map((film, i) => (
           <li
@@ -114,22 +98,7 @@ export function VoteRanking({
             }}
             className={`flex items-center gap-md border-b border-rule py-sm last:border-b-0 ${dragging === i ? 'bg-surface' : ''}`}
           >
-            <button
-              type="button"
-              onClick={() => setOpen(film.id)}
-              className="grid min-w-0 flex-1 cursor-pointer grid-cols-[48px_1fr] items-center gap-md text-left"
-            >
-              <FilmCover
-                poster={film.card?.poster ?? null}
-                title={film.title}
-                small
-                className="w-full"
-              />
-              <span className="min-w-0 font-display text-row-title text-balance">
-                <span className="text-ink-2 tabular-nums">{`${i + 1}.`}</span>{' '}
-                {film.title}
-              </span>
-            </button>
+            <RankFilm film={film} place={i + 1} onOpen={setOpen} />
             <button
               type="button"
               aria-label={VOTES.rankMove(film.title, i + 1, films.length)}
@@ -143,19 +112,7 @@ export function VoteRanking({
           </li>
         ))}
       </ol>
-      <div className="flex flex-wrap items-center gap-lg">
-        <button type="submit" className={buttonVariants()} disabled={sending}>
-          {sending ? VOTES.sending : VOTES.send}
-        </button>
-        <button
-          type="button"
-          onClick={back}
-          disabled={sending}
-          className={buttonVariants({ variant: 'link' })}
-        >
-          {VOTES.rankBack}
-        </button>
-      </div>
+      <RankFoot sending={sending} back={back} />
       {sheet && (
         <FilmSheet
           film={{
@@ -176,6 +133,75 @@ export function VoteRanking({
         </FilmSheet>
       )}
     </>
+  )
+}
+
+/** The Ordem's title, focused when the step opens, and how to move a
+ * row. */
+function RankHeading() {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [])
+  return (
+    <div className="flex flex-col gap-xs">
+      <h2 ref={heading} tabIndex={-1} className="font-display text-step-title">
+        {VOTES.rankTitle}
+      </h2>
+      <p className="text-meta text-ink-2">
+        <span className="pointer-fine:hidden">{VOTES.rankHint.touch}</span>
+        <span className="hidden pointer-fine:inline">
+          {VOTES.rankHint.keys}
+        </span>
+      </p>
+    </div>
+  )
+}
+
+/** A row's film, numbered: a tap opens its sheet. */
+function RankFilm({
+  film,
+  place,
+  onOpen,
+}: {
+  film: Film
+  place: number
+  onOpen: (id: string) => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(film.id)}
+      className="grid min-w-0 flex-1 cursor-pointer grid-cols-[48px_1fr] items-center gap-md text-left"
+    >
+      <FilmCover
+        poster={film.card?.poster ?? null}
+        title={film.title}
+        small
+        className="w-full"
+      />
+      <span className="min-w-0 font-display text-row-title text-balance">
+        <span className="text-ink-2 tabular-nums">{`${place}.`}</span>{' '}
+        {film.title}
+      </span>
+    </button>
+  )
+}
+
+/** Enviar votos, and back to the votes. */
+function RankFoot({ sending, back }: { sending: boolean; back: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-lg">
+      <button type="submit" className={buttonVariants()} disabled={sending}>
+        {sending ? VOTES.sending : VOTES.send}
+      </button>
+      <button
+        type="button"
+        onClick={back}
+        disabled={sending}
+        className={buttonVariants({ variant: 'link' })}
+      >
+        {VOTES.rankBack}
+      </button>
+    </div>
   )
 }
 
