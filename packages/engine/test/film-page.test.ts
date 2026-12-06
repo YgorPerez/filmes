@@ -5,7 +5,13 @@ import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import { filmPage, personState, personVeto, type Vars } from '../src/index.ts'
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
-import { rebuildTitled } from './titled-fixture.ts'
+import { titledCatalog } from './titled-catalog.ts'
+
+/** O Farol de Areia with an original title and an IMDb BR title. */
+const FAROL = {
+  originals: { tt9000101: 'The Sand Lighthouse' },
+  titles: [['tt9000101', 'O Farol', 'IMDb BR']] as const,
+}
 
 /** Taste neighbours the small fixture can give: 3 of them, 5 films in
  * common, as in the bet's tests. */
@@ -158,7 +164,7 @@ test('the viewer’s Veto on one of the film’s entities and her Declarado on i
 
 test('the Brazilian title first, the original below it', async () => {
   const fixture = useFixture()
-  const vars = await rebuildTitled(fixture)
+  const vars = await titledCatalog(fixture, FAROL)
 
   const titled = await fixture.ok(filmPage({ id: 'tt9000101' }), vars)
   const plain = await fixture.ok(filmPage({ id: 'tt9000102' }), vars)
