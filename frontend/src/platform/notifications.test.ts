@@ -12,6 +12,7 @@ import {
 import { join } from 'node:path'
 import {
   confirmTonight,
+  editSessionAttendees,
   makeEngine,
   pushSubscriptions,
   recommendSession,
@@ -23,7 +24,12 @@ import { expect, test, vi } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { quickReactionPath } from '#/content/quick-reaction-address'
 import { feedbackPath } from '#/content/session-paths'
-import { notificationSender, startNotificationSender } from './notifications'
+import { sessionLinkPath } from '#/content/session-link-address'
+import {
+  inviteAttendees,
+  notificationSender,
+  startNotificationSender,
+} from './notifications'
 
 const ORIGIN = 'https://cinema.example'
 
@@ -255,6 +261,104 @@ test('the sender stays off without the VAPID key or the origin, and starts once 
     expect(error).toHaveBeenCalledWith('engine: internal: sem banco')
   } finally {
     log.mockRestore()
+    error.mockRestore()
+  }
+})
+
+// The Convite (#585): a Session's new Presentes get one push at once, to
+// the Session link with her chosen.
+
+test('opening a Session invites the other Presentes, adding one invites her, a redo no one', async () => {
+  const fixture = useFixture()
+  const iara = browser('https://push.example/iara')
+  const vera = browser('https://push.example/vera')
+  await fixture.ok(subscribePush('iara', iara.subscription))
+  await fixture.ok(subscribePush('vera', vera.subscription))
+  const service = pushService()
+  const engine = makeEngine(fixture.vars)
+  const env = {
+    FILMES_VAPID_CHAVE: vapidKey(),
+    APP_ORIGIN: ORIGIN,
+    AUTH_DATABASE_PATH: join(fixture.root, 'auth.sqlite'),
+  }
+  const invite = (session: string) =>
+    inviteAttendees(session, 'bruno', engine, env, service.fetch)
+
+  try {
+    // Teo has no browser: one POST, Iara's.
+    const opened = await engine.run(
+      recommendSession({ attendees: ['dono', 'iara', 'teo'], count: 2 }),
+      { owner: 'bruno' },
+    )
+    if (opened.exitCode !== 0) throw new Error('not opened')
+    const session = opened.output.session.id
+    await invite(session)
+    expect(service.posts.map((p) => p.endpoint)).toEqual([
+      'https://push.example/iara',
+    ])
+    const message = iara.read(service.posts[0]!.body)
+    expect(message).toMatchObject({
+      title: 'Bruno abriu uma Sessão com você',
+      body: 'Vote nos filmes de hoje',
+      tag: `invite:${session}`,
+    })
+    const url = new URL(message['url']!)
+    expect(url.origin).toBe(ORIGIN)
+    expect(url.searchParams.get('presente')).toBe('iara')
+    expect(`${url.pathname}${url.search}`).toBe(
+      sessionLinkPath(session, url.searchParams.get('chave')!, 'iara'),
+    )
+
+    const edited = await engine.run(
+      editSessionAttendees(session, ['bruno', 'iara', 'teo', 'vera']),
+      { owner: 'bruno' },
+    )
+    expect(edited.exitCode).toBe(0)
+    await invite(session)
+    expect(service.posts.map((p) => p.endpoint)).toEqual([
+      'https://push.example/iara',
+      'https://push.example/vera',
+    ])
+
+    const redone = await engine.run(
+      recommendSession({
+        attendees: ['bruno', 'iara', 'teo', 'vera'],
+        session,
+      }),
+      { owner: 'bruno' },
+    )
+    expect(redone.exitCode).toBe(0)
+    await invite(session)
+    expect(service.posts).toHaveLength(2)
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('without the VAPID key no Convite goes, and an engine that fails is logged', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  type Failed = {
+    exitCode: 1
+    output: { error: { code: string; message: string } }
+  }
+  const run = vi.fn<() => Promise<Failed>>(async () => ({
+    exitCode: 1,
+    output: { error: { code: 'internal', message: 'sem banco' } },
+  }))
+  const engine = { run } as unknown as Engine
+
+  try {
+    await inviteAttendees('s', 'bruno', engine, { APP_ORIGIN: ORIGIN })
+    // The process's own engine and env: no key in the tests.
+    await inviteAttendees('s', 'bruno')
+    expect(run).not.toHaveBeenCalled()
+
+    await inviteAttendees('s', 'bruno', engine, {
+      FILMES_VAPID_CHAVE: vapidKey(),
+      APP_ORIGIN: ORIGIN,
+    })
+    expect(error).toHaveBeenCalledWith('engine: internal: sem banco')
+  } finally {
     error.mockRestore()
   }
 })

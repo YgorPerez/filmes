@@ -179,17 +179,19 @@ async function openSession(engine: Engine, session: string) {
   return result.output.frontmatter
 }
 
-/** The shareable address of `session`, signed: no check of who asks.
+/** The shareable address of `session`, signed, with `person` chosen when
+ * given (the Convite, #585): no check of who asks.
  * The MCP's `billboard` tool checks that itself (#396). */
 export function signedSessionLink(
   session: string,
   database: string,
   origin: string | undefined,
+  person?: string,
 ): string | null {
   if (!origin) return null
   const key = signingKey(database, true)
   return key
-    ? new URL(sessionLinkPath(session, sign(session, key)), origin).href
+    ? new URL(sessionLinkPath(session, sign(session, key), person), origin).href
     : null
 }
 
