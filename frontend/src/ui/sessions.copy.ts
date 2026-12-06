@@ -78,6 +78,10 @@ export const SESSIONS = {
     menu: 'Mais ações da Sessão',
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
+    /** The head's edit buttons of an open Session (#548): Editar Presentes
+     * and Editar pedido, out of the ⋯ menu too. */
+    editPeople: 'Pessoas',
+    editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
     seenIt: 'Já viram um filme?',
     notices: {
@@ -271,6 +275,14 @@ export const SESSIONS = {
     seriesOrderDefault: 'padrão',
     submit: 'Recomendar',
     submitting: 'Abrindo…',
+    /** The open Session of today the Dono is in (#548), by the others'
+     * names. */
+    today: (others: readonly string[]) =>
+      others.length > 0
+        ? `Você tem a Sessão de hoje com ${andNames(others)} aberta.`
+        : 'Você tem a Sessão de hoje aberta.',
+    continueToday: 'Continuar nela',
+    another: 'Abrir outra',
     searchFold: 'Parecido com um filme?',
     searchLabel: 'Buscar pelo título ou ID do IMDb',
     details: 'Mais opções',

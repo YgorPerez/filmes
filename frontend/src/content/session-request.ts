@@ -11,7 +11,9 @@
 // `gatilhos` and `parecido` (lists separated by commas), `sem-ja-visto`,
 // `sem-lento`, `sem-violencia` (#539), `sem-tristeza` (checkboxes), `sem-climas` (repeated, the
 // Climas turned away, #272, #346; a value may be a comma list), and `serie` (`anterior` |
-// `todos` | `tanto-faz`, the Série na ordem, #165).
+// `todos` | `tanto-faz`, the Série na ordem, #165). `continuar` (a Session's
+// id) is "Continuar nela" (#548): the form goes to that Session's edit
+// instead of opening another.
 
 import { all, field, oneOf, within } from './form-fields'
 
@@ -239,14 +241,28 @@ export function parseSessionRequest(
 export type SessionRequestEditForm = Omit<
   SessionRequestForm,
   'attendees' | 'rule' | 'by'
->
+> & {
+  /** The new group (#548); the current Presentes when left out. */
+  attendees?: string[]
+}
+
+/** The Presentes the edit form checks; none when it has no such field
+ * (`presentes-campo`), and a refusal when it has one with nobody. */
+function editAttendees(form: FormData): string[] | undefined {
+  const attendees = all(form, 'presentes')
+  if (attendees.length > 0) return attendees
+  if (form.get('presentes-campo') === 'sim') throw new Refused('presentes')
+  return undefined
+}
 
 /** The edit form as the engine's edit, or why the page refuses it. */
 export function parseSessionEdit(
   form: FormData,
 ): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
   try {
-    return { ok: contextOf(form) }
+    return {
+      ok: present({ ...contextOf(form), attendees: editAttendees(form) }),
+    }
   } catch (error) {
     if (error instanceof Refused) return { refused: error.refusal }
     throw error

@@ -20,6 +20,9 @@
 //   source; it replaces the Cartaz's Declarado about the film. The film
 //   stays on the screen and asks for no regenerating. A Pessoa in both the
 //   Já vi and the reveria of a film is `invalid_usage`.
+// - A comment that is only a seen phrase ("já vi", "já vi, 7"; `[seen_comment]`
+//   of `request_reading.toml`) is the Dono's Já vi of the film, with the
+//   Nota if one came, as the button, and no comment (#545).
 // - Stars, comment and acrescentar: in `replies` of the text's version.
 //   They are no Fato and do not touch taste. A reply equal to one the
 //   version has is not written again.
@@ -112,6 +115,11 @@ import {
   type ShownFilm,
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/open.ts'
+import {
+  seenCommentReader,
+  withSeenComments,
+  type SeenComment,
+} from './seen-comment.ts'
 import { NO_MOOD } from './text.ts'
 
 // --- reading the text --------------------------------------------------------
@@ -988,6 +996,7 @@ interface ReplyInput {
   } | null
   readonly today: string
   readonly owner: string | undefined
+  readonly seenComment: SeenComment
 }
 
 /** Records the reply inside the write: everything `answerBillboard` does
@@ -1000,12 +1009,17 @@ const recordReply = (input: ReplyInput) =>
 
     const warnings: string[] = [...(chosen?.warnings ?? [])]
     const moods = changedMoods(current, chosen?.moods)
-    const films = filmsOnVersion(read, version, warnings)
+    const attendees = slugsOf(version.get('attendees'))
+    const films = withSeenComments(
+      filmsOnVersion(read, version, warnings),
+      input.seenComment,
+      owner,
+      attendees,
+    )
     const bringBack = broughtBack(read, current, warnings)
     if (owner === undefined && films.some((m) => m.never))
       return yield* invalid('nunca mais sem um Dono para o Veto')
 
-    const attendees = slugsOf(version.get('attendees'))
     const asked = yield* askedSeen(films, attendees)
     const rewatchAsked = yield* askedRewatch(films, attendees)
     const seen = yield* recordSeen(db, id, today, asked)
@@ -1083,8 +1097,9 @@ export const answerBillboard = (
     const writer = yield* DataStore
     const owner = yield* sessionOwner(id)
     const author = yield* authorFor(owner)
+    const seenComment = yield* seenCommentReader
     return yield* writer.transactionFiles(
       { author, message: `answer billboard ${id}` },
-      (db) => recordReply({ db, id, read, chosen, today, owner }),
+      (db) => recordReply({ db, id, read, chosen, today, owner, seenComment }),
     )
   })
