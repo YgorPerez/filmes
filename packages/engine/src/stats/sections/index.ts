@@ -17,6 +17,7 @@ import { mostWatchedFilms } from './most-watched.ts'
 import type { ProgressConfig } from '../progress/lists.ts'
 import { progress } from './progress.ts'
 import { ratings } from './ratings.ts'
+import { themes } from './themes.ts'
 import { totals } from './totals.ts'
 
 /** Every section over the set. */
@@ -38,4 +39,5 @@ export const sections = (
     mostWatchedFilms: mostWatchedFilms(db, set, tuning),
     crowd: crowd(db, set, tuning),
     progress: progress(db, set, tuning, config),
+    themes: themes(db, set, tuning),
   })
