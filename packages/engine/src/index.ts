@@ -1298,7 +1298,20 @@ export {
   type CompareStats,
   type CompareStatsRequest,
 } from './stats/compare.ts'
-export type { FilmSet, StatsPeriod, Viewing } from './stats/film-set.ts'
+export type {
+  FilmSet,
+  StatsPeriod,
+  StatsScope,
+  Viewing,
+} from './stats/film-set.ts'
+export {
+  publicStats,
+  publicYearInReview,
+  type PublicStats,
+  type PublicStatsInput,
+  type PublicYearInReview,
+  type PublicYearInReviewInput,
+} from './stats/public.ts'
 export {
   yearInReview,
   yearsInReview,
@@ -1306,6 +1319,7 @@ export {
   type ReviewViewing,
   type YearInReview,
   type YearInReviewRequest,
+  type YearStory,
 } from './stats/year-in-review.ts'
 export type { StatsTotals } from './stats/sections/totals.ts'
 export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'

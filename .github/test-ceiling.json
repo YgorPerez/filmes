@@ -111,6 +111,7 @@
     "packages/engine/test/sessions/nominate.test.ts": 7,
     "packages/engine/test/sessions/ranking.test.ts": 6,
     "packages/engine/test/stats/progress.test.ts": 6,
+    "packages/engine/test/stats/public-stats.test.ts": 9,
     "packages/engine/test/recommendation/constraints/only-ours.test.ts": 6,
     "packages/mcp-server/test/billboard.test.ts": 17,
     "packages/mcp-server/test/person.test.ts": 14,

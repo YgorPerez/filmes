@@ -4,7 +4,9 @@
 // every Reprise she has. A year (#614) is her Assistidas of that year: the
 // films are the distinct ones, and every viewing after a film's first in
 // the year is a repeat, so a Reprise of a film first seen before the year
-// counts its runtime once there. A Lista will pick its own.
+// counts its runtime once there. A Lista will pick its own. The public
+// scope (#627) is what her Perfil shows: her private Diário entries (#592)
+// are not in it, neither as a Já visto nor as a Nota.
 
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
@@ -12,6 +14,14 @@ import { num, text } from '../sqlite/row.ts'
 
 /** The period a stats page covers: all time or one calendar year. */
 export type StatsPeriod = 'all' | { readonly year: number }
+
+/** Whose eyes the set is for: hers, or anyone's on her Perfil (#627). */
+export type StatsScope = 'own' | 'public'
+
+/** The Fatos of the private Diário entries, which the public scope leaves
+ * out. */
+export const PRIVATE_DIARY = `SELECT fato_id FROM diary_entries
+  WHERE visibility = 'private'`
 
 /** One Assistida of the set. */
 export interface Viewing {
@@ -24,6 +34,7 @@ export interface Viewing {
 
 export interface FilmSet {
   readonly person: string
+  readonly scope: StatsScope
   /** The year of the period; null all time. */
   readonly year: number | null
   /** Her films in the period, each once. */
@@ -36,6 +47,9 @@ export interface FilmSet {
 
 const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
   ORDER BY filme_id`
+
+const PUBLIC_SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
+  AND fato_id NOT IN (${PRIVATE_DIARY}) ORDER BY filme_id`
 
 const REPEATS = `SELECT filme_id FROM assistidas WHERE pessoa = ?1 AND reprise
   ORDER BY data, filme_id`
@@ -69,22 +83,32 @@ const ofYear = (viewings: ReadonlyArray<Viewing>) => {
   return { films: [...films].sort(), repeats }
 }
 
-/** Her film set for the period. */
+/** Her film set for the period. The Assistidas hold no Diário entry yet
+ * (#630 adds them, and keeps the private ones out of the public scope). */
 export const filmSet = (
   db: Connection,
   person: string,
   period: StatsPeriod,
+  scope: StatsScope = 'own',
 ): Effect.Effect<FilmSet, SqliteError> =>
   Effect.gen(function* () {
     const year = period === 'all' ? null : period.year
     const viewings = yield* allViewings(db, person, year)
-    if (year !== null) return { person, year, viewings, ...ofYear(viewings) }
+    if (year !== null)
+      return { person, scope, year, viewings, ...ofYear(viewings) }
     const ids = (sql: string) =>
       Effect.map(db.all(sql, person), (rows) =>
         rows.map((row) => text(row, 'filme_id')),
       )
-    const films = yield* ids(SEEN)
-    return { person, year, viewings, films, repeats: yield* ids(REPEATS) }
+    const films = yield* ids(scope === 'own' ? SEEN : PUBLIC_SEEN)
+    return {
+      person,
+      scope,
+      year,
+      viewings,
+      films,
+      repeats: yield* ids(REPEATS),
+    }
   })
 
 /** `films`, bound as one parameter for `IN (SELECT value FROM

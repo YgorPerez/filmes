@@ -5,7 +5,7 @@
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num } from '../../sqlite/row.ts'
-import { asJson, type FilmSet } from '../film-set.ts'
+import { asJson, PRIVATE_DIARY, type FilmSet } from '../film-set.ts'
 
 export interface RatingBucket {
   /** 1 to 10. */
@@ -22,9 +22,23 @@ export interface StatsRatings {
 }
 
 /** Her Escala's Notas of the set, 0,5 to 5. */
-export const SCALE_RATINGS = `SELECT filme_id, nota FROM notas_vigentes
+const SCALE_RATINGS = `SELECT filme_id, nota FROM notas_vigentes
   WHERE pessoa = ?1 AND tipo = 'nota' AND NOT par_a_par
     AND filme_id IN (SELECT value FROM json_each(?2))`
+
+/** The same without her private Diário entries: the Nota in force among
+ * the others, as `notas_vigentes` picks it. */
+const PUBLIC_SCALE_RATINGS = `SELECT filme_id, nota FROM (
+    SELECT filme_id, nota, tipo, par_a_par, row_number() OVER (
+      PARTITION BY filme_id ORDER BY data DESC, fato_id) AS ordem
+    FROM notas WHERE pessoa = ?1 AND fato_id NOT IN (${PRIVATE_DIARY})
+  ) WHERE ordem = 1 AND tipo = 'nota' AND NOT par_a_par
+    AND filme_id IN (SELECT value FROM json_each(?2))`
+
+/** Her Escala's Notas of the set as its scope sees them, with her slug
+ * bound as `?1` and the films as `?2`. */
+export const scaleRatings = (set: Pick<FilmSet, 'scope'>): string =>
+  set.scope === 'own' ? SCALE_RATINGS : PUBLIC_SCALE_RATINGS
 
 /** A Nota of 0,5 to 5 on 1 to 10. */
 const outOfTen = (rating: number): number =>
@@ -34,13 +48,16 @@ export const ratings = (
   db: Connection,
   set: FilmSet,
 ): Effect.Effect<StatsRatings, SqliteError> =>
-  Effect.map(db.all(SCALE_RATINGS, set.person, asJson(set.films)), (rows) => {
-    const notes = rows.map((row) => outOfTen(num(row, 'nota')))
-    if (notes.length === 0) return { count: 0, mean: null, buckets: [] }
-    const buckets = Array.from({ length: 10 }, (_, i) => ({
-      rating: i + 1,
-      count: notes.filter((n) => n === i + 1).length,
-    }))
-    const sum = notes.reduce((total, n) => total + n, 0)
-    return { count: notes.length, mean: sum / notes.length, buckets }
-  })
+  Effect.map(
+    db.all(scaleRatings(set), set.person, asJson(set.films)),
+    (rows) => {
+      const notes = rows.map((row) => outOfTen(num(row, 'nota')))
+      if (notes.length === 0) return { count: 0, mean: null, buckets: [] }
+      const buckets = Array.from({ length: 10 }, (_, i) => ({
+        rating: i + 1,
+        count: notes.filter((n) => n === i + 1).length,
+      }))
+      const sum = notes.reduce((total, n) => total + n, 0)
+      return { count: notes.length, mean: sum / notes.length, buckets }
+    },
+  )

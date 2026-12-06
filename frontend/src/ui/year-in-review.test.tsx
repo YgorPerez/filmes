@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import type { YearInReviewPage } from '#/platform/year-in-review'
 import { YearInReviewScreen } from './year-in-review'
-import { EMPTY_YEAR, FULL_YEAR, THIN_YEAR } from './year-in-review.fixture'
+import { EMPTY_REVIEW, FULL_YEAR, THIN_YEAR } from './year-in-review.fixture'
 
 afterEach(cleanup)
 
@@ -109,7 +109,7 @@ it('tells a thin year without the chapters it has nothing for', () => {
 })
 
 it('says a year without dated films is empty, and her own is hers', () => {
-  show(EMPTY_YEAR, true)
+  show(EMPTY_REVIEW, true)
   expect(
     screen.getByRole('heading', {
       level: 1,
