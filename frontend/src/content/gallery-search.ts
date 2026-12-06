@@ -25,6 +25,9 @@ const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
 export type GallerySearch = {
   /** An IMDb genre as the engine names it ("Drama"). */
   readonly genero?: string
+  /** Climas of `moods.toml` by name, joined by commas ("assustador,pra
+   * rir"): a film of any of them (#557). */
+  readonly clima?: string
   /** The first year of a decade (1990). */
   readonly decada?: number
   /** A country's Wikidata item. */
@@ -43,6 +46,7 @@ export type GallerySearch = {
 /** The keys in the order a link writes them. */
 const KEYS = [
   'genero',
+  'clima',
   'decada',
   'pais',
   'idioma',
@@ -72,6 +76,25 @@ const genre = (value: unknown) =>
   typeof value === 'string' && /^[A-Za-z][A-Za-z -]{0,39}$/.test(value)
     ? value
     : undefined
+
+const MOOD_NAME = /^[\p{L} -]{1,40}$/u
+
+/** The Climas, from the form's one value per chip, the router's array or a
+ * link's commas, each once; the engine checks them against the vocabulary
+ * (the platform drops a name outside it). */
+function moods(value: unknown) {
+  const values = Array.isArray(value) ? value : [value]
+  const names = values
+    .filter((v): v is string => typeof v === 'string')
+    .flatMap((v) => v.split(','))
+    .map((name) => name.trim())
+    .filter((name) => MOOD_NAME.test(name))
+  return names.length === 0 ? undefined : [...new Set(names)].join(',')
+}
+
+/** The Climas of the query, as a list. */
+export const moodsOf = (search: GallerySearch): string[] =>
+  search.clima === undefined ? [] : search.clima.split(',')
 
 function decade(value: unknown) {
   const n = numberOf(value)
@@ -105,6 +128,7 @@ const sort = (value: unknown) =>
 export function gallerySearch(search: Record<string, unknown>): GallerySearch {
   const read: Record<keyof GallerySearch, unknown> = {
     genero: genre(search.genero),
+    clima: moods(search.clima),
     decada: decade(search.decada),
     pais: item(search.pais),
     idioma: item(search.idioma),
@@ -131,6 +155,7 @@ export function browseRequestOf(
 ): BrowseRequest {
   return {
     ...(search.genero !== undefined && { genres: [search.genero] }),
+    ...(search.clima !== undefined && { moods: moodsOf(search) }),
     ...(search.decada !== undefined && {
       since: search.decada,
       until: search.decada + 9,

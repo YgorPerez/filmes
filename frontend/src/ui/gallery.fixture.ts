@@ -34,6 +34,19 @@ export const GALLERY_OPTIONS: GalleryView['options'] = {
     { id: 'Q5146', label: 'português', films: 38 },
     { id: 'Q150', label: 'francês', films: 11 },
   ],
+  moods: [
+    'leve',
+    'pra rir',
+    'tenso',
+    'romântico',
+    'pra chorar',
+    'pra pensar',
+    'assustador',
+    'ação',
+    'sombrio',
+    'conhecido',
+    'desconhecido',
+  ],
 }
 
 export const GALLERY_PAGE: GalleryView = {
