@@ -63,6 +63,19 @@ const CLOSED: SessionItem = {
 }
 
 describe('the Sessions list', () => {
+  it('links to the Estatísticas of the Dono’s Sessions (#623)', () => {
+    render(<SessionList sessions={[CLOSED]} viewer="bruno" />)
+    expect(
+      screen.getByRole('link', { name: 'Estatísticas' }).getAttribute('href'),
+    ).toBe('/estatisticas/grupo?p=bruno')
+    cleanup()
+    render(<SessionList sessions={[]} viewer="bruno" />)
+    expect(screen.queryByRole('link', { name: 'Estatísticas' })).toBeNull()
+    cleanup()
+    render(<SessionList sessions={null} viewer="bruno" />)
+    expect(screen.queryByRole('link', { name: 'Estatísticas' })).toBeNull()
+  })
+
   it('shows dates, outcomes and a way to tell how an open Session went', () => {
     render(
       <SessionList
@@ -221,10 +234,18 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
       SESSIONS.list.feedback,
       SESSIONS.editAttendees.title,
       SESSION_EDIT.menu,
+      SESSIONS.session.groupStats,
       'Link para os Presentes',
       'Copiar link',
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
+    expect(
+      within(menu)
+        .getByRole('link', { name: SESSIONS.session.groupStats })
+        .getAttribute('href'),
+    ).toBe(
+      `/estatisticas/grupo?p=${PAGE.session.attendees.map((a) => a.person).join(',')}`,
+    )
   })
 
   it('close on a tap outside and on Esc, and one opening closes the other', async () => {

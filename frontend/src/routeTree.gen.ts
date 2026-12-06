@@ -33,6 +33,7 @@ import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
+import { Route as OwnerEstatisticasGrupoRouteImport } from './routes/_owner/estatisticas/grupo'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
@@ -186,6 +187,11 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
   id: '/votos',
   path: '/votos',
   getParentRoute: () => ParticiparRoute,
+} as any)
+const OwnerEstatisticasGrupoRoute = OwnerEstatisticasGrupoRouteImport.update({
+  id: '/estatisticas/grupo',
+  path: '/estatisticas/grupo',
+  getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   id: '/meu-gosto/',
@@ -389,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
+  '/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -446,6 +453,7 @@ export interface FileRoutesByTo {
   '/importar': typeof ImportarIndexRoute
   '/notas': typeof NotasIndexRoute
   '/participar': typeof ParticiparIndexRoute
+  '/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -506,6 +514,7 @@ export interface FileRoutesById {
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
+  '/_owner/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/_owner/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/_owner/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
@@ -566,6 +575,7 @@ export interface FileRouteTypes {
     | '/importar/'
     | '/notas/'
     | '/participar/'
+    | '/estatisticas/grupo'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
     | '/meu-gosto/notas'
@@ -623,6 +633,7 @@ export interface FileRouteTypes {
     | '/importar'
     | '/notas'
     | '/participar'
+    | '/estatisticas/grupo'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
     | '/meu-gosto/notas'
@@ -682,6 +693,7 @@ export interface FileRouteTypes {
     | '/importar/'
     | '/notas/'
     | '/participar/'
+    | '/_owner/estatisticas/grupo'
     | '/_owner/meu-gosto/fila'
     | '/_owner/meu-gosto/importar'
     | '/_owner/meu-gosto/notas'
@@ -921,6 +933,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParticiparVotosRouteImport
       parentRoute: typeof ParticiparRoute
     }
+    '/_owner/estatisticas/grupo': {
+      id: '/_owner/estatisticas/grupo'
+      path: '/estatisticas/grupo'
+      fullPath: '/estatisticas/grupo'
+      preLoaderRoute: typeof OwnerEstatisticasGrupoRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/meu-gosto/': {
       id: '/_owner/meu-gosto/'
       path: '/meu-gosto'
@@ -1158,6 +1177,7 @@ declare module '@tanstack/react-router' {
 interface OwnerRouteChildren {
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
+  OwnerEstatisticasGrupoRoute: typeof OwnerEstatisticasGrupoRoute
   OwnerMeuGostoFilaRoute: typeof OwnerMeuGostoFilaRoute
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
@@ -1178,6 +1198,7 @@ interface OwnerRouteChildren {
 const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerIndexRoute: OwnerIndexRoute,
+  OwnerEstatisticasGrupoRoute: OwnerEstatisticasGrupoRoute,
   OwnerMeuGostoFilaRoute: OwnerMeuGostoFilaRoute,
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,

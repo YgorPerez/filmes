@@ -11,6 +11,7 @@ import {
   PENDING_FEEDBACK_PATH,
   sessionDeletePath,
 } from '#/content/session-paths'
+import { groupStatsPath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-edit'
 import type { CartazPage } from '#/platform/billboard'
 import type { PageReading } from '#/platform/reading'
@@ -160,9 +161,13 @@ const openFirst = (sessions: readonly SessionItem[]) => [
 export function SessionList({
   sessions,
   pendingOnly = false,
+  viewer,
 }: {
   sessions: SessionItem[] | null
   pendingOnly?: boolean
+  /** The Dono looking: the list links to the Estatísticas of her Sessions
+   * (#623). */
+  viewer?: string
 }) {
   const { list } = SESSIONS
   const filters = [
@@ -173,10 +178,20 @@ export function SessionList({
     <main className="mx-auto flex max-w-[720px] flex-col gap-xl px-2xl py-3xl">
       <header className="flex flex-wrap items-center justify-between gap-lg">
         <h1 className="font-display text-counter-title">{list.title}</h1>
-        {/* One orange button (#272): the empty list has its own. */}
-        {(pendingOnly || (sessions?.length ?? 0) > 0) && (
-          <NewSessionLink>{list.create}</NewSessionLink>
-        )}
+        <div className="flex flex-wrap items-center gap-sm">
+          {viewer !== undefined && (sessions?.length ?? 0) > 0 && (
+            <a
+              href={groupStatsPath([viewer])}
+              className={buttonVariants({ variant: 'option' })}
+            >
+              {list.stats}
+            </a>
+          )}
+          {/* One orange button (#272): the empty list has its own. */}
+          {(pendingOnly || (sessions?.length ?? 0) > 0) && (
+            <NewSessionLink>{list.create}</NewSessionLink>
+          )}
+        </div>
       </header>
       <nav
         aria-label={list.filters}
@@ -280,8 +295,6 @@ function UnknownSession() {
  * Link para os Presentes and "Contar como foi". */
 function SessionHead({ page }: { page: CartazPage }) {
   const s = page.session
-  const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
-  const menu = s.open || canEditAttendees || page.deletion !== undefined
   return (
     <header className="flex items-start justify-between gap-md">
       <div className="flex min-w-0 flex-col gap-2xs">
@@ -302,7 +315,7 @@ function SessionHead({ page }: { page: CartazPage }) {
             {SESSIONS.session.vote}
           </a>
         )}
-        {menu && <SessionMenu page={page} />}
+        <SessionMenu page={page} />
       </div>
     </header>
   )
@@ -336,7 +349,8 @@ function SessionMenu({ page }: { page: CartazPage }) {
 
 /** The ⋯ menu's actions: "Contar como foi" while open; for a Dono who was
  * there, "Editar Presentes" (#371) and, while open, "Editar pedido" (#372);
- * and "Excluir" (#370) when the page allows deleting. */
+ * "Estatísticas deste grupo" (#623); and "Excluir" (#370) when the page
+ * allows deleting. */
 function HeadActions({ page }: { page: CartazPage }) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
@@ -369,6 +383,15 @@ function HeadActions({ page }: { page: CartazPage }) {
           </a>
         </li>
       )}
+      <li>
+        <a
+          href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
+          className={MENU_ROW}
+        >
+          <Icon name="chart" />
+          {SESSIONS.session.groupStats}
+        </a>
+      </li>
       {page.deletion && (
         <li>
           <SessionDelete

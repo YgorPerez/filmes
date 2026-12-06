@@ -60,6 +60,8 @@ export const SESSIONS = {
     chosen: (title: string) => `Viram ${title}`,
     nothing: 'Não viram nada',
     /** A row's state (#272). */
+    /** Her Sessions' Estatísticas (#623). */
+    stats: 'Estatísticas',
     toTell: 'para contar',
     told: 'contada',
     version: (n: number) => `versão ${n}`,
@@ -76,6 +78,8 @@ export const SESSIONS = {
     toNew: 'Pedir filme',
     /** The ⋯ menu of the page's head (#272). */
     menu: 'Mais ações da Sessão',
+    /** Its group's Estatísticas (#623). */
+    groupStats: 'Estatísticas deste grupo',
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
     /** After the last film, while the Session is open. */

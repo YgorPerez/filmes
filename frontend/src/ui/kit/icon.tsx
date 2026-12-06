@@ -43,6 +43,7 @@ const PATHS = {
       <path d="M15 9V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15H9" />
     </>
   ),
+  chart: <path d="M4.5 4.5v15h15M8.5 16v-4M12.5 16V8M16.5 16v-6" />,
   arrow: <path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5" />,
   plus: <path d="M12 5v14M5 12h14" />,
   upload: (
