@@ -10,7 +10,7 @@
     "catalog:update": "node frontend/scripts/catalog-update.ts",
     "model-tags": "node frontend/scripts/model-tags.ts",
     "db:publish": "node frontend/scripts/db-publish.ts",
-    "check": "vp check && node frontend/lint/folders.ts && node frontend/lint/stories.ts && vp run -r --cache test:coverage && vp test run --coverage && vp run --filter frontend --filter @filmes/engine fallow && vp run --filter frontend doctor",
+    "check": "vp check && node frontend/lint/folders.ts && node frontend/lint/stories.ts && vp run -r --cache test:coverage && vp test run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-durations.json && node .github/scripts/test-ceiling.ts coverage/test-durations.json frontend/coverage/test-durations.json packages/engine/coverage/test-durations.json packages/mcp-server/coverage/test-durations.json && vp run --filter frontend --filter @filmes/engine fallow && vp run --filter frontend doctor",
     "fmt": "vp fmt",
     "lint": "vp lint",
     "test": "vp test run && vp run -r --cache test",

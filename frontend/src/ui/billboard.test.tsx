@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 // The Cartaz component (#114): what test_cartaz.py checked in the HTML
 // (cards in order, the header, the shared Evidence lines, the dots, the
 // top) and test_cartaz_guarda.py in the browser (the marks come back after
