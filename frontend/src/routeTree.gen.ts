@@ -17,6 +17,7 @@ import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as DiarioEnviarRouteImport } from './routes/diario/enviar'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdDotcsvRouteImport } from './routes/exportar/letterboxd[.]csv'
@@ -33,6 +34,9 @@ import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
+import { Route as PerfilPublicoRouteImport } from './routes/perfil/publico'
+import { Route as UHandleRouteImport } from './routes/u/$handle'
+import { Route as OwnerDiarioIndexRouteImport } from './routes/_owner/diario/index'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
@@ -102,6 +106,11 @@ const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   id: '/operacoes',
   path: '/operacoes',
   getParentRoute: () => OwnerRoute,
+} as any)
+const DiarioEnviarRoute = DiarioEnviarRouteImport.update({
+  id: '/diario/enviar',
+  path: '/diario/enviar',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
   id: '/exportar/',
@@ -183,6 +192,21 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
   id: '/votos',
   path: '/votos',
   getParentRoute: () => ParticiparRoute,
+} as any)
+const PerfilPublicoRoute = PerfilPublicoRouteImport.update({
+  id: '/perfil/publico',
+  path: '/perfil/publico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UHandleRoute = UHandleRouteImport.update({
+  id: '/u/$handle',
+  path: '/u/$handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OwnerDiarioIndexRoute = OwnerDiarioIndexRouteImport.update({
+  id: '/diario/',
+  path: '/diario/',
+  getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   id: '/meu-gosto/',
@@ -352,6 +376,7 @@ export interface FileRoutesByFullPath {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -362,6 +387,8 @@ export interface FileRoutesByFullPath {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/perfil/publico': typeof PerfilPublicoRoute
+  '/u/$handle': typeof UHandleRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -385,6 +412,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
+  '/diario/': typeof OwnerDiarioIndexRoute
   '/meu-gosto/': typeof OwnerMeuGostoIndexRoute
   '/pessoas/': typeof OwnerPessoasIndexRoute
   '/sessoes/': typeof OwnerSessoesIndexRoute
@@ -405,6 +433,7 @@ export interface FileRoutesByTo {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -415,6 +444,8 @@ export interface FileRoutesByTo {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/perfil/publico': typeof PerfilPublicoRoute
+  '/u/$handle': typeof UHandleRoute
   '/': typeof OwnerIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
@@ -439,6 +470,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
+  '/diario': typeof OwnerDiarioIndexRoute
   '/meu-gosto': typeof OwnerMeuGostoIndexRoute
   '/pessoas': typeof OwnerPessoasIndexRoute
   '/sessoes': typeof OwnerSessoesIndexRoute
@@ -462,6 +494,7 @@ export interface FileRoutesById {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
@@ -472,6 +505,8 @@ export interface FileRoutesById {
   '/participar/entrar': typeof ParticiparEntrarRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
+  '/perfil/publico': typeof PerfilPublicoRoute
+  '/u/$handle': typeof UHandleRoute
   '/_owner/': typeof OwnerIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
@@ -496,6 +531,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
+  '/_owner/diario/': typeof OwnerDiarioIndexRoute
   '/_owner/meu-gosto/': typeof OwnerMeuGostoIndexRoute
   '/_owner/pessoas/': typeof OwnerPessoasIndexRoute
   '/_owner/sessoes/': typeof OwnerSessoesIndexRoute
@@ -520,6 +556,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/operacoes'
+    | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -530,6 +567,8 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/perfil/publico'
+    | '/u/$handle'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -553,6 +592,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
+    | '/diario/'
     | '/meu-gosto/'
     | '/pessoas/'
     | '/sessoes/'
@@ -573,6 +613,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/operacoes'
+    | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -583,6 +624,8 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/perfil/publico'
+    | '/u/$handle'
     | '/'
     | '/exportar'
     | '/feedback'
@@ -607,6 +650,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
+    | '/diario'
     | '/meu-gosto'
     | '/pessoas'
     | '/sessoes'
@@ -629,6 +673,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/_owner/operacoes'
+    | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
@@ -639,6 +684,8 @@ export interface FileRouteTypes {
     | '/participar/entrar'
     | '/participar/votar'
     | '/participar/votos'
+    | '/perfil/publico'
+    | '/u/$handle'
     | '/_owner/'
     | '/exportar/'
     | '/feedback/'
@@ -663,6 +710,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
+    | '/_owner/diario/'
     | '/_owner/meu-gosto/'
     | '/_owner/pessoas/'
     | '/_owner/sessoes/'
@@ -685,6 +733,7 @@ export interface RootRouteChildren {
   ParticiparRoute: typeof ParticiparRouteWithChildren
   SaudeRoute: typeof SaudeRoute
   TraktRoute: typeof TraktRoute
+  DiarioEnviarRoute: typeof DiarioEnviarRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   FilaAcaoRoute: typeof FilaAcaoRoute
@@ -692,6 +741,8 @@ export interface RootRouteChildren {
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
+  PerfilPublicoRoute: typeof PerfilPublicoRoute
+  UHandleRoute: typeof UHandleRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
@@ -769,6 +820,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/operacoes'
       preLoaderRoute: typeof OwnerOperacoesRouteImport
       parentRoute: typeof OwnerRoute
+    }
+    '/diario/enviar': {
+      id: '/diario/enviar'
+      path: '/diario/enviar'
+      fullPath: '/diario/enviar'
+      preLoaderRoute: typeof DiarioEnviarRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/exportar/': {
       id: '/exportar/'
@@ -881,6 +939,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/participar/votos'
       preLoaderRoute: typeof ParticiparVotosRouteImport
       parentRoute: typeof ParticiparRoute
+    }
+    '/perfil/publico': {
+      id: '/perfil/publico'
+      path: '/perfil/publico'
+      fullPath: '/perfil/publico'
+      preLoaderRoute: typeof PerfilPublicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$handle': {
+      id: '/u/$handle'
+      path: '/u/$handle'
+      fullPath: '/u/$handle'
+      preLoaderRoute: typeof UHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_owner/diario/': {
+      id: '/_owner/diario/'
+      path: '/diario'
+      fullPath: '/diario/'
+      preLoaderRoute: typeof OwnerDiarioIndexRouteImport
+      parentRoute: typeof OwnerRoute
     }
     '/_owner/meu-gosto/': {
       id: '/_owner/meu-gosto/'
@@ -1102,6 +1181,7 @@ interface OwnerRouteChildren {
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
+  OwnerDiarioIndexRoute: typeof OwnerDiarioIndexRoute
   OwnerMeuGostoIndexRoute: typeof OwnerMeuGostoIndexRoute
   OwnerPessoasIndexRoute: typeof OwnerPessoasIndexRoute
   OwnerSessoesIndexRoute: typeof OwnerSessoesIndexRoute
@@ -1119,6 +1199,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
+  OwnerDiarioIndexRoute: OwnerDiarioIndexRoute,
   OwnerMeuGostoIndexRoute: OwnerMeuGostoIndexRoute,
   OwnerPessoasIndexRoute: OwnerPessoasIndexRoute,
   OwnerSessoesIndexRoute: OwnerSessoesIndexRoute,
@@ -1166,6 +1247,7 @@ const rootRouteChildren: RootRouteChildren = {
   ParticiparRoute: ParticiparRouteWithChildren,
   SaudeRoute: SaudeRoute,
   TraktRoute: TraktRoute,
+  DiarioEnviarRoute: DiarioEnviarRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   FilaAcaoRoute: FilaAcaoRoute,
@@ -1173,6 +1255,8 @@ const rootRouteChildren: RootRouteChildren = {
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
+  PerfilPublicoRoute: PerfilPublicoRoute,
+  UHandleRoute: UHandleRoute,
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,

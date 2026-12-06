@@ -1,0 +1,146 @@
+// `/u/<handle>`: a Perfil with Diário entries (a Nota, a rewatch, a Resenha
+// and one with a Spoiler folded), one empty, and her own closed Perfil.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { DiaryEntryJson } from '@filmes/engine'
+import { expect, userEvent, within } from 'storybook/test'
+import { ProfileScreen } from './profile'
+import { PROFILE } from './profile.copy'
+
+const entry = (
+  id: string,
+  title: string,
+  fields: Partial<DiaryEntryJson> = {},
+): DiaryEntryJson => ({
+  id,
+  author: 'ana',
+  film: `tt${id.replace(/\D/g, '')}`,
+  title,
+  watched: '2026-11-18',
+  rating: null,
+  rewatched: false,
+  writeup: null,
+  spoiler: false,
+  visibility: 'public',
+  created: '2026-11-20',
+  factId: `diario:${id}`,
+  ...fields,
+})
+
+const meta = {
+  component: ProfileScreen,
+  parameters: { layout: 'fullscreen' },
+  args: {
+    profile: {
+      handle: 'ana',
+      name: 'Ana',
+      memberSince: '2026-11-02',
+      public: true,
+      counts: { diary: 3, lists: 0, followers: 0, following: 0 },
+    },
+    diary: {
+      page: 1,
+      pages: 2,
+      entries: [
+        entry('2026-11-20-2', 'O Farol de Areia', {
+          rating: 9,
+          writeup: 'O farol no fim.\n\nE a areia, que não para.',
+        }),
+        entry('2026-11-20-1', 'Cais 2', {
+          watched: '2026-11-10',
+          rating: 6,
+          rewatched: true,
+          writeup: 'O barco afunda no final.',
+          spoiler: true,
+        }),
+        entry('2026-11-19-1', 'Quermesse', { watched: null }),
+      ],
+    },
+  },
+} satisfies Meta<typeof ProfileScreen>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const WithEntries: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Ana' }),
+    ).toBeVisible()
+    await expect(page.getByText('O farol no fim.')).toBeVisible()
+    await expect(page.getByText(PROFILE.diary.forgotten)).toBeVisible()
+    // The Spoiler stays folded until asked.
+    const spoiler = page.getByText('O barco afunda no final.')
+    await expect(spoiler).not.toBeVisible()
+    await userEvent.click(page.getByText(PROFILE.diary.spoiler))
+    await expect(spoiler).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: PROFILE.diary.older }),
+    ).toHaveAttribute('href', '/u/ana?pagina=2')
+  },
+}
+
+export const SecondPage: Story = {
+  args: {
+    diary: {
+      page: 2,
+      pages: 2,
+      entries: [entry('2026-11-01-1', 'Fronteira', { rating: 10 })],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('link', { name: PROFILE.diary.newer }),
+    ).toHaveAttribute('href', '/u/ana')
+    await expect(
+      page.queryByRole('link', { name: PROFILE.diary.older }),
+    ).toBeNull()
+  },
+}
+
+export const NoEntries: Story = {
+  args: {
+    profile: {
+      handle: 'beto',
+      name: 'Beto',
+      memberSince: '2026-12-01',
+      public: true,
+      counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+    },
+    diary: { page: 1, pages: 1, entries: [] },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText(PROFILE.diary.empty)).toBeVisible()
+    await expect(
+      page.queryByRole('navigation', { name: PROFILE.diary.pages }),
+    ).toBeNull()
+  },
+}
+
+export const OwnClosed: Story = {
+  args: {
+    profile: {
+      handle: 'ana',
+      name: 'Ana',
+      memberSince: '2026-11-02',
+      public: false,
+      counts: { diary: 1, lists: 0, followers: 0, following: 0 },
+    },
+    diary: {
+      page: 1,
+      pages: 1,
+      entries: [
+        entry('2026-11-20-1', 'O Farol de Areia', {
+          visibility: 'private',
+          rating: 1,
+        }),
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(PROFILE.closed)).toBeVisible()
+  },
+}

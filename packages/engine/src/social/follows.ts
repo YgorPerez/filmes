@@ -167,27 +167,56 @@ const saveFollows = (
         Effect.gen(function* () {
           const changed = yield* change(yield* readFollows(self), self)
           if (changed === null) return false
-          yield* store.write(
-            followsFile(self),
-            formatMarkdown(
-              new Map([
-                [
-                  'following',
-                  changed.map(
-                    (f) =>
-                      new Map([
-                        ['person', f.person],
-                        ['since', f.since],
-                      ]),
-                  ),
-                ],
-              ]),
-            ),
-          )
-          if (db !== null) yield* syncFollows(db, self, changed)
+          yield* writeFollows(db, self, changed)
           return true
         }),
     )
+  })
+
+/** Her document whole, and her rows when there is a database; inside a
+ * transaction. */
+const writeFollows = (
+  db: Connection | null,
+  slug: string,
+  follows: readonly Follow[],
+) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    yield* store.write(
+      followsFile(slug),
+      formatMarkdown(
+        new Map([
+          [
+            'following',
+            follows.map(
+              (f) =>
+                new Map([
+                  ['person', f.person],
+                  ['since', f.since],
+                ]),
+            ),
+          ],
+        ]),
+      ),
+    )
+    if (db !== null) yield* syncFollows(db, slug, follows)
+  })
+
+/** `follower` stops following `followed`, if she did; inside a
+ * transaction (a Bloqueio, #603). */
+export const dropFollow = (
+  db: Connection | null,
+  follower: string,
+  followed: string,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+  Effect.gen(function* () {
+    const follows = yield* readFollows(follower)
+    if (follows.some((f) => f.person === followed))
+      yield* writeFollows(
+        db,
+        follower,
+        follows.filter((f) => f.person !== followed),
+      )
   })
 
 /** She follows the Perfil at `handle`, from today. Only a public Perfil,
@@ -208,7 +237,7 @@ export const follow = (
         'self_follow',
       )
     const rule = yield* visibilityFor(self)
-    if (!rule.isPublic(input.handle))
+    if (!rule.canSeeProfile(input.handle))
       return yield* engineError(
         'not_found',
         `nenhum Perfil se chama '${input.handle}'`,
@@ -303,9 +332,7 @@ const visibleFollows = (
               owner: String(row['follower']),
               visibility: 'public',
               hidden: false,
-            }) &&
-            (row['followed'] === rule.viewer ||
-              rule.isPublic(String(row['followed']))),
+            }) && rule.canSeeProfile(String(row['followed'])),
         )
         .map((row) => ({
           handle: String(row['other']),
@@ -315,7 +342,7 @@ const visibleFollows = (
 
 /** The Perfil at `handle` must be one the viewer sees. */
 const visibleProfile = (rule: Visibility, handle: string) =>
-  rule.canSee({ owner: handle, visibility: 'public', hidden: false })
+  rule.canSeeProfile(handle)
     ? Effect.void
     : Effect.fail(
         engineError('not_found', `nenhum Perfil se chama '${handle}'`),
