@@ -104,6 +104,40 @@ describe('the group Estatísticas page', () => {
     expect(region('Climas pedidos').getByText('leve')).toBeTruthy()
   })
 
+  it('names a film with no title and a reaction left blank', () => {
+    const [first, ...rest] = TWO.stats.chosen
+    const blank = {
+      ...TWO,
+      stats: {
+        ...TWO.stats,
+        chosen: [
+          {
+            ...first!,
+            title: null,
+            reactions: [{ person: 'bruno', rating: null, reaction: null }],
+          },
+          ...rest,
+        ],
+      },
+    }
+    render(<GroupStatsScreen slugs={['bruno', 'iara']} page={blank} />)
+    const row = within(region('Filmes escolhidos').getAllByRole('listitem')[0]!)
+    expect(row.getByRole('link', { name: 'Filme sem título' })).toBeTruthy()
+    expect(row.getByText(/Bruno sem reação/)).toBeTruthy()
+  })
+
+  it('says one Pessoa was never in a Session', () => {
+    const alone = {
+      ...NEVER,
+      people: [NEVER.people[0]!],
+      stats: { ...NEVER.stats, people: ['bruno'] },
+    }
+    render(<GroupStatsScreen slugs={['bruno']} page={alone} />)
+    expect(
+      screen.getByText('Bruno ainda não esteve em nenhuma Sessão.'),
+    ).toBeTruthy()
+  })
+
   it('says the group never had a Session, or that the engine is out', () => {
     render(<GroupStatsScreen slugs={['bruno', 'iara']} page={NEVER} />)
     expect(

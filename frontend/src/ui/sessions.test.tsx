@@ -71,6 +71,9 @@ describe('the Sessions list', () => {
     cleanup()
     render(<SessionList sessions={[]} viewer="bruno" />)
     expect(screen.queryByRole('link', { name: 'Estatísticas' })).toBeNull()
+    cleanup()
+    render(<SessionList sessions={null} viewer="bruno" />)
+    expect(screen.queryByRole('link', { name: 'Estatísticas' })).toBeNull()
   })
 
   it('shows dates, outcomes and a way to tell how an open Session went', () => {

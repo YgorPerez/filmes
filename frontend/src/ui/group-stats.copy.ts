@@ -7,7 +7,7 @@ const count = (n: number) => n.toLocaleString('pt-BR')
 /** "Bruno", "Bruno e Iara", "Bruno, Iara e Teo". */
 const together = (names: readonly string[]) =>
   names.length <= 1
-    ? (names[0] ?? '')
+    ? names.join('')
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 /** A share of 0 to 1 as a whole percent: "75%". */
