@@ -7,8 +7,8 @@ import {
   PriceSticker,
   ShelfLabel,
   Sticker,
-  TapeCase,
 } from './session-marks'
+import { TapeCase } from './kit/tape-case'
 
 function Marks() {
   return (

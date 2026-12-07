@@ -6,7 +6,7 @@ import type {
   GridBest,
   PreviousMeasure,
 } from '#/platform/operations'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { OPERATIONS } from './operations.copy'
 import { ActionPost, Alert, Detail, Section } from './operations-parts'
 import { CopyButton, Report } from './operations-report'

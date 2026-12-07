@@ -3,7 +3,7 @@ import { BILLBOARD } from './billboard.copy'
 import { chosenPanel, panelWords, type Marks } from './billboard-marks'
 import { DjSummary, SliderRow } from './dj-panel-parts'
 import { DJ_PANEL } from './dj-panel.copy'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 
 // The Painel on the Cartaz (#495, map #455): the sliders of the engine's
 // `panelSliders()` in a fold of the reply box, beside the Clima chips, and

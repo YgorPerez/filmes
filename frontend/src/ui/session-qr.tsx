@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { ShareButton } from './kit/share-button'
 import { buttonVariants } from './session-actions'
 import { PARTICIPATION, SESSION_QR } from './session-link.copy'

@@ -9,7 +9,7 @@ import { Icon } from './icons'
 // differ in fill, icon and line, never by colour alone. The shape is a
 // seat: rounder on top than at the foot.
 
-export const TRI_STATE_WORDS: Record<TriState, string> = {
+const TRI_STATE_WORDS: Record<TriState, string> = {
   include: 'incluído',
   exclude: 'excluído',
   none: '',

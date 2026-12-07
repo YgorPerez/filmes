@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { buttonVariants } from './button-variants'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 import { MarkText, PRESSED_PILL } from './option'
 
 // A pill that stays pressed (`aria-pressed`), shaped as a marked Option: the

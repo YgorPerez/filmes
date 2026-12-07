@@ -41,7 +41,7 @@ import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option, PRESSED_PILL } from './kit/option'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
 import {

@@ -51,7 +51,7 @@ export async function linkSeenCheck(
 
 /** `linkSeenCheck` of a link already resolved (`resolveSessionLink`), so
  * the link's page resolves it once (#1041). */
-export async function seenCheckOfLink(
+async function seenCheckOfLink(
   link: Pick<SessionLinkView, 'session' | 'selected' | 'films'>,
   engine: Engine,
 ): Promise<SeenCheckPerson | null> {

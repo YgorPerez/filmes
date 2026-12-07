@@ -11,7 +11,7 @@ import {
 import { DJ_PANEL } from './dj-panel.copy'
 import { Button } from './ds/button'
 import { buttonVariants } from './kit/button-variants'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import type { TagAnswer } from '#/platform/catalog-search'
 import { useTagChips, type TagChip } from './tag-chips'
 import { SliderRow, type PanelSteps } from './dj-panel-parts'

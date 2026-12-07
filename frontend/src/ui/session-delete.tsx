@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react'
 import { buttonVariants } from './session-actions'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { mergeClasses } from './kit/class-merge'
 import { MENU_ROW } from './kit/menu-row'
 import { PostFailed } from './kit/status'

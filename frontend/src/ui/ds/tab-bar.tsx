@@ -10,7 +10,7 @@ import { Icon, type IconName } from './icons'
 
 export type Tab = 'today' | 'explore' | 'friends' | 'you'
 
-export const TABS: readonly { id: Tab; label: string; icon: IconName }[] = [
+const TABS: readonly { id: Tab; label: string; icon: IconName }[] = [
   { id: 'today', label: 'Hoje', icon: 'today' },
   { id: 'explore', label: 'Explorar', icon: 'explore' },
   { id: 'friends', label: 'Amigos', icon: 'friends' },

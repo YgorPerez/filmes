@@ -4,7 +4,7 @@ import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 

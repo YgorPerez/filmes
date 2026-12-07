@@ -223,30 +223,3 @@ export function HandNote({
     </p>
   )
 }
-
-/** The cover's box for a cover drawn by its caller (the Cartaz card's,
- * a link to IMDb): 2:3, the sunken tone and the title centred while the
- * poster is missing. */
-export function TapeCase({
-  cover,
-  small = false,
-  className = '',
-}: {
-  cover: ReactNode
-  small?: boolean
-  className?: string
-}) {
-  return (
-    <div
-      className={cx(
-        'relative grid aspect-[2/3] shrink-0 place-items-center self-start overflow-hidden rounded-md bg-sunken text-center text-fg-2',
-        small
-          ? 'p-1 text-caption break-words hyphens-auto'
-          : 'p-3 text-control-s',
-        className,
-      )}
-    >
-      {cover}
-    </div>
-  )
-}

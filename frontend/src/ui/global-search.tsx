@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { useHydrated } from './kit/fetch-form'
 import { searchCatalog, type SearchAnswer } from './kit/film-search'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { useLiveSearch } from './kit/live-search'
 import { forgetRecent, readRecent, remember } from './recent-searches'
 import {

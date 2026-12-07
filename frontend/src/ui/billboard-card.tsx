@@ -20,7 +20,7 @@ import {
   PriceSticker,
   Sticker,
 } from './session-marks'
-import { TapeCase } from './session-marks'
+import { TapeCase } from './kit/tape-case'
 import { TmdbImage } from './kit/tmdb-image'
 import { TrailerPlayer } from './kit/trailer-player'
 import { BILLBOARD } from './billboard.copy'
@@ -28,7 +28,7 @@ import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls, FoldedMarksControls } from './billboard-card-marks'
-import { Icon as KitIcon } from './kit/icon'
+import { KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { CartazIcon } from './billboard-icons'

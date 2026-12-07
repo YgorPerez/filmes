@@ -9,7 +9,7 @@ import {
 import type { SeedLoaders } from '#/content/seed-grid'
 import type { GridTile } from '#/platform/seed-grid'
 import { FilmCover } from './session-marks'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import type { ChosenFilm } from './film-lookup'
 import { SEED_GRID } from './seed-grid.copy'
 

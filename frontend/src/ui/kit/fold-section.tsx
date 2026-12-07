@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { mergeClasses } from './class-merge'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 
 type FoldSectionProps = {
   /** For a link to the section (`#id`); its title's id is `<id>-titulo`. */

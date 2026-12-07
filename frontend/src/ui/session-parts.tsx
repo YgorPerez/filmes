@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { HandNote, ShelfLabel } from './session-marks'
 import { buttonVariants } from './session-actions'

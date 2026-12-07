@@ -7,7 +7,7 @@ import {
 } from '#/content/guest-link'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'

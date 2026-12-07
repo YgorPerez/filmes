@@ -7,7 +7,7 @@ import {
   type ReportBlock,
 } from './evaluation-report'
 import { buttonClass } from './ds/button'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { OPERATIONS } from './operations.copy'
 import { Disclosure } from './operations-parts'
 

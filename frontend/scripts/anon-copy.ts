@@ -336,7 +336,7 @@ function stampOf(file: string) {
 }
 
 /** Brings the live database and a snapshot of users.sqlite into `raw`. */
-export function pullRaw({
+function pullRaw({
   vps,
   env,
   raw,

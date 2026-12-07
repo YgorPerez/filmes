@@ -18,7 +18,7 @@ export const isSetupWarning = (warning: string) =>
   NO_KEY.test(warning) || /\(FILMES_\w+\)/u.test(warning)
 
 /** The warning without the environment's words. */
-export function plainWarning(warning: string): string {
+function plainWarning(warning: string): string {
   const noKey = NO_KEY.exec(warning)
   if (noKey) {
     const cost = noKey[1]!.trim()
