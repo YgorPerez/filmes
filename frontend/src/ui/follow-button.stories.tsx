@@ -22,8 +22,23 @@ export const NotFollowing: Story = {
   },
 }
 
-export const Following: Story = {
+export const JustFollowed: Story = {
   args: { following: true, notice: 'seguindo' },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    // One confirmation, not the answer and the state line both (#929).
+    await expect(page.getByRole('status')).toHaveTextContent(
+      FOLLOW.notices.seguindo('Beto'),
+    )
+    await expect(page.queryByText(FOLLOW.youFollow('Beto'))).toBeNull()
+    await expect(
+      page.getByRole('button', { name: FOLLOW.unfollow }),
+    ).toBeVisible()
+  },
+}
+
+export const Following: Story = {
+  args: { following: true },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText(FOLLOW.youFollow('Beto'))).toBeVisible()
