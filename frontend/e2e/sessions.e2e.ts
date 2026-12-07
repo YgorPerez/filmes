@@ -32,6 +32,9 @@ import {
   loginAsBruno,
   notice,
   openVia,
+  ownName,
+  ownOwner,
+  ownPerson,
   recommendNew,
   roomForOpenSessions,
   sessionLinkOn,
@@ -203,6 +206,9 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one Pessoa per project')
+  // A name of this run alone: a retry would find hers taken (#1054).
+  const name = ownName('Zuleica')
+  const slug = name.toLowerCase().replace(' ', '-')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
@@ -211,27 +217,23 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await expect(
     page.getByRole('link', { name: 'Avaliar o que Iara já viu' }),
   ).toHaveCount(0)
-  await page
-    .getByLabel('Vai ver com alguém?', { exact: false })
-    .fill('Zuleica Prado')
+  await page.getByLabel('Vai ver com alguém?', { exact: false }).fill(name)
   await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?.*pessoa=zuleica-prado/)
-  await expect(notice(page)).toHaveText('Pronto: Zuleica Prado vai assistir.')
-  await expect(
-    page.getByRole('checkbox', { name: 'Zuleica Prado' }),
-  ).toBeChecked()
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/nova\\?.*pessoa=${slug}`, 'u'),
+  )
+  await expect(notice(page)).toHaveText(`Pronto: ${name} vai assistir.`)
+  await expect(page.getByRole('checkbox', { name })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await expect(mood(page, 'leve')).toBeChecked()
   await snap(page, info, 'sessoes-nova-pessoa')
   // The same name again is refused under the field, over what was typed.
-  await page
-    .getByLabel('Vai ver com alguém?', { exact: false })
-    .fill('Zuleica Prado')
+  await page.getByLabel('Vai ver com alguém?', { exact: false }).fill(name)
   await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
   await expect(page).toHaveURL(/pessoa-erro=/)
   await expect(
     page.getByLabel('Vai ver com alguém?', { exact: false }),
-  ).toHaveValue('Zuleica Prado')
+  ).toHaveValue(name)
 })
 
 test('“Nova Sessão com” a director opens a Session of her films only (#650)', async ({
@@ -318,8 +320,9 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
 test('the Dono saves the form as a Programa, taps it on a new form and manages it on Meu gosto (#635)', async ({
   page,
 }, info) => {
-  // Each project its own name: the two share the fixture copy.
-  const name = `Sexta ${info.project.name}`
+  // A name of this run alone: the projects and repeats share the fixture
+  // copy, and two Programas of one name are refused (#1054).
+  const name = ownName('Sexta')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
@@ -545,11 +548,11 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   for (const id of ids) expect(id).toMatch(/^tt90507\d\d$/u)
 })
 
-/** Each project's Presente of its own, slug and name. */
+/** The Presente of this run of the test alone, slug and name: a guest
+ * the fixture has would carry the Votos, Já vi and Trocados of every other
+ * test that runs at the same time (#1054). */
 const guestOf = (info: TestInfo) =>
-  info.project.name === 'desktop'
-    ? { person: 'rosa', name: 'Rosa' }
-    : { person: 'quim', name: 'Quim' }
+  ownPerson(info.project.name === 'desktop' ? 'Visita' : 'Conviva')
 
 /** Opens a Session as Bruno, through the engine. */
 const openAsBruno = (request: Parameters<typeof recommendSession>[0]) =>
@@ -583,7 +586,7 @@ test('the Dono shares the current films with a Presente who has no login', async
   page,
   browser,
 }, info) => {
-  const { person, name } = guestOf(info)
+  const { person, name } = await guestOf(info)
   const opened = await openAsBruno({
     attendees: ['dono', person],
     count: 3,
@@ -633,7 +636,7 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info)
+  const { person } = await guestOf(info)
   const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
   await loginAsBruno(page)
   await page.goto(`/sessoes/${opened.session.id}`)
@@ -778,7 +781,7 @@ async function asSharedGuest(
   ) => Promise<void>,
   options: { javaScript?: boolean } = {},
 ) {
-  const { person, name } = guestOf(info)
+  const { person, name } = await guestOf(info)
   const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
   const href = await brunoSharesWith(
     page,
@@ -941,8 +944,7 @@ test('a Presente answers pairwise questions and the Dono records them', async ({
   page,
   browser,
 }, info) => {
-  const person = info.project.name === 'desktop' ? 'teo' : 'iara'
-  const name = info.project.name === 'desktop' ? 'Teo' : 'Iara'
+  const { person, name } = await guestOf(info)
   const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
   const path = `/sessoes/${opened.session.id}`
   const href = await brunoSharesWith(page, path, person)
@@ -959,23 +961,34 @@ test('a Presente answers pairwise questions and the Dono records them', async ({
 })
 
 /** Votes yes, no and yes on the three films, from the first. */
-/** The deck's first Voto, a sim. The deck page comes by a plain link, and
- * a tap before it hydrates is lost on a busy machine, so the tap is
- * repeated only while the first card is still up: never a second Voto. */
+/** The deck's first Voto, a sim, and the deck live for the next. The
+ * deck page comes by a plain link, and a tap before it hydrates is lost on
+ * a busy machine, so the tap is repeated only while the first card is
+ * still up: never a second Voto. A tap that posts the card without the
+ * script (#1038) reloads the deck, and a Voto tapped there before it
+ * hydrates is sent with no recap nor Ordem (#1054): the next tap waits
+ * for the script's buttons. */
 async function firstYes(page: Page, total: number) {
   const first = page.getByText(`Filme 1 de ${total}`)
+  const yes = page.getByRole('button', { name: 'Sim', exact: true })
   await expect(first).toBeVisible()
   await expect(async () => {
-    if (await first.isVisible())
-      await page.getByRole('button', { name: 'Sim', exact: true }).click()
+    if (await first.isVisible()) await yes.click()
     await expect(first).toBeHidden({ timeout: 1000 })
   }).toPass()
+  if (total > 1) await expect(yes).toHaveAttribute('type', 'button')
 }
 
 /** The title the Link's deck shows: with no Título brasileiro, the TMDB's
  * pt-BR one where the fixture's recording has it (#470; LEIAME.md). */
 const deckTitle = (title: string | undefined) =>
   title === 'Sal e Ferrugem' ? 'Sal & Ferrugem' : title
+
+/** The title the Dono's waiting answers name a film by: the Catálogo's,
+ * with no TMDB to ask (#470), where the Session shows the TMDB's pt-BR one
+ * (LEIAME.md). */
+const answerTitle = (title: string | undefined) =>
+  title === 'Sal & Ferrugem' ? 'Sal e Ferrugem' : title
 
 async function voteYesNoYes(
   participant: Page,
@@ -1147,7 +1160,7 @@ test('a Presente plays a trailer in the film sheet and the swipe keeps its place
   page,
   browser,
 }, info) => {
-  const { person, name } = guestOf(info)
+  const { person, name } = await guestOf(info)
   // The fixture's one film with an official trailer in pt-BR (#289), among
   // its director's, Helena Prado's (Q9000001): the vote test above swaps it
   // with the same Presentes, and a Trocado recente (#522) would push it far
@@ -1224,7 +1237,7 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info)
+  const { person } = await guestOf(info)
   // Unseen, as the Session is by default (#996): a seen film would not go in.
   const wider = await engineRun((engine) =>
     engine.run(
@@ -1389,8 +1402,12 @@ test('a Presente swipes up and down on films she saw; they leave and wait for th
   const answers = page.getByRole('form', { name })
   const items = answers.getByRole('listitem')
   await expect(items).toHaveCount(2)
-  await expect(items.nth(0)).toContainText(`Viu e gostou de ${first}`)
-  await expect(items.nth(1)).toContainText(`Viu e não gostou de ${second}`)
+  await expect(items.nth(0)).toContainText(
+    `Viu e gostou de ${answerTitle(first)}`,
+  )
+  await expect(items.nth(1)).toContainText(
+    `Viu e não gostou de ${answerTitle(second)}`,
+  )
   await snap(page, info, 'sessao-vi-dono')
   await answers
     .getByRole('button', { name: `Gravar no gosto de ${name}` })
@@ -1441,7 +1458,7 @@ test('two Presentes rank their yes films and the Cartaz follows the lowest sum o
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info)
+  const { person } = await guestOf(info)
   const other = info.project.name === 'desktop' ? 'iara' : 'teo'
   const opened = await openAsBruno({
     attendees: ['dono', person, other],
@@ -1589,7 +1606,7 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info)
+  const { person } = await guestOf(info)
   // A group no other test opens (see the Dono's Votar below).
   const other = info.project.name === 'desktop' ? 'teo' : 'iara'
   const opened = await openAsBruno({
@@ -1694,7 +1711,7 @@ test('everyone said yes to a film: the link and the Cartaz say so, and the Dono 
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info)
+  const { person } = await guestOf(info)
   // A group no other test opens (see the Dono's Votar below).
   const opened = await openAsBruno({
     attendees: ['dono', person, 'iara', 'teo'],
@@ -1743,7 +1760,7 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   page,
   browser,
 }, info) => {
-  const { person } = guestOf(info)
+  const { person } = await guestOf(info)
   // A group no other test opens: Session ids are taken by checking the
   // folder, so two workers opening the same group at once share one.
   const opened = await openAsBruno({
@@ -1918,8 +1935,15 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one Session per project')
-  await openIdAsBruno({ attendees: ['bruno', 'iara'], count: 3 })
-  await loginAsBruno(page)
+  // A Dono of this run alone: Bruno's open Session of today, opened last,
+  // is whichever test opened one last (#1054).
+  const { person: dono, email } = await ownOwner('Dora')
+  await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [dono, 'iara'], count: 3 }), {
+      owner: dono,
+    }),
+  )
+  await loginAs(page, email)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
   await page.getByRole('checkbox', { name: 'Iara' }).check()
@@ -1953,7 +1977,7 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   expect(await sessionFile(id)).toMatchObject({
     version: (before?.version ?? 0) + 1,
     request: 'algo leve',
-    attendees: expect.arrayContaining(['bruno', 'iara', 'teo']),
+    attendees: expect.arrayContaining([dono, 'iara', 'teo']),
   })
 })
 
