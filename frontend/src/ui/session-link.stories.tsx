@@ -49,7 +49,26 @@ export const Films: Story = {
   },
 }
 
-export const AfterVoting: Story = { args: { view: VOTED } }
+/** After her Votos: she is done; the film that came in later is an
+ * optional extra, not the orange button (#939). */
+export const AfterVoting: Story = {
+  args: { view: VOTED },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(PARTICIPATION.voted)).toBeVisible()
+    await expect(canvas.getByText(PARTICIPATION.arrivedLead(1))).toBeVisible()
+  },
+}
+
+/** An Indicação added a film to the ones the filmes picked (#939). */
+export const NominatedLead: Story = {
+  args: { view: { ...VIEW, nominated: 1 } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(PARTICIPATION.lead(VIEW.films.length, 1)),
+    ).toBeVisible()
+  },
+}
 
 /** Her own Indicação came in after her Votos (#935): the row says who
  * nominated it, not that it is waiting for her. */

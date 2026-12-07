@@ -1226,6 +1226,7 @@ export {
   PERSON_COLORS,
   imdbRatingLabel,
   showFilms,
+  requestLabelParts,
   votesText,
   type Billboard,
   type BillboardDropped,

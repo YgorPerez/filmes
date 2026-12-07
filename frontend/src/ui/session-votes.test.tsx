@@ -794,7 +794,7 @@ it('every film voted and no Perguntas left: only Mudar votos', () => {
   ])
 })
 
-it('films still to vote on after sending lead first, the Perguntas after', () => {
+it('after sending she is done; films that came in later are an optional extra (#939)', () => {
   const films = [
     { ...FILMS[0]!, mine: 'yes' as const },
     { ...FILMS[1]!, mine: null, new: true },
@@ -807,10 +807,12 @@ it('films still to vote on after sending lead first, the Perguntas after', () =>
       questions="/participar/perguntas?x"
     />,
   )
+  expect(screen.getByText(VOTES.after)).toBeTruthy()
+  expect(screen.getByText(PARTICIPATION.arrivedLead(1))).toBeTruthy()
   expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
     'Votar no que chegou',
-    VOTES.revote,
     VOTES.questions,
+    VOTES.revote,
   ])
   expect(screen.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
 })
@@ -879,6 +881,46 @@ const facts = (text: string) =>
   within(screen.getByRole('article')).getByText(
     (_, el) => el?.tagName === 'P' && el.textContent === text,
   )
+
+it('the card says what the film is about and her first reason; "i" opens the sheet, ↑ stays vi e gostei (#939)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  const card = within(screen.getByRole('article'))
+  expect(
+    card.getByText(
+      'Uma faroleira descobre que a ilha onde vive está afundando.',
+    ),
+  ).toBeTruthy()
+  expect(card.getByText(/^deu 9 de 10 a Fronteira \(2008\)/u)).toBeTruthy()
+  // The buttons say what they answer, in words under the glyphs.
+  expect(screen.getByText(VOTES.like)).toBeTruthy()
+  await user.keyboard('i')
+  expect(sheets()).toHaveLength(1)
+})
+
+it('another Presente’s Votos never swap her cards mid-swipe (#939)', async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(
+    <VoteScreen deck={DECK} search={LINK} home={HOME} />,
+  )
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  expect(screen.getByText(VOTES.of(2, 3))).toBeTruthy()
+  rerender(
+    <VoteScreen
+      deck={{
+        ...DECK,
+        version: DECK.version + 1,
+        films: DECK.films.slice(1).toReversed(),
+      }}
+      search={LINK}
+      home={HOME}
+    />,
+  )
+  expect(
+    screen.getByRole('heading', { name: 'Pequenos Milagres' }),
+  ).toBeTruthy()
+  expect(screen.getByText(VOTES.of(2, 3))).toBeTruthy()
+})
 
 it('a tap on the card opens the full sheet with the public facts and only her own Evidence and Nota prevista', async () => {
   const user = userEvent.setup()

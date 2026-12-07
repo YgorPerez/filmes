@@ -12,6 +12,7 @@ import { sessionPath } from '#/content/session-paths'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { VOTES } from './session-votes.copy'
+import { askedParts } from './billboard-request'
 
 // The Presente's side of the Link da Sessão (#180, #275): the first screen
 // anyone outside the house sees. It lives in the same Locadora as the
@@ -329,7 +330,8 @@ export function LinkFilms({
 }) {
   const { films } = view
   const unvoted = films.filter((f) => f.mine === null).length
-  const done = films.length > 0 && unvoted === 0
+  // Her Votos are in once any film has one (#939).
+  const done = films.length > 0 && unvoted < films.length
   return (
     <section
       aria-labelledby="filmes-da-sessao"
@@ -373,7 +375,8 @@ export function LinkFilms({
 function LinkFilmsHead({ view }: { view: SessionLinkView }) {
   return (
     <>
-      <ShelfLabel items={[weekdayDate(view.date), ...view.shelf]} />
+      {/* The Cartaz's words for the request (#939). */}
+      <ShelfLabel items={[weekdayDate(view.date), ...askedParts(view.shelf)]} />
       <div className="flex flex-col gap-xs">
         <h1
           id="filmes-da-sessao"
@@ -383,7 +386,7 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
         </h1>
         {view.films.length > 0 && (
           <p className="max-w-[60ch] text-pretty text-ink-2">
-            {PARTICIPATION.lead(view.films.length)}
+            {PARTICIPATION.lead(view.films.length, view.nominated)}
           </p>
         )}
       </div>
@@ -391,8 +394,9 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
   )
 }
 
-/** Under the films: done once every film has the Presente's vote, with
- * what is left to do; else the call to vote. */
+/** Under the films: the call to vote until her first Votos; after them
+ * she is done, and films that came in later are an optional extra, not a
+ * new to-do (#939). */
 function VoteCall({
   view,
   vote,
@@ -404,17 +408,12 @@ function VoteCall({
   questions: string
   unvoted: number
 }) {
-  if (unvoted > 0)
-    return (
-      <VoteInvite
-        vote={vote}
-        unvoted={unvoted}
-        voted={view.films.length - unvoted}
-      />
-    )
+  const voted = view.films.length - unvoted
+  if (voted === 0) return <VoteInvite deck={vote.deck} />
   return (
     <div className="flex flex-col gap-sm">
       <p className="font-display font-bold">{PARTICIPATION.voted}</p>
+      {unvoted > 0 && <ArrivedLater unvoted={unvoted} deck={vote.deck} />}
       <VotedActions
         owner={view.owner}
         questions={view.questions > 0 ? questions : null}
@@ -424,35 +423,43 @@ function VoteCall({
   )
 }
 
-/** The call to vote while some film waits for the Presente's vote: the
- * deck, and voting again on every film once some got a vote. */
-function VoteInvite({
-  vote,
+/** Films that came in after her Votos: a quiet line and a link, which
+ * she may skip. */
+export function ArrivedLater({
   unvoted,
-  voted,
+  deck,
 }: {
-  vote: { deck: string; revote: string }
   unvoted: number
-  voted: number
+  deck: string
 }) {
-  // The buttons stick to the screen's foot while the list scrolls by: on
-  // a phone, five films push them out of sight (round 3 of #420). They
-  // are the section's own child, so they stick over the whole list.
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-md text-ink-2">
+      {PARTICIPATION.arrivedLead(unvoted)}
+      <a
+        href={deck}
+        className={buttonVariants({
+          variant: 'link',
+          className: 'min-h-touch',
+        })}
+      >
+        {PARTICIPATION.voteNew(unvoted)}
+      </a>
+    </p>
+  )
+}
+
+/** The call to vote before her first Votos. */
+function VoteInvite({ deck }: { deck: string }) {
+  // The button sticks to the screen's foot while the list scrolls by: on
+  // a phone, five films push it out of sight (round 3 of #420). It is the
+  // section's own child, so it sticks over the whole list.
   return (
     <>
       <VoteRule />
       <div className="sticky bottom-0 z-10 -mx-2xl flex flex-wrap items-center gap-md bg-ground px-2xl pt-sm pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg">
-        <a href={vote.deck} className={buttonVariants()}>
-          {voted === 0 ? PARTICIPATION.vote : PARTICIPATION.voteNew(unvoted)}
+        <a href={deck} className={buttonVariants()}>
+          {PARTICIPATION.vote}
         </a>
-        {voted > 0 && (
-          <a
-            href={vote.revote}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {VOTES.revote}
-          </a>
-        )}
       </div>
     </>
   )

@@ -28,9 +28,10 @@ export const VOTES = {
   hint: {
     touch:
       'Arraste o cartão pro lado, pra cima se viu e gostou, pra baixo se viu e não gostou, ou toque nos botões.',
-    keys: 'Arraste o cartão, toque nos botões ou use as setas: ←\u00a0não, →\u00a0sim, ↑\u00a0vi e gostei, ↓\u00a0vi e não gostei.',
+    keys: 'Arraste o cartão, toque nos botões ou use as setas: ←\u00a0não, →\u00a0sim, ↑\u00a0vi e gostei, ↓\u00a0vi e não gostei; i mais sobre o filme.',
   },
-  /** Opens the film's full sheet (#377). */
+  /** Opens the film's full sheet (#377): the card's "i" button and the
+   * "i" key (#939). */
   more: 'Mais sobre o filme',
   /** The "?" in the deck's bar, after her first Voto (#420). */
   help: 'Como votar',
@@ -73,7 +74,7 @@ export const VOTES = {
       count(no, 'não', 'nãos'),
       ...(seen > 0 ? [count(seen, 'já visto', 'já vistos')] : []),
     ].join(' · '),
-  recap: 'Revise antes de enviar: dá pra mudar qualquer voto aqui.',
+  recap: 'Toque em outro voto pra mudar antes de enviar.',
   /** Mudar votos: the recap opens on her earlier Votos (#340). */
   kept: 'Seus votos de antes estão marcados e valem até você enviar os novos. Mude o que quiser aqui.',
   /** What a screen reader hears after the last card. */
@@ -123,9 +124,10 @@ export const VOTES = {
     regerar: 'Votos contados',
   },
   lineup: 'A lista da noite agora',
-  /** Under it, after sending: whether she is done (round 4 of #420). */
-  after: (done: boolean) =>
-    `${done ? 'Não precisa fazer mais nada. ' : ''}A lista ainda pode mudar com os votos dos outros.`,
+  /** Under it, after sending: she is done, whatever comes in later
+   * (#939). */
+  after:
+    'Não precisa fazer mais nada. A lista ainda pode mudar com os votos dos outros.',
   revote: 'Mudar votos',
   list: 'Ver a lista',
   /** Short enough to stay on one line of the pill at 390px, with "1 min"

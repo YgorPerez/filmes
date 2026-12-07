@@ -53,11 +53,6 @@ function SessionLinkFilms() {
   return (
     <>
       {nominated && <Notice>{NOMINATE.done(nominated.title)}</Notice>}
-      <LinkSeenCheck
-        person={seenCheck}
-        link={{ sessao: participation.session, chave: search.chave }}
-        answered={search.vistos}
-      />
       <LinkFilms
         view={participation}
         vote={{
@@ -69,6 +64,13 @@ function SessionLinkFilms() {
           search.chave,
           selected.person,
         )}
+      />
+      {/* Quem já viu? after the films and the vote, folded: voting
+          comes first (#939). */}
+      <LinkSeenCheck
+        person={seenCheck}
+        link={{ sessao: participation.session, chave: search.chave }}
+        answered={search.vistos}
       />
       {remind && <PushOffer link={remind} />}
       <Invites
