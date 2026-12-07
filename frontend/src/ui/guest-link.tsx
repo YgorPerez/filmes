@@ -7,6 +7,7 @@ import {
 } from '#/content/guest-link'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
+import { Icon } from './kit/icon'
 import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'
@@ -59,8 +60,12 @@ export function GuestJoin({
       open={refusal !== undefined}
       className="group rounded-md border border-dashed border-line p-lg"
     >
-      <summary className="min-h-touch cursor-pointer content-center font-bold">
+      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {GUEST_JOIN.open}
+        <Icon
+          name="plus"
+          className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-45 motion-reduce:transition-none"
+        />
       </summary>
       <PostForm
         action={GUEST_JOIN_ACTION}
