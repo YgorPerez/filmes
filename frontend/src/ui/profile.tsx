@@ -25,6 +25,8 @@ import { PUBLIC_STATS } from './public-stats.copy'
 // (#604) puts the notice of a hidden Perfil under the name and Denunciar
 // and Bloquear after the follow button. Her Listas (#596) come before the Diário, which goes on
 // as far as she wrote. Her Estatísticas (#627) are the last of the numbers.
+// An empty section does not show: with no Lista and no Diário entry, one
+// line says so instead of two empty blocks (#929).
 
 /** Her Diário on the pages read so far (#895). */
 export type ProfileDiary = {
@@ -54,7 +56,7 @@ export function ProfileScreen({
   notice?: ReactNode
   /** Denunciar and Bloquear (#604). */
   moderation?: ReactNode
-  /** Her public Listas, once #596 lands. */
+  /** Her Listas (#596); none when she has none to show. */
   lists?: ReactNode
 }) {
   const { counts } = PROFILE
@@ -102,7 +104,13 @@ export function ProfileScreen({
         {moderation}
       </header>
       {lists}
-      <Diary handle={profile.handle} diary={diary} more={more} />
+      {diary.entries.length > 0 ? (
+        <Diary handle={profile.handle} diary={diary} more={more} />
+      ) : (
+        lists === undefined && (
+          <p className="text-ink-2">{PROFILE.nothingYet}</p>
+        )
+      )}
     </main>
   )
 }
@@ -124,28 +132,24 @@ function Diary({
       <h2 id="diario" className="font-display text-title">
         {PROFILE.diary.title}
       </h2>
-      {diary.entries.length === 0 ? (
-        <p className="text-ink-2">{PROFILE.diary.empty}</p>
-      ) : (
-        <PagedList
-          items={diary.entries}
-          keyOf={(entry) => entry.id}
-          itemId={(entry) => `diario-${entry.id}`}
-          label={PROFILE.diary.title}
-          itemClassName="flex scroll-mt-3xl flex-col gap-xs border-t border-rule py-lg"
-          estimateRow={ENTRY_ROW}
-          more={more}
-          hasMore={diary.more}
-          words={PROFILE.diary.pages}
-          renderItem={(entry) => (
-            <Entry
-              handle={handle}
-              entry={entry}
-              counts={diary.counts?.[entry.id]}
-            />
-          )}
-        />
-      )}
+      <PagedList
+        items={diary.entries}
+        keyOf={(entry) => entry.id}
+        itemId={(entry) => `diario-${entry.id}`}
+        label={PROFILE.diary.title}
+        itemClassName="flex scroll-mt-3xl flex-col gap-xs border-t border-rule py-lg"
+        estimateRow={ENTRY_ROW}
+        more={more}
+        hasMore={diary.more}
+        words={PROFILE.diary.pages}
+        renderItem={(entry) => (
+          <Entry
+            handle={handle}
+            entry={entry}
+            counts={diary.counts?.[entry.id]}
+          />
+        )}
+      />
     </section>
   )
 }

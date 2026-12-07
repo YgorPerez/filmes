@@ -1,0 +1,87 @@
+// The people search of `/feed` (#929): the form alone above a Feed with
+// items, folded; a search with what it found (one she follows); a search
+// that found no one, and one too short; and the empty Feed's suggestions
+// from her Sessões and Casas.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { PROFILE_SEARCH } from './follow.copy'
+import { ProfileSearch } from './profile-search'
+
+const meta = {
+  component: ProfileSearch,
+  args: { query: '', results: [], suggestions: [], suggest: false },
+} satisfies Meta<typeof ProfileSearch>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Folded: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText(PROFILE_SEARCH.title)).toBeVisible()
+    await expect(page.getByLabelText(PROFILE_SEARCH.label)).not.toBeVisible()
+  },
+}
+
+export const Found: Story = {
+  args: {
+    query: 'ar',
+    results: [
+      { handle: 'arantes', name: 'Carla Arantes', following: true },
+      { handle: 'araujo', name: 'Beto Araújo', following: false },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByLabelText(PROFILE_SEARCH.label)).toHaveValue('ar')
+    await expect(
+      page.getByRole('link', { name: 'Beto Araújo' }),
+    ).toHaveAttribute('href', '/u/araujo')
+    await expect(page.getByText(PROFILE_SEARCH.following)).toBeVisible()
+  },
+}
+
+export const NoOne: Story = {
+  args: { query: 'zeca' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(PROFILE_SEARCH.none('zeca')),
+    ).toBeVisible()
+  },
+}
+
+export const TooShort: Story = {
+  args: { query: 'z' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(PROFILE_SEARCH.short),
+    ).toBeVisible()
+  },
+}
+
+export const Suggestions: Story = {
+  args: {
+    suggest: true,
+    suggestions: [
+      { handle: 'iara', name: 'Iara', sessions: 3, household: true },
+      { handle: 'teo', name: 'Teo', sessions: 1, household: false },
+      { handle: 'rosa', name: 'Rosa', sessions: 0, household: true },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: PROFILE_SEARCH.suggestions.title }),
+    ).toBeVisible()
+    await expect(
+      page.getByText(
+        `${PROFILE_SEARCH.suggestions.sessions(3)} · ${PROFILE_SEARCH.suggestions.household}`,
+      ),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Rosa' })).toHaveAttribute(
+      'href',
+      '/u/rosa',
+    )
+  },
+}

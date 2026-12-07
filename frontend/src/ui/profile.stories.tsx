@@ -112,7 +112,11 @@ export const NoEntries: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByText(PROFILE.diary.empty)).toBeVisible()
+    // One line, not an empty block per section (#929).
+    await expect(page.getByText(PROFILE.nothingYet)).toBeVisible()
+    await expect(
+      page.queryByRole('heading', { name: PROFILE.diary.title }),
+    ).toBeNull()
     await expect(
       page.queryByRole('button', { name: PROFILE.diary.pages.more }),
     ).toBeNull()
