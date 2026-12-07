@@ -4,8 +4,8 @@ import { TmdbImage, type ImageLoad } from './tmdb-image'
 // A film's cover in the Sala de cinema (#1035): the 2:3 poster on the
 // sunken tone, as `ds/poster.tsx` draws it, with no black case around it.
 // Without a poster, the title sits at the foot, condensed, the way a
-// cinema's board writes a title it has no art for; a narrow cover is only
-// the tone, since the title beside it already names the film.
+// cinema's board writes a title it has no art for; a narrow cover shows
+// only the title's initial (`FilmCover`'s `small`).
 
 export function TapeCase({
   cover,

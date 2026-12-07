@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { TapeCase } from './tape-case'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 
+/** The first letter or digit of a title, for a tape too small for it. */
+const initialOf = (title: string) =>
+  /[\p{L}\p{N}]/u.exec(title)?.[0]?.toLocaleUpperCase('pt-BR') ?? ''
+
 /** A film's tape: the poster or, without one (or when it fails to load),
  * the title on the cover (the Cartaz's rule; a `small` tape, too narrow
- * for it, is only the sunken tone, #1035). The poster is decorative: the title
+ * for it, gets the title's initial on the sunken tone, #1035). The poster is decorative: the title
  * is always written beside it. `sizes` is the tape's width on the page,
  * for the poster's `srcset`. */
 export function FilmCover({
@@ -44,7 +48,11 @@ export function FilmCover({
             onError={() => setBroken(true)}
             className="absolute inset-0 size-full object-cover"
           />
-        ) : small ? null : (
+        ) : small ? (
+          <span aria-hidden="true" className="self-center text-title-m">
+            {initialOf(title)}
+          </span>
+        ) : (
           <span aria-hidden="true" className="line-clamp-4">
             {title}
           </span>
