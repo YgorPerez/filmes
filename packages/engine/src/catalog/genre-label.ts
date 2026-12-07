@@ -8,10 +8,10 @@
 // out, never in English. The entity keeps its label, so the tag vocabulary
 // still joins the genre and the genome tag by name.
 
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
-import { Environment } from '../runtime/Environment.ts'
+import { Environment, type EnvironmentShape } from '../runtime/Environment.ts'
 import { searchKey } from './search-key.ts'
 import { tagLabels } from './tag-labels.ts'
 
@@ -49,6 +49,37 @@ const keyed = (entries: Iterable<readonly [string, string]>) =>
 export const genreLabels: Effect.Effect<GenreLabel, never, Environment> =
   Effect.gen(function* () {
     const env = yield* Environment
+    // Every Recomendação asks, and `evaluate` asks hundreds of times: the
+    // two files are read again only when one of them changes.
+    const stamp = [
+      stampOf(join(env.config, 'tag_labels.toml')),
+      stampOf(join(env.config, 'genre_labels.toml')),
+    ].join('|')
+    const known = cached.get(env.config)
+    if (known?.stamp === stamp) return known.label
+    const label = yield* readGenreLabels(env)
+    cached.set(env.config, { stamp, label })
+    return label
+  })
+
+/** A file's modification time and size, or `-` when it is missing. */
+const stampOf = (path: string): string => {
+  try {
+    const stat = statSync(path)
+    return `${stat.mtimeMs}:${stat.size}`
+  } catch {
+    return '-'
+  }
+}
+
+/** The labeller of each config folder, with the files' stamp it was read
+ * at. */
+const cached = new Map<string, { stamp: string; label: GenreLabel }>()
+
+const readGenreLabels = (
+  env: EnvironmentShape,
+): Effect.Effect<GenreLabel, never, Environment> =>
+  Effect.gen(function* () {
     const tags = keyed(
       (yield* tagLabels.pipe(
         Effect.orElseSucceed(() => ({ labels: new Map<string, string>() })),
