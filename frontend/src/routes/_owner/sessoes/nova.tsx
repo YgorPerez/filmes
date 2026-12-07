@@ -31,6 +31,11 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
         ? search.repetir
         : undefined,
     presentes: peopleParam(search.presentes),
+    // A Casa page's "Abrir uma Sessão pela Casa" (#973): filled as its chip.
+    casa:
+      typeof search.casa === 'string' && /^[\w-]{1,64}$/.test(search.casa)
+        ? search.casa
+        : undefined,
     // "Salvar como Programa" went through (#635).
     programa: search.programa === 'salvo' ? ('salvo' as const) : undefined,
     // "Acrescentar" under "Quem vai assistir?" (#971): the Pessoa it made,
@@ -48,12 +53,13 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     buscar: search.buscar,
     nota: search.nota,
     repetir: search.repetir,
+    casa: search.casa,
   }),
   loader: async ({ deps }) => {
     const [options, search, draft, stale] = await Promise.all([
       readRequestOptions(),
       searchFor(deps.buscar, 'films'),
-      draftFor(deps.nota, deps.repetir),
+      draftFor(deps.nota, deps.repetir, deps.casa),
       readStaleSessions(),
     ])
     return { options, search, draft, stale }

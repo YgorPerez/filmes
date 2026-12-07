@@ -77,7 +77,7 @@ export const SummaryOffDefault: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('link', { name: /^Painel:/ }),
-    ).toHaveTextContent('Desconhecido · Bem clássico')
+    ).toHaveTextContent('Painel: Desconhecido · Bem clássico')
   },
 }
 

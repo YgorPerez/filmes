@@ -5,7 +5,6 @@ import { NameScreen, UnknownName } from '#/ui/name-page'
 // A director's, actor's or writer's page (#474), by the Wikidata id. An id
 // out of the Catálogo is a 404.
 export const Route = createFileRoute('/_owner/nome/$id')({
-  staticData: { wide: true },
   loader: async ({ params }) => {
     const page = await readNamePage({ data: params.id })
     if (page === 'unknown') throw notFound()

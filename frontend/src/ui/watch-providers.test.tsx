@@ -101,7 +101,7 @@ describe('where it shows', () => {
       confirmed: true,
       watchProviders: OFFERS,
     }
-    render(<SessionTonight tonight={tonight} waiting={[]} shown />)
+    render(<SessionTonight tonight={tonight} shown />)
     expect(within(block()).getByRole('link')).toBeTruthy()
   })
 })

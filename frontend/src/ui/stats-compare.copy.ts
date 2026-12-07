@@ -9,7 +9,7 @@ export const COMPARE = {
   title: (a: string, b: string) => `${a} e ${b}`,
   lead: (a: string, b: string) =>
     `O gosto de ${a} ao lado do de ${b}, de todos os tempos: onde concordam, onde discordam e o que cada Pessoa mais vê.`,
-  back: (name: string) => `← ${name}`,
+  back: (name: string) => name,
   unavailable:
     'Não deu para ler a comparação agora. Tente de novo daqui a pouco.',
   tiles: {

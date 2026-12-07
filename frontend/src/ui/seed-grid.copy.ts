@@ -15,7 +15,9 @@ export const SEED_GRID = {
   chosen: (count: number) => `Sua escolha · ${count}`,
   /** The remove badge, for the screen reader. */
   remove: (label: string) => `Desmarcar ${label}`,
-  newToThem: 'novo pra vocês',
+  /** Under a tile no Presente has seen: "novo pra você" when she is
+   * alone (#966). */
+  newTo: (solo: boolean) => (solo ? 'novo pra você' : 'novo pra vocês'),
   full: (max: number) =>
     `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
   noAttendees: 'Marque quem vai assistir para ver os filmes.',

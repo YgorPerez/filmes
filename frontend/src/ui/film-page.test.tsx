@@ -6,6 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import type { FilmPage } from '@filmes/engine'
 import { FilmScreen, UnknownFilm } from './film-page'
+import { FILM_ACTIONS } from './film-actions.copy'
 import { FILM_PAGE } from './film-page.copy'
 import { EMPTY_DETAILS } from './film-details.fixture'
 import {
@@ -170,7 +171,7 @@ it('has "Registrar no diário" for the film and the friends who watched it', () 
   render(<FilmScreen page={FILM_PAGE_SAMPLE} friends={FRIENDS_WATCHED} />)
   const you = screen.getByRole('region', { name: FILM_PAGE.you })
   expect(
-    within(you).getByRole('link', { name: FILM_PAGE.logDiary }),
+    within(you).getByRole('link', { name: FILM_ACTIONS.logDiary }),
   ).toHaveProperty(
     'href',
     expect.stringContaining(`/diario?filme=${FILM_PAGE_SAMPLE.id}`),

@@ -282,3 +282,19 @@ export const FILM_PAGE_VETOED: FilmPage = {
     ],
   },
 }
+
+/** A film she has not met (#970): on no list of hers, nothing seen. */
+export const FILM_PAGE_UNSEEN: FilmPage = {
+  ...FILM_PAGE_SAMPLE,
+  viewer: { ...FILM_PAGE_SAMPLE.viewer!, watchlist: null },
+}
+
+/** A film she put on her Lista do filmes (#970), which the page takes
+ * off. */
+export const FILM_PAGE_ON_MY_LIST: FilmPage = {
+  ...FILM_PAGE_SAMPLE,
+  viewer: {
+    ...FILM_PAGE_SAMPLE.viewer!,
+    watchlist: { date: '2026-11-19', source: 'filmes' },
+  },
+}
