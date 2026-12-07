@@ -1,12 +1,14 @@
 import { useId } from 'react'
 import type { AccountDeletion } from '@filmes/engine'
 import type { AccountDeletionError } from '#/content/account-deletion-form'
+import { myTastePath } from '#/content/my-taste-tabs'
 import { ACCOUNT_DELETION as COPY } from './account-deletion.copy'
 import { longDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { PageHead } from './kit/page-head'
+import { Slip } from './kit/slip'
 import { Alert } from './kit/status'
 
 // "Excluir minha conta" (#606, research #590): what goes at once, what
@@ -95,7 +97,7 @@ export function AccountDeletionScreen({
                 {COPY.submit}
               </button>
               <a
-                href="/meu-gosto"
+                href={myTastePath('conta')}
                 className={buttonVariants({ variant: 'option' })}
               >
                 {COPY.cancel}
@@ -108,17 +110,19 @@ export function AccountDeletionScreen({
   )
 }
 
-/** Meu gosto's way to the page, at its end. */
+/** Meu gosto's way to the page: the last slip of its Conta, set apart
+ * from the rest by a wider space (#926). */
 export function DeleteAccountLink({ href }: { href: string }) {
   return (
-    <section className="flex flex-col gap-xs border-t border-rule pt-xl">
-      <p className="max-w-[60ch] text-meta text-ink-2">{COPY.linkLead}</p>
-      <a
-        href={href}
-        className={`${buttonVariants({ variant: 'link' })} self-start`}
-      >
-        {COPY.link}
-      </a>
-    </section>
+    <div className="mt-2xl">
+      <Slip id="excluir-conta" title={COPY.zone} lead={COPY.linkLead}>
+        <a
+          href={href}
+          className={`${buttonVariants({ variant: 'option' })} self-start`}
+        >
+          {COPY.link}
+        </a>
+      </Slip>
+    </div>
   )
 }

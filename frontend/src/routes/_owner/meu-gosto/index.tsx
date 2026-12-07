@@ -3,6 +3,11 @@ import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { readMyModeration } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
+import {
+  MY_TASTE_TABS,
+  myTasteTab,
+  type MyTasteTab,
+} from '#/content/my-taste-tabs'
 import { readRestorePreview, restoreSearch } from '#/content/my-data-restore'
 import { isProgramAnswer } from '#/content/programs'
 import { readMyPrograms } from '#/content/programs-page'
@@ -24,74 +29,95 @@ import { ProfileSwitch } from '#/ui/profile-switch'
 import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
 
-// Meu gosto: the logged-in Dono's own Pessoa page (map #218): her Notas,
-// what the setup guide left (the connector, the skipped steps), then her
-// taste (#222), the switch of her Perfil (#594) and, at the foot, whom she
-// blocks and, when an admin hid her Perfil, the notice (#604). "Seus dados"
-// downloads her package (#605) and restores one (#642).
+// Meu gosto: the logged-in Dono's own Pessoa page (map #218), in four tabs
+// (#926): Gosto (her glance, Favoritos, Notas, taste, Afinar and
+// Programas), Dados e apps (the connector and the setup guide's leftovers,
+// Stremio, "Seus dados" with its download, #605, and restore, #642),
+// Avisos (#582) and Conta (her name, her Perfil's switch, #594, who keeps
+// her, whom she blocks, #604, and Excluir minha conta). Each tab loads only
+// what it shows; the notice of her hidden Perfil is on every tab.
+
+/** What a tab loads besides her page and her Moderação. */
+async function loadTab(tab: MyTasteTab, person: string, restaurar?: string) {
+  const none = {
+    start: undefined,
+    trakt: null,
+    pending: 0,
+    taste: null,
+    shows: null,
+    profile: null,
+    programs: null,
+    stremio: null,
+    restore: null,
+    push: undefined,
+  }
+  switch (tab) {
+    case 'gosto': {
+      const [start, trakt, queue, taste, programs, shows] = await Promise.all([
+        readMyStart(),
+        readTraktPage(),
+        readQueue(),
+        readTasteSummary(),
+        readMyPrograms(),
+        readShows({ data: person }),
+      ])
+      return {
+        ...none,
+        start,
+        trakt:
+          trakt.status === 'connected' || trakt.status === 'disconnected'
+            ? trakt.status
+            : null,
+        // The films of her imports that wait for her in the queue (#274).
+        pending:
+          queue?.items.filter((item) => item.people.includes(person)).length ??
+          0,
+        taste,
+        programs,
+        shows,
+      }
+    }
+    case 'dados': {
+      const [start, stremio, restore] = await Promise.all([
+        readMyStart(),
+        readStremioPanel({ data: person }),
+        restaurar === undefined
+          ? null
+          : readRestorePreview({ data: restaurar }),
+      ])
+      return { ...none, start, stremio, restore }
+    }
+    case 'avisos':
+      return { ...none, push: await readPushSettings() }
+    case 'conta':
+      return { ...none, profile: await readProfileSwitch() }
+  }
+}
+
 export const Route = createFileRoute('/_owner/meu-gosto/')({
-  staticData: { wide: true },
   validateSearch: (search: Record<string, unknown>) => ({
     ...personSearch(search),
     ...showSearch(search),
     ...moderationSearch(search),
+    // The tab, when a link names it (#926).
+    aba: MY_TASTE_TABS.find((tab) => tab === search.aba),
     perfil: profileNotice(search.perfil),
     // What her "Programas" did (#635).
     programa: isProgramAnswer(search.programa) ? search.programa : undefined,
     ...restoreSearch(search),
   }),
-  loaderDeps: ({ search }) => ({ restaurar: search.restaurar }),
+  loaderDeps: ({ search }) => ({
+    tab: myTasteTab(search),
+    restaurar: search.restaurar,
+  }),
   loader: async ({ context, deps }) => {
-    const [
-      page,
-      start,
-      trakt,
-      queue,
-      taste,
-      profile,
-      moderation,
-      programs,
-      stremio,
-      restore,
-      push,
-      shows,
-    ] = await Promise.all([
-      readPersonPage({ data: context.owner.person }),
-      readMyStart(),
-      readTraktPage(),
-      readQueue(),
-      readTasteSummary(),
-      readProfileSwitch(),
+    const person = context.owner.person
+    const [page, moderation, tab] = await Promise.all([
+      readPersonPage({ data: person }),
       readMyModeration(),
-      readMyPrograms(),
-      readStremioPanel({ data: context.owner.person }),
-      deps.restaurar === undefined
-        ? null
-        : readRestorePreview({ data: deps.restaurar }),
-      readPushSettings(),
-      readShows({ data: context.owner.person }),
+      loadTab(deps.tab, person, deps.restaurar),
     ])
-    // The films of her imports that wait for her in the queue (#274).
-    const pending =
-      queue?.items.filter((item) => item.people.includes(context.owner.person))
-        .length ?? 0
-    return {
-      page,
-      start,
-      trakt:
-        trakt.status === 'connected' || trakt.status === 'disconnected'
-          ? trakt.status
-          : null,
-      pending,
-      taste,
-      shows,
-      profile,
-      moderation,
-      programs,
-      stremio,
-      restore,
-      push,
-    }
+    return { page, moderation, ...tab }
   },
   component: MyTasteRoute,
 })
@@ -118,6 +144,7 @@ function MyTasteRoute() {
     <PersonScreen
       slug={owner.person}
       page={page}
+      tab={myTasteTab(search)}
       start={start}
       trakt={trakt}
       pending={pending}

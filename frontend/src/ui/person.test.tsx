@@ -1183,8 +1183,11 @@ const setupView = (
   })),
 })
 
+// The connector and the skipped steps are in Dados e apps (#926).
 const showMine = (start: MyStart) =>
-  render(<PersonScreen slug="bruno" page={START_OWNER} start={start} />)
+  render(
+    <PersonScreen slug="bruno" page={START_OWNER} start={start} tab="dados" />,
+  )
 
 describe('Meu gosto’s start', () => {
   it('always shows the connector’s address, and how to add it', () => {
@@ -1692,6 +1695,7 @@ describe('Meu gosto with little in it', () => {
         page={{ ...IARA_OWN, keepers: [{ person: 'bruno', name: 'Bruno' }] }}
         notice="cuidador-tirado"
         spot="cuidam"
+        tab="conta"
       />,
     )
     const fold = document.getElementById('cuidam')!
@@ -1836,5 +1840,50 @@ describe('another Pessoa’s Sessões and questions', () => {
       name: `${PERSON.questions.answer}: a Iara curte terror?`,
     })
     expect(within(form).getByText('Q9001801')).toBeTruthy()
+  })
+})
+
+describe('Meu gosto’s tabs (#926)', () => {
+  const regions = () =>
+    screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))
+
+  it('opens on Gosto, with the tabs under the heading', () => {
+    render(<PersonScreen slug="iara" page={IARA_OWN} />)
+    const tabs = screen.getByRole('navigation', { name: 'Partes de Meu gosto' })
+    expect(
+      within(tabs)
+        .getByRole('link', { name: 'Gosto' })
+        .getAttribute('aria-current'),
+    ).toBe('page')
+    expect(regions()).toContain('olhada')
+    expect(regions()).not.toContain('nome')
+  })
+
+  it('has her name in Conta, and Excluir minha conta last', () => {
+    render(
+      <PersonScreen slug="iara" page={IARA_OWN} tab="conta">
+        <section aria-labelledby="bloqueados">
+          <h2 id="bloqueados">Bloqueados</h2>
+        </section>
+      </PersonScreen>,
+    )
+    expect(screen.getByRole('textbox', { name: 'Nome' })).toHaveProperty(
+      'value',
+      'Iara',
+    )
+    expect(regions()).toEqual(['nome', 'bloqueados', 'excluir-conta'])
+  })
+
+  it('says the name was saved, in its slip', () => {
+    render(
+      <PersonScreen
+        slug="iara"
+        page={IARA_OWN}
+        tab="conta"
+        spot="nome"
+        notice="gravado"
+      />,
+    )
+    expect(within(section('Seu nome')).getByText('Nome salvo.')).toBeTruthy()
   })
 })

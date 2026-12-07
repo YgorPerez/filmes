@@ -72,7 +72,7 @@ test('the switch stores her browser’s subscription and takes it out', async ({
     )
 
   await loginAs(page, email)
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=avisos')
   const avisos = section(page, 'Avisos neste aparelho')
   const toggle = avisos.getByRole('switch', {
     name: 'Receber avisos neste aparelho',

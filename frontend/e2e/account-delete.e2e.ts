@@ -12,7 +12,7 @@ test('she deletes her account after typing her handle', async ({
   const handle = `lara-${info.project.name}`
   await loginAs(page, `${handle}@example.org`)
 
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=conta')
   await snap(page, info, 'my-taste-delete-link')
   await page.getByRole('link', { name: 'Excluir minha conta' }).click()
   await expect(page).toHaveURL(/\/meu-gosto\/excluir-conta$/)

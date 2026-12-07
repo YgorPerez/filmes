@@ -39,7 +39,7 @@ const report = (dryRun: boolean): RestoreReport => ({
   dryRun,
   added: COUNTS,
   kept: { ...COUNTS, seen: 0, vetoes: 0, imports: 0 },
-  ignored: { sessions: 2, people: 0, social: 1 },
+  ignored: { sessions: 2, people: 0, diary: 0, lists: 0, social: 1 },
 })
 
 const PACKAGE = new Uint8Array([0x50, 0x4b, 3, 4, 7])
