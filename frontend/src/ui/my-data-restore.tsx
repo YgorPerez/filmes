@@ -20,6 +20,8 @@ const KINDS = [
   'adjustments',
   'groupPicks',
   'programs',
+  'episodes',
+  'favorites',
 ] as const
 
 const sum = (counts: RestoreReport['added']) =>
@@ -32,7 +34,10 @@ function Preview({ token, report }: { token: string; report: RestoreReport }) {
   const kept = sum(report.kept)
   const ignored = copy.ignored(
     report.ignored.sessions,
-    report.ignored.people + report.ignored.social,
+    report.ignored.people +
+      report.ignored.social +
+      report.ignored.households +
+      report.ignored.devices,
   )
   return (
     <PostForm
