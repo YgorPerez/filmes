@@ -14,7 +14,7 @@ import { Alert, Notice, Submit, TextField } from './person-parts'
 import { Button } from './ds/button'
 import type { FilmMatch } from '@filmes/engine'
 import { CatalogCombobox } from './catalog-combobox'
-import { filmOptions } from './film-lookup'
+import { filmOptions } from './search-items'
 import { useHydrated } from './kit/fetch-form'
 import { searchFilms } from './kit/film-search'
 import { useSearchCovers } from './kit/search-covers'
@@ -512,8 +512,7 @@ function LiveFind({
 }) {
   const [picked, setPicked] = useState<FilmMatch | null>(null)
   return (
-    <div
-      role="search"
+    <search
       aria-label={QUEUE.searchLabel(title)}
       className="flex flex-col gap-lg"
     >
@@ -531,7 +530,7 @@ function LiveFind({
           <FoundFilm item={item} film={picked} poster={null} />
         </ul>
       )}
-    </div>
+    </search>
   )
 }
 

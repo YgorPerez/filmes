@@ -7,6 +7,7 @@ import { buttonClass } from './ds/button'
 import { Icon as DsIcon } from './ds/icons'
 import { HOME } from './home.copy'
 import { PostForm } from './kit/post-form'
+import { useHydrated } from './kit/fetch-form'
 import { guideSteps, isSkipped, stateOf, type GuideStep } from './setup-steps'
 import { Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
@@ -311,7 +312,8 @@ const COPIED_FOR_MS = 3000
 /** Puts the address on the clipboard and says where to paste it
  * (`pasted`, the connector's by default); when the browser refuses, says
  * how to copy it by hand. Meu gosto's connector section and Contar como
- * foi's Como foi links (#581) have it too. */
+ * foi's Como foi links (#581) have it too. Before the page hydrates it
+ * copies nothing, so it waits disabled: a tap then would be lost (#984). */
 export function CopyAddress({
   url,
   label,
@@ -322,6 +324,7 @@ export function CopyAddress({
   pasted?: string
 }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const live = useHydrated()
   useEffect(() => {
     if (state !== 'copied') return
     const back = setTimeout(() => setState('idle'), COPIED_FOR_MS)
@@ -340,6 +343,7 @@ export function CopyAddress({
       <button
         type="button"
         onClick={copy}
+        disabled={!live}
         className={buttonVariants({ variant: 'option', className: 'shrink-0' })}
       >
         <Icon name={state === 'copied' ? 'check' : 'copy'} className="size-4" />

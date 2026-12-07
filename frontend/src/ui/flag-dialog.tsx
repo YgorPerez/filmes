@@ -8,6 +8,7 @@ import { Button } from './ds/button'
 import { Choices, TextArea } from './ds/field'
 import type { IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
+import { useHydrated } from './kit/fetch-form'
 import { PostAnswers, PostForm } from './kit/post-form'
 import { MODERATION } from './moderation.copy'
 
@@ -52,12 +53,16 @@ export function ModerationDialog({
 }) {
   const [shown, setShown] = useState(false)
   const close = () => setShown(false)
+  // The sheet opens only with the JavaScript: until the page hydrates the
+  // button waits disabled, or a tap would be lost (#984).
+  const live = useHydrated()
   return (
     <>
       <Button
         variant="quiet"
         {...(icon && { icon })}
         onClick={() => setShown(true)}
+        disabled={!live}
       >
         {open}
       </Button>

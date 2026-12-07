@@ -1,6 +1,6 @@
 // The admin tool `evaluate` (#110, avaliar.test), only for a Pessoa with
-// `admin: true`: the report and its progress, the weight grid and the
-// replay of the Sessions. Apart from admin.test.ts, which it made slow.
+// `admin: true`: the report and its progress, and the weight grid; the
+// replay of the Sessions is in admin-replay.test.ts. Apart from admin.test.ts, which it made slow.
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -74,28 +74,4 @@ test('tries the weight grid without progress, and is admin only', async () => {
   assert.equal(evaluation.offline.people.people, 1)
   assert.equal(evaluation.grid.best.length, 3)
   assert.ok(existsSync(evaluation.file))
-})
-
-test('replays the Sessions without a report (#553)', async () => {
-  const fixture = useFixture()
-  makeAdmin(fixture, 'bruno')
-  const reports = join(fixture.root, 'avaliacoes')
-  // In the admin worker, as the app runs it (#1032).
-  const c = await connect(
-    fixture,
-    'bruno',
-    { FILMES_AVALIACOES: reports },
-    { worker: true },
-  )
-  const opened = await c.ok('recommend', { attendees: ['bruno'], count: 5 })
-
-  const replay = await c.ok('evaluate', { replaySessions: true })
-
-  assert.deepEqual(
-    replay.sessions.map((s: any) => s.top5.map((f: any) => f.id)),
-    [opened.films.map((f: any) => f.id)],
-  )
-  assert.equal(replay.summary.sessions, 1)
-  assert.equal(replay.summary.refusedTop5, 0)
-  assert.equal(existsSync(reports), false)
 })

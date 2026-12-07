@@ -19,6 +19,8 @@ export function useLiveSearch(
   typed: string,
   initial: SearchAnswer | null,
   search: (text: string) => Promise<SearchAnswer | null>,
+  /** Hears each answer that lands, as it lands. */
+  onLand?: (answer: SearchAnswer | null) => void,
 ) {
   const [query, setQuery] = useState(typed)
   const [answer, setAnswer] = useState(initial)
@@ -26,6 +28,7 @@ export function useLiveSearch(
   const latest = useRef(0)
   const searched = useRef(typed)
   const ask = useEffectEvent(search)
+  const landed = useEffectEvent((found: SearchAnswer | null) => onLand?.(found))
 
   useEffect(() => {
     if (!on) return
@@ -37,6 +40,7 @@ export function useLiveSearch(
       searched.current = text
       setAnswer(found)
       setSearching(false)
+      landed(found)
     }
     if (text.length < MIN_LENGTH) {
       land(null)

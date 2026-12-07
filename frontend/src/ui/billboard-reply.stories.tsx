@@ -10,7 +10,7 @@ import { ReplyBar, ReplyBox } from './billboard-reply'
 const NO_MARKS: Marks = { addition: '', moods: null, panel: null, films: {} }
 
 /** The box with its marks held here, as the Cartaz holds them. */
-function Box({ kept }: { kept: boolean }) {
+function Box({ kept }: { kept: boolean | null }) {
   const [marks, setMarks] = useState(NO_MARKS)
   return (
     <form>
@@ -54,6 +54,16 @@ export const AdditionBox: Story = {
 }
 
 export const AdditionBoxNotKept: Story = { render: () => <Box kept={false} /> }
+
+/** Before the page hydrates the line holds its place, unseen (#984). */
+export const AdditionBoxHydrating: Story = {
+  render: () => <Box kept={null} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/fica guardado neste navegador/u),
+    ).not.toBeVisible()
+  },
+}
 
 export const Bar: Story = {}
 

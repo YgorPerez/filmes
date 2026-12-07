@@ -39,6 +39,40 @@ export type GroupReviewTarget =
   | { readonly household: string }
   | { readonly people: readonly string[] }
 
+/** The Casa's name, when the review is a Casa's: the page's, else the
+ * slug asked. */
+function householdNameOf(
+  target: GroupReviewTarget,
+  page: GroupYearInReviewPage | GroupYearInReviewSoon | null,
+) {
+  if (!('household' in target)) return null
+  if (page === null) return target.household
+  const name = 'soon' in page ? page.household : page.review.household?.name
+  return name ?? target.household
+}
+
+/** What the page holds under its head: why there is no review yet, or
+ * the review. */
+function ReviewBody({
+  page,
+  members,
+  household,
+  year,
+}: {
+  page: GroupYearInReviewPage | GroupYearInReviewSoon | null
+  members: readonly Member[]
+  household: string | null
+  year: number
+}) {
+  const names = members.map((m) => m.name)
+  if (page === null) return <Alert>{COPY.unavailable}</Alert>
+  if ('soon' in page)
+    return <ReviewSoon text={COPY.soon(household, names, year)} />
+  if (page.review.sessions === 0)
+    return <p className="text-ink-2">{COPY.empty(household, names, year)}</p>
+  return <Story review={page.review} covers={page.covers} members={members} />
+}
+
 export function GroupYearInReviewScreen({
   target,
   year,
@@ -55,14 +89,7 @@ export function GroupYearInReviewScreen({
     page?.people ?? slugs.map((slug) => ({ slug, name: slug })),
   )
   const names = members.map((m) => m.name)
-  const household =
-    'household' in target
-      ? ((page === null
-          ? null
-          : 'soon' in page
-            ? page.household
-            : page.review.household?.name) ?? target.household)
-      : null
+  const household = householdNameOf(target, page)
   return (
     <Screen
       title={COPY.title(household, names, year)}
@@ -75,15 +102,12 @@ export function GroupYearInReviewScreen({
         label: household === null ? COPY.backToGroup : COPY.backToHousehold,
       }}
     >
-      {page === null ? (
-        <Alert>{COPY.unavailable}</Alert>
-      ) : 'soon' in page ? (
-        <ReviewSoon text={COPY.soon(household, names, year)} />
-      ) : page.review.sessions === 0 ? (
-        <p className="text-ink-2">{COPY.empty(household, names, year)}</p>
-      ) : (
-        <Story review={page.review} covers={page.covers} members={members} />
-      )}
+      <ReviewBody
+        page={page}
+        members={members}
+        household={household}
+        year={year}
+      />
     </Screen>
   )
 }

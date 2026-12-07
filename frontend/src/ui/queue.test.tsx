@@ -300,9 +300,11 @@ describe('QueueScreen, the Catálogo search', () => {
       />,
     )
     const lost = card('Filme Perdido (2001)')
-    const search = within(lost).getByRole('search', {
-      name: QUEUE.searchLabel('Filme Perdido (2001)'),
-    })
+    // A `<search>` landmark: jsdom does not give the element its role yet.
+    const search = lost.querySelector<HTMLElement>('search')!
+    expect(search.getAttribute('aria-label')).toBe(
+      QUEUE.searchLabel('Filme Perdido (2001)'),
+    )
     // The Catálogo combobox (#924): the film picked has its "É este".
     fireEvent.click(
       within(search).getByRole('option', { name: /^O Filme Perdido/ }),

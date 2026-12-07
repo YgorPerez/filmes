@@ -14,7 +14,7 @@ import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { CatalogCombobox } from './catalog-combobox'
 import { CATALOG_SEARCH } from './catalog-search.copy'
-import { filmOptions } from './film-lookup'
+import { filmOptions } from './search-items'
 import { SearchCoversProvider } from './kit/search-covers'
 
 afterEach(cleanup)
@@ -70,8 +70,7 @@ const combobox = (
 }
 
 it('walks the list with the arrows, and Enter takes the option walked to', () => {
-  const { onPick, onAnswer, field } = combobox(answer(FILMS))
-  expect(onAnswer).toHaveBeenCalledWith(answer(FILMS))
+  const { onPick, field } = combobox(answer(FILMS))
   expect(field.getAttribute('aria-expanded')).toBe('true')
   fireEvent.keyDown(field, { key: 'ArrowDown' })
   fireEvent.keyDown(field, { key: 'ArrowDown' })
@@ -165,4 +164,11 @@ it('gives each film its poster, asked once', async () => {
   )
   expect(load).toHaveBeenCalledTimes(1)
   expect(load).toHaveBeenCalledWith(['tt9000301', 'tt9000302'])
+})
+
+it('tells the page each answer that lands, not the one it started with', async () => {
+  const { onAnswer, field } = combobox(answer(FILMS))
+  expect(onAnswer).not.toHaveBeenCalled()
+  fireEvent.change(field, { target: { value: 'tt9000302' } })
+  await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(answer(FILMS)))
 })

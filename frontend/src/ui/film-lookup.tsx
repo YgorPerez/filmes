@@ -21,7 +21,7 @@ import { Alert } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
 import { CatalogCombobox, type ComboOption } from './catalog-combobox'
 import { SearchResultRow } from './search-result-row'
-import { filmItem, foundTitle, nameItem } from './search-items'
+import { filmItem, filmOptions, foundTitle, nameItem } from './search-items'
 import {
   Item,
   Meta,
@@ -724,17 +724,6 @@ type SessionLookupProps = Pick & {
   keep?: boolean
   onType?: () => void
 }
-
-/** A found film as a combobox option. */
-const filmOption = (film: FilmMatch): ComboOption<FilmMatch> => ({
-  key: film.id,
-  item: filmItem(film),
-  value: film,
-})
-
-/** The films of an answer as the combobox's options. */
-export const filmOptions = (answer: SearchAnswer) =>
-  'found' in answer ? answer.found.films.map(filmOption) : []
 
 /** The lookup with the JavaScript: picking a film gives it to `onPick` (or
  * opens `pick`'s address). The field posts what she typed; with `fill`,

@@ -110,7 +110,10 @@ export function ReplyBox({
 }: {
   billboard: BillboardModel
   marks: Marks
-  kept: boolean
+  /** The marks are kept in this browser; null while the page hydrates,
+   * when the line holds its place unseen: shown only then, it moved the
+   * page under a tap (#984). */
+  kept: boolean | null
   onAddition: (text: string) => void
   onMoods: (moods: string[]) => void
   /** The Painel's fold, under the Climas (#495). */
