@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, type RefObject } from 'react'
 import type { PairwisePage, PickGroup } from '#/platform/pairwise'
 import { buttonVariants } from './kit/button-variants'
 import { PostForm } from './kit/post-form'
@@ -6,6 +6,7 @@ import { Alert } from './kit/status'
 import { GROUP_PICK } from './group-pick.copy'
 import type { PairwiseLink } from './pairwise'
 import { FilmCover } from './kit/film-cover'
+import { useMarkedAtHydration } from './kit/marked-at-hydration'
 
 /** One group: a checkbox with the group's name, its labels and its three
  * tapes, each over its title. The whole card is the checkbox's label, so a
@@ -13,15 +14,16 @@ import { FilmCover } from './kit/film-cover'
  * outline on `surface-2`, as an Opção (DESIGN.md). */
 function GroupCard({
   group,
+  checked,
   full,
   onToggle,
 }: {
   group: PickGroup
+  checked: boolean
   /** The most groups are marked: the others wait. */
   full: boolean
   onToggle: (checked: boolean) => void
 }) {
-  const [checked, setChecked] = useState(false)
   return (
     <label className="flex cursor-pointer flex-col gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface p-md has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-disabled:cursor-default has-disabled:opacity-60">
       <span className="flex items-center gap-sm">
@@ -30,10 +32,7 @@ function GroupCard({
           name="grupo"
           value={group.id}
           disabled={full && !checked}
-          onChange={(e) => {
-            setChecked(e.target.checked)
-            onToggle(e.target.checked)
-          }}
+          onChange={(e) => onToggle(e.target.checked)}
           className="size-5 shrink-0 accent-ink"
         />
         <span className="font-display text-control font-bold text-ink">
@@ -98,26 +97,32 @@ function GroupPickActions({ busy }: { busy: boolean }) {
   )
 }
 
-/** The groups as cards to mark; `full` once `max` are marked. */
+/** The groups as cards to mark, the ids in `picked`; `full` once `max`
+ * are marked. */
 function GroupCards({
   choices,
+  boxes,
+  picked,
   full,
   onToggle,
 }: {
   choices: NonNullable<PairwisePage['groups']>['choices']
+  boxes: RefObject<HTMLFieldSetElement | null>
+  picked: ReadonlySet<string>
   full: boolean
-  onToggle: (on: boolean) => void
+  onToggle: (id: string, on: boolean) => void
 }) {
   return (
-    <fieldset className="flex flex-col gap-md">
+    <fieldset ref={boxes} className="flex flex-col gap-md">
       <legend className="sr-only">{GROUP_PICK.legend}</legend>
       <div className="grid max-w-[880px] gap-md min-[560px]:grid-cols-2">
         {choices.map((group) => (
           <GroupCard
             key={group.id}
             group={group}
+            checked={picked.has(group.id)}
             full={full}
-            onToggle={onToggle}
+            onToggle={(on) => onToggle(group.id, on)}
           />
         ))}
       </div>
@@ -143,7 +148,9 @@ export function GroupPickQuestion({
   back: string
   owner?: string | null
 }) {
-  const [picked, setPicked] = useState(0)
+  // A group marked before the page hydrates counts too (#984).
+  const boxes = useRef<HTMLFieldSetElement>(null)
+  const { marked: picked, mark } = useMarkedAtHydration(boxes, () => [])
   const { max, choices } = groups
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
@@ -164,14 +171,16 @@ export function GroupPickQuestion({
             <LinkFields link={link} />
             <GroupCards
               choices={choices}
-              full={picked >= max}
-              onToggle={(on) => setPicked((n) => n + (on ? 1 : -1))}
+              boxes={boxes}
+              picked={picked}
+              full={picked.size >= max}
+              onToggle={mark}
             />
             <p
               aria-live="polite"
               className="text-meta font-bold text-ink tabular-nums"
             >
-              {GROUP_PICK.picked(picked, max)}
+              {GROUP_PICK.picked(picked.size, max)}
             </p>
             <GroupPickActions busy={busy} />
           </>
