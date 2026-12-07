@@ -36,7 +36,6 @@ export const Route = createFileRoute('/_owner/diario/')({
     ])
     return { search, picked, current }
   },
-  staticData: { ownSearch: true },
   component: DiaryRoute,
   pendingComponent: pendingShape('list'),
 })

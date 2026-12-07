@@ -1,0 +1,102 @@
+// The tab landings (#987): what lives under Explorar, Amigos and Você, and
+// the end of Hoje. Every row is one tap to its screen.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import {
+  ExploreLanding,
+  FriendsLanding,
+  TodayMore,
+  YouLanding,
+} from './tab-landings'
+
+const meta = {
+  component: YouLanding,
+  parameters: { layout: 'fullscreen', axe: true, tapTargets: true },
+  args: {
+    name: 'Bruno',
+    email: 'bruno@example.org',
+    handle: 'bruno',
+    stats: '/pessoas/bruno/estatisticas',
+    admin: false,
+    pushFailing: false,
+  },
+} satisfies Meta<typeof YouLanding>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+/** Você: her name over everything that is hers, and Sair. */
+export const You: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Bruno' }),
+    ).toBeVisible()
+    await expect(page.getByText('bruno@example.org')).toBeVisible()
+    await expect(page.getByRole('link', { name: /^Notas/ })).toHaveAttribute(
+      'href',
+      '/meu-gosto/notas',
+    )
+    await expect(page.queryByRole('link', { name: /^Operações/ })).toBeNull()
+    await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+  },
+}
+
+/** An admin sees Operações, saying when the push keeps failing. */
+export const YouAdmin: Story = {
+  args: { admin: true, pushFailing: true },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: /^Operações/ }),
+    ).toHaveTextContent('envio falhando')
+  },
+}
+
+export const Explore: Story = {
+  render: () => (
+    <ExploreLanding
+      search={
+        <input
+          type="search"
+          aria-label="Buscar filmes e pessoas"
+          className="min-h-12 w-full rounded-md bg-sunken px-3.5"
+        />
+      }
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Explorar' }),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: /^Galeria/ })).toHaveAttribute(
+      'href',
+      '/galeria',
+    )
+  },
+}
+
+export const Friends: Story = {
+  render: () => <FriendsLanding handle="bruno" />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('searchbox', { name: 'Encontrar pessoas' }),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: /^Seguindo/ })).toHaveAttribute(
+      'href',
+      '/u/bruno/seguindo',
+    )
+  },
+}
+
+/** The end of Hoje, under the home. */
+export const Today: Story = {
+  render: () => <TodayMore toTell="/sessoes?filtro=para-contar" />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: /^Sessões/ }),
+    ).toHaveAttribute('href', '/sessoes')
+  },
+}

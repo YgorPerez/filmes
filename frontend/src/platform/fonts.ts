@@ -1,5 +1,7 @@
-// The self-hosted fonts (DESIGN.md, Typography): Rubik 500, 700 and 800 and
-// Permanent Marker 400, latin subset, in woff2, at `/fonts/*` with the
+// The self-hosted fonts: Archivo, one variable file with the weight and the
+// width axes (DESIGN.md, Typography, #986), and the old world's Rubik 500,
+// 700 and 800 and Permanent Marker 400 (docs/design/locadora-de-bairro.md),
+// latin subset, in woff2, at `/fonts/*` with the
 // stylesheet that declares them and their licenses. The app links
 // `/fonts/fonts.css`.
 //
@@ -7,6 +9,8 @@
 // `?raw`): their paths and headers are this module's, not the static
 // server's.
 
+import archivoLicense from '../fonts/archivo-OFL.txt?raw'
+import archivoVar from '../fonts/archivo-latin-var.woff2?inline'
 import permanentMarker400 from '../fonts/permanent-marker-latin-400.woff2?inline'
 import permanentMarkerLicense from '../fonts/permanent-marker-LICENSE.txt?raw'
 import rubikLicense from '../fonts/rubik-OFL.txt?raw'
@@ -17,6 +21,13 @@ import rubik800 from '../fonts/rubik-latin-800.woff2?inline'
 const PREFIX = '/fonts/'
 
 const FACES = [
+  {
+    family: 'Archivo',
+    weight: '100 900',
+    stretch: '62% 125%',
+    file: 'archivo-latin-var.woff2',
+    data: archivoVar,
+  },
   {
     family: 'Rubik',
     weight: 500,
@@ -49,6 +60,7 @@ const fontFace = (face: (typeof FACES)[number]) =>
     `  font-family: '${face.family}';`,
     '  font-style: normal;',
     `  font-weight: ${face.weight};`,
+    ...('stretch' in face ? [`  font-stretch: ${face.stretch};`] : []),
     '  font-display: swap;',
     `  src: url('./${face.file}') format('woff2');`,
     '}',
@@ -82,6 +94,7 @@ const FILES: ReadonlyMap<string, File> = new Map<string, File>([
       type: 'text/css; charset=utf-8',
     },
   ],
+  ['archivo-OFL.txt', { body: archivoLicense, type: TEXT }],
   ['rubik-OFL.txt', { body: rubikLicense, type: TEXT }],
   [
     'permanent-marker-LICENSE.txt',
