@@ -24,6 +24,8 @@ import {
   mergeReadFields,
   panelSliders,
   type PanelSlider,
+  browseCount,
+  browseOptions,
   popularTags,
   type PopularTag,
   readMoods,
@@ -55,12 +57,18 @@ import {
   type SessionRequestRefusal,
 } from '#/content/session-request'
 import { programSaveAsked } from '#/content/programs'
+import {
+  listFiltersOf,
+  type ListOptions,
+  type ListState,
+} from '#/content/list-filter-params'
 import { appEngine, logEngineError } from './engine'
 import { serviceChoices, type ServiceChoice } from './only-ours'
 import type { Owner } from './owners'
 import { appPrograms, saveProgramFrom, type Programs } from './programs'
 import {
   appEdits,
+  listOptionsOf,
   moodChoices,
   sessionPeople,
   type SessionEdits,
@@ -139,6 +147,9 @@ export type RequestOptions = {
   /** The open Session of today the Dono looking is in: the form offers to
    * continue in it (#548). */
   today: TodaySession | null
+  /** The filter sheet's values (#989); none when the engine did not give
+   * them. */
+  lists?: ListOptions | null
 }
 
 /** An open Session of today, with its Presentes by name. */
@@ -277,17 +288,27 @@ export function sessionsFromEngine(
     },
     async options() {
       // Side by side: TMDB's list of services may wait on the network.
-      const [known, rateable, moods, listed, sliders, popular, theirs, offer] =
-        await Promise.all([
-          people(true),
-          rateableSlugs(engine, viewer),
-          run(readMoods),
-          run(presets({ viewer })),
-          run(panelSliders),
-          run(popularTags()),
-          viewer === null ? ok([]) : households(viewer),
-          viewer === null ? null : offeredServices(),
-        ])
+      const [
+        known,
+        rateable,
+        moods,
+        listed,
+        sliders,
+        popular,
+        theirs,
+        offer,
+        browse,
+      ] = await Promise.all([
+        people(true),
+        rateableSlugs(engine, viewer),
+        run(readMoods),
+        run(presets({ viewer })),
+        run(panelSliders),
+        run(popularTags()),
+        viewer === null ? ok([]) : households(viewer),
+        viewer === null ? null : offeredServices(),
+        run(browseOptions),
+      ])
       if (known.exitCode !== 0) return known
       if (rateable.exitCode !== 0) return rateable
       if (moods.exitCode !== 0) return moods
@@ -310,6 +331,14 @@ export function sessionsFromEngine(
         households: theirs.output,
         services: offer,
         today: open.output,
+        lists:
+          browse.exitCode === 0
+            ? listOptionsOf(
+                browse.output,
+                moodChoices(moods.output).noMoods,
+                popular.output.tags,
+              )
+            : null,
       })
     },
     presets: () => run(presets({ viewer })),
@@ -778,6 +807,33 @@ const appSessions = (viewer: string | null = null) =>
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
 export const appSessionList = (viewer: string) =>
   sessionList(appSessions(viewer))
+
+/** How many Candidatos the filter sheet's state `state` leaves (#989),
+ * for its button: films, or Séries de TV with `kind`; null when the engine
+ * cannot run here or refuses (a Clima it does not know). */
+async function sessionFilterCount(
+  engine: Engine,
+  viewer: string,
+  state: ListState,
+  kind?: 'show',
+): Promise<number | null> {
+  const counted = await engine.run(
+    browseCount({
+      ...listFiltersOf(state),
+      ...(kind && { kind }),
+      candidates: true,
+    }),
+    { owner: viewer },
+  )
+  return counted.exitCode === 0 ? counted.output.total : null
+}
+
+/** The filter sheet's count for the app. */
+export const appSessionFilterCount = (
+  viewer: string,
+  state: ListState,
+  kind?: 'show',
+) => sessionFilterCount(appEngine(), viewer, state, kind)
 
 /** The form's choices for the app, for the logged-in Dono `viewer`. */
 export const appRequestOptions = (viewer: string) =>

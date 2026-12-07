@@ -11,9 +11,10 @@ import { TAG_PICKER } from './tag-picker.copy'
 // field autocompletes from the engine's `searchTags` as the Dono types,
 // each result with its pt-BR label and the English name under it; a result
 // or one of the popular tags under the field (`popularTags`) becomes a
-// chip. A chip pulls the order ("puxa") or keeps only its films ("só"), and
-// posts `tags` and, for "só", `so-tags`. Before the JavaScript the popular
-// tags are checkboxes that post `tags`, and the sentence reads any other.
+// chip, which pulls the order and posts `tags`. Keeping only a tag's films,
+// or turning a tag away, is the filter sheet's (#989). Before the
+// JavaScript the popular tags are checkboxes that post `tags`, and the
+// sentence reads any other.
 
 const DEBOUNCE_MS = 300
 const MIN_LENGTH = 2
@@ -54,39 +55,13 @@ function useTagSearch(
   return { answer: found, searching }
 }
 
-/** The two halves of a chip's mode: "puxa" and "só". */
-function ModeSwitch({ chip, chips }: { chip: TagChip; chips: TagChips }) {
-  const half = (only: boolean, text: string) => (
-    <button
-      type="button"
-      aria-pressed={chip.only === only}
-      onClick={() => chips.setOnly(chip.name, only)}
-      className="min-h-touch rounded-pill px-md font-display text-label uppercase text-ink-2 aria-pressed:bg-ink aria-pressed:text-surface"
-    >
-      {text}
-    </button>
-  )
-  return (
-    <span
-      role="group"
-      aria-label={TAG_PICKER.mode(chip.label)}
-      className="inline-flex rounded-pill border border-rule"
-    >
-      {half(false, TAG_PICKER.pull)}
-      {half(true, TAG_PICKER.only)}
-    </span>
-  )
-}
-
-/** A chosen tag: its label, its mode and Tirar; posts `tags` and, for
- * "só", `so-tags`. */
+/** A chosen tag: its label and Tirar; posts `tags`. */
 function Chosen({ chip, chips }: { chip: TagChip; chips: TagChips }) {
   return (
     <li className="inline-flex max-w-full items-center gap-sm rounded-pill border-2 border-ink bg-surface-2 py-xs pl-lg">
       <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
         {chip.label}
       </span>
-      <ModeSwitch chip={chip} chips={chips} />
       <button
         type="button"
         aria-label={TAG_PICKER.remove(chip.label)}
@@ -96,7 +71,6 @@ function Chosen({ chip, chips }: { chip: TagChip; chips: TagChips }) {
         <Icon name="close" className="size-4" />
       </button>
       <input type="hidden" name="tags" value={chip.name} />
-      {chip.only && <input type="hidden" name="so-tags" value={chip.name} />}
     </li>
   )
 }

@@ -96,7 +96,7 @@ function valueOf<A>(outcome: Outcome<A>): A | null {
 /** The query with only the Climas of the vocabulary, included or
  * excluded: a link may name one outside it, which the engine would
  * refuse. */
-export function knownMoods(
+function knownMoods(
   search: GallerySearch,
   options: Pick<BrowseOptions, 'moods'>,
 ): GallerySearch {
@@ -160,7 +160,7 @@ export async function galleryPage(
  * (whoever looks), for the filter sheet's button: the Galeria's `total`,
  * the streaming services left out (#988); null when the engine cannot
  * run here. */
-export async function galleryCount(
+async function galleryCount(
   engine: Engine,
   person: string,
   search: GallerySearch,

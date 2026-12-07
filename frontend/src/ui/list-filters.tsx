@@ -1,17 +1,5 @@
-import type {
-  AwardOption,
-  BrowseOption,
-  BrowseService,
-  CuratedListOption,
-  PopularTag,
-} from '@filmes/engine'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import {
-  LIST_GROUPS,
-  NOMINATED,
-  type ListState,
-} from '#/content/list-filter-params'
-import { searchTagsFor } from '#/content/tag-search'
+import type { ListState } from '#/content/list-filter-params'
 import { FilterBand } from './ds/filter-band'
 import {
   FilterSheet,
@@ -20,7 +8,7 @@ import {
 } from './ds/filter-sheet'
 import { activeCount, type FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
-import { searchCatalog } from './kit/film-search'
+import { findPeople, type Learned } from './list-filter-groups'
 import { LIST_FILTERS } from './list-filters.copy'
 
 // The list filters of the Galeria and of Nova Sessão on the design
@@ -31,135 +19,8 @@ import { LIST_FILTERS } from './list-filters.copy'
 // tap takes a value out and the toast offers it back. The screen decides
 // what applying does (an address, a form's hidden fields).
 
-/** The values each group offers: the engine's, as the Galeria's options
- * give them. */
-export type ListOptions = {
-  readonly genres: readonly BrowseOption[]
-  readonly moods: readonly string[]
-  readonly countries: readonly BrowseOption[]
-  readonly languages: readonly BrowseOption[]
-  readonly services: readonly BrowseService[]
-  readonly awards: readonly AwardOption[]
-  readonly curatedLists: readonly CuratedListOption[]
-  readonly tags: readonly PopularTag[]
-}
-
-/** The decades the sheet offers, the newest first. */
-const DECADES = Array.from({ length: 11 }, (_, i) => 2020 - i * 10)
-
-/** The names she learned since the page came: values a search found. */
-type Learned = Readonly<Record<string, Readonly<Record<string, string>>>>
-
-const findTags = async (text: string): Promise<FilterOption[]> => {
-  const answer = await searchTagsFor(text)
-  return 'found' in answer
-    ? answer.found.map((tag) => ({
-        value: tag.name,
-        label: tag.label ?? tag.name,
-      }))
-    : []
-}
-
-const findPeople = async (text: string): Promise<FilterOption[]> => {
-  const answer = await searchCatalog(text, 'people')
-  return answer && 'found' in answer
-    ? answer.found.people.map((p) => ({ value: p.id, label: p.label }))
-    : []
-}
-
-const browse = (options: readonly BrowseOption[]): FilterOption[] =>
-  options.map((o) => ({ value: o.id, label: o.label, count: o.films }))
-
-/** What each group offers, before the values on are added. */
-function offered(
-  options: ListOptions,
-): Record<(typeof LIST_GROUPS)[number], FilterOption[]> {
-  return {
-    genres: browse(options.genres),
-    moods: options.moods.map((mood) => ({ value: mood, label: mood })),
-    decades: DECADES.map((year) => ({
-      value: String(year),
-      label: LIST_FILTERS.decadeOf(year),
-    })),
-    services: options.services.map((s) => ({
-      value: String(s.id),
-      label: s.name,
-    })),
-    countries: browse(options.countries),
-    languages: browse(options.languages),
-    awards: options.awards.map((a) => ({
-      value: a.id,
-      label: a.label,
-      count: a.won,
-    })),
-    curatedLists: options.curatedLists.map((l) => ({
-      value: l.id,
-      label: l.label,
-      count: l.films,
-    })),
-    tags: options.tags.map((t) => ({
-      value: t.name,
-      label: t.label ?? t.name,
-      count: t.films,
-    })),
-    people: [],
-  }
-}
-
-/** A value's name when the group does not list it: one she found, an
- * award's nominees (an old link's `-indicado`), or the value itself. */
-function nameOf(
-  group: string,
-  value: string,
-  listed: readonly FilterOption[],
-  learned: Learned,
-): string {
-  const found = listed.find((o) => o.value === value)?.label
-  if (found !== undefined) return found
-  if (learned[group]?.[value] !== undefined) return learned[group][value]
-  if (group === 'awards' && value.endsWith(NOMINATED)) {
-    const award = value.slice(0, -NOMINATED.length)
-    return LIST_FILTERS.nominees(
-      listed.find((o) => o.value === award)?.label ?? award,
-    )
-  }
-  return value
-}
-
-/** The sheet's groups, each with the values on that it does not list (a
- * person, a tag found, an old link's value), so they show and can go. */
-export function listGroups(
-  options: ListOptions,
-  state: ListState,
-  learned: Learned = {},
-  only: ReadonlyArray<(typeof LIST_GROUPS)[number]> = LIST_GROUPS,
-): FilterGroup[] {
-  const lists = offered(options)
-  return only.map((group) => {
-    const listed = lists[group]
-    const missing = Object.keys(state[group] ?? {})
-      .filter((value) => !listed.some((o) => o.value === value))
-      .map((value) => ({
-        value,
-        label: nameOf(group, value, listed, learned),
-      }))
-    return {
-      id: group,
-      title: LIST_FILTERS.groups[group],
-      options: [...missing, ...listed],
-      ...(group === 'services' && { hint: LIST_FILTERS.servicesHint }),
-      ...(group === 'tags' && {
-        search: { label: LIST_FILTERS.findTag, find: findTags },
-      }),
-      ...(group === 'people' && {
-        search: { label: LIST_FILTERS.findPerson, find: findPeople },
-      }),
-    }
-  })
-}
-
 /** A value's name in the band, from the groups. */
-export const labelIn =
+const labelIn =
   (groups: readonly FilterGroup[]) => (group: string, value: string) =>
     groups.find((g) => g.id === group)?.options.find((o) => o.value === value)
       ?.label ?? value
@@ -235,7 +96,7 @@ function useCount<T>(
 
 /** The sheet's draft of `applied` while it is open: opening copies the
  * applied filters, closing drops the draft, applying hands it over. */
-export function useFilterSheet<T>({
+function useFilterSheet<T>({
   applied,
   count,
   onApply,

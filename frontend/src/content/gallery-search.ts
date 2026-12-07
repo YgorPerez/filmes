@@ -10,7 +10,6 @@ import {
   listFiltersOf,
   listQueryOf,
   listStateOf,
-  NOMINATED,
   type ListState,
 } from './list-filter-params'
 
@@ -94,10 +93,6 @@ const numberOf = (value: unknown): number | undefined => {
         : Number.NaN
   return Number.isFinite(n) ? n : undefined
 }
-
-/** The `premio` of an award's winners, or of its nominees. */
-export const awardValue = (id: string, nominated: boolean) =>
-  nominated ? `${id}${NOMINATED}` : id
 
 function rating(value: unknown) {
   const n = numberOf(value)

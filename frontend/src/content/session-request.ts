@@ -24,8 +24,24 @@
 // default step, which the request leaves out. The tag picker (#588): `tags`
 // (repeated, every chip, which pulls) and `so-tags` (repeated, the chips set
 // to "só", which keep only their films).
+//
+// The filter sheet (#989) posts each list filter as two repeated fields,
+// include and exclude (`SESSION_PARAMS`): the Clima's are `so-climas` and
+// `sem-climas` (Só de and Nada de), the tag's `so-tags` and `sem-tags`, the
+// person's `com` and `sem-com`, and the rest (`genero`, `decada`,
+// `streaming`, `pais`, `idioma-original`, `premio`, `curadoria`, each with
+// its `sem-`) are the Restrição `list_filters` (`filters`, #988). A value
+// both included and excluded is excluded.
 
+import type { ListFilterField, ListFilters } from '@filmes/engine'
 import { all, field, oneOf, within } from './form-fields'
+import {
+  SESSION_PARAMS,
+  fieldsOf,
+  listFiltersOf,
+  listStateOf,
+  type ListState,
+} from './list-filter-params'
 import { PROGRAM_SAVE_REFUSALS } from './programs'
 
 /** The Regras the form offers, by their value in the form. */
@@ -100,6 +116,9 @@ export type SessionRequestForm = {
   onlyTags?: string[]
   /** The Casa the form was filled from (#489), by slug. */
   household?: string
+  /** The filter sheet's list filters (#989): the Restrição `list_filters`
+   * (#988). */
+  filters?: ListFilters
 }
 
 /** Why not, in `?erro=`. */
@@ -178,27 +197,64 @@ function list(form: FormData, name: string): string[] | undefined {
   return items.length > 0 ? items : undefined
 }
 
-/** The words of a repeated field whose values may be lists too: the
- * "Nada de" chips, or the older comma list (#346). */
-const chips = (form: FormData, name: string): string[] | undefined => {
-  const items = all(form, name).flatMap((value) =>
-    value
-      .split(',')
-      .map((item) => item.trim())
-      .filter((item) => item !== ''),
-  )
-  return items.length > 0 ? [...new Set(items)] : undefined
+/** The filter sheet's state of the form (#989). */
+const sheetOf = (form: FormData): ListState =>
+  listStateOf(fieldsOf(form), SESSION_PARAMS)
+
+/** The values of a group on one side of the sheet; undefined when none. */
+const sideOf = (
+  state: ListState,
+  group: ListFilterField,
+  side: 'include' | 'exclude',
+): string[] | undefined => {
+  const values = Object.entries(state[group] ?? {})
+    .filter(([, on]) => on === side)
+    .map(([value]) => value)
+  return values.length > 0 ? values : undefined
+}
+
+/** The groups that are the Restrição `list_filters` as they are. */
+const FILTER_GROUPS = [
+  'genres',
+  'decades',
+  'services',
+  'countries',
+  'languages',
+  'awards',
+  'curatedLists',
+] as const satisfies ReadonlyArray<ListFilterField>
+
+/** The sheet's list filters that are no other Restrição: the groups of
+ * `FILTER_GROUPS`, and the tags and people turned away (the ones kept are
+ * Só de a tag and Com fulano). */
+function filtersOf(state: ListState): ListFilters | undefined {
+  const lists = listFiltersOf(state, FILTER_GROUPS)
+  const tags = sideOf(state, 'tags', 'exclude')
+  const people = sideOf(state, 'people', 'exclude')
+  const exclude = {
+    ...lists?.exclude,
+    ...(tags && { tags }),
+    ...(people && { people }),
+  }
+  const filters = {
+    ...(lists?.include && { include: lists.include }),
+    ...(Object.keys(exclude).length > 0 && { exclude }),
+  }
+  return Object.keys(filters).length > 0 ? filters : undefined
 }
 
 /** The Climas asked for: the "Só de" ones pull the order too (#444). */
 const moodsOf = (form: FormData): string[] => [
-  ...new Set([...all(form, 'climas'), ...(chips(form, 'so-climas') ?? [])]),
+  ...new Set([
+    ...all(form, 'climas'),
+    ...(sideOf(sheetOf(form), 'moods', 'include') ?? []),
+  ]),
 ]
 
 /** The tag chips (#588): the "só" ones pull too, as `onlyTags` asks the
  * same tag in `tags`. */
 const tagsOf = (form: FormData) => {
-  const only = chips(form, 'so-tags')
+  const only = sideOf(sheetOf(form), 'tags', 'include')
   const tags = [...new Set([...all(form, 'tags'), ...(only ?? [])])]
   return { tags: tags.length > 0 ? tags : undefined, onlyTags: only }
 }
@@ -290,11 +346,28 @@ function similar(form: FormData) {
 
 const QID = /^Q\d+$/
 
-/** The people of the Com fulano (#650): Wikidata ids, each once. */
+/** The people of the Com fulano (#650): Wikidata ids, each once; one
+ * also turned away on the sheet is not. */
 function withPeople(form: FormData) {
-  const ids = list(form, 'com')
-  if (ids?.some((id) => !QID.test(id))) throw new Refused('com')
-  return ids && [...new Set(ids)]
+  const ids = all(form, 'com').flatMap((value) =>
+    value
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => id !== ''),
+  )
+  if (ids.some((id) => !QID.test(id))) throw new Refused('com')
+  return sideOf(sheetOf(form), 'people', 'include')
+}
+
+/** The sheet's Restrições but Com fulano: Só de and Nada de a Clima, Só
+ * de a tag, and the list filters. */
+function sheetFields(form: FormData) {
+  const state = sheetOf(form)
+  return {
+    noMoods: sideOf(state, 'moods', 'exclude'),
+    onlyMoods: sideOf(state, 'moods', 'include'),
+    filters: filtersOf(state),
+  }
 }
 
 /** The Série na ordem asked for; nothing for the default mode, which the
@@ -361,8 +434,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     noSlow: checked(form, 'sem-lento'),
     noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
-    noMoods: chips(form, 'sem-climas'),
-    onlyMoods: chips(form, 'so-climas'),
+    ...sheetFields(form),
     minRating: minRating(form),
     minVotes: integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
     watchlistOnly: checked(form, 'so-das-listas'),
@@ -472,8 +544,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     noSlow: checked(form, 'sem-lento'),
     noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
-    noMoods: chips(form, 'sem-climas'),
-    onlyMoods: chips(form, 'so-climas'),
+    ...sheetFields(form),
     minRating: loose(() => minRating(form)),
     minVotes: loose(() =>
       integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
