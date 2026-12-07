@@ -5,7 +5,7 @@ import { WATCH } from './watch-providers.copy'
 
 // "Onde assistir" on the film page (#990), in the design system: the
 // services that offer the film in Brazil (#482, TMDB's watch providers,
-// JustWatch's data), a row per kind of offer, each service by its logo
+// JustWatch's data), the kinds of offer side by side, each service by its logo
 // with its name under it, so nobody has to know a logo; the link out to
 // TMDB's watch page and "dados: JustWatch", which its terms ask for. TMDB
 // knows the film with no offer in Brazil: one line says so. No value
@@ -42,7 +42,11 @@ export function FilmViewWatch({
       {groups.length === 0 ? (
         <p className="text-body-m text-fg-2">{WATCH.none}</p>
       ) : (
-        groups.map((group) => <Offers key={group.key} group={group} />)
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
+          {groups.map((group) => (
+            <Offers key={group.key} group={group} />
+          ))}
+        </div>
       )}
       <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-2">
         {groups.length > 0 && providers.link !== null && (
@@ -69,10 +73,7 @@ function Offers({ group }: { group: Group }) {
       <p id={label} className="text-caption text-fg-2">
         {group.label}
       </p>
-      <ul
-        aria-labelledby={label}
-        className="-mx-4 flex gap-3 overflow-x-auto overscroll-x-contain px-4"
-      >
+      <ul aria-labelledby={label} className="flex flex-wrap gap-3">
         {group.offers.map((offer) => (
           <li
             key={offer.id}

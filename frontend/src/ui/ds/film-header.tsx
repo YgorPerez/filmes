@@ -16,7 +16,8 @@ import { Skeleton, SkeletonText } from './skeleton'
 // fades into the room: the one tone transition DESIGN.md allows (The No
 // Shadow Rule). The poster and the title sit on its faded foot, so the
 // title always reads on the room's own tone. The header bleeds past its
-// parent's 16px gutter (`bleed`) for that.
+// parent's 16px gutter (`bleed`) for that. Its sizes follow its own box
+// (a container query), so the desktop's side sheet keeps the phone's.
 
 export type FilmHeaderFilm = {
   title: string
@@ -89,9 +90,9 @@ function Backdrop({ src }: { src: string }) {
       className="absolute inset-x-0 top-0 -z-10 aspect-video max-h-80 overflow-hidden"
       style={{
         maskImage:
-          'linear-gradient(to bottom, var(--color-fg) 45%, transparent)',
+          'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
         WebkitMaskImage:
-          'linear-gradient(to bottom, var(--color-fg) 45%, transparent)',
+          'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
       }}
     >
       <img
@@ -128,9 +129,9 @@ export function FilmHeader({
   return (
     <header
       className={cx(
-        'relative isolate font-ui text-fg',
+        '@container relative isolate font-ui text-fg',
         bleed && '-mx-4 px-4',
-        backdrop !== null && 'pt-28 min-[560px]:pt-44',
+        backdrop !== null && 'pt-28 @min-[35rem]:pt-44',
         className,
       )}
     >
@@ -141,18 +142,18 @@ export function FilmHeader({
           title={film.title}
           sizes="(min-width: 900px) 180px, 120px"
           priority
-          className="w-30 shrink-0 self-end border border-line min-[900px]:w-45"
+          className="w-30 shrink-0 self-end border border-line @min-[40rem]:w-45"
         />
         <div className="flex min-w-0 flex-1 flex-col justify-end">
-          <Heading className="text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">
+          <Heading className="text-display text-balance break-words font-stretch-condensed @min-[40rem]:text-display-wide">
             {film.title}
           </Heading>
           {film.originalTitle && (
             <p className="mt-1 text-caption text-fg-2">{film.originalTitle}</p>
           )}
           <p className="mt-2 flex flex-wrap items-center gap-2 text-caption text-fg-2 tabular-nums">
-            {badge}
             <span>{film.facts}</span>
+            {badge}
           </p>
           {(film.imdb != null || film.predicted != null) && (
             <div className="flex gap-5 pt-3">
@@ -190,9 +191,9 @@ export function FilmHeader({
 
 export function FilmHeaderSkeleton() {
   return (
-    <div aria-hidden="true">
+    <div aria-hidden="true" className="@container">
       <div className="flex gap-4">
-        <Skeleton className="aspect-[2/3] w-30 shrink-0 rounded-md min-[900px]:w-45" />
+        <Skeleton className="aspect-[2/3] w-30 shrink-0 rounded-md @min-[40rem]:w-45" />
         <div className="flex flex-1 flex-col justify-end">
           <SkeletonText width="90%" className="text-display" />
           <SkeletonText width="60%" className="text-display" />
