@@ -9,9 +9,13 @@ export const NAME_PAGE = {
     cinematography: 'Fotografia',
     producer: 'Produção',
   } satisfies Record<NameRole, string>,
-  byVotes: 'Mais votados primeiro',
+  /** The order of each role's films. */
+  order: 'Ordem dos filmes',
+  newest: 'Mais novos',
+  byVotes: 'Mais votados',
   /** The new Sessão with the name in "Com" (#650, #930). */
   newSession: (name: string) => `Nova Sessão com ${name}`,
+  count: (n: number) => (n === 1 ? '1 filme' : `${n} filmes`),
   billing: (place: number) => `${place}º no elenco`,
   rated: (value: number) => `sua nota: ${value} de 10`,
   seen: 'você já viu',
@@ -20,11 +24,12 @@ export const NAME_PAGE = {
   adjustment: (role: string, level: string) =>
     `Seu Ajuste de ${role.toLowerCase()}: ${level}`,
   statement: (text: string) => `Você disse: “${text}”`,
+  unavailableTitle: 'Esta página não abriu agora',
   unavailable:
-    'Esta página não abriu agora: o site teve um problema, e ele ficou registrado. Tente de novo em instantes.',
+    'O site teve um problema, e ele ficou registrado. Tente de novo em instantes.',
   unknown: {
-    title: 'Esse nome não está na prateleira',
+    title: 'Esse nome não está no Catálogo',
     lead: 'Ninguém com esse endereço dirigiu, escreveu ou atuou num filme do Catálogo, ou o endereço veio cortado.',
-    home: 'Ir para o início',
+    home: 'Voltar a Explorar',
   },
 } as const
