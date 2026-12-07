@@ -39,7 +39,12 @@ export function Poster({
           className="size-full object-cover"
         />
       ) : (
-        <div className="flex size-full flex-col justify-end p-2.5">
+        // The title is always written beside the poster too, so the one on
+        // the cover is the picture's, like the image's empty `alt`.
+        <div
+          aria-hidden="true"
+          className="flex size-full flex-col justify-end p-2.5"
+        >
           <span className="line-clamp-4 text-poster-title text-fg font-stretch-condensed">
             {title}
           </span>

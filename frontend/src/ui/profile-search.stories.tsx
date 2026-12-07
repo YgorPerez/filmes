@@ -1,5 +1,5 @@
 // The people search of `/feed` (#929): the form alone above a Feed with
-// items, folded; a search with what it found (one she follows); a search
+// items, always open (#993); a search with what it found (one she follows); a search
 // that found no one, and one too short; and the empty Feed's suggestions
 // from her Sessões and Casas.
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -16,11 +16,14 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-export const Folded: Story = {
+/** Above a Feed with items: only the box, always open (#993). */
+export const Box: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByText(PROFILE_SEARCH.title)).toBeVisible()
-    await expect(page.getByLabelText(PROFILE_SEARCH.label)).not.toBeVisible()
+    await expect(
+      page.getByRole('region', { name: PROFILE_SEARCH.title }),
+    ).toBeVisible()
+    await expect(page.getByLabelText(PROFILE_SEARCH.label)).toBeVisible()
   },
 }
 
@@ -36,7 +39,7 @@ export const Found: Story = {
     const page = within(canvasElement)
     await expect(page.getByLabelText(PROFILE_SEARCH.label)).toHaveValue('ar')
     await expect(
-      page.getByRole('link', { name: 'Beto Araújo' }),
+      page.getByRole('link', { name: /^Beto Araújo/ }),
     ).toHaveAttribute('href', '/u/araujo')
     await expect(page.getByText(PROFILE_SEARCH.following)).toBeVisible()
   },
@@ -79,7 +82,7 @@ export const Suggestions: Story = {
         `${PROFILE_SEARCH.suggestions.sessions(3)} · ${PROFILE_SEARCH.suggestions.household}`,
       ),
     ).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Rosa' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: /^Rosa/ })).toHaveAttribute(
       'href',
       '/u/rosa',
     )

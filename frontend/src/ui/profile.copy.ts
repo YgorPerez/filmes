@@ -8,11 +8,12 @@ export const PROFILE = {
   memberSince: (date: string) => `No filmes desde ${date}`,
   counts: {
     label: 'Em números',
-    diary: (n: number) => count(n, 'filme no Diário', 'filmes no Diário'),
+    diary: (n: number) => count(n, 'no Diário', 'no Diário'),
     lists: (n: number) => count(n, 'Lista', 'Listas'),
     followers: (n: number) => count(n, 'seguidor', 'seguidores'),
-    following: (n: number) => `segue ${n.toLocaleString('pt-BR')}`,
+    following: (n: number) => `${n.toLocaleString('pt-BR')} seguindo`,
   },
+  statsHint: 'Filmes, horas e a Retrospectiva',
   closed: 'Seu Perfil está fechado: só você vê esta página.',
   /** No Lista and no Diário entry to show (#929). */
   nothingYet: 'Nada público no Diário nem nas Listas ainda.',

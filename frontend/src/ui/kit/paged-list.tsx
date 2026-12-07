@@ -3,6 +3,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  type ComponentType,
   type ReactNode,
 } from 'react'
 import { MoreButton, type MorePages, type MoreWords } from './more-button'
@@ -32,6 +33,7 @@ export function PagedList<T>({
   more,
   hasMore,
   words,
+  Foot = MoreButton,
 }: {
   items: ReadonlyArray<T>
   keyOf: (item: T) => string
@@ -49,6 +51,13 @@ export function PagedList<T>({
   /** Whether a page comes after the last one read. */
   hasMore: boolean
   words: MoreWords
+  /** The foot that asks for the next page: the old world's button, or
+   * the design system's (`ds/load-more.tsx`) on a screen that moved. */
+  Foot?: ComponentType<{
+    more: MorePages
+    words: MoreWords
+    onMore: () => void
+  }>
 }) {
   // The row the button's page starts at, and the last one focused, so a
   // page that scrolling brings later does not take the focus again.
@@ -91,7 +100,7 @@ export function PagedList<T>({
         itemClassName={itemClassName}
       />
       {hasMore && more && (
-        <MoreButton
+        <Foot
           more={more}
           words={words}
           onMore={() => {

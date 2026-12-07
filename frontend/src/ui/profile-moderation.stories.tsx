@@ -23,7 +23,9 @@ export const OthersProfile: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Bloquear' }))
     const dialog = canvas.getByRole('dialog', { name: 'Bloquear Beto?' })
     await expect(dialog).toBeVisible()
-    await expect(dialog).toHaveAccessibleDescription(/desbloquear em Meu gosto/)
+    await expect(dialog).toHaveAccessibleDescription(
+      /desbloquear em Amigos, Bloqueados/,
+    )
   },
 }
 

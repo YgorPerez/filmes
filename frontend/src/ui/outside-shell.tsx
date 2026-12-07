@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { buttonClass } from './ds/button'
 import { CREDITS_PATH, SiteFooter } from './kit/site-footer'
 import { SHELL } from './shell.copy'
 
@@ -6,13 +7,14 @@ import { SHELL } from './shell.copy'
 // so `/entrar`, the 404 and the error outside the shell do not load the
 // Dono's tabs (#898).
 
-/** "filmes", leading home, in the 44px link of the bar. */
+/** "filmes", leading home, in the 44px link of the bar: the design
+ * system's word mark (#993), as the tab bar writes it from 900px. */
 function Brand() {
   return (
     <a
       href="/"
       aria-label={SHELL.home}
-      className="inline-flex min-h-touch items-center font-display text-brand text-case-ink no-underline"
+      className="inline-flex min-h-11 items-center rounded-sm text-title-m text-brand-ink no-underline font-stretch-condensed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       {SHELL.brand}
     </a>
@@ -37,7 +39,8 @@ export function BrandBar({ column }: { column: string }) {
 }
 
 /** A page with no Dono (the 404 and the error outside the shell,
- * `/creditos` logged out): the case-black bar with "filmes" leading home,
+ * `/creditos` logged out, the public Perfil for a visitor): the design
+ * system's raised bar (#993) with "filmes" leading home,
  * over the page, in the 720px column, and the footer. The page carries its
  * own way in, so the bar has no Entrar. `path` is the page's, so the
  * footer knows when it is on the credits. */
@@ -54,14 +57,11 @@ export function OutsideShell({
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="bg-case text-case-ink">
-        <div className={`${BAR} max-w-page justify-between`}>
+      <header className="border-b border-line bg-raised font-ui text-fg">
+        <div className="mx-auto flex min-h-14 max-w-page items-center justify-between px-4">
           <Brand />
           {signIn && (
-            <a
-              href="/entrar"
-              className="inline-flex min-h-touch items-center font-display text-control text-case-ink underline underline-offset-3"
-            >
+            <a href="/entrar" className={buttonClass({ variant: 'secondary' })}>
               {SHELL.signIn}
             </a>
           )}

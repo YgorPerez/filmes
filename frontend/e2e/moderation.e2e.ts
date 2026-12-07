@@ -7,7 +7,15 @@
 // desktop runs it (the projects share the copy).
 
 import { type Browser, type Page } from '@playwright/test'
-import { expect, loginAs, makeBrunoAdmin, section, snap, test } from './support'
+import {
+  expect,
+  loginAs,
+  makeBrunoAdmin,
+  openVia,
+  section,
+  snap,
+  test,
+} from './support'
 
 /** A browser of her own, logged in with `email` (a new Conta the first
  * time). */
@@ -89,18 +97,22 @@ test('a Bloqueio hides both ways until Desbloquear', async ({
   await snap(rui, info, 'moderation-block-dialog')
   await dialog.getByRole('button', { name: 'Bloquear' }).click()
 
-  await expect(rui).toHaveURL(/\/meu-gosto\?moderacao=bloqueado#bloqueados$/)
-  const blocked = section(rui, 'Bloqueados')
-  await expect(blocked.getByRole('status')).toHaveText('Perfil bloqueado.')
-  await expect(blocked).toContainText('lia')
-  await snap(rui, info, 'moderation-blocked', blocked)
+  // Bloqueados is its own screen under Amigos (#993).
+  await expect(rui).toHaveURL(/\/amigos\/bloqueados\?moderacao=bloqueado$/)
+  await expect(rui.getByRole('status')).toHaveText('Perfil bloqueado.')
+  await expect(rui.getByRole('list', { name: 'Bloqueados' })).toContainText(
+    'lia',
+  )
+  await snap(rui, info, 'moderation-blocked')
   expect(await sees(rui, 'lia')).toBe(false)
   expect(await sees(lia, 'rui')).toBe(false)
 
-  await rui.goto('/meu-gosto?aba=conta#bloqueados')
-  await blocked.getByRole('button', { name: 'Desbloquear lia' }).click()
-  await expect(blocked.getByRole('status')).toHaveText('Perfil desbloqueado.')
-  await expect(blocked).toContainText('Você não bloqueou ninguém.')
+  await openVia(rui, 'Amigos', 'Bloqueados')
+  await rui.getByRole('button', { name: 'Desbloquear lia' }).click()
+  await expect(rui.getByRole('status')).toHaveText('Perfil desbloqueado.')
+  await expect(
+    rui.getByRole('heading', { name: 'Você não bloqueou ninguém.' }),
+  ).toBeVisible()
   expect(await sees(rui, 'lia')).toBe(true)
   expect(await sees(lia, 'rui')).toBe(true)
   for (const page of [rui, lia]) await page.close()

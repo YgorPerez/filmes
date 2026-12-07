@@ -20,6 +20,7 @@ export function Sheet({
   open,
   onClose,
   title,
+  description,
   size = 'auto',
   action,
   footer,
@@ -28,6 +29,9 @@ export function Sheet({
   open: boolean
   onClose: () => void
   title: string
+  /** One or two sentences under the header that say what the sheet is
+   * for: the dialog's accessible description. */
+  description?: string
   size?: SheetSize
   /** One action in the header, at the end (Limpar tudo). */
   action?: ReactNode
@@ -36,6 +40,7 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useId()
+  const describing = useId()
   useEffect(() => {
     const dialog = ref.current
     if (dialog === null) return
@@ -49,6 +54,7 @@ export function Sheet({
       // at every opening reads as a selection.
       autoFocus
       aria-labelledby={heading}
+      aria-describedby={description === undefined ? undefined : describing}
       data-size={size}
       // Esc: the parent decides, so the sheet stays controlled.
       onCancel={(event) => {
@@ -86,6 +92,14 @@ export function Sheet({
           {action}
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+          {description !== undefined && (
+            <p
+              id={describing}
+              className="mb-5 text-body-m text-pretty text-fg-2"
+            >
+              {description}
+            </p>
+          )}
           {children}
         </div>
         {footer && (

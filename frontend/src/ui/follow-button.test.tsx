@@ -81,12 +81,10 @@ describe('FollowListScreen', () => {
     ).toBeTruthy()
     expect(screen.getByText('2 pessoas')).toBeTruthy()
     expect(
-      screen.getByRole('link', { name: 'Pessoa 1' }).getAttribute('href'),
+      screen.getByRole('link', { name: /^Pessoa 1/ }).getAttribute('href'),
     ).toBe('/u/p1')
     expect(
-      screen
-        .getByRole('link', { name: 'Voltar ao Perfil de Beto' })
-        .getAttribute('href'),
+      screen.getByRole('link', { name: 'Perfil de Beto' }).getAttribute('href'),
     ).toBe('/u/beto')
     expect(screen.queryByRole('navigation')).toBeNull()
   })

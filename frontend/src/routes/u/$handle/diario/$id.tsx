@@ -8,8 +8,8 @@ import {
 } from '#/content/reaction-form'
 import { readReactions } from '#/content/reactions'
 import { CommentModeration } from '#/ui/comment-moderation'
-import { DiaryEntryScreen } from '#/ui/diary-entry-page'
-import { ModerationStatus } from '#/ui/moderation-status'
+import { DiaryEntryScreen, DiaryEntrySkeleton } from '#/ui/diary-entry-page'
+import { ModerationNotice } from '#/ui/moderation-notice'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
 // One entry of a Pessoa's Diário (#602, map #459), with its Curtidas and
@@ -41,12 +41,24 @@ export const Route = createFileRoute('/u/$handle/diario/$id')({
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => PROFILE_HEADERS,
   notFoundComponent: EntryNotFound,
+  pendingComponent: EntryPending,
   component: EntryRoute,
 })
 
 /** The pt-BR 404, in the frame of whoever looks. */
 function EntryNotFound() {
   return <PublicNotFound owner={Route.useRouteContext().owner} />
+}
+
+function EntryPending() {
+  return (
+    <PublicShell
+      owner={Route.useRouteContext().owner}
+      handle={Route.useParams().handle}
+    >
+      <DiaryEntrySkeleton />
+    </PublicShell>
+  )
 }
 
 function EntryRoute() {
@@ -63,7 +75,7 @@ function EntryRoute() {
         answer={search.reacao}
         editing={search.comentario}
         notice={
-          <ModerationStatus
+          <ModerationNotice
             notice={search.moderacao}
             refusal={search['moderacao-erro']}
           />

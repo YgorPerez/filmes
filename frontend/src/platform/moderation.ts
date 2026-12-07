@@ -23,6 +23,7 @@ import {
   type PublicProfile,
 } from '@filmes/engine'
 import {
+  BLOCKED_PATH,
   FLAG_REASON_LABELS,
   moderationBack,
   parseModeration,
@@ -122,7 +123,7 @@ function refusalOf(outcome: { output: ErrorOutput }): ModerationRefusal {
 
 /** Where a block or an unblock lands: her Bloqueados, since the Perfil she
  * blocked is gone for her. */
-const BLOCKED = '/meu-gosto'
+const BLOCKED = BLOCKED_PATH
 
 type Answer = { to: string; notice: ModerationNotice; hash?: string }
 
@@ -191,7 +192,7 @@ export async function moderationAction(
     return new Response('Só para admin', { status: 403 })
   const answer: Answer =
     action.kind === 'block' || action.kind === 'unblock'
-      ? { to: BLOCKED, notice: NOTICES[action.kind], hash: '#bloqueados' }
+      ? { to: BLOCKED, notice: NOTICES[action.kind] }
       : {
           to: back,
           notice: NOTICES[action.kind],
