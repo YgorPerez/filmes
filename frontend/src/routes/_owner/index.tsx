@@ -14,6 +14,7 @@ import { PENDING_FEEDBACK_PATH } from '#/content/session-paths'
 import { Home } from '#/ui/home'
 import { GuideName } from '#/ui/person-name'
 import { StremioReminder } from '#/ui/stremio'
+import { pendingShape } from '#/ui/page-skeleton'
 import { TodayMore } from '#/ui/tab-landings'
 
 export const Route = createFileRoute('/_owner/')({
@@ -40,6 +41,7 @@ export const Route = createFileRoute('/_owner/')({
     return { home, stremio, shows, shelves: readHomeShelves() }
   },
   component: HomePage,
+  pendingComponent: pendingShape('home'),
 })
 
 function HomePage() {

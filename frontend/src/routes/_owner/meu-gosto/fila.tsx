@@ -3,6 +3,7 @@ import { searchFor } from '#/content/catalog-search'
 import { readQueue } from '#/content/imports'
 import { queueSearch } from '#/content/queue-search'
 import { QueueScreen } from '#/ui/queue'
+import { pendingShape } from '#/ui/page-skeleton'
 
 export const Route = createFileRoute('/_owner/meu-gosto/fila')({
   validateSearch: queueSearch,
@@ -15,6 +16,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/fila')({
     return { queue, search }
   },
   component: QueueRoute,
+  pendingComponent: pendingShape('list'),
 })
 
 function QueueRoute() {
