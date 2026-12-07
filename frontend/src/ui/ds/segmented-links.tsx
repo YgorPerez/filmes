@@ -9,12 +9,14 @@ import { cx } from './cx'
 // opens a view without loading the page again. With `scroll`, more views
 // than the phone's width holds keep one line and the track scrolls
 // sideways, so they never wrap into a second row of buttons (#1044).
+// With `route`, the router opens a view of the same path (#1041).
 
 export function SegmentedLinks({
   label,
   options,
   go,
   scroll = false,
+  route = false,
 }: {
   /** What the choice is about, for the screen reader. */
   label: string
@@ -27,6 +29,11 @@ export function SegmentedLinks({
   go?: (href: string) => void
   /** Each view as wide as its name, the track scrolling sideways. */
   scroll?: boolean
+  /**
+   * Views of the same path that the router opens too (`data-route`,
+   * #1041), when there is no `go`.
+   */
+  route?: boolean
 }) {
   return (
     <nav
@@ -40,6 +47,7 @@ export function SegmentedLinks({
         <a
           key={o.href}
           href={o.href}
+          data-route={route || undefined}
           aria-current={o.current ? 'page' : undefined}
           onClick={
             go &&

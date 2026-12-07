@@ -68,3 +68,36 @@ export const AllDrawn: Story = {
     ).toBeVisible()
   },
 }
+
+/** The first draw on its way (#1041): the sheet's shape, and "Deixa pra
+ * lá" already there. */
+export const Drawing: Story = {
+  args: { surprise: { after: [], draw: null, drawing: true } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const sheet = page.getByRole('dialog', { name: 'Surpresa' })
+    await expect(within(sheet).getByText('Sorteando…')).toBeInTheDocument()
+    await expect(
+      within(sheet).getByRole('link', { name: 'Deixa pra lá' }),
+    ).toBeVisible()
+  },
+}
+
+/** "Outro" on its way: the film before stays, faded, until the next. */
+export const DrawingAnother: Story = {
+  args: {
+    surprise: {
+      after: ['tt9000101'],
+      draw: { film: 'tt9000403', title: 'A Volta do Mar', left: 3 },
+      drawing: true,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const sheet = within(canvasElement).getByRole('dialog', {
+      name: 'Surpresa',
+    })
+    await expect(
+      within(sheet).getByText('A Volta do Mar', { selector: 'p' }),
+    ).toBeVisible()
+  },
+}

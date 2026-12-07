@@ -8,7 +8,8 @@ import { MY_TASTE_TABS_COPY } from './my-taste-tabs.copy'
 
 // Meu gosto's tabs (#926): Gosto, Ajustes, Dados e apps, Avisos, Conta,
 // each a link (`?aba=`), so switching works without the JavaScript, as the
-// Estatísticas' year tabs. The one open is marked, `aria-current`. A
+// Estatísticas' year tabs; with it, the router opens them (`data-route`,
+// #1041). The one open is marked, `aria-current`. A
 // segmented control that scrolls sideways on the phone (#1044): wrapped in
 // two rows, the tabs read as buttons.
 
@@ -17,6 +18,7 @@ export function MyTasteTabs({ current }: { current: MyTasteTab }) {
     <SegmentedLinks
       label={MY_TASTE_TABS_COPY.label}
       scroll
+      route
       options={MY_TASTE_TABS.map((tab) => ({
         href: myTastePath(tab),
         label: MY_TASTE_TABS_COPY.tabs[tab],

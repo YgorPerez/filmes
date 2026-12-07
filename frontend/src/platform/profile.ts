@@ -198,7 +198,7 @@ export async function profileSwitch(
 }
 
 const back = (notice: ProfileNotice) =>
-  seeOther(`/meu-gosto?perfil=${notice}#perfil`)
+  seeOther(`/meu-gosto?aba=conta&perfil=${notice}#perfil`)
 
 /** The switch's POST: `publico=sim` opens her Perfil, `publico=nao` closes
  * it. Only her own: the engine refuses anyone else's. */

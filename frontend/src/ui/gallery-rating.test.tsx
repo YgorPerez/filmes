@@ -89,8 +89,8 @@ describe('GalleryRatingScreen', () => {
       within(strip()).getByRole('button', { name: 'Vi, sem nota' }),
     )
 
-    expect(poster('Pequenos Milagres (2019), nota 8')).toBeTruthy()
-    expect(poster('Noite de Estreia (2022), nota 10')).toBeTruthy()
+    expect(poster('Pequenos Milagres (2019), Já vi · 8')).toBeTruthy()
+    expect(poster('Noite de Estreia (2022), Já vi · 10')).toBeTruthy()
     expect(
       screen.getByText('2 notas · 1 vista sem nota, a gravar'),
     ).toBeTruthy()
