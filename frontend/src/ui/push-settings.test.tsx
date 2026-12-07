@@ -20,8 +20,13 @@ const device = (endpoint: string, name: string) => ({
   kinds: null,
 })
 
-const NONE: PushSettingsView = { kinds: ['reminder'], devices: [] }
+const NONE: PushSettingsView = {
+  ready: true,
+  kinds: ['reminder'],
+  devices: [],
+}
 const BOTH: PushSettingsView = {
+  ready: true,
   kinds: ['reminder'],
   devices: [
     device(PHONE, 'Chrome no Android'),
@@ -86,7 +91,7 @@ function stubBrowser(permission: NotificationPermission = 'default') {
         devices = [...devices, device(PHONE, 'Chrome no Android')]
       if (body.action === 'unsubscribe')
         devices = devices.filter((d) => d.endpoint !== body.endpoint)
-      return Response.json({ kinds: ['reminder'], devices })
+      return Response.json({ ready: true, kinds: ['reminder'], devices })
     }),
   )
   return { pushManager, posts, state }
@@ -116,11 +121,26 @@ it('says how to get push on an iPhone, and how to undo a block', () => {
   expect(screen.getByRole('alert').textContent).toBe(COPY.unsupported)
 })
 
+it('without the server’s VAPID key, the switch is off and says so before any tap', () => {
+  render(
+    <PushSettingsPanel
+      {...panel}
+      here="off"
+      view={{ ...NONE, ready: false }}
+    />,
+  )
+  const toggle = screen.getByRole('switch')
+  expect(toggle).toHaveProperty('disabled', true)
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  expect(screen.getByRole('status').textContent).toBe(COPY.state.unready)
+})
+
 it('a kind with no name on the page shows as the engine calls it', () => {
   render(
     <PushSettingsPanel
       {...panel}
       view={{
+        ready: true,
         kinds: ['someday'],
         devices: [device(PHONE, 'Chrome no Android')],
       }}
