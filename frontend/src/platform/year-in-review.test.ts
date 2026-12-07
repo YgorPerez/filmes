@@ -20,18 +20,20 @@ it('gives her name, her Retrospectiva and the posters it tells', async () => {
   const page = await withEngine(useFixture(), (engine) =>
     yearInReviewPage(engine, 'bruno', 2025),
   )
-  if (page === null || page === 'unknown') throw new Error(String(page))
+  if (page === null || page === 'unknown' || 'soon' in page)
+    throw new Error(JSON.stringify(page))
   expect(page.name).toBe('Bruno')
   expect(page.review).toMatchObject({ person: 'bruno', year: 2025 })
   expect(page.covers).toEqual({})
 })
 
-it('says unknown for a name of no one and a year not on offer', async () => {
-  // The fixture's today is 2026-11-20: 2026 opens on December 1st.
+it('says unknown for a name of no one, and soon for a year not on offer', async () => {
+  // The fixture's today is 2026-11-20: 2026 opens on December 1st. Its
+  // page says so under her name, not a 404 (#927).
   expect(
     await withEngine(useFixture(), async (engine) => [
       await yearInReviewPage(engine, 'ninguem', 2025),
       await yearInReviewPage(engine, 'bruno', 2026),
     ]),
-  ).toEqual(['unknown', 'unknown'])
+  ).toEqual(['unknown', { name: 'Bruno', soon: true }])
 })

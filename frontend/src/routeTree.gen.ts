@@ -61,6 +61,7 @@ import { Route as SeriesMarcarRouteImport } from './routes/series/marcar'
 import { Route as OwnerCasasIndexRouteImport } from './routes/_owner/casas/index'
 import { Route as OwnerCasasNovaRouteImport } from './routes/_owner/casas/nova'
 import { Route as OwnerDiarioIndexRouteImport } from './routes/_owner/diario/index'
+import { Route as OwnerEstatisticasIndexRouteImport } from './routes/_owner/estatisticas/index'
 import { Route as OwnerEstatisticasGrupoRouteImport } from './routes/_owner/estatisticas/grupo'
 import { Route as OwnerFilmeIdRouteImport } from './routes/_owner/filme/$id'
 import { Route as OwnerGaleriaIndexRouteImport } from './routes/_owner/galeria/index'
@@ -392,6 +393,11 @@ const OwnerCasasNovaRoute = OwnerCasasNovaRouteImport.update({
 const OwnerDiarioIndexRoute = OwnerDiarioIndexRouteImport.update({
   id: '/diario/',
   path: '/diario/',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerEstatisticasIndexRoute = OwnerEstatisticasIndexRouteImport.update({
+  id: '/estatisticas/',
+  path: '/estatisticas/',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerEstatisticasGrupoRoute = OwnerEstatisticasGrupoRouteImport.update({
@@ -870,6 +876,7 @@ export interface FileRoutesByFullPath {
   '/u/$handle/seguir': typeof UHandleSeguirRoute
   '/casas/': typeof OwnerCasasIndexRoute
   '/diario/': typeof OwnerDiarioIndexRoute
+  '/estatisticas/': typeof OwnerEstatisticasIndexRoute
   '/galeria/': typeof OwnerGaleriaIndexRoute
   '/listas/': typeof OwnerListasIndexRoute
   '/meu-gosto/': typeof OwnerMeuGostoIndexRoute
@@ -994,6 +1001,7 @@ export interface FileRoutesByTo {
   '/u/$handle/seguir': typeof UHandleSeguirRoute
   '/casas': typeof OwnerCasasIndexRoute
   '/diario': typeof OwnerDiarioIndexRoute
+  '/estatisticas': typeof OwnerEstatisticasIndexRoute
   '/galeria': typeof OwnerGaleriaIndexRoute
   '/listas': typeof OwnerListasIndexRoute
   '/meu-gosto': typeof OwnerMeuGostoIndexRoute
@@ -1121,6 +1129,7 @@ export interface FileRoutesById {
   '/u/$handle/seguir': typeof UHandleSeguirRoute
   '/_owner/casas/': typeof OwnerCasasIndexRoute
   '/_owner/diario/': typeof OwnerDiarioIndexRoute
+  '/_owner/estatisticas/': typeof OwnerEstatisticasIndexRoute
   '/_owner/galeria/': typeof OwnerGaleriaIndexRoute
   '/_owner/listas/': typeof OwnerListasIndexRoute
   '/_owner/meu-gosto/': typeof OwnerMeuGostoIndexRoute
@@ -1248,6 +1257,7 @@ export interface FileRouteTypes {
     | '/u/$handle/seguir'
     | '/casas/'
     | '/diario/'
+    | '/estatisticas/'
     | '/galeria/'
     | '/listas/'
     | '/meu-gosto/'
@@ -1372,6 +1382,7 @@ export interface FileRouteTypes {
     | '/u/$handle/seguir'
     | '/casas'
     | '/diario'
+    | '/estatisticas'
     | '/galeria'
     | '/listas'
     | '/meu-gosto'
@@ -1498,6 +1509,7 @@ export interface FileRouteTypes {
     | '/u/$handle/seguir'
     | '/_owner/casas/'
     | '/_owner/diario/'
+    | '/_owner/estatisticas/'
     | '/_owner/galeria/'
     | '/_owner/listas/'
     | '/_owner/meu-gosto/'
@@ -1970,6 +1982,13 @@ declare module '@tanstack/react-router' {
       path: '/diario'
       fullPath: '/diario/'
       preLoaderRoute: typeof OwnerDiarioIndexRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/estatisticas/': {
+      id: '/_owner/estatisticas/'
+      path: '/estatisticas'
+      fullPath: '/estatisticas/'
+      preLoaderRoute: typeof OwnerEstatisticasIndexRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/estatisticas/grupo': {
@@ -2499,6 +2518,7 @@ interface OwnerRouteChildren {
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
   OwnerCasasIndexRoute: typeof OwnerCasasIndexRoute
   OwnerDiarioIndexRoute: typeof OwnerDiarioIndexRoute
+  OwnerEstatisticasIndexRoute: typeof OwnerEstatisticasIndexRoute
   OwnerGaleriaIndexRoute: typeof OwnerGaleriaIndexRoute
   OwnerListasIndexRoute: typeof OwnerListasIndexRoute
   OwnerMeuGostoIndexRoute: typeof OwnerMeuGostoIndexRoute
@@ -2538,6 +2558,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
   OwnerCasasIndexRoute: OwnerCasasIndexRoute,
   OwnerDiarioIndexRoute: OwnerDiarioIndexRoute,
+  OwnerEstatisticasIndexRoute: OwnerEstatisticasIndexRoute,
   OwnerGaleriaIndexRoute: OwnerGaleriaIndexRoute,
   OwnerListasIndexRoute: OwnerListasIndexRoute,
   OwnerMeuGostoIndexRoute: OwnerMeuGostoIndexRoute,
