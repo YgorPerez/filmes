@@ -88,6 +88,7 @@ import { filmHeader, firstSentence } from '../recommendation/header.ts'
 import { readMoods } from '../recommendation/moods.ts'
 import {
   panelSliders,
+  withoutRetired,
   type Panel,
   type PanelSlider,
 } from '../recommendation/panel.ts'
@@ -117,6 +118,7 @@ import {
 } from '../sessions/facts.ts'
 import { formatRating } from '../data/rating.ts'
 import {
+  appPick,
   currentVersion,
   filmsInBody,
   isCautiousBet,
@@ -246,6 +248,9 @@ export interface BillboardFilm {
   readonly new: boolean
   /** The Aposta [bet] of this version (#178). */
   readonly bet: boolean
+  /** Escolha do app (#1001): the engine would have put it first, and the
+   * group's Ordem put another film first. Absent otherwise. */
+  readonly appPick?: true
   /** The Histórico de apostas required a higher Nota prevista. */
   readonly cautiousBet?: true
   readonly cautiousBetReason?: string
@@ -478,7 +483,7 @@ const textOf = (value: YamlValue | undefined): string | null =>
 const storedPanel = (context: YamlValue | undefined): Panel => {
   const panel = get(context, 'panel')
   return panel !== undefined && isMapping(panel)
-    ? (yamlToJson(panel) as Panel)
+    ? withoutRetired(yamlToJson(panel) as Panel)
     : {}
 }
 
@@ -1254,6 +1259,7 @@ export const billboardModel = (
         const people = billboardPeople(attendees, names, owner)
         const notes = notesOf(front)
         const nominators = nominatedBy(storedNominations(front))
+        const picked = appPick(currentVersion(front))
         const cards: Card[] = []
         for (const film of films) {
           const made = yield* filmCard(db, {
@@ -1271,7 +1277,9 @@ export const billboardModel = (
             owner,
           )
           const note = notes.get(film.id)
-          cards.push(note === undefined ? card : { ...card, notes: note })
+          const marked: Card =
+            film.id === picked ? { ...card, appPick: true } : card
+          cards.push(note === undefined ? marked : { ...marked, notes: note })
         }
         const shortfall = storedShortfall(
           yamlToJson(front.get('shortfall') ?? null),

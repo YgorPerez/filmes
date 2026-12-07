@@ -54,6 +54,7 @@ import {
 import type { Level, Link } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { YamlValue } from '../data/yaml.ts'
+import type { ChoiceSettings } from '../recommendation/choice-settings.ts'
 import type { WatchlistEntry } from './watchlist.ts'
 
 /** An Ajuste's elo [link], in the order of the file's error message. */
@@ -181,6 +182,9 @@ export interface Person {
    * (`profile: { public: false }`); only a Pessoa with her own Conta has
    * one (`social/visibility.ts`). */
   readonly profile: Profile
+  /** Como o app escolhe (#1000): her values off the default
+   * (`settings:`); absent when she set none. */
+  readonly settings?: ChoiceSettings
   readonly body: string
 }
 

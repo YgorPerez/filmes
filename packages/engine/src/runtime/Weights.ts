@@ -47,7 +47,11 @@ export const Weights = Schema.Struct({
     weak_against: Weight,
     moderate_against: Weight,
   }),
-  utility: Schema.Struct({ k: Weight, max_evidence: Count }),
+  /** `decay`: the i-th strongest contribution weighs decay^(i−1) (#997). */
+  utility: Schema.Struct({
+    k: Weight,
+    decay: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan(1)),
+  }),
   adjustment: Schema.Struct({
     level: Schema.Struct({
       none: Weight,
@@ -120,8 +124,6 @@ export const Weights = Schema.Struct({
     ),
     max_predicted_increase: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     stop_failures: Count,
-    min_runtime: Count,
-    excluded_genres: Schema.Array(Schema.String),
   }),
   /** The Perguntas par a par (#181): how many pairs each Presente is
    * asked in a Session. */
@@ -201,7 +203,6 @@ export const Weights = Schema.Struct({
     /** By similarity source, in file order. */
     weight: Schema.Record(Schema.String, Weight),
   }),
-  diversity: Schema.Struct({ lambda: Weight, depth: Count, pool: Count }),
   /** The Listas (#595): the most films one takes. */
   film_lists: Schema.Struct({
     max_films: Count.check(Schema.isGreaterThan(0)),

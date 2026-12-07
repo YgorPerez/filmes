@@ -209,8 +209,8 @@ describe('the satisfaction', () => {
   })
 
   test('a film that rose but where who fell behind is the minimum gets no line', async () => {
-    // Sal e Ferrugem pleases Bruno (0,769) a bit more than Quim (0,574).
-    // Weighed by his satisfaction, Bruno becomes its minimum (0,519): it
+    // Fronteira pleases Bruno (0,699) more than Quim (0,5). Weighed by his
+    // satisfaction, Bruno becomes its minimum (0,476): it
     // rises only because others fell more, and it is not Bruno's film.
     const { fixture, vars } = useSatisfactionFixture()
     const before = await recommend(fixture, vars, DONO_QUIM)
@@ -224,10 +224,10 @@ describe('the satisfaction', () => {
     )
     const after = await recommend(fixture, vars, DONO_QUIM)
 
-    expect(titles(after).indexOf('Sal e Ferrugem')).toBeLessThan(
-      titles(before).indexOf('Sal e Ferrugem'),
+    expect(titles(after).indexOf('Fronteira')).toBeLessThan(
+      titles(before).indexOf('Fronteira'),
     )
-    expect(film(after, 'Sal e Ferrugem').filmLines).toEqual([])
+    expect(film(after, 'Fronteira').filmLines).toEqual([])
   })
 })
 

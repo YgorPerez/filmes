@@ -157,18 +157,8 @@ describe('the whole output, as recorded', () => {
 })
 
 describe('the whole output, as recorded', () => {
-  test('the cut of the strongest, and a link left out of the weights', async () => {
+  test('a link left out of the weights', async () => {
     const fixture = useFixture()
-    const cut = weightsWith(
-      fixture,
-      '\nmax_evidence = 5\n',
-      '\nmax_evidence = 1\n',
-    )
-    await expectRecordedRecommendation(
-      fixture,
-      { attendees: ['dono'], count: 100 },
-      cut,
-    )
     const noWriter = weightsWith(fixture, '\nwriter = 0.8\n', '\n')
     await expectRecordedRecommendation(
       fixture,

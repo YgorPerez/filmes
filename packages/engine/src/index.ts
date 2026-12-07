@@ -49,7 +49,9 @@ export {
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
   browseCatalog,
+  browseCount,
   browseOptions,
+  type BrowseCountRequest,
   type BrowseFilm,
   type BrowseOption,
   type BrowseOptions,
@@ -68,6 +70,13 @@ export {
   type BrowseService,
   type BrowseStreaming,
 } from './catalog/browse-streaming.ts'
+export {
+  LIST_FILTER_FIELDS,
+  listFiltersLabel,
+  type ListFilter,
+  type ListFilterField,
+  type ListFilters,
+} from './catalog/list-filters.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   releases,
@@ -339,6 +348,7 @@ export {
 } from './sessions/delete.ts'
 export { sessionOrder } from './sessions/order.ts'
 export {
+  appPick,
   currentVersion,
   engineOrder,
   filmsInBody,
@@ -806,6 +816,22 @@ export {
   type FavoritesSetInput,
 } from './people/favorites.ts'
 export {
+  choiceSettings,
+  choiceSettingsSet,
+  type ChoiceSettingsInput,
+  type ChoiceSettingsJson,
+  type ChoiceSettingsSetInput,
+} from './people/choice-settings.ts'
+export {
+  BONUSES,
+  BOUNDS as CHOICE_SETTING_BOUNDS,
+  SETTING_LINKS,
+  type Bonus,
+  type ChoiceSettings,
+  type ChoiceValues,
+  type Minimums,
+} from './recommendation/choice-settings.ts'
+export {
   NAME_MAX,
   personRename,
   type PersonRenameInput,
@@ -825,8 +851,10 @@ export {
   type StremioStatus,
 } from './stremio/stremio.ts'
 export {
-  STREMIO_CATALOGS,
+  isStremioCatalog,
   stremioCatalog,
+  stremioCatalogs,
+  type StremioCatalogEntry,
   type StremioCatalogKey,
   type StremioFilm,
 } from './stremio/catalogs.ts'

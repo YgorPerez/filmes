@@ -1,7 +1,8 @@
 // `tests/test_cabecalho.py`: the card header of each film, the IMDb link,
 // genres, poster, Portuguese title and synopsis. Presentation fields,
 // outside the Evidence. Bruno's top 5 in the fixture is As Horas Lentas,
-// Sal e Ferrugem, Noite de Estreia, Cidade de Vidro and A Volta do Mar.
+// Noite de Estreia, A Volta do Mar, A Casa das Marés and Vento Norte; Sal e
+// Ferrugem, with no IMDb rating, is the sixth.
 
 import { describe, expect, test } from 'vite-plus/test'
 import {

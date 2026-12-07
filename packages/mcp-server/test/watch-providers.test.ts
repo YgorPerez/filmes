@@ -27,7 +27,11 @@ const byFilm = (films: ReadonlyArray<Film>) =>
 describe('where to watch', () => {
   test('a card of the Cartaz carries the Brazilian offers TMDB gives', async () => {
     const { ok } = await connect(useFixture(), null, TMDB)
-    const recommendation = await ok('recommend', { attendees: ['dono'] })
+    // Sal e Ferrugem (tt9000105) is among Bruno's first seven (#997).
+    const recommendation = await ok('recommend', {
+      attendees: ['dono'],
+      count: 7,
+    })
 
     const output = await ok('billboard', { session: recommendation.session.id })
 

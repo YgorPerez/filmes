@@ -11,21 +11,19 @@
 import { Effect } from 'effect'
 import { cachedRead } from '../runtime/ResultCache.ts'
 import { resolvePerson } from '../people/people.ts'
-import { moodMembership } from '../recommendation/constraints/only-mood.ts'
-import { readMoods, resolveMoods, type Mood } from '../recommendation/moods.ts'
+import { readMoods } from '../recommendation/moods.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
-import type { Weights } from '../runtime/Weights.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   browseServices,
-  servicesOf,
   streamingOn,
+  type ServiceFilter,
   walkServices,
   type BrowseService,
   type BrowseStreaming,
@@ -38,6 +36,12 @@ import {
   type ShelfRequest,
 } from './browse-shelves.ts'
 import { genreInPortuguese, imdbGenresOf } from './genres.ts'
+import {
+  listFilterClauses,
+  type Clause,
+  type ListFilter,
+  type ListFilters,
+} from './list-filters.ts'
 
 export const BROWSE_SORTS = ['votes', 'rating', 'year', 'title'] as const
 export type BrowseSort = (typeof BROWSE_SORTS)[number]
@@ -82,6 +86,12 @@ export interface BrowseRequest extends ShelfRequest {
    * offers in Brazil by subscription, free or with ads, looked for on
    * demand up to `[watch_providers] reach` films a page (#559). */
   readonly services?: ReadonlyArray<number>
+  /** The list filters (#988): the values to include, OR within a field
+   * and AND across fields, with the single-value fields above joining
+   * their field's list; and the values to exclude, any of which takes the
+   * film out. */
+  readonly include?: ListFilter
+  readonly exclude?: ListFilter
   /** `votes` (the default) and `rating` and `year` go from the highest,
    * `title` alphabetically. */
   readonly sort?: BrowseSort
@@ -179,35 +189,6 @@ const invalid = (message: string) => engineError('invalid_usage', message)
 const isCount = (n: number | undefined) =>
   n === undefined || (Number.isInteger(n) && n >= 0)
 
-interface Clause {
-  readonly sql: string
-  readonly params: ReadonlyArray<string | number>
-}
-
-/** A film of one of the Climas: the "Só de um Clima" test for those of tags
- * and genres, and for those of popularity its IMDb votes above (conhecido)
- * or below (desconhecido) the middle of the `[popularity]` log scale, where
- * the Clima's pull changes sign. The squared votes against `low × high`
- * keep the comparison in integers. */
-function moodClause(moods: ReadonlyArray<Mood>, weights: Weights): Clause {
-  const any: Clause[] = []
-  const membership = moods.filter((mood) => mood.popularity === null)
-  if (membership.length > 0) {
-    const { sql, params } = moodMembership(membership, weights)
-    any.push({ sql: `f.id IN (${sql})`, params })
-  }
-  const { votes_low: low, votes_high: high } = weights.popularity
-  for (const mood of moods.filter((m) => m.popularity !== null))
-    any.push({
-      sql: `f.votos * f.votos ${mood.popularity === 'known' ? '>' : '<'} ?`,
-      params: [low * high],
-    })
-  return {
-    sql: `(${any.map((clause) => clause.sql).join(' OR ')})`,
-    params: any.flatMap((clause) => clause.params),
-  }
-}
-
 /** The WHERE clause of the filters, with its parameters. */
 function filtersOf(
   request: BrowseRequest,
@@ -219,14 +200,6 @@ function filtersOf(
     request.kind ?? 'film',
     ...clauses.flatMap((clause) => clause.params),
   ]
-  const genres = request.genres ?? []
-  if (genres.length > 0) {
-    where.push(
-      `f.id IN (SELECT filme_id FROM generos_imdb
-         WHERE genero IN (${genres.map(() => '?').join(', ')}))`,
-    )
-    params.push(...genres)
-  }
   if (request.since !== undefined) {
     where.push('f.ano >= ?')
     params.push(request.since)
@@ -234,19 +207,6 @@ function filtersOf(
   if (request.until !== undefined) {
     where.push('f.ano <= ?')
     params.push(request.until)
-  }
-  if (request.country !== undefined) {
-    where.push(
-      `f.id IN (SELECT filme_id FROM arestas
-         WHERE entidade_id = ? AND predicado = 'pais')`,
-    )
-    params.push(request.country)
-  }
-  if (request.language !== undefined) {
-    where.push(
-      'f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = ?)',
-    )
-    params.push(request.language)
   }
   if (request.minRating !== undefined) {
     where.push('f.nota_imdb >= ?')
@@ -273,18 +233,6 @@ function filtersOf(
   }
   return { where, params }
 }
-
-/** The Climas' clause, or null with none asked. Fails `invalid_usage` on a
- * name outside the vocabulary. */
-const moodsOf = (
-  names: ReadonlyArray<string> | undefined,
-): Effect.Effect<Clause | null, EngineError, Environment> =>
-  Effect.gen(function* () {
-    if (names === undefined || names.length === 0) return null
-    const { moods, warnings } = yield* resolveMoods(names)
-    if (warnings.length > 0) return yield* invalid(warnings.join(' '))
-    return moodClause(moods, (yield* Environment).weights)
-  })
 
 /** The request's checks and its cursor. */
 const checked = (
@@ -422,7 +370,7 @@ const plainPage = ({ fetch, cursorOf, limit, after }: Pager) =>
 /** A page under the streaming filter: the walk from the cursor on, and
  * how far the pages looked. */
 const servicesPage = (
-  services: ReadonlySet<number>,
+  services: ServiceFilter,
   { fetch, cursorOf, limit, after }: Pager,
 ) =>
   Effect.gen(function* () {
@@ -442,11 +390,54 @@ const servicesPage = (
     }
   })
 
+/** The request's list filters, the single-value fields joining their
+ * field's list to include. */
+const listFiltersOf = (request: BrowseRequest): ListFilters => {
+  const include = request.include ?? {}
+  const join = <A>(
+    field: ReadonlyArray<A> | undefined,
+    more: ReadonlyArray<A> | undefined,
+  ) => [...(field ?? []), ...(more ?? [])]
+  const one = <A>(value: A | undefined) => (value === undefined ? [] : [value])
+  return {
+    include: {
+      ...include,
+      genres: join(include.genres, request.genres),
+      moods: join(include.moods, request.moods),
+      countries: join(include.countries, one(request.country)),
+      languages: join(include.languages, one(request.language)),
+      services: join(include.services, request.services),
+      awards: join(include.awards, one(request.award)),
+      curatedLists: join(include.curatedLists, one(request.curatedList)),
+    },
+    ...(request.exclude !== undefined && { exclude: request.exclude }),
+  }
+}
+
+/** The WHERE of the request's filters, with its parameters, and the
+ * services part, which no WHERE can hold. */
+const whereOf = (request: BrowseRequest) =>
+  Effect.gen(function* () {
+    const person =
+      request.seen !== undefined || request.onWatchlist === true
+        ? (yield* resolvePerson(request.person ?? 'dono')).slug
+        : null
+    const lists = yield* (yield* Sqlite).read((db) =>
+      listFilterClauses(db, listFiltersOf(request), request.awardStatus),
+    )
+    const { where, params } = filtersOf(request, person, [
+      ...lists.clauses,
+      ...(yield* shelfClauses({ topRated: request.topRated })),
+    ])
+    return { where, params, services: lists.services }
+  })
+
 /** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
- * a negative minimum, a Clima outside the vocabulary, a curated list or an
- * award outside the config, a service that is
- * not a TMDB provider id or a cursor that is not this sort's, and
- * `unknown_person` on a name of no one. */
+ * a negative minimum, a Clima or a tag outside the vocabulary, a curated
+ * list or an award outside the config, a value of the wrong shape (a
+ * decade, a Wikidata item, a service that is not a TMDB provider id) or a
+ * cursor that is not this sort's, and `unknown_person` on a name of no
+ * one. */
 const computeBrowseCatalog = (
   request: BrowseRequest,
 ): Effect.Effect<
@@ -456,16 +447,7 @@ const computeBrowseCatalog = (
 > =>
   Effect.gen(function* () {
     const { sort, limit, after } = yield* checked(request)
-    const services = yield* servicesOf(request.services)
-    const person =
-      request.seen !== undefined || request.onWatchlist === true
-        ? (yield* resolvePerson(request.person ?? 'dono')).slug
-        : null
-    const moods = yield* moodsOf(request.moods)
-    const { where, params } = filtersOf(request, person, [
-      ...(moods === null ? [] : [moods]),
-      ...(yield* shelfClauses(request)),
-    ])
+    const { where, params, services } = yield* whereOf(request)
     const total = yield* countOf(where, params)
     const pager: Pager = {
       fetch: rowsAfter(sort, where, params),
@@ -483,6 +465,36 @@ const computeBrowseCatalog = (
       ? yield* servicesPage(services, pager)
       : yield* plainPage(pager)
     return { ...page, total, warnings: yield* (yield* Run).warnings }
+  })
+
+export interface BrowseCountRequest extends Omit<
+  BrowseRequest,
+  'sort' | 'limit' | 'cursor'
+> {
+  /** Only the Candidatos (#988): the Recomendação's IMDb rating and vote
+   * floor (`[catalog]`), for the count of Nova Sessão's filters. */
+  readonly candidates?: boolean
+}
+
+/** How many titles pass the filters, for the live count of the filter
+ * sheet (#988): the Galeria's `total`, which leaves the streaming filter
+ * out, as it is asked film by film. */
+const computeBrowseCount = (
+  request: BrowseCountRequest,
+): Effect.Effect<
+  { readonly total: number },
+  EngineError | SqliteError,
+  Sqlite | DataStore | Environment
+> =>
+  Effect.gen(function* () {
+    yield* checked(request)
+    const { where, params } = yield* whereOf(request)
+    if (request.candidates === true) {
+      const { catalog } = (yield* Environment).weights
+      where.push('f.votos >= ?', '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)')
+      params.push(catalog.min_votes, catalog.min_imdb_rating)
+    }
+    return { total: yield* countOf(where, params) }
   })
 
 const options = (
@@ -555,6 +567,21 @@ export const browseCatalog = (request: BrowseRequest) =>
         request.onWatchlist === true,
     },
     computeBrowseCatalog(request),
+  )
+
+/** How many titles pass the filters (#988), from the cache of results,
+ * per viewer as `browseCatalog`. Fails as `browseCatalog`. */
+export const browseCount = (request: BrowseCountRequest) =>
+  cachedRead(
+    'browseCount',
+    request,
+    {
+      perViewer:
+        request.person !== undefined ||
+        request.seen !== undefined ||
+        request.onWatchlist === true,
+    },
+    computeBrowseCount(request),
   )
 
 /** The Galeria's filter values, from the cache of results (#890). */
