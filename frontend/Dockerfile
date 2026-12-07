@@ -32,6 +32,8 @@ WORKDIR /app
 
 # `--link`: the layer does not depend on the ones below, and a deploy that
 # only changes the code does not download the Node image again.
+# `server/admin-worker.mjs` is the admin worker `evaluate` runs in (#1032,
+# `vite.worker.config.ts`), beside the server's entry.
 COPY --link server ./server
 COPY --link public ./public
 COPY --link nitro.json ./

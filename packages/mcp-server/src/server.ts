@@ -6,7 +6,7 @@
 // the Pessoas and Sessions it has Acesso to (#516).
 
 import { Effect } from 'effect'
-import type { Engine, EvaluationProgress } from '@filmes/engine'
+import type { AdminJobs, Engine, EvaluationProgress } from '@filmes/engine'
 import { McpServer, type ServerContext } from '@modelcontextprotocol/server'
 import { INSTRUCTIONS } from './instructions.ts'
 import { isAdmin, type Tool, type ToolContext } from './tool.ts'
@@ -37,6 +37,10 @@ export interface McpServerOptions {
    * the app: `recommend` and `billboard` give it to the Dono, who opens the
    * Cartaz in the app (#899). */
   readonly sessionLink?: (session: string) => string | null
+  /** The process's heavy admin reads in a worker thread (#1032), when the
+   * server runs in the app: `evaluate` waits on the worker there, and the
+   * app keeps answering meanwhile. Unset (stdio), it runs on the engine. */
+  readonly adminJobs?: AdminJobs
 }
 
 export const SERVER_INFO = { name: 'filmes', version: '0.2.0' }
@@ -55,11 +59,15 @@ export const ADMIN_ONLY = {
  * the edge's Link da Sessão. */
 const contextOf = (
   ctx: ServerContext,
-  sessionLink: McpServerOptions['sessionLink'],
+  {
+    sessionLink,
+    adminJobs,
+  }: Pick<McpServerOptions, 'sessionLink' | 'adminJobs'>,
 ): ToolContext => {
   const token = ctx.mcpReq._meta?.progressToken
   return {
     ...(sessionLink && { sessionLink }),
+    ...(adminJobs && { adminJobs }),
     progress: (event: EvaluationProgress) =>
       token === undefined
         ? Effect.void
@@ -111,6 +119,7 @@ export function createMcpServer({
   admin,
   oauthScope,
   sessionLink,
+  adminJobs,
 }: McpServerOptions): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
   for (const tool of tools.filter((t) => !t.admin || admin !== false))
@@ -137,7 +146,7 @@ export function createMcpServer({
             return answer(ADMIN_ONLY, true)
         }
         const outcome = await engine.run(
-          tool.run(input as never, contextOf(ctx, sessionLink)),
+          tool.run(input as never, contextOf(ctx, { sessionLink, adminJobs })),
           options,
         )
         return answer(outcome.output, outcome.exitCode !== 0)
