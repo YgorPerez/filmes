@@ -34,4 +34,12 @@ describe('KeepersFold', () => {
     const { container } = render(<KeepersFold slug="iara" keepers={[]} />)
     expect(container.innerHTML).toBe('')
   })
+
+  it('still says what taking the last keeper away did', () => {
+    render(
+      <KeepersFold slug="iara" keepers={[]} status={<p>Tirado agora.</p>} />,
+    )
+    expect(screen.getByText('Tirado agora.')).toBeTruthy()
+    expect(screen.queryByText(KEEPERS.title(0))).toBeNull()
+  })
 })
