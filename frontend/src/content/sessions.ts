@@ -32,16 +32,19 @@ export function toldSession(
     | readonly {
         id: string
         open: boolean
-        chosen: { title: string } | null
+        chosen: { title: string | null } | null
         attendees: readonly { owner: boolean }[]
       }[]
     | null,
   id: string,
-): { title: string | null; mine: boolean } | undefined {
+): { title: string | null; outside?: true; mine: boolean } | undefined {
   const told = sessions?.find((s) => s.id === id && !s.open)
   return (
     told && {
       title: told.chosen?.title ?? null,
+      // They saw a film the Catálogo does not have (#1034).
+      ...(told.chosen !== null &&
+        told.chosen.title === null && { outside: true as const }),
       // The Dono looking was there: she may correct it (#344).
       mine: told.attendees.some((a) => a.owner),
     }

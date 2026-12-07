@@ -48,7 +48,7 @@ type FeedbackScreenProps = {
   page: FeedbackPage | 'unknown' | null
   /** No open Session by that id, but a told one: what they saw (#272),
    * and whether the Dono looking was there to correct it (#344). */
-  told?: { title: string | null; mine: boolean }
+  told?: { title: string | null; outside?: true; mine: boolean }
   /** The form corrects a told Session, filled with what was told (#344). */
   correcting?: boolean
   editAttendees?: boolean
@@ -159,13 +159,17 @@ function NotOpen({
   told,
 }: {
   session: string
-  told?: { title: string | null; mine: boolean }
+  told?: { title: string | null; outside?: true; mine: boolean }
 }) {
   const { form } = FEEDBACK
   return (
     <section className="flex flex-col gap-lg">
       <h1 className="text-display font-stretch-condensed">
-        {told ? form.told(told.title) : form.unknown}
+        {told
+          ? told.outside
+            ? form.toldOutside
+            : form.told(told.title)
+          : form.unknown}
       </h1>
       {!told && <p className="text-fg-2">{form.unknownLead}</p>}
       <div className="flex flex-wrap items-center gap-lg">

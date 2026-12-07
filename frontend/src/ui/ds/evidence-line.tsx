@@ -5,7 +5,9 @@ import { cx } from './cx'
 // film. The Força is the app's reading, so its three dots are the aisle
 // light (The Two Lights Rule), filled one to three, and the screen reader
 // hears it in words ("Força forte"). A line that weighs against the film
-// says so in words, never by colour alone. Its source, smaller, under it.
+// says so in words, never by colour alone. Its source, smaller, under it,
+// named as one ("Fonte: Wikidata"). `EvidenceKey` reads the dots once,
+// above the lines (#1034).
 
 export type EvidenceStrength = 'strong' | 'moderate' | 'weak'
 
@@ -21,12 +23,20 @@ const WORD: Record<EvidenceStrength, string> = {
   weak: 'fraca',
 }
 
-function Dots({ strength }: { strength: EvidenceStrength }) {
+function Dots({
+  strength,
+  hidden = false,
+}: {
+  strength: EvidenceStrength
+  /** The key's: its word beside it says the Força already. */
+  hidden?: boolean
+}) {
   const filled = LEVEL[strength]
   return (
     <span
-      role="img"
-      aria-label={`Força ${WORD[strength]}`}
+      {...(hidden
+        ? { 'aria-hidden': true }
+        : { role: 'img', 'aria-label': `Força ${WORD[strength]}` })}
       data-level={filled}
       className="inline-flex gap-1"
     >
@@ -69,9 +79,25 @@ export function EvidenceLine({
           </span>
         )}
         {source && (
-          <span className="block text-caption text-fg-2">{source}</span>
+          <span className="block text-caption text-fg-2">Fonte: {source}</span>
         )}
       </span>
     </li>
+  )
+}
+
+/** What the dots say, once, above the lines: "Força ●●● forte ●●○
+ * moderada ●○○ fraca". */
+export function EvidenceKey() {
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-ui text-caption text-fg-2">
+      <span>Força:</span>
+      {(['strong', 'moderate', 'weak'] as const).map((strength) => (
+        <span key={strength} className="inline-flex items-center gap-1.5">
+          <Dots strength={strength} hidden />
+          {WORD[strength]}
+        </span>
+      ))}
+    </p>
   )
 }

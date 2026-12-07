@@ -20,6 +20,7 @@ import {
   type StoredCollection,
 } from './collection-file.ts'
 import { change, readHousehold } from './households.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** A film of the Coleção as the Casa page shows it. */
 export interface CollectionFilmJson {
@@ -45,7 +46,10 @@ const collectionJson = (
   Effect.map(
     Effect.forEach(stored, ({ film, format }) =>
       Effect.map(
-        db.get('SELECT titulo, ano FROM filmes WHERE id = ?', film),
+        db.get(
+          `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+          film,
+        ),
         (row): CollectionFilmJson | null =>
           row === undefined
             ? null
