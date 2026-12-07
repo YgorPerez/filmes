@@ -35,5 +35,7 @@ CREATE TABLE itens_letterboxd (
     caminho    TEXT CHECK (caminho IN ('wikidata', 'tmdb', 'manual')),
     filme_id   TEXT,                        -- tconst, quando resolvido
     razao      TEXT,                        -- por que foi descartado ou está na fila
+    nota       REAL,                        -- a Nota mais recente que o arquivo deu (0,5 a 5), para a fila mostrar (#932)
+    fonte_nota TEXT,                        -- de onde veio essa Nota: Letterboxd, TV Time, Netflix, CSV <arquivo>
     PRIMARY KEY (pessoa, id)
 );

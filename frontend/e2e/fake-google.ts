@@ -118,7 +118,11 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
     case '/favicon.ico':
       return text(204, '')
     default:
-      return text(404, 'not found')
+      // A push service for the e2e's subscriptions (`localPushEndpoint`):
+      // the app's Avisos land here, never on the network.
+      return url.pathname.startsWith('/push/') && request.method === 'POST'
+        ? text(201, '')
+        : text(404, 'not found')
   }
 }
 

@@ -309,12 +309,14 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
 
 // The Indicação (#567): a Dono of this test alone opens a Session, and
 // from the whole grid nominates a film that passes for her but is not on
-// it; the Cartaz says she nominated it.
+// it; the Cartaz says she nominated it. Each attempt is a Dono of its
+// own: a retry's Session would be a second one in her menu, on the same
+// day and with the same Presentes.
 test('a poster nominates a film for her open Session', async ({
   page,
 }, info) => {
-  const name = `Nina ${info.project.name}`
-  const slug = `nina-${info.project.name}`
+  const name = `Nina ${info.project.name} ${info.retry}`
+  const slug = `nina-${info.project.name}-${info.retry}`
   const email = `${slug}@example.org`
   await addOwner(name, email)
   const opened = await engineRun((engine) =>

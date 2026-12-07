@@ -44,7 +44,8 @@ const OTHER_UPLOAD = 'De outro site'
 const PROFILE = 'Perfil do Letterboxd'
 const RESULTS = 'O que já entrou'
 
-/** Once something came in, the forms fold under "Importar de novo". */
+/** Once something came in, the forms stay open under "Importar de novo"
+ * (#932); this opens them, should a fold come back. */
 async function openForms(page: Page) {
   const again = page.getByText('Importar de novo ou de outro site')
   if ((await again.count()) === 0) return
@@ -150,6 +151,8 @@ async function confirmInQueue(page: Page, info: TestInfo, letterboxd: Locator) {
   const lost = section(page, 'Filme Perdido (2001)')
   await expect(wind).toContainText('Nordwind')
   await expect(lost).toContainText('Conta no gosto de Olga')
+  // The Nota Olga's file gave Vento Norte, 3.5 of 5 (#932).
+  await expect(wind).toContainText('Nota 7 no Letterboxd')
   await snap(page, info, 'fila')
 
   // Something that is not a film: the queue says why, and nothing changes.
@@ -277,8 +280,20 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   )
   await expect(section(page, RESULTS)).not.toContainText('Letterboxd:')
   // The card counts by film, as the notice (#274).
-  await expect(section(page, RESULTS)).toContainText('Trakt: 2 Notas')
-  await expect(section(page, RESULTS)).not.toContainText('Já visto')
+  // Every count said (#932).
+  await expect(section(page, RESULTS)).toContainText(
+    'Trakt: 2 Notas, nenhum Já visto sem Nota e nenhum filme na watchlist',
+  )
+  // The other sites stay in sight, each file field named (#932).
+  await expect(
+    section(page, 'Importar de novo ou de outro site').getByRole('heading', {
+      name: 'De outro site',
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(
+    page.getByLabel('ZIP do Letterboxd', { exact: true }),
+  ).toBeAttached()
   await snap(page, info, 'importar-trakt')
 
   const rss = await profile(page)
@@ -334,7 +349,8 @@ test('the Dono imports an IMDb Watchlist CSV', async ({ page }, info) => {
     'O CSV do IMDb entrou: entraram 1 filme na watchlist. 1 filme ficou de fora: o Catálogo do filmes não tem.',
   )
   await expect(section(page, RESULTS)).toContainText(
-    'IMDb: 1 filme na watchlist',
+    // Every count said (#932).
+    'IMDb: nenhuma Nota, nenhum Já visto sem Nota e 1 filme na watchlist',
   )
   await snap(page, info, 'importar-imdb-watchlist')
   expect((await importsOf('tales')).imdb).toEqual({ ratings: 0, watchlist: 1 })
@@ -411,7 +427,7 @@ test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
     /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do filmes não tem\.$/,
   )
   await expect(section(page, RESULTS)).toContainText(
-    'Simkl: 3 Notas, 2 Já vistos e 1 filme na watchlist',
+    'Simkl: 3 Notas, 2 Já vistos sem Nota e 1 filme na watchlist',
   )
   await snap(page, info, 'importar-simkl')
   expect((await importsOf('sara')).simkl).toEqual({
@@ -444,7 +460,7 @@ test('the Dono imports a TV Time backup', async ({ page }, info) => {
     /^O backup do TV Time entrou: entraram 2 Notas novas.* 1 filme ficou de fora: o Catálogo do filmes não tem\.$/,
   )
   await expect(section(page, RESULTS)).toContainText(
-    'TV Time: 2 Notas, 1 Já visto e 1 filme na watchlist',
+    'TV Time: 2 Notas, 1 Já visto sem Nota e 1 filme na watchlist',
   )
   await snap(page, info, 'importar-tvtime')
   expect((await importsOf('ravi')).tvtime).toEqual({
@@ -480,7 +496,9 @@ test('the Dono imports a Netflix viewing history', async ({ page }, info) => {
   await expect(notice(page)).toHaveText(
     'O histórico da Netflix entrou: entraram 2 Já vistos novos. 2 episódios de série ficaram de fora.',
   )
-  await expect(section(page, RESULTS)).toContainText('Netflix: 2 Já vistos')
+  await expect(section(page, RESULTS)).toContainText(
+    'Netflix: nenhuma Nota, 2 Já vistos sem Nota',
+  )
   await snap(page, info, 'importar-netflix')
   expect((await importsOf('nadia')).netflix).toEqual({
     ratings: 0,
