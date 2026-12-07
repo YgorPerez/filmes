@@ -96,7 +96,7 @@ export const BILLBOARD = {
       'Aposta: pouca Evidência, mas quem tem gosto parecido deu nota alta',
     imdb: (rating: string | null, votes: string) =>
       rating === null
-        ? `IMDb: sem nota · ${votes} votos`
+        ? `IMDb · ${votes} votos`
         : `${rating} IMDb · ${votes} votos`,
     /** The link to the film's trailer on YouTube (#289). */
     trailer: 'trailer',
