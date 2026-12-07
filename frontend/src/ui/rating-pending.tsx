@@ -1,7 +1,7 @@
 import { ratingField } from '#/content/rating-form'
 import { seenField } from '#/content/gallery-rating'
 import { GALLERY_RATING } from './gallery-rating.copy'
-import { buttonVariants } from './kit/button-variants'
+import { Button } from './ds/button'
 
 // The pending count of the Galeria's rating mode (#569) and its Pronto: a
 // POST form that carries the draft, `nota.<tt…>` for each Nota and
@@ -50,13 +50,9 @@ export function RatingPending({
       >
         {GALLERY_RATING.pending(entries.length - seen, seen)}
       </p>
-      <button
-        type="submit"
-        disabled={entries.length === 0}
-        className={buttonVariants({ variant: 'primary' })}
-      >
+      <Button type="submit" disabled={entries.length === 0}>
         {GALLERY_RATING.done}
-      </button>
+      </Button>
     </form>
   )
 }

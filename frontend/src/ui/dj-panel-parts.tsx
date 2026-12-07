@@ -127,7 +127,7 @@ function Scale({ slider }: { slider: PanelSlider }) {
     <div aria-hidden className="flex flex-col gap-2xs text-meta leading-tight">
       <div className="relative h-[1.25em]">
         <span
-          className="absolute top-0 font-display text-label whitespace-nowrap text-ink-2 uppercase"
+          className="absolute top-0 font-display text-label whitespace-nowrap text-ink-2"
           style={{
             left: `${place * 100}%`,
             translate: `${-place * 100}% 0`,

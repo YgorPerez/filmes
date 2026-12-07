@@ -3,8 +3,9 @@
  * (`bg-ground`), the radius `card` is `--radius-card` (`rounded-card`), the
  * spacing `md` is `--spacing-md` (`p-md`) and the type `label` is
  * `--text-label` with its line height, weight and letter spacing. A type
- * role's family is separate: `font-display` (Rubik), `font-hand`
- * (Permanent Marker), `font-body` (the system's) and `font-mono`. When
+ * role's family is separate: `font-display` and `font-body` are both
+ * Archivo now, the Sala de cinema's one face (DESIGN.md, #1035), `font-hand`
+ * (Permanent Marker) and `font-mono`. When
  * DESIGN.md changes, this file follows.
  *
  * The Tailwind scales DESIGN.md does not have are dropped (`initial`), so a
@@ -78,13 +79,13 @@
   --color-on-classind: #ffffff;
 
   --font-*: initial;
-  --font-display: Rubik, system-ui, sans-serif;
+  --font-display: Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-hand: 'Permanent Marker', 'Comic Sans MS', cursive;
-  --font-body: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  --font-body: Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, SF Mono, Menlo, Consolas, monospace;
 
   --text-*: initial;
-  /* Rubik (`font-display`). The shelf label's type is `shelf` here, not
+  /* `font-display`. The shelf label's type is `shelf` here, not
    * DESIGN.md's `shelf-label`: that name is also a colour, and
    * `text-shelf-label` would paint the text in the label's own colour. */
   --text-shelf: 17px;
@@ -153,7 +154,7 @@
   --text-slip-title--line-height: 1;
   --text-slip-title--font-weight: 800;
   --text-slip-title--letter-spacing: 0.08em;
-  /* A count in Rubik ("1 de 3 feitos", "4 de 10") and the title on a cover
+  /* A count in `font-display` ("1 de 3 feitos", "4 de 10") and the title on a cover
    * with no poster. */
   --text-meta-strong: 13px;
   --text-meta-strong--font-weight: 700;
