@@ -1,5 +1,6 @@
 import { buttonVariants } from './button-variants'
 import type { ListPages } from './infinite-list'
+import { PendingLine } from './pending-line'
 
 // The foot of a list that grows as it scrolls (#894): the button that asks
 // for the next page by hand (by keyboard, or where scrolling did not), what
@@ -44,7 +45,13 @@ export function MoreButton({
         }}
         className={buttonVariants({ variant: 'option' })}
       >
-        {more.loading ? words.loading : failed ? words.retry : words.more}
+        {more.loading ? (
+          <PendingLine label={words.loading} />
+        ) : failed ? (
+          words.retry
+        ) : (
+          words.more
+        )}
       </button>
     </div>
   )

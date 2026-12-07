@@ -86,7 +86,7 @@ it('shows each film as a poster that opens its page, with the year and the IMDb'
     ['As Horas Lentas (2021)', '/filme/tt9000104'],
     ['Sal & Ferrugem (2023)', '/filme/tt9000105'],
   ])
-  expect(within(links[0]!).getByText('7,4 IMDb')).toBeTruthy()
+  expect(within(links[0]!).getByText('2021 · 7,4 IMDb')).toBeTruthy()
   // No poster: the title on the cover.
   expect(within(links[1]!).getAllByText('Sal & Ferrugem')).toHaveLength(2)
   expect(screen.getByText('1.234 filmes')).toBeTruthy()
@@ -123,9 +123,10 @@ it('asks for the next page by “Mais filmes”, and has none on the last page',
       search={{ genero: 'Drama' }}
     />,
   )
+  expect(screen.getByRole('status').textContent).toBe('Carregando mais filmes…')
   expect(
     screen
-      .getByRole('button', { name: 'Carregando mais filmes…' })
+      .getByRole('button', { name: 'Mais filmes' })
       .getAttribute('aria-disabled'),
   ).toBe('true')
 
@@ -185,7 +186,7 @@ it('says when no film passes, with a way back to the whole Galeria', () => {
     />,
   )
 
-  expect(screen.getByText('Nenhum filme com esses filtros.')).toBeTruthy()
+  expect(screen.getByText('Nenhum filme com esses filtros')).toBeTruthy()
   // The empty answer's link, and the filters panel's own.
   expect(
     screen
@@ -259,7 +260,7 @@ describe('under a streaming service (#559)', () => {
     )
 
     expect(
-      screen.getByText('Nenhum filme nesses serviços até aqui.'),
+      screen.getByText('Nenhum filme nesses serviços até aqui'),
     ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Procurar mais' })).toBeTruthy()
   })
@@ -352,7 +353,7 @@ describe('Filmes / Séries (#531)', () => {
       />,
     )
 
-    expect(screen.getByText('Nenhuma série com esses filtros.')).toBeTruthy()
+    expect(screen.getByText('Nenhuma série com esses filtros')).toBeTruthy()
     for (const link of screen.getAllByRole('link', {
       name: 'Tirar os filtros',
       hidden: true,

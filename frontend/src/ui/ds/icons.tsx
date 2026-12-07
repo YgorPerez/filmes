@@ -71,6 +71,14 @@ const PATHS = {
       <path d="M12 10v4M12 16.75v.25" />
     </>
   ),
+  // More actions: three dots in a row.
+  more: (
+    <>
+      <circle cx="6" cy="12" r="1.25" />
+      <circle cx="12" cy="12" r="1.25" />
+      <circle cx="18" cy="12" r="1.25" />
+    </>
+  ),
   undo: <path d="M9 7.5L5 11.5l4 4M5.5 11.5H15a4 4 0 0 1 0 8h-2" />,
   film: (
     <>

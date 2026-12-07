@@ -7,6 +7,7 @@ import { postNominate } from '#/ui/gallery-nominate'
 import { postSeen } from '#/ui/gallery-seen'
 import { postWatchlist } from '#/ui/gallery-watchlist'
 import { useListPages } from '#/ui/kit/infinite-list'
+import { pendingShape } from '#/ui/page-skeleton'
 
 export const Route = createFileRoute('/_owner/galeria/')({
   validateSearch: gallerySearch,
@@ -19,6 +20,7 @@ export const Route = createFileRoute('/_owner/galeria/')({
     return { sessions }
   },
   component: GalleryRoute,
+  pendingComponent: pendingShape('grid'),
 })
 
 function GalleryRoute() {
