@@ -5,7 +5,8 @@ import { GroupYearInReviewScreen } from '#/ui/group-year-in-review'
 import { NotFound } from '#/ui/lost'
 
 // A Casa's Retrospectiva of a year (#625), from the Casa's page. A Casa
-// the Dono is not in, or a year not offered yet, is the 404.
+// the Dono is not in is the 404; a year not offered yet says when it opens
+// (#927).
 export const Route = createFileRoute('/_owner/casas/$casa/retrospectiva/$ano')({
   loader: async ({ params }) => {
     const year = pathYear(params.ano)

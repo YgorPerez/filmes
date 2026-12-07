@@ -125,8 +125,11 @@ export const STATS = {
       weeks === 1
         ? 'semana na maior sequência'
         : 'semanas seguidas, a maior sequência',
+    /** One day only (#927): "1 dia", not "de 10 de jan. a 10 de jan.". */
     streakSpan: (start: string, end: string) =>
-      `A maior sequência de semanas com filme foi de ${dayName(start)} a ${dayName(end)}.`,
+      start === end
+        ? `A maior sequência de semanas com filme: 1 dia (${dayName(start)}).`
+        : `A maior sequência de semanas com filme foi de ${dayName(start)} a ${dayName(end)}.`,
     busyDays: (n: number) =>
       n === 1 ? 'dia com 2 ou mais filmes' : 'dias com 2 ou mais filmes',
     first: (n: number) => (n === 1 ? 'primeira vez' : 'primeiras vezes'),
