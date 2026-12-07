@@ -12,7 +12,7 @@ import {
   recordFeedback,
 } from '@filmes/engine'
 import { type Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, snap, tab, test } from './support'
+import { engineRun, expect, loginAsBruno, openVia, snap, test } from './support'
 
 /** Opens a Session for `attendees`, as Bruno; gives its id. */
 const openSession = async (attendees: string[]) =>
@@ -61,7 +61,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
 
   // Sessões leads to its Feedback (the home shows only the latest, and the
   // other project opens its own at the same time).
-  await tab(page, 'Sessões').click()
+  await openVia(page, 'Hoje', 'Sessões')
   await page.getByRole('link', { name: 'Para contar', exact: true }).click()
   await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
   await page

@@ -11,7 +11,6 @@ import { personImports, personView, viewQueue } from '@filmes/engine'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import { zipOf } from '../../packages/engine/test/imports/zip.ts'
 import {
-  tab,
   addOwner,
   addPerson,
   engineRun,
@@ -19,6 +18,7 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  openVia,
   section,
   snap,
   test,
@@ -99,7 +99,7 @@ async function removeImport(page: Page, original: string) {
 
 async function openOlgaImports(page: Page, info: TestInfo) {
   // A Pessoa's imports are on her page, under Pessoas.
-  await tab(page, 'Pessoas').click()
+  await openVia(page, 'Amigos', 'Pessoas')
   await page.getByRole('link', { name: /Olga/ }).click()
   await expect(page).toHaveURL(/\/pessoas\/olga$/)
   await section(page, 'Notas')

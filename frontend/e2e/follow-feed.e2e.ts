@@ -7,12 +7,12 @@
 
 import { diaryAdd, diaryList } from '@filmes/engine'
 import {
-  accountMenu,
   addOwner,
   engineRun,
   expect,
   loginAs,
   notice,
+  openVia,
   snap,
   tab,
   test,
@@ -95,10 +95,10 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   )
   await snap(page, info, 'seguidores')
 
-  // The Feed is in the account menu, and Início is its tab (#921).
-  await (await accountMenu(page)).getByRole('link', { name: 'Feed' }).click()
+  // The Feed is under Amigos (#987).
+  await openVia(page, 'Amigos', 'Feed')
   await expect(page).toHaveURL(/\/feed$/)
-  await expect(tab(page, 'Início')).toHaveAttribute('aria-current', 'page')
+  await expect(tab(page, 'Amigos')).toHaveAttribute('aria-current', 'page')
   await expect(
     page.getByRole('link', { name: `${writer.name} viu` }),
   ).toBeVisible()

@@ -17,6 +17,7 @@ import {
   loginAsBruno,
   newCasa,
   notice,
+  openVia,
   recommendNew,
   snap,
   tab,
@@ -33,11 +34,10 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
 }, info) => {
   const name = `Casa ${info.project.name}`
   await loginAsBruno(page)
-  await tab(page, 'Pessoas').click()
-  await snap(page, info, 'pessoas')
-  await page.getByRole('link', { name: 'Ver as Casas' }).click()
+  // The Casas are under Você (#987).
+  await openVia(page, 'Você', 'Casas')
   await expect(page).toHaveURL(/\/casas$/)
-  await expect(tab(page, 'Pessoas')).toHaveAttribute('aria-current', 'page')
+  await expect(tab(page, 'Você')).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'casas')
 
   await page.getByRole('link', { name: 'Nova Casa' }).click()

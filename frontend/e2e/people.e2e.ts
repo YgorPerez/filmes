@@ -9,7 +9,8 @@
 import { personSkip, personView } from '@filmes/engine'
 import { type Page, type TestInfo } from '@playwright/test'
 import {
-  tab,
+  expectSignedInAs,
+  openVia,
   engineRun,
   expect,
   loginAs,
@@ -171,7 +172,7 @@ test('the Dono reads and changes a Pessoa’s taste', async ({ page }, info) => 
   const name = slug === 'rosa' ? 'Rosa' : 'Teo'
   await loginAsBruno(page)
 
-  await tab(page, 'Pessoas').click()
+  await openVia(page, 'Amigos', 'Pessoas')
   await expect(page).toHaveURL(/\/pessoas$/)
   await expect(page.getByRole('heading', { name: 'Pessoas' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Bruno.*Dono/ })).toBeVisible()
@@ -316,7 +317,8 @@ test('the bar and the page start at one edge on every Pessoas screen', async ({
   for (const path of ['/pessoas', '/pessoas/quim', '/pessoas/ninguem']) {
     await page.goto(path)
     const brand = await page
-      .getByRole('link', { name: 'filmes, início' })
+      .getByRole('navigation', { name: 'Principal' })
+      .getByText('filmes', { exact: true })
       .boundingBox()
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
     expect(title?.x).toBe(brand?.x)
@@ -391,9 +393,7 @@ test('the Dono adds a Dono, who logs in with her e-mail', async ({
 
   await page.context().clearCookies()
   await loginAs(page, 'farias@example.org')
-  await expect(
-    page.getByRole('button', { name: 'Sua conta: Farias' }),
-  ).toBeVisible()
+  await expectSignedInAs(page, 'Farias')
 })
 
 test.describe('before the JavaScript', () => {

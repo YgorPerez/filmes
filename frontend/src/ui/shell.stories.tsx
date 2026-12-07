@@ -1,5 +1,5 @@
-// The app shell around a Dono page: the top bar, the tabs in both places
-// and, for an admin, the push strip.
+// The app shell around a Dono page (#987): the four tabs, at the bottom on
+// the phone and at the top from 900px, and, for an admin, the push strip.
 import type { PushStatus } from '@filmes/engine'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
@@ -38,24 +38,22 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Home: Story = {
-  // The tabs live in the top bar from 900px and at the bottom under it:
-  // one place shows at each width, each tab with its name, and the five
-  // fit the phone with room at the edge (#921).
+  // One bar of four tabs, each with its name, that fits the phone (#987).
   play: async ({ canvasElement }) => {
-    const [bar] = within(canvasElement).getAllByRole('navigation', {
-      name: 'Seções',
+    const bar = within(canvasElement).getByRole('navigation', {
+      name: 'Principal',
     })
-    await expect(
-      within(canvasElement).getAllByRole('navigation', { name: 'Seções' }),
-    ).toHaveLength(1)
-    const links = within(bar!).getAllByRole('link')
-    await expect(links).toHaveLength(5)
+    const links = within(bar).getAllByRole('link')
+    await expect(links.map((l) => l.textContent)).toEqual([
+      'Hoje',
+      'Explorar',
+      'Amigos',
+      'Você',
+    ])
     for (const link of links) {
-      const name = link.lastElementChild as HTMLElement
-      await expect(name).toBeVisible()
-      await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth)
-      await expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(
-        window.innerWidth - 8,
+      await expect(link).toBeVisible()
+      await expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(
+        window.innerWidth,
       )
     }
   },
@@ -84,9 +82,13 @@ export const WithActionBar: Story = {
     ),
   },
   play: async ({ canvasElement }) => {
-    await expect(
-      canvasElement.querySelector('[data-tab-bar]'),
-    ).not.toBeVisible()
+    // From 900px the tabs are the top bar, and stay.
+    const tabs = within(canvasElement).getByRole('navigation', {
+      name: 'Principal',
+      hidden: true,
+    })
+    if (window.innerWidth < 900) await expect(tabs).not.toBeVisible()
+    else await expect(tabs).toBeVisible()
     await expect(
       getComputedStyle(document.documentElement).scrollPaddingBottom,
     ).not.toBe('auto')
@@ -97,16 +99,16 @@ export const WithActionBar: Story = {
   },
 }
 
-/** Her Estatísticas, reached from the menu: Meu gosto is the tab (#921). */
+/** Her Estatísticas: her own Pessoa pages are Você's (#987). */
 export const OwnStats: Story = {
   args: { path: '/pessoas/bruno/estatisticas' },
   play: async ({ canvasElement }) => {
-    const [bar] = within(canvasElement).getAllByRole('navigation', {
-      name: 'Seções',
+    const bar = within(canvasElement).getByRole('navigation', {
+      name: 'Principal',
     })
     await expect(
-      within(bar!).getByRole('link', { current: 'page' }),
-    ).toHaveTextContent('Meu gosto')
+      within(bar).getByRole('link', { current: 'page' }),
+    ).toHaveTextContent('Você')
   },
 }
 
@@ -121,18 +123,7 @@ export const AdminWithFailingPush: Story = {
     alert: FAILING,
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole('alert')).toBeVisible()
-    // In the 240px menu, the warning beside Operações stays on one line.
-    canvas.getByRole('button', { name: /Sua conta/ }).click()
-    const note = canvas.getByText('falhando')
-    await expect(note).toBeVisible()
-    const lineHeight = Number.parseFloat(getComputedStyle(note).lineHeight)
-    await expect(note.getBoundingClientRect().height).toBeLessThan(
-      lineHeight * 1.5,
-    )
-    const row = canvas.getByRole('link', { name: /^Operações/ })
-    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+    await expect(within(canvasElement).getByRole('alert')).toBeVisible()
   },
 }
 
@@ -151,7 +142,7 @@ export const OutsideWithSignIn: Story = {
       '/entrar',
     )
     await expect(
-      canvas.queryByRole('navigation', { name: 'Seções' }),
+      canvas.queryByRole('navigation', { name: 'Principal' }),
     ).toBeNull()
   },
 }

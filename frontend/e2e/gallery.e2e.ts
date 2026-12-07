@@ -16,9 +16,9 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  openVia,
   section,
   snap,
-  tab,
   test,
 } from './support'
 
@@ -70,7 +70,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   page,
 }, info) => {
   await loginAsBruno(page)
-  await tab(page, 'Galeria').click()
+  await openVia(page, 'Explorar', 'Galeria')
 
   await expect(page).toHaveURL(/\/galeria$/)
   await expect(page.getByText('118 filmes')).toBeVisible()
@@ -234,15 +234,15 @@ test('the rating mode asks before a tab takes the draft away', async ({
     page.getByText('0 de 20 Notas para a régua ler o gosto (+1 a gravar)'),
   ).toBeVisible()
 
-  // The bar's "filmes" (the tabs hide under the action bar on a phone):
-  // the browser asks, and staying keeps the draft.
-  const home = page.getByRole('link', { name: 'filmes, início' })
+  // Leaving by a link (the footer's: the tabs hide under the action bar
+  // on a phone): the browser asks, and staying keeps the draft.
+  const away = page.getByRole('link', { name: 'Créditos das fontes' })
   const asked: string[] = []
   page.once('dialog', (dialog) => {
     asked.push(dialog.type())
     void dialog.dismiss()
   })
-  await home.click()
+  await away.click()
   await expect.poll(() => asked).toEqual(['beforeunload'])
   await expect(page).toHaveURL(/\/galeria\/avaliar/)
   await expect(page.getByText('1 nota a gravar')).toBeVisible()
@@ -254,8 +254,8 @@ test('the rating mode asks before a tab takes the draft away', async ({
   await expect(page.getByRole('button', { name: first })).toHaveCount(0)
 
   page.once('dialog', (dialog) => void dialog.accept())
-  await home.click()
-  await expect(page).toHaveURL(/\/$/)
+  await away.click()
+  await expect(page).toHaveURL(/\/creditos$/)
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
   await expect(buttons.first()).toBeVisible()
   await expect(page.getByRole('button', { name: first })).toHaveCount(0)
