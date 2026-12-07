@@ -13,16 +13,21 @@ import { SHOW_SEASONS } from './show-seasons.copy'
 // she stopped and the next episode, and on each episode after the last she
 // watched a "Marcar até aqui" that marks every episode up to it, "sem data"
 // (#520's route, coming back here). Specials are not listed: the Progresso
-// leaves them out, and nothing marks up to one.
+// leaves them out, and nothing marks up to one. A show the Catálogo has no
+// episodes of says so, never that she finished it (#1042).
 //
 // The redesign (#990): the design system's tones, each episode a row of
 // 44px at least.
 
 const minutes = (n: number | null) => (n === null ? null : `${n}min`)
 
-/** Where she is in the show, above the seasons. */
+/** Where she is in the show, above the seasons. With no next episode she
+ * finished it only if she saw one: no episode at all is a Catálogo with
+ * none, never "terminou" (#1042). */
 function Where({ progress }: { progress: ShowPageProgress }) {
   const { last, next } = progress
+  if (next === null && last === null)
+    return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
   if (next === null)
     return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
   return (
@@ -134,7 +139,11 @@ export function ShowSeasons({
           target={personTarget(page.viewer.person, 'titulo')}
         />
       )}
-      {progress && <Where progress={progress} />}
+      {page.seasons.length === 0 ? (
+        <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
+      ) : (
+        progress && <Where progress={progress} />
+      )}
       {page.seasons.map((season) => (
         <div key={season.number} className="flex flex-col gap-1">
           <h3 className="text-title-s">{SHOW_SEASONS.season(season.number)}</h3>
