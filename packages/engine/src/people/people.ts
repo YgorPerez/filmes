@@ -11,6 +11,7 @@ import { Effect } from 'effect'
 import { pyInt } from '../compat/fact-id.ts'
 import { isIsoDate } from '../compat/parse.ts'
 import { casefold, personSlug, pyStrip } from '../compat/text.ts'
+import { keptBeforeSignUp, readAccounts } from '../data/accounts.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { parseMarkdown, readMarkdown, writeMarkdown } from '../data/markdown.ts'
 import {
@@ -26,6 +27,7 @@ import {
 } from '../data/yaml.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
 import {
   LEVELS,
@@ -40,6 +42,7 @@ import {
   type Profile,
   type Veto,
 } from './Person.ts'
+import { existingUsers } from './visibility.ts'
 import { decodeWatchlist, encodeWatchlist } from './watchlist.ts'
 
 const invalid = (message: string) => engineError('invalid_data', message)
@@ -420,17 +423,29 @@ export const readPeople: Effect.Effect<
 })
 
 /** The Pessoas the request's Conta sees (#516), by file name: every one
- * without a Conta. The lists of the app read these. */
+ * without a Conta. The lists of the app read these, and every Pessoa
+ * picker. A logged-in Dono of before sign-up with no Conta yet (#920) sees
+ * what her first login would keep (#815): never a Pessoa a sign-up Conta
+ * has Acesso to, the other Conta's own Pessoa above all. */
 export const readVisiblePeople: Effect.Effect<
   readonly Person[],
   EngineError,
-  DataStore
+  DataStore | Environment
 > = Effect.gen(function* () {
   const people = yield* readPeople
   const access = yield* AccountAccess
-  return access === null
-    ? people
-    : people.filter((p) => access.people.has(p.slug))
+  if (access !== null) return people.filter((p) => access.people.has(p.slug))
+  const owner = yield* Owner
+  if (owner === null || !(yield* existingUsers)) return people
+  const taken = yield* readAccounts(
+    (db) =>
+      new Set(
+        people
+          .filter((p) => p.slug !== owner && !keptBeforeSignUp(db, p.slug))
+          .map((p) => p.slug),
+      ),
+  )
+  return people.filter((p) => !taken.has(p.slug))
 })
 
 /** The Pessoa by slug, name or alias, ignoring case (`pessoas.resolver`).
