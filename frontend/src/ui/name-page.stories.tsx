@@ -35,9 +35,7 @@ export const WithViewer: Story = {
 export const ByVotes: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(
-      page.getByRole('button', { name: 'Mais votados primeiro' }),
-    )
+    await userEvent.click(page.getByRole('radio', { name: 'Mais votados' }))
     const directing = page.getByRole('region', { name: 'Direção' })
     await expect(within(directing).getAllByRole('link')[0]).toHaveTextContent(
       'Cidade de Vidro',

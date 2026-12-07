@@ -6,6 +6,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react'
+import { LoadMore } from '../ds/load-more'
 import { MoreButton, type MorePages, type MoreWords } from './more-button'
 import { VirtualGrid, type GridColumns } from './virtual-grid'
 
@@ -110,5 +111,28 @@ export function PagedList<T>({
         />
       )}
     </>
+  )
+}
+
+/** The design system's foot (#993) for a `PagedList` of rows: the same
+ * button, failure and retry, with no poster skeletons, since the rows are
+ * not cards. */
+export function LoadMoreFoot({
+  more,
+  words,
+  onMore,
+}: {
+  more: MorePages
+  words: MoreWords
+  onMore: () => void
+}) {
+  return (
+    <LoadMore
+      loading={more.loading}
+      failed={more.failed}
+      words={words}
+      onMore={onMore}
+      skeletons={0}
+    />
   )
 }

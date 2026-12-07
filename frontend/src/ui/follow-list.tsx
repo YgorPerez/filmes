@@ -2,9 +2,9 @@ import type { FollowPerson } from '@filmes/engine'
 import { shortDate } from './dates'
 import { EmptyState } from './ds/empty-state'
 import { LinkRow } from './ds/link-list'
-import { LoadMore, type MorePages } from './ds/load-more'
+import type { MorePages } from './kit/more-button'
 import { SkeletonText } from './ds/skeleton'
-import { PagedList } from './kit/paged-list'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { FOLLOW_LIST } from './follow.copy'
 import { SocialPage } from './social-page'
 
@@ -65,7 +65,7 @@ export function FollowListScreen({
           more={more}
           hasMore={list.more}
           words={FOLLOW_LIST.pages}
-          Foot={LoadMore}
+          Foot={LoadMoreFoot}
           renderItem={(person) => (
             <LinkRow
               item={{

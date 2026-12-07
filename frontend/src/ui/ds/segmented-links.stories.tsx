@@ -1,0 +1,50 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { SegmentedLinks } from './segmented-links'
+import { dark, light } from './theme-frame'
+
+const meta = {
+  title: 'Design system/Segmented links',
+  component: SegmentedLinks,
+  args: {
+    label: 'Filmes ou séries',
+    options: [
+      { href: '#filmes', label: 'Filmes', current: true },
+      { href: '#series', label: 'Séries', current: false },
+    ],
+  },
+  parameters: { axe: true, tapTargets: true },
+  decorators: [light],
+} satisfies Meta<typeof SegmentedLinks>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+/** Each view is a link; the current one says so in words. */
+export const FilmsOrShows: Story = {
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement).getByRole('navigation', {
+      name: 'Filmes ou séries',
+    })
+    await expect(
+      within(nav).getByRole('link', { name: 'Filmes' }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(
+      within(nav).getByRole('link', { name: 'Séries' }),
+    ).not.toHaveAttribute('aria-current')
+  },
+}
+
+export const Dark: Story = { decorators: [dark] }
+
+export const ThreeViews: Story = {
+  args: {
+    label: 'Ordem',
+    options: [
+      { href: '#data', label: 'Data', current: false },
+      { href: '#nota', label: 'Nota prevista', current: true },
+      { href: '#votos', label: 'Mais votados', current: false },
+    ],
+  },
+}

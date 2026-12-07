@@ -11,11 +11,11 @@ import { shortDate } from './dates'
 import { DiaryEntryMeta, DiaryEntryWriteup } from './diary-entry-text'
 import { Icon } from './ds/icons'
 import { LinkList } from './ds/link-list'
-import { LoadMore, type MorePages } from './ds/load-more'
+import type { MorePages } from './kit/more-button'
 import { Notice } from './ds/notice'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { FILM_LIST } from './film-list.copy'
-import { PagedList } from './kit/paged-list'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { PROFILE } from './profile.copy'
 import { PUBLIC_STATS } from './public-stats.copy'
 import { SocialPage } from './social-page'
@@ -224,7 +224,7 @@ function Diary({
         more={more}
         hasMore={diary.more}
         words={PROFILE.diary.pages}
-        Foot={LoadMore}
+        Foot={LoadMoreFoot}
         renderItem={(entry) => (
           <Entry
             handle={handle}

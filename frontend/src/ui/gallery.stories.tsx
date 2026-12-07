@@ -36,11 +36,9 @@ export const FirstPage: Story = {
 export const LoadingMore: Story = {
   args: { more: { more: fn(), loading: true, failed: false } },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('button', {
-        name: 'Carregando mais filmes…',
-      }),
-    ).toBeVisible()
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Carregando mais filmes…',
+    )
   },
 }
 
@@ -104,9 +102,7 @@ export const Empty: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(
-      page.getByText('Nenhum filme com esses filtros.'),
-    ).toBeVisible()
+    await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
     await expect(page.getByText('0 filmes')).toBeVisible()
   },
 }

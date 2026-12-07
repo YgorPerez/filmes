@@ -3,20 +3,19 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 import { LoadMore } from './load-more'
 import { dark, light } from './theme-frame'
 
-const words = {
-  more: 'Mais pessoas',
-  loading: 'Carregando mais pessoas…',
-  failed: 'Não deu para trazer mais pessoas.',
-  retry: 'Tentar de novo',
-}
-
 const meta = {
   title: 'Design system/Load more',
   component: LoadMore,
   args: {
-    words,
-    more: { more: fn(), loading: false, failed: false },
+    loading: false,
+    failed: false,
     onMore: fn(),
+    words: {
+      more: 'Mais filmes',
+      loading: 'Carregando mais filmes',
+      failed: 'Não deu para trazer mais filmes.',
+      retry: 'Tentar de novo',
+    },
   },
   parameters: { axe: true, tapTargets: true },
   decorators: [light],
@@ -29,25 +28,35 @@ type Story = StoryObj<typeof meta>
 export const Ready: Story = {
   play: async ({ args, canvasElement }) => {
     await userEvent.click(
-      within(canvasElement).getByRole('button', { name: 'Mais pessoas' }),
+      within(canvasElement).getByRole('button', { name: 'Mais filmes' }),
     )
-    await expect(args.onMore).toHaveBeenCalled()
+    await expect(args.onMore).toHaveBeenCalledOnce()
   },
 }
 
-/** While the page comes: the skeleton lines, and the button waits. */
+/** The next page on its way: the cards' skeletons where it will land. */
 export const Loading: Story = {
-  args: { more: { more: fn(), loading: true, failed: false } },
+  args: { loading: true },
   play: async ({ args, canvasElement }) => {
-    const button = within(canvasElement).getByRole('button')
-    await expect(button).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(button)
+    const page = within(canvasElement)
+    await expect(page.getByRole('status')).toHaveTextContent(
+      'Carregando mais filmes',
+    )
+    await userEvent.click(page.getByRole('button', { name: 'Mais filmes' }))
     await expect(args.onMore).not.toHaveBeenCalled()
   },
 }
 
 export const Failed: Story = {
-  args: { more: { more: fn(), loading: false, failed: true } },
+  args: { failed: true },
+  decorators: [dark],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('status')).toHaveTextContent(
+      'Não deu para trazer mais filmes.',
+    )
+    await expect(
+      page.getByRole('button', { name: 'Tentar de novo' }),
+    ).toBeVisible()
+  },
 }
-
-export const Dark: Story = { decorators: [dark] }

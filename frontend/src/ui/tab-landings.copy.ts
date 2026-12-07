@@ -18,6 +18,9 @@ export const TAB_LANDINGS = {
     releases: { label: 'Lançamentos', hint: 'Nos cinemas e chegando' },
     rate: { label: 'Avaliar pela Galeria', hint: 'Dar notas pelas capas' },
     search: { label: 'Buscar', hint: 'Filmes, séries e pessoas' },
+    /** The Galeria's editorial shelves (#658), as places. */
+    shelves: 'Prateleiras',
+    topRated: 'As maiores notas do IMDb',
   },
   friends: {
     title: 'Amigos',
@@ -65,4 +68,10 @@ export const TAB_LANDINGS = {
     credits: { label: 'Créditos', hint: 'De onde vêm os dados' },
     logout: 'Sair',
   },
+} as const
+
+/** The way back from a screen under Explorar to its landing (#992). */
+export const BACK_TO_EXPLORE = {
+  href: '/explorar',
+  label: TAB_LANDINGS.explore.title,
 } as const
