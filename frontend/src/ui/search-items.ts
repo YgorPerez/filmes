@@ -13,8 +13,10 @@ export type SearchItem = {
   year: number | null
   /** The original title when it differs from `title`. */
   original: string | null
-  /** The directors; or the roles. */
+  /** The directors and the votes; or the roles. */
   meta: string
+  /** A film's: the row shows its small cover (#924). */
+  film?: true
 }
 
 /** `/buscar?q=…`, the results page of `query`. */
@@ -46,13 +48,21 @@ export function foundTitle(film: FilmMatch): {
   return { title, original: fold(original) === fold(title) ? null : original }
 }
 
+/** "Lia Couto · 12.345 votos": what a found film's row says under the
+ * title, the same in every Catálogo search (#924). */
+const filmMeta = (film: FilmMatch) =>
+  [film.directors.join(', '), CATALOG_SEARCH.votes(film.votes)]
+    .filter((part) => part !== '')
+    .join(' · ')
+
 export function filmItem(film: FilmMatch): SearchItem {
   return {
     key: film.id,
     href: `/filme/${film.id}`,
     ...foundTitle(film),
     year: film.year,
-    meta: film.directors.join(', '),
+    meta: filmMeta(film),
+    film: true,
   }
 }
 

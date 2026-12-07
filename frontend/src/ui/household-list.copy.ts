@@ -13,8 +13,9 @@ export const WANTED_COPY = {
   remove: 'Tirar',
   removeLabel: (title: string) => `Tirar ${title} da lista`,
   removing: 'Tirando…',
-  film: 'Filme',
-  addForm: 'Pôr um filme na lista',
+  /** The search's field: the Casa's page has two (#924). */
+  film: 'Filme para Queremos ver',
+  addForm: 'Pôr um filme em Queremos ver',
   add: 'Pôr na lista',
   adding: 'Pondo…',
   failedList:

@@ -143,7 +143,7 @@ export const FilmTarget: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByRole('searchbox', { name: 'Filme' }),
+      within(canvasElement).getByRole('combobox', { name: 'Filme' }),
     ).toBeVisible()
   },
 }

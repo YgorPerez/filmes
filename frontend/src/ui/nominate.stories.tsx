@@ -2,7 +2,7 @@
 // the refusal the engine sent back, a search with nothing found, and the
 // invitation on the link's film list.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { NominateInvite, NominatePage, NominateRefusal } from './nominate'
 
 const LINK = { session: '2026-11-20-iara', token: 'k', person: 'teo' }
@@ -58,10 +58,14 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** The search's films in the Catálogo combobox (#924); the one picked
+ * has its Indicar. */
 export const Found: Story = {
   play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByRole('option', { name: /^Cais 3/ }))
     await expect(
-      within(canvasElement).getByRole('button', { name: 'Indicar Cais 3' }),
+      page.getByRole('button', { name: 'Indicar Cais 3' }),
     ).toBeVisible()
   },
 }

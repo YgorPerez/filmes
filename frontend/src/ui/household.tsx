@@ -199,7 +199,7 @@ function Members({
                   className={`${FIELD} w-full`}
                 >
                   <option value="" disabled>
-                    {page.addPick}
+                    {page.choose}
                   </option>
                   {household.others.map((p) => (
                     <option key={p.person} value={p.person}>

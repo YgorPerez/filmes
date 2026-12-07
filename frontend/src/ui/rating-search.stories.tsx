@@ -1,5 +1,5 @@
-// Dar notas's live search (#923): the films found right under the field,
-// each opening the 1–10 scale in its row. The story starts from what the
+// Dar notas's live search (#923): the Catálogo combobox (#924), each film
+// with her Nota; the one picked opens the 1–10 scale under the field. The story starts from what the
 // page's `?buscar=` found, so it asks the server nothing.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
@@ -71,17 +71,14 @@ type Story = StoryObj<typeof meta>
 export const Found: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(
-      canvas.getByRole('button', {
-        name: RATINGS.pickLabel('Casa Cheia (2021)'),
-      }),
-    )
+    await userEvent.click(canvas.getByRole('option', { name: /^Casa Cheia/ }))
     const scale = canvas.getByRole('group', {
       name: RATINGS.scaleOf('Casa Cheia (2021)'),
     })
     await userEvent.click(within(scale).getByRole('button', { name: 'Nota 7' }))
+    // The field takes the focus back, and its list says the Nota.
     await expect(
-      canvas.getByText(RATINGS.pendingRating(7), { exact: false }),
+      await canvas.findByText(RATINGS.pendingRating(7), { exact: false }),
     ).toBeVisible()
   },
 }

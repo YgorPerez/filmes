@@ -1,8 +1,17 @@
+import type { FilmMatch } from '@filmes/engine'
+import { useState } from 'react'
+import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'
+import { CatalogCombobox } from './catalog-combobox'
+import { filmOptions } from './film-lookup'
 import { buttonVariants } from './kit/button-variants'
+import { useHydrated } from './kit/fetch-form'
 import { FIELD } from './kit/field'
+import { useSearchCovers } from './kit/search-covers'
 import { Alert } from './kit/status'
 import { NOMINATE } from './nominate.copy'
+import { filmItem, foundTitle } from './search-items'
+import { SearchResultRow } from './search-result-row'
 
 // The Indicação of the Link da Sessão (#506): a Presente searches the
 // Catálogo and puts one film forward. A plain GET search and a POST per
@@ -66,7 +75,18 @@ function NominateResults({
         {answer.refused === 'curta' ? NOMINATE.short : NOMINATE.unavailable}
       </Alert>
     )
-  const { films } = answer.found
+  return <FoundFilms films={answer.found.films} link={link} />
+}
+
+/** The films a search found, each with its Indicar. */
+function FoundFilms({
+  films,
+  link,
+}: {
+  films: readonly FilmMatch[]
+  link: NominateLink
+}) {
+  const covers = useSearchCovers(films.map((f) => f.id))
   if (films.length === 0) return <p className="text-ink-2">{NOMINATE.none}</p>
   return (
     <ul className="flex flex-col gap-sm">
@@ -79,13 +99,13 @@ function NominateResults({
           >
             <LinkFields link={link} />
             <input type="hidden" name="filme" value={film.id} />
-            <span className="min-w-0 flex-1">
-              {film.title}
-              <span className="text-ink-2">{NOMINATE.year(film.year)}</span>
-            </span>
+            <SearchResultRow
+              item={filmItem(film)}
+              poster={covers[film.id] ?? null}
+            />
             <button
               type="submit"
-              aria-label={NOMINATE.nominateFilm(film.title)}
+              aria-label={NOMINATE.nominateFilm(foundTitle(film).title)}
               className={buttonVariants({ variant: 'commit' })}
             >
               {NOMINATE.nominate}
@@ -132,6 +152,63 @@ function NominateSearch({
   )
 }
 
+/** The search with the JavaScript: the Catálogo combobox, then the film
+ * picked with its Indicar. */
+function LiveNominate({
+  link,
+  query,
+  answer,
+}: {
+  link: NominateLink
+  query: string
+  answer: SearchAnswer | null
+}) {
+  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  const covers = useSearchCovers(picked ? [picked.id] : [])
+  return (
+    <div className="flex flex-col gap-lg">
+      <CatalogCombobox
+        label={NOMINATE.label}
+        initial={answer}
+        initialQuery={query}
+        search={(text) =>
+          readNominateSearch({
+            data: {
+              sessao: link.session,
+              chave: link.token,
+              presente: link.person,
+              buscar: text,
+            },
+          })
+        }
+        optionsOf={filmOptions}
+        onPick={setPicked}
+      />
+      {picked && (
+        <form
+          method="post"
+          action="/participar/indicar/enviar"
+          className="flex flex-wrap items-center justify-between gap-sm rounded-card border border-rule bg-surface p-lg"
+        >
+          <LinkFields link={link} />
+          <input type="hidden" name="filme" value={picked.id} />
+          <SearchResultRow
+            item={filmItem(picked)}
+            poster={covers[picked.id] ?? null}
+          />
+          <button
+            type="submit"
+            aria-label={NOMINATE.nominateFilm(foundTitle(picked).title)}
+            className={buttonVariants({ variant: 'commit' })}
+          >
+            {NOMINATE.nominate}
+          </button>
+        </form>
+      )}
+    </div>
+  )
+}
+
 /** The page: the search, its films, and what the last nomination said. */
 export function NominatePage({
   link,
@@ -149,6 +226,7 @@ export function NominatePage({
   failed: boolean
   back: string
 }) {
+  const live = useHydrated()
   return (
     <section aria-labelledby="indicar" className="flex flex-col gap-lg">
       <h1 id="indicar" className="font-display text-page-title text-balance">
@@ -157,8 +235,14 @@ export function NominatePage({
       <p className="max-w-[60ch] text-pretty text-ink-2">{NOMINATE.lead}</p>
       {refusal !== null && <NominateRefusal reason={refusal} />}
       {failed && <Alert>{NOMINATE.failed}</Alert>}
-      <NominateSearch link={link} query={query} />
-      {answer && <NominateResults answer={answer} link={link} />}
+      {live ? (
+        <LiveNominate link={link} query={query} answer={answer} />
+      ) : (
+        <>
+          <NominateSearch link={link} query={query} />
+          {answer && <NominateResults answer={answer} link={link} />}
+        </>
+      )}
       <a
         href={back}
         className={buttonVariants({

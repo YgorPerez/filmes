@@ -112,7 +112,9 @@ describe('the Contar of a Sessão of séries', () => {
     const { kind: _, shows: __, ...films } = PAGE
     render(<FeedbackScreen session={PAGE.id} page={films} film="tt9050701" />)
 
-    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(
+      screen.queryByRole('combobox', { name: FEEDBACK.show.episodeLabel }),
+    ).toBeNull()
     expect(posted()).toEqual({ ok: { film: 'tt9050701', reactions: [] } })
   })
 })
