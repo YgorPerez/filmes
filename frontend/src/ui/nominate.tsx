@@ -4,7 +4,7 @@ import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { CatalogCombobox } from './catalog-combobox'
 import { filmOptions } from './film-lookup'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { useHydrated } from './kit/fetch-form'
 import { FIELD } from './kit/field'
 import { useSearchCovers } from './kit/search-covers'
@@ -45,7 +45,7 @@ export function NominateRefusal({ reason }: { reason: string }) {
 export function NominateInvite({ href }: { href: string }) {
   return (
     <section className="flex flex-col gap-sm">
-      <p className="max-w-[60ch] text-pretty text-ink-2">
+      <p className="max-w-[60ch] text-pretty text-fg-2">
         {NOMINATE.inviteLead}
       </p>
       <a
@@ -87,7 +87,7 @@ function FoundFilms({
   link: NominateLink
 }) {
   const covers = useSearchCovers(films.map((f) => f.id))
-  if (films.length === 0) return <p className="text-ink-2">{NOMINATE.none}</p>
+  if (films.length === 0) return <p className="text-fg-2">{NOMINATE.none}</p>
   return (
     <ul className="flex flex-col gap-sm">
       {films.map((film) => (
@@ -135,7 +135,7 @@ function NominateSearch({
     >
       <LinkFields link={link} />
       <label className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs">
-        <span className="font-display text-field-label">{NOMINATE.label}</span>
+        <span className="text-control-s">{NOMINATE.label}</span>
         <input
           type="search"
           name="buscar"
@@ -188,7 +188,7 @@ function LiveNominate({
         <form
           method="post"
           action="/participar/indicar/enviar"
-          className="flex flex-wrap items-center justify-between gap-sm rounded-card border border-rule bg-surface p-lg"
+          className="flex flex-wrap items-center justify-between gap-sm rounded-md border border-line bg-raised p-lg"
         >
           <LinkFields link={link} />
           <input type="hidden" name="filme" value={picked.id} />
@@ -229,10 +229,13 @@ export function NominatePage({
   const live = useHydrated()
   return (
     <section aria-labelledby="indicar" className="flex flex-col gap-lg">
-      <h1 id="indicar" className="font-display text-page-title text-balance">
+      <h1
+        id="indicar"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {NOMINATE.title}
       </h1>
-      <p className="max-w-[60ch] text-pretty text-ink-2">{NOMINATE.lead}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
       {refusal !== null && <NominateRefusal reason={refusal} />}
       {failed && <Alert>{NOMINATE.failed}</Alert>}
       {live ? (

@@ -19,13 +19,13 @@ export function SessionAllYes({
   return (
     <section
       aria-label={label}
-      className="flex flex-wrap items-center gap-sm rounded-card border border-rule bg-surface p-lg"
+      className="flex flex-wrap items-center gap-sm rounded-md border border-line bg-raised p-lg"
     >
-      <p className="font-display text-step-title text-balance">{label}</p>
+      <p className="text-title-m text-balance">{label}</p>
       {confirm ? (
         <ConfirmForm confirm={confirm} film={film} label={label} />
       ) : (
-        <p className="text-ink-2">{TONIGHT.ownerConfirms}</p>
+        <p className="text-fg-2">{TONIGHT.ownerConfirms}</p>
       )}
     </section>
   )

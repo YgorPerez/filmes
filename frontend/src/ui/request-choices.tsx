@@ -34,7 +34,7 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
       <Section id="tipo" title={form.kind}>
         <p>
           <span className="font-semibold">{form.kinds[chosen]}</span>
-          <span className="text-meta text-ink-2">
+          <span className="text-caption text-fg-2">
             {' · '}
             {REQUEST_CHOICES.kindFixed}
           </span>

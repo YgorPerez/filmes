@@ -49,8 +49,8 @@ function QuickReactionRoute() {
   const { view } = Route.useLoaderData()
   const chave = search.chave ?? ''
   return (
-    <div className="flex min-h-dvh flex-col bg-ground">
-      <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
+    <div className="flex min-h-dvh flex-col bg-canvas font-ui text-fg">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-8 pb-10">
         <QuickReaction
           view={view}
           action={`${quickReactionPath(sessao, pessoa)}/enviar`}
