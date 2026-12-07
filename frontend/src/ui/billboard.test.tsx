@@ -4,6 +4,7 @@
 // top) and test_cartaz_guarda.py in the browser (the marks come back after
 // a reload, and without storage the Cartaz still works, saying nothing),
 // plus the text the marks make, the same `answerBillboard` reads.
+import { renderToString } from 'react-dom/server'
 import {
   cleanup,
   fireEvent,
@@ -1152,6 +1153,14 @@ describe('the marks kept in the browser', () => {
     render(<Billboard billboard={MODEL} action="/x" sent />)
     expect(localStorage.getItem(KEY)).toBeNull()
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+  })
+
+  it('the server holds the keeping line in place, unseen, until the page hydrates (#984)', () => {
+    const html = renderToString(<Billboard billboard={MODEL} action="/x" />)
+    const box = document.createElement('div')
+    box.innerHTML = html
+    const line = within(box).getByText(BILLBOARD.reply.kept)
+    expect(line.classList.contains('invisible')).toBe(true)
   })
 
   it('without storage, the Cartaz works and says nothing about keeping', async () => {
