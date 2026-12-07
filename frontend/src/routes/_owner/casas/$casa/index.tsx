@@ -14,6 +14,7 @@ import { readHouseholdShows } from '#/content/household-shows'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/lost'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // A Casa's page (#487). One the Dono is not in is the 404, the same as one
 // that does not exist (#485).
@@ -42,6 +43,7 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
   },
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
+  pendingComponent: pendingShape('person'),
 })
 
 function HouseholdRoute() {

@@ -10,6 +10,7 @@ import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilters } from './gallery-filters'
 import { GalleryShelves } from './gallery-shelves'
 import { GALLERY } from './gallery.copy'
+import { BACK_TO_EXPLORE } from './tab-landings.copy'
 import {
   useNominations,
   type Nominations,
@@ -23,10 +24,14 @@ import {
   type SendWatchlist,
   type WatchlistMarks,
 } from './gallery-watchlist'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
+import { EmptyState } from './ds/empty-state'
+import { Icon } from './ds/icons'
+import { LoadMore } from './ds/load-more'
+import { PageHeader } from './ds/page-header'
+import { SegmentedLinks } from './ds/segmented-links'
 import { useHydrated } from './kit/fetch-form'
-import { MoreButton, type MorePages } from './kit/more-button'
-import { PageHead } from './kit/page-head'
+import type { MorePages } from './kit/more-button'
 import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 
 // The Galeria (#556, map #452): the whole Catálogo as a grid of tapes,
@@ -40,7 +45,12 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // with the button that opens the filters in a sheet; from 900px the
 // filters are a column at the left. Above them, "Filmes" and "Séries"
 // (#531): two links, since a page is of one kind, which keep the other
-// filters; the filters form carries the kind along.
+// filters; the filters form carries the kind along. Redrawn on the design
+// system for the phone in #992: the way back to Explorar, the switch as a
+// segmented control, the shelves in a row that scrolls sideways, the
+// count over the grid, and the cards' skeletons while a page comes. The
+// filters' controls (#989) and the film's sheet (#990) plug in where they
+// were.
 
 /** The words of the page's kind: films or Séries de TV (#531). */
 const wordsOf = (search: GallerySearch) =>
@@ -50,12 +60,14 @@ const wordsOf = (search: GallerySearch) =>
         count: GALLERY.showCount,
         more: GALLERY.moreShows,
         empty: GALLERY.showsEmpty,
+        emptyHint: GALLERY.showsEmptyHint,
       }
     : {
         list: GALLERY.films,
         count: GALLERY.count,
         more: GALLERY.more,
         empty: GALLERY.empty,
+        emptyHint: GALLERY.emptyHint,
       }
 
 /** The query with only its kind: the plain Galeria of that kind. */
@@ -72,8 +84,9 @@ const COLUMNS: GridColumns = [
   { from: 1040, count: 5 },
 ]
 
-/** A row of posters before it is measured: the 2:3 tape and its lines. */
-const POSTER_ROW = 260
+/** A row of cards before it is measured: the 2:3 poster, its lines and
+ * the row of actions. */
+const POSTER_ROW = 270
 
 /** "Mais filmes" (or "Mais séries", `more`), or "Procurar mais" when the
  * streaming filter stopped at the reach before the page was full (#559). */
@@ -130,7 +143,7 @@ function Grid({
       estimateRow={POSTER_ROW}
       onEnd={onEnd}
       label={label}
-      className="relative grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+      className="relative grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
       renderItem={(film, i) => (
         <GalleryPoster
           film={film}
@@ -165,21 +178,17 @@ function Grid({
 function GoLink({
   href,
   go,
-  current = false,
   className,
   children,
 }: {
   href: string
   go?: () => void
-  /** The page it links to is this one. */
-  current?: boolean
   className: string
   children: ReactNode
 }) {
   return (
     <a
       href={href}
-      aria-current={current ? 'page' : undefined}
       onClick={
         go &&
         ((event) => {
@@ -204,12 +213,10 @@ function CountBar({
   gallery: GalleryView
   search: GallerySearch
 }) {
+  const on = filtersOn(search)
   return (
-    <div className="sticky top-0 z-[5] -mx-2xl flex min-h-[56px] items-center justify-between gap-md border-b border-rule bg-ground px-2xl min-[900px]:static min-[900px]:mx-0 min-[900px]:min-h-0 min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:px-0">
-      <p
-        aria-live="polite"
-        className="font-display text-row-title tabular-nums"
-      >
+    <div className="sticky top-0 z-[5] -mx-4 flex min-h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-4 font-ui min-[900px]:static min-[900px]:mx-0 min-[900px]:min-h-0 min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:px-0">
+      <p aria-live="polite" className="text-control-m text-fg tabular-nums">
         {gallery.streaming === undefined
           ? wordsOf(search).count(gallery.total)
           : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
@@ -217,12 +224,13 @@ function CountBar({
       <button
         type="button"
         popoverTarget="filtros"
-        className={buttonVariants({
-          variant: 'option',
-          className: 'min-[900px]:hidden',
+        className={buttonClass({
+          variant: 'secondary',
+          className: `rounded-t-seat-top rounded-b-seat-bottom min-[900px]:hidden ${on > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : ''}`,
         })}
       >
-        {GALLERY.filtersOn(filtersOn(search))}
+        <Icon name="filter" size={20} />
+        {GALLERY.filtersOn(on)}
       </button>
     </div>
   )
@@ -232,7 +240,7 @@ function CountBar({
 function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
   if (warnings.length === 0) return null
   return (
-    <p role="status" className="text-meta text-ink-2">
+    <p role="status" className="font-ui text-caption text-fg-2">
       {warnings.join(' ')}
     </p>
   )
@@ -250,29 +258,45 @@ function Empty({
   stopped: boolean
   go?: () => void
 }) {
+  const words = wordsOf(search)
   return (
-    <div className="flex flex-col items-start gap-md">
-      <p className="font-display text-row-title">
-        {stopped ? GALLERY.emptySoFar : wordsOf(search).empty}
-      </p>
-      <GoLink
-        href={galleryHref(kindOnly(search))}
-        go={go}
-        className={buttonVariants({ variant: 'option' })}
-      >
-        {GALLERY.clear}
-      </GoLink>
-    </div>
+    <EmptyState
+      icon="filter"
+      title={stopped ? GALLERY.emptySoFar : words.empty}
+      action={
+        <GoLink
+          href={galleryHref(kindOnly(search))}
+          go={go}
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {GALLERY.clear}
+        </GoLink>
+      }
+    >
+      {stopped ? GALLERY.emptySoFarHint : words.emptyHint}
+    </EmptyState>
   )
 }
 
 function Unavailable() {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl py-3xl">
-      <PageHead title={GALLERY.title} />
-      <p className="font-display text-row-title">{GALLERY.unavailable}</p>
-      <p className="text-ink-2">{GALLERY.unavailableHint}</p>
-    </main>
+    <Page>
+      <PageHeader title={GALLERY.title} back={BACK_TO_EXPLORE} />
+      <EmptyState icon="alert" title={GALLERY.unavailable}>
+        {GALLERY.unavailableHint}
+      </EmptyState>
+    </Page>
+  )
+}
+
+/** The screen's column, on the design system's canvas. */
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <div className="bg-canvas font-ui text-fg">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+        {children}
+      </main>
+    </div>
   )
 }
 
@@ -356,7 +380,7 @@ function Results({
   // that failed: those wait for the button.
   const auto = more && !stopped && !more.failed ? more.more : undefined
   return (
-    <section aria-label={words.list} className="flex min-w-0 flex-col gap-xl">
+    <section aria-label={words.list} className="flex min-w-0 flex-col gap-4">
       <CountBar gallery={gallery} search={search} />
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
@@ -379,8 +403,10 @@ function Results({
         />
       )}
       {gallery.more && more && (
-        <MoreButton
-          more={more}
+        <LoadMore
+          loading={more.loading}
+          failed={more.failed}
+          skeletons={stopped ? 0 : 4}
           words={moreWords(stopped, words.more)}
           onMore={() => {
             setFocusOn(gallery.films.length + 1)
@@ -405,27 +431,28 @@ function KindSwitch({
     [GALLERY.films, undefined],
     [GALLERY.shows, 'serie'],
   ] as const
+  const targets = new Map(
+    kinds.map(([, tipo]) => {
+      const next = { ...search, tipo }
+      return [galleryHref(next), gallerySearch(next)] as const
+    }),
+  )
   return (
-    <nav aria-label={GALLERY.kinds} className="flex gap-xs">
-      {kinds.map(([label, tipo]) => {
-        const next = { ...search, tipo }
-        const current = search.tipo === tipo
-        return (
-          <GoLink
-            key={label}
-            href={galleryHref(next)}
-            go={go && (() => go(gallerySearch(next)))}
-            current={current}
-            className={buttonVariants({
-              variant: 'option',
-              className: current ? 'border-ink bg-ink text-surface' : '',
-            })}
-          >
-            {label}
-          </GoLink>
-        )
-      })}
-    </nav>
+    <SegmentedLinks
+      label={GALLERY.kinds}
+      options={kinds.map(([label, tipo]) => ({
+        href: galleryHref({ ...search, tipo }),
+        label,
+        current: search.tipo === tipo,
+      }))}
+      go={
+        go &&
+        ((href) => {
+          const next = targets.get(href)
+          if (next) go(next)
+        })
+      }
+    />
   )
 }
 
@@ -463,15 +490,19 @@ export function GalleryScreen({
   if (gallery === null) return <Unavailable />
   return (
     <FilmSheetHost kind={search.tipo === 'serie' ? 'show' : 'film'}>
-      <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
-        <PageHead title={GALLERY.title} lead={GALLERY.lead} />
+      <Page>
+        <PageHeader
+          title={GALLERY.title}
+          lead={GALLERY.lead}
+          back={BACK_TO_EXPLORE}
+        />
         <KindSwitch search={search} go={onSearch} />
         <GalleryShelves
           search={search}
           topRated={gallery.options.topRated.size}
           go={onSearch}
         />
-        <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
+        <div className="flex flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-8">
           <GalleryFilters
             options={gallery.options}
             search={search}
@@ -492,7 +523,7 @@ export function GalleryScreen({
           />
         </div>
         <Sheet seen={seen} lists={lists} nominations={nominations} />
-      </main>
+      </Page>
     </FilmSheetHost>
   )
 }
