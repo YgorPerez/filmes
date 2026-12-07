@@ -1,6 +1,6 @@
 import type { AdjustmentPreview } from '@filmes/engine'
 import { useContext, useState } from 'react'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { ADJUSTMENT_PREVIEW as COPY } from './adjustment-preview.copy'
 import { AdjustmentPreviewer } from './adjustment-previewer'
 
@@ -127,14 +127,14 @@ export function AdjustmentPreviewPanel({
         <button
           type="button"
           onClick={onSave}
-          className={buttonVariants({ variant: 'commit' })}
+          className={buttonClass({ variant: 'secondary' })}
         >
           {COPY.save}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className={buttonVariants({ variant: 'option' })}
+          className={buttonClass({ variant: 'secondary' })}
         >
           {COPY.cancel}
         </button>

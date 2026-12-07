@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { FAVORITES_MAX } from '#/content/person-action'
 import type { FavoriteJson } from '@filmes/engine'
 import { FoldRow } from './kit/fold-row'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { ActionForm, Submit } from './person-parts'
 import { TargetField } from './film-lookup'
 import { FAVORITES } from './person-favorites.copy'
@@ -40,7 +40,7 @@ export function FavoritesSlip({
   status?: ReactNode
 }) {
   return (
-    <Slip
+    <Panel
       id="favoritos"
       title={FAVORITES.title}
       aside={`${favorites.length}/${FAVORITES_MAX}`}
@@ -59,7 +59,7 @@ export function FavoritesSlip({
       <FoldRow summary={FAVORITES.edit} open={open}>
         <FavoritesEditor slug={slug} favorites={favorites} />
       </FoldRow>
-    </Slip>
+    </Panel>
   )
 }
 

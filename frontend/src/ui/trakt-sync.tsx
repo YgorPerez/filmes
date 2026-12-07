@@ -3,7 +3,7 @@ import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FoldRow } from './kit/fold-row'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { PostForm } from './kit/post-form'
 import { RowArrow } from './kit/row-arrow'
 import { Alert, Section, Submit } from './person-parts'
@@ -75,9 +75,9 @@ export function TraktSync({
       {own && (
         <a
           href={TRAKT_PATH}
-          className={buttonVariants({
+          className={buttonClass({
             // The Letterboxd upload is the page's one orange button.
-            variant: 'option',
+            variant: 'secondary',
             className: 'self-start',
           })}
         >

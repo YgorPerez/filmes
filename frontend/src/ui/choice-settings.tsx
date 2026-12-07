@@ -14,7 +14,8 @@ import {
 } from '#/content/choice-settings'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './choice-settings.copy'
 import { formatNumber } from './kit/format-number'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
+import { MY_TASTE_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
 import { Section, SelectField, Submit } from './person-parts'
@@ -176,16 +177,14 @@ export function ChoiceSettingsScreen({
 }) {
   if (settings === null)
     return (
-      <div className="flex flex-col gap-xl">
-        <PageHead title={CHOICE.title} lead={CHOICE.lead} />
+      <Screen title={CHOICE.title} lead={CHOICE.lead} back={MY_TASTE_BACK}>
         <Alert>{CHOICE.unavailable}</Alert>
-      </div>
+      </Screen>
     )
   const { values, defaults } = settings
   const changed = changedCount(values, defaults)
   return (
-    <div className="flex flex-col gap-xl">
-      <PageHead title={CHOICE.title} lead={CHOICE.lead} />
+    <Screen title={CHOICE.title} lead={CHOICE.lead} back={MY_TASTE_BACK}>
       {done && <Notice>{CHOICE_DONE[done]}</Notice>}
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
       <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>
@@ -245,7 +244,7 @@ export function ChoiceSettingsScreen({
           )}
         </PostForm>
       )}
-    </div>
+    </Screen>
   )
 }
 

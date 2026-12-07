@@ -7,24 +7,18 @@ import {
 } from '#/content/household-form'
 import type { HouseholdEntry, HouseholdPerson } from '#/platform/households'
 import { HOUSEHOLDS } from './households.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
+import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { RowArrow } from './kit/row-arrow'
 import { Alert, Notice } from './kit/status'
 
 // The Casas (#487): the list of the Dono's (`/casas`) and the new-Casa form
 // (`/casas/nova`). A Casa's own page is `household.tsx`. Casas live under
-// the Pessoas tab: they are groups of Pessoas, and the bar keeps its four
-// tabs (DESIGN.md, Abas).
-
-const option = buttonVariants({ variant: 'option', className: 'self-start' })
-
-/** The column of the Pessoas list: from one to the other, nothing jumps. */
-const COLUMN =
-  'mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl min-[900px]:max-w-[1040px] min-[900px]:*:max-w-[656px]'
+// Você (#994), and the way back goes there.
 
 /** A Casa on the list: a link to its page, with who is in it. */
 function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
@@ -67,11 +61,7 @@ export function HouseholdList({
   gone?: boolean
 }) {
   return (
-    <main className={COLUMN}>
-      <a href="/pessoas" className={option}>
-        {HOUSEHOLDS.back}
-      </a>
-      <PageHead title={HOUSEHOLDS.title} lead={HOUSEHOLDS.lead} />
+    <Screen title={HOUSEHOLDS.title} lead={HOUSEHOLDS.lead} back={YOU_BACK}>
       {deleted && <Notice>{HOUSEHOLDS.deleted}</Notice>}
       {gone && <Alert>{HOUSEHOLDS.gone}</Alert>}
       {households === null ? (
@@ -89,13 +79,13 @@ export function HouseholdList({
           )}
           <a
             href={NEW_HOUSEHOLD_PATH}
-            className={buttonVariants({ className: 'self-start' })}
+            className={buttonClass({ className: 'self-start' })}
           >
             {HOUSEHOLDS.create}
           </a>
         </>
       )}
-    </main>
+    </Screen>
   )
 }
 
@@ -186,11 +176,11 @@ export function NewHousehold({
   const copy = HOUSEHOLDS.new
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
-    <main className={COLUMN}>
-      <a href="/casas" className={option}>
-        {copy.back}
-      </a>
-      <PageHead title={copy.title} lead={copy.lead} />
+    <Screen
+      title={copy.title}
+      lead={copy.lead}
+      back={{ href: '/casas', label: copy.back }}
+    >
       {people === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
@@ -209,7 +199,7 @@ export function NewHousehold({
               <button
                 type="submit"
                 disabled={busy}
-                className={buttonVariants({ className: 'self-start' })}
+                className={buttonClass({ className: 'self-start' })}
               >
                 {busy ? copy.submitting : copy.submit}
               </button>
@@ -217,6 +207,6 @@ export function NewHousehold({
           )}
         </PostForm>
       )}
-    </main>
+    </Screen>
   )
 }

@@ -9,7 +9,7 @@ import { useState } from 'react'
 import type { DefaultsChoices } from '#/platform/household-defaults'
 import { SliderRow } from './dj-panel-parts'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { FoldRow } from './kit/fold-row'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
@@ -232,8 +232,8 @@ function DefaultsForm({
           <button
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'commit',
+            className={buttonClass({
+              variant: 'secondary',
               className: 'self-start',
             })}
           >

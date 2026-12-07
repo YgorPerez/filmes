@@ -18,20 +18,18 @@ import {
   type ListRefusal,
 } from '#/content/list-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { buttonVariants } from './kit/button-variants'
 import { useHydrated } from './kit/fetch-form'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { Icon } from './kit/icon'
 import { useBeforeUnload } from './kit/leave-guard'
 import { Option } from './kit/option'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
+import { Button, buttonClass } from './ds/button'
 import { Alert, Notice } from './kit/status'
 import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
-import { ImportsFrame } from './imports'
 import { LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'
 import { SessionFilmLookup } from './film-lookup'
-import { Button } from './shadcn/button'
 
 // Her Lista's editor (#596, map #459), at `/listas/<id>`: the title, the
 // description, numbered or not, public or private, and the films in her
@@ -272,16 +270,18 @@ function Editor({
   usePointerDrag(dragged !== null, dragOver, dragEnd)
 
   return (
-    <ImportsFrame back={text.back} backTo={MY_LISTS}>
-      <div className="flex flex-col gap-md">
-        <PageHead title={text.title} />
+    <Screen
+      title={text.title}
+      back={{ href: MY_LISTS, label: text.back }}
+      actions={
         <a
           href={publicListPath(list.owner, list.id)}
-          className={`${buttonVariants({ variant: 'link' })} self-start`}
+          className={buttonClass({ variant: 'secondary' })}
         >
           {text.see}
         </a>
-      </div>
+      }
+    >
       {refusal ? (
         <Alert>{MY_LISTS_COPY.refusals[refusal]}</Alert>
       ) : (
@@ -406,12 +406,12 @@ function Editor({
         >
           <p className="text-ink-2">{text.remove.lead}</p>
           <input type="hidden" name="id" value={list.id} />
-          <Button type="submit" variant="option">
+          <Button type="submit" variant="secondary">
             {text.remove.confirm}
           </Button>
         </form>
       </details>
-    </ImportsFrame>
+    </Screen>
   )
 }
 
@@ -508,7 +508,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
   )
 }
 
-const ARROW = `${buttonVariants({ variant: 'option' })} min-w-touch px-md`
+const ARROW = `${buttonClass({ variant: 'secondary' })} min-w-touch px-md`
 
 /** A film of the Lista: its place when numbered, the title, her note, and
  * the arrows and "Tirar". */
@@ -618,7 +618,7 @@ function Row({
           value={index}
           aria-label={films.remove(name)}
           onClick={inPlace(onRemove)}
-          className={buttonVariants({ variant: 'option' })}
+          className={buttonClass({ variant: 'secondary' })}
         >
           {films.removeText}
         </button>

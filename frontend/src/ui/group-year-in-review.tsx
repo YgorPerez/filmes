@@ -14,12 +14,11 @@ import { shortDate } from './dates'
 import { membersOf, nameIn, type Member } from './group-members'
 import { Bets, Chosen } from './group-stats'
 import { GROUP_YEAR_IN_REVIEW as COPY } from './group-year-in-review.copy'
-import { ImportsFrame } from './imports'
 import { BarList } from './kit/bar-list'
 import { FilmCover } from './kit/film-cover'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
 import { Avatar } from './kit/person'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './kit/status'
 import { ReviewSoon } from './year-in-review'
@@ -65,18 +64,17 @@ export function GroupYearInReviewScreen({
             : page.review.household?.name) ?? target.household)
       : null
   return (
-    <ImportsFrame
-      back={household === null ? COPY.backToGroup : COPY.backToHousehold}
-      backTo={
-        'household' in target
-          ? householdPath(target.household)
-          : groupStatsPath(slugs)
-      }
+    <Screen
+      title={COPY.title(household, names, year)}
+      lead={COPY.lead(household, names, year)}
+      back={{
+        href:
+          'household' in target
+            ? householdPath(target.household)
+            : groupStatsPath(slugs),
+        label: household === null ? COPY.backToGroup : COPY.backToHousehold,
+      }}
     >
-      <PageHead
-        title={COPY.title(household, names, year)}
-        lead={COPY.lead(household, names, year)}
-      />
       {page === null ? (
         <Alert>{COPY.unavailable}</Alert>
       ) : 'soon' in page ? (
@@ -86,7 +84,7 @@ export function GroupYearInReviewScreen({
       ) : (
         <Story review={page.review} covers={page.covers} members={members} />
       )}
-    </ImportsFrame>
+    </Screen>
   )
 }
 
@@ -102,27 +100,27 @@ function Story({ review, covers, members }: StoryProps) {
     <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2xl">
       <Tiles review={review} />
       {review.mostLiked && (
-        <Slip id="mais-querido" title={COPY.liked.title}>
+        <Panel id="mais-querido" title={COPY.liked.title}>
           <Highlight
             choice={review.mostLiked}
             covers={covers}
             name={name}
             mean
           />
-        </Slip>
+        </Panel>
       )}
       {review.mostDivided && (
-        <Slip
+        <Panel
           id="mais-dividiu"
           title={COPY.divided.title}
           lead={COPY.divided.lead}
         >
           <Highlight choice={review.mostDivided} covers={covers} name={name} />
-        </Slip>
+        </Panel>
       )}
       <Chosen chosen={review.chosen} covers={covers} name={name} />
       {review.pickedBy.length > 0 && (
-        <Slip id="puxou" title={COPY.pickedBy.title} lead={COPY.pickedBy.lead}>
+        <Panel id="puxou" title={COPY.pickedBy.title} lead={COPY.pickedBy.lead}>
           <BarList
             caption={COPY.pickedBy.caption}
             items={review.pickedBy.map((p) => ({
@@ -130,14 +128,18 @@ function Story({ review, covers, members }: StoryProps) {
               value: p.count,
             }))}
           />
-        </Slip>
+        </Panel>
       )}
       {review.satisfaction && (
         <Satisfaction point={review.satisfaction} members={members} />
       )}
       <Bets bets={review.bets} members={members} />
       {review.mostSwapped.length > 0 && (
-        <Slip id="trocados" title={COPY.swapped.title} lead={COPY.swapped.lead}>
+        <Panel
+          id="trocados"
+          title={COPY.swapped.title}
+          lead={COPY.swapped.lead}
+        >
           <BarList
             caption={COPY.swapped.caption}
             items={review.mostSwapped.map((s) => ({
@@ -146,7 +148,7 @@ function Story({ review, covers, members }: StoryProps) {
               poster: covers[s.film] ?? null,
             }))}
           />
-        </Slip>
+        </Panel>
       )}
     </div>
   )
@@ -227,7 +229,7 @@ function Satisfaction({
 }) {
   const copy = COPY.satisfaction
   return (
-    <Slip id="satisfacao" title={copy.title} lead={copy.lead}>
+    <Panel id="satisfacao" title={copy.title} lead={copy.lead}>
       <ul className="flex flex-col gap-sm">
         {members.map((person) => (
           <li key={person.slug} className="flex items-center gap-sm">
@@ -247,6 +249,6 @@ function Satisfaction({
           {copy.disagreement(point.disagreement)}
         </p>
       )}
-    </Slip>
+    </Panel>
   )
 }

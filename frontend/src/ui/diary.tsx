@@ -1,13 +1,13 @@
 import type { CurrentRating, FilmCard } from '@filmes/engine'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
-import { DIARY_PATH, MY_TASTE } from '#/content/paths'
+import { DIARY_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { DIARY } from './diary.copy'
 import { DiaryEntryForm } from './diary-entry-form'
 import { DiaryList, type DiaryListEntry } from './diary-list'
-import { ImportsFrame } from './imports'
 import type { MorePages } from './kit/more-button'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
+import { YOU_BACK } from './tab-landings.copy'
 import { Alert, Notice, Section } from './person-parts'
 import { CatalogSearch } from './film-lookup'
 
@@ -65,8 +65,7 @@ export function DiaryScreen({
   onEdit,
 }: DiaryScreenProps) {
   return (
-    <ImportsFrame back={DIARY.back} backTo={MY_TASTE}>
-      <PageHead title={DIARY.title} lead={DIARY.lead} />
+    <Screen title={DIARY.title} lead={DIARY.lead} back={YOU_BACK}>
       {notice && <Notice>{DIARY.notices[notice]}</Notice>}
       {refusal && <Alert>{DIARY.refusals[refusal]}</Alert>}
       {diary === null ? (
@@ -101,7 +100,7 @@ export function DiaryScreen({
           </Section>
         </>
       )}
-    </ImportsFrame>
+    </Screen>
   )
 }
 

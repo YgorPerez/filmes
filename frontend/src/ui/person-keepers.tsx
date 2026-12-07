@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Keeper } from '@filmes/engine'
 import { FoldRow } from './kit/fold-row'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { ActionForm, Submit } from './person-parts'
 import { KEEPERS } from './person-keepers.copy'
 
@@ -37,8 +37,8 @@ export function KeepersFold({
               <span className="min-h-touch content-center">{keeper.name}</span>
               <details className="group">
                 <summary
-                  className={buttonVariants({
-                    variant: 'option',
+                  className={buttonClass({
+                    variant: 'secondary',
                     className:
                       'list-none group-open:border-2 group-open:border-ink [&::-webkit-details-marker]:hidden',
                   })}
