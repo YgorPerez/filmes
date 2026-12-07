@@ -98,7 +98,7 @@ const rssForm = async () =>
 it('imports the profile by fetch, says what came, and empties the form', async () => {
   const answered = vi.fn<typeof fetch>(() =>
     Promise.resolve(
-      Response.json({ to: '/meu-gosto/importar?feito=rss&novos=3&vistos=3' }),
+      Response.json({ to: '/meu-gosto/importar?feito=rss&vistos=3' }),
     ),
   )
   vi.stubGlobal('fetch', answered)
@@ -116,7 +116,7 @@ it('imports the profile by fetch, says what came, and empties the form', async (
     COPY.notices.rss({ facts: 3, ratings: 0, seen: 3 }),
   )
   expect(router.state.location.href).toBe(
-    '/meu-gosto/importar?feito=rss&novos=3&vistos=3',
+    '/meu-gosto/importar?feito=rss&vistos=3',
   )
   expect(scrolled).toHaveBeenCalled()
   const [url, init] = answered.mock.calls[0] ?? []
@@ -131,7 +131,7 @@ it('brings the notice into view again when a second import says the same', async
     'fetch',
     vi.fn<typeof fetch>(() =>
       Promise.resolve(
-        Response.json({ to: '/meu-gosto/importar?feito=rss&novos=3&vistos=3' }),
+        Response.json({ to: '/meu-gosto/importar?feito=rss&vistos=3' }),
       ),
     ),
   )
