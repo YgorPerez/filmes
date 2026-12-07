@@ -4,10 +4,10 @@ import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button'
 import { EmptyState } from './ds/empty-state'
-import { LoadMore, type MorePages } from './ds/load-more'
+import type { MorePages } from './kit/more-button'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { PagedList } from './kit/paged-list'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { excerpt } from './excerpt'
 import { FEED } from './follow.copy'
 import { SocialPage } from './social-page'
@@ -69,7 +69,7 @@ export function FeedScreen({
             more={more}
             hasMore={next !== null}
             words={WORDS}
-            Foot={LoadMore}
+            Foot={LoadMoreFoot}
           />
           {next === null && (
             <p className="pt-4 text-center text-caption text-fg-2">

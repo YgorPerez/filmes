@@ -47,3 +47,13 @@ export const GridDark: Story = {
     </div>
   ),
 }
+
+/** A release out of the Catálogo: its date in place of the year, no link. */
+export const NoLink: Story = {
+  args: { href: undefined, facts: '12 de dez.' },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.queryByRole('link')).toBeNull()
+    await expect(page.getByText('12 de dez.')).toBeVisible()
+  },
+}

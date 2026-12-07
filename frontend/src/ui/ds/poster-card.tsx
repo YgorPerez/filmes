@@ -8,7 +8,10 @@ import { Skeleton, SkeletonText } from './skeleton'
 // then one line of facts: the year, the length and, when the app has one
 // for whoever looks, her Nota prevista in the aisle light's ink, with the
 // star. A seal over the poster's corner says one thing the card must not
-// lose (Escolha do app, Novo). The whole card is one link.
+// lose (Escolha do app, Novo). The whole card is one link; a film the
+// app has no page for (a release out of the Catálogo) is the same card
+// with no link. `facts` replaces the year and the length when the line
+// says something else (a release's date).
 
 export type PosterCardFilm = {
   title: string
@@ -24,18 +27,23 @@ export function PosterCard({
   film,
   href,
   seal,
+  facts: given,
   priority,
   className,
 }: {
   film: PosterCardFilm
-  href: string
+  /** None: the card is not a link. */
+  href?: string
   seal?: string
+  /** The line of facts, in place of the year and the length. */
+  facts?: string
   priority?: boolean
   className?: string
 }) {
-  const facts = [film.year, film.runtime].filter(Boolean).join(' · ')
+  const facts = given ?? [film.year, film.runtime].filter(Boolean).join(' · ')
+  const Box = href === undefined ? 'div' : 'a'
   return (
-    <a
+    <Box
       href={href}
       className={cx(
         'group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink',
@@ -69,7 +77,7 @@ export function PosterCard({
           </span>
         )}
       </p>
-    </a>
+    </Box>
   )
 }
 

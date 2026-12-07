@@ -39,8 +39,8 @@ export function Poster({
           className="size-full object-cover"
         />
       ) : (
-        // The title is always written beside the poster too, so the one on
-        // the cover is the picture's, like the image's empty `alt`.
+        // The title beside the poster already names the film: the reader
+        // hears it once.
         <div
           aria-hidden="true"
           className="flex size-full flex-col justify-end p-2.5"

@@ -1,62 +1,61 @@
-import { buttonClass } from './button'
-import { SkeletonText } from './skeleton'
+import { Button } from './button'
+import { PosterCardSkeleton } from './poster-card'
 
-// The foot of a list that grows as it scrolls (#993): the button that asks
-// for the next page by hand (by keyboard, or where scrolling did not),
-// what it says while the page comes, and why it did not come, with the way
-// to ask again. While it waits it is a skeleton line under the list's last
-// row, never a spinner.
+// The foot of a list that grows as it scrolls (#992): while the next page
+// comes, a row of card skeletons where it will land (no spinner); when it
+// did not come, why, and the way to ask again; otherwise the button that
+// asks by hand (by keyboard, or where scrolling did not).
 
-/** The next page, as the route's infinite query gives it. */
-export interface MorePages {
-  readonly more: () => void
-  readonly loading: boolean
-  readonly failed: boolean
-}
-
-/** The list's words: the button, while it waits, the failure and the
- * button after it. */
-export interface MoreWords {
+export interface LoadMoreWords {
   readonly more: string
+  /** For the screen reader while the page comes. */
   readonly loading: string
   readonly failed: string
   readonly retry: string
 }
 
 export function LoadMore({
-  more,
+  loading,
+  failed,
   words,
   onMore,
+  skeletons = 3,
 }: {
-  more: MorePages
-  words: MoreWords
-  /** Asks for the page by hand. */
+  loading: boolean
+  failed: boolean
+  words: LoadMoreWords
   onMore: () => void
+  /** How many card skeletons stand for the coming page; 0, none. */
+  skeletons?: number
 }) {
-  const failed = more.failed && !more.loading
+  const stuck = failed && !loading
   return (
-    <div className="flex flex-col items-center gap-2 py-3 font-ui">
-      {more.loading && (
-        <div aria-hidden="true" className="flex w-full flex-col">
-          <SkeletonText width="60%" />
-          <SkeletonText width="40%" />
+    <div className="flex flex-col items-center gap-3 font-ui">
+      {loading && skeletons > 0 && (
+        <div className="grid w-full grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
+          {Array.from({ length: skeletons }, (_, i) => (
+            <PosterCardSkeleton
+              key={i}
+              className={i >= 3 ? 'max-[559px]:hidden' : undefined}
+            />
+          ))}
         </div>
       )}
-      {failed && (
+      {(loading || stuck) && (
         <p role="status" className="text-caption text-fg-2">
-          {words.failed}
+          {loading ? words.loading : words.failed}
         </p>
       )}
-      <button
-        type="button"
-        aria-disabled={more.loading}
+      <Button
+        variant="secondary"
+        aria-disabled={loading}
         onClick={() => {
-          if (!more.loading) onMore()
+          if (!loading) onMore()
         }}
-        className={buttonClass({ variant: 'secondary' })}
+        className="aria-disabled:opacity-50"
       >
-        {more.loading ? words.loading : failed ? words.retry : words.more}
-      </button>
+        {stuck ? words.retry : words.more}
+      </Button>
     </div>
   )
 }

@@ -2,9 +2,11 @@ import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { TRAKT_PATH } from '#/content/trakt-form'
+import { galleryHref } from '#/content/gallery-search'
 import { buttonClass } from './ds/button'
 import { TextField } from './ds/field'
 import { LinkList } from './ds/link-list'
+import { shelvesOf } from './editorial-shelves'
 import { TAB_LANDINGS } from './tab-landings.copy'
 
 // The tab landings (#987, map #985): Explorar, Amigos and Você open on the
@@ -65,7 +67,8 @@ export function TodayMore({
   )
 }
 
-/** Explorar: the Catálogo search, then the places to browse. */
+/** Explorar: the Catálogo search, the places to browse, and the
+ * Galeria's editorial shelves, each one tap from here (#992). */
 export function ExploreLanding({
   search,
 }: {
@@ -83,6 +86,13 @@ export function ExploreLanding({
           { href: '/galeria/avaliar', ...explore.rate },
           { href: '/buscar', ...explore.search },
         ]}
+      />
+      <LinkList
+        title={explore.shelves}
+        items={shelvesOf(explore.topRated).map((shelf) => ({
+          href: galleryHref(shelf.search),
+          label: shelf.label,
+        }))}
       />
     </Landing>
   )

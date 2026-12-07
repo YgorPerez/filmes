@@ -297,6 +297,26 @@ Um `radiogroup`. Trilho sunken; o escolhido erguido (lifted) e em negrito. Para 
 
 A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink com a estrela ("previsto para você" para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
 
+### Cabeçalho da tela: `page-header.tsx`
+
+A volta para a página da aba ("‹ Explorar", 44px), o título estreito e uma linha do que a tela tem. Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
+
+### Segmentado de links: `segmented-links.tsx`
+
+O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Nota prevista): funciona sem JavaScript e diz a atual com `aria-current`. A mesma forma do segmentado, cada opção com 44px.
+
+### Prateleira: `shelf-row.tsx`
+
+Uma fileira com título de cards que rola de lado, três e um pedaço no celular, até a borda da tela. Carregando, o título e os cards em esqueleto.
+
+### Mais da lista: `load-more.tsx`
+
+O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê e "Tentar de novo". Numa lista de linhas (o Diário, o Feed, os seguidores), sem esqueletos de card: `skeletons={0}`.
+
+### Linha de menu: `menu-row.ts`
+
+As classes de um menu pequeno (o "…" de uma capa): linhas de 44px no tom elevado, com fio de 1px.
+
 ### Linha do filme: `film-row.tsx`
 
 Para listas: capa pequena, título, fatos e a primeira razão; à direita, a nota prevista ou uma ação.
@@ -324,10 +344,6 @@ Cada peça tem o seu (`PosterCardSkeleton`, `FilmRowSkeleton`, `FilmHeaderSkelet
 ### Nota na página: `notice.tsx`
 
 O que a tela diz depois de um envio ou sobre ela mesma ("Você segue Ana.", "Este Perfil está oculto"), no fluxo da página, não preso à janela. Três tons: `info` em sunken, `ok` com o ícone de certo, `alert` na cor de erro e em `role="alert"`; os outros em `role="status"`.
-
-### Mais da lista: `load-more.tsx`
-
-O pé de uma lista que cresce ao rolar: enquanto a página seguinte vem, linhas de esqueleto; depois, o botão secondary que a pede à mão ("Mais do Diário"), e o erro com "Tentar de novo".
 
 ### Aviso: `toast.tsx`
 
