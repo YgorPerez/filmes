@@ -7,14 +7,13 @@ import {
   unseenSearch,
   type RatingModeSearch,
 } from '#/content/gallery-rating'
-import { filtersOn, type GallerySearch } from '#/content/gallery-search'
+import type { GallerySearch } from '#/content/gallery-search'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { openStorage } from './billboard-marks'
-import { GalleryFilters } from './gallery-filters'
+import { GalleryFilterBar } from './gallery-filter-bar'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
-import { buttonVariants } from './kit/button-variants'
 import { useBeforeUnload } from './kit/leave-guard'
 import { PageHead } from './kit/page-head'
 import { GALLERY_SIZES } from './gallery-poster'
@@ -270,41 +269,32 @@ function Grid({
   )
 }
 
-/** Whose taste, how far her Notas are from the ruler's minimum, and on
- * the phone the button that opens the filters' sheet. */
+/** Whose taste, and how far her Notas are from the ruler's minimum. */
 function Whose({
   view,
-  on,
   given,
 }: {
   view: Page
-  on: number
   /** The Notas of the draft, said apart from the written ones (#968). */
   given: number
 }) {
   return (
-    <div className="flex items-end justify-between gap-md">
-      <div className="flex flex-col gap-2xs">
-        <p className="font-display text-row-title">
-          {GALLERY_RATING.as(view.name, view.self)}
-        </p>
-        <p className="text-ink-2 tabular-nums">
-          {GALLERY_RATING.progress(view.rated, view.needed, view.self, given)}
-        </p>
-      </div>
-      <button
-        type="button"
-        popoverTarget="filtros"
-        className={buttonVariants({
-          variant: 'option',
-          className: 'min-[900px]:hidden',
-        })}
-      >
-        {GALLERY.filtersOn(on)}
-      </button>
+    <div className="flex flex-col gap-2xs">
+      <p className="font-display text-row-title">
+        {GALLERY_RATING.as(view.name, view.self)}
+      </p>
+      <p className="text-ink-2 tabular-nums">
+        {GALLERY_RATING.progress(view.rated, view.needed, view.self, given)}
+      </p>
     </div>
   )
 }
+
+/** The count of the sheet asks for the films she has not seen. */
+const unseenOnly = (draft: GallerySearch): GallerySearch => ({
+  ...draft,
+  visto: 'nao',
+})
 
 /** The page's query split: whose taste (`keep`) and the filters. */
 function queryOf(search: RatingModeSearch) {
@@ -437,17 +427,21 @@ function RatingPage({
           {GALLERY_RATING.keys}
         </p>
       </div>
-      <Whose view={view} on={filtersOn(filters)} given={state.given} />
+      <Whose view={view} given={state.given} />
       <Answer search={search} />
-      <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
-        <GalleryFilters
+      <div className="sticky top-0 z-[5] -mx-2xl bg-ground px-2xl">
+        <GalleryFilterBar
           options={gallery.options}
           search={filters}
           onSearch={go}
           path={RATING_MODE_PATH}
           keep={keep}
+          person={view.person}
+          countOf={unseenOnly}
           marks={false}
         />
+      </div>
+      <div className="flex flex-col gap-xl">
         <Films
           films={gallery.films.filter((film) => !hidden.has(film.id))}
           state={state}

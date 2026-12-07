@@ -5,19 +5,23 @@
 
 import {
   browseCatalog,
+  browseCount,
   browseOptions,
   filmCards,
   personSeenOf,
   personWatchlistOf,
+  popularTags,
   type BrowseOptions,
   type BrowseStreaming,
   type Engine,
   type Outcome,
+  type PopularTag,
   type SeenMark,
 } from '@filmes/engine'
 import {
   browseRequestOf,
-  moodsOf,
+  galleryListState,
+  withListState,
   type GallerySearch,
 } from '#/content/gallery-search'
 import { appEngine, logEngineError } from './engine'
@@ -40,6 +44,12 @@ export interface GalleryFilm {
   readonly watchlist: string | null
 }
 
+/** The choices of the filters (#989): the engine's, and the tags the
+ * sheet offers before a search. */
+export type GalleryOptions = BrowseOptions & {
+  readonly tags: ReadonlyArray<PopularTag>
+}
+
 /** One page of the Galeria: what the app's infinite query holds. */
 export interface GalleryPage {
   readonly films: ReadonlyArray<GalleryFilm>
@@ -54,7 +64,7 @@ export interface GalleryPage {
   /** What the engine says about the filters (the streaming one off). */
   readonly warnings?: ReadonlyArray<string>
   /** The choices of the filters, on the first page only. */
-  readonly options?: BrowseOptions
+  readonly options?: GalleryOptions
 }
 
 /** The pages the Galeria holds, as the screen shows them. */
@@ -66,7 +76,7 @@ export interface GalleryView {
   readonly more: boolean
   readonly streaming?: BrowseStreaming
   readonly warnings?: ReadonlyArray<string>
-  readonly options: BrowseOptions
+  readonly options: GalleryOptions
 }
 
 const ratingText = (rating: number | null) =>
@@ -83,18 +93,19 @@ function valueOf<A>(outcome: Outcome<A>): A | null {
   return null
 }
 
-/** The query with only the Climas of the vocabulary: a link may name one
- * outside it, which the engine would refuse. */
-function knownMoods(
+/** The query with only the Climas of the vocabulary, included or
+ * excluded: a link may name one outside it, which the engine would
+ * refuse. */
+export function knownMoods(
   search: GallerySearch,
-  options: BrowseOptions,
+  options: Pick<BrowseOptions, 'moods'>,
 ): GallerySearch {
   const vocabulary = new Set(options.moods)
-  const known = moodsOf(search).filter((mood) => vocabulary.has(mood))
-  return {
-    ...search,
-    clima: known.length === 0 ? undefined : known.join(','),
-  }
+  const state = galleryListState(search)
+  const moods = Object.fromEntries(
+    Object.entries(state.moods ?? {}).filter(([mood]) => vocabulary.has(mood)),
+  )
+  return withListState(search, { ...state, moods })
 }
 
 /** The page of the Galeria `search` asks for after `cursor` (the first
@@ -117,10 +128,13 @@ export async function galleryPage(
   if (page === null) return null
   const ids = page.films.map((film) => film.id)
   const about = { person: subject, films: ids }
-  const [cards, seen, lists] = await Promise.all([
+  const [cards, seen, lists, tags] = await Promise.all([
     engine.run(filmCards(ids), owner).then(valueOf),
     engine.run(personSeenOf(about), owner).then(valueOf),
     engine.run(personWatchlistOf(about), owner).then(valueOf),
+    cursor === undefined
+      ? engine.run(popularTags(), owner).then((o) => valueOf(o)?.tags ?? [])
+      : null,
   ])
   const cardOf = new Map(cards?.map((card) => [card.id, card]))
   return {
@@ -138,9 +152,37 @@ export async function galleryPage(
     ...(page.streaming !== undefined && { streaming: page.streaming }),
     ...(page.warnings !== undefined &&
       page.warnings.length > 0 && { warnings: page.warnings }),
-    ...(cursor === undefined && { options }),
+    ...(cursor === undefined && { options: { ...options, tags: tags ?? [] } }),
   }
 }
+
+/** How many films pass the filters of `search` (#989), about `subject`
+ * (whoever looks), for the filter sheet's button: the Galeria's `total`,
+ * the streaming services left out (#988); null when the engine cannot
+ * run here. */
+export async function galleryCount(
+  engine: Engine,
+  person: string,
+  search: GallerySearch,
+  subject: string = person,
+): Promise<number | null> {
+  const owner = { owner: person }
+  const options = valueOf(await engine.run(browseOptions, owner))
+  if (options === null) return null
+  const { sort: _sort, ...request } = browseRequestOf(
+    knownMoods(search, options),
+    subject,
+  )
+  const count = valueOf(await engine.run(browseCount(request), owner))
+  return count?.total ?? null
+}
+
+/** The count of the filters for the app, as the logged-in Dono looks. */
+export const appGalleryCount = (
+  person: string,
+  search: GallerySearch,
+  subject?: string,
+) => galleryCount(appEngine(), person, search, subject)
 
 /** The Galeria page for the app, as the logged-in Dono sees it. */
 export const appGallery = (

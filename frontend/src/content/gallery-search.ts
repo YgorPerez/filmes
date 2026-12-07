@@ -4,6 +4,15 @@
 // `browseCatalog`'s request. Client-safe.
 
 import type { BrowseRequest, BrowseSort } from '@filmes/engine'
+import {
+  asksNominees,
+  GALLERY_PARAMS,
+  listFiltersOf,
+  listQueryOf,
+  listStateOf,
+  NOMINATED,
+  type ListState,
+} from './list-filter-params'
 
 export const GALLERY_PATH = '/galeria'
 
@@ -17,34 +26,47 @@ const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
   titulo: 'title',
 }
 
+/** The list filters' fields (#989): each group's values to include and
+ * to exclude, comma lists. */
+type ListFields = Partial<Record<(typeof LIST_KEYS)[number], string>>
+
+const LIST_KEYS = [
+  'genero',
+  'sem-genero',
+  'clima',
+  'sem-clima',
+  'decada',
+  'sem-decada',
+  'servico',
+  'sem-servico',
+  'pais',
+  'sem-pais',
+  'idioma',
+  'sem-idioma',
+  'premio',
+  'sem-premio',
+  'curadoria',
+  'sem-curadoria',
+  'tag',
+  'sem-tag',
+  'com',
+  'sem-com',
+] as const
+
 /** The query as the route keeps it: only what differs from the plain
- * Galeria (the default order). */
-export type GallerySearch = {
+ * Galeria (the default order). The list filters (genre, Clima, decade,
+ * streaming service, country, language, prize, curated list, tag, person)
+ * are each two comma lists, what to include and what to exclude (#989):
+ * `genero=Drama,Comedy&sem-genero=Horror`. An old link's single value
+ * (`genero=Drama`, `decada=1990`) is a list of one. A prize ending in
+ * `-indicado` asks for its nominees (#658). */
+export type GallerySearch = ListFields & {
   /** The Séries de TV (#531); films when absent. A page is of one kind. */
   readonly tipo?: 'serie'
-  /** An IMDb genre as the engine names it ("Drama"). */
-  readonly genero?: string
-  /** Climas of `moods.toml` by name, joined by commas ("assustador,pra
-   * rir"): a film of any of them (#557). */
-  readonly clima?: string
-  /** The first year of a decade (1990). */
-  readonly decada?: number
-  /** A country's Wikidata item. */
-  readonly pais?: string
-  /** An original language's Wikidata item. */
-  readonly idioma?: string
   readonly nota?: number
   readonly votos?: number
   readonly visto?: 'sim' | 'nao'
   readonly lista?: 'sim'
-  /** Streaming services by TMDB provider id, joined by commas ("8,337"):
-   * a film one of them offers in Brazil (#559). */
-  readonly servico?: string
-  /** A curated list's Wikidata item, a key of `curated_lists.toml` (#658). */
-  readonly curadoria?: string
-  /** An award's Wikidata item, a key of `awards.toml`: the films that won
-   * it, or with `-indicado` the ones nominated (#658). */
-  readonly premio?: string
   /** Only "Os 250 de maior nota" (#658). */
   readonly maior_nota?: 'sim'
   readonly ordem?: GallerySort
@@ -53,18 +75,11 @@ export type GallerySearch = {
 /** The keys in the order a link writes them. */
 const KEYS = [
   'tipo',
-  'genero',
-  'clima',
-  'decada',
-  'pais',
-  'idioma',
+  ...LIST_KEYS,
   'nota',
   'votos',
   'visto',
   'lista',
-  'servico',
-  'curadoria',
-  'premio',
   'maior_nota',
   'ordem',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
@@ -80,81 +95,9 @@ const numberOf = (value: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined
 }
 
-const item = (value: unknown) =>
-  typeof value === 'string' && /^Q\d+$/.test(value) ? value : undefined
-
-const genre = (value: unknown) =>
-  typeof value === 'string' && /^[A-Za-z][A-Za-z -]{0,39}$/.test(value)
-    ? value
-    : undefined
-
-const MOOD_NAME = /^[\p{L} -]{1,40}$/u
-
-/** The Climas, from the form's one value per chip, the router's array or a
- * link's commas, each once; the engine checks them against the vocabulary
- * (the platform drops a name outside it). */
-function moods(value: unknown) {
-  const values = Array.isArray(value) ? value : [value]
-  const names = values
-    .filter((v): v is string => typeof v === 'string')
-    .flatMap((v) => v.split(','))
-    .map((name) => name.trim())
-    .filter((name) => MOOD_NAME.test(name))
-  return names.length === 0 ? undefined : [...new Set(names)].join(',')
-}
-
-/** The services, from the form's one value per chip, the router's array
- * or a link's commas: provider ids, each once. */
-function services(value: unknown) {
-  const values = Array.isArray(value) ? value : [value]
-  const ids = values
-    .map((v) => (typeof v === 'number' ? String(v) : v))
-    .filter((v): v is string => typeof v === 'string')
-    .flatMap((v) => v.split(','))
-    .map((id) => id.trim())
-    .filter((id) => /^[1-9]\d{0,8}$/.test(id))
-  return ids.length === 0 ? undefined : [...new Set(ids)].join(',')
-}
-
-/** The services of the query, as provider ids. */
-export const servicesOf = (search: GallerySearch): number[] =>
-  search.servico === undefined ? [] : search.servico.split(',').map(Number)
-
-/** The Climas of the query, as a list. */
-export const moodsOf = (search: GallerySearch): string[] =>
-  search.clima === undefined ? [] : search.clima.split(',')
-
-/** The suffix of an award that asks for its nominees. */
-const NOMINATED = '-indicado'
-
-const award = (value: unknown) =>
-  typeof value === 'string' && /^Q\d+(-indicado)?$/.test(value)
-    ? value
-    : undefined
-
-/** The award of the query and whether it asks for the winners or the
- * nominees, in the engine's words. */
-function awardOf(search: GallerySearch) {
-  if (search.premio === undefined) return {}
-  const nominated = search.premio.endsWith(NOMINATED)
-  return {
-    award: nominated
-      ? search.premio.slice(0, -NOMINATED.length)
-      : search.premio,
-    awardStatus: nominated ? ('nominated' as const) : ('won' as const),
-  }
-}
-
 /** The `premio` of an award's winners, or of its nominees. */
 export const awardValue = (id: string, nominated: boolean) =>
   nominated ? `${id}${NOMINATED}` : id
-
-function decade(value: unknown) {
-  const n = numberOf(value)
-  return n !== undefined && Number.isInteger(n) && n % 10 === 0 && n >= 1870
-    ? n
-    : undefined
-}
 
 function rating(value: unknown) {
   const n = numberOf(value)
@@ -172,13 +115,10 @@ const sort = (value: unknown) =>
 /** The Galeria's query from the address; a value that is not a filter's
  * is dropped, so a broken link opens the plain Galeria. */
 export function gallerySearch(search: Record<string, unknown>): GallerySearch {
-  const read: Record<keyof GallerySearch, unknown> = {
+  const lists = listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS)
+  const read: Record<string, unknown> = {
     tipo: search.tipo === 'serie' ? 'serie' : undefined,
-    genero: genre(search.genero),
-    clima: moods(search.clima),
-    decada: decade(search.decada),
-    pais: item(search.pais),
-    idioma: item(search.idioma),
+    ...lists,
     nota: rating(search.nota),
     votos: votes(search.votos),
     visto:
@@ -186,15 +126,29 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
         ? search.visto
         : undefined,
     lista: search.lista === 'sim' ? 'sim' : undefined,
-    servico: services(search.servico),
-    curadoria: item(search.curadoria),
-    premio: award(search.premio),
     maior_nota: search.maior_nota === 'sim' ? 'sim' : undefined,
     ordem: sort(search.ordem),
   }
   return Object.fromEntries(
-    Object.entries(read).filter(([, value]) => value !== undefined),
+    KEYS.flatMap((key) => (read[key] === undefined ? [] : [[key, read[key]]])),
   ) as GallerySearch
+}
+
+/** The list filters of the query, as the filter sheet holds them. */
+export const galleryListState = (search: GallerySearch): ListState =>
+  listStateOf(search, GALLERY_PARAMS)
+
+/** The query with the list filters of `state` in place of its own. */
+export function withListState(
+  search: GallerySearch,
+  state: ListState,
+): GallerySearch {
+  const rest = Object.fromEntries(
+    Object.entries(search).filter(
+      ([key]) => !(LIST_KEYS as readonly string[]).includes(key),
+    ),
+  )
+  return gallerySearch({ ...rest, ...listQueryOf(state, GALLERY_PARAMS) })
 }
 
 /** `browseCatalog`'s request for the query, about the Pessoa `person`
@@ -203,16 +157,16 @@ export function browseRequestOf(
   search: GallerySearch,
   person: string,
 ): BrowseRequest {
+  const state = galleryListState(search)
+  const lists = listFiltersOf(state)
   return {
     ...(search.tipo === 'serie' && { kind: 'show' as const }),
-    ...(search.genero !== undefined && { genres: [search.genero] }),
-    ...(search.clima !== undefined && { moods: moodsOf(search) }),
-    ...(search.decada !== undefined && {
-      since: search.decada,
-      until: search.decada + 9,
+    ...lists,
+    ...(state.awards !== undefined && {
+      awardStatus: asksNominees(state)
+        ? ('nominated' as const)
+        : ('won' as const),
     }),
-    ...(search.pais !== undefined && { country: search.pais }),
-    ...(search.idioma !== undefined && { language: search.idioma }),
     ...(search.nota !== undefined && { minRating: search.nota }),
     ...(search.votos !== undefined && { minVotes: search.votos }),
     ...((search.visto !== undefined || search.lista !== undefined) && {
@@ -222,9 +176,6 @@ export function browseRequestOf(
       seen: search.visto === 'sim' ? 'seen' : 'unseen',
     }),
     ...(search.lista !== undefined && { onWatchlist: true }),
-    ...(search.servico !== undefined && { services: servicesOf(search) }),
-    ...(search.curadoria !== undefined && { curatedList: search.curadoria }),
-    ...awardOf(search),
     ...(search.maior_nota !== undefined && { topRated: true }),
     sort: SORT_OF[search.ordem ?? 'votos'],
   }
@@ -241,6 +192,13 @@ export function galleryHref(search: GallerySearch): string {
   return text === '' ? GALLERY_PATH : `${GALLERY_PATH}?${text}`
 }
 
-/** How many filters the query turns on: not the kind nor the order. */
+/** How many filters the query turns on: each list value, and each other
+ * filter; not the kind nor the order. */
 export const filtersOn = (search: GallerySearch) =>
-  Object.keys(search).filter((key) => key !== 'tipo' && key !== 'ordem').length
+  Object.values(galleryListState(search)).reduce(
+    (n, values) => n + Object.keys(values).length,
+    0,
+  ) +
+  (['nota', 'votos', 'visto', 'lista', 'maior_nota'] as const).filter(
+    (key) => search[key] !== undefined,
+  ).length

@@ -10,6 +10,10 @@ import type { GallerySearch } from '#/content/gallery-search'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryScreen } from './gallery'
 
+vi.mock('#/content/gallery', () => ({
+  readGalleryCount: vi.fn<() => Promise<number>>(async () => 3),
+}))
+
 afterEach(cleanup)
 
 const OPTIONS: GalleryView['options'] = {
@@ -27,6 +31,7 @@ const OPTIONS: GalleryView['options'] = {
   curatedLists: [],
   awards: [],
   topRated: { size: 250, minVotes: 25000 },
+  tags: [],
 }
 
 const GALLERY: GalleryView = {
@@ -64,8 +69,8 @@ const nextPage = (state: { loading?: boolean; failed?: boolean } = {}) => ({
   failed: state.failed ?? false,
 })
 
-/** The filters form. jsdom has no media query: it always sees the phone's
- * closed sheet (a popover), so the form and its controls count as hidden. */
+/** The filters' plain form, in its closed disclosure before the script:
+ * hidden until "Filtros" opens it. */
 const filters = () =>
   screen.getByRole('search', { name: 'Filtros', hidden: true })
 
@@ -136,45 +141,6 @@ it('asks for the next page by “Mais filmes”, and has none on the last page',
   ).toBeNull()
 })
 
-it('has every filter in a GET form to the Galeria, with what the address says', () => {
-  render(
-    <GalleryScreen
-      gallery={GALLERY}
-      search={{ genero: 'Comedy', visto: 'nao', ordem: 'titulo' }}
-    />,
-  )
-  const form = filters()
-
-  expect(form.getAttribute('action')).toBe('/galeria')
-  expect(form.getAttribute('method')).toBe('get')
-  expect(within(form).getByLabelText('Gênero')).toHaveProperty(
-    'value',
-    'Comedy',
-  )
-  expect(within(form).getByLabelText('Ordem')).toHaveProperty('value', 'titulo')
-  expect(
-    within(form).getByRole('radio', { name: 'Não vi', hidden: true }),
-  ).toHaveProperty('checked', true)
-  for (const label of [
-    'Década',
-    'País',
-    'Idioma original',
-    'Nota mínima no IMDb',
-    'Votos no IMDb',
-  ])
-    expect(within(form).getByLabelText(label)).toBeTruthy()
-  expect(
-    within(form).getByRole('checkbox', {
-      name: 'Na minha lista',
-      hidden: true,
-    }),
-  ).toBeTruthy()
-  // How many filters are on, on the button that opens them on a phone.
-  expect(screen.getByRole('button', { name: 'Filtros · 2' }).textContent).toBe(
-    'Filtros · 2',
-  )
-})
-
 it('keeps a vote count the address asks for outside the choices', () => {
   render(<GalleryScreen gallery={GALLERY} search={{ votos: 500 }} />)
   const votes = within(filters()).getByLabelText('Votos no IMDb')
@@ -186,48 +152,6 @@ it('keeps a vote count the address asks for outside the choices', () => {
       hidden: true,
     }),
   ).toBeTruthy()
-})
-
-it('with the JavaScript, applies the filters at once', async () => {
-  const onSearch = vi.fn<(next: GallerySearch) => void>()
-  render(<GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />)
-  const form = filters()
-
-  await userEvent.selectOptions(within(form).getByLabelText('Gênero'), 'Drama')
-  expect(onSearch).toHaveBeenLastCalledWith({ genero: 'Drama' })
-  await userEvent.click(
-    within(form).getByRole('radio', { name: 'Não vi', hidden: true }),
-  )
-  expect(onSearch).toHaveBeenLastCalledWith({
-    genero: 'Drama',
-    visto: 'nao',
-  })
-})
-
-it('without the JavaScript, applies the filters by “Aplicar filtros” only', () => {
-  render(<GalleryScreen gallery={GALLERY} search={{}} />)
-  expect(
-    within(filters()).getByRole('button', {
-      name: 'Aplicar filtros',
-      hidden: true,
-    }),
-  ).toBeTruthy()
-  cleanup()
-
-  // With it, a change applies at once and the button says nothing more.
-  render(
-    <GalleryScreen
-      gallery={GALLERY}
-      search={{}}
-      onSearch={vi.fn<(next: GallerySearch) => void>()}
-    />,
-  )
-  expect(
-    within(filters()).queryByRole('button', {
-      name: 'Aplicar filtros',
-      hidden: true,
-    }),
-  ).toBeNull()
 })
 
 it('has “Os 250 de maior nota” among the shelves only, carried along by the form when on', () => {
@@ -253,50 +177,6 @@ it('has “Os 250 de maior nota” among the shelves only, carried along by the 
   expect(new FormData(form as HTMLFormElement).get('maior_nota')).toBe('sim')
 })
 
-it('has the Climas as chips, checked by the address, that narrow the Galeria at once', async () => {
-  const onSearch = vi.fn<(next: GallerySearch) => void>()
-  render(
-    <GalleryScreen
-      gallery={GALLERY}
-      search={{ clima: 'leve' }}
-      onSearch={onSearch}
-    />,
-  )
-  const form = filters()
-  const chip = (name: string) =>
-    within(form).getByRole('checkbox', { name, hidden: true })
-
-  expect(chip('leve')).toHaveProperty('checked', true)
-  expect(chip('conhecido')).toHaveProperty('checked', false)
-  await userEvent.click(chip('assustador'))
-  expect(onSearch).toHaveBeenLastCalledWith({ clima: 'leve,assustador' })
-  await userEvent.click(chip('leve'))
-  expect(onSearch).toHaveBeenLastCalledWith({ clima: 'assustador' })
-})
-
-it('keeps the control the Dono changed, and starts over when the address changes elsewhere', async () => {
-  const onSearch = vi.fn<(next: GallerySearch) => void>()
-  const { rerender } = render(
-    <GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />,
-  )
-  const genre = () => within(filters()).getByLabelText('Gênero')
-  const before = genre()
-
-  await userEvent.selectOptions(before, 'Drama')
-  rerender(
-    <GalleryScreen
-      gallery={GALLERY}
-      search={{ genero: 'Drama' }}
-      onSearch={onSearch}
-    />,
-  )
-  expect(genre()).toBe(before)
-
-  rerender(<GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />)
-  expect(genre()).not.toBe(before)
-  expect(genre()).toHaveProperty('value', '')
-})
-
 it('says when no film passes, with a way back to the whole Galeria', () => {
   render(
     <GalleryScreen
@@ -313,26 +193,6 @@ it('says when no film passes, with a way back to the whole Galeria', () => {
       .map((link) => link.getAttribute('href')),
   ).toEqual(['/galeria', '/galeria'])
   expect(screen.getByText('0 filmes')).toBeTruthy()
-})
-
-it('has the streaming services as chips, checked by the address (#559)', async () => {
-  const onSearch = vi.fn<(next: GallerySearch) => void>()
-  render(
-    <GalleryScreen
-      gallery={GALLERY}
-      search={{ servico: '8' }}
-      onSearch={onSearch}
-    />,
-  )
-  const chip = (name: string) =>
-    within(filters()).getByRole('checkbox', { name, hidden: true })
-
-  expect(chip('Netflix')).toHaveProperty('checked', true)
-  await userEvent.click(chip('Disney+'))
-  expect(onSearch).toHaveBeenLastCalledWith({ servico: '8,337' })
-  expect(
-    within(filters()).getByText('Dados de onde assistir: JustWatch.'),
-  ).toBeTruthy()
 })
 
 describe('under a streaming service (#559)', () => {
@@ -473,14 +333,13 @@ describe('Filmes / Séries (#531)', () => {
         .getByRole('link', { name: 'Séries' })
         .getAttribute('aria-current'),
     ).toBe('page')
-    await userEvent.selectOptions(
-      within(filters()).getByLabelText('Gênero'),
-      'Drama',
-    )
-    expect(onSearch).toHaveBeenLastCalledWith({
-      tipo: 'serie',
-      genero: 'Drama',
-    })
+    // The band's word for the sheet's button is the page's kind.
+    await userEvent.click(screen.getByRole('button', { name: /^Filtros/ }))
+    expect(
+      screen.getByRole('dialog', { name: 'Filtros' }).querySelector('footer')
+        ?.textContent,
+    ).toMatch(/séries|Contando/)
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
     await userEvent.click(within(kinds()).getByRole('link', { name: 'Filmes' }))
     expect(onSearch).toHaveBeenLastCalledWith({})
   })

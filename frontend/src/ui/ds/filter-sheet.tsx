@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from './button'
+import { TextField } from './field'
 import { cx } from './cx'
 import { FILTER_SHEET } from './filter-sheet.copy'
 import {
@@ -28,6 +29,50 @@ export type FilterGroup = {
   id: string
   title: string
   options: readonly FilterOption[]
+  /** A line under the title: what the group counts, a source. */
+  hint?: string
+  /** A group too large to list (people, tags): a field that finds values
+   * as she types, shown as chips under it. */
+  search?: {
+    label: string
+    find: (text: string) => Promise<readonly FilterOption[]>
+  }
+}
+
+/** How long the search waits after the last key. */
+const SEARCH_DELAY = 250
+
+/** The values `find` gives for what she typed, the ones the group lists
+ * left out; none under two letters. */
+function useFound(
+  search: FilterGroup['search'],
+  listed: readonly FilterOption[],
+) {
+  const [text, setText] = useState('')
+  const [found, setFound] = useState<{
+    text: string
+    options: readonly FilterOption[]
+  } | null>(null)
+  const asked = text.trim()
+  useEffect(() => {
+    if (search === undefined || asked.length < 2) return
+    const stale = new AbortController()
+    const timer = setTimeout(() => {
+      search.find(asked).then(
+        (options) => {
+          if (!stale.signal.aborted) setFound({ text: asked, options })
+        },
+        () => undefined,
+      )
+    }, SEARCH_DELAY)
+    return () => {
+      stale.abort()
+      clearTimeout(timer)
+    }
+  }, [search, asked])
+  const known = new Set(listed.map((o) => o.value))
+  const shown = asked.length >= 2 && found?.text === asked ? found.options : []
+  return { text, setText, found: shown.filter((o) => !known.has(o.value)) }
 }
 
 /** How many chips a long group shows before "Ver todos". */
@@ -37,12 +82,15 @@ function GroupSection({
   group,
   filters,
   onChange,
+  onFound,
 }: {
   group: FilterGroup
   filters: FilterState
   onChange: (filters: FilterState) => void
+  onFound?: (group: string, option: FilterOption) => void
 }) {
   const [all, setAll] = useState(false)
+  const search = useFound(group.search, group.options)
   const on = activeCount(filters, group.id)
   const long = group.options.length > GROUP_PREVIEW
   // A value that is on stays in view even when the group is folded.
@@ -76,6 +124,9 @@ function GroupSection({
           </Button>
         )}
       </div>
+      {group.hint && (
+        <p className="-mt-2 mb-3 text-caption text-fg-2">{group.hint}</p>
+      )}
       <div className="flex flex-wrap gap-2">
         {shown.map((option) => (
           <TriChip
@@ -87,6 +138,35 @@ function GroupSection({
           />
         ))}
       </div>
+      {group.search && (
+        <div className="mt-3 flex flex-col gap-2">
+          <TextField
+            type="search"
+            icon="search"
+            label={group.search.label}
+            hideLabel
+            placeholder={group.search.label}
+            value={search.text}
+            onChange={(event) => search.setText(event.target.value)}
+          />
+          {search.found.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {search.found.map((option) => (
+                <TriChip
+                  key={option.value}
+                  label={option.label}
+                  count={option.count}
+                  state="none"
+                  onCycle={() => {
+                    onFound?.(group.id, option)
+                    onChange(cycle(filters, group.id, option.value))
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {long && (
         <Button
           variant="quiet"
@@ -112,6 +192,8 @@ export function FilterSheet({
   resultCount,
   noun = { one: 'filme', many: 'filmes' },
   onApply,
+  onFound,
+  extra,
 }: {
   open: boolean
   onClose: () => void
@@ -120,8 +202,15 @@ export function FilterSheet({
   onChange: (filters: FilterState) => void
   /** How many results the filters leave; `null` while it is counted. */
   resultCount: number | null
-  noun?: { one: string; many: string }
+  /** The results' word; `none` when "Nenhum" does not fit it. */
+  noun?: { one: string; many: string; none?: string }
   onApply: () => void
+  /** A value a group's search found and she tapped: the parent adds it
+   * to the group's options, to keep its name. */
+  onFound?: (group: string, option: FilterOption) => void
+  /** What the screen filters besides the lists (an order, a minimum),
+   * above the groups. */
+  extra?: ReactNode
 }) {
   const none = activeCount(filters) === 0
   return (
@@ -162,6 +251,7 @@ export function FilterSheet({
       <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-2">
         {FILTER_SHEET.hint}
       </p>
+      {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
       <div className={cx('divide-y divide-line')}>
         {groups.map((group) => (
           <GroupSection
@@ -169,6 +259,7 @@ export function FilterSheet({
             group={group}
             filters={filters}
             onChange={onChange}
+            onFound={onFound}
           />
         ))}
       </div>
