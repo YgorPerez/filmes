@@ -21,6 +21,10 @@ const displayName = (type: 'region' | 'language', code: string) => {
   }
 }
 
+/** "no Letterboxd", "no TV Time", "no CSV notas.csv", "na Netflix". */
+const sourceIn = (source: string) =>
+  source === 'Netflix' ? `na ${source}` : `no ${source}`
+
 const names = (people: readonly string[]) =>
   people.length === 1
     ? people[0]
@@ -35,9 +39,19 @@ export const QUEUE = {
   unavailable:
     'Não deu para abrir a fila: o site está com um problema, e ele ficou registrado no log do servidor.',
   empty: 'Nenhum filme esperando. Tudo resolvido.',
-  /** What waits on the film: whose taste it goes to. */
-  stake: (people: readonly string[]) =>
-    `Conta no gosto de ${names(people)} quando você resolver.`,
+  /** What waits on the film: whose taste it goes to, "seu" for the
+   * logged-in Pessoa (`you`) and the others by name (#932). */
+  stake: (people: readonly string[], you: boolean) =>
+    you
+      ? people.length === 0
+        ? 'Conta no seu gosto quando você resolver.'
+        : `Conta no seu gosto e no de ${names(people)} quando você resolver.`
+      : `Conta no gosto de ${names(people)} quando você resolver.`,
+  /** The Nota the file gave (#932): "Nota 8 no Letterboxd", with the
+   * name before it when the film is in more than one Pessoa's file. */
+  rating: (rating: number, source: string, who: string | null) =>
+    `${who === null ? '' : `${who}: `}Nota ${rating} ${sourceIn(source)}`,
+  you: 'Você',
   candidates: 'Pode ser um destes',
   pick: 'É este',
   pickLabel: (title: string, detail: string | null) =>
@@ -83,10 +97,22 @@ export const QUEUE = {
   film: 'Link ou ID do filme',
   filmHint: 'do IMDb (tt…) ou do TMDB',
   discard: 'Tirar da fila',
-  /** The reasons, one button each: what the engine records. */
+  /** What both reasons do, said once over them (#932). */
+  discardLead:
+    'Os dois tiram o filme da fila sem contar a Nota, para todas as Pessoas que o têm. Desfazer traz de volta.',
+  /** The reasons, one button each: what the engine records, and what each
+   * one is for (#932). */
   reasons: [
-    { value: 'não é filme', label: 'Não é filme' },
-    { value: 'ignorar', label: 'Não quero contar' },
+    {
+      value: 'não é filme',
+      label: 'Não é filme',
+      hint: 'É série, episódio, show ou outra coisa que não é um filme.',
+    },
+    {
+      value: 'ignorar',
+      label: 'Não quero contar',
+      hint: 'É filme, mas você prefere que ele fique fora do gosto.',
+    },
   ],
   reasonLabel: (reason: string, title: string) => `${reason}: ${title}`,
   reprocess: 'Procurar de novo',

@@ -9,7 +9,7 @@ import {
 } from './import-action'
 
 /** The import page's query, as its routes keep it: what the last form
- * did (`feito`, with `novos`, `notas`, `vistos`, `mudaram`, `mudou`,
+ * did (`feito`, with `novos` (a removal's Fatos out, #932), `notas`, `vistos`, `mudaram`, `mudou`,
  * `iguais`, `lista`, `fora`, Trakt's `series`, `episodios` and `semseries`
  * (the shows that did not come), and Netflix's `seriesfora` (the series
  * episodes left out)) or why not (`erro`, with the form it came from in
