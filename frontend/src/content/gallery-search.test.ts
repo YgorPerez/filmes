@@ -1,6 +1,10 @@
 // The Galeria's address (#556): every filter lives in the query, so a
 // filtered Galeria is a link; what the query says becomes the engine's
 // request, and the links of the page rebuild the query.
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+} from '@tanstack/react-router'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   browseRequestOf,
@@ -25,7 +29,7 @@ describe('gallerySearch', () => {
       }),
     ).toEqual({
       genero: 'Drama',
-      decada: '1990',
+      decada: 1990,
       pais: 'Q155',
       idioma: 'Q5146',
       nota: 7.5,
@@ -214,6 +218,18 @@ describe('the shelves (#658)', () => {
   })
 })
 
+describe('the address the router writes (#1040)', () => {
+  it('writes one decade or one service plainly, and reads it back the same', () => {
+    const search = gallerySearch({ decada: '1990', servico: '8' })
+    const written = defaultStringifySearch(search)
+    expect(written).toBe('?decada=1990&servico=8')
+    expect(gallerySearch(defaultParseSearch(written))).toEqual(search)
+    expect(defaultStringifySearch(gallerySearch({ decada: '1990,2000' }))).toBe(
+      '?decada=1990%2C2000',
+    )
+  })
+})
+
 describe('include and exclude (#989)', () => {
   it('reads each list filter twice, what to include and what to exclude', () => {
     const search = gallerySearch({
@@ -231,8 +247,8 @@ describe('include and exclude (#989)', () => {
       genero: 'Drama,Comedy',
       'sem-genero': 'Horror',
       'sem-clima': 'tenso',
-      'sem-decada': '1980',
-      'sem-servico': '8',
+      'sem-decada': 1980,
+      'sem-servico': 8,
       tag: 'heist',
       com: 'Q1',
       'sem-com': 'Q2',

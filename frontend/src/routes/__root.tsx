@@ -14,6 +14,7 @@ import icon from '#/ui/favicon.svg?url'
 import { ownerQuery } from '#/content/owner'
 import { NotFound } from '#/ui/lost'
 import { useClientLinks } from '#/ui/client-links'
+import { useTrackCameFrom } from '#/ui/came-from'
 import { useServiceWorker } from '#/ui/service-worker'
 import { OutsideShell } from '#/ui/outside-shell'
 import { titleOf } from '#/ui/page-title'
@@ -84,6 +85,7 @@ function RootNotFound() {
 function Root() {
   useServiceWorker()
   useClientLinks()
+  useTrackCameFrom()
   return (
     <html lang="pt-BR">
       <head>

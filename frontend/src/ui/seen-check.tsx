@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { SeenCheckFilm, SeenCheckPerson } from '@filmes/engine'
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
+import { Icon } from './kit/icon'
 import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 
@@ -214,6 +215,28 @@ export function SeenCheck({
 }) {
   const asked = people.filter((p) => p.films.length > 0)
   if (asked.length === 0) return null
+  const grids = asked.map((person) => (
+    <PersonGrid
+      key={person.person}
+      person={person}
+      action={action}
+      fields={fields}
+      named={!self}
+      // Folded once already on the Cartaz: one Presente's grid opens with
+      // the line (#1036).
+      open={failed || (!self && asked.length === 1)}
+      kind={kind}
+    />
+  ))
+  if (!self)
+    return (
+      <FoldedSeenCheck
+        asked={asked}
+        failed={failed}
+        kind={kind}
+        grids={grids}
+      />
+    )
   return (
     <section
       aria-labelledby="quem-ja-viu"
@@ -226,17 +249,54 @@ export function SeenCheck({
         {SEEN_CHECK.lead(self, kind)}
       </p>
       {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
-      {asked.map((person) => (
-        <PersonGrid
-          key={person.person}
-          person={person}
-          action={action}
-          fields={fields}
-          named={!self}
-          open={failed}
-          kind={kind}
-        />
-      ))}
+      {grids}
+    </section>
+  )
+}
+
+/** Quem já viu? on the Cartaz (#1036): one line above the films, "Quem já
+ * viu? Teo e Iara têm filmes para marcar", that opens to the lead and each
+ * Presente's grid. Open when the last post failed. */
+function FoldedSeenCheck({
+  asked,
+  failed,
+  kind,
+  grids,
+}: {
+  asked: ReadonlyArray<SeenCheckPerson>
+  failed: boolean
+  kind: TitleKind
+  grids: ReactNode
+}) {
+  return (
+    <section aria-label={SEEN_CHECK.title}>
+      <details
+        open={failed}
+        className="group/seen rounded-md border border-line bg-raised px-lg"
+      >
+        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 text-pretty">
+            <span className="font-bold text-fg">{SEEN_CHECK.title}</span>{' '}
+            <span className="text-fg-2">
+              {SEEN_CHECK.folded(
+                asked.map((p) => p.name),
+                kind,
+              )}
+            </span>
+          </span>
+          <Icon
+            name="plus"
+            className="size-[18px] shrink-0 text-fg-2 transition-transform group-open/seen:rotate-45 motion-reduce:transition-none"
+          />
+        </summary>
+        <div className="flex flex-col gap-lg pb-lg">
+          <p className="max-w-[60ch] text-pretty text-fg-2">
+            {SEEN_CHECK.lead(false, kind)}
+          </p>
+          {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
+          {grids}
+        </div>
+      </details>
     </section>
   )
 }

@@ -5,7 +5,7 @@ import type { ShowsView } from '#/platform/show-progress'
 import type { HomeShelves } from '#/platform/shelves'
 import { Ask, Guide, Latest, NoSession } from './home-parts'
 import { isGuiding } from './setup-steps'
-import { Shelves, ShelvesLoading } from './shelves'
+import { Shelves, ShelvesLoading, type ShelvesGoal } from './shelves'
 import { ShowProgress } from './show-progress'
 import { StaleSessions } from './stale-sessions'
 
@@ -19,8 +19,14 @@ import { StaleSessions } from './stale-sessions'
 // ends it with the list of what lives under Hoje (`TodayMore`, #987).
 
 /** The shelves once the engine has ranked them. */
-function LoadedShelves({ shelves }: { shelves: Promise<HomeShelves> }) {
-  return <Shelves shelves={use(shelves)} />
+function LoadedShelves({
+  shelves,
+  goal,
+}: {
+  shelves: Promise<HomeShelves>
+  goal: ShelvesGoal | null
+}) {
+  return <Shelves shelves={use(shelves)} goal={goal} />
 }
 
 /** The home page, for the Dono who is logged in. `shelves` come later
@@ -54,7 +60,10 @@ export function Home({
       {reminder}
       {shelves && (
         <Suspense fallback={<ShelvesLoading />}>
-          <LoadedShelves shelves={shelves} />
+          <LoadedShelves
+            shelves={shelves}
+            goal={setup && { ratings: setup.ratings, needed: setup.needed }}
+          />
         </Suspense>
       )}
       {home.latest ? (

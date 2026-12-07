@@ -141,3 +141,38 @@ test('she sees whom she follows on the film and logs it in her Diário', async (
     page.getByRole('button', { name: 'Registrar', exact: true }),
   ).toBeVisible()
 })
+
+// #1039: what she does in the Galeria's sheet is on the page "Abrir
+// página" opens, though that page was read ahead while the sheet was up,
+// and its way back says the Galeria and goes there.
+test('an action in the Galeria sheet shows on the page it opens, which goes back to the Galeria', async ({
+  page,
+}, info) => {
+  const project = info.project.name
+  const email = `folha-${project}@example.org`
+  await addOwner(`Folha ${project}`, email)
+  await loginAs(page, email)
+  await page.goto('/galeria')
+  await page
+    .getByRole('link', { name: 'Pequenos Milagres (2019)' })
+    .first()
+    .click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('link', { name: 'Abrir página' })).toBeVisible()
+  await sheet.getByRole('button', { name: 'Quero ver' }).click()
+  await expect(sheet.getByRole('status')).toHaveText('Na sua lista para ver.')
+  await sheet.getByRole('link', { name: 'Abrir página' }).click()
+
+  await expect(page).toHaveURL(/\/filme\/tt9000601$/)
+  const you = page.getByRole('region', { name: 'Você e este filme' })
+  await expect(
+    you.getByRole('link', { name: 'Nova Sessão parecida com este' }).first(),
+  ).toBeVisible()
+  await expect(you.getByRole('button', { name: 'Quero ver' })).toHaveCount(0)
+  await snap(page, info, 'filme-depois-da-folha')
+
+  const back = page.locator('a[data-back]')
+  await expect(back).toHaveText('Galeria')
+  await back.click()
+  await expect(page).toHaveURL(/\/galeria$/)
+})

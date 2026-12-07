@@ -88,6 +88,7 @@ function ProfileRoute() {
           profile={profile}
           diary={page.diary}
           more={list}
+          own={viewer === profile.handle}
           lists={
             page.lists.length === 0 ? undefined : (
               <ProfileLists

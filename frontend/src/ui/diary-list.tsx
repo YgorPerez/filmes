@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 import { diaryHref } from '#/content/diary-form'
 import { diaryEntryPath } from '#/content/reaction-form'
+import { filmPath } from '#/content/releases-address'
 import { DIARY } from './diary.copy'
 import { DiaryEntryForm, type DiaryEntryValues } from './diary-entry-form'
 import { shortDate } from './dates'
@@ -11,7 +12,8 @@ import { ITEM_ROW, ItemBody, Meta } from './person-parts'
 
 // Her Diário (#593): the entries, newest first, each with its day, its
 // Nota, whether it was a Revisão and whether only she sees it, then the
-// Resenha, folded behind "Mostrar spoiler" when it has one. Editar opens
+// Resenha, folded behind "Mostrar spoiler" when it has one. The title opens
+// the film's page (#1039). Editar opens
 // the entry's form in its place. The list grows as it scrolls (#895): the
 // next page comes as its end nears the screen, "Mais entradas" asks for it
 // by hand, and Editar keeps the pages read (`onEdit`).
@@ -117,7 +119,12 @@ function Entry({
         </>
       }
     >
-      <span className="font-semibold">{entry.title}</span>
+      <a
+        href={filmPath(entry.film)}
+        className="self-start font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+      >
+        {entry.title}
+      </a>
       <Meta
         parts={[
           entry.watched === null

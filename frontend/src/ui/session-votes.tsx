@@ -61,13 +61,13 @@ import { placed, resting, useSwipe, useThrow, type Vote } from './vote-swipe'
 // the one that counts.
 
 /** The form field each answer posts in. */
-const FIELD: Readonly<Record<Vote, string>> = {
+const FIELD = {
   yes: 'sim',
   no: 'nao',
   like: 'gostei',
   dislike: 'naogostei',
   never: 'nuncamais',
-}
+} as const satisfies Record<Vote, string>
 
 const isSeen = (vote: Vote | undefined) => vote === 'like' || vote === 'dislike'
 
@@ -299,6 +299,12 @@ type CardStepProps = {
   /** She saw it and would rewatch it (#401). */
   rewatch: boolean
   onRewatch: (on: boolean) => void
+  /** What the last post did, said on the deck, which covers the page's
+   * header (#1038). */
+  status?: ReactNode
+  /** Before the JavaScript, the deck's address with her answers so far
+   * (#1038): each card's button asks for it again, on the next card. */
+  again: string | null
 }
 
 /** The deck's own state: the sheet open, Sair asking, her first Voto
@@ -417,6 +423,8 @@ function CardStep({
   said,
   rewatch,
   onRewatch,
+  status,
+  again,
   ...top
 }: CardStepProps) {
   const { state, toss, swipe } = useCardStep(film, cast)
@@ -432,6 +440,11 @@ function CardStep({
             state,
           })}
         />
+        {status && (
+          <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-4">
+            {status}
+          </div>
+        )}
         {/* While Sair asks, the deck waits, and looks it (round 5). */}
         <DeckStage
           film={film}
@@ -447,6 +460,7 @@ function CardStep({
           cast={toss.fling}
           busy={toss.leaving}
           quitting={quitting}
+          post={{ film: film.id, again: top.place < top.total ? again : null }}
         />
       </DeckDialog>
       {sheet && (
@@ -469,23 +483,32 @@ function CardStep({
   )
 }
 
-/** The round buttons, under the stage. */
+/** The round buttons, under the stage. Before the JavaScript (#1038), on
+ * the last card each one posts her Votos with its own; on another, it
+ * asks for the deck again (`again`) with her answers so far in the query,
+ * and the deck opens on the next card: nothing is sent before the end,
+ * as with the JavaScript. */
 function DeckButtons({
   cast,
   busy,
   quitting,
+  post,
 }: {
   cast: (vote: Vote) => void
   busy: boolean
   quitting: boolean
+  post: Post
 }) {
+  const live = useHydrated()
   return (
     <div className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe">
+      {!live && post.again && <AgainFields again={post.again} />}
       <VoteButtons
         labelled
         cast={cast}
         busy={busy || quitting}
         dim={quitting}
+        post={post}
       />
     </div>
   )
@@ -570,7 +593,8 @@ function DeckDialog({
       // Esc closes the sheet over it, never the deck.
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
-      className="m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-raised p-0 text-fg"
+      // Before the JavaScript opens it, it still covers the page (#1038).
+      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-raised p-0 text-fg"
     >
       <p role="status" className="sr-only">
         {said}
@@ -660,12 +684,15 @@ function DeckBar({
   exit: { href: string; voted: boolean; ask: () => void } | null
   help: { open: boolean; toggle: () => void } | null
 }) {
+  // Before the JavaScript (#1038), Sair cannot ask first, so it is a plain
+  // link, and the browser's back takes an answer back.
+  const live = useHydrated()
   return (
     <div className="mx-auto flex w-full max-w-page items-center gap-xs px-4 pt-top-safe">
-      {exit && <DeckExit {...exit} />}
+      {exit && <DeckExit {...exit} voted={exit.voted && live} />}
       <DeckPlace place={place} total={total} voter={voter} />
       {help && <HelpButton {...help} />}
-      {back && (
+      {back && live && (
         <button
           type="button"
           onClick={back.undo}
@@ -845,13 +872,43 @@ type VoteCardsProps = {
   /** Where her swipe in progress is kept across a reload (#967), until
    * she sends; null keeps nothing. */
   draft?: string | null
+  /** What the last post did, said over the cards (`CardStep`). */
+  status?: ReactNode
+  /** Before the JavaScript, the deck's address each card asks for again
+   * (#1038), and her answers so far, which it came with. */
+  again?: string | null
+  answered?: ReadonlyMap<string, Vote>
+}
+
+/** Her answers the deck's address came with (#1038), from the first card
+ * on, up to the first card without one. */
+function answeredSoFar(
+  films: readonly Film[],
+  answered: ReadonlyMap<string, Vote>,
+): Vote[] {
+  const votes: Vote[] = []
+  for (const film of films) {
+    const vote = answered.get(film.id)
+    if (!vote) break
+    votes.push(vote)
+  }
+  return votes
 }
 
 /** The deck's state: her votes, her Ordem, her reveria and the step she
  * is on. */
-function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
+function useDeck(
+  deck: VoteDeck,
+  revote: boolean,
+  draft: string | null,
+  answered: ReadonlyMap<string, Vote>,
+) {
   const { films, standing, kept } = deckParts(deck, revote)
-  const voting = useVotes(films, kept, draft)
+  const voting = useVotes(
+    films,
+    answered.size > 0 ? answeredSoFar(films, answered) : kept,
+    draft,
+  )
   const { votes, say, film, recap, change } = voting
   const order = useOrder({
     deck,
@@ -867,6 +924,8 @@ function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
   return { films, standing, voting, order, step, rewatch }
 }
 
+const NONE_ANSWERED: ReadonlyMap<string, Vote> = new Map()
+
 export function VoteCards({
   deck,
   revote = false,
@@ -877,11 +936,15 @@ export function VoteCards({
   exit = null,
   voter = null,
   draft = null,
+  status,
+  again = null,
+  answered = NONE_ANSWERED,
 }: VoteCardsProps) {
   const { films, standing, voting, order, step, rewatch } = useDeck(
     deck,
     revote,
     draft,
+    answered,
   )
   const { votes, film } = voting
   return (
@@ -916,6 +979,8 @@ export function VoteCards({
             exit={exit}
             voter={voter}
             rewatch={rewatch}
+            status={status}
+            again={again}
           />
         ) : (
           <AfterCards
@@ -942,6 +1007,8 @@ function DeckCard({
   exit,
   voter,
   rewatch,
+  status,
+  again,
 }: {
   film: Film
   films: readonly Film[]
@@ -950,6 +1017,8 @@ function DeckCard({
   exit: string | null
   voter: Voter | null
   rewatch: ReturnType<typeof useRewatch>
+  status: ReactNode
+  again: string | null
 }) {
   const { votes, heading, cast, back, said } = voting
   return (
@@ -968,6 +1037,8 @@ function DeckCard({
       said={said}
       rewatch={rewatch.films.has(film.id)}
       onRewatch={(on) => rewatch.set(film.id, on)}
+      status={status}
+      again={again}
     />
   )
 }
@@ -1056,36 +1127,59 @@ const BUTTONS = [
   },
 ] as const
 
+/** The card a deck's button answers before the JavaScript, and, but on
+ * the last card, the deck's address it asks for again. */
+type Post = { film: string; again: string | null }
+
+/** The query of the deck's address, as the form's own fields: a GET
+ * form drops its action's query. */
+function AgainFields({ again }: { again: string }) {
+  const query = new URLSearchParams(again.split('?')[1] ?? '')
+  return [...query].map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ))
+}
+
 /** The four round buttons, named by what they answer; in the sheet, where
  * no rule shows, with their word under them (`labelled`). Before the page
- * hydrates they do nothing, so they wait disabled: a tap then would be
- * lost; so do they while a card flies (`busy`). */
+ * hydrates, the deck's post their Voto on the card (`post`, #1038) and the
+ * sheet's wait disabled: a tap then would be lost; they wait while a card
+ * flies too (`busy`). */
 function VoteButtons({
   cast,
   busy = false,
   dim = false,
   labelled = false,
+  post,
 }: {
   cast: (vote: Vote) => void
   busy?: boolean
   /** Waiting for longer than a card's flight: they look off too. */
   dim?: boolean
   labelled?: boolean
+  post?: Post
 }) {
   const live = useHydrated()
+  const plain = !live && post !== undefined
   return (
     <div className="flex items-start justify-center gap-lg">
       {BUTTONS.map((button) => (
         <button
           key={button.vote}
-          type="button"
-          disabled={!live || busy}
-          onClick={() => cast(button.vote)}
+          type={plain ? 'submit' : 'button'}
+          {...(plain && { name: FIELD[button.vote], value: post.film })}
+          {...(plain &&
+            post.again && {
+              formMethod: 'get',
+              formAction: post.again.split('?')[0],
+            })}
+          disabled={!plain && (!live || busy)}
+          onClick={plain ? undefined : () => cast(button.vote)}
           aria-label={labelled ? undefined : button.label}
           className="flex w-16 cursor-pointer flex-col items-center gap-xs text-caption leading-tight text-fg disabled:cursor-default"
         >
           <span
-            className={`grid place-items-center rounded-full border border-fg/15 bg-fg/8 ${button.look} ${live && !dim ? '' : 'opacity-60'}`}
+            className={`grid place-items-center rounded-full border border-fg/15 bg-fg/8 ${button.look} ${(live || plain) && !dim ? '' : 'opacity-60'}`}
           >
             <Icon
               name={button.icon}
@@ -1447,7 +1541,7 @@ type VoteSearch = {
   erro?: VoteRefusal | undefined
   mudar?: boolean | undefined
   fora?: string | undefined
-}
+} & Partial<Record<(typeof FIELD)[Vote], string[] | undefined>>
 
 /** The post of the Votos: `retry` once a write failed that a new try may
  * fix; `lost`, the post that did not reach the server. A failed redo still needs a fresh deck: the server already counted
@@ -1529,6 +1623,15 @@ function useHeldDeck(deck: VoteDeck | null, voting: boolean, mudar: boolean) {
   return voting ? held.deck : deck
 }
 
+/** Her answers so far in the deck's query, by film (#1038). */
+function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
+  return new Map(
+    (Object.keys(FIELD) as Vote[]).flatMap((vote) =>
+      (search[FIELD[vote]] ?? []).map((film) => [film, vote] as const),
+    ),
+  )
+}
+
 type VoteScreenProps = {
   deck: VoteDeck | null
   search: VoteSearch
@@ -1563,6 +1666,14 @@ export function VoteScreen({
   }
   const screen = screenOf(deck, search, failed)
   const sent = Boolean(feito) && !failed
+  const status =
+    (sent && feito) || refusal || lost ? (
+      <>
+        {sent && feito && <Notice>{VOTES.notices[feito]}</Notice>}
+        {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
+        <PostFailed failed={lost} />
+      </>
+    ) : null
   const header = (step: Step) => (
     <>
       <h1
@@ -1575,9 +1686,7 @@ export function VoteScreen({
             ? VOTES.rankPage
             : screenTitle(screen, deck, sent, erro)}
       </h1>
-      {sent && feito && <Notice>{VOTES.notices[feito]}</Notice>}
-      {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
-      <PostFailed failed={lost} />
+      {status}
     </>
   )
   const voting = screen === 'vote' && deck !== null
@@ -1605,6 +1714,9 @@ export function VoteScreen({
                   ? draftKey(link.sessao, link.presente, mudar)
                   : null
               }
+              status={status}
+              again={votePath('votar', link, mudar ? { mudar: true } : {})}
+              answered={answeredOf(search)}
             />
           )}
           {screen === 'results' && deck && (

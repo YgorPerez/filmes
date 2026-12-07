@@ -19,11 +19,15 @@ import { TriChip } from './tri-chip'
 // Clima, tag, country, language, decade, streaming service, prize, curated
 // list, person) on the whole screen, as three-state chips. Several values
 // at once in each group, each included or excluded; the footer's button
-// says how many results the filters leave, live, and shows them. "Limpar
-// tudo" in the header, "Limpar" beside each group that has something on.
-// A long group shows its first values and opens the rest in place.
+// says how many results the filters leave, live, and shows them, with the
+// rule of the taps right over it, in view wherever she scrolled (#1040).
+// "Limpar tudo" in the header, "Limpar" beside each group that has
+// something on. A long group shows its first values and opens the rest in
+// place. The chips carry no count of their own: one counted over the
+// whole Catálogo disagreed with the button's, which counts the selection
+// (#1040).
 
-export type FilterOption = { value: string; label: string; count?: number }
+export type FilterOption = { value: string; label: string }
 
 export type FilterGroup = {
   id: string
@@ -31,6 +35,9 @@ export type FilterGroup = {
   options: readonly FilterOption[]
   /** A line under the title: what the group counts, a source. */
   hint?: string
+  /** The count leaves the group out (the streaming services, asked film
+   * by film): with a value on, the button says "até". */
+  uncounted?: boolean
   /** A group too large to list (people, tags): a field that finds values
    * as she types, shown as chips under it. */
   search?: {
@@ -132,7 +139,6 @@ function GroupSection({
           <TriChip
             key={option.value}
             label={option.label}
-            count={option.count}
             state={stateOf(filters, group.id, option.value)}
             onCycle={() => onChange(cycle(filters, group.id, option.value))}
           />
@@ -155,7 +161,6 @@ function GroupSection({
                 <TriChip
                   key={option.value}
                   label={option.label}
-                  count={option.count}
                   state="none"
                   onCycle={() => {
                     onFound?.(group.id, option)
@@ -194,6 +199,7 @@ export function FilterSheet({
   onApply,
   onFound,
   extra,
+  use = false,
 }: {
   open: boolean
   onClose: () => void
@@ -211,8 +217,14 @@ export function FilterSheet({
   /** What the screen filters besides the lists (an order, a minimum),
    * above the groups. */
   extra?: ReactNode
+  /** The sheet fills a form (Nova Sessão), where nothing is shown yet:
+   * the button says "Usar filtros". */
+  use?: boolean
 }) {
   const none = activeCount(filters) === 0
+  const upTo = groups.some(
+    (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
+  )
   return (
     <Sheet
       open={open}
@@ -229,28 +241,30 @@ export function FilterSheet({
         </Button>
       }
       footer={
-        <Button
-          size="lg"
-          disabled={resultCount === 0}
-          aria-busy={resultCount === null}
-          onClick={onApply}
-        >
-          <span aria-live="polite">
-            {resultCount === null ? (
-              <>
-                <span className="sr-only">{FILTER_SHEET.counting}</span>
-                <Skeleton className="inline-block h-4 w-40 bg-on-brand/30 align-middle" />
-              </>
-            ) : (
-              FILTER_SHEET.apply(resultCount, noun)
-            )}
-          </span>
-        </Button>
+        <div className="flex flex-col gap-2">
+          <p className="text-center text-caption text-fg-2">
+            {FILTER_SHEET.hint}
+          </p>
+          <Button
+            size="lg"
+            disabled={resultCount === 0}
+            aria-busy={resultCount === null}
+            onClick={onApply}
+          >
+            <span aria-live="polite">
+              {resultCount === null ? (
+                <>
+                  <span className="sr-only">{FILTER_SHEET.counting}</span>
+                  <Skeleton className="inline-block h-4 w-40 bg-on-brand/30 align-middle" />
+                </>
+              ) : (
+                FILTER_SHEET.apply(resultCount, noun, { use, upTo })
+              )}
+            </span>
+          </Button>
+        </div>
       }
     >
-      <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-fg-2">
-        {FILTER_SHEET.hint}
-      </p>
       {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
       <div className={cx('divide-y divide-line')}>
         {groups.map((group) => (

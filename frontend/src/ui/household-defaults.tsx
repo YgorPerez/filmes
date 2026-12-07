@@ -4,19 +4,23 @@ import type {
 } from '#/content/household-defaults'
 import { householdDefaultsPath } from '#/content/household-defaults'
 import { MAX_CHILD_AGE } from '#/content/session-request'
-import type { PanelSlider } from '@filmes/engine'
 import { useState } from 'react'
 import type { DefaultsChoices } from '#/platform/household-defaults'
-import { SliderRow } from './dj-panel-parts'
+import { chipMoods, DjPanel, PanelButton, usePanel } from './dj-panel'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { buttonClass } from './ds/button'
+import { FilterFields } from './ds/filter-fields'
+import { FILTER_SHEET } from './ds/filter-sheet.copy'
+import { cycle, type FilterState } from './ds/filter-state'
+import { TriChip } from './ds/tri-chip'
+import { useHydrated } from './kit/fetch-form'
 import { FoldRow } from './kit/fold-row'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
 import { SelectField, TextField } from './person-parts'
 import { ONLY_OURS } from './only-ours.copy'
-import { presetSummary } from './preset-summary'
+import { movedSteps, presetSummary } from './preset-summary'
 import { SESSIONS } from './sessions.copy'
 
 // A Casa's Padrões (#489), a section of the Casa page: what a Session started
@@ -25,7 +29,11 @@ import { SESSIONS } from './sessions.copy'
 // it reads that form; the Painel's sliders too (#505), each at the Casa's
 // step, so a Session started from the Casa starts its Painel there. Só o
 // que temos (#500) shows once the Casa has Serviços, or is already a
-// default: it takes the Casa's.
+// default: it takes the Casa's. The Climas are one row of three-state
+// chips (#1040): included is a Clima the Session starts with, excluded is
+// "Nada de"; before the script, each its two boxes. The Painel is Nova
+// Sessão's: "Ajustar o Painel" with the steps off the default beside it,
+// a sheet on a phone.
 
 const copy = HOUSEHOLD_DEFAULTS
 const form = SESSIONS.form
@@ -44,39 +52,80 @@ const CHILD_OPTIONS = [
 const text = (value: number | string | undefined) =>
   value === undefined ? undefined : String(value)
 
-/** A group of Clima chips, `name` the form's field. */
-function MoodGroup({
-  name,
-  label,
+const MOODS = 'moods'
+
+/** The Padrões' Climas as the chips hold them. */
+const moodState = (defaults: HouseholdDefaults): FilterState => {
+  const values: Record<string, 'include' | 'exclude'> = {}
+  for (const mood of defaults.moods ?? []) values[mood] = 'include'
+  for (const mood of defaults.noMoods ?? []) values[mood] = 'exclude'
+  return Object.keys(values).length === 0 ? {} : { [MOODS]: values }
+}
+
+const moodField = (_: string, side: 'include' | 'exclude') =>
+  side === 'include' ? 'climas' : 'sem-climas'
+
+/** The Climas in one row of three-state chips: a tap starts the Session
+ * with it, two take it out ("Nada de"). A Clima that cannot be "Nada de"
+ * (`noMoods` leaves it out) goes back to free on its second tap. Before
+ * the script, each Clima's two boxes. */
+function MoodChips({
   moods,
-  chosen,
+  noMoods,
+  defaults,
 }: {
-  name: string
-  label: string
   moods: readonly string[]
-  chosen: readonly string[] | undefined
+  noMoods: readonly string[]
+  defaults: HouseholdDefaults
 }) {
-  const checked = new Set(chosen)
+  const live = useHydrated()
+  const [state, setState] = useState(() => moodState(defaults))
+  const options = [
+    ...moods,
+    ...noMoods.filter((mood) => !moods.includes(mood)),
+  ].map((mood) => ({ value: mood, label: mood }))
+  if (!live)
+    return (
+      <FilterFields
+        groups={[{ id: MOODS, title: copy.moods, options }]}
+        filters={state}
+        nameOf={moodField}
+      />
+    )
+  const tap = (mood: string) => {
+    const next = cycle(state, MOODS, mood)
+    setState(
+      next[MOODS]?.[mood] === 'exclude' && !noMoods.includes(mood)
+        ? cycle(next, MOODS, mood)
+        : next,
+    )
+  }
   return (
     <div
       role="group"
-      aria-labelledby={`padroes-${name}`}
+      aria-labelledby="padroes-climas"
       className="flex flex-col gap-xs"
     >
-      <span id={`padroes-${name}`} className="font-display text-field-label">
-        {label}
+      <span id="padroes-climas" className="font-display text-field-label">
+        {copy.moods}
       </span>
+      <span className="text-meta text-ink-2">{FILTER_SHEET.hint}</span>
       <div className={pills}>
-        {moods.map((mood) => (
-          <Option
-            key={mood}
-            name={name}
-            value={mood}
-            defaultChecked={checked.has(mood)}
-          >
-            {mood}
-          </Option>
-        ))}
+        {options.map(({ value: mood }) => {
+          const on = state[MOODS]?.[mood]
+          return (
+            <span key={mood} className="contents">
+              <TriChip
+                label={mood}
+                state={on ?? 'none'}
+                onCycle={() => tap(mood)}
+              />
+              {on && (
+                <input type="hidden" name={moodField(mood, on)} value={mood} />
+              )}
+            </span>
+          )
+        })}
       </div>
     </div>
   )
@@ -165,33 +214,35 @@ function DefaultsFields({ defaults }: { defaults: HouseholdDefaults }) {
   )
 }
 
-/** The Painel's sliders at the Casa's steps (#505). The Climas that are
- * a slider's step stay chips above, as the other Climas. */
+/** The Painel at the Casa's steps (#505), as Nova Sessão's (#1040): the
+ * button with the steps off the default beside it, and the panel, a sheet
+ * on a phone. A Clima that is a step of a slider (conhecido) starts the
+ * slider there and has no chip. */
 function PanelGroup({
-  sliders,
-  panel,
+  choices,
+  defaults,
 }: {
-  sliders: readonly PanelSlider[]
-  panel: Readonly<Record<string, number>> | undefined
+  choices: DefaultsChoices
+  defaults: HouseholdDefaults
 }) {
-  const [steps, setSteps] = useState(() => ({ ...panel }))
-  if (sliders.length === 0) return null
-  const onStep = (slider: string, step: number) =>
-    setSteps((now) => ({ ...now, [slider]: step }))
+  const live = useHydrated()
+  const panel = usePanel(choices.sliders, defaults.panel, defaults.moods)
+  if (choices.sliders.length === 0) return null
   return (
-    <fieldset className="flex flex-col gap-lg">
-      <legend className="mb-sm font-display text-field-label">
-        {copy.panel}
-      </legend>
-      {sliders.map((slider) => (
-        <SliderRow
-          key={slider.name}
-          slider={slider}
-          step={steps[slider.name] ?? slider.defaultStep}
-          onStep={onStep}
-        />
-      ))}
-    </fieldset>
+    <>
+      <PanelButton
+        panel="padroes-painel"
+        summary={movedSteps(choices.sliders, panel.steps)}
+        onOpen={live ? panel.onOpen : undefined}
+      />
+      <DjPanel
+        id="padroes-painel"
+        sliders={choices.sliders}
+        panel={panel}
+        live={live}
+        level={3}
+      />
+    </>
   )
 }
 
@@ -214,19 +265,12 @@ function DefaultsForm({
     >
       {(busy) => (
         <>
-          <MoodGroup
-            name="climas"
-            label={copy.moods}
-            moods={choices.moods}
-            chosen={defaults.moods}
+          <MoodChips
+            moods={chipMoods(choices.sliders, choices.moods)}
+            noMoods={choices.noMoods}
+            defaults={defaults}
           />
-          <MoodGroup
-            name="sem-climas"
-            label={copy.noMoods}
-            moods={choices.noMoods}
-            chosen={defaults.noMoods}
-          />
-          <PanelGroup sliders={choices.sliders} panel={defaults.panel} />
+          <PanelGroup choices={choices} defaults={defaults} />
           <DefaultsToggles defaults={defaults} hasServices={hasServices} />
           <DefaultsFields defaults={defaults} />
           <button

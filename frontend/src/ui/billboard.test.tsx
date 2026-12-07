@@ -64,12 +64,30 @@ describe('the Falta strip', () => {
 describe('the Recomendação warnings', () => {
   const lifted =
     'Lopo tem o Veto "nunca vê romance", mas o pedido é romântico: o Veto não vale nesta Recomendação'
-  const noKey = 'TMDB sem chave de API (defina FILMES_TMDB_CHAVE)'
+  const noKey =
+    'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
 
   it('appear in the strip, each on its own line, while open', () => {
     render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
     const lines = within(screen.getByRole('note')).getAllByText(/./)
-    expect(lines.map((line) => line.textContent)).toEqual([lifted, noKey])
+    expect(lines.map((line) => line.textContent)).toEqual([
+      lifted,
+      'Sem capas e sinopses agora.',
+    ])
+  })
+
+  it('never name an environment variable (#1036)', () => {
+    const onlyOurs =
+      'Só o que temos não vale nesta Recomendação: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.'
+    const omdb =
+      'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); os filmes saem sem a nota da crítica'
+    render(<Billboard billboard={{ ...MODEL, warnings: [onlyOurs, omdb] }} />)
+    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'Só o que temos não vale nesta Recomendação: sem o TMDB agora, não há como saber onde cada filme está.',
+      'Agora, os filmes saem sem a nota da crítica.',
+    ])
+    expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 
   it('are absent once the Session closes', () => {
@@ -346,12 +364,18 @@ describe('the Cartaz shows, Evidence, dots and the cover', () => {
     ])
   })
 
-  it('the cover opens the film on the IMDb, with no dot or number on the case', () => {
+  it('the cover and the title open the film page, the IMDb a chip, with no dot or number on the case', () => {
     render(<Billboard billboard={MODEL} />)
     const cover = card(1).getByRole('link', { name: 'Capa de As Horas Lentas' })
-    expect(cover.getAttribute('href')).toBe(
-      'https://www.imdb.com/title/tt9000104/',
-    )
+    expect(cover.getAttribute('href')).toBe('/filme/tt9000104')
+    expect(
+      card(1)
+        .getByRole('link', { name: 'As Horas Lentas' })
+        .getAttribute('href'),
+    ).toBe('/filme/tt9000104')
+    expect(
+      card(1).getByRole('link', { name: /IMDb/ }).getAttribute('href'),
+    ).toBe('https://www.imdb.com/title/tt9000104/')
     expect(within(cover).queryByRole('button')).toBeNull()
     expect(
       within(cover.parentElement!.parentElement!).queryByText('8,3'),
@@ -405,20 +429,23 @@ describe('the Cartaz shows, the chosen film', () => {
 })
 
 describe('the Cartaz shows, the Ficha técnica (#572)', () => {
-  it('the ClassInd badge in the chips and the compact Ficha, the rest folded', () => {
+  it('the ClassInd badge in the chips and the Ficha open in "Mais sobre", no fold of its own', () => {
     render(<Billboard billboard={MODEL} />)
     expect(
       card(1).getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
     ).toBeTruthy()
+    const more = card(1)
+      .getByText(BILLBOARD.marks.more('film'))
+      .closest('details')!
     expect(
-      card(1).getByText(
+      within(more).getByText(
         'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
       ),
     ).toBeTruthy()
-    const fold = card(1).getByText('Ficha técnica').closest('details')!
-    expect(fold.open).toBe(false)
-    expect(within(fold).getByText('Helena Prado')).toBeTruthy()
-    expect(within(fold).getByText('Nuno Brás')).toBeTruthy()
+    // One tap opens it all (#1039): no "Ficha técnica" fold inside.
+    expect(card(1).queryByText('Ficha técnica')).toBeNull()
+    expect(within(more).getByText('Helena Prado')).toBeTruthy()
+    expect(within(more).getByText('Nuno Brás')).toBeTruthy()
   })
 
   it('a film with nothing known has neither badge nor Ficha', () => {

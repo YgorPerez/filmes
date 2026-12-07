@@ -9,6 +9,7 @@ import { Skeleton, SkeletonText } from './ds/skeleton'
 import { buttonVariants } from './kit/button-variants'
 import { FILM_LIST } from './film-list.copy'
 import { SocialPage } from './social-page'
+import { filmPath } from '#/content/releases-address'
 
 // A Lista (#596, map #459; on the design system in #993, map #985) as
 // anyone sees it, at `/u/<handle>/lista/<id>`, under the way back to her
@@ -16,7 +17,9 @@ import { SocialPage } from './social-page'
 // the posters in her order, with the place when she numbered it and her
 // note under each film. Another logged-in Pessoa may copy it ("Copiar para
 // mim", a plain form); she gets "Editar esta Lista" instead. Its Curtidas
-// and comments (#602) come last, in the `reactions` slot. What the engine
+// and comments (#602) come last, in the `reactions` slot. For whoever is
+// logged in, each poster and title opens the film's page (#1039); a
+// visitor has none to open, `/filme` being behind the login. What the engine
 // gives is already what the viewer may see (the Visibilidade).
 //
 // `ListShelf` is a Pessoa's Listas in short, a link each: all of hers at
@@ -64,12 +67,29 @@ export function FilmListScreen({
           {list.items.map((item, index) => (
             <li key={item.film} className="flex min-w-0 flex-col gap-1.5">
               <div className="relative">
-                <Poster
-                  src={covers[item.film] ?? null}
-                  title={item.title}
-                  sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
-                  priority={index === 0}
-                />
+                {viewer === 'visitor' ? (
+                  <Poster
+                    src={covers[item.film] ?? null}
+                    title={item.title}
+                    sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
+                    priority={index === 0}
+                  />
+                ) : (
+                  // The title below is the link a screen reader hears.
+                  <a
+                    href={filmPath(item.film)}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="block"
+                  >
+                    <Poster
+                      src={covers[item.film] ?? null}
+                      title={item.title}
+                      sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
+                      priority={index === 0}
+                    />
+                  </a>
+                )}
                 {list.ranked && (
                   <span
                     aria-hidden="true"
@@ -85,7 +105,16 @@ export function FilmListScreen({
                     {FILM_LIST.position(index + 1)}{' '}
                   </span>
                 )}
-                {filmYear(item)}
+                {viewer === 'visitor' ? (
+                  filmYear(item)
+                ) : (
+                  <a
+                    href={filmPath(item.film)}
+                    className="tap-target text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+                  >
+                    {filmYear(item)}
+                  </a>
+                )}
               </h2>
               {item.note !== null && (
                 <p className="text-caption text-pretty break-words whitespace-pre-line text-fg-2">

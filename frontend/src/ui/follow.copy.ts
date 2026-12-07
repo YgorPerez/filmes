@@ -29,6 +29,21 @@ export const FOLLOW_LIST = {
     empty: (name: string) => `${name} não segue ninguém ainda.`,
     emptyHint: 'Quem este Perfil seguir aparece aqui.',
   },
+  /** Her own lists (#1039): said to her, with the way to find people. */
+  own: {
+    followers: {
+      title: 'Quem segue você',
+      empty: 'Ninguém segue você ainda.',
+      emptyHint:
+        'Quem seguir seu Perfil aparece aqui. Um Diário público ajuda a ser encontrado.',
+    },
+    following: {
+      title: 'Quem você segue',
+      empty: 'Você ainda não segue ninguém.',
+      emptyHint:
+        'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
+    },
+  },
   total: people,
   since: (date: string) => `desde ${date}`,
   back: (name: string) => `Perfil de ${name}`,
@@ -58,7 +73,7 @@ export const FEED = {
   films: (n: number) =>
     `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
   ranked: 'numerada',
-  seeEntry: 'Ver no Perfil',
+  seeEntry: 'Curtir e comentar',
   seeList: 'Ver a Lista',
   more: 'Carregar mais',
   loading: 'Carregando…',

@@ -110,6 +110,23 @@ export const FromTheCartaz: Story = {
   },
 }
 
+/** Tonight's film marked (#1036): the films that left the shelf fold
+ * under one line, so the reactions come right after the list. */
+export const TonightMarked: Story = {
+  args: {
+    page: {
+      ...PAGE,
+      tonight: PAGE.recommendation[0]!.id,
+      earlier: [{ id: 'tt9001106', title: 'Sessão Maldita' }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(FEEDBACK.form.earlierFolded(1))).toBeVisible()
+    await expect(canvas.getByText('Sessão Maldita')).not.toBeVisible()
+  },
+}
+
 export const WithSearch: Story = {
   args: {
     search: {

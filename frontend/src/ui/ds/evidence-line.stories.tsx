@@ -1,23 +1,26 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { EvidenceLine } from './evidence-line'
+import { EvidenceKey, EvidenceLine } from './evidence-line'
 import { dark, light } from './theme-frame'
 
 // The lines of "Por que" (#990): the Força in amber dots and in words.
 
 function Lines() {
   return (
-    <ul aria-label="Por que você vai gostar" className="flex flex-col gap-3">
-      <EvidenceLine strength="strong" source="Letterboxd do Bruno">
-        deu 10 de 10 a Cais (2010), da mesma série
-      </EvidenceLine>
-      <EvidenceLine strength="moderate">
-        3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme
-      </EvidenceLine>
-      <EvidenceLine strength="weak" against>
-        deu 4 de 10 a O Farol de Areia (2012), também de Helena Prado
-      </EvidenceLine>
-    </ul>
+    <div className="flex flex-col gap-3">
+      <EvidenceKey />
+      <ul aria-label="Por que você vai gostar" className="flex flex-col gap-3">
+        <EvidenceLine strength="strong" source="Letterboxd do Bruno">
+          deu 10 de 10 a Cais (2010), da mesma série
+        </EvidenceLine>
+        <EvidenceLine strength="moderate">
+          3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme
+        </EvidenceLine>
+        <EvidenceLine strength="weak" against>
+          deu 4 de 10 a O Farol de Areia (2012), também de Helena Prado
+        </EvidenceLine>
+      </ul>
+    </div>
   )
 }
 
@@ -37,6 +40,9 @@ export const Strengths: Story = {
     const page = within(canvasElement)
     await expect(page.getByRole('img', { name: 'Força forte' })).toBeVisible()
     await expect(page.getByText('pesa contra')).toBeVisible()
+    // The key says the dots in words, once (#1034).
+    await expect(page.getByText('moderada')).toBeVisible()
+    await expect(page.getByText('Fonte: Letterboxd do Bruno')).toBeVisible()
   },
 }
 

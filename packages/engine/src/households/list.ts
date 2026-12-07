@@ -24,6 +24,7 @@ import {
   type Household,
 } from './Household.ts'
 import { change, requester, visible } from './households.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** A film on the Lista da Casa, as the edges show it. */
 export interface HouseholdListFilm {
@@ -83,7 +84,7 @@ const listOf = (
     )
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
-        `SELECT id, titulo, ano FROM filmes
+        `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
           WHERE id IN (SELECT value FROM json_each(?))`,
         JSON.stringify(h.list.map((e) => e.film)),
       ),

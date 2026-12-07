@@ -4,7 +4,8 @@ import type {
   FilmListJson,
   PublicProfile,
 } from '@filmes/engine'
-import { publicStatsPath } from '#/content/paths'
+import { DIARY_PATH, publicStatsPath } from '#/content/paths'
+import { MY_LISTS } from '#/content/list-form'
 import { diaryEntryPath } from '#/content/reaction-form'
 import type { EntryCounts } from '#/platform/profile'
 import { shortDate } from './dates'
@@ -19,6 +20,7 @@ import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { PROFILE } from './profile.copy'
 import { PUBLIC_STATS } from './public-stats.copy'
 import { SocialPage } from './social-page'
+import { myTastePath } from '#/content/my-taste-tabs'
 
 // `/u/<handle>` (#594, map #459; redesigned for the phone in #993, map
 // #985): a Pessoa's Perfil, open to anyone. Her name and since when she is
@@ -32,7 +34,9 @@ import { SocialPage } from './social-page'
 // with its Curtidas and comments, counted under it (#602). What the engine
 // gives is already what the visitor may see (the Visibilidade). An empty
 // section does not show: with no Lista and no Diário entry, one line says
-// so instead of two empty blocks (#929).
+// so instead of two empty blocks (#929). On her own, one line says this is
+// how others see her, and the links lead to her Diário, her Listas and the
+// switch that opens or closes the Perfil (#1039).
 
 /** Her Diário on the pages read so far (#895). */
 export type ProfileDiary = {
@@ -51,8 +55,11 @@ export function ProfileScreen({
   moderation,
   lists,
   more,
+  own = false,
 }: {
   profile: PublicProfile
+  /** Her own Perfil (#1039): how others see it, and where she fills it. */
+  own?: boolean
   diary: ProfileDiary
   /** The next page of her Diário; none, it holds what it has. */
   more?: MorePages
@@ -83,6 +90,7 @@ export function ProfileScreen({
           {moderation}
         </div>
       )}
+      {own && <p className="text-body-m text-fg-2">{PROFILE.own.lead}</p>}
       <LinkList
         items={[
           {
@@ -90,6 +98,16 @@ export function ProfileScreen({
             label: PUBLIC_STATS.link,
             hint: PROFILE.statsHint,
           },
+          ...(own
+            ? [
+                { href: DIARY_PATH, ...PROFILE.own.diary },
+                { href: MY_LISTS, ...PROFILE.own.lists },
+                {
+                  href: myTastePath('conta', 'perfil'),
+                  ...PROFILE.own.settings,
+                },
+              ]
+            : []),
         ]}
       />
       {lists}

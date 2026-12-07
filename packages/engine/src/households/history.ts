@@ -16,6 +16,7 @@ import { textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/year-in-review.ts'
 import { readHousehold } from './households.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 export interface HouseholdSession {
   readonly id: string
@@ -73,7 +74,10 @@ export const householdHistory = (input: {
           s.chosen === null
             ? Effect.succeed(null)
             : Effect.map(
-                db.all('SELECT titulo FROM filmes WHERE id = ?', s.chosen),
+                db.all(
+                  `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+                  s.chosen,
+                ),
                 (rows) =>
                   rows[0] === undefined ? null : textOrNull(rows[0], 'titulo'),
               ),
@@ -92,7 +96,7 @@ export const householdHistory = (input: {
         open: s.open,
         attendees: s.attendees as string[],
         chosen: s.chosen,
-        chosenTitle: titles[i] ?? null,
+        chosenTitle: titles[i] ?? s.chosenTitle,
         reactions: told[i]?.reactions ?? [],
       })),
       satisfaction: household.members.map((person) => {

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
+import { diaryEntryPath } from '#/content/reaction-form'
 import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button'
@@ -9,6 +10,8 @@ import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { excerpt } from './excerpt'
+import { Icon } from './ds/icons'
+import { PROFILE } from './profile.copy'
 import { FEED } from './follow.copy'
 import { SocialPage } from './social-page'
 
@@ -16,7 +19,9 @@ import { SocialPage } from './social-page'
 // what the Pessoas she follows left public in the Diário and the Listas
 // they made or changed, newest first (`feed`, #598). Each row is the
 // poster, who did what and when, the title, her Nota, the start of her
-// Resenha (folded when it has a Spoiler) and the way to it on her Perfil.
+// Resenha (folded when it has a Spoiler), its Curtidas and comments, and
+// the way to it: the poster, the title and the button open the entry's
+// own page, where she hearts and comments, or the Lista's (#1039).
 // The list grows as it scrolls (#895): the next page comes as its end
 // nears the screen, and the button at the foot asks for it by hand. The
 // people search (#929) sits under the title, empty Feed or not; on the
@@ -83,34 +88,50 @@ export function FeedScreen({
 }
 
 function Card({ item }: { item: FeedCard }) {
-  const { person } = item
+  const { person, counts } = item
   const title = item.kind === 'diary' ? item.entry.title : item.list.title
   const href =
     item.kind === 'diary'
-      ? `/u/${person.handle}#diario-${item.entry.id}`
+      ? diaryEntryPath(person.handle, item.entry.id)
       : publicListPath(person.handle, item.list.id)
   return (
     <>
-      <Poster
-        src={item.poster}
-        title={title}
-        sizes="64px"
-        className="w-16 shrink-0 rounded-sm"
-      />
+      {/* The title is the link a screen reader hears. */}
+      <a
+        href={href}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="block w-16 shrink-0 self-start"
+      >
+        <Poster
+          src={item.poster}
+          title={title}
+          sizes="64px"
+          className="rounded-sm"
+        />
+      </a>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-caption text-fg-2">
           <a
             href={`/u/${person.handle}`}
-            className="inline-flex min-h-11 items-center font-semibold text-fg underline-offset-3 hover:underline"
+            className="tap-target font-semibold text-fg underline-offset-3 hover:underline"
           >
             {headline(item)}
           </a>{' '}
           · <span className="tabular-nums">{shortDate(item.at)}</span>
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
-          {title}
+          <a href={href} className="text-fg underline-offset-3 hover:underline">
+            {title}
+          </a>
         </h2>
         {item.kind === 'diary' ? <Entry item={item} /> : <List item={item} />}
+        {counts && (counts.hearts > 0 || counts.comments > 0) && (
+          <p className="flex items-center gap-1.5 text-caption text-fg-2 tabular-nums">
+            <Icon name="heart" size={16} />
+            {PROFILE.diary.reactions(counts.hearts, counts.comments)}
+          </p>
+        )}
         <a
           href={href}
           className={buttonClass({

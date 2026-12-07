@@ -4,7 +4,11 @@
 // to the marking route and comes back to the page.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { SHOW_PAGE_FINISHED, SHOW_PAGE_SAMPLE } from './film-page.fixture'
+import {
+  SHOW_PAGE_FINISHED,
+  SHOW_PAGE_NO_EPISODES,
+  SHOW_PAGE_SAMPLE,
+} from './film-page.fixture'
 import { ShowSeasons } from './show-seasons'
 import { SHOW_SEASONS } from './show-seasons.copy'
 
@@ -64,6 +68,27 @@ describe('ShowSeasons', () => {
 
     expect(screen.getByText(SHOW_SEASONS.finished('T2E1'))).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Marcar/u })).toBeNull()
+  })
+
+  it('never says a show with no episode in the Catálogo is finished (#1042)', () => {
+    render(<ShowSeasons page={SHOW_PAGE_NO_EPISODES} />)
+
+    expect(screen.getByText(SHOW_SEASONS.noEpisodes)).toBeTruthy()
+    expect(screen.queryByText(/terminou/u)).toBeNull()
+    cleanup()
+    // Episodes listed, yet none seen and none next: still not finished.
+    render(
+      <ShowSeasons
+        page={{
+          ...SHOW_PAGE_SAMPLE,
+          viewer: {
+            ...SHOW_PAGE_SAMPLE.viewer!,
+            progress: { watched: [], last: null, next: null },
+          },
+        }}
+      />,
+    )
+    expect(screen.queryByText(/terminou/u)).toBeNull()
   })
 
   it('without a viewer, lists the episodes with no marking', () => {
