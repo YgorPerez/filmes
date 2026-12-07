@@ -1,5 +1,6 @@
 // A Pessoa's Retrospectiva (#624): a full year, a thin one, an empty one,
-// her own, the engine out, and her Séries de TV of the year (#629).
+// her own, the engine out, her Séries de TV of the year (#629), and a year
+// not offered yet (#927).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { YearInReviewScreen } from './year-in-review'
@@ -49,4 +50,17 @@ export const FilmsAndShows: Story = { args: { kind: 'all' } }
 
 export const OnlyShowsAsFilms: Story = {
   args: { slug: 'lia', page: SHOWS_ONLY_YEAR },
+}
+
+export const NotOfferedYet: Story = {
+  args: { own: true, year: 2026, page: { name: 'Bruno', soon: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: 'Ainda pouco em 2026' }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Ver as Estatísticas de 2026 →' }),
+    ).toBeVisible()
+  },
 }

@@ -41,6 +41,9 @@ it('says the calendar in one and many', () => {
   expect(calendar.streakSpan('2025-01-05', '2025-02-09')).toBe(
     'A maior sequência de semanas com filme foi de 5 de jan. de 2025 a 9 de fev. de 2025.',
   )
+  expect(calendar.streakSpan('2024-01-10', '2024-01-10')).toBe(
+    'A maior sequência de semanas com filme: 1 dia (10 de jan. de 2024).',
+  )
 })
 
 it('signs the difference to the IMDb', () => {
