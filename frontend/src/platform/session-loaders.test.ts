@@ -101,15 +101,15 @@ describe('a Session’s page', () => {
       context: { queryClient: new QueryClient() },
     })
 
-  it('reads Quem já viu? on the server, for the first load and the page without the JavaScript', async () => {
-    await load()
+  it('reads Quem já viu? on the server, in the data the hydration has, for the first load and the page without the JavaScript', async () => {
+    expect(await load()).toMatchObject({ seenCheck: [] })
     expect(calls.list).toEqual(['seen s1'])
   })
 
   it('leaves Quem já viu? to the screen in the browser, so the Cartaz comes first (#1059)', async () => {
     vi.stubGlobal('window', {})
     try {
-      await load()
+      expect(await load()).toMatchObject({ seenCheck: undefined })
       expect(calls.list).toEqual([])
     } finally {
       vi.unstubAllGlobals()

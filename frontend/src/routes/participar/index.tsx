@@ -30,20 +30,21 @@ export const Route = createFileRoute('/participar/')({
         : undefined,
   }),
   // Her Quem já viu? is a Recomendação of its own (#1059): the first load
-  // and the page without the JavaScript wait for it, on the server; in the
+  // and the page without the JavaScript wait for it, on the server, in
+  // the loader's data, there at hydration; in the
   // browser, a tap on her name shows her films first, and the screen asks
   // for it once the page is in. Once she pressed Pronto, the grid waits
   // for the next visit.
-  loader: async ({ context: { participation, queryClient }, location }) => {
-    const { vistos } = location.search as { vistos?: unknown }
-    if (
+  loader: async ({ context: { participation }, location }) => {
+    const { vistos, sessao, chave, presente } =
+      location.search as SessionLinkSearch & { vistos?: unknown }
+    const seenCheck =
       typeof window === 'undefined' &&
       participation?.selected &&
       vistos !== 'feito'
-    )
-      await queryClient.prefetchQuery(
-        linkSeenCheckQuery(location.search as SessionLinkSearch, participation),
-      )
+        ? await readLinkSeenCheck({ data: { sessao, chave, presente } })
+        : undefined
+    return { seenCheck }
   },
   component: SessionLinkFilms,
 })
@@ -67,14 +68,20 @@ const linkSeenCheckQuery = (
 function SessionLinkFilms() {
   const { participation } = Route.useRouteContext()
   const search = Route.useSearch()
+  const loaded = Route.useLoaderData().seenCheck
   const selected = participation?.selected
   // Once the router is idle: the server computes it on the thread that
   // answers the page's other reads.
   const idle = useRouterState({ select: (state) => state.status === 'idle' })
-  const seenCheck = useQuery({
+  const asked = useQuery({
     ...linkSeenCheckQuery(search, participation ?? { version: 0 }),
-    enabled: idle && Boolean(selected) && search.vistos !== 'feito',
+    enabled:
+      loaded === undefined &&
+      idle &&
+      Boolean(selected) &&
+      search.vistos !== 'feito',
   }).data
+  const seenCheck = loaded ?? asked
   if (!participation || !selected || !search.chave) return null
   // Once her Votos are in, or Hoje é este is out (#583).
   const remind = reminderLink(participation, search.chave)
