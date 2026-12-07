@@ -25,8 +25,7 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     ...householdListSearch(search),
     ...showSearch(search),
   }),
-  loaderDeps: ({ search }) => ({ buscar: search.buscar }),
-  loader: async ({ params, deps }) => {
+  loader: async ({ params }) => {
     // The Lista da Casa (#502) beside the Casa: null for a Casa she is
     // not in, which is the 404 anyway. Its shows (#526) the same.
     const [household, choices, collection, list, stats, shows] =
@@ -34,9 +33,7 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
         readHouseholdPage({ data: params.casa }),
         readDefaultsChoices(),
         readHouseholdCollection({ data: params.casa }),
-        readHouseholdListSection({
-          data: { household: params.casa, query: deps.buscar },
-        }),
+        readHouseholdListSection({ data: params.casa }),
         readHouseholdStats({ data: params.casa }),
         readHouseholdShows({ data: params.casa }),
       ])
@@ -57,7 +54,6 @@ function HouseholdRoute() {
     colecao,
     'colecao-erro': collectionRefusal,
     lista,
-    buscar,
   } = search
   const { owner } = Route.useRouteContext()
   const { household, choices, collection, list, stats, shows } =
@@ -79,7 +75,7 @@ function HouseholdRoute() {
         notice: colecao,
         refusal: collectionRefusal,
       }}
-      list={{ section: list, query: buscar ?? '', notice: lista }}
+      list={{ section: list, notice: lista }}
       stats={stats}
       {...(shows && {
         shows: { shows, ...(showDone && { done: showDone }) },

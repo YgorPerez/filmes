@@ -63,6 +63,7 @@ function fakeSource(complete = false, outcome?: Outcome<never>) {
           person: 'bruno',
           steps: STEPS,
           ratings: 4,
+          needed: 20,
           fewRatings: true,
           complete,
         },
@@ -90,6 +91,7 @@ const session = (id: string, attendees: string[]): LatestSession => ({
   moods: [],
   constraints: [],
   version: 1,
+  toTell: false,
   additions: [],
 })
 
@@ -98,7 +100,7 @@ describe('homeData', () => {
     const home = await homeData(BRUNO, fakeSource().source, [], ORIGIN)
     expect(home).toEqual({
       person: 'bruno',
-      setup: { steps: STEPS, ratings: 4, fewRatings: true },
+      setup: { steps: STEPS, ratings: 4, needed: 20, fewRatings: true },
       latest: null,
       mcpUrl: 'http://localhost/mcp',
       today: null,

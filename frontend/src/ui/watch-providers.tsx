@@ -1,6 +1,7 @@
 import type { WatchProvider, WatchProviders } from '@filmes/engine'
 import { useId } from 'react'
 import { WATCH } from './watch-providers.copy'
+import { ServiceLogo } from './service-logo'
 
 // "Onde assistir" (#482): the services that offer the film in Brazil, from
 // TMDB's watch providers (JustWatch's data, #478), on the Cartaz's card,
@@ -85,7 +86,8 @@ function Offers({ group }: { group: Group }) {
   )
 }
 
-/** A service: its logo, or its name on a pill when TMDB has none. */
+/** A service: its logo, or its name on a pill when TMDB has none; a logo
+ * that fails to load is its initials (#938). */
 function Service({ offer }: { offer: WatchProvider }) {
   if (offer.logo === null)
     return (
@@ -93,14 +95,5 @@ function Service({ offer }: { offer: WatchProvider }) {
         {offer.name}
       </span>
     )
-  return (
-    <img
-      src={offer.logo}
-      alt={offer.name}
-      loading="lazy"
-      width={32}
-      height={32}
-      className="size-8 rounded-case border border-rule object-cover"
-    />
-  )
+  return <ServiceLogo name={offer.name} logo={offer.logo} labelled />
 }

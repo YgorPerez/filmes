@@ -1,13 +1,16 @@
 import { deleteSession } from '@filmes/engine'
-import { SESSIONS_PATH } from '#/content/session-paths'
+import { SESSION_DELETED, SESSIONS_PATH } from '#/content/session-paths'
 import { appEngine } from './engine'
 import { appPoster, formPoster, seeOther } from './form-post'
 
 /** Where the deletion goes back to: the home and Nova Sessão ask "Como
- * foi?" with a "Não vimos nada" that deletes (#546); else the list. */
+ * foi?" with a "Não vimos nada" that deletes (#546); else the list, which
+ * says "Sessão excluída." (#936). */
 const BACK = new Set(['/', '/sessoes/nova'])
 const backTo = (value: FormDataEntryValue | null) =>
-  typeof value === 'string' && BACK.has(value) ? value : SESSIONS_PATH
+  typeof value === 'string' && BACK.has(value)
+    ? value
+    : `${SESSIONS_PATH}?${SESSION_DELETED}`
 
 export async function serveSessionDeletion(request: Request, id: string) {
   const { owner, origin } = await appPoster(request)

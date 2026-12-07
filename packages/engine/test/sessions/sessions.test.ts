@@ -469,25 +469,35 @@ describe('every Session', () => {
     const { sessions } = await fixture.ok(listSessions)
 
     expect(
-      sessions.map(({ id, open, chosen, constraints }) => ({
+      sessions.map(({ id, open, chosen, constraints, toTell }) => ({
         id,
         open,
         chosen,
         constraints,
+        toTell,
       })),
     ).toEqual([
-      { id: '2026-11-20-bruno', open: true, chosen: null, constraints: [] },
+      // Opened today: open, but nothing to tell until tomorrow (#936).
+      {
+        id: '2026-11-20-bruno',
+        open: true,
+        chosen: null,
+        constraints: [],
+        toTell: false,
+      },
       {
         id: '2026-11-19-iara',
         open: true,
         chosen: null,
         constraints: ['até 2h', 'com criança de 7 anos'],
+        toTell: true,
       },
       {
         id: '2026-11-18-teo',
         open: false,
         chosen: 'tt9000302',
         constraints: [],
+        toTell: false,
       },
     ])
     const { sessions: still } = await fixture.ok(openSessions)
