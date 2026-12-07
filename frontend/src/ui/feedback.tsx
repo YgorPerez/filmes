@@ -42,6 +42,7 @@ import {
   NightRequest,
 } from './session-parts'
 import { FilmTitle } from './kit/film-title'
+import { Icon } from './kit/icon'
 
 type FeedbackScreenProps = {
   session: string
@@ -577,7 +578,11 @@ function FilmChoice({
         aria-labelledby="filme"
         className="group/film flex min-w-0 flex-col gap-sm"
       >
-        <ShelfOptions page={page} radio={radio} />
+        <ShelfOptions
+          page={page}
+          radio={radio}
+          folded={foldsEarlier(page, choice)}
+        />
         <Option {...radio('outro')}>
           {page.kind === 'show' ? FEEDBACK.show.other : form.other}
         </Option>
@@ -657,15 +662,33 @@ function OtherFilm({
   )
 }
 
+/** The earlier versions' films fold when the film they confirmed for
+ * tonight is marked and is not one of them (#1036): the reactions come
+ * right after the list. */
+const foldsEarlier = (page: FeedbackPage, choice: string | undefined) =>
+  page.tonight !== undefined &&
+  choice === page.tonight &&
+  page.earlier.every((item) => item.id !== choice)
+
 /** The films of the Cartaz, numbered, then the ones of earlier
- * versions. */
+ * versions, folded under their line when `folded`. */
 function ShelfOptions({
   page,
   radio,
+  folded,
 }: {
   page: FeedbackPage
   radio: (value: string) => Omit<ComponentProps<typeof Option>, 'children'>
+  folded: boolean
 }) {
+  const earlier = page.earlier.map((item) => (
+    <Option key={item.id} {...radio(item.id)}>
+      <span className="flex items-center gap-md">
+        <FilmTitle title={item.title} titleClassName="text-title-s" />
+        <Stars stars={page.stars[item.id]} />
+      </span>
+    </Option>
+  ))
   return (
     <>
       {page.recommendation.map((item) => (
@@ -677,19 +700,26 @@ function ShelfOptions({
           </span>
         </Option>
       ))}
-      {page.earlier.length > 0 && (
-        <p className="pt-sm text-caption font-semibold text-fg-2">
-          {FEEDBACK.form.earlier}
-        </p>
-      )}
-      {page.earlier.map((item) => (
-        <Option key={item.id} {...radio(item.id)}>
-          <span className="flex items-center gap-md">
-            <FilmTitle title={item.title} titleClassName="text-title-s" />
-            <Stars stars={page.stars[item.id]} />
-          </span>
-        </Option>
-      ))}
+      {page.earlier.length > 0 &&
+        (folded ? (
+          <details className="group/earlier flex flex-col">
+            <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-caption font-semibold text-fg-2 [&::-webkit-details-marker]:hidden">
+              {FEEDBACK.form.earlierFolded(page.earlier.length)}
+              <Icon
+                name="plus"
+                className="size-[18px] transition-transform group-open/earlier:rotate-45 motion-reduce:transition-none"
+              />
+            </summary>
+            <div className="flex flex-col gap-sm pt-sm">{earlier}</div>
+          </details>
+        ) : (
+          <>
+            <p className="pt-sm text-caption font-semibold text-fg-2">
+              {FEEDBACK.form.earlier}
+            </p>
+            {earlier}
+          </>
+        ))}
     </>
   )
 }

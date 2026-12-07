@@ -64,12 +64,30 @@ describe('the Falta strip', () => {
 describe('the Recomendação warnings', () => {
   const lifted =
     'Lopo tem o Veto "nunca vê romance", mas o pedido é romântico: o Veto não vale nesta Recomendação'
-  const noKey = 'TMDB sem chave de API (defina FILMES_TMDB_CHAVE)'
+  const noKey =
+    'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
 
   it('appear in the strip, each on its own line, while open', () => {
     render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
     const lines = within(screen.getByRole('note')).getAllByText(/./)
-    expect(lines.map((line) => line.textContent)).toEqual([lifted, noKey])
+    expect(lines.map((line) => line.textContent)).toEqual([
+      lifted,
+      'Sem capas e sinopses agora.',
+    ])
+  })
+
+  it('never name an environment variable (#1036)', () => {
+    const onlyOurs =
+      'Só o que temos não vale nesta Recomendação: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.'
+    const omdb =
+      'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); os filmes saem sem a nota da crítica'
+    render(<Billboard billboard={{ ...MODEL, warnings: [onlyOurs, omdb] }} />)
+    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'Só o que temos não vale nesta Recomendação: sem o TMDB agora, não há como saber onde cada filme está.',
+      'Agora, os filmes saem sem a nota da crítica.',
+    ])
+    expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 
   it('are absent once the Session closes', () => {

@@ -1579,7 +1579,10 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
     confirmTonight(page, participant, session, first, info),
   )
 
-  await page.getByRole('link', { name: 'conte como foi' }).click()
+  await page
+    .getByRole('region', { name: 'Hoje é este', exact: true })
+    .getByRole('link', { name: 'Contar como foi' })
+    .click()
   await expect(
     page.getByRole('radio', { name: new RegExp(first, 'u') }),
   ).toBeChecked()
