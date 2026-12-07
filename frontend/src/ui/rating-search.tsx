@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { RATINGS_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
-import { CatalogSearch, filmOptions } from './film-lookup'
+import { CatalogSearch } from './film-lookup'
+import { filmOptions } from './search-items'
 import { CatalogCombobox } from './catalog-combobox'
 import { useHydrated } from './kit/fetch-form'
 import { searchFilms } from './kit/film-search'
@@ -128,7 +129,9 @@ function LiveSearch({
   onRate,
   loadRatings,
 }: LiveSearchProps) {
-  const [shown, setShown] = useState<readonly string[]>([])
+  const [shown, setShown] = useState<readonly string[]>(() =>
+    initial && 'found' in initial ? initial.found.films.map((f) => f.id) : [],
+  )
   const rated = useRated(loadRatings, given, shown)
   const [picked, setPicked] = useState<FilmMatch | null>(null)
   const field = useRef<HTMLInputElement>(null)

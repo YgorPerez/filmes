@@ -114,10 +114,11 @@ function useMarks(
     () => (sent ? null : storedMarks(billboard)),
     () => null,
   )
-  const canKeep = useSyncExternalStore(
+  // Null on the server and while the page hydrates: not known yet.
+  const canKeep = useSyncExternalStore<boolean | null>(
     subscribe,
     () => openStorage() !== null,
-    () => false,
+    () => null,
   )
   const [edited, setEdited] = useState<Marks | null>(null)
   const marks = edited ?? parseMarks(kept, billboard)
@@ -430,7 +431,7 @@ type ShelfProps = {
   replying: boolean
   marks: Marks
   change: (next: Marks) => void
-  canKeep: boolean
+  canKeep: boolean | null
   panel: ReturnType<typeof usePanelFold>
 }
 

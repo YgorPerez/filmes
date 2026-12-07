@@ -1040,6 +1040,39 @@ function tasteParts(page: PersonPage) {
 /** How many elos she moved off normal (the engine lists only those). */
 const changedAdjustments = (page: PersonPage) => page.adjustments.length
 
+/** The one next step of Meu gosto's opening ficha, and where it leads:
+ * the queue, then Notas to the goal, then the open questions, else a
+ * Sessão. The connector is not here (#1044): someone who comes to log
+ * films would read it as the page's main step. Dados e apps offers it. */
+function nextStepOf(
+  page: PersonPage,
+  pending: number,
+  notes: number,
+  goal: number | undefined,
+): readonly [string, string] {
+  const { steps } = PERSON.glance
+  if (pending > 0) return [steps.queue(pending), QUEUE_PATH]
+  if (goal !== undefined && notes < goal) return [steps.rate, RATINGS_PATH]
+  if (page.openQuestions.length > 0) return [steps.questions, '#perguntas']
+  return [steps.ask, '/sessoes/nova']
+}
+
+/** How many Notas she has, and how many to the goal while short of it. */
+function NotesCount({ notes, goal }: { notes: number; goal?: number }) {
+  const { glance } = PERSON
+  return (
+    <p className="font-display text-step-title">
+      {glance.notes(notes)}
+      {goal !== undefined && notes > 0 && notes < goal && (
+        <span className="font-body text-meta font-normal text-ink-2">
+          {' · '}
+          {glance.toGoal(notes, goal)}
+        </span>
+      )}
+    </p>
+  )
+}
+
 /** Meu gosto's opening ficha: how many Notas (and how many to the goal), what
  * she said of her taste, and the one next step. */
 function Glance({
@@ -1058,27 +1091,10 @@ function Glance({
   const said = tasteParts(page).flatMap(([id, , n]) =>
     n > 0 && id !== 'perguntas' ? [glance.saidPart(id, n)] : [],
   )
-  // The connector is not here (#1044): someone who comes to log films
-  // would read it as the page's main step. Dados e apps offers it.
-  const [step, href] =
-    pending > 0
-      ? [glance.steps.queue(pending), QUEUE_PATH]
-      : goal !== undefined && notes < goal
-        ? [glance.steps.rate, RATINGS_PATH]
-        : page.openQuestions.length > 0
-          ? [glance.steps.questions, '#perguntas']
-          : [glance.steps.ask, '/sessoes/nova']
+  const [step, href] = nextStepOf(page, pending, notes, goal)
   return (
     <Panel id="olhada" title={glance.title}>
-      <p className="font-display text-step-title">
-        {glance.notes(notes)}
-        {goal !== undefined && notes > 0 && notes < goal && (
-          <span className="font-body text-meta font-normal text-ink-2">
-            {' · '}
-            {glance.toGoal(notes, goal)}
-          </span>
-        )}
-      </p>
+      <NotesCount notes={notes} goal={goal} />
       {taste && taste.genres.length + taste.directors.length > 0 && (
         <p>{glance.likes(taste.genres, taste.directors)}</p>
       )}

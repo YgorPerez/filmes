@@ -6,7 +6,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { CatalogCombobox } from './catalog-combobox'
-import { filmOptions } from './film-lookup'
+import { filmOptions } from './search-items'
 import poster from './fixture-posters/tt9000101.svg?url'
 import { SearchCoversProvider } from './kit/search-covers'
 import { SEARCH_ANSWER } from './search-results.fixture'
