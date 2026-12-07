@@ -40,10 +40,10 @@ const farolIsOut = (page: Page) =>
     page.getByRole('link', { name: 'O Farol de Areia (2012)' }),
   ).toHaveCount(0)
 
-/** Scrolls down a screen at a time until `done` holds. */
+/** Scrolls down about a screen at a time until `done` holds. */
 async function scrollUntil(page: Page, done: () => Promise<void>) {
   await expect(async () => {
-    await page.mouse.wheel(0, 600)
+    await page.mouse.wheel(0, 1000)
     await done()
   }).toPass({ timeout: 30_000 })
 }
@@ -139,7 +139,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
 
   await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
   await expect(page).toHaveURL(/\/galeria\?premio=Q179808$/)
-  await expect(page.getByText('Nenhum filme com esses filtros.')).toBeVisible()
+  await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
   await openFilters(page)
   await expect(filters(page).getByLabel('Prêmio')).toHaveValue('Q179808')
 })
