@@ -24,10 +24,9 @@ describe('routerHref', () => {
     expect(routerHref(link('/u/bruno#diario-1'), router, here)).toBe(
       '/u/bruno#diario-1',
     )
-    expect(routerHref(link('/sessoes'), router, here)).toBe('/sessoes')
   })
 
-  it('leaves the server routes, other sites and new tabs to the browser', () => {
+  it('leaves the server routes, the same page, rewritten queries, other sites and new tabs to the browser', () => {
     for (const href of [
       '/meus-dados.zip',
       '/saude',
@@ -37,6 +36,9 @@ describe('routerHref', () => {
       'https://www.themoviedb.org/',
       '#diario-1',
       '/sessoes?ano=2025#fim',
+      '/sessoes',
+      '/sessoes?ano=2024',
+      '/estatisticas/grupo?p=bruno,rosa,vera',
     ])
       expect(routerHref(link(href), router, here)).toBeNull()
     expect(
