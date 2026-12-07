@@ -9,22 +9,23 @@ import {
   type ReactNode,
 } from 'react'
 import { DJ_PANEL } from './dj-panel.copy'
-import { Option } from './kit/option'
+import { buttonVariants } from './kit/button-variants'
+import { Icon } from './kit/icon'
 import type { TagAnswer } from '#/platform/catalog-search'
 import { useTagChips, type TagChip } from './tag-chips'
 import { SliderRow, type PanelSteps } from './dj-panel-parts'
 import { TagPicker } from './tag-picker'
 
 // The Painel (#493, map #455), as the DJ of Wave: one slider per entry of
-// the engine's `panelSliders()`, snapped to its 5 steps, each step with its
-// label and number and the default marked, then the Clima chips. A Clima
-// that is a step of a slider (conhecido, desconhecido: the label of a step
-// is the Clima's name) is no chip of its own: it is one end of the slider,
-// a pill that moves the slider there. Under the chips, the tag picker
-// (#588). The sliders are native ranges, so a
-// plain form posts them (`painel-<slider>`, next to its default) and the
-// arrows move one step. On a phone, once the JavaScript runs, the panel is
-// a sheet the summary line opens; elsewhere it stays in the page.
+// the engine's `panelSliders()`, snapped to its 5 steps, in words only with
+// the default marked (#933), then the tag picker (#588) and the Grade de
+// sementes. The Climas sit on the page, outside it (#933); a Clima that is
+// a step of a slider (conhecido, desconhecido: the label of a step is the
+// Clima's name) is no chip at all, only that step. The sliders are native
+// ranges, so a plain form posts them (`painel-<slider>`, next to its
+// default) and the arrows move one step. On a phone, once the JavaScript
+// runs, the panel is a sheet "Ajustar o Painel" opens, its scroll kept
+// inside and Pronto at its foot; elsewhere it stays in the page.
 
 /** The step whose label is the Clima `mood`, if a slider has one. */
 const stepOfMood = (sliders: readonly PanelSlider[], mood: string) => {
@@ -37,8 +38,10 @@ const stepOfMood = (sliders: readonly PanelSlider[], mood: string) => {
 
 /** The Climas the chips show: every one but those a slider has as a
  * step. */
-const chipMoods = (sliders: readonly PanelSlider[], moods: readonly string[]) =>
-  moods.filter((mood) => stepOfMood(sliders, mood) === null)
+export const chipMoods = (
+  sliders: readonly PanelSlider[],
+  moods: readonly string[],
+) => moods.filter((mood) => stepOfMood(sliders, mood) === null)
 
 /** Each slider's step to start with: the one asked, or the one a Clima
  * asked names, or its default. */
@@ -85,63 +88,71 @@ export function usePanel(
 /** The sheet's classes on a phone, open and closed; none before the
  * JavaScript, when the panel stays in the page. */
 const SHEET_OPEN =
-  'max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:bottom-0 max-[899px]:z-40 max-[899px]:max-h-[85dvh] max-[899px]:overflow-y-auto max-[899px]:rounded-b-none max-[899px]:border-t-2 max-[899px]:border-ink'
+  'max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:bottom-0 max-[899px]:z-40 max-[899px]:max-h-[85dvh] max-[899px]:overflow-y-auto max-[899px]:overscroll-contain max-[899px]:rounded-b-none max-[899px]:border-t-2 max-[899px]:border-ink max-[899px]:pb-0'
 const SHEET_CLOSED = 'max-[899px]:hidden'
 
-/** The panel's title, and Pronto on a phone once the JavaScript runs. */
-function PanelHead({
-  heading,
-  onClose,
-}: {
-  heading: string
-  onClose?: () => void
-}) {
+/** The panel's title. */
+function PanelHead({ heading }: { heading: string }) {
   return (
-    <div className="flex items-start justify-between gap-md">
-      <div className="flex flex-col gap-xs">
-        <h2 id={heading} className="font-display text-title">
-          {DJ_PANEL.title}
-        </h2>
-        <p className="text-meta text-ink-2">{DJ_PANEL.lead}</p>
-      </div>
-      {onClose && (
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-touch shrink-0 font-semibold min-[900px]:hidden"
-        >
-          {DJ_PANEL.done}
-        </button>
-      )}
+    <div className="flex flex-col gap-xs">
+      <h2 id={heading} className="font-display text-title">
+        {DJ_PANEL.title}
+      </h2>
+      <p className="text-meta text-ink-2">{DJ_PANEL.lead}</p>
     </div>
   )
 }
 
-/** The Clima chips, as the form had them before the panel. */
-function MoodChips({
-  moods,
-  chosen,
-}: {
-  moods: readonly string[]
-  chosen: readonly string[] | undefined
-}) {
-  const checked = new Set(chosen)
+/** Pronto at the sheet's foot, in reach of the thumb however far the
+ * Dono scrolled (#933); only on a phone, once the JavaScript runs. */
+function PanelFoot({ onClose }: { onClose: () => void }) {
   return (
-    <div
-      role="group"
-      aria-label={DJ_PANEL.moods}
-      className="flex flex-wrap gap-sm"
-    >
-      {moods.map((mood) => (
-        <Option
-          key={mood}
-          name="climas"
-          value={mood}
-          defaultChecked={checked.has(mood)}
-        >
-          {mood}
-        </Option>
-      ))}
+    <div className="sticky bottom-0 -mx-xl border-t border-rule bg-surface px-xl pt-sm pb-tab-safe min-[900px]:hidden">
+      <button
+        type="button"
+        onClick={onClose}
+        className={buttonVariants({ variant: 'primary', className: 'w-full' })}
+      >
+        {DJ_PANEL.done}
+      </button>
+    </div>
+  )
+}
+
+/** "Ajustar o Painel", by the Clima chips (#933): a button, with what the
+ * Painel holds off its defaults under it. A link to the panel before the
+ * JavaScript; then it opens the panel (a sheet on a phone). */
+export function PanelButton({
+  panel,
+  summary,
+  onOpen,
+}: {
+  /** The panel's id. */
+  panel: string
+  /** The steps off the default, the tags and the films of the Parecido. */
+  summary: readonly string[]
+  onOpen?: () => void
+}) {
+  const text = summary.join(' · ')
+  return (
+    <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+      <a
+        href={`#${panel}`}
+        onClick={
+          onOpen &&
+          ((e) => {
+            e.preventDefault()
+            onOpen()
+          })
+        }
+        className={buttonVariants({ variant: 'commit', className: 'gap-sm' })}
+      >
+        <Icon name="tools" className="size-4 shrink-0" />
+        {DJ_PANEL.adjust}
+      </a>
+      <span className="min-w-0 text-meta text-ink-2">
+        {text === '' ? DJ_PANEL.allDefault : text}
+      </span>
     </div>
   )
 }
@@ -158,8 +169,6 @@ const Scrim = ({ onClose }: { onClose: () => void }) => (
 export function DjPanel({
   id,
   sliders,
-  moods,
-  chosen,
   tags: { popular, search },
   panel: { steps, setStep: onStep, chips, open, onClose },
   live,
@@ -168,10 +177,6 @@ export function DjPanel({
   /** For the summary line's link (`#id`). */
   id: string
   sliders: readonly PanelSlider[]
-  /** Every Clima: those a slider has as a step become its ends. */
-  moods: readonly string[]
-  /** The Climas checked to start with. */
-  chosen: readonly string[] | undefined
   /** The tag picker's popular tags and search (#588). */
   tags: {
     popular: readonly PopularTag[]
@@ -203,19 +208,15 @@ export function DjPanel({
         onKeyDown={live ? closeOnEscape : undefined}
         className={`flex scroll-mt-2xl flex-col gap-xl rounded-card border border-rule bg-surface p-xl outline-none ${live ? (open ? SHEET_OPEN : SHEET_CLOSED) : ''}`}
       >
-        <PanelHead heading={heading} onClose={live ? onClose : undefined} />
+        <PanelHead heading={heading} />
         {sliders.map((slider) => (
           <SliderRow
             key={slider.name}
             slider={slider}
             step={steps[slider.name] ?? slider.defaultStep}
-            ends={moods.filter((mood) =>
-              slider.steps.some((s) => s.label === mood),
-            )}
             onStep={onStep}
           />
         ))}
-        <MoodChips moods={chipMoods(sliders, moods)} chosen={chosen} />
         <TagPicker
           popular={popular}
           chips={chips}
@@ -223,6 +224,7 @@ export function DjPanel({
           live={live}
         />
         {seeds}
+        {live && <PanelFoot onClose={onClose} />}
       </section>
     </>
   )
