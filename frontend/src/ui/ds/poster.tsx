@@ -39,7 +39,12 @@ export function Poster({
           className="size-full object-cover"
         />
       ) : (
-        <div className="flex size-full flex-col justify-end p-2.5">
+        // The title beside the poster already names the film: the reader
+        // hears it once.
+        <div
+          aria-hidden="true"
+          className="flex size-full flex-col justify-end p-2.5"
+        >
           <span className="line-clamp-4 text-poster-title text-fg font-stretch-condensed">
             {title}
           </span>
