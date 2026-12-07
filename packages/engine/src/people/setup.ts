@@ -1,6 +1,7 @@
 // The Guia de início [setup guide] of the home (#143, map #140): three steps
 // a new Dono takes before a Recomendação is worth much. Meu gosto is done
-// with 10 Notas or one import; the import, with one Letterboxd or Trakt
+// with `[rating_percentile] min_ratings` Notas of her own (the count every
+// screen shows, #923) or one import; the import, with one Letterboxd or Trakt
 // import; the connector, when the Claude app connected with her email, which
 // only the app's login database knows, so the caller says it. A step she
 // skips goes into her file (`skipped_setup:`), one commit, and holds on
@@ -23,9 +24,6 @@ import { ownRatingCount } from './rating-scale.ts'
 import { SETUP_STEPS, type Person, type SetupStep } from './Person.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
-/** Meu gosto is done with this many Notas in force. */
-export const SETUP_RATINGS = 10
-
 export interface SetupStepState {
   readonly step: SetupStep
   readonly done: boolean
@@ -36,10 +34,14 @@ export interface SetupGuide {
   readonly person: string
   /** In `SETUP_STEPS` order. */
   readonly steps: readonly SetupStepState[]
-  /** Her Notas in force, toward the `SETUP_RATINGS` of Meu gosto. */
+  /** Her Notas on her scale (`ownRatingCount`: in force, no pairwise
+   * answer), the one count every screen shows (#923). */
   readonly ratings: number
-  /** Fewer Notas on her scale than `[rating_percentile] min_ratings`:
-   * the guide calls her to the rating mode (#571). */
+  /** `[rating_percentile] min_ratings`: the one goal of Notas, which also
+   * does Meu gosto (#923). */
+  readonly needed: number
+  /** Fewer Notas on her scale than `needed`: the guide calls her to the
+   * rating mode (#571). */
   readonly fewRatings: boolean
   /** Every step done or skipped: the home leaves the guide. */
   readonly complete: boolean
@@ -52,29 +54,14 @@ export interface SetupGuideInput {
   readonly connected: boolean
 }
 
-/** Her Notas in force, and those on her scale; none without a database. */
+/** Her Notas on her scale; none without a database. */
 const ratingCount = (
   person: Person,
-): Effect.Effect<
-  { readonly all: number; readonly own: number },
-  EngineError | SqliteError,
-  Environment | Sqlite
-> =>
+): Effect.Effect<number, EngineError | SqliteError, Environment | Sqlite> =>
   Effect.gen(function* () {
     const path = yield* (yield* Environment).path('database')
-    if (!(yield* Effect.sync(() => existsSync(path)))) return { all: 0, own: 0 }
-    return yield* (yield* Sqlite).read((db) =>
-      Effect.all({
-        all: Effect.map(
-          db.get(
-            'SELECT count(*) AS n FROM notas_vigentes WHERE pessoa = ?',
-            person.slug,
-          ),
-          (row) => Number(row?.n ?? 0),
-        ),
-        own: ownRatingCount(db, person.slug),
-      }),
-    )
+    if (!(yield* Effect.sync(() => existsSync(path)))) return 0
+    return yield* (yield* Sqlite).read((db) => ownRatingCount(db, person.slug))
   })
 
 /** Where the Pessoa stands in the setup guide. */
@@ -88,10 +75,10 @@ export const setupGuide = (
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const imported = person.imports.length > 0
-    const { all: ratings, own } = yield* ratingCount(person)
-    const { weights } = yield* Environment
+    const ratings = yield* ratingCount(person)
+    const needed = (yield* Environment).weights.rating_percentile.min_ratings
     const done: Record<SetupStep, boolean> = {
-      taste: imported || ratings >= SETUP_RATINGS,
+      taste: imported || ratings >= needed,
       import: imported,
       connector: input.connected,
     }
@@ -104,7 +91,8 @@ export const setupGuide = (
       person: person.slug,
       steps,
       ratings,
-      fewRatings: own < weights.rating_percentile.min_ratings,
+      needed,
+      fewRatings: ratings < needed,
       complete: steps.every((s) => s.done || s.skipped),
     }
   })

@@ -41,10 +41,8 @@ const reactionOf = (page: Page, name: string) =>
 /** Her Nota of 1 to 10, open in every row (#272). */
 async function rate(page: Page, name: string, n: string) {
   const reaction = reactionOf(page, name)
-  await reaction
-    .getByRole('radiogroup')
-    .getByRole('radio', { name: n, exact: true })
-    .check()
+  // The shared 1–10 scale (#923): each radio is "Nota N".
+  await reaction.getByRole('radio', { name: `Nota ${n}`, exact: true }).check()
 }
 
 /** Her comment, under "comentar". */

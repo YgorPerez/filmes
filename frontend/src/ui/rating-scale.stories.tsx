@@ -1,0 +1,62 @@
+// The one 1–10 scale of a Nota (#923): as the radios of a form (the Diário,
+// the film's page, Contar como foi) and as the buttons Dar notas taps.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
+import { RatingScale } from './rating-scale'
+import { RATING_SCALE } from './rating-scale.copy'
+
+const meta = {
+  component: RatingScale,
+  args: { name: 'nota' },
+} satisfies Meta<typeof RatingScale>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+/** A form's field: "sem Nota" under it, 8 marked, and her current Nota
+ * said above (the Diário). */
+export const FormField: Story = {
+  args: {
+    name: 'nota',
+    defaultValue: 8,
+    none: 'sem Nota',
+    hint: 'Sua Nota atual: 8 (Letterboxd). Ela já vem marcada; mude se quiser.',
+  },
+  play: async ({ canvasElement }) => {
+    const group = within(canvasElement).getByRole('group', {
+      name: RATING_SCALE.label,
+    })
+    await expect(
+      within(group).getByRole('radio', { name: RATING_SCALE.option(8) }),
+    ).toBeChecked()
+    await userEvent.click(
+      within(group).getByRole('radio', { name: RATING_SCALE.option(3) }),
+    )
+    await expect(
+      within(group).getByRole('radio', { name: RATING_SCALE.option(3) }),
+    ).toBeChecked()
+  },
+}
+
+/** No Nota yet: "sem Nota" marked. */
+export const Empty: Story = {
+  args: { name: 'nota', none: 'sem Nota' },
+}
+
+/** The buttons, with the Nota held here as Dar notas holds it. */
+function Tapped() {
+  const [value, setValue] = useState<number | null>(null)
+  return <RatingScale value={value} onRate={setValue} />
+}
+
+export const Buttons: Story = {
+  render: () => <Tapped />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const seven = canvas.getByRole('button', { name: RATING_SCALE.option(7) })
+    await userEvent.click(seven)
+    await expect(seven).toHaveAttribute('aria-pressed', 'true')
+  },
+}

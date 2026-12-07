@@ -29,6 +29,22 @@ export const readFilmCard = createServerFn({ method: 'GET' })
     return appFilmCard(data.id, context.owner)
   })
 
+/** Her Nota in force of one film and where it came from (#923): the
+ * Diário's form shows it and starts from it. Null without one. */
+export const readMyRating = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const film = (value ?? {}) as Record<string, unknown>
+    if (typeof film.id !== 'string' || !/^tt\d+$/.test(film.id))
+      throw new Error('film id required')
+    return { id: film.id }
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appRatingOf } = await import('#/platform/imports')
+    return appRatingOf(data.id, context.owner)
+  })
+
 /** Meu gosto's look at her taste (#274): the genres and directors of the
  * films she liked. Null when the engine cannot run. */
 export const readTasteSummary = createServerFn({ method: 'GET' })

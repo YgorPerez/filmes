@@ -126,8 +126,8 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   form = await addForm(page, 'Já vistos', 'Acrescentar Já visto')
   await target(form, /^Filme/, 'casa cheia', /^Usar Casa Cheia/)
   await form
-    .getByRole('group', { name: 'Nota' })
-    .getByRole('radio', { name: '8', exact: true })
+    .getByRole('group', { name: 'Nota de 1 a 10' })
+    .getByRole('radio', { name: 'Nota 8', exact: true })
     .check()
   await form.getByRole('button', { name: 'Gravar' }).click()
   await expect(section(page, 'Já vistos')).toContainText('Casa Cheia')

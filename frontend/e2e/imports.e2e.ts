@@ -542,8 +542,8 @@ test('a name no Pessoa has says so', async ({ page }) => {
 
 // The rating screen (#144), the Import's twin for a Dona with no Letterboxd
 // nor Trakt: the guide sends her to the Galeria's rating mode (#571), and
-// Dar notas keeps the search, where she rates two films and Pronto writes
-// them to her file in one go. Each project has its own Dona, so the other
+// Dar notas keeps the search, where she rates two films in their rows, with
+// no reload (#923), and Pronto writes them to her file in one go. Each project has its own Dona, so the other
 // tests never see her Notas.
 test('a Dona with no history is sent to the rating mode, and rates from the search', async ({
   page,
@@ -557,19 +557,23 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
 
   await page.goto('/meu-gosto/notas')
   await expect(
-    page.getByRole('link', { name: 'Avaliar o que já vi' }),
+    page.getByRole('link', { name: 'Abrir a Galeria para avaliar' }),
   ).toHaveAttribute('href', '/galeria/avaliar')
   await snap(page, info, 'notas')
 
-  const card = page.getByRole('article', { name: 'Filme para dar Nota' })
   const search = section(page, 'Buscar no Catálogo')
   const rate = async (query: string, film: string, rating: number) => {
     await search.getByRole('searchbox').fill(query)
-    await search.getByRole('button', { name: 'Buscar' }).click()
-    await page.getByRole('link', { name: `Dar nota a ${film}` }).click()
-    await expect(card.getByRole('heading')).toHaveText(film.split(' (')[0]!)
-    await card.getByRole('button', { name: `Nota ${rating}` }).click()
-    await expect(card).toHaveCount(0)
+    await search.getByRole('button', { name: `Dar nota a ${film}` }).click()
+    await search
+      .getByRole('group', { name: `Nota de 1 a 10 para ${film}` })
+      .getByRole('button', { name: `Nota ${rating}` })
+      .click()
+    await expect(
+      search.getByText(`nota ${rating}, ainda não gravada`),
+    ).toBeVisible()
+    // The page stayed: the search keeps what she typed.
+    await expect(search.getByRole('searchbox')).toHaveValue(query)
   }
   await rate('fronteira', 'Fronteira (2008)', 6)
   await rate('milagres', 'Pequenos Milagres (2019)', 8)
@@ -587,7 +591,7 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
   await expect(section(page, 'Ainda não gravadas')).toHaveCount(0)
   await page.getByRole('button', { name: 'Dar mais notas' }).click()
   await expect(
-    page.getByRole('link', { name: 'Avaliar o que já vi' }),
+    page.getByRole('link', { name: 'Abrir a Galeria para avaliar' }),
   ).toBeVisible()
   const view = await engineRun((engine) => engine.run(personView(slug)))
   expect(
