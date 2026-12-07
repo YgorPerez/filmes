@@ -9,7 +9,10 @@ function Lines() {
   return (
     <div className="flex flex-col gap-3">
       <EvidenceKey />
-      <ul aria-label="Por que pode ser para você" className="flex flex-col gap-3">
+      <ul
+        aria-label="Por que pode ser para você"
+        className="flex flex-col gap-3"
+      >
         <EvidenceLine strength="strong" source="Letterboxd do Bruno">
           deu 10 de 10 a Cais (2010), da mesma série
         </EvidenceLine>
