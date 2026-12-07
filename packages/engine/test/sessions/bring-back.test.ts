@@ -29,7 +29,7 @@ const removedIds = async (fixture: Fixture, session: string) =>
     (group) => group.films.map((film) => film.id),
   )
 
-test('the Cartaz shows what a tag Restrição took out, by Restrição, with the tag', async () => {
+test('the Cartaz shows what a tag Restrição took out, by Restrição, with the tag label or none', async () => {
   const fixture = useFixture()
   const first = await openSad(fixture)
 
@@ -40,8 +40,9 @@ test('the Cartaz shows what a tag Restrição took out, by Restrição, with the
   expect(group?.text).toMatch(/^\d+ tirados? por nada triste$/)
   expect(group?.films).toEqual(
     expect.arrayContaining([
-      { id: PEQUENOS_MILAGRES, title: 'Pequenos Milagres', tag: 'sad' },
-      { id: DESERTO_BRANCO, title: 'Deserto Branco', tag: 'tearjerker' },
+      // `sad` has a pt-BR label; `tearjerker` has none, so no tag shows.
+      { id: PEQUENOS_MILAGRES, title: 'Pequenos Milagres', tag: 'triste' },
+      { id: DESERTO_BRANCO, title: 'Deserto Branco', tag: null },
     ]),
   )
 })

@@ -1045,13 +1045,17 @@ describe('Enviar', () => {
 })
 
 describe('Enviar, the status and the bar', () => {
-  it('a status line goes with the next mark, so it never contradicts the summary', async () => {
+  it('Enviar is off until something is marked, and on with the first mark (#934)', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.nothing)
+    const send = () =>
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: BILLBOARD.reply.send,
+      })
+    expect(send().disabled).toBe(true)
+    expect(screen.getByText(BILLBOARD.reply.hint)).toBeTruthy()
     await user.click(card(2).getByRole('button', { name: 'Trocar' }))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(send().disabled).toBe(false)
   })
 
   it('an acrescentar the reading did not take is asked in the bar before anything goes', async () => {
@@ -1082,7 +1086,7 @@ describe('Enviar, the status and the bar', () => {
     ).toBeNull()
   })
 
-  it('with nothing marked, say so and send nothing', async () => {
+  it('with nothing marked, sends nothing (#934: Enviar is off)', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>()
     render(
@@ -1092,20 +1096,18 @@ describe('Enviar, the status and the bar', () => {
       />,
     )
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.nothing)
     expect(onSubmit).not.toHaveBeenCalled()
-    // A mark makes it stale: it goes.
-    await user.click(card(1).getByRole('button', { name: 'Trocar' }))
-    expect(screen.queryByRole('status')).toBeNull()
   })
 })
 
 describe('Enviar on the web', () => {
-  it('the empty form is not posted and says so', async () => {
-    const user = userEvent.setup()
+  it('the empty form cannot be posted', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.nothing)
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: BILLBOARD.reply.send,
+      }).disabled,
+    ).toBe(true)
   })
 })
 

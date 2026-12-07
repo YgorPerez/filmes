@@ -82,6 +82,21 @@ export const WithMarks: Story = {
   },
 }
 
+/** The closed card (#934): the case, the title, the reason, Trocar and
+ * Já vi; the synopsis, the stars and the rest open from one fold. */
+export const ClosedCardFold: Story = {
+  args: { film: { ...FILM, synopsis: 'Um relojoeiro conserta o tempo.' } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const synopsis = canvas.getByText('Um relojoeiro conserta o tempo.')
+    await expect(synopsis).not.toBeVisible()
+    await userEvent.click(canvas.getByText('Mais sobre o filme e opções'))
+    await expect(synopsis).toBeVisible()
+    await expect(canvas.getByRole('button', { name: '3 de 5' })).toBeVisible()
+  },
+}
+
 /** On the Lista da Casa of the Session's Casa (#502): the line, and the
  * pill pressed. */
 export const OnTheCasaList: Story = {

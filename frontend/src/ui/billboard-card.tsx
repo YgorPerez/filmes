@@ -21,7 +21,12 @@ import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
-import { FilmMarksControls } from './billboard-card-marks'
+import {
+  FilmMarksControls,
+  FoldedMarksControls,
+  hasFoldedMarks,
+} from './billboard-card-marks'
+import { Icon as KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { Icon } from './billboard-icons'
@@ -42,6 +47,14 @@ import { WatchProvidersBlock } from './watch-providers'
 // "Por que" and the marks across below, each opened by a dashed rule, "Por
 // que" going up under the chips from 560px. The state is the Cartaz's (`billboard.tsx`). Inside a
 // section by Motivo (#183) the title is a level below the section's.
+//
+// While the Session takes a reply, the card is closed (#934): the case,
+// the title and its chips, the reason (the Nota prevista and the first
+// lines of "Por que") and Trocar and Já vi; one fold, "Mais sobre o
+// filme e opções", holds the synopsis, the Ficha técnica, the trailer,
+// where to watch, the other reasons and the other marks. Every card has
+// that same skeleton, so the heights no longer jump with a synopsis; the
+// fold opens by itself when one of its marks is on.
 
 /** The outlined chips that leave the app: the IMDb and the trailer. The
  * link is 44px tall and the chip drawn inside it (#272, #277). */
@@ -247,6 +260,48 @@ function FilmNotes({ film }: { film: BillboardFilm }) {
   )
 }
 
+/** The synopsis, in English when TMDB has no pt-BR one (#385): a screen
+ * reader reads it in English. */
+function Synopsis({ film }: { film: BillboardFilm }) {
+  if (!film.synopsis) return null
+  return (
+    <p
+      lang={film.synopsisLanguage}
+      className="max-w-[60ch] text-synopsis text-pretty"
+    >
+      {film.synopsis}
+    </p>
+  )
+}
+
+/** The closed card's header (#934): the title, a Série's seasons and the
+ * chips; the rest is in the fold. */
+function CompactHeader({
+  film,
+  id,
+  level,
+}: {
+  film: BillboardFilm
+  id: string
+  level: Level
+}) {
+  const Title = level === 3 ? 'h3' : 'h2'
+  return (
+    <div className="flex min-w-0 flex-col gap-sm">
+      <FilmTitle
+        as={Title}
+        id={id}
+        title={film.title}
+        original={film.originalTitle}
+        before={<span className="sr-only">{film.position} </span>}
+        titleClassName="scroll-mt-24 font-display text-title"
+      />
+      {film.show && <p className="text-meta text-ink-2">{film.show}</p>}
+      <Chips film={film} />
+    </div>
+  )
+}
+
 function Header({
   film,
   id,
@@ -267,18 +322,9 @@ function Header({
         title={film.title}
         original={film.originalTitle}
         before={<span className="sr-only">{film.position} </span>}
-        titleClassName="scroll-mt-10 font-display text-title"
+        titleClassName="scroll-mt-24 font-display text-title"
       />
-      {film.synopsis && (
-        // TMDB's English overview when it has no pt-BR one (#385): a screen
-        // reader reads it in English.
-        <p
-          lang={film.synopsisLanguage}
-          className="max-w-[60ch] text-synopsis text-pretty"
-        >
-          {film.synopsis}
-        </p>
-      )}
+      <Synopsis film={film} />
       {film.show && (
         // A Série de TV (#512): its seasons and its episodes' runtime.
         <p className="text-meta text-ink-2">{film.show}</p>
@@ -387,55 +433,86 @@ export function Predicted({
   )
 }
 
+/** How many of a film's own lines the closed card shows (#934): the
+ * others are in the fold. */
+const REASON_LINES = 2
+
+/** Whether a film has any reason of its own to show. */
+const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
+  film.lines.length > 0 ||
+  without.length > 0 ||
+  film.predictedRatings.length > 0 ||
+  Boolean(film.cautiousBetReason)
+
+const lineKeyOf = (line: BillboardLine) =>
+  `${line.people.join(' ')}:${line.text}`
+
 /** "Por que cada um vai gostar": its label is a label, never a heading,
  * so five cards do not make five equal headings (#277). A card with no
  * reason of its own (no line, no Nota prevista, no cautious Aposta) has no
- * block: its section's title says it (#272). */
+ * block: its section's title says it (#272). `part` is the whole of it,
+ * the closed card's head of it (the label, the Nota prevista, the
+ * cautious Aposta, the first lines and who has no Fato) or the other
+ * lines, for the fold (#934). */
 function Why({
   film,
   people,
   open,
+  part = 'all',
 }: {
   film: BillboardFilm
   people: readonly BillboardPerson[]
   open: boolean
+  part?: 'all' | 'head' | 'rest'
 }) {
   const { card } = BILLBOARD
   const kind = useTitleKind()
   const known = byslug(people)
   const without = film.withoutFact.flatMap((slug) => known.get(slug) ?? [])
-  if (
-    film.lines.length === 0 &&
-    without.length === 0 &&
-    film.predictedRatings.length === 0 &&
-    !film.cautiousBetReason
-  )
-    return null
+  if (!hasReason(film, without)) return null
+  const head = part !== 'rest'
+  const lines =
+    part === 'head'
+      ? film.lines.slice(0, REASON_LINES)
+      : part === 'rest'
+        ? film.lines.slice(REASON_LINES)
+        : film.lines
+  const showWithout = part !== 'rest' && without.length > 0
+  if (part === 'rest' && lines.length === 0) return null
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
-      <p className="flex justify-between gap-sm font-display text-label text-ink-2 uppercase">
-        <span>{open ? card.why : card.whyClosed}</span>
-        <span className="font-medium tracking-normal normal-case">
-          {film.coverage}
-        </span>
-      </p>
-      <Predicted
-        ratings={film.predictedRatings}
-        people={people}
-        film={film.id}
-      />
-      <ul aria-label={card.why} className="flex flex-col gap-2.25">
-        {film.cautiousBetReason && (
+    <div
+      className={
+        part === 'rest'
+          ? 'flex flex-col gap-sm'
+          : 'col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2'
+      }
+    >
+      {head && (
+        <>
+          <p className="flex justify-between gap-sm font-display text-label text-ink-2 uppercase">
+            <span>{open ? card.why : card.whyClosed}</span>
+            <span className="font-medium tracking-normal normal-case">
+              {film.coverage}
+            </span>
+          </p>
+          <Predicted
+            ratings={film.predictedRatings}
+            people={people}
+            film={film.id}
+          />
+        </>
+      )}
+      <ul
+        aria-label={part === 'rest' ? card.whyMore : card.why}
+        className="flex flex-col gap-2.25"
+      >
+        {head && film.cautiousBetReason && (
           <li className="text-evidence text-ink-2">{film.cautiousBetReason}</li>
         )}
-        {film.lines.map((line) => (
-          <EvidenceLine
-            key={`${line.people.join(' ')}:${line.text}`}
-            line={line}
-            people={known}
-          />
+        {lines.map((line) => (
+          <EvidenceLine key={lineKeyOf(line)} line={line} people={known} />
         ))}
-        {without.length > 0 && (
+        {showWithout && (
           <li className="text-evidence text-ink-2">
             {card.withoutFact(namesOf(without), kind)}
           </li>
@@ -486,6 +563,10 @@ function Notes({
   )
 }
 
+/** The stars or comments of an earlier version. */
+const hasNotes = (notes: BillboardNotes | undefined) =>
+  notes !== undefined && (notes.stars !== null || notes.comments.length > 0)
+
 /** Who marked Já vi, and who the engine knows saw it (#272); the poster's
  * stamp from them, or Trocar's. */
 function stampOf(
@@ -525,6 +606,7 @@ export function BillboardCard({
   onChange?: (marks: FilmMarks) => void
 }) {
   const { seen, stamp } = stampOf(film, people, marks)
+  const marking = marks !== undefined && onChange !== undefined
   return (
     <article
       aria-labelledby={`filme-${film.id}`}
@@ -537,7 +619,56 @@ export function BillboardCard({
         stamp={stamp}
         everyone={seen.length === people.length}
       />
+      {marking ? (
+        <ClosedCard
+          film={film}
+          people={people}
+          level={level}
+          marks={marks}
+          onChange={onChange}
+        />
+      ) : (
+        <OpenCard film={film} people={people} level={level} marks={marks} />
+      )}
+    </article>
+  )
+}
+
+/** Everything about the film, as a told Session (or one that takes no
+ * reply) shows it. */
+function OpenCard({
+  film,
+  people,
+  level,
+  marks,
+}: {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  level: Level
+  marks: FilmMarks | undefined
+}) {
+  return (
+    <>
       <Header film={film} id={`filme-${film.id}`} level={level} />
+      <Extras film={film} />
+      <Why film={film} people={people} open={marks !== undefined} />
+      {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
+      {film.reactions && (
+        <ChosenReactions
+          reactions={film.reactions}
+          people={people}
+          level={level}
+        />
+      )}
+    </>
+  )
+}
+
+/** The trailer, the Lista da Casa's toggle and where to watch, each on
+ * its own row. */
+function Extras({ film }: { film: BillboardFilm }) {
+  return (
+    <>
       {film.trailer && (
         <div className="col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
           <TrailerPlayer trailer={film.trailer} title={film.title} />
@@ -549,23 +680,72 @@ export function BillboardCard({
           <WatchProvidersBlock providers={film.watchProviders} />
         </div>
       )}
-      <Why film={film} people={people} open={marks !== undefined} />
-      {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
-      {film.reactions && (
-        <ChosenReactions
-          reactions={film.reactions}
-          people={people}
-          level={level}
-        />
-      )}
-      {marks && onChange && (
-        <FilmMarksControls
-          film={film}
-          people={people}
-          marks={marks}
-          onChange={onChange}
-        />
-      )}
-    </article>
+    </>
+  )
+}
+
+/** The closed card of a Session that takes a reply (#934): the head, the
+ * reason, Trocar and Já vi, and the fold with the rest. */
+function ClosedCard({
+  film,
+  people,
+  level,
+  marks,
+  onChange,
+}: {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  level: Level
+  marks: FilmMarks
+  onChange: (marks: FilmMarks) => void
+}) {
+  const kind = useTitleKind()
+  const [opened, setOpened] = useState(false)
+  return (
+    <>
+      <CompactHeader film={film} id={`filme-${film.id}`} level={level} />
+      <Why film={film} people={people} open part="head" />
+      <FilmMarksControls
+        film={film}
+        people={people}
+        marks={marks}
+        onChange={onChange}
+      />
+      <details
+        // Open by itself with a mark of its own, or the stars and
+        // comments of an earlier version, kept in sight (#272).
+        open={opened || hasFoldedMarks(marks) || hasNotes(film.notes)}
+        onToggle={(e) => setOpened(e.currentTarget.open)}
+        className="group/more col-span-2"
+      >
+        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-display text-field-label text-ink select-none [&::-webkit-details-marker]:hidden">
+          {BILLBOARD.marks.more(kind)}
+          <KitIcon
+            name="plus"
+            className="size-[18px] text-ink-2 transition-[rotate] group-open/more:rotate-45 motion-reduce:transition-none"
+          />
+        </summary>
+        <div className="flex flex-col gap-lg pt-sm">
+          <Synopsis film={film} />
+          <FilmNotes film={film} />
+          <FilmDetails details={film.details} density="compact" />
+          {film.trailer && (
+            <TrailerPlayer trailer={film.trailer} title={film.title} />
+          )}
+          <CardWantedToggle film={film.id} />
+          {film.watchProviders && (
+            <WatchProvidersBlock providers={film.watchProviders} />
+          )}
+          <Why film={film} people={people} open part="rest" />
+          {film.notes && <Notes notes={film.notes} marking />}
+          <FoldedMarksControls
+            film={film}
+            people={people}
+            marks={marks}
+            onChange={onChange}
+          />
+        </div>
+      </details>
+    </>
   )
 }
