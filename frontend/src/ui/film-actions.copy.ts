@@ -1,25 +1,36 @@
-// The words of the film page's actions (#473).
+// The words of the film page's actions (#473), and of the series page's
+// (#930): each that names the title has a film's and a show's.
 import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 
+type ByKind = { readonly film: string; readonly show: string }
+
 export const FILM_ACTIONS = {
-  title: 'O que fazer com este filme',
-  rating: 'Sua nota',
-  ratingHint: 'de 1 a 10',
+  title: {
+    film: 'O que fazer com este filme',
+    show: 'O que fazer com esta série',
+  } satisfies ByKind,
+  /** Her Nota now, over the scale that changes it (#923). */
+  ratingNow: (n: number) => `Sua nota agora: ${n}.`,
   rate: 'Dar nota',
   change: 'Mudar nota',
   seen: 'Já vi',
   rewatch: 'Já vi, mas reveria',
   veto: 'Nunca mais',
-  vetoText: 'Por quê',
-  vetoHint: 'se ficar vazio, “nunca mais”',
+  vetoText: 'Por quê? (opcional)',
   unveto: (text: string) => `Tirar o Veto “${text}”`,
-  statement: 'O que você acha',
-  statementHint: 'fica no seu gosto, sobre este filme',
-  side: 'Pesa',
+  statement: {
+    film: 'O que você acha deste filme?',
+    show: 'O que você acha desta série?',
+  } satisfies ByKind,
+  statementHint: 'fica no seu gosto e pesa nas próximas Sessões',
+  side: 'Isso conta',
   inFavour: 'a favor',
   against: 'contra',
-  state: 'Gravar',
-  similar: 'Nova Sessão parecida com este',
+  state: 'Gravar no meu gosto',
+  similar: {
+    film: 'Nova Sessão parecida com este',
+    show: 'Nova Sessão parecida com esta',
+  } satisfies ByKind,
   imdb: 'Abrir no IMDb',
   letterboxd: 'Abrir no Letterboxd',
   notices: {
@@ -31,6 +42,10 @@ export const FILM_ACTIONS = {
     declarado: 'Gravado no seu gosto.',
     igual: 'Isso já estava gravado: nada mudou.',
   } satisfies Record<FilmNotice, string>,
+  /** What a show's page says in place of the film's. */
+  showNotices: {
+    vetado: 'Veto gravado: a série não aparece mais nas suas Sessões.',
+  } satisfies Partial<Record<FilmNotice, string>>,
   refusals: {
     pedido: 'Faltou um campo, ou a nota não é de 1 a 10.',
     item: 'Esse Veto já não está no seu arquivo.',

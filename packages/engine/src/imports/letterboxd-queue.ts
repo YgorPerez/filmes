@@ -42,8 +42,20 @@ export interface QueueItem {
   readonly year: number | null
   readonly reason: string | null
   readonly people: readonly string[]
+  /** The Nota each of them gave it in the file, 1 to 10, and where from
+   * ("Letterboxd", "TV Time", "CSV notas.csv"), in `people`'s order: only
+   * who gave one (#932). */
+  readonly ratings: readonly QueueRating[]
   /** TMDB's films with the title, when an earlier search cached them. */
   readonly candidates: readonly QueueCandidate[]
+}
+
+/** A Pessoa's Nota of a queued film, as her file gave it. */
+export interface QueueRating {
+  readonly person: string
+  /** 1 to 10. */
+  readonly rating: number
+  readonly source: string
 }
 
 export interface QueueView {
@@ -62,12 +74,15 @@ export const viewQueue: Effect.Effect<
 > = Effect.gen(function* () {
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
-      "SELECT id, nome, ano, pessoa, razao FROM itens_letterboxd WHERE situacao = 'fila' ORDER BY nome, ano, id, pessoa",
+      "SELECT id, nome, ano, pessoa, razao, nota, fonte_nota FROM itens_letterboxd WHERE situacao = 'fila' ORDER BY nome, ano, id, pessoa",
     ),
   )
   // Only the items of the Pessoas the Conta sees (#516).
   const access = yield* AccountAccess
-  const items = new Map<string, QueueItem & { people: string[] }>()
+  const items = new Map<
+    string,
+    QueueItem & { people: string[]; ratings: QueueRating[] }
+  >()
   for (const row of rows) {
     if (access !== null && !access.people.has(String(row.pessoa))) continue
     const id = String(row.id)
@@ -79,11 +94,18 @@ export const viewQueue: Effect.Effect<
         year: row.ano === null ? null : Number(row.ano),
         reason: text(row.razao),
         people: [],
+        ratings: [],
         candidates: [],
       }
       items.set(id, found)
     }
     found.people.push(String(row.pessoa))
+    if (row.nota !== null && row.fonte_nota !== null)
+      found.ratings.push({
+        person: String(row.pessoa),
+        rating: Math.round(Number(row.nota) * 2),
+        source: String(row.fonte_nota),
+      })
   }
   const tmdb = yield* Tmdb
   const all = []

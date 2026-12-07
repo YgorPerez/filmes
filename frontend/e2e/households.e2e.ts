@@ -17,6 +17,7 @@ import {
   loginAsBruno,
   newCasa,
   notice,
+  recommendNew,
   snap,
   tab,
   test,
@@ -115,15 +116,12 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await casa.getByRole('button', { name }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
-  // The Clima chips are in the Painel (#493), a closed sheet on a phone.
+  // The Clima chips are on the page (#933).
   await expect(
     page
-      .getByRole('group', { name: 'Clima', exact: true, includeHidden: true })
+      .getByRole('region', { name: 'Clima', exact: true })
       .getByRole('checkbox', { name: 'leve', includeHidden: true }),
   ).toBeChecked()
-  await expect(page.getByRole('link', { name: /^Painel:/u })).toContainText(
-    'leve',
-  )
   await expect(
     page.getByRole('checkbox', { name: 'Nada triste' }),
   ).toBeChecked()
@@ -136,8 +134,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   )
   await snap(page, info, 'sessoes-nova-casa')
 
-  // "Abrir outra" when the Dono already has an open Session of today (#548).
-  await page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
+  await recommendNew(page)
   await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
   const id = decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
@@ -163,6 +160,8 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   await newCasa(page, name)
 
   const services = page.getByRole('region', { name: 'Serviços' })
+  // Folded until opened (#938).
+  await services.getByRole('heading', { name: 'Serviços' }).click()
   await services.getByRole('checkbox', { name: 'Netflix' }).check()
   await services.getByRole('searchbox', { name: /Outro serviço/ }).fill('look')
   await services.getByRole('checkbox', { name: 'Looke' }).check()

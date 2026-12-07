@@ -16,6 +16,7 @@ import { Run } from '../runtime/Run.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import {
   JUSTWATCH_ATTRIBUTION,
+  serviceWithId,
   type StreamingService,
 } from '../sources/WatchProviders.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
@@ -80,7 +81,9 @@ export const setHouseholdServices = (
             'source_unavailable',
             'sem a lista de Serviços do TMDB, a Casa não ganha Serviço novo agora',
           )
-        const unknown = added.find((id) => !known?.some((s) => s.id === id))
+        const unknown = added.find(
+          (id) => known === null || serviceWithId(known, id) === undefined,
+        )
         if (unknown !== undefined)
           return yield* engineError(
             'invalid_usage',

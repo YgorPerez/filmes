@@ -65,7 +65,7 @@ export const LIST_EDITOR = {
   },
   films: {
     title: 'Filmes',
-    lead: 'Arraste um filme, ou use as setas, para mudar a ordem.',
+    lead: 'Arraste um filme pela alça, ou use as setas, para mudar a ordem.',
     empty: 'Nenhum filme ainda. Busque um abaixo para pôr na Lista.',
     note: (title: string) => `Nota sobre ${title}`,
     notePlaceholder: 'Uma nota sua (opcional)',

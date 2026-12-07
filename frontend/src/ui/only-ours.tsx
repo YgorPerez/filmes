@@ -1,6 +1,8 @@
 import type { OnlyOursChoice, ServiceChoice } from '#/platform/only-ours'
 import { Option } from './kit/option'
 import { ONLY_OURS } from './only-ours.copy'
+import { asHeld } from './service-ids'
+import { ServiceLogo } from './service-logo'
 
 // Só o que temos (#500) on Nova Sessão and on the edit form: a chip
 // (`so-o-que-temos`) among the Restrições. With a Casa that has Serviços,
@@ -22,7 +24,8 @@ function pickable(
   offered: readonly ServiceChoice[] | null,
   chosen: ReadonlySet<number>,
 ): ServiceChoice[] {
-  const common = (offered ?? []).slice(0, COMMON_SERVICES)
+  // A service TMDB lists under another id shows under the asked one (#938).
+  const common = asHeld((offered ?? []).slice(0, COMMON_SERVICES), chosen)
   const shown = new Set(common.map((s) => s.id))
   const others = [...chosen]
     .filter((id) => !shown.has(id))
@@ -51,16 +54,11 @@ function Service({
           defaultChecked={checked}
           className="size-5 shrink-0 accent-ink"
         />
-        {service.logo !== null && (
-          <img
-            src={service.logo}
-            alt=""
-            loading="lazy"
-            width={24}
-            height={24}
-            className="size-6 shrink-0 rounded-case border border-rule object-cover"
-          />
-        )}
+        <ServiceLogo
+          name={nameOf(service)}
+          logo={service.logo}
+          className="size-6"
+        />
         <span className="min-w-0 font-display text-control text-ink">
           {nameOf(service)}
         </span>

@@ -32,6 +32,7 @@ const OPEN: SessionItem = {
   moods: ['leve'],
   constraints: ['até 2h', 'com criança de 7 anos'],
   version: 1,
+  toTell: true,
   additions: [],
 }
 
@@ -42,6 +43,7 @@ const CLOSED: SessionItem = {
   request: null,
   attendees: [{ person: 'quim', name: 'Quim', owner: false }],
   open: false,
+  toTell: false,
   chosen: { id: 'tt9000601', title: 'Pequenos Milagres' },
   moods: [],
   constraints: [],
@@ -88,13 +90,24 @@ export const List: Story = {
     ).toBeVisible()
     const rows = canvas.getAllByRole('listitem')
     await expect(rows).toHaveLength(3)
-    // The open Session comes first, with its state and version (#272).
+    // The open Session comes first, with its state and no version (#936).
     await expect(rows[0]).toHaveTextContent('para contar')
-    await expect(rows[0]).toHaveTextContent('versão 2')
+    await expect(rows[0]).not.toHaveTextContent('versão')
     // The Casa it started from, or that it is gone (#489).
     await expect(rows[0]).toHaveTextContent('Casa do Bruno')
     await expect(rows[1]).toHaveTextContent('contada')
     await expect(rows[2]).toHaveTextContent('Casa excluída')
+  },
+}
+
+/** After Excluir (#936): the list says so. */
+export const Deleted: Story = {
+  args: { deleted: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Sessão excluída.',
+    )
   },
 }
 

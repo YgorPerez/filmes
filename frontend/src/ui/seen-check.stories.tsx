@@ -71,3 +71,16 @@ export const LinkAnswered: Story = {
     )
   },
 }
+
+/** A Session of Séries de TV (#934): the lines say séries, and the grid
+ * has two columns on a phone, each title clamped under its poster. */
+export const Shows: Story = {
+  args: { kind: 'show' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(SEEN_CHECK.summary('Iara', 3, 'show')),
+    ).toBeVisible()
+    await expect(canvas.getByText(/toque nas séries/u)).toBeVisible()
+  },
+}

@@ -18,15 +18,17 @@ import type { CartazPage } from '#/platform/billboard'
 import type { PageReading } from '#/platform/reading'
 import type { SessionItem } from '#/platform/sessions'
 import { Billboard, BillboardRequest } from './billboard'
+import { BillboardKind } from './billboard-kind'
+import { titleKind } from './billboard.copy'
+import { Legend } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { useFetchForm } from './kit/fetch-form'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
 import { buttonVariants } from './kit/button-variants'
-import { Alert, PostFailed } from './kit/status'
+import { Alert, Notice, PostFailed } from './kit/status'
 import { names } from './session-names'
-import { SESSION_EDIT } from './session-edit.copy'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { ChosenReactions } from './billboard-chosen'
 import { Icon } from './kit/icon'
@@ -79,13 +81,13 @@ const askedOf = (s: SessionItem) => {
   return [...s.moods, ...s.constraints].join(', ')
 }
 
-/** "para contar" or "contada", and the version once redone (#272). */
+/** "aberta", "para contar" from the day after its current version, or
+ * "contada" (#272, #936); no version number, which is the engine's. */
 function RowState({ session: s }: { session: SessionItem }) {
   const { list } = SESSIONS
   return (
     <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-meta text-ink-2">
       <SessionDate date={s.date} />
-      {s.version > 1 && <span>· {list.version(s.version)}</span>}
       {s.household && (
         <span>
           · {s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}
@@ -96,7 +98,7 @@ function RowState({ session: s }: { session: SessionItem }) {
           s.open ? 'border-ink text-ink' : 'border-rule text-ink-2'
         }`}
       >
-        {s.open ? list.toTell : list.told}
+        {s.toTell ? list.toTell : s.open ? list.open : list.told}
       </span>
     </span>
   )
@@ -175,9 +177,12 @@ export function SessionList({
   sessions,
   pendingOnly = false,
   viewer,
+  deleted = false,
 }: {
   sessions: SessionItem[] | null
   pendingOnly?: boolean
+  /** A Session was just deleted (#936). */
+  deleted?: boolean
   /** The Dono looking: the list links to the Estatísticas of her Sessions
    * (#623). */
   viewer?: string
@@ -225,6 +230,7 @@ export function SessionList({
           </a>
         ))}
       </nav>
+      {deleted && <Notice>{list.deleted}</Notice>}
       {sessions === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : sessions.length === 0 ? (
@@ -322,23 +328,34 @@ function SessionSeenCheck({
     <SeenCheck
       people={page.seenCheck ?? []}
       action={`${sessionPath(page.session.id)}/vistos`}
+      kind={page.billboard ? titleKind(page.billboard) : 'film'}
     />
   )
 }
 
-/** The page's head in one line (#272): the day, who was there, the
- * Dono's Votar (#376: the group swipe, as her) and the ⋯ menu with the
- * Link para os Presentes and "Contar como foi"; under the names, the
- * edit buttons of an open Session (#548). */
+/** The page's head in one line (#272): the day with the "?" of the
+ * Forças beside it (#934), who was there, the Dono's Votar (#376: the
+ * group swipe, as her) and the ⋯ menu with the Link para os Presentes and
+ * "Contar como foi"; under the names, the edit buttons of an open Session
+ * (#548). */
 function SessionHead({ page }: { page: CartazPage }) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   return (
     <header className="flex items-start justify-between gap-md">
       <div className="flex min-w-0 flex-col gap-2xs">
-        <h1 className="font-display text-counter-title">
-          <SessionDate date={s.date} />
-        </h1>
+        <div className="flex items-center gap-sm">
+          <h1 className="font-display text-counter-title">
+            <SessionDate date={s.date} />
+          </h1>
+          {page.billboard && (
+            <BillboardKind value={titleKind(page.billboard)}>
+              <div>
+                <Legend />
+              </div>
+            </BillboardKind>
+          )}
+        </div>
         <p className="flex min-w-0 items-center gap-sm text-meta text-ink-2">
           <Avatars people={s.attendees} />
           <span className="min-w-0 truncate">{names(s.attendees)}</span>
@@ -400,18 +417,29 @@ function SessionMenu({ page }: { page: CartazPage }) {
         {page.sessionLink && (
           <ShareSessionLink key={s.id} url={page.sessionLink} />
         )}
+        {page.deletion && (
+          // Last, past a rule and in danger's red (#934).
+          <div className="mt-xs border-t border-rule pt-xs">
+            <SessionDelete
+              action={sessionDeletePath(s.id)}
+              hasFacts={page.deletion.hasFacts}
+            />
+          </div>
+        )}
       </div>
     </details>
   )
 }
 
 /** The ⋯ menu's actions: "Contar como foi" while open; for a Dono who was
- * there, "Editar Presentes" (#371) and, while open, "Editar pedido" (#372);
- * "Estatísticas deste grupo" (#623); and "Excluir" (#370) when the page
- * allows deleting. */
+ * there, "Editar Presentes" (#371) once the Session is told (open, the
+ * head has "Pessoas" and "Pedido", #548, and the menu does not repeat
+ * them, #934); "Indicar"; and "Estatísticas deste grupo" (#623).
+ * "Excluir" (#370) comes after the link, last. */
 function HeadActions({ page }: { page: CartazPage }) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
+  const inHead = s.open && canEditAttendees
   return (
     <ul className="flex flex-col">
       {s.open && (
@@ -422,7 +450,7 @@ function HeadActions({ page }: { page: CartazPage }) {
           </a>
         </li>
       )}
-      {canEditAttendees && (
+      {canEditAttendees && !inHead && (
         <li>
           <a
             href={`${sessionPath(s.id)}?editar=presentes`}
@@ -441,14 +469,6 @@ function HeadActions({ page }: { page: CartazPage }) {
           </a>
         </li>
       )}
-      {s.open && canEditAttendees && (
-        <li>
-          <a href={sessionEditPath(s.id)} className={MENU_ROW}>
-            <Icon name="tools" />
-            {SESSION_EDIT.menu}
-          </a>
-        </li>
-      )}
       <li>
         <a
           href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
@@ -458,14 +478,6 @@ function HeadActions({ page }: { page: CartazPage }) {
           {SESSIONS.session.groupStats}
         </a>
       </li>
-      {page.deletion && (
-        <li>
-          <SessionDelete
-            action={sessionDeletePath(s.id)}
-            hasFacts={page.deletion.hasFacts}
-          />
-        </li>
-      )}
     </ul>
   )
 }
@@ -832,9 +844,13 @@ function SessionBillboard({
   unread,
   sessionLink,
   joinCode,
+  justSent,
 }: {
   id: string
   open: boolean
+  /** The page came back from Enviar: the Cartaz says what changed where
+   * it is seen (#934). */
+  justSent: boolean
   shelf: CartazPage['billboard']
   sessionLink: CartazPage['sessionLink']
   joinCode: CartazPage['joinCode']
@@ -862,6 +878,8 @@ function SessionBillboard({
         request={open}
         sessionLink={sessionLink}
         joinCode={joinCode}
+        legend={false}
+        justSent={justSent}
         after={
           open && (
             <p className="flex flex-wrap items-center gap-sm text-ink-2">
@@ -874,18 +892,7 @@ function SessionBillboard({
   )
 }
 
-/** Hoje é este (#398) over the Cartaz, after Todos toparam (#647):
- * Confirmar and the ask only for a Dono among the Presentes (the one who
- * looks, "Você"), and for her, before it is confirmed, Surpreenda-me
- * (#652). */
-function Tonight({
-  id,
-  billboard,
-  tonight,
-  suggest,
-  surprise,
-  post,
-}: {
+type TonightProps = {
   id: string
   billboard: NonNullable<CartazPage['billboard']>
   tonight: NonNullable<NonNullable<CartazPage['billboard']>['tonight']>
@@ -895,13 +902,28 @@ function Tonight({
     onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
     busy: string | null
   }
-}) {
+}
+
+/** Who still owes Votos ("você" for the Dono who looks), whether a Dono
+ * is among the Presentes, and her Confirmar. */
+function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   const attends = billboard.attendees.some((person) => person.owner)
   const missing = new Set(tonight.waiting)
   const waiting = billboard.attendees
     .filter((person) => missing.has(person.slug))
     .map((person) => (person.owner ? 'você' : person.name))
   const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
+  const shown =
+    tonight.confirmed || waiting.length === 0 || (attends && suggest)
+  return { attends, waiting, confirm, shown }
+}
+
+/** What the Votos decided, over the Cartaz (#934: only when there is a
+ * film to say): Todos toparam (#647), Hoje é este once shown (#398) and
+ * the film Surpreenda-me drew (#652). */
+function TonightTop(props: TonightProps) {
+  const { id, billboard, tonight, surprise } = props
+  const { waiting, confirm, shown } = tonightOf(props)
   const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
   return (
     <>
@@ -912,24 +934,85 @@ function Tonight({
           confirm={confirm}
         />
       )}
-      <SessionTonight
-        tonight={tonight}
-        waiting={waiting}
-        shown={waiting.length === 0 || (attends && suggest)}
-        confirm={confirm}
-        ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
-        feedback={feedbackPath(id)}
-        details={
-          billboard.films.find((f) => f.id === tonight.film)?.details ?? null
-        }
-      />
-      {confirm && !tonight.confirmed && (
+      {shown && (
+        <SessionTonight
+          tonight={tonight}
+          waiting={waiting}
+          shown
+          confirm={confirm}
+          ask={null}
+          feedback={feedbackPath(id)}
+          details={
+            billboard.films.find((f) => f.id === tonight.film)?.details ?? null
+          }
+        />
+      )}
+      {confirm && !tonight.confirmed && surprise !== null && (
         <SessionSurprise
           page={sessionPath(id)}
           surprise={surprise}
           confirm={confirm}
         />
       )}
+    </>
+  )
+}
+
+/** After the list, in one quiet row (#934): who still owes Votos with
+ * "Sugerir" for a Dono, and Surpreenda-me (#652), both secondary to the
+ * head's Votar and the films. */
+function TonightAfter(props: TonightProps) {
+  const { id, tonight, surprise } = props
+  const { attends, waiting, confirm, shown } = tonightOf(props)
+  const drawable = confirm !== null && !tonight.confirmed && surprise === null
+  if (shown && !drawable) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+      {!shown && (
+        <SessionTonight
+          tonight={tonight}
+          waiting={waiting}
+          shown={false}
+          confirm={confirm}
+          ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
+          feedback={feedbackPath(id)}
+        />
+      )}
+      {drawable && (
+        <SessionSurprise
+          page={sessionPath(id)}
+          surprise={null}
+          confirm={confirm}
+        />
+      )}
+    </div>
+  )
+}
+
+/** The panels that wait on the Dono but are not the films (#934), after
+ * the list: the answers from the link (#182), Quem já viu? (#543) and the
+ * Votos' row. */
+function AfterList({
+  page,
+  notice,
+  tonight,
+  post,
+}: {
+  page: CartazPage
+  notice?: SessionNotice
+  tonight: TonightProps | null
+  post: TonightProps['post']
+}) {
+  const s = page.session
+  return (
+    <>
+      {tonight && <TonightAfter {...tonight} />}
+      <PairwiseAnswers
+        action={`${sessionPath(s.id)}/perguntas`}
+        waiting={page.pairwise ?? []}
+        post={post}
+      />
+      <SessionSeenCheck page={page} notice={notice} />
     </>
   )
 }
@@ -964,6 +1047,17 @@ function SessionView({
   const closed = !s.open
   const shelf =
     closed && billboard !== null ? foldedShelf(billboard) : billboard
+  const tonight: TonightProps | null =
+    s.open && billboard?.tonight
+      ? {
+          id: s.id,
+          billboard,
+          tonight: billboard.tonight,
+          suggest,
+          surprise,
+          post: { onSubmit, busy },
+        }
+      : null
   return (
     <>
       <SessionHead page={page} />
@@ -974,22 +1068,7 @@ function SessionView({
         failed={failed}
       />
       <Said page={page} />
-      <PairwiseAnswers
-        action={`${sessionPath(s.id)}/perguntas`}
-        waiting={page.pairwise ?? []}
-        post={{ onSubmit, busy }}
-      />
-      <SessionSeenCheck page={page} notice={notice} />
-      {s.open && billboard?.tonight && (
-        <Tonight
-          id={s.id}
-          billboard={billboard}
-          tonight={billboard.tonight}
-          suggest={suggest}
-          surprise={surprise}
-          post={{ onSubmit, busy }}
-        />
-      )}
+      {tonight && <TonightTop {...tonight} />}
       {closed && <TapeReturned page={page} />}
       <ClosedShelf closed={closed} chosen={Boolean(s.chosen)} shelf={shelf}>
         <SessionBillboard
@@ -1004,8 +1083,17 @@ function SessionView({
           unread={unreadOf(asking, editing, unreadWords, setEditing)}
           sessionLink={page.sessionLink}
           joinCode={page.joinCode}
+          justSent={
+            sentReplies > 0 || notice === 'regerada' || notice === 'anotada'
+          }
         />
       </ClosedShelf>
+      <AfterList
+        page={page}
+        notice={notice}
+        tonight={tonight}
+        post={{ onSubmit, busy }}
+      />
     </>
   )
 }

@@ -113,6 +113,7 @@ export {
   type FilmPageLine,
   type FilmPageRequest,
   type FilmPageViewer,
+  type StatementKind,
   type FilmPerson,
   type FilmSeries,
   type SeriesFilm,
@@ -870,6 +871,7 @@ export {
 export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
+  serviceWithId,
   WATCH_PROVIDER_KINDS,
   type StreamingService,
   type WatchProvider,
@@ -917,7 +919,6 @@ export {
 } from './people/edit.ts'
 export {
   setupGuide,
-  SETUP_RATINGS,
   skipSetupStep,
   type SetupGuide,
   type SetupGuideInput,
@@ -1021,6 +1022,7 @@ export {
   type DetailedQueueView,
   type QueueDecision,
   type QueueItem,
+  type QueueRating,
   type QueueView,
 } from './imports/letterboxd-queue.ts'
 export {
@@ -1250,6 +1252,9 @@ export {
   RATING_SCREEN_SOURCE,
   personRate,
   personRatingsOf,
+  personRatingOf,
+  type CurrentRating,
+  type PersonRatingOfRequest,
   personSeenOf,
   ratingQueue,
   type GivenRating,
@@ -1534,6 +1539,17 @@ export {
   type FeedPage,
   type FeedPerson,
 } from './social/feed.ts'
+export {
+  FOLLOW_SUGGESTION_LIMIT,
+  PROFILE_SEARCH_LIMIT,
+  PROFILE_SEARCH_MIN,
+  followSuggestions,
+  searchProfiles,
+  type FollowSuggestion,
+  type FollowSuggestionsInput,
+  type ProfileMatch,
+  type SearchProfilesInput,
+} from './social/people-search.ts'
 export {
   friendsWatched,
   type FriendEntry,

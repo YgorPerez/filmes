@@ -58,6 +58,7 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
+import { Today } from '../runtime/Today.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   sessionHousehold,
@@ -423,6 +424,9 @@ export interface SessionSummary extends OpenSession {
   readonly kind: TitleKind
   /** The Casa it started from (#489), or null. */
   readonly household: SessionHousehold | null
+  /** Open and its current version from before today (#936): the list
+   * says "para contar" only from the day after, as Como foi? asks (#546). */
+  readonly toTell: boolean
 }
 
 export const contextOf = (front: YamlMapping): YamlMapping | null => {
@@ -450,8 +454,11 @@ const summary = (
   id: string,
   front: YamlMapping,
   household: SessionHousehold | null,
+  today: string,
 ): SessionSummary => {
   const context = contextOf(front)
+  const open = isOpen(front)
+  const versionDate = pyStrValue(currentVersion(front).get('date') ?? null)
   const recommendation = front.get('recommendation')
   const moods = yamlToJson(context?.get('moods') ?? null)
   const chosen = front.get('chosen')
@@ -467,7 +474,7 @@ const summary = (
         : [],
     ),
     version: Number(yamlToJson(currentVersion(front).get('version') ?? null)),
-    open: isOpen(front),
+    open,
     chosen: typeof chosen === 'string' ? chosen : null,
     tonight: storedTonight(front)?.film ?? null,
     moods: Array.isArray(moods) ? moods.map(String) : [],
@@ -477,6 +484,7 @@ const summary = (
     earlier: earlierFilmsOf(front),
     kind: storedKind(front.get('context')),
     household,
+    toTell: open && versionDate < today,
   }
 }
 
@@ -507,6 +515,7 @@ export const listSessions: Effect.Effect<
 > = Effect.gen(function* () {
   const list: Array<{ session: SessionSummary; key: PyOrderable[] }> = []
   const viewer = yield* Owner
+  const today = yield* (yield* Today).date
   for (const id of yield* sessionIds) {
     const file = yield* readAnySession(id).pipe(
       Effect.catchIf(
@@ -521,6 +530,7 @@ export const listSessions: Effect.Effect<
       id,
       front,
       slug === null ? null : yield* sessionHousehold(slug, viewer),
+      today,
     )
     const [date, ...rest] = sessionOrder(session)
     const opened = front.get('opened_at')

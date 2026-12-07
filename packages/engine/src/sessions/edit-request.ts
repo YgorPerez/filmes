@@ -89,6 +89,7 @@ const EDIT_FIELDS = [
   'minRating',
   'minVotes',
   'watchlistOnly',
+  'panel',
 ] as const satisfies ReadonlyArray<keyof SessionRequestEdit>
 
 /** What the edit form starts with: the current version's request and
@@ -119,6 +120,9 @@ export const sessionRequestEditDraft = (id: string) =>
       /** The Casa the Session started from (#489), whose services Só o
        * que temos sends (#500). */
       readonly household?: string
+      /** The list's kind (#512), which a redo keeps: the form shows it
+       * read-only (#933). */
+      readonly kind?: 'show'
     } = {
       ...(Object.fromEntries(
         EDIT_FIELDS.filter((key) => asked[key] !== undefined).map((key) => [
@@ -144,6 +148,7 @@ export const sessionRequestEditDraft = (id: string) =>
         },
       }),
       ...(typeof household === 'string' && household !== '' && { household }),
+      ...(asked.kind === 'show' && { kind: 'show' as const }),
     }
     return draft
   })
@@ -163,9 +168,11 @@ export const editSessionRequest = (
     // opens no Casa.
     const {
       household: _casa,
+      kind: _kind,
       ...edit
     }: Omit<SessionRequestEdit, 'version' | 'attendees'> & {
       readonly household?: string
+      readonly kind?: 'show'
     } = asked
     const front = yield* openSessionFront(id)
     const current = yield* sessionRedoRequest(id)

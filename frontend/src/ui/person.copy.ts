@@ -52,7 +52,7 @@ export const PERSON = {
         : n === 1
           ? '1 Nota'
           : `${n.toLocaleString('pt-BR')} Notas`,
-    toTen: (n: number) => `faltam ${10 - n} para 10`,
+    toGoal: (n: number, goal: number) => `faltam ${goal - n} para ${goal}`,
     /** The genres and directors of the films she liked, each part with
      * its label (#274). */
     likes: (genres: readonly string[], directors: readonly string[]) =>

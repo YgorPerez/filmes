@@ -52,3 +52,21 @@
     outline-offset: 2px;
   }
 }
+
+/* A link or small control whose drawn size is under the 44px tap target
+ * (a count, a name in a line of text, #922): an invisible hit area of at
+ * least 44×44px, centered on it, so a finger reaches it while the layout
+ * and the drawing stay as they are. */
+@utility tap-target {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--spacing-touch));
+    height: max(100%, var(--spacing-touch));
+    translate: -50% -50%;
+  }
+}

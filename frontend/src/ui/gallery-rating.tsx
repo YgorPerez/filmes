@@ -25,6 +25,17 @@ import { GALLERY_SIZES } from './gallery-poster'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { MoreButton, type MorePages } from './kit/more-button'
 import { VirtualGrid } from './kit/virtual-grid'
+import {
+  loadDraft,
+  parseDraft,
+  saveDraft,
+  sending,
+  settle,
+  storedDraft,
+  subscribeDraft,
+  withoutRating,
+  withRating,
+} from './rating-draft'
 import { RatingPending, type PendingDraft } from './rating-pending'
 import { RatingStrip } from './rating-strip'
 
@@ -33,9 +44,12 @@ import { RatingStrip } from './rating-strip'
 // opens the 1–10 strip at the foot of the screen; a Nota or "Vi, sem nota"
 // goes to the draft, which "Pronto" writes in one commit. "Não vi" is no
 // Fact: the film leaves the grid for that Pessoa in this browser only
-// (localStorage, so the page works without it). Leaving with a draft asks
-// first: the browser's own question here, the route's for its links. The
-// grid grows as it scrolls, as the Galeria's (#894).
+// (localStorage, so the page works without it). When the Dono rates for
+// herself, her Notas wait in the one draft Dar notas keeps too (#923): a
+// Nota given there is pending here, and this Pronto writes it. What only
+// this page holds (the "Vi, sem nota", or a draft for someone else) asks
+// before she leaves: the browser's own question here, the route's for its
+// links. The grid grows as it scrolls, as the Galeria's (#894).
 
 type Film = GalleryView['films'][number]
 
@@ -179,25 +193,60 @@ function Answer({ search }: { search: RatingModeSearch }) {
 
 type Page = Extract<RatingModeView, { kind: 'page' }>
 
-/** The draft and the strip: which film is open, and what each holds. */
-function useDraft(onPending?: (count: number) => void) {
-  const [draft, setDraft] = useState<PendingDraft>({})
+/** Her Notas in the shared draft, by film; none when the Dono rates for
+ * someone else, or before the page is on. */
+function useSharedRatings(person: string, shared: boolean) {
+  const stored = useSyncExternalStore(
+    subscribeDraft,
+    () => (shared ? storedDraft(person) : null),
+    () => null,
+  )
+  const ratings: Record<string, number> = {}
+  for (const [id, entry] of Object.entries(parseDraft(stored).ratings))
+    ratings[id] = entry.rating
+  return ratings
+}
+
+/** The draft and the strip: which film is open, and what each holds. Her
+ * own Notas go to the shared draft (`shared`); the rest stays here. Pronto's
+ * answer (`settled`) takes the written Notas out of the shared draft. */
+function useDraft(
+  person: string,
+  shared: boolean,
+  settled: 'written' | 'refused' | undefined,
+  onPending?: (count: number) => void,
+) {
+  const ratings = useSharedRatings(person, shared)
+  const [local, setLocal] = useState<PendingDraft>({})
   const [open, setOpen] = useState<Film | null>(null)
   const sent = useRef(false)
-  useLeaveGuard(Object.keys(draft).length > 0, sent)
-  const mark = (film: string, value: number | 'seen' | null) => {
-    const next = { ...draft }
-    if (value === null) delete next[film]
-    else next[film] = value
-    setDraft(next)
+  useLeaveGuard(Object.keys(local).length > 0, sent)
+  useEffect(() => {
+    if (shared && settled)
+      saveDraft(person, settle(loadDraft(person), settled === 'written'))
+  }, [person, shared, settled])
+  const mark = (film: Film, value: number | 'seen' | null) => {
+    const next = { ...local }
+    if (shared && typeof value === 'number') {
+      saveDraft(person, withRating(loadDraft(person), film, value))
+      delete next[film.id]
+    } else {
+      if (shared) saveDraft(person, withoutRating(loadDraft(person), film.id))
+      if (value === null) delete next[film.id]
+      else next[film.id] = value
+    }
+    setLocal(next)
     onPending?.(Object.keys(next).length)
     setOpen(null)
   }
   const send = () => {
     sent.current = true
+    if (shared) saveDraft(person, sending(loadDraft(person)))
     onPending?.(0)
   }
-  return { draft, open, setOpen, mark, send }
+  const draft: PendingDraft = { ...ratings, ...local }
+  const given = Object.values(draft).filter((v) => v !== 'seen').length
+  return { draft, given, open, setOpen, mark, send }
 }
 
 function Grid({
@@ -236,7 +285,17 @@ function Grid({
 
 /** Whose taste, how far her Notas are from the ruler's minimum, and on
  * the phone the button that opens the filters' sheet. */
-function Whose({ view, on }: { view: Page; on: number }) {
+function Whose({
+  view,
+  on,
+  given,
+}: {
+  view: Page
+  on: number
+  /** The Notas of the draft, which count toward the goal as on Dar notas
+   * (#923). */
+  given: number
+}) {
   return (
     <div className="flex items-end justify-between gap-md">
       <div className="flex flex-col gap-2xs">
@@ -244,7 +303,7 @@ function Whose({ view, on }: { view: Page; on: number }) {
           {GALLERY_RATING.as(view.name, view.self)}
         </p>
         <p className="text-ink-2 tabular-nums">
-          {GALLERY_RATING.progress(view.rated, view.needed, view.self)}
+          {GALLERY_RATING.progress(view.rated + given, view.needed, view.self)}
         </p>
       </div>
       <button
@@ -290,10 +349,10 @@ function Foot({
           key={open.id}
           title={open.title}
           value={draft[open.id]}
-          onRate={(n) => mark(open.id, n)}
-          onSeen={() => mark(open.id, 'seen')}
+          onRate={(n) => mark(open, n)}
+          onSeen={() => mark(open, 'seen')}
           onSkip={() => {
-            mark(open.id, null)
+            mark(open, null)
             hide(open.id)
           }}
           onClose={() => setOpen(null)}
@@ -363,7 +422,12 @@ function RatingPage({
   onSearch?: (next: RatingModeSearch) => void
   onPending?: (count: number) => void
 }) {
-  const state = useDraft(onPending)
+  const state = useDraft(
+    view.person,
+    view.self,
+    search.feito !== undefined ? 'written' : search.erro && 'refused',
+    onPending,
+  )
   const [hidden, hide] = useHidden(view.person)
   const { keep, filters } = queryOf(search)
   const go =
@@ -374,8 +438,13 @@ function RatingPage({
     })
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
-      <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
-      <Whose view={view} on={filtersOn(filters)} />
+      <div className="flex flex-col gap-2xs">
+        <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
+        <p className="hidden text-meta text-ink-2 keyboard:block">
+          {GALLERY_RATING.keys}
+        </p>
+      </div>
+      <Whose view={view} on={filtersOn(filters)} given={state.given} />
       <Answer search={search} />
       <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
         <GalleryFilters

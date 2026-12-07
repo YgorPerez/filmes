@@ -114,6 +114,25 @@ export function roomForOpenSessions(open: number) {
   )
 }
 
+/** Opens a new Session from Nova Sessão: Recomendar, then "Abrir outra"
+ * when the Dono already has an open Session of today, which asks only
+ * then (#548, #933). */
+export async function recommendNew(page: Page) {
+  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
+  const another = page.getByRole('button', { name: 'Abrir outra' })
+  const asked = await Promise.race([
+    another.waitFor().then(
+      () => true,
+      () => false,
+    ),
+    page.waitForURL(/[?&]feito=aberta/u).then(
+      () => false,
+      () => false,
+    ),
+  ])
+  if (asked) await another.click()
+}
+
 /** `loginAs` Bruno. */
 export const loginAsBruno = (page: Page) => loginAs(page, 'bruno@example.org')
 

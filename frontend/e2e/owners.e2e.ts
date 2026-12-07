@@ -23,6 +23,7 @@ import {
   loginAs,
   makeBrunoAdmin,
   notice,
+  recommendNew,
   section,
   snap,
   test,
@@ -60,8 +61,7 @@ async function openSessionWithLara(page: Page, dono: Dono) {
   await page.getByRole('checkbox', { name: 'Lara' }).check()
   await page.getByText('Mais opções', { exact: true }).click()
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  // "Abrir outra" when she already has an open Session of today (#548).
-  await page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
+  await recommendNew(page)
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
@@ -79,6 +79,10 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=contada$`))
   expect(await ratings(id)).toEqual(
     [
