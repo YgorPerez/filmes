@@ -19,7 +19,7 @@ it('counts one and many in the tiles and the notes', () => {
   expect(STATS.withoutDuration(1)).toBe(
     '1 filme sem duração conhecida ficou fora das horas.',
   )
-  expect(STATS.ratings.lead(1, 8)).toBe('1 Nota, média 8 de 10.')
+  expect(STATS.ratings.lead(1, 8)).toBe('1 Nota de filme, média 8 de 10.')
   expect(STATS.back(true, 'Bruno')).toBe('← Meu gosto')
   expect(STATS.link(true, 'Bruno')).toBe('Suas estatísticas')
   expect(STATS.link(false, 'Bruno')).toBe('Estatísticas de Bruno')

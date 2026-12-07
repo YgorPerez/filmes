@@ -3,8 +3,8 @@ import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 
 export const FILM_ACTIONS = {
   title: 'O que fazer com este filme',
-  rating: 'Sua nota',
-  ratingHint: 'de 1 a 10',
+  /** Her Nota now, over the scale that changes it (#923). */
+  ratingNow: (n: number) => `Sua nota agora: ${n}.`,
   rate: 'Dar nota',
   change: 'Mudar nota',
   seen: 'Já vi',

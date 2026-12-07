@@ -216,6 +216,7 @@ export const MyTaste: Story = {
     start: {
       setup: {
         ratings: 30,
+        needed: 20,
         fewRatings: false,
         steps: STEPS.map((step) => ({
           step,

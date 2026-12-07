@@ -141,7 +141,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
 
   await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
   await expect(
-    page.getByText('0 de 20 para a régua ler o gosto dela'),
+    page.getByText('0 de 20 Notas para a régua ler o gosto dela'),
   ).toBeVisible()
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
@@ -168,7 +168,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(notice(page)).toHaveText('6 filmes gravados.')
   await expect(
-    page.getByText('5 de 20 para a régua ler o gosto dela'),
+    page.getByText('5 de 20 Notas para a régua ler o gosto dela'),
   ).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)

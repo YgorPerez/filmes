@@ -34,10 +34,15 @@ export const DIARY = {
   } satisfies Record<DiaryRefusal, string>,
   /** The form's fields. */
   watched: 'Quando você viu',
-  watchedHint: 'em branco é hoje',
-  watchedKeepHint: 'em branco fica como está',
+  watchedHint: 'dd/mm/aaaa; em branco é hoje',
+  watchedKeepHint: 'dd/mm/aaaa; em branco fica como está',
+  /** The day's own field (#923): the same in every browser. */
+  watchedFormat: 'dd/mm/aaaa',
   forgot: 'Não lembro',
-  rating: 'Nota',
+  noRating: 'sem Nota',
+  /** The Nota she already has of the film, which the form starts from. */
+  currentRating: (rating: number, source: string) =>
+    `Sua Nota atual: ${rating} (${source}). Ela já vem marcada; mude se quiser.`,
   rewatched: 'Já tinha visto antes',
   writeup: 'Resenha',
   writeupHint: 'opcional, até 20.000 letras',

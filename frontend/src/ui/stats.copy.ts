@@ -81,8 +81,10 @@ export const STATS = {
   ratings: {
     title: 'Notas',
     caption: 'Quantos filmes com cada Nota, de 1 a 10',
+    /** Her Notas of the films seen, the Séries de TV apart (#629): says
+     * so, since Meu gosto counts every Nota (#923). */
     lead: (n: number, mean: number) =>
-      `${n === 1 ? '1 Nota' : `${count(n)} Notas`}, média ${oneDecimal(mean).toLocaleString('pt-BR')} de 10.`,
+      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${oneDecimal(mean).toLocaleString('pt-BR')} de 10.`,
     none: 'Nenhuma Nota nos filmes vistos.',
   },
   decades: {

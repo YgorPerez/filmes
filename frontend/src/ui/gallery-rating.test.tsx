@@ -54,7 +54,7 @@ describe('GalleryRatingScreen', () => {
 
     expect(screen.getByText('Avaliando como Teo')).toBeTruthy()
     expect(
-      screen.getByText('8 de 20 para a régua ler o gosto dela'),
+      screen.getByText('8 de 20 Notas para a régua ler o gosto dela'),
     ).toBeTruthy()
     expect(screen.getByText('0 notas')).toBeTruthy()
     // The phone's button that opens the filters.

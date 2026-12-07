@@ -260,12 +260,16 @@ export function AppShell({
   path,
   alert,
   wide = false,
+  search = true,
   children,
 }: {
   owner: ShellOwner
   path: string
   alert: PushStatus | null
   wide?: boolean
+  /** The bar's search box; a page with a Catálogo search of its own leaves
+   * it out, so the screen has one field to search in (#923). */
+  search?: boolean
   children: ReactNode
 }) {
   return (
@@ -276,7 +280,7 @@ export function AppShell({
         >
           <Brand />
           <Tabs path={path} place="top" />
-          <GlobalSearch />
+          {search ? <GlobalSearch /> : <div className="min-w-0 flex-1" />}
           <div className="flex shrink-0 items-center">
             <AccountMenu owner={owner} alert={alert} path={path} wide={wide} />
           </div>

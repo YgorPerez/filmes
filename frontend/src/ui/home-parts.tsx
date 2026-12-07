@@ -403,29 +403,27 @@ function ConnectorHow() {
   )
 }
 
-/** Her Notas toward the 10 of Meu gosto: a dot each; at zero, how long it
- * takes instead of ten empty dots. */
-function Counter({ ratings }: { ratings: number }) {
+/** Her Notas toward the goal of Meu gosto (`[rating_percentile]
+ * min_ratings`, the one goal every screen says, #923): a bar that fills,
+ * and "8 de 20"; at zero, how long it takes instead of an empty bar. */
+function Counter({ ratings, needed }: { ratings: number; needed: number }) {
   if (ratings === 0)
     return <p className="text-meta text-ink-2">{HOME.guide.quick}</p>
+  const share = Math.min(1, ratings / Math.max(1, needed))
   return (
     <div
       role="img"
-      aria-label={HOME.guide.counterLabel(ratings)}
-      className="flex items-center gap-1.25"
+      aria-label={HOME.guide.counterLabel(ratings, needed)}
+      className="flex items-center gap-sm"
     >
-      {Array.from({ length: 10 }, (_, i) => (
+      <span className="h-3.5 w-full max-w-[200px] overflow-hidden rounded-pill border-(length:--border-width-stroke) border-rule-strong">
         <span
-          key={i}
-          className={`size-3.5 rounded-round ${
-            i < ratings
-              ? 'bg-stamp'
-              : 'border-(length:--border-width-stroke) border-rule-strong'
-          }`}
+          className="block h-full bg-stamp"
+          style={{ width: `${share * 100}%` }}
         />
-      ))}
-      <span className="ml-xs font-display text-meta-strong text-ink-2 tabular-nums">
-        {HOME.guide.counter(ratings)}
+      </span>
+      <span className="font-display text-meta-strong whitespace-nowrap text-ink-2 tabular-nums">
+        {HOME.guide.counter(ratings, needed)}
       </span>
     </div>
   )
@@ -473,6 +471,8 @@ type StepProps = {
   person: string
   mcpUrl: string | null
   ratings: number
+  /** `[rating_percentile] min_ratings`: the goal of the counter (#923). */
+  needed: number
   /** Below the ruler's minimum: the rating mode (#571). */
   fewRatings: boolean
   /** The first pending step: it shows its whole content. */
@@ -488,14 +488,18 @@ function StepContent({
   person,
   mcpUrl,
   ratings,
+  needed,
   fewRatings,
   skip,
-}: Pick<StepProps, 'step' | 'person' | 'mcpUrl' | 'ratings' | 'fewRatings'> & {
+}: Pick<
+  StepProps,
+  'step' | 'person' | 'mcpUrl' | 'ratings' | 'needed' | 'fewRatings'
+> & {
   skip: boolean
 }) {
   return step.step === 'taste' ? (
     <>
-      <Counter ratings={ratings} />
+      <Counter ratings={ratings} needed={needed} />
       <div className="flex flex-wrap items-center gap-xs">
         <TasteActions person={person} fewRatings={fewRatings} />
         {skip && <Skip step="taste" />}
@@ -522,6 +526,7 @@ function Pending({
   person,
   mcpUrl,
   ratings,
+  needed,
   fewRatings,
   first,
   fold,
@@ -541,6 +546,7 @@ function Pending({
           person={person}
           mcpUrl={mcpUrl}
           ratings={ratings}
+          needed={needed}
           fewRatings={fewRatings}
           skip
         />
@@ -611,7 +617,15 @@ function FoldedConnector({ mcpUrl }: { mcpUrl: string | null }) {
 
 /** A skipped step: its title with "pulado · Retomar" on one line, the
  * whole line opening it again; open, "Retomar" reads "Fechar". */
-function Skipped({ step, n, person, mcpUrl, ratings, fewRatings }: StepProps) {
+function Skipped({
+  step,
+  n,
+  person,
+  mcpUrl,
+  ratings,
+  needed,
+  fewRatings,
+}: StepProps) {
   const { guide } = HOME
   const copy = guide.steps[step.step]
   return (
@@ -638,6 +652,7 @@ function Skipped({ step, n, person, mcpUrl, ratings, fewRatings }: StepProps) {
             person={person}
             mcpUrl={mcpUrl}
             ratings={ratings}
+            needed={needed}
             fewRatings={fewRatings}
             skip={false}
           />
@@ -768,6 +783,7 @@ export function StepList({
           person={person}
           mcpUrl={mcpUrl}
           ratings={setup.ratings}
+          needed={setup.needed}
           fewRatings={setup.fewRatings}
           first={step === first}
           fold={fold}
