@@ -28,17 +28,20 @@ export const Films: Story = {
   },
 }
 
-/** A search: the film already on the list says so, the other goes on it. */
+/** With the JavaScript: the Catálogo combobox and "Pôr na lista" for the
+ * film picked. The page's own search results only show before it. */
 export const Searched: Story = {
   args: { section: { ...LIST_SECTION, search: SEARCHED }, query: 'jardim' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(WANTED_COPY.listed)).toBeVisible()
+    const form = canvas.getByRole('form', { name: WANTED_COPY.addForm })
     await expect(
-      canvas.getByRole('button', {
-        name: WANTED_COPY.addLabel('Jardim de Inverno'),
-      }),
+      within(form).getByRole('combobox', { name: WANTED_COPY.search }),
     ).toBeVisible()
+    await expect(
+      within(form).getByRole('button', { name: WANTED_COPY.add }),
+    ).toBeVisible()
+    await expect(canvas.queryByText(WANTED_COPY.listed)).toBeNull()
   },
 }
 
