@@ -83,7 +83,7 @@ it('says her Letterboxd tags as tags and her review as her text', () => {
   expect(you.queryByText(/“Lindo/)).toBeNull()
 })
 
-// #930: "Por que você vai gostar" only while the list reads as that.
+// #930: "Por que pode ser para você" only while the list reads as that.
 it('titles the Evidência neutrally on a seen film or one whose top line weighs against', () => {
   render(<FilmScreen page={FILM_PAGE_RATED} />)
   expect(screen.getByRole('list', { name: FILM_PAGE.whyNeutral })).toBeTruthy()

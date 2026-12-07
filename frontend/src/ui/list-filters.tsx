@@ -25,6 +25,9 @@ const labelIn =
     groups.find((g) => g.id === group)?.options.find((o) => o.value === value)
       ?.label ?? value
 
+/** How long "Tirei X. Desfazer" stays (#1043). */
+const TOAST_MS = 6000
+
 /** The names she learned, and the people of the state with none yet,
  * looked up by their QID. */
 export function useLearned(state: ListState) {
@@ -208,6 +211,7 @@ export function ListFilterControls<T>({
       <ToastRegion>
         {removed && (
           <Toast
+            key={removed.label}
             message={removed.label}
             action={LIST_FILTERS.undo}
             onAction={() => {
@@ -215,6 +219,7 @@ export function ListFilterControls<T>({
               setRemoved(null)
             }}
             onClose={() => setRemoved(null)}
+            closeAfter={TOAST_MS}
           />
         )}
       </ToastRegion>

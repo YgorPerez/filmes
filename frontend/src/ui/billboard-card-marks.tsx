@@ -1,5 +1,5 @@
 import type { BillboardFilm, BillboardPerson } from '@filmes/engine'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
@@ -83,7 +83,7 @@ function Scale({
           type="button"
           aria-pressed={value === n}
           onClick={() => onChange(value === n ? '' : n)}
-          className="group grid h-touch min-w-0 cursor-pointer place-items-center rounded-sm bg-raised p-0 text-control-s text-fg tabular-nums aria-pressed:bg-transparent"
+          className="group grid h-touch min-w-0 cursor-pointer place-items-center rounded-sm border border-line-strong bg-transparent p-0 text-control-s text-fg tabular-nums aria-pressed:border-transparent"
         >
           <span className="grid size-7 place-items-center rounded-full group-aria-pressed:bg-brand group-aria-pressed:text-on-brand">
             {n}
@@ -155,25 +155,32 @@ function Stars({
 }) {
   const { marks: copy } = BILLBOARD
   const shown = stars > 0 ? stars : before
+  const id = useId()
   return (
-    <div role="group" aria-label={copy.stars} className="inline-flex">
-      {[1, 2, 3, 4, 5].map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-label={copy.star(value)}
-          aria-pressed={shown === value}
-          // The same star again takes the stars off.
-          onClick={() => onChange(stars === value ? 0 : value)}
-          className={`grid size-touch cursor-pointer place-items-center ${
-            value <= shown
-              ? 'text-mark-ink [&_svg]:fill-current'
-              : 'text-fg-2/45'
-          }`}
-        >
-          <CartazIcon name="star" className="size-6" />
-        </button>
-      ))}
+    <div className="flex flex-col gap-2xs">
+      {/* Not a Nota (1 to 10): how the suggestion landed (#1043). */}
+      <span id={id} className={label}>
+        {copy.stars}
+      </span>
+      <div role="group" aria-labelledby={id} className="inline-flex">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-label={copy.star(value)}
+            aria-pressed={shown === value}
+            // The same star again takes the stars off.
+            onClick={() => onChange(stars === value ? 0 : value)}
+            className={`grid size-touch cursor-pointer place-items-center ${
+              value <= shown
+                ? 'text-mark-ink [&_svg]:fill-current'
+                : 'text-fg-2/45'
+            }`}
+          >
+            <CartazIcon name="star" className="size-6" />
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -238,8 +245,8 @@ function SwapWhy({
   return why && <p className="text-caption text-fg-2">{why}</p>
 }
 
-/** Her Nunca mais (#400) and the stars, on one line, in the card's fold
- * (#934). */
+/** Her Nunca mais (#400), with what it records, and the stars, in the
+ * card's fold (#934). */
 function MoreRow({
   film,
   marks,
@@ -250,11 +257,17 @@ function MoreRow({
   onChange: (marks: FilmMarks) => void
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-sm">
-      <NeverAgainToggle
-        pressed={marks.never}
-        onChange={(never) => onChange({ ...marks, never })}
-      />
+    <div className="flex flex-col gap-md">
+      {/* What Nunca mais records is said before the tap (#1043). */}
+      <div className="flex flex-col items-start gap-2xs">
+        <NeverAgainToggle
+          pressed={marks.never}
+          onChange={(never) => onChange({ ...marks, never })}
+        />
+        {!marks.never && (
+          <p className="text-caption text-fg-2">{NEVER_AGAIN.before}</p>
+        )}
+      </div>
       <Stars
         stars={marks.stars}
         before={film.notes?.stars ?? 0}

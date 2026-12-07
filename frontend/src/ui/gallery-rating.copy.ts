@@ -16,8 +16,8 @@ export const GALLERY_RATING = {
    * Notas, and apart the ones that wait for Pronto (#968). */
   progress: (rated: number, needed: number, self: boolean, waiting = 0) =>
     (rated >= needed
-      ? `${notes(rated)}: a régua já lê ${tasteOf(self)}`
-      : `${rated} de ${needed} Notas para a régua ler ${tasteOf(self)}`) +
+      ? `${notes(rated)}: o filmes já conhece ${tasteOf(self)}`
+      : `Mais ${notes(needed - rated)} e o filmes já conhece ${tasteOf(self)}`) +
     (waiting > 0 ? ` (+${waiting} a gravar)` : ''),
   strip: (title: string) => `Nota de ${title}`,
   ratingOf: (n: number) => `Nota ${n}`,

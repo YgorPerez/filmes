@@ -39,10 +39,35 @@ export const findPeople = async (text: string): Promise<FilterOption[]> => {
 const browse = (options: readonly BrowseOption[]): FilterOption[] =>
   options.map((o) => ({ value: o.id, label: o.label, count: o.films }))
 
-/** What each group offers, before the values on are added. */
+/** A language as the chip says it (#1043): the Wikidata label without its
+ * "língua", in lower case, so "Língua tâmil" is "tâmil" beside "inglês". */
+const languageLabel = (label: string) => {
+  const bare = label.replace(/^(?:língua|idioma)\s+/iu, '')
+  return bare.charAt(0).toLocaleLowerCase('pt-BR') + bare.slice(1)
+}
+
+/** A label as a key: no case, no accent. */
+const keyOf = (label: string) =>
+  label
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLocaleLowerCase('pt-BR')
+    .trim()
+
+/** What each group offers, before the values on are added. The tags leave
+ * out what another group already offers by the same name: a prize, a
+ * list, a genre or a Clima (#1043). */
 function offered(
   options: ListOptions,
 ): Record<(typeof LIST_GROUPS)[number], FilterOption[]> {
+  const taken = new Set(
+    [
+      ...options.genres.map((g) => g.label),
+      ...options.moods,
+      ...options.awards.map((a) => a.label),
+      ...options.curatedLists.map((l) => l.label),
+    ].map(keyOf),
+  )
   return {
     genres: browse(options.genres),
     moods: options.moods.map((mood) => ({ value: mood, label: mood })),
@@ -55,7 +80,10 @@ function offered(
       label: s.name,
     })),
     countries: browse(options.countries),
-    languages: browse(options.languages),
+    languages: browse(options.languages).map((o) => ({
+      ...o,
+      label: languageLabel(o.label),
+    })),
     awards: options.awards.map((a) => ({
       value: a.id,
       label: a.label,
@@ -66,11 +94,13 @@ function offered(
       label: l.label,
       count: l.films,
     })),
-    tags: options.tags.map((t) => ({
-      value: t.name,
-      label: t.label ?? t.name,
-      count: t.films,
-    })),
+    tags: options.tags
+      .map((t) => ({
+        value: t.name,
+        label: t.label ?? t.name,
+        count: t.films,
+      }))
+      .filter((t) => !taken.has(keyOf(t.label))),
     people: [],
   }
 }

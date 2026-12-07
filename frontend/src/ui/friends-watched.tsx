@@ -16,12 +16,18 @@ import { FRIENDS_WATCHED } from './friends-watched.copy'
 // The redesign (#990): the design system's tones; each friend's Nota as a
 // number, the one she chose, so plain text, not the app's amber.
 
-export function FriendsWatched({ friends }: { friends: FriendsWatchedData }) {
+export function FriendsWatched({
+  friends,
+  kind = 'film',
+}: {
+  friends: FriendsWatchedData
+  kind?: 'film' | 'show'
+}) {
   return (
     <section aria-label={FRIENDS_WATCHED.title} className="flex flex-col gap-2">
       <h2 className="text-title-m">{FRIENDS_WATCHED.title}</h2>
       {friends.friends.length === 0 ? (
-        <p className="text-body-m text-fg-2">{FRIENDS_WATCHED.empty}</p>
+        <p className="text-body-m text-fg-2">{FRIENDS_WATCHED.empty(kind)}</p>
       ) : (
         <ul className="flex flex-col">
           {friends.friends.map((friend) => (

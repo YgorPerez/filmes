@@ -77,7 +77,7 @@ export const OnTheLink: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText('Um Dono entre os Presentes confirma.'),
+      within(canvasElement).getByText('Quem abriu a Sessão confirma.'),
     ).toBeVisible()
   },
 }

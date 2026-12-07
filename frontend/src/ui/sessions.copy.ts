@@ -57,7 +57,7 @@ export const SESSIONS = {
     emptyLead:
       'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
     emptyAction: 'Pedir filme',
-    pendingEmpty: 'Nada para devolver.',
+    pendingEmpty: 'Nenhuma Sessão esperando o Como foi.',
     pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
     feedback: 'Contar como foi',
     chosen: (title: string) => `Viram ${title}`,
@@ -146,8 +146,9 @@ export const SESSIONS = {
         : `${ambiguity(words, candidates)}. Diga qual na próxima vez.`,
     additionTaste: 'Para guardar um gosto,',
     closed: 'Fechada',
-    /** A told Session opens with the tape given back (#272). */
-    returned: 'Fita devolvida',
+    /** A told Session opens with what they saw (#272); plain words, no
+     * tape jargon (#1043). */
+    returned: 'Sessão contada',
     returnedNothing: 'Não viram nada da prateleira.',
     again: 'Pedir filme de novo com essa turma',
     /** A Dono who was there corrects a told Session (#344). */
@@ -184,8 +185,8 @@ export const SESSIONS = {
     /** Under the Presentes of Nova Sessão (#971): a Pessoa made right
      * there, by name, and checked. */
     addPerson: {
-      label: 'Mais alguém?',
-      hint: 'só o nome. Quem vai entrar no site, ponha em Pessoas, com o e-mail',
+      label: 'Vai ver com alguém?',
+      hint: 'Escreva o nome.',
       submit: 'Acrescentar',
       submitting: 'Salvando…',
       added: (name: string) => `Pronto: ${name} vai assistir.`,
@@ -220,10 +221,10 @@ export const SESSIONS = {
     countHint: 'deixe em branco para usar o padrão',
     words: 'Em uma frase',
     wordsHint: 'opcional. Ler preenche o pedido.',
-    wordsPlaceholder: 'eu e a Iara, algo leve, até 2h',
+    wordsPlaceholder: 'algo leve, até 2h',
     read: 'Ler',
     /** The bar's who while only the Dono is checked (#272). */
-    alone: 'Só você · escolha quem mais',
+    alone: 'Só você',
     /** "vocês dois", "vocês três": the bar's who (#272). */
     together: (n: number) =>
       `vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
@@ -278,6 +279,10 @@ export const SESSIONS = {
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',
     durationHint: 'em minutos',
+    /** The chips' "no limit" (#1043). */
+    durationAny: 'tanto faz',
+    /** The minutes field under the chips, for any other time. */
+    durationOther: 'Outra duração máxima',
     since: 'Lançado desde',
     until: 'Lançado até',
     yearHint: 'ano',

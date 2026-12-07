@@ -38,8 +38,8 @@ export const FEEDBACK = {
     /** Alone, nothing about the others (#346). */
     reactionsLead: (alone: boolean) =>
       alone
-        ? 'A nota é a mesma de 1 a 10 do Cartaz. Sem reação, o filme fica só como Já visto.'
-        : 'A nota é a mesma de 1 a 10 do Cartaz. Para os outros, basta dizer se gostou. Sem reação, o filme fica só como Já visto.',
+        ? 'A nota vai de 1 a 10, como a do Já vi. Sem reação, o filme fica só como Já visto.'
+        : 'A nota vai de 1 a 10, como a do Já vi. Para os outros, basta dizer se gostou. Sem reação, o filme fica só como Já visto.',
     /** The Dono who looks, in her row, as the Cartaz says her (#346). */
     you: 'Você',
     ownRatingLabel: 'Sua nota, de 1 a 10',
