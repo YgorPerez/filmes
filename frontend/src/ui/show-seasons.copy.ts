@@ -12,6 +12,9 @@ export const SHOW_SEASONS = {
     `A seguir: ${code ?? 'próximo episódio'} · ${title}`,
   stopped: (code: string) => `Você parou em ${code}.`,
   notStarted: 'Você ainda não começou esta série.',
+  /** A show whose episodes the Catálogo lacks (#1042): no place to say. */
+  noEpisodes:
+    'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
   finished: (code: string | null) =>
     code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
   watched: 'visto',

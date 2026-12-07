@@ -1,7 +1,9 @@
-// The home's Prateleiras (#654): the rows, while they load, and none.
+// The home's Prateleiras (#654): the rows, while they load, none that came,
+// and the line of a Dono with few Notas (#1042).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { Shelves, ShelvesLoading } from './shelves'
+import { SHELVES } from './shelves.copy'
 import { SHELVES_DATA } from './shelves.fixture'
 
 const meta = {
@@ -34,13 +36,20 @@ export const Loading: Story = {
 export const Empty: Story = {
   args: { shelves: { hidden: false, shelves: [] } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByRole('region')).toBeNull()
+    await expect(within(canvasElement).getByText(SHELVES.none)).toBeVisible()
   },
 }
 
 export const FewRatings: Story = {
-  args: { shelves: { hidden: true, shelves: [] } },
+  args: {
+    shelves: { hidden: true, shelves: [] },
+    goal: { ratings: 11, needed: 20 },
+  },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByRole('region')).toBeNull()
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(SHELVES.few(11, 20))).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: SHELVES.rate }),
+    ).toHaveAttribute('href', '/meu-gosto/notas')
   },
 }
