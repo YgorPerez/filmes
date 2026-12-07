@@ -15,12 +15,17 @@ import { GALLERY } from './gallery.copy'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
+import { useHydrated } from './kit/fetch-form'
 import { Icon } from './kit/icon'
 import { Option } from './kit/option'
 
 // The Galeria's filters (#556): one GET form to `/galeria`, so with no
 // JavaScript "Aplicar filtros" loads the filtered Galeria, and with it
-// (`onSearch`) each change applies at once, back on the first page. On the
+// (`onSearch`) each change applies at once, back on the first page, and
+// the button is gone (#931): it did nothing a change had not done. Where
+// the shelves are (`GalleryShelves`), "Os 250 de maior nota" is one of
+// them and not a chip here, among the Climas: on, the form carries it
+// along unseen (#931). On the
 // phone the form is a sheet over the page (a native popover: it opens and
 // closes with no JavaScript, Esc and a tap outside close it); from 900px it
 // is the column at the left of the grid.
@@ -295,18 +300,50 @@ function SheetHead() {
   )
 }
 
-/** "Aplicar filtros", and "Tirar os filtros" to `cleared` when any is on. */
-function FormFoot({ cleared }: { cleared: string | null }) {
+/** "Aplicar filtros" while a change does not apply by itself (no script,
+ * or not yet), and "Tirar os filtros" to `cleared` when any is on. */
+function FormFoot({
+  cleared,
+  live,
+}: {
+  cleared: string | null
+  live: boolean
+}) {
+  if (live && cleared === null) return null
   return (
     <div className="flex flex-wrap items-center gap-md">
-      <button type="submit" className={buttonVariants({ variant: 'commit' })}>
-        {GALLERY.apply}
-      </button>
+      {!live && (
+        <button type="submit" className={buttonVariants({ variant: 'commit' })}>
+          {GALLERY.apply}
+        </button>
+      )}
       {cleared !== null && (
         <a href={cleared} className={buttonVariants({ variant: 'link' })}>
           {GALLERY.clear}
         </a>
       )}
+    </div>
+  )
+}
+
+/** "Os 250 de maior nota": a chip, or, where it is a shelf, the hidden
+ * field that keeps it on. */
+function TopRated({
+  size,
+  on,
+  shelf,
+}: {
+  size: number
+  on: boolean
+  shelf: boolean
+}) {
+  if (shelf)
+    return on ? <input type="hidden" name="maior_nota" value="sim" /> : null
+  return (
+    <div className="flex">
+      <Option name="maior_nota" defaultChecked={on}>
+        {GALLERY.topRated(size)}
+      </Option>
     </div>
   )
 }
@@ -346,6 +383,7 @@ export function GalleryFilters({
   path = GALLERY_PATH,
   keep = {},
   marks = true,
+  shelves = false,
 }: {
   options: GalleryView['options']
   search: GallerySearch
@@ -357,10 +395,13 @@ export function GalleryFilters({
   /** "Já vi?", "Na minha lista" and the streaming services: the rating
    * mode has none of them. */
   marks?: boolean
+  /** The shelves are on the page, "Os 250 de maior nota" with them. */
+  shelves?: boolean
 }) {
   const kept = new URLSearchParams(keep).toString()
   const cleared = kept === '' ? path : `${path}?${kept}`
   const [generation, emitted] = useFormGeneration(search)
+  const live = useHydrated() && onSearch !== undefined
   const apply = (form: HTMLFormElement) => {
     const next = searchOf(form)
     emitted(next)
@@ -392,17 +433,17 @@ export function GalleryFilters({
         <Kept keep={keep} />
         <SelectFields options={options} search={search} />
         <MoodFields moods={options.moods} search={search} />
-        <div className="flex">
-          <Option
-            name="maior_nota"
-            defaultChecked={search.maior_nota === 'sim'}
-          >
-            {GALLERY.topRated(options.topRated.size)}
-          </Option>
-        </div>
+        <TopRated
+          size={options.topRated.size}
+          on={search.maior_nota === 'sim'}
+          shelf={shelves}
+        />
         {marks && <ServiceFields services={options.services} search={search} />}
         {marks && <MarkFields search={search} />}
-        <FormFoot cleared={filtersOn(search) > 0 ? cleared : null} />
+        <FormFoot
+          cleared={filtersOn(search) > 0 ? cleared : null}
+          live={live}
+        />
       </form>
     </div>
   )

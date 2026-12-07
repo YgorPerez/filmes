@@ -471,6 +471,7 @@ export function GalleryScreen({
           search={search}
           keep={kindOnly(search)}
           onSearch={onSearch}
+          shelves
         />
         <Results
           gallery={gallery}

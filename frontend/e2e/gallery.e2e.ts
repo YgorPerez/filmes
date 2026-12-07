@@ -81,6 +81,15 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
 
   await page.goto('/galeria')
   await expect(posters(page).first()).toBeVisible()
+  // Nothing loads past the screen until its end comes on it, so "Mais
+  // filmes" follows the last poster drawn, with no blank gap (#931).
+  const button = page.getByRole('button', { name: 'Mais filmes' })
+  await expect(button).toBeAttached()
+  await expect(async () => {
+    const last = await posters(page).last().boundingBox()
+    const foot = await button.boundingBox()
+    expect(foot!.y - (last!.y + last!.height)).toBeLessThan(100)
+  }).toPass()
   // Scrolling brings the pages one after the other, up to the last, with
   // nothing in the address; the grid draws only the rows near the screen.
   await scrollUntil(page, () =>
