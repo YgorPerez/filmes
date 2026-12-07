@@ -68,6 +68,16 @@ describe('AppShell', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
+  it('opens with the skip link, which lands on the page (#1060)', () => {
+    const { container } = show()
+    const links = container.querySelectorAll('a[href]')
+    expect(links[0]?.textContent).toBe('Pular para o conteúdo')
+    expect(links[0]?.getAttribute('href')).toBe('#conteudo')
+    const target = container.querySelector('#conteudo')
+    expect(target?.getAttribute('tabindex')).toBe('-1')
+    expect(target?.textContent).toBe('a página')
+  })
+
   it('has no hidden menu: no popover and no account button', () => {
     const { container } = show({ admin: true })
     expect(container.querySelector('[popover]')).toBeNull()
@@ -166,6 +176,7 @@ describe('OutsideShell', () => {
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([
+      ['Pular para o conteúdo', '#conteudo'],
       ['filmes', '/'],
       ['Créditos das fontes', '/creditos'],
     ])

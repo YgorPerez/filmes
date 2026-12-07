@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { buttonClass } from './ds/button'
 import { CREDITS_PATH, SiteFooter } from './kit/site-footer'
 import { SHELL } from './shell.copy'
+import { SkipLink, SkipTarget } from './skip-link'
 
 // The frame of a page with no Dono, apart from the app shell (`shell.tsx`)
 // so `/entrar`, the 404 and the error outside the shell do not load the
@@ -58,6 +59,7 @@ export function OutsideShell({
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
+      <SkipLink />
       <header className="border-b border-line bg-raised font-ui text-fg">
         <div className="mx-auto flex min-h-14 max-w-page items-center justify-between px-4">
           <Brand />
@@ -68,7 +70,7 @@ export function OutsideShell({
           )}
         </div>
       </header>
-      {children}
+      <SkipTarget>{children}</SkipTarget>
       <SiteFooter current={path === CREDITS_PATH} />
     </div>
   )

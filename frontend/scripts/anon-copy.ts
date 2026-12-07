@@ -322,17 +322,17 @@ function countLeftovers(identities: Identities, out: string) {
   return left
 }
 
-/** The schema stamped in a SQLite file's header: only the header is read,
- * since the live database is past the 2 GiB a whole read allows. */
-function stampOf(file: string): number {
-  const header = Buffer.alloc(64)
+/** The schema stamped in a SQLite file's header: the 4 bytes at 60, read
+ * alone, since the live database is past what one read can hold (2 GiB). */
+function stampOf(file: string) {
+  const header = Buffer.alloc(4)
   const fd = openSync(file, 'r')
   try {
-    readSync(fd, header, 0, 64, 0)
+    readSync(fd, header, 0, 4, 60)
   } finally {
     closeSync(fd)
   }
-  return header.readUInt32BE(60)
+  return header.readUInt32BE(0)
 }
 
 /** Brings the live database and a snapshot of users.sqlite into `raw`. */
