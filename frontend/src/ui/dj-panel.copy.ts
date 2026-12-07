@@ -13,5 +13,7 @@ export const DJ_PANEL = {
   allDefault: 'tudo no padrão',
   /** What the summary line does, for the screen reader. */
   open: (summary: string) => `Painel: ${summary}. Abrir o Painel`,
+  /** The line itself: "Painel: Até 1979" (#966). */
+  summary: (summary: string) => `Painel: ${summary}`,
   done: 'Pronto',
 } as const

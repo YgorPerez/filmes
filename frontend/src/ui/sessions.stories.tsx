@@ -178,6 +178,68 @@ export const SessionAfterReply: Story = {
   ),
 }
 
+const LINKS = {
+  sessionLink: 'https://cinema.example/participar?sessao=x&chave=y',
+  voteLink: '/participar/votar?sessao=x&chave=y&presente=bruno',
+}
+
+const TONIGHT = {
+  film: MODEL.films[0]!.id,
+  title: MODEL.films[0]!.title,
+  reason: null,
+  confirmed: false,
+  waiting: [] as string[],
+  allYes: [] as string[],
+}
+
+/** Hoje é este confirmed (#966): the Votos closed, so no Votar, no QR,
+ * no Trocar, Já vi nor Enviar; one sentence to tell how it went. */
+export const SessionConfirmed: Story = {
+  render: () => (
+    <SessionScreen
+      page={{
+        ...PAGE,
+        ...LINKS,
+        billboard: { ...MODEL, tonight: { ...TONIGHT, confirmed: true } },
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: 'Hoje é este' }),
+    ).toBeVisible()
+    await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
+    await expect(page.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    await expect(page.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+  },
+}
+
+/** A Sessão of one (#966): no Votar, QR nor Votos to wait for, and the
+ * words in the singular. */
+export const SessionSolo: Story = {
+  render: () => (
+    <SessionScreen
+      page={{
+        ...PAGE,
+        ...LINKS,
+        session: { ...OPEN, attendees: OPEN.attendees.slice(0, 1) },
+        billboard: {
+          ...MODEL,
+          attendees: MODEL.attendees.filter((p) => p.owner),
+          tonight: { ...TONIGHT, waiting: ['bruno'] },
+        },
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('Já viu um filme?')).toBeVisible()
+    await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
+    await expect(page.queryByText(/Voto/u)).toBeNull()
+  },
+}
+
 export const SessionClosed: Story = {
   render: () => (
     <SessionScreen

@@ -137,7 +137,13 @@ export const BILLBOARD = {
   },
 
   section: {
-    again: 'de novo',
+    /** A Motivo that comes back after another (#346): "Também porque
+     * você gostou de X", "Mais escolhas", never a title that ends in "de
+     * novo" (#966). */
+    again: (title: string, kind: string) =>
+      kind === 'other'
+        ? 'Mais escolhas'
+        : `Também ${title.charAt(0).toLowerCase()}${title.slice(1)}`,
   },
 
   marks: {
@@ -201,8 +207,9 @@ export const BILLBOARD = {
     send: 'Enviar',
     sending: 'Enviando…',
     nothing: 'Nada marcado ainda.',
-    /** The bar's left side before any mark. */
-    hint: 'Marque Já vi, Trocar ou estrelas',
+    /** The bar's left side before any mark: only what each card shows
+     * (#966; the stars are in its fold). */
+    hint: 'Marque Já vi ou Trocar',
     /** The acrescentar's words the reading did not take (#272): the
      * Cartaz is not redone until the Dono decides. */
     unread: (words: readonly string[]) =>
