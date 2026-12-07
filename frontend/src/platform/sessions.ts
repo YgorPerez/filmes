@@ -154,7 +154,12 @@ export type RequestOptions = {
 }
 
 /** An open Session of today, with its Presentes by name. */
-export type TodaySession = { id: string; attendees: SessionPerson[] }
+export type TodaySession = {
+  id: string
+  attendees: SessionPerson[]
+  /** When it was opened (ISO), to name it (#1037). */
+  openedAt: string | null
+}
 
 /** What the screens and the form need from the engine. */
 export interface Sessions {
@@ -232,6 +237,7 @@ export function sessionsFromEngine(
     const byslug = new Map(known.map((p) => [p.person, p]))
     return ok({
       id: found.output.id,
+      openedAt: found.output.openedAt,
       attendees: found.output.attendees.map(
         (person) =>
           byslug.get(person) ?? { person, name: person, owner: false },

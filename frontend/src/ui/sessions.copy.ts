@@ -338,11 +338,14 @@ export const SESSIONS = {
     submit: 'Recomendar',
     submitting: 'Abrindo…',
     /** The open Session of today the Dono is in (#548), by the others'
-     * names. */
-    today: (others: readonly string[]) =>
-      others.length > 0
-        ? `Você tem a Sessão de hoje com ${andNames(others)} aberta.`
-        : 'Você tem a Sessão de hoje aberta.',
+     * names and the hour it opened ("20h05"), so she knows which one
+     * (#1037). */
+    today: (others: readonly string[], at: string | null) => {
+      const when = at ? ` às ${at}` : ''
+      return others.length > 0
+        ? `Você já abriu a Sessão de hoje com ${andNames(others)}${when}.`
+        : `Você já abriu uma Sessão só sua hoje${when}.`
+    },
     /** After it, once the Dono presses Recomendar (#933). */
     todayAsk: 'Continuar nela ou abrir outra?',
     continueToday: 'Continuar nela',

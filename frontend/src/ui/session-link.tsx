@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
-import { weekdayDate } from './dates'
+import { sessionDay, weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
 import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
@@ -95,7 +95,7 @@ export function LinkPicker({
   return (
     <div className="flex flex-col gap-xl">
       <p className="text-fg-2">
-        {PARTICIPATION.invited(view.owner, weekdayDate(view.date))}
+        {PARTICIPATION.invited(view.owner, sessionDay(view.date))}
       </p>
       <h1 className="text-display font-stretch-condensed text-balance">
         {PARTICIPATION.pick}
@@ -181,7 +181,9 @@ export function VoteRule() {
   const look = {
     no: {
       icons: ['close'],
-      fill: 'bg-brand-tint text-on-brand',
+      // On the light page the tint alone was a pink dot on pink, and the
+      // white glyph vanished in it (#1037): the brand's ink and a rim.
+      fill: 'border border-brand bg-brand-tint text-brand-ink',
       word: rule.no,
     },
     yes: {

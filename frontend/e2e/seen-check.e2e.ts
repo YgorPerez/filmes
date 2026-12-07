@@ -7,7 +7,14 @@
 
 import { billboardModel, recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, snap, test } from './support'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  sessionLinkOn,
+  snap,
+  test,
+} from './support'
 
 const openWith = (person: string) =>
   engineRun((engine) =>
@@ -59,12 +66,7 @@ async function unfold(page: Page, line: RegExp, grid: Locator) {
 }
 
 const linkFor = async (page: Page, person: string) => {
-  await page.getByLabel('Mais ações da Sessão').click()
-  const shared = await page
-    .getByRole('link', { name: 'Link para os Presentes' })
-    .getAttribute('href')
-  if (!shared) throw new Error('the Session had no link')
-  const href = new URL(shared)
+  const href = new URL(await sessionLinkOn(page))
   href.searchParams.set('presente', person)
   return href.href
 }

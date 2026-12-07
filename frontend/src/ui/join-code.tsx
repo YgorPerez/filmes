@@ -52,11 +52,13 @@ export function JoinCodeForm({
                 maxLength={9}
                 autoComplete="off"
                 autoCapitalize="characters"
+                inputMode="text"
+                enterKeyHint="go"
                 autoCorrect="off"
                 spellCheck={false}
                 aria-invalid={refusal ? true : undefined}
                 aria-describedby={refusal ? problem : undefined}
-                className={`${FIELD} max-w-[12ch] text-display font-stretch-condensed tracking-widest uppercase`}
+                className={`${FIELD} w-full max-w-[280px] text-display font-stretch-condensed tracking-widest uppercase`}
               />
             </FieldLabel>
             <button

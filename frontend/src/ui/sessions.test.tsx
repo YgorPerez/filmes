@@ -260,13 +260,10 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
     const { menu } = opened()
     const rows = within(menu).getAllByRole('listitem')
     // Pessoas and Pedido are in the head of an open Session: the menu
-    // does not repeat them (#934).
+    // does not repeat them (#934); the Link is by the QR (#1037).
     expect(rows.map((row) => row.textContent)).toEqual([
       SESSIONS.list.feedback,
       SESSIONS.session.groupStats,
-      'Link para os Presentes',
-      'Copiar link',
-      'Compartilhar',
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
     expect(
@@ -436,14 +433,16 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     expect(localStorage.length).toBe(0)
   })
 
-  it('copies the shareable Link da Sessão', async () => {
+  it('shares the Link da Sessão from the Cartaz, copied without a share sheet (#1037)', async () => {
     const user = userEvent.setup()
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
-    await user.click(screen.getByRole('button', { name: 'Copiar link' }))
-    expect(await navigator.clipboard.readText()).toBe(sessionLink)
-    expect(screen.getByText('Link copiado').getAttribute('role')).toBe('status')
+    await user.click(screen.getByRole('button', { name: 'Compartilhar' }))
+    expect(await navigator.clipboard.readText()).toBe(
+      `Vem escolher o filme de hoje: ${sessionLink}`,
+    )
+    expect(screen.getByText('Copiado').getAttribute('role')).toBe('status')
   })
 
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
@@ -464,12 +463,20 @@ describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
   const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
 
   // The dialog itself opens in Chrome: session-qr.stories.tsx.
-  it('offers Mostrar QR on the Cartaz of an open Session with its link', () => {
-    render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
+  it('offers Mostrar QR, Compartilhar and the code on the Cartaz of an open Session (#1037)', () => {
+    render(
+      <SessionScreen page={{ ...PAGE, sessionLink, joinCode: 'K7Q2MX' }} />,
+    )
     const form = screen.getByRole('form', { name: BILLBOARD.label })
     expect(
       within(form).getByRole('button', { name: 'Mostrar QR' }),
     ).toBeTruthy()
+    expect(
+      within(form).getByRole('button', { name: 'Compartilhar' }),
+    ).toBeTruthy()
+    expect(
+      within(form).getByLabelText('Código da Sessão: K 7 Q 2 M X').textContent,
+    ).toBe('Código K7Q2MX')
   })
 
   it('has no QR without the link or once the Session is told', () => {
@@ -769,11 +776,18 @@ describe('a Session’s page of one Presente (#966)', () => {
   }
 
   it('has no Votar, QR nor Votos to wait for, and talks to her alone', () => {
-    render(<SessionScreen page={solo} />)
+    render(<SessionScreen page={{ ...solo, joinCode: 'K7Q2MX' }} />)
     expect(
       screen.queryByRole('link', { name: SESSIONS.session.vote }),
     ).toBeNull()
     expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    // A guest still gets in, by one quiet button: no code in sight
+    // (#1037).
+    expect(
+      screen.getByRole('button', { name: 'Chamar alguém' }).className,
+    ).toContain('underline')
+    expect(screen.queryByRole('button', { name: 'Compartilhar' })).toBeNull()
+    expect(screen.queryByText('K7Q2MX')).toBeNull()
     expect(screen.queryByText(/Voto/u)).toBeNull()
     expect(screen.queryByRole('link', { name: ASK })).toBeNull()
     expect(screen.getByText('Já viu um filme?')).toBeTruthy()
@@ -840,15 +854,13 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     )
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
-    await user.click(screen.getByRole('button', { name: 'Copiar link' }))
+    await user.click(screen.getByRole('button', { name: 'Compartilhar' }))
     expect(
       screen
         .getByText('Selecione o link abaixo para copiar.')
         .getAttribute('role'),
     ).toBe('status')
-    const field = screen.getByRole('textbox', {
-      name: 'Link para os Presentes',
-    })
+    const field = screen.getByRole('textbox', { name: 'Compartilhar' })
     expect((field as HTMLInputElement).value).toBe(sessionLink)
     await user.click(field)
     const input = field as HTMLInputElement

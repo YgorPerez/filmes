@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { JOIN_PATH } from '#/content/join-code'
 import { buttonClass } from './ds/button'
 import { LOST } from './lost.copy'
 
@@ -35,7 +36,8 @@ function Page({
 /** The 404: the one orange "Ir para o início", and Ver Sessões for a Dono.
  * A Sessão that does not exist (`what="session"`) says so; a Casa she is
  * not in (`what="household"`) too, with Ver as Casas. Logged out
- * (`owner={false}`), the way in is Entrar, and the lead names no Sessão. */
+ * (`owner={false}`), the way in is Entrar, or a Sessão's code for a guest
+ * (#1037), and the lead names no Sessão. */
 export function NotFound({
   owner = true,
   what = 'page',
@@ -48,6 +50,9 @@ export function NotFound({
       <Page title={LOST.notFound.title} lead={LOST.notFoundAlone.lead}>
         <a href="/entrar" className={buttonClass()}>
           {LOST.notFoundAlone.signIn}
+        </a>
+        <a href={JOIN_PATH} className={buttonClass({ variant: 'secondary' })}>
+          {LOST.notFoundAlone.joinCode}
         </a>
       </Page>
     )

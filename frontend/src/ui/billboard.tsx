@@ -85,6 +85,9 @@ type Props = {
   /** The code typed on `/participar` instead of the link (#646), shown
    * with the QR. */
   joinCode?: string | null
+  /** Only the Dono is in the Session: the way in is one quiet "Chamar
+   * alguém" instead of the group's QR, Compartilhar and code (#1037). */
+  solo?: boolean
   /** False when the page put the "?" of the Forças beside its title
    * (#934). */
   legend?: boolean
@@ -170,6 +173,7 @@ function useQrDialog(
   billboard: BillboardModel,
   url: string | null | undefined,
   code: string | null | undefined,
+  solo: boolean,
 ): ReactNode {
   const [open, setOpen] = useState(false)
   if (!url || !billboard.open) return null
@@ -177,6 +181,7 @@ function useQrDialog(
     <SessionQr
       url={url}
       code={code ?? null}
+      solo={solo}
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
@@ -216,13 +221,14 @@ function useBillboard({
   post,
   sessionLink,
   joinCode,
+  solo = false,
 }: Props) {
   const { message, setMessage, marks, change, canKeep } = useReplyMarks(
     billboard,
     sent,
   )
   const text = replyText(billboard, marks)
-  const qr = useQrDialog(billboard, sessionLink, joinCode)
+  const qr = useQrDialog(billboard, sessionLink, joinCode, solo)
   const panel = usePanelFold(marks)
   return {
     panel,
@@ -396,15 +402,19 @@ function PageTop({
     <>
       <div className="flex flex-col gap-xs">
         {/* One row (#934): the films come first on a phone's screen. */}
-        <div className="flex items-start justify-between gap-md">
-          {request && <BillboardRequest billboard={billboard} />}
-          {(qr || legend) && (
-            <div className="flex shrink-0 items-center gap-sm">
-              {qr}
-              {legend && <Legend />}
-            </div>
-          )}
-        </div>
+        {(request || legend) && (
+          <div className="flex items-start justify-between gap-md">
+            {request && <BillboardRequest billboard={billboard} />}
+            {legend && (
+              <div className="flex shrink-0 items-center gap-sm">
+                <Legend />
+              </div>
+            )}
+          </div>
+        )}
+        {/* The way in, a line of its own: the code and Compartilhar do
+            not fit beside the request on a phone (#1037). */}
+        {qr}
         {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && <Dropped billboard={billboard} />}
