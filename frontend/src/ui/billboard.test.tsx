@@ -18,7 +18,7 @@ import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { parseMarks } from './billboard-marks'
 import { BILLBOARD } from './billboard.copy'
-import { NEW_STICKER } from './kit/sticker'
+import { APP_PICK, NEW_STICKER } from './kit/sticker'
 import { CHOSEN as CHOSEN_COPY } from './billboard-chosen.copy'
 
 const KEY = 'filmes-cartaz:2026-11-20-iara:v2'
@@ -161,6 +161,16 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(card(2).getByText(BILLBOARD.card.betHint)).toBeTruthy()
     expect(stamp.hasAttribute('title')).toBe(false)
     expect(card(1).queryByText(BILLBOARD.card.bet)).toBeNull()
+  })
+
+  it('the seal of the app’s first pick on that film only, with its words (#1001)', () => {
+    const films = MODEL.films.map((f, i) =>
+      i === 1 ? { ...f, appPick: true as const } : f,
+    )
+    render(<Billboard billboard={{ ...MODEL, films }} />)
+    expect(card(2).getByText(APP_PICK.seal)).toBeTruthy()
+    expect(card(2).getByText(APP_PICK.hint)).toBeTruthy()
+    expect(card(1).queryByText(APP_PICK.seal)).toBeNull()
   })
 
   it('the request on the shelf label, the legend and what left', () => {

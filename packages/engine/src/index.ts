@@ -339,6 +339,7 @@ export {
 } from './sessions/delete.ts'
 export { sessionOrder } from './sessions/order.ts'
 export {
+  appPick,
   currentVersion,
   engineOrder,
   filmsInBody,
