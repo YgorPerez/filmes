@@ -315,68 +315,72 @@ function Editor({
         <Panel id="sobre-titulo" title={text.about}>
           <Details list={list} ranked={ranked} onRanked={setRanked} />
         </Panel>
-        <Panel
-          id="filmes-titulo"
-          title={text.films.title}
-          aside={items.length > 0 ? FILM_LIST.films(items.length) : undefined}
-          lead={live && items.length > 1 ? text.films.lead : undefined}
-        >
-          {items.length === 0 ? (
-            <p className="text-body-m text-fg-2">{text.films.empty}</p>
-          ) : (
-            <VirtualGrid
-              ordered
-              items={items}
-              keyOf={(item) => item.film}
-              label={text.films.title}
-              columns={ONE_COLUMN}
-              estimateRow={ROW_HEIGHT}
-              className="flex flex-col"
-              renderItem={(item, index) => (
-                <Row
-                  item={item}
-                  index={index}
-                  count={items.length}
-                  ranked={ranked}
-                  live={live}
-                  dragging={dragged === item.film}
-                  onNote={(note) =>
-                    change(
-                      items.map((i, n) => (n === index ? { ...i, note } : i)),
-                    )
-                  }
-                  onMove={(by) => move(index, by)}
-                  onRemove={() => remove(index)}
-                  onDragStart={() => {
-                    dragFrom.current = index
-                    setDragged(item.film)
-                  }}
-                />
-              )}
-            />
-          )}
-          {/* What the form saves, from the state: a row off the page has
+        <div id="filmes" className="scroll-mt-4">
+          <Panel
+            id="filmes-titulo"
+            title={text.films.title}
+            aside={items.length > 0 ? FILM_LIST.films(items.length) : undefined}
+            lead={live && items.length > 1 ? text.films.lead : undefined}
+          >
+            {items.length === 0 ? (
+              <p className="text-body-m text-fg-2">{text.films.empty}</p>
+            ) : (
+              <VirtualGrid
+                ordered
+                items={items}
+                keyOf={(item) => item.film}
+                label={text.films.title}
+                columns={ONE_COLUMN}
+                estimateRow={ROW_HEIGHT}
+                className="flex flex-col"
+                renderItem={(item, index) => (
+                  <Row
+                    item={item}
+                    index={index}
+                    count={items.length}
+                    ranked={ranked}
+                    live={live}
+                    dragging={dragged === item.film}
+                    onNote={(note) =>
+                      change(
+                        items.map((i, n) => (n === index ? { ...i, note } : i)),
+                      )
+                    }
+                    onMove={(by) => move(index, by)}
+                    onRemove={() => remove(index)}
+                    onDragStart={() => {
+                      dragFrom.current = index
+                      setDragged(item.film)
+                    }}
+                  />
+                )}
+              />
+            )}
+            {/* What the form saves, from the state: a row off the page has
               no fields. Before the JavaScript, each row has its own. */}
-          {live &&
-            items.map((item) => (
-              <span key={item.film} hidden>
-                <input type="hidden" name="filme" value={item.film} />
-                <input type="hidden" name="nota" value={item.note} />
-              </span>
-            ))}
-          <p aria-live="polite" className="sr-only">
-            {said}
-          </p>
-        </Panel>
-        <Panel id="adicionar-titulo" title={text.add.title}>
-          <SessionFilmLookup
-            name={SEARCH_FIELD}
-            label={text.add.label}
-            answer={search}
-            onPick={add}
-            pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
-          />
-        </Panel>
+            {live &&
+              items.map((item) => (
+                <span key={item.film} hidden>
+                  <input type="hidden" name="filme" value={item.film} />
+                  <input type="hidden" name="nota" value={item.note} />
+                </span>
+              ))}
+            <p aria-live="polite" className="sr-only">
+              {said}
+            </p>
+          </Panel>
+        </div>
+        <div id="adicionar" className="scroll-mt-4">
+          <Panel id="adicionar-titulo" title={text.add.title}>
+            <SessionFilmLookup
+              name={SEARCH_FIELD}
+              label={text.add.label}
+              answer={search}
+              onPick={add}
+              pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
+            />
+          </Panel>
+        </div>
         <SaveBar dirty={dirty} />
       </form>
       <details className="flex flex-col gap-3 border-t border-line pt-6 font-ui">

@@ -7,7 +7,7 @@ const count = (one: string, many: string) => (n: number) =>
 
 export const MY_DATA_RESTORE = {
   title: 'Restaurar de um pacote',
-  lead: 'Mande o ZIP de "Baixar meus dados", desta conta ou de outra. Antes de gravar, você vê o que entra no seu gosto. Nada do que você já tem muda.',
+  lead: 'Mande o ZIP de "Baixar meus dados", desta conta ou de outra. Antes de restaurar, você vê o que entra no seu gosto. Nada do que você já tem muda.',
   file: {
     label: 'O ZIP de "Baixar meus dados"',
     wrongType: 'Escolha o arquivo .zip que "Baixar meus dados" baixou.',
