@@ -2,7 +2,8 @@
 // and on desktop, and breaks if it throws, if its `play` fails or if it
 // writes an error or warning to the console; a story with
 // `parameters: { axe: true }` also breaks on an axe violation in either
-// theme (`axe.ts`). Runs with `pnpm test:stories`,
+// theme (`axe.ts`), and one with `parameters: { tapTargets: true }` on a
+// control under 44×44 (`tap-targets.ts`). Runs with `pnpm test:stories`,
 // outside `pnpm test`: the browser is heavy.
 import { composeStories } from '@storybook/react-vite'
 import {
@@ -15,6 +16,7 @@ import {
   type MockInstance,
 } from 'vite-plus/test'
 import { axeBothThemes } from './axe'
+import { smallTapTargets } from './tap-targets'
 
 const MODULES = import.meta.glob<Parameters<typeof composeStories>[0]>(
   '../../**/*.stories.tsx',
@@ -49,10 +51,17 @@ const FILES = Object.entries(MODULES)
 
 describe.each(FILES)('%s', (_file, mod) => {
   const stories = Object.entries(composeStories(mod)) as Array<
-    [string, { run: () => Promise<void>; parameters: { axe?: boolean } }]
+    [
+      string,
+      {
+        run: () => Promise<void>
+        parameters: { axe?: boolean; tapTargets?: boolean }
+      },
+    ]
   >
   it.each(stories)('%s', async (_name, story) => {
     await story.run()
+    expect(story.parameters.tapTargets ? smallTapTargets() : []).toEqual([])
     const violations = story.parameters.axe ? await axeBothThemes() : []
     expect(violations).toEqual([])
     expect([...errors.mock.calls, ...warnings.mock.calls].map(asText)).toEqual(

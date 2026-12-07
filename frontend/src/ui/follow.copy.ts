@@ -12,7 +12,7 @@ export const FOLLOW = {
   label: (name: string) => `Seguir ${name}`,
   notices: {
     seguindo: (name: string) =>
-      `Pronto: o que ${name} deixa público no Diário e nas Listas aparece no seu Feed.`,
+      `Você segue ${name}. O que ${name} deixa público no Diário e nas Listas aparece no seu Feed.`,
     deixou: (name: string) => `Você deixou de seguir ${name}.`,
     falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
   },
@@ -44,7 +44,7 @@ export const FEED = {
   lead: 'O que as pessoas que você segue deixam público no Diário e nas Listas.',
   empty: {
     title: 'Seu Feed está vazio',
-    body: 'Siga alguém pelo Perfil (o link /u/ que a pessoa te passa), e o que ela deixa público no Diário e nas Listas aparece aqui.',
+    body: 'Busque alguém pelo nome abaixo, ou abra o Perfil que a pessoa te passou, e siga: o que ela deixa público no Diário e nas Listas aparece aqui.',
   },
   watched: (name: string) => `${name} viu`,
   rewatched: (name: string) => `${name} reviu`,
@@ -63,4 +63,22 @@ export const FEED = {
   failed: 'Não deu para carregar mais agora.',
   retry: 'Tentar de novo',
   end: 'Isso é tudo por enquanto.',
+} as const
+
+export const PROFILE_SEARCH = {
+  title: 'Encontrar pessoas',
+  label: 'Nome ou endereço do Perfil',
+  submit: 'Buscar',
+  search: 'Buscar pessoas',
+  short: 'Digite pelo menos 2 letras do nome.',
+  none: (query: string) => `Ninguém com Perfil público se chama “${query}”.`,
+  results: 'Perfis encontrados',
+  following: 'você segue',
+  suggestions: {
+    title: 'Das suas Sessões e Casas',
+    lead: 'Quem viu filmes com você e tem Perfil público.',
+    sessions: (n: number) =>
+      `${n.toLocaleString('pt-BR')} ${n === 1 ? 'Sessão' : 'Sessões'} juntos`,
+    household: 'da sua Casa',
+  },
 } as const

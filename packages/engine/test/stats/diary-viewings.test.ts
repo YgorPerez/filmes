@@ -5,11 +5,21 @@
 import { expect, test } from 'vite-plus/test'
 import {
   diaryAdd,
+  importLetterboxd,
   personStats,
   signIn,
   type RunOptions,
+  type Vars,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
+import { zipOf } from '../imports/zip.ts'
+import { RECORDINGS } from '../sources/support.ts'
+
+const AUTHOR = { name: 'Ana', email: 'ana@example.org' }
+const TMDB_ON: Vars = {
+  FILMES_TMDB_CHAVE: 'chave-de-teste',
+  FILMES_GRAVACOES: RECORDINGS,
+}
 
 /** A new Conta and her own Pessoa. */
 const signUp = async (fixture: Fixture, sub: string, name: string) => {
@@ -80,4 +90,53 @@ test('a private Diário entry is out of the public stats', async () => {
   expect(year.calendar.years).toEqual([2024])
   // Maré Baixa is a Já visto only through the private entry.
   expect(all.totals.films).toBe(2)
+})
+
+/** Ana's Letterboxd diary: O Farol de Areia on 2024-01-10 and Maré Baixa on
+ * 2024-02-11. */
+const anaLetterboxd = () =>
+  zipOf([
+    [
+      'diary.csv',
+      'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
+        '2024-01-11,O Farol de Areia,2012,https://boxd.it/a1,4.5,,,2024-01-10\n' +
+        '2024-02-12,Maré Baixa,2015,https://boxd.it/a2,2,,,2024-02-11\n',
+    ],
+  ])
+
+test('a Diário entry without the Revisão on an imported film is the same viewing', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(
+    importLetterboxd({
+      person: ana.person,
+      original: 'letterboxd-ana.zip',
+      content: anaLetterboxd(),
+      author: AUTHOR,
+    }),
+    TMDB_ON,
+    ana.as,
+  )
+  const add = (fields: Parameters<typeof diaryAdd>[0]) =>
+    fixture.ok(diaryAdd(fields), {}, ana.as)
+  // She rates both on the site, the day left blank (today): no Revisão.
+  await add({ film: 'tt9000101', rating: 9 })
+  await add({ film: 'tt9000102', rating: 5 })
+
+  const all = await fixture.ok(
+    personStats({ person: ana.person, period: 'all' }),
+  )
+  expect(all.mostWatchedFilms).toEqual([])
+  expect(all.calendar.repeats).toEqual({ first: 2, repeats: 0 })
+  expect(all.totals).toMatchObject({ films: 2, minutes: 112 + 98 })
+
+  // A Revisão is a second viewing, and a Reprise.
+  await add({ film: 'tt9000101', watched: '2024-06-01', rewatched: true })
+  const again = await fixture.ok(
+    personStats({ person: ana.person, period: 'all' }),
+  )
+  expect(again.calendar.repeats).toEqual({ first: 2, repeats: 1 })
+  expect(
+    again.mostWatchedFilms.map((film) => [film.filmId, film.viewings]),
+  ).toEqual([['tt9000101', 2]])
 })

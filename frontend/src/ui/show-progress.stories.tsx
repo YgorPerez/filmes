@@ -8,6 +8,8 @@ import { SHOWS } from './show-progress.fixture'
 
 const meta = {
   component: ShowProgress,
+  // Each link and button a finger can hit (#922).
+  parameters: { tapTargets: true },
   args: { shows: SHOWS, where: 'inicio' },
   decorators: [
     (Story) => (
