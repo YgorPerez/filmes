@@ -18,15 +18,14 @@
 // "sem fato" line. The satisfaction line also goes in `filmLines` when
 // weighing who is behind changes the order. The critics' score
 // (`critics.ts`, #282) then asks OMDb about the first `[constraints]
-// on_demand_reach` films and reorders only among them. Then MMR
-// (`diversity.ts`, #177) picks the first places for Diversidade, before the
+// on_demand_reach` films and reorders only among them, before the
 // on-demand Restrições.
 //
 // With a seed (the Session id), the Aposta (`bet.ts`, #178) takes the place
 // `[bet] position`, or the Painel's Descoberta gives the bottom places to
-// Apostas (`panel/discovery.ts`, #488): the Regra (and MMR) fills the other
-// places, and the bets are drawn among the Candidates left, with a good
-// Nota prevista and little Evidence. MMR does not move a bet.
+// Apostas (`panel/discovery.ts`, #488): the Regra fills the other places,
+// and the bets are drawn among the Candidates left, with a good Nota
+// prevista and little Evidence.
 
 import { Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../compat/compare.ts'
@@ -80,7 +79,6 @@ import {
 } from './constraints.ts'
 import { readConstraints, type ConstraintRequest } from './constraints/index.ts'
 import { criticsLines } from './critics.ts'
-import { diversify, type Scored } from './diversity.ts'
 import {
   groupSatisfaction,
   householdOfSession,
@@ -111,6 +109,8 @@ import { resolveTags } from './tag-vocabulary.ts'
 import { resolvePanel, type Panel } from './panel.ts'
 import { betPlaces } from './panel/discovery.ts'
 import { requestMultiplier } from './panel/request-weight.ts'
+import { acclaimMultiplier } from './panel/acclaim.ts'
+import { fairnessMultiplier } from './panel/fairness.ts'
 import {
   DEFAULT_RULE,
   ruleKey,
@@ -120,6 +120,13 @@ import {
   type RuleName,
 } from './rule.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
+import { attendeeValues } from './attendee-settings.ts'
+import {
+  isEmpty,
+  offDefault,
+  weightsWith,
+  type ChoiceSettings,
+} from './choice-settings.ts'
 import { SIGNALS } from './signals/index.ts'
 import { predictRatings } from './taste-neighbors.ts'
 import {
@@ -203,6 +210,9 @@ export interface Recommendation {
   readonly moods: ReadonlyArray<string>
   /** The Painel's steps off the default (#481); absent when all are. */
   readonly panel?: Panel
+  /** Como o app escolhe (#1000): the Presentes' merged values off the
+   * default; absent when all are. */
+  readonly settings?: ChoiceSettings
   readonly films: ReadonlyArray<RecommendedFilm>
   readonly constraints: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
@@ -275,7 +285,8 @@ export interface RankOptions {
 
 type Key = readonly PyOrderable[]
 
-interface Ordered extends Scored {
+interface Ordered {
+  readonly id: string
   readonly key: Key
   readonly tier: number
   readonly onlyGuesses: boolean
@@ -501,7 +512,8 @@ const collect = (
 
 /** The Evidence of the Pessoa signals (`byFilm`) and the film signals
  * (`ofFilm`), by film, the request bonuses times the Pedido ↔ Gosto
- * slider's number (#490). */
+ * slider's number (#490) and the acclaim bonuses times the Aclamado ↔
+ * Tanto faz slider's (#1007). */
 const signalEvidence = (
   round: Round,
 ): RankEffect<{
@@ -512,16 +524,23 @@ const signalEvidence = (
   Effect.gen(function* () {
     const byFilm = new Map<string, Evidence[]>()
     const ofFilm = new Map<string, Evidence[]>()
-    const scale = requestMultiplier(round)
+    const request = requestMultiplier(round)
+    const acclaim = acclaimMultiplier(round)
     for (const signal of SIGNALS) {
       if (signal.forPerson)
         for (const person of round.attendees)
           collect(byFilm, yield* signal.forPerson(round, person))
       if (signal.forFilm) {
         const lines = yield* signal.forFilm(round)
+        const scale =
+          signal.requested === true
+            ? request
+            : signal.acclaim === true
+              ? acclaim
+              : 1
         collect(
           ofFilm,
-          signal.requested === true && scale !== 1
+          scale !== 1
             ? lines.map((line) => ({ ...line, base: line.base * scale }))
             : lines,
         )
@@ -531,7 +550,8 @@ const signalEvidence = (
   })
 
 /** Satisfação (#176): only in the default Regra and in a group.
- * `adjustment` is factor × how far each Pessoa is below the highest. */
+ * `adjustment` is factor × how far each Pessoa is below the highest, the
+ * factor times the Justo com o grupo ↔ Maioria slider's number (#1007). */
 const satisfactionOf = (
   r: Ranking,
 ): RankEffect<{
@@ -555,7 +575,7 @@ const satisfactionOf = (
             },
           )
         : null
-    const factor = r.weights.satisfaction.factor
+    const factor = r.weights.satisfaction.factor * fairnessMultiplier(r.round)
     const adjustment = new Map(
       factor && group !== null
         ? [...group.behind].map(([p, gap]) => [p, factor * gap])
@@ -642,8 +662,6 @@ const orderFilms = (
       id: film.id,
       tier,
       onlyGuesses: byRule === null && !hasFact,
-      band,
-      score: (byRule?.[0] ?? 0) + bonus,
       film,
       utilities,
       evidence,
@@ -683,7 +701,7 @@ const withCritics = (
   readonly ofFilm: ByFilm
 }> =>
   Effect.gen(function* () {
-    const { weight } = r.weights.critics
+    const weight = r.weights.critics.weight * acclaimMultiplier(r.round)
     const reach = r.weights.constraints.on_demand_reach
     const lines = new Map(ofFilm)
     const bonus = new Map<string, number>()
@@ -705,13 +723,7 @@ const withCritics = (
     }
     return {
       ordered: [
-        ...ordered
-          .slice(0, reach)
-          .map((item) => {
-            const raised = raise(item)
-            return { ...raised, score: item.score + (bonus.get(item.id) ?? 0) }
-          })
-          .sort(byKey),
+        ...ordered.slice(0, reach).map(raise).sort(byKey),
         ...ordered.slice(reach),
       ],
       unweighed: unweighed.map(raise),
@@ -726,31 +738,6 @@ const fill = (r: Ranking, pool: ReadonlyArray<Ordered>, places: number) =>
     r.weights.constraints.on_demand_reach,
     (item) => item.film,
   )
-
-/** The Regra's places, with MMR over `chosen` (#177). */
-const regularFill = (
-  r: Ranking,
-  pool: ReadonlyArray<Ordered>,
-  chosen: ReadonlyArray<Ordered>,
-  places: number,
-) =>
-  Effect.flatMap(
-    diversify(r.db, pool, chosen, places, withVariety(r)),
-    (order) => fill(r, order, places),
-  )
-
-/** The weights with the λ of the slider Variados (`panel/variety.ts`)
- * off its default step; at the default, `[diversity] lambda`. */
-const withVariety = (r: Ranking): Weights =>
-  r.panel.variety === undefined
-    ? r.weights
-    : {
-        ...r.weights,
-        diversity: {
-          ...r.weights.diversity,
-          lambda: r.round.panel.get('variety') ?? r.weights.diversity.lambda,
-        },
-      }
 
 /** The Aposta (#178): the films that may be the bet, with each
  * Presente's Nota prevista. */
@@ -861,7 +848,7 @@ const withBet = (
   Effect.gen(function* () {
     const { seed } = r.options
     const candidates = pool.filter((item) => betOdds.has(item.film.id))
-    const noBet = Effect.map(regularFill(r, pool, chosen, places), noBets)
+    const noBet = Effect.map(fill(r, pool, places), noBets)
     if (seed === undefined || candidates.length === 0 || places < 1)
       return yield* noBet
     const policy = betPolicy(
@@ -871,7 +858,7 @@ const withBet = (
     )
     if (!policy.offer) return yield* noBet
     const count = Math.min(slots.count, places)
-    const regular = yield* regularFill(r, pool, chosen, places - count)
+    const regular = yield* fill(r, pool, places - count)
     if (regular.slice(0, slots.beforeFirst).some((item) => item.tier > 0))
       return yield* noBet
     return yield* drawBet(r, {
@@ -910,7 +897,7 @@ const placeFresh = (
     const first = places[0]
     const { regular, bets, cautious } =
       first === undefined
-        ? noBets(yield* regularFill(r, ordered, [], count))
+        ? noBets(yield* fill(r, ordered, count))
         : yield* withBet(r, betOdds, ordered, [], count, {
             count: places.length,
             beforeFirst: first - 1,
@@ -1008,11 +995,7 @@ const placeRegenerated = (
     const first = open[0]
     if (first === undefined)
       return {
-        ...placing(
-          regenerate,
-          fixed,
-          yield* regularFill(r, others, fixed, places),
-        ),
+        ...placing(regenerate, fixed, yield* fill(r, others, places)),
         betIds: new Set(keptBets),
         cautiousBets: new Set(keptCautious),
       }
@@ -1094,8 +1077,7 @@ const placeFilms = (
 
 /** The two orders by the Regra, with and without weighing the
  * satisfaction, over the same films: the ones with the same verdicts,
- * without asking an on-demand source for more answers. MMR does not
- * enter: a film it moved up did not go up by the satisfaction. When
+ * without asking an on-demand source for more answers. When
  * regenerating, only the free places compete: each one's order is among
  * the films not kept, and the kept film, there because the Dono asked,
  * gets no satisfaction line. */
@@ -1466,6 +1448,26 @@ const relaxedIn = (
  * connection (Python's `recomendar(conn, ...)`). Warnings go to the
  * request's `Run`; the result carries the ones this call added. */
 export const rank = (
+  db: Connection,
+  options: RankOptions,
+): RankEffect<Recommendation> =>
+  Effect.gen(function* () {
+    // Como o app escolhe (#1000): the Presentes' values in place of the
+    // config's, merged; the list says the ones off the default.
+    const env = yield* Environment
+    const { values, defaults } = yield* attendeeValues(options.attendees)
+    const settings = offDefault(values, defaults)
+    if (isEmpty(settings)) return yield* rankWith(db, options)
+    const recommendation = yield* rankWith(db, options).pipe(
+      Effect.provideService(Environment, {
+        ...env,
+        weights: weightsWith(env.weights, values, options.kind ?? 'film'),
+      }),
+    )
+    return { ...recommendation, settings }
+  })
+
+const rankWith = (
   db: Connection,
   options: RankOptions,
 ): RankEffect<Recommendation> =>
