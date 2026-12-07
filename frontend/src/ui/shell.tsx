@@ -7,6 +7,7 @@ import { NotFound } from './lost'
 import { OutsideShell } from './outside-shell'
 import { SHELL } from './shell.copy'
 import { TAB_HREFS, tabOf } from './tab-of'
+import { useCameFrom } from './came-from'
 
 // The app shell (#987, map #985): the design system's four tabs (Hoje,
 // Explorar, Amigos, Você; `ds/tab-bar.tsx`), fixed at the bottom on the
@@ -96,6 +97,18 @@ export type ShellOwner = {
   email: string
 }
 
+/** The tab the bar marks: a landing's own; any other page keeps the tab
+ * she came from (the Hoje guide's Importar stays under Hoje, #1039), else
+ * the one its address is under (`tab-of.ts`). */
+function useShellTab(path: string, self: string) {
+  const came = useCameFrom()
+  const own = tabOf(path, self)
+  if (path === '' || LANDINGS.has(path)) return own
+  return came?.tab ?? own
+}
+
+const LANDINGS: ReadonlySet<string> = new Set(Object.values(TAB_HREFS))
+
 /** Every Dono page: the tabs (at the top from 900px), the push strip for
  * an admin, the page, the footer, and the tabs at the bottom on the phone.
  * `path` is the page's, to mark its tab (`""` marks none). Each page sets
@@ -112,13 +125,14 @@ export function AppShell({
   children: ReactNode
 }) {
   useActionBarRoom()
+  const tab = useShellTab(path, owner.person)
   return (
     <div className="group/shell flex min-h-dvh flex-col">
       <div
         data-tab-bar=""
         className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden"
       >
-        <TabBar current={tabOf(path, owner.person)} hrefs={TAB_HREFS} />
+        <TabBar current={tab} hrefs={TAB_HREFS} />
       </div>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}

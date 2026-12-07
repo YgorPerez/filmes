@@ -8,6 +8,7 @@ import {
   DIARY_PAGE_SIZE,
   diaryEntry,
   diaryList,
+  filmCovers,
   listsOf,
   publicProfile,
   setProfilePublic,
@@ -152,6 +153,8 @@ export async function profileDiaryPage(
 export type DiaryEntryPage = {
   author: { readonly handle: string; readonly name: string }
   entry: DiaryEntryJson
+  /** The film's poster, null where TMDB has none (#1039). */
+  cover: string | null
 }
 
 /** Her entry `id` as `viewer` sees it; `'unknown'` where he cannot, or it
@@ -171,7 +174,13 @@ export async function diaryEntryPage(
   if (entry.output.author !== handle) return 'unknown'
   const profile = await profileOf(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  return { author: { handle, name: profile.name }, entry: entry.output }
+  const covers = await engine.run(filmCovers({ films: [entry.output.film] }))
+  return {
+    author: { handle, name: profile.name },
+    entry: entry.output,
+    cover:
+      covers.exitCode === 0 ? (covers.output[entry.output.film] ?? null) : null,
+  }
 }
 
 /** Her Perfil as Meu gosto's switch shows it; null while she has no Conta

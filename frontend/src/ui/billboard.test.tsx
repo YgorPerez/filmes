@@ -346,12 +346,18 @@ describe('the Cartaz shows, Evidence, dots and the cover', () => {
     ])
   })
 
-  it('the cover opens the film on the IMDb, with no dot or number on the case', () => {
+  it('the cover and the title open the film page, the IMDb a chip, with no dot or number on the case', () => {
     render(<Billboard billboard={MODEL} />)
     const cover = card(1).getByRole('link', { name: 'Capa de As Horas Lentas' })
-    expect(cover.getAttribute('href')).toBe(
-      'https://www.imdb.com/title/tt9000104/',
-    )
+    expect(cover.getAttribute('href')).toBe('/filme/tt9000104')
+    expect(
+      card(1)
+        .getByRole('link', { name: 'As Horas Lentas' })
+        .getAttribute('href'),
+    ).toBe('/filme/tt9000104')
+    expect(
+      card(1).getByRole('link', { name: /IMDb/ }).getAttribute('href'),
+    ).toBe('https://www.imdb.com/title/tt9000104/')
     expect(within(cover).queryByRole('button')).toBeNull()
     expect(
       within(cover.parentElement!.parentElement!).queryByText('8,3'),
@@ -405,20 +411,23 @@ describe('the Cartaz shows, the chosen film', () => {
 })
 
 describe('the Cartaz shows, the Ficha técnica (#572)', () => {
-  it('the ClassInd badge in the chips and the compact Ficha, the rest folded', () => {
+  it('the ClassInd badge in the chips and the Ficha open in "Mais sobre", no fold of its own', () => {
     render(<Billboard billboard={MODEL} />)
     expect(
       card(1).getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
     ).toBeTruthy()
+    const more = card(1)
+      .getByText(BILLBOARD.marks.more('film'))
+      .closest('details')!
     expect(
-      card(1).getByText(
+      within(more).getByText(
         'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
       ),
     ).toBeTruthy()
-    const fold = card(1).getByText('Ficha técnica').closest('details')!
-    expect(fold.open).toBe(false)
-    expect(within(fold).getByText('Helena Prado')).toBeTruthy()
-    expect(within(fold).getByText('Nuno Brás')).toBeTruthy()
+    // One tap opens it all (#1039): no "Ficha técnica" fold inside.
+    expect(card(1).queryByText('Ficha técnica')).toBeNull()
+    expect(within(more).getByText('Helena Prado')).toBeTruthy()
+    expect(within(more).getByText('Nuno Brás')).toBeTruthy()
   })
 
   it('a film with nothing known has neither badge nor Ficha', () => {

@@ -74,6 +74,7 @@ export function ScreenBackLink({ back }: { back: ScreenBack }) {
   return (
     <a
       href={back.href}
+      data-back=""
       className="-ml-3 inline-flex min-h-11 items-center gap-1 self-start rounded-sm pr-3 pl-1 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-brand-ink"
     >
       <Icon name="back" size={22} />

@@ -17,6 +17,7 @@ import { Icon } from './kit/icon'
 import { FoldRow } from './kit/fold-row'
 import { PostAnswers, PostForm } from './kit/post-form'
 import { usePostedFeedback } from './kit/posted-feedback'
+import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
 import { Panel } from './ds/panel'
@@ -98,6 +99,11 @@ export function PersonImportsScreen({
   const own = typeof page === 'object' && page?.own === true
   const name = typeof page === 'object' && page !== null ? page.name : slug
   const { feedback, onAnswer } = usePostedFeedback()
+  // From the Hoje guide, back to Hoje (#1039).
+  const back = useBack({
+    href: personPath(slug, own),
+    label: COPY.back(name, own),
+  })
   return (
     <PostAnswers onAnswer={onAnswer}>
       <Screen
@@ -107,7 +113,7 @@ export function PersonImportsScreen({
             ? COPY.lead(name, own)
             : undefined
         }
-        back={{ href: personPath(slug, own), label: COPY.back(name, own) }}
+        back={back}
       >
         {page === null || page === 'unknown' ? (
           <Alert>{page === null ? COPY.unavailable : COPY.unknown}</Alert>

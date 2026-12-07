@@ -60,6 +60,20 @@ export const FollowingNoOne: Story = {
   },
 }
 
+/** Her own empty Seguindo (#1039): said to her, with the people search. */
+export const OwnFollowingNoOne: Story = {
+  args: {
+    side: 'following',
+    own: true,
+    list: { total: 0, more: false, people: [] },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText(FOLLOW_LIST.own.following.empty)).toBeVisible()
+    await expect(page.getByRole('search')).toBeVisible()
+  },
+}
+
 export const LongList: Story = {
   args: {
     list: {
