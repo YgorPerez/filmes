@@ -47,6 +47,7 @@ export function SessionTonight({
   ask = null,
   feedback = null,
   details = null,
+  allYes = false,
 }: {
   tonight: TonightFilm
   /** Who has not voted yet: the Dono who looks, and the others by name;
@@ -64,10 +65,17 @@ export function SessionTonight({
   /** The film's Ficha técnica, as its card on the Cartaz has it (#572);
    * null where there is none (the Link da Sessão). */
   details?: Details | null
+  /** Every Presente said yes to this very film (#647): the card says so,
+   * and Todos toparam has no card of its own (#1036). */
+  allYes?: boolean
 }) {
   if (!tonight.confirmed && !shown)
     return <Waiting waiting={waiting} ask={ask} />
-  const heading = tonight.confirmed ? TONIGHT.confirmed : TONIGHT.suggested
+  const heading = tonight.confirmed
+    ? TONIGHT.confirmed
+    : allYes
+      ? TONIGHT.allYesTonight
+      : TONIGHT.suggested
   return (
     <section
       aria-labelledby="hoje-e-este"
@@ -112,7 +120,9 @@ function TonightTitle({
         {ageRating && <AgeRating rating={ageRating} />}
       </div>
       <p className="text-fg-2">
-        {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
+        {[TONIGHT.first, tonight.reason && TONIGHT.reason(tonight.reason)]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
     </>
   )
@@ -170,25 +180,21 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
   )
 }
 
-/** Confirmed: the Votos closed, and "conte como foi." in one sentence:
- * plain text, so no gap falls before its period (#966). */
+/** Confirmed: the Votos closed, and "Contar como foi" as a button: the
+ * next step, not a link in a sentence (#1036). */
 function Closed({ feedback }: { feedback: string | null }) {
   return (
-    <p>
-      {TONIGHT.closed}
+    <div className="flex flex-col items-start gap-sm">
+      <p>
+        {TONIGHT.closed}
+        {feedback && ` ${TONIGHT.after}`}
+      </p>
       {feedback && (
-        <>
-          {` ${TONIGHT.after} `}
-          <a
-            href={feedback}
-            className="inline-flex min-h-touch items-center underline"
-          >
-            {TONIGHT.tell}
-          </a>
-          .
-        </>
+        <a href={feedback} className={buttonVariants({ variant: 'option' })}>
+          {TONIGHT.tell}
+        </a>
       )}
-    </p>
+    </div>
   )
 }
 

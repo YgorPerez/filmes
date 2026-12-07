@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   galleryHref,
   gallerySearch,
@@ -26,6 +26,8 @@ import {
 import { buttonClass } from './ds/button'
 import { EmptyState } from './ds/empty-state'
 import { LoadMore } from './ds/load-more'
+import { PosterCardSkeleton } from './ds/poster-card'
+import { SkeletonText } from './ds/skeleton'
 import { PageHeader } from './ds/page-header'
 import { SegmentedLinks } from './ds/segmented-links'
 import { useHydrated } from './kit/fetch-form'
@@ -45,7 +47,11 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // Redrawn on the design system for the phone in #992: the way back to
 // Explorar, the switch as a segmented control, the shelves in a row that
 // scrolls sideways, the count over the grid, and the cards' skeletons
-// while a page comes. The film's sheet (#990) opens over the grid.
+// while a page comes. The film's sheet (#990) opens over the grid. A
+// change of filters keeps the page (#1040): while the new list comes, the
+// count and the grid are skeletons, and the header, the shelves and the
+// band stay. The bar that sticks takes the whole width, on the canvas, so
+// the posters pass under it and never show around the Filtros button.
 
 /** The words of the page's kind: films or Séries de TV (#531). */
 const wordsOf = (search: GallerySearch) =>
@@ -126,9 +132,25 @@ function Grid({
   sessions,
   nominations,
 }: GridProps) {
+  // The poster "Mais filmes" asked for, once: the virtual grid draws its
+  // row a frame or two after the page arrives, so wait for it (#1041).
+  const focused = useRef<number | null>(null)
   useEffect(() => {
-    if (focusOn === null || focusOn > films.length) return
-    document.querySelector<HTMLElement>(`#${posterAnchor(focusOn)} a`)?.focus()
+    if (focusOn === null || focused.current === focusOn) return
+    if (focusOn > films.length) return
+    let frame = 0
+    const tries = { left: 60 }
+    const attempt = () => {
+      const target = document.querySelector<HTMLElement>(
+        `#${posterAnchor(focusOn)} a`,
+      )
+      if (target) {
+        focused.current = focusOn
+        target.focus()
+      } else if (tries.left-- > 0) frame = requestAnimationFrame(attempt)
+    }
+    attempt()
+    return () => cancelAnimationFrame(frame)
   }, [films, focusOn])
   return (
     <VirtualGrid
@@ -328,6 +350,27 @@ function Sheet({
   )
 }
 
+/** The count and the grid while a change of filters is on its way. */
+function PendingResults({ label }: { label: string }) {
+  return (
+    <section
+      aria-label={label}
+      aria-busy="true"
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <p className="font-ui text-control-m">
+        <span className="sr-only">{GALLERY.counting}</span>
+        <SkeletonText width="40%" />
+      </p>
+      <div className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
+        {Array.from({ length: 9 }, (_, i) => (
+          <PosterCardSkeleton key={i} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 type ResultsProps = {
   gallery: GalleryView
   search: GallerySearch
@@ -442,6 +485,7 @@ function KindSwitch({
 export function GalleryScreen({
   gallery,
   more,
+  pending = false,
   search,
   onSearch,
   sendSeen,
@@ -453,6 +497,9 @@ export function GalleryScreen({
   gallery: GalleryView | null
   /** The next page; none, the grid holds what it has. */
   more?: MorePages
+  /** The filters changed and their list is on its way: `gallery` is the
+   * last one's, for the header; the grid waits. */
+  pending?: boolean
   search: GallerySearch
   /** Goes to the Galeria of `next` without loading the page again. */
   onSearch?: (next: GallerySearch) => void
@@ -476,22 +523,25 @@ export function GalleryScreen({
       <Page>
         <PageHeader
           title={GALLERY.title}
-          lead={GALLERY.lead}
+          lead={search.tipo === 'serie' ? GALLERY.leadShows : GALLERY.lead}
           back={BACK_TO_EXPLORE}
         />
         <KindSwitch search={search} go={onSearch} />
-        <GalleryShelves
-          search={search}
-          topRated={gallery.options.topRated.size}
-          go={onSearch}
-        />
-        <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">
+        {/* The prizes and lists are of films: none under Séries (#1043). */}
+        {search.tipo !== 'serie' && (
+          <GalleryShelves
+            search={search}
+            topRated={gallery.options.topRated.size}
+            go={onSearch}
+          />
+        )}
+        <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
           <GalleryFilterBar
             options={gallery.options}
             search={search}
             keep={kindOnly(search)}
             onSearch={onSearch}
-            shelves
+            shelves={search.tipo !== 'serie'}
             noun={
               search.tipo === 'serie'
                 ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
@@ -500,17 +550,21 @@ export function GalleryScreen({
           />
         </div>
         <div className="flex flex-col gap-4">
-          <Results
-            gallery={gallery}
-            search={search}
-            go={onSearch}
-            more={more}
-            seen={seen}
-            lists={lists}
-            live={live}
-            sessions={sessions}
-            nominations={nominations}
-          />
+          {pending ? (
+            <PendingResults label={wordsOf(search).list} />
+          ) : (
+            <Results
+              gallery={gallery}
+              search={search}
+              go={onSearch}
+              more={more}
+              seen={seen}
+              lists={lists}
+              live={live}
+              sessions={sessions}
+              nominations={nominations}
+            />
+          )}
         </div>
         <Sheet seen={seen} lists={lists} nominations={nominations} />
       </Page>

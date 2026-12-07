@@ -2,6 +2,7 @@
 // and the folded form that changes it.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { DJ_PANEL } from './dj-panel.copy'
 import { ERA, POPULARITY } from './dj-panel.fixture'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { HouseholdDefaultsSection } from './household-defaults'
@@ -45,12 +46,14 @@ export const Defaults: Story = {
     })
     await expect(save).toBeVisible()
     await expect(save.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    const climas = within(canvas.getByRole('group', { name: 'Clima' }))
+    await expect(climas.getByRole('button', { name: /^leve/ })).toHaveAttribute(
+      'data-state',
+      'include',
+    )
     await expect(
-      within(canvas.getByRole('group', { name: 'Clima' })).getByRole(
-        'checkbox',
-        { name: 'leve' },
-      ),
-    ).toBeChecked()
+      climas.getByRole('button', { name: /^assustador/ }),
+    ).toHaveAttribute('data-state', 'exclude')
   },
 }
 
@@ -64,8 +67,12 @@ export const WithPanel: Story = {
       canvas.getByText('Desconhecido · Bem clássico · leve'),
     ).toBeVisible()
     await userEvent.click(canvas.getByText(HOUSEHOLD_DEFAULTS.edit))
+    // The Painel is Nova Sessão's (#1040): "Ajustar o Painel" opens it.
+    await userEvent.click(canvas.getByRole('link', { name: DJ_PANEL.adjust }))
     const sliders = within(
-      canvas.getByRole('group', { name: HOUSEHOLD_DEFAULTS.panel }),
+      await within(document.body).findByRole('region', {
+        name: DJ_PANEL.title,
+      }),
     ).getAllByRole('slider')
     await expect(sliders[0]).toHaveValue('4')
     await expect(sliders[1]).toHaveValue('5')

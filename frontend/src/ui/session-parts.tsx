@@ -3,7 +3,7 @@ import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { HandNote, ShelfLabel } from './session-marks'
 import { buttonVariants } from './session-actions'
-import { weekdayDate } from './dates'
+import { sessionDay } from './dates'
 
 type Named = { readonly name: string }
 
@@ -45,10 +45,7 @@ export function PersonAvatar({
 /** A Session's day as every Session screen says it (#272): "Sex, 20
  * nov". */
 export function SessionDate({ date }: { date: string }) {
-  const day = weekdayDate(date)
-  return (
-    <time dateTime={date}>{day.charAt(0).toUpperCase() + day.slice(1)}</time>
-  )
+  return <time dateTime={date}>{sessionDay(date)}</time>
 }
 
 /** "Nova Sessão": the screen's main action, with the drawn +. */

@@ -170,14 +170,14 @@ type HouseholdServicesSectionProps = {
   /** The Casa's slug. */
   household: string
   services: HouseholdServices
-  /** Open from the start: its form came back. */
+  /** Open from the start (#1044): the default. */
   open?: boolean
 }
 
 export function HouseholdServicesSection({
   household,
   services,
-  open = false,
+  open = true,
 }: HouseholdServicesSectionProps) {
   const { picked, toggle } = usePicked(services)
   // A service TMDB lists under another id shows under the Casa's (#938).

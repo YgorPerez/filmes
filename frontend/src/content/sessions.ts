@@ -32,16 +32,19 @@ export function toldSession(
     | readonly {
         id: string
         open: boolean
-        chosen: { title: string } | null
+        chosen: { title: string | null } | null
         attendees: readonly { owner: boolean }[]
       }[]
     | null,
   id: string,
-): { title: string | null; mine: boolean } | undefined {
+): { title: string | null; outside?: true; mine: boolean } | undefined {
   const told = sessions?.find((s) => s.id === id && !s.open)
   return (
     told && {
       title: told.chosen?.title ?? null,
+      // They saw a film the Catálogo does not have (#1034).
+      ...(told.chosen !== null &&
+        told.chosen.title === null && { outside: true as const }),
       // The Dono looking was there: she may correct it (#344).
       mine: told.attendees.some((a) => a.owner),
     }
@@ -159,6 +162,26 @@ export const readSessionPage = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appCartazPage } = await import('#/platform/billboard')
     return appCartazPage(data.session, data.note, context.owner.person)
+  })
+
+/** What a reply or a form left for the Session's page under `?nota=`
+ * (`Notes`): its warnings, the acrescentar and what the reading made of
+ * it; null once the process forgot it. Apart from the page, so a post
+ * that lands on the page it was on only reads this (#1041). */
+export const readSessionNote = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(noteToken)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appNotes } = await import('#/platform/notes')
+    const note = appNotes().recall(data)
+    return note
+      ? {
+          warnings: note.warnings,
+          addition: note.addition,
+          ...(note.reading && { reading: note.reading }),
+        }
+      : null
   })
 
 /** Surpreenda-me (#652): a film drawn from the open Session's list for

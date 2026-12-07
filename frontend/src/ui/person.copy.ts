@@ -46,6 +46,33 @@ const SAID_MANY = {
   vistos: 'Já vistos',
 } as const
 
+const SHORT_MONTHS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+] as const
+
+/** Where an item came from, in her words (#1044), or null when it says
+ * nothing: a Cartaz or a Sessão by its day ("Sessão de 23 nov"), not its
+ * id; the form's own "conversa com o Dono" left out; "repassado pelo Dono"
+ * dropped from the source it trails. */
+function sourceText(source: string | null): string | null {
+  if (source === null || source === 'conversa com o Dono') return null
+  const session = /^(?:cartaz|Sessão) (\d{4})-(\d{2})-(\d{2})/.exec(source)
+  if (session)
+    return `Sessão de ${Number(session[3])} ${SHORT_MONTHS[Number(session[2]) - 1] ?? session[2]}`
+  return source.replace(/, repassad[oa] pel[oa] Dono$/, '')
+}
+
 export const PERSON = {
   back: 'Pessoas',
   myTaste: 'Meu gosto',
@@ -123,7 +150,7 @@ export const PERSON = {
   },
   /** The fold of what fine-tunes her taste: Ajustes, Declarados, Relatos,
    * Acesso. */
-  refine: (titles: readonly string[]) => `Afinar: ${listed(titles)}`,
+  refine: (titles: readonly string[]) => listed(titles),
   sessions: {
     title: (name: string) => `Sessões com ${name}`,
     /** Her Satisfação in words: the mean of her reactions, 0 to 1. */
@@ -149,6 +176,8 @@ export const PERSON = {
             ? 'mais ou menos'
             : 'não gostou',
     nothingChosen: 'sem filme escolhido',
+    /** The chosen film the Catálogo does not have (#1034). */
+    outsideCatalog: 'um filme fora do Catálogo',
   },
   removePerson: {
     title: 'Tirar Pessoa',
@@ -211,6 +240,14 @@ export const PERSON = {
       n === 1 ? '1 filme espera você' : `${n} filmes esperam você`,
     resolve: 'Resolver na fila',
     list: (n: number) => (n === 1 ? 'Ver a Nota' : `Ver as ${n} Notas`),
+    /** Her Notas in force beyond her scale's (#1044): the ones she said in
+     * a conversation, that a Dono told or that the pairwise questions
+     * asked, which the list shows and the count leaves out. */
+    apart: (all: number, scale: number, own: boolean) => {
+      const rest = all - scale
+      const counted = `${scale.toLocaleString('pt-BR')} ${scale === 1 ? 'conta' : 'contam'} ${own ? 'na sua escala' : 'na escala dela'}`
+      return `Das ${all.toLocaleString('pt-BR')} Notas, ${counted}. ${rest === 1 ? 'A outra veio' : `As outras ${rest.toLocaleString('pt-BR')} vieram`} de uma conversa, de um Relato ou das Perguntas par a par.`
+    },
     empty: (own: boolean, name: string) =>
       own
         ? 'Nenhuma Nota ainda. Dê nota a filmes que você já viu, ou traga o seu histórico.'
@@ -394,9 +431,16 @@ export const PERSON = {
       `O quanto conta, para ${name}, um filme ter a mesma direção, o mesmo elenco ou o mesmo gênero de outro. O que foi dito sobre um nome continua valendo.`,
     ownLead:
       'O quanto conta, para você, um filme ter a mesma direção, o mesmo elenco ou o mesmo gênero de outro. O que você disse sobre um nome continua valendo.',
-    /** What each level does, one line (#273). */
+    /** What each level does, one line (#273), with the steps' names of
+     * Como o app escolhe (#1044). */
     levelsHint:
-      'nada: não conta · pouco: conta metade · muito: conta uma vez e meia',
+      'Não conta: o elo não pesa · Menos: conta metade, e a Força desce um nível · Mais: conta uma vez e meia',
+    /** Como o app escolhe sets the same elos for the list (#1044): which
+     * one wins, and the way there. */
+    choice: {
+      text: 'Como o app escolhe dá o peso de cada elo na lista; o Ajuste vale em cima dele, só para o seu gosto.',
+      link: 'Ver Como o app escolhe',
+    },
     /** The two groups of Ajustes (#273): who made the film, and what it
      * is. */
     groups: {
@@ -404,8 +448,8 @@ export const PERSON = {
       film: 'Do filme',
     },
     changed: (n: number) =>
-      n === 1 ? '1 fora do normal' : `${n} fora do normal`,
-    noneChanged: 'todos normais',
+      n === 1 ? '1 fora do padrão' : `${n} fora do padrão`,
+    noneChanged: 'todos no padrão',
     /** Beside the Ajuste just saved, after its ✓. */
     saved: 'Ajuste salvo',
     level: (link: string) => `Ajuste de ${link}`,
@@ -475,10 +519,10 @@ export const PERSON = {
     film: ['series', 'genre'],
   } satisfies Record<'people' | 'film', readonly Link[]>,
   levels: {
-    none: 'nada',
-    low: 'pouco',
-    normal: 'normal',
-    high: 'muito',
+    none: 'Não conta',
+    low: 'Menos',
+    normal: 'Padrão',
+    high: 'Mais',
   } satisfies Record<Level, string>,
   reactions: {
     love: 'ama',
@@ -499,11 +543,11 @@ export const PERSON = {
     const tag = /^tag: (.+)$/.exec(text)?.[1]
     return tag === undefined ? `“${text}”` : `Marcou com a tag “${tag}”`
   },
-  /** Where a target's title leads: the film on the IMDb, an entity on the
-   * Wikidata. */
+  /** Where a target's title leads: the film to its page in the app
+   * (#1039), an entity to the Wikidata. */
   targetUrl: (id: string) =>
     id.startsWith('tt')
-      ? `https://www.imdb.com/title/${id}/`
+      ? `/filme/${encodeURIComponent(id)}`
       : `https://www.wikidata.org/wiki/${id}`,
   /** An engine label in plain words: "tag: chuva" is the tag “chuva”. */
   plainLabel: (label: string) => label.replace(/^tag: (.+)$/, 'a tag “$1”'),
@@ -511,6 +555,7 @@ export const PERSON = {
    * Cartaz's Já vi): the engine keeps it from 0,5 to 5, so 4.5 is "nota 9"
    * (#268). */
   ratingText: (rating: number) => `nota ${tenScale(rating)}`,
+  sourceText,
   /** Where a Nota came from, by its service on the page of the Pessoa
    * (`name`), with the stars it had there when the source rates on 5:
    * "Letterboxd (4,5★)". */
@@ -525,7 +570,8 @@ export const PERSON = {
         : (new RegExp(`^(.+?) d[eoa] ${escapeRegExp(name)}$`).exec(
             source,
           )?.[1] ?? null)
-    const label = service ?? source
+    const label = sourceText(service ?? source)
+    if (label === null) return null
     return /letterboxd/i.test(label)
       ? `${label} (${String(rating).replace('.', ',')}★)`
       : label

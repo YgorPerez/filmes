@@ -3,6 +3,7 @@ import { kindSearch, searchKind } from '#/content/stats'
 import { pathYear, readYearInReviewPage } from '#/content/year-in-review'
 import { UnknownPerson } from '#/ui/person'
 import { YearInReviewScreen } from '#/ui/year-in-review'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // A Pessoa's Retrospectiva of a year (#624), from her Estatísticas. No
 // Pessoa with the slug is a 404; a year not offered yet says when it opens
@@ -22,6 +23,7 @@ export const Route = createFileRoute(
   },
   notFoundComponent: UnknownPerson,
   component: YearInReviewRoute,
+  pendingComponent: pendingShape('stats'),
 })
 
 function YearInReviewRoute() {

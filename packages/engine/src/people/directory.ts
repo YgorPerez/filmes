@@ -84,8 +84,12 @@ export const peopleCounts: Effect.Effect<
 export interface PersonSession {
   readonly id: string
   readonly date: string
-  /** The film the Feedback chose, or null (open, or "não vimos nada"). */
-  readonly chosen: { readonly id: string; readonly title: string } | null
+  /** The film the Feedback chose, or null (open, or "não vimos nada");
+   * its title is null when the Catálogo does not have it (#1034). */
+  readonly chosen: {
+    readonly id: string
+    readonly title: string | null
+  } | null
   /** Her reaction to it, from 0 to 1, as the Satisfação reads it; null
    * when she gave none. */
   readonly reaction: number | null
@@ -146,10 +150,7 @@ export const personSessions = (
               ? null
               : {
                   id: String(row.escolhido),
-                  title:
-                    row.titulo === null
-                      ? String(row.escolhido)
-                      : String(row.titulo),
+                  title: row.titulo === null ? null : String(row.titulo),
                 },
           reaction: row.reacao === null ? null : Number(row.reacao),
         }))

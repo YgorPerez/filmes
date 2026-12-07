@@ -20,6 +20,7 @@ import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
+import { LIST_FILTERS } from './list-filters.copy'
 import { OFFERED } from './only-ours.fixture'
 
 // The screen's own props: the test leaves the server module alone.
@@ -103,7 +104,9 @@ async function onSheet(
       await user.click(
         sheet().getByRole('button', { name: new RegExp(`^${name}`) }),
       )
-  await user.click(await sheet().findByRole('button', { name: /^Ver / }))
+  await user.click(
+    await sheet().findByRole('button', { name: /^Usar filtros/ }),
+  )
 }
 
 describe('the Nova Sessão form', () => {
@@ -487,6 +490,24 @@ it('puts the Climas on the page, with "Ajustar o Painel" and the steps off the d
   expect(panelLine()).toBe('Desconhecido')
   // The night on the bar by Recomendar names the Climas.
   expect(document.body.textContent).toContain('leve')
+})
+
+it('names the sheet’s Climas Só de or Nada de, with the page’s picks beside them (#1040)', async () => {
+  const { user } = show()
+  const climas = screen.getByRole('region', { name: copy.moods })
+  await user.click(within(climas).getByRole('checkbox', { name: 'leve' }))
+  await user.click(within(climas).getByRole('checkbox', { name: 'pra rir' }))
+  // The section has no heading of its own: the button says Filtros.
+  expect(screen.queryByRole('heading', { name: 'Filtros' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: /^Filtros/ }))
+  const group = sheet().getByRole('region', {
+    name: LIST_FILTERS.sessionMoods,
+  })
+  expect(group.textContent).toContain('Na página: leve, pra rir')
+  // Nothing on the page is a Só de: the chips are free.
+  expect(
+    within(group).getByRole('button', { name: /^leve/ }).dataset.state,
+  ).toBe('none')
 })
 
 it('has no chip for conhecido or desconhecido, the slider’s steps (#933)', () => {
@@ -946,7 +967,37 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     })
   })
 
-  it('says a child with no age, and one limit', async () => {
+  it('fills the maximum from a chip, with no typing (#1043)', async () => {
+    const { user, form } = show()
+    const chips = screen.getByRole('group', { name: copy.time })
+    await user.click(within(chips).getByRole('button', { name: '2h' }))
+    expect(
+      (
+        screen.getByLabelText(copy.duration, {
+          exact: false,
+        }) as HTMLInputElement
+      ).value,
+    ).toBe('120')
+    expect(
+      within(chips)
+        .getByRole('button', { name: '2h' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
+    expect(posted(form)).toMatchObject({ ok: { maxDuration: 120 } })
+    await user.click(
+      within(chips).getByRole('button', { name: copy.durationAny }),
+    )
+    expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()
+    // The minimum is in Mais opções.
+    expect(
+      screen
+        .getByLabelText(copy.minDuration, { exact: false })
+        .closest('details'),
+    ).toBeTruthy()
+  })
+
+  it('says a child with no age, and an included genre as one filter (#1040)', async () => {
     const { user } = show()
     await user.click(screen.getByText(copy.details))
     await user.selectOptions(
@@ -955,7 +1006,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     )
     await onSheet(user, [['Drama', 1]])
     expect(
-      screen.getByText(`${copy.alone} · com criança · + 1 limite`),
+      screen.getByText(`${copy.alone} · com criança · + 1 filtro`),
     ).toBeTruthy()
   })
 })
@@ -1057,6 +1108,7 @@ describe('“Mais alguém?” (#971)', () => {
 describe('today’s open Session (#548)', () => {
   const TODAY = {
     id: '2026-11-20-iara',
+    openedAt: '2026-11-20T23:05:00.000Z',
     attendees: [
       { person: 'bruno', name: 'Bruno', owner: true },
       { person: 'iara', name: 'Iara', owner: false },
@@ -1066,11 +1118,11 @@ describe('today’s open Session (#548)', () => {
   it('asks to continue in it or open another only once the Dono presses Recomendar (#933)', async () => {
     render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
     const user = userEvent.setup()
-    expect(screen.queryByText(copy.today(['Iara']))).toBeNull()
+    expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
     expect(screen.queryByRole('button', { name: copy.another })).toBeNull()
     await user.click(screen.getByRole('button', { name: copy.submit }))
     expect(screen.getByRole('alert').textContent).toContain(
-      copy.today(['Iara']),
+      copy.today(['Iara'], '20h05'),
     )
     const go = screen.getByRole('button', { name: copy.continueToday })
     expect(go.getAttribute('name')).toBe('continuar')
@@ -1094,7 +1146,7 @@ describe('today’s open Session (#548)', () => {
         }),
         'Rosa{Enter}',
       )
-      expect(screen.queryByText(copy.today(['Iara']))).toBeNull()
+      expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
       const body = sent.mock.calls[0]?.[1]?.body as FormData
       expect(body.get('pessoa-nova')).toBe('Rosa')
       expect(body.get('tecla')).toBe('enter')

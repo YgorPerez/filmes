@@ -11,6 +11,8 @@ export const LOST = {
   notFoundAlone: {
     lead: 'O endereço pode ter mudado, ou veio cortado.',
     signIn: 'Entrar',
+    /** The guest who came for a Sessão (#1037). */
+    joinCode: 'Tenho um código de Sessão',
   },
   sessionNotFound: {
     title: 'Essa Sessão não está na prateleira',

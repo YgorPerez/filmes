@@ -118,7 +118,8 @@ export const HOME = {
     open: 'Falta contar como foi',
     openText: 'Viram algum? Conte qual e o que cada um achou.',
     feedback: 'Contar como foi',
-    chosen: (title: string) => `Viram ${title}`,
+    chosen: (title: string | null) =>
+      title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
     nothing: 'Não viram nada',
     billboard: 'Ver o Cartaz',
     again: 'Pedir de novo:',

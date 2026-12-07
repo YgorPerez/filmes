@@ -168,7 +168,8 @@ export const BILLBOARD = {
       stars: (n: number) =>
         `Trocar marcado: ${plural(n, 'estrela', 'estrelas')}`,
     },
-    stars: 'quanto animou',
+    /** The stars are no Nota (1 to 10): how the suggestion landed (#1043). */
+    stars: 'o que achou da sugestão',
     /** More than this many Presentes: their Já vi options open from one
      * "Já vi…" (#277). */
     seenFolded: 4,

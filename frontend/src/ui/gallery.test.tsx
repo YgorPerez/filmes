@@ -92,6 +92,22 @@ it('shows each film as a poster that opens its page, with the year and the IMDb'
   expect(screen.getByText('1.234 filmes')).toBeTruthy()
 })
 
+it('keeps the header and the band while a change of filters comes, the grid waiting (#1040)', () => {
+  render(
+    <GalleryScreen
+      gallery={GALLERY}
+      search={{ genero: 'Drama' }}
+      onSearch={() => {}}
+      pending
+    />,
+  )
+  expect(screen.getByRole('heading', { name: 'Galeria' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Tirar Drama' })).toBeTruthy()
+  expect(screen.getByText('Contando os filmes…')).toBeTruthy()
+  expect(screen.queryByText('1.234 filmes')).toBeNull()
+  expect(screen.queryByRole('list', { name: 'Filmes' })).toBeNull()
+})
+
 it('asks for the next page once the end of the grid is in sight', () => {
   const more = nextPage()
   render(<GalleryScreen gallery={GALLERY} more={more} search={{}} />)
@@ -172,7 +188,7 @@ it('has “Os 250 de maior nota” among the shelves only, carried along by the 
   ).toBeNull()
   expect(
     screen
-      .getByRole('navigation', { name: 'Prateleiras' })
+      .getByRole('navigation', { name: 'Destaques' })
       .querySelector('[aria-current="page"]')?.textContent,
   ).toBe('Os 250 de maior nota')
   expect(new FormData(form as HTMLFormElement).get('maior_nota')).toBe('sim')
@@ -324,6 +340,11 @@ describe('Filmes / Séries (#531)', () => {
     )
 
     expect(screen.getByText('3 séries')).toBeTruthy()
+    // A series, not a film; and no shelves of film prizes (#1043).
+    expect(
+      screen.getByText('O Catálogo inteiro. Cada capa abre a série.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Prateleiras' })).toBeNull()
     expect(
       within(screen.getByRole('list', { name: 'Séries' })).getByRole('link', {
         name: 'Vila Serena (2019)',

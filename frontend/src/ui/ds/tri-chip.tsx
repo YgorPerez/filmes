@@ -24,13 +24,10 @@ const LOOKS: Record<TriState, string> = {
 export function TriChip({
   label,
   state,
-  count,
   onCycle,
 }: {
   label: string
   state: TriState
-  /** How many films have it, when the sheet knows. */
-  count?: number
   onCycle: () => void
 }) {
   return (
@@ -48,16 +45,6 @@ export function TriChip({
       <span className={cx(state === 'exclude' && 'line-through decoration-2')}>
         {label}
       </span>
-      {count !== undefined && (
-        <span
-          className={cx(
-            'text-caption tabular-nums',
-            state === 'none' && 'text-fg-2',
-          )}
-        >
-          {count.toLocaleString('pt-BR')}
-        </span>
-      )}
       {state !== 'none' && (
         <span className="sr-only">, {TRI_STATE_WORDS[state]}</span>
       )}

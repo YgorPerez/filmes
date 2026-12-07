@@ -1,3 +1,4 @@
+import { goesBack } from './came-from'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
@@ -12,14 +13,19 @@ import { useEffect } from 'react'
 // with it. A link the router has no page for (a download, `/auth/*`, a
 // server route), one to another site or to a new tab, one to the same page
 // with another query or `#part`, and one marked `data-reload` stay with the
-// browser.
+// browser. A link to the same page that only switches what it shows (a tab
+// of Meu gosto, a year of the Estatísticas, a name on the Link) says so
+// with `data-route`, and the router opens it too (#1041).
 
 /** How long the mouse rests on a link before its page is read: a pass
  * over it on the way somewhere else reads nothing. */
 const HOVER_MS = 60
 
-/** The links that read their page as soon as they are on the screen. */
-const VIEWPORT_LINKS = 'nav a[href], a[href][data-preload]'
+/** The links that read their page as soon as they are on the screen: a
+ * tab of the same page (`data-route`) only when it says `data-preload`
+ * too, since some (a year of the Estatísticas) cost the server a page of
+ * their own each. */
+const VIEWPORT_LINKS = 'nav a[href]:not([data-route]), a[href][data-preload]'
 
 type AppRouter = ReturnType<typeof useRouter>
 
@@ -40,8 +46,10 @@ export function routerHref(
   if (url.origin !== here.origin) return null
   // The same page with another query (a filter, a draw, a step of the
   // swipe) or another `#part`: its screen keeps state that a load of its
-  // own resets, so the browser loads it as before.
-  if (url.pathname === here.pathname) return null
+  // own resets, so the browser loads it as before, unless the link is a
+  // tab of the page (`data-route`), whose query is all that changes.
+  if (url.pathname === here.pathname && !anchor.hasAttribute('data-route'))
+    return null
   const [, params, route] = router.getMatchedRoutes(url.pathname)
   // The router matches what it can of an address and keeps the rest in
   // `**`: `/trakt/conectar` is not the `/trakt` page, but the server's.
@@ -83,10 +91,15 @@ export function useClientLinks() {
         event.altKey
       )
         return
-      const href = hrefOf(anchorOf(event))
+      const anchor = anchorOf(event)
+      const href = hrefOf(anchor)
       if (href === null) return
       event.preventDefault()
-      void router.navigate({ href })
+      // A way back to the page right before this one goes back in the
+      // history, so that page comes back as she left it (#1039).
+      if (anchor?.hasAttribute('data-back') && goesBack(href))
+        router.history.back()
+      else void router.navigate({ href })
     }
     const onPointerDown = (event: PointerEvent) =>
       preload(hrefOf(anchorOf(event)))

@@ -180,6 +180,26 @@ export async function snap(
     : page.screenshot({ path, fullPage: true }))
 }
 
+/** The Link para os Presentes on a Session's Cartaz: in the dialog that
+ * "Mostrar QR" (a group) or "Chamar alguém" (a Dono alone) opens (#1037).
+ * Gives its address and closes the dialog. The button does nothing before
+ * the page hydrates, so the click is tried again until the dialog opens. */
+export async function sessionLinkOn(page: Page): Promise<string> {
+  const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
+  await expect(async () => {
+    await page
+      .getByRole('button', { name: /^(Mostrar QR|Chamar alguém)$/u })
+      .click()
+    await expect(dialog).toBeVisible({ timeout: 2000 })
+  }).toPass()
+  const href = await dialog
+    .getByRole('link', { name: 'Link para os Presentes' })
+    .getAttribute('href')
+  if (!href) throw new Error('the Session had no link')
+  await dialog.getByRole('button', { name: 'Fechar' }).click()
+  return new URL(href, page.url()).href
+}
+
 /** A section of the page by its exact title. */
 export const section = (page: Page, name: string) =>
   page.getByRole('region', { name, exact: true })

@@ -37,6 +37,20 @@ export const Suggested: Story = {
   },
 }
 
+/** Todos toparam the same film: one card, one Confirmar (#1036). */
+export const AllYes: Story = {
+  args: { allYes: true },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: 'Todos toparam: hoje é este?' }),
+    ).toBeVisible()
+    await expect(
+      page.getAllByRole('button', { name: 'Confirmar' }),
+    ).toHaveLength(1)
+  },
+}
+
 export const Waiting: Story = {
   args: { waiting: { you: true, others: ['Iara', 'Teo'] }, shown: false },
   play: async ({ canvasElement }) => {
@@ -77,12 +91,12 @@ export const OnTheLink: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText('Um Dono entre os Presentes confirma.'),
+      within(canvasElement).getByText('Quem abriu a Sessão confirma.'),
     ).toBeVisible()
   },
 }
 
-/** Confirmed: "conte como foi" a 44px target (#970). */
+/** Confirmed: "Contar como foi" a button, the next step (#970, #1036). */
 export const Confirmed: Story = {
   parameters: { tapTargets: true },
   args: {
@@ -96,9 +110,9 @@ export const Confirmed: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('link', { name: 'conte como foi' }),
+      page.getByRole('link', { name: 'Contar como foi' }),
     ).toBeVisible()
-    // One sentence, no gap before its period (#966).
+    // One sentence, no gap before its period (#966); the button after.
     await expect(
       page.getByText(
         (_, node) =>

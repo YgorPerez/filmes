@@ -15,6 +15,13 @@ export const PROFILE = {
   },
   statsHint: 'Filmes, horas e a Retrospectiva',
   closed: 'Seu Perfil está fechado: só você vê esta página.',
+  /** On her own Perfil (#1039): what it is, and where she fills it. */
+  own: {
+    lead: 'Assim os outros veem você.',
+    diary: { label: 'Seu Diário', hint: 'Registrar um filme que você viu' },
+    lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
+    settings: { label: 'Perfil público', hint: 'Abrir ou fechar o Perfil' },
+  },
   /** No Lista and no Diário entry to show (#929). */
   nothingYet: 'Nada público no Diário nem nas Listas ainda.',
   diary: {
@@ -23,6 +30,8 @@ export const PROFILE = {
     rating: (n: number) => `${n}/10`,
     ratingLabel: (n: number) => `nota ${n} de 10`,
     rewatched: 'revisto',
+    /** Her private entry, on her own Perfil (#1044). */
+    onlyYou: 'só você',
     spoiler: 'Mostrar spoiler',
     /** The next page of the Diário (#895). */
     pages: {

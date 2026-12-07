@@ -81,6 +81,17 @@ describe('the Sessions list', () => {
     expect(screen.queryByRole('link', { name: 'Estatísticas' })).toBeNull()
   })
 
+  it('never shows the id of a chosen film the Catálogo lacks (#1034)', () => {
+    render(
+      <SessionList
+        sessions={[{ ...CLOSED, chosen: { id: 'tt1306980', title: null } }]}
+      />,
+    )
+    const [row] = screen.getAllByRole('listitem')
+    expect(row!.textContent).toContain('Viram um filme fora do Catálogo')
+    expect(row!.textContent).not.toContain('tt1306980')
+  })
+
   it('shows dates, outcomes and a way to tell how an open Session went', () => {
     render(
       <SessionList
@@ -249,13 +260,10 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
     const { menu } = opened()
     const rows = within(menu).getAllByRole('listitem')
     // Pessoas and Pedido are in the head of an open Session: the menu
-    // does not repeat them (#934).
+    // does not repeat them (#934); the Link is by the QR (#1037).
     expect(rows.map((row) => row.textContent)).toEqual([
       SESSIONS.list.feedback,
       SESSIONS.session.groupStats,
-      'Link para os Presentes',
-      'Copiar link',
-      'Compartilhar',
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
     expect(
@@ -425,14 +433,16 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     expect(localStorage.length).toBe(0)
   })
 
-  it('copies the shareable Link da Sessão', async () => {
+  it('shares the Link da Sessão from the Cartaz, copied without a share sheet (#1037)', async () => {
     const user = userEvent.setup()
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
-    await user.click(screen.getByRole('button', { name: 'Copiar link' }))
-    expect(await navigator.clipboard.readText()).toBe(sessionLink)
-    expect(screen.getByText('Link copiado').getAttribute('role')).toBe('status')
+    await user.click(screen.getByRole('button', { name: 'Compartilhar' }))
+    expect(await navigator.clipboard.readText()).toBe(
+      `Vem escolher o filme de hoje: ${sessionLink}`,
+    )
+    expect(screen.getByText('Copiado').getAttribute('role')).toBe('status')
   })
 
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
@@ -453,12 +463,20 @@ describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
   const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
 
   // The dialog itself opens in Chrome: session-qr.stories.tsx.
-  it('offers Mostrar QR on the Cartaz of an open Session with its link', () => {
-    render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
+  it('offers Mostrar QR, Compartilhar and the code on the Cartaz of an open Session (#1037)', () => {
+    render(
+      <SessionScreen page={{ ...PAGE, sessionLink, joinCode: 'K7Q2MX' }} />,
+    )
     const form = screen.getByRole('form', { name: BILLBOARD.label })
     expect(
       within(form).getByRole('button', { name: 'Mostrar QR' }),
     ).toBeTruthy()
+    expect(
+      within(form).getByRole('button', { name: 'Compartilhar' }),
+    ).toBeTruthy()
+    expect(
+      within(form).getByLabelText('Código da Sessão: K 7 Q 2 M X').textContent,
+    ).toBe('Código K7Q2MX')
   })
 
   it('has no QR without the link or once the Session is told', () => {
@@ -565,7 +583,7 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
   it('a Dono not among the Presentes cannot confirm', () => {
     render(<SessionScreen page={withTonight({}, false)} />)
     expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
-    const who = screen.getByText('Um Dono entre os Presentes confirma.')
+    const who = screen.getByText('Quem abriu a Sessão confirma.')
     expect(who).toBeTruthy()
   })
 
@@ -573,7 +591,8 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
     render(<SessionScreen page={withTonight({ confirmed: true })} />)
     expect(screen.getByRole('heading', { name: 'Hoje é este' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
-    const tell = screen.getByRole('link', { name: 'conte como foi' })
+    const card = screen.getByRole('region', { name: 'Hoje é este' })
+    const tell = within(card).getByRole('link', { name: 'Contar como foi' })
     expect(tell.getAttribute('href')).toBe('/sessoes/2026-11-20-iara/contar')
   })
 })
@@ -658,6 +677,19 @@ describe('a Session’s page, Todos toparam (#647)', () => {
     render(<SessionScreen page={withTonight({})} />)
     expect(screen.queryByText(/Todos toparam/u)).toBeNull()
   })
+
+  it('is one card with one Confirmar when Hoje é este suggests the same film (#1036)', () => {
+    const same = { film: 'tt9000104', allYes: ['tt9000104'] }
+    render(<SessionScreen page={withTonight(same)} />)
+    expect(screen.queryByText(/^Todos toparam As Horas Lentas/u)).toBeNull()
+    const card = screen.getByRole('region', {
+      name: 'Todos toparam: hoje é este?',
+    })
+    expect(
+      within(card).getAllByRole('button', { name: 'Confirmar' }),
+    ).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Confirmar' })).toHaveLength(1)
+  })
 })
 
 describe('a Session’s page once Hoje é este is confirmed (#966)', () => {
@@ -699,6 +731,25 @@ describe('a Session’s page once Hoje é este is confirmed (#966)', () => {
   })
 })
 
+describe('a Session’s page, its warnings (#1036)', () => {
+  const noKey =
+    'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
+
+  it('says a source with no key once, in plain words', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          warnings: [noKey],
+          billboard: { ...MODEL, warnings: [noKey] },
+        }}
+      />,
+    )
+    expect(screen.getAllByText(/Sem capas e sinopses agora/u)).toHaveLength(1)
+    expect(screen.queryByText(/FILMES_/u)).toBeNull()
+  })
+})
+
 describe('a Session’s page, Quem já viu? (#543, #966)', () => {
   it('comes above the Cartaz, not after the films', () => {
     render(<SessionScreen page={{ ...PAGE, seenCheck: [TEO] }} />)
@@ -725,11 +776,18 @@ describe('a Session’s page of one Presente (#966)', () => {
   }
 
   it('has no Votar, QR nor Votos to wait for, and talks to her alone', () => {
-    render(<SessionScreen page={solo} />)
+    render(<SessionScreen page={{ ...solo, joinCode: 'K7Q2MX' }} />)
     expect(
       screen.queryByRole('link', { name: SESSIONS.session.vote }),
     ).toBeNull()
     expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    // A guest still gets in, by one quiet button: no code in sight
+    // (#1037).
+    expect(
+      screen.getByRole('button', { name: 'Chamar alguém' }).className,
+    ).toContain('underline')
+    expect(screen.queryByRole('button', { name: 'Compartilhar' })).toBeNull()
+    expect(screen.queryByText('K7Q2MX')).toBeNull()
     expect(screen.queryByText(/Voto/u)).toBeNull()
     expect(screen.queryByRole('link', { name: ASK })).toBeNull()
     expect(screen.getByText('Já viu um filme?')).toBeTruthy()
@@ -796,15 +854,13 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     )
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
-    await user.click(screen.getByRole('button', { name: 'Copiar link' }))
+    await user.click(screen.getByRole('button', { name: 'Compartilhar' }))
     expect(
       screen
         .getByText('Selecione o link abaixo para copiar.')
         .getAttribute('role'),
     ).toBe('status')
-    const field = screen.getByRole('textbox', {
-      name: 'Link para os Presentes',
-    })
+    const field = screen.getByRole('textbox', { name: 'Compartilhar' })
     expect((field as HTMLInputElement).value).toBe(sessionLink)
     await user.click(field)
     const input = field as HTMLInputElement
@@ -831,7 +887,7 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     expect(screen.getAllByText(/^Refeito:/)).toHaveLength(2)
     const [warnings, addition] = screen.getAllByRole('status')
     expect(warnings!.textContent).toBe(
-      `${SESSIONS.session.warnings}só 2 passaram nas Restrições`,
+      `${SESSIONS.session.warnings}: só 2 passaram nas Restrições`,
     )
     expect(addition!.textContent).toContain('chegou a Ana')
     expect(within(addition!).getByRole('link').getAttribute('href')).toBe(

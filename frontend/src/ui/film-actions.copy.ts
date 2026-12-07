@@ -18,7 +18,8 @@ export const FILM_ACTIONS = {
   want: 'Quero ver',
   unwant: 'Tirar da minha lista',
   logDiary: 'Registrar no diário',
-  seen: 'Já vi',
+  /** Under the Nota (#1043), as in Avaliar. */
+  seen: 'Vi, sem nota',
   rewatch: 'Já vi, mas reveria',
   veto: 'Nunca mais',
   vetoText: 'Por quê? (opcional)',

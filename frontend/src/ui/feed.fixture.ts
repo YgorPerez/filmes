@@ -31,11 +31,14 @@ const entry = (
 })
 
 export const FEED_ITEMS: readonly FeedCard[] = [
-  entry('2026-11-20-2', 'O Farol de Areia', {
-    rating: 9,
-    writeup:
-      'O farol no fim, e a areia que não para de subir. Vi no cinema da praça, com a sala quase vazia, e saí sem conseguir falar por meia hora. A trilha some nos momentos certos e volta quando a gente menos espera; o último plano dura o tempo exato. Quero ver de novo com alguém que não conhece a história, só para olhar a cara da pessoa no final.',
-  }),
+  {
+    ...entry('2026-11-20-2', 'O Farol de Areia', {
+      rating: 9,
+      writeup:
+        'O farol no fim, e a areia que não para de subir. Vi no cinema da praça, com a sala quase vazia, e saí sem conseguir falar por meia hora. A trilha some nos momentos certos e volta quando a gente menos espera; o último plano dura o tempo exato. Quero ver de novo com alguém que não conhece a história, só para olhar a cara da pessoa no final.',
+    }),
+    counts: { hearts: 2, comments: 1 },
+  },
   entry('2026-11-20-1', 'Cais 2', {
     rating: 6,
     writeup: 'O barco afunda no final.',

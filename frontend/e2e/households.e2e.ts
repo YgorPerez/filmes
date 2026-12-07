@@ -97,10 +97,12 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   const defaults = page.getByRole('region', { name: 'Padrões' })
   await expect(defaults).toContainText('Sem padrões')
   await defaults.getByText('Mudar os padrões', { exact: true }).click()
-  await defaults
+  // One row of three-state chips (#1040): a tap starts the Session with it.
+  const leve = defaults
     .getByRole('group', { name: 'Clima' })
-    .getByRole('checkbox', { name: 'leve' })
-    .check()
+    .getByRole('button', { name: /^leve/ })
+  await leve.click()
+  await expect(leve).toHaveAttribute('data-state', 'include')
   await defaults.getByRole('checkbox', { name: 'Nada triste' }).check()
   await defaults.getByLabel('Duração máxima', { exact: false }).fill('100')
   await snap(page, info, 'casa-padroes-form')
@@ -110,7 +112,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'casa-padroes')
 
   await page.goto('/sessoes/nova')
-  await expect(page.getByText('Só você · escolha quem mais')).toBeVisible()
+  await expect(page.getByText(/^Só você(?: · |$)/u)).toBeVisible()
   const casa = page.getByRole('region', { name: 'Casa' })
   await expect(casa).toContainText(`Bruno, ${other} · leve · até 1h40`)
   await casa.getByRole('button', { name }).click()
@@ -181,8 +183,7 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   await newCasa(page, name)
 
   const services = page.getByRole('region', { name: 'Serviços' })
-  // Folded until opened (#938).
-  await services.getByRole('heading', { name: 'Serviços' }).click()
+  // Open from the start (#1044).
   await services.getByRole('checkbox', { name: 'Netflix' }).check()
   await services.getByRole('searchbox', { name: /Outro serviço/ }).fill('look')
   await services.getByRole('checkbox', { name: 'Looke' }).check()

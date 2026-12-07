@@ -11,7 +11,9 @@ import { searchCatalog } from './kit/film-search'
 import { LIST_FILTERS } from './list-filters.copy'
 
 // The groups of the list filters' sheet (#989), from the engine's options
-// and what the state has on.
+// and what the state has on. No value carries a count: the engine's
+// options count the whole Catálogo, films and Séries together, and the
+// sheet's button counts the selection, so the two disagreed (#1040).
 
 /** The decades the sheet offers, the newest first. */
 const DECADES = Array.from({ length: 11 }, (_, i) => 2020 - i * 10)
@@ -37,12 +39,37 @@ export const findPeople = async (text: string): Promise<FilterOption[]> => {
 }
 
 const browse = (options: readonly BrowseOption[]): FilterOption[] =>
-  options.map((o) => ({ value: o.id, label: o.label, count: o.films }))
+  options.map((o) => ({ value: o.id, label: o.label }))
 
-/** What each group offers, before the values on are added. */
+/** A language as the chip says it (#1043): the Wikidata label without its
+ * "língua", in lower case, so "Língua tâmil" is "tâmil" beside "inglês". */
+const languageLabel = (label: string) => {
+  const bare = label.replace(/^(?:língua|idioma)\s+/iu, '')
+  return bare.charAt(0).toLocaleLowerCase('pt-BR') + bare.slice(1)
+}
+
+/** A label as a key: no case, no accent. */
+const keyOf = (label: string) =>
+  label
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLocaleLowerCase('pt-BR')
+    .trim()
+
+/** What each group offers, before the values on are added. The tags leave
+ * out what another group already offers by the same name: a prize, a
+ * list, a genre or a Clima (#1043). */
 function offered(
   options: ListOptions,
 ): Record<(typeof LIST_GROUPS)[number], FilterOption[]> {
+  const taken = new Set(
+    [
+      ...options.genres.map((g) => g.label),
+      ...options.moods,
+      ...options.awards.map((a) => a.label),
+      ...options.curatedLists.map((l) => l.label),
+    ].map(keyOf),
+  )
   return {
     genres: browse(options.genres),
     moods: options.moods.map((mood) => ({ value: mood, label: mood })),
@@ -55,22 +82,18 @@ function offered(
       label: s.name,
     })),
     countries: browse(options.countries),
-    languages: browse(options.languages),
-    awards: options.awards.map((a) => ({
-      value: a.id,
-      label: a.label,
-      count: a.won,
+    languages: browse(options.languages).map((o) => ({
+      ...o,
+      label: languageLabel(o.label),
     })),
+    awards: options.awards.map((a) => ({ value: a.id, label: a.label })),
     curatedLists: options.curatedLists.map((l) => ({
       value: l.id,
       label: l.label,
-      count: l.films,
     })),
-    tags: options.tags.map((t) => ({
-      value: t.name,
-      label: t.label ?? t.name,
-      count: t.films,
-    })),
+    tags: options.tags
+      .map((t) => ({ value: t.name, label: t.label ?? t.name }))
+      .filter((t) => !taken.has(keyOf(t.label))),
     people: [],
   }
 }
@@ -116,7 +139,10 @@ export function listGroups(
       id: group,
       title: LIST_FILTERS.groups[group],
       options: [...missing, ...listed],
-      ...(group === 'services' && { hint: LIST_FILTERS.servicesHint }),
+      ...(group === 'services' && {
+        hint: LIST_FILTERS.servicesHint,
+        uncounted: true,
+      }),
       ...(group === 'tags' && {
         search: { label: LIST_FILTERS.findTag, find: findTags },
       }),

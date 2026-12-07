@@ -25,6 +25,9 @@ const labelIn =
     groups.find((g) => g.id === group)?.options.find((o) => o.value === value)
       ?.label ?? value
 
+/** How long "Tirei X. Desfazer" stays (#1043). */
+const TOAST_MS = 6000
+
 /** The names she learned, and the people of the state with none yet,
  * looked up by their QID. */
 export function useLearned(state: ListState) {
@@ -140,6 +143,8 @@ export function ListFilterControls<T>({
   noun,
   extra,
   on,
+  use,
+  onOpen,
 }: {
   applied: T
   /** The groups of the state the sheet shows: the draft's while open. */
@@ -154,6 +159,10 @@ export function ListFilterControls<T>({
   extra?: (draft: T, set: (next: T) => void) => ReactNode
   /** How many filters the band's button says; the list's own when absent. */
   on?: (value: T) => number
+  /** The sheet fills a form: its button says "Usar filtros". */
+  use?: boolean
+  /** The sheet opens: the screen reads what it shows beside it. */
+  onOpen?: () => void
 }) {
   const sheet = useFilterSheet({ applied, count, onApply })
   const [removed, setRemoved] = useState<Removed<T> | null>(null)
@@ -169,6 +178,7 @@ export function ListFilterControls<T>({
         count={on?.(applied) ?? activeCount(list)}
         onOpen={() => {
           setRemoved(null)
+          onOpen?.()
           sheet.openSheet()
         }}
         onChange={(next) => {
@@ -203,11 +213,13 @@ export function ListFilterControls<T>({
           sheet.apply()
         }}
         onFound={onFound}
+        use={use}
         extra={extra?.(sheet.draft, sheet.setDraft)}
       />
       <ToastRegion>
         {removed && (
           <Toast
+            key={removed.label}
             message={removed.label}
             action={LIST_FILTERS.undo}
             onAction={() => {
@@ -215,6 +227,7 @@ export function ListFilterControls<T>({
               setRemoved(null)
             }}
             onClose={() => setRemoved(null)}
+            closeAfter={TOAST_MS}
           />
         )}
       </ToastRegion>

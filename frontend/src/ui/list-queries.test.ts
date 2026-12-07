@@ -12,7 +12,12 @@ import { Route as RatingMode } from '#/routes/_owner/galeria/avaliar'
 import { Route as Followers } from '#/routes/u/$handle/seguidores'
 import { Route as Following } from '#/routes/u/$handle/seguindo'
 import type { CursorListQuery } from './kit/infinite-list'
-import { galleryQuery, galleryViewOf, ratingModeQuery } from './gallery-query'
+import {
+  galleryQuery,
+  galleryViewOf,
+  nominationSessionsQuery,
+  ratingModeQuery,
+} from './gallery-query'
 import {
   feedQuery,
   followListQuery,
@@ -281,15 +286,19 @@ test('each follow list’s loader is the 404 for an unknown Perfil and the error
   }
 })
 
-test('the Galeria’s loaders fill the first page, with her open Sessions', async () => {
+test('the Galeria’s loaders fill the first page and leave her open Sessions to the screen (#1041)', async () => {
   const queryClient = new QueryClient()
   pages.gallery.push({ films: [], total: 0, next: null, options: OPTIONS })
+  await (Gallery.options.loader as Loader)({
+    deps: { genero: 'Drama' },
+    context: { queryClient },
+    cause: 'enter',
+  })
+  // The Indicar menu's Sessions come after the grid: the page never
+  // waits for them.
   expect(
-    await (Gallery.options.loader as Loader)({
-      deps: { genero: 'Drama' },
-      context: { queryClient },
-    }),
-  ).toEqual({ sessions: [{ id: 's1' }] })
+    queryClient.getQueryData(nominationSessionsQuery().queryKey),
+  ).toBeUndefined()
   pages.rating.push({ kind: 'unavailable' })
   await (RatingMode.options.loader as Loader)({
     deps: { pessoa: 'teo' },
@@ -299,6 +308,19 @@ test('the Galeria’s loaders fill the first page, with her open Sessions', asyn
   expect(
     queryClient.getQueryData(galleryQuery({ genero: 'Drama' }).queryKey),
   ).toBeTruthy()
+})
+
+test('a change of the Galeria’s filters does not wait for its list (#1040)', async () => {
+  const queryClient = new QueryClient()
+  pages.gallery.push({ films: [], total: 0, next: null, options: OPTIONS })
+  const loading = (Gallery.options.loader as Loader)({
+    deps: { genero: 'Comedy' },
+    context: { queryClient },
+    cause: 'stay',
+  })
+  // It asks for the list and returns: the screen waits for it in the grid.
+  expect(calls.map((c) => c.fn)).toContain('gallery')
+  expect(await loading).toBeUndefined()
 })
 
 test('the Diário’s loader fills her first page, the search and the picked film', async () => {

@@ -31,6 +31,7 @@ describe('openSessionOfToday', () => {
     expect(today).toEqual({
       id: later.session.id,
       attendees: ['bruno', 'teo'],
+      openedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
     })
   })
 

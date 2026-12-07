@@ -11,11 +11,11 @@ export const CREDITS_PATH = '/creditos'
 
 /** The page's column, so the footer shares its left edge: `page` the
  * 720px of most pages, `wide` the app frame's, 1040px from 900px on every Dono page (#973),
- * `link` the Session link's 640px, `card` the 464px of `/entrar`'s card. */
+ * `card` the 464px of `/entrar`'s card. The Session link's pages take
+ * `page`: their column is the 720px one (#1037). */
 const WIDTHS = {
   page: 'max-w-page',
   wide: 'max-w-page min-[900px]:max-w-wide',
-  link: 'max-w-[640px] max-[480px]:px-lg',
   card: 'max-w-[464px]',
 } as const
 

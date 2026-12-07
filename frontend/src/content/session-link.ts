@@ -15,18 +15,25 @@ const linkSearch = (value: unknown) =>
   sessionLinkSearch((value ?? {}) as Record<string, unknown>)
 
 /** The link, revalidated (`resolveSessionLink`), or null; without it,
- * whether the link was issued for a Session that closed since. */
+ * whether the link was issued for a Session that closed since. With
+ * `seen`, the chosen Presente's Quem já viu? too (#543), from the same
+ * link, so her films page resolves it once (#1041). */
 export const readSessionLink = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(linkSearch)
-  .handler(async ({ data, context }) => {
+  .validator((value: unknown) => ({
+    ...linkSearch(value),
+    seen: (value as { seen?: unknown } | null)?.seen === true,
+  }))
+  .handler(async ({ data: { seen, ...data }, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appSessionLink, appClosedSessionLink } =
       await import('#/platform/billboard')
     const link = await appSessionLink(data, context.owner?.person ?? null)
+    const { appSeenCheckOfLink } = await import('#/platform/seen-check')
     return {
       link,
       closed: link === null ? await appClosedSessionLink(data) : null,
+      seenCheck: seen && link ? await appSeenCheckOfLink(link) : null,
     }
   })
 
@@ -37,15 +44,6 @@ export const readPairwise = createServerFn({ method: 'GET' })
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appPairwisePage } = await import('#/platform/billboard')
     return appPairwisePage(data)
-  })
-
-/** Quem já viu? for the chosen Presente (#543), or null. */
-export const readLinkSeenCheck = createServerFn({ method: 'GET' })
-  .validator(linkSearch)
-  .handler(async ({ data }) => {
-    setResponseHeaders(new Headers(sessionLinkHeaders))
-    const { appLinkSeenCheck } = await import('#/platform/seen-check')
-    return appLinkSeenCheck(data)
   })
 
 /** The deck's search: the link's, and the films her sim missed. */

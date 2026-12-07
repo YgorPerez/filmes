@@ -251,9 +251,9 @@ describe('PersonImportsScreen', () => {
     expect(new URL((upload as HTMLFormElement).action).search).toBe(
       '?de=letterboxd',
     )
-    // The One Orange Button Rule.
+    // One primary button on the screen (DESIGN.md).
     expect(
-      [...container.querySelectorAll('.bg-sticker-orange')].map(
+      [...container.querySelectorAll('button.bg-brand, a.bg-brand')].map(
         (b) => b.textContent,
       ),
     ).toEqual([COPY.letterboxd.send.submit])

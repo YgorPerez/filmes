@@ -81,7 +81,7 @@ export function ExploreLanding({
       <LinkList
         title={explore.places}
         items={[
-          { href: '/galeria', ...explore.gallery },
+          { href: '/galeria', ...explore.gallery, preload: true },
           { href: RELEASES_PATH, ...explore.releases },
           { href: '/galeria/avaliar', ...explore.rate },
           { href: '/buscar', ...explore.search },
@@ -179,6 +179,7 @@ export function YouLanding({
         title={you.taste}
         items={[
           { href: '/meu-gosto', ...you.myTaste },
+          { href: '/meu-gosto?aba=afinar', ...you.adjustments },
           { href: '/meu-gosto/notas', ...you.ratings },
           { href: '/meu-gosto/como-escolhe', ...you.choice },
           { href: '/meu-gosto/importar', ...you.imports },
@@ -211,8 +212,6 @@ export function YouLanding({
                 },
               ]
             : []),
-          { href: '/meu-gosto/excluir-conta', ...you.deleteAccount },
-          { href: '/creditos', ...you.credits },
         ]}
       />
       <form method="post" action="/auth/logout">

@@ -941,6 +941,8 @@ describe('sessionsFromEngine, today’s open Session (#548)', () => {
       const options = await requestOptions(sessionsFromEngine(engine, 'bruno'))
       expect(options?.today).toEqual({
         id: opened.session.id,
+        // To name it in the offer (#1037).
+        openedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
         attendees: [
           { person: 'bruno', name: 'Bruno', owner: true },
           { person: 'iara', name: 'Iara', owner: false },

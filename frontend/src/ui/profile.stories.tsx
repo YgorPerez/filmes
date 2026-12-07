@@ -125,6 +125,29 @@ export const NoEntries: Story = {
   },
 }
 
+/** A newcomer on her own Perfil (#1039): how others see her, and the way
+ * to her Diário, her Listas and the switch. */
+export const OwnNew: Story = {
+  args: {
+    own: true,
+    profile: {
+      handle: 'nova',
+      name: 'Nova',
+      memberSince: '2026-12-06',
+      public: true,
+      counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+    },
+    diary: { more: false, entries: [] },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText(PROFILE.own.lead)).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: new RegExp(PROFILE.own.diary.label) }),
+    ).toHaveAttribute('href', '/diario')
+  },
+}
+
 export const OwnClosed: Story = {
   args: {
     profile: {
