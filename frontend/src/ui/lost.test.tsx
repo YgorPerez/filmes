@@ -55,6 +55,7 @@ describe('NotFound', () => {
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([
+      ['Pular para o conteúdo', '#conteudo'],
       ['filmes', '/'],
       ['Entrar', '/entrar'],
       // The guest who came for a Sessão (#1037).

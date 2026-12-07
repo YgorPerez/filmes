@@ -6,6 +6,7 @@ import { CREDITS_PATH, SiteFooter } from './kit/site-footer'
 import { NotFound } from './lost'
 import { OutsideShell } from './outside-shell'
 import { SHELL } from './shell.copy'
+import { SkipLink, SkipTarget } from './skip-link'
 import { TAB_HREFS, tabOf } from './tab-of'
 import { useCameFrom } from './came-from'
 
@@ -128,6 +129,7 @@ export function AppShell({
   const tab = useShellTab(path, owner.person)
   return (
     <div className="group/shell flex min-h-dvh flex-col">
+      <SkipLink />
       <div
         data-tab-bar=""
         className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden"
@@ -137,7 +139,7 @@ export function AppShell({
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
       <div className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0">
-        <div>{children}</div>
+        <SkipTarget>{children}</SkipTarget>
         <SiteFooter width="wide" current={path === CREDITS_PATH} />
       </div>
     </div>
