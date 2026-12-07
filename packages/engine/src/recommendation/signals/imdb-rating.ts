@@ -19,6 +19,7 @@ export const IMDB_RATING_TABLE = 'nota_imdb'
 
 export const imdbRating: Signal = {
   module: 'nota_imdb',
+  acclaim: true,
   forFilm: (round) =>
     Effect.sync(() => {
       const weight = round.weights.imdb_rating.weight

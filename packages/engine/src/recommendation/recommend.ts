@@ -112,6 +112,8 @@ import { resolveTags } from './tag-vocabulary.ts'
 import { resolvePanel, type Panel } from './panel.ts'
 import { betPlaces } from './panel/discovery.ts'
 import { requestMultiplier } from './panel/request-weight.ts'
+import { acclaimMultiplier } from './panel/acclaim.ts'
+import { fairnessMultiplier } from './panel/fairness.ts'
 import {
   DEFAULT_RULE,
   ruleKey,
@@ -502,7 +504,8 @@ const collect = (
 
 /** The Evidence of the Pessoa signals (`byFilm`) and the film signals
  * (`ofFilm`), by film, the request bonuses times the Pedido ↔ Gosto
- * slider's number (#490). */
+ * slider's number (#490) and the acclaim bonuses times the Aclamado ↔
+ * Tanto faz slider's (#1007). */
 const signalEvidence = (
   round: Round,
 ): RankEffect<{
@@ -513,16 +516,23 @@ const signalEvidence = (
   Effect.gen(function* () {
     const byFilm = new Map<string, Evidence[]>()
     const ofFilm = new Map<string, Evidence[]>()
-    const scale = requestMultiplier(round)
+    const request = requestMultiplier(round)
+    const acclaim = acclaimMultiplier(round)
     for (const signal of SIGNALS) {
       if (signal.forPerson)
         for (const person of round.attendees)
           collect(byFilm, yield* signal.forPerson(round, person))
       if (signal.forFilm) {
         const lines = yield* signal.forFilm(round)
+        const scale =
+          signal.requested === true
+            ? request
+            : signal.acclaim === true
+              ? acclaim
+              : 1
         collect(
           ofFilm,
-          signal.requested === true && scale !== 1
+          scale !== 1
             ? lines.map((line) => ({ ...line, base: line.base * scale }))
             : lines,
         )
@@ -532,7 +542,8 @@ const signalEvidence = (
   })
 
 /** Satisfação (#176): only in the default Regra and in a group.
- * `adjustment` is factor × how far each Pessoa is below the highest. */
+ * `adjustment` is factor × how far each Pessoa is below the highest, the
+ * factor times the Justo com o grupo ↔ Maioria slider's number (#1007). */
 const satisfactionOf = (
   r: Ranking,
 ): RankEffect<{
@@ -556,7 +567,7 @@ const satisfactionOf = (
             },
           )
         : null
-    const factor = r.weights.satisfaction.factor
+    const factor = r.weights.satisfaction.factor * fairnessMultiplier(r.round)
     const adjustment = new Map(
       factor && group !== null
         ? [...group.behind].map(([p, gap]) => [p, factor * gap])
@@ -684,7 +695,7 @@ const withCritics = (
   readonly ofFilm: ByFilm
 }> =>
   Effect.gen(function* () {
-    const { weight } = r.weights.critics
+    const weight = r.weights.critics.weight * acclaimMultiplier(r.round)
     const reach = r.weights.constraints.on_demand_reach
     const lines = new Map(ofFilm)
     const bonus = new Map<string, number>()
