@@ -49,7 +49,9 @@ export {
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
   browseCatalog,
+  browseCount,
   browseOptions,
+  type BrowseCountRequest,
   type BrowseFilm,
   type BrowseOption,
   type BrowseOptions,
@@ -68,6 +70,13 @@ export {
   type BrowseService,
   type BrowseStreaming,
 } from './catalog/browse-streaming.ts'
+export {
+  LIST_FILTER_FIELDS,
+  listFiltersLabel,
+  type ListFilter,
+  type ListFilterField,
+  type ListFilters,
+} from './catalog/list-filters.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   releases,

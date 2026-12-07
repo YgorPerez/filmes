@@ -9,6 +9,7 @@ import {
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { withFilmFacts } from '../film-facts.ts'
+import { listFilterInput, resolveListFilters } from '../list-filters.ts'
 import { withSessionLink } from '../session-link.ts'
 import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
 import { withSeenCheck } from './record-seen.ts'
@@ -132,16 +133,28 @@ const person = z
   .string()
   .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
 
-/** `asked` with the names in `withPeople` as QIDs (#649). */
-export const withPersonIds = <A extends { withPeople?: ReadonlyArray<string> }>(
+/** `asked` with the names in `withPeople` as QIDs (#649), and the list
+ * filters' names as the engine's ids (#988). */
+export const withPersonIds = <
+  A extends {
+    withPeople?: ReadonlyArray<string>
+    filters?: Parameters<typeof resolveListFilters>[0]
+  },
+>(
   asked: A,
 ) =>
-  asked.withPeople === undefined
-    ? Effect.succeed(asked)
-    : Effect.map(personIds(asked.withPeople), (withPeople) => ({
-        ...asked,
-        withPeople,
-      }))
+  Effect.gen(function* () {
+    const { filters, ...rest } = asked
+    return {
+      ...rest,
+      ...(asked.withPeople !== undefined && {
+        withPeople: yield* personIds(asked.withPeople),
+      }),
+      ...(filters !== undefined && {
+        filters: yield* resolveListFilters(filters),
+      }),
+    }
+  })
 
 export default defineTool({
   name: 'recommend',
@@ -461,6 +474,23 @@ export default defineTool({
           'Só passa o filme com uma delas na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. ' +
           'Nome de mais de uma pessoa é recusado com as opções; fora do Catálogo é unknown_target. Nunca afrouxa: `shortfall.people` ' +
           'diz quando faltam filmes com elas. Com session, fica nos refazeres seguintes sem repetir; pessoas novas trocam a lista inteira',
+      ),
+    filters: z
+      .object({
+        include: listFilterInput
+          .optional()
+          .describe(
+            'os valores a incluir: fica o filme de um deles em cada campo (OU dentro do campo, E entre campos)',
+          ),
+        exclude: listFilterInput
+          .optional()
+          .describe('os valores a excluir: sai o filme com qualquer um deles'),
+      })
+      .optional()
+      .describe(
+        'Filtros de lista, como os da Galeria: "terror ou suspense dos anos 90, sem nada da Netflix", "sem anime", "nada do Tarantino". ' +
+          'Gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada e pessoa, cada um com valores a incluir e a excluir. ' +
+          'Nunca afrouxa. Com session, fica nos refazeres seguintes sem repetir; filtros novos substituem, e `{}` tira',
       ),
     noWithPeople: z
       .boolean()
