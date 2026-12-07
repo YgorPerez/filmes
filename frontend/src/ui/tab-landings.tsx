@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { BLOCKED_PATH } from '#/content/moderation-form'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { galleryHref } from '#/content/gallery-search'
@@ -97,8 +98,9 @@ export function ExploreLanding({
   )
 }
 
-/** Amigos: find someone to follow, the Feed and her follows, and the
- * Pessoas she watches with. `handle` is her Perfil's. */
+/** Amigos: find someone to follow, the Feed and her follows, the Pessoas
+ * she watches with, and whom she blocked (#993). `handle` is her
+ * Perfil's. */
 export function FriendsLanding({ handle }: { handle: string }) {
   const perfil = `/u/${encodeURIComponent(handle)}`
   return (
@@ -134,6 +136,10 @@ export function FriendsLanding({ handle }: { handle: string }) {
       <LinkList
         title={friends.watchWith}
         items={[{ href: '/pessoas', ...friends.people }]}
+      />
+      <LinkList
+        title={friends.safety}
+        items={[{ href: BLOCKED_PATH, ...friends.blocked }]}
       />
     </Landing>
   )

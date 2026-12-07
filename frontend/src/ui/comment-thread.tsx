@@ -2,39 +2,40 @@ import type { ReactNode } from 'react'
 import type { PublicCommentJson } from '@filmes/engine'
 import { REACTIONS_SEND_PATH, reactionsHref } from '#/content/reaction-form'
 import { shortDate } from './dates'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
+import { Button, buttonClass } from './ds/button'
+import { TextArea } from './ds/field'
+import { Notice } from './ds/notice'
 import { PostForm } from './kit/post-form'
-import { Notice } from './kit/status'
 import { REACTIONS } from './reactions.copy'
-import { Button } from './shadcn/button'
 
 // The Comentários públicos of an item (#602), oldest first: who wrote,
 // the day, "editado", the text. Her own comment has Editar, whose form
 // opens in its place (`?comentario=`), and Apagar, folded; the item's
 // author has Apagar on any comment. An Oculto comment, which only its
 // author and the admins see, says so. Then the form, for anyone logged
-// in. `moderation` is the slot for Denunciar and Ocultar (#604).
+// in. `moderation` is the slot for Denunciar and Ocultar (#604). On the
+// design system since #993: each action a 44px quiet button, and the one
+// red button is Comentar.
 
 const { comments: COPY } = REACTIONS
-
-const control = `${FIELD} w-full`
 
 /** The `<textarea>` of a comment, new or edited. */
 function TextField({ text }: { text?: string }) {
   return (
-    <FieldLabel label={COPY.label} hint={COPY.hint}>
-      <textarea
-        name="texto"
-        rows={3}
-        required
-        maxLength={2000}
-        defaultValue={text}
-        className={control}
-      />
-    </FieldLabel>
+    <TextArea
+      label={COPY.label}
+      hint={COPY.hint}
+      name="texto"
+      rows={3}
+      required
+      maxLength={2000}
+      defaultValue={text}
+    />
   )
 }
+
+/** A comment's small action: a quiet button's look, for a link too. */
+const ACTION = buttonClass({ variant: 'quiet', className: 'text-fg-2' })
 
 /** The comments, oldest first, each with what the viewer may do to it;
  * the empty line when there is none. */
@@ -53,7 +54,8 @@ function CommentList({
   editing?: string
   moderation?: (comment: PublicCommentJson) => ReactNode
 }) {
-  if (comments.length === 0) return <p className="text-ink-2">{COPY.empty}</p>
+  if (comments.length === 0)
+    return <p className="text-body-m text-fg-2">{COPY.empty}</p>
   return (
     <ol className="flex flex-col">
       {comments.map((said) => (
@@ -101,7 +103,7 @@ export function CommentThread({
     <section
       id="comentarios"
       aria-labelledby="comentarios-titulo"
-      className="flex scroll-mt-2xl flex-col gap-lg"
+      className="flex scroll-mt-4 flex-col gap-3"
     >
       <ThreadTitle total={total} />
       <CommentList
@@ -112,7 +114,7 @@ export function CommentThread({
         {...(editing !== undefined && { editing })}
         {...(moderation !== undefined && { moderation })}
       />
-      {more && <p className="text-meta text-ink-2">{COPY.more}</p>}
+      {more && <p className="text-caption text-fg-2">{COPY.more}</p>}
       {viewer !== null && (
         <NewComment
           // A new comment empties the field: the post by `fetch` keeps the
@@ -129,10 +131,10 @@ export function CommentThread({
 /** "Comentários", with how many when there are any. */
 function ThreadTitle({ total }: { total: number }) {
   return (
-    <h3 id="comentarios-titulo" className="font-display text-row-title">
+    <h3 id="comentarios-titulo" className="text-title-m">
       {COPY.title}
       {total > 0 && (
-        <span className="ml-sm text-meta font-normal text-ink-2 tabular-nums">
+        <span className="ml-2 text-caption font-normal text-fg-2 tabular-nums">
           {COPY.count(total)}
         </span>
       )}
@@ -146,7 +148,7 @@ function NewComment({ target, back }: { target: string; back: string }) {
     <PostForm
       action={REACTIONS_SEND_PATH}
       label={COPY.send}
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-3 pt-2"
     >
       {(busy) => (
         <>
@@ -154,12 +156,7 @@ function NewComment({ target, back }: { target: string; back: string }) {
           <input type="hidden" name="alvo" value={target} />
           <input type="hidden" name="voltar" value={back} />
           <TextField />
-          <Button
-            type="submit"
-            variant="commit"
-            className="self-start"
-            disabled={busy}
-          >
+          <Button type="submit" className="self-start" disabled={busy}>
             {busy ? COPY.sending : COPY.send}
           </Button>
         </>
@@ -186,23 +183,23 @@ function Comment({
   return (
     <li
       id={`comentario-${said.id}`}
-      className="flex scroll-mt-2xl flex-col gap-xs border-t border-rule py-lg"
+      className="flex scroll-mt-4 flex-col gap-1.5 border-t border-line py-3"
     >
       <CommentByline said={said} />
       {said.hidden && (
-        <Notice>
+        <Notice tone="alert">
           {REACTIONS.hidden(shortDate(said.hidden.on), said.hidden.reason)}
         </Notice>
       )}
       {editing && mine ? (
         <EditComment said={said} back={back} />
       ) : (
-        <p className="max-w-[60ch] text-pretty break-words whitespace-pre-line">
+        <p className="max-w-[60ch] text-body-m text-pretty break-words whitespace-pre-line">
           {said.text}
         </p>
       )}
       {(mine || removable || moderation) && !editing && (
-        <div className="flex flex-wrap items-start gap-md">
+        <div className="-ml-2 flex flex-wrap items-start gap-1">
           {mine && (
             <a
               href={reactionsHref(back, {
@@ -210,7 +207,7 @@ function Comment({
                 at: `comentario-${said.id}`,
               })}
               aria-label={COPY.editLabel(said.name)}
-              className="flex min-h-touch items-center text-link text-ink-2 underline underline-offset-3"
+              className={ACTION}
             >
               {COPY.edit}
             </a>
@@ -226,10 +223,10 @@ function Comment({
 /** Who wrote it, when, and whether it was edited. */
 function CommentByline({ said }: { said: PublicCommentJson }) {
   return (
-    <p className="flex flex-wrap items-baseline gap-x-md text-meta text-ink-2 tabular-nums">
+    <p className="flex flex-wrap items-baseline gap-x-3 text-caption text-fg-2 tabular-nums">
       <a
         href={`/u/${encodeURIComponent(said.author)}`}
-        className="font-semibold text-ink underline-offset-3 hover:underline"
+        className="text-control-s text-fg underline-offset-3 hover:underline"
       >
         {said.name}
       </a>
@@ -250,7 +247,7 @@ function EditComment({
     <PostForm
       action={REACTIONS_SEND_PATH}
       label={COPY.editTitle}
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-3"
     >
       {(busy) => (
         <>
@@ -258,13 +255,13 @@ function EditComment({
           <input type="hidden" name="id" value={said.id} />
           <input type="hidden" name="voltar" value={back} />
           <TextField text={said.text} />
-          <div className="flex flex-wrap items-center gap-sm">
-            <Button type="submit" variant="commit" disabled={busy}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" disabled={busy}>
               {busy ? COPY.saving : COPY.save}
             </Button>
             <a
               href={reactionsHref(back, { at: `comentario-${said.id}` })}
-              className="text-link text-ink-2 underline underline-offset-3"
+              className={buttonClass({ variant: 'quiet' })}
             >
               {COPY.cancel}
             </a>
@@ -287,24 +284,24 @@ function RemoveComment({
     <details>
       <summary
         aria-label={COPY.removeLabel(said.name)}
-        className="flex min-h-touch cursor-pointer list-none items-center text-link text-ink-2 underline underline-offset-3 [&::-webkit-details-marker]:hidden"
+        className={`${ACTION} list-none [&::-webkit-details-marker]:hidden`}
       >
         {COPY.remove}
       </summary>
       <PostForm
         action={REACTIONS_SEND_PATH}
         label={COPY.removeSure}
-        className="flex flex-col gap-sm pt-sm"
+        className="flex flex-col gap-2 pt-2 pl-2"
       >
         {(busy) => (
           <>
             <input type="hidden" name="acao" value="apagar-comentario" />
             <input type="hidden" name="id" value={said.id} />
             <input type="hidden" name="voltar" value={back} />
-            <p className="text-meta text-ink-2">{COPY.removeWarning}</p>
+            <p className="text-caption text-fg-2">{COPY.removeWarning}</p>
             <Button
               type="submit"
-              variant="commit"
+              variant="danger"
               className="self-start"
               disabled={busy}
             >

@@ -18,7 +18,6 @@ import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
-import { Route as OwnerAmigosRouteImport } from './routes/_owner/amigos'
 import { Route as OwnerBuscarRouteImport } from './routes/_owner/buscar'
 import { Route as OwnerExplorarRouteImport } from './routes/_owner/explorar'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
@@ -61,6 +60,8 @@ import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
 import { Route as PerfilPublicoRouteImport } from './routes/perfil/publico'
 import { Route as ReacoesEnviarRouteImport } from './routes/reacoes/enviar'
 import { Route as SeriesMarcarRouteImport } from './routes/series/marcar'
+import { Route as OwnerAmigosIndexRouteImport } from './routes/_owner/amigos/index'
+import { Route as OwnerAmigosBloqueadosRouteImport } from './routes/_owner/amigos/bloqueados'
 import { Route as OwnerCasasIndexRouteImport } from './routes/_owner/casas/index'
 import { Route as OwnerCasasNovaRouteImport } from './routes/_owner/casas/nova'
 import { Route as OwnerDiarioIndexRouteImport } from './routes/_owner/diario/index'
@@ -182,11 +183,6 @@ const TraktRoute = TraktRouteImport.update({
 const OwnerIndexRoute = OwnerIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerAmigosRoute = OwnerAmigosRouteImport.update({
-  id: '/amigos',
-  path: '/amigos',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerBuscarRoute = OwnerBuscarRouteImport.update({
@@ -399,6 +395,16 @@ const SeriesMarcarRoute = SeriesMarcarRouteImport.update({
   id: '/series/marcar',
   path: '/series/marcar',
   getParentRoute: () => rootRouteImport,
+} as any)
+const OwnerAmigosIndexRoute = OwnerAmigosIndexRouteImport.update({
+  id: '/amigos/',
+  path: '/amigos/',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerAmigosBloqueadosRoute = OwnerAmigosBloqueadosRouteImport.update({
+  id: '/amigos/bloqueados',
+  path: '/amigos/bloqueados',
+  getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerCasasIndexRoute = OwnerCasasIndexRouteImport.update({
   id: '/casas/',
@@ -823,7 +829,6 @@ export interface FileRoutesByFullPath {
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
-  '/amigos': typeof OwnerAmigosRoute
   '/buscar': typeof OwnerBuscarRoute
   '/explorar': typeof OwnerExplorarRoute
   '/feed': typeof OwnerFeedRoute
@@ -866,6 +871,7 @@ export interface FileRoutesByFullPath {
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
+  '/amigos/bloqueados': typeof OwnerAmigosBloqueadosRoute
   '/casas/nova': typeof OwnerCasasNovaRoute
   '/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/filme/$id': typeof OwnerFilmeIdRoute
@@ -911,6 +917,7 @@ export interface FileRoutesByFullPath {
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
   '/u/$handle/seguir': typeof UHandleSeguirRoute
+  '/amigos/': typeof OwnerAmigosIndexRoute
   '/casas/': typeof OwnerCasasIndexRoute
   '/diario/': typeof OwnerDiarioIndexRoute
   '/estatisticas/': typeof OwnerEstatisticasIndexRoute
@@ -952,7 +959,6 @@ export interface FileRoutesByTo {
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
-  '/amigos': typeof OwnerAmigosRoute
   '/buscar': typeof OwnerBuscarRoute
   '/explorar': typeof OwnerExplorarRoute
   '/feed': typeof OwnerFeedRoute
@@ -996,6 +1002,7 @@ export interface FileRoutesByTo {
   '/importar': typeof ImportarIndexRoute
   '/notas': typeof NotasIndexRoute
   '/participar': typeof ParticiparIndexRoute
+  '/amigos/bloqueados': typeof OwnerAmigosBloqueadosRoute
   '/casas/nova': typeof OwnerCasasNovaRoute
   '/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/filme/$id': typeof OwnerFilmeIdRoute
@@ -1041,6 +1048,7 @@ export interface FileRoutesByTo {
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
   '/u/$handle/seguir': typeof UHandleSeguirRoute
+  '/amigos': typeof OwnerAmigosIndexRoute
   '/casas': typeof OwnerCasasIndexRoute
   '/diario': typeof OwnerDiarioIndexRoute
   '/estatisticas': typeof OwnerEstatisticasIndexRoute
@@ -1085,7 +1093,6 @@ export interface FileRoutesById {
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
-  '/_owner/amigos': typeof OwnerAmigosRoute
   '/_owner/buscar': typeof OwnerBuscarRoute
   '/_owner/explorar': typeof OwnerExplorarRoute
   '/_owner/feed': typeof OwnerFeedRoute
@@ -1129,6 +1136,7 @@ export interface FileRoutesById {
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
+  '/_owner/amigos/bloqueados': typeof OwnerAmigosBloqueadosRoute
   '/_owner/casas/nova': typeof OwnerCasasNovaRoute
   '/_owner/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/_owner/filme/$id': typeof OwnerFilmeIdRoute
@@ -1174,6 +1182,7 @@ export interface FileRoutesById {
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
   '/u/$handle/seguir': typeof UHandleSeguirRoute
+  '/_owner/amigos/': typeof OwnerAmigosIndexRoute
   '/_owner/casas/': typeof OwnerCasasIndexRoute
   '/_owner/diario/': typeof OwnerDiarioIndexRoute
   '/_owner/estatisticas/': typeof OwnerEstatisticasIndexRoute
@@ -1219,7 +1228,6 @@ export interface FileRouteTypes {
     | '/reivindicar'
     | '/saude'
     | '/trakt'
-    | '/amigos'
     | '/buscar'
     | '/explorar'
     | '/feed'
@@ -1262,6 +1270,7 @@ export interface FileRouteTypes {
     | '/importar/'
     | '/notas/'
     | '/participar/'
+    | '/amigos/bloqueados'
     | '/casas/nova'
     | '/estatisticas/grupo'
     | '/filme/$id'
@@ -1307,6 +1316,7 @@ export interface FileRouteTypes {
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
     | '/u/$handle/seguir'
+    | '/amigos/'
     | '/casas/'
     | '/diario/'
     | '/estatisticas/'
@@ -1348,7 +1358,6 @@ export interface FileRouteTypes {
     | '/reivindicar'
     | '/saude'
     | '/trakt'
-    | '/amigos'
     | '/buscar'
     | '/explorar'
     | '/feed'
@@ -1392,6 +1401,7 @@ export interface FileRouteTypes {
     | '/importar'
     | '/notas'
     | '/participar'
+    | '/amigos/bloqueados'
     | '/casas/nova'
     | '/estatisticas/grupo'
     | '/filme/$id'
@@ -1437,6 +1447,7 @@ export interface FileRouteTypes {
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
     | '/u/$handle/seguir'
+    | '/amigos'
     | '/casas'
     | '/diario'
     | '/estatisticas'
@@ -1480,7 +1491,6 @@ export interface FileRouteTypes {
     | '/reivindicar'
     | '/saude'
     | '/trakt'
-    | '/_owner/amigos'
     | '/_owner/buscar'
     | '/_owner/explorar'
     | '/_owner/feed'
@@ -1524,6 +1534,7 @@ export interface FileRouteTypes {
     | '/importar/'
     | '/notas/'
     | '/participar/'
+    | '/_owner/amigos/bloqueados'
     | '/_owner/casas/nova'
     | '/_owner/estatisticas/grupo'
     | '/_owner/filme/$id'
@@ -1569,6 +1580,7 @@ export interface FileRouteTypes {
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
     | '/u/$handle/seguir'
+    | '/_owner/amigos/'
     | '/_owner/casas/'
     | '/_owner/diario/'
     | '/_owner/estatisticas/'
@@ -1744,13 +1756,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof OwnerIndexRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/amigos': {
-      id: '/_owner/amigos'
-      path: '/amigos'
-      fullPath: '/amigos'
-      preLoaderRoute: typeof OwnerAmigosRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/buscar': {
@@ -2046,6 +2051,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/series/marcar'
       preLoaderRoute: typeof SeriesMarcarRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_owner/amigos/': {
+      id: '/_owner/amigos/'
+      path: '/amigos'
+      fullPath: '/amigos/'
+      preLoaderRoute: typeof OwnerAmigosIndexRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/amigos/bloqueados': {
+      id: '/_owner/amigos/bloqueados'
+      path: '/amigos/bloqueados'
+      fullPath: '/amigos/bloqueados'
+      preLoaderRoute: typeof OwnerAmigosBloqueadosRouteImport
+      parentRoute: typeof OwnerRoute
     }
     '/_owner/casas/': {
       id: '/_owner/casas/'
@@ -2597,7 +2616,6 @@ declare module '@tanstack/react-router' {
 }
 
 interface OwnerRouteChildren {
-  OwnerAmigosRoute: typeof OwnerAmigosRoute
   OwnerBuscarRoute: typeof OwnerBuscarRoute
   OwnerExplorarRoute: typeof OwnerExplorarRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
@@ -2605,6 +2623,7 @@ interface OwnerRouteChildren {
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
+  OwnerAmigosBloqueadosRoute: typeof OwnerAmigosBloqueadosRoute
   OwnerCasasNovaRoute: typeof OwnerCasasNovaRoute
   OwnerEstatisticasGrupoRoute: typeof OwnerEstatisticasGrupoRoute
   OwnerFilmeIdRoute: typeof OwnerFilmeIdRoute
@@ -2618,6 +2637,7 @@ interface OwnerRouteChildren {
   OwnerNomeIdRoute: typeof OwnerNomeIdRoute
   OwnerSerieIdRoute: typeof OwnerSerieIdRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
+  OwnerAmigosIndexRoute: typeof OwnerAmigosIndexRoute
   OwnerCasasIndexRoute: typeof OwnerCasasIndexRoute
   OwnerDiarioIndexRoute: typeof OwnerDiarioIndexRoute
   OwnerEstatisticasIndexRoute: typeof OwnerEstatisticasIndexRoute
@@ -2641,7 +2661,6 @@ interface OwnerRouteChildren {
 }
 
 const OwnerRouteChildren: OwnerRouteChildren = {
-  OwnerAmigosRoute: OwnerAmigosRoute,
   OwnerBuscarRoute: OwnerBuscarRoute,
   OwnerExplorarRoute: OwnerExplorarRoute,
   OwnerFeedRoute: OwnerFeedRoute,
@@ -2649,6 +2668,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerVoceRoute: OwnerVoceRoute,
   OwnerIndexRoute: OwnerIndexRoute,
+  OwnerAmigosBloqueadosRoute: OwnerAmigosBloqueadosRoute,
   OwnerCasasNovaRoute: OwnerCasasNovaRoute,
   OwnerEstatisticasGrupoRoute: OwnerEstatisticasGrupoRoute,
   OwnerFilmeIdRoute: OwnerFilmeIdRoute,
@@ -2662,6 +2682,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerNomeIdRoute: OwnerNomeIdRoute,
   OwnerSerieIdRoute: OwnerSerieIdRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
+  OwnerAmigosIndexRoute: OwnerAmigosIndexRoute,
   OwnerCasasIndexRoute: OwnerCasasIndexRoute,
   OwnerDiarioIndexRoute: OwnerDiarioIndexRoute,
   OwnerEstatisticasIndexRoute: OwnerEstatisticasIndexRoute,

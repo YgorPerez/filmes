@@ -2,19 +2,15 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { followNotice, readFollowState } from '#/content/follows'
 import { PROFILE_HEADERS } from '#/content/profile'
 import { MY_LISTS, publicListPath } from '#/content/list-form'
-import { ListShelf } from '#/ui/film-list'
-import { FILM_LIST } from '#/ui/film-list.copy'
 import { moderationSearch } from '#/content/moderation-form'
 import { FollowButton } from '#/ui/follow-button'
-import { HiddenNotice } from '#/ui/hidden-notice'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { PostAnswers } from '#/ui/kit/post-form'
-import { ModerationStatus } from '#/ui/moderation-status'
-import { ProfileScreen } from '#/ui/profile'
+import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
+import { ProfileLists, ProfileScreen, ProfileSkeleton } from '#/ui/profile'
 import { ProfileModeration } from '#/ui/profile-moderation'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { profileQuery, profileView } from '#/ui/social-queries'
-import { pendingShape } from '#/ui/page-skeleton'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
 // a visitor reads it in the bar with "filmes" and Entrar, a Dono in the app
@@ -47,13 +43,25 @@ export const Route = createFileRoute('/u/$handle/')({
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => PROFILE_HEADERS,
   notFoundComponent: ProfileNotFound,
+  pendingComponent: ProfilePending,
   component: ProfileRoute,
-  pendingComponent: pendingShape('person'),
 })
 
 /** The pt-BR 404, in the frame of whoever looks. */
 function ProfileNotFound() {
   return <PublicNotFound owner={Route.useRouteContext().owner} />
+}
+
+/** The Perfil's skeleton, in the frame of whoever looks. */
+function ProfilePending() {
+  return (
+    <PublicShell
+      owner={Route.useRouteContext().owner}
+      handle={Route.useParams().handle}
+    >
+      <ProfileSkeleton />
+    </PublicShell>
+  )
 }
 
 function ProfileRoute() {
@@ -82,14 +90,10 @@ function ProfileRoute() {
           more={list}
           lists={
             page.lists.length === 0 ? undefined : (
-              <ListShelf
+              <ProfileLists
                 lists={page.lists}
                 href={(list) => publicListPath(profile.handle, list.id)}
-                more={
-                  viewer === profile.handle
-                    ? { href: MY_LISTS, text: FILM_LIST.shelf.mine }
-                    : undefined
-                }
+                {...(viewer === profile.handle && { mine: MY_LISTS })}
               />
             )
           }
@@ -105,12 +109,12 @@ function ProfileRoute() {
           }
           notice={
             <>
-              <ModerationStatus
+              <ModerationNotice
                 notice={search.moderacao}
                 refusal={search['moderacao-erro']}
               />
               {profile.hidden && (
-                <HiddenNotice
+                <HiddenProfileNotice
                   hidden={profile.hidden}
                   forAdmin={viewer !== profile.handle}
                 />

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { Select, TextArea, TextField } from './field'
+import { Choices, Select, TextArea, TextField } from './field'
 import { dark, light } from './theme-frame'
 
 const meta = {
@@ -97,5 +97,25 @@ export const Area: Story = {
         name: 'O que você acha deste filme?',
       }),
     ).toHaveAttribute('rows', '3')
+  },
+}
+
+/** One of a few, each a 44px row. */
+export const OneOfAFew: Story = {
+  render: () => (
+    <Choices
+      legend="Motivo"
+      name="motivo"
+      options={[
+        { value: 'spam', label: 'Spam' },
+        { value: 'harassment', label: 'Assédio' },
+        { value: 'other', label: 'Outro' },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByRole('radio', { name: 'Assédio' }))
+    await expect(page.getByRole('radio', { name: 'Assédio' })).toBeChecked()
   },
 }

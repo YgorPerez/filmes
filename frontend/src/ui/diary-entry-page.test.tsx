@@ -43,10 +43,10 @@ describe('DiaryEntryScreen', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'O Farol de Areia' }),
     ).toBeDefined()
-    expect(screen.getByRole('link', { name: 'Ana' })).toHaveProperty(
-      'pathname',
-      '/u/ana',
-    )
+    // The way back is her Perfil, at the entry.
+    expect(
+      screen.getByRole('link', { name: 'Diário de Ana' }).getAttribute('href'),
+    ).toBe('/u/ana#diario-2026-11-20-1')
     expect(screen.getByText('O farol no fim.')).toBeDefined()
     expect(screen.getByText('aviso da moderação')).toBeDefined()
     expect(screen.getByText('moderar Beto')).toBeDefined()
