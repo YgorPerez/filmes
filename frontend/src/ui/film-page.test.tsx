@@ -17,6 +17,7 @@ import {
   SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
 import { FRIENDS_WATCHED } from './friends-watched.fixture'
+import { WITH_LOGOS } from './watch-providers.fixture'
 
 afterEach(cleanup)
 
@@ -155,15 +156,41 @@ it('shows the Ficha técnica, the ClassInd badge and the critics', () => {
   expect(screen.queryByTestId('film-backdrop')).toBeNull()
 })
 
-it('puts the header on the backdrop, in the dark', () => {
+// #990: the still runs behind the head and fades into the room.
+it('puts the backdrop behind the header', () => {
   render(<FilmScreen page={FILM_PAGE_BACKDROP} />)
-  const header = screen.getByTestId('film-backdrop')
-  expect(header.getAttribute('data-theme')).toBe('dark')
-  expect(header.querySelector('img')?.getAttribute('src')).toBe(
+  const backdrop = screen.getByTestId('film-backdrop')
+  expect(backdrop.querySelector('img')?.getAttribute('src')).toBe(
     FILM_PAGE_BACKDROP.details.backdrop,
   )
+  const header = backdrop.closest('header')!
   expect(
     within(header).getByRole('heading', { level: 1, name: 'Cais 2' }),
+  ).toBeTruthy()
+})
+
+it('says where to watch it, when TMDB knows', () => {
+  render(<FilmScreen page={FILM_PAGE_SAMPLE} providers={WITH_LOGOS} />)
+  const watch = screen.getByRole('region', { name: 'Onde assistir' })
+  expect(within(watch).getByText('Netflix')).toBeTruthy()
+  cleanup()
+  render(<FilmScreen page={FILM_PAGE_SAMPLE} />)
+  expect(screen.queryByRole('region', { name: 'Onde assistir' })).toBeNull()
+})
+
+// #990: what she does most comes before the synopsis and the Evidência.
+it('puts her actions right under the head', () => {
+  render(<FilmScreen page={FILM_PAGE_SAMPLE} />)
+  const actions = screen.getByRole('region', {
+    name: 'O que fazer com este filme',
+  })
+  const why = screen.getByRole('list', { name: FILM_PAGE.why })
+  expect(
+    actions.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(
+    actions.compareDocumentPosition(screen.getByText(/^Dez anos depois/)) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
 })
 
@@ -189,8 +216,11 @@ it('draws a show: its year range, episode length and seasons (#529)', () => {
   expect(
     screen.getByRole('heading', { level: 1, name: 'Estação Norte' }),
   ).toBeTruthy()
-  expect(screen.getByText('2015–2022')).toBeTruthy()
-  expect(screen.getByText(FILM_PAGE.episodeLength('30min'))).toBeTruthy()
+  expect(
+    screen.getByText(
+      new RegExp(`^2015–2022 · ${FILM_PAGE.episodeLength('30min')}`),
+    ),
+  ).toBeTruthy()
   expect(screen.getByRole('list', { name: 'Temporada 2' })).toBeTruthy()
   // Her progress says it; no "Você já viu" for a show.
   expect(screen.queryByText(/^Você já viu/u)).toBeNull()
@@ -199,7 +229,7 @@ it('draws a show: its year range, episode length and seasons (#529)', () => {
 
 it('says a running show has no end year', () => {
   render(<FilmScreen page={SHOW_PAGE_SAMPLE} />)
-  expect(screen.getByText('2015–')).toBeTruthy()
+  expect(screen.getByText(/^2015– ·/)).toBeTruthy()
 })
 
 it('says the engine failed', () => {

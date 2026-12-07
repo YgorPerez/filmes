@@ -2,9 +2,12 @@
 // prevista; one she rated, with her Veto and Declarado; the 404; and the
 // engine that failed. With the backdrop and without the critics (#570).
 // With "Amigos que viram" (#600). A Série de TV's page with its seasons (#529).
+// Redesigned for the phone (#990): dark by default, light too, Onde
+// assistir, and the skeleton while it loads.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { FilmScreen, UnknownFilm } from './film-page'
+import { dark, light } from './ds/theme-frame'
+import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from './film-page'
 import {
   FILM_PAGE_BACKDROP,
   FILM_PAGE_RATED,
@@ -12,12 +15,14 @@ import {
   SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
 import { FRIENDS_WATCHED } from './friends-watched.fixture'
+import { WITH_LOGOS } from './watch-providers.fixture'
 
 const meta = {
   component: FilmScreen,
   // Each link and button a finger can hit (#922).
   parameters: { tapTargets: true },
-  args: { page: FILM_PAGE_SAMPLE },
+  args: { page: FILM_PAGE_SAMPLE, providers: WITH_LOGOS },
+  decorators: [dark],
 } satisfies Meta<typeof FilmScreen>
 
 export default meta
@@ -53,8 +58,10 @@ export const Rated: Story = {
   },
 }
 
+export const NotRatedLight: Story = { decorators: [light] }
+
 export const WithBackdrop: Story = {
-  args: { page: FILM_PAGE_BACKDROP },
+  args: { page: FILM_PAGE_BACKDROP, friends: FRIENDS_WATCHED },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
@@ -94,7 +101,17 @@ export const WithoutViewer: Story = {
   args: { page: { ...FILM_PAGE_SAMPLE, viewer: null } },
 }
 
+export const WithBackdropLight: Story = {
+  args: { page: FILM_PAGE_BACKDROP },
+  decorators: [light],
+}
+
 export const Unavailable: Story = { args: { page: null } }
+
+/** While the page loads (#990): its shape, no spinner. */
+export const Loading: Story = {
+  render: () => <FilmScreenSkeleton />,
+}
 
 export const Unknown: Story = {
   render: () => <UnknownFilm />,
@@ -108,7 +125,7 @@ export const Show: Story = {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Estação Norte' }),
     ).toBeVisible()
-    await expect(page.getByText('2015–')).toBeVisible()
+    await expect(page.getByText(/^2015– ·/)).toBeVisible()
     await expect(page.getByText(/^A seguir: T2E1/u)).toBeVisible()
   },
 }

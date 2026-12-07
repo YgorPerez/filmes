@@ -22,3 +22,13 @@ export const readFriendsWatched = createServerFn({ method: 'GET' })
     const { appFriendsWatched } = await import('#/platform/film-page')
     return appFriendsWatched(data, context.owner)
   })
+
+/** "Onde assistir" on `/filme/<id>` (#990), for the logged-in Dono. */
+export const readWatchProviders = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appWatchProviders } = await import('#/platform/film-page')
+    return appWatchProviders(data)
+  })
