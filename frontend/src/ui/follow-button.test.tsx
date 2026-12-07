@@ -19,18 +19,26 @@ describe('FollowButton', () => {
     ).toBe('seguir')
   })
 
-  it('says she follows, and stops', () => {
+  it('right after Seguir, says she follows in one line, and stops', () => {
     render(
       <FollowButton handle="beto" name="Beto" following notice="seguindo" />,
     )
-    expect(screen.getByText('Você segue Beto.')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toMatch(/seu Feed/)
+    const status = screen.getByRole('status')
+    expect(status.textContent).toMatch(/^Você segue Beto\. .*seu Feed/)
+    // One confirmation: no second "Você segue Beto." beside it.
+    expect(screen.getAllByText(/Você segue Beto\./)).toHaveLength(1)
     const button = screen.getByRole('button', { name: 'Deixar de seguir' })
     expect(
       button
         .closest('form')
         ?.querySelector<HTMLInputElement>('input[name="acao"]')?.value,
     ).toBe('deixar')
+  })
+
+  it('later, the state line alone says she follows', () => {
+    render(<FollowButton handle="beto" name="Beto" following />)
+    expect(screen.getByText('Você segue Beto.')).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('says when it failed', () => {

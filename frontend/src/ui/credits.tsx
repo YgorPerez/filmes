@@ -36,7 +36,7 @@ function Notice({ text }: { text: string }) {
       <a
         key={match.index}
         href={url}
-        className="text-ink-2 underline underline-offset-2 hover:text-ink"
+        className="tap-target text-ink-2 underline underline-offset-2 hover:text-ink"
       >
         {url}
       </a>,
@@ -65,7 +65,7 @@ export function Credits({ credits }: { credits: readonly Credit[] }) {
                   so the name sits on its line. */}
               <a
                 href={url}
-                className="-my-[11px] inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+                className="tap-target -my-[11px] inline-flex min-h-touch items-center text-ink underline underline-offset-3"
               >
                 {source === 'TMDB' ? <TmdbLogo /> : source}
               </a>

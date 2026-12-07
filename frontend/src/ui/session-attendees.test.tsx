@@ -32,8 +32,14 @@ describe('the Presentes and the rating mode (#571)', () => {
         .getAttribute('href'),
     ).toBe('/galeria/avaliar')
     expect(rateLink('Quim')).toBeNull()
-    // The link sits beside the option, not inside its label.
+    // The link sits under the chips, not beside them (#933).
     expect(screen.getByRole('checkbox', { name: 'Iara' })).toBeTruthy()
+    expect(
+      screen
+        .getByRole('checkbox', { name: 'Iara' })
+        .closest('label')
+        ?.parentElement?.querySelector('a'),
+    ).toBeNull()
   })
 
   it('links them in Editar Presentes too', () => {

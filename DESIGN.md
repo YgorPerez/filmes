@@ -692,6 +692,8 @@ Um campo que o formulário recusaria (falta o alvo, o ID não é tt… nem Q…)
 
 Para "Pular", "Retomar" e ações menores: sem fundo, sistema 14px tinta clara, sublinhado com 3px de afastamento, alvo de 44px de altura.
 
+Um link no meio de uma linha de texto (as contagens e "Estatísticas" do Perfil, a direção e o roteiro na Ficha técnica, "no TMDB" em Lançamentos, os endereços dos Créditos, o título de uma entrada do Diário) fica do tamanho do texto e ganha um alvo invisível de 44×44px ou mais centrado nele, a utilidade `tap-target` de `ui/base.css`: o desenho e a linha não mudam, no celular ou no desktop. Um card que leva a uma página só (Continuar assistindo) é inteiro o link do título, e os botões dele ficam por cima. Uma história com `parameters: { tapTargets: true }` falha com um link ou botão visível abaixo de 44×44 (#922). A dica de teclas ("as teclas 1 a 9") só aparece com mouse ou trackpad (a variante `keyboard:`, `(hover: hover) and (pointer: fine)`), nunca no celular.
+
 ### Barra do topo e abas (app web)
 
 - **Topo:** estojo preto, 56px, 4px 16px, na coluna da página (`max-w-page`, 720px; ou a única variante larga, `max-w-wide`, 1040px a partir de 900px: Meu gosto, as Pessoas, a página de uma Pessoa, a Galeria, o filme, o nome, as Casas e Operações), para que "filmes", a página e o rodapé comecem na mesma borda; brand em Rubik 800 18px case-ink, num link de 44px de altura que leva ao início; a busca do Catálogo, até 360px, com a lista embaixo dela, na borda e na largura dela; à direita o avatar do Dono com anel de 2px em estojo, num botão de 44px. O avatar nunca é o lugar atual: numa página do menu, nenhuma aba fica marcada, e a linha dela no menu leva `aria-current="page"` (#921).
@@ -791,7 +793,9 @@ Círculo de 24px na cor do Presente, inicial em Rubik 700 11px em on-person. Vaz
 
 ### Gráficos
 
-As Estatísticas e a Retrospectiva desenham com peças do kit em `src/ui/`, em SVG inline, sem biblioteca de gráfico (mapa #586).
+As Estatísticas e a Retrospectiva desenham com peças do kit em `src/ui/`, em SVG inline ou em caixas de HTML, sem biblioteca de gráfico (mapa #586). As colunas são caixas, para o texto não crescer com a largura.
+
+- **Largura e título.** Cada gráfico ocupa a largura da página e leva o título à vista em cima (#927); no celular, o que não cabe rola de lado.
 
 - **Cor.** Só os tokens que já existem. Uma série por Pessoa usa a cor dela (person-1 a person-6, dark-person no escuro), na ordem das Pessoas da tela, com a inicial ou o nome ao lado, como manda The One Color Per Person Rule. O resto vai em tinta: ink na barra ou no ponto, ink-2 nos rótulos e eixos, rule-strong no que falta (o resto de uma barra de progresso, o dia sem filme no calendário), rule nas grades. Um gráfico não usa cor de adesivo nem de gênero como série: o laranja continua só o do número e do botão, e o gênero se escreve.
 - **O número escrito.** Todo valor do gráfico aparece também em texto: o rótulo ao lado da barra, o total ao lado do título, ou uma tabela acessível (`<table>` visível ou ligada por `aria-describedby`) quando o gráfico é denso, como o calendário. Força e Presente nunca só por cor: a Força com os pontos e a palavra, o Presente com a inicial ou o nome.
