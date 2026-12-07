@@ -5,7 +5,7 @@ import {
 import type { GalleryFilm } from '#/platform/gallery'
 import { weekdayDate } from './dates'
 import { GALLERY } from './gallery.copy'
-import { MENU_ROW } from './kit/menu-row'
+import { MENU_LABEL, MENU_ROW } from './ds/menu-row'
 
 // The Galeria's Indicação (#567): in a poster's "…" menu, one row per open
 // Session where she is a Presente, which nominates the film for it (#506);
@@ -39,10 +39,7 @@ export function NominateRows({
   if (!onNominate) return null
   return (
     <div role="group" aria-labelledby={`indicar-${film.id}`}>
-      <p
-        id={`indicar-${film.id}`}
-        className="px-md pt-xs text-meta-strong text-ink-2"
-      >
+      <p id={`indicar-${film.id}`} className={MENU_LABEL}>
         {GALLERY.nominate}
       </p>
       {sessions.map((session) => (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type {
   NameFilm,
   NamePage,
@@ -6,54 +6,82 @@ import type {
   NameRoleFilms,
 } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
-import { buttonVariants } from './kit/button-variants'
-import { PressedPill } from './kit/pressed-pill'
-import { Alert } from './kit/status'
+import { buttonClass } from './ds/button'
+import { EmptyState } from './ds/empty-state'
+import { Icon } from './ds/icons'
+import { PageHeader } from './ds/page-header'
+import { Segmented } from './ds/segmented'
 import { NAME_PAGE } from './name-page.copy'
-import { FilmTitle } from './kit/film-title'
+import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's
-// films, one section per role, newest first or, by the toggle, the most
+// films, one section per role, newest first or, by the switch, the most
 // voted first. Each film links to its page (`/filme/<id>`) and carries the
 // Dono's Nota or Já visto. Her Ajuste on the name's roles and what she said
 // of the name show above, read only. "Nova Sessão com <nome>" opens the
 // new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
-// the film page and the Cartaz: "7,4 IMDb · 28 mil votos".
+// the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the
+// design system in #992: the Sessão is the screen's one red button, the
+// order a segmented control, and each film a row the whole width.
 
-/** The page, or the block that says the engine failed (`null`). Its
- * column is the wide one, the app frame's: the heading, the films and the
- * bar start on one edge (#921, #973). */
-export function NameScreen({ page }: { page: NamePage | null }) {
+/** The screen's column, on the design system's canvas. */
+function Page({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto flex w-full max-w-page flex-col gap-2xl px-2xl py-3xl max-[480px]:px-lg min-[900px]:max-w-wide">
-      {page === null ? (
-        <Alert>{NAME_PAGE.unavailable}</Alert>
-      ) : (
-        <NameBody page={page} />
-      )}
-    </main>
+    <div className="bg-canvas font-ui text-fg">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+        {children}
+      </main>
+    </div>
   )
 }
 
+/** The page, or the block that says the engine failed (`null`). */
+export function NameScreen({ page }: { page: NamePage | null }) {
+  return (
+    <Page>
+      {page === null ? (
+        <div role="alert">
+          <EmptyState icon="alert" title={NAME_PAGE.unavailableTitle}>
+            {NAME_PAGE.unavailable}
+          </EmptyState>
+        </div>
+      ) : (
+        <NameBody page={page} />
+      )}
+    </Page>
+  )
+}
+
+type Order = 'newest' | 'votes'
+
 function NameBody({ page }: { page: NamePage }) {
-  const [byVotes, setByVotes] = useState(false)
+  const [order, setOrder] = useState<Order>('newest')
+  const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
   return (
     <>
-      <h1 className="font-display text-page-title text-balance">{page.name}</h1>
+      <PageHeader
+        title={page.name}
+        lead={roles.length > 1 ? roles.join(' · ') : undefined}
+        back={BACK_TO_EXPLORE}
+      />
       <a
         href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
-        className={`${buttonVariants({ variant: 'option' })} self-start`}
+        className={buttonClass({ size: 'lg' })}
       >
         {NAME_PAGE.newSession(page.name)}
       </a>
       {page.viewer && <ViewerPart viewer={page.viewer} />}
-      <div className="self-start">
-        <PressedPill pressed={byVotes} onChange={setByVotes}>
-          {NAME_PAGE.byVotes}
-        </PressedPill>
-      </div>
+      <Segmented
+        label={NAME_PAGE.order}
+        value={order}
+        onChange={setOrder}
+        options={[
+          { value: 'newest', label: NAME_PAGE.newest },
+          { value: 'votes', label: NAME_PAGE.byVotes },
+        ]}
+      />
       {page.roles.map((role) => (
-        <RoleSection key={role.role} role={role} byVotes={byVotes} />
+        <RoleSection key={role.role} role={role} byVotes={order === 'votes'} />
       ))}
     </>
   )
@@ -69,11 +97,16 @@ function ViewerPart({ viewer }: { viewer: NamePageViewer }) {
   ]
   if (lines.length === 0) return null
   return (
-    <ul aria-label={NAME_PAGE.you} className="flex flex-col gap-xs">
-      {lines.map((line) => (
-        <li key={line}>{line}</li>
-      ))}
-    </ul>
+    <section className="rounded-md border border-line bg-raised px-4 py-3">
+      <h2 className="text-overline text-fg-2 uppercase">{NAME_PAGE.you}</h2>
+      <ul aria-label={NAME_PAGE.you} className="mt-1 flex flex-col gap-1">
+        {lines.map((line) => (
+          <li key={line} className="text-body-m">
+            {line}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -90,9 +123,14 @@ function RoleSection({
 }) {
   const label = NAME_PAGE.roles[role.role]
   return (
-    <section aria-label={label} className="flex flex-col gap-sm">
-      <h2 className="font-display text-label text-ink-2 uppercase">{label}</h2>
-      <ul className="flex flex-col gap-md">
+    <section aria-label={label} className="flex flex-col gap-2">
+      <div className="flex items-baseline gap-2 px-1">
+        <h2 className="text-title-m">{label}</h2>
+        <span className="text-caption text-fg-2 tabular-nums">
+          {NAME_PAGE.count(role.films.length)}
+        </span>
+      </div>
+      <ul className="overflow-hidden rounded-md border border-line bg-raised">
         {sorted(role.films, byVotes).map((film) => (
           <FilmRow key={film.id} film={film} />
         ))}
@@ -101,8 +139,9 @@ function RoleSection({
   )
 }
 
-/** The title linked to the film's page, the original under it, then the
- * year, the IMDb, the billing and the Dono's mark. */
+/** A row the whole width: the title links to the film's page, the
+ * original under it, then the year, the IMDb, the billing and the Dono's
+ * mark. */
 function FilmRow({ film }: { film: NameFilm }) {
   const details = [
     ...(film.year ? [String(film.year)] : []),
@@ -111,14 +150,24 @@ function FilmRow({ film }: { film: NameFilm }) {
     ...markOf(film.viewer),
   ]
   return (
-    <li className="flex flex-col">
-      <FilmTitle
-        title={film.title}
-        original={film.originalTitle}
-        href={`/filme/${film.id}`}
-        titleClassName="font-semibold"
-      />
-      <span className="text-meta text-ink-2">{details.join(' · ')}</span>
+    <li className="relative flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-(--duration-state) not-first:border-t not-first:border-line has-[a:hover]:bg-sunken">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <a
+          href={`/filme/${film.id}`}
+          className="text-title-s text-fg no-underline font-stretch-semi-condensed after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
+        >
+          {film.title}
+        </a>
+        {film.originalTitle && (
+          <span className="text-caption text-fg-2 italic">
+            {film.originalTitle}
+          </span>
+        )}
+        <span className="mt-0.5 text-caption text-fg-2 tabular-nums">
+          {details.join(' · ')}
+        </span>
+      </span>
+      <Icon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
     </li>
   )
 }
@@ -132,16 +181,18 @@ function markOf(viewer: NameFilm['viewer']): string[] {
 export function UnknownName() {
   const { unknown } = NAME_PAGE
   return (
-    <main className="mx-auto flex w-full max-w-page flex-col gap-2xl px-2xl py-3xl min-[900px]:max-w-wide">
-      <div className="flex flex-col gap-xs">
-        <h1 className="font-display text-page-title text-balance">
-          {unknown.title}
-        </h1>
-        <p className="max-w-[60ch] text-pretty text-ink-2">{unknown.lead}</p>
-      </div>
-      <a href="/" className={`${buttonVariants()} self-start`}>
-        {unknown.home}
-      </a>
-    </main>
+    <Page>
+      <EmptyState
+        icon="search"
+        title={unknown.title}
+        action={
+          <a href="/explorar" className={buttonClass({ variant: 'secondary' })}>
+            {unknown.home}
+          </a>
+        }
+      >
+        {unknown.lead}
+      </EmptyState>
+    </Page>
   )
 }
