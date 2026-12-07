@@ -2,8 +2,10 @@
 // bonus (the Climas asked, the tags asked and the other sliders' lines),
 // never on the film's own (IMDb rating, awards, curated lists, critics,
 // group or alone). With the Clima leve asked, the Dono's Pipa no Céu holds
-// it weakly (0.09 over a utility of 0.56) and sits below Vento Norte (0.71),
-// which does not; Dia de Feira holds it strongly (0.3) and sits above it.
+// it weakly (0.09 over a utility of 0.56) and Vento Norte (0.71) does not;
+// Dia de Feira holds it strongly (0.3). From the default step up, a film the
+// Clima backs comes before every film it does not (#937); on the taste
+// side, the bonus only pulls, and utility puts Vento Norte first.
 
 import { describe, expect, test } from 'vite-plus/test'
 import { panelSliders, type RecommendRequest } from '../../src/index.ts'
@@ -62,7 +64,7 @@ describe('the slider Pedido ↔ Gosto', () => {
 
   test('step 1 puts a film of the Clima above one of higher utility', async () => {
     const fixture = useFixture()
-    const plain = await ask(fixture, {})
+    const plain = await ask(fixture, { panel: { request: 4 } })
     const out = await ask(fixture, { panel: { request: 1 } })
 
     expect(above(titles(plain), 'Vento Norte', 'Pipa no Céu')).toBe(true)

@@ -187,7 +187,7 @@ export const SESSIONS = {
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
     moods: 'Clima',
-    moodsLead: 'Puxa a ordem, nunca tira um filme.',
+    moodsLead: 'Os filmes do Clima vêm primeiro; nenhum sai da lista.',
     /** The Programas' chips (#402). */
     presets: 'Programas',
     presetsLead:
