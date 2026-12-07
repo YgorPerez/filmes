@@ -75,7 +75,7 @@ const BARRIERS: readonly Barrier[] = [
 ]
 
 /** The Pessoas with their own Conta, by slug; none before users.sqlite. */
-const claimedPeople: Effect.Effect<
+export const claimedPeople: Effect.Effect<
   readonly string[],
   EngineError,
   Environment

@@ -1,8 +1,8 @@
 // Her Lista's editor: a numbered one, moved by the arrows and the keyboard
-// in place, a search with a film to put in, an empty one, and a refusal.
+// in place, one dragged by a finger, a search with a film to put in, an empty one, and a refusal.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { FilmListJson } from '@filmes/engine'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'
 import { FilmListEditor } from './film-list-editor'
 
@@ -52,6 +52,51 @@ export const Numbered: Story = {
       page.getAllByRole('heading', { level: 3 })[0],
     ).toHaveTextContent('Os Milagres')
     await expect(page.getByText(LIST_EDITOR.unsaved)).toBeVisible()
+  },
+}
+
+/** A finger drags the first film below the last by its handle (pointer
+ * events, #925): the order changes, the focus stays on the film, and Salvar
+ * with the warning stays at the bottom of the screen. */
+export const TouchDrag: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const handles =
+      canvasElement.querySelectorAll<HTMLElement>('[data-drag-handle]')
+    const last = canvasElement.querySelector<HTMLElement>(
+      '[data-list-index="2"]',
+    )
+    const first = handles[0]
+    if (!first || !last) throw new Error('rows missing')
+    const touch = { pointerId: 7, pointerType: 'touch', isPrimary: true }
+    await fireEvent.pointerDown(first, { ...touch, button: 0 })
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-list-index="0"]')).toHaveClass(
+        'bg-surface',
+      ),
+    )
+    await fireEvent.pointerMove(window, {
+      ...touch,
+      clientY: last.getBoundingClientRect().bottom - 1,
+    })
+    await waitFor(() =>
+      expect(page.getAllByRole('heading', { level: 3 })[2]).toHaveTextContent(
+        'O Farol de Areia',
+      ),
+    )
+    await fireEvent.pointerUp(window, touch)
+    await waitFor(() =>
+      expect(
+        page.getByRole('button', { name: films.up('O Farol de Areia (2012)') }),
+      ).toHaveFocus(),
+    )
+    const posted = [
+      ...canvasElement.querySelectorAll<HTMLInputElement>('input[name=filme]'),
+    ].map((input) => input.value)
+    await expect(posted).toEqual(['tt9000601', 'tt9000102', 'tt9000101'])
+    const bar = page.getByRole('status')
+    await expect(bar).toHaveTextContent(LIST_EDITOR.unsaved)
+    await expect(bar.parentElement).toHaveClass('sticky')
   },
 }
 

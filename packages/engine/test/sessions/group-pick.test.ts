@@ -24,10 +24,12 @@ import {
   recordFeedback,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { ROOT } from '../paths.ts'
 import { weightsWith } from '../recommendation/support.ts'
 
-/** Groups over the fixture's films: the repo's are real films, which the
- * fixture's Catálogo does not have. */
+/** Groups over the fixture's films, one out of the Catálogo: the repo's are
+ * real films, which the fixture's Catálogo does not have, and the fixture's
+ * own (`tests/fixture/config/`) are all in it. */
 const GROUPS = `
 [tides]
 name = "Faróis e marés"
@@ -77,7 +79,9 @@ const record = (fixture: Fixture, session: string, person: string) =>
 describe('readFilmGroups', () => {
   test('the repo has 12 to 16 groups, each with 3 films and 3 labels', async () => {
     const fixture = useFixture()
-    const groups = await fixture.ok(readFilmGroups)
+    const groups = await fixture.ok(readFilmGroups, {
+      FILMES_CONFIG: join(ROOT, 'config'),
+    })
     expect(groups.length).toBeGreaterThanOrEqual(12)
     expect(groups.length).toBeLessThanOrEqual(16)
     for (const group of groups) {
@@ -127,8 +131,21 @@ describe('groupPickQuestion', () => {
     ).toBeNull()
   })
 
-  test("with the repo's groups, none of whose films the fixture has, nobody is asked", async () => {
+  test("with the fixture's own groups (#940), a new Presente is asked", async () => {
     const fixture = useFixture()
+    const session = await open(fixture)
+    const teo = await fixture.ok(groupPickQuestion({ session, person: 'teo' }))
+    expect(teo?.map((g) => g.id)).toEqual([
+      'tides',
+      'noise',
+      'family',
+      'winter',
+    ])
+  })
+
+  test('when no group has all its films in the Catálogo, nobody is asked', async () => {
+    const fixture = useFixture()
+    withGroups(fixture, GROUPS.slice(GROUPS.indexOf('[outside]')))
     const session = await open(fixture)
     expect(
       await fixture.ok(groupPickQuestion({ session, person: 'teo' })),

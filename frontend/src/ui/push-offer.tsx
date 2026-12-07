@@ -6,6 +6,7 @@ import {
   pushPermission,
   PushError,
   pushSupport,
+  serverTakesPush,
   subscribedForLink,
   turnOnForLink,
   type PushLink,
@@ -16,8 +17,9 @@ import { PUSH_OFFER as COPY } from './push-offer.copy'
 // #457): after a Presente sends her Votos and on Hoje é este. "Quero" asks
 // the permission and subscribes this browser for the Presente the link
 // chose; "Agora não" hides it for this Session on this browser. Nothing
-// shows where the browser has no push, the permission is blocked, or this
-// browser already takes Avisos for her.
+// shows where the browser has no push, the permission is blocked, the
+// server has no VAPID key (#922), or this browser already takes Avisos for
+// her.
 
 /** The card's state once it shows: the question, the wait after "Quero",
  * or done. */
@@ -97,6 +99,7 @@ function sayLater(session: string) {
 async function offered(link: PushLink): Promise<boolean> {
   if (saidLater(link.sessao)) return false
   if (pushSupport() !== 'ok' || pushPermission() === 'denied') return false
+  if (!(await serverTakesPush())) return false
   return !(await subscribedForLink(link))
 }
 

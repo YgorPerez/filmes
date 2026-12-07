@@ -3,7 +3,7 @@
 
 export const TAG_PICKER = {
   label: 'Subgênero ou tag',
-  placeholder: 'heist, time loop, slasher…',
+  placeholder: 'assalto, loop temporal, distopia…',
   hint: 'Puxa a ordem; com “só”, ficam só os filmes dela.',
   popular: 'Populares',
   searching: 'buscando…',
