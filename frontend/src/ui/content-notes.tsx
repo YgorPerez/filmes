@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { LoadContentNotes } from './content-notes-loader'
 import { CONTENT_NOTES } from './content-notes.copy'
 import { FoldRow } from './kit/fold-row'
+import { PendingLine } from './kit/pending-line'
 
 // A film's Notas de conteúdo (#639), from Does the Dog Die: what it has,
 // what it has not behind a fold, the unclear themes left out, and the
@@ -114,7 +115,11 @@ function SectionBody({ loaded }: { loaded: Loaded }) {
   }
   return (
     <p role="status" className="text-meta text-ink-2">
-      {loaded.state === 'failed' ? CONTENT_NOTES.failed : CONTENT_NOTES.loading}
+      {loaded.state === 'failed' ? (
+        CONTENT_NOTES.failed
+      ) : (
+        <PendingLine label={CONTENT_NOTES.loading} />
+      )}
     </p>
   )
 }

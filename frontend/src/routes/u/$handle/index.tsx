@@ -14,6 +14,7 @@ import { ProfileScreen } from '#/ui/profile'
 import { ProfileModeration } from '#/ui/profile-moderation'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { profileQuery, profileView } from '#/ui/social-queries'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
 // a visitor reads it in the bar with "filmes" and Entrar, a Dono in the app
@@ -47,6 +48,7 @@ export const Route = createFileRoute('/u/$handle/')({
   headers: () => PROFILE_HEADERS,
   notFoundComponent: ProfileNotFound,
   component: ProfileRoute,
+  pendingComponent: pendingShape('person'),
 })
 
 /** The pt-BR 404, in the frame of whoever looks. */

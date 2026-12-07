@@ -3,6 +3,7 @@ import { filmSearch } from '#/content/film-action'
 import { readFilmPage, readFriendsWatched } from '#/content/film-page'
 import { titlePath } from '#/content/paths'
 import { FilmScreen, UnknownFilm } from '#/ui/film-page'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // A film's page (#472), by its IMDb id, with "Amigos que viram" (#600).
 // An id out of the Catálogo is a 404; a Série de TV's goes to its `/serie`
@@ -24,6 +25,7 @@ export const Route = createFileRoute('/_owner/filme/$id')({
   },
   notFoundComponent: UnknownFilm,
   component: FilmRoute,
+  pendingComponent: pendingShape('film'),
 })
 
 function FilmRoute() {

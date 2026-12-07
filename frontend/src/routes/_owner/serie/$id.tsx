@@ -3,6 +3,7 @@ import { readFilmPage } from '#/content/film-page'
 import { titlePath } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { FilmScreen, UnknownFilm } from '#/ui/film-page'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // A Série de TV's page (#529), by its IMDb id: the film page with the
 // seasons and the Dono's progress. A film's id goes to its `/filme` page;
@@ -19,6 +20,7 @@ export const Route = createFileRoute('/_owner/serie/$id')({
   },
   notFoundComponent: UnknownFilm,
   component: ShowRoute,
+  pendingComponent: pendingShape('film'),
 })
 
 function ShowRoute() {
