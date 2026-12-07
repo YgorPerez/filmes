@@ -26,9 +26,9 @@ export const MY_LISTS_COPY = {
   lead: 'Filmes em ordem ou não, com uma nota sua em cada um. Uma Lista pública aparece no seu Perfil; a privada só você vê.',
   empty: 'Você ainda não tem nenhuma Lista.',
   create: {
-    title: 'Nova lista',
+    title: 'Nova Lista',
     label: 'Título',
-    submit: 'Criar lista',
+    submit: 'Criar Lista',
     lead: 'Ela começa privada: você a deixa pública quando estiver pronta.',
   },
   done: {
@@ -50,7 +50,7 @@ export const MY_LISTS_COPY = {
 
 export const LIST_EDITOR = {
   back: 'Suas Listas',
-  title: 'Editar lista',
+  title: 'Editar Lista',
   fields: {
     title: 'Título',
     description: 'Descrição',
@@ -81,7 +81,7 @@ export const LIST_EDITOR = {
   },
   add: {
     title: 'Pôr filmes',
-    label: 'Buscar no Catálogo',
+    label: 'Filme para a Lista',
     pick: 'Pôr na Lista',
     pickLabel: (title: string) => `Pôr ${title} na Lista`,
   },

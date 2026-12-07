@@ -4,7 +4,10 @@
 // when none is free, so no Mantido leaves for it), and the Vetos of every
 // Presente, the Restrições and the IMDb minimum hold for it as for any kept
 // film. A film already on the list keeps its number. Either way it carries
-// the line "indicado por X", which is no Fato and weighs nothing.
+// the line "indicado por X", which is no Fato and weighs nothing. When the
+// request asks for Climas and none backs the film (#937), the line says so,
+// "indicado por X, mas não é leve", and the film still enters: the
+// Indicação is her call.
 
 import { makeEvidence, type Evidence } from '../evidence/Evidence.ts'
 import { nominationStrength } from '../evidence/ruler.ts'
@@ -49,21 +52,23 @@ export const withNominated = (
 }
 
 /** "Teo", "Teo e Iara", "Teo, Iara e Rosa". */
-const names = (list: ReadonlyArray<string>): string =>
+export const nominatorNames = (list: ReadonlyArray<string>): string =>
   list.length < 2
     ? list.join('')
     : `${list.slice(0, -1).join(', ')} e ${list.at(-1)}`
 
-/** The film line "indicado por Teo". */
+/** The film line "indicado por Teo", or "indicado por Teo, mas não é
+ * leve" with the Climas the film is not. */
 export const nominationLine = (
   filmId: string,
   who: ReadonlyArray<string>,
   date: string,
+  notMoods: string | null = null,
 ): Evidence =>
   makeEvidence({
     person: null,
     filmId,
-    text: `indicado por ${names(who)}`,
+    text: `indicado por ${nominatorNames(who)}${notMoods === null ? '' : `, mas não é ${notMoods}`}`,
     source: NOMINATION_SOURCE,
     date,
     strength: nominationStrength(),

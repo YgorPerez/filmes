@@ -13,7 +13,6 @@ import {
 import type { PersonPage } from '#/platform/people'
 import { PERSON } from './person.copy'
 import { RATING_SCALE } from './rating-scale.copy'
-import { CATALOG_SEARCH } from './catalog-search.copy'
 import {
   RATING_SCREEN_SOURCE,
   SETUP_STEPS,
@@ -186,14 +185,10 @@ async function pick(
   user: ReturnType<typeof userEvent.setup>,
   form: HTMLElement,
   field: RegExp,
-  name: string,
+  name: RegExp,
 ) {
-  await user.type(within(form).getByRole('searchbox', { name: field }), 'xx')
-  await user.click(
-    await within(form).findByRole('button', {
-      name: CATALOG_SEARCH.pickLabel(name),
-    }),
-  )
+  await user.type(within(form).getByRole('combobox', { name: field }), 'xx')
+  await user.click(await within(form).findByRole('option', { name }))
 }
 
 const show = (page: PersonPage = IARA) =>
@@ -246,18 +241,14 @@ describe('the target search (#447)', () => {
     )
     const fields = within(form)
     await user.type(
-      fields.getByRole('searchbox', { name: /^Diga o quê/ }),
+      fields.getByRole('combobox', { name: /^Diga o quê/ }),
       'Terror',
     )
 
-    const results = await fields.findByRole('list', {
-      name: CATALOG_SEARCH.results('Terror'),
-    })
-    const options = within(results).getAllByRole('button')
+    const results = await fields.findByRole('listbox')
+    const options = within(results).getAllByRole('option')
     expect(options).toHaveLength(5)
-    expect(options[0]?.getAttribute('aria-label')).toBe(
-      CATALOG_SEARCH.pickLabel('filme de terror · gênero'),
-    )
+    expect(options[0]?.textContent).toMatch(/^filme de terror.*gênero/)
   })
 
   it('says to pick a result when a name was typed and none picked (#447)', async () => {
@@ -270,9 +261,9 @@ describe('the target search (#447)', () => {
       fields.getByLabelText(PERSON.vetoes.text, { exact: false }),
       'nunca vê terror',
     )
-    const target = fields.getByRole('searchbox', { name: /^Diga o quê/ })
+    const target = fields.getByRole('combobox', { name: /^Diga o quê/ })
     await user.type(target, 'Terror')
-    await fields.findByRole('list', { name: CATALOG_SEARCH.results('Terror') })
+    await fields.findByRole('listbox')
 
     await user.click(fields.getByRole('button', { name: PERSON.save }))
 
@@ -301,7 +292,7 @@ describe('PersonScreen forms', () => {
       fields.getByLabelText(PERSON.vetoes.text, { exact: false }),
       'nunca vê terror',
     )
-    await pick(user, form, /^Diga o quê/, 'Terror · gênero')
+    await pick(user, form, /^Diga o quê/, /^Terror.*gênero/)
     expect(fields.getByText('Terror · gênero')).toBeTruthy()
     expect(posted(form)).toEqual({
       kind: 'veto',
@@ -343,7 +334,7 @@ describe('PersonScreen forms', () => {
     )
     const fields = within(form)
     await user.type(fields.getByLabelText(PERSON.text), 'adora suspense')
-    await pick(user, form, /^Sobre o quê/, 'Terror · gênero')
+    await pick(user, form, /^Sobre o quê/, /^Terror.*gênero/)
     await user.selectOptions(fields.getByLabelText(PERSON.reaction), 'ama')
     await user.type(
       fields.getByLabelText(PERSON.source, { exact: false }),
@@ -379,7 +370,7 @@ describe('PersonScreen forms', () => {
       PERSON.seen.add,
     )
     const fields = within(form)
-    await pick(user, form, /^Filme/, 'Fronteira (2008)')
+    await pick(user, form, /^Filme/, /^Fronteira/)
     // The one scale of a Nota every screen uses (#330, #923).
     await user.click(
       within(fields.getByRole('group', { name: RATING_SCALE.label })).getByRole(
@@ -412,7 +403,7 @@ describe('PersonScreen forms', () => {
       'nada bobo',
     )
     await user.click(fields.getByRole('button', { name: PERSON.save }))
-    const target = fields.getByRole('searchbox', { name: /^Diga o quê/ })
+    const target = fields.getByRole('combobox', { name: /^Diga o quê/ })
     expect(target.getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(target)
     const said = document.getElementById(
@@ -916,7 +907,7 @@ describe('PersonScreen', () => {
     expect(form.closest('details')?.open).toBe(true)
     expect(
       within(form)
-        .getByRole('searchbox', { name: /^Diga o quê/ })
+        .getByRole('combobox', { name: /^Diga o quê/ })
         .getAttribute('aria-invalid'),
     ).toBe('true')
   })

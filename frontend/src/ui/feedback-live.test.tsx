@@ -21,7 +21,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { parseFeedback } from '#/content/feedback-form'
 import type { FeedbackPage } from '#/platform/feedback'
-import { CATALOG_SEARCH } from './catalog-search.copy'
 import { FEEDBACK } from './feedback.copy'
 import { RATING_SCALE } from './rating-scale.copy'
 import { FeedbackScreen } from './feedback'
@@ -225,10 +224,10 @@ it('takes the film “Usar” picks in place, keeping what was filled', async ()
       }),
     ).getByRole('radio', { name: RATING_SCALE.option(8) }),
   )
-  await user.type(screen.getByRole('searchbox'), 'mare')
+  await user.type(screen.getByRole('combobox'), 'mare')
   await user.click(
-    await screen.findByRole('button', {
-      name: CATALOG_SEARCH.pickLabel('Maré Baixa (2015)'),
+    await screen.findByRole('option', {
+      name: /^Maré Baixa/,
     }),
   )
 
@@ -241,7 +240,7 @@ it('takes the film “Usar” picks in place, keeping what was filled', async ()
   })
 
   // Typing another title lets the film go.
-  await user.type(screen.getByRole('searchbox'), 'x')
+  await user.type(screen.getByRole('combobox'), 'x')
   expect(screen.queryByText('Maré Baixa (2015)', { selector: 'p' })).toBeNull()
 })
 
@@ -250,10 +249,10 @@ it('marks the film of the list that “Usar” picks', async () => {
   const user = userEvent.setup()
 
   await user.click(screen.getByRole('radio', { name: FEEDBACK.form.other }))
-  await user.type(screen.getByRole('searchbox'), 'mare')
+  await user.type(screen.getByRole('combobox'), 'mare')
   await user.click(
-    await screen.findByRole('button', {
-      name: CATALOG_SEARCH.pickLabel('Pequenos Milagres (2019)'),
+    await screen.findByRole('option', {
+      name: /^Pequenos Milagres/,
     }),
   )
 
@@ -274,9 +273,9 @@ it('finds the film by its Brazilian title and takes it by that title', async () 
   const user = userEvent.setup()
 
   await user.click(screen.getByRole('radio', { name: FEEDBACK.form.other }))
-  await user.type(screen.getByRole('searchbox'), 'poderoso chefao')
-  const pick = await screen.findByRole('button', {
-    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  await user.type(screen.getByRole('combobox'), 'poderoso chefao')
+  const pick = await screen.findByRole('option', {
+    name: /^O Poderoso Chefão/,
   })
   expect(screen.getByText('The Godfather')).toBeTruthy()
   await user.click(pick)

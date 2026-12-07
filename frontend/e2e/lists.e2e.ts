@@ -24,9 +24,9 @@ const donasOf = (project: string) =>
 
 /** Searches the Catálogo in the editor and puts the film in. */
 async function putIn(page: Page, query: string, title: RegExp) {
-  const field = page.getByRole('searchbox', { name: /Buscar no Catálogo/ })
+  const field = page.getByRole('combobox', { name: 'Filme para a Lista' })
   await field.fill(query)
-  await page.getByRole('button', { name: title }).click()
+  await page.getByRole('option', { name: title }).click()
 }
 
 /** The films of the editor, in order. */
@@ -47,15 +47,15 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await page.getByRole('link', { name: 'Suas Listas' }).click()
   await expect(page).toHaveURL(/\/listas$/)
   await page.getByRole('textbox', { name: 'Título' }).fill('Faróis e marés')
-  await page.getByRole('button', { name: 'Criar lista' }).click()
+  await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
   await expect(notice(page)).toHaveText('Lista criada.')
   const editor = page.url().split('?')[0]!
   const id = decodeURIComponent(editor.split('/').at(-1)!)
 
-  await putIn(page, 'Farol', /^Pôr O Farol de Areia/)
-  await putIn(page, 'Maré', /^Pôr Maré Baixa/)
-  await putIn(page, 'Cidade', /^Pôr Cidade de Vidro/)
+  await putIn(page, 'Farol', /^O Farol de Areia/)
+  await putIn(page, 'Maré', /^Maré Baixa/)
+  await putIn(page, 'Cidade', /^Cidade de Vidro/)
   await expect(editorFilms(page)).toHaveText([
     /O Farol de Areia/,
     /Maré Baixa/,

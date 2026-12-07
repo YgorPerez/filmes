@@ -131,12 +131,15 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   await page.goto(`/feedback/${id}`)
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
 
-  // "Usar" takes the film in place: its id goes in the field.
-  const field = page.getByLabel('Título ou ID do IMDb', { exact: false })
+  // The combobox takes the film in place (#924): its title shows, and the
+  // form sends its id.
+  const field = page.getByRole('combobox', { name: /^Título ou ID do IMDb/ })
   await page.getByLabel('Outro filme').check()
   await field.fill('fronteira (2012)')
-  await page.getByRole('button', { name: 'Usar Fronteira II (2012)' }).click()
-  await expect(field).toHaveValue('tt9001903')
+  await page.getByRole('option', { name: /^Fronteira II/ }).click()
+  await expect(page.locator('input[type="hidden"][name="busca"]')).toHaveValue(
+    'tt9001903',
+  )
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
 
   // A comment with no reaction is refused on top, in place, and the
@@ -152,7 +155,9 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   )
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
   await expect(page.getByLabel('Comentário: Teo')).toHaveValue('dormiu')
-  await expect(field).toHaveValue('tt9001903')
+  await expect(page.locator('input[type="hidden"][name="busca"]')).toHaveValue(
+    'tt9001903',
+  )
   await snap(page, info, 'feedback-recusa')
   expect(await stillOpen(id)).toBe(true)
 
