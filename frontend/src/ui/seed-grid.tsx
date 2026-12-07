@@ -111,9 +111,9 @@ function useLoaded(
   const picks = useEffectEvent(() => chosen.slice(0, 5).map((film) => film.id))
   useEffect(() => {
     if (key === '' || !near) return
-    let live = true
+    const stale = new AbortController()
     const show = (grid: Answered['grid']) => {
-      if (!live) return
+      if (stale.signal.aborted) return
       expanded.current = new Set()
       setAnswered({ key, grid })
     }
@@ -126,9 +126,7 @@ function useLoaded(
       })
       .then((answer) => show('tiles' in answer ? answer : 'refused'))
       .catch(() => show('refused'))
-    return () => {
-      live = false
-    }
+    return () => stale.abort()
   }, [key, loaders, near])
   const loaded = answered?.key === key ? answered.grid : null
   const setTiles = (tiles: (now: readonly GridTile[]) => GridTile[]) =>

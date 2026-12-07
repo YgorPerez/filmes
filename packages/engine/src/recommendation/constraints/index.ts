@@ -127,9 +127,7 @@ const AUTOMATIC = new Set(['out_of_session', 'exceptions'])
 
 /** `constraintLabel` for a summary of the request: null for a Restrição
  * the engine turned on by itself. */
-export const askedConstraintLabel = (
-  stored: StoredConstraint,
-): string | null =>
+export const askedConstraintLabel = (stored: StoredConstraint): string | null =>
   AUTOMATIC.has(stored.name) ? null : constraintLabel(stored)
 
 /** The stored Restrições of the current version, by name (the last one
