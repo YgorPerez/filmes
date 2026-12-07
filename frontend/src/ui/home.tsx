@@ -13,7 +13,8 @@ import { StaleSessions } from './stale-sessions'
 // the Dono asks for a film, her Prateleiras under it (#654), the latest
 // Sessão she was in with its pending Feedback (or, with none and no guide,
 // where it will show), her shows in progress (Continuar assistindo, #520),
-// and the setup guide while a step is pending. Before all, "Como foi?" for
+// and, for a new account, the setup guide while a step is pending: once she
+// has been in a Sessão, the home leaves it to Meu gosto (#972). Before all, "Como foi?" for
 // each open Sessão from before today (#546). No list of screens: the tabs
 // are the way to every other one (map #218).
 
@@ -44,7 +45,8 @@ export function Home({
   name?: ReactNode
 }) {
   const setup = home.setup
-  const guiding = setup !== null && isGuiding(setup)
+  // A Dono with a Sessão is past the start: the guide is for a new account.
+  const guiding = setup !== null && home.latest === null && isGuiding(setup)
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-2xl">
       <StaleSessions sessions={home.stale} today={home.today} back="/" />
@@ -72,7 +74,6 @@ export function Home({
           setup={setup}
           person={home.person}
           mcpUrl={home.mcpUrl}
-          fold={home.latest !== null}
           name={name}
         />
       )}

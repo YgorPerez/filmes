@@ -1053,9 +1053,9 @@ function Glance({
   // The count of her scale, as every screen says it (#923).
   const notes = page.progress?.rated ?? page.ratings?.length ?? 0
   const goal = page.progress?.needed
-  const said = tasteParts(page)
-    .filter(([id, , n]) => n > 0 && id !== 'perguntas')
-    .map(([, title, n]) => `${n} ${title}`)
+  const said = tasteParts(page).flatMap(([id, , n]) =>
+    n > 0 && id !== 'perguntas' ? [glance.saidPart(id, n)] : [],
+  )
   const connector = start?.setup?.steps.find((s) => s.step === 'connector')
   const [step, href] =
     pending > 0
