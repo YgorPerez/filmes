@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import type { QueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import {
   isReplyRefusal,
@@ -59,6 +60,7 @@ import {
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { SessionFrame } from './session-frame'
+import { sessionNoteQuery } from './session-queries'
 import { SESSIONS, spoken } from './sessions.copy'
 import { FilmTitle } from './kit/film-title'
 
@@ -827,6 +829,12 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
   const [sentReplies, setSentReplies] = useState(0)
   const [editing, setEditing] = useState(false)
   const [rejection, setRejection] = useState<Rejection | null>(null)
+  // The app's client, through the router (none in a piece's test).
+  const queryClient = (
+    useRouter({ warn: false })?.options.context as
+      | { queryClient?: QueryClient }
+      | undefined
+  )?.queryClient
   const post = useFetchForm((to) => {
     const url = new URL(to, window.location.origin)
     if (
@@ -841,6 +849,10 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
       return true
     }
     setRejection(null)
+    // The note the reply left (`?nota=`) is read beside the new Cartaz,
+    // not after it (#1041).
+    const note = url.searchParams.get('nota')
+    if (note) void queryClient?.prefetchQuery(sessionNoteQuery(note))
     const done = url.searchParams.get('feito')
     if (!billboard || (done !== 'regerada' && done !== 'anotada')) return false
     // The marks go once the new Cartaz is in: kept if it fails to load.

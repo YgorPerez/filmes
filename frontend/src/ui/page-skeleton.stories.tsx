@@ -48,4 +48,6 @@ export const Film: Story = { args: { shape: 'film' } }
 
 export const Person: Story = { args: { shape: 'person' } }
 
+export const Stats: Story = { args: { shape: 'stats' } }
+
 export const Text: Story = { args: { shape: 'text' } }

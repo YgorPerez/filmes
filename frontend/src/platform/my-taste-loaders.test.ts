@@ -100,10 +100,15 @@ beforeEach(() => {
 })
 
 describe('Meu gosto’s loader', () => {
-  const load = (tab: string, restaurar?: string) =>
+  const load = (
+    tab: string,
+    restaurar?: string,
+    { queryClient = new QueryClient(), cause = 'enter' } = {},
+  ) =>
     loaderOf(MyTaste)({
-      context: { owner: OWNER },
+      context: { owner: OWNER, queryClient },
       deps: { tab, restaurar },
+      cause,
     })
 
   it('reads the tab the address names, and the one its answer belongs to', () => {
@@ -160,6 +165,37 @@ describe('Meu gosto’s loader', () => {
       push: undefined,
     })
     expect(calls.list).not.toContain('trakt')
+  })
+})
+
+describe('Meu gosto’s tabs (#1041)', () => {
+  const load = (tab: string, queryClient: QueryClient, cause: string) =>
+    loaderOf(MyTaste)({
+      context: { owner: OWNER, queryClient },
+      deps: { tab },
+      cause,
+    })
+  const pageReads = () => calls.list.filter((call) => call.startsWith('page'))
+  // The app's client keeps a read a minute (`router.tsx`).
+  const appClient = () =>
+    new QueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } })
+
+  it('keeps her page and Moderação on a switch of tab, and reads them coming from another page', async () => {
+    const queryClient = appClient()
+    await load('gosto', queryClient, 'enter')
+    await load('conta', queryClient, 'stay')
+    expect(pageReads()).toHaveLength(1)
+    expect(calls.list.filter((call) => call === 'moderation')).toHaveLength(1)
+    await load('gosto', queryClient, 'enter')
+    expect(pageReads()).toHaveLength(2)
+  })
+
+  it('reads her page again on a switch after a post marked it stale', async () => {
+    const queryClient = appClient()
+    await load('gosto', queryClient, 'enter')
+    await queryClient.invalidateQueries({ refetchType: 'none' })
+    await load('conta', queryClient, 'stay')
+    expect(pageReads()).toHaveLength(2)
   })
 })
 
