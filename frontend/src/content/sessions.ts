@@ -161,6 +161,26 @@ export const readSessionPage = createServerFn({ method: 'GET' })
     return appCartazPage(data.session, data.note, context.owner.person)
   })
 
+/** What a reply or a form left for the Session's page under `?nota=`
+ * (`Notes`): its warnings, the acrescentar and what the reading made of
+ * it; null once the process forgot it. Apart from the page, so a post
+ * that lands on the page it was on only reads this (#1041). */
+export const readSessionNote = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(noteToken)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appNotes } = await import('#/platform/notes')
+    const note = appNotes().recall(data)
+    return note
+      ? {
+          warnings: note.warnings,
+          addition: note.addition,
+          ...(note.reading && { reading: note.reading }),
+        }
+      : null
+  })
+
 /** Surpreenda-me (#652): a film drawn from the open Session's list for
  * the logged-in Dono, without the films of `after`. */
 export const readSurprise = createServerFn({ method: 'GET' })

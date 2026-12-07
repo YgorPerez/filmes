@@ -23,7 +23,7 @@ import {
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { fromThisSite } from './same-site'
-import { resolveSessionLink } from './session-link'
+import { resolveSessionLink, type SessionLinkView } from './session-link'
 import { serverEnv } from './server-env'
 
 /** The Quem já viu? of Session `id`, by Presente; none when no one is
@@ -46,7 +46,16 @@ export async function linkSeenCheck(
   database: string,
 ): Promise<SeenCheckPerson | null> {
   const link = await resolveSessionLink(search, engine, database, null)
-  if (!link?.selected) return null
+  return link ? seenCheckOfLink(link, engine) : null
+}
+
+/** `linkSeenCheck` of a link already resolved (`resolveSessionLink`), so
+ * the link's page resolves it once (#1041). */
+export async function seenCheckOfLink(
+  link: Pick<SessionLinkView, 'session' | 'selected' | 'films'>,
+  engine: Engine,
+): Promise<SeenCheckPerson | null> {
+  if (!link.selected) return null
   const person = link.selected.person
   const people = await sessionSeenCheck(link.session, engine)
   const own = people.find((p) => p.person === person)
@@ -145,8 +154,9 @@ export async function linkSeenCheckAction(
 // --- the app's -----------------------------------------------------------------
 
 /** The Quem já viu? of the Presente the link chose, for the app. */
-export const appLinkSeenCheck = (search: SessionLinkSearch) =>
-  linkSeenCheck(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+/** `seenCheckOfLink` for the app. */
+export const appSeenCheckOfLink = (link: SessionLinkView) =>
+  seenCheckOfLink(link, appEngine())
 
 /** The route of the Dono's marks, for the app. */
 export const serveSeenCheck = async (request: Request, id: string) => {

@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
-import { readMyModeration } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
 import {
   MY_TASTE_TABS,
@@ -14,7 +13,7 @@ import { readMyPrograms } from '#/content/programs-page'
 import { readPushSettings } from '#/content/push'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
-import { readMyStart, readPersonPage, readShows } from '#/content/people'
+import { readMyStart, readShows } from '#/content/people'
 import { profileNotice, readProfileSwitch } from '#/content/profile'
 import { readStremioPanel } from '#/content/stremio-page'
 import { readTraktPage } from '#/content/trakt'
@@ -29,6 +28,8 @@ import { PersonScreen } from '#/ui/person'
 import { ProfileSwitch } from '#/ui/profile-switch'
 import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
+import { myModerationQuery, myPageQuery } from '#/ui/my-taste-queries'
+import { MY_TASTE } from '#/content/paths'
 import { pendingShape } from '#/ui/page-skeleton'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218), in four tabs
@@ -112,11 +113,21 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     tab: myTasteTab(search),
     restaurar: search.restaurar,
   }),
-  loader: async ({ context, deps }) => {
+  // A switch of tab (`stay`, or its preload from Meu gosto itself) keeps
+  // her page and Moderação from the query cache, which a post marks
+  // stale; coming from another page reads them again (#1041).
+  loader: async ({ context, deps, cause }) => {
     const person = context.owner.person
+    const { queryClient } = context
+    const switching =
+      cause === 'stay' ||
+      (cause === 'preload' &&
+        typeof window !== 'undefined' &&
+        window.location.pathname === MY_TASTE)
+    const fresh = switching ? {} : { staleTime: 0 }
     const [page, moderation, tab] = await Promise.all([
-      readPersonPage({ data: person }),
-      readMyModeration(),
+      queryClient.fetchQuery({ ...myPageQuery(person), ...fresh }),
+      queryClient.fetchQuery({ ...myModerationQuery(), ...fresh }),
       loadTab(deps.tab, person, deps.restaurar),
     ])
     return { page, moderation, ...tab }

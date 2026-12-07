@@ -1,4 +1,9 @@
-import { readGallery, readRatingMode } from '#/content/gallery'
+import { queryOptions } from '@tanstack/react-query'
+import {
+  readGallery,
+  readNominationSessions,
+  readRatingMode,
+} from '#/content/gallery'
 import type { RatingModeSearch } from '#/content/gallery-rating'
 import type { GallerySearch } from '#/content/gallery-search'
 import type { GalleryPage, GalleryView } from '#/platform/gallery'
@@ -16,6 +21,16 @@ export const galleryQuery = (search: GallerySearch) =>
     (cursor) => readGallery({ data: { search, cursor } }),
     (page: GalleryPage) => page.next,
   )
+
+/** The open Sessions she may nominate a film to (#506), read after the
+ * grid is on the screen (#1041): only the poster's menu with the
+ * JavaScript offers them, so the page never waits for them. */
+export const nominationSessionsQuery = () =>
+  queryOptions({
+    queryKey: ['galeria', 'indicar'],
+    queryFn: () => readNominationSessions(),
+    staleTime: 60_000,
+  })
 
 /** The rating mode of `search` (#569), a page at a time: each page says
  * whose taste again, and holds a page of the Galeria. */

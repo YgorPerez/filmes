@@ -9,7 +9,9 @@ import { YEAR_IN_REVIEW } from './year-in-review.copy'
 // offer (#624) leads to it under the tabs; in the app every year tab does,
 // since the Retrospectiva of a year not offered yet says when it opens, and
 // "Tudo" leads to the latest one on offer (#927). The kind switch (#629)
-// sits above them. On her Perfil (#627) the links are the public ones.
+// sits above them. On her Perfil (#627) the links are the public ones. With
+// the JavaScript, the router opens a tab in place, read ahead when the
+// finger goes down on it (`data-route`, #1041).
 
 /** Where a tab and a Retrospectiva lead. */
 export interface StatsLinks {
@@ -43,6 +45,7 @@ export function StatsKindTabs({
         <a
           key={kind}
           href={href(kind)}
+          data-route
           aria-current={kind === current ? 'page' : undefined}
           className={TAB}
         >
@@ -102,6 +105,7 @@ export function StatsYearTabs({
           <a
             key={year ?? 'all'}
             href={links.stats(slug, year, kind)}
+            data-route
             aria-current={year === current ? 'page' : undefined}
             className={TAB}
           >
