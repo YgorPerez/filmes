@@ -1,0 +1,251 @@
+/* The redesign's design system (#986, map #985): "Sala de cinema". The
+ * tokens of DESIGN.md, as a second Tailwind theme beside the old one
+ * (`ui/tokens.css`): the new names do not collide with the old, so the
+ * screens move to them ticket by ticket, and the old theme goes when the
+ * last screen has moved.
+ *
+ * Light is the foyer at a matinee; dark is the room with the lights down,
+ * where the app is used most (the sofa, at night). The same roles in both:
+ * `brand` is the velvet seat, `mark` the aisle light. */
+
+@theme static {
+  /* Neutrals: the room. */
+  --color-canvas: #f6f3f4;
+  --color-raised: #ffffff;
+  --color-sunken: #ece6e9;
+  /* What is lifted off the sunken tone: the chosen segment. */
+  --color-lifted: #ffffff;
+  --color-fg: #1a1216;
+  --color-fg-2: #5e5259;
+  --color-line: #ddd4d9;
+  /* A mark that must be seen and is not text (an empty seat's outline, a
+   * slider's track): 3:1 or more on `raised` and `canvas`. */
+  --color-line-strong: #8a7c84;
+  /* The velvet seat: the one primary action, the current tab, an included
+   * chip. Text on it is `on-brand`. */
+  --color-brand: #a80f3a;
+  --color-on-brand: #ffffff;
+  /* The brand as text or icon on the canvas (a link, a count). */
+  --color-brand-ink: #a80f3a;
+  /* The seat's tint: a selected row, the active filter band. */
+  --color-brand-tint: #f8e3e9;
+  /* The aisle light: what the app thinks of a film (a predicted Nota, the
+   * Escolha do app seal, "novo"). Text on it is `on-mark`. */
+  --color-mark: #f0a020;
+  --color-on-mark: #1a1216;
+  --color-mark-ink: #875000;
+  /* A taken seat: an excluded chip. Text on it is `on-excluded`. */
+  --color-excluded: #1a1216;
+  --color-on-excluded: #f6f3f4;
+  --color-error: #b4231b;
+  --color-ok: #1c7a46;
+  /* The dimmed house lights behind a sheet. */
+  --color-scrim: rgb(19 12 16 / 0.62);
+
+  /* One family (Archivo, variable in weight and width): the width axis
+   * carries the hierarchy, condensed for titles, normal for reading. */
+  --font-ui: Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* The type scale, 390px first. */
+  --text-display: 34px;
+  --text-display--line-height: 1.04;
+  --text-display--font-weight: 800;
+  --text-display--letter-spacing: -0.01em;
+  --text-title-l: 26px;
+  --text-title-l--line-height: 1.1;
+  --text-title-l--font-weight: 760;
+  --text-title-m: 20px;
+  --text-title-m--line-height: 1.2;
+  --text-title-m--font-weight: 700;
+  --text-title-s: 16px;
+  --text-title-s--line-height: 1.25;
+  --text-title-s--font-weight: 650;
+  --text-body-l: 17px;
+  --text-body-l--line-height: 1.5;
+  --text-body-l--font-weight: 400;
+  --text-body-m: 15px;
+  --text-body-m--line-height: 1.45;
+  --text-body-m--font-weight: 400;
+  --text-control-m: 15px;
+  --text-control-m--line-height: 1.1;
+  --text-control-m--font-weight: 620;
+  --text-control-s: 14px;
+  --text-control-s--line-height: 1.1;
+  --text-control-s--font-weight: 580;
+  --text-caption: 12.5px;
+  --text-caption--line-height: 1.3;
+  --text-caption--font-weight: 500;
+  --text-overline: 11.5px;
+  --text-overline--line-height: 1.2;
+  --text-overline--font-weight: 650;
+  --text-overline--letter-spacing: 0.04em;
+  /* A tab's name under its icon, on the phone. */
+  --text-tab-label: 11.5px;
+  --text-tab-label--line-height: 1.2;
+  --text-tab-label--font-weight: 600;
+  /* The film's title from 900px. */
+  --text-display-wide: 48px;
+  --text-display-wide--line-height: 1.02;
+  --text-display-wide--font-weight: 800;
+  --text-display-wide--letter-spacing: -0.01em;
+  /* The title written on a poster-less poster. */
+  --text-poster-title: 15px;
+  --text-poster-title--line-height: 1.05;
+  --text-poster-title--font-weight: 780;
+  --text-poster-title--letter-spacing: -0.01em;
+
+  /* The phone's safe area under the bars, and the room the page leaves
+   * under itself for the tab bar. */
+  --spacing-safe-bottom: env(safe-area-inset-bottom);
+  --spacing-sheet-foot: max(12px, env(safe-area-inset-bottom));
+  --spacing-tab-room: calc(88px + env(safe-area-inset-bottom));
+  /* A toast rides over the tab bar. */
+  --spacing-toast-lift: calc(72px + env(safe-area-inset-bottom));
+
+  /* Radius: `seat` is the chip's shape, rounder on top like a seat back. */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-seat-top: 12px;
+  --radius-seat-bottom: 5px;
+
+  /* Motion: one curve, three lengths. */
+  --ease-house: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-pulse-soft: pulse-soft 1.4s ease-in-out infinite;
+  @keyframes pulse-soft {
+    50% {
+      opacity: 0.55;
+    }
+  }
+}
+
+:root,
+[data-theme='dark'] {
+  @variant theme-dark {
+    --color-canvas: #130c10;
+    --color-raised: #1d151a;
+    --color-sunken: #2a1f25;
+    --color-lifted: #46363f;
+    --color-fg: #f6eff2;
+    --color-fg-2: #b9abb2;
+    --color-line: #382a32;
+    --color-line-strong: #7e6d76;
+    --color-brand: #d42855;
+    --color-on-brand: #ffffff;
+    --color-brand-ink: #ff6f91;
+    --color-brand-tint: #3a1724;
+    --color-mark: #ffb547;
+    --color-on-mark: #130c10;
+    --color-mark-ink: #ffb547;
+    --color-excluded: #f6eff2;
+    --color-on-excluded: #130c10;
+    --color-error: #ff8a7a;
+    --color-ok: #6fd39a;
+    --color-scrim: rgb(0 0 0 / 0.7);
+  }
+}
+
+/* A light island in a dark page (a story's light frame, a light sheet on
+ * the dark Cartaz): the light values again, under `data-theme="light"`. */
+[data-theme='light'] {
+  --color-canvas: #f6f3f4;
+  --color-raised: #ffffff;
+  --color-sunken: #ece6e9;
+  /* What is lifted off the sunken tone: the chosen segment. */
+  --color-lifted: #ffffff;
+  --color-fg: #1a1216;
+  --color-fg-2: #5e5259;
+  --color-line: #ddd4d9;
+  --color-line-strong: #8a7c84;
+  --color-brand: #a80f3a;
+  --color-on-brand: #ffffff;
+  --color-brand-ink: #a80f3a;
+  --color-brand-tint: #f8e3e9;
+  --color-mark: #f0a020;
+  --color-on-mark: #1a1216;
+  --color-mark-ink: #875000;
+  --color-excluded: #1a1216;
+  --color-on-excluded: #f6f3f4;
+  --color-error: #b4231b;
+  --color-ok: #1c7a46;
+  --color-scrim: rgb(19 12 16 / 0.62);
+}
+
+/* The house lights: durations named once, read by the pieces. */
+:root {
+  --duration-state: 120ms;
+  --duration-sheet: 260ms;
+  --duration-lights: 360ms;
+}
+
+/* The sheet's one authored moment (`ds/sheet.tsx`): it rises while the
+ * house lights go down behind it, and both reverse on close. From 900px the
+ * full sheet slides in from the right. Reduced motion: it just appears. */
+.ds-sheet {
+  translate: 0 100%;
+  transition:
+    translate var(--duration-sheet) var(--ease-house),
+    overlay var(--duration-sheet) allow-discrete,
+    display var(--duration-sheet) allow-discrete;
+}
+.ds-sheet[open] {
+  translate: 0 0;
+}
+@starting-style {
+  .ds-sheet[open] {
+    translate: 0 100%;
+  }
+}
+@media (min-width: 900px) {
+  .ds-sheet[data-size='full'] {
+    translate: 100% 0;
+  }
+  .ds-sheet[data-size='full'][open] {
+    translate: 0 0;
+  }
+  @starting-style {
+    .ds-sheet[data-size='full'][open] {
+      translate: 100% 0;
+    }
+  }
+}
+.ds-sheet::backdrop {
+  background-color: transparent;
+  transition:
+    background-color var(--duration-lights) var(--ease-house),
+    overlay var(--duration-lights) allow-discrete,
+    display var(--duration-lights) allow-discrete;
+}
+.ds-sheet[open]::backdrop {
+  background-color: var(--color-scrim);
+}
+@starting-style {
+  .ds-sheet[open]::backdrop {
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-sheet,
+  .ds-sheet::backdrop {
+    transition: none;
+  }
+}
+
+/* A toast comes up a little as it appears (`ds/toast.tsx`). */
+.ds-toast {
+  transition:
+    translate var(--duration-sheet) var(--ease-house),
+    opacity var(--duration-sheet) var(--ease-house);
+}
+@starting-style {
+  .ds-toast {
+    translate: 0 8px;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-toast {
+    transition: none;
+  }
+}

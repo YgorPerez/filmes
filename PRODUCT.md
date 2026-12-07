@@ -76,7 +76,7 @@ Cada linha de "Por que cada um vai gostar" aponta para um Fato guardado, com Fon
 
 - O Cartaz de hoje, em HTML para o T3 Code: `filmes/cartaz/__init__.py`, `cartaz.css` e `cartaz.js`. Ele segue as variáveis de tema do T3 (claro e escuro) e não tem identidade própria.
 - Capas, títulos em português e sinopses vêm do TMDB; nota e votos, do IMDb. A fixture (`tests/fixture/`) tem filmes, Pessoas e respostas gravadas fictícios, bons para Storybook e testes.
-- Três protótipos de direção visual do #141 em `prototypes/` (Letreiro de rua, Locadora de bairro, Catálogo da Mostra), cada um com o Cartaz (web, Claude inline e tela cheia) e a home nos 3 estados do guia. O Dono escolheu a **Locadora de bairro** no #142; ela é o mundo de `DESIGN.md`, e os outros dois ficam como histórico.
+- Três protótipos de direção visual do #141 em `prototypes/` (Letreiro de rua, Locadora de bairro, Catálogo da Mostra), cada um com o Cartaz (web, Claude inline e tela cheia) e a home nos 3 estados do guia. O Dono escolheu a **Locadora de bairro** no #142; ela foi o mundo do app até o redesenho do mapa #985, que a troca pela **Sala de cinema** do #986 (`DESIGN.md`, ADR 0013); a descrição dela fica em `docs/design/locadora-de-bairro.md` enquanto houver tela nela, e os outros dois ficam como histórico.
 - Não há logo, marca, depoimentos nem métricas de uso. Nada disso pode ser inventado.
 
 ## Product Principles

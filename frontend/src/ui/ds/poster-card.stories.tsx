@@ -1,0 +1,49 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { PosterCard, PosterCardSkeleton } from './poster-card'
+import { SAMPLE_FILMS } from './sample-films'
+import { dark, light } from './theme-frame'
+
+const meta = {
+  title: 'Design system/Poster card',
+  parameters: { axe: true, tapTargets: true },
+  component: PosterCard,
+  args: { film: SAMPLE_FILMS[2]!, href: '#filme', className: 'w-[120px]' },
+  decorators: [light],
+} satisfies Meta<typeof PosterCard>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Card: Story = {
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole('link')
+    await expect(card).toHaveTextContent('Ainda Estou Aqui')
+    await expect(card).toHaveTextContent('8,9 previsto para você')
+  },
+}
+
+export const WithSeal: Story = { args: { seal: 'Escolha do app' } }
+
+export const LongTitle: Story = { args: { film: SAMPLE_FILMS[12]! } }
+
+/** Three across, as the grid at 390px, and their skeletons. */
+export const GridDark: Story = {
+  decorators: [dark],
+  render: () => (
+    <div className="grid grid-cols-3 gap-x-3 gap-y-5">
+      {SAMPLE_FILMS.slice(0, 3).map((film, i) => (
+        <PosterCard
+          key={film.id}
+          film={film}
+          href="#"
+          seal={i === 0 ? 'Novo' : undefined}
+        />
+      ))}
+      <PosterCardSkeleton />
+      <PosterCardSkeleton />
+      <PosterCardSkeleton />
+    </div>
+  ),
+}
