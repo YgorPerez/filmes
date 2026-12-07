@@ -29,7 +29,8 @@ const entry = (
 
 const meta = {
   component: ProfileScreen,
-  parameters: { layout: 'fullscreen' },
+  // Each link and button a finger can hit (#922).
+  parameters: { layout: 'fullscreen', tapTargets: true },
   args: {
     profile: {
       handle: 'ana',

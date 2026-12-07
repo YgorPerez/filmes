@@ -7,7 +7,9 @@ const tasteOf = (self: boolean) => (self ? 'o seu gosto' : 'o gosto dela')
 
 export const GALLERY_RATING = {
   title: 'Avaliar filmes',
-  lead: 'Os filmes mais votados que ainda não foram vistos. Toque numa capa e dê a nota: as teclas 1 a 9, e 0 para 10.',
+  lead: 'Os filmes mais votados que ainda não foram vistos. Toque numa capa e dê a nota.',
+  /** Only where there is a keyboard (#922). */
+  keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
   as: (name: string, self: boolean) =>
     self ? 'Avaliando o seu gosto' : `Avaliando como ${name}`,
   progress: (rated: number, needed: number, self: boolean) =>
