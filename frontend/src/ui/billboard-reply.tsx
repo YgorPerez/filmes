@@ -15,10 +15,21 @@ import { Option } from './kit/option'
 
 const { reply } = BILLBOARD
 
-/** Enviar: the form's submit. */
-function SendButton({ sending = false }: { sending?: boolean }) {
+/** Enviar: the form's submit, disabled until something is marked
+ * (#934). */
+function SendButton({
+  sending = false,
+  ready,
+}: {
+  sending?: boolean
+  ready: boolean
+}) {
   return (
-    <button type="submit" className={buttonVariants({ className: 'shrink-0' })}>
+    <button
+      type="submit"
+      disabled={!ready && !sending}
+      className={buttonVariants({ className: 'shrink-0' })}
+    >
       {sending ? reply.sending : reply.send}
     </button>
   )
@@ -114,7 +125,7 @@ export function ReplyBox({
     >
       {/* Visible, at the step of a page's titles: it sits among the film
           titles, and must not read below them (#277). */}
-      <h2 id="responder" className="font-display text-page-title">
+      <h2 id="responder" className="scroll-mt-24 font-display text-page-title">
         {reply.title}
       </h2>
       <label className="flex flex-col gap-xs">
@@ -219,6 +230,8 @@ type ReplyBarProps = {
   /** The acrescentar's words the reading did not take: the bar asks
    * whether to send it as it is (#272). */
   unread?: Unread
+  /** Something is marked: Enviar is on (#934). */
+  ready?: boolean
 }
 
 /** The bar with what was marked, the status line and Enviar. It sticks
@@ -231,6 +244,7 @@ export function ReplyBar({
   message,
   sending,
   unread,
+  ready = true,
 }: ReplyBarProps) {
   return (
     <section
@@ -243,7 +257,7 @@ export function ReplyBar({
       ) : (
         <div className="flex items-center justify-between gap-md">
           <Marked summary={summary} moods={moods} panel={panel} />
-          <SendButton sending={sending} />
+          <SendButton sending={sending} ready={ready} />
         </div>
       )}
       <Status message={message} />

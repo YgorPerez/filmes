@@ -76,19 +76,24 @@ function QueueForm({
  * the link as a last resort, and the reasons to take a film out. What the
  * last decision did names the film, with Desfazer. `queue` is null when
  * the engine cannot run here. `from`, the Pessoa whose import sent her
- * here, takes the back pill to that import ("Importar · Olga", #274). */
+ * here, takes the back pill to that import ("Importar · Olga", #274).
+ * Each card says the Nota the file gave, and whose taste it goes to, "seu"
+ * for `viewer` (#932). */
 export function QueueScreen({
   queue,
   done,
   refusal,
   search,
   from,
+  viewer,
 }: {
   queue: QueuePage | null
   done?: QueueDoneView
   refusal?: QueueRefusal
   search?: QueueSearchView
   from?: string
+  /** The logged-in Pessoa's slug: her taste is "seu gosto" (#932). */
+  viewer?: string
 }) {
   const { feedback, onAnswer } = usePostedFeedback()
   const fromName = from === undefined ? undefined : queue?.names[from]
@@ -110,7 +115,7 @@ export function QueueScreen({
           {!queue ? (
             <Alert>{QUEUE.unavailable}</Alert>
           ) : (
-            <Waiting queue={queue} search={search} />
+            <Waiting queue={queue} search={search} viewer={viewer} />
           )}
         </ImportsFrame>
       </PostAnswers>
@@ -122,9 +127,11 @@ export function QueueScreen({
 function Waiting({
   queue,
   search,
+  viewer,
 }: {
   queue: QueuePage
   search?: QueueSearchView
+  viewer?: string
 }) {
   return (
     <>
@@ -138,6 +145,7 @@ function Waiting({
                 key={item.id}
                 item={item}
                 names={queue.names}
+                viewer={viewer}
                 search={search?.item === item.id ? search.answer : null}
                 first={item.id === firstSuggested(queue)}
               />
@@ -220,14 +228,48 @@ function BlankTape({ title }: { title: string }) {
   )
 }
 
+/** The Nota each file gave the film (#932): "Nota 8 no Letterboxd" when
+ * it is one Pessoa's, else each with her name, "Você" for the viewer. */
+function Ratings({
+  item,
+  names,
+  viewer,
+}: {
+  item: QueueEntry
+  names: Record<string, string>
+  viewer?: string
+}) {
+  if (item.ratings.length === 0) return null
+  const one = item.people.length === 1
+  return (
+    <ul className="flex flex-col font-display text-row-title">
+      {item.ratings.map(({ person, rating, source }) => (
+        <li key={person}>
+          {QUEUE.rating(
+            rating,
+            source,
+            one
+              ? null
+              : person === viewer
+                ? QUEUE.you
+                : (names[person] ?? person),
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Card({
   item,
   names,
+  viewer,
   search,
   first,
 }: {
   item: QueueEntry
   names: Record<string, string>
+  viewer?: string
   search: SearchAnswer | null
   /** The first card with suggestions: its first one is the one orange
    * button (#274). */
@@ -248,8 +290,14 @@ function Card({
               {title}
             </h2>
             <p className="text-meta text-ink-2">{item.reason}</p>
+            <Ratings item={item} names={names} viewer={viewer} />
             <p className="text-meta">
-              {QUEUE.stake(item.people.map((p) => names[p] ?? p))}
+              {QUEUE.stake(
+                item.people
+                  .filter((p) => p !== viewer)
+                  .map((p) => names[p] ?? p),
+                viewer !== undefined && item.people.includes(viewer),
+              )}
             </p>
           </div>
         </div>
@@ -535,21 +583,33 @@ function Discard({ id, title }: { id: string; title: string }) {
       {(busy) => (
         <>
           <span className="font-display text-field-label">{QUEUE.discard}</span>
-          <span className="flex flex-wrap gap-xs">
-            {QUEUE.reasons.map(({ value, label }) => (
-              <Button
+          <p className="text-meta text-ink-2">{QUEUE.discardLead}</p>
+          <ul className="flex flex-col gap-sm">
+            {QUEUE.reasons.map(({ value, label, hint }) => (
+              <li
                 key={value}
-                type="submit"
-                name="motivo"
-                value={value}
-                variant="option"
-                disabled={busy}
-                aria-label={QUEUE.reasonLabel(label, title)}
+                className="flex flex-wrap items-center gap-x-md gap-y-2xs"
               >
-                {busy ? QUEUE.busy.discard : label}
-              </Button>
+                <Button
+                  type="submit"
+                  name="motivo"
+                  value={value}
+                  variant="option"
+                  disabled={busy}
+                  aria-label={QUEUE.reasonLabel(label, title)}
+                  aria-describedby={`${id}-${value === 'ignorar' ? 'ignorar' : 'nao-filme'}`}
+                >
+                  {busy ? QUEUE.busy.discard : label}
+                </Button>
+                <span
+                  id={`${id}-${value === 'ignorar' ? 'ignorar' : 'nao-filme'}`}
+                  className="min-w-0 flex-1 basis-48 text-meta text-ink-2"
+                >
+                  {hint}
+                </span>
+              </li>
             ))}
-          </span>
+          </ul>
         </>
       )}
     </QueueForm>

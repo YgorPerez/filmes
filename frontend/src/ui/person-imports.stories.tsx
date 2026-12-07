@@ -193,17 +193,22 @@ type Story = StoryObj<typeof meta>
 
 export const WithImports: Story = {
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
     await expect(
-      within(canvasElement).getByRole('heading', {
+      canvas.getByRole('heading', {
         level: 1,
         name: PERSON_IMPORTS.title('Quim', false),
       }),
+    ).toBeVisible()
+    // After the first import the other sites stay in sight (#932).
+    await expect(
+      canvas.getByRole('heading', { name: PERSON_IMPORTS.other.title }),
     ).toBeVisible()
   },
 }
 
 /** Her own page with Trakt on the site and not connected: the way to
- * connect stays in what came in, though the forms fold away (#274). */
+ * connect stays in what came in too (#274). */
 export const Own: Story = {
   args: {
     slug: 'quim',

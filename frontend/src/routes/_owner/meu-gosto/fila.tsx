@@ -21,8 +21,10 @@ function QueueRoute() {
   const { feito, erro, resolvidos, restam, item, titulo, para, de } =
     Route.useSearch()
   const { queue, search } = Route.useLoaderData()
+  const { owner } = Route.useRouteContext()
   return (
     <QueueScreen
+      viewer={owner.person}
       queue={queue}
       done={
         feito && {

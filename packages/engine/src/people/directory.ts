@@ -17,7 +17,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { num, text } from '../sqlite/row.ts'
+import { text } from '../sqlite/row.ts'
 import { yamlToJson } from '../data/yaml.ts'
 import {
   readAnySession,
@@ -38,7 +38,8 @@ import { displayTitleSql } from '../catalog/title.ts'
 /** How much the filmes knows of one Pessoa, for the list's rows. */
 export interface PersonCounts {
   readonly person: string
-  /** Her Notas in force; null without a database. */
+  /** Her Notas on her scale (`ownRatingCount`), the one count every
+   * screen shows (#923); null without a database. */
   readonly ratings: number | null
   readonly vetoes: number
   /** Fewer Notas on her scale than `[rating_percentile] min_ratings`:
@@ -69,23 +70,13 @@ export const peopleCounts: Effect.Effect<
 > = Effect.gen(function* () {
   const people = yield* readVisiblePeople
   const { weights } = yield* Environment
-  const counts = yield* readIfBuilt((db) =>
-    Effect.all({
-      ratings: Effect.map(
-        db.all(
-          'SELECT pessoa, COUNT(*) AS n FROM notas_vigentes GROUP BY pessoa',
-        ),
-        (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])),
-      ),
-      own: ownRatingCounts(db),
-    }),
-  )
+  const counts = yield* readIfBuilt((db) => ownRatingCounts(db))
   const needed = weights.rating_percentile.min_ratings
   return people.map((p) => ({
     person: p.slug,
-    ratings: counts === null ? null : (counts.ratings.get(p.slug) ?? 0),
+    ratings: counts === null ? null : (counts.get(p.slug) ?? 0),
     vetoes: p.vetoes.length,
-    fewRatings: counts === null ? null : (counts.own.get(p.slug) ?? 0) < needed,
+    fewRatings: counts === null ? null : (counts.get(p.slug) ?? 0) < needed,
   }))
 })
 

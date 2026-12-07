@@ -72,7 +72,7 @@ export const WithDefaults: Story = {
 
 /** With the Lista da Casa between the members and the folds (#502). */
 export const WithList: Story = {
-  args: { list: { section: LIST_SECTION, query: '' } },
+  args: { list: { section: LIST_SECTION } },
 }
 
 /** The Casa's Estatísticas (#626) after its Sessões. */

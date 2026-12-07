@@ -36,6 +36,8 @@ export type LatestSession = SessionItem
 export type SetupView = {
   steps: SetupStepView[]
   ratings: number
+  /** `[rating_percentile] min_ratings`, the one goal of Notas (#923). */
+  needed: number
   fewRatings: boolean
 }
 
@@ -99,6 +101,7 @@ async function startData(
     setup: guide && {
       steps: guide.steps.map((s) => ({ ...s })),
       ratings: guide.ratings,
+      needed: guide.needed,
       fewRatings: guide.fewRatings,
     },
     mcpUrl: origin === undefined ? null : `${origin}/mcp`,

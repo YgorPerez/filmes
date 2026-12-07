@@ -11,6 +11,8 @@ import {
 
 const meta = {
   component: Releases,
+  // Each link and button a finger can hit (#922).
+  parameters: { tapTargets: true },
   args: { page: RELEASES_BOTH, order: 'data' },
 } satisfies Meta<typeof Releases>
 

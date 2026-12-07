@@ -125,6 +125,15 @@ describe('the Nova Sessão form, what it posts', () => {
     ).toBe(true)
   })
 
+  it('starts on Série from a show page’s "Nova Sessão parecida com esta" (#930)', () => {
+    render(<NewSession options={OPTIONS} similar="tt9050703" kind="show" />)
+
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: copy.kinds.serie })
+        .checked,
+    ).toBe(true)
+  })
+
   it('posts the Presentes, the Regra, the Climas and every Restrição', async () => {
     const { user, form } = show()
     await user.click(screen.getByRole('checkbox', { name: 'Iara' }))
@@ -135,7 +144,7 @@ describe('the Nova Sessão form, what it posts', () => {
       'iara',
     )
     await user.click(
-      within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
+      within(screen.getByRole('region', { name: copy.moods })).getByRole(
         'checkbox',
         { name: 'pra rir' },
       ),
@@ -387,42 +396,51 @@ it('posts the step the Dono moved a slider to', () => {
   })
 })
 
-it('reads each step by its label, the default marked', () => {
+it('reads each step by its label, the default marked, and never a number (#933)', () => {
   show()
-  expect(slider().getAttribute('aria-valuetext')).toBe('Tanto faz')
+  expect(slider().getAttribute('aria-valuetext')).toBe(
+    `Tanto faz, ${DJ_PANEL.defaultStep}`,
+  )
   fireEvent.change(slider(), { target: { value: '5' } })
   expect(slider().getAttribute('aria-valuetext')).toBe('Bem desconhecido')
+  const panel = document.getElementById('painel')
+  expect(panel?.textContent).not.toMatch(/[+−]\d/u)
 })
 
-it('sums up the steps off the default and the Climas above Recomendar', async () => {
+/** What "Ajustar o Painel" says beside it. */
+const panelLine = () =>
+  screen.getByRole('link', { name: DJ_PANEL.adjust }).nextElementSibling
+    ?.textContent
+
+it('puts the Climas on the page, with "Ajustar o Painel" and the steps off the default beside it (#933)', async () => {
   const { user } = show()
-  const line = () => screen.getByRole('link', { name: /^Painel:/u }).textContent
-  expect(line()).toBe(DJ_PANEL.allDefault)
+  const climas = screen.getByRole('region', { name: copy.moods })
+  expect(
+    within(climas).getByRole('link', { name: DJ_PANEL.adjust }),
+  ).toBeTruthy()
+  expect(panelLine()).toBe(DJ_PANEL.allDefault)
   fireEvent.change(slider(), { target: { value: '4' } })
-  await user.click(
-    within(screen.getByRole('group', { name: DJ_PANEL.moods })).getByRole(
-      'checkbox',
-      { name: 'leve' },
-    ),
-  )
-  expect(line()).toBe('Desconhecido · leve')
+  await user.click(within(climas).getByRole('checkbox', { name: 'leve' }))
+  expect(panelLine()).toBe('Desconhecido')
+  // The night on the bar by Recomendar names the Climas.
+  expect(document.body.textContent).toContain('leve')
 })
 
-it('shows conhecido and desconhecido as the two ends of the slider', async () => {
-  const { user, form } = show()
-  const chips = screen.getByRole('group', { name: DJ_PANEL.moods })
-  expect(within(chips).queryByRole('checkbox', { name: 'conhecido' })).toBe(
-    null,
+it('has no chip for conhecido or desconhecido, the slider’s steps (#933)', () => {
+  render(
+    <NewSession
+      options={OPTIONS}
+      draft={{
+        fields: { attendees: ['bruno'], moods: ['desconhecido'] },
+        reading: null,
+      }}
+    />,
   )
-  await user.click(screen.getByRole('button', { name: 'desconhecido' }))
+  for (const mood of ['conhecido', 'desconhecido']) {
+    expect(screen.queryByRole('checkbox', { name: mood })).toBeNull()
+    expect(screen.queryByRole('button', { name: mood })).toBeNull()
+  }
   expect(slider()).toHaveProperty('value', '4')
-  await user.click(screen.getByRole('button', { name: 'conhecido' }))
-  expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 2 } } })
-  // Pressed again, the end lets go: the slider is back at its default.
-  await user.click(screen.getByRole('button', { name: 'conhecido' }))
-  expect(posted(form)).toEqual({
-    ok: { attendees: ['bruno'], rule: 'default', moods: [] },
-  })
 })
 
 it('starts at the step a Clima of the draft names, and at the draft’s panel', () => {
@@ -817,7 +835,7 @@ describe('the bar by Recomendar (#272)', () => {
     showDraft(DRAFT)
     const bar = screen.getByText(/nada lento/u)
     expect(bar.textContent).toBe(
-      'Iara · até 2h · nada lento · nada violento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
+      'Iara · leve · até 2h · nada lento · nada violento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
     )
     const user = userEvent.setup()
     await user.click(noMood('pra rir'))
@@ -970,13 +988,22 @@ describe('today’s open Session (#548)', () => {
     ],
   }
 
-  it('offers to continue in it, or to open another', () => {
+  it('asks to continue in it or open another only once the Dono presses Recomendar (#933)', async () => {
     render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
-    expect(screen.getByText(copy.today(['Iara']))).toBeTruthy()
+    const user = userEvent.setup()
+    expect(screen.queryByText(copy.today(['Iara']))).toBeNull()
+    expect(screen.queryByRole('button', { name: copy.another })).toBeNull()
+    await user.click(screen.getByRole('button', { name: copy.submit }))
+    expect(screen.getByRole('alert').textContent).toContain(
+      copy.today(['Iara']),
+    )
     const go = screen.getByRole('button', { name: copy.continueToday })
     expect(go.getAttribute('name')).toBe('continuar')
     expect(go.getAttribute('value')).toBe(TODAY.id)
-    expect(screen.getByRole('button', { name: copy.another })).toBeTruthy()
+    // "Abrir outra" is no submit of its own: it sends the form pressed.
+    expect(
+      screen.getByRole('button', { name: copy.another }).getAttribute('type'),
+    ).toBe('button')
     expect(screen.queryByRole('button', { name: copy.submit })).toBeNull()
   })
 

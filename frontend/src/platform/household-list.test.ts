@@ -50,7 +50,7 @@ const listed = (fixture: Fixture) =>
     .then((list) => list.films.map((f) => f.film))
 
 describe('the Lista da Casa section of the Casa page', () => {
-  it('reads the list and, when asked, the Catálogo search', async () => {
+  it('reads the list', async () => {
     const fixture = useFixture()
     await fixture.ok(
       addToHouseholdList({ household: CASA, film: JARDIM }),
@@ -58,12 +58,9 @@ describe('the Lista da Casa section of the Casa page', () => {
       { owner: 'bruno' },
     )
     const engine = engineFor(fixture)
-    const plain = await householdListSection(engine, CASA, BRUNO, undefined)
+    const plain = await householdListSection(engine, CASA, BRUNO)
     expect(plain?.films.map((f) => f.film)).toEqual([JARDIM])
-    expect(plain?.search).toBeNull()
-    const searched = await householdListSection(engine, CASA, BRUNO, 'Jardim')
-    expect(searched?.search).toMatchObject({ query: 'Jardim' })
-    expect(await householdListSection(engine, CASA, VERA, undefined)).toBeNull()
+    expect(await householdListSection(engine, CASA, VERA)).toBeNull()
   })
 })
 
@@ -132,6 +129,10 @@ describe('POST /casas/<slug>/lista, refused', () => {
         'Location',
       ),
     ).toBe(`/casas/${CASA}?lista=falha`)
+    // "Pôr na lista" with no film picked from the search (#938).
+    expect(
+      (await act(fixture, { acao: 'por', filme: '' })).headers.get('Location'),
+    ).toBe(`/casas/${CASA}?lista=filme`)
     expect(
       (
         await act(fixture, { acao: 'por', filme: 'tt0000000', volta: '/s' })

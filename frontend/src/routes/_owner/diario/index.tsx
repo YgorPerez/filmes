@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
 import { isDiaryId, isDiaryNotice, isDiaryRefusal } from '#/content/diary-form'
-import { readFilmCard } from '#/content/ratings'
+import { readFilmCard, readMyRating } from '#/content/ratings'
 import { DiaryScreen } from '#/ui/diary'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { PostAnswers } from '#/ui/kit/post-form'
@@ -26,19 +26,22 @@ export const Route = createFileRoute('/_owner/diario/')({
     filme: search.filme,
   }),
   loader: async ({ deps, context }) => {
-    const [, search, picked] = await Promise.all([
+    const [, search, picked, current] = await Promise.all([
       context.queryClient.ensureInfiniteQueryData(myDiaryQuery()),
       searchFor(deps.buscar, 'films'),
       deps.filme ? readFilmCard({ data: { id: deps.filme } }) : null,
+      // Her Nota of the film, which the form shows and starts from (#923).
+      deps.filme ? readMyRating({ data: { id: deps.filme } }) : null,
     ])
-    return { search, picked }
+    return { search, picked, current }
   },
+  staticData: { ownSearch: true },
   component: DiaryRoute,
 })
 
 function DiaryRoute() {
   const { feito, erro, editar } = Route.useSearch()
-  const { search, picked } = Route.useLoaderData()
+  const { search, picked, current } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
   const { queryClient } = Route.useRouteContext()
   const query = myDiaryQuery()
@@ -65,6 +68,7 @@ function DiaryRoute() {
         diary={diary}
         search={search}
         picked={picked}
+        current={current}
         editing={editar}
         notice={feito}
         refusal={erro}
