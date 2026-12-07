@@ -23,6 +23,7 @@ import { useHydrated } from './kit/fetch-form'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { Icon } from './kit/icon'
+import { useBeforeUnload } from './kit/leave-guard'
 import { Option } from './kit/option'
 import { PageHead } from './kit/page-head'
 import { Alert, Notice } from './kit/status'
@@ -152,6 +153,9 @@ type EditorProps = {
   search: SearchAnswer | null
   done?: ListDone
   refusal?: ListRefusal
+  /** Whether there are changes not saved, for the route's leave question
+   * (#968). */
+  onUnsaved?: (unsaved: boolean) => void
 }
 
 /** The editor of `list`: a save that comes back with the Lista changed
@@ -161,11 +165,15 @@ export function FilmListEditor({ list, ...props }: EditorProps) {
   return <Editor key={revision} initial={list} {...props} />
 }
 
+/** The Catálogo search's field, which is not part of the Lista. */
+const SEARCH_FIELD = 'buscar'
+
 function Editor({
   initial,
   search,
   done,
   refusal,
+  onUnsaved,
 }: Omit<EditorProps, 'list'> & { initial: FilmListJson }) {
   const text = LIST_EDITOR
   const live = useHydrated()
@@ -173,6 +181,13 @@ function Editor({
   const [items, setItems] = useState(() => itemsOf(initial))
   const [ranked, setRanked] = useState(initial.ranked)
   const [dirty, setDirty] = useState(false)
+  // Leaving with changes not saved asks first (#968); the page's own posts
+  // (Salvar, Excluir) do not.
+  const sent = useRef(false)
+  useBeforeUnload(dirty, sent)
+  useEffect(() => {
+    if (!sent.current) onUnsaved?.(dirty)
+  }, [dirty, onUnsaved])
   const [said, say] = useState('')
   // The film dragged, by its id (its row may leave the page on the way),
   // and where it was when the drag started.
@@ -276,8 +291,20 @@ function Editor({
         method="post"
         action={LIST_ACTIONS.save}
         className="flex flex-col gap-3xl"
-        onSubmit={() => setDirty(false)}
-        onChange={() => setDirty(true)}
+        onSubmit={() => {
+          sent.current = true
+          onUnsaved?.(false)
+        }}
+        onChange={(event) => {
+          // Typing a search changes nothing of the Lista.
+          if (
+            !(
+              event.target instanceof HTMLInputElement &&
+              event.target.name === SEARCH_FIELD
+            )
+          )
+            setDirty(true)
+        }}
       >
         {/* Enter in a field: the form's first button, which saves, or
             searches when the search field holds new text. */}
@@ -355,7 +382,7 @@ function Editor({
             {text.add.title}
           </h2>
           <SessionFilmLookup
-            name="buscar"
+            name={SEARCH_FIELD}
             label={text.add.label}
             answer={search}
             onPick={add}
@@ -371,6 +398,10 @@ function Editor({
         <form
           method="post"
           action={LIST_ACTIONS.remove}
+          onSubmit={() => {
+            sent.current = true
+            onUnsaved?.(false)
+          }}
           className="flex flex-col items-start gap-md pt-md"
         >
           <p className="text-ink-2">{text.remove.lead}</p>

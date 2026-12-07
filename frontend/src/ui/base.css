@@ -25,6 +25,15 @@
     );
   }
 
+  /* What is in the action bar is above that room already: without this,
+   * focusing one of its buttons scrolled the page by the bar's height,
+   * each time (#968). */
+  [data-action-bar] * {
+    scroll-margin-bottom: calc(
+      -1 * (var(--action-bar-room, 96px) + var(--spacing-sm))
+    );
+  }
+
   body {
     background: var(--color-ground);
     color: var(--color-ink);

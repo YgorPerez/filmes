@@ -282,6 +282,8 @@
 /* Where there is a keyboard to read a key hint for: a mouse or a trackpad
  * that hovers (#922). A phone, a tablet without one, a TV remote: no. */
 @custom-variant keyboard (@media (hover: hover) and (pointer: fine));
+/* The browser runs scripts: what waits for the hydration (#968). */
+@custom-variant scripting (@media (scripting: enabled));
 
 @custom-variant theme-dark {
   @media (prefers-color-scheme: dark) {
