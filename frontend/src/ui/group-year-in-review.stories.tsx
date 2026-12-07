@@ -1,6 +1,6 @@
 // The Retrospectiva of a Casa or a group (#625): a Casa's full year, a
-// group's thin one, an empty one, the engine out, and the links to the
-// years on offer.
+// group's thin one, an empty one, the engine out, a year not offered yet
+// (#927), and the links to the years on offer.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { householdYearInReviewPath } from '#/content/paths'
@@ -45,6 +45,23 @@ export const GroupYear: Story = {
 export const Empty: Story = { args: { page: EMPTY_YEAR } }
 
 export const Unavailable: Story = { args: { page: null } }
+
+export const NotOfferedYet: Story = {
+  args: {
+    year: 2026,
+    page: {
+      soon: true,
+      household: 'Casa do Vôlei',
+      people: [{ slug: 'bruno', name: 'Bruno' }],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: 'Ainda pouco em 2026' }),
+    ).toBeVisible()
+  },
+}
 
 export const Years: Story = {
   render: () => (

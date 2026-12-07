@@ -5,7 +5,8 @@ import { UnknownPerson } from '#/ui/person'
 import { YearInReviewScreen } from '#/ui/year-in-review'
 
 // A Pessoa's Retrospectiva of a year (#624), from her Estatísticas. No
-// Pessoa with the slug, or a year not offered yet, is a 404.
+// Pessoa with the slug is a 404; a year not offered yet says when it opens
+// (#927).
 export const Route = createFileRoute(
   '/_owner/pessoas/$pessoa/retrospectiva/$ano',
 )({
