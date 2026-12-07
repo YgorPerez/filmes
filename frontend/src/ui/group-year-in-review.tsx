@@ -6,7 +6,10 @@ import type {
 import { householdPath } from '#/content/household-form'
 import { groupStatsPath } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
-import type { GroupYearInReviewPage } from '#/platform/group-year-in-review'
+import type {
+  GroupYearInReviewPage,
+  GroupYearInReviewSoon,
+} from '#/platform/group-year-in-review'
 import { shortDate } from './dates'
 import { membersOf, nameIn, type Member } from './group-members'
 import { Bets, Chosen } from './group-stats'
@@ -19,6 +22,7 @@ import { Avatar } from './kit/person'
 import { Slip } from './kit/slip'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './kit/status'
+import { ReviewSoon } from './year-in-review'
 
 // The Retrospectiva of a Casa or a group (#625, map #586), at
 // `/casas/<slug>/retrospectiva/<ano>` and
@@ -43,8 +47,9 @@ export function GroupYearInReviewScreen({
 }: {
   target: GroupReviewTarget
   year: number
-  /** Null when the engine cannot run here. */
-  page: GroupYearInReviewPage | null
+  /** `soon` for a year not offered yet (#927); null when the engine cannot
+   * run here. */
+  page: GroupYearInReviewPage | GroupYearInReviewSoon | null
 }) {
   const slugs = 'people' in target ? target.people : []
   const members = membersOf(
@@ -53,7 +58,11 @@ export function GroupYearInReviewScreen({
   const names = members.map((m) => m.name)
   const household =
     'household' in target
-      ? (page?.review.household?.name ?? target.household)
+      ? ((page === null
+          ? null
+          : 'soon' in page
+            ? page.household
+            : page.review.household?.name) ?? target.household)
       : null
   return (
     <ImportsFrame
@@ -70,6 +79,8 @@ export function GroupYearInReviewScreen({
       />
       {page === null ? (
         <Alert>{COPY.unavailable}</Alert>
+      ) : 'soon' in page ? (
+        <ReviewSoon text={COPY.soon(household, names, year)} />
       ) : page.review.sessions === 0 ? (
         <p className="text-ink-2">{COPY.empty(household, names, year)}</p>
       ) : (

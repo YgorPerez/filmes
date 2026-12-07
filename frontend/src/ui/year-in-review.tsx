@@ -7,9 +7,13 @@ import type {
   YearStory,
 } from '@filmes/engine'
 import { statsPath, yearInReviewPath, type StatsKind } from '#/content/paths'
-import type { YearInReviewPage } from '#/platform/year-in-review'
+import type {
+  YearInReviewPage,
+  YearInReviewSoon,
+} from '#/platform/year-in-review'
 import { shortDate } from './dates'
 import { ImportsFrame } from './imports'
+import { buttonVariants } from './kit/button-variants'
 import { FilmCover } from './kit/film-cover'
 import { PageHead } from './kit/page-head'
 import { Slip } from './kit/slip'
@@ -45,8 +49,9 @@ export function YearInReviewScreen({
   /** Meu gosto's Dono looking at her own. */
   own: boolean
   year: number
-  /** Null when the engine cannot run here. */
-  page: YearInReviewPage | null
+  /** `soon` for a year not offered yet (#927); null when the engine cannot
+   * run here. */
+  page: YearInReviewPage | YearInReviewSoon | null
   /** What the story counts (#629); the films unless said. */
   kind?: StatsKind
 }) {
@@ -62,6 +67,11 @@ export function YearInReviewScreen({
       />
       {page === null ? (
         <Alert>{YEAR_IN_REVIEW.unavailable}</Alert>
+      ) : 'soon' in page ? (
+        <ReviewSoon
+          text={YEAR_IN_REVIEW.soon(own, name, year)}
+          statsHref={statsPath(slug, year, kind)}
+        />
       ) : (
         <ReviewBody
           review={page.review}
@@ -76,6 +86,34 @@ export function YearInReviewScreen({
         />
       )}
     </ImportsFrame>
+  )
+}
+
+/** A year not offered yet (#927): when its Retrospectiva opens, and its
+ * Estatísticas meanwhile. */
+export function ReviewSoon({
+  text,
+  statsHref,
+}: {
+  text: {
+    readonly title: string
+    readonly body: string
+    /** The words of the link to the year's Estatísticas. */
+    readonly link?: string
+  }
+  /** The year's Estatísticas; none when there is no page for them. */
+  statsHref?: string
+}) {
+  return (
+    <section className="flex flex-col gap-sm">
+      <h2 className="text-title text-ink">{text.title}</h2>
+      <p className="text-ink-2">{text.body}</p>
+      {statsHref !== undefined && text.link !== undefined && (
+        <a href={statsHref} className={buttonVariants({ variant: 'link' })}>
+          {text.link} →
+        </a>
+      )}
+    </section>
   )
 }
 
