@@ -20,6 +20,8 @@ const KINDS = [
   'adjustments',
   'groupPicks',
   'programs',
+  'episodes',
+  'favorites',
 ] as const
 
 const sum = (counts: RestoreReport['added']) =>
@@ -32,6 +34,8 @@ const ignoredLines = ({
   diary,
   lists,
   social,
+  households,
+  devices,
 }: RestoreReport['ignored']) => {
   const { ignored } = MY_DATA_RESTORE
   return [
@@ -39,6 +43,8 @@ const ignoredLines = ({
     diary + lists > 0 ? ignored.mine(diary, lists) : null,
     people > 0 ? ignored.people(people) : null,
     social > 0 ? ignored.social(social) : null,
+    households > 0 ? ignored.households(households) : null,
+    devices > 0 ? ignored.devices(devices) : null,
   ].filter((line) => line !== null)
 }
 

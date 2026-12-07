@@ -28,13 +28,21 @@ const told = (review: YearInReview): string[] => [
   ]),
 ]
 
-/** Her Retrospectiva of `year`: `'unknown'` when no Pessoa has that name
- * or the year is not offered, null when the engine cannot run here. */
+/** A year whose Retrospectiva is not offered yet (#927): the page says
+ * when it opens, under her name, instead of a 404. */
+export interface YearInReviewSoon {
+  readonly name: string
+  readonly soon: true
+}
+
+/** Her Retrospectiva of `year`: `'unknown'` when no Pessoa has that name,
+ * `soon` for a year not offered yet, null when the engine cannot run
+ * here. */
 export async function yearInReviewPage(
   engine: Engine,
   person: string,
   year: number,
-): Promise<YearInReviewPage | 'unknown' | null> {
+): Promise<YearInReviewPage | YearInReviewSoon | 'unknown' | null> {
   const [who, review] = await Promise.all([
     engine.run(resolvePerson(person)),
     engine.run(yearInReview({ person, year })),
@@ -45,6 +53,8 @@ export async function yearInReviewPage(
     return null
   }
   if (review.exitCode !== 0) {
+    if (review.output.error.reason === 'not_offered')
+      return { name: who.output.name, soon: true }
     if (review.output.error.code === 'invalid_usage') return 'unknown'
     logEngineError(review)
     return null

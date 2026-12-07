@@ -22,7 +22,7 @@ export const MY_DATA_RESTORE = {
   previewTitle: 'O que entra no seu gosto',
   nothing: 'Nada novo: você já tem tudo o que o pacote traz.',
   fromOther: (from: string) =>
-    `O pacote é de outra conta (a Pessoa "${from}"); o gosto dela entra no seu.`,
+    `O pacote é de outra conta (a Pessoa "${from}"); o gosto dessa Pessoa entra no seu.`,
   kept: (n: number) =>
     n === 1
       ? '1 item que você já tem fica como está.'
@@ -46,6 +46,10 @@ export const MY_DATA_RESTORE = {
         .join(
           ' e ',
         )}: a restauração traz só o gosto. ${diary + lists === 1 ? 'Ela continua' : 'Elas continuam'} no ZIP.`,
+    households: (n: number) =>
+      `${count('arquivo das suas Casas', 'arquivos das suas Casas')(n)}: a Casa é de todos os membros, e quem está nela continua com ela.`,
+    devices: (n: number) =>
+      `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos, Stremio): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
     social: (n: number) =>
       `${count('arquivo', 'arquivos')(n)} de quem você segue, Curtidas, Comentários e Bloqueios: ${n === 1 ? 'é' : 'são'} da sua vida pública, que não volta por aqui.`,
   },
@@ -58,6 +62,8 @@ export const MY_DATA_RESTORE = {
     adjustments: count('Ajuste', 'Ajustes'),
     groupPicks: count('Escolha de grupo', 'Escolhas de grupo'),
     programs: count('Programa', 'Programas'),
+    episodes: count('episódio visto', 'episódios vistos'),
+    favorites: count('Favorito', 'Favoritos'),
   },
   confirm: 'Restaurar',
   restoring: 'Restaurando…',

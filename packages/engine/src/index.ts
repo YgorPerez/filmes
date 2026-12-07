@@ -1541,6 +1541,17 @@ export {
   type FeedPerson,
 } from './social/feed.ts'
 export {
+  FOLLOW_SUGGESTION_LIMIT,
+  PROFILE_SEARCH_LIMIT,
+  PROFILE_SEARCH_MIN,
+  followSuggestions,
+  searchProfiles,
+  type FollowSuggestion,
+  type FollowSuggestionsInput,
+  type ProfileMatch,
+  type SearchProfilesInput,
+} from './social/people-search.ts'
+export {
   friendsWatched,
   type FriendEntry,
   type FriendWatched,

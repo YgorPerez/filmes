@@ -21,7 +21,7 @@ export const groupCompatibility = (people: ReadonlyArray<string>) =>
     for (const [index, person] of people.entries()) {
       const rest = people.slice(index + 1)
       if (rest.length === 0) break
-      const { others } = yield* personCompatibility({ person })
+      const { others } = yield* personCompatibility({ person, among: rest })
       for (const other of rest) {
         const pair = others.find((o) => o.person === other)
         if (pair !== undefined)

@@ -2,6 +2,7 @@ import {
   makeEngine,
   recommendSession,
   recordFeedback,
+  signIn,
   type Outcome,
   type Vars,
 } from '@filmes/engine'
@@ -100,6 +101,24 @@ describe('the Casa pages over the engine', () => {
     expect(
       (await newHouseholdPage(households, BRUNO))?.map((p) => p.person),
     ).toEqual(['iara', 'quim', 'rosa', 'teo', 'vera'])
+  })
+
+  it('offers no Pessoa of another Conta to put in (#920)', async () => {
+    const engine = makeEngine(useFixture().vars)
+    onTestFinished(() => engine.dispose())
+    const signedUp = await engine.run(
+      signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+    )
+    expect(signedUp.exitCode).toBe(0)
+    const households = householdsFromEngine(engine)
+
+    const page = await householdPage('casa-do-bruno', households, BRUNO)
+    const fresh = await newHouseholdPage(households, BRUNO)
+
+    expect(
+      page === 'unknown' ? null : page?.others.map((p) => p.person),
+    ).toEqual(['quim', 'rosa', 'vera'])
+    expect(fresh?.map((p) => p.person)).not.toContain('ana')
   })
 
   it('creates, renames, changes the members and deletes a Casa', async () => {
@@ -394,6 +413,7 @@ describe('the Casa’s Sessões (#492), the Satisfação', () => {
 describe('the Casa forms', () => {
   const never: Households = {
     people: () => Promise.reject(new Error('not called')),
+    pickable: () => Promise.reject(new Error('not called')),
     services: () => Promise.reject(new Error('not called')),
     history: () => Promise.reject(new Error('not called')),
     list: () => Promise.reject(new Error('not called')),
@@ -425,6 +445,7 @@ describe('the Casa forms', () => {
     }
     const broken: Households = {
       people: async () => down,
+      pickable: async () => down,
       services: async () => down,
       history: async () => down,
       list: async () => down,

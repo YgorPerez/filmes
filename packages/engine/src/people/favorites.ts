@@ -25,15 +25,14 @@ export interface FavoriteJson {
   readonly year: number | null
 }
 
-/** Her Favoritos' ids as saved, in her order; none without a file. */
-const readFavorites = (
-  slug: string,
-): Effect.Effect<ReadonlyArray<string>, EngineError, DataStore> =>
+/** The ids of a Favoritos file's text; `path` names it in an error. */
+const parseFavorites = (
+  path: string,
+  text: string,
+): Effect.Effect<ReadonlyArray<string>, EngineError> =>
   Effect.gen(function* () {
-    const text = yield* (yield* DataStore).read(favoritesPath(slug))
-    if (text === null) return []
     const invalid = (why: string) =>
-      engineError('invalid_data', `${favoritesPath(slug)}: ${why}`)
+      engineError('invalid_data', `${path}: ${why}`)
     const parsed = yield* Effect.try({
       try: () => JSON.parse(text) as unknown,
       catch: (error) => invalid(String(error)),
@@ -41,6 +40,40 @@ const readFavorites = (
     return yield* Schema.decodeUnknownEffect(Stored)(parsed).pipe(
       Effect.mapError((error) => invalid(error.message)),
     )
+  })
+
+/** Her Favoritos' ids as saved, in her order; none without a file. */
+const readFavorites = (
+  slug: string,
+): Effect.Effect<ReadonlyArray<string>, EngineError, DataStore> =>
+  Effect.gen(function* () {
+    const text = yield* (yield* DataStore).read(favoritesPath(slug))
+    return text === null ? [] : yield* parseFavorites(favoritesPath(slug), text)
+  })
+
+/** What a package's Favoritos (#928) add to hers: the films she lacks,
+ * after hers, while there is room under `FAVORITES_MAX`. `file` is her new
+ * `favorites/<slug>.json`, null when none is added; `kept` counts the ones
+ * she already had. */
+export const mergedFavorites = (slug: string, from: string, text: string) =>
+  Effect.gen(function* () {
+    const incoming = yield* parseFavorites(favoritesPath(from), text)
+    const own = yield* readFavorites(slug)
+    const films = [...own]
+    for (const film of incoming)
+      if (
+        films.length < FAVORITES_MAX &&
+        !films.includes(film) &&
+        /^tt\d+$/.test(film)
+      )
+        films.push(film)
+    const added = films.length - own.length
+    return {
+      path: favoritesPath(slug),
+      file: added > 0 ? `${JSON.stringify(films, null, 2)}\n` : null,
+      added,
+      kept: incoming.filter((film) => own.includes(film)).length,
+    }
   })
 
 const favoriteOf = (db: Connection, film: string) =>
