@@ -91,7 +91,9 @@ export const SESSIONS = {
     editPeople: 'Pessoas',
     editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
-    seenIt: 'Já viram um filme?',
+    /** Before "Contar como foi": "Já viu" to one Presente alone (#966). */
+    seenIt: (solo: boolean) =>
+      solo ? 'Já viu um filme?' : 'Já viram um filme?',
     notices: {
       aberta: 'Sessão aberta.',
       regerada:

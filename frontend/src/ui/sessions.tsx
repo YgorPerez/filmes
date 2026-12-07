@@ -327,8 +327,22 @@ function UnknownSession() {
   )
 }
 
+/** Hoje é este was confirmed: the Votos closed (#398). */
+const isConfirmed = (billboard: CartazPage['billboard']) =>
+  billboard?.tonight?.confirmed === true
+
+/** One Presente: no Votos, no QR, and the words in the singular (#966). */
+const isSolo = (billboard: { attendees: readonly unknown[] }) =>
+  billboard.attendees.length === 1
+
+/** The Votos still matter: a group whose Hoje é este is not confirmed
+ * (#966). */
+const voting = (page: CartazPage) =>
+  page.session.attendees.length > 1 && !isConfirmed(page.billboard)
+
 /** Quem já viu? while the Session is open (#543), hidden once the Dono
- * pressed Pronto on this page. */
+ * pressed Pronto on this page, and once Hoje é este is confirmed: the
+ * list it redoes no longer matters (#966). */
 function SessionSeenCheck({
   page,
   notice,
@@ -336,7 +350,12 @@ function SessionSeenCheck({
   page: CartazPage
   notice?: SessionNotice
 }) {
-  if (!page.session.open || notice === 'vistos' || notice === 'vistos-nenhum')
+  if (
+    !page.session.open ||
+    isConfirmed(page.billboard) ||
+    notice === 'vistos' ||
+    notice === 'vistos-nenhum'
+  )
     return null
   return (
     <SeenCheck
@@ -371,7 +390,8 @@ function SessionHead({
           {page.billboard && (
             <BillboardKind value={titleKind(page.billboard)}>
               <div>
-                <Legend />
+                {/* Beside the date, on the left: it opens to the right. */}
+                <Legend align="start" />
               </div>
             </BillboardKind>
           )}
@@ -383,7 +403,7 @@ function SessionHead({
         {s.open && canEditAttendees && <EditButtons id={s.id} />}
       </div>
       <div className="flex shrink-0 items-center gap-sm">
-        {page.voteLink && (
+        {page.voteLink && voting(page) && (
           <a
             href={page.voteLink}
             className={buttonVariants({ variant: 'option' })}
@@ -543,7 +563,7 @@ function HeadActions({
           </a>
         </li>
       )}
-      {page.nominateLink && (
+      {page.nominateLink && !isConfirmed(page.billboard) && (
         <li>
           <NominateRow
             session={s.id}
@@ -959,14 +979,16 @@ function SessionBillboard({
         unread={unread}
         // Closed, the label is above the tape given back (#346).
         request={open}
-        sessionLink={sessionLink}
+        // The QR lets the others vote: none alone or once confirmed (#966).
+        sessionLink={isSolo(shelf) || isConfirmed(shelf) ? null : sessionLink}
         joinCode={joinCode}
         legend={false}
         justSent={justSent}
         after={
           open && (
             <p className="flex flex-wrap items-center gap-sm text-ink-2">
-              {SESSIONS.session.seenIt} <FeedbackLink session={id} />
+              {SESSIONS.session.seenIt(isSolo(shelf))}{' '}
+              <FeedbackLink session={id} />
             </p>
           )
         }
@@ -987,17 +1009,20 @@ type TonightProps = {
   }
 }
 
-/** Who still owes Votos ("você" for the Dono who looks), whether a Dono
+/** Who still owes Votos (the Dono who looks apart, #966), whether a Dono
  * is among the Presentes, and her Confirmar. */
 function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   const attends = billboard.attendees.some((person) => person.owner)
-  const missing = new Set(tonight.waiting)
-  const waiting = billboard.attendees
-    .filter((person) => missing.has(person.slug))
-    .map((person) => (person.owner ? 'você' : person.name))
+  const missing = billboard.attendees.filter((person) =>
+    tonight.waiting.includes(person.slug),
+  )
+  const waiting = {
+    you: missing.some((person) => person.owner),
+    others: missing.filter((p) => !p.owner).map((person) => person.name),
+  }
   const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
   const shown =
-    tonight.confirmed || waiting.length === 0 || (attends && suggest)
+    tonight.confirmed || missing.length === 0 || (attends && suggest)
   return { attends, waiting, confirm, shown }
 }
 
@@ -1059,15 +1084,17 @@ function TonightTop(props: TonightProps) {
 
 /** After the list, in one quiet row (#934): who still owes Votos with
  * "Sugerir" for a Dono, and Surpreenda-me (#652), both secondary to the
- * head's Votar and the films. */
+ * head's Votar and the films. A Sessão of one has no Votos to wait for
+ * (#966): only Surpreenda-me. */
 function TonightAfter(props: TonightProps) {
-  const { id, tonight, surprise } = props
+  const { id, billboard, tonight, surprise } = props
   const { attends, waiting, confirm, shown } = tonightOf(props)
   const drawable = confirm !== null && !tonight.confirmed && surprise === null
-  if (shown && !drawable) return null
+  const voting = !shown && !isSolo(billboard)
+  if (!voting && !drawable) return null
   return (
     <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-      {!shown && (
+      {voting && (
         <SessionTonight
           tonight={tonight}
           waiting={waiting}
@@ -1089,16 +1116,14 @@ function TonightAfter(props: TonightProps) {
 }
 
 /** The panels that wait on the Dono but are not the films (#934), after
- * the list: the answers from the link (#182), Quem já viu? (#543) and the
- * Votos' row. */
+ * the list: the Votos' row and, while the Session is open, the answers
+ * from the link (#182). Counted, nothing waits (#966). */
 function AfterList({
   page,
-  notice,
   tonight,
   post,
 }: {
   page: CartazPage
-  notice?: SessionNotice
   tonight: TonightProps | null
   post: TonightProps['post']
 }) {
@@ -1106,12 +1131,13 @@ function AfterList({
   return (
     <>
       {tonight && <TonightAfter {...tonight} />}
-      <PairwiseAnswers
-        action={`${sessionPath(s.id)}/perguntas`}
-        waiting={page.pairwise ?? []}
-        post={post}
-      />
-      <SessionSeenCheck page={page} notice={notice} />
+      {s.open && (
+        <PairwiseAnswers
+          action={`${sessionPath(s.id)}/perguntas`}
+          waiting={page.pairwise ?? []}
+          post={post}
+        />
+      )}
     </>
   )
 }
@@ -1171,6 +1197,8 @@ function SessionView({
       />
       <Said page={page} />
       {tonight && <TonightTop {...tonight} />}
+      {/* Above the Cartaz (#543, #966): what she marks there redoes it. */}
+      <SessionSeenCheck page={page} notice={notice} />
       {closed && <TapeReturned page={page} />}
       <ClosedShelf closed={closed} chosen={Boolean(s.chosen)} shelf={shelf}>
         <SessionBillboard
@@ -1190,12 +1218,7 @@ function SessionView({
           }
         />
       </ClosedShelf>
-      <AfterList
-        page={page}
-        notice={notice}
-        tonight={tonight}
-        post={{ onSubmit, busy }}
-      />
+      <AfterList page={page} tonight={tonight} post={{ onSubmit, busy }} />
     </>
   )
 }
