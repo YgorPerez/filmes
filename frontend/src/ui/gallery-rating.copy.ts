@@ -2,8 +2,8 @@
 
 const notes = (n: number) => (n === 1 ? '1 nota' : `${n} notas`)
 
-/** "dela" for a Pessoa, "seu" when the Dono rates for herself. */
-const tasteOf = (self: boolean) => (self ? 'o seu gosto' : 'o gosto dela')
+/** "seu" when the Dono rates for herself; for another Pessoa, a neutral "o gosto" (#941). */
+const tasteOf = (self: boolean) => (self ? 'o seu gosto' : 'o gosto')
 
 export const GALLERY_RATING = {
   title: 'Avaliar filmes',
@@ -36,7 +36,7 @@ export const GALLERY_RATING = {
   refusals: {
     pedido: 'Não deu para gravar: as notas chegaram incompletas.',
     alvo: 'Um dos filmes não está no Catálogo. Nada foi gravado.',
-    dono: 'Esta Pessoa é Dona: ela mesma avalia os filmes dela.',
+    dono: 'Esta Pessoa é Dono: avalia os filmes pela própria conta.',
     pessoa: 'Não achamos essa Pessoa.',
     indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para gravar: algo deu errado do nosso lado.',
