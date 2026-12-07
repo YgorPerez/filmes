@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { weekdayDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
@@ -168,9 +169,9 @@ export function LinkHeader({
   )
 }
 
-/** The veto rule, with Não, Sim and Vi in bold behind a filled dot of the
- * buttons' colour and glyph, so "Não tira o filme" reads as the button,
- * not as a negation. The dot is a shape the buttons never take: an
+/** The veto rule, with não, sim and vi in bold behind a filled dot of the
+ * buttons' colour and glyph, each after "Um", so "Um não tira o filme"
+ * reads as the button, not as a negation (#967). The dot is a shape the buttons never take: an
  * outlined pill here read as a button to tap (pass 4 F2). The glyphs are
  * the deck's buttons': ✕, ♥, and ★ and 👎 for the two "vi" (#420). */
 export function VoteRule() {
@@ -209,8 +210,8 @@ export function VoteRule() {
   )
   return (
     <p className="max-w-[60ch] text-pretty">
-      {term('no')} {rule.noDoes} {term('yes')} {rule.yesDoes} {term('seen')}{' '}
-      {rule.seenDoes}
+      {rule.lead} {term('no')} {rule.noDoes} {rule.lead} {term('yes')}{' '}
+      {rule.yesDoes} {rule.lead} {term('seen')} {rule.seenDoes}
     </p>
   )
 }
@@ -321,17 +322,21 @@ export function LinkFilms({
   view,
   vote,
   questions,
+  seenCheck,
 }: {
   view: SessionLinkView
   /** The deck's address; `revote` is the deck over every film. */
   vote: { deck: string; revote: string }
   /** The Perguntas par a par's address. */
   questions: string
+  /** Quem já viu?, folded above the films (#543, #967): what she marks
+   * there leaves the list before she votes. */
+  seenCheck?: ReactNode
 }) {
   const { films } = view
-  const unvoted = films.filter((f) => f.mine === null).length
+  const unvoted = awaitingVote(films)
   // Her Votos are in once any film has one (#939).
-  const done = films.length > 0 && unvoted < films.length
+  const done = films.some((f) => f.mine !== null)
   return (
     <section
       aria-labelledby="filmes-da-sessao"
@@ -342,6 +347,7 @@ export function LinkFilms({
       {view.tonight && (
         <SessionTonight tonight={view.tonight} waiting={[]} shown />
       )}
+      {seenCheck}
       {films.length === 0 ? (
         <p>{PARTICIPATION.empty}</p>
       ) : (
@@ -349,7 +355,7 @@ export function LinkFilms({
           <LinkFilmList
             films={films}
             left={view.left}
-            arrived={unvoted < films.length}
+            arrived={done}
             labelledBy="filmes-da-sessao"
           />
           {/* Hoje é este closed the Votos (#398). */}
@@ -358,7 +364,7 @@ export function LinkFilms({
               view={view}
               vote={vote}
               questions={questions}
-              unvoted={unvoted}
+              unvoted={done ? unvoted : null}
             />
           )}
         </>
@@ -394,6 +400,12 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
   )
 }
 
+/** How many films still wait for her Voto: her own Indicação does not,
+ * it counts as her sim (#967). */
+export const awaitingVote = (
+  films: readonly Pick<Film, 'mine' | 'nomination'>[],
+) => films.filter((f) => f.mine === null && !f.nomination?.yours).length
+
 /** Under the films: the call to vote until her first Votos; after them
  * she is done, and films that came in later are an optional extra, not a
  * new to-do (#939). */
@@ -406,10 +418,10 @@ function VoteCall({
   view: SessionLinkView
   vote: { deck: string; revote: string }
   questions: string
-  unvoted: number
+  /** Films still waiting for her Voto, or null before her first. */
+  unvoted: number | null
 }) {
-  const voted = view.films.length - unvoted
-  if (voted === 0) return <VoteInvite deck={vote.deck} />
+  if (unvoted === null) return <VoteInvite deck={vote.deck} />
   return (
     <div className="flex flex-col gap-sm">
       <p className="font-display font-bold">{PARTICIPATION.voted}</p>

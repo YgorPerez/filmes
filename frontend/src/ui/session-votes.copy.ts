@@ -11,19 +11,21 @@ export const VOTES = {
   title: 'Sim ou não?',
   /** The recap's title: every card is answered, she is reviewing. */
   review: 'Revise seus votos',
-  /** The veto rule, with Não and Sim marked as the buttons they name
-   * (pass 3 F1): read alone, "Não tira o filme" read as a negation. */
+  /** The veto rule, with não, sim and vi marked as the buttons they
+   * name (pass 3 F1). Each starts with "Um": a sentence that starts with
+   * "Não" read as a negation, "doesn't take the film out" (#967). */
   rule: {
-    no: 'Não',
+    lead: 'Um',
+    no: 'não',
     noDoes: 'tira o filme da noite pra todo mundo.',
-    yes: 'Sim',
-    yesDoes: 'entra na sua ordem, que você monta no fim.',
-    seen: 'Vi',
-    seenDoes: 'também tira e diz se você gostou.',
+    yes: 'sim',
+    yesDoes: 'põe o filme na sua ordem, que você monta no fim.',
+    seen: 'vi',
+    seenDoes: 'também tira o filme e diz se você gostou.',
   },
   /** The rule as one sentence, for tests and the screen reader. */
   ruleText:
-    'Não tira o filme da noite pra todo mundo. Sim entra na sua ordem, que você monta no fim. Vi também tira e diz se você gostou.',
+    'Um não tira o filme da noite pra todo mundo. Um sim põe o filme na sua ordem, que você monta no fim. Um vi também tira o filme e diz se você gostou.',
   /** How to vote: the arrow keys only where there is a keyboard. */
   hint: {
     touch:
@@ -100,6 +102,10 @@ export const VOTES = {
     keys: 'Arraste pela alça ou use ↑ ↓ nela pra pôr na sua ordem: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
   },
   rankList: 'Sua ordem',
+  /** What a screen reader hears on her Ordem, in place of the recap's
+   * count (#967). */
+  rankSaid:
+    'Sua ordem: o primeiro é o que você mais quer. Mude a ordem pela alça e envie.',
   /** The handle's name, with where the film is now. */
   rankMove: (title: string, n: number, total: number) =>
     `Mover ${title}, ${n}º de ${total}`,

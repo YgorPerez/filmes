@@ -1,5 +1,10 @@
 import { join } from 'node:path'
-import { makeEngine, recommendSession, recordFeedback } from '@filmes/engine'
+import {
+  castVotes,
+  makeEngine,
+  recommendSession,
+  recordFeedback,
+} from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
@@ -175,6 +180,42 @@ test('on the Session link, Teo marks his own and only his own', async () => {
     expect(done.headers.get('location')).toBe(`${home}&vistos=feito`)
     const left = await linkSeenCheck(search('teo'), engine, database)
     expect(left!.films.map((f) => f.id)).not.toContain(shown[0])
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('on the Session link, the films Teo voted on are not asked again', async () => {
+  const fixture = useFixture()
+  const { engine, session, shown } = await openSession(fixture)
+  const database = join(fixture.root, 'auth.sqlite')
+  try {
+    const url = await issueSessionLink(
+      session,
+      'bruno',
+      engine,
+      database,
+      ORIGIN,
+    )
+    const search = sessionLinkSearch({
+      ...Object.fromEntries(new URL(url!).searchParams),
+      presente: 'teo',
+    })
+    const before = await linkSeenCheck(search, engine, database)
+    expect(before!.films.map((f) => f.id)).toContain(shown[0])
+    // His sim says what he thinks of it: Quem já viu? asks the rest.
+    await fixture.ok(
+      castVotes({
+        session,
+        person: 'teo',
+        version: 1,
+        votes: [{ film: shown[0]!, vote: 'yes' }],
+      }),
+    )
+    const after = await linkSeenCheck(search, engine, database)
+    const ids = after!.films.map((f) => f.id)
+    expect(ids).not.toContain(shown[0])
+    expect(ids.length).toBe(before!.films.length - 1)
   } finally {
     await engine.dispose()
   }
