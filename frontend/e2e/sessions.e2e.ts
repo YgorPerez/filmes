@@ -1153,8 +1153,11 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
   browser,
 }, info) => {
   const { person } = guestOf(info)
+  // Unseen, as the Session is by default (#996): a seen film would not go in.
   const wider = await engineRun((engine) =>
-    engine.run(recommend({ attendees: ['bruno', person], count: 8 })),
+    engine.run(
+      recommend({ attendees: ['bruno', person], count: 8, unseen: true }),
+    ),
   )
   await asSharedGuest({ page, browser }, info, async (participant, guest) => {
     const film = wider.films.find((f) => !guest.titles.includes(f.title))
@@ -1206,8 +1209,15 @@ test('the Dono nominates a film from a sheet on her Cartaz', async ({
   const other = info.project.name === 'desktop' ? 'quim' : 'rosa'
   const attendees = ['dono', 'iara', other]
   const opened = await openAsBruno({ attendees, count: 3 })
+  // Unseen, as the Session is by default (#996): a seen film would not go in.
   const wider = await engineRun((engine) =>
-    engine.run(recommend({ attendees: ['bruno', 'iara', other], count: 8 })),
+    engine.run(
+      recommend({
+        attendees: ['bruno', 'iara', other],
+        count: 8,
+        unseen: true,
+      }),
+    ),
   )
   const shown = new Set(opened.films.map((f) => f.id))
   const film = wider.films.find((f) => !shown.has(f.id))

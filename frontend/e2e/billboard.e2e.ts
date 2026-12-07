@@ -455,9 +455,11 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
   const vars = tasteWeights(info.project.name)
   const request = { attendees: ['bruno', 'iara'] }
   // A Session long enough to reach Pequenos Milagres; the Aposta (#178) may
-  // move it up, so its card is found by the Session's own position.
+  // move it up, so its card is found by the Session's own position. The
+  // Session leaves seen films out by default (#996), so the plain list does
+  // too.
   const { films } = await engineRun(
-    (engine) => engine.run(recommend({ ...request, count: 50 })),
+    (engine) => engine.run(recommend({ ...request, count: 50, unseen: true })),
     vars,
   )
   const count = films.find((f) => f.id === PEQUENOS_MILAGRES)?.position ?? 0
