@@ -93,9 +93,10 @@ describe('evaluate --replay-sessions (#553)', () => {
     )
 
     // Bruno's top: O Velho Cais (1962, 900.000 votes) and four films of
-    // 2016 to 2023 with 9.000 to 28.000 votes.
+    // 2016 to 2022 with 9.000 to 28.000 votes (Sal e Ferrugem left the top
+    // 5 with the decay, #997).
     expect(replay.sessions[0]).toMatchObject({
-      meanVotesTop5: 194_400,
+      meanVotesTop5: 195_600,
       before1970Top5: 0.2,
     })
     expect(replay.sessions[1]).toMatchObject({
@@ -105,7 +106,7 @@ describe('evaluate --replay-sessions (#553)', () => {
     expect(replay.summary).toEqual({
       sessions: 2,
       refusedTop5: 1,
-      meanVotesTop5: 105_800,
+      meanVotesTop5: 106_400,
       before1970Top5: 0.1,
     })
   })
