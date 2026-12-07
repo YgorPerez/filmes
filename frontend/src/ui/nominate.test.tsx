@@ -1,11 +1,21 @@
 // @vitest-environment happy-dom
 // The Indicação page (#506): each film posts itself with the link, the
 // engine's refusal shows, and a search that found nothing says so.
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { NominatePage } from './nominate'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  document.body.innerHTML = ''
+})
+
+/** The page as the server sends it, before the JavaScript. */
+const plain = (node: ReactElement) => {
+  document.body.innerHTML = renderToString(node)
+}
 
 const LINK = { session: 's1', token: 'k', person: 'teo' }
 const BASE = {
@@ -41,6 +51,8 @@ const found = (films: (typeof FILM)[]) => ({
 describe('NominatePage', () => {
   it('posts the film with the link and the Presente', () => {
     render(<NominatePage {...BASE} answer={found([FILM])} />)
+    // The combobox offers the search's films; the one picked has Indicar.
+    fireEvent.click(screen.getByRole('option', { name: /^Cais 3/ }))
     const button = screen.getByRole('button', { name: 'Indicar Cais 3' })
     const form = button.closest('form')!
     expect(form.getAttribute('action')).toBe('/participar/indicar/enviar')
@@ -65,18 +77,25 @@ describe('NominatePage', () => {
     )
   })
 
+  it('before the JavaScript, posts each film found with no id shown', () => {
+    plain(<NominatePage {...BASE} answer={found([FILM])} />)
+    const button = screen.getByRole('button', { name: 'Indicar Cais 3' })
+    expect(button.closest('form')?.getAttribute('action')).toBe(
+      '/participar/indicar/enviar',
+    )
+    expect(document.body.textContent).not.toMatch(/tt\d{7}/u)
+  })
+
   it('says when nothing was found, the text is short or the search is off', () => {
-    const { rerender } = render(<NominatePage {...BASE} answer={found([])} />)
+    plain(<NominatePage {...BASE} answer={found([])} />)
     expect(
       screen.getByText('Nenhum filme do Catálogo com esse título.'),
     ).toBeTruthy()
-    rerender(
-      <NominatePage {...BASE} answer={{ query: 'c', refused: 'curta' }} />,
-    )
+    plain(<NominatePage {...BASE} answer={{ query: 'c', refused: 'curta' }} />)
     expect(screen.getByRole('alert').textContent).toBe(
       'Digite pelo menos 2 letras.',
     )
-    rerender(
+    plain(
       <NominatePage
         {...BASE}
         answer={{ query: 'cais', refused: 'indisponivel' }}

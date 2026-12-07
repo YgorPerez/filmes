@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 // The Casa pages (#487): the list, the new-Casa form and a Casa's page.
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { HouseholdScreen } from './household'
 import { HOUSEHOLD, HOUSEHOLD_LIST, PEOPLE } from './households.fixture'
@@ -109,7 +115,7 @@ describe('HouseholdScreen', () => {
       within(add)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['Escolha quem', 'Quim', 'Vera'])
+    ).toEqual(['Escolha uma Pessoa', 'Quim', 'Vera'])
     // No one is picked until she picks (#938).
     const pick = within(add).getByRole('combobox') as HTMLSelectElement
     expect(pick.value).toBe('')
@@ -167,6 +173,9 @@ describe('HouseholdScreen, more', () => {
       const posting = screen.getByRole('form', {
         name: form,
       }) as HTMLFormElement
+      // The Pessoa to put in is chosen first: the select starts on none.
+      const who = posting.querySelector('select')
+      if (who) fireEvent.change(who, { target: { value: 'quim' } })
       posting.requestSubmit()
       expect(
         await within(posting).findByRole('button', { name: busy }),

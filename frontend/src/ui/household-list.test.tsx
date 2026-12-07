@@ -55,11 +55,11 @@ describe('HouseholdListPanel', () => {
     expect(form.getAttribute('action')).toBe('/casas/casa-do-bruno/lista')
     expect(fields(form)).toEqual({ acao: 'tirar', filme: 'tt9005602' })
     const add = screen.getByRole('form', {
-      name: 'Pôr um filme na lista',
+      name: 'Pôr um filme em Queremos ver',
     }) as HTMLFormElement
     expect(add.getAttribute('action')).toBe('/casas/casa-do-bruno/lista')
     expect(fields(add)).toMatchObject({ acao: 'por', filme: '' })
-    expect(screen.getByLabelText('Filme')).toBeTruthy()
+    expect(screen.getByLabelText('Filme para Queremos ver')).toBeTruthy()
   })
 })
 
@@ -315,7 +315,7 @@ describe('where the list shows', () => {
     expect(await screen.findByText('Tirando…')).toBeTruthy()
     ;(
       screen.getByRole('form', {
-        name: 'Pôr um filme na lista',
+        name: 'Pôr um filme em Queremos ver',
       }) as HTMLFormElement
     ).requestSubmit()
     expect(await screen.findByText('Pondo…')).toBeTruthy()

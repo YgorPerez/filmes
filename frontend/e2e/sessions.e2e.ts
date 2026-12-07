@@ -1117,8 +1117,11 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     const film = wider.films.find((f) => !guest.titles.includes(f.title))
     if (!film) throw new Error('Expected a film off the screen')
     await participant.getByRole('link', { name: 'Indicar um filme' }).click()
-    await participant.getByRole('searchbox').fill(film.id)
-    await participant.getByRole('button', { name: 'Buscar' }).click()
+    // The Catálogo combobox (#924): the search by id offers this film.
+    await participant
+      .getByRole('combobox', { name: 'Título ou IMDb' })
+      .fill(film.id)
+    await participant.getByRole('option').first().click()
     await snap(participant, info, 'indicar-busca')
     // The search by id finds only this film; its row may carry the
     // Catálogo title rather than the Brazilian one the Session shows (#470).

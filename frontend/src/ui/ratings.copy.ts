@@ -73,6 +73,8 @@ export const RATINGS = {
   moreRatings: 'Dar mais notas',
   /** The search under the card. */
   searchLead: 'Busque pelo título e dê nota direto.',
+  /** The search's field (#924). */
+  searchLabel: 'Filme para dar nota',
   pick: 'Dar nota',
   pickLabel: (title: string) => `Dar nota a ${title}`,
   /** A film she already gave a Nota (#274). */

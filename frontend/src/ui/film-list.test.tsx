@@ -9,6 +9,33 @@ import { FilmListScreen, ListShelf } from './film-list'
 import { FilmListEditor } from './film-list-editor'
 import { MyListsScreen } from './film-lists'
 
+vi.mock('./kit/film-search', () => ({
+  searchFilms: (query: string) =>
+    Promise.resolve({
+      query,
+      found: {
+        query,
+        films: [
+          {
+            id: 'tt9000101',
+            title: 'O Farol de Areia',
+            year: 2012,
+            votes: 1000,
+            rating: 7.5,
+            directors: [],
+            brTitle: null,
+            originalTitle: null,
+            exact: false,
+          },
+        ],
+        people: [],
+        genres: [],
+        series: [],
+        shows: [],
+      },
+    }),
+}))
+
 afterEach(cleanup)
 
 const LIST: FilmListJson = {
@@ -247,11 +274,12 @@ it('puts a film of the search at the end, once', async () => {
     />,
   )
   expect(screen.getAllByRole('status')[0]?.textContent).toBe('Lista salva.')
-  const pick = screen.getByRole('button', {
-    name: /^Pôr O Farol de Areia/,
-  })
-  await user.click(pick)
-  await user.click(pick)
+  // The answer of the page's search is open under the field.
+  await user.click(screen.getByRole('option', { name: /^O Farol de Areia/ }))
+  await user.type(screen.getByRole('combobox'), 'farol')
+  await user.click(
+    await screen.findByRole('option', { name: /^O Farol de Areia/ }),
+  )
   expect(posted(container)).toEqual([['tt9000101', '']])
   expect(screen.getByText(/já está na Lista/)).toBeTruthy()
 })

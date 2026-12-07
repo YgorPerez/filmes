@@ -16,7 +16,8 @@ export const COLLECTION = {
   formats: { disc: 'disco', file: 'arquivo' },
   format: 'Como a Casa tem',
   formatChoices: { disco: 'Em disco (DVD, Blu-ray)', arquivo: 'Em arquivo' },
-  film: 'Filme',
+  /** The search's field: the Casa's page has two (#924). */
+  film: 'Filme para a Coleção',
   add: 'Pôr na Coleção',
   adding: 'Pondo…',
   addLabel: 'Pôr um filme na Coleção',
