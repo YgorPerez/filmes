@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
 import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
@@ -14,8 +15,9 @@ import { FEED } from './follow.copy'
 // #598). Each card has the poster, who and what, her Nota, the start of
 // her Resenha (folded when it has a Spoiler) and a link to her Perfil at
 // the entry. The list grows as it scrolls (#895): the next page comes as
-// its end nears the screen, and "Carregar mais" asks for it by hand. With
-// no one followed, a hint on how to follow; no suggested accounts.
+// its end nears the screen, and "Carregar mais" asks for it by hand. The
+// people search (#929) sits under the title, empty Feed or not; on the
+// empty one it also suggests the Pessoas of her Sessões and Casas.
 
 /** A card before it is measured: the poster's height and its margins. */
 const CARD_ROW = 150
@@ -33,7 +35,10 @@ const WORDS = {
 export function FeedScreen({
   page,
   more,
+  people,
 }: {
+  /** The people search (#929). */
+  people?: ReactNode
   /** The pages read so far, as one: the cards and the last one's `next`. */
   page: FeedScreenPage
   /** The next page; none, the Feed holds what it has. */
@@ -43,12 +48,14 @@ export function FeedScreen({
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
       <PageHead title={FEED.title} lead={FEED.lead} />
-      {items.length === 0 ? (
+      {items.length === 0 && (
         <section className="flex flex-col gap-sm">
           <h2 className="font-display text-title">{FEED.empty.title}</h2>
           <p className="text-ink-2 text-pretty">{FEED.empty.body}</p>
         </section>
-      ) : (
+      )}
+      {people}
+      {items.length > 0 && (
         <PagedList
           items={items}
           keyOf={keyOf}
