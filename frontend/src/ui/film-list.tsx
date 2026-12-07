@@ -1,20 +1,27 @@
 import type { FilmListJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { LIST_ACTIONS, listEditorPath } from '#/content/list-form'
+import { buttonClass } from './ds/button'
+import { EmptyState } from './ds/empty-state'
+import { Icon } from './ds/icons'
+import { Poster } from './ds/poster'
+import { Skeleton, SkeletonText } from './ds/skeleton'
 import { buttonVariants } from './kit/button-variants'
-import { FilmCover } from './kit/film-cover'
-import { PageHead } from './kit/page-head'
 import { FILM_LIST } from './film-list.copy'
+import { SocialPage } from './social-page'
 
-// A Lista (#596, map #459) as anyone sees it, at `/u/<handle>/lista/<id>`:
+// A Lista (#596, map #459; on the design system in #993, map #985) as
+// anyone sees it, at `/u/<handle>/lista/<id>`, under the way back to her
+// Perfil:
 // the posters in her order, with the place when she numbered it and her
 // note under each film. Another logged-in Pessoa may copy it ("Copiar para
 // mim", a plain form); she gets "Editar esta Lista" instead. Its Curtidas
 // and comments (#602) come last, in the `reactions` slot. What the engine
 // gives is already what the viewer may see (the Visibilidade).
 //
-// `ListShelf` is a Pessoa's Listas in short, a link each: her public ones
-// on her Perfil, all of hers at `/listas`.
+// `ListShelf` is a Pessoa's Listas in short, a link each: all of hers at
+// `/listas`, which keeps the old look until Você moves (#994). The Perfil
+// lists hers with `ProfileLists` (`profile.tsx`).
 
 const filmYear = (item: { title: string; year: number | null }) =>
   item.year === null ? item.title : `${item.title} (${item.year})`
@@ -35,36 +42,53 @@ export function FilmListScreen({
   reactions?: ReactNode
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
-      <header className="flex flex-col gap-lg">
-        <PageHead title={list.title} lead={list.description ?? undefined} />
-        <ListMeta list={list} name={name} />
+    <SocialPage
+      title={list.title}
+      lead={list.description ?? undefined}
+      back={{
+        href: `/u/${encodeURIComponent(list.owner)}#listas`,
+        label: `${FILM_LIST.by} ${name}`,
+      }}
+    >
+      <div className="flex flex-col gap-3">
+        <ListMeta list={list} />
         <ListActions id={list.id} viewer={viewer} />
-      </header>
+      </div>
       {list.items.length === 0 ? (
-        <p className="text-ink-2">{FILM_LIST.empty}</p>
+        <EmptyState icon="list" title={FILM_LIST.empty}>
+          {FILM_LIST.emptyHint}
+        </EmptyState>
       ) : (
-        // The Galeria's scale (#924): 3 tapes on a phone, 4 from 560px.
-        <ol className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4">
+        // The Galeria's scale (#924): 3 posters on a phone, 4 from 560px.
+        <ol className="grid grid-cols-3 gap-x-3 gap-y-5 font-ui min-[560px]:grid-cols-4">
           {list.items.map((item, index) => (
-            <li key={item.film} className="flex min-w-0 flex-col gap-sm">
-              <FilmCover
-                poster={covers[item.film] ?? null}
-                title={item.title}
-                sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
-                load={index === 0 ? 'priority' : index < 6 ? 'eager' : 'lazy'}
-                className="w-full"
-              />
-              <h2 className="flex gap-xs font-display text-meta-strong text-balance">
+            <li key={item.film} className="flex min-w-0 flex-col gap-1.5">
+              <div className="relative">
+                <Poster
+                  src={covers[item.film] ?? null}
+                  title={item.title}
+                  sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
+                  priority={index === 0}
+                />
                 {list.ranked && (
-                  <span className="text-ink-2 tabular-nums">
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 left-1.5 rounded-xs bg-excluded px-1.5 py-0.5 text-caption text-on-excluded tabular-nums"
+                  >
                     {FILM_LIST.position(index + 1)}
                   </span>
                 )}
-                <span className="min-w-0 break-words">{filmYear(item)}</span>
+              </div>
+              <h2 className="text-control-s text-balance break-words">
+                {list.ranked && (
+                  <span className="sr-only">
+                    {FILM_LIST.position(index + 1)}{' '}
+                  </span>
+                )}
+                {filmYear(item)}
               </h2>
               {item.note !== null && (
-                <p className="text-evidence text-pretty break-words whitespace-pre-line">
+                <p className="text-caption text-pretty break-words whitespace-pre-line text-fg-2">
                   {item.note}
                 </p>
               )}
@@ -73,26 +97,22 @@ export function FilmListScreen({
         </ol>
       )}
       {reactions}
-    </main>
+    </SocialPage>
   )
 }
 
-/** Whose it is, how many films, numbered, private. */
-function ListMeta({ list, name }: { list: FilmListJson; name: string }) {
+/** How many films, numbered, private. */
+function ListMeta({ list }: { list: FilmListJson }) {
   return (
-    <p className="flex flex-wrap gap-x-xl gap-y-xs text-meta text-ink-2 tabular-nums">
-      <span>
-        {FILM_LIST.by}{' '}
-        <a
-          href={`/u/${encodeURIComponent(list.owner)}`}
-          className="text-ink underline underline-offset-3"
-        >
-          {name}
-        </a>
-      </span>
+    <p className="flex flex-wrap gap-x-3 gap-y-1 font-ui text-caption text-fg-2 tabular-nums">
       <span>{FILM_LIST.films(list.items.length)}</span>
       {list.ranked && <span>{FILM_LIST.ranked}</span>}
-      {list.visibility === 'private' && <span>{FILM_LIST.private}</span>}
+      {list.visibility === 'private' && (
+        <span className="inline-flex items-center gap-1">
+          <Icon name="lock" size={14} />
+          {FILM_LIST.private}
+        </span>
+      )}
     </p>
   )
 }
@@ -110,7 +130,10 @@ function ListActions({
     return (
       <a
         href={listEditorPath(id)}
-        className={`${buttonVariants({ variant: 'option' })} self-start`}
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
       >
         {FILM_LIST.edit}
       </a>
@@ -120,14 +143,31 @@ function ListActions({
     <form
       method="post"
       action={LIST_ACTIONS.clone}
-      className="flex flex-col items-start gap-xs"
+      className="flex flex-col items-start gap-1.5 font-ui"
     >
       <input type="hidden" name="id" value={id} />
-      <button type="submit" className={buttonVariants({ variant: 'option' })}>
+      <button type="submit" className={buttonClass({ variant: 'secondary' })}>
         {FILM_LIST.clone}
       </button>
-      <span className="text-meta text-ink-2">{FILM_LIST.cloneLead}</span>
+      <span className="text-caption text-fg-2">{FILM_LIST.cloneLead}</span>
     </form>
+  )
+}
+
+/** A Lista while it loads: the title, its line and six posters. */
+export function FilmListSkeleton() {
+  return (
+    <SocialPage title={<SkeletonText width="60%" />} busy>
+      <SkeletonText width="35%" className="text-caption" />
+      <div className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4">
+        {[0, 1, 2, 3, 4, 5].map((film) => (
+          <div key={film} className="flex flex-col gap-1.5">
+            <Skeleton className="aspect-[2/3] w-full rounded-md" />
+            <SkeletonText width="80%" />
+          </div>
+        ))}
+      </div>
+    </SocialPage>
   )
 }
 

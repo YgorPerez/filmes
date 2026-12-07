@@ -80,3 +80,19 @@ export const OpenAndClose: Story = {
     await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false))
   },
 }
+
+/** With a description: what the sheet is for, read with its name. */
+export const Described: Story = {
+  args: {
+    title: 'Bloquear Beto?',
+    description: 'Vocês deixam de ver o Perfil um do outro.',
+  },
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog', {
+      name: 'Bloquear Beto?',
+    })
+    await expect(dialog).toHaveAccessibleDescription(
+      'Vocês deixam de ver o Perfil um do outro.',
+    )
+  },
+}

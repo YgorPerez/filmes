@@ -1,10 +1,10 @@
 import type { PublicCommentJson } from '@filmes/engine'
-import { FLAG_REASON_LABELS, FLAG_REASONS } from '#/content/moderation-form'
-import { FlagDialog, ModerationDialog } from './flag-dialog'
+import { Choices } from './ds/field'
+import { FlagDialog, ModerationDialog, REASON_OPTIONS } from './flag-dialog'
 import { MODERATION, targetSubject } from './moderation.copy'
 
-// Denunciar and Ocultar on a Comentário público (#602, with #604's
-// dialogs), in the `moderation` slot of `<Reactions>`:
+// Denunciar and Ocultar on a Comentário público (#602, with #604's sheets),
+// in the `moderation` slot of `<Reactions>`:
 //
 //   moderation={(said) => (
 //     <CommentModeration said={said} owner={owner} back={back} />
@@ -40,18 +40,16 @@ export function CommentModeration({
           back={back}
           submit={hide.confirm}
           sending={hide.sending}
+          danger
         >
           <input type="hidden" name="acao" value="ocultar-item" />
           <input type="hidden" name="alvo" value={target} />
-          <fieldset className="flex flex-col gap-sm">
-            <legend className="mb-xs font-semibold">{hide.reason}</legend>
-            {FLAG_REASONS.map((value) => (
-              <label key={value} className="flex items-center gap-sm">
-                <input type="radio" name="motivo" value={value} required />
-                <span>{FLAG_REASON_LABELS[value]}</span>
-              </label>
-            ))}
-          </fieldset>
+          <Choices
+            legend={hide.reason}
+            name="motivo"
+            options={REASON_OPTIONS}
+            required
+          />
         </ModerationDialog>
       )}
     </>

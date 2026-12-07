@@ -23,7 +23,7 @@ export const MODERATION = {
     open: 'Bloquear',
     title: (name: string) => `Bloquear ${name}?`,
     lead: (name: string) =>
-      `Você e ${name} deixam de ver o Perfil, o Diário e as Listas um do outro, e quem seguia quem deixa de seguir. Dá para desbloquear em Meu gosto, na aba Conta, mas os follows não voltam.`,
+      `Você e ${name} deixam de ver o Perfil, o Diário e as Listas um do outro, e quem seguia quem deixa de seguir. Dá para desbloquear em Amigos, Bloqueados, mas os follows não voltam.`,
     confirm: 'Bloquear',
     sending: 'Bloqueando…',
   },
@@ -39,6 +39,8 @@ export const MODERATION = {
     title: 'Bloqueados',
     lead: 'Quem você bloqueou não vê nada seu, e você não vê nada que venha desse perfil.',
     none: 'Você não bloqueou ninguém.',
+    noneHint: 'Para bloquear alguém, abra o Perfil da pessoa.',
+    back: 'Amigos',
     unavailable: 'Não deu para ler quem você bloqueou agora.',
     since: (date: string) => `desde ${date}`,
     unblock: 'Desbloquear',

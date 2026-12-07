@@ -4,7 +4,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowButton } from './follow-button'
-import { ProfileScreen } from './profile'
+import { ProfileScreen, ProfileSkeleton } from './profile'
+import { dark } from './ds/theme-frame'
 import { PROFILE } from './profile.copy'
 
 const entry = (
@@ -162,3 +163,13 @@ export const WithFollowButton: Story = {
     ).toHaveAttribute('href', '/u/ana/seguidores')
   },
 }
+
+/** While it loads: the screen's own shape, no spinner. */
+export const Loading: Story = {
+  render: () => <ProfileSkeleton />,
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[aria-busy]')).toBeTruthy()
+  },
+}
+
+export const Dark: Story = { decorators: [dark] }

@@ -6,11 +6,10 @@ import { PROFILE_HEADERS } from '#/content/profile'
 import { commentParam, isReactionAnswer } from '#/content/reaction-form'
 import { readReactions } from '#/content/reactions'
 import { CommentModeration } from '#/ui/comment-moderation'
-import { FilmListScreen } from '#/ui/film-list'
-import { ModerationStatus } from '#/ui/moderation-status'
+import { FilmListScreen, FilmListSkeleton } from '#/ui/film-list'
+import { ModerationNotice } from '#/ui/moderation-notice'
 import { Reactions } from '#/ui/reactions'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
-import { pendingShape } from '#/ui/page-skeleton'
 
 // A Lista under her Perfil (#596, map #459), open to anyone, as the Perfil
 // is: a visitor reads it in the bar with "filmes" and Entrar, a Dono in the
@@ -41,13 +40,24 @@ export const Route = createFileRoute('/u/$handle/lista/$id')({
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => PROFILE_HEADERS,
   notFoundComponent: ListNotFound,
+  pendingComponent: ListPending,
   component: PublicListRoute,
-  pendingComponent: pendingShape('grid'),
 })
 
 /** The pt-BR 404, in the frame of whoever looks. */
 function ListNotFound() {
   return <PublicNotFound owner={Route.useRouteContext().owner} />
+}
+
+function ListPending() {
+  return (
+    <PublicShell
+      owner={Route.useRouteContext().owner}
+      handle={Route.useParams().handle}
+    >
+      <FilmListSkeleton />
+    </PublicShell>
+  )
 }
 
 function PublicListRoute() {
@@ -67,7 +77,7 @@ function PublicListRoute() {
               answer={search.reacao}
               editing={search.comentario}
               notice={
-                <ModerationStatus
+                <ModerationNotice
                   notice={search.moderacao}
                   refusal={search['moderacao-erro']}
                 />

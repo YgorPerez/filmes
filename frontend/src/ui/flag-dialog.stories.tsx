@@ -1,6 +1,6 @@
 // Denunciar (#604): the dialog with the reasons and what happened.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { FlagDialog } from './flag-dialog'
 
 const meta = {
@@ -33,6 +33,6 @@ export const Open: Story = {
     await userEvent.click(box.getByRole('radio', { name: 'Outro' }))
     await expect(text).toBeRequired()
     await userEvent.click(box.getByRole('button', { name: 'Cancelar' }))
-    await expect(dialog).not.toBeVisible()
+    await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false))
   },
 }

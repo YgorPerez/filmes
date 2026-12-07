@@ -34,6 +34,8 @@ export const TAB_LANDINGS = {
       label: 'Pessoas',
       hint: 'Convidados, crianças e quem você cuida',
     },
+    safety: 'Privacidade',
+    blocked: { label: 'Bloqueados', hint: 'Quem não vê nada seu' },
   },
   you: {
     signedInAs: 'Entrou com',

@@ -1,32 +1,38 @@
 import type { ReactNode } from 'react'
-import type { DiaryEntryJson, PublicProfile } from '@filmes/engine'
+import type {
+  DiaryEntryJson,
+  FilmListJson,
+  PublicProfile,
+} from '@filmes/engine'
 import { publicStatsPath } from '#/content/paths'
 import { diaryEntryPath } from '#/content/reaction-form'
 import type { EntryCounts } from '#/platform/profile'
 import { shortDate } from './dates'
 import { DiaryEntryMeta, DiaryEntryWriteup } from './diary-entry-text'
-import { Icon } from './kit/icon'
+import { Icon } from './ds/icons'
+import { LinkList } from './ds/link-list'
 import type { MorePages } from './kit/more-button'
-import { PageHead } from './kit/page-head'
-import { PagedList } from './kit/paged-list'
-import { Notice } from './kit/status'
+import { Notice } from './ds/notice'
+import { Skeleton, SkeletonText } from './ds/skeleton'
+import { FILM_LIST } from './film-list.copy'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { PROFILE } from './profile.copy'
 import { PUBLIC_STATS } from './public-stats.copy'
+import { SocialPage } from './social-page'
 
-// `/u/<handle>` (#594, map #459): a Pessoa's Perfil, open to anyone. Her
-// name, since when she is here, what she has in numbers, then her Diário
-// newest first, growing as it scrolls (#895): each entry with the day she
-// watched it (or that she does not remember), her Nota, whether she saw it
-// again and her Resenha, folded when it has a Spoiler; the title opens the
-// entry's page, with its Curtidas and comments, counted under it (#602).
-// What the engine gives is already what the visitor may see (the
-// Visibilidade). Who follows her and whom she follows link to their
-// lists, and the follow button (#599) sits under the numbers; Moderação
-// (#604) puts the notice of a hidden Perfil under the name and Denunciar
-// and Bloquear after the follow button. Her Listas (#596) come before the Diário, which goes on
-// as far as she wrote. Her Estatísticas (#627) are the last of the numbers.
-// An empty section does not show: with no Lista and no Diário entry, one
-// line says so instead of two empty blocks (#929).
+// `/u/<handle>` (#594, map #459; redesigned for the phone in #993, map
+// #985): a Pessoa's Perfil, open to anyone. Her name and since when she is
+// here; her numbers as four tiles (the Diário and the Listas jump to their
+// sections, the follows open their lists); Seguir (#599) as the screen's
+// one red button, with Denunciar and Bloquear (#604) quiet beside it; her
+// Estatísticas (#627); her Listas (#596); then her Diário newest first,
+// growing as it scrolls (#895): each entry with the day she watched it (or
+// that she does not remember), her Nota, whether she saw it again and her
+// Resenha, folded when it has a Spoiler; the title opens the entry's page,
+// with its Curtidas and comments, counted under it (#602). What the engine
+// gives is already what the visitor may see (the Visibilidade). An empty
+// section does not show: with no Lista and no Diário entry, one line says
+// so instead of two empty blocks (#929).
 
 /** Her Diário on the pages read so far (#895). */
 export type ProfileDiary = {
@@ -59,59 +65,127 @@ export function ProfileScreen({
   /** Her Listas (#596); none when she has none to show. */
   lists?: ReactNode
 }) {
-  const { counts } = PROFILE
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
-      <header className="flex flex-col gap-lg">
-        <PageHead
-          title={profile.name}
-          lead={PROFILE.memberSince(shortDate(profile.memberSince))}
-        />
-        {!profile.public && <Notice>{PROFILE.closed}</Notice>}
-        {notice}
-        <ul
-          aria-label={counts.label}
-          className="flex flex-wrap gap-x-xl gap-y-xs text-meta text-ink-2 tabular-nums"
-        >
-          <li>{counts.diary(profile.counts.diary)}</li>
-          <li>{counts.lists(profile.counts.lists)}</li>
-          <li>
-            <a
-              href={`/u/${profile.handle}/seguidores`}
-              className="tap-target text-ink-2 underline underline-offset-3"
-            >
-              {counts.followers(profile.counts.followers)}
-            </a>
-          </li>
-          <li>
-            <a
-              href={`/u/${profile.handle}/seguindo`}
-              className="tap-target text-ink-2 underline underline-offset-3"
-            >
-              {counts.following(profile.counts.following)}
-            </a>
-          </li>
-          <li>
-            <a
-              href={publicStatsPath(profile.handle)}
-              className="tap-target text-ink-2 underline underline-offset-3"
-            >
-              {PUBLIC_STATS.link}
-            </a>
-          </li>
-        </ul>
-        {follow}
-        {moderation}
-      </header>
+    <SocialPage
+      title={profile.name}
+      lead={PROFILE.memberSince(shortDate(profile.memberSince))}
+    >
+      {(!profile.public || notice) && (
+        <div className="flex flex-col gap-2 empty:hidden">
+          {!profile.public && <Notice>{PROFILE.closed}</Notice>}
+          {notice}
+        </div>
+      )}
+      <Counts profile={profile} />
+      {(follow || moderation) && (
+        <div className="flex flex-col gap-2">
+          {follow}
+          {moderation}
+        </div>
+      )}
+      <LinkList
+        items={[
+          {
+            href: publicStatsPath(profile.handle),
+            label: PUBLIC_STATS.link,
+            hint: PROFILE.statsHint,
+          },
+        ]}
+      />
       {lists}
       {diary.entries.length > 0 ? (
         <Diary handle={profile.handle} diary={diary} more={more} />
       ) : (
         lists === undefined && (
-          <p className="text-ink-2">{PROFILE.nothingYet}</p>
+          <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
         )
       )}
-    </main>
+    </SocialPage>
+  )
+}
+
+/** "12 seguidores" as a tile: the number big, the word under it. */
+function Tile({ text, href }: { text: string; href: string }) {
+  const space = text.indexOf(' ')
+  const number = text.slice(0, space)
+  const word = text.slice(space + 1)
+  return (
+    <a
+      href={href}
+      className="flex min-h-16 flex-col justify-center rounded-md border border-line bg-raised px-2 py-2 text-center text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+    >
+      <span className="text-title-m tabular-nums">{number}</span>{' '}
+      <span className="text-caption text-fg-2">{word}</span>
+    </a>
+  )
+}
+
+/** Her four numbers: the Diário and the Listas jump to their sections,
+ * the follows open their lists. */
+function Counts({ profile }: { profile: PublicProfile }) {
+  const { counts } = PROFILE
+  const perfil = `/u/${profile.handle}`
+  return (
+    <ul aria-label={counts.label} className="grid grid-cols-4 gap-2 font-ui">
+      <li>
+        <Tile text={counts.diary(profile.counts.diary)} href="#diario" />
+      </li>
+      <li>
+        <Tile text={counts.lists(profile.counts.lists)} href="#listas" />
+      </li>
+      <li>
+        <Tile
+          text={counts.followers(profile.counts.followers)}
+          href={`${perfil}/seguidores`}
+        />
+      </li>
+      <li>
+        <Tile
+          text={counts.following(profile.counts.following)}
+          href={`${perfil}/seguindo`}
+        />
+      </li>
+    </ul>
+  )
+}
+
+/** Her Listas in short, a row each; "Suas Listas" on her own Perfil. */
+export function ProfileLists({
+  lists,
+  href,
+  mine,
+}: {
+  lists: readonly FilmListJson[]
+  href: (list: FilmListJson) => string
+  /** Her own Perfil: the way to all of hers, the private ones too. */
+  mine?: string
+}) {
+  return (
+    <section
+      id="listas"
+      aria-label={FILM_LIST.shelf.title}
+      className="scroll-mt-4"
+    >
+      <LinkList
+        title={FILM_LIST.shelf.title}
+        items={[
+          ...lists.map((list) => ({
+            href: href(list),
+            label: list.title,
+            hint: [
+              FILM_LIST.films(list.items.length),
+              list.ranked && FILM_LIST.ranked,
+              list.visibility === 'private' && FILM_LIST.private,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          })),
+          ...(mine === undefined
+            ? []
+            : [{ href: mine, label: FILM_LIST.shelf.mine }]),
+        ]}
+      />
+    </section>
   )
 }
 
@@ -128,8 +202,15 @@ function Diary({
   more?: MorePages
 }) {
   return (
-    <section aria-labelledby="diario" className="flex flex-col gap-lg">
-      <h2 id="diario" className="font-display text-title">
+    <section
+      id="diario"
+      aria-labelledby="diario-titulo"
+      className="flex scroll-mt-4 flex-col"
+    >
+      <h2
+        id="diario-titulo"
+        className="mb-2 px-1 text-overline text-fg-2 uppercase"
+      >
         {PROFILE.diary.title}
       </h2>
       <PagedList
@@ -137,11 +218,13 @@ function Diary({
         keyOf={(entry) => entry.id}
         itemId={(entry) => `diario-${entry.id}`}
         label={PROFILE.diary.title}
-        itemClassName="flex scroll-mt-3xl flex-col gap-xs border-t border-rule py-lg"
+        className="flex flex-col border-b border-line"
+        itemClassName="flex scroll-mt-4 flex-col gap-1.5 border-t border-line py-3.5"
         estimateRow={ENTRY_ROW}
         more={more}
         hasMore={diary.more}
         words={PROFILE.diary.pages}
+        Foot={LoadMoreFoot}
         renderItem={(entry) => (
           <Entry
             handle={handle}
@@ -165,10 +248,10 @@ function Entry({
 }) {
   return (
     <>
-      <h3 className="font-display text-row-title text-balance">
+      <h3 className="text-title-s text-balance font-stretch-semi-condensed">
         <a
           href={diaryEntryPath(handle, entry.id)}
-          className="tap-target underline-offset-3 hover:underline"
+          className="flex min-h-11 items-center text-fg underline-offset-3 hover:underline"
         >
           {entry.title}
         </a>
@@ -176,11 +259,38 @@ function Entry({
       <DiaryEntryMeta entry={entry} />
       <DiaryEntryWriteup entry={entry} />
       {counts && (counts.hearts > 0 || counts.comments > 0) && (
-        <p className="flex items-center gap-xs text-meta text-ink-2 tabular-nums">
-          <Icon name="heart" className="size-4" />
+        <p className="flex items-center gap-1.5 text-caption text-fg-2 tabular-nums">
+          <Icon name="heart" size={16} />
           {PROFILE.diary.reactions(counts.hearts, counts.comments)}
         </p>
       )}
     </>
+  )
+}
+
+/** The Perfil while it loads: the name, the four tiles, the button and
+ * three entries, each in its own shape. */
+export function ProfileSkeleton() {
+  return (
+    <SocialPage title={<SkeletonText width="55%" />} busy>
+      <div className="grid grid-cols-4 gap-2">
+        {[0, 1, 2, 3].map((tile) => (
+          <Skeleton key={tile} className="h-16 rounded-md" />
+        ))}
+      </div>
+      <Skeleton className="h-11 w-full rounded-md" />
+      <div className="flex flex-col">
+        {[0, 1, 2].map((row) => (
+          <div
+            key={row}
+            className="flex flex-col gap-1.5 border-t border-line py-3.5"
+          >
+            <SkeletonText width="60%" className="text-title-s" />
+            <SkeletonText width="35%" className="text-caption" />
+            <SkeletonText width="90%" />
+          </div>
+        ))}
+      </div>
+    </SocialPage>
   )
 }

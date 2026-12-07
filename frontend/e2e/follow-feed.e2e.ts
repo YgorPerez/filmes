@@ -102,7 +102,9 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   await expect(
     page.getByRole('link', { name: `${writer.name} viu` }),
   ).toBeVisible()
-  await expect(page.getByText('O Farol de Areia')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'O Farol de Areia' }),
+  ).toBeVisible()
   await expect(page.getByText(WRITEUP)).toBeVisible()
   await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
   await snap(page, info, 'feed')

@@ -181,3 +181,44 @@ export function Select({
     </Frame>
   )
 }
+
+/** One of a few choices, each a row of 44px or more with the browser's
+ * own radio, in a `fieldset` named by its legend (the reason of a
+ * Denúncia). For more than a handful, a `Select`. */
+export function Choices({
+  legend,
+  name,
+  options,
+  required,
+  onChange,
+}: {
+  legend: string
+  name: string
+  options: readonly { value: string; label: string }[]
+  required?: boolean
+  onChange?: (value: string) => void
+}) {
+  return (
+    <fieldset className="font-ui text-fg">
+      <legend className="mb-1.5 text-control-s">{legend}</legend>
+      <div className="flex flex-col">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="flex min-h-11 cursor-pointer items-center gap-3 text-body-m"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              required={required}
+              onChange={() => onChange?.(option.value)}
+              className="size-5 accent-brand"
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}

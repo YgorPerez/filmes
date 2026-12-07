@@ -5,7 +5,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { FeedScreen } from './feed'
+import { FeedScreen, FeedSkeleton } from './feed'
+import { dark } from './ds/theme-frame'
 import { FEED_ITEMS } from './feed.fixture'
 import { FEED, PROFILE_SEARCH } from './follow.copy'
 import { ProfileSearch } from './profile-search'
@@ -57,7 +58,7 @@ export const Empty: Story = {
     ).toBeVisible()
     // A way to find someone, and the Pessoas of her Sessões (#929).
     await expect(page.getByLabelText(PROFILE_SEARCH.label)).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Iara' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /^Iara/ })).toBeVisible()
     await expect(page.queryByRole('button', { name: FEED.more })).toBeNull()
   },
 }
@@ -81,7 +82,9 @@ export const LoadMore: Story = {
   // The end of two items is on the screen: the next page comes on its own.
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(await page.findByText('Para ver com chuva')).toBeVisible()
+    await expect(
+      await page.findByRole('heading', { name: 'Para ver com chuva' }),
+    ).toBeVisible()
     await expect(page.queryByRole('button', { name: FEED.more })).toBeNull()
   },
 }
@@ -98,3 +101,13 @@ export const MoreFailed: Story = {
     await expect(page.getByRole('button', { name: FEED.retry })).toBeVisible()
   },
 }
+
+/** While it loads: the screen's own shape, no spinner. */
+export const Loading: Story = {
+  render: () => <FeedSkeleton />,
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[aria-busy]')).toBeTruthy()
+  },
+}
+
+export const Dark: Story = { decorators: [dark] }
