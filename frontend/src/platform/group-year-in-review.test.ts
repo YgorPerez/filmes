@@ -4,7 +4,7 @@ import {
   recommendSession,
   recordFeedback,
 } from '@filmes/engine'
-import { expect, it } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { groupReviewYears, groupYearInReviewPage } from './group-year-in-review'
 
@@ -103,6 +103,30 @@ it('says unknown for a Casa she is not in and a group without her', async () => 
       await groupReviewYears(engine, { people: ['iara', 'quim'] }, 'bruno'),
     ).toEqual([])
   } finally {
+    await engine.dispose()
+  }
+})
+
+it('is null, and no years, when the engine cannot run', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine({
+    ...fixture.vars,
+    ...DECEMBER,
+    FILMES_BANCO: `${fixture.root}/none.sqlite`,
+  })
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(
+      await groupYearInReviewPage(engine, { people: ['bruno'] }, 2026, 'bruno'),
+    ).toBeNull()
+    expect(
+      await groupReviewYears(engine, { people: ['bruno'] }, 'bruno'),
+    ).toEqual([])
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/^engine: missing_database: /),
+    )
+  } finally {
+    log.mockRestore()
     await engine.dispose()
   }
 })

@@ -8,7 +8,7 @@ import {
   shownFilms,
   currentVersion,
 } from '@filmes/engine'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
 import { nominateAction, nominateAnswer } from './nominate'
@@ -150,6 +150,42 @@ test('the page searches the Catálogo only for a link that opens', async () => {
       ),
     ).toBeNull()
   } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test('refuses another site, a link that no longer opens, and says why a film out of the Catálogo cannot go in', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const foreign = await nominateAction(
+      new Request(`${ORIGIN}/participar/indicar/enviar`, {
+        method: 'POST',
+        headers: { origin: 'https://elsewhere.example' },
+        body: new URLSearchParams({ ...setup.link, presente: 'teo' }),
+      }),
+      setup.engine,
+      setup.database,
+      ORIGIN,
+      null,
+    )
+    expect(foreign.status).toBe(403)
+
+    const broken = await nominate(
+      { ...setup, link: { ...setup.link, chave: 'x'.repeat(43) } },
+      setup.film.id,
+    )
+    expect(broken.headers.get('location')).toBe('/participar')
+
+    const unknown = new URL(
+      (await nominate(setup, 'tt0000001')).headers.get('location')!,
+      ORIGIN,
+    )
+    expect(unknown.pathname).toBe('/participar/indicar')
+    expect(unknown.searchParams.get('recusa')).not.toBeNull()
+  } finally {
+    log.mockRestore()
     await setup.engine.dispose()
   }
 })

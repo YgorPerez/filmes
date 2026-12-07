@@ -8,7 +8,9 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { parseRatings } from '#/content/rating-form'
 import {
   filmCardOf,
+  myRatingOf,
   myRatingsOf,
+  tasteSummaryOf,
   rateAction,
   ratingQueuePage,
   ratingsFromEngine,
@@ -102,6 +104,42 @@ describe('her Notas of some films', () => {
         (r) => myRatingsOf(['tt9000601'], TEO, r),
       )
       expect(none).toEqual({})
+      expect(log).toHaveBeenCalledWith(
+        expect.stringMatching(/^engine: missing_database: /),
+      )
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
+
+describe('her Nota in force and her taste', () => {
+  it('gives what the engine reads, and nothing when it cannot run', async () => {
+    const fixture = useFixture()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const [summary, rating, ratings] = await withRatings(
+        fixture.vars,
+        async (r) => [
+          await tasteSummaryOf(TEO, r),
+          await myRatingOf('tt0000001', TEO, r),
+          await myRatingsOf(['tt9000601', 'tt9000602'], TEO, r),
+        ],
+      )
+      expect(summary).not.toBeNull()
+      expect(rating).toBeNull()
+      expect(typeof ratings).toBe('object')
+
+      const missing = {
+        ...fixture.vars,
+        FILMES_BANCO: `${fixture.root}/none.sqlite`,
+      }
+      expect(
+        await withRatings(missing, (r) => tasteSummaryOf(TEO, r)),
+      ).toBeNull()
+      expect(
+        await withRatings(missing, (r) => myRatingOf('tt9000601', TEO, r)),
+      ).toBeNull()
       expect(log).toHaveBeenCalledWith(
         expect.stringMatching(/^engine: missing_database: /),
       )

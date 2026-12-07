@@ -1,5 +1,5 @@
 import { makeEngine } from '@filmes/engine'
-import { expect, it } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { yearInReviewPage } from './year-in-review'
 
@@ -36,4 +36,22 @@ it('says unknown for a name of no one, and soon for a year not on offer', async 
       await yearInReviewPage(engine, 'bruno', 2026),
     ]),
   ).toEqual(['unknown', { name: 'Bruno', soon: true }])
+})
+
+it('is null when the engine cannot run', async () => {
+  const fixture = useFixture()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const engine = makeEngine({
+    ...fixture.vars,
+    FILMES_BANCO: `${fixture.root}/none.sqlite`,
+  })
+  try {
+    expect(await yearInReviewPage(engine, 'bruno', 2025)).toBeNull()
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/^engine: missing_database: /),
+    )
+  } finally {
+    log.mockRestore()
+    await engine.dispose()
+  }
 })

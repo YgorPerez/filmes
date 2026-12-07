@@ -4,6 +4,7 @@ import {
   castVotes,
   confirmTonight,
   makeEngine,
+  nominateFilm,
   recommendSession,
   recordFeedback,
   sessionTonight,
@@ -364,3 +365,31 @@ test('Hoje é este on the link says where to watch it, as its card does (#482)',
     await engine.dispose()
   }
 })
+
+test(
+  'the link names who nominated each film, “você” for her (#506, #935)',
+  withLink(
+    ['dono', 'iara', 'quim'],
+    2,
+    async ({ fixture, session, opened, read }) => {
+      const [first, second] = opened.films.map((film) => film.id)
+      await fixture.ok(
+        nominateFilm({ session, person: 'iara', film: first! }),
+        {},
+        AS,
+      )
+      await fixture.ok(
+        nominateFilm({ session, person: 'quim', film: second! }),
+        {},
+        AS,
+      )
+      const view = await read({ presente: 'iara' })
+      expect(view?.nominated).toBe(2)
+      const nominations = Object.fromEntries(
+        (view?.films ?? []).map((film) => [film.id, film.nomination]),
+      )
+      expect(nominations[first!]).toEqual({ by: ['você'], yours: true })
+      expect(nominations[second!]).toEqual({ by: ['Quim'], yours: false })
+    },
+  ),
+)
