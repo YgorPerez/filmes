@@ -29,6 +29,7 @@ import {
   type Notification,
   type NotificationKind,
 } from '../Notification.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 const NAME = 'reminder'
 const FIELD = 'reminded'
@@ -52,7 +53,10 @@ const filmTitle = (front: YamlMapping, film: string) =>
       for (const shown of shownFilms(version))
         if (shown.id === film && shown.title !== null) return shown.title
     const row = yield* (yield* Sqlite).read((db) =>
-      db.get('SELECT titulo FROM filmes WHERE id = ?', film),
+      db.get(
+        `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+        film,
+      ),
     )
     return row === undefined ? film : String(row['titulo'])
   })

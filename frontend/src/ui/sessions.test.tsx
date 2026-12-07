@@ -81,6 +81,17 @@ describe('the Sessions list', () => {
     expect(screen.queryByRole('link', { name: 'Estatísticas' })).toBeNull()
   })
 
+  it('never shows the id of a chosen film the Catálogo lacks (#1034)', () => {
+    render(
+      <SessionList
+        sessions={[{ ...CLOSED, chosen: { id: 'tt1306980', title: null } }]}
+      />,
+    )
+    const [row] = screen.getAllByRole('listitem')
+    expect(row!.textContent).toContain('Viram um filme fora do Catálogo')
+    expect(row!.textContent).not.toContain('tt1306980')
+  })
+
   it('shows dates, outcomes and a way to tell how an open Session went', () => {
     render(
       <SessionList

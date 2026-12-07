@@ -34,6 +34,7 @@ import {
 import { syncEpisodes } from './facts.ts'
 import { readHistory, writeHistory, type WatchedEpisode } from './history.ts'
 import { sendEpisodesToTrakt, type EpisodesDue } from './trakt.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
@@ -131,7 +132,7 @@ const showProgress = (db: Connection, slug: string, row: Row) =>
 const progressIn = (db: Connection, slug: string) =>
   Effect.gen(function* () {
     const rows = yield* db.all(
-      `SELECT v.serie_id, f.titulo, count(*) AS vistos, max(v.data) AS data
+      `SELECT v.serie_id, ${displayTitleSql('f')} AS titulo, count(*) AS vistos, max(v.data) AS data
        FROM episodios_vistos v JOIN filmes f ON f.id = v.serie_id
        WHERE v.pessoa = ? GROUP BY v.serie_id ORDER BY data DESC, v.serie_id`,
       slug,
@@ -218,7 +219,10 @@ export interface MarkEpisodesResult {
 
 const showTitle = (db: Connection, show: string) =>
   Effect.flatMap(
-    db.get("SELECT titulo FROM filmes WHERE id = ? AND kind = 'show'", show),
+    db.get(
+      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+      show,
+    ),
     (row) =>
       row === undefined
         ? Effect.fail(

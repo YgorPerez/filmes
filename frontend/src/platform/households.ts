@@ -45,6 +45,7 @@ import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { serviceChoices } from './only-ours'
+import { HISTORY } from '#/ui/household-history.copy'
 
 /** A Pessoa as the Casa pages show her: her name, and whether she is a
  * Dono (the tag beside her name). */
@@ -80,8 +81,9 @@ export type HouseholdReaction = {
   report: 'liked' | 'neutral' | 'disliked' | null
 }
 
-/** One of the Casa's Sessions; `film` is the chosen one's title (its id
- * without one), null while open or when nothing was chosen. */
+/** One of the Casa's Sessions; `film` is the chosen one's title ("um
+ * filme fora do Catálogo" without one, #1034), null while open or when
+ * nothing was chosen. */
 export type HouseholdSessionRow = {
   id: string
   date: string
@@ -301,7 +303,8 @@ function historyOf(
       id: s.id,
       date: s.date,
       open: s.open,
-      film: s.chosenTitle ?? s.chosen,
+      film:
+        s.chosen === null ? null : (s.chosenTitle ?? HISTORY.outsideCatalog),
       reactions: s.reactions.map((r) => ({
         name: nameOf(r.person),
         rating: r.rating,

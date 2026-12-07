@@ -14,6 +14,8 @@ export const FEEDBACK = {
       title === null
         ? 'Esta Sessão já foi contada: não viram nada da prateleira.'
         : `Esta Sessão já foi contada: viram ${title}.`,
+    /** The film they saw is not in the Catálogo (#1034). */
+    toldOutside: 'Esta Sessão já foi contada: viram um filme fora do Catálogo.',
     toSession: 'Ver a Sessão',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
