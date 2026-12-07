@@ -8,6 +8,7 @@ import { activeCount, EMPTY_FILTERS, type FilterState } from './filter-state'
 import { PosterCard, PosterCardSkeleton } from './poster-card'
 import { filterSample, SAMPLE_GROUPS, sampleLabel } from './sample-films'
 import { Segmented } from './segmented'
+import { SkeletonText } from './skeleton'
 import { TabBar, type Tab } from './tab-bar'
 import { Toast, ToastRegion } from './toast'
 
@@ -82,9 +83,14 @@ export function ExplorePreview({
           />
         </div>
         <p className="mt-1 mb-3 text-caption text-fg-2" aria-live="polite">
-          {loading
-            ? 'Carregando filmes'
-            : `${films.length.toLocaleString('pt-BR')} ${films.length === 1 ? 'filme' : 'filmes'}`}
+          {loading ? (
+            <>
+              <span className="sr-only">Carregando filmes</span>
+              <SkeletonText width="5rem" />
+            </>
+          ) : (
+            `${films.length.toLocaleString('pt-BR')} ${films.length === 1 ? 'filme' : 'filmes'}`
+          )}
         </p>
         {loading ? (
           <div
