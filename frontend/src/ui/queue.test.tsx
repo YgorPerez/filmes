@@ -9,6 +9,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
   parseQueue,
@@ -20,7 +21,10 @@ import { QUEUE } from './queue.copy'
 import { RATINGS } from './ratings.copy'
 import { QueueScreen } from './queue'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  document.body.innerHTML = ''
+})
 
 const QUEUE_PAGE: QueuePage = {
   items: [
@@ -385,5 +389,91 @@ describe('QueueScreen, reprocessing and refusals', () => {
     expect(screen.getByRole('alert').textContent).toContain(
       QUEUE.refusals[refusal],
     )
+  })
+})
+
+describe('QueueScreen, before the JavaScript', () => {
+  const LOST = 'filme-perdido-2001-91d7fc73cdee'
+  const answer = (films: unknown[]) =>
+    ({
+      query: 'perdido',
+      found: {
+        query: 'perdido',
+        films,
+        people: [],
+        genres: [],
+        shows: [],
+        series: [],
+      },
+    }) as never
+  const page = (search: unknown) => {
+    document.body.innerHTML = renderToString(
+      <QueueScreen
+        queue={QUEUE_PAGE}
+        search={{ item: LOST, answer: search } as never}
+      />,
+    )
+    return document.body
+  }
+
+  it('lists the films found, each with its É este', () => {
+    const body = page(
+      answer([
+        {
+          id: 'tt9000303',
+          title: 'O Filme Perdido',
+          year: 2001,
+          votes: 3000,
+          rating: 7.1,
+          directors: [],
+          brTitle: null,
+          originalTitle: null,
+          exact: false,
+        },
+      ]),
+    )
+    expect(body.textContent).toContain(QUEUE.found('perdido'))
+    const pick = within(body).getByRole('button', {
+      name: QUEUE.pickLabel('O Filme Perdido (2001)', null),
+    })
+    expect(posted(pick.closest('form') as HTMLElement)).toEqual({
+      kind: 'confirm',
+      id: LOST,
+      film: 'tt9000303',
+    })
+    // The GET form searches again with what was asked.
+    const field = body.querySelector<HTMLInputElement>('input[name="buscar"]')
+    expect(field?.defaultValue).toBe('perdido')
+  })
+
+  it('says when the search found nothing, or could not run', () => {
+    expect(page(answer([])).textContent).toContain(QUEUE.none)
+    expect(
+      page({ query: 'perdido', refused: 'indisponivel' }).textContent,
+    ).toContain(QUEUE.refusals.indisponivel)
+  })
+})
+
+describe('QueueScreen, each Pessoa’s Nota', () => {
+  it('names whose Nota each is when the film counts for several', () => {
+    const item = {
+      ...QUEUE_PAGE.items[0]!,
+      ratings: [
+        { person: 'quim', rating: 7, source: 'Letterboxd' },
+        { person: 'olga', rating: 9, source: 'Trakt' },
+        { person: 'rui', rating: 4, source: 'Trakt' },
+      ],
+      people: ['quim', 'olga', 'rui'],
+    }
+    render(
+      <QueueScreen
+        queue={{ ...QUEUE_PAGE, items: [item], names: { quim: 'Quim' } }}
+        viewer="olga"
+      />,
+    )
+    const lost = card('Filme Perdido (2001)')
+    expect(lost.textContent).toContain(QUEUE.rating(7, 'Letterboxd', 'Quim'))
+    expect(lost.textContent).toContain(QUEUE.rating(9, 'Trakt', QUEUE.you))
+    expect(lost.textContent).toContain(QUEUE.rating(4, 'Trakt', 'rui'))
   })
 })
