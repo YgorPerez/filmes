@@ -225,7 +225,9 @@ describe('the Casa pages over the engine, more', () => {
     expect(await act([['acao', 'renomear']])).toBe(
       '/casas/casa-do-bruno?erro=nome',
     )
-    expect(await act([['acao', 'por']])).toBe(
+    // "Pôr na Casa" with no one picked (#938).
+    expect(await act([['acao', 'por']])).toBe('/casas/casa-do-bruno?erro=quem')
+    expect(await act([['acao', 'tirar']])).toBe(
       '/casas/casa-do-bruno?erro=pessoa',
     )
     expect(await act([['acao', 'mudar']])).toBe(
