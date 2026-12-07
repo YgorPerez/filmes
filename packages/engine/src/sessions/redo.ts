@@ -631,6 +631,7 @@ const recommendInSession = (
       asked,
       asking.kind,
       recommendation.panel,
+      recommendation.settings,
     )
     // The version keeps only the Recomendação's own warnings (#550).
     const stored = {
