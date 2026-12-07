@@ -1553,13 +1553,14 @@ function StatementTarget({ s }: { s: Statement }) {
   const reaction = s.reaction
     ? PERSON.reactions[s.reaction as Reaction]
     : PERSON.about
+  // A film stays in the app; an entity leaves for the Wikidata.
+  const away = !s.target.startsWith('tt')
   return (
     <span className="text-meta text-ink-2">
       {reaction}{' '}
       <a
         href={PERSON.targetUrl(s.target)}
-        target="_blank"
-        rel="noreferrer"
+        {...(away && { target: '_blank', rel: 'noreferrer' })}
         className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
       >
         {PERSON.plainLabel(s.label ?? s.target)}
@@ -1728,7 +1729,12 @@ function Seen({ slug, page }: Part) {
             context={[s.title, shortDate(s.date)]}
             form={<SeenFields s={s} />}
           >
-            <span>{s.title}</span>
+            <a
+              href={PERSON.targetUrl(s.film)}
+              className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
+            >
+              {s.title}
+            </a>
             <Meta
               parts={[
                 s.rating === null ? null : PERSON.ratingText(s.rating),

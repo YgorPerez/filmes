@@ -52,6 +52,33 @@ describe('DiaryEntryScreen', () => {
     expect(screen.getByText('moderar Beto')).toBeDefined()
   })
 
+  it('opens the film from its title and poster for whoever is logged in, never for a visitor', () => {
+    const { rerender } = render(
+      <DiaryEntryScreen
+        author={AUTHOR}
+        entry={ENTRY}
+        cover="/poster.jpg"
+        linked
+        reactions={null}
+      />,
+    )
+    const links = screen
+      .getAllByRole('link', { hidden: true })
+      .filter((a) => a.getAttribute('href') === '/filme/tt9000101')
+    // The title, and the poster beside it.
+    expect(links).toHaveLength(2)
+    expect(screen.getByRole('link', { name: 'O Farol de Areia' })).toBeDefined()
+    rerender(
+      <DiaryEntryScreen
+        author={AUTHOR}
+        entry={ENTRY}
+        cover="/poster.jpg"
+        reactions={null}
+      />,
+    )
+    expect(screen.queryByRole('link', { name: 'O Farol de Areia' })).toBeNull()
+  })
+
   it('says a private entry is hers alone and an Oculto one why, with no reactions on the private', () => {
     render(
       <DiaryEntryScreen

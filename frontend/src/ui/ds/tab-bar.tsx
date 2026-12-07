@@ -41,6 +41,7 @@ export function TabBar({
               <li key={tab.id}>
                 <a
                   href={hrefs[tab.id]}
+                  data-tab={tab.id}
                   aria-current={here ? 'page' : undefined}
                   className={cx(
                     'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-tab-label no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',

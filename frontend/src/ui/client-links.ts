@@ -1,3 +1,4 @@
+import { goesBack } from './came-from'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
@@ -83,10 +84,15 @@ export function useClientLinks() {
         event.altKey
       )
         return
-      const href = hrefOf(anchorOf(event))
+      const anchor = anchorOf(event)
+      const href = hrefOf(anchor)
       if (href === null) return
       event.preventDefault()
-      void router.navigate({ href })
+      // A way back to the page right before this one goes back in the
+      // history, so that page comes back as she left it (#1039).
+      if (anchor?.hasAttribute('data-back') && goesBack(href))
+        router.history.back()
+      else void router.navigate({ href })
     }
     const onPointerDown = (event: PointerEvent) =>
       preload(hrefOf(anchorOf(event)))
