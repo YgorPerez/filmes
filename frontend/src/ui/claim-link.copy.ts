@@ -11,7 +11,7 @@ export const CLAIM_KEEPER = {
   back: (name: string) => `Voltar para ${name}`,
   title: (name: string) => `Entregar ${name}`,
   lead: (name: string) =>
-    `Um link para ${name} entrar com a própria conta Google e ficar com a Pessoa, as Notas e as Sessões dela. Você continua cuidando dela.`,
+    `Um link para ${name} entrar com a própria conta Google e ficar com a Pessoa, as Notas e as Sessões. Você continua cuidando desta Pessoa.`,
   rules: 'O link vale uma vez, por 7 dias. Fazer outro desliga o anterior.',
   create: 'Criar link',
   createAgain: 'Criar outro link',
@@ -20,7 +20,7 @@ export const CLAIM_KEEPER = {
     `Há um link ativo, que vence em ${shortDate(expiresOn)}.`,
   none: 'Nenhum link ativo.',
   revoke: 'Desligar o link',
-  fresh: 'Mande este link só para ela. Ele aparece só agora:',
+  fresh: 'Mande este link só para quem vai entrar. Ele aparece só agora:',
   owner: (name: string) =>
     `${name} já entra com a própria conta: não há o que entregar.`,
   unavailable: 'Não deu para ler esta Pessoa agora. Tente daqui a pouco.',
@@ -41,7 +41,7 @@ export const CLAIM_LANDING = {
   brand: 'filmes',
   title: (name: string) => `Você é ${name}?`,
   lead: (name: string) =>
-    `Entre com a sua conta Google para ficar com a Pessoa ${name} no filmes: as Notas, os Vetos e as Sessões dela passam a ser seus.`,
+    `Entre com a sua conta Google para ficar com a Pessoa ${name} no filmes: as Notas, os Vetos e as Sessões passam a ser seus.`,
   google: 'Entrar com Google',
   closedTitle: 'Este link não vale mais',
   closed: {
