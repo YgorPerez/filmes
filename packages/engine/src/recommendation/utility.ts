@@ -4,7 +4,9 @@
 // Only the `[utility] max_evidence` contributions of largest magnitude go in
 // the sum; a Já visto [seen] is outside that cut and always counts. Without
 // the cut, someone with a thousand Notas gets dozens of Evidence per film
-// and saturates at 1.
+// and saturates at 1. The Já visto signal gives it a base of 0 (#996): it
+// is a Fact that adds nothing, so the utility is the one the film would
+// have if she had not seen it.
 
 import { pyExp } from '../compat/exp.ts'
 import { pySum } from '../compat/number.ts'

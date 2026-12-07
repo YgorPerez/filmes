@@ -111,7 +111,7 @@ test('a Session opened with a Casa gets its members as Presentes, its defaults a
     noMoods: ['assustador'],
     maxDuration: 120,
     noSad: true,
-    unseen: true,
+    // "Só filmes que ninguém viu" is on by default and goes unstored (#996).
   })
   const { sessions } = await fixture.ok(listSessions, undefined, AS_BRUNO)
   expect(sessions.find((s) => s.id === id)?.household).toEqual({

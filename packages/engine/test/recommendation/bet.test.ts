@@ -295,7 +295,8 @@ describe('the bet in the Session', () => {
   test('an Aposta outside the year range cannot take a place from films inside it', async () => {
     const fixture = useFixture()
     const vars = betWeights(fixture)
-    const request = { attendees: ['bruno'], until: 2018 }
+    // The Session's "Só filmes que ninguém viu" holds in both (#996).
+    const request = { attendees: ['bruno'], until: 2018, unseen: true }
     const strict = await fixture.ok(recommend({ ...request, count: 100 }), vars)
     const out = await session(fixture, vars, {
       ...request,

@@ -58,7 +58,6 @@ export const Weights = Schema.Struct({
   }),
   catalog: Schema.Struct({ min_votes: Count, min_imdb_rating: Weight }),
   recommendation: Schema.Struct({ size: Count }),
-  seen: Schema.Struct({ weight: Weight }),
   satisfaction: Schema.Struct({ factor: Weight, window: Count }),
   neighbors: Schema.Struct({
     weight: Weight,

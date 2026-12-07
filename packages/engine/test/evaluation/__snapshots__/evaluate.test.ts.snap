@@ -141,9 +141,6 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
         "factor": 0.25,
         "window": 5,
       },
-      "seen": {
-        "weight": 3,
-      },
       "similar": {
         "candidates": 50,
         "genomeTags": 15,
@@ -649,9 +646,6 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
       "satisfaction": {
         "factor": 0.25,
         "window": 5,
-      },
-      "seen": {
-        "weight": 3,
       },
       "similar": {
         "candidates": 50,
@@ -1298,7 +1292,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           },
           "recall50": 0.8,
           "retrieved": 4,
-          "similarityTop5": 0.23113520985097366,
+          "similarityTop5": 0.23217687651764032,
           "withEvidence": 14,
         },
       },
@@ -1985,7 +1979,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               },
               "recall50": 0.8,
               "retrieved": 4,
-              "similarityTop5": 0.23113520985097366,
+              "similarityTop5": 0.23217687651764032,
               "withEvidence": 14,
             },
           },
@@ -2458,9 +2452,6 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
       "satisfaction": {
         "factor": 0.25,
         "window": 5,
-      },
-      "seen": {
-        "weight": 3,
       },
       "similar": {
         "candidates": 50,

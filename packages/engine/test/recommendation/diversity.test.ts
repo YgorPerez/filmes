@@ -30,8 +30,9 @@ const diverse = (
   more: ReadonlyArray<readonly [string, string]> = [],
 ): Vars => weightsWith(fixture, 'lambda = 1.0', 'lambda = 0.8', more)
 
-// Cidade de Vidro, which Bruno has seen, is out of the five since the Já
-// visto weighs 3 (#440).
+// Cidade de Vidro, which Bruno has seen, is out of the five: these cases ask
+// for "Só filmes que ninguém viu" (`unseen`), since a Já visto weighs
+// nothing (#996).
 const BY_RULE = [
   'As Horas Lentas',
   'Noite de Estreia',
@@ -45,7 +46,7 @@ describe('diversity in the final order', () => {
     const fixture = useFixture()
     const out = await engineRecommendation(
       fixture,
-      { attendees: ['dono'] },
+      { attendees: ['dono'], unseen: true },
       diverse(fixture),
     )
 
@@ -66,7 +67,10 @@ describe('diversity in the final order', () => {
 
   test('with λ 1 the order is the Regra de escolha alone', async () => {
     const fixture = useFixture()
-    const out = await engineRecommendation(fixture, { attendees: ['dono'] })
+    const out = await engineRecommendation(fixture, {
+      attendees: ['dono'],
+      unseen: true,
+    })
 
     expect(titles(out)).toEqual(BY_RULE)
   })
@@ -75,7 +79,7 @@ describe('diversity in the final order', () => {
     const fixture = useFixture()
     const out = await engineRecommendation(
       fixture,
-      { attendees: ['dono'] },
+      { attendees: ['dono'], unseen: true },
       diverse(fixture, [['depth = 10', 'depth = 4']]),
     )
 
@@ -95,7 +99,7 @@ describe('diversity in the final order', () => {
     const fixture = useFixture()
     const out = await engineRecommendation(
       fixture,
-      { attendees: ['dono'] },
+      { attendees: ['dono'], unseen: true },
       diverse(fixture, [['pool = 30', 'pool = 2']]),
     )
 

@@ -265,8 +265,9 @@ describe('feedback', () => {
       ratings: ['dono=4'],
     })
 
+    // Bruno has seen Rio Abaixo: with the default on it would be out (#996).
     const out: Recommendation = await fixture.ok(
-      recommendSession({ attendees: ['dono'], count: 50 }),
+      recommendSession({ attendees: ['dono'], count: 50, unseen: false }),
     )
 
     const [film] = out.films.filter((f) => f.title === 'Rio Abaixo')
@@ -289,9 +290,9 @@ describe('feedback', () => {
 })
 
 describe('feedback', () => {
-  test('a film someone has seen weighs against and shows a strong Já visto', async () => {
+  test('a film someone has seen shows a strong Já visto that weighs nothing, and leaves the default list (#996)', async () => {
     const fixture = useFixture()
-    const request = { attendees: ['dono', 'iara'], count: 50 }
+    const request = { attendees: ['dono', 'iara'], count: 50, unseen: false }
     const before = await fixture.ok(recommendSession(request))
     await feedback(fixture, {
       session: before.session.id,
@@ -319,16 +320,15 @@ describe('feedback', () => {
           strength: 'strong',
           kind,
           factId: seen[0]?.factId,
-          contribution: -3,
+          contribution: 0,
         },
       ])
-      expect(film(after).utility[person]).toBeLessThan(
-        film(before).utility[person] as number,
-      )
     }
-    expect(titles(after).indexOf('As Horas Lentas')).toBeGreaterThan(
-      titles(before).indexOf('As Horas Lentas'),
+    expect(titles(before)).toContain('As Horas Lentas')
+    const byDefault = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'], count: 50 }),
     )
+    expect(titles(byDefault)).not.toContain('As Horas Lentas')
   })
 })
 

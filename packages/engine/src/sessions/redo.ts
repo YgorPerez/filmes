@@ -428,13 +428,16 @@ const sessionRequest = (
   EngineServices
 > =>
   Effect.gen(function* () {
-    if (session === undefined)
+    if (session === undefined) {
+      // "Só filmes que ninguém viu" is on unless the Dono turns it off (#996).
+      const asking = { ...request, unseen: request.unseen ?? true }
       return {
-        asking: request,
-        asked: yield* readAsked(request),
+        asking,
+        asked: yield* readAsked(asking),
         regenerate: undefined,
         warnings: [],
       }
+    }
     const front = yield* openSessionFront(session)
     const kind = storedKind(front.get('context'))
     if (request.kind !== undefined && request.kind !== kind)

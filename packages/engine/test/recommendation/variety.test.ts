@@ -14,8 +14,13 @@ import {
 import { useFixture, type Fixture } from '../fixture.ts'
 import { engineRecommendation, titles } from './support.ts'
 
+/** Bruno's films he has not seen (#996), as `diversity.test.ts` asks. */
 const ask = (fixture: Fixture, request: Partial<RecommendRequest>) =>
-  engineRecommendation(fixture, { attendees: ['dono'], ...request })
+  engineRecommendation(fixture, {
+    attendees: ['dono'],
+    unseen: true,
+    ...request,
+  })
 
 const BY_RULE = [
   'As Horas Lentas',
