@@ -144,8 +144,12 @@ export const Ranking: Story = {
   },
 }
 
+/** Sent: she is done, whatever comes in later (#939). */
 export const Sent: Story = {
   args: { deck: AFTER, search: { ...LINK, feito: 'regerada' } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(VOTES.after)).toBeVisible()
+  },
 }
 
 /** Sent from a deck that went stale: another Presente's não had taken a

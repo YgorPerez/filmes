@@ -14,7 +14,8 @@ import {
   pairwiseQuestions,
   readPeople,
   readSession,
-  sessionDuration,
+  requestLabelParts,
+  storedNominations,
   sessionGuests,
   sessionJoinCode,
   sessionVersions,
@@ -75,12 +76,16 @@ export type SessionLinkView = {
   owner: string | null
   attendees: LinkPerson[]
   selected: LinkPerson | null
-  /** The night's shelf label: the maximum duration and the Climas. */
+  /** The night's shelf label, the Cartaz's words (#939): the duration,
+   * the Climas and the Restrições the Dono asked for. */
   shelf: string[]
   /** The current screen, only once a Presente is chosen. */
   films: LinkFilm[]
   /** The films her não or her "vi" took out of the Session, by title. */
   left: string[]
+  /** How many films of the screen came in by an Indicação (#506), on
+   * top of the ones the filmes picked; absent with none. */
+  nominated?: number
   /** Her Ordem of her latest submission (#379), films of the screen only;
    * absent when she has none. */
   ranking?: string[]
@@ -228,6 +233,17 @@ export function signedSessionLink(
     : null
 }
 
+/** The path of `session`'s link with `person` chosen, signed: for a page
+ * that already checked who she is (Como foi, #939). Null without a key. */
+export function signedSessionLinkPath(
+  session: string,
+  person: string,
+  database: string,
+): string | null {
+  const key = signingKey(database, false)
+  return key ? sessionLinkPath(session, sign(session, key), person) : null
+}
+
 /** The shareable address, issued only to the Dono of an open Session. */
 export async function issueSessionLink(
   session: string,
@@ -332,7 +348,12 @@ async function screenOf(
   session: string,
   { person, owner: opener }: LinkPerson,
   engine: Engine,
-): Promise<Pick<SessionLinkView, 'films' | 'left' | 'questions' | 'ranking'>> {
+): Promise<
+  Pick<
+    SessionLinkView,
+    'films' | 'left' | 'questions' | 'ranking' | 'nominated'
+  >
+> {
   const mine = latestVotes(front, person)
   const screen = screenFor(
     currentVersion(front),
@@ -352,8 +373,12 @@ async function screenOf(
   const ranking = (latestRanking(front, person) ?? []).filter((film) =>
     onScreen.has(film),
   )
+  const nominated = storedNominations(front).filter((n) =>
+    onScreen.has(n.film),
+  ).length
   return {
     ...(ranking.length > 0 && { ranking }),
+    ...(nominated > 0 && { nominated }),
     questions: opener ? 0 : await questionsLeft(engine, session, person),
     films: screen.map((film) => {
       const card = byId.get(film.id) ?? null
@@ -430,16 +455,9 @@ async function questionsLeft(
   )
 }
 
-/** The shelf label's parts: "até 1h50" and the Climas. */
-function shelfOf(front: YamlMapping): string[] {
-  const context = yamlToJson(front.get('context') ?? null) as Record<
-    string,
-    unknown
-  > | null
-  const max = Number(context?.max_duration)
-  const moods = Array.isArray(context?.moods) ? context.moods.map(String) : []
-  return [...(max > 0 ? [`até ${sessionDuration(max)}`] : []), ...moods]
-}
+/** The shelf label's parts, as the Cartaz says them (#939), without the
+ * IMDb floor, which holds for every Recomendação. */
+const shelfOf = (front: YamlMapping): string[] => requestLabelParts(front, null)
 
 /** Revalidate the capability and current Presentes before returning any data.
  * The anonymous view receives an explicit projection of the Session.

@@ -129,8 +129,12 @@ it('before any Voto, lists the films and asks for every Voto', () => {
   expect(no.querySelector('.bg-sticker-pink')).not.toBeNull()
 })
 
-it('after her Votos, marks them, names what left and asks only for the newcomer', () => {
+it('after her Votos, says she is done; the newcomer is an optional extra (#939)', () => {
   render(<LinkFilms view={VOTED} vote={VOTE} questions="/perguntas" />)
+  expect(screen.getByText(PARTICIPATION.voted)).toBeTruthy()
+  expect(screen.getByText(PARTICIPATION.arrivedLead(1))).toBeTruthy()
+  // Not the orange button: no new to-do.
+  expect(link(PARTICIPATION.voteNew(1)).className).not.toBe(buttonVariants())
   expect(screen.getAllByText(PARTICIPATION.mine('yes'))).toHaveLength(2)
   expect(screen.queryByText('Novo')).toBeNull()
   // The film that came in after her Votos says so in words.
@@ -174,6 +178,24 @@ it('with every film voted, the actions come in the deck’s order: the Perguntas
     buttonVariants(),
   )
   expect(screen.getByText(PARTICIPATION.questionsLead('Bruno'))).toBeTruthy()
+})
+
+it('counts the list shown, says when an Indicação added one and labels the request as the Cartaz does (#939)', () => {
+  render(
+    <LinkFilms
+      view={{
+        ...VIEW,
+        nominated: 1,
+        shelf: ['até 2h', 'nota 8+ no IMDb', 'leve', 'nada triste'],
+      }}
+      vote={VOTE}
+      questions="/perguntas"
+    />,
+  )
+  expect(screen.getByText(PARTICIPATION.lead(3, 1))).toBeTruthy()
+  expect(PARTICIPATION.lead(3, 1)).toMatch(/^Os 3 da noite: 2 que/u)
+  expect(screen.getByText('nada triste')).toBeTruthy()
+  expect(screen.queryByText('nota 8+ no IMDb')).toBeNull()
 })
 
 it('a film without year or duration shows only its genres', () => {

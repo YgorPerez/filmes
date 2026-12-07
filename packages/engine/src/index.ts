@@ -431,6 +431,7 @@ export {
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
 export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
+export { storedNominations } from './sessions/nominations.ts'
 export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
 export {
   guestImportAuthor,
@@ -1223,6 +1224,7 @@ export {
   PERSON_COLORS,
   imdbRatingLabel,
   showFilms,
+  requestLabelParts,
   votesText,
   type Billboard,
   type BillboardDropped,

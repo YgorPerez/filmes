@@ -27,7 +27,8 @@ type QuickReactionProps = {
  * <nome>?", ten buttons 1 to 10 that wrap on a phone and "Não vi"; once
  * she answered, "Anotado: 8 de 10" with Mudar and, for a Dono, the way to
  * the Session. A refused key says the link expired; without a film yet, a
- * Dono goes to Contar como foi and anyone else waits. */
+ * Dono goes to Contar como foi and anyone else waits, with the way back to
+ * the Link da Sessão (#939). */
 export function QuickReaction({
   view,
   action,
@@ -46,7 +47,19 @@ export function QuickReaction({
     )
   if (view.state === 'noFilm')
     return view.tell === null ? (
-      <Message title={QUICK_REACTION.noFilm} lead={QUICK_REACTION.noFilmLead} />
+      <Message title={QUICK_REACTION.noFilm} lead={QUICK_REACTION.noFilmLead}>
+        {view.link && (
+          <a
+            href={view.link}
+            className={buttonVariants({
+              variant: 'option',
+              className: 'self-start',
+            })}
+          >
+            {QUICK_REACTION.toLink}
+          </a>
+        )}
+      </Message>
     ) : (
       <Message title={QUICK_REACTION.tell} lead={QUICK_REACTION.tellLead}>
         <a
