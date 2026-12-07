@@ -3,45 +3,37 @@ import { importsPath, RATINGS_PATH } from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
+import { buttonClass } from './ds/button'
+import { Icon as DsIcon } from './ds/icons'
 import { HOME } from './home.copy'
 import { PostForm } from './kit/post-form'
 import { guideSteps, isSkipped, stateOf, type GuideStep } from './setup-steps'
 import { Icon } from './kit/icon'
-import { RowArrow } from './kit/row-arrow'
-import { ShelfLabel } from './kit/shelf-label'
-import { PriceSticker } from './kit/sticker'
-import { buttonVariants } from './kit/button-variants'
-import { FilmTitle } from './kit/film-title'
+import { buttonVariants } from './session-actions'
 import { TmdbImage } from './kit/tmdb-image'
 
-// The home's parts as the Locadora de bairro draws them (DESIGN.md, Home):
-// the counter where the Dono asks for a film, the latest Sessão's stub and
-// the setup guide as one list of two steps. "Pedir filme" is the screen's
-// one orange button, so every step's action is an option. The guide is
-// never in the way of asking for a film.
+// The home's parts in the Sala de cinema (DESIGN.md, #991): the question
+// and the screen's one velvet button, "Pedir filme"; the latest Sessão as
+// a short list of its films; and the setup guide while a step is pending.
+// The guide is never in the way of asking for a film.
 
-// --- the counter ---------------------------------------------------------------
+// --- the request ---------------------------------------------------------------
 
-/** The counter on the case's black: the question, the blank shelf label
- * with what the request asks (who, how long, what the night calls for)
- * and the big orange "Pedir filme". The shelf label leads to the same form,
- * for a tap there; out of the tab order, since the button is the next stop. */
+/** The page's title, what a request gives back, and "Pedir filme", the
+ * one velvet button, full width under the thumb. */
 export function Ask() {
   const { ask } = HOME
   return (
-    <section
-      aria-labelledby="pedir"
-      className="flex flex-col gap-xl rounded-panel border border-case-edge bg-case px-xl pt-2xl pb-xl text-case-ink"
-    >
-      <h1 id="pedir" className="font-display text-counter-title">
+    <section aria-labelledby="pedir" className="flex flex-col gap-4">
+      <h1
+        id="pedir"
+        className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide"
+      >
         {ask.title}
       </h1>
-      <a href={NEW_SESSION} tabIndex={-1} className="w-fit no-underline">
-        <ShelfLabel items={ask.blanks} label={ask.blanksLabel} />
-      </a>
-      <p className="text-pretty text-case-ink-2">{ask.lead}</p>
-      <a href={NEW_SESSION} className={buttonVariants({ variant: 'big' })}>
-        <Icon name="plus" className="size-6" />
+      <p className="text-body-m text-pretty text-fg-2">{ask.lead}</p>
+      <a href={NEW_SESSION} className={buttonClass({ size: 'lg' })}>
+        <DsIcon name="plus" size={20} />
         {HOME.request}
       </a>
     </section>
@@ -57,7 +49,7 @@ const repeatPath = (id: string) =>
 /** Before the first Sessão: where it will show. */
 export function NoSession() {
   return (
-    <p className="rounded-card border border-dashed border-rule px-lg py-xl text-center text-evidence text-ink-2">
+    <p className="rounded-md border border-dashed border-line-strong px-4 py-6 text-center text-body-m text-fg-2">
       {HOME.latest.none}
     </p>
   )
@@ -74,22 +66,22 @@ const attendeesOf = (s: LatestSession, person: string) => {
     : names
 }
 
-/** The tape's cover slot, the same 30px in every row so the numbers line
- * up: the poster, or the case's black when there is none or it fails to
+/** The film's cover slot, the same size in every row so the titles line
+ * up: the poster, or the sunken tone when there is none or it fails to
  * load (never the broken-image glyph). An image that failed before the
  * page hydrated is caught when it mounts. */
-function TapeCover({ src }: { src: string | null }) {
+function RowCover({ src }: { src: string | null }) {
   const [failed, setFailed] = useState<string | null>(null)
   return (
     <span
       aria-hidden="true"
-      className="h-touch w-7.5 shrink-0 overflow-hidden border-r border-case-edge bg-case"
+      className="aspect-[2/3] w-9 shrink-0 overflow-hidden rounded-xs bg-sunken"
     >
       {src !== null && failed !== src && (
         <TmdbImage
           src={src}
           kind="poster"
-          sizes="30px"
+          sizes="36px"
           load="lazy"
           alt=""
           onError={() => setFailed(src)}
@@ -103,9 +95,9 @@ function TapeCover({ src }: { src: string | null }) {
   )
 }
 
-/** One film of the Sessão as a tape on the shelf: its cover slot, its
- * number and title, leading to its card in the Cartaz. */
-function Tape({
+/** One film of the Sessão: its cover, its number and title, leading to
+ * its card in the Cartaz. */
+function SessionFilm({
   film,
   n,
   session,
@@ -117,29 +109,28 @@ function Tape({
   cover: string | null
 }) {
   return (
-    <li>
+    <li className="not-first:border-t not-first:border-line">
       <a
         href={`${sessionPath(session)}#filme-${film.id}`}
-        className="flex min-h-touch items-center gap-md overflow-hidden rounded-rail bg-surface-2 pr-md text-ink no-underline hover:bg-rule"
+        className="flex min-h-14 items-center gap-3 px-3 py-1.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
       >
-        <TapeCover src={cover} />
-        <PriceSticker compact>{n}</PriceSticker>
-        <FilmTitle
-          title={film.title}
-          className="flex-1"
-          titleClassName="truncate font-display text-row-title"
-        />
-        <RowArrow className="shrink-0" />
+        <RowCover src={cover} />
+        <span className="w-5 shrink-0 text-center text-control-s text-fg-2 tabular-nums">
+          {n}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-title-s font-stretch-semi-condensed">
+          {film.title}
+        </span>
+        <DsIcon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
       </a>
     </li>
   )
 }
 
-/** The latest Sessão as a rental stub: its header, over a dashed rule,
- * leads to the Sessão; then its films, each a tape that leads to its card.
- * On the night it was made, the way back to the Cartaz comes first and the
- * Feedback is a link; from the next day, while the Feedback is open, the
- * card-stock box asks for it. Last, the same request again. */
+/** The latest Sessão: its day and who was there (a link to the Sessão),
+ * the request, its films, each a link to its card. On the night it was
+ * made, the Cartaz and the Feedback; from the next day, while the
+ * Feedback is open, a box asking for it. Last, the same request again. */
 export function Latest({
   session: s,
   person,
@@ -158,29 +149,28 @@ export function Latest({
   const who = attendeesOf(s, person)
   const tonight = s.open && today !== null && s.date === today
   return (
-    <section
-      aria-labelledby="ultima-sessao"
-      className="flex flex-col gap-lg rounded-card border border-rule bg-surface px-lg pt-xl pb-lg"
-    >
+    <section aria-labelledby="ultima-sessao" className="flex flex-col gap-3">
       <a
         href={sessionPath(s.id)}
-        className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs border-b border-dashed border-rule pb-md text-ink no-underline"
+        className="flex min-h-11 flex-col justify-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
       >
-        <h2
-          id="ultima-sessao"
-          className="font-display text-slip-title text-ink-2 uppercase"
-        >
+        <h2 id="ultima-sessao" className="text-title-m">
           {latest.title}
         </h2>
-        <span className="font-hand text-hand-compact leading-tight">
+        <span className="text-caption text-fg-2">
           {latest.when(s.date, today, who)}
         </span>
       </a>
-      {s.request && <p className="text-evidence text-ink-2">{s.request}</p>}
+      {s.request && (
+        <p className="text-body-m text-pretty text-fg-2">{s.request}</p>
+      )}
       {s.recommendation.length > 0 && (
-        <ol aria-label={latest.films} className="flex flex-col gap-xs">
+        <ol
+          aria-label={latest.films}
+          className="overflow-hidden rounded-md border border-line bg-raised"
+        >
           {s.recommendation.map((film, i) => (
-            <Tape
+            <SessionFilm
               key={film.id}
               film={film}
               n={i + 1}
@@ -197,8 +187,8 @@ export function Latest({
 }
 
 /** What comes next for the latest Sessão: on its night, the Cartaz and
- * the Feedback; from the next day, the card-stock box asking for the
- * Feedback while it is open; once told, the film they saw. */
+ * the Feedback; from the next day, a box asking for the Feedback while it
+ * is open; once told, the film they saw. */
 function LatestNext({
   session: s,
   tonight,
@@ -209,16 +199,16 @@ function LatestNext({
   const { latest } = HOME
   if (tonight)
     return (
-      <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <a
           href={sessionPath(s.id)}
-          className={buttonVariants({ variant: 'option' })}
+          className={buttonClass({ variant: 'secondary' })}
         >
           {latest.billboard}
         </a>
         <a
           href={feedbackPath(s.id)}
-          className={buttonVariants({ variant: 'link' })}
+          className={buttonClass({ variant: 'quiet' })}
         >
           {latest.feedback}
         </a>
@@ -226,19 +216,19 @@ function LatestNext({
     )
   if (s.open)
     return (
-      <div className="flex flex-col items-start gap-md rounded-field bg-card-stock p-lg text-card-stock-ink">
-        <p className="font-hand text-hand-large leading-tight">{latest.open}</p>
-        <p className="text-evidence text-pretty">{latest.openText}</p>
+      <div className="flex flex-col items-start gap-2 rounded-md border border-line bg-raised p-4">
+        <p className="text-title-s">{latest.open}</p>
+        <p className="text-body-m text-pretty text-fg-2">{latest.openText}</p>
         <a
           href={feedbackPath(s.id)}
-          className={buttonVariants({ variant: 'option' })}
+          className={buttonClass({ variant: 'secondary', className: 'mt-1' })}
         >
           {latest.feedback}
         </a>
       </div>
     )
   return (
-    <p className="text-meta text-ink-2">
+    <p className="text-caption text-fg-2">
       {s.chosen ? latest.chosen(s.chosen.title) : latest.nothing}
     </p>
   )
@@ -256,15 +246,15 @@ function LatestAgain({
   return (
     <a
       href={repeatPath(s.id)}
-      className="flex min-h-touch items-center gap-sm border-t border-dashed border-rule pt-md text-link text-ink no-underline"
+      className="flex min-h-11 items-center gap-2 rounded-sm text-body-m text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       <span className="min-w-0 flex-1">
-        <span className="font-display text-meta-strong">{latest.again}</span>{' '}
-        <span className="text-ink-2">
+        <span className="text-control-m text-brand-ink">{latest.again}</span>{' '}
+        <span className="text-fg-2">
           {latest.againWhat(who, s.constraints)}
         </span>
       </span>
-      <RowArrow className="shrink-0" />
+      <DsIcon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
     </a>
   )
 }
@@ -279,12 +269,12 @@ function Mark({ state, n }: { state: StepState; n: number }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid size-7 shrink-0 place-items-center rounded-round font-display text-price-compact ${
+      className={`grid size-7 shrink-0 place-items-center rounded-full text-control-s ${
         state === 'done'
-          ? 'border-2 border-stamp text-stamp'
+          ? 'border-2 border-ok text-ok'
           : state === 'skipped'
-            ? 'border-(length:--border-width-stroke) border-dashed border-ink-2 text-ink-2'
-            : 'border-(length:--border-width-stroke) border-ink text-ink'
+            ? 'border border-dashed border-line-strong text-fg-2'
+            : 'border border-fg text-fg'
       }`}
     >
       {state === 'done' ? <Icon name="check" className="size-4" /> : n}
@@ -355,7 +345,7 @@ export function CopyAddress({
         <Icon name={state === 'copied' ? 'check' : 'copy'} className="size-4" />
         {state === 'copied' ? HOME.guide.copied : label}
       </button>
-      <span role="status" className="basis-full text-meta empty:hidden">
+      <span role="status" className="basis-full text-caption empty:hidden">
         {state === 'copied'
           ? pasted
           : state === 'failed'
@@ -378,7 +368,7 @@ export function ConnectorBody({
 }) {
   return (
     <>
-      <code className="block rounded-field bg-case px-lg py-md font-mono text-url break-all text-case-ink">
+      <code className="block rounded-md bg-raised px-lg py-md font-mono text-caption break-all text-fg">
         {url}
       </code>
       {!done && <ConnectorHow />}
@@ -393,12 +383,12 @@ function ConnectorHow() {
   const { guide } = HOME
   return (
     <>
-      <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
+      <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-body-m">
         {guide.how.map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ol>
-      <p className="text-meta text-pretty text-ink-2">{guide.auto}</p>
+      <p className="text-caption text-pretty text-fg-2">{guide.auto}</p>
     </>
   )
 }
@@ -408,7 +398,7 @@ function ConnectorHow() {
  * and "8 de 20"; at zero, how long it takes instead of an empty bar. */
 function Counter({ ratings, needed }: { ratings: number; needed: number }) {
   if (ratings === 0)
-    return <p className="text-meta text-ink-2">{HOME.guide.quick}</p>
+    return <p className="text-caption text-fg-2">{HOME.guide.quick}</p>
   const share = Math.min(1, ratings / Math.max(1, needed))
   return (
     <div
@@ -416,13 +406,13 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
       aria-label={HOME.guide.counterLabel(ratings, needed)}
       className="flex items-center gap-sm"
     >
-      <span className="h-3.5 w-full max-w-[200px] overflow-hidden rounded-pill border-(length:--border-width-stroke) border-rule-strong">
+      <span className="h-3.5 w-full max-w-[200px] overflow-hidden rounded-full border border-line-strong">
         <span
-          className="block h-full bg-stamp"
+          className="block h-full bg-ok"
           style={{ width: `${share * 100}%` }}
         />
       </span>
-      <span className="font-display text-meta-strong whitespace-nowrap text-ink-2 tabular-nums">
+      <span className="text-control-s whitespace-nowrap text-fg-2 tabular-nums">
         {HOME.guide.counter(ratings, needed)}
       </span>
     </div>
@@ -532,11 +522,11 @@ function Pending({
   const copy = guide.steps[step.step]
   return (
     <StepFrame state="pending" n={n}>
-      <h3 className="flex min-h-7 items-center font-display text-step-title-small">
+      <h3 className="flex min-h-7 items-center text-title-s">
         {copy.title}
         <span className="sr-only">, {guide.state.pending}</span>
       </h3>
-      <p className="text-evidence-step text-pretty text-ink-2">{copy.text}</p>
+      <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
       {step.step === 'taste' || first ? (
         <StepContent
           step={step}
@@ -629,21 +619,19 @@ function Skipped({
     <StepFrame state="skipped" n={n}>
       <details className="group">
         <summary className="relative flex min-h-7 cursor-pointer list-none flex-wrap items-center gap-x-sm after:absolute after:inset-x-0 after:-inset-y-2 [&::-webkit-details-marker]:hidden">
-          <h3 className="font-display text-step-title-small">{copy.name}</h3>
-          <span className="text-meta text-ink-2">
+          <h3 className="text-title-s">{copy.name}</h3>
+          <span className="text-caption text-fg-2">
             {guide.state.skipped} ·{' '}
-            <span className="text-link underline underline-offset-3 group-open:hidden">
+            <span className="text-body-m underline underline-offset-3 group-open:hidden">
               {guide.resume}
             </span>
-            <span className="hidden text-link underline underline-offset-3 group-open:inline">
+            <span className="hidden text-body-m underline underline-offset-3 group-open:inline">
               {guide.close}
             </span>
           </span>
         </summary>
         <div className="mt-sm flex flex-col items-start gap-sm">
-          <p className="text-evidence-step text-pretty text-ink-2">
-            {copy.text}
-          </p>
+          <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
           <StepContent
             step={step}
             person={person}
@@ -671,9 +659,9 @@ function Done({
   const taste = step.step === 'taste'
   return (
     <StepFrame state="done" n={n}>
-      <h3 className="flex min-h-7 flex-wrap items-center gap-x-sm font-display text-step-title-small">
+      <h3 className="flex min-h-7 flex-wrap items-center gap-x-sm text-title-s">
         {guide.steps[step.step].name}
-        <span className="font-body text-meta font-normal text-ink-2">
+        <span className="text-caption font-normal text-fg-2">
           {taste ? guide.doneRatings(ratings) : guide.state.done}
         </span>
       </h3>
@@ -696,7 +684,7 @@ function StepFrame({
   children: ReactNode
 }) {
   return (
-    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-dashed [&+li]:border-rule">
+    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-dashed [&+li]:border-line">
       <Mark state={state} n={n} />
       <div className="flex min-w-0 flex-1 flex-col gap-sm">{children}</div>
     </li>
@@ -736,14 +724,14 @@ export function Guide({
   return (
     <section
       aria-labelledby="guia"
-      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
     >
       <div className="flex flex-col gap-xs">
-        <h2 id="guia" className="font-display text-step-title">
+        <h2 id="guia" className="text-title-m">
           {HOME.guide.title}
         </h2>
         {tastePending && (
-          <p className="text-evidence text-pretty text-ink-2">
+          <p className="text-body-m text-pretty text-fg-2">
             {HOME.guide.payoff}
           </p>
         )}

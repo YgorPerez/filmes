@@ -3,8 +3,8 @@ import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
 import type { PersonCreateRefusal } from '#/content/person-create'
 import { sessionPath } from '#/content/session-paths'
 import type { SessionItem, SessionPerson } from '#/platform/sessions'
-import { ImportsFrame } from './imports'
-import { buttonVariants } from './kit/button-variants'
+import { SessionFrame } from './session-frame'
+import { buttonVariants } from './session-actions'
 import { Option } from './kit/option'
 import { OwnerTag } from './kit/owner-tag'
 import { Alert } from './kit/status'
@@ -123,7 +123,7 @@ function AddPerson({
         </button>
       </div>
       {added && (
-        <p role="status" className="text-meta font-semibold">
+        <p role="status" className="text-caption font-semibold">
           {copy.added(added.name)}
         </p>
       )}
@@ -137,8 +137,8 @@ function AddPerson({
 function FewRatings({ people }: { people: readonly SessionPerson[] }) {
   if (people.length === 0) return null
   return (
-    <div className="flex flex-col gap-2xs rounded-card border border-rule px-md py-sm text-meta">
-      <p className="text-ink-2">{SESSIONS.form.fewRatings}</p>
+    <div className="flex flex-col gap-2xs rounded-md border border-line px-md py-sm text-caption">
+      <p className="text-fg-2">{SESSIONS.form.fewRatings}</p>
       <ul className="flex flex-col">
         {people.map((person) => (
           <li key={person.person}>
@@ -176,8 +176,8 @@ export function SessionAttendees({
   const path = sessionPath(session.id)
   const copy = SESSIONS.editAttendees
   return (
-    <ImportsFrame back={copy.back} backTo={path}>
-      <h1 className="font-display text-counter-title">{copy.title}</h1>
+    <SessionFrame back={copy.back} backTo={path}>
+      <h1 className="text-display font-stretch-condensed">{copy.title}</h1>
       {people === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
@@ -197,6 +197,6 @@ export function SessionAttendees({
           </Submit>
         </form>
       )}
-    </ImportsFrame>
+    </SessionFrame>
   )
 }

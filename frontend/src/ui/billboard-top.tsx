@@ -28,7 +28,7 @@ export function Strength({
       {[1, 2, 3].map((dot) => (
         <span
           key={dot}
-          className={`size-[7px] rounded-round border-(length:--border-width-stroke) border-ink ${
+          className={`size-[7px] rounded-full border border-fg ${
             dot <= filled ? 'bg-ink' : ''
           }`}
         />
@@ -41,7 +41,7 @@ export function Strength({
  * label in its outline, beside the text it qualifies. */
 export function AgainstMark() {
   return (
-    <span className="inline-block rounded-pill border-(length:--border-width-stroke) border-rule px-1.5 align-[1px] font-display text-label whitespace-nowrap text-ink-2 uppercase">
+    <span className="inline-block rounded-full border border-line px-1.5 align-[1px] text-control-s whitespace-nowrap text-fg-2 uppercase">
       {BILLBOARD.against}
     </span>
   )
@@ -74,12 +74,12 @@ export function Legend({
     >
       <summary
         aria-label={BILLBOARD.legend}
-        className="grid size-touch cursor-pointer list-none place-items-center rounded-round border-(length:--border-width-stroke) border-rule bg-surface font-display text-control text-ink [&::-webkit-details-marker]:hidden"
+        className="grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-control-m text-fg [&::-webkit-details-marker]:hidden"
       >
         ?
       </summary>
       <div
-        className={`fixed inset-x-2xl z-20 mt-xs flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg text-meta text-ink-2 sm:absolute sm:inset-x-auto sm:top-full sm:w-max sm:max-w-[320px] ${LEGEND_ALIGN[align]}`}
+        className={`fixed inset-x-2xl z-20 mt-xs flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-caption text-fg-2 sm:absolute sm:inset-x-auto sm:top-full sm:w-max sm:max-w-[320px] ${LEGEND_ALIGN[align]}`}
       >
         <p>{BILLBOARD.legendLead}</p>
         <ul className="flex flex-col gap-xs">
@@ -106,12 +106,12 @@ export function Dropped({ billboard }: { billboard: BillboardModel }) {
   if (billboard.dropped.length === 0 && arrived === 0) return null
   const line = BILLBOARD.redone(billboard.dropped.length, arrived)
   if (billboard.dropped.length === 0)
-    return <p className="text-meta text-ink-2">{line}</p>
+    return <p className="text-caption text-fg-2">{line}</p>
   return (
-    <details className="text-meta text-ink-2">
+    <details className="text-caption text-fg-2">
       <summary className="flex min-h-touch cursor-pointer list-none flex-wrap items-center gap-x-sm [&::-webkit-details-marker]:hidden">
         <span>{line}</span>
-        <span className="font-semibold text-ink underline underline-offset-2">
+        <span className="font-semibold text-fg underline underline-offset-2">
           {BILLBOARD.redoneWhy}
         </span>
       </summary>
@@ -119,10 +119,7 @@ export function Dropped({ billboard }: { billboard: BillboardModel }) {
         {billboard.dropped.map((d) => (
           <li key={d.id}>
             {BILLBOARD.dropped}{' '}
-            <span className="font-hand text-hand-small text-ink">
-              {d.title}
-            </span>{' '}
-            ({d.reason})
+            <span className="text-body-m text-fg">{d.title}</span> ({d.reason})
           </li>
         ))}
       </ul>
@@ -141,14 +138,14 @@ export function RedoneToast({ billboard }: { billboard: BillboardModel }) {
   return (
     <div
       role="status"
-      className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-30 mx-auto flex w-fit max-w-[calc(100vw-32px)] items-center gap-sm rounded-card border-2 border-ink bg-surface py-2xs pr-2xs pl-lg font-display text-control text-ink"
+      className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-30 mx-auto flex w-fit max-w-[calc(100vw-32px)] items-center gap-sm rounded-md border-2 border-fg bg-raised py-2xs pr-2xs pl-lg text-control-m text-fg"
     >
       <span>{BILLBOARD.redone(billboard.dropped.length, arrived)}</span>
       <button
         type="button"
         aria-label={BILLBOARD.redoneClose}
         onClick={() => setClosed(true)}
-        className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round"
+        className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-full"
       >
         <Icon name="close" className="size-5" />
       </button>

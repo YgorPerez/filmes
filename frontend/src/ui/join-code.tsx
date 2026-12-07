@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/join-code'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { PostForm } from './kit/post-form'
@@ -26,11 +26,11 @@ export function JoinCodeForm({
     <section aria-labelledby={heading} className="flex flex-col gap-sm">
       <Title
         id={heading}
-        className={`font-display ${page ? 'text-page-title' : 'text-step-title-small'}`}
+        className={`${page ? 'text-display font-stretch-condensed' : 'text-title-s'}`}
       >
         {JOIN_CODE.title}
       </Title>
-      <p className="max-w-[60ch] text-pretty text-ink-2">{JOIN_CODE.lead}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">{JOIN_CODE.lead}</p>
       <PostForm
         action={JOIN_CODE_ACTION}
         label={JOIN_CODE.title}
@@ -56,7 +56,7 @@ export function JoinCodeForm({
                 spellCheck={false}
                 aria-invalid={refusal ? true : undefined}
                 aria-describedby={refusal ? problem : undefined}
-                className={`${FIELD} max-w-[12ch] font-display text-page-title tracking-widest uppercase`}
+                className={`${FIELD} max-w-[12ch] text-display font-stretch-condensed tracking-widest uppercase`}
               />
             </FieldLabel>
             <button

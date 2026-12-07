@@ -12,7 +12,7 @@ import {
   type VoteRefusal,
 } from '#/content/session-votes-address'
 import type { VoteDeck } from '#/platform/session-votes'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
@@ -480,7 +480,7 @@ function DeckButtons({
   quitting: boolean
 }) {
   return (
-    <div className="mx-auto w-full max-w-[640px] px-2xl pt-sm pb-tab-safe">
+    <div className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe">
       <VoteButtons
         labelled
         cast={cast}
@@ -570,7 +570,7 @@ function DeckDialog({
       // Esc closes the sheet over it, never the deck.
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
-      className="m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-case p-0 text-case-ink"
+      className="m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-raised p-0 text-fg"
     >
       <p role="status" className="sr-only">
         {said}
@@ -612,7 +612,7 @@ function DeckSheet({
       onClose={onClose}
       dark
     >
-      <div className="sticky bottom-0 flex flex-col gap-md rounded-panel bg-case py-md">
+      <div className="sticky bottom-0 flex flex-col gap-md rounded-md bg-raised py-md">
         <RewatchToggle on={rewatch} onChange={onRewatch} />
         <SheetWantedToggle film={film.id} />
         <VoteButtons labelled cast={cast} />
@@ -661,7 +661,7 @@ function DeckBar({
   help: { open: boolean; toggle: () => void } | null
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[640px] items-center gap-xs px-2xl pt-top-safe">
+    <div className="mx-auto flex w-full max-w-page items-center gap-xs px-4 pt-top-safe">
       {exit && <DeckExit {...exit} />}
       <DeckPlace place={place} total={total} voter={voter} />
       {help && <HelpButton {...help} />}
@@ -672,8 +672,7 @@ function DeckBar({
           disabled={back.busy}
           className={buttonVariants({
             variant: 'link',
-            className:
-              '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-case-ink',
+            className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
           })}
         >
           <Icon name="undo" className="size-5" />
@@ -696,7 +695,7 @@ function DeckExit({
   ask: () => void
 }) {
   const look =
-    '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-round text-case-ink'
+    '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg'
   return voted ? (
     <button
       type="button"
@@ -725,13 +724,13 @@ function DeckPlace({
   voter: Voter | null
 }) {
   return (
-    <p className="flex min-w-0 flex-1 items-center gap-xs text-meta text-case-ink-2 tabular-nums">
+    <p className="flex min-w-0 flex-1 items-center gap-xs text-caption text-fg-2 tabular-nums">
       {voter && (
         <>
           <span aria-hidden="true">
             <Avatar person={voter} />
           </span>
-          <strong className="truncate font-display text-case-ink max-[480px]:sr-only">
+          <strong className="truncate text-fg max-[480px]:sr-only">
             {voter.name}
           </strong>
           <span aria-hidden="true" className="max-[480px]:hidden">
@@ -753,11 +752,11 @@ function HelpButton({ open, toggle }: { open: boolean; toggle: () => void }) {
       aria-expanded={open}
       aria-controls={HELP}
       aria-label={VOTES.help}
-      className="grid size-touch cursor-pointer place-items-center rounded-round font-display text-control text-case-ink"
+      className="grid size-touch cursor-pointer place-items-center rounded-full text-control-m text-fg"
     >
       <span
         aria-hidden="true"
-        className="grid size-7 place-items-center rounded-round border-(length:--border-width-stroke) border-case-ink"
+        className="grid size-7 place-items-center rounded-full border border-line-strong"
       >
         ?
       </span>
@@ -782,16 +781,16 @@ function DeckLeave({
   stay: () => void
 }) {
   return (
-    <div className="mx-auto w-full max-w-[492px] px-2xl pb-xs">
+    <div className="mx-auto w-full max-w-[492px] px-4 pb-xs">
       <div
         role="group"
         aria-label={VOTES.leaveAsk(voted)}
-        className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg text-ink"
+        className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-fg"
       >
         <p
           ref={(question) => question?.focus()}
           tabIndex={-1}
-          className="font-display font-bold outline-none"
+          className="font-bold outline-none"
         >
           {VOTES.leaveAsk(voted)}
         </p>
@@ -817,10 +816,10 @@ function DeckHelp() {
   return (
     <div
       id={HELP}
-      className="mx-auto flex w-full max-w-[492px] flex-col gap-2xs px-2xl pb-xs text-meta"
+      className="mx-auto flex w-full max-w-[492px] flex-col gap-2xs px-4 pb-xs text-caption"
     >
       <VoteRule />
-      <p className="text-case-ink-2">
+      <p className="text-fg-2">
         <span className="keyboard:hidden">{VOTES.hint.touch}</span>
         <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
       </p>
@@ -1035,25 +1034,25 @@ const BUTTONS = [
     vote: 'no',
     label: VOTES.no,
     icon: 'close',
-    look: 'size-15 text-sticker-pink',
+    look: 'size-15 text-fg',
   },
   {
     vote: 'dislike',
     label: VOTES.dislike,
     icon: 'thumbsDown',
-    look: 'size-12 text-case-ink',
+    look: 'size-12 text-fg',
   },
   {
     vote: 'like',
     label: VOTES.like,
     icon: 'star',
-    look: 'size-12 text-case-ink',
+    look: 'size-12 text-fg',
   },
   {
     vote: 'yes',
     label: VOTES.yes,
     icon: 'heart',
-    look: 'size-15 text-sticker-green',
+    look: 'size-15 text-brand-ink',
   },
 ] as const
 
@@ -1083,10 +1082,10 @@ function VoteButtons({
           disabled={!live || busy}
           onClick={() => cast(button.vote)}
           aria-label={labelled ? undefined : button.label}
-          className="flex w-16 cursor-pointer flex-col items-center gap-xs font-body text-meta leading-tight text-case-ink disabled:cursor-default"
+          className="flex w-16 cursor-pointer flex-col items-center gap-xs text-caption leading-tight text-fg disabled:cursor-default"
         >
           <span
-            className={`grid place-items-center rounded-round border border-case-ink/15 bg-case-ink/8 ${button.look} ${live && !dim ? '' : 'opacity-60'}`}
+            className={`grid place-items-center rounded-full border border-fg/15 bg-fg/8 ${button.look} ${live && !dim ? '' : 'opacity-60'}`}
           >
             <Icon
               name={button.icon}
@@ -1137,16 +1136,12 @@ function VoteRecap({
   return (
     <>
       <div className="flex flex-col gap-xs">
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          className="font-display text-step-title outline-none"
-        >
+        <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
           {VOTES.summary(...tally(votes))}
         </h2>
         {/* The page's title already says "Revise": the line says only
             how (#939). */}
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {revote ? VOTES.kept : VOTES.recap}
         </p>
       </div>
@@ -1162,7 +1157,7 @@ function VoteRecap({
         ))}
       </ul>
       {leaving.length > 0 && (
-        <p className="font-display font-bold">{VOTES.leaving(leaving)}</p>
+        <p className="font-bold">{VOTES.leaving(leaving)}</p>
       )}
       {asking ? (
         <RestartAsk
@@ -1213,7 +1208,7 @@ function RecapActions({
   return (
     // Sticks to the screen's foot: on a phone, five rows push Pôr em ordem
     // out of sight (#939).
-    <div className="sticky bottom-0 z-10 -mx-2xl flex flex-wrap items-center justify-between gap-lg bg-ground px-2xl pt-sm pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg">
+    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-lg bg-canvas px-4 pt-sm pb-tab-safe">
       {rank ? (
         <button
           type="button"
@@ -1256,12 +1251,12 @@ function RestartAsk({
     <div
       role="group"
       aria-label={VOTES.restartAsk(answers)}
-      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg"
     >
       <p
         ref={(question) => question?.focus()}
         tabIndex={-1}
-        className="font-display font-bold outline-none"
+        className="font-bold outline-none"
       >
         {VOTES.restartAsk(answers)}
       </p>
@@ -1292,25 +1287,25 @@ const CHOICES = [
     vote: 'no',
     label: VOTES.no,
     icon: 'close',
-    on: 'border-sticker-pink bg-sticker-pink text-on-sticker',
+    on: 'border-excluded bg-excluded text-on-excluded',
   },
   {
     vote: 'dislike',
     label: VOTES.recapDisliked,
     icon: 'thumbsDown',
-    on: 'border-ink bg-surface text-ink',
+    on: 'border-fg bg-raised text-fg',
   },
   {
     vote: 'like',
     label: VOTES.recapLiked,
     icon: 'star',
-    on: 'border-ink bg-surface text-ink',
+    on: 'border-fg bg-raised text-fg',
   },
   {
     vote: 'yes',
     label: VOTES.yes,
     icon: 'heart',
-    on: 'border-sticker-green bg-sticker-green text-on-sticker',
+    on: 'border-brand bg-brand text-on-brand',
   },
 ] as const
 
@@ -1330,17 +1325,17 @@ function RecapRow({
   onChange: (to: Vote) => void
 }) {
   return (
-    <li className="flex flex-col gap-xs border-b border-rule py-md last:border-b-0">
+    <li className="flex flex-col gap-xs border-b border-line py-md last:border-b-0">
       <span className="flex min-w-0 flex-col">
-        <span className="font-display">{title}</span>
+        <span className="">{title}</span>
         {vote === 'never' && (
-          <span className="text-meta text-ink-2">{NEVER_AGAIN.label}</span>
+          <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>
         )}
       </span>
       <div
         role="group"
         aria-label={VOTES.voteOn(title)}
-        className="grid grid-cols-4 gap-2xs rounded-card border-(length:--border-width-stroke) border-rule bg-surface p-1"
+        className="grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1"
       >
         {CHOICES.map((choice) => (
           <RecapChoice
@@ -1377,7 +1372,7 @@ function RecapChoice({
       aria-pressed={chosen}
       disabled={sending}
       onClick={() => onChange(choice.vote)}
-      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-field border-2 px-2xs py-xs text-center font-body text-meta leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-ink-2 hover:text-ink'}`}
+      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 px-2xs py-xs text-center text-caption leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-fg-2 hover:text-fg'}`}
     >
       <Icon name={choice.icon} className="size-[18px]" />
       {choice.label}
@@ -1406,14 +1401,10 @@ function VoteResults({
   const unvoted = deck.films.filter((f) => !f.mine).length
   return (
     <div className="flex flex-col gap-lg">
-      <h2
-        ref={heading}
-        tabIndex={-1}
-        className="font-display text-step-title outline-none"
-      >
+      <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
         {VOTES.lineup}
       </h2>
-      {sent && <p className="text-ink-2">{VOTES.after}</p>}
+      {sent && <p className="text-fg-2">{VOTES.after}</p>}
       {/* Films that came in after her Votos: an extra she may skip
           (#939), before the list, in sight on a phone. */}
       {unvoted > 0 && unvoted < deck.films.length && (
@@ -1425,7 +1416,7 @@ function VoteResults({
         arrived={unvoted < deck.films.length}
       />
       {sent && deck.stale && deck.stale.length > 0 && (
-        <p className="text-meta text-ink-2">{VOTES.stale(deck.stale)}</p>
+        <p className="text-caption text-fg-2">{VOTES.stale(deck.stale)}</p>
       )}
       {deck.films.length > 0 && (
         <VotedActions
@@ -1574,7 +1565,10 @@ export function VoteScreen({
   const sent = Boolean(feito) && !failed
   const header = (step: Step) => (
     <>
-      <h1 id="votar" className="font-display text-page-title text-balance">
+      <h1
+        id="votar"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {step === 'recap'
           ? VOTES.review
           : step === 'ranking'

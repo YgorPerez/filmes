@@ -57,7 +57,7 @@ function Lines({
         return (
           <li
             key={reaction.person}
-            className="flex items-start gap-sm text-evidence tabular-nums text-pretty"
+            className="flex items-start gap-sm text-body-m tabular-nums text-pretty"
           >
             {person && (
               <span aria-hidden="true" className="mt-px inline-flex">
@@ -67,7 +67,7 @@ function Lines({
             <span className="flex flex-col gap-2xs">
               <span>{lineOf(person?.label ?? reaction.person, reaction)}</span>
               {reaction.comment && (
-                <span className="font-hand text-hand-small text-ink">
+                <span className="text-body-m text-fg">
                   {CHOSEN.comment(reaction.comment)}
                 </span>
               )}
@@ -76,7 +76,7 @@ function Lines({
         )
       })}
       {silent.length > 0 && (
-        <li className="text-meta text-ink-2">
+        <li className="text-caption text-fg-2">
           {CHOSEN.noReaction(BILLBOARD.names(silent))}
         </li>
       )}
@@ -102,8 +102,8 @@ export function ChosenReactions({
   if (reactions.length === 0) return null
   if (bare) return <Lines reactions={reactions} people={people} />
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
-      <Label className="font-display text-label text-ink-2 uppercase">
+    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+      <Label className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
       </Label>
       <Lines reactions={reactions} people={people} />
@@ -126,9 +126,9 @@ export function ChosenFilm({
   return (
     <section
       aria-labelledby={id}
-      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
     >
-      <h2 id={id} className="font-display text-label text-ink-2 uppercase">
+      <h2 id={id} className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
       </h2>
       <div className="flex items-center gap-sm">
@@ -136,7 +136,7 @@ export function ChosenFilm({
           as="p"
           title={chosen.title}
           year={chosen.year}
-          titleClassName="font-display text-title"
+          titleClassName="text-title-m"
         />
         {chosen.details.ageRating && (
           <AgeRating rating={chosen.details.ageRating} />
