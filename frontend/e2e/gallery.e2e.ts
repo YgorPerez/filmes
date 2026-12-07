@@ -348,8 +348,9 @@ test('a poster nominates a film for her open Session', async ({
   })
   await snap(page, info, 'galeria-indicar')
 
+  // Her own Indicação names her "você" (#935).
   await page.goto(`/sessoes/${opened.session.id}`)
-  await expect(page.getByText(`indicado por ${name}`)).toBeVisible()
+  await expect(page.getByText('indicado por você')).toBeVisible()
 })
 
 test.describe('without JavaScript', () => {

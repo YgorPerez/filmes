@@ -1,5 +1,5 @@
-// Surpreenda-me (#652): before the Dono asks, a film drawn, and once
-// "Outro" drew the whole list.
+// Surpreenda-me (#652): before the Dono asks, a film drawn (in a sheet,
+// with its poster and Motivo, #935), and once "Outro" drew the whole list.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { SessionSurprise } from './session-surprise'
@@ -13,6 +13,7 @@ const meta = {
       after: ['tt9000101'],
       draw: { film: 'tt9000403', title: 'A Volta do Mar', left: 3 },
     },
+    look: { poster: null, reason: 'Porque você e Iara gostam de Rui Tavares' },
   },
 } satisfies Meta<typeof SessionSurprise>
 
@@ -23,8 +24,22 @@ type Story = StoryObj<typeof meta>
 export const Drawn: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByText('A Volta do Mar')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Confirmar' })).toBeVisible()
+    const sheet = page.getByRole('dialog', { name: 'Surpresa' })
+    await expect(sheet).toBeVisible()
+    await expect(
+      within(sheet).getByText('A Volta do Mar', { selector: 'p' }),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Porque você e Iara gostam de Rui Tavares'),
+    ).toBeVisible()
+    await expect(
+      page.getByText(
+        'Sorteado entre os filmes da lista: os primeiros têm mais chance.',
+      ),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Hoje é este' }),
+    ).toBeVisible()
     await expect(page.getByRole('link', { name: 'Outro' })).toHaveAttribute(
       'href',
       '/sessoes/2026-11-20-iara?surpresa=tt9000101,tt9000403',
