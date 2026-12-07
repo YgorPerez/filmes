@@ -1545,6 +1545,12 @@ it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#56
   const seen = section(PERSON.seen.title)
   expect(within(seen).getByText('A Última Estação')).toBeTruthy()
   expect(within(seen).queryByText('Fronteira')).toBeNull()
+  // Each Já visto opens the film's page (#1039).
+  expect(
+    within(seen)
+      .getByRole('link', { name: 'A Última Estação' })
+      .getAttribute('href'),
+  ).toBe('/filme/tt9000702')
 })
 
 it('names the next step once she has the Notas of the goal (#923)', () => {
@@ -1889,4 +1895,17 @@ describe('Meu gosto’s tabs (#926)', () => {
     )
     expect(within(section('Seu nome')).getByText('Nome salvo.')).toBeTruthy()
   })
+})
+
+it('takes a Declarado about a film to its page in the app, an entity to the Wikidata (#1039)', () => {
+  render(<PersonScreen slug="iara" page={IARA} />)
+  const stated = section(PERSON.stated.title)
+  const film = within(stated).getByRole('link', { name: 'O Farol de Areia' })
+  expect(film.getAttribute('href')).toBe('/filme/tt9000101')
+  expect(film.getAttribute('target')).toBeNull()
+  const entity = within(stated).getByRole('link', { name: 'Sofia Rangel' })
+  expect(entity.getAttribute('href')).toBe(
+    'https://www.wikidata.org/wiki/Q9000018',
+  )
+  expect(entity.getAttribute('target')).toBe('_blank')
 })
