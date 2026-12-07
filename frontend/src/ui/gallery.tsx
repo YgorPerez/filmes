@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  filtersOn,
   galleryHref,
   gallerySearch,
   type GallerySearch,
 } from '#/content/gallery-search'
 import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
-import { GalleryFilters } from './gallery-filters'
+import { GalleryFilterBar } from './gallery-filter-bar'
 import { GalleryShelves } from './gallery-shelves'
 import { GALLERY } from './gallery.copy'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
@@ -26,7 +25,6 @@ import {
 } from './gallery-watchlist'
 import { buttonClass } from './ds/button'
 import { EmptyState } from './ds/empty-state'
-import { Icon } from './ds/icons'
 import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
 import { SegmentedLinks } from './ds/segmented-links'
@@ -40,17 +38,14 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // change of filter applies at once. The grid grows as it scrolls (#894):
 // the next page comes when its end nears the screen, and only the rows
 // near the screen are drawn. "Mais filmes" at the foot asks for the page
-// by hand, by keyboard, and puts the focus on its first poster. The count
-// stays in sight: on the phone it sits in a strip that sticks to the top
-// with the button that opens the filters in a sheet; from 900px the
-// filters are a column at the left. Above them, "Filmes" and "Séries"
-// (#531): two links, since a page is of one kind, which keep the other
-// filters; the filters form carries the kind along. Redrawn on the design
-// system for the phone in #992: the way back to Explorar, the switch as a
-// segmented control, the shelves in a row that scrolls sideways, the
-// count over the grid, and the cards' skeletons while a page comes. The
-// filters' controls (#989) and the film's sheet (#990) plug in where they
-// were.
+// by hand, by keyboard, and puts the focus on its first poster. The
+// filters are a bar that sticks to the top: the sheet's button and the
+// band of what is on (#989). Above them, "Filmes" and "Séries" (#531):
+// two links, since a page is of one kind, which keep the other filters.
+// Redrawn on the design system for the phone in #992: the way back to
+// Explorar, the switch as a segmented control, the shelves in a row that
+// scrolls sideways, the count over the grid, and the cards' skeletons
+// while a page comes. The film's sheet (#990) opens over the grid.
 
 /** The words of the page's kind: films or Séries de TV (#531). */
 const wordsOf = (search: GallerySearch) =>
@@ -203,9 +198,8 @@ function GoLink({
   )
 }
 
-/** The count, always in sight: on the phone a strip that sticks to the
- * top, with the button that opens the filters' sheet. Under a streaming
- * service (#559) the count is unknown, and it says how far it looked. */
+/** The count, in sight over the grid. Under a streaming service (#559)
+ * the count is unknown, and it says how far it looked. */
 function CountBar({
   gallery,
   search,
@@ -213,26 +207,15 @@ function CountBar({
   gallery: GalleryView
   search: GallerySearch
 }) {
-  const on = filtersOn(search)
   return (
-    <div className="sticky top-0 z-[5] -mx-4 flex min-h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-4 font-ui min-[900px]:static min-[900px]:mx-0 min-[900px]:min-h-0 min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:px-0">
-      <p aria-live="polite" className="text-control-m text-fg tabular-nums">
-        {gallery.streaming === undefined
-          ? wordsOf(search).count(gallery.total)
-          : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
-      </p>
-      <button
-        type="button"
-        popoverTarget="filtros"
-        className={buttonClass({
-          variant: 'secondary',
-          className: `rounded-t-seat-top rounded-b-seat-bottom min-[900px]:hidden ${on > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : ''}`,
-        })}
-      >
-        <Icon name="filter" size={20} />
-        {GALLERY.filtersOn(on)}
-      </button>
-    </div>
+    <p
+      aria-live="polite"
+      className="font-ui text-control-m text-fg tabular-nums"
+    >
+      {gallery.streaming === undefined
+        ? wordsOf(search).count(gallery.total)
+        : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
+    </p>
   )
 }
 
@@ -502,14 +485,21 @@ export function GalleryScreen({
           topRated={gallery.options.topRated.size}
           go={onSearch}
         />
-        <div className="flex flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-8">
-          <GalleryFilters
+        <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">
+          <GalleryFilterBar
             options={gallery.options}
             search={search}
             keep={kindOnly(search)}
             onSearch={onSearch}
             shelves
+            noun={
+              search.tipo === 'serie'
+                ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+                : undefined
+            }
           />
+        </div>
+        <div className="flex flex-col gap-4">
           <Results
             gallery={gallery}
             search={search}

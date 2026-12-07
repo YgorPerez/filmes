@@ -71,7 +71,6 @@ export const Filled: Story = {
     const folds = [...canvasElement.querySelectorAll('details > summary')]
     await expect(folds.map((fold) => fold.textContent)).toEqual([
       'Parecido com um filme?',
-      'Com um diretor ou ator?',
       'Mais opções',
       'Salvar como Programa',
     ])
