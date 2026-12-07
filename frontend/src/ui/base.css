@@ -34,8 +34,10 @@
     );
   }
 
+  /* The room's canvas under every page, old or moved, so a short page has
+   * no second tone below it (#1035). */
   body {
-    background: var(--color-ground);
+    background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-body);
     font-size: var(--text-body);

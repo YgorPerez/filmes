@@ -5,7 +5,8 @@
 const FILLED = { strong: 3, moderate: 2, weak: 1, guess: 0 } as const
 
 /** The Força in three 7px dots, the level in the fill (●●● forte, ●●○
- * moderada, ●○○ fraca, ○○○ palpite), with the word beside it. */
+ * moderada, ●○○ fraca, ○○○ palpite), with what it is beside it: "Força
+ * forte", not a bare "forte" no one could read (#1044). */
 export function StrengthDots({
   strength,
   word,
@@ -29,7 +30,7 @@ export function StrengthDots({
           />
         ))}
       </span>
-      <span aria-hidden="true">{word}</span>
+      <span aria-hidden="true">Força {word}</span>
     </span>
   )
 }

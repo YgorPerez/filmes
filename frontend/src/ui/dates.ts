@@ -70,6 +70,28 @@ export function weekdayDate(iso: string): string {
   return `${weekday}, ${day} ${MONTHS[month - 1]}`
 }
 
+/** "Sex, 20 nov": a Session's day as every Session screen says it, the
+ * guest's pages too (#272, #1037). */
+export function sessionDay(iso: string): string {
+  const day = weekdayDate(iso)
+  return day.charAt(0).toUpperCase() + day.slice(1)
+}
+
+const CLOCK = new Intl.DateTimeFormat('pt-BR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+})
+
+/** "20h05": an instant's hour in São Paulo, where the nights are (#1037);
+ * null for what is not one. */
+export function clockTime(iso: string | null): string | null {
+  if (iso === null) return null
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return null
+  return CLOCK.format(at).replace(':', 'h')
+}
+
 /** "20 de dezembro de 2026": a date a promise names (#606). */
 export function longDate(iso: string): string {
   const parts = partsOf(iso)

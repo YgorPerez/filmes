@@ -14,6 +14,8 @@ export const FEEDBACK = {
       title === null
         ? 'Esta Sessão já foi contada: não viram nada da prateleira.'
         : `Esta Sessão já foi contada: viram ${title}.`,
+    /** The film they saw is not in the Catálogo (#1034). */
+    toldOutside: 'Esta Sessão já foi contada: viram um filme fora do Catálogo.',
     toSession: 'Ver a Sessão',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
@@ -29,6 +31,8 @@ export const FEEDBACK = {
     other: 'Outro filme',
     /** The films that left the shelf in a redo (#272). */
     earlier: 'Também passaram pela prateleira',
+    /** Their folded line, once tonight's film is marked (#1036). */
+    earlierFolded: (n: number) => `Também passaram pela prateleira (${n})`,
     /** The stars the Cartaz gave a film. */
     stars: (n: number) => `${n} de 5 ★`,
     search: 'Título ou ID do IMDb',
@@ -38,8 +42,8 @@ export const FEEDBACK = {
     /** Alone, nothing about the others (#346). */
     reactionsLead: (alone: boolean) =>
       alone
-        ? 'A nota é a mesma de 1 a 10 do Cartaz. Sem reação, o filme fica só como Já visto.'
-        : 'A nota é a mesma de 1 a 10 do Cartaz. Para os outros, basta dizer se gostou. Sem reação, o filme fica só como Já visto.',
+        ? 'A nota vai de 1 a 10, como a do Já vi. Sem reação, o filme fica só como Já visto.'
+        : 'A nota vai de 1 a 10, como a do Já vi. Para os outros, basta dizer se gostou. Sem reação, o filme fica só como Já visto.',
     /** The Dono who looks, in her row, as the Cartaz says her (#346). */
     you: 'Você',
     ownRatingLabel: 'Sua nota, de 1 a 10',

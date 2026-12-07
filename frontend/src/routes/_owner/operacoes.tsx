@@ -1,10 +1,13 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { readEvaluationPanel, readOperationsPage } from '#/content/operations'
+import {
+  readEvaluationPanel,
+  readOperationsPage,
+  readReplayJob,
+} from '#/content/operations'
 import {
   consultSql,
   isOperationsNotice,
   isOperationsRefusal,
-  replayAsked,
 } from '#/content/operations-form'
 import { readFlagsQueue } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
@@ -17,13 +20,12 @@ import { Operations } from '#/ui/operations'
 export const Route = createFileRoute('/_owner/operacoes')({
   validateSearch: (search) => ({
     sql: consultSql(search.sql),
-    repetir: replayAsked(search.repetir) ? ('sim' as const) : undefined,
     feito: isOperationsNotice(search.feito) ? search.feito : undefined,
     erro: isOperationsRefusal(search.erro) ? search.erro : undefined,
     // The answers to the Denúncias (#604).
     ...moderationSearch(search),
   }),
-  loaderDeps: ({ search }) => ({ sql: search.sql, repetir: search.repetir }),
+  loaderDeps: ({ search }) => ({ sql: search.sql }),
   beforeLoad: ({ context }) => {
     if (!context.owner.admin) throw notFound()
   },
@@ -48,6 +50,7 @@ function OperationsPage() {
       notice={search.feito}
       refusal={search.erro}
       readEvaluation={readEvaluationPanel}
+      readReplay={readReplayJob}
     >
       <ModerationStatus
         notice={search.moderacao}

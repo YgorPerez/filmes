@@ -1,13 +1,15 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
+import { plainWarnings } from '#/content/plain-warning'
 
 /** The strip at the top of the Cartaz: the Falta [shortfall] (#357), when
  * fewer films passed than asked or a Restrição was relaxed to fill the list
  * ("Acabaram os parecidos com Home Alone; entraram 3 de antes de 1990"),
  * and then the Recomendação's warnings, each once (#550): a Veto the
  * request lifted, a Clima outside the vocabulary, a source without its key.
- * Nothing without either, or once the Session is closed. */
+ * Nothing without either, or once the Session is closed. A source with
+ * no key is said in plain words, without its variable (#1036). */
 export function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
-  const warnings = billboard.warnings ?? []
+  const warnings = plainWarnings(billboard.warnings ?? [])
   if (!billboard.open || (!billboard.shortfall && warnings.length === 0))
     return null
   return (

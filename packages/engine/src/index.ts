@@ -1226,6 +1226,11 @@ export {
 } from './evaluation/evaluate.ts'
 export type { Measures } from './evaluation/offline.ts'
 export {
+  makeAdminJobs,
+  type AdminJob,
+  type AdminJobs,
+} from './evaluation/admin-jobs.ts'
+export {
   replaySessions,
   type ReplayedFilm,
   type ReplaySummary,

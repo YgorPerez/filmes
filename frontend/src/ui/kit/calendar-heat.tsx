@@ -82,7 +82,7 @@ export function CalendarHeat({
     .filter((day) => day.count > 0)
     .toSorted((a, b) => utc(a.date) - utc(b.date))
   return (
-    <figure className="m-0 flex w-full flex-col gap-xs">
+    <figure data-chart className="m-0 flex w-full flex-col gap-xs">
       {/* The title the eye reads; the table's caption is the one a screen
        * reader reads. */}
       <p aria-hidden="true" className="text-meta font-semibold text-ink">

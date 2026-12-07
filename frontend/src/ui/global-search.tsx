@@ -16,6 +16,8 @@ import {
   nameItem,
   queryItem,
   searchPath,
+  showItem,
+  showsFirst,
   type SearchItem,
 } from './search-items'
 import { SEARCH } from './search.copy'
@@ -25,7 +27,8 @@ import { SearchResultRow } from './search-result-row'
 // The Catálogo search box (#476), at the top of Explorar (#987). Before the
 // JavaScript, a GET form to `/buscar?q=`. With it, a combobox (ARIA 1.2,
 // list autocomplete): as the Dono types, the list under it offers the
-// films and the people of the Catálogo, and last the results page. The
+// films, the Séries de TV and the people of the Catálogo, and last the
+// results page. The
 // arrows walk it, Enter goes to the option walked to (or to the results
 // page with none), Esc closes it; a tap on an option goes there. "/"
 // anywhere outside a field brings the box. Focused and empty, the list is
@@ -33,17 +36,23 @@ import { SearchResultRow } from './search-result-row'
 // "Limpar".
 
 const FILMS = 5
+const SHOWS = 3
 const NAMES = 3
 
 const searchAll = (text: string) => searchCatalog(text, 'all')
 const assign = (href: string) => window.location.assign(href)
 
-/** The list's options: the films, the people, then the results page. */
+/** The list's options: the films and the Séries de TV (#1042), the
+ * people, then the results page. */
 const optionsOf = (answer: SearchAnswer | null): SearchItem[] => {
   if (!answer || !('found' in answer)) return []
-  const { films, people, query } = answer.found
+  const { films, shows, people, query } = answer.found
+  const filmItems = films.slice(0, FILMS).map(filmItem)
+  const showItems = shows.slice(0, SHOWS).map(showItem)
   return [
-    ...films.slice(0, FILMS).map(filmItem),
+    ...(showsFirst(answer.found)
+      ? [...showItems, ...filmItems]
+      : [...filmItems, ...showItems]),
     ...people.slice(0, NAMES).map(nameItem),
     {
       key: 'all',

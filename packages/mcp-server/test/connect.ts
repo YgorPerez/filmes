@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
-import { makeEngine, type Vars } from '@filmes/engine'
+import { makeAdminJobs, makeEngine, type Vars } from '@filmes/engine'
 import { onTestFinished } from 'vite-plus/test'
 import type { Fixture } from '../../engine/test/fixture.ts'
 import { createMcpServer, type McpServerOptions } from '../src/index.ts'
@@ -42,19 +42,29 @@ const text = (result: ToolResult): string => {
  * `useFixture()`), closed when the test ends. `owner` is the logged-in
  * Pessoa the server runs every call as; `vars` add to (or, `undefined`,
  * remove from) the fixture's; `edge` is what the HTTP edge adds: her Conta
- * (`account`, #524), what it says of her (`admin`) and the Link da
- * Sessão's signature (`sessionLink`). */
+ * (`account`, #524), what it says of her (`admin`), the Link da
+ * Sessão's signature (`sessionLink`) and, with `worker`, the admin
+ * worker the app runs `evaluate` in (#1032). */
 export async function connect(
   fixture: Fixture,
   owner: string | null = null,
   vars: Vars = {},
-  edge: Pick<McpServerOptions, 'account' | 'admin' | 'sessionLink'> = {},
+  {
+    worker = false,
+    ...edge
+  }: Pick<McpServerOptions, 'account' | 'admin' | 'sessionLink'> & {
+    worker?: boolean
+  } = {},
 ): Promise<Connected> {
   const engine = makeEngine({ ...fixture.vars, ...vars })
+  const adminJobs = worker
+    ? makeAdminJobs({ ...fixture.vars, ...vars })
+    : undefined
   const server = createMcpServer({
     engine,
     owner,
     ...edge,
+    ...(adminJobs && { adminJobs }),
   })
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   await server.connect(serverSide)
@@ -64,6 +74,7 @@ export async function connect(
     await client.close()
     await server.close()
     await engine.dispose()
+    await adminJobs?.dispose()
   })
   const call = async (name: string, args: Record<string, unknown> = {}) =>
     (await client.callTool({ name, arguments: args })) as ToolResult

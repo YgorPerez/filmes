@@ -22,7 +22,11 @@ const FILM_ID = /^[\w-]{1,40}$/u
  * (#275). The router writes it back as `mudar=true` and reads that as
  * `true`, so both spellings hold, or the page loses it (pass 4 F1).
  * `fora`: the films her sim went to after they had left the screen, by
- * id, comma-separated (pass 4 F3). */
+ * id, comma-separated (pass 4 F3).
+ * `sim`, `nao`, `gostei`, `naogostei`, `nuncamais`: before the JavaScript,
+ * each card's button asks for the deck again with her answers so far in
+ * the form's own fields (#1038), and the deck opens on the next card; only
+ * the last card posts them. */
 export const voteSearch = (search: Record<string, unknown>) => ({
   feito: within(VOTE_NOTICES)(search.feito) ? search.feito : undefined,
   erro: within(VOTE_REFUSALS)(search.erro) ? search.erro : undefined,
@@ -34,7 +38,23 @@ export const voteSearch = (search: Record<string, unknown>) => ({
       ? true
       : undefined,
   fora: staleOf(search.fora),
+  sim: idsOf(search.sim),
+  nao: idsOf(search.nao),
+  gostei: idsOf(search.gostei),
+  naogostei: idsOf(search.naogostei),
+  nuncamais: idsOf(search.nuncamais),
 })
+
+/** The film ids of a field the query may repeat, at most a hundred, or
+ * undefined. */
+function idsOf(value: unknown): string[] | undefined {
+  const ids = (Array.isArray(value) ? value : [value])
+    .filter((id) => typeof id === 'string' || typeof id === 'number')
+    .map(String)
+    .filter((id) => FILM_ID.test(id))
+    .slice(0, 100)
+  return ids.length > 0 ? ids : undefined
+}
 
 /** The ids of `fora`, at most ten, or undefined. */
 function staleOf(value: unknown): string | undefined {

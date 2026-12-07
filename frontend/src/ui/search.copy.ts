@@ -1,7 +1,7 @@
 // The words of the top bar's search box and of `/buscar` (#476).
 
 export const SEARCH = {
-  label: 'Buscar filmes e pessoas',
+  label: 'Buscar filmes, séries e pessoas',
   placeholder: 'Buscar',
   /** The key that brings the box from anywhere on the page. */
   shortcut: 'Atalho: tecla /',
@@ -9,7 +9,7 @@ export const SEARCH = {
   all: (query: string) => `Ver tudo para “${query}”`,
   title: 'Buscar',
   submit: 'Buscar',
-  fieldPlaceholder: 'Filme ou pessoa',
+  fieldPlaceholder: 'Filme, série ou pessoa',
   emptyTitle: 'O que você procura?',
   empty: 'Escreva um título ou um nome para buscar.',
   noneHint: 'Confira a grafia, ou busque por outro título ou nome.',

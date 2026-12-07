@@ -59,7 +59,7 @@ export const Explore: Story = {
       search={
         <input
           type="search"
-          aria-label="Buscar filmes e pessoas"
+          aria-label="Buscar filmes, séries e pessoas"
           className="min-h-12 w-full rounded-md bg-sunken px-3.5"
         />
       }

@@ -16,6 +16,9 @@ const isYou = (who: string) => who === 'Você'
 export const BREAKDOWN = {
   title: 'Como chegamos nisso',
   /** The name in the "previsto" line, as a button that opens the panel. */
+  /** After the name and number, so the button never reads as her Já vi
+   * (#1043). */
+  how: '(como?)',
   open: (who: string, value: string) => `${who} ${value}: como chegamos nisso`,
   raters: (raters: number, neighbors: number) =>
     `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido deram nota a este filme.`,

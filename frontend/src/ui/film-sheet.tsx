@@ -9,9 +9,8 @@ import {
   LINK_CHIP_FACE,
   Predicted,
 } from './billboard-card'
-import { buttonVariants } from './kit/button-variants'
+import { IconButton } from './ds/button'
 import { Chip } from './kit/chip'
-import { Icon } from './kit/icon'
 import { FilmCover } from './kit/film-cover'
 import { TrailerPlayer } from './kit/trailer-player'
 import { SHEET } from './film-sheet.copy'
@@ -74,20 +73,15 @@ export function FilmSheet({
       aria-labelledby={heading}
       onClose={onClose}
       data-theme={dark ? 'dark' : undefined}
-      className="m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-ground p-0 text-ink backdrop:bg-case/80"
+      className="ds-bridge m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-canvas p-0 font-ui text-fg backdrop:bg-scrim"
     >
       <div className="mx-auto flex w-full max-w-[640px] flex-col gap-lg px-2xl pt-lg pb-3xl max-[480px]:px-lg">
-        <button
-          type="button"
+        <IconButton
+          icon="close"
+          label={SHEET.close}
           onClick={onClose}
-          className={buttonVariants({
-            variant: 'link',
-            className: 'min-h-touch self-end',
-          })}
-        >
-          <Icon name="close" className="size-[18px]" />
-          {SHEET.close}
-        </button>
+          className="self-end"
+        />
         {film.details?.backdrop && (
           <TmdbImage
             src={film.details.backdrop}
@@ -186,7 +180,7 @@ function SheetWhy({
     return null
   return (
     <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
-      <p className="font-display text-label text-ink-2 uppercase">
+      <p className="text-overline text-fg-2">
         {people.length === 1 ? SHEET.whyYou : BILLBOARD.card.why}
       </p>
       <Predicted ratings={sheet.predictedRatings} people={people} film={film} />

@@ -51,4 +51,18 @@ describe('routerHref', () => {
       routerHref(link('/galeria', { 'data-reload': '' }), router, here),
     ).toBeNull()
   })
+
+  it('opens a tab of the same page through the router when the link says so', () => {
+    expect(
+      routerHref(link('/sessoes?ano=2024', { 'data-route': '' }), router, here),
+    ).toBe('/sessoes?ano=2024')
+    // A query the router would write its own way still goes to the browser.
+    expect(
+      routerHref(
+        link('/estatisticas/grupo?p=bruno,rosa', { 'data-route': '' }),
+        router,
+        new URL('http://localhost/estatisticas/grupo') as unknown as Location,
+      ),
+    ).toBeNull()
+  })
 })

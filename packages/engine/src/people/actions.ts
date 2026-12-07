@@ -69,7 +69,11 @@ import {
   type StatementReaction,
   type Veto,
 } from './Person.ts'
-import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
+import {
+  displayTitlesOf,
+  titleColumnsSql,
+  titlesOfRow,
+} from '../catalog/title.ts'
 
 /** What a `pessoa` action needs. */
 export type PersonServices = Environment | Sqlite | Run | DataStore
@@ -452,9 +456,30 @@ export const personView = (
         const tasteAnalysis = options.tasteAnalysis
           ? yield* personTasteAnalysis(db, slug, env.weights)
           : null
+        const statements = [...stated, ...imported]
+        const titles = yield* displayTitlesOf(db, [
+          ...[...statements, ...reports, ...view.vetoes].flatMap((s) =>
+            s.target === null ? [] : [s.target],
+          ),
+          ...seen.map((s) => s.film),
+        ])
+        const titled = <
+          T extends { target: string | null; label: string | null },
+        >(
+          s: T,
+        ): T => {
+          const title = s.target === null ? undefined : titles.get(s.target)
+          return title === undefined ? s : { ...s, label: title }
+        }
         return {
           ...view,
-          stated: [...stated, ...imported],
+          vetoes: view.vetoes.map(titled),
+          stated: statements.map(titled),
+          reports: reports.map(titled),
+          seen: seen.map((s) => ({
+            ...s,
+            title: titles.get(s.film) ?? s.title,
+          })),
           favorites: yield* favoritesOf(db, slug),
           ratings: yield* ratingsOf(db, slug),
           ...(predictionError !== null && { predictionError }),

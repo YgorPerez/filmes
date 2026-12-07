@@ -91,3 +91,13 @@ it('on the link, after Pronto, says the marks were kept instead of the grid', ()
   rerender(<LinkSeenCheck person={null} link={link} />)
   expect(screen.queryByRole('form')).toBeNull()
 })
+
+it('on the Cartaz, folds every grid under one line (#1036)', () => {
+  render(<SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" />)
+  const line = screen.getByText(SEEN_CHECK.folded(['Teo', 'Iara']))
+  const fold = line.closest('details')!
+  expect(fold.open).toBe(false)
+  expect(
+    fold.contains(screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })),
+  ).toBe(true)
+})

@@ -24,9 +24,22 @@ const MONTHS = [
 export const monthName = (month: string) =>
   MONTHS[Number(month.slice(5, 7)) - 1] ?? month
 
-/** A day of `YYYY-MM-DD`: "5 de jan. de 2025". */
-const dayName = (date: string) =>
-  `${Number(date.slice(8, 10))} de ${monthName(date)} de ${date.slice(0, 4)}`
+/** A day of `YYYY-MM-DD`, short, as the Retrospectiva says it (#1044):
+ * "5 jan", with the year when `withYear`: "5 jan 2025". */
+const dayName = (date: string, withYear: boolean) =>
+  `${Number(date.slice(8, 10))} ${monthName(date).replace('.', '')}${withYear ? ` ${date.slice(0, 4)}` : ''}`
+
+/** A language as the Wikidata labels it ("língua hindi", "língua
+ * inglesa"), as one says it (#1044): "hindi", "inglês". */
+export const languageName = (label: string) => {
+  const match = /^língua (.+)$/i.exec(label)
+  if (!match?.[1]) return label
+  return match[1]
+    .replace(/esa$/, 'ês')
+    .replace(/ã$/, 'ão')
+    .replace(/ola$/, 'ol')
+    .replace(/(n|c|g|ss|r|i)a$/, '$1o')
+}
 
 /** A signed difference to one place: "+1,2", "−0,4", "0". */
 const signed = (value: number) => {
@@ -59,7 +72,7 @@ export const STATS = {
     own
       ? `Você não tem nenhum filme visto com data em ${year}.`
       : `${name} não tem nenhum filme visto com data em ${year}.`,
-  back: (own: boolean, name: string) => (own ? 'Meu gosto' : name),
+  back: (own: boolean, name: string) => (own ? 'Você' : name),
   unavailable:
     'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
   empty: (own: boolean, name: string) =>
@@ -127,11 +140,19 @@ export const STATS = {
       weeks === 1
         ? 'semana na maior sequência'
         : 'semanas seguidas, a maior sequência',
-    /** One day only (#927, #969): "1 semana", in weeks as the streak counts, not "de 10 de jan. a 10 de jan.". */
-    streakSpan: (start: string, end: string) =>
-      start === end
-        ? `A maior sequência de semanas com filme: 1 semana (${dayName(start)}).`
-        : `A maior sequência de semanas com filme foi de ${dayName(start)} a ${dayName(end)}.`,
+    /** One day only (#927, #969): "1 semana", in weeks as the streak
+     * counts, not "de 10 jan a 10 jan". The year only when the two days'
+     * differ, or for a single day (#1044). */
+    streakSpan: (start: string, end: string) => {
+      if (start === end)
+        return `A maior sequência de semanas com filme: 1 semana (${dayName(start, true)}).`
+      const years = start.slice(0, 4) !== end.slice(0, 4)
+      return `A maior sequência de semanas com filme foi de ${dayName(start, years)} a ${dayName(end, years)}${years ? '' : ` de ${end.slice(0, 4)}`}.`
+    },
+    /** All time, beside the films of the tiles (#1044): the chart counts
+     * the viewings with a day only. */
+    undated: (dated: number) =>
+      `O calendário conta ${dated === 1 ? 'a 1 vez' : `as ${count(dated)} vezes`} com data; os filmes vistos sem dia ficam fora dele.`,
     busyDays: (n: number) =>
       n === 1 ? 'dia com 2 ou mais filmes' : 'dias com 2 ou mais filmes',
     first: (n: number) => (n === 1 ? 'primeira vez' : 'primeiras vezes'),
@@ -151,8 +172,9 @@ export const STATS = {
   },
   crowd: {
     title: 'Contra o IMDb',
+    /** A mean that rounds to 0 is "igual" (#1044), not "+0". */
     lead: (n: number, mean: number, shareAbove: number) =>
-      `Em ${films(n)} com Nota e nota do IMDb, a Nota fica em média ${signed(mean)} da do IMDb, e ${Math.round(shareAbove * 100)}% delas acima.`,
+      `Em ${films(n)} com Nota e nota do IMDb, a Nota ${oneDecimal(mean) === 0 ? 'fica igual à do IMDb, em média' : `fica em média ${signed(mean)} da do IMDb`}, e ${Math.round(shareAbove * 100)}% delas acima.`,
     above: 'Mais acima do IMDb',
     below: 'Mais abaixo do IMDb',
     row: (rating: number, imdb: number, difference: number) =>
@@ -215,7 +237,7 @@ export const STATS = {
     mostWatched: 'Séries mais vistas',
     mostWatchedCaption: 'Séries com mais episódios vistos',
     finished: 'Terminadas',
-    finishedOn: (date: string) => `terminou em ${dayName(date)}`,
+    finishedOn: (date: string) => `terminou em ${dayName(date, true)}`,
     creators: 'Criadores',
     genres: 'Gêneros das séries',
     unit: 'séries',

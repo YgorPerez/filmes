@@ -93,7 +93,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${first}\\?feito=contada$`))
   // The told Session opens with the tape given back (#272).
   await expect(
-    page.getByRole('region', { name: 'Fita devolvida' }),
+    page.getByRole('region', { name: 'Sessão contada' }),
   ).toContainText('Você: deu 10 de 10')
   await snap(page, info, 'feedback-gravado')
   expect(await stillOpen(first)).toBe(false)
@@ -206,7 +206,7 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${id}`)
   await page
-    .getByRole('region', { name: 'Fita devolvida' })
+    .getByRole('region', { name: 'Sessão contada' })
     .getByRole('link', { name: 'Corrigir o que contei' })
     .click()
   await expect(page).toHaveURL(

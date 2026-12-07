@@ -52,6 +52,9 @@ export interface Round {
   /** A level for one Pessoa's link in place of her Ajuste, unsaved: the
    * preview of an Ajuste (#544). */
   readonly adjustment?: AdjustmentOverride
+  /** A Wikidata genre's label as an Evidência line says it (#1034):
+   * Portuguese where `tag_labels.toml` has the genre; as it is without. */
+  readonly genreLabel?: (label: string) => string
 }
 
 /** One Pessoa's link at a level she has not saved. */

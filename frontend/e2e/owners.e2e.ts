@@ -93,12 +93,19 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   )
 }
 
+/** Meu gosto's Ajustes tab, with the Ajustes, Declarados and Relatos. */
+const ownRefine = (page: Page) =>
+  page
+    .getByRole('navigation', { name: 'Partes de Meu gosto' })
+    .getByRole('link', { name: 'Ajustes' })
+    .click()
+
 async function writeOwnTaste(page: Page, dono: Dono) {
   // Taste on her own page, Meu gosto.
   await page.goto(`/pessoas/${dono.slug}`)
   await expect(page).toHaveURL(/\/meu-gosto$/)
-  // Declarados is in the Afinar fold (#273).
-  await page.getByText(/^Afinar:/).click()
+  // Declarados is in the Ajustes tab (#1044).
+  await ownRefine(page)
   const area = section(page, 'Declarados')
   await area.getByText('Acrescentar Declarado', { exact: true }).click()
   const form = area.getByRole('form', { name: 'Acrescentar Declarado' })
@@ -138,14 +145,15 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
 
   // On his own page, no Relato form: what he says of himself is Declarado.
   await bruno.goto('/meu-gosto')
-  await bruno.getByText(/^Afinar:/).click()
+  await ownRefine(bruno)
   await expect(section(bruno, 'Declarados')).toBeVisible()
   await expect(section(bruno, 'Relatos')).toHaveCount(0)
   await snap(bruno, info, 'relato-bruno-own-page')
 
   // On Vera's, a Dono too, he tells what he saw her like.
   await bruno.goto('/pessoas/vera')
-  await bruno.getByText(/^Afinar:/).click()
+  // On another Pessoa's page, the Ajustes, Declarados and Relatos fold.
+  await bruno.locator('#afinar > summary').click()
   const told = section(bruno, 'Relatos')
   await told.getByText('Acrescentar Relato', { exact: true }).click()
   const form = told.getByRole('form', { name: 'Acrescentar Relato' })
@@ -161,7 +169,7 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
   const vera = await browser.newPage()
   await loginAs(vera, 'vera@example.org')
   await vera.goto('/pessoas/vera')
-  await vera.getByText(/^Afinar:/).click()
+  await ownRefine(vera)
   const hers = section(vera, 'Relatos')
   await expect(hers).toContainText('a Vera adora suspense')
   await expect(hers).toContainText('descrição de Bruno')
@@ -261,8 +269,8 @@ test('the admin gives a Pessoa access and takes it away', async ({
   await addPerson('Odete')
   await loginAs(page, 'bruno@example.org')
   await page.goto('/pessoas/odete')
-  // Acesso is in the Afinar fold (#273).
-  await page.getByText(/^Afinar:/).click()
+  // Acesso is in the Ajustes fold (#273, #1044).
+  await page.locator('#afinar > summary').click()
   const access = section(page, 'Acesso')
   await expect(access).toContainText('Sem acesso.')
   await snap(page, info, 'access-none')
@@ -291,8 +299,8 @@ test("the admin's own page offers no way out", async ({ page }, info) => {
   makeBrunoAdmin()
   await loginAs(page, 'bruno@example.org')
   await page.goto('/pessoas/bruno')
-  // Her own page has no Acesso at all (#273), even in the Afinar fold.
-  await page.getByText(/^Afinar:/).click()
+  // Her own page has no Acesso at all (#273), even in the Ajustes tab.
+  await ownRefine(page)
   await expect(section(page, 'Acesso')).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: /Tirar o acesso/ }),

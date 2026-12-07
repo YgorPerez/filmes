@@ -67,7 +67,7 @@ export const OnlyAMood: Story = {
     )
     await userEvent.click(sheet.getByRole('button', { name: /^leve/ }))
     await userEvent.click(
-      await sheet.findByRole('button', { name: 'Ver 87 filmes' }),
+      await sheet.findByRole('button', { name: 'Usar filtros · 87 filmes' }),
     )
     await expect(posted(canvasElement)).toContain('so-climas=leve')
   },
@@ -81,7 +81,7 @@ export const Shows: Story = {
       within(canvasElement).getByRole('button', { name: /^Filtros/ }),
     )
     const apply = await within(document.body).findByRole('button', {
-      name: 'Ver 87 séries',
+      name: 'Usar filtros · 87 séries',
     })
     await expect(apply).toBeVisible()
     await userEvent.click(apply)

@@ -9,15 +9,17 @@ import { MENU_PANEL, MENU_ROW } from './ds/menu-row'
 import { Poster } from './ds/poster'
 import { closeOnOutside } from './kit/dismiss'
 import { RatingStrip } from './rating-strip'
+import { useHydrated } from './kit/fetch-form'
+import { useRef, useState } from 'react'
 import { useFilmLinkClick } from './film-view-sheet'
 
 // A poster of the Galeria (#556, #562, redrawn in #992): the poster card of
 // the design system that opens the film's page (`/filme/<id>`), the "Já vi"
 // seal with her Nota, and under it the one-tap "Já vi", which opens the
 // 1–10 strip (`SeenSheet`, at the foot of the screen), "Desfazer" for what
-// she has just said, and the "…" menu, where "Quero ver" (#566; "Na minha
-// lista" on the card) and the Indicação (#567, `NominateRows`) join
-// "Abrir a página do filme". The strip needs the script, as the rating
+// she has just said, "Quero ver" (#566; a bookmark beside "Já vi" and a
+// seal on the poster since #1043), and the "…" menu, where the Indicação
+// (#567, `NominateRows`) joins "Abrir a página do filme". The strip needs the script, as the rating
 // mode's does (#569): without it, no "Já vi"; the menu is a `<details>` and
 // works, opening under the "…" (`sideOf`). "Já vi", "Desfazer" and "…" are
 // each a 44×44px target at least (#931). With the JavaScript, a tap on
@@ -45,8 +47,33 @@ export function SeenSeal({ children }: { children: string }) {
   )
 }
 
-/** The menu's "Quero ver" (#566): a toggle for her Lista do filmes, or,
- * for a film only an imported list has, the service to remove it at. */
+/** "Na minha lista" over the poster's other corner (#1043): a seal like
+ * "Já vi", never a line that pushes the card's row down. The words are
+ * for a screen reader; the bookmark is the mark. */
+function ListSeal() {
+  return (
+    <span className="absolute top-1.5 left-1.5 inline-flex items-center rounded-xs border border-line bg-raised p-1 text-brand-ink">
+      <Icon name="bookmark" size={12} filled />
+      <span className="sr-only">{GALLERY.onMyList}</span>
+    </span>
+  )
+}
+
+/** A film only an imported list has (#566): the menu says the service to
+ * remove it at. */
+function ImportedList({ list }: { list: string | null }) {
+  if (list === null || list === 'filmes') return null
+  return (
+    <p className="flex flex-col px-3 py-2">
+      <span className="text-control-m text-fg">{GALLERY.onImported(list)}</span>
+      <span className="text-caption text-fg-2">{GALLERY.removeAt(list)}</span>
+    </p>
+  )
+}
+
+/** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
+ * beside "Já vi", a toggle for her Lista do filmes. A film only an
+ * imported list has gets none: the menu says where to take it off. */
 function WantToWatch({
   list,
   onList,
@@ -54,26 +81,17 @@ function WantToWatch({
   list: string | null
   onList?: () => void
 }) {
-  if (list !== null && list !== 'filmes')
-    return (
-      <p className="flex flex-col px-3 py-2">
-        <span className="text-control-m text-fg">
-          {GALLERY.onImported(list)}
-        </span>
-        <span className="text-caption text-fg-2">{GALLERY.removeAt(list)}</span>
-      </p>
-    )
-  if (!onList) return null
+  if (!onList || (list !== null && list !== 'filmes')) return null
   const on = list === 'filmes'
   return (
     <button
       type="button"
       aria-pressed={on}
+      aria-label={GALLERY.wantToWatch}
       onClick={onList}
-      className={MENU_ROW}
+      className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink"
     >
-      <Icon name="bookmark" size={20} filled={on} className="text-brand-ink" />
-      {GALLERY.wantToWatch}
+      <Icon name="bookmark" size={20} filled={on} />
     </button>
   )
 }
@@ -96,45 +114,65 @@ function sideOf(n: number) {
   ].join(' ')
 }
 
-/** The "…" menu. */
+/** The "…" menu. It closes once a row acted (#1043); while closed, its
+ * rows are not there at all, so nothing nameless sits in the card. */
 function Actions({
   film,
   n,
   list,
-  onList,
   nominate,
 }: {
   film: GalleryFilm
   n: number
   list: string | null
-  onList?: () => void
   nominate?: NominateMenu
 }) {
+  const details = useRef<HTMLDetailsElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const live = useHydrated()
+  const close = () => {
+    if (details.current) details.current.open = false
+  }
+  const onNominate = nominate?.onNominate
   return (
-    <details ref={closeOnOutside}>
+    <details
+      ref={(element) => {
+        details.current = element
+        return closeOnOutside(element)
+      }}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary className="inline-flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
         <Icon name="more" size={22} />
         <span className="sr-only">{GALLERY.actions}</span>
       </summary>
-      <div
-        className={cx(
-          'absolute z-20 mt-1 min-[560px]:w-max min-[560px]:max-w-80',
-          MENU_PANEL,
-          sideOf(n),
-        )}
-      >
-        <WantToWatch list={list} onList={onList} />
-        {nominate && (
-          <NominateRows
-            film={film}
-            sessions={nominate.sessions}
-            onNominate={nominate.onNominate}
-          />
-        )}
-        <a href={filmPath(film.id)} className={MENU_ROW}>
-          {GALLERY.openFilm}
-        </a>
-      </div>
+      {(open || !live) && (
+        <div
+          className={cx(
+            'absolute z-20 mt-1 min-[560px]:w-max min-[560px]:max-w-80',
+            MENU_PANEL,
+            sideOf(n),
+          )}
+        >
+          <ImportedList list={list} />
+          {nominate && (
+            <NominateRows
+              film={film}
+              sessions={nominate.sessions}
+              onNominate={
+                onNominate &&
+                ((session) => {
+                  close()
+                  onNominate(session)
+                })
+              }
+            />
+          )}
+          <a href={filmPath(film.id)} className={MENU_ROW}>
+            {GALLERY.openFilm}
+          </a>
+        </div>
+      )}
     </details>
   )
 }
@@ -187,14 +225,9 @@ function Row({
           {GALLERY.undo}
         </button>
       )}
-      <span className="ml-auto">
-        <Actions
-          film={film}
-          n={n}
-          list={list}
-          onList={onList}
-          nominate={nominate}
-        />
+      <span className="ml-auto flex items-center">
+        <WantToWatch list={list} onList={onList} />
+        <Actions film={film} n={n} list={list} nominate={nominate} />
       </span>
     </div>
   )
@@ -261,6 +294,7 @@ export function GalleryPoster({
             )}
           />
           {mark !== null && <SeenSeal>{GALLERY.stamp(mark)}</SeenSeal>}
+          {list !== null && <ListSeal />}
         </div>
         <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
           {film.title}
@@ -268,12 +302,6 @@ export function GalleryPoster({
         {facts.length > 0 && (
           <span className="mt-0.5 block text-caption text-fg-2 tabular-nums">
             {facts.join(' · ')}
-          </span>
-        )}
-        {list !== null && (
-          <span className="mt-0.5 inline-flex items-center gap-1 text-caption font-semibold text-brand-ink">
-            <Icon name="bookmark" size={12} filled />
-            {GALLERY.onMyList}
           </span>
         )}
       </a>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
-import { weekdayDate } from './dates'
+import { sessionDay, weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
 import { Chip } from './kit/chip'
 import { Icon } from './kit/icon'
@@ -95,7 +95,7 @@ export function LinkPicker({
   return (
     <div className="flex flex-col gap-xl">
       <p className="text-fg-2">
-        {PARTICIPATION.invited(view.owner, weekdayDate(view.date))}
+        {PARTICIPATION.invited(view.owner, sessionDay(view.date))}
       </p>
       <h1 className="text-display font-stretch-condensed text-balance">
         {PARTICIPATION.pick}
@@ -110,6 +110,7 @@ export function LinkPicker({
           <li key={person.person}>
             <a
               href={hrefFor(person.person)}
+              data-route
               className={buttonVariants({
                 variant: 'option',
                 className: 'min-h-[56px] w-full justify-start gap-md',
@@ -180,7 +181,9 @@ export function VoteRule() {
   const look = {
     no: {
       icons: ['close'],
-      fill: 'bg-brand-tint text-on-brand',
+      // On the light page the tint alone was a pink dot on pink, and the
+      // white glyph vanished in it (#1037): the brand's ink and a rim.
+      fill: 'border border-brand bg-brand-tint text-brand-ink',
       word: rule.no,
     },
     yes: {
@@ -309,15 +312,37 @@ function LinkFilmRow({
   )
 }
 
-/** Todos toparam (#647) on the link: Confirmar for the Dono who opened
- * the Session, logged in. */
-function LinkAllYes({ view }: { view: SessionLinkView }) {
+/** Confirmar on the link: for the Dono who opened the Session, logged
+ * in. */
+const linkConfirm = (view: SessionLinkView) =>
+  view.selected?.owner ? { action: `${sessionPath(view.session)}/hoje` } : null
+
+/** Todos toparam (#647) and Hoje é este on the link: one card when they
+ * name the same film (#1036). */
+function LinkTonight({ view }: { view: SessionLinkView }) {
   const film = view.films.find((f) => f.id === view.allYes?.[0])
-  if (film === undefined || view.tonight?.confirmed) return null
-  const confirm = view.selected?.owner
-    ? { action: `${sessionPath(view.session)}/hoje` }
-    : null
-  return <SessionAllYes film={film.id} title={film.title} confirm={confirm} />
+  const tonight = view.tonight
+  const allYes = film !== undefined && !tonight?.confirmed
+  const same = allYes && tonight?.film === film.id
+  return (
+    <>
+      {allYes && !same && (
+        <SessionAllYes
+          film={film.id}
+          title={film.title}
+          confirm={linkConfirm(view)}
+        />
+      )}
+      {tonight && (
+        <SessionTonight
+          tonight={tonight}
+          shown
+          allYes={same}
+          confirm={same ? linkConfirm(view) : null}
+        />
+      )}
+    </>
+  )
 }
 
 /** The chosen Presente's home on the link: the night's shelf label, the
@@ -348,8 +373,7 @@ export function LinkFilms({
       className="flex flex-col gap-lg"
     >
       <LinkFilmsHead view={view} />
-      <LinkAllYes view={view} />
-      {view.tonight && <SessionTonight tonight={view.tonight} shown />}
+      <LinkTonight view={view} />
       {seenCheck}
       {films.length === 0 ? (
         <p>{PARTICIPATION.empty}</p>

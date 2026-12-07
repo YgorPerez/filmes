@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import type { QueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import {
   isReplyRefusal,
@@ -42,6 +43,7 @@ import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { ChosenReactions } from './billboard-chosen'
 import { Icon } from './kit/icon'
+import { plainWarnings } from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
@@ -49,7 +51,6 @@ import { SeenCheck } from './seen-check'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { ShareSessionLink } from './session-link-share'
 import {
   SessionSurprise,
   type Surprise,
@@ -58,6 +59,7 @@ import {
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { SessionFrame } from './session-frame'
+import { sessionNoteQuery } from './session-queries'
 import { SESSIONS, spoken } from './sessions.copy'
 import { FilmTitle } from './kit/film-title'
 
@@ -365,11 +367,11 @@ function SessionSeenCheck({
   )
 }
 
-/** The page's head in one line (#272): the day with the "?" of the
- * Forças beside it (#934), who was there, the Dono's Votar (#376: the
- * group swipe, as her) and the ⋯ menu with the Link para os Presentes and
- * "Contar como foi"; under the names, the edit buttons of an open Session
- * (#548). */
+/** The page's head (#272): the day with the "?" of the Forças beside it
+ * (#934), the Dono's Votar (#376: the group swipe, as her) and the ⋯ menu
+ * with "Contar como foi"; under them, who
+ * was there and, for an open Session, the edit buttons on the same row
+ * (#548, #1036): the films come first on a phone's screen. */
 function SessionHead({
   page,
   onNominated,
@@ -380,9 +382,9 @@ function SessionHead({
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   return (
-    <header className="flex items-start justify-between gap-md">
-      <div className="flex min-w-0 flex-col gap-2xs">
-        <div className="flex items-center gap-sm">
+    <header className="flex flex-col gap-2xs">
+      <div className="flex items-start justify-between gap-md">
+        <div className="flex min-w-0 items-center gap-sm">
           <h1 className="text-display font-stretch-condensed">
             <SessionDate date={s.date} />
           </h1>
@@ -395,22 +397,24 @@ function SessionHead({
             </BillboardKind>
           )}
         </div>
-        <p className="flex min-w-0 items-center gap-sm text-caption text-fg-2">
+        <div className="flex shrink-0 items-center gap-sm">
+          {page.voteLink && voting(page) && (
+            <a
+              href={page.voteLink}
+              className={buttonVariants({ variant: 'option' })}
+            >
+              {SESSIONS.session.vote}
+            </a>
+          )}
+          <SessionMenu page={page} onNominated={onNominated} />
+        </div>
+      </div>
+      <div className="flex min-w-0 items-center gap-sm">
+        <p className="flex min-w-0 flex-1 items-center gap-sm text-caption text-fg-2">
           <Avatars people={s.attendees} />
           <span className="min-w-0 truncate">{names(s.attendees)}</span>
         </p>
         {s.open && canEditAttendees && <EditButtons id={s.id} />}
-      </div>
-      <div className="flex shrink-0 items-center gap-sm">
-        {page.voteLink && voting(page) && (
-          <a
-            href={page.voteLink}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {SESSIONS.session.vote}
-          </a>
-        )}
-        <SessionMenu page={page} onNominated={onNominated} />
       </div>
     </header>
   )
@@ -418,11 +422,11 @@ function SessionHead({
 
 /** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
  * an open Session in the head itself, where the Dono looks to change the
- * night instead of opening another Session. */
+ * night instead of opening another Session; beside the names (#1036). */
 function EditButtons({ id }: { id: string }) {
-  const option = buttonVariants({ variant: 'option' })
+  const option = buttonVariants({ variant: 'option', className: 'px-3' })
   return (
-    <p className="flex flex-wrap gap-sm pt-xs">
+    <p className="flex shrink-0 gap-xs">
       <a href={`${sessionPath(id)}?editar=presentes`} className={option}>
         <Icon name="people" />
         {SESSIONS.session.editPeople}
@@ -435,8 +439,8 @@ function EditButtons({ id }: { id: string }) {
   )
 }
 
-/** The head's ⋯ menu: the Session's actions and the Link para os
- * Presentes. */
+/** The head's ⋯ menu: the Session's actions. The Link para os Presentes
+ * is on the Cartaz itself, by the QR (#1037). */
 function SessionMenu({
   page,
   onNominated,
@@ -459,9 +463,6 @@ function SessionMenu({
       </summary>
       <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-md border border-line bg-raised p-xs">
         <HeadActions page={page} onNominated={onNominated} />
-        {page.sessionLink && (
-          <ShareSessionLink key={s.id} url={page.sessionLink} />
-        )}
         {page.deletion && (
           // Last, past a rule and in danger's red (#934).
           <div className="mt-xs border-t border-line pt-xs">
@@ -505,7 +506,8 @@ function NominateRow({
   return (
     <>
       <a href={href} onClick={openSheet} className={MENU_ROW}>
-        <Icon name="film" />
+        {/* Not Contar como foi's film (#1037). */}
+        <Icon name="plus" />
         {NOMINATE.invite}
       </a>
       {open &&
@@ -648,26 +650,31 @@ function AdditionSaid({
   )
 }
 
+/** The page's warnings the Cartaz's strip does not say already (#550):
+ * in plain words, each once (#1036). */
+function pageWarnings(page: CartazPage): string[] {
+  const strip =
+    page.billboard?.open === true
+      ? new Set(plainWarnings(page.billboard.warnings ?? []))
+      : new Set<string>()
+  return plainWarnings(page.warnings).filter((w) => !strip.has(w))
+}
+
 /** What the last reply or the form left to say, as quiet lines: the
- * warnings, and the acrescentar, which is gosto only after the Dono's
- * yes. */
+ * warnings, in one line (#1036), and the acrescentar, which is gosto only
+ * after the Dono's yes. */
 function Said({ page }: { page: CartazPage }) {
-  const { session } = SESSIONS
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
+  const warnings = pageWarnings(page)
   return (
     <>
-      {page.warnings.length > 0 && (
-        <div
-          role="status"
-          className="flex flex-col gap-xs rounded-md border border-line bg-sunken px-3 py-2.5"
-        >
-          <span className="font-semibold">{session.warnings}</span>
-          <ul className="list-disc pl-5 text-caption">
-            {page.warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        </div>
+      {warnings.length > 0 && (
+        <p role="status" className="text-caption text-pretty text-fg-2">
+          <span className="font-semibold text-fg">
+            {SESSIONS.session.warnings}:
+          </span>{' '}
+          {warnings.join(' ')}
+        </p>
       )}
       {page.addition && (
         <AdditionSaid
@@ -714,7 +721,9 @@ function Tape({ page }: TapeProps) {
   const billboard = page.billboard
   const card = billboard?.films.find((film) => film.reactions)
   const reactions = card?.reactions ?? billboard?.chosen?.reactions ?? []
-  const title = s.chosen?.title
+  const title = s.chosen
+    ? (s.chosen.title ?? session.outsideCatalog)
+    : undefined
   // The Diário takes films; a show Session's episodes are told already.
   const diary =
     s.chosen && billboard?.kind !== 'show'
@@ -817,6 +826,12 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
   const [sentReplies, setSentReplies] = useState(0)
   const [editing, setEditing] = useState(false)
   const [rejection, setRejection] = useState<Rejection | null>(null)
+  // The app's client, through the router (none in a piece's test).
+  const queryClient = (
+    useRouter({ warn: false })?.options.context as
+      | { queryClient?: QueryClient }
+      | undefined
+  )?.queryClient
   const post = useFetchForm((to) => {
     const url = new URL(to, window.location.origin)
     if (
@@ -831,6 +846,10 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
       return true
     }
     setRejection(null)
+    // The note the reply left (`?nota=`) is read beside the new Cartaz,
+    // not after it (#1041).
+    const note = url.searchParams.get('nota')
+    if (note) void queryClient?.prefetchQuery(sessionNoteQuery(note))
     const done = url.searchParams.get('feito')
     if (!billboard || (done !== 'regerada' && done !== 'anotada')) return false
     // The marks go once the new Cartaz is in: kept if it fails to load.
@@ -983,9 +1002,12 @@ function SessionBillboard({
         unread={unread}
         // Closed, the label is above the tape given back (#346).
         request={open}
-        // The QR lets the others vote: none alone or once confirmed (#966).
-        sessionLink={isSolo(shelf) || isConfirmed(shelf) ? null : sessionLink}
+        // The way in, until Hoje é este is confirmed (#966). Alone, one
+        // quiet "Chamar alguém": a guest joining is the way out of solo
+        // (#1037).
+        sessionLink={isConfirmed(shelf) ? null : sessionLink}
         joinCode={joinCode}
+        solo={isSolo(shelf)}
         legend={false}
         justSent={justSent}
         after={
@@ -1052,9 +1074,12 @@ function TonightTop(props: TonightProps) {
   const { id, billboard, tonight, surprise } = props
   const { waiting, confirm, shown } = tonightOf(props)
   const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
+  // Todos toparam the film Hoje é este suggests: one card, one Confirmar
+  // (#1036).
+  const same = shown && !tonight.confirmed && allYes?.id === tonight.film
   return (
     <>
-      {allYes && (
+      {allYes && !same && (
         <SessionAllYes
           film={allYes.id}
           title={allYes.title}
@@ -1069,6 +1094,7 @@ function TonightTop(props: TonightProps) {
           confirm={confirm}
           ask={null}
           feedback={feedbackPath(id)}
+          allYes={same}
           details={
             billboard.films.find((f) => f.id === tonight.film)?.details ?? null
           }

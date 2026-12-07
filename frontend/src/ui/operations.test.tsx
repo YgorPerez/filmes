@@ -19,11 +19,13 @@ import type {
   EvaluationPanel,
   EvaluationSummary,
   OperationsPage,
+  ReplayJob,
 } from '#/platform/operations'
 import { Operations } from './operations'
 import { OPERATIONS } from './operations.copy'
 import { EvaluationSection } from './operations-evaluation'
-import { REPLAY } from './operations.fixture'
+import { REPLAY, REPLAY_RUNNING, replayDone } from './operations.fixture'
+import { ReplaySection } from './operations-replay'
 
 afterEach(cleanup)
 
@@ -49,18 +51,27 @@ const page = (over: Partial<OperationsPage> = {}): OperationsPage => ({
   push: STATUS,
   evaluation: IDLE,
   consult: null,
-  replay: null,
+  replay: { state: 'idle' },
   schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
   notifications: null,
   ...over,
 })
 
 const never = () => new Promise<EvaluationPanel>(() => {})
+const neverReplay = () => new Promise<ReplayJob>(() => {})
 
 const show = (
   p: OperationsPage,
   extra: Partial<Parameters<typeof Operations>[0]> = {},
-) => render(<Operations page={p} readEvaluation={never} {...extra} />)
+) =>
+  render(
+    <Operations
+      page={p}
+      readEvaluation={never}
+      readReplay={neverReplay}
+      {...extra}
+    />,
+  )
 
 const region = (name: string) => screen.getByRole('region', { name })
 
@@ -790,19 +801,36 @@ describe('the page', () => {
 })
 
 describe('the replay of the Sessions (#553)', () => {
-  it('asks by the query, then gives the averages and each Session', () => {
+  it('starts by a post, shows it running, then the averages and each Session', () => {
     show(page())
     const area = region(OPERATIONS.replay.title)
     expect(within(area).queryByRole('table')).toBeNull()
     const button = within(area).getByRole('button', {
       name: OPERATIONS.replay.run,
     })
-    expect(button.closest('form')?.getAttribute('method')).toBe('get')
+    const form = button.closest('form')
+    expect(form?.getAttribute('method')).toBe('post')
+    expect(form?.getAttribute('action')).toBe('/operacoes/acao')
     cleanup()
 
-    show(page({ replay: REPLAY }))
+    // In the admin worker (#1032): the page says it runs, with no button.
+    show(page({ replay: REPLAY_RUNNING }))
+    const running = region(OPERATIONS.replay.title)
+    expect(within(running).getByText(OPERATIONS.replay.running)).toBeTruthy()
+    expect(within(running).queryByRole('button')).toBeNull()
+    expect(
+      within(running)
+        .getByRole('link', { name: OPERATIONS.replay.refresh })
+        .getAttribute('href'),
+    ).toBe('/operacoes#repetir')
+    cleanup()
+
+    show(page({ replay: replayDone(REPLAY) }))
     const shown = region(OPERATIONS.replay.title)
     expect(within(shown).getByText('2 Sessões')).toBeTruthy()
+    expect(
+      within(shown).getByRole('button', { name: OPERATIONS.replay.again }),
+    ).toBeTruthy()
     expect(
       within(shown)
         .getAllByRole('row')
@@ -812,6 +840,20 @@ describe('the replay of the Sessions (#553)', () => {
       '2026-11-22-iara-lorenzo3812.40040%',
       '2026-11-29-lorenzo11.204.0000%',
     ])
+  })
+
+  it('asks again while it runs, and shows the result when it ends', async () => {
+    const read = vi
+      .fn<() => Promise<ReplayJob>>()
+      .mockResolvedValueOnce({ ...REPLAY_RUNNING })
+      .mockResolvedValueOnce(
+        replayDone({ error: { code: 'internal', message: 'x' } }),
+      )
+    render(<ReplaySection initial={REPLAY_RUNNING} read={read} pollMs={0} />)
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      OPERATIONS.replay.failed,
+    )
+    expect(read).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -833,6 +875,7 @@ describe('the daily Avisos', () => {
           },
         })}
         readEvaluation={never}
+        readReplay={neverReplay}
       />,
     )
     expect(
@@ -857,6 +900,7 @@ describe('the daily Avisos', () => {
           },
         })}
         readEvaluation={never}
+        readReplay={neverReplay}
       />,
     )
     expect(
@@ -865,7 +909,13 @@ describe('the daily Avisos', () => {
       ),
     ).toBeTruthy()
     cleanup()
-    render(<Operations page={page()} readEvaluation={never} />)
+    render(
+      <Operations
+        page={page()}
+        readEvaluation={never}
+        readReplay={neverReplay}
+      />,
+    )
     expect(avisos().getByText('Nenhum envio ainda.')).toBeTruthy()
   })
 
@@ -879,7 +929,11 @@ describe('the daily Avisos', () => {
       failed: 1,
     }
     render(
-      <Operations page={page({ notifications: run })} readEvaluation={never} />,
+      <Operations
+        page={page({ notifications: run })}
+        readEvaluation={never}
+        readReplay={neverReplay}
+      />,
     )
     expect(
       avisos().getByText('1 enviado · 0 aparelhos tirados · 1 falha'),
@@ -891,6 +945,7 @@ describe('the daily Avisos', () => {
           notifications: { ...run, sent: 4, dropped: 1, failed: 0 },
         })}
         readEvaluation={never}
+        readReplay={neverReplay}
       />,
     )
     const counts = avisos().getByText(

@@ -23,8 +23,8 @@ const GENRES: FilterGroup = {
   id: 'genre',
   title: 'Gênero',
   options: [
-    { value: 'Drama', label: 'Drama', count: 1284 },
-    { value: 'Terror', label: 'Terror', count: 310 },
+    { value: 'Drama', label: 'Drama' },
+    { value: 'Terror', label: 'Terror' },
   ],
 }
 
@@ -32,25 +32,35 @@ const byGenres = (f: FilterState) =>
   100 - Object.keys(f.genre ?? {}).length * 10
 const ignore = () => {}
 
+const SERVICES: FilterGroup = {
+  id: 'service',
+  title: 'Onde assistir',
+  options: [{ value: '8', label: 'Netflix' }],
+  uncounted: true,
+}
+
 function Harness({
   initial = EMPTY_FILTERS,
   count = byGenres,
   onApply = ignore,
+  use,
 }: {
   initial?: FilterState
   count?: (f: FilterState) => number | null
   onApply?: () => void
+  use?: boolean
 }) {
   const [filters, setFilters] = useState(initial)
   return (
     <FilterSheet
       open
       onClose={() => {}}
-      groups={[GENRES, LONG]}
+      groups={[GENRES, SERVICES, LONG]}
       filters={filters}
       onChange={setFilters}
       resultCount={count(filters)}
       onApply={onApply}
+      use={use}
     />
   )
 }
@@ -95,7 +105,8 @@ describe('FilterSheet', () => {
     ).toBe('exclude')
     const all = sheet().getByRole('button', { name: 'Limpar tudo' })
     await userEvent.click(all)
-    expect(all).toHaveProperty('disabled', true)
+    // Nothing left to clear: Limpar tudo is gone.
+    expect(sheet().queryByRole('button', { name: 'Limpar tudo' })).toBeNull()
   })
 
   it('folds a long group, keeps a hidden value that is on, and opens it', async () => {
@@ -126,6 +137,39 @@ describe('FilterSheet', () => {
     expect(
       sheet().getByRole('button', { name: 'Nenhum filme com esses filtros' }),
     ).toHaveProperty('disabled', true)
+  })
+
+  it('says "até" while a filter the count leaves out is on (#1040)', async () => {
+    render(<Harness />)
+    const netflix = () => sheet().getByRole('button', { name: /^Netflix/ })
+    await userEvent.click(netflix())
+    expect(
+      sheet().getByRole('button', { name: 'Ver até 100 filmes' }),
+    ).toBeTruthy()
+    await userEvent.click(netflix())
+    expect(
+      sheet().getByRole('button', { name: 'Ver até 100 filmes' }),
+    ).toBeTruthy()
+    await userEvent.click(netflix())
+    expect(sheet().getByRole('button', { name: 'Ver 100 filmes' })).toBeTruthy()
+  })
+
+  it('fills a form with "Usar filtros", the count beside it (#1040)', () => {
+    render(<Harness use />)
+    expect(
+      sheet().getByRole('button', { name: 'Usar filtros · 100 filmes' }),
+    ).toBeTruthy()
+  })
+
+  it('keeps the rule of the taps by the button and gives no chip a count (#1040)', () => {
+    render(<Harness />)
+    const button = sheet().getByRole('button', { name: 'Ver 100 filmes' })
+    expect(button.closest('footer')?.textContent).toContain(
+      'Um toque inclui, outro exclui, o terceiro tira.',
+    )
+    expect(sheet().getByRole('button', { name: /^Drama/ }).textContent).toBe(
+      'Drama',
+    )
   })
 
   it('names one result in the singular', () => {

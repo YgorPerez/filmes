@@ -10,6 +10,7 @@ import {
   Owner,
   readPersonBySlug,
   resolvePerson,
+  type AdminJobs,
   type Author,
   type EngineServices,
   type EvaluationProgress,
@@ -28,6 +29,10 @@ export interface ToolContext {
    * runs in the app, which holds the key that signs it; absent otherwise
    * (stdio). The tool decides whether its caller may have it. */
   readonly sessionLink?: (session: string) => string | null
+  /** The heavy admin reads in a worker thread (#1032), when the server
+   * runs in the app; absent otherwise (stdio), where they run on the
+   * engine. */
+  readonly adminJobs?: AdminJobs
 }
 
 export interface Tool<Input extends z.ZodObject = z.ZodObject> {

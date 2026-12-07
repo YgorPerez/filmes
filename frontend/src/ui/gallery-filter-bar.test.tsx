@@ -111,3 +111,35 @@ it('edits the order and the minimums in the same draft', async () => {
 
   expect(onSearch).toHaveBeenCalledWith({ visto: 'nao', ordem: 'ano' })
 })
+
+it('says each language in lower case without "língua", and no tag another group offers (#1043)', () => {
+  render(
+    <GalleryFilterBar
+      options={{
+        ...GALLERY_OPTIONS,
+        languages: [
+          { id: 'Q1571', label: 'língua hindi', films: 4 },
+          { id: 'Q5885', label: 'Língua tâmil', films: 2 },
+        ],
+        tags: [
+          ...GALLERY_OPTIONS.tags,
+          { name: 'drama', label: 'drama', films: 40 },
+        ],
+      }}
+      search={{}}
+    />,
+  )
+  const form = screen.getByRole('search', { name: 'Filtros', hidden: true })
+  const box = (name: string) =>
+    within(form).queryByRole('checkbox', { name, hidden: true })
+  expect(box('Incluir hindi')).toBeTruthy()
+  expect(box('Incluir tâmil')).toBeTruthy()
+  expect(box('Incluir língua hindi')).toBeNull()
+  // "drama" is the genre's: the tags leave it to the genres.
+  expect(
+    within(form).getAllByRole('checkbox', {
+      name: /^Incluir drama$/iu,
+      hidden: true,
+    }),
+  ).toHaveLength(1)
+})

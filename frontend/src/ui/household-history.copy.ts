@@ -21,6 +21,8 @@ export const HISTORY = {
     'Não deu para carregar as Sessões da Casa agora. Tente de novo daqui a pouco.',
   open: 'Sessão aberta',
   nothingChosen: 'Não viram nada',
+  /** The chosen film the Catálogo does not have (#1034). */
+  outsideCatalog: 'Um filme fora do Catálogo',
   rating: (name: string, rating: number) => `${name} deu ${rating} de 10`,
   report: {
     liked: (name: string) => `${name} gostou`,

@@ -146,6 +146,9 @@ export interface SessionOfToday {
   readonly id: string
   /** The Presentes, by slug. */
   readonly attendees: ReadonlyArray<string>
+  /** When it was opened (ISO), so the offer names it (#1037); null for a
+   * Session written before `opened_at`. */
+  readonly openedAt: string | null
 }
 
 /** The open Session of today the logged-in Dono is among the Presentes
@@ -166,5 +169,9 @@ export const openSessionOfToday: Effect.Effect<
   )
   return latest === undefined
     ? null
-    : { id: latest.id, attendees: attendeesOf(latest.front) }
+    : {
+        id: latest.id,
+        attendees: attendeesOf(latest.front),
+        openedAt: textOf(latest.front.get('opened_at')),
+      }
 })

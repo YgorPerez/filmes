@@ -93,6 +93,8 @@ describe('FilmListScreen', () => {
     ).toBe('/u/ana#listas')
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Editar esta Lista' })).toBeNull()
+    // A visitor has no film page to open: `/filme` is behind the login.
+    expect(screen.queryByRole('link', { name: /O Farol/ })).toBeNull()
   })
 
   it('lets another Pessoa copy it, and her edit it', () => {
@@ -105,6 +107,12 @@ describe('FilmListScreen', () => {
       />,
     )
     expect(screen.getByRole('button', { name: 'Copiar para mim' })).toBeTruthy()
+    // Each film opens its page for whoever is logged in (#1039).
+    expect(
+      screen
+        .getByRole('link', { name: 'O Farol de Areia (2012)' })
+        .getAttribute('href'),
+    ).toBe('/filme/tt9000101')
     expect(
       container.querySelector<HTMLInputElement>('input[name=id]')?.value,
     ).toBe('faróis-1')
@@ -211,10 +219,17 @@ it('takes a film out, edits a note and numbers only a numbered Lista', async () 
   expect(document.activeElement?.getAttribute('aria-label')).toBe(
     'Tirar Quermesse',
   )
-  await user.type(
-    screen.getByRole('textbox', { name: 'Nota sobre Quermesse' }),
-    'Festa.',
+  // An empty note is folded behind "+ nota" (#1044), which opens it with
+  // the focus in it.
+  expect(
+    screen.queryByRole('textbox', { name: 'Nota sobre Quermesse' }),
+  ).toBeNull()
+  await user.click(
+    screen.getByRole('button', { name: 'Escrever uma nota sobre Quermesse' }),
   )
+  const note = screen.getByRole('textbox', { name: 'Nota sobre Quermesse' })
+  expect(document.activeElement).toBe(note)
+  await user.type(note, 'Festa.')
   expect(posted(container)).toEqual([
     ['tt9000101', 'O mar.'],
     ['tt9000103', 'Festa.'],
@@ -441,6 +456,9 @@ it('asks before leaving with changes not saved, but not for a search nor Salvar 
   expect(leave()).toBe(false)
   expect(onUnsaved).toHaveBeenLastCalledWith(false)
 
+  await user.click(
+    screen.getByRole('button', { name: 'Escrever uma nota sobre Quermesse' }),
+  )
   await user.type(
     screen.getByRole('textbox', { name: 'Nota sobre Quermesse' }),
     'Festa.',

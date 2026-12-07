@@ -25,6 +25,13 @@ export function DiaryEntryMeta({ entry }: { entry: DiaryEntryJson }) {
         </span>
       )}
       {entry.rewatched && <span>{diary.rewatched}</span>}
+      {/* Only she reads a private entry, on her own Perfil too: it says so
+          there, as her Diário does (#1044). */}
+      {entry.visibility === 'private' && (
+        <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">
+          {diary.onlyYou}
+        </span>
+      )}
     </p>
   )
 }
