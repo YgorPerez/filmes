@@ -4,6 +4,7 @@
 // engine over the file's fixture copy (`servers.ts`), to check what the app
 // wrote or to prepare what a screen needs.
 
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -57,6 +58,54 @@ export async function addPerson(name: string, by = 'bruno') {
   ).catch((error: Error) => {
     if (!error.message.includes('person_exists')) throw error
   })
+}
+
+/** `base` and a word of this run of the test alone: its title, project,
+ * repeat and retry. Two runs of one test at once (`--repeat-each`), or a
+ * retry after a first attempt that wrote, never share what it names. */
+export function ownName(base: string): string {
+  const { titlePath, project, repeatEachIndex, retry } = test.info()
+  const hash = createHash('sha1')
+    .update([...titlePath, project.name, repeatEachIndex, retry].join('\0'))
+    .digest()
+  const letters = [...hash.subarray(0, 6)]
+    .map((byte) => String.fromCodePoint(97 + (byte % 26)))
+    .join('')
+  return `${base} ${letters[0]!.toUpperCase()}${letters.slice(1)}`
+}
+
+const ownPeople = new Map<string, { person: string; name: string }>()
+
+/** A Pessoa of this run of the test alone (`ownName`), created by Bruno
+ * the first time it is asked for: a guest's Votos, Já vi and Trocados, or
+ * a Session the engine reuses for the same Presentes (#547), never reach
+ * another test (#1054). Gives her slug and name. */
+export async function ownPerson(
+  base: string,
+): Promise<{ person: string; name: string }> {
+  const name = ownName(base)
+  const known = ownPeople.get(name)
+  if (known) return known
+  const { person } = await engineRun((engine) =>
+    engine.run(personCreate({ name }), { owner: 'bruno' }),
+  )
+  const own = { person, name }
+  ownPeople.set(name, own)
+  return own
+}
+
+/** A Dono of this run of the test alone (`ownName`), who logs in with
+ * the e-mail it gives: Bruno's and Vera's Sessions, avisos and Programas
+ * are every other test's too (#1054). */
+export async function ownOwner(
+  base: string,
+): Promise<{ person: string; name: string; email: string }> {
+  const name = ownName(base)
+  const email = `${name.toLowerCase().replace(' ', '.')}@example.org`
+  const { person } = await engineRun((engine) =>
+    engine.run(personCreate({ name, owner: true, email })),
+  )
+  return { person, name, email }
 }
 
 /** A Dono of one test alone, who logs in with `email`; on a retry she is
