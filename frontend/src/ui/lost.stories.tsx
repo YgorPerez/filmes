@@ -18,7 +18,12 @@ type Story = StoryObj<typeof meta>
 export const InTheShell: Story = {
   render: () => (
     <AppShell
-      owner={{ name: 'Vera', admin: false, email: 'vera@example.org' }}
+      owner={{
+        name: 'Vera',
+        person: 'vera',
+        admin: false,
+        email: 'vera@example.org',
+      }}
       path="/operacoes"
       alert={null}
     >
