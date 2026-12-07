@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-// Who watches, in Nova Sessão and in Editar Presentes: a Presente below the
-// ruler's minimum gets a link to the rating mode next to her name (#571).
-import { cleanup, render, screen } from '@testing-library/react'
+// Who watches, in Nova Sessão and in Editar Presentes: a Presente checked
+// below the ruler's minimum gets a link to the rating mode under the chips
+// (#571, #971), and Nova Sessão makes a Pessoa in place (#971).
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { AttendeeOptions, SessionAttendees } from './session-attendees'
+import { PEOPLE as PEOPLE_COPY } from './people.copy'
 import { SESSIONS } from './sessions.copy'
 
 afterEach(cleanup)
@@ -20,8 +22,8 @@ const rateLink = (name: string) =>
   screen.queryByRole('link', { name: SESSIONS.form.ratingModeLabel(name) })
 
 describe('the Presentes and the rating mode (#571)', () => {
-  it('links each Presente below the minimum to the rating mode, and no one else', () => {
-    render(<AttendeeOptions people={PEOPLE} />)
+  it('links each Presente checked below the minimum to the rating mode, and no one else (#971)', () => {
+    render(<AttendeeOptions people={PEOPLE} selected={['bruno', 'iara']} />)
     expect(rateLink('Iara')?.getAttribute('href')).toBe(
       '/galeria/avaliar?pessoa=iara',
     )
@@ -40,6 +42,23 @@ describe('the Presentes and the rating mode (#571)', () => {
         .closest('label')
         ?.parentElement?.querySelector('a'),
     ).toBeNull()
+    // One block: the line, then a list of the links.
+    expect(rateLink('Iara')?.closest('ul')?.children).toHaveLength(2)
+  })
+
+  it('follows the chips: unchecked, her link goes; checked, it comes (#971)', () => {
+    render(<AttendeeOptions people={PEOPLE} />)
+    // Only the Dono is checked to start with.
+    expect(rateLink('Iara')).toBeNull()
+    expect(screen.getByText(SESSIONS.form.fewRatings)).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Iara' }))
+    expect(rateLink('Iara')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Bruno/ }))
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.form.ratingModeOwnLabel }),
+    ).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Iara' }))
+    expect(screen.queryByText(SESSIONS.form.fewRatings)).toBeNull()
   })
 
   it('links them in Editar Presentes too', () => {
@@ -62,7 +81,58 @@ describe('the Presentes and the rating mode (#571)', () => {
         people={PEOPLE}
       />,
     )
-    expect(rateLink('Iara')).toBeTruthy()
-    expect(rateLink('Quim')).toBeNull()
+    // Iara is not among this Session's Presentes.
+    expect(rateLink('Iara')).toBeNull()
+    expect(
+      screen.getByRole('link', { name: SESSIONS.form.ratingModeOwnLabel }),
+    ).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: /Mais alguém/ })).toBeNull()
+  })
+})
+
+describe('"Mais alguém?" (#971)', () => {
+  const field = () =>
+    screen.getByRole('textbox', {
+      name: new RegExp(SESSIONS.form.addPerson.label),
+    })
+
+  it('posts the name with its own button, apart from the Presentes', () => {
+    const { container } = render(
+      <form>
+        <AttendeeOptions people={PEOPLE} add={{}} />
+      </form>,
+    )
+    expect(field()).toHaveProperty('name', 'pessoa-nova')
+    const button = screen.getByRole('button', {
+      name: SESSIONS.form.addPerson.submit,
+    })
+    expect([button.getAttribute('name'), button.getAttribute('value')]).toEqual(
+      ['acrescentar-pessoa', 'sim'],
+    )
+    expect(container.querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('says who came in, and a refusal under the field over the name typed', () => {
+    render(<AttendeeOptions people={PEOPLE} add={{ person: 'quim' }} />)
+    expect(screen.getByRole('status').textContent).toBe(
+      SESSIONS.form.addPerson.added('Quim'),
+    )
+    cleanup()
+    render(
+      <AttendeeOptions
+        people={PEOPLE}
+        add={{ refusal: 'existe', typed: 'Iara' }}
+      />,
+    )
+    expect(field()).toHaveProperty('value', 'Iara')
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByText(PEOPLE_COPY.create.refusals.existe)).toBeTruthy()
+  })
+
+  it('says it is running while it posts', () => {
+    render(<AttendeeOptions people={PEOPLE} add={{}} busy />)
+    expect(
+      screen.getByRole('button', { name: SESSIONS.form.addPerson.submitting }),
+    ).toHaveProperty('disabled', true)
   })
 })

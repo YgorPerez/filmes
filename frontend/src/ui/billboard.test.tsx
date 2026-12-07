@@ -825,10 +825,10 @@ describe('the Painel on the Cartaz (#495)', () => {
       />,
     )
     expect(summary()?.textContent).toBe('Desconhecido')
-    expect(slider(/Conhecido ↔ Desconhecido/)).toHaveProperty('value', '4')
+    expect(slider(/Conhecido ou Desconhecido/)).toHaveProperty('value', '4')
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
 
-    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '5' } })
+    fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '5' } })
     expect(text()).toBe(
       '#cartaz 2026-11-20-iara v2\npainel: popularity 4, era 5\n',
     )
@@ -839,10 +839,10 @@ describe('the Painel on the Cartaz (#495)', () => {
     ).toBe('STRONG')
 
     // Every slider back to its default is another Painel too.
-    fireEvent.change(slider(/Conhecido ↔ Desconhecido/), {
+    fireEvent.change(slider(/Conhecido ou Desconhecido/), {
       target: { value: '3' },
     })
-    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '3' } })
+    fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '3' } })
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
     expect(summary()).toBeNull()
   })

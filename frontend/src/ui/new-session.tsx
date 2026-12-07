@@ -35,7 +35,7 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { Option } from './kit/option'
 import { buttonVariants } from './kit/button-variants'
-import { AttendeeOptions } from './session-attendees'
+import { AttendeeOptions, type PersonAdded } from './session-attendees'
 import {
   Alert,
   PostFailed,
@@ -418,6 +418,7 @@ export function NewSession({
   note,
   attendees,
   programSaved,
+  added,
   stale = NO_STALE,
 }: {
   options: RequestOptions | null
@@ -437,6 +438,8 @@ export function NewSession({
   attendees?: readonly string[]
   /** "Salvar como Programa" went through (#635): `?programa=salvo`. */
   programSaved?: boolean
+  /** "Mais alguém?" came back (#971): `?pessoa=`, or `?pessoa-erro=`. */
+  added?: PersonAdded
   /** Her open Sessões from before today: asked about first (#546). */
   stale?: { sessions: readonly StaleSession[]; today: string | null }
 }) {
@@ -470,6 +473,7 @@ export function NewSession({
           refusal={refusal}
           attendees={attendees}
           programSaved={programSaved}
+          added={added}
         />
       )}
     </ImportsFrame>
@@ -531,6 +535,7 @@ type NewSessionFormProps = {
   attendees?: readonly string[]
   /** "Salvar como Programa" went through (#635). */
   programSaved?: boolean
+  added?: PersonAdded
 }
 
 /** The post in place: a refusal comes back on the form, in an alert. */
@@ -554,6 +559,7 @@ function NewSessionForm({
   refusal,
   attendees,
   programSaved,
+  added = {},
 }: NewSessionFormProps) {
   const asked = startingFields(draft, attendees, startKind)
   const live = useHydrated()
@@ -610,7 +616,12 @@ function NewSessionForm({
         sliders={options.sliders}
         busy={busy !== null}
       />
-      <AttendeeOptions people={options.people} selected={asked.attendees} />
+      <AttendeeOptions
+        people={options.people}
+        selected={asked.attendees}
+        add={added}
+        busy={busy === 'acrescentar-pessoa'}
+      />
       <Presets presets={options.presets} busy={busy} />
       <RequestChoices
         kind={asked.kind === 'show' ? 'show' : 'film'}
@@ -749,14 +760,18 @@ function Details({
 }
 
 /** Whether `submitter` opens a Session: Recomendar, or Enter with no
- * search waiting in its field; "Ler", a Programa or "Continuar nela" do
- * not. */
+ * search waiting in its field nor a name in "Mais alguém?" (#971); "Ler",
+ * a Programa or "Continuar nela" do not. */
 function opens(form: HTMLFormElement, submitter: HTMLElement | null) {
   const name = submitter?.getAttribute('name') ?? ''
   if (name === '') return true
   if (name !== 'tecla') return false
-  const search = new FormData(form).get('buscar')
-  return typeof search !== 'string' || search.trim() === ''
+  const data = new FormData(form)
+  const typed = (field: string) => {
+    const value = data.get(field)
+    return typeof value === 'string' && value.trim() !== ''
+  }
+  return !typed('buscar') && !typed('pessoa-nova')
 }
 
 /** With an open Session of today (#548), the choice between it and
@@ -853,7 +868,7 @@ function RecommendBar({
 }
 
 /** The films "Parecido com" took, from the ids the page came with. */
-function useChosenFilms(similar: string | undefined) {
+export function useChosenFilms(similar: string | undefined) {
   const [chosen, setChosen] = useState<readonly ChosenFilm[]>(() =>
     (similar ?? '')
       .split(',')
@@ -943,12 +958,13 @@ const peopleOf = (asked: Asked, withPeople: string | undefined) =>
 
 /** "Com um diretor ou ator?" (#650), open with people asked or a refusal
  * about them. */
-function WithPeopleFold({
+export function WithPeopleFold({
   people,
   refused,
 }: {
   people: readonly string[]
-  refused: SessionRequestRefusal | null | undefined
+  /** The form's refusal; Editar o pedido's too (#971). */
+  refused: string | null | undefined
 }) {
   return (
     <Disclosure

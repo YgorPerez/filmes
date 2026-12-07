@@ -69,6 +69,70 @@ export const Empty: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Noite com as crianças' }),
     ).toBeEnabled()
+    // Iara, below the minimum, is not checked: no link for her (#971).
+    await expect(
+      canvas.queryByRole('link', {
+        name: SESSIONS.form.ratingModeLabel('Iara'),
+      }),
+    ).toBeNull()
+  },
+}
+
+/** A new account (#971): only the Dono to choose, so "Mais alguém?" makes
+ * a Pessoa right here; "Poucas Notas" links only whom is checked. */
+export const NewAccount: Story = {
+  args: {
+    options: {
+      ...meta.args.options,
+      people: [
+        { person: 'bruno', name: 'Bruno', owner: true, ratingMode: true },
+      ],
+      households: [],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('textbox', {
+        name: new RegExp(SESSIONS.form.addPerson.label),
+      }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: SESSIONS.form.addPerson.submit }),
+    ).toBeEnabled()
+    await expect(
+      canvas.getByRole('link', { name: SESSIONS.form.ratingModeOwnLabel }),
+    ).toBeVisible()
+  },
+}
+
+/** Back from "Acrescentar" (#971): Iara made and checked, her rating link
+ * under the chips now that she comes. */
+export const PersonAdded: Story = {
+  args: {
+    draft: { fields: { attendees: ['bruno', 'iara'] }, reading: null },
+    added: { person: 'iara' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      SESSIONS.form.addPerson.added('Iara'),
+    )
+    await expect(
+      canvas.getByRole('link', { name: SESSIONS.form.ratingModeLabel('Iara') }),
+    ).toBeVisible()
+  },
+}
+
+/** "Acrescentar" refused (#971): why, under the field, over the name. */
+export const PersonRefused: Story = {
+  args: { added: { refusal: 'existe', typed: 'Iara' } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('textbox', {
+        name: new RegExp(SESSIONS.form.addPerson.label),
+      }),
+    ).toHaveValue('Iara')
   },
 }
 
