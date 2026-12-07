@@ -11,7 +11,7 @@ export const MODERATION = {
   flag: {
     open: 'Denunciar',
     title: (subject: string) => `Denunciar ${subject}?`,
-    lead: 'A denúncia vai para os admins do filmes, que decidem se o item sai do ar. Quem você denunciou não fica sabendo que foi você.',
+    lead: 'Os admins do filmes leem a denúncia e decidem se o item sai do ar. Quem você denunciou não sabe que foi você.',
     reason: 'Motivo',
     text: 'O que aconteceu',
     textHint: 'Obrigatório com o motivo "Outro". Até 1.000 letras.',
@@ -23,9 +23,9 @@ export const MODERATION = {
     open: 'Bloquear',
     title: (name: string) => `Bloquear ${name}?`,
     lead: (name: string) =>
-      `Você e ${name} deixam de ver o Perfil, o Diário e as Listas um do outro, e quem seguia quem deixa de seguir. Dá para desbloquear em Amigos, Bloqueados, mas os follows não voltam.`,
+      `Você e ${name} deixam de ver o Perfil, o Diário e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
     confirm: 'Bloquear',
-    sending: 'Bloqueando…',
+    sending: 'Salvando…',
   },
   hide: {
     open: 'Ocultar',
@@ -33,11 +33,11 @@ export const MODERATION = {
     lead: 'Some para todos, menos para quem escreveu, que vê um aviso com o motivo, e para os admins. As denúncias abertas sobre ele ficam resolvidas.',
     reason: 'Motivo, que quem escreveu vê',
     confirm: 'Ocultar',
-    sending: 'Ocultando…',
+    sending: 'Salvando…',
   },
   blocked: {
     title: 'Bloqueados',
-    lead: 'Quem você bloqueou não vê nada seu, e você não vê nada que venha desse perfil.',
+    lead: 'Quem você bloqueou não vê nada seu, e você não vê nada dessa pessoa.',
     none: 'Você não bloqueou ninguém.',
     noneHint: 'Para bloquear alguém, abra o Perfil da pessoa.',
     back: 'Amigos',
@@ -45,13 +45,13 @@ export const MODERATION = {
     since: (date: string) => `desde ${date}`,
     unblock: 'Desbloquear',
     unblockOf: (name: string) => `Desbloquear ${name}`,
-    sending: 'Desbloqueando…',
+    sending: 'Salvando…',
     count: (n: number) =>
       n === 0 ? 'Ninguém' : n === 1 ? '1 pessoa' : `${n} pessoas`,
   },
   queue: {
     title: 'Denúncias',
-    lead: 'O que as Pessoas denunciaram, da mais antiga para a mais nova. Ocultar tira o item de todos, menos de quem o escreveu (que vê um aviso) e dos admins.',
+    lead: 'O que as Pessoas denunciaram, da mais antiga para a mais nova. Ocultar tira o item de todos, menos de quem o escreveu e dos admins.',
     none: 'Nenhuma denúncia aberta.',
     unavailable: 'Não deu para ler as denúncias agora.',
     by: (name: string, date: string) => `denunciado por ${name} em ${date}`,
@@ -64,7 +64,7 @@ export const MODERATION = {
     profile: (date: string, reason: string) =>
       `Um admin ocultou seu Perfil em ${date}: ${reason}. Só você e os admins o veem agora.`,
     profileForAdmin: (date: string, reason: string) =>
-      `Perfil oculto por um admin em ${date}: ${reason}. Fica visível só para a própria conta e os admins.`,
+      `Perfil oculto por um admin em ${date}: ${reason}. Só a dona e os admins o veem.`,
   },
   notices: {
     denunciado: 'Denúncia enviada. Os admins vão olhar.',
@@ -76,12 +76,12 @@ export const MODERATION = {
     'item-ocultado': 'Ocultado. Só quem escreveu e os admins o veem agora.',
   } satisfies Record<ModerationNotice, string>,
   refusals: {
-    pedido: 'Esse pedido não deu certo. Recarregue a página e tente de novo.',
+    pedido: 'Não deu para fazer isso. Recarregue a página e tente de novo.',
     texto: 'Com o motivo "Outro", conte o que aconteceu, em até 1.000 letras.',
     sumiu:
-      'Isso não está mais aqui: pode ter saído do ar, sido decidido ou bloqueado.',
-    indisponivel: 'O filmes está ocupado agora. Tente de novo daqui a pouco.',
-    falha: 'Algo deu errado do nosso lado. Tente de novo mais tarde.',
+      'Isso não está mais aqui. Saiu do ar, já foi decidido ou foi bloqueado.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar.',
   } satisfies Record<ModerationRefusal, string>,
 } as const
 

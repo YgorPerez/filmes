@@ -195,13 +195,13 @@ export const BILLBOARD = {
     moods: 'Clima',
     moodsHint: 'outro Clima refaz a lista inteira',
     /** The fold the Clima chips sit in (#277). */
-    moodsOpen: 'Mudar o clima (refaz a lista)',
+    moodsOpen: 'Mudar o Clima (refaz a lista)',
     /** The Climas chosen, in bold in the bar: "Clima: leve, pra rir". */
     moodsChosen: (moods: readonly string[]) =>
       `Clima: ${moods.length > 0 ? moods.join(', ') : 'nenhum'}`,
     /** The fold the Painel sits in (#495). */
     panelOpen: 'Mexer no Painel (refaz a lista)',
-    panelHint: 'Outro Painel refaz a lista inteira',
+    panelHint: 'outro Painel refaz a lista inteira',
     /** The Painel chosen, in bold in the bar: "Painel: Desconhecido". */
     panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
@@ -217,8 +217,7 @@ export const BILLBOARD = {
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
     kept: 'O que você marcar fica guardado neste navegador, mesmo trocando de aba.',
-    noScript:
-      'Sem JavaScript as marcações não saem daqui: ative o JavaScript para enviar.',
+    noScript: 'Para enviar as marcações, ative o JavaScript.',
     /** What was marked, in a sentence: "1 Trocar, 1 Já vi e estrelas em
      * 2 filmes". Empty with nothing marked. */
     summary: (

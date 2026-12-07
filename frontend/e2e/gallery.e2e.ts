@@ -204,7 +204,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await snap(page, info, 'galeria-avaliar')
 
   await page.getByRole('button', { name: 'Pronto' }).click()
-  await expect(notice(page)).toHaveText('6 filmes gravados.')
+  await expect(notice(page)).toHaveText('6 filmes salvos.')
   await expect(
     page.getByText('5 de 20 Notas para a régua ler o gosto'),
   ).toBeVisible()

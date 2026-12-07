@@ -99,9 +99,7 @@ export const AfterPronto: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('status')).toHaveTextContent(
-      '7 filmes gravados.',
-    )
+    await expect(page.getByRole('status')).toHaveTextContent('7 filmes salvos.')
     await expect(
       page.getByText('6 de 20 Notas para a régua ler o gosto'),
     ).toBeVisible()

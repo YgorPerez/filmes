@@ -196,7 +196,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
 
   await expect(page).toHaveURL(/\/meu-gosto\?restauro=feito/)
   await expect(notice(page)).toHaveText(
-    'Pacote restaurado: o gosto dele já está no seu.',
+    'Pacote restaurado. O gosto dele já está no seu.',
   )
 
   // The same package again brings nothing new.

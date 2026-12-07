@@ -24,12 +24,11 @@ export const NAME_PAGE = {
   adjustment: (role: string, level: string) =>
     `Seu Ajuste de ${role.toLowerCase()}: ${level}`,
   statement: (text: string) => `Você disse: “${text}”`,
-  unavailableTitle: 'Esta página não abriu agora',
-  unavailable:
-    'O site teve um problema, e ele ficou registrado. Tente de novo em instantes.',
+  unavailableTitle: 'A página não abriu',
+  unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {
     title: 'Esse nome não está no Catálogo',
-    lead: 'Ninguém com esse endereço dirigiu, escreveu ou atuou num filme do Catálogo, ou o endereço veio cortado.',
+    lead: 'Ninguém com esse endereço fez um filme do Catálogo, ou o endereço veio cortado.',
     home: 'Voltar a Explorar',
   },
 } as const

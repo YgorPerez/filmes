@@ -271,9 +271,7 @@ describe('the target search (#447)', () => {
     const said = document.getElementById(
       target.getAttribute('aria-describedby') ?? '',
     )
-    expect(said?.textContent).toBe(
-      'Toque num resultado da busca para escolher o alvo.',
-    )
+    expect(said?.textContent).toBe('Escolha um resultado da busca para o alvo.')
   })
 })
 
@@ -835,7 +833,7 @@ describe('PersonScreen', () => {
     expect(screen.queryByText(/^Pelas Notas|nota alta/)).toBeNull()
   })
 
-  it('reads in the order it shows: the Vetos before the Notas, Remover last', () => {
+  it('reads in the order it shows: the Vetos before the Notas, Tirar Pessoa last', () => {
     show()
     const order = [
       section(PERSON.vetoes.title),
@@ -1317,7 +1315,7 @@ describe('the Acesso section', () => {
   })
 })
 
-describe('Remover Pessoa', () => {
+describe('Tirar Pessoa', () => {
   const remove = PERSON.removePerson
 
   const fold = () => document.getElementById('remover-pessoa') as HTMLElement

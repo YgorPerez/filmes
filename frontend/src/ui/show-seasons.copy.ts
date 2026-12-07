@@ -16,7 +16,7 @@ export const SHOW_SEASONS = {
     code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
   watched: 'visto',
   mark: 'Marcar até aqui',
-  marking: 'Marcando…',
+  marking: 'Salvando…',
   /** The button's name for a screen reader: up to which episode of which
    * show. */
   markLabel: (code: string | null, show: string) =>

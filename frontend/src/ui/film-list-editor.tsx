@@ -461,9 +461,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
         <p className="text-caption text-fg-2">{fields.rankedHint}</p>
       </div>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-control-s">
-          {fields.visibility}
-        </legend>
+        <legend className="mb-1 text-control-s">{fields.visibility}</legend>
         <Option
           type="radio"
           shape="row"

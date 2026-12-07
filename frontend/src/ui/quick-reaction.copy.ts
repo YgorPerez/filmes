@@ -10,7 +10,7 @@ export const QUICK_REACTION = {
   notSeenDone: 'Anotado: você não viu.',
   change: 'Mudar',
   session: 'Ver a Sessão',
-  failed: 'Não deu pra anotar. Tente de novo.',
+  failed: 'Não deu para anotar agora. Tente de novo daqui a pouco.',
   expired: 'Este link expirou',
   expiredLead: 'Peça um novo pra quem te mandou.',
   noFilm: 'Ainda não sabemos o que vocês viram',

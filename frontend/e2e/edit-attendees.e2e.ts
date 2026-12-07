@@ -107,7 +107,7 @@ test('editing the Presentes of a told Session opens the correction', async ({
     .getByRole('button', { name: 'Sim, gravar a correção' })
     .click()
 
-  await expect(page.getByText('Correção gravada')).toBeVisible()
+  await expect(page.getByText('Correção salva')).toBeVisible()
   expect(await sessionDetails(id)).toMatchObject({
     attendees: ['bruno', 'teo'],
   })

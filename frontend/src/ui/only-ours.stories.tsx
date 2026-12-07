@@ -66,7 +66,7 @@ export const NoList: Story = {
   args: { choice: { household: null, offered: null }, asked: {} },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText(/A lista de serviços não abriu/),
+      within(canvasElement).getByText(/Não deu para abrir a lista de serviços/),
     ).toBeVisible()
   },
 }

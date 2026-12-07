@@ -16,7 +16,7 @@ export const COMPARE = {
     agreement: 'de acordo',
     /** Below the minimum of films both rated. */
     noAgreement: (minShared: number) =>
-      `de acordo: falta chegar a ${count(minShared)} filmes com nota em comum`,
+      `de acordo a partir de ${count(minShared)} filmes com nota em comum`,
     bothSeen: (n: number) =>
       n === 1 ? 'filme visto em comum' : 'filmes vistos em comum',
     shared: (n: number) =>

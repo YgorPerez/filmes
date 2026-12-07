@@ -4,7 +4,7 @@ export const CREDITS_PAGE = {
   brand: 'filmes',
   home: 'filmes, início',
   title: 'Créditos',
-  lead: 'Os filmes, as capas e as notas vêm destas fontes. O aviso que cada uma pede fica aqui, e não nos cards; só a JustWatch aparece também onde o filme diz onde assistir.',
+  lead: 'Os filmes, as capas e as notas vêm destas fontes. O aviso que cada uma pede fica aqui, não nos cards. Só a JustWatch aparece também em Onde assistir.',
   sources: 'Fontes',
 } as const
 
@@ -26,7 +26,7 @@ export const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   Metacritic: 'O Metascore, pelo OMDb, na linha do filme.',
   'Does the Dog Die': 'Os avisos de conteúdo ("um cachorro morre").',
   Trakt:
-    'O histórico, as notas e a lista para ver que cada Pessoa importa. Para quem conecta a conta, o filmes também grava lá o que ela viu e a nota que deu.',
+    'O histórico, as notas e a lista para ver que cada Pessoa importa. Quem conecta a conta recebe lá o que viu e a nota que deu.',
   Letterboxd:
     'O histórico, as notas e a lista para ver do export que cada Pessoa baixa.',
   Simkl:

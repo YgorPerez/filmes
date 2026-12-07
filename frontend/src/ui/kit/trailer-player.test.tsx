@@ -29,7 +29,7 @@ describe('TrailerPlayer', () => {
     expect(frame()?.title).toBe('Trailer de As Horas Lentas')
   })
 
-  it('closes by its button and by Esc, and the focus goes back to Ver trailer', () => {
+  it('closes by its button and by Esc, and the focus goes back to Ver o trailer', () => {
     render(<TrailerPlayer trailer={TRAILER} title="As Horas Lentas" />)
     const play = () =>
       screen.getByRole('button', { name: 'Ver o trailer de As Horas Lentas' })

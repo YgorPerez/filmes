@@ -54,7 +54,8 @@ const withShare = (share: Share) => {
   return sheet
 }
 
-const failed = 'A imagem não veio. Tente de novo ou baixe a imagem.'
+const failed =
+  'Não deu para compartilhar a imagem. Tente de novo ou baixe a imagem.'
 
 it('keeps "Baixar imagem" a plain link to the image', () => {
   render(<YearInReviewShare href={HREF} fileName="r.png" title="R" />)

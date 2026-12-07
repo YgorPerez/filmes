@@ -47,7 +47,7 @@ export const SEEN_CHECK = {
   marked: (n: number) =>
     n === 0 ? 'Nenhum marcado' : n === 1 ? '1 marcado' : `${n} marcados`,
   send: 'Pronto',
-  sending: 'Gravando e refazendo a lista…',
-  failed: 'Não deu para guardar. Confira as notas e tente de novo.',
-  done: 'Já vistos gravados. A lista foi refeita sem eles.',
+  sending: 'Salvando…',
+  failed: 'Não deu para salvar. Confira as notas e tente de novo.',
+  done: 'Já vistos salvos. A lista foi refeita sem eles.',
 } as const

@@ -69,7 +69,7 @@ test('connect, the add-on by its token, and the next-day question', async ({
   await snap(page, info, 'stremio-pergunta', asked)
 
   await asked.getByLabel('Nota de 1 a 10').selectOption('9')
-  await asked.getByRole('button', { name: 'Gravar nota' }).click()
-  await expect(notice(page).filter({ hasText: 'Nota gravada' })).toBeVisible()
+  await asked.getByRole('button', { name: 'Salvar' }).click()
+  await expect(notice(page).filter({ hasText: 'Nota salva' })).toBeVisible()
   await expect(asked.getByText(/Casa Cheia/)).toHaveCount(0)
 })

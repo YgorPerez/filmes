@@ -14,7 +14,7 @@ export const LOST = {
   },
   sessionNotFound: {
     title: 'Essa Sessão não está na prateleira',
-    lead: 'Ela pode ter sido apagada, ou o endereço veio cortado. As outras continuam em Sessões.',
+    lead: 'Ela pode ter sido excluída, ou o endereço veio cortado. As outras continuam em Sessões.',
     home: 'Ir para o início',
     sessions: 'Ver todas as Sessões',
   },
@@ -28,7 +28,7 @@ export const LOST = {
   },
   error: {
     title: 'A fita enroscou',
-    lead: 'Esta página não abriu: o site teve um problema, e ele ficou registrado no log do servidor. Tente de novo; se continuar, volte ao início.',
+    lead: 'Esta página não abriu. O erro ficou registrado. Tente de novo, ou volte ao início.',
     retry: 'Tentar de novo',
     home: 'Ir para o início',
   },

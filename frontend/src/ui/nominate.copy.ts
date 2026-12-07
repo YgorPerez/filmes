@@ -20,10 +20,9 @@ export const NOMINATE = {
   nominateFilm: (title: string) => `Indicar ${title}`,
   none: 'Nenhum filme do Catálogo com esse título.',
   short: 'Digite pelo menos 2 letras.',
-  unavailable:
-    'A busca não está disponível agora. Tente de novo daqui a pouco.',
+  unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
   refused: (reason: string) => `Não deu para indicar: ${reason}.`,
-  failed: 'Não deu para indicar agora. Tente de novo.',
+  failed: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
   back: 'Voltar para a lista',
   year: (year: number | null) => (year === null ? '' : ` (${year})`),
   /** The film's line: "indicado por Iara", "indicado por você" (#935). */
@@ -34,6 +33,6 @@ export const NOMINATE = {
   sheetLead:
     'Busque pelo título. Se passar nos Vetos e no pedido, o filme entra na lista com o seu nome.',
   searching: 'Buscando…',
-  sending: 'Indicando…',
+  sending: 'Salvando…',
   close: 'Fechar',
 }

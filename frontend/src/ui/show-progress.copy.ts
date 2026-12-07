@@ -17,7 +17,7 @@ export const SHOW_PROGRESS = {
   seenTogether: 'Vimos',
   /** Under the title on a Casa's page (#526). */
   together:
-    'Onde a Casa parou em cada série: numa Sessão com todos, ou marcado aqui. Marcar pela Casa marca cada um também.',
+    'Onde a Casa parou em cada série, pelas Sessões com todos ou pelo que vocês marcam aqui. O que você marca pela Casa vale para cada um.',
   /** The button's name for a screen reader: which episode of which show. */
   seenLabel: (seen: string, code: string | null, show: string) =>
     `${seen} ${code ?? 'o próximo episódio'} de ${show}`,
@@ -31,7 +31,7 @@ export const SHOW_PROGRESS = {
   option: (number: number | null, title: string) =>
     number === null ? title : `E${number} · ${title}`,
   markUpTo: 'Marcar até aqui',
-  marking: 'Marcando…',
+  marking: 'Salvando…',
   /** What the last form did, beside the list. */
   marked: (show: string, n: number) =>
     n === 0

@@ -14,8 +14,7 @@ export const RATINGS = {
   back: 'Meu gosto',
   title: 'Dar notas',
   lead: 'Busque um filme que viu e dê nota. Toque em Pronto no fim.',
-  unavailable:
-    'Não deu para abrir a tela de Notas: o site está com um problema, e ele ficou registrado no log do servidor.',
+  unavailable: 'Não deu para abrir a tela de Notas. O erro ficou registrado.',
   queueLabel: 'Filme para dar Nota',
   rate: (n: number) => `Nota ${n}`,
   /** The scale of a film found, in its own row (#923). */
@@ -46,16 +45,16 @@ export const RATINGS = {
     n < goal ? `${n} de ${goal} Notas` : notas(n),
   progressLabel: (n: number, goal: number) =>
     n < goal
-      ? `${notas(n)} de ${goal}, contando as que ainda não foram gravadas`
-      : `${notas(n)}, contando as que ainda não foram gravadas`,
+      ? `${notas(n)} de ${goal}, contando as que ainda não foram salvas`
+      : `${notas(n)}, contando as que ainda não foram salvas`,
   bar: 'Suas Notas desta vez',
   /** The goal reached: the card waits behind "Continuar dando notas". */
-  goal: (goal: number) => `${goal} Notas. Já dá pra pedir filme.`,
+  goal: (goal: number) => `${goal} Notas. Já dá para pedir filme.`,
   goalLead:
     'Toque em Pronto para gravar as que faltam. Quanto mais Notas, melhor a escolha.',
   more: 'Continuar dando notas',
   ask: 'Pedir filme',
-  draft: 'Ainda não gravadas',
+  draft: 'Ainda não salvas',
   remove: (title: string) => `Tirar a Nota de ${title}`,
   removeLabel: 'Tirar',
   done: (n: number) => (n === 0 ? 'Pronto' : `Pronto · ${n}`),
@@ -63,13 +62,13 @@ export const RATINGS = {
   /** Pronto with nothing to send. */
   nothing: 'Dê nota a pelo menos um filme.',
   /** Pronto while its post runs. */
-  writing: 'Gravando…',
+  writing: 'Salvando…',
   written: (n: number) =>
     n === 0
       ? 'Nada novo: você já tinha essas Notas.'
-      : `${notas(n)} gravada${n === 1 ? '' : 's'} no seu gosto.`,
+      : `${notas(n)} salva${n === 1 ? '' : 's'} no seu gosto.`,
   /** After Pronto, in the hand note. */
-  writtenNext: 'Pronto, já dá pra pedir filme.',
+  writtenNext: 'Pronto. Já dá para pedir filme.',
   moreRatings: 'Dar mais notas',
   /** The search under the card. */
   searchLead: 'Busque pelo título e dê nota direto.',
@@ -80,18 +79,16 @@ export const RATINGS = {
   /** A film she already gave a Nota (#274). */
   yourRating: (rating: number) => `sua nota ${rating}`,
   /** A film found with a Nota in the draft (#923). */
-  pendingRating: (rating: number) => `nota ${rating}, ainda não gravada`,
+  pendingRating: (rating: number) => `nota ${rating}, ainda não salva`,
   change: 'Mudar',
   changeLabel: (title: string) => `Mudar a Nota de ${title}`,
   ratedNow: (rating: number) =>
     `Sua nota: ${rating}. Toque em outra para mudar.`,
   refusals: {
-    pedido:
-      'Algo no pedido veio errado: as Notas continuam aqui. Tente de novo.',
-    alvo: 'Um dos filmes não está no Catálogo: tire-o e tente de novo.',
+    pedido: 'Não deu para salvar. As Notas continuam aqui; tente de novo.',
+    alvo: 'Um dos filmes não está no Catálogo. Tire-o e tente de novo.',
     indisponivel:
-      'Não deu para gravar agora: as Notas continuam aqui. Tente de novo mais tarde.',
-    falha:
-      'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+      'Não deu para salvar agora. As Notas continuam aqui; tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<RatingRefusal, string>,
 }

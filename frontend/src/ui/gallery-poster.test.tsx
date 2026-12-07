@@ -151,7 +151,7 @@ it('says why when nothing was written, and leaves the poster as it was', async (
   await userEvent.click(screen.getByRole('button', { name: 'Nota 3' }))
 
   expect(screen.getByRole('status').textContent).toBe(
-    'Não deu para gravar agora. Tente de novo daqui a pouco.',
+    'Não deu para salvar agora. Tente de novo daqui a pouco.',
   )
   expect(
     within(item('As Horas Lentas')).queryByText(/^Já vi/, {

@@ -9,7 +9,7 @@ export const TAG_PICKER = {
   searching: 'buscando…',
   none: 'Nenhuma tag com esse nome.',
   short: 'Digite pelo menos 2 letras.',
-  failed: 'A busca de tags não respondeu. Tente de novo.',
+  failed: 'Não deu para buscar as tags agora. Tente de novo daqui a pouco.',
   add: (label: string) => `Pôr ${label}`,
   remove: (label: string) => `Tirar ${label}`,
 } as const
