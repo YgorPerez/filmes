@@ -311,7 +311,7 @@ it('blocks a Perfil, lists her in Bloqueados, and Desbloquear lets them see each
     voltar: '/u/beto',
   })
   // The Perfil she blocked is gone for her: back to Meu gosto.
-  expect(location(blocked)).toBe('/meu-gosto?moderacao=bloqueado#bloqueados')
+  expect(location(blocked)).toBe('/amigos/bloqueados?moderacao=bloqueado')
   expect(await as(fixture, ana, (m) => blockedPage(m))).toEqual([
     { handle: 'beto', name: 'Beto', since: '2026-11-20' },
   ])
@@ -324,9 +324,7 @@ it('blocks a Perfil, lists her in Bloqueados, and Desbloquear lets them see each
     perfil: 'beto',
     voltar: '/meu-gosto',
   })
-  expect(location(unblocked)).toBe(
-    '/meu-gosto?moderacao=desbloqueado#bloqueados',
-  )
+  expect(location(unblocked)).toBe('/amigos/bloqueados?moderacao=desbloqueado')
   expect(await as(fixture, ana, (m) => blockedPage(m))).toEqual([])
   expect(
     (await as(fixture, ana, (m) => profilePage(m, 'beto', 'ana')))?.name,

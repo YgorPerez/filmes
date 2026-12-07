@@ -100,20 +100,23 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
       anonymous.getByRole('heading', { level: 1, name: 'Faróis e marés' }),
     ).toBeVisible()
     await expect(anonymous.getByRole('heading', { level: 2 })).toHaveText([
-      '1ºCidade de Vidro (2018)',
-      '2ºO Farol de Areia (2012)',
-      '3ºMaré Baixa (2015)',
+      '1º Cidade de Vidro (2018)',
+      '2º O Farol de Areia (2012)',
+      '3º Maré Baixa (2015)',
     ])
     await expect(anonymous.getByText('O farol no fim.')).toBeVisible()
-    await expect(anonymous.getByRole('link', { name: dona.name })).toBeVisible()
+    await expect(
+      anonymous.getByRole('link', { name: `Lista de ${dona.name}` }),
+    ).toBeVisible()
     await expect(
       anonymous.getByRole('button', { name: 'Copiar para mim' }),
     ).toHaveCount(0)
     expect(await anonymous.content()).not.toContain(dona.email)
     await snap(anonymous, info, 'list-public')
 
-    await anonymous.getByRole('link', { name: dona.name }).click()
-    await expect(anonymous).toHaveURL(new RegExp(`/u/${dona.slug}$`))
+    // The way back is her Perfil, at her Listas (#993).
+    await anonymous.getByRole('link', { name: `Lista de ${dona.name}` }).click()
+    await expect(anonymous).toHaveURL(new RegExp(`/u/${dona.slug}#listas$`))
     await expect(
       anonymous.getByRole('link', { name: 'Faróis e marés' }),
     ).toBeVisible()

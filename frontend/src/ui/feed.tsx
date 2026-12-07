@@ -2,25 +2,28 @@ import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
 import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
-import { FilmCover } from './kit/film-cover'
+import { buttonClass } from './ds/button'
+import { EmptyState } from './ds/empty-state'
 import type { MorePages } from './kit/more-button'
-import { PageHead } from './kit/page-head'
-import { PagedList } from './kit/paged-list'
+import { Poster } from './ds/poster'
+import { Skeleton, SkeletonText } from './ds/skeleton'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { excerpt } from './excerpt'
 import { FEED } from './follow.copy'
+import { SocialPage } from './social-page'
 
-// `/feed` (#599, map #459): what the Pessoas she follows left public in
-// the Diário and the Listas they made or changed, newest first (`feed`,
-// #598). Each card has the poster, who and what, her Nota, the start of
-// her Resenha (folded when it has a Spoiler) and a link to her Perfil at
-// the entry. The list grows as it scrolls (#895): the next page comes as
-// its end nears the screen, and "Carregar mais" asks for it by hand. The
+// `/feed` (#599, map #459; redesigned for the phone in #993, map #985):
+// what the Pessoas she follows left public in the Diário and the Listas
+// they made or changed, newest first (`feed`, #598). Each row is the
+// poster, who did what and when, the title, her Nota, the start of her
+// Resenha (folded when it has a Spoiler) and the way to it on her Perfil.
+// The list grows as it scrolls (#895): the next page comes as its end
+// nears the screen, and the button at the foot asks for it by hand. The
 // people search (#929) sits under the title, empty Feed or not; on the
 // empty one it also suggests the Pessoas of her Sessões and Casas.
 
-/** A card before it is measured: the poster's height and its margins. */
-const CARD_ROW = 150
+/** A row before it is measured: the poster's height and its margins. */
+const CARD_ROW = 132
 
 const keyOf = (item: FeedCard) =>
   item.kind === 'diary' ? `d-${item.entry.id}` : `l-${item.list.id}`
@@ -46,33 +49,36 @@ export function FeedScreen({
 }) {
   const { items, next } = page
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
-      <PageHead title={FEED.title} lead={FEED.lead} />
-      {items.length === 0 && (
-        <section className="flex flex-col gap-sm">
-          <h2 className="font-display text-title">{FEED.empty.title}</h2>
-          <p className="text-ink-2 text-pretty">{FEED.empty.body}</p>
-        </section>
-      )}
+    <SocialPage title={FEED.title} lead={FEED.lead}>
       {people}
-      {items.length > 0 && (
-        <PagedList
-          items={items}
-          keyOf={keyOf}
-          itemId={(item) => `feed-${keyOf(item)}`}
-          renderItem={(item) => <Card item={item} />}
-          label={FEED.title}
-          itemClassName="grid grid-cols-[64px_1fr] gap-lg border-t border-rule py-lg"
-          estimateRow={CARD_ROW}
-          more={more}
-          hasMore={next !== null}
-          words={WORDS}
-        />
+      {items.length === 0 ? (
+        <EmptyState icon="friends" title={FEED.empty.title}>
+          {FEED.empty.body}
+        </EmptyState>
+      ) : (
+        <div>
+          <PagedList
+            items={items}
+            keyOf={keyOf}
+            itemId={(item) => `feed-${keyOf(item)}`}
+            renderItem={(item) => <Card item={item} />}
+            label={FEED.title}
+            className="flex flex-col border-b border-line"
+            itemClassName="flex gap-3 border-t border-line py-3.5"
+            estimateRow={CARD_ROW}
+            more={more}
+            hasMore={next !== null}
+            words={WORDS}
+            Foot={LoadMoreFoot}
+          />
+          {next === null && (
+            <p className="pt-4 text-center text-caption text-fg-2">
+              {FEED.end}
+            </p>
+          )}
+        </div>
       )}
-      {next === null && items.length > 0 && (
-        <p className="text-meta text-ink-2">{FEED.end}</p>
-      )}
-    </main>
+    </SocialPage>
   )
 }
 
@@ -85,26 +91,33 @@ function Card({ item }: { item: FeedCard }) {
       : publicListPath(person.handle, item.list.id)
   return (
     <>
-      <FilmCover
-        poster={item.poster}
+      <Poster
+        src={item.poster}
         title={title}
         sizes="64px"
-        small
-        className="w-full"
+        className="w-16 shrink-0 rounded-sm"
       />
-      <div className="flex min-w-0 flex-col gap-xs">
-        <p className="text-meta text-ink-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="text-caption text-fg-2">
           <a
             href={`/u/${person.handle}`}
-            className="font-semibold text-ink underline-offset-3 hover:underline"
+            className="font-semibold text-fg underline-offset-3 hover:underline"
           >
             {headline(item)}
           </a>{' '}
           · <span className="tabular-nums">{shortDate(item.at)}</span>
         </p>
-        <h2 className="font-display text-row-title text-balance">{title}</h2>
+        <h2 className="text-title-s text-balance font-stretch-semi-condensed">
+          {title}
+        </h2>
         {item.kind === 'diary' ? <Entry item={item} /> : <List item={item} />}
-        <a href={href} className={buttonVariants({ variant: 'link' })}>
+        <a
+          href={href}
+          className={buttonClass({
+            variant: 'quiet',
+            className: '-ml-2 self-start',
+          })}
+        >
           {item.kind === 'diary' ? FEED.seeEntry : FEED.seeList}
         </a>
       </div>
@@ -126,15 +139,15 @@ function Entry({ item }: { item: Extract<FeedCard, { kind: 'diary' }> }) {
       {entry.rating !== null && (
         <p
           aria-label={FEED.ratingLabel(entry.rating)}
-          className="text-meta text-ink-2 tabular-nums"
+          className="text-control-s text-fg tabular-nums"
         >
           {FEED.rating(entry.rating)}
         </p>
       )}
       {entry.writeup !== null &&
         (entry.spoiler ? (
-          <details className="text-evidence">
-            <summary className="min-h-touch cursor-pointer content-center text-ink-2 underline underline-offset-3">
+          <details className="text-body-m">
+            <summary className="flex min-h-11 cursor-pointer items-center text-fg-2 underline underline-offset-3">
               {FEED.spoiler}
             </summary>
             <p className="text-pretty break-words whitespace-pre-line">
@@ -142,7 +155,7 @@ function Entry({ item }: { item: Extract<FeedCard, { kind: 'diary' }> }) {
             </p>
           </details>
         ) : (
-          <p className="text-evidence text-pretty break-words whitespace-pre-line">
+          <p className="text-body-m text-pretty break-words whitespace-pre-line">
             {excerpt(entry.writeup)}
           </p>
         ))}
@@ -154,20 +167,43 @@ function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
   const { list } = item
   return (
     <>
-      <p className="text-meta text-ink-2">
+      <p className="text-caption text-fg-2">
         {FEED.films(list.films)}
         {list.ranked && ` · ${FEED.ranked}`}
       </p>
       {list.description !== null && (
-        <p className="text-evidence text-pretty break-words">
+        <p className="text-body-m text-pretty break-words">
           {excerpt(list.description)}
         </p>
       )}
       {list.preview.length > 0 && (
-        <p className="text-meta text-ink-2">
+        <p className="line-clamp-2 text-caption text-fg-2">
           {list.preview.map((film) => film.title).join(' · ')}
         </p>
       )}
     </>
+  )
+}
+
+/** The Feed while it loads: its title, the search box and three rows in
+ * the shape of a card, so nothing jumps when it lands. */
+export function FeedSkeleton() {
+  return (
+    <SocialPage title={FEED.title} lead={FEED.lead} busy>
+      <Skeleton className="h-12 w-full rounded-md" />
+      <div className="flex flex-col">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex gap-3 border-t border-line py-3.5">
+            <Skeleton className="aspect-[2/3] w-16 shrink-0 rounded-sm" />
+            <div className="flex flex-1 flex-col gap-1">
+              <SkeletonText width="45%" className="text-caption" />
+              <SkeletonText width="70%" className="text-title-s" />
+              <SkeletonText width="90%" />
+              <SkeletonText width="60%" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </SocialPage>
   )
 }

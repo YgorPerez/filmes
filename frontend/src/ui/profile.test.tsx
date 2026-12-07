@@ -49,10 +49,10 @@ describe('ProfileScreen', () => {
     )
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(
       expect.arrayContaining([
-        '1 filme no Diário',
+        '1 no Diário',
         '1 Lista',
         '2 seguidores',
-        'segue 3',
+        '3 seguindo',
       ]),
     )
     expect(screen.getByText('não lembra quando')).toBeTruthy()
@@ -67,10 +67,13 @@ describe('ProfileScreen', () => {
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([
+      // The Diário and the Listas jump to their sections.
+      ['1 no Diário', '#diario'],
+      ['1 Lista', '#listas'],
       ['2 seguidores', '/u/ana/seguidores'],
-      ['segue 3', '/u/ana/seguindo'],
+      ['3 seguindo', '/u/ana/seguindo'],
       // Her Estatísticas (#627).
-      ['Estatísticas', '/u/ana/estatisticas'],
+      ['EstatísticasFilmes, horas e a Retrospectiva', '/u/ana/estatisticas'],
       // The title opens the entry's page (#602).
       ['O Farol de Areia', '/u/ana/diario/2026-11-20-1'],
     ])

@@ -49,10 +49,9 @@ it('suggests the Pessoas of her Sessões and Casas only on the empty Feed', () =
     { handle: 'teo', name: 'Teo', sessions: 0, household: true },
     { handle: 'rui', name: 'Rui', sessions: 1, household: false },
   ] as never
-  const { container } = render(
+  render(
     <ProfileSearch query="" results={[]} suggestions={suggestions} suggest />,
   )
-  expect(container.querySelector('details')!.open).toBe(true)
   const list = screen.getByRole('list', {
     name: PROFILE_SEARCH.suggestions.title,
   })
@@ -62,7 +61,7 @@ it('suggests the Pessoas of her Sessões and Casas only on the empty Feed', () =
   expect(list.textContent).toContain(PROFILE_SEARCH.suggestions.sessions(1))
   cleanup()
 
-  const folded = render(
+  render(
     <ProfileSearch
       query=""
       results={[]}
@@ -70,7 +69,8 @@ it('suggests the Pessoas of her Sessões and Casas only on the empty Feed', () =
       suggest={false}
     />,
   )
-  expect(folded.container.querySelector('details')!.open).toBe(false)
+  // The box is always there; the suggestions only on the empty Feed.
+  expect(screen.getByRole('searchbox')).toBeTruthy()
   expect(
     screen.queryByRole('list', { name: PROFILE_SEARCH.suggestions.title }),
   ).toBeNull()

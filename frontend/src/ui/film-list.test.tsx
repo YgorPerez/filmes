@@ -82,14 +82,15 @@ describe('FilmListScreen', () => {
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
     ).toEqual([
-      '1ºO Farol de Areia (2012)',
-      '2ºMaré Baixa (2015)',
-      '3ºQuermesse',
+      '1º O Farol de Areia (2012)',
+      '2º Maré Baixa (2015)',
+      '3º Quermesse',
     ])
     expect(screen.getByText('O mar.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Ana' }).getAttribute('href')).toBe(
-      '/u/ana',
-    )
+    // The way back is her Perfil, at her Listas.
+    expect(
+      screen.getByRole('link', { name: 'Lista de Ana' }).getAttribute('href'),
+    ).toBe('/u/ana#listas')
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Editar esta Lista' })).toBeNull()
   })

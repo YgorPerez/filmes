@@ -155,7 +155,7 @@ describe('what the comments say', () => {
       total: 51,
       more: true,
     })
-    expect(screen.getByRole('status').textContent).toMatch(
+    expect(screen.getByRole('alert').textContent).toMatch(
       /Oculto pela moderação/,
     )
     expect(screen.getByText(REACTIONS.comments.more)).toBeTruthy()

@@ -3,8 +3,10 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  type ComponentType,
   type ReactNode,
 } from 'react'
+import { LoadMore } from '../ds/load-more'
 import { MoreButton, type MorePages, type MoreWords } from './more-button'
 import { VirtualGrid, type GridColumns } from './virtual-grid'
 
@@ -32,6 +34,7 @@ export function PagedList<T>({
   more,
   hasMore,
   words,
+  Foot = MoreButton,
 }: {
   items: ReadonlyArray<T>
   keyOf: (item: T) => string
@@ -49,6 +52,13 @@ export function PagedList<T>({
   /** Whether a page comes after the last one read. */
   hasMore: boolean
   words: MoreWords
+  /** The foot that asks for the next page: the old world's button, or
+   * the design system's (`ds/load-more.tsx`) on a screen that moved. */
+  Foot?: ComponentType<{
+    more: MorePages
+    words: MoreWords
+    onMore: () => void
+  }>
 }) {
   // The row the button's page starts at, and the last one focused, so a
   // page that scrolling brings later does not take the focus again.
@@ -91,7 +101,7 @@ export function PagedList<T>({
         itemClassName={itemClassName}
       />
       {hasMore && more && (
-        <MoreButton
+        <Foot
           more={more}
           words={words}
           onMore={() => {
@@ -101,5 +111,28 @@ export function PagedList<T>({
         />
       )}
     </>
+  )
+}
+
+/** The design system's foot (#993) for a `PagedList` of rows: the same
+ * button, failure and retry, with no poster skeletons, since the rows are
+ * not cards. */
+export function LoadMoreFoot({
+  more,
+  words,
+  onMore,
+}: {
+  more: MorePages
+  words: MoreWords
+  onMore: () => void
+}) {
+  return (
+    <LoadMore
+      loading={more.loading}
+      failed={more.failed}
+      words={words}
+      onMore={onMore}
+      skeletons={0}
+    />
   )
 }
