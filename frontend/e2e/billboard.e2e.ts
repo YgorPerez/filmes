@@ -224,7 +224,9 @@ async function markEveryKind(page: Page) {
   const bar = page.getByRole('region', { name: 'O que você marcou' })
   await expect(
     bar.getByText(
-      '1 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
+      // The Já vi marks the Trocar too: "Só filmes que ninguém viu" is on
+      // by default (#996).
+      '2 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
     ),
   ).toBeVisible()
   await expect(bar.getByRole('button', { name: 'Enviar' })).toBeInViewport()
@@ -453,9 +455,11 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
   const vars = tasteWeights(info.project.name)
   const request = { attendees: ['bruno', 'iara'] }
   // A Session long enough to reach Pequenos Milagres; the Aposta (#178) may
-  // move it up, so its card is found by the Session's own position.
+  // move it up, so its card is found by the Session's own position. The
+  // Session leaves seen films out by default (#996), so the plain list does
+  // too.
   const { films } = await engineRun(
-    (engine) => engine.run(recommend({ ...request, count: 50 })),
+    (engine) => engine.run(recommend({ ...request, count: 50, unseen: true })),
     vars,
   )
   const count = films.find((f) => f.id === PEQUENOS_MILAGRES)?.position ?? 0

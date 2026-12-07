@@ -177,7 +177,12 @@ describe('the whole output, as recorded', () => {
       '\nweight = 0.0\n\n[no_sad]',
     )
     const opened = await fixture.ok(
-      recommendSession({ attendees: ['dono', 'quim'], count: 50 }),
+      // The Sessions open as recorded, seen films in (#996).
+      recommendSession({
+        attendees: ['dono', 'quim'],
+        count: 50,
+        unseen: false,
+      }),
       noImdbBonus,
     )
     await fixture.ok(
@@ -203,7 +208,11 @@ describe('the whole output, as recorded', () => {
     // A Relato in the Feedback, and the satisfaction outside the default Regra.
     await fixture.ok(rebuild)
     const again = await fixture.ok(
-      recommendSession({ attendees: ['dono', 'quim', 'iara'], count: 5 }),
+      recommendSession({
+        attendees: ['dono', 'quim', 'iara'],
+        count: 5,
+        unseen: false,
+      }),
     )
     await fixture.ok(
       recordFeedback({

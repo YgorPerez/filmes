@@ -30,20 +30,16 @@ import { doc, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 
 /** The IMDb bonus of As Horas Lentas (7,4) would change the order without
- * the satisfaction, and so would the Decaimento of the Notas (#173) and a
- * Já visto at its weight of 3 (#440): the margins here are small, so only
- * the satisfaction moves it. A floor of 1 keeps every Nota at its full
- * weight, and the Já visto weighs 1, as the cases were measured. */
+ * the satisfaction, and so would the Decaimento of the Notas (#173): the
+ * margins here are small, so only the satisfaction moves it. A floor of 1 keeps every Nota at its full
+ * weight. */
 const useSatisfactionFixture = (): { fixture: Fixture; vars: Vars } => {
   const fixture = useFixture()
   const vars = weightsWith(
     fixture,
     '\nweight = 0.3\n\n[no_sad]',
     '\nweight = 0.0\n\n[no_sad]',
-    [
-      ['floor = 0.25', 'floor = 1.0'],
-      ['weight = 3.0', 'weight = 1.0'],
-    ],
+    [['floor = 0.25', 'floor = 1.0']],
   )
   return { fixture, vars }
 }
@@ -54,7 +50,11 @@ const recommend = async (
   request: RecommendSessionRequest,
 ): Promise<Recommendation & { session: { id: string } }> =>
   JSON.parse(
-    JSON.stringify(await fixture.ok(recommendSession(request), vars)),
+    JSON.stringify(
+      // The seen films stay, as the cases were measured: a Já visto weighs
+      // nothing now (#996), so only the satisfaction moves them.
+      await fixture.ok(recommendSession({ unseen: false, ...request }), vars),
+    ),
   ) as Recommendation & { session: { id: string } }
 
 const titles = (out: Recommendation) => out.films.map((f) => f.title)
@@ -209,8 +209,8 @@ describe('the satisfaction', () => {
   })
 
   test('a film that rose but where who fell behind is the minimum gets no line', async () => {
-    // Cidade de Vidro pleases Bruno (0,774) more than Quim (0,574).
-    // Weighed by his satisfaction, Bruno becomes its minimum (0,552): it
+    // Fronteira pleases Bruno (0,699) more than Quim (0,5). Weighed by his
+    // satisfaction, Bruno becomes its minimum (0,476): it
     // rises only because others fell more, and it is not Bruno's film.
     const { fixture, vars } = useSatisfactionFixture()
     const before = await recommend(fixture, vars, DONO_QUIM)
@@ -224,10 +224,10 @@ describe('the satisfaction', () => {
     )
     const after = await recommend(fixture, vars, DONO_QUIM)
 
-    expect(titles(after).indexOf('Cidade de Vidro')).toBeLessThan(
-      titles(before).indexOf('Cidade de Vidro'),
+    expect(titles(after).indexOf('Fronteira')).toBeLessThan(
+      titles(before).indexOf('Fronteira'),
     )
-    expect(film(after, 'Cidade de Vidro').filmLines).toEqual([])
+    expect(film(after, 'Fronteira').filmLines).toEqual([])
   })
 })
 

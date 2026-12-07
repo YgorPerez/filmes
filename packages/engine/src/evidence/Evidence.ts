@@ -23,7 +23,8 @@ export interface Evidence {
   readonly kind: Kind
   readonly factId: string | null
   readonly base: number
-  /** A Já visto [seen]: outside the diminishing return, always counts whole. */
+  /** A Já visto [seen]: outside the diminishing return, always counts whole;
+   * its signal gives it a base of 0 (#996). */
   readonly seen: boolean
   /** `false`: only moves the order; a film with only this is still "só
    * palpites". */

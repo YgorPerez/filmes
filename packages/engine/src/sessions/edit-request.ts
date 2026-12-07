@@ -206,6 +206,8 @@ export const editSessionRequest = (
         noSimilar: !edit.similar?.length,
         noWithPeople: !edit.withPeople?.length,
         seriesOrder: edit.seriesOrder ?? DEFAULT_SERIES_ORDER,
+        // Left out is the default, on (#996).
+        unseen: edit.unseen ?? true,
         onlyOurs: edit.onlyOurs ?? { services: [] },
         filters: edit.filters ?? {},
         keep: keep.length > 0 ? [keep.join(',')] : undefined,
