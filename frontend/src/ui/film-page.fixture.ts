@@ -255,6 +255,17 @@ export const SHOW_PAGE_FINISHED: FilmPage = {
   },
 }
 
+/** The same show with no episode in the Catálogo (#1042): an IMDb dump
+ * without `title.episode`. She saw nothing, so nothing is "next". */
+export const SHOW_PAGE_NO_EPISODES: FilmPage = {
+  ...SHOW_PAGE_SAMPLE,
+  seasons: [],
+  viewer: {
+    ...SHOW_PAGE_SAMPLE.viewer!,
+    progress: { watched: [], last: null, next: null },
+  },
+}
+
 /** The same film, vetoed by the viewer ("nunca mais", #473): seen and
  * marked to rewatch. */
 export const FILM_PAGE_VETOED: FilmPage = {
