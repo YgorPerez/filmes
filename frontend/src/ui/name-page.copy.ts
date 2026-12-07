@@ -20,7 +20,14 @@ export const NAME_PAGE = {
   rated: (value: number) => `sua nota: ${value} de 10`,
   seen: 'você já viu',
   you: 'Você e este nome',
-  levels: { none: 'nada', low: 'pouco', normal: 'normal', high: 'muito' },
+  /** The Ajuste's steps in the words of Meu gosto and Como o app escolhe
+   * (#1044, #1060): one vocabulary for both scales. */
+  levels: {
+    none: 'não conta',
+    low: 'menos',
+    normal: 'padrão',
+    high: 'mais',
+  },
   adjustment: (role: string, level: string) =>
     `Seu Ajuste de ${role.toLowerCase()}: ${level}`,
   statement: (text: string) => `Você disse: “${text}”`,

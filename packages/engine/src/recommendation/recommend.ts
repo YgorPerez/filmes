@@ -1264,7 +1264,9 @@ const recommendedFilm = (
         attendees.map((p) => [
           p,
           all
-            .filter((e) => e.person === p)
+            // A line with no words, such as a genre's with no Portuguese
+            // label (#1058), still counted in the utility.
+            .filter((e) => e.person === p && e.shown)
             .map((e) => evidenceToJson(e, weights)),
         ]),
       ),

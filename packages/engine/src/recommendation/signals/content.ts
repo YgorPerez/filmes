@@ -34,6 +34,11 @@
 
 import { Effect } from 'effect'
 import {
+  labelAsIs,
+  portugueseLabelSql,
+  type GenreLabel,
+} from '../../catalog/genre-label.ts'
+import {
   makeEvidence,
   contribution,
   type Evidence,
@@ -104,6 +109,7 @@ const genresOf = (row: Row): ReadonlyArray<string> =>
 /** The Pessoa's Notas on films linked to each entity of the predicate. */
 const SEEDS = `
 SELECT s.entidade_id, s.filme_id, e.rotulo AS entidade,
+       ${portugueseLabelSql('e')} AS entidade_pt,
        n.fato_id AS nota_fato, n.nota, n.data AS nota_data, n.fonte AS nota_fonte,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
        ${displayTitleSql('f')} AS titulo, f.ano, f.kind, ${GENRES('n.filme_id')}
@@ -229,9 +235,10 @@ interface LinkPath {
   readonly level: Level
   readonly weight: number
   readonly wording: (typeof WORDING)[Link]
-  /** The entity's label as the line says it: a genre in Portuguese where
-   * `tag_labels.toml` has it (#1034). */
-  readonly entityLabel: (label: string) => string
+  /** The entity's label as the line says it: a genre in Portuguese, or
+   * null when it has no Portuguese words and the line is left out (#1034,
+   * #1058). */
+  readonly entityLabel: GenreLabel
 }
 
 /** One edge of a Candidate to an entity, with the seeds linked to it. */
@@ -239,6 +246,8 @@ interface Edge {
   readonly row: Row
   readonly candidate: string
   readonly entity: string
+  /** Whether `entity` is a Portuguese label. */
+  readonly portuguese: boolean
   readonly linked: ReadonlyArray<Row>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
@@ -317,12 +326,15 @@ const edgeEvidence = (
   const high = linked.filter((s) => isHigh(path.scale, s))
   const nodeStrength = pathStrength(high.length, path.link)
   const shares = high.some((s) => sharesGenre(genresOf(s), edge.genres))
+  const label = path.entityLabel(edge.entity, edge.portuguese)
   if (nodeStrength)
     into.out.push(
       makeEvidence({
         person: path.person,
         filmId: candidate,
-        text: `${fill(path.wording.node, path.entityLabel(edge.entity))}, ${highRatings(high)}`,
+        text: `${fill(path.wording.node, label ?? edge.entity)}, ${highRatings(high)}`,
+        // A genre with no Portuguese words still counts, with no line.
+        shown: label !== null,
         source: text(edge.row, 'fonte'),
         date: text(edge.row, 'data'),
         strength: edge.adjust(genreStrength(nodeStrength, path.link, shares)),
@@ -373,6 +385,7 @@ const linkEvidence = (
           row,
           candidate,
           entity: text(first, 'entidade'),
+          portuguese: num(first, 'entidade_pt') === 1,
           linked,
           genres: genresOf(row),
           adjust,
@@ -411,7 +424,7 @@ export const content: Signal = {
             weight: linkWeight * weights.adjustment.level[level],
             wording: WORDING[link],
             entityLabel:
-              link === 'genre' ? (round.genreLabel ?? String) : String,
+              link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
           },
           { out, seeds },
         )
