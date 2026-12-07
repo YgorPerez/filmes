@@ -1,6 +1,4 @@
 import {
-  useEffect,
-  useEffectEvent,
   useId,
   useState,
   type KeyboardEvent,
@@ -157,44 +155,27 @@ function FieldError({ id, text }: { id: string; text: string }) {
   )
 }
 
-export function CatalogCombobox<T>({
-  label,
-  hint,
-  error,
-  name,
-  placeholder,
-  initial = null,
-  initialQuery,
-  search,
-  optionsOf,
+/** The list's state under the field: open or not, the option the arrows
+ * walked to, and what picking one does. */
+function useComboList<T>({
+  found,
+  query,
+  open: startOpen,
+  keep,
+  fill,
   onPick,
-  keep = false,
-  onType,
-  onAnswer,
-  inputRef,
-  inputProps,
-}: ComboboxProps<T>) {
-  const { query, setQuery, fill, answer, searching } = useLiveSearch(
-    true,
-    initialQuery ?? initial?.query ?? '',
-    initial,
-    search,
-  )
-  const heard = useEffectEvent((landed: SearchAnswer | null) =>
-    onAnswer?.(landed),
-  )
-  useEffect(() => heard(answer), [answer])
-  const [open, setOpen] = useState(initial !== null)
+}: {
+  found: readonly ComboOption<T>[]
+  query: string
+  open: boolean
+  keep: boolean
+  fill: (text: string) => void
+  onPick: (value: T, option: ComboOption<T>) => void
+}) {
+  const [open, setOpen] = useState(startOpen)
   const [active, setActive] = useState(-1)
-  const list = useId()
-  const field = useId()
-  const found = answer && 'found' in answer ? optionsOf(answer) : []
   const options = open && query.trim() !== '' ? found : []
   const expanded = options.length > 0
-  const optionId = (index: number) => `${list}-${index}`
-  const covers = useSearchCovers(
-    options.filter((o) => o.item.film).map((o) => o.item.key),
-  )
 
   const take = (option: ComboOption<T>) => {
     if (!keep) fill('')
@@ -219,6 +200,59 @@ export function CatalogCombobox<T>({
       if (chosen) take(chosen)
     }
   }
+  return {
+    open,
+    setOpen,
+    active,
+    setActive,
+    options,
+    expanded,
+    take,
+    onKeyDown,
+  }
+}
+
+export function CatalogCombobox<T>({
+  label,
+  hint,
+  error,
+  name,
+  placeholder,
+  initial = null,
+  initialQuery,
+  search,
+  optionsOf,
+  onPick,
+  keep = false,
+  onType,
+  onAnswer,
+  inputRef,
+  inputProps,
+}: ComboboxProps<T>) {
+  const { query, setQuery, fill, answer, searching } = useLiveSearch(
+    true,
+    initialQuery ?? initial?.query ?? '',
+    initial,
+    search,
+    onAnswer,
+  )
+  const found = answer && 'found' in answer ? optionsOf(answer) : []
+  const {
+    open,
+    setOpen,
+    active,
+    setActive,
+    options,
+    expanded,
+    take,
+    onKeyDown,
+  } = useComboList({ found, query, open: initial !== null, keep, fill, onPick })
+  const list = useId()
+  const field = useId()
+  const optionId = (index: number) => `${list}-${index}`
+  const covers = useSearchCovers(
+    options.filter((o) => o.item.film).map((o) => o.item.key),
+  )
 
   return (
     <div className="flex flex-col gap-xs">

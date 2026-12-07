@@ -372,14 +372,6 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
   )
 }
 
-/** Whether a film has a mark in the card's fold (#934): it opens with
- * the card, so a mark is never out of sight. */
-export const hasFoldedMarks = (marks: FilmMarks) =>
-  marks.stars > 0 ||
-  marks.never ||
-  marks.rewatch.length > 0 ||
-  marks.comment.trim() !== ''
-
 /** The marks a closed card shows (#934): Trocar, the reason of a Trocar
  * the Cartaz turned on, then Já vi per Presente with each one's note. */
 export function FilmMarksControls({

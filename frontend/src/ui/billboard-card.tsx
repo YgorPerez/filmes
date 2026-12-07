@@ -8,7 +8,7 @@ import type {
 import { useState } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
-import type { FilmMarks } from './billboard-marks'
+import { hasFoldedMarks, type FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
 import { FilmTitle } from './kit/film-title'
 import { Hint } from './kit/hint'
@@ -21,11 +21,7 @@ import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
-import {
-  FilmMarksControls,
-  FoldedMarksControls,
-  hasFoldedMarks,
-} from './billboard-card-marks'
+import { FilmMarksControls, FoldedMarksControls } from './billboard-card-marks'
 import { Icon as KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'

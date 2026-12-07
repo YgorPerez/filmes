@@ -3,7 +3,8 @@
 // TMDB has none for, or one that fails to load.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { initialsOf, ServiceLogo } from './service-logo'
+import { initialsOf } from './initials'
+import { ServiceLogo } from './service-logo'
 
 describe('ServiceLogo', () => {
   afterEach(cleanup)

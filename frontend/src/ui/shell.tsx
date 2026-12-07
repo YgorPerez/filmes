@@ -150,8 +150,7 @@ function useActionBarRoom() {
     const root = document.documentElement
     let bar: Element | null = null
     let room = ''
-    const sizes = new ResizeObserver(() => measure())
-    const measure = () => {
+    function measure() {
       const found = document.querySelector('[data-action-bar]')
       if (found !== bar) {
         if (bar) sizes.unobserve(bar)
@@ -166,6 +165,7 @@ function useActionBarRoom() {
       if (next) root.style.setProperty('--action-bar-room', next)
       else root.style.removeProperty('--action-bar-room')
     }
+    const sizes = new ResizeObserver(measure)
     const changes = new MutationObserver(measure)
     changes.observe(document.body, { childList: true, subtree: true })
     measure()

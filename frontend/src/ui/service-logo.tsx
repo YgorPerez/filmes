@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { mergeClasses } from './kit/class-merge'
+import { initialsOf } from './initials'
 
 // A streaming service's logo (#938), wherever a service shows: the Casa's
 // Serviços, Só o que temos and Onde assistir. The logo is TMDB's image;
@@ -9,16 +10,6 @@ import { mergeClasses } from './kit/class-merge'
 // hydrated fires no `error` for React: the ref looks at it then. The
 // initials are drawn by CSS (`data-initials`), not text: a row's name is
 // written beside them, and the labelled one says the name instead.
-
-/** Up to two initials: the first letter of the first two words. */
-export const initialsOf = (name: string) =>
-  name
-    .split(/[\s+]+/u)
-    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, '').charAt(0))
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
 
 /** The image failed: complete, with nothing drawn. */
 const broken = (image: HTMLImageElement) =>
