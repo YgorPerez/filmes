@@ -49,24 +49,33 @@ export const PARTICIPATION = {
   /** The opener's way back, in place of "Não é você?" (#376). */
   toCartaz: 'Voltar ao Cartaz',
   films: 'Filmes da Sessão',
-  lead: (n: number) =>
-    n === 1
-      ? 'O filme que o filmes separou pra noite.'
-      : `Os ${n} que o filmes separou pra noite, na ordem em que ele recomenda.`,
+  /** The count is the list shown; an Indicação (#506) adds to what the
+   * filmes picked, and says so (#939). */
+  lead: (n: number, nominated = 0) =>
+    nominated > 0
+      ? `Os ${n} da noite: ${n - nominated} que o filmes separou e ${nominated === 1 ? '1 indicado' : `${nominated} indicados`} por quem está na Sessão.`
+      : n === 1
+        ? 'O filme que o filmes separou pra noite.'
+        : `Os ${n} que o filmes separou pra noite, na ordem em que ele recomenda.`,
   empty: 'A Sessão ainda não tem filmes.',
   vote: 'Votar nos filmes',
+  /** Films that came in after her Votos: an extra she may skip, never a
+   * new to-do (#939). */
   voteNew: (n: number) =>
     n === 1 ? 'Votar no que chegou' : `Votar nos ${n} que chegaram`,
-  /** Every film has her Voto: the status as text, above the same actions
-   * as the deck's page (pass 5 F2). */
-  voted: 'Você já votou.',
+  arrivedLead: (n: number) =>
+    n === 1
+      ? 'Chegou 1 filme depois dos seus votos. Votar nele é opcional.'
+      : `Chegaram ${n} filmes depois dos seus votos. Votar neles é opcional.`,
+  /** Every film she was asked about has her Voto: she is done (#939). */
+  voted: 'Seus votos foram enviados. Não precisa fazer mais nada.',
   questionsTitle: 'Quer ajudar a acertar da próxima?',
   questionsLead: (owner: string | null) =>
     `Umas perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
   mine: (vote: 'yes' | 'no') => (vote === 'yes' ? 'você: sim' : 'você: não'),
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */
-  arrived: 'chegou depois · você ainda não votou',
+  arrived: 'chegou depois · votar é opcional',
   left: 'Saiu da noite pelo seu não ou porque você já viu',
   who,
 } as const

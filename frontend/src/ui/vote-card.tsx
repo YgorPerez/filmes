@@ -35,6 +35,12 @@ function ownPrediction(film: Film, viewer: string | null): string | null {
   return own ? VOTES.predicted(own.text) : null
 }
 
+/** Her first reason to like the film (#939): the strongest line of her
+ * own Evidence that does not weigh against it. */
+function ownReason(film: Film): string | null {
+  return film.sheet?.lines.find((line) => !line.against)?.text ?? null
+}
+
 /** The sticker a card dragged near each line gets: SIM green, NÃO the
  * pink of TROCAR (a não is one), and the two "vi" the JÁ VI one. */
 const STAMPS = {
@@ -129,6 +135,8 @@ export function VoteCard({
           titleId={titleId}
           heading={top?.heading}
           prediction={ownPrediction(film, viewer)}
+          synopsis={film.sheet?.synopsis ?? null}
+          reason={ownReason(film)}
         />
         {top && <MoreButton open={top.open} />}
       </div>
@@ -154,7 +162,8 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
   )
 }
 
-/** The way to the film's full sheet. */
+/** The way to the film's full sheet: "i", never an arrow, which is a
+ * Voto's key (#939). */
 function MoreButton({ open }: { open: () => void }) {
   return (
     <button
@@ -163,24 +172,30 @@ function MoreButton({ open }: { open: () => void }) {
       aria-label={VOTES.more}
       className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink"
     >
-      <Icon name="arrowUp" className="size-6" />
+      <Icon name="info" className="size-6" />
     </button>
   )
 }
 
 /** The card's words over the poster's foot: NOVO, the title, the original
- * title, the ClassInd badge, the public facts and her own Nota prevista. */
+ * title, the ClassInd badge, the public facts, her own Nota prevista, and
+ * what the film is about and why it is here: the synopsis's first
+ * sentence and her first reason (#939), two lines each at most. */
 function CardText({
   film,
   titleId,
   heading,
   prediction,
+  synopsis,
+  reason,
 }: {
   film: Film
   titleId: string
   /** The top card's title, which takes the focus. */
   heading: RefObject<HTMLHeadingElement | null> | undefined
   prediction: string | null
+  synopsis: string | null
+  reason: string | null
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2xs">
@@ -216,6 +231,19 @@ function CardText({
       {prediction && (
         <p className="font-body text-meta text-case-ink tabular-nums">
           {prediction}
+        </p>
+      )}
+      {synopsis && (
+        <p
+          lang={film.sheet?.synopsisLanguage}
+          className="line-clamp-2 font-body text-meta text-case-ink-2"
+        >
+          {synopsis}
+        </p>
+      )}
+      {reason && (
+        <p className="line-clamp-2 font-body text-meta text-case-ink">
+          {reason}
         </p>
       )}
     </div>

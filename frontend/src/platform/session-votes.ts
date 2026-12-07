@@ -62,6 +62,7 @@ export type FilmSheet = Pick<
   | 'awards'
   | 'critics'
   | 'synopsis'
+  | 'synopsisLanguage'
   | 'lines'
   | 'withoutFact'
   | 'coverage'
@@ -111,6 +112,9 @@ const sheetOf = (film: BillboardFilm): FilmSheet => ({
   ...(film.awards !== undefined && { awards: film.awards }),
   ...(film.critics !== undefined && { critics: film.critics }),
   synopsis: film.synopsis,
+  ...(film.synopsisLanguage !== undefined && {
+    synopsisLanguage: film.synopsisLanguage,
+  }),
   lines: film.lines,
   withoutFact: film.withoutFact,
   coverage: film.coverage,

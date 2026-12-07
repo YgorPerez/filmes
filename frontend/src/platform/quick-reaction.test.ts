@@ -73,11 +73,17 @@ test('the Como foi link gives one Presente her Nota in one tap', async () => {
     const page = (person: string, chave: string, on = engine) =>
       quickReactionPage({ session: id, person, chave }, on, database)
 
-    // No film yet: the Dono goes to Contar como foi, Teo waits.
-    expect(await page('teo', teo)).toEqual({ state: 'noFilm', tell: null })
+    // No film yet: the Dono goes to Contar como foi, Teo waits, with
+    // the way back to the Link da Sessão as her (#939).
+    const waiting = await page('teo', teo)
+    expect(waiting).toMatchObject({ state: 'noFilm', tell: null })
+    expect(waiting.state === 'noFilm' && waiting.link).toMatch(
+      new RegExp(`^/participar\\?sessao=${id}&chave=.+&presente=teo$`, 'u'),
+    )
     expect(await page('bruno', await keyOf('bruno'))).toEqual({
       state: 'noFilm',
       tell: feedbackPath(id),
+      link: null,
     })
 
     const { film, title } = await confirm()
@@ -153,7 +159,7 @@ test('a tampered, borrowed or old key is refused', async () => {
     const later = on('2026-12-04')
     const tooLate = on('2026-12-05')
     try {
-      expect(await page('teo', teo, later)).toEqual({
+      expect(await page('teo', teo, later)).toMatchObject({
         state: 'noFilm',
         tell: null,
       })
