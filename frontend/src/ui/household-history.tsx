@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { householdYearInReviewPath } from '#/content/paths'
+import { buttonVariants } from './kit/button-variants'
 import { sessionPath } from '#/content/session-paths'
 import type {
   HouseholdHistoryView,
@@ -75,7 +76,17 @@ export function HouseholdHistorySection({
       {history === null ? (
         <Alert>{HISTORY.unavailable}</Alert>
       ) : history.sessions.length === 0 ? (
-        <p className="text-meta text-ink-2">{HISTORY.none}</p>
+        <div className="flex flex-col items-start gap-md">
+          <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+            {HISTORY.none}
+          </p>
+          <a
+            href={`/sessoes/nova?${new URLSearchParams({ casa: household }).toString()}`}
+            className={buttonVariants({ variant: 'option' })}
+          >
+            {HISTORY.start}
+          </a>
+        </div>
       ) : (
         <>
           <SatisfactionList satisfaction={history.satisfaction} />

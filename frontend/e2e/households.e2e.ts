@@ -153,6 +153,27 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'sessoes-casa')
 })
 
+test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', async ({
+  page,
+}, info) => {
+  // A Session of the same people opened without the Casa is not one of
+  // hers (#492): the empty section says so and leads to one (#973).
+  const name = `Vazia ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`
+  const other = info.project.name === 'desktop' ? 'Iara' : 'Teo'
+  const slug = await newCasa(page, name, [other])
+  const history = page.getByRole('region', { name: 'Sessões da Casa' })
+  await expect(history).toContainText('aberta sem a Casa, não conta aqui')
+  await snap(page, info, 'casa-sem-sessoes')
+  await history
+    .getByRole('link', { name: 'Abrir uma Sessão pela Casa' })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`/sessoes/nova\\?casa=${slug}$`))
+  await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
+  await expect(
+    page.getByRole('region', { name: 'Casa' }).getByRole('button', { name }),
+  ).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   page,
 }, info) => {

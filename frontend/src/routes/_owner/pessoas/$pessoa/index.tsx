@@ -11,7 +11,6 @@ import { StremioSection } from '#/ui/stremio'
 // A Pessoa's page. The Dono's own is Meu gosto (`/meu-gosto`), with the
 // same query. No Pessoa with the slug is a 404 (#273).
 export const Route = createFileRoute('/_owner/pessoas/$pessoa/')({
-  staticData: { wide: true },
   validateSearch: (search: Record<string, unknown>) => ({
     ...personSearch(search),
     ...showSearch(search),

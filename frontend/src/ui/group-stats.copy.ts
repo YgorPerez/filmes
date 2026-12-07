@@ -19,7 +19,7 @@ export const GROUP_STATS = {
     names.length === 1
       ? `As Sessões em que ${names[0]} esteve, de todos os tempos: o que pediu, o que viu e quem puxou a escolha.`
       : `As Sessões que ${together(names)} dividiram, de todos os tempos: o que pediram, o que viram e quem puxou a escolha.`,
-  back: '← Sessões',
+  back: 'Sessões',
   unavailable:
     'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
   empty: (names: readonly string[]) =>

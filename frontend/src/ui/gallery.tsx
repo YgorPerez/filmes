@@ -127,7 +127,7 @@ function Grid({
       estimateRow={POSTER_ROW}
       onEnd={onEnd}
       label={label}
-      className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+      className="relative grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
       renderItem={(film, i) => (
         <GalleryPoster
           film={film}

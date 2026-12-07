@@ -5,7 +5,11 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
 export const HISTORY = {
   title: 'Sessões da Casa',
   lead: 'As Sessões que saíram desta Casa, da mais nova para a mais antiga. A Satisfação de uma Sessão da Casa conta só estas.',
-  none: 'Nenhuma Sessão saiu desta Casa ainda. Comece uma pela Nova Sessão, com o botão da Casa.',
+  /** None yet: a Session of the same people opened without the Casa is
+   * not one of hers, which a first look does not guess (#973). */
+  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas, aberta sem a Casa, não conta aqui: abra uma pela Casa para ela aparecer.',
+  /** Nova Sessão filled from the Casa, as its chip fills it. */
+  start: 'Abrir uma Sessão pela Casa',
   /** A member's Satisfação over the Casa's Sessions, as the line of the
    * Cartaz says it ("Teo: 22% nas últimas Sessões"). */
   satisfaction: (name: string, value: number, sessions: number) =>

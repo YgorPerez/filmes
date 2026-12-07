@@ -125,8 +125,10 @@ export function RatingStrip({
   const group = useRef<HTMLDivElement>(null)
   useKeys(onRate, onClose)
   // The parent gives each film a strip of its own (`key`): it takes the
-  // focus as it opens.
-  useEffect(() => group.current?.focus(), [])
+  // focus as it opens, without scrolling: on a bar stuck to the foot of the
+  // screen, the browser scrolled to where the bar would be without sticking,
+  // and the page jumped down (#968).
+  useEffect(() => group.current?.focus({ preventScroll: true }), [])
   return (
     <div
       ref={group}

@@ -16,7 +16,7 @@ export const YEAR_IN_REVIEW = {
     own
       ? `O seu ${year} no cinema, contado pelos filmes que você viu com data.`
       : `O ${year} de ${name} no cinema, contado pelos filmes que viu com data.`,
-  back: '← Estatísticas',
+  back: 'Estatísticas',
   unavailable:
     'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
   empty: (own: boolean, name: string, year: number) =>
@@ -63,12 +63,12 @@ export const YEAR_IN_REVIEW = {
       `${films(first)} pela primeira vez e ${repeats === 1 ? '1 Reprise' : `${count(repeats)} Reprises`}.`,
     released: (year: number, inYear: number, earlier: number) =>
       `${films(inYear)} lançados em ${year} e ${films(earlier)} mais antigos.`,
-    /** One day only (#927) reads "1 dia (10 de jan.)". The dates may end
+    /** One day only (#927, #969) reads "1 semana com filme (10 de jan.)". The dates may end
      * in a period ("jan."): the sentence does not add another. */
     streak: (weeks: number, start: string, end: string) =>
       endSentence(
         start === end
-          ? `A maior sequência: 1 dia (${start})`
+          ? `A maior sequência: 1 semana com filme (${start})`
           : weeks === 1
             ? `A maior sequência: 1 semana com filme, de ${start} a ${end}`
             : `A maior sequência: ${count(weeks)} semanas seguidas com filme, de ${start} a ${end}`,

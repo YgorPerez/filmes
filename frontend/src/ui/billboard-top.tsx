@@ -47,10 +47,24 @@ export function AgainstMark() {
   )
 }
 
+/** Where the key opens from its "?": `end` (the default) grows to the
+ * left, for a "?" at the right of its row; `start` grows to the right,
+ * for the one beside the Session's date (#966). On a phone it spans the
+ * window less its 16px gutters, under the "?", wherever the "?" sits: it
+ * never falls off the screen. */
+const LEGEND_ALIGN = {
+  end: 'sm:right-0',
+  start: 'sm:left-0',
+} as const
+
 /** The three Forças in words, behind a "?" (#272): the Presentes are in
  * the page's head, and the key is for who asks. A tap outside or Esc
  * closes it, and so does opening the ⋯ menu (`kit/dismiss.ts`). */
-export function Legend() {
+export function Legend({
+  align = 'end',
+}: {
+  align?: keyof typeof LEGEND_ALIGN
+}) {
   const kind = useTitleKind()
   return (
     <details
@@ -64,7 +78,9 @@ export function Legend() {
       >
         ?
       </summary>
-      <div className="absolute top-full right-0 z-20 mt-xs flex w-max max-w-[min(320px,calc(100vw-32px))] flex-col gap-sm rounded-card border border-rule bg-surface p-lg text-meta text-ink-2">
+      <div
+        className={`fixed inset-x-2xl z-20 mt-xs flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg text-meta text-ink-2 sm:absolute sm:inset-x-auto sm:top-full sm:w-max sm:max-w-[320px] ${LEGEND_ALIGN[align]}`}
+      >
         <p>{BILLBOARD.legendLead}</p>
         <ul className="flex flex-col gap-xs">
           {(['strong', 'moderate', 'weak'] as const).map((level) => (

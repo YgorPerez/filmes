@@ -10,7 +10,6 @@ import { FilmScreen, UnknownFilm } from '#/ui/film-page'
 // `/filme/<id>/acao` (#473) and come back here, and the loader reads the
 // change.
 export const Route = createFileRoute('/_owner/filme/$id')({
-  staticData: { wide: true },
   // What the last action did (#473), or why not.
   validateSearch: filmSearch,
   loader: async ({ params }) => {
