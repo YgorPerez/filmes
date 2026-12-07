@@ -43,6 +43,7 @@ import { ownVotePath } from '#/content/session-votes-address'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Note, type Notes } from './notes'
+import { isSetupWarning } from '#/content/plain-warning'
 import {
   pairwiseAnswerAction,
   pairwiseDecisionAction,
@@ -218,12 +219,26 @@ export async function cartazPage(
     ...(recalled?.warnings ?? []),
     ...(made.exitCode === 0 ? made.output.warnings : []),
   ]
+  logSetupWarnings(warnings)
   return {
     session,
     billboard: made.exitCode === 0 ? made.output.model : null,
     warnings: [...new Set(warnings)],
     addition: recalled?.addition ?? null,
     ...(recalled?.reading && { reading: recalled.reading }),
+  }
+}
+
+/** The setup warnings already in the log: once per process each. */
+const loggedSetup = new Set<string>()
+
+/** A source with no key: the Cartaz says it in plain words (#1036), and
+ * the variable to set goes to the server's log, once. */
+function logSetupWarnings(warnings: readonly string[]) {
+  for (const warning of warnings) {
+    if (!isSetupWarning(warning) || loggedSetup.has(warning)) continue
+    loggedSetup.add(warning)
+    console.warn(`engine: ${warning}`)
   }
 }
 
