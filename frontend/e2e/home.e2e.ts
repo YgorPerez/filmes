@@ -72,15 +72,9 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
     '/meu-gosto',
   ]) {
     await page.goto(path)
-    const brand = await page
-      .getByRole('link', { name: 'filmes, início' })
-      .boundingBox()
-    const tabs = await page
-      .getByRole('navigation', { name: 'Seções' })
-      .first()
-      .getByRole('link')
-      .first()
-      .boundingBox()
+    const bar = page.getByRole('navigation', { name: 'Principal' })
+    const brand = await bar.getByText('filmes', { exact: true }).boundingBox()
+    const tabs = await bar.getByRole('link').first().boundingBox()
     const footer = await page
       .getByRole('link', { name: 'Créditos das fontes' })
       .boundingBox()

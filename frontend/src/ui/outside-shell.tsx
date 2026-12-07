@@ -4,11 +4,10 @@ import { SHELL } from './shell.copy'
 
 // The frame of a page with no Dono, apart from the app shell (`shell.tsx`)
 // so `/entrar`, the 404 and the error outside the shell do not load the
-// Dono's bar, its search and its menu (#898). `Brand` and `BAR` are the
-// app shell's too.
+// Dono's tabs (#898).
 
 /** "filmes", leading home, in the 44px link of the bar. */
-export function Brand() {
+function Brand() {
   return (
     <a
       href="/"
@@ -20,7 +19,7 @@ export function Brand() {
   )
 }
 
-export const BAR = 'mx-auto flex min-h-[56px] items-center px-2xl py-2xs'
+const BAR = 'mx-auto flex min-h-[56px] items-center px-2xl py-2xs'
 
 /** The case-black bar with "filmes" as a name, not a link, over a page
  * someone opens without a Conta (`/entrar`, the Session link): there, the

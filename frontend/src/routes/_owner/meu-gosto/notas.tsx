@@ -25,7 +25,6 @@ export const Route = createFileRoute('/_owner/meu-gosto/notas')({
     const rated = ids.length > 0 ? await readMyRatings({ data: { ids } }) : {}
     return { queue, search, picked, rated }
   },
-  staticData: { ownSearch: true },
   component: RatingRoute,
 })
 

@@ -38,7 +38,7 @@ function PublicStatsRoute() {
   const { page } = Route.useLoaderData()
   const kind = searchKind(Route.useSearch().tipo)
   return (
-    <PublicShell owner={owner}>
+    <PublicShell owner={owner} handle={handle}>
       <PublicStatsScreen handle={handle} page={page} kind={kind} />
     </PublicShell>
   )

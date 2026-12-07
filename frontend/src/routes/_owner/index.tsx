@@ -10,9 +10,11 @@ import { readHomeShelves } from '#/content/shelves'
 import { isStremioAnswer, type StremioAnswer } from '#/content/stremio'
 import { readStremioQuestions } from '#/content/stremio-page'
 import { nameSearch, readProblemParam } from '#/content/person-action'
+import { PENDING_FEEDBACK_PATH } from '#/content/session-paths'
 import { Home } from '#/ui/home'
 import { GuideName } from '#/ui/person-name'
 import { StremioReminder } from '#/ui/stremio'
+import { TodayMore } from '#/ui/tab-landings'
 
 export const Route = createFileRoute('/_owner/')({
   // What a Pergunta do Stremio's answer did (#698), and what the last
@@ -44,28 +46,33 @@ function HomePage() {
   const { home, stremio, shows, shelves } = Route.useLoaderData()
   const { owner } = Route.useRouteContext()
   const search = Route.useSearch()
+  // Hoje's landing is the home, and its end lists what lives under the
+  // tab besides it (#987).
   return (
-    <Home
-      name={
-        <GuideName
-          slug={owner.person}
-          name={owner.name}
-          notice={search.feito}
-          refusal={search.erro}
-          problem={readProblemParam(search.campo)}
-        />
-      }
-      home={home}
-      shelves={shelves}
-      shows={shows}
-      showDone={readShowDone(search)}
-      reminder={
-        <StremioReminder
-          slug={home.person}
-          questions={stremio}
-          answer={search.stremio}
-        />
-      }
-    />
+    <>
+      <Home
+        name={
+          <GuideName
+            slug={owner.person}
+            name={owner.name}
+            notice={search.feito}
+            refusal={search.erro}
+            problem={readProblemParam(search.campo)}
+          />
+        }
+        home={home}
+        shelves={shelves}
+        shows={shows}
+        showDone={readShowDone(search)}
+        reminder={
+          <StremioReminder
+            slug={home.person}
+            questions={stremio}
+            answer={search.stremio}
+          />
+        }
+      />
+      <TodayMore toTell={PENDING_FEEDBACK_PATH} />
+    </>
   )
 }
