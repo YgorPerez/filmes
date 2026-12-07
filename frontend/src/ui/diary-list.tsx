@@ -4,7 +4,7 @@ import { diaryEntryPath } from '#/content/reaction-form'
 import { DIARY } from './diary.copy'
 import { DiaryEntryForm, type DiaryEntryValues } from './diary-entry-form'
 import { shortDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import type { MorePages } from './kit/more-button'
 import { PagedList } from './kit/paged-list'
 import { ITEM_ROW, ItemBody, Meta } from './person-parts'
@@ -101,7 +101,7 @@ function Entry({
             <a
               href={diaryEntryPath(handle, entry.id)}
               aria-label={DIARY.openLabel(entry.title)}
-              className={buttonVariants({ variant: 'option' })}
+              className={buttonClass({ variant: 'secondary' })}
             >
               {DIARY.open}
             </a>
@@ -110,7 +110,7 @@ function Entry({
             href={diaryHref({ editing: entry.id })}
             onClick={edit}
             aria-label={DIARY.editLabel(entry.title)}
-            className={buttonVariants({ variant: 'option' })}
+            className={buttonClass({ variant: 'secondary' })}
           >
             {DIARY.edit}
           </a>

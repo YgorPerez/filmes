@@ -2,9 +2,9 @@ import type { BlockedPerson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { MODERATION_ACTION } from '#/content/moderation-form'
 import { shortDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { PostForm } from './kit/post-form'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { Alert } from './person-parts'
 import { MODERATION } from './moderation.copy'
 
@@ -20,7 +20,7 @@ export function BlockedPeople({
 }) {
   const { blocked } = MODERATION
   return (
-    <Slip id="bloqueados" title={blocked.title} lead={blocked.lead}>
+    <Panel id="bloqueados" title={blocked.title} lead={blocked.lead}>
       {children}
       {people === null ? (
         <Alert>{blocked.unavailable}</Alert>
@@ -47,7 +47,7 @@ export function BlockedPeople({
                     <input type="hidden" name="voltar" value="/meu-gosto" />
                     <button
                       type="submit"
-                      className={buttonVariants({ variant: 'option' })}
+                      className={buttonClass({ variant: 'secondary' })}
                       aria-label={
                         busy ? undefined : blocked.unblockOf(person.name)
                       }
@@ -62,6 +62,6 @@ export function BlockedPeople({
           ))}
         </ul>
       )}
-    </Slip>
+    </Panel>
   )
 }

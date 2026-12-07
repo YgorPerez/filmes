@@ -1,8 +1,8 @@
 import { MY_LISTS } from '#/content/list-form'
 import type { ProfileNotice } from '#/content/profile'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { Alert, Notice } from './kit/status'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { PROFILE_SWITCH } from './profile.copy'
 
 // Meu gosto's "Perfil público" (#594, map #459): her Perfil is open unless
@@ -22,7 +22,7 @@ export function ProfileSwitch({
 }) {
   const text = PROFILE_SWITCH
   return (
-    <Slip
+    <Panel
       id="perfil"
       title={text.title}
       aside={open ? text.on : text.off}
@@ -40,7 +40,7 @@ export function ProfileSwitch({
             type="submit"
             role="switch"
             aria-checked={open}
-            className={buttonVariants({ variant: 'option' })}
+            className={buttonClass({ variant: 'secondary' })}
           >
             <span
               aria-hidden
@@ -53,16 +53,13 @@ export function ProfileSwitch({
             {text.switchLabel}
           </button>
         </form>
-        <a
-          href={`/u/${handle}`}
-          className={buttonVariants({ variant: 'link' })}
-        >
+        <a href={`/u/${handle}`} className={buttonClass({ variant: 'quiet' })}>
           {text.see}
         </a>
-        <a href={MY_LISTS} className={buttonVariants({ variant: 'link' })}>
+        <a href={MY_LISTS} className={buttonClass({ variant: 'quiet' })}>
           {text.lists}
         </a>
       </div>
-    </Slip>
+    </Panel>
   )
 }

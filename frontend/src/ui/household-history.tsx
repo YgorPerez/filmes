@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { householdYearInReviewPath } from '#/content/paths'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { sessionPath } from '#/content/session-paths'
 import type {
   HouseholdHistoryView,
@@ -84,7 +84,7 @@ export function HouseholdHistorySection({
           </p>
           <a
             href={`/sessoes/nova?${new URLSearchParams({ casa: household }).toString()}`}
-            className={buttonVariants({ variant: 'option' })}
+            className={buttonClass({ variant: 'secondary' })}
           >
             {HISTORY.start}
           </a>

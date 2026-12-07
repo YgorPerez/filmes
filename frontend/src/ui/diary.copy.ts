@@ -17,7 +17,6 @@ const ratingSource = (source: string): string => {
 }
 
 export const DIARY = {
-  back: 'Meu gosto',
   title: 'Diário',
   lead: 'Cada filme que você vê, com o dia, a nota e o que achou. Quem vê o seu Perfil vê as entradas públicas.',
   unavailable:

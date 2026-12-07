@@ -194,7 +194,7 @@ describe('the rating screen', () => {
     // With a Nota to send, Pronto turns into the screen's orange (#274).
     expect(
       screen.getByRole('button', { name: RATINGS.doneLabel(1) }).className,
-    ).toContain('bg-sticker-orange')
+    ).toContain('bg-brand')
     // What the tap did: said aloud and counted toward ten.
     expect(
       screen.getByText(RATINGS.announceRated(8, 'Pequenos Milagres')),
@@ -279,7 +279,7 @@ describe('the rating screen', () => {
     expect(sent()).toEqual({})
     // Nothing to send: Pronto is no orange button yet (#274).
     const pronto = screen.getByRole('button', { name: RATINGS.doneLabel(0) })
-    expect(pronto.className).not.toContain('bg-sticker-orange')
+    expect(pronto.className).not.toContain('bg-brand')
     await user.click(pronto)
     expect(screen.getByText(RATINGS.nothing)).toBeTruthy()
     expect(fetched).not.toHaveBeenCalled()

@@ -4,15 +4,14 @@ import type { QueueNotice, QueueRefusal } from '#/content/import-action'
 import { importsPath, MY_TASTE, QUEUE_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { QueueEntry, QueuePage, QueueSuggestion } from '#/platform/imports'
-import { ImportsFrame } from './imports'
 import { QUEUE } from './queue.copy'
 import { PostAnswers, PostForm } from './kit/post-form'
 import { usePostedFeedback } from './kit/posted-feedback'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
 import { Icon } from './kit/icon'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { Alert, Notice, Submit, TextField } from './person-parts'
-import { Button } from './shadcn/button'
+import { Button } from './ds/button'
 import type { FilmMatch } from '@filmes/engine'
 import { CatalogCombobox } from './catalog-combobox'
 import { filmOptions } from './film-lookup'
@@ -111,8 +110,11 @@ export function QueueScreen({
   return (
     <FromContext value={fromName === undefined ? undefined : from}>
       <PostAnswers onAnswer={onAnswer}>
-        <ImportsFrame back={back} backTo={backTo}>
-          <PageHead title={QUEUE.title} lead={QUEUE.lead} />
+        <Screen
+          title={QUEUE.title}
+          lead={QUEUE.lead}
+          back={{ href: backTo, label: back }}
+        >
           {(refusal || done) && (
             <div ref={feedback}>
               {refusal && <Alert>{QUEUE.refusals[refusal]}</Alert>}
@@ -124,7 +126,7 @@ export function QueueScreen({
           ) : (
             <Waiting queue={queue} search={search} viewer={viewer} />
           )}
-        </ImportsFrame>
+        </Screen>
       </PostAnswers>
     </FromContext>
   )
@@ -212,7 +214,7 @@ function Done({ done }: { done: QueueDoneView }) {
           {(busy) => (
             <Button
               type="submit"
-              variant="link"
+              variant="quiet"
               disabled={busy}
               aria-label={QUEUE.undoLabel(done.title ?? '')}
             >
@@ -433,7 +435,7 @@ function Suggestion({
               <input type="hidden" name="filme" value={candidate.link} />
               <Button
                 type="submit"
-                variant={primary ? 'primary' : 'option'}
+                variant={primary ? 'primary' : 'secondary'}
                 disabled={busy}
                 aria-label={QUEUE.pickLabel(
                   label,
@@ -583,7 +585,7 @@ function FoundFilm({
             <input type="hidden" name="filme" value={film.id} />
             <Button
               type="submit"
-              variant="option"
+              variant="secondary"
               disabled={busy}
               aria-label={QUEUE.pickLabel(label, directors || null)}
             >
@@ -648,7 +650,7 @@ function Discard({ id, title }: { id: string; title: string }) {
                   type="submit"
                   name="motivo"
                   value={value}
-                  variant="option"
+                  variant="secondary"
                   disabled={busy}
                   aria-label={QUEUE.reasonLabel(label, title)}
                   aria-describedby={`${id}-${value === 'ignorar' ? 'ignorar' : 'nao-filme'}`}

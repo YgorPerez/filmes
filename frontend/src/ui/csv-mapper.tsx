@@ -18,7 +18,7 @@ import { FilePicker } from './kit/file-picker'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { Alert, Section, Submit } from './person-parts'
-import { Button } from './shadcn/button'
+import { Button } from './ds/button'
 
 // "Outro CSV" (#645): any CSV, with the columns she maps. The browser reads
 // the header, so each field offers the file's columns (the likely one
@@ -151,7 +151,7 @@ export function CsvMapper({ slug, preview, refused }: CsvMapperProps) {
             {picked && film && (
               <Button
                 type="button"
-                variant="option"
+                variant="secondary"
                 className="self-start"
                 disabled={state.asking}
                 onClick={() => void state.ask()}
