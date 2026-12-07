@@ -105,7 +105,8 @@ describe('FilterSheet', () => {
     ).toBe('exclude')
     const all = sheet().getByRole('button', { name: 'Limpar tudo' })
     await userEvent.click(all)
-    expect(all).toHaveProperty('disabled', true)
+    // Nothing left to clear: Limpar tudo is gone.
+    expect(sheet().queryByRole('button', { name: 'Limpar tudo' })).toBeNull()
   })
 
   it('folds a long group, keeps a hidden value that is on, and opens it', async () => {

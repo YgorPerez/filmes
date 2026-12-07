@@ -859,9 +859,9 @@ function LetterboxdUpload({
             copy={picker}
             error={refused && COPY.refusals[refused]}
           />
-          <Submit variant="primary" disabled={busy}>
+          <Button type="submit" className="self-start" disabled={busy}>
             {busy ? guide.send.busy : guide.send.submit}
-          </Submit>
+          </Button>
         </>
       )}
     </ImportForm>

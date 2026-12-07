@@ -5,7 +5,8 @@ import { RATING_SCALE } from './rating-scale.copy'
 // The one 1–10 scale of a Nota (#923; DESIGN.md, Escala de nota): Dar
 // notas, the Diário, the film's page and Contar como foi give the same Nota
 // through it. Ten cells, two rows of five on a phone so each keeps a 44px
-// target, one row from 480px; the chosen one's circle turns orange. The
+// target, one row from 480px; the chosen one's circle turns brand red, since the
+// Nota is hers and amber is what the app thinks (#1035, Two Lights Rule). The
 // group is named "Nota de 1 a 10" (or the screen's own words) and each cell
 // "Nota N", so a screen reader hears what the digits are.
 //
@@ -19,12 +20,12 @@ import { RATING_SCALE } from './rating-scale.copy'
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
 const CELL =
-  'group/rating relative grid h-touch min-w-0 cursor-pointer place-items-center rounded-rail border-(length:--border-width-stroke) border-rule bg-surface font-display text-field-label text-ink tabular-nums hover:border-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
+  'group/rating relative grid h-touch min-w-0 cursor-pointer place-items-center rounded-rail border-(length:--border-width-stroke) border-rule bg-surface font-display text-field-label text-ink tabular-nums hover:border-ink has-checked:border-2 has-checked:border-ink aria-pressed:border-2 aria-pressed:border-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
 
-/** The number on its circle, orange when chosen (a checked radio or a
+/** The number on its circle, brand red when chosen (a checked radio or a
  * pressed button). */
 const DISC =
-  'grid size-7 place-items-center rounded-round group-has-checked/rating:bg-sticker-orange group-has-checked/rating:text-on-sticker group-aria-pressed/rating:bg-sticker-orange group-aria-pressed/rating:text-on-sticker'
+  'grid size-7 place-items-center rounded-round group-has-checked/rating:bg-brand group-has-checked/rating:text-on-brand group-aria-pressed/rating:bg-brand group-aria-pressed/rating:text-on-brand'
 
 const GRID = 'grid grid-cols-5 gap-0.75 min-[480px]:grid-cols-10'
 
