@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { Select, TextField } from './field'
+import { Select, TextArea, TextField } from './field'
 import { dark, light } from './theme-frame'
 
 const meta = {
@@ -80,4 +80,22 @@ export const SelectDark: Story = {
       options={[{ value: '', label: 'Qualquer' }]}
     />
   ),
+}
+
+/** A few lines of free text (#990). */
+export const Area: Story = {
+  render: () => (
+    <TextArea
+      label="O que você acha deste filme?"
+      hint="Fica no seu gosto e pesa nas próximas Sessões."
+      name="texto"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('textbox', {
+        name: 'O que você acha deste filme?',
+      }),
+    ).toHaveAttribute('rows', '3')
+  },
 }

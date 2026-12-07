@@ -15,6 +15,7 @@ import {
   type Nominations,
   type SendNominate,
 } from './gallery-nominate'
+import { FilmSheetHost } from './film-view-sheet'
 import { GalleryPoster, SeenSheet } from './gallery-poster'
 import { useSeenMarks, type SeenMarks, type SendSeen } from './gallery-seen'
 import {
@@ -461,35 +462,37 @@ export function GalleryScreen({
   )
   if (gallery === null) return <Unavailable />
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
-      <PageHead title={GALLERY.title} lead={GALLERY.lead} />
-      <KindSwitch search={search} go={onSearch} />
-      <GalleryShelves
-        search={search}
-        topRated={gallery.options.topRated.size}
-        go={onSearch}
-      />
-      <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
-        <GalleryFilters
-          options={gallery.options}
+    <FilmSheetHost kind={search.tipo === 'serie' ? 'show' : 'film'}>
+      <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
+        <PageHead title={GALLERY.title} lead={GALLERY.lead} />
+        <KindSwitch search={search} go={onSearch} />
+        <GalleryShelves
           search={search}
-          keep={kindOnly(search)}
-          onSearch={onSearch}
-          shelves
-        />
-        <Results
-          gallery={gallery}
-          search={search}
+          topRated={gallery.options.topRated.size}
           go={onSearch}
-          more={more}
-          seen={seen}
-          lists={lists}
-          live={live}
-          sessions={sessions}
-          nominations={nominations}
         />
-      </div>
-      <Sheet seen={seen} lists={lists} nominations={nominations} />
-    </main>
+        <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
+          <GalleryFilters
+            options={gallery.options}
+            search={search}
+            keep={kindOnly(search)}
+            onSearch={onSearch}
+            shelves
+          />
+          <Results
+            gallery={gallery}
+            search={search}
+            go={onSearch}
+            more={more}
+            seen={seen}
+            lists={lists}
+            live={live}
+            sessions={sessions}
+            nominations={nominations}
+          />
+        </div>
+        <Sheet seen={seen} lists={lists} nominations={nominations} />
+      </main>
+    </FilmSheetHost>
   )
 }
