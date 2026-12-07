@@ -44,9 +44,12 @@ const KINDS = {
   yes: `rotate-9 bg-sticker-green px-md pt-[7px] pb-xs text-on-sticker ${BIG}`,
   /** JÁ VI of every Presente: no sticker colour, a 2px ink outline. */
   seen: `-rotate-9 border-2 border-ink bg-surface px-md pt-[5px] pb-2xs text-ink ${BIG}`,
+  /** ESCOLHA DO APP (#1001): the price's orange as an outline, on the
+   * surface, so it never reads as a state of the film. */
+  pick: '-rotate-6 border-2 border-sticker-orange bg-surface px-sm pt-xs pb-[5px] text-sticker text-ink',
 } as const
 
-/** A state sticker: NOVO, TROCAR, SIM or JÁ VI. */
+/** A state sticker: NOVO, TROCAR, SIM, JÁ VI or ESCOLHA DO APP. */
 export function Sticker({
   kind,
   children,
@@ -74,6 +77,24 @@ export function NewSticker({ className = '' }: { className?: string }) {
   return (
     <Sticker kind="new" className={className}>
       {NEW_STICKER}
+    </Sticker>
+  )
+}
+
+/** Escolha do app (#1001): the seal's word and what it means, said beside
+ * it, since a hover `title` never opens on the phone. */
+export const APP_PICK = {
+  seal: 'escolha do app',
+  hint: 'O app poria este em primeiro; o grupo pôs outro na frente.',
+} as const
+
+/** The seal on the film the engine would have put first, when the
+ * group's Ordem put another first (#1001): the Cartaz card and the Link
+ * da Sessão place it. */
+export function AppPickSeal({ className = '' }: { className?: string }) {
+  return (
+    <Sticker kind="pick" className={className}>
+      {APP_PICK.seal}
     </Sticker>
   )
 }

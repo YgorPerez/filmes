@@ -3,6 +3,7 @@ import {
   billboardModel,
   billboardPeople,
   currentVersion,
+  appPick,
   engineOrder,
   filmCards,
   isOpen,
@@ -67,6 +68,10 @@ export type LinkFilm = {
   /** Who nominated it (#506), by name, "você" for the chosen Presente
    * (#935), and whether she is among them; absent when nobody did. */
   nomination?: { by: string[]; yours: boolean }
+  /** Escolha do app (#1001): the engine would have put it first and the
+   * group's Ordem put another film first. Only once she has voted: before,
+   * she sees the engine's order, whose first is this film anyway. */
+  appPick?: true
 }
 
 /** What anyone with the link sees: no Evidence, Fato or Nota prevista. */
@@ -360,10 +365,9 @@ async function screenOf(
 > {
   const mine = latestVotes(front, person)
   const nominated = nominationsOf(front, person, names)
-  const screen = screenFor(
-    currentVersion(front),
-    sessionVoters(front).has(person),
-  )
+  const voted = sessionVoters(front).has(person)
+  const screen = screenFor(currentVersion(front), voted)
+  const picked = voted ? appPick(currentVersion(front)) : null
   const fresh = newSinceVote(front, person)
   const byId = await cardsById(
     engine,
@@ -395,6 +399,7 @@ async function screenOf(
         ...(nominated.has(film.id) && {
           nomination: nominated.get(film.id),
         }),
+        ...(film.id === picked && { appPick: true as const }),
       }
     }),
     // Her não, and her Vi e gostei / Vi e não gostei (#378), which take

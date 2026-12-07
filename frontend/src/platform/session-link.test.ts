@@ -201,6 +201,10 @@ test(
     const [a, b, c] = opened.films.map((f) => f.id) as [string, string, string]
     const screen = async (presente: string) =>
       (await read({ presente }))?.films.map((f) => `${f.position}. ${f.id}`)
+    const picks = async (presente: string) =>
+      (await read({ presente }))?.films
+        .filter((f) => f.appPick === true)
+        .map((f) => f.id)
 
     // Iara's Ordem puts c first: the group's order now reveals her yes.
     const cast = await fixture.ok(
@@ -223,6 +227,10 @@ test(
 
     expect(await screen('iara')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
     expect(await screen('quim')).toEqual([`1. ${a}`, `2. ${b}`, `3. ${c}`])
+    // Escolha do app (#1001): a, the engine's first, once she sees the
+    // group's order; never before, when a is on top anyway.
+    expect(await picks('iara')).toEqual([a])
+    expect(await picks('quim')).toEqual([])
 
     // Once Quim sends his, he sees the group's order.
     const votes = [{ film: b, vote: 'yes' as const }]
@@ -232,6 +240,7 @@ test(
       AS,
     )
     expect(await screen('quim')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
+    expect(await picks('quim')).toEqual([a])
   }),
 )
 
