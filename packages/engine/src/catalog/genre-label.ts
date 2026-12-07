@@ -1,35 +1,76 @@
-// The words a Wikidata genre goes by on a screen (#1034). Its Catálogo
-// label is the Portuguese one when Wikidata has it, else the English one
-// ("crime drama film", "vigilante film"). When the Tag Genome has the same
-// genre, `config/tag_labels.toml` (#560) already says it in Portuguese
-// ("vigilante" is "justiceiro"): the line takes that. The entity keeps its
-// label, so the tag vocabulary still joins the genre and the genome tag by
-// name.
+// The words a Wikidata genre goes by on a screen (#1034, #1058). Its
+// Catálogo label is the Portuguese one when Wikidata has it, else the
+// English one ("crime drama film", "psychological thriller film"). A genre
+// `config/genre_labels.toml` names, or one the Tag Genome has under the same
+// name in `config/tag_labels.toml` (#560; "vigilante" is "justiceiro"), is
+// said in those words. Any other genre keeps its Portuguese label, and one
+// without a Portuguese label has no words at all: the line about it is left
+// out, never in English. The entity keeps its label, so the tag vocabulary
+// still joins the genre and the genome tag by name.
 
-import { Effect } from 'effect'
-import type { Environment } from '../runtime/Environment.ts'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { Effect, Schema } from 'effect'
+import { Environment } from '../runtime/Environment.ts'
 import { searchKey } from './search-key.ts'
 import { tagLabels } from './tag-labels.ts'
 
 /** What English genre labels end with and the genome's tags do not. */
 const SUFFIX = / (?:film|movie)$/u
 
-/** The label → its screen words, for the genres of `tag_labels.toml`; any
- * other label stays as it is. A file `pnpm tag-labels` would refuse leaves
- * every label as it is: a line's words never stop a Recomendação. */
-export const genreLabels: Effect.Effect<
-  (label: string) => string,
-  never,
-  Environment
-> = tagLabels.pipe(
-  Effect.orElseSucceed(() => ({ labels: new Map<string, string>() })),
-  Effect.map(({ labels }) => {
-    const byKey = new Map(
-      [...labels].map(([tag, label]) => [searchKey(tag), label] as const),
-    )
-    return (label: string) => {
-      const key = searchKey(label)
-      return byKey.get(key) ?? byKey.get(key.replace(SUFFIX, '')) ?? label
-    }
-  }),
+/** `config/genre_labels.toml`: the pt-BR label of a Wikidata genre that has
+ * none on Wikidata, keyed by its English label in lower case (ADR 0002). */
+const GenreLabelsToml = Schema.Record(
+  Schema.String,
+  Schema.Struct({ label: Schema.String }),
 )
+
+/** A genre's label and whether it is Portuguese → its screen words, or
+ * null when it has none in Portuguese. */
+export type GenreLabel = (label: string, portuguese: boolean) => string | null
+
+/** Every label as it is: a round with no labeller. */
+export const labelAsIs: GenreLabel = (label) => label
+
+/** SQL, 1 when the entity `alias` has a Portuguese label: Wikidata's `pt`
+ * or `pt-br`. An entity whose label is its QID has none; one with no row in
+ * `rotulos_wikidata` keeps the label it was loaded with. */
+export const portugueseLabelSql = (alias: string): string =>
+  `(${alias}.rotulo <> ${alias}.id AND NOT EXISTS (
+     SELECT 1 FROM rotulos_wikidata gr WHERE gr.item = ${alias}.id
+       AND NULLIF(gr.pt, '') IS NULL AND NULLIF(gr.pt_br, '') IS NULL))`
+
+const keyed = (entries: Iterable<readonly [string, string]>) =>
+  new Map([...entries].map(([key, label]) => [searchKey(key), label] as const))
+
+/** The genre labeller. A file `pnpm tag-labels` would refuse, or a broken
+ * `genre_labels.toml`, labels nothing: a line's words never stop a
+ * Recomendação. */
+export const genreLabels: Effect.Effect<GenreLabel, never, Environment> =
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const tags = keyed(
+      (yield* tagLabels.pipe(
+        Effect.orElseSucceed(() => ({ labels: new Map<string, string>() })),
+      )).labels,
+    )
+    const genres = existsSync(join(env.config, 'genre_labels.toml'))
+      ? keyed(
+          Object.entries(
+            yield* env
+              .readConfig('genre_labels', GenreLabelsToml)
+              .pipe(Effect.orElseSucceed(() => ({}))),
+          ).map(([genre, { label }]) => [genre, label] as const),
+        )
+      : new Map<string, string>()
+    return (label, portuguese) => {
+      const key = searchKey(label)
+      const bare = key.replace(SUFFIX, '')
+      return (
+        genres.get(key) ??
+        tags.get(key) ??
+        tags.get(bare) ??
+        (portuguese ? label : null)
+      )
+    }
+  })
