@@ -22,7 +22,8 @@ import {
   recommend,
   type Level,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { ROOT, useFixture, type Fixture } from '../fixture.ts'
+import { titledCatalog } from '../titled-catalog.ts'
 import {
   engineRecommendation,
   evidenceOf,
@@ -143,6 +144,22 @@ describe('the content path', () => {
         0.09,
       ],
     ])
+  })
+
+  test('a genre with only an English label says it in Portuguese where the tags have it (#1034)', async () => {
+    const fixture = useFixture()
+    const entities = readFileSync(
+      join(ROOT, 'tests/fixture/catalogo/entidades.csv'),
+      'utf8',
+    ).replace('Q9001904,faroeste', 'Q9001904,western film')
+    expect(entities).toContain('Q9001904,western film')
+    const vars = await titledCatalog(fixture, {
+      files: { 'entidades.csv': entities },
+    })
+
+    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+
+    expect(line?.[0]).toMatch(/^do gênero faroeste, como 4 filmes/u)
   })
 
   test('a predicate left out of the weights is no path', async () => {

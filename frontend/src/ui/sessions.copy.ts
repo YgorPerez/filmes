@@ -60,7 +60,8 @@ export const SESSIONS = {
     pendingEmpty: 'Nenhuma Sessão esperando o Como foi.',
     pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
     feedback: 'Contar como foi',
-    chosen: (title: string) => `Viram ${title}`,
+    chosen: (title: string | null) =>
+      title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
     nothing: 'Não viram nada',
     /** A row's state (#272). */
     /** Her Sessions' Estatísticas (#623). */
@@ -150,6 +151,8 @@ export const SESSIONS = {
      * tape jargon (#1043). */
     returned: 'Sessão contada',
     returnedNothing: 'Não viram nada da prateleira.',
+    /** The chosen film the Catálogo does not have (#1034). */
+    outsideCatalog: 'Um filme fora do Catálogo',
     again: 'Pedir filme de novo com essa turma',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',

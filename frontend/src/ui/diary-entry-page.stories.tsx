@@ -49,6 +49,21 @@ export const Public: Story = {
   },
 }
 
+/** As a logged-in Pessoa sees it (#1039): the poster and the title open
+ * the film's page. */
+export const Linked: Story = {
+  args: {
+    linked: true,
+    cover:
+      'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"><rect width="2" height="3" fill="%23345"/></svg>',
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'O Farol de Areia' }),
+    ).toHaveAttribute('href', '/filme/tt9000101')
+  },
+}
+
 export const Spoiler: Story = {
   args: { entry: { ...ENTRY, spoiler: true } },
 }

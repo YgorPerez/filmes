@@ -33,6 +33,7 @@ import { Run } from '../runtime/Run.ts'
 import { STREMIO_FOLDER as FOLDER, stremioPath } from './path.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import { numOrNull } from '../sqlite/row.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** A film opened again within these days of a mark leaves no new mark. */
 const REOPEN_DAYS = 7
@@ -245,7 +246,7 @@ const unseenSince = (
   date: string,
 ) =>
   db.get(
-    `SELECT titulo, ano FROM filmes f WHERE f.id = ? AND NOT EXISTS (
+    `SELECT ${displayTitleSql('f')} AS titulo, ano FROM filmes f WHERE f.id = ? AND NOT EXISTS (
        SELECT 1 FROM ja_vistos j
        WHERE j.pessoa = ? AND j.filme_id = f.id AND j.data >= ?)`,
     film,

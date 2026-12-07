@@ -109,8 +109,14 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
   await snap(page, info, 'feed')
 
-  await page.getByRole('link', { name: 'Ver no Perfil' }).click()
-  await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}#diario-`))
+  // The item opens the entry's own page, where she hearts and comments,
+  // and its title opens the film's (#1039).
+  await page.getByRole('link', { name: 'Curtir e comentar' }).click()
+  await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}/diario/`))
+  await expect(page.getByRole('button', { name: /Curtir/ })).toBeVisible()
+  await page.getByRole('link', { name: 'O Farol de Areia' }).click()
+  await expect(page).toHaveURL(/\/filme\/tt/)
+  await page.goto(`/u/${writer.slug}`)
   await page.getByRole('button', { name: 'Deixar de seguir' }).click()
   await expect(notice(page)).toContainText(
     `Você deixou de seguir ${writer.name}`,

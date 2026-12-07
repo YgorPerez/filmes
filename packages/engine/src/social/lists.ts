@@ -39,6 +39,7 @@ import {
   type Viewer,
   type Visibility,
 } from './visibility.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** A film on a Lista, as the edges show it. */
 export interface FilmListItemJson {
@@ -171,7 +172,7 @@ const catalog = (films: readonly string[]) =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       db.all(
-        `SELECT id, titulo, ano FROM filmes
+        `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
           WHERE id IN (SELECT value FROM json_each(?))`,
         JSON.stringify(films),
       ),

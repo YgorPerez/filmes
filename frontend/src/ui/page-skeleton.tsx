@@ -10,7 +10,7 @@ import { Skeleton, SkeletonText } from './ds/skeleton'
 
 /** The screens a page can look like while it opens. */
 export type PageShape =
-  /** Início: the greeting, the shelves of posters. */
+  /** Início: the question and its button, the latest Sessão's films. */
   | 'home'
   /** A list of films, Sessions or people: the title and the rows. */
   | 'list'
@@ -20,6 +20,9 @@ export type PageShape =
   | 'film'
   /** A Pessoa, a Perfil, Meu gosto: the name, the counts, the sections. */
   | 'person'
+  /** The Estatísticas, the Retrospectiva: the title, the tabs, the
+   * counts and the charts. */
+  | 'stats'
   /** Anything else: the title and paragraphs. */
   | 'text'
 
@@ -68,6 +71,25 @@ function Shelf() {
   )
 }
 
+/** The latest Sessão on Início (#1041): its title and day over its films,
+ * a row each, the list the page draws (`home-parts.tsx`). */
+function LatestSession() {
+  return (
+    <section className="mt-8">
+      <SkeletonText width="35%" className="text-title-m" />
+      <SkeletonText width="55%" className="text-caption" />
+      <div className="mt-3 divide-y divide-line overflow-hidden rounded-md border border-line">
+        {repeat(5, () => (
+          <div className="flex min-h-14 items-center gap-3 px-3 py-1.5">
+            <Skeleton className="aspect-[2/3] w-8 shrink-0 rounded-sm" />
+            <SkeletonText width="60%" className="text-title-s" />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function Paragraphs() {
   return (
     <div className="mt-4 text-body-l">
@@ -82,9 +104,9 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
   home: () => (
     <>
       <Title width="70%" />
+      <SkeletonText width="85%" className="mt-4 text-body-m" />
       <Skeleton className="mt-4 h-12 rounded-md" />
-      <Shelf />
-      <Shelf />
+      <LatestSession />
     </>
   ),
   list: () => (
@@ -140,6 +162,25 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
       </div>
       <Shelf />
       <div className="mt-4">{repeat(3, Row)}</div>
+    </>
+  ),
+  stats: () => (
+    <>
+      <Title width="50%" />
+      <div className="mt-4 flex gap-2">
+        {repeat(4, () => (
+          <Skeleton className="h-11 w-16 rounded-md" />
+        ))}
+      </div>
+      <div className="mt-6 grid grid-cols-2 gap-3 min-[600px]:grid-cols-4">
+        {repeat(4, () => (
+          <Skeleton className="h-20 rounded-md" />
+        ))}
+      </div>
+      <SkeletonText width="40%" className="mt-8 text-title-m" />
+      <Skeleton className="mt-3 h-40 rounded-md" />
+      <SkeletonText width="40%" className="mt-8 text-title-m" />
+      <div className="mt-3">{repeat(4, Row)}</div>
     </>
   ),
   text: () => (

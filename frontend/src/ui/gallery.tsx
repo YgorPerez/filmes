@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   galleryHref,
   gallerySearch,
@@ -132,9 +132,25 @@ function Grid({
   sessions,
   nominations,
 }: GridProps) {
+  // The poster "Mais filmes" asked for, once: the virtual grid draws its
+  // row a frame or two after the page arrives, so wait for it (#1041).
+  const focused = useRef<number | null>(null)
   useEffect(() => {
-    if (focusOn === null || focusOn > films.length) return
-    document.querySelector<HTMLElement>(`#${posterAnchor(focusOn)} a`)?.focus()
+    if (focusOn === null || focused.current === focusOn) return
+    if (focusOn > films.length) return
+    let frame = 0
+    const tries = { left: 60 }
+    const attempt = () => {
+      const target = document.querySelector<HTMLElement>(
+        `#${posterAnchor(focusOn)} a`,
+      )
+      if (target) {
+        focused.current = focusOn
+        target.focus()
+      } else if (tries.left-- > 0) frame = requestAnimationFrame(attempt)
+    }
+    attempt()
+    return () => cancelAnimationFrame(frame)
   }, [films, focusOn])
   return (
     <VirtualGrid

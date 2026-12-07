@@ -28,6 +28,7 @@ import { Poster as PosterImage } from './ds/poster'
 import { useBeforeUnload } from './kit/leave-guard'
 import { FOOT, GALLERY_SIZES, SeenSeal } from './gallery-poster'
 import type { MorePages } from './kit/more-button'
+import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 import { VirtualGrid } from './kit/virtual-grid'
 import {
@@ -169,9 +170,10 @@ function Column({ children }: { children: ReactNode }) {
 }
 
 function Plain({ title, hint }: { title: string; hint?: string }) {
+  const back = useBack(BACK_TO_EXPLORE)
   return (
     <Column>
-      <PageHeader title={GALLERY_RATING.title} back={BACK_TO_EXPLORE} />
+      <PageHeader title={GALLERY_RATING.title} back={back} />
       <EmptyState icon="alert" title={title}>
         {hint}
       </EmptyState>
@@ -442,13 +444,14 @@ function RatingPage({
       const { visto: _v, ...rest } = next
       onSearch({ ...rest, ...keep })
     })
+  const back = useBack(BACK_TO_EXPLORE)
   return (
     <Column>
       <div className="flex flex-col">
         <PageHeader
           title={GALLERY_RATING.title}
           lead={GALLERY_RATING.lead}
-          back={BACK_TO_EXPLORE}
+          back={back}
         />
         <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
           {GALLERY_RATING.keys}
