@@ -45,6 +45,41 @@ export const LegendBehindAsk: Story = {
   },
 }
 
+/** The whole key inside the window (#966). */
+const insideWindow = async (canvasElement: HTMLElement) => {
+  const page = within(canvasElement)
+  await userEvent.click(page.getByLabelText('O que querem dizer os pontos'))
+  const key = page.getByText(/^Os pontos antes/u).parentElement as HTMLElement
+  const box = key.getBoundingClientRect()
+  await expect(box.left).toBeGreaterThanOrEqual(0)
+  await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+}
+
+/** The "?" beside the Session's date, at the left of the head, as on
+ * `/sessoes/<id>` (#966): the key stays inside the window, phone or
+ * desktop. */
+export const LegendBesideTheDate: Story = {
+  render: () => (
+    <header className="flex items-center gap-sm">
+      <h1 className="font-display text-counter-title">sex., 20 de nov.</h1>
+      <div>
+        <Legend align="start" />
+      </div>
+    </header>
+  ),
+  play: async ({ canvasElement }) => insideWindow(canvasElement),
+}
+
+/** The "?" at the right of its row (the Cartaz's own top). */
+export const LegendAtTheRight: Story = {
+  render: () => (
+    <div className="flex justify-end">
+      <Legend />
+    </div>
+  ),
+  play: async ({ canvasElement }) => insideWindow(canvasElement),
+}
+
 export const Strengths: Story = {
   render: () => (
     <p className="flex gap-xl">

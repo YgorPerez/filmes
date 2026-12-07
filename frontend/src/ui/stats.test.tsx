@@ -17,9 +17,9 @@ it('opens with the tiles, her Notas and the decades', () => {
   expect(
     screen.getByRole('heading', { level: 1, name: 'Estatísticas de Bruno' }),
   ).toBeTruthy()
-  expect(
-    screen.getByRole('link', { name: '← Bruno' }).getAttribute('href'),
-  ).toBe('/pessoas/bruno')
+  expect(screen.getByRole('link', { name: 'Bruno' }).getAttribute('href')).toBe(
+    '/pessoas/bruno',
+  )
   for (const [value, label] of [
     ['412', 'filmes'],
     ['831', 'horas'],
@@ -108,7 +108,7 @@ it('speaks to her on her own page, and leads to the import with nothing seen', (
     screen.getByRole('heading', { level: 1, name: 'Suas estatísticas' }),
   ).toBeTruthy()
   expect(
-    screen.getByRole('link', { name: '← Meu gosto' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Meu gosto' }).getAttribute('href'),
   ).toBe('/meu-gosto')
   expect(screen.getByText(/Você ainda não tem nenhum filme visto/)).toBeTruthy()
   expect(

@@ -5,6 +5,7 @@
 
 import { expect, test } from 'vite-plus/test'
 import {
+  answerBillboard,
   castVotes,
   deleteSession,
   groupStats,
@@ -183,6 +184,38 @@ test('the films most Trocado, with whom, and the Climas and Restrições asked',
   })
   expect(stats.moods).toEqual([{ name: 'leve', count: 2 }])
   expect(stats.constraints).toEqual([{ name: 'até 2h', count: 1 }])
+})
+
+test('a Já vi of the Cartaz is no Trocado, its own trocar: já vi either (#969)', async () => {
+  const fixture = useFixture()
+  const session = await open(fixture, ['bruno', 'iara', 'teo'])
+  const id = session.session.id
+  const [, seen, swapped] = session.films.map((film) => film.id)
+  await fixture.ok(
+    answerBillboard({
+      session: id,
+      text: `#cartaz ${id} v1
+2 ${seen!} · já vi: iara=7 · trocar: já vi
+3 ${swapped!} · trocar
+`,
+    }),
+    undefined,
+    AS_BRUNO,
+  )
+
+  const stats = await fixture.ok(
+    groupStats({ people: ['bruno', 'iara', 'teo'] }),
+    undefined,
+    AS_BRUNO,
+  )
+
+  expect(stats.mostSwapped).toEqual([
+    expect.objectContaining({
+      film: swapped,
+      count: 1,
+      by: [{ name: 'bruno', count: 1 }],
+    }),
+  ])
 })
 
 test('a Pessoa who is not a Dono sees only the Sessions she was in', async () => {

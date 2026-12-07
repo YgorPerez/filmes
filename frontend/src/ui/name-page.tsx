@@ -21,8 +21,8 @@ import { FilmTitle } from './kit/film-title'
 // the film page and the Cartaz: "7,4 IMDb · 28 mil votos".
 
 /** The page, or the block that says the engine failed (`null`). Its
- * route is a wide one, so the column is the wide one too: the heading,
- * the films and the bar start on one edge (#921). */
+ * column is the wide one, the app frame's: the heading, the films and the
+ * bar start on one edge (#921, #973). */
 export function NameScreen({ page }: { page: NamePage | null }) {
   return (
     <main className="mx-auto flex w-full max-w-page flex-col gap-2xl px-2xl py-3xl max-[480px]:px-lg min-[900px]:max-w-wide">

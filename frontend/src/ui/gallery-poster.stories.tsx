@@ -1,10 +1,21 @@
 // A poster of the Galeria (#562): idle, with its 1–10 strip open, rated
 // (with Desfazer), seen without a Nota, and "Quero ver" off, on and
-// imported (#566).
+// imported (#566). The menu in a phone's grid (#970): inside the window,
+// its long rows wrapped.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { GalleryPoster, SeenSheet } from './gallery-poster'
 import { GALLERY_PAGE } from './gallery.fixture'
+
+/** Open Sessions whose rows run long (#970). */
+const LONG_SESSIONS = [
+  {
+    id: '2026-11-20-a',
+    date: '2026-11-20',
+    others: ['Quim', 'Rosa', 'Iara', 'Teo', 'Bruno'],
+  },
+  { id: '2026-11-18-b', date: '2026-11-18', others: ['Iara'] },
+]
 
 const film = GALLERY_PAGE.films[0]!
 
@@ -130,5 +141,56 @@ export const WantToWatchImported: Story = {
       page.getByText('Para tirar, tire no Letterboxd.'),
     ).toBeVisible()
     await expect(page.queryByRole('button', { name: 'Quero ver' })).toBeNull()
+  },
+}
+
+/** The grid as the Galeria lays it, the first poster's menu open with
+ * long Sessão rows (#970): the menu stays in the window, nothing scrolls
+ * sideways, and its rows start at one edge. */
+export const MenuInTheGrid: Story = {
+  decorators: [
+    (Story) => (
+      <div className="mx-auto w-full max-w-[720px] px-2xl">
+        <Story />
+      </div>
+    ),
+  ],
+  render: (args) => (
+    <ul
+      aria-label="Filmes"
+      className="relative grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+    >
+      {GALLERY_PAGE.films.slice(0, 5).map((film, i) => (
+        <li key={film.id} className="min-w-0">
+          <GalleryPoster
+            {...args}
+            film={film}
+            n={i + 1}
+            nominate={{ sessions: LONG_SESSIONS, onNominate: fn() }}
+          />
+        </li>
+      ))}
+    </ul>
+  ),
+  play: async ({ canvasElement }) => {
+    const summary = within(canvasElement).getAllByText('Mais ações')[0]!
+    await userEvent.click(summary)
+    const page = within(summary.closest('details')!)
+    const want = page.getByRole('button', { name: 'Quero ver' })
+    const menu = want.parentElement!
+    const box = menu.getBoundingClientRect()
+    await expect(box.left).toBeGreaterThanOrEqual(0)
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth,
+    )
+    const row = page.getByRole('button', { name: /^Sessão de sex, 20 nov/ })
+    await expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(
+      box.right,
+    )
+    // "Quero ver" starts where the Sessão rows do.
+    await expect(want.getBoundingClientRect().left).toBe(
+      row.getBoundingClientRect().left,
+    )
   },
 }

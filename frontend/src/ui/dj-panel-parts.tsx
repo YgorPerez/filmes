@@ -147,7 +147,7 @@ function Scale({ slider }: { slider: PanelSlider }) {
 }
 
 /** The line above Recomendar: the steps off the default, the Climas and
- * the tags ("Desconhecido · leve · só heist"). A link to the panel before the JavaScript; then
+ * the tags ("Painel: Desconhecido · leve · só heist"). A link to the panel before the JavaScript; then
  * it opens the panel (a sheet on a phone). */
 export function DjSummary({
   panel,
@@ -186,7 +186,8 @@ export function DjSummary({
       className="flex min-h-touch min-w-0 items-center gap-sm text-meta font-semibold text-ink"
     >
       <Icon name="tools" className="size-4 shrink-0" />
-      <span className="truncate">{text}</span>
+      {/* Named, so it reads as a setting that opens (#966). */}
+      <span className="truncate">{DJ_PANEL.summary(text)}</span>
     </a>
   )
 }

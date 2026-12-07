@@ -851,7 +851,7 @@ async function brunoRecordsAnswers(
     await route.continue()
   })
   const record = answers.getByRole('button', {
-    name: `Gravar as respostas de ${name}`,
+    name: `Gravar no gosto de ${name}`,
   })
   await record.click()
   try {
@@ -1297,7 +1297,7 @@ test('a Presente swipes up and down on films she saw; they leave and wait for th
   await expect(items.nth(1)).toContainText(`Viu e não gostou de ${second}`)
   await snap(page, info, 'sessao-vi-dono')
   await answers
-    .getByRole('button', { name: `Gravar as respostas de ${name}` })
+    .getByRole('button', { name: `Gravar no gosto de ${name}` })
     .click()
   await expect(page).toHaveURL(/\?feito=perguntas-gravadas$/u)
   await expect(page.getByRole('form', { name })).toHaveCount(0)
@@ -1498,13 +1498,15 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
-  await expect(page.getByText(/^Esperando os Votos de você e /u)).toBeVisible()
+  await expect(page.getByText(/^Falta o seu Voto e /u)).toBeVisible()
   await page
     .getByRole('link', { name: 'Sugerir com os Votos de agora' })
     .click()
   const suggestion = page.getByRole('form', { name: 'Hoje é este?' })
   await expect(suggestion).toBeVisible()
-  await expect(page.getByText(/^Com os Votos de agora: faltam/u)).toBeVisible()
+  await expect(
+    page.getByText(/^Com os Votos de agora\. Falta o seu Voto/u),
+  ).toBeVisible()
   await snap(page, info, 'sessao-hoje-com-os-votos-de-agora')
 
   await castYes(session, person, films, false)

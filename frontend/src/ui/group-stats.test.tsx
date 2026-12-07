@@ -21,7 +21,7 @@ it('names the group and counts its Sessions', () => {
     }),
   ).toBeTruthy()
   expect(
-    screen.getByRole('link', { name: '← Sessões' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Sessões' }).getAttribute('href'),
   ).toBe('/sessoes')
   for (const [value, label] of [
     ['4', 'Sessões'],

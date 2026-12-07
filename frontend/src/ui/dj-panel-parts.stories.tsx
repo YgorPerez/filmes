@@ -57,7 +57,7 @@ export const Moved: Story = {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByRole('link', { name: /^Painel:/u }),
-    ).toHaveTextContent('Bem desconhecido · Bem novo · Variados')
+    ).toHaveTextContent('Painel: Bem desconhecido · Bem novo · Variados')
     const fill = (name: string) => {
       const { style } = canvas.getByRole('slider', { name })
       return [

@@ -483,21 +483,9 @@ async function applyHousehold(
   const draft = draftOf(form)
   let filled: Partial<SessionRequestForm> = { ...draft, household: undefined }
   if (slug !== '') {
-    const theirs = await householdsOf(sessions, owner)
-    if (theirs.exitCode !== 0) {
-      logEngineError(theirs)
-      return seeOther(`/sessoes/nova?erro=${failureOf(theirs)}`)
-    }
-    const household = theirs.output.find((h) => h.household === slug)
-    if (household)
-      filled = {
-        ...mergeReadFields(
-          { ...draft, attendees: household.members },
-          household.defaults,
-        ),
-        household: household.household,
-      }
-    else filled = draft
+    const household = await householdOf(sessions, owner, slug)
+    if (household instanceof Response) return household
+    filled = household ? fillFromHousehold(draft, household) : draft
   }
   const token = notes.remember({
     warnings: [],
@@ -506,6 +494,52 @@ async function applyHousehold(
     reading: notes.recall(field(form, 'nota'))?.reading,
   })
   return seeOther(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
+}
+
+type HouseholdChoice = Extract<
+  Awaited<ReturnType<typeof householdsOf>>,
+  { exitCode: 0 }
+>['output'][number]
+
+/** The Casa `slug` of the Dono `owner`; null when she is not in it, and
+ * the refusal to go back with when the engine failed. */
+async function householdOf(
+  sessions: Sessions,
+  owner: string,
+  slug: string,
+): Promise<HouseholdChoice | null | Response> {
+  const theirs = await householdsOf(sessions, owner)
+  if (theirs.exitCode !== 0) {
+    logEngineError(theirs)
+    return seeOther(`/sessoes/nova?erro=${failureOf(theirs)}`)
+  }
+  return theirs.output.find((h) => h.household === slug) ?? null
+}
+
+/** `draft` with the Casa's members as the Presentes, its defaults on top
+ * and the Casa kept. */
+const fillFromHousehold = (
+  draft: Partial<SessionRequestForm>,
+  household: HouseholdChoice,
+): Partial<SessionRequestForm> => ({
+  ...mergeReadFields(
+    { ...draft, attendees: household.members },
+    household.defaults,
+  ),
+  household: household.household,
+})
+
+/** Nova Sessão filled from the Casa `slug` (`/sessoes/nova?casa=`, the
+ * Casa page's empty "Sessões da Casa", #973), as its chip fills it; null
+ * when the Dono is not in it or the engine failed (the form opens empty). */
+export async function householdDraft(
+  sessions: Sessions,
+  owner: string,
+  slug: string,
+): Promise<NewSessionDraft | null> {
+  const household = await householdOf(sessions, owner, slug)
+  if (household === null || household instanceof Response) return null
+  return { fields: fillFromHousehold({}, household), reading: null }
 }
 
 /** A Programa's chip: back to the form with what the Dono had set and, on
@@ -765,6 +799,10 @@ export const serveSessionRequest = async (request: Request) => {
 /** The draft of `/sessoes/nova?nota=`, for the app. */
 export const appNewSessionDraft = (token: string) =>
   newSessionDraft(token, appNotes())
+
+/** Nova Sessão filled from a Casa of hers, for the app. */
+export const appHouseholdDraft = (slug: string, viewer: string) =>
+  householdDraft(appSessions(viewer), viewer, slug)
 
 /** Nova Sessão as Sessão `id` was asked, for the app; null when the engine
  * cannot read it (the form opens empty). */
