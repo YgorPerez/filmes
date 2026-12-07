@@ -5,6 +5,7 @@ import {
   type TraktError,
 } from '#/content/trakt-form'
 import { MY_TASTE } from '#/content/paths'
+import { JOIN_PATH } from '#/content/join-code'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './login.copy'
 import { Alert } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
@@ -125,6 +126,16 @@ export function Login({
               className={buttonClass({ className: 'sm:self-start' })}
             >
               {buttonLabel}
+            </a>
+            {/* Votar numa Sessão needs no account (#1037). */}
+            <a
+              href={JOIN_PATH}
+              className={buttonClass({
+                variant: 'quiet',
+                className: 'sm:self-start',
+              })}
+            >
+              {LOGIN.joinCode}
             </a>
             {refusal !== 'reivindicar' && (
               <p className="border-t border-line pt-4 text-caption text-pretty text-fg-2">

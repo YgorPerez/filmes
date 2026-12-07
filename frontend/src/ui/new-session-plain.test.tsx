@@ -119,6 +119,7 @@ it('with an open Session of today, offers Continuar nela beside Recomendar and n
           ...OPTIONS,
           today: {
             id: '2026-11-20-bruno',
+            openedAt: '2026-11-20T23:05:00.000Z',
             attendees: [{ person: 'bruno', name: 'Bruno', owner: true }],
           },
         }}

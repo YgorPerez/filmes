@@ -27,6 +27,11 @@ export const SignIn: Story = {
     await expect(
       intro.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    // A guest who came for a Sessão has a way in without an account
+    // (#1037).
+    await expect(
+      canvas.getByRole('link', { name: LOGIN.joinCode }),
+    ).toHaveAttribute('href', '/participar')
   },
 }
 

@@ -1108,6 +1108,7 @@ describe('“Mais alguém?” (#971)', () => {
 describe('today’s open Session (#548)', () => {
   const TODAY = {
     id: '2026-11-20-iara',
+    openedAt: '2026-11-20T23:05:00.000Z',
     attendees: [
       { person: 'bruno', name: 'Bruno', owner: true },
       { person: 'iara', name: 'Iara', owner: false },
@@ -1117,11 +1118,11 @@ describe('today’s open Session (#548)', () => {
   it('asks to continue in it or open another only once the Dono presses Recomendar (#933)', async () => {
     render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
     const user = userEvent.setup()
-    expect(screen.queryByText(copy.today(['Iara']))).toBeNull()
+    expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
     expect(screen.queryByRole('button', { name: copy.another })).toBeNull()
     await user.click(screen.getByRole('button', { name: copy.submit }))
     expect(screen.getByRole('alert').textContent).toContain(
-      copy.today(['Iara']),
+      copy.today(['Iara'], '20h05'),
     )
     const go = screen.getByRole('button', { name: copy.continueToday })
     expect(go.getAttribute('name')).toBe('continuar')
@@ -1145,7 +1146,7 @@ describe('today’s open Session (#548)', () => {
         }),
         'Rosa{Enter}',
       )
-      expect(screen.queryByText(copy.today(['Iara']))).toBeNull()
+      expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
       const body = sent.mock.calls[0]?.[1]?.body as FormData
       expect(body.get('pessoa-nova')).toBe('Rosa')
       expect(body.get('tecla')).toBe('enter')

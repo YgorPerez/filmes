@@ -37,6 +37,9 @@ export const LOGIN = {
   access:
     'Qualquer conta Google entra. Se alguém já guardava o seu gosto com este e-mail, ele passa a ser seu.',
   google: 'Entrar com Google',
+  /** A guest told "entra no filmes e põe o código" lands here (#1037):
+   * the quiet way to `/participar`, no account needed. */
+  joinCode: 'Tenho um código de Sessão',
   otherAccount: 'Usar outra conta Google',
   /** Sign-in is off on this server: the quiet way to try it again. */
   retry: 'Tentar de novo',

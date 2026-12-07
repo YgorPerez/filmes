@@ -7,6 +7,10 @@ import { within } from './form-fields'
 
 export const JOIN_CODE_ACTION = '/participar/codigo'
 
+/** The page with the field, for a guest who came by the site instead of
+ * the link: `/entrar` and the logged-out 404 lead there (#1037). */
+export const JOIN_PATH = '/participar'
+
 /** Why the code did not open a Session, on `/participar` (`codigo`): a
  * told Session, none with it, or too many wrong codes in a minute. */
 const JOIN_CODE_REFUSALS = ['contada', 'inexistente', 'espera'] as const
@@ -21,4 +25,4 @@ export const joinCodeSearch = (search: Record<string, unknown>) => ({
 
 /** Back to the field, saying why. */
 export const joinCodeRefusedPath = (refusal: JoinCodeRefusal): string =>
-  `/participar?codigo=${refusal}`
+  `${JOIN_PATH}?codigo=${refusal}`

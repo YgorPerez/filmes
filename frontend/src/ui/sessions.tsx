@@ -51,7 +51,6 @@ import { SeenCheck } from './seen-check'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { ShareSessionLink } from './session-link-share'
 import {
   SessionSurprise,
   type Surprise,
@@ -370,7 +369,7 @@ function SessionSeenCheck({
 
 /** The page's head (#272): the day with the "?" of the Forças beside it
  * (#934), the Dono's Votar (#376: the group swipe, as her) and the ⋯ menu
- * with the Link para os Presentes and "Contar como foi"; under them, who
+ * with "Contar como foi"; under them, who
  * was there and, for an open Session, the edit buttons on the same row
  * (#548, #1036): the films come first on a phone's screen. */
 function SessionHead({
@@ -440,8 +439,8 @@ function EditButtons({ id }: { id: string }) {
   )
 }
 
-/** The head's ⋯ menu: the Session's actions and the Link para os
- * Presentes. */
+/** The head's ⋯ menu: the Session's actions. The Link para os Presentes
+ * is on the Cartaz itself, by the QR (#1037). */
 function SessionMenu({
   page,
   onNominated,
@@ -464,9 +463,6 @@ function SessionMenu({
       </summary>
       <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-md border border-line bg-raised p-xs">
         <HeadActions page={page} onNominated={onNominated} />
-        {page.sessionLink && (
-          <ShareSessionLink key={s.id} url={page.sessionLink} />
-        )}
         {page.deletion && (
           // Last, past a rule and in danger's red (#934).
           <div className="mt-xs border-t border-line pt-xs">
@@ -510,7 +506,8 @@ function NominateRow({
   return (
     <>
       <a href={href} onClick={openSheet} className={MENU_ROW}>
-        <Icon name="film" />
+        {/* Not Contar como foi's film (#1037). */}
+        <Icon name="plus" />
         {NOMINATE.invite}
       </a>
       {open &&
@@ -1005,9 +1002,12 @@ function SessionBillboard({
         unread={unread}
         // Closed, the label is above the tape given back (#346).
         request={open}
-        // The QR lets the others vote: none alone or once confirmed (#966).
-        sessionLink={isSolo(shelf) || isConfirmed(shelf) ? null : sessionLink}
+        // The way in, until Hoje é este is confirmed (#966). Alone, one
+        // quiet "Chamar alguém": a guest joining is the way out of solo
+        // (#1037).
+        sessionLink={isConfirmed(shelf) ? null : sessionLink}
         joinCode={joinCode}
+        solo={isSolo(shelf)}
         legend={false}
         justSent={justSent}
         after={

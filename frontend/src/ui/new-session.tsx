@@ -28,6 +28,7 @@ import type {
 } from '#/platform/sessions'
 import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
+import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
 import { RequestChoices } from './request-choices'
 import { SeedGrid, useSeedGrid } from './seed-grid'
@@ -918,6 +919,7 @@ function RecommendBar({
         <p role={choice ? 'alert' : undefined} className="text-fg">
           {form.today(
             today.attendees.filter((p) => !p.owner).map((p) => p.name),
+            clockTime(today.openedAt),
           )}
           {choice && ` ${form.todayAsk}`}
         </p>

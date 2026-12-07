@@ -93,6 +93,11 @@ export function QrDialog({
           text={PARTICIPATION.shareText}
           className={buttonVariants({ variant: 'option' })}
         />
+        {/* The link itself, to open or long-press and copy; it left the
+            ⋯ menu (#1037). */}
+        <a href={url} className={buttonVariants({ variant: 'link' })}>
+          {PARTICIPATION.share}
+        </a>
         {/* A button, not a `method="dialog"` form: on the web the dialog
             sits inside the Cartaz's form. */}
         <button

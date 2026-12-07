@@ -125,7 +125,7 @@ function PairFields({
         >
           {PAIRWISE.progress(page.answered + 1, page.total)}
         </p>
-        <p>{PAIRWISE.canStop}</p>
+        <p>{busy ? PAIRWISE.saving : PAIRWISE.canStop}</p>
       </div>
       <input type="hidden" name="sessao" value={link.session} />
       <input type="hidden" name="chave" value={link.token} />
@@ -200,7 +200,10 @@ function PairQuestion({
             {PAIRWISE.lead(owner)}
           </p>
           {failed && <Alert>{PAIRWISE.failed}</Alert>}
+          {/* One form per pair (#1037): the next pair never inherits the
+              last one's post. */}
           <PostForm
+            key={`${pair[0].id}-${pair[1].id}`}
             action="/participar/perguntas/enviar"
             label={PAIRWISE.title}
             className="flex flex-col gap-md"
