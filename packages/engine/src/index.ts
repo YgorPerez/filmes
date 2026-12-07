@@ -918,7 +918,6 @@ export {
 } from './people/edit.ts'
 export {
   setupGuide,
-  SETUP_RATINGS,
   skipSetupStep,
   type SetupGuide,
   type SetupGuideInput,
@@ -1252,6 +1251,9 @@ export {
   RATING_SCREEN_SOURCE,
   personRate,
   personRatingsOf,
+  personRatingOf,
+  type CurrentRating,
+  type PersonRatingOfRequest,
   personSeenOf,
   ratingQueue,
   type GivenRating,

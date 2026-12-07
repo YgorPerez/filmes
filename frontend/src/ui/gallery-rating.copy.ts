@@ -12,10 +12,11 @@ export const GALLERY_RATING = {
   keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
   as: (name: string, self: boolean) =>
     self ? 'Avaliando o seu gosto' : `Avaliando como ${name}`,
+  /** The count and the goal as every screen says them (#923). */
   progress: (rated: number, needed: number, self: boolean) =>
     rated >= needed
       ? `${notes(rated)}: a régua já lê ${tasteOf(self)}`
-      : `${rated} de ${needed} para a régua ler ${tasteOf(self)}`,
+      : `${rated} de ${needed} Notas para a régua ler ${tasteOf(self)}`,
   strip: (title: string) => `Nota de ${title}`,
   ratingOf: (n: number) => `Nota ${n}`,
   seen: 'Vi, sem nota',

@@ -23,6 +23,7 @@ import { parseFeedback } from '#/content/feedback-form'
 import type { FeedbackPage } from '#/platform/feedback'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { FEEDBACK } from './feedback.copy'
+import { RATING_SCALE } from './rating-scale.copy'
 import { FeedbackScreen } from './feedback'
 
 vi.mock('./kit/film-search', () => ({
@@ -190,10 +191,10 @@ it('takes the film “Usar” picks in place, keeping what was filled', async ()
   await user.click(screen.getByRole('radio', { name: FEEDBACK.form.other }))
   await user.click(
     within(
-      screen.getByRole('radiogroup', {
+      screen.getByRole('group', {
         name: FEEDBACK.form.ownRatingLabel,
       }),
-    ).getByRole('radio', { name: '8' }),
+    ).getByRole('radio', { name: RATING_SCALE.option(8) }),
   )
   await user.type(screen.getByRole('searchbox'), 'mare')
   await user.click(
