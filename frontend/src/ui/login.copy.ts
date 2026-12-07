@@ -13,8 +13,9 @@ export const LOGIN = {
     lead: 'O filmes escolhe o filme da noite para quem vai assistir junto, e diz por que cada um vai gostar.',
     picture: 'Um Cartaz com três filmes e o motivo de cada um',
     films: [
+      // The title the site shows, the Título brasileiro (#972).
       {
-        title: 'Sal e Ferrugem',
+        title: 'Sal & Ferrugem',
         why: 'Iara e Teo vão gostar: tem a diretora de As Horas Lentas',
       },
       {
@@ -34,7 +35,7 @@ export const LOGIN = {
   lead: 'Sua lista da noite e as suas Sessões ficam aqui.',
   /** Who gets in: anyone with Google (#497). */
   access:
-    'Qualquer conta Google entra: na primeira vez, o filmes cria a sua Pessoa, ou passa a você a que já tem o seu e-mail.',
+    'Qualquer conta Google entra. Na primeira vez, o filmes abre um espaço para o seu gosto; se alguém já guardava o seu gosto com este e-mail, ele passa a ser seu.',
   google: 'Entrar com Google',
   otherAccount: 'Usar outra conta Google',
   /** Sign-in is off on this server: the quiet way to try it again. */

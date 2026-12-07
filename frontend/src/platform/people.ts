@@ -730,7 +730,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
  * failed, and the log says how. */
-function createRefusalOf(outcome: {
+export function createRefusalOf(outcome: {
   output: ErrorOutput
 }): PersonCreateRefusal {
   const { reason } = outcome.output.error

@@ -420,3 +420,38 @@ it('posts every film of a long Lista from the state', async () => {
     `tt${String(9100000 + at)}`,
   ])
 })
+
+it('asks before leaving with changes not saved, but not for a search nor Salvar (#968)', async () => {
+  const user = userEvent.setup()
+  const onUnsaved = vi.fn<(unsaved: boolean) => void>()
+  const { container } = render(
+    <FilmListEditor list={LIST} search={null} onUnsaved={onUnsaved} />,
+  )
+  const leave = () => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  await user.type(
+    screen.getByRole('combobox', { name: /Filme para a Lista/ }),
+    'mar',
+  )
+  expect(leave()).toBe(false)
+  expect(onUnsaved).toHaveBeenLastCalledWith(false)
+
+  await user.type(
+    screen.getByRole('textbox', { name: 'Nota sobre Quermesse' }),
+    'Festa.',
+  )
+  expect(leave()).toBe(true)
+  expect(onUnsaved).toHaveBeenLastCalledWith(true)
+
+  const form = container.querySelector<HTMLFormElement>(
+    'form[action="/lista/salvar"]',
+  )!
+  form.addEventListener('submit', (event) => event.preventDefault())
+  fireEvent.submit(form)
+  expect(leave()).toBe(false)
+  expect(onUnsaved).toHaveBeenLastCalledWith(false)
+})

@@ -19,15 +19,18 @@ export function CompatibilitySection({
   compatibility: Compatibility
 }) {
   const { person, others, minShared } = compatibility
+  // Her own page speaks to her (#972).
+  const own = person === viewer
+  const said = own ? null : name
   return (
     <Slip
       id="compatibilidade"
       title={COMPATIBILITY.title}
       aside={others.length > 0 ? String(others.length) : undefined}
-      lead={others.length > 0 ? COMPATIBILITY.lead(name) : undefined}
+      lead={others.length > 0 ? COMPATIBILITY.lead(said) : undefined}
     >
       {others.length === 0 ? (
-        <p className="text-ink-2">{COMPATIBILITY.none(name, minShared)}</p>
+        <p className="text-ink-2">{COMPATIBILITY.none(said, minShared)}</p>
       ) : (
         <ul className="flex flex-col">
           {others.map((other) => (
@@ -59,12 +62,12 @@ export function CompatibilitySection({
               <Films
                 title={COMPATIBILITY.agree}
                 films={other.agree}
-                names={[name, other.name]}
+                names={[said ?? COMPATIBILITY.you, other.name]}
               />
               <Films
                 title={COMPATIBILITY.diverge}
                 films={other.diverge}
-                names={[name, other.name]}
+                names={[said ?? COMPATIBILITY.you, other.name]}
               />
             </li>
           ))}

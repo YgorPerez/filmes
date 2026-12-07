@@ -129,10 +129,17 @@ describe('the Cartaz shows', () => {
     expect(within(once!).getByRole('heading', { level: 2 }).textContent).toBe(
       'Porque você e Iara gostam de Helena Prado',
     )
+    // No title ends in "de novo" (#966).
     expect(within(again!).getByRole('heading', { level: 2 }).textContent).toBe(
-      `Porque você e Iara gostam de Helena Prado ${BILLBOARD.section.again}`,
+      'Também porque você e Iara gostam de Helena Prado',
     )
     expect(within(again!).getAllByRole('article')).toEqual([cards()[1]])
+  })
+
+  it('"Outras escolhas" that comes back is "Mais escolhas" (#966)', () => {
+    expect(BILLBOARD.section.again('Outras escolhas', 'other')).toBe(
+      'Mais escolhas',
+    )
   })
 })
 
@@ -825,25 +832,28 @@ describe('the Painel on the Cartaz (#495)', () => {
         action="/x"
       />,
     )
-    expect(summary()?.textContent).toBe('Desconhecido')
-    expect(slider(/Conhecido ↔ Desconhecido/)).toHaveProperty('value', '4')
+    // Named, so it reads as a setting (#966).
+    expect(summary()?.textContent).toBe('Painel: Desconhecido')
+    expect(slider(/Conhecido ou Desconhecido/)).toHaveProperty('value', '4')
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
 
-    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '5' } })
+    fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '5' } })
     expect(text()).toBe(
       '#cartaz 2026-11-20-iara v2\npainel: popularity 4, era 5\n',
     )
-    expect(summary()?.textContent).toBe('Desconhecido · Bem clássico')
+    expect(summary()?.textContent).toBe('Painel: Desconhecido · Bem clássico')
     // The bar says the Painel in bold, since it redoes the whole list.
     expect(
-      screen.getByText('Painel: Desconhecido · Bem clássico').tagName,
-    ).toBe('STRONG')
+      screen
+        .getAllByText('Painel: Desconhecido · Bem clássico')
+        .map((node) => node.tagName),
+    ).toContain('STRONG')
 
     // Every slider back to its default is another Painel too.
-    fireEvent.change(slider(/Conhecido ↔ Desconhecido/), {
+    fireEvent.change(slider(/Conhecido ou Desconhecido/), {
       target: { value: '3' },
     })
-    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '3' } })
+    fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '3' } })
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
     expect(summary()).toBeNull()
   })

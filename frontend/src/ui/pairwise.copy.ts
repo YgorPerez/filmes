@@ -7,7 +7,7 @@ export const PAIRWISE = {
     `Toque no filme que você gostou mais, se viu os dois. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
   progress: (n: number, total: number) => `Pergunta ${n} de ${total}`,
   canStop: 'Pode parar quando quiser.',
-  skip: 'Não vi algum dos dois',
+  skip: 'Não vi um dos dois',
   failed: 'Não deu para guardar essa resposta. Responda a pergunta abaixo.',
   doneTitle: 'Obrigado!',
   done: (owner: string | null) =>
@@ -19,12 +19,14 @@ export const PAIRWISE = {
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   owner: {
-    title: 'Respostas pelo link',
-    lead: 'O que os Presentes responderam pelo link. Gravar faz os filmes de cada grupo escolhido puxarem os parecidos, de leve; o escolhido de cada par virar Nota fraca da Pessoa, e o outro, Já visto; cada "vi e gostei" ou "vi e não gostei" vira Já visto e o que ela achou.',
+    /** In plain words (#966): what each one said, and whether it goes
+     * into her taste. */
+    title: 'O que responderam pelo link',
+    lead: 'Cada um contou pelo link o que já viu e do que gosta. Gravar põe isso no gosto da pessoa, para as próximas listas; Descartar deixa de lado.',
     prefers: (chosen: string, other: string) => `Preferiu ${chosen} a ${other}`,
     saw: (film: string, liked: boolean) =>
       liked ? `Viu e gostou de ${film}` : `Viu e não gostou de ${film}`,
-    record: (name: string) => `Gravar as respostas de ${name}`,
+    record: (name: string) => `Gravar no gosto de ${name}`,
     discard: 'Descartar',
     sending: 'Enviando decisão…',
   },

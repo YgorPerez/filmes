@@ -32,6 +32,20 @@ const likedParts = (genres: readonly string[], directors: readonly string[]) =>
 const escapeRegExp = (text: string) =>
   text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** The kinds of what she said of her taste, one and many (#972). */
+const SAID_ONE = {
+  vetos: 'Veto',
+  declarados: 'Declarado',
+  relatos: 'Relato',
+  vistos: 'Já visto',
+} as const
+const SAID_MANY = {
+  vetos: 'Vetos',
+  declarados: 'Declarados',
+  relatos: 'Relatos',
+  vistos: 'Já vistos',
+} as const
+
 export const PERSON = {
   back: 'Pessoas',
   myTaste: 'Meu gosto',
@@ -58,6 +72,13 @@ export const PERSON = {
     likes: (genres: readonly string[], directors: readonly string[]) =>
       `Pelas suas Notas, você gosta ${likedParts(genres, directors)}.`,
     said: 'O que você disse',
+    /** One part of what she said, the noun agreeing with the number
+     * (#972): "1 Já visto", "3 Já vistos". */
+    saidPart: (
+      part: 'vetos' | 'declarados' | 'relatos' | 'vistos',
+      n: number,
+    ) =>
+      `${n.toLocaleString('pt-BR')} ${(n === 1 ? SAID_ONE : SAID_MANY)[part]}`,
     nothingSaid: 'Nada dito ainda sobre o seu gosto.',
     /** The next step, a button as on another Pessoa's page (#273). */
     steps: {

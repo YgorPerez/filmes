@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject,
-} from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useHydrated } from '@tanstack/react-router'
 import {
   RATING_MODE_PATH,
   RATING_MODE_SEND,
@@ -20,6 +15,7 @@ import { GalleryFilters } from './gallery-filters'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { buttonVariants } from './kit/button-variants'
+import { useBeforeUnload } from './kit/leave-guard'
 import { PageHead } from './kit/page-head'
 import { GALLERY_SIZES } from './gallery-poster'
 import { PosterCover, TapeCase } from './kit/tape-case'
@@ -46,10 +42,11 @@ import { RatingStrip } from './rating-strip'
 // Fact: the film leaves the grid for that Pessoa in this browser only
 // (localStorage, so the page works without it). When the Dono rates for
 // herself, her Notas wait in the one draft Dar notas keeps too (#923): a
-// Nota given there is pending here, and this Pronto writes it. What only
-// this page holds (the "Vi, sem nota", or a draft for someone else) asks
-// before she leaves: the browser's own question here, the route's for its
-// links. The grid grows as it scrolls, as the Galeria's (#894).
+// Nota given there is pending here, and this Pronto writes it. Anything in
+// the draft, hers in the shared one too, asks before she leaves (#968): the
+// browser's own question here, the route's for its links; the count of her
+// Notas says apart the ones not written yet. The grid grows as it scrolls,
+// as the Galeria's (#894).
 
 type Film = GalleryView['films'][number]
 
@@ -99,19 +96,6 @@ function useHidden(person: string) {
     for (const changed of listeners) changed()
   }
   return [new Set(parseHidden(text)), hide] as const
-}
-
-/** The browser asks before a page with a draft goes away, but not for
- * Pronto's own POST (`sent`, set as it leaves). */
-function useLeaveGuard(pending: boolean, sent: RefObject<boolean>) {
-  useEffect(() => {
-    if (!pending) return
-    const ask = (event: BeforeUnloadEvent) => {
-      if (!sent.current) event.preventDefault()
-    }
-    window.addEventListener('beforeunload', ask)
-    return () => window.removeEventListener('beforeunload', ask)
-  }, [pending, sent])
 }
 
 function Poster({
@@ -214,13 +198,12 @@ function useDraft(
   person: string,
   shared: boolean,
   settled: 'written' | 'refused' | undefined,
-  onPending?: (count: number) => void,
+  onUnsaved?: (unsaved: boolean) => void,
 ) {
   const ratings = useSharedRatings(person, shared)
   const [local, setLocal] = useState<PendingDraft>({})
   const [open, setOpen] = useState<Film | null>(null)
   const sent = useRef(false)
-  useLeaveGuard(Object.keys(local).length > 0, sent)
   useEffect(() => {
     if (shared && settled)
       saveDraft(person, settle(loadDraft(person), settled === 'written'))
@@ -236,15 +219,19 @@ function useDraft(
       else next[film.id] = value
     }
     setLocal(next)
-    onPending?.(Object.keys(next).length)
     setOpen(null)
   }
   const send = () => {
     sent.current = true
     if (shared) saveDraft(person, sending(loadDraft(person)))
-    onPending?.(0)
+    onUnsaved?.(false)
   }
   const draft: PendingDraft = { ...ratings, ...local }
+  const unsaved = Object.keys(draft).length > 0
+  useBeforeUnload(unsaved, sent)
+  useEffect(() => {
+    if (!sent.current) onUnsaved?.(unsaved)
+  }, [unsaved, onUnsaved])
   const given = Object.values(draft).filter((v) => v !== 'seen').length
   return { draft, given, open, setOpen, mark, send }
 }
@@ -292,8 +279,7 @@ function Whose({
 }: {
   view: Page
   on: number
-  /** The Notas of the draft, which count toward the goal as on Dar notas
-   * (#923). */
+  /** The Notas of the draft, said apart from the written ones (#968). */
   given: number
 }) {
   return (
@@ -303,7 +289,7 @@ function Whose({
           {GALLERY_RATING.as(view.name, view.self)}
         </p>
         <p className="text-ink-2 tabular-nums">
-          {GALLERY_RATING.progress(view.rated + given, view.needed, view.self)}
+          {GALLERY_RATING.progress(view.rated, view.needed, view.self, given)}
         </p>
       </div>
       <button
@@ -375,10 +361,15 @@ function Films({
   more?: MorePages
   hasMore: boolean
 }) {
+  // The films "Não vi" took out live in this browser: until the script
+  // reads them, a browser that runs it keeps the grid unseen, so a hidden
+  // film never shows first for a moment (#968). Without the script, the
+  // grid is there as the server drew it.
+  const live = useHydrated()
   return (
     <section
       aria-label={GALLERY.films}
-      className="flex min-w-0 flex-col gap-xl"
+      className={`flex min-w-0 flex-col gap-xl ${live ? '' : 'scripting:invisible'}`}
     >
       {films.length === 0 ? (
         <p className="font-display text-row-title">{GALLERY_RATING.empty}</p>
@@ -413,20 +404,20 @@ function RatingPage({
   more,
   search,
   onSearch,
-  onPending,
+  onUnsaved,
 }: {
   view: Page
   gallery: GalleryView
   more?: MorePages
   search: RatingModeSearch
   onSearch?: (next: RatingModeSearch) => void
-  onPending?: (count: number) => void
+  onUnsaved?: (unsaved: boolean) => void
 }) {
   const state = useDraft(
     view.person,
     view.self,
     search.feito !== undefined ? 'written' : search.erro && 'refused',
-    onPending,
+    onUnsaved,
   )
   const [hidden, hide] = useHidden(view.person)
   const { keep, filters } = queryOf(search)
@@ -440,7 +431,7 @@ function RatingPage({
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
       <div className="flex flex-col gap-2xs">
         <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
-        <p className="hidden text-meta text-ink-2 keyboard:block">
+        <p className="hidden text-meta text-ink-2 min-[560px]:keyboard:block">
           {GALLERY_RATING.keys}
         </p>
       </div>
@@ -477,7 +468,7 @@ export function GalleryRatingScreen({
   more,
   search,
   onSearch,
-  onPending,
+  onUnsaved,
 }: {
   /** The first page's: whose taste, or why not. */
   view: RatingModeView
@@ -488,8 +479,8 @@ export function GalleryRatingScreen({
   search: RatingModeSearch
   /** Goes to the rating mode of `next` without loading the page again. */
   onSearch?: (next: RatingModeSearch) => void
-  /** How many films the draft holds, for the route's leave question. */
-  onPending?: (count: number) => void
+  /** Whether the draft holds anything, for the route's leave question. */
+  onUnsaved?: (unsaved: boolean) => void
 }) {
   if (view.kind === 'refused')
     return <Plain title={GALLERY_RATING.refusals[view.reason]} />
@@ -507,7 +498,7 @@ export function GalleryRatingScreen({
       more={more}
       search={search}
       onSearch={onSearch}
-      onPending={onPending}
+      onUnsaved={onUnsaved}
     />
   )
 }

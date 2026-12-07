@@ -3,6 +3,8 @@ import { searchFor, searchParam } from '#/content/catalog-search'
 import { listDone, listRefusal } from '#/content/list-form'
 import { readListEditor } from '#/content/lists'
 import { FilmListEditor } from '#/ui/film-list-editor'
+import { LIST_EDITOR } from '#/ui/film-list.copy'
+import { useLeaveQuestion } from '#/ui/kit/leave-guard'
 
 // Her Lista's editor (#596, map #459). Someone else's Lista, or one that
 // does not exist, is the 404 inside the shell.
@@ -29,7 +31,15 @@ export const Route = createFileRoute('/_owner/listas/$id')({
 function ListEditorRoute() {
   const { feito, erro } = Route.useSearch()
   const { list, search } = Route.useLoaderData()
+  // An app link away with changes not saved asks first (#968).
+  const onUnsaved = useLeaveQuestion(LIST_EDITOR.leave)
   return (
-    <FilmListEditor list={list} search={search} done={feito} refusal={erro} />
+    <FilmListEditor
+      list={list}
+      search={search}
+      done={feito}
+      refusal={erro}
+      onUnsaved={onUnsaved}
+    />
   )
 }
