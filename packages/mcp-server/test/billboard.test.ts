@@ -78,7 +78,11 @@ describe('billboard', () => {
       FILMES_TMDB_CHAVE: 'chave-de-teste',
       FILMES_GRAVACOES: RECORDINGS,
     })
-    const recommendation = await ok('recommend', { attendees: ['dono'] })
+    // Sal e Ferrugem (tt9000105) is among Bruno's first seven (#997).
+    const recommendation = await ok('recommend', {
+      attendees: ['dono'],
+      count: 7,
+    })
 
     const output = await ok('billboard', { session: recommendation.session.id })
 

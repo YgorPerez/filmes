@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // The home's Prateleiras (#654): one titled row of posters per shelf, each
-// poster a link to the film's page; nothing while she has few Notas or no
-// shelf came; a quiet row while they load.
+// poster a link to the film's page; why there is none while she has few
+// Notas or no shelf came; a quiet row while they load.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import type { HomeShelves } from '#/platform/shelves'
 import { Shelves, ShelvesLoading } from './shelves'
+import { SHELVES as COPY } from './shelves.copy'
 
 afterEach(cleanup)
 
@@ -50,13 +51,25 @@ it('draws each shelf as a titled row whose posters open the film page', () => {
   expect(screen.getByRole('region', { name: 'Leve' })).toBeTruthy()
 })
 
-it('draws nothing while she has few Notas, or when no shelf came', () => {
-  const { container, rerender } = render(
-    <Shelves shelves={{ hidden: true, shelves: [] }} />,
+it('says why there is no shelf while she has few Notas, and leads to Dar notas (#1042)', () => {
+  render(
+    <Shelves
+      shelves={{ hidden: true, shelves: [] }}
+      goal={{ ratings: 11, needed: 20 }}
+    />,
   )
-  expect(container.innerHTML).toBe('')
-  rerender(<Shelves shelves={{ hidden: false, shelves: [] }} />)
-  expect(container.innerHTML).toBe('')
+  const few = screen.getByRole('region', { name: COPY.fewTitle })
+  expect(few.textContent).toContain(COPY.few(11, 20))
+  expect(few.textContent).toContain('Faltam 9.')
+  expect(
+    within(few).getByRole('link', { name: COPY.rate }).getAttribute('href'),
+  ).toBe('/meu-gosto/notas')
+})
+
+it('says the shelves did not come when the engine gave none', () => {
+  render(<Shelves shelves={{ hidden: false, shelves: [] }} />)
+  expect(screen.getByText(COPY.none)).toBeTruthy()
+  expect(screen.queryByRole('region')).toBeNull()
 })
 
 it('says the shelves are on their way while they load', () => {

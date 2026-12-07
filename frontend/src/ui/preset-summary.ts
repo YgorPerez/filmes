@@ -82,6 +82,7 @@ export function presetSummary(
     fields.noViolence ? night.noViolence : null,
     fields.noSad ? night.noSad : null,
     fields.unseen ? night.unseen : null,
+    fields.unseen === false ? night.seenToo : null,
     fields.onlyOurs ? night.onlyOurs : null,
   ]
     .filter((item): item is string => item !== null)

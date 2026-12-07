@@ -25,6 +25,7 @@ import {
   answerBillboard,
   billboard,
   readRequest,
+  readSession,
   recommendSession,
   sessionRedoRequest,
   withAddition,
@@ -43,6 +44,7 @@ import { ownVotePath } from '#/content/session-votes-address'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Note, type Notes } from './notes'
+import { isSetupWarning } from '#/content/plain-warning'
 import {
   pairwiseAnswerAction,
   pairwiseDecisionAction,
@@ -218,12 +220,26 @@ export async function cartazPage(
     ...(recalled?.warnings ?? []),
     ...(made.exitCode === 0 ? made.output.warnings : []),
   ]
+  logSetupWarnings(warnings)
   return {
     session,
     billboard: made.exitCode === 0 ? made.output.model : null,
     warnings: [...new Set(warnings)],
     addition: recalled?.addition ?? null,
     ...(recalled?.reading && { reading: recalled.reading }),
+  }
+}
+
+/** The setup warnings already in the log: once per process each. */
+const loggedSetup = new Set<string>()
+
+/** A source with no key: the Cartaz says it in plain words (#1036), and
+ * the variable to set goes to the server's log, once. */
+function logSetupWarnings(warnings: readonly string[]) {
+  for (const warning of warnings) {
+    if (!isSetupWarning(warning) || loggedSetup.has(warning)) continue
+    loggedSetup.add(warning)
+    console.warn(`engine: ${warning}`)
   }
 }
 
@@ -311,10 +327,11 @@ export async function appCartazPage(
   const deletion = made.session.attendees.some((person) => person.owner)
     ? await engine.run(sessionDeletion(id), { owner: viewer })
     : null
+  // Quem já viu? is a Recomendação of its own: the screen reads it apart
+  // (`appSessionSeenCheck`), so the page never waits for it (#1059).
   const page = {
     ...made,
     pairwise: await pairwiseWaiting(id, engine),
-    seenCheck: await sessionSeenCheck(id, engine),
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
   // A told Session is a record: only its own reactions, never the
@@ -339,6 +356,19 @@ export async function appCartazPage(
     nominateLink:
       sessionLink && ownerAttends ? ownNominatePath(sessionLink, viewer) : null,
   }
+}
+
+/** Quem já viu? of Session `id` for the app (#543), read apart from its
+ * page, which never waits for it (#1059): none for a Session the logged-in
+ * Dono `viewer` does not see. */
+export async function appSessionSeenCheck(
+  id: string,
+  viewer: string,
+): Promise<ReadonlyArray<SeenCheckPerson>> {
+  const engine = appEngine()
+  const seen = await engine.run(readSession(id), { owner: viewer })
+  if (seen.exitCode !== 0) return []
+  return sessionSeenCheck(id, engine)
 }
 
 /** The public page of a Link da Sessão, for the app, as `viewer` (the

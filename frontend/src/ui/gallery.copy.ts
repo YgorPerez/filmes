@@ -16,19 +16,21 @@ const LOOKED_IN = {
 
 export const GALLERY = {
   title: 'Galeria',
-  lead: 'O Catálogo inteiro, filme a filme. Toque numa capa para abrir o filme.',
+  lead: 'O Catálogo inteiro. Cada capa abre o filme.',
+  /** Under Séries (#1043). */
+  leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
   count: (n: number) => (n === 1 ? '1 filme' : `${thousands(n)} filmes`),
+  /** The count while a change of filters is on its way (#1040). */
+  counting: 'Contando os filmes…',
   films: 'Filmes',
   /** The Séries de TV (#531): the switch, the count and the grid. */
   kinds: 'Filmes ou séries',
   shows: 'Séries',
   showCount: (n: number) => (n === 1 ? '1 série' : `${thousands(n)} séries`),
   moreShows: 'Mais séries',
-  showsEmpty: 'Nenhuma série com esses filtros.',
+  showsEmpty: 'Nenhuma série com esses filtros',
+  showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',
-  /** The phone's button that opens the filters, with how many are on. */
-  filtersOn: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),
-  close: 'Fechar',
   apply: 'Aplicar filtros',
   clear: 'Tirar os filtros',
   any: 'Todos',
@@ -47,7 +49,7 @@ export const GALLERY = {
       ? `${thousands(n / 1000)} mil ou mais`
       : `${thousands(n)} ou mais`,
   /** The editorial shelves (#658): a row of links, and their filters. */
-  shelves: 'Prateleiras',
+  shelves: 'Destaques',
   curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
@@ -68,7 +70,8 @@ export const GALLERY = {
   looked: (n: number, sort: 'votos' | 'nota' | 'ano' | 'titulo') =>
     `Procurei nos ${thousands(n)} ${LOOKED_IN[sort]} com esses filtros`,
   lookMore: 'Procurar mais',
-  emptySoFar: 'Nenhum filme nesses serviços até aqui.',
+  emptySoFar: 'Nenhum filme nesses serviços até aqui',
+  emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
   sort: 'Ordem',
   sorts: {
     votos: 'Mais votados',
@@ -104,18 +107,18 @@ export const GALLERY = {
   onImported: (service: string) => `Na sua lista do ${service}`,
   removeAt: (service: string) => `Para tirar, tire no ${service}.`,
   listRefusals: {
-    pedido: 'Não deu para gravar: o pedido chegou incompleto.',
-    alvo: 'Este filme não está no Catálogo. Nada foi gravado.',
+    pedido: 'Não deu para salvar: o pedido chegou incompleto.',
+    alvo: 'Este filme não está no Catálogo. Nada foi salvo.',
     importado:
-      'Este filme está numa lista importada: tire-o no serviço de onde ela veio.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para gravar: algo deu errado do nosso lado.',
+      'Este filme está numa lista importada. Tire-o no serviço de onde ela veio.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   },
   seenRefusals: {
-    pedido: 'Não deu para gravar: a nota chegou incompleta.',
-    alvo: 'Este filme não está no Catálogo. Nada foi gravado.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para gravar: algo deu errado do nosso lado.',
+    pedido: 'Não deu para salvar: a nota chegou incompleta.',
+    alvo: 'Este filme não está no Catálogo. Nada foi salvo.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   },
   /** The menu's Indicação (#567): one row per open Session, or a new one
    * like the film. */
@@ -128,16 +131,17 @@ export const GALLERY = {
   nominated: {
     entrou: (title: string) => `${title} entrou na Sessão.`,
     'na-lista': (title: string) =>
-      `${title} já estava na lista da Sessão; agora diz que você indicou.`,
+      `${title} já estava na Sessão. Agora diz que você indicou.`,
   },
   nominateRefused: (reason: string) => `Não entrou: ${reason}.`,
   nominateFailures: {
     pedido: 'Não deu para indicar: o pedido chegou incompleto.',
     sessao: 'Esta Sessão não está mais aberta para você indicar.',
     indisponivel: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para indicar: algo deu errado do nosso lado.',
+    falha: 'Não deu para indicar. O erro ficou registrado.',
   },
-  empty: 'Nenhum filme com esses filtros.',
-  unavailable: 'A Galeria não abriu agora.',
+  empty: 'Nenhum filme com esses filtros',
+  emptyHint: 'Tire um filtro, ou todos para ver o Catálogo inteiro.',
+  unavailable: 'Não deu para abrir a Galeria agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',
 } as const

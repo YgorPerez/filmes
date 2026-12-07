@@ -53,11 +53,23 @@ const decodeFilm = Schema.decodeUnknownEffect(FilmRow)
 
 /** The Candidates of one kind (films when absent; a list never mixes
  * them, #512), by id in id order. A title with no IMDb rating is not cut by
- * the rating; in the real Catálogo every one has one. */
+ * the rating; in the real Catálogo every one has one. Read from the
+ * Catálogo alone, so once per database file (`Connection.memo`, #1059):
+ * every Recomendação and Quem já viu? starts here. */
 export const chooseCandidates = (
   db: Connection,
   weights: Pick<Weights, 'catalog'>,
   kind: TitleKind = 'film',
+): Effect.Effect<ReadonlyMap<string, Candidate>, SqliteError> =>
+  db.memo(
+    `candidates:${kind}:${weights.catalog.min_votes}:${weights.catalog.min_imdb_rating}`,
+    readCandidates(db, weights, kind),
+  )
+
+const readCandidates = (
+  db: Connection,
+  weights: Pick<Weights, 'catalog'>,
+  kind: TitleKind,
 ): Effect.Effect<ReadonlyMap<string, Candidate>, SqliteError> =>
   Effect.gen(function* () {
     const rows = yield* Effect.orDie(

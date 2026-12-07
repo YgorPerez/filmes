@@ -1,4 +1,4 @@
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 
 // The 16px arrow at the end of a row that leads to another page (DESIGN.md,
 // Prateleira de navegação), drawn, in `ink-2`.

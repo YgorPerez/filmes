@@ -44,7 +44,7 @@ import {
 } from './billboard-panel'
 import { BILLBOARD, titleKind } from './billboard.copy'
 import { BillboardKind, useTitleKind } from './billboard-kind'
-import { ShelfLabel } from './kit/shelf-label'
+import { ShelfLabel } from './session-marks'
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
 // the request on the shelf label, the legend, what left the previous
@@ -85,6 +85,9 @@ type Props = {
   /** The code typed on `/participar` instead of the link (#646), shown
    * with the QR. */
   joinCode?: string | null
+  /** Only the Dono is in the Session: the way in is one quiet "Chamar
+   * alguém" instead of the group's QR, Compartilhar and code (#1037). */
+  solo?: boolean
   /** False when the page put the "?" of the Forças beside its title
    * (#934). */
   legend?: boolean
@@ -171,6 +174,7 @@ function useQrDialog(
   billboard: BillboardModel,
   url: string | null | undefined,
   code: string | null | undefined,
+  solo: boolean,
 ): ReactNode {
   const [open, setOpen] = useState(false)
   if (!url || !billboard.open) return null
@@ -178,6 +182,7 @@ function useQrDialog(
     <SessionQr
       url={url}
       code={code ?? null}
+      solo={solo}
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
@@ -217,13 +222,14 @@ function useBillboard({
   post,
   sessionLink,
   joinCode,
+  solo = false,
 }: Props) {
   const { message, setMessage, marks, change, canKeep } = useReplyMarks(
     billboard,
     sent,
   )
   const text = replyText(billboard, marks)
-  const qr = useQrDialog(billboard, sessionLink, joinCode)
+  const qr = useQrDialog(billboard, sessionLink, joinCode, solo)
   const panel = usePanelFold(marks)
   return {
     panel,
@@ -397,15 +403,19 @@ function PageTop({
     <>
       <div className="flex flex-col gap-xs">
         {/* One row (#934): the films come first on a phone's screen. */}
-        <div className="flex items-start justify-between gap-md">
-          {request && <BillboardRequest billboard={billboard} />}
-          {(qr || legend) && (
-            <div className="flex shrink-0 items-center gap-sm">
-              {qr}
-              {legend && <Legend />}
-            </div>
-          )}
-        </div>
+        {(request || legend) && (
+          <div className="flex items-start justify-between gap-md">
+            {request && <BillboardRequest billboard={billboard} />}
+            {legend && (
+              <div className="flex shrink-0 items-center gap-sm">
+                <Legend />
+              </div>
+            )}
+          </div>
+        )}
+        {/* The way in, a line of its own: the code and Compartilhar do
+            not fit beside the request on a phone (#1037). */}
+        {qr}
         {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && <Dropped billboard={billboard} />}
@@ -439,7 +449,7 @@ function Shelf({
   return (
     <>
       {empty && (
-        <p className="text-ink-2">{BILLBOARD.empty(titleKind(billboard))}</p>
+        <p className="text-fg-2">{BILLBOARD.empty(titleKind(billboard))}</p>
       )}
       {replying && (
         <>
@@ -632,7 +642,7 @@ function Section({
     <section aria-labelledby={id} className="flex flex-col gap-lg">
       <h2
         id={id}
-        className={`scroll-mt-24 border-l-4 pl-sm font-display text-page-title text-balance ${bet ? 'border-stamp text-stamp' : 'border-ink text-ink'}`}
+        className={`scroll-mt-24 text-title-l text-balance font-stretch-semi-condensed ${bet ? 'text-mark-ink' : 'text-fg'}`}
       >
         {section.again
           ? BILLBOARD.section.again(section.title, section.kind)
@@ -690,15 +700,13 @@ function SharedLines({
   const kind = useTitleKind()
   return (
     <div className="flex flex-col gap-xs pl-md">
-      <p className="font-display text-label text-ink-2 uppercase">
-        {BILLBOARD.shared}
-      </p>
+      <p className="text-control-s text-fg-2 uppercase">{BILLBOARD.shared}</p>
       <ul aria-label={BILLBOARD.shared} className="flex flex-col gap-2.25">
         {lines.map((line) => (
           <EvidenceLine key={lineKey(line)} line={line} people={known} />
         ))}
         {nobody.length > 0 && (
-          <li className="text-evidence text-ink-2">
+          <li className="text-body-m text-fg-2">
             {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}
           </li>
         )}

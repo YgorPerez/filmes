@@ -22,6 +22,7 @@ export const CURATED_LISTS_TABLE = 'curated_lists'
 
 export const curatedLists: Signal = {
   module: 'listas_curadas',
+  acclaim: true,
   forFilm: (round) =>
     Effect.gen(function* () {
       const weights = round.weights.curated_lists

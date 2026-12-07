@@ -114,4 +114,26 @@ describe('browse_catalog', () => {
     assert.ok(seen.total > 0)
     assert.equal(unseen.total + seen.total, all.total)
   })
+
+  test('include and exclude take names, as the single fields do (#988)', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const all = await c.ok('browse_catalog', { limit: 60 })
+    const portugal = await c.ok('browse_catalog', { country: 'portugal' })
+    const withoutPortugal = await c.ok('browse_catalog', {
+      exclude: { countries: ['portugal'] },
+      limit: 60,
+    })
+    const both = await c.ok('browse_catalog', {
+      include: { countries: ['Portugal'], genres: ['romance'] },
+    })
+    const unknown = await c.error('browse_catalog', {
+      exclude: { genres: ['Nada Disso'] },
+    })
+
+    assert.equal(withoutPortugal.total, all.total - portugal.total)
+    assert.ok(!ids(withoutPortugal).includes('tt9000102'))
+    assert.deepEqual(ids(both), ['tt9000102'])
+    assert.equal(unknown.error.code, 'invalid_usage')
+  })
 })

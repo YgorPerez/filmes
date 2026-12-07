@@ -16,18 +16,24 @@ export function ActionPost({
   className,
   submitClassName,
   primary = false,
+  label,
   children,
 }: {
-  action: 'avaliar' | 'enviar'
+  action: 'avaliar' | 'repetir' | 'enviar'
   className?: string
   submitClassName?: string
   /** The page's orange button (the push's retry while pushes fail). */
   primary?: boolean
+  /** The button's words, when not the action's own. */
+  label?: string
   children?: ReactNode
 }) {
-  const { evaluation, push } = OPERATIONS
-  const label = action === 'avaliar' ? evaluation.run : push.retry
-  const pending = action === 'avaliar' ? evaluation.running : push.sending
+  const { evaluation, replay, push } = OPERATIONS
+  const [run, pending] = {
+    avaliar: [evaluation.run, evaluation.running],
+    repetir: [replay.run, replay.sending],
+    enviar: [push.retry, push.sending],
+  }[action]
   return (
     <PostForm action="/operacoes/acao" className={className}>
       {(sending) => (
@@ -39,7 +45,7 @@ export function ActionPost({
             className={submitClassName}
             disabled={sending}
           >
-            {sending ? pending : label}
+            {sending ? pending : (label ?? run)}
           </Submit>
         </>
       )}

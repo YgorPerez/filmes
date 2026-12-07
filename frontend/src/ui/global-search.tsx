@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { useHydrated } from './kit/fetch-form'
 import { searchCatalog, type SearchAnswer } from './kit/film-search'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { useLiveSearch } from './kit/live-search'
 import { forgetRecent, readRecent, remember } from './recent-searches'
 import {
@@ -16,16 +16,19 @@ import {
   nameItem,
   queryItem,
   searchPath,
+  showItem,
+  showsFirst,
   type SearchItem,
 } from './search-items'
 import { SEARCH } from './search.copy'
 import { useSearchCovers } from './kit/search-covers'
 import { SearchResultRow } from './search-result-row'
 
-// The search box of the top bar (#476), on every Dono page. Before the
+// The Catálogo search box (#476), at the top of Explorar (#987). Before the
 // JavaScript, a GET form to `/buscar?q=`. With it, a combobox (ARIA 1.2,
 // list autocomplete): as the Dono types, the list under it offers the
-// films and the people of the Catálogo, and last the results page. The
+// films, the Séries de TV and the people of the Catálogo, and last the
+// results page. The
 // arrows walk it, Enter goes to the option walked to (or to the results
 // page with none), Esc closes it; a tap on an option goes there. "/"
 // anywhere outside a field brings the box. Focused and empty, the list is
@@ -33,17 +36,23 @@ import { SearchResultRow } from './search-result-row'
 // "Limpar".
 
 const FILMS = 5
+const SHOWS = 3
 const NAMES = 3
 
 const searchAll = (text: string) => searchCatalog(text, 'all')
 const assign = (href: string) => window.location.assign(href)
 
-/** The list's options: the films, the people, then the results page. */
+/** The list's options: the films and the Séries de TV (#1042), the
+ * people, then the results page. */
 const optionsOf = (answer: SearchAnswer | null): SearchItem[] => {
   if (!answer || !('found' in answer)) return []
-  const { films, people, query } = answer.found
+  const { films, shows, people, query } = answer.found
+  const filmItems = films.slice(0, FILMS).map(filmItem)
+  const showItems = shows.slice(0, SHOWS).map(showItem)
   return [
-    ...films.slice(0, FILMS).map(filmItem),
+    ...(showsFirst(answer.found)
+      ? [...showItems, ...filmItems]
+      : [...filmItems, ...showItems]),
     ...people.slice(0, NAMES).map(nameItem),
     {
       key: 'all',
@@ -145,9 +154,9 @@ export function GlobalSearch({
       action="/buscar"
       role="search"
       aria-label={SEARCH.label}
-      className="relative min-w-0 flex-1 min-[900px]:ml-auto min-[900px]:max-w-[360px]"
+      className="relative w-full font-ui"
     >
-      <span className="pointer-events-none absolute top-1/2 left-md -translate-y-1/2 text-case-ink-2">
+      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-2">
         <Icon name="search" className="size-[18px]" />
       </span>
       <input
@@ -180,7 +189,7 @@ export function GlobalSearch({
         }}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        className="min-h-[40px] w-full rounded-field border border-case-ink-2/50 bg-case py-xs pr-md pl-10 text-body text-case-ink placeholder:text-case-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus [&::-webkit-search-cancel-button]:hidden"
+        className="min-h-12 w-full rounded-md border-(length:--border-width-stroke) border-transparent bg-sunken pr-3.5 pl-10 text-body-m text-fg placeholder:text-fg-2 focus:border-brand-ink focus:outline-none [&::-webkit-search-cancel-button]:hidden"
       />
       <Popup
         id={list}
@@ -195,9 +204,9 @@ export function GlobalSearch({
 }
 
 /** Under the box, on its left edge and its width (#921: it opened to the
- * left of it); on a phone, the bar's width under the bar. */
+ * left of it). */
 const POPUP =
-  'absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-card border border-rule bg-surface text-ink max-[899px]:fixed max-[899px]:inset-x-2xl max-[899px]:top-[60px]'
+  'absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-md border border-line bg-raised text-fg'
 
 /** What opens under the box: the suggestions, or, with `clear`, the
  * recent ones under a title with "Limpar". The mouse down keeps the focus

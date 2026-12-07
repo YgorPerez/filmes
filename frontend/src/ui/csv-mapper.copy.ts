@@ -14,7 +14,7 @@ export const CSV_MAPPER = {
   picker: {
     pick: 'Escolher o CSV',
     none: 'Nenhum arquivo escolhido',
-    change: 'Toque para trocar',
+    change: 'Trocar o arquivo',
   },
   kind: 'O que o arquivo tem',
   kinds: {
@@ -69,5 +69,5 @@ export const CSV_MAPPER = {
   date: shortDate,
   submit: 'Importar',
   busy: 'Importando…',
-  changed: 'Mudou o mapeamento: veja a prévia de novo antes de importar.',
+  changed: 'O mapeamento mudou. Veja a prévia de novo antes de importar.',
 }

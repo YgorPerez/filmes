@@ -12,6 +12,8 @@ import type {
   EvaluationPanel,
   EvaluationSummary,
   OperationsPage,
+  ReplayAnswer,
+  ReplayJob,
 } from '#/platform/operations'
 
 export const PUSH_OK: PushStatus = {
@@ -107,7 +109,7 @@ path:
     cast: 0.5
     director: 1
 utility:
-  maxEvidence: 5
+  decay: 0.8
 \`\`\`
 
 ## Versões dos dados
@@ -265,7 +267,7 @@ export const PAGE: OperationsPage = {
   push: PUSH_OK,
   evaluation: IDLE,
   consult: null,
-  replay: null,
+  replay: { state: 'idle' },
   schema: SCHEMA,
   notifications: NOTIFICATIONS_RUN,
 }
@@ -305,3 +307,22 @@ export const REPLAY: SessionsReplay = {
 
 /** The evaluation's next read: the run never ends in a story. */
 export const pending = () => new Promise<EvaluationPanel>(() => {})
+
+/** The replay's next read: the run never ends in a story. */
+export const pendingReplay = () => new Promise<ReplayJob>(() => {})
+
+/** A replay that finished with `result` (#1032). */
+export const replayDone = (result: ReplayAnswer): ReplayJob => ({
+  state: 'done',
+  by: 'Bruno',
+  startedAt: '2026-12-07T14:25:00.000Z',
+  finishedAt: '2026-12-07T14:27:00.000Z',
+  result,
+})
+
+/** A replay in the admin worker (#1032). */
+export const REPLAY_RUNNING: ReplayJob = {
+  state: 'running',
+  by: 'Bruno',
+  startedAt: '2026-12-07T14:25:00.000Z',
+}

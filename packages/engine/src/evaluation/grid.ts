@@ -3,7 +3,7 @@
 // The multipliers vary together (a product). The path weights vary one at a
 // time: with five predicates the full product would give 243 sets of path
 // weights for each set of multipliers, and the grid would stop being small.
-// The N of the strongest-Evidence cut (`[utility] max_evidence`) varies on
+// The diminishing return of the Evidence (`[utility] decay`, #997) varies on
 // its own, with the rest as the config has it (#57), and so does the
 // half-life of the Decaimento (`[rating_decay] half_life_years`, #173).
 //
@@ -18,7 +18,8 @@ import type { Weights } from '../runtime/Weights.ts'
 import { LINK_PREDICATE } from '../sqlite/vocabulary.ts'
 import type { Measures } from './offline.ts'
 
-const MAX_EVIDENCE = [3, 5, 8, 10] as const
+/** The decays of the diminishing return tried (#997). */
+const DECAY = [0.5, 0.7, 0.8, 0.9] as const
 
 /** The Decaimento half-lives tried, in years (#173). */
 const HALF_LIFE_YEARS = [2.5, 5, 10, 20] as const
@@ -55,7 +56,7 @@ export const gridSpace = (weights: Weights): GridSpace => ({
   'strength.multiplier': new Map(
     STRENGTHS.map((s) => [s, variations(weights.strength.multiplier[s])]),
   ),
-  utility: new Map([['max_evidence', MAX_EVIDENCE]]),
+  utility: new Map([['decay', DECAY]]),
   rating_decay: new Map([['half_life_years', HALF_LIFE_YEARS]]),
 })
 
@@ -134,9 +135,9 @@ export const combinations = (weights: Weights, space: GridSpace): Weights[] => {
       const pathsChanged = Object.entries(config.path.weight).filter(
         ([link, value]) => value !== weights.path.weight[link],
       ).length
-      // The cut's N and the half-life each vary alone.
+      // The decay and the half-life each vary alone.
       const aloneChanged =
-        Number(config.utility.max_evidence !== weights.utility.max_evidence) +
+        Number(config.utility.decay !== weights.utility.decay) +
         Number(
           config.rating_decay.half_life_years !==
             weights.rating_decay.half_life_years,
@@ -174,7 +175,7 @@ export interface GridEntry {
   readonly weights: {
     readonly 'path.weight': Readonly<Record<string, number>>
     readonly 'strength.multiplier': Weights['strength']['multiplier']
-    readonly utility: { readonly max_evidence: number }
+    readonly utility: { readonly decay: number }
     readonly rating_decay: { readonly half_life_years: number }
   }
   readonly recall50: number | null
@@ -199,7 +200,7 @@ const entry = (
   weights: {
     'path.weight': config.path.weight,
     'strength.multiplier': config.strength.multiplier,
-    utility: { max_evidence: config.utility.max_evidence },
+    utility: { decay: config.utility.decay },
     rating_decay: {
       half_life_years: config.rating_decay.half_life_years,
     },

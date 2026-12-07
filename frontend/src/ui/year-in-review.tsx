@@ -6,27 +6,33 @@ import type {
   YearInReview,
   YearStory,
 } from '@filmes/engine'
-import { statsPath, yearInReviewPath, type StatsKind } from '#/content/paths'
+import {
+  publicYearInReviewImagePath,
+  statsPath,
+  yearInReviewPath,
+  type StatsKind,
+} from '#/content/paths'
 import type {
   YearInReviewPage,
   YearInReviewSoon,
 } from '#/platform/year-in-review'
 import { shortDate } from './dates'
-import { ImportsFrame } from './imports'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button-class'
 import { FilmCover } from './kit/film-cover'
-import { PageHead } from './kit/page-head'
-import { Slip } from './kit/slip'
+import { Screen } from './ds/screen'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './person-parts'
 import { hasShows } from './stats-kinds'
 import { StatsKindTabs } from './stats-tabs'
 import { STATS } from './stats.copy'
 import { YEAR_IN_REVIEW } from './year-in-review.copy'
+import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
+import { YearInReviewShare } from './year-in-review-share'
 
 // A Pessoa's Retrospectiva (#624, map #586), at
 // `/pessoas/<slug>/retrospectiva/<ano>`: her year as a story read top to
-// bottom in one narrow column, the poster as its image (DESIGN.md, Fita):
+// bottom in the page's column (#1044: a narrower one sat off the title), the poster as its image (DESIGN.md, Fita):
 // the numbers, the first film, the milestones, her top 5, who appeared
 // most, the year in numbers, her Sessions, and the last film. Her Perfil
 // (#627) tells the same story without her Sessions. "Filmes / Séries /
@@ -57,14 +63,11 @@ export function YearInReviewScreen({
 }) {
   const name = page?.name ?? slug
   return (
-    <ImportsFrame
-      back={YEAR_IN_REVIEW.back}
-      backTo={statsPath(slug, null, kind)}
+    <Screen
+      title={YEAR_IN_REVIEW.title(own, name, year)}
+      lead={YEAR_IN_REVIEW.lead(own, name, year)}
+      back={{ href: statsPath(slug, null, kind), label: YEAR_IN_REVIEW.back }}
     >
-      <PageHead
-        title={YEAR_IN_REVIEW.title(own, name, year)}
-        lead={YEAR_IN_REVIEW.lead(own, name, year)}
-      />
       {page === null ? (
         <Alert>{YEAR_IN_REVIEW.unavailable}</Alert>
       ) : 'soon' in page ? (
@@ -83,9 +86,19 @@ export function YearInReviewScreen({
               ? YEAR_IN_REVIEW.shows.empty(own, name, year)
               : YEAR_IN_REVIEW.empty(own, name, year)
           }
-        />
+        >
+          {/* Her own story's image to share, as on her Perfil (#1044):
+              the Perfil's image, which she always sees. */}
+          {own && (
+            <YearInReviewShare
+              href={publicYearInReviewImagePath(slug, year, 'story')}
+              fileName={YEAR_IN_REVIEW_CARD.share.fileName(slug, year)}
+              title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
+            />
+          )}
+        </ReviewBody>
       )}
-    </ImportsFrame>
+    </Screen>
   )
 }
 
@@ -109,7 +122,10 @@ export function ReviewSoon({
       <h2 className="text-title text-ink">{text.title}</h2>
       <p className="text-ink-2">{text.body}</p>
       {statsHref !== undefined && text.link !== undefined && (
-        <a href={statsHref} className={buttonVariants({ variant: 'link' })}>
+        <a
+          href={statsHref}
+          className={buttonClass({ variant: 'quiet', className: 'self-start' })}
+        >
           {text.link} →
         </a>
       )}
@@ -172,7 +188,7 @@ function YearStoryView({
 }) {
   if (kind === 'shows')
     return (
-      <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2xl">
+      <div className="flex w-full flex-col gap-2xl">
         <ShowsChapter shows={review.shows} />
       </div>
     )
@@ -197,7 +213,7 @@ function FilmsStory({
 }) {
   const copy = YEAR_IN_REVIEW
   return (
-    <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2xl">
+    <div className="flex w-full flex-col gap-2xl">
       <Tiles totals={review.totals} />
       {review.first && (
         <Chapter id="primeiro" title={copy.first}>
@@ -251,9 +267,9 @@ function Chapter({
   children: React.ReactNode
 }) {
   return (
-    <Slip id={id} title={title}>
+    <Panel id={id} title={title}>
       {children}
-    </Slip>
+    </Panel>
   )
 }
 

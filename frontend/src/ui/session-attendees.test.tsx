@@ -86,7 +86,9 @@ describe('the Presentes and the rating mode (#571)', () => {
     expect(
       screen.getByRole('link', { name: SESSIONS.form.ratingModeOwnLabel }),
     ).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: /Mais alguém/ })).toBeNull()
+    expect(
+      screen.queryByRole('textbox', { name: /Vai ver com alguém/ }),
+    ).toBeNull()
   })
 })
 

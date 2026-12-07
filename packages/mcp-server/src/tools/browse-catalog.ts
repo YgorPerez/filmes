@@ -6,41 +6,12 @@ import {
   BROWSE_SORTS,
   browseCatalog,
   browseOptions,
-  type BrowseOption,
   type BrowseOptions,
   type BrowseRequest,
 } from '@filmes/engine'
 import { z } from 'zod'
-import {
-  asRequestOwner,
-  defineTool,
-  invalidUsage,
-  personName,
-} from '../tool.ts'
-
-/** Lowercase, without accents: "Ficção Cientifica" finds "Ficção científica". */
-const fold = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .trim()
-    .toLowerCase()
-
-/** The option's id for `name`, its Portuguese label or its id, or a refusal
- * that says which names the Catálogo has. */
-function idOf(
-  options: ReadonlyArray<BrowseOption>,
-  name: string,
-  what: string,
-): Effect.Effect<string, unknown> {
-  const wanted = fold(name)
-  const found = options.find(
-    (option) => fold(option.id) === wanted || fold(option.label) === wanted,
-  )
-  if (found !== undefined) return Effect.succeed(found.id)
-  const known = options.map((option) => option.label).join(', ')
-  return invalidUsage(`${what} "${name}" não está no Catálogo; há: ${known}`)
-}
+import { idOf, listFilterInput, resolveListFilters } from '../list-filters.ts'
+import { asRequestOwner, defineTool, personName } from '../tool.ts'
 
 interface Named {
   readonly genres?: ReadonlyArray<string> | undefined
@@ -86,6 +57,9 @@ export default defineTool({
     'Gênero, país e idioma vão pelo nome em português ("Terror", "França", "francês") ou pelo ID (o gênero do IMDb, ' +
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
     'As prateleiras (Criterion, Palma de Ouro, "os 250 de maior nota") são filtros: `curatedList`, `award` e `topRated`. ' +
+    '`include` e `exclude` levam listas de valores de cada filtro (gênero, Clima, tag, país, idioma, década, serviço de streaming, prêmio, ' +
+    'lista curada, pessoa): `include` fica com o filme de um dos valores de cada campo (OU dentro do campo, E entre campos, junto com os ' +
+    'campos de um valor só acima), e `exclude` tira o filme com qualquer um dos valores ("terror ou suspense, sem os anos 80, fora da Netflix"). ' +
     'Devolve uma página: `films` ({id tt..., title, year, runtime, rating, votes, genres}), `total` (quantos passam ' +
     'nos filtros) e `next`, o cursor da página seguinte (null na última), que vai em `cursor` com os mesmos filtros e ' +
     'a mesma ordem. Serve a qualquer Dono; não grava nada.',
@@ -149,6 +123,12 @@ export default defineTool({
       .describe(
         'true: só os 250 de maior nota no IMDb do Catálogo, entre os filmes com 25.000 votos ou mais; com sort rating, em ordem',
       ),
+    include: listFilterInput
+      .optional()
+      .describe('os valores a incluir: o filme de um deles em cada campo'),
+    exclude: listFilterInput
+      .optional()
+      .describe('os valores a excluir: sai o filme com qualquer um deles'),
     sort: z
       .enum(BROWSE_SORTS)
       .optional()
@@ -170,7 +150,7 @@ export default defineTool({
       .optional()
       .describe('o `next` da página anterior'),
   }),
-  run: ({ genres, country, language, ...rest }) =>
+  run: ({ genres, country, language, include, exclude, ...rest }) =>
     asRequestOwner(
       Effect.gen(function* () {
         const named = { genres, country, language }
@@ -185,6 +165,7 @@ export default defineTool({
             Object.entries(rest).filter(([, value]) => value !== undefined),
           ) as BrowseRequest),
           ...resolved,
+          ...(yield* resolveListFilters({ include, exclude })),
         }
         return yield* browseCatalog(request)
       }),

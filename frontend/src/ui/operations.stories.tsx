@@ -4,12 +4,18 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { Operations } from './operations'
 import { OPERATIONS } from './operations.copy'
-import { CONSULT, PAGE, PUSH_FAILING, pending } from './operations.fixture'
+import {
+  CONSULT,
+  PAGE,
+  PUSH_FAILING,
+  pending,
+  pendingReplay,
+} from './operations.fixture'
 
 const meta = {
   component: Operations,
   parameters: { layout: 'fullscreen' },
-  args: { page: PAGE, readEvaluation: pending },
+  args: { page: PAGE, readEvaluation: pending, readReplay: pendingReplay },
 } satisfies Meta<typeof Operations>
 
 export default meta

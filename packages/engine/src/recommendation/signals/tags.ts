@@ -13,6 +13,7 @@
 // those IMDb genres, or with none loaded; its genre line is not gated.
 
 import { Effect } from 'effect'
+import { labelAsIs, portugueseLabelSql } from '../../catalog/genre-label.ts'
 import { compareTuple, type PyOrderable } from '../../compat/compare.ts'
 import { truncate2 } from '../../compat/number.ts'
 import { makeEvidence, type Evidence } from '../../evidence/Evidence.ts'
@@ -77,7 +78,8 @@ const genreGate = (alias: string, genres: ReadonlyArray<string> = []) =>
 const tagLine = (
   query: TagQuery,
   row: Row,
-  line: Pick<Evidence, 'strength' | 'kind' | 'text'>,
+  line: Pick<Evidence, 'strength' | 'kind' | 'text'> &
+    Partial<Pick<Evidence, 'shown'>>,
 ): Evidence =>
   makeEvidence({
     person: null,
@@ -174,22 +176,30 @@ const modelTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
 const genreLines = (query: TagQuery, genres: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     for (const row of yield* query.round.db.all(
-      `SELECT a.filme_id, a.fato_id, a.fonte, a.data, e.rotulo FROM arestas a
+      `SELECT a.filme_id, a.fato_id, a.fonte, a.data, e.rotulo,
+              ${portugueseLabelSql('e')} AS rotulo_pt FROM arestas a
          JOIN entidades e ON e.id = a.entidade_id
          WHERE a.predicado = 'genero' AND a.entidade_id IN (${marks(genres)})
            AND +a.filme_id IN (SELECT value FROM json_each(?))
          ORDER BY a.filme_id, e.rotulo`,
       ...genres,
       query.candidates,
-    ))
+    )) {
+      const label = (query.round.genreLabel ?? labelAsIs)(
+        text(row, 'rotulo'),
+        num(row, 'rotulo_pt') === 1,
+      )
       query.consider(
         tagLine(query, row, {
           strength: moodGenreStrength(),
           kind: 'metadata',
-          text: `${query.label}: do gênero ${text(row, 'rotulo')}`,
+          text: `${query.label}: do gênero ${label ?? text(row, 'rotulo')}`,
+          // A genre with no Portuguese words still pulls, with no line.
+          ...(label === null && { shown: false }),
         }),
         [0, 0, text(row, 'rotulo')],
       )
+    }
   })
 
 /** Candidate → the strongest Evidence among the given tags and genres. */

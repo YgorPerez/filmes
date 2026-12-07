@@ -9,14 +9,15 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './session-marks'
+import { APP_PICK } from './session-marks.copy'
 import {
   LinkFilms,
   LinkHeader,
   LinkPicker,
   LinkUnavailable,
 } from './session-link'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { PARTICIPATION } from './session-link.copy'
 import { PEOPLE, VIEW, VOTED } from './session-link.fixture'
 import { VOTES } from './session-votes.copy'
@@ -126,7 +127,7 @@ it('before any Voto, lists the films and asks for every Voto', () => {
   const no = within(rule).getByText(VOTES.rule.no)
   expect(no.className).toContain('font-bold')
   expect(no.className).not.toContain('border')
-  expect(no.querySelector('.bg-sticker-pink')).not.toBeNull()
+  expect(no.querySelector('.bg-brand-tint')).not.toBeNull()
 })
 
 it('after her Votos, says she is done; the newcomer is an optional extra (#939)', () => {
@@ -231,7 +232,9 @@ it('counts the list shown, says when an Indicação added one and labels the req
     />,
   )
   expect(screen.getByText(PARTICIPATION.lead(3, 1))).toBeTruthy()
-  expect(PARTICIPATION.lead(3, 1)).toMatch(/^Os 3 da noite: 2 que/u)
+  expect(PARTICIPATION.lead(3, 1)).toMatch(
+    /^Os 3 filmes da noite: 2 recomendados/u,
+  )
   expect(screen.getByText('nada triste')).toBeTruthy()
   expect(screen.queryByText('nota 8+ no IMDb')).toBeNull()
 })
@@ -325,8 +328,19 @@ it('suggests tonight’s film once everyone voted (#398)', () => {
   expect(screen.getByRole('heading', { name: 'Hoje é este?' })).toBeTruthy()
   const reason = '1º na ordem do grupo · Porque você gosta de Rui Tavares'
   expect(screen.getByText(reason)).toBeTruthy()
-  expect(screen.getByText('Um Dono entre os Presentes confirma.')).toBeTruthy()
+  expect(screen.getByText('Quem abriu a Sessão confirma.')).toBeTruthy()
   expect(link(VOTES.revote)).toBeTruthy()
+})
+
+it('says one film’s link in the singular (#1043)', () => {
+  const view = {
+    ...VOTED,
+    tonight: { ...TONIGHT_FILM, reason: 'Ligados a Eric Stoltz' },
+  }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(
+    screen.getByText('1º na ordem do grupo · Ligado a Eric Stoltz'),
+  ).toBeTruthy()
 })
 
 it('closes the Votos once a Dono confirmed tonight’s film (#398)', () => {
@@ -341,7 +355,7 @@ it('names the film every Presente said yes to (#647)', () => {
   const view = { ...VOTED, allYes: ['tt9000701'] }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
   expect(screen.getByText('Todos toparam Noite de Estreia')).toBeTruthy()
-  expect(screen.getByText('Um Dono entre os Presentes confirma.')).toBeTruthy()
+  expect(screen.getByText('Quem abriu a Sessão confirma.')).toBeTruthy()
 })
 
 it('the Dono who opened the Session confirms Todos toparam from the link (#647)', () => {
@@ -353,4 +367,37 @@ it('the Dono who opened the Session confirms Todos toparam from the link (#647)'
   expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara-quim/hoje')
   const film = form.querySelector('input[name=filme]') as HTMLInputElement
   expect(film.value).toBe('tt9000701')
+})
+
+it('says Todos toparam and Hoje é este in one card when they name the same film (#1036)', () => {
+  const view = {
+    ...VOTED,
+    selected: PEOPLE[0]!,
+    allYes: ['tt9000701'],
+    tonight: { ...TONIGHT_FILM, film: 'tt9000701', title: 'Noite de Estreia' },
+  }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.queryByText('Todos toparam Noite de Estreia')).toBeNull()
+  const card = screen.getByRole('region', {
+    name: 'Todos toparam: hoje é este?',
+  })
+  expect(
+    within(card).getAllByRole('button', { name: 'Confirmar' }),
+  ).toHaveLength(1)
+  expect(screen.queryByText('Um Dono entre os Presentes confirma.')).toBeNull()
+})
+
+it('seals the film the app would have put first, and says why (#1001)', () => {
+  const films = VOTED.films.map((f, i) =>
+    i === 1 ? { ...f, appPick: true as const } : f,
+  )
+  render(
+    <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
+  )
+  const rows = within(
+    screen.getByRole('list', { name: PARTICIPATION.films }),
+  ).getAllByRole('listitem')
+  expect(within(rows[1]!).getByText(APP_PICK.seal)).toBeTruthy()
+  expect(within(rows[1]!).getByText(APP_PICK.hint)).toBeTruthy()
+  expect(within(rows[0]!).queryByText(APP_PICK.seal)).toBeNull()
 })

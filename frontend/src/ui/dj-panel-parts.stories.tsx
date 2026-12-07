@@ -1,14 +1,14 @@
 // The Painel's sliders as the Cartaz and the Casa's Padrões show them too
 // (#495, #933): words only, the ends' words whole and the default marked
-// where its step sits, the same on a slider whose default is an end.
+// where its step sits.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, within } from 'storybook/test'
 import { DjSummary, SliderRow } from './dj-panel-parts'
 import { DJ_PANEL } from './dj-panel.copy'
-import { ERA, POPULARITY, VARIETY } from './dj-panel.fixture'
+import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
 
-const SLIDERS = [POPULARITY, ERA, VARIETY]
+const SLIDERS = [POPULARITY, ERA, DISCOVERY]
 
 /** The sliders and the Cartaz's line, the steps held here. */
 function Sliders({ panel }: { panel?: Record<string, number> }) {
@@ -42,7 +42,7 @@ export const AtDefault: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('slider', { name: 'Parecidos entre si ou Variados' }),
+      canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
     ).toHaveAttribute('aria-valuetext', `Tanto faz, ${DJ_PANEL.defaultStep}`)
     await expect(canvas.queryByText(/[+−]\d/u)).toBeNull()
   },
@@ -52,12 +52,12 @@ export const AtDefault: Story = {
  * runs from the default's step to the chosen one, not from the left
  * (#971). */
 export const Moved: Story = {
-  args: { panel: { popularity: 5, era: 1, variety: 3 } },
+  args: { panel: { popularity: 5, era: 1, discovery: 4 } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByRole('link', { name: /^Painel:/u }),
-    ).toHaveTextContent('Painel: Bem desconhecido · Bem novo · Variados')
+    ).toHaveTextContent('Painel: Bem desconhecido · Bem novo · 40% de apostas')
     const fill = (name: string) => {
       const { style } = canvas.getByRole('slider', { name })
       return [

@@ -3,7 +3,7 @@
 // with the films where the two agree and diverge most.
 import type { Compatibility, CompatibilityFilm } from '@filmes/engine'
 import { comparePath, personPath } from '#/content/paths'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { Meta } from './person-parts'
 import { COMPATIBILITY } from './person-compatibility.copy'
 
@@ -25,7 +25,7 @@ export function CompatibilitySection({
   const own = person === viewer
   const said = own ? null : name
   return (
-    <Slip
+    <Panel
       id="compatibilidade"
       title={COMPATIBILITY.title}
       aside={others.length > 0 ? String(others.length) : undefined}
@@ -40,10 +40,10 @@ export function CompatibilitySection({
               key={other.person}
               className="flex flex-col gap-sm border-rule py-md not-first:border-t"
             >
-              <p className="flex flex-wrap items-baseline gap-x-sm">
+              <p className="flex flex-wrap items-center gap-x-sm">
                 <a
                   href={personPath(other.person, other.person === viewer)}
-                  className="font-semibold text-ink"
+                  className="inline-flex min-h-11 items-center font-semibold text-ink"
                 >
                   {other.name}
                 </a>
@@ -56,7 +56,7 @@ export function CompatibilitySection({
                 <a
                   href={comparePath(person, other.person)}
                   aria-label={COMPATIBILITY.compareLabel(other.name)}
-                  className="text-meta text-ink underline"
+                  className="inline-flex min-h-11 min-w-11 items-center text-meta text-ink underline"
                 >
                   {COMPATIBILITY.compare}
                 </a>
@@ -75,7 +75,7 @@ export function CompatibilitySection({
           ))}
         </ul>
       )}
-    </Slip>
+    </Panel>
   )
 }
 

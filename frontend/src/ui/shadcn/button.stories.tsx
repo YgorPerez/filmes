@@ -1,7 +1,7 @@
 // The Button in each DESIGN.md variant, and disabled.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { Button } from './button'
+import { ShadcnButton as Button } from './button'
 
 const meta = {
   component: Button,

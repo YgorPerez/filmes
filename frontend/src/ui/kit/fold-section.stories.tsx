@@ -1,5 +1,5 @@
-// A section card that starts folded (#938): the Casa's Serviços, Coleção
-// and Estatísticas.
+// A section card, open by default (#1044), that a tap on its head folds:
+// the Casa's Serviços, Coleção and Estatísticas.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { FoldSection } from './fold-section'
@@ -30,6 +30,7 @@ type Story = StoryObj<typeof meta>
 /** Folded, it is still a region named by its title, with what it holds
  * under it; a tap on the head opens it. */
 export const Folded: Story = {
+  args: { open: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const region = canvas.getByRole('region', { name: 'Serviços' })
@@ -43,10 +44,8 @@ export const Folded: Story = {
   },
 }
 
-/** Open from the start: its form came back. */
-export const Open: Story = {
-  args: { open: true },
-}
+/** Open, the default (#1044). */
+export const Open: Story = {}
 
 /** No card: its insides are cards of their own. */
 export const Bare: Story = {

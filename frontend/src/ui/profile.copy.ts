@@ -8,12 +8,20 @@ export const PROFILE = {
   memberSince: (date: string) => `No filmes desde ${date}`,
   counts: {
     label: 'Em números',
-    diary: (n: number) => count(n, 'filme no Diário', 'filmes no Diário'),
+    diary: (n: number) => count(n, 'no Diário', 'no Diário'),
     lists: (n: number) => count(n, 'Lista', 'Listas'),
     followers: (n: number) => count(n, 'seguidor', 'seguidores'),
-    following: (n: number) => `segue ${n.toLocaleString('pt-BR')}`,
+    following: (n: number) => `${n.toLocaleString('pt-BR')} seguindo`,
   },
+  statsHint: 'Filmes, horas e a Retrospectiva',
   closed: 'Seu Perfil está fechado: só você vê esta página.',
+  /** On her own Perfil (#1039): what it is, and where she fills it. */
+  own: {
+    lead: 'Assim os outros veem você.',
+    diary: { label: 'Seu Diário', hint: 'Registrar um filme que você viu' },
+    lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
+    settings: { label: 'Perfil público', hint: 'Abrir ou fechar o Perfil' },
+  },
   /** No Lista and no Diário entry to show (#929). */
   nothingYet: 'Nada público no Diário nem nas Listas ainda.',
   diary: {
@@ -22,11 +30,13 @@ export const PROFILE = {
     rating: (n: number) => `${n}/10`,
     ratingLabel: (n: number) => `nota ${n} de 10`,
     rewatched: 'revisto',
-    spoiler: 'Resenha com spoiler: mostrar',
+    /** Her private entry, on her own Perfil (#1044). */
+    onlyYou: 'só você',
+    spoiler: 'Mostrar spoiler',
     /** The next page of the Diário (#895). */
     pages: {
       more: 'Mais do Diário',
-      loading: 'Carregando mais do Diário…',
+      loading: 'Carregando…',
       failed: 'Não deu para trazer mais do Diário.',
       retry: 'Tentar de novo',
     },
@@ -35,17 +45,17 @@ export const PROFILE = {
   },
   entry: {
     of: 'Diário de',
-    private: 'Entrada privada: só você a vê, e ninguém curte nem comenta.',
+    private: 'Entrada privada. Só você a vê, e ninguém curte nem comenta.',
   },
 } as const
 
 export const PROFILE_SWITCH = {
   title: 'Perfil público',
-  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. Nunca o e-mail, as Notas dos imports nem as Sessões.',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail, as Notas dos imports e as Sessões nunca aparecem.',
   on: 'Aberto',
   off: 'Fechado',
   switchLabel: 'Perfil público',
-  see: 'Ver meu perfil',
+  see: 'Ver meu Perfil',
   lists: 'Suas Listas',
   notices: {
     aberto: 'Seu Perfil está aberto: qualquer pessoa com o link o vê.',

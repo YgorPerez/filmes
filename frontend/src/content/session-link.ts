@@ -30,6 +30,20 @@ export const readSessionLink = createServerFn({ method: 'GET' })
     }
   })
 
+/** The chosen Presente's Quem já viu? (#543), apart from the link (#1059):
+ * a Recomendação of its own, which her films page does not wait for. */
+export const readLinkSeenCheck = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(linkSearch)
+  .handler(async ({ data, context }) => {
+    setResponseHeaders(new Headers(sessionLinkHeaders))
+    const { appSessionLink } = await import('#/platform/billboard')
+    const link = await appSessionLink(data, context.owner?.person ?? null)
+    if (!link) return null
+    const { appSeenCheckOfLink } = await import('#/platform/seen-check')
+    return appSeenCheckOfLink(link)
+  })
+
 /** The next pair for the chosen Presente (`pairwisePage`), or null. */
 export const readPairwise = createServerFn({ method: 'GET' })
   .validator(linkSearch)
@@ -37,15 +51,6 @@ export const readPairwise = createServerFn({ method: 'GET' })
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appPairwisePage } = await import('#/platform/billboard')
     return appPairwisePage(data)
-  })
-
-/** Quem já viu? for the chosen Presente (#543), or null. */
-export const readLinkSeenCheck = createServerFn({ method: 'GET' })
-  .validator(linkSearch)
-  .handler(async ({ data }) => {
-    setResponseHeaders(new Headers(sessionLinkHeaders))
-    const { appLinkSeenCheck } = await import('#/platform/seen-check')
-    return appLinkSeenCheck(data)
   })
 
 /** The deck's search: the link's, and the films her sim missed. */

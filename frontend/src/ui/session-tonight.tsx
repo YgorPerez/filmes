@@ -2,7 +2,7 @@ import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { TONIGHT, type Missing } from './session-tonight.copy'
 import { WatchProvidersBlock } from './watch-providers'
 import { FilmTitle } from './kit/film-title'
@@ -47,6 +47,7 @@ export function SessionTonight({
   ask = null,
   feedback = null,
   details = null,
+  allYes = false,
 }: {
   tonight: TonightFilm
   /** Who has not voted yet: the Dono who looks, and the others by name;
@@ -64,16 +65,19 @@ export function SessionTonight({
   /** The film's Ficha técnica, as its card on the Cartaz has it (#572);
    * null where there is none (the Link da Sessão). */
   details?: Details | null
+  /** Every Presente said yes to this very film (#647): the card says so,
+   * and Todos toparam has no card of its own (#1036). */
+  allYes?: boolean
 }) {
   if (!tonight.confirmed && !shown)
     return <Waiting waiting={waiting} ask={ask} />
-  const heading = tonight.confirmed ? TONIGHT.confirmed : TONIGHT.suggested
+  const heading = headingOf(tonight, allYes)
   return (
     <section
       aria-labelledby="hoje-e-este"
-      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
     >
-      <h2 id="hoje-e-este" className="text-meta text-ink-2">
+      <h2 id="hoje-e-este" className="text-caption text-fg-2">
         {heading}
       </h2>
       <TonightTitle tonight={tonight} ageRating={details?.ageRating} />
@@ -93,6 +97,12 @@ export function SessionTonight({
   )
 }
 
+/** Confirmed, suggested, or the one everyone said yes to. */
+function headingOf(tonight: TonightFilm, allYes: boolean) {
+  if (tonight.confirmed) return TONIGHT.confirmed
+  return allYes ? TONIGHT.allYesTonight : TONIGHT.suggested
+}
+
 /** The film's title with its ClassInd seal, and why it comes first. */
 function TonightTitle({
   tonight,
@@ -107,12 +117,14 @@ function TonightTitle({
         <FilmTitle
           as="p"
           title={tonight.title}
-          titleClassName="font-display text-step-title text-balance"
+          titleClassName="text-title-m text-balance"
         />
         {ageRating && <AgeRating rating={ageRating} />}
       </div>
-      <p className="text-ink-2">
-        {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
+      <p className="text-fg-2">
+        {[TONIGHT.first, tonight.reason && TONIGHT.reason(tonight.reason)]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
     </>
   )
@@ -133,12 +145,12 @@ function Suggestion({
   return (
     <>
       {(waiting.you || waiting.others.length > 0) && (
-        <p className="text-ink-2">{TONIGHT.sofar(waiting)}</p>
+        <p className="text-fg-2">{TONIGHT.sofar(waiting)}</p>
       )}
       {confirm ? (
         <ConfirmForm confirm={confirm} film={film} label={label} />
       ) : (
-        <p className="text-ink-2">{TONIGHT.ownerConfirms}</p>
+        <p className="text-fg-2">{TONIGHT.ownerConfirms}</p>
       )}
     </>
   )
@@ -149,7 +161,7 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
   return (
     <section
       aria-label={TONIGHT.suggested}
-      className="flex flex-wrap items-center gap-sm text-ink-2"
+      className="flex flex-wrap items-center gap-sm text-fg-2"
     >
       <p>{TONIGHT.waiting(waiting)}</p>
       {typeof ask === 'string' && (
@@ -170,25 +182,21 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
   )
 }
 
-/** Confirmed: the Votos closed, and "conte como foi." in one sentence:
- * plain text, so no gap falls before its period (#966). */
+/** Confirmed: the Votos closed, and "Contar como foi" as a button: the
+ * next step, not a link in a sentence (#1036). */
 function Closed({ feedback }: { feedback: string | null }) {
   return (
-    <p>
-      {TONIGHT.closed}
+    <div className="flex flex-col items-start gap-sm">
+      <p>
+        {TONIGHT.closed}
+        {feedback && ` ${TONIGHT.after}`}
+      </p>
       {feedback && (
-        <>
-          {` ${TONIGHT.after} `}
-          <a
-            href={feedback}
-            className="inline-flex min-h-touch items-center underline"
-          >
-            {TONIGHT.tell}
-          </a>
-          .
-        </>
+        <a href={feedback} className={buttonVariants({ variant: 'option' })}>
+          {TONIGHT.tell}
+        </a>
       )}
-    </p>
+    </div>
   )
 }
 

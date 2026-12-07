@@ -32,6 +32,33 @@ const PROFILE = {
 }
 
 describe('ProfileScreen', () => {
+  it('on her own Perfil, says how others see it and leads to her Diário, Listas and switch', () => {
+    render(
+      <ProfileScreen
+        profile={{
+          ...PROFILE,
+          counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+        }}
+        diary={{ more: false, entries: [] }}
+        own
+      />,
+    )
+    expect(screen.getByText('Assim os outros veem você.')).toBeTruthy()
+    const href = (name: RegExp) =>
+      screen.getByRole('link', { name }).getAttribute('href')
+    expect(href(/^Seu Diário/)).toBe('/diario')
+    expect(href(/^Suas Listas/)).toBe('/listas')
+    expect(href(/^Perfil público/)).toBe('/meu-gosto?aba=conta#perfil')
+  })
+
+  it('on another Perfil, none of her own links', () => {
+    render(
+      <ProfileScreen profile={PROFILE} diary={{ more: false, entries: [] }} />,
+    )
+    expect(screen.queryByText('Assim os outros veem você.')).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Seu Diário/ })).toBeNull()
+  })
+
   it('reads her numbers, the entry and its paragraphs, with the slots', () => {
     const more = vi.fn<() => void>()
     render(
@@ -49,10 +76,10 @@ describe('ProfileScreen', () => {
     )
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(
       expect.arrayContaining([
-        '1 filme no Diário',
+        '1 no Diário',
         '1 Lista',
         '2 seguidores',
-        'segue 3',
+        '3 seguindo',
       ]),
     )
     expect(screen.getByText('não lembra quando')).toBeTruthy()
@@ -67,10 +94,13 @@ describe('ProfileScreen', () => {
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([
+      // The Diário and the Listas jump to their sections.
+      ['1 no Diário', '#diario'],
+      ['1 Lista', '#listas'],
       ['2 seguidores', '/u/ana/seguidores'],
-      ['segue 3', '/u/ana/seguindo'],
+      ['3 seguindo', '/u/ana/seguindo'],
       // Her Estatísticas (#627).
-      ['Estatísticas', '/u/ana/estatisticas'],
+      ['EstatísticasFilmes, horas e a Retrospectiva', '/u/ana/estatisticas'],
       // The title opens the entry's page (#602).
       ['O Farol de Areia', '/u/ana/diario/2026-11-20-1'],
     ])

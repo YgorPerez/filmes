@@ -35,9 +35,7 @@ export const FewNotas: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Maior nota' }))
     await expect(
-      canvas.getByText(
-        'Nenhum tem filmes com Nota suficientes para entrar aqui ainda.',
-      ),
+      canvas.getByText('Ainda faltam filmes com Nota para esta lista.'),
     ).toBeVisible()
   },
 }

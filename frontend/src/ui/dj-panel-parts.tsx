@@ -2,7 +2,7 @@ import type { PanelSlider } from '@filmes/engine'
 import { useId, type CSSProperties } from 'react'
 import { panelDefaultField, panelField } from '#/content/session-request'
 import { DJ_PANEL } from './dj-panel.copy'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { capitalized, movedSteps } from './preset-summary'
 import { SEED_GRID } from './seed-grid.copy'
 import { tagsSummary, type TagChip } from './tag-chips'
@@ -116,27 +116,28 @@ const fillOf = (slider: PanelSlider, step: number) => {
   } as CSSProperties
 }
 
-/** Under the range: the default's mark where its step sits, the same on
+/** Under the range: a tick where the default's step sits, the same on
  * every slider, then the words of the two ends, whole (never broken mid
- * word, #933). The screen reader hears the step from the slider itself. */
+ * word, #933). The word "padrão" was written under all seven sliders; the
+ * tick and the track's ink, which starts at the default (#971), say it in
+ * less room (#1035), and the screen reader hears "padrão" in the slider's
+ * value. */
 function Scale({ slider }: { slider: PanelSlider }) {
   const first = slider.steps[0]
   const last = slider.steps.at(-1)
   const place = placeOf(slider, slider.defaultStep)
   return (
-    <div aria-hidden className="flex flex-col gap-2xs text-meta leading-tight">
-      <div className="relative h-[1.25em]">
+    <div aria-hidden className="flex flex-col gap-1 text-caption leading-tight">
+      <div className="relative h-1.5">
         <span
-          className="absolute top-0 font-display text-label whitespace-nowrap text-ink-2 uppercase"
+          className="absolute top-0 h-1.5 w-0.5 rounded-full bg-line-strong"
           style={{
             left: `${place * 100}%`,
             translate: `${-place * 100}% 0`,
           }}
-        >
-          ▲ {DJ_PANEL.defaultStep}
-        </span>
+        />
       </div>
-      <div className="flex justify-between gap-md text-ink-2">
+      <div className="flex justify-between gap-3 text-fg-2">
         <span className="max-w-[45%] hyphens-auto">{first?.label}</span>
         <span className="max-w-[45%] text-right hyphens-auto">
           {last?.label}

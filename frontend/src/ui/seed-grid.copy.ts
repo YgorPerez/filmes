@@ -22,8 +22,8 @@ export const SEED_GRID = {
     `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
   noAttendees: 'Marque quem vai assistir para ver os filmes.',
   showNoAttendees: 'Marque quem vai assistir para ver as séries.',
-  loading: 'Buscando filmes…',
-  showLoading: 'Buscando séries…',
+  loading: 'Carregando…',
+  showLoading: 'Carregando…',
   /** The panel's summary line. */
   summary: (labels: readonly string[]) => `parecidos com ${joined(labels)}`,
 } as const

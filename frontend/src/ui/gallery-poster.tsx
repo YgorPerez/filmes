@@ -2,24 +2,29 @@ import type { SeenSaid } from '#/content/gallery-seen'
 import type { GalleryFilm } from '#/platform/gallery'
 import { GALLERY } from './gallery.copy'
 import { NominateRows, type NominateMenu } from './gallery-nominate-rows'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button-class'
+import { cx } from './ds/cx'
+import { Icon } from './ds/icons'
+import { MENU_PANEL, MENU_ROW } from './ds/menu-row'
+import { Poster } from './ds/poster'
 import { closeOnOutside } from './kit/dismiss'
-import { Icon } from './kit/icon'
-import { MENU_ROW } from './kit/menu-row'
-import { Sticker } from './kit/sticker'
-import { PosterCover, TapeCase } from './kit/tape-case'
 import { RatingStrip } from './rating-strip'
+import { useHydrated } from './kit/fetch-form'
+import { useRef, useState } from 'react'
+import { useFilmLinkClick } from './film-view-sheet'
 
-// A poster of the Galeria (#556, #562): the tape that opens the film's page
-// (`/filme/<id>`), the JÁ VI stamp with her Nota, and under it the one-tap
-// "Já vi", which opens the 1–10 strip (`SeenSheet`, at the foot of the
-// screen), "Desfazer" for what she has just said, and the "…" menu, where
-// "Quero ver" (#566; "Na minha lista" on the poster) and the Indicação
-// (#567, `NominateRows`) join "Abrir a página do filme". The strip needs
-// the script, as the rating mode's does (#569): without it, no "Já vi";
-// the menu is a `<details>` and works, opening under the "…" (`sideOf`).
-// "Já vi", "Desfazer" and "…" are
-// each a 44×44px target at least (#931), the text at the edge of it.
+// A poster of the Galeria (#556, #562, redrawn in #992): the poster card of
+// the design system that opens the film's page (`/filme/<id>`), the "Já vi"
+// seal with her Nota, and under it the one-tap "Já vi", which opens the
+// 1–10 strip (`SeenSheet`, at the foot of the screen), "Desfazer" for what
+// she has just said, "Quero ver" (#566; a bookmark beside "Já vi" and a
+// seal on the poster since #1043), and the "…" menu, where the Indicação
+// (#567, `NominateRows`) joins "Abrir a página do filme". The strip needs the script, as the rating
+// mode's does (#569): without it, no "Já vi"; the menu is a `<details>` and
+// works, opening under the "…" (`sideOf`). "Já vi", "Desfazer" and "…" are
+// each a 44×44px target at least (#931). With the JavaScript, a tap on
+// the poster opens the film's sheet over the grid (#990, `FilmSheetHost`);
+// without it, the page.
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -31,8 +36,44 @@ const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
 
 type Mark = number | 'seen' | null
 
-/** The menu's "Quero ver" (#566): a toggle for her Lista do filmes, or,
- * for a film only an imported list has, the service to remove it at. */
+/** Her own mark over the poster's corner: neutral, not the app's light
+ * (amber) nor a choice to act on (red). */
+export function SeenSeal({ children }: { children: string }) {
+  return (
+    <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline text-fg">
+      <Icon name="check" size={12} />
+      {children}
+    </span>
+  )
+}
+
+/** "Na minha lista" over the poster's other corner (#1043): a seal like
+ * "Já vi", never a line that pushes the card's row down. The words are
+ * for a screen reader; the bookmark is the mark. */
+function ListSeal() {
+  return (
+    <span className="absolute top-1.5 left-1.5 inline-flex items-center rounded-xs border border-line bg-raised p-1 text-brand-ink">
+      <Icon name="bookmark" size={12} filled />
+      <span className="sr-only">{GALLERY.onMyList}</span>
+    </span>
+  )
+}
+
+/** A film only an imported list has (#566): the menu says the service to
+ * remove it at. */
+function ImportedList({ list }: { list: string | null }) {
+  if (list === null || list === 'filmes') return null
+  return (
+    <p className="flex flex-col px-3 py-2">
+      <span className="text-control-m text-fg">{GALLERY.onImported(list)}</span>
+      <span className="text-caption text-fg-2">{GALLERY.removeAt(list)}</span>
+    </p>
+  )
+}
+
+/** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
+ * beside "Já vi", a toggle for her Lista do filmes. A film only an
+ * imported list has gets none: the menu says where to take it off. */
 function WantToWatch({
   list,
   onList,
@@ -40,26 +81,17 @@ function WantToWatch({
   list: string | null
   onList?: () => void
 }) {
-  if (list !== null && list !== 'filmes')
-    return (
-      <p className="flex flex-col px-md py-xs">
-        <span className="font-display text-control">
-          {GALLERY.onImported(list)}
-        </span>
-        <span className="text-meta text-ink-2">{GALLERY.removeAt(list)}</span>
-      </p>
-    )
-  if (!onList) return null
+  if (!onList || (list !== null && list !== 'filmes')) return null
   const on = list === 'filmes'
   return (
     <button
       type="button"
       aria-pressed={on}
+      aria-label={GALLERY.wantToWatch}
       onClick={onList}
-      className={MENU_ROW}
+      className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink"
     >
-      {GALLERY.wantToWatch}
-      {on && <Icon name="check" />}
+      <Icon name="bookmark" size={20} filled={on} />
     </button>
   )
 }
@@ -82,47 +114,65 @@ function sideOf(n: number) {
   ].join(' ')
 }
 
-/** The "…" menu. */
+/** The "…" menu. It closes once a row acted (#1043); while closed, its
+ * rows are not there at all, so nothing nameless sits in the card. */
 function Actions({
   film,
   n,
   list,
-  onList,
   nominate,
 }: {
   film: GalleryFilm
   n: number
   list: string | null
-  onList?: () => void
   nominate?: NominateMenu
 }) {
+  const details = useRef<HTMLDetailsElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const live = useHydrated()
+  const close = () => {
+    if (details.current) details.current.open = false
+  }
+  const onNominate = nominate?.onNominate
   return (
-    <details ref={closeOnOutside}>
-      <summary
-        className={buttonVariants({
-          variant: 'link',
-          className:
-            'min-w-touch cursor-pointer list-none justify-end [&::-webkit-details-marker]:hidden',
-        })}
-      >
-        <span aria-hidden="true">…</span>
+    <details
+      ref={(element) => {
+        details.current = element
+        return closeOnOutside(element)
+      }}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="inline-flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
+        <Icon name="more" size={22} />
         <span className="sr-only">{GALLERY.actions}</span>
       </summary>
-      <div
-        className={`absolute z-20 mt-xs rounded-card border border-rule bg-surface p-xs min-[560px]:w-max min-[560px]:max-w-80 ${sideOf(n)}`}
-      >
-        <WantToWatch list={list} onList={onList} />
-        {nominate && (
-          <NominateRows
-            film={film}
-            sessions={nominate.sessions}
-            onNominate={nominate.onNominate}
-          />
-        )}
-        <a href={filmPath(film.id)} className={MENU_ROW}>
-          {GALLERY.openFilm}
-        </a>
-      </div>
+      {(open || !live) && (
+        <div
+          className={cx(
+            'absolute z-20 mt-1 min-[560px]:w-max min-[560px]:max-w-80',
+            MENU_PANEL,
+            sideOf(n),
+          )}
+        >
+          <ImportedList list={list} />
+          {nominate && (
+            <NominateRows
+              film={film}
+              sessions={nominate.sessions}
+              onNominate={
+                onNominate &&
+                ((session) => {
+                  close()
+                  onNominate(session)
+                })
+              }
+            />
+          )}
+          <a href={filmPath(film.id)} className={MENU_ROW}>
+            {GALLERY.openFilm}
+          </a>
+        </div>
+      )}
     </details>
   )
 }
@@ -139,7 +189,13 @@ type RowProps = {
   nominate?: NominateMenu
 }
 
-/** "Já vi", "Desfazer" and the "…" menu, under the tape. */
+/** The quiet actions of a card: a word in the brand's ink, 44px tall. */
+const QUIET = buttonClass({
+  variant: 'quiet',
+  className: 'min-w-11 px-1 text-control-s',
+})
+
+/** "Já vi", "Desfazer" and the "…" menu, under the card. */
 function Row({
   film,
   n,
@@ -152,41 +208,26 @@ function Row({
   nominate,
 }: RowProps) {
   return (
-    <div className="flex flex-wrap items-center gap-x-sm">
+    <div className="-mx-1 flex flex-wrap items-center">
       {onSeen && (
         <button
           type="button"
           aria-expanded={open}
           aria-label={GALLERY.seenButton(film.title, mark)}
           onClick={onSeen}
-          className={buttonVariants({
-            variant: 'link',
-            className: 'min-w-touch',
-          })}
+          className={QUIET}
         >
           {GALLERY.seenShort}
         </button>
       )}
       {onUndo && (
-        <button
-          type="button"
-          onClick={onUndo}
-          className={buttonVariants({
-            variant: 'link',
-            className: 'min-w-touch',
-          })}
-        >
+        <button type="button" onClick={onUndo} className={QUIET}>
           {GALLERY.undo}
         </button>
       )}
-      <span className="ml-auto">
-        <Actions
-          film={film}
-          n={n}
-          list={list}
-          onList={onList}
-          nominate={nominate}
-        />
+      <span className="ml-auto flex items-center">
+        <WantToWatch list={list} onList={onList} />
+        <Actions film={film} n={n} list={list} nominate={nominate} />
       </span>
     </div>
   )
@@ -209,7 +250,7 @@ export function GalleryPoster({
   n: number
   /** Its id, where the focus goes after "Mais filmes". */
   anchor?: string
-  /** The stamp: her Nota, `seen` without one, or null. */
+  /** The seal: her Nota, `seen` without one, or null. */
   mark: Mark
   /** Its strip is open. */
   open?: boolean
@@ -225,46 +266,42 @@ export function GalleryPoster({
   /** The Indicação's rows (#567); none, no rows. */
   nominate?: NominateMenu
 }) {
+  const facts = [
+    film.year === null ? null : String(film.year),
+    film.rating === null ? null : GALLERY.imdb(film.rating),
+  ].filter((fact) => fact !== null)
+  const onOpen = useFilmLinkClick(film.id)
   return (
     <div
       id={anchor}
-      className="flex min-w-0 flex-col gap-2xs min-[560px]:relative"
+      className="flex min-w-0 flex-col font-ui text-fg min-[560px]:relative"
     >
       <a
         href={filmPath(film.id)}
+        onClick={onOpen}
         aria-label={GALLERY.poster(film.title, film.year)}
-        className="group flex flex-col gap-xs rounded-case no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <TapeCase
-          className={`w-full transition-transform group-hover:-translate-y-0.5 ${open ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
-          cover={
-            <>
-              <PosterCover
-                src={film.poster}
-                title={film.title}
-                alt=""
-                sizes={GALLERY_SIZES}
-                load={n === 1 ? 'priority' : n > 12 ? 'lazy' : 'eager'}
-              />
-              {mark !== null && (
-                <Sticker kind="seen" className="absolute right-xs bottom-xs">
-                  {GALLERY.stamp(mark)}
-                </Sticker>
-              )}
-            </>
-          }
-        />
-        <span className="line-clamp-2 font-display text-meta-strong text-ink">
+        <div className="relative">
+          <Poster
+            src={film.poster}
+            title={film.title}
+            sizes={GALLERY_SIZES}
+            priority={n === 1}
+            className={cx(
+              'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
+              open && 'outline-2 outline-offset-2 outline-brand-ink',
+            )}
+          />
+          {mark !== null && <SeenSeal>{GALLERY.stamp(mark)}</SeenSeal>}
+          {list !== null && <ListSeal />}
+        </div>
+        <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
           {film.title}
         </span>
-        <span className="text-meta text-ink-2 tabular-nums">
-          {film.year !== null && <span>{film.year}</span>}
-          {film.year !== null && film.rating !== null && ' · '}
-          {film.rating !== null && <span>{GALLERY.imdb(film.rating)}</span>}
-        </span>
-        {list !== null && (
-          <span className="text-meta-strong text-ink-2">
-            {GALLERY.onMyList}
+        {facts.length > 0 && (
+          <span className="mt-0.5 block text-caption text-fg-2 tabular-nums">
+            {facts.join(' · ')}
           </span>
         )}
       </a>
@@ -283,6 +320,11 @@ export function GalleryPoster({
   )
 }
 
+/** The foot of the screen where an open strip or a refusal sits: the
+ * raised tone, the sheet's rounded top, over the safe area. */
+export const FOOT =
+  'sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-4 pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
+
 /** The open poster's 1–10 strip at the foot of the screen, and why the
  * last post wrote nothing. */
 export function SeenSheet({
@@ -300,12 +342,9 @@ export function SeenSheet({
 }) {
   if (film === null && refused === null) return null
   return (
-    <div
-      data-action-bar=""
-      className="sticky bottom-0 z-10 flex flex-col gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
-    >
+    <div data-action-bar="" className={FOOT}>
       {refused !== null && (
-        <p role="status" className="font-display text-meta-strong">
+        <p role="status" className="text-body-m font-semibold">
           {refused}
         </p>
       )}

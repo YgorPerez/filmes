@@ -396,6 +396,17 @@ export const engineOrder = (
   return isSequence(order) && order.length > 0 ? order.map(pyStrValue) : null
 }
 
+/** Escolha do app (#1001): the film the engine would have put first,
+ * when the group's Ordem put another film first on the version's screen.
+ * Null when the Ordens left the engine's first on top, or did not move
+ * anything. */
+export const appPick = (version: YamlMapping): string | null => {
+  const first = engineOrder(version)?.[0]
+  if (first === undefined) return null
+  const top = shownFilms(version).toSorted((x, y) => x.position - y.position)[0]
+  return top === undefined || top.id === first ? null : first
+}
+
 /** The film a Dono confirmed for tonight (Hoje é este, #398), as the
  * Session keeps it in `tonight`; null before. It closes the Votos. */
 export const storedTonight = (

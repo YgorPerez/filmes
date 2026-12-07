@@ -6,6 +6,7 @@
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  billboardModel,
   castVotes,
   latestRanking,
   parseYaml,
@@ -184,5 +185,36 @@ describe('the Ordem of the group', () => {
     const ids = await redo(fixture, id, out.keep)
     expect(ids).toEqual([c, ids[1], d, e, b])
     expect(front(fixture, id).engine_order).toEqual([ids[1], b, c, d, e])
+  })
+})
+
+describe('Escolha do app (#1001)', () => {
+  const picks = async (fixture: Fixture, id: string) =>
+    (await fixture.ok(billboardModel({ session: id }))).films
+      .filter((film) => film.appPick === true)
+      .map((film) => film.id)
+
+  test('when the group’s Ordem puts another film first, the engine’s first gets the seal', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture)
+    const [a, b, c, d, e] = f as [string, string, string, string, string]
+    expect(await picks(fixture, id)).toEqual([])
+
+    const out = await rank(fixture, id, 'iara', 1, [c, a, b, d, e])
+    await redo(fixture, id, out.keep)
+
+    expect(await picks(fixture, id)).toEqual([a])
+  })
+
+  test('an Ordem that keeps the engine’s first on top gives no seal', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture)
+    const [a, b, c, d, e] = f as [string, string, string, string, string]
+
+    const out = await rank(fixture, id, 'iara', 1, [a, c, b, e, d])
+    await redo(fixture, id, out.keep)
+
+    expect(front(fixture, id).engine_order).toEqual([a, b, c, d, e])
+    expect(await picks(fixture, id)).toEqual([])
   })
 })

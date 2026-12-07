@@ -20,7 +20,8 @@ import { FoldRow } from './kit/fold-row'
 //
 // Two densities: `full` for the film page and the film sheet; `compact`
 // for the Cartaz's card, one line of country · language · the top 3 of
-// the cast, and the rest behind the "Ficha técnica" fold. The card has
+// the cast, and the rest behind the "Ficha técnica" fold (open, with no
+// fold, when the card's own "Mais sobre" fold holds it, #1039). The card has
 // its own duration chip and ClassInd badge, so the compact form leaves
 // them out.
 
@@ -261,10 +262,23 @@ const compactLine = (details: Details) =>
     .filter(Boolean)
     .join(' · ')
 
-function Compact({ details }: { details: Details }) {
+function Compact({
+  details,
+  unfolded,
+}: {
+  details: Details
+  unfolded: boolean
+}) {
   const line = compactLine(details)
   const rest = body(details, 'compact')
   if (!line && !rest) return null
+  if (unfolded)
+    return (
+      <div className="flex flex-col gap-md">
+        {line && <p className="text-meta break-words text-ink-2">{line}</p>}
+        {rest}
+      </div>
+    )
   return (
     <div className="flex flex-col gap-2xs">
       {line && <p className="text-meta break-words text-ink-2">{line}</p>}
@@ -294,12 +308,16 @@ function Full({ details }: { details: Details }) {
 export function FilmDetails({
   details,
   density = 'full',
+  unfolded = false,
 }: {
   details: Details
   density?: Density
+  /** The compact form with no fold of its own: it is already inside one
+   * (the Cartaz card's "Mais sobre", #1039). */
+  unfolded?: boolean
 }) {
   return density === 'compact' ? (
-    <Compact details={details} />
+    <Compact details={details} unfolded={unfolded} />
   ) : (
     <Full details={details} />
   )

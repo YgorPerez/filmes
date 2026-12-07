@@ -111,7 +111,7 @@ describe('FeedbackScreen', () => {
     const { user, form } = show()
     await user.click(screen.getByLabelText(/Pequenos Milagres/))
     await user.click(rate('Iara', '4'))
-    await user.type(comment('Iara'), ' lento demais ')
+    await user.type(comment('Iara'), 'lento demais ')
     expect(posted(form)).toEqual({
       ok: {
         film: 'tt9000601',
@@ -154,6 +154,19 @@ describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
       (screen.getByLabelText(/O Farol de Areia/) as HTMLInputElement).checked,
     ).toBe(true)
     expect(posted(form)).toEqual({ ok: { film: 'tt9000101', reactions: [] } })
+  })
+
+  it('folds the films that left the shelf once tonight’s film is marked (#1036)', () => {
+    show({
+      ...PAGE,
+      tonight: 'tt9000101',
+      earlier: [{ id: 'tt9001106', title: 'Sessão Maldita' }],
+    })
+    const fold = screen
+      .getByText(FEEDBACK.form.earlierFolded(1))
+      .closest('details')!
+    expect(fold.open).toBe(false)
+    expect(fold.textContent).toContain('Sessão Maldita')
   })
 
   it('starts on no film, even the only one left, and offers the ones that left the shelf (#936)', async () => {

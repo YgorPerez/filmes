@@ -3,6 +3,7 @@ import { readGroupYearInReviewPage } from '#/content/group-year-in-review'
 import { pathYear } from '#/content/year-in-review'
 import { GroupYearInReviewScreen } from '#/ui/group-year-in-review'
 import { NotFound } from '#/ui/lost'
+import { pendingShape } from '#/ui/page-pending'
 
 // A Casa's Retrospectiva of a year (#625), from the Casa's page. A Casa
 // the Dono is not in is the 404; a year not offered yet says when it opens
@@ -19,6 +20,7 @@ export const Route = createFileRoute('/_owner/casas/$casa/retrospectiva/$ano')({
   },
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdYearInReviewRoute,
+  pendingComponent: pendingShape('stats'),
 })
 
 function HouseholdYearInReviewRoute() {

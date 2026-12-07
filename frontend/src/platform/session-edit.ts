@@ -7,6 +7,7 @@
 // Server only.
 
 import {
+  browseOptions,
   editSessionRequest,
   panelSliders,
   popularTags,
@@ -16,6 +17,7 @@ import {
   readVisiblePeople,
   streamingServices,
   sessionRequestEditDraft,
+  type BrowseOptions,
   type Engine,
   type ErrorOutput,
   type Mood,
@@ -27,6 +29,7 @@ import type {
   SessionRequestEditForm,
   SessionRequestForm,
 } from '#/content/session-request'
+import type { ListOptions } from '#/content/list-filter-params'
 import { appEngine, logEngineError } from './engine'
 import { serviceChoices, type OnlyOursChoice } from './only-ours'
 
@@ -82,6 +85,23 @@ export const moodChoices = (moods: ReadonlyArray<Mood>) => ({
   noMoods: moods.filter((m) => m.popularity === null).map((m) => m.name),
 })
 
+/** The filter sheet's values (#989): the Galeria's, with the Climas Só de
+ * and Nada de can name and the popular tags. */
+export const listOptionsOf = (
+  browse: BrowseOptions,
+  moods: readonly string[],
+  tags: readonly PopularTag[],
+): ListOptions => ({
+  genres: browse.genres,
+  countries: browse.countries,
+  languages: browse.languages,
+  services: browse.services,
+  awards: browse.awards,
+  curatedLists: browse.curatedLists,
+  moods,
+  tags,
+})
+
 /** What the edit page shows: the form's fields and the Climas to choose
  * from; or why there is no form. */
 export type SessionEditPage =
@@ -101,6 +121,9 @@ export type SessionEditPage =
       /** The Painel and the tag picker, as in Nova Sessão (#933). */
       readonly sliders: readonly PanelSlider[]
       readonly popularTags: readonly PopularTag[]
+      /** The filter sheet's values (#989); none when the engine did not
+       * give them. */
+      readonly lists?: ListOptions | null
       /** The list's kind, which a redo keeps: shown read-only (#933). */
       readonly kind: 'film' | 'show'
     }
@@ -130,6 +153,8 @@ export interface SessionEdits {
     Outcome<{
       sliders: readonly PanelSlider[]
       popularTags: readonly PopularTag[]
+      /** The filter sheet's values, before the Climas (#989). */
+      browse?: BrowseOptions | null
     }>
   >
   /** The Pessoas `viewer`'s Conta can choose, and the Presentes
@@ -189,15 +214,20 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
         : read
     },
     panel: async () => {
-      const [sliders, popular] = await Promise.all([
+      const [sliders, popular, browse] = await Promise.all([
         run(panelSliders),
         run(popularTags()),
+        run(browseOptions),
       ])
       if (sliders.exitCode !== 0) return sliders
       if (popular.exitCode !== 0) return popular
       return {
         exitCode: 0,
-        output: { sliders: sliders.output, popularTags: popular.output.tags },
+        output: {
+          sliders: sliders.output,
+          popularTags: popular.output.tags,
+          browse: browse.exitCode === 0 ? browse.output : null,
+        },
       }
     },
     people: (viewer, attendees) =>
@@ -264,6 +294,7 @@ export async function sessionEditPage(
   const panel = await edits.panel()
   if (panel.exitCode !== 0) return logged(panel)
   const ours = await edits.ours(household, viewer)
+  const { browse, ...picker } = panel.output
   return {
     id,
     fields: draft ? draftFields(draft) : fields,
@@ -271,7 +302,10 @@ export async function sessionEditPage(
     people: people.output,
     ...moods.output,
     ours,
-    ...panel.output,
+    ...picker,
+    lists: browse
+      ? listOptionsOf(browse, moods.output.noMoods, picker.popularTags)
+      : null,
     kind: kind === 'show' ? 'show' : 'film',
   }
 }

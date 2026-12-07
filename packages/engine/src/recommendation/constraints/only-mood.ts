@@ -93,31 +93,36 @@ export const moodMembership = (
   }
 }
 
-/** The queries for the films among `within` (a JSON list) that one of
- * `tags` backs as one of their own (#439), or as a Tag do modelo from
- * `min_removal`: what keeps a film in "só de um Clima" and in "só de uma
- * tag" (#587). None without tags. */
+/** The queries for the films (among `within`, a JSON list, when given)
+ * that one of `tags` backs as one of their own (#439), or as a Tag do
+ * modelo from `min_removal`: what keeps a film in "só de um Clima", in "só
+ * de uma tag" (#587) and in the list filters (#988). None without tags. */
 export const ownTagQueries = (
   tags: ReadonlyArray<string>,
-  within: string,
+  within: string | undefined,
   weights: Weights,
-): ReadonlyArray<Query> =>
-  tags.length === 0
-    ? []
-    : [
-        [
-          `SELECT filme_id FROM genoma g WHERE relevancia >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?)) AND ${own('g', 'genoma', weights.mood.genome_own_tags)}`,
-          [GENOME_MIN_RELEVANCE, ...tags, within],
-        ],
-        [
-          `SELECT filme_id FROM tags_movielens t WHERE usuarios >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?)) AND ${own('t', 'tags_movielens', weights.mood.movielens_own_tags)}`,
-          [MOVIELENS_TAG_MIN_USERS, ...tags, within],
-        ],
-        [
-          `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
-          [weights.model_tags.min_removal, ...tags, within],
-        ],
-      ]
+): ReadonlyArray<Query> => {
+  if (tags.length === 0) return []
+  const among =
+    within === undefined
+      ? ''
+      : ' AND +filme_id IN (SELECT value FROM json_each(?))'
+  const at = within === undefined ? [] : [within]
+  return [
+    [
+      `SELECT filme_id FROM genoma g WHERE relevancia >= ? AND tag IN (${marks(tags)})${among} AND ${own('g', 'genoma', weights.mood.genome_own_tags)}`,
+      [GENOME_MIN_RELEVANCE, ...tags, ...at],
+    ],
+    [
+      `SELECT filme_id FROM tags_movielens t WHERE usuarios >= ? AND tag IN (${marks(tags)})${among} AND ${own('t', 'tags_movielens', weights.mood.movielens_own_tags)}`,
+      [MOVIELENS_TAG_MIN_USERS, ...tags, ...at],
+    ],
+    [
+      `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)})${among}`,
+      [weights.model_tags.min_removal, ...tags, ...at],
+    ],
+  ]
+}
 
 /** The films any of `queries` gives. */
 export const filmsOf = (

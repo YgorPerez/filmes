@@ -60,15 +60,12 @@ export const HOME = {
   request: 'Pedir filme',
   ask: {
     title: 'O que vai ser hoje?',
-    blanks: ['Quem está', 'Quanto tempo', 'O que a noite pede'],
-    blanksLabel:
-      'O pedido: quem está, quanto tempo vocês têm e o que a noite pede.',
-    lead: 'Saem 5 filmes, cada um com o motivo de cada um que está na sala gostar.',
+    lead: 'Saem 5 filmes, cada um com o motivo de quem está na sala gostar dele.',
   },
   guide: {
     title: 'Para começar',
     payoff:
-      'Dá para pedir filme já. Sem notas, a lista sai só com palpites; com as suas notas, cada filme vem com o seu motivo.',
+      'Você já pode pedir filme. Sem notas, a lista sai só com palpites. Com as suas notas, cada filme vem com o seu motivo.',
     state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },
     doneRatings: (n: number) =>
       n === 1 ? 'feito, 1 nota' : `feito, ${n} notas`,
@@ -83,7 +80,7 @@ export const HOME = {
     counterLabel: (n: number, goal: number) =>
       `${Math.min(n, goal)} de ${goal} Notas`,
     copied: 'Copiado',
-    pasteIt: 'Copiado. Agora cole no Claude, em Conectores.',
+    pasteIt: 'Copiado. Cole no Claude, em Conectores.',
     copyAddress: 'Copiar endereço',
     copyFailed: 'Não deu para copiar. Selecione o endereço e copie.',
     howToConnect: 'Ver como conectar',
@@ -107,8 +104,8 @@ export const HOME = {
     >,
     how: [
       'Abra o claude.ai no navegador (ou o app do computador) e vá em Configurações, Conectores.',
-      'Clique em Adicionar conector personalizado e cole o endereço.',
-      'Entre com a sua conta Google. Depois disso o conector aparece também no app do Claude no celular.',
+      'Escolha Adicionar conector personalizado e cole o endereço.',
+      'Entre com a sua conta Google. Depois o conector aparece também no app do Claude no celular.',
     ],
     auto: 'Este passo se marca sozinho quando o Claude entrar com o seu e-mail.',
   },
@@ -121,7 +118,8 @@ export const HOME = {
     open: 'Falta contar como foi',
     openText: 'Viram algum? Conte qual e o que cada um achou.',
     feedback: 'Contar como foi',
-    chosen: (title: string) => `Viram ${title}`,
+    chosen: (title: string | null) =>
+      title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
     nothing: 'Não viram nada',
     billboard: 'Ver o Cartaz',
     again: 'Pedir de novo:',

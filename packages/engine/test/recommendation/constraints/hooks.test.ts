@@ -31,7 +31,7 @@ test('the first request that makes no sense fails, in the modules order', async 
   })
 })
 
-test('the Restrições asked come in the modules order, and the Session stores all but the duration and the default series order', async () => {
+test('the Restrições asked come in the modules order, and the Session stores all but the duration and the defaults (series order, unseen)', async () => {
   const asked = await Effect.runPromise(
     readConstraints({
       noSad: true,
@@ -58,7 +58,6 @@ test('the Restrições asked come in the modules order, and the Session stores a
     { name: 'year', since: null, until: 2000 },
     { name: 'language', language: 'pt' },
     { name: 'similar', films: ['tt1'], titles: [] },
-    { name: 'unseen' },
     { name: 'no_slow' },
     { name: 'no_sad' },
   ])
@@ -86,26 +85,50 @@ test('on a refazer, a module with inherit gets its stored Restrição and puts i
   ]
 
   // The last stored with a name wins, as in Python's dict.
+  // Each refazer also gets "Só filmes que ninguém viu", on (#996).
   expect(inheritConstraints({ noSad: true }, stored)).toEqual({
     noSad: true,
     similar: ['tt2'],
+    unseen: true,
   })
   // --sem-parecido drops it; --parecido with others replaces it.
   expect(inheritConstraints({ noSimilar: true }, stored)).toEqual({
     noSimilar: true,
+    unseen: true,
   })
   expect(inheritConstraints({ similar: ['tt3'] }, stored)).toEqual({
     similar: ['tt3'],
+    unseen: true,
   })
   // A stored one without films puts nothing back.
   expect(
     inheritConstraints({}, [{ name: 'similar', films: [] }]),
-  ).toStrictEqual({ similar: undefined })
-  expect(inheritConstraints({}, [])).toEqual({})
+  ).toStrictEqual({ similar: undefined, unseen: true })
+  expect(inheritConstraints({}, [])).toEqual({ unseen: true })
   // The local Restrições inherit nothing: a refazer asks them again.
-  expect(inheritConstraints({ unseen: true }, [{ name: 'unseen' }])).toEqual({
+  expect(inheritConstraints({ noSlow: true }, [{ name: 'no_slow' }])).toEqual({
+    noSlow: true,
     unseen: true,
   })
+})
+
+test('a refazer keeps "Só filmes que ninguém viu" off when the version turned it off, and on otherwise (#996)', async () => {
+  const off = { name: 'unseen', off: true }
+  expect(inheritConstraints({}, [off])).toEqual({ unseen: false })
+  // One stored before #996, and the request's own, win as they are.
+  expect(inheritConstraints({}, [{ name: 'unseen' }])).toEqual({
+    unseen: true,
+  })
+  expect(inheritConstraints({ unseen: true }, [off])).toEqual({ unseen: true })
+
+  const [turnedOff] = await Effect.runPromise(
+    readConstraints({ unseen: false, seriesOrder: 'off' }),
+  )
+  expect(storedConstraints([turnedOff!])).toEqual([off])
+  expect(constraintLabel(off)).toBe('já vistos também')
+  expect(
+    await Effect.runPromise(readConstraints({ seriesOrder: 'off' })),
+  ).toHaveLength(1)
 })
 
 test('on a refazer, only a Restrição new against the stored one replaces the list', async () => {

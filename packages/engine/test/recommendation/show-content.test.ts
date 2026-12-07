@@ -94,8 +94,8 @@ test('the creator links a show Nota to another show, up to strong', async () => 
       // 1.0 × 1.0, ×0.7876 for the 5 of 2025-03-01.
       0.7876,
     ],
-    // Vera watched two episodes of Estação Norte (#513), so it is Já visto.
-    ['já viu', 'strong', 'stated', -3],
+    // Vera watched two episodes of Estação Norte (#513): Já visto, weighing nothing (#996).
+    ['já viu', 'strong', 'stated', 0],
   ])
   expect(filmReason(film(out, 'Estação Norte').evidence)).toEqual({
     kind: 'entity',

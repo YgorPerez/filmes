@@ -2,7 +2,8 @@
 // Catálogo search found (#476), and where each leads. Code, not a piece:
 // `FilmTitle` draws the title, the year and the original (#471).
 
-import type { EntityMatch, FilmMatch } from '@filmes/engine'
+import type { EntityMatch, FilmMatch, ShowMatch } from '@filmes/engine'
+import { titlePath } from '#/content/paths'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { ComboOption } from './catalog-combobox'
@@ -67,6 +68,33 @@ export function filmItem(film: FilmMatch): SearchItem {
     film: true,
   }
 }
+
+/** "série · 5 temporadas · 2.345 votos": a found show's row, to its page
+ * (`/serie/<id>`, #529), with its small cover as a film's. */
+export function showItem(show: ShowMatch): SearchItem {
+  return {
+    key: show.id,
+    href: titlePath(show.id, 'show'),
+    title: show.title,
+    year: show.year,
+    original: null,
+    meta: [
+      CATALOG_SEARCH.show,
+      CATALOG_SEARCH.seasons(show.seasons),
+      CATALOG_SEARCH.votes(show.votes),
+    ]
+      .filter((part) => part !== null)
+      .join(' · '),
+    film: true,
+  }
+}
+
+/** The kinds in the order a search shows them: films, then shows, unless a
+ * show's title is the whole query and no film's is ("breaking bad"). */
+export const showsFirst = (found: {
+  films: ReadonlyArray<{ exact: boolean }>
+  shows: ReadonlyArray<{ exact: boolean }>
+}) => found.shows.some((s) => s.exact) && !found.films.some((f) => f.exact)
 
 export function nameItem(entity: EntityMatch): SearchItem {
   return {

@@ -16,7 +16,7 @@ import { RowArrow } from './kit/row-arrow'
 import { SiteFooter } from './kit/site-footer'
 import { Slip } from './kit/slip'
 import { Alert, Notice } from './kit/status'
-import { Button } from './shadcn/button'
+import { ShadcnButton as Button } from './shadcn/button'
 
 // The Link de reivindicação (#521). The keeper's page, under the Pessoa's:
 // make a link (the address shows once, since only its hash is kept) or

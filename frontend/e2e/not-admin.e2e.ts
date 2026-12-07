@@ -3,7 +3,7 @@
 // is never admin.
 
 import { type Page } from '@playwright/test'
-import { accountMenu, expect, loginAs, tab, test } from './support'
+import { expect, loginAs, tab, test, youTab } from './support'
 
 const loginAsVera = (page: Page) => loginAs(page, 'vera@example.org')
 
@@ -12,20 +12,15 @@ test('a Dono who is not admin neither sees nor reaches Operações', async ({
   baseURL,
 }) => {
   await loginAsVera(page)
-  await expect(tab(page, 'Meu gosto')).toBeVisible()
-  const menu = await accountMenu(page)
-  await expect(menu.getByRole('button', { name: 'Sair' })).toBeVisible()
-  // The pages no tab leads to (#921).
-  for (const name of [
-    'Feed',
-    'Diário',
-    'Listas',
-    'Estatísticas',
-    'Casas',
-    'Lançamentos',
-  ])
-    await expect(menu.getByRole('link', { name })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Operações' })).toHaveCount(0)
+  await expect(tab(page, 'Você')).toBeVisible()
+  const you = await youTab(page)
+  await expect(you.getByRole('button', { name: 'Sair' })).toBeVisible()
+  // Her pages, one tap from Você's landing (#987).
+  for (const name of ['Meu gosto', 'Notas', 'Diário', 'Listas', 'Casas'])
+    await expect(
+      you.getByRole('link', { name: new RegExp(`^${name} `, 'u') }),
+    ).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Operações/ })).toHaveCount(0)
 
   const response = await page.goto('/operacoes?sql=SELECT%201')
   expect(response?.status()).toBe(404)

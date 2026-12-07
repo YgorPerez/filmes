@@ -1,7 +1,7 @@
 // Every drawn icon, beside its name, as the app always shows them.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { Icon, type IconName } from './icon'
+import { KitIcon as Icon, type KitIconName as IconName } from './icon'
 
 const NAMES: readonly IconName[] = [
   'home',

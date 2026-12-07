@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PROFILE_HEADERS } from '#/content/profile'
-import { FollowListScreen } from '#/ui/follow-list'
+import { FollowListScreen, FollowListSkeleton } from '#/ui/follow-list'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { followListQuery, followListView } from '#/ui/social-queries'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
@@ -22,11 +22,23 @@ export const Route = createFileRoute('/u/$handle/seguindo')({
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => PROFILE_HEADERS,
   notFoundComponent: FollowingNotFound,
+  pendingComponent: FollowingPending,
   component: FollowingRoute,
 })
 
 function FollowingNotFound() {
   return <PublicNotFound owner={Route.useRouteContext().owner} />
+}
+
+function FollowingPending() {
+  return (
+    <PublicShell
+      owner={Route.useRouteContext().owner}
+      handle={Route.useParams().handle}
+    >
+      <FollowListSkeleton />
+    </PublicShell>
+  )
 }
 
 function FollowingRoute() {
@@ -42,7 +54,12 @@ function FollowingRoute() {
       name={view.profile.name}
       list={view.list}
       more={list}
+      own={owner?.person === view.profile.handle}
     />
   )
-  return <PublicShell owner={owner}>{screen}</PublicShell>
+  return (
+    <PublicShell owner={owner} handle={handle}>
+      {screen}
+    </PublicShell>
+  )
 }

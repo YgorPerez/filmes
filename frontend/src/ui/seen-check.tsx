@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { SeenCheckFilm, SeenCheckPerson } from '@filmes/engine'
-import { buttonVariants } from './kit/button-variants'
-import { FilmCover } from './kit/film-cover'
+import { buttonVariants } from './session-actions'
+import { FilmCover } from './session-marks'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
+import { KitIcon as Icon } from './kit/icon'
 import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 
@@ -25,7 +26,7 @@ function FilmToggle({
   const title = SEEN_CHECK.film(film.title, film.year)
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
-      <label className="flex min-w-0 cursor-pointer flex-col gap-2xs rounded-field p-2xs outline-offset-2 has-checked:outline-2 has-checked:outline-ink has-checked:bg-surface-2">
+      <label className="flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md p-2xs outline-offset-2 has-checked:outline-2 has-checked:outline-ink has-checked:bg-sunken">
         <FilmCover
           poster={film.poster}
           title={film.title}
@@ -45,11 +46,11 @@ function FilmToggle({
               setChecked(e.target.checked)
               onToggle(e.target.checked)
             }}
-            className="mt-[2px] size-4 shrink-0 accent-ink"
+            className="mt-[2px] size-4 shrink-0 accent-brand"
           />
           {/* No letter spacing, two lines at most (#934): a long title
            * never spills past its poster. */}
-          <span className="line-clamp-2 min-w-0 text-meta break-words text-ink-2">
+          <span className="line-clamp-2 min-w-0 text-caption break-words text-fg-2">
             {title}
           </span>
         </span>
@@ -59,7 +60,7 @@ function FilmToggle({
           name={`nota-${film.id}`}
           aria-label={SEEN_CHECK.rating(title)}
           defaultValue=""
-          className="min-h-touch rounded-field border border-rule bg-surface px-xs text-meta text-ink"
+          className="min-h-touch rounded-md border border-line bg-raised px-xs text-caption text-fg"
         >
           <option value="">{SEEN_CHECK.noRating}</option>
           {RATINGS.map((n) => (
@@ -98,8 +99,8 @@ function PersonGrid({
   const [marked, setMarked] = useState(0)
   const count = person.films.length
   return (
-    <details open={open} className="group border-t border-rule">
-      <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-display font-bold text-ink">
+    <details open={open} className="group border-t border-line">
+      <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-bold text-fg">
         {named
           ? SEEN_CHECK.summary(person.name, count, kind)
           : SEEN_CHECK.showOwn(count, kind)}
@@ -179,7 +180,7 @@ function PersonForm({
             </button>
             <span
               aria-live="polite"
-              className="text-meta font-bold text-ink tabular-nums"
+              className="text-caption font-bold text-fg tabular-nums"
             >
               {busy ? SEEN_CHECK.sending : SEEN_CHECK.marked(marked)}
             </span>
@@ -214,29 +215,88 @@ export function SeenCheck({
 }) {
   const asked = people.filter((p) => p.films.length > 0)
   if (asked.length === 0) return null
+  const grids = asked.map((person) => (
+    <PersonGrid
+      key={person.person}
+      person={person}
+      action={action}
+      fields={fields}
+      named={!self}
+      // Folded once already on the Cartaz: one Presente's grid opens with
+      // the line (#1036).
+      open={failed || (!self && asked.length === 1)}
+      kind={kind}
+    />
+  ))
+  if (!self)
+    return (
+      <FoldedSeenCheck
+        asked={asked}
+        failed={failed}
+        kind={kind}
+        grids={grids}
+      />
+    )
   return (
     <section
       aria-labelledby="quem-ja-viu"
-      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl max-[480px]:p-lg"
+      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl max-[480px]:p-lg"
     >
-      <h2 id="quem-ja-viu" className="font-display text-step-title">
+      <h2 id="quem-ja-viu" className="text-title-m">
         {SEEN_CHECK.title}
       </h2>
-      <p className="max-w-[60ch] text-pretty text-ink-2">
+      <p className="max-w-[60ch] text-pretty text-fg-2">
         {SEEN_CHECK.lead(self, kind)}
       </p>
       {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
-      {asked.map((person) => (
-        <PersonGrid
-          key={person.person}
-          person={person}
-          action={action}
-          fields={fields}
-          named={!self}
-          open={failed}
-          kind={kind}
-        />
-      ))}
+      {grids}
+    </section>
+  )
+}
+
+/** Quem já viu? on the Cartaz (#1036): one line above the films, "Quem já
+ * viu? Teo e Iara têm filmes para marcar", that opens to the lead and each
+ * Presente's grid. Open when the last post failed. */
+function FoldedSeenCheck({
+  asked,
+  failed,
+  kind,
+  grids,
+}: {
+  asked: ReadonlyArray<SeenCheckPerson>
+  failed: boolean
+  kind: TitleKind
+  grids: ReactNode
+}) {
+  return (
+    <section aria-label={SEEN_CHECK.title}>
+      <details
+        open={failed}
+        className="group/seen rounded-md border border-line bg-raised px-lg"
+      >
+        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 text-pretty">
+            <span className="font-bold text-fg">{SEEN_CHECK.title}</span>{' '}
+            <span className="text-fg-2">
+              {SEEN_CHECK.folded(
+                asked.map((p) => p.name),
+                kind,
+              )}
+            </span>
+          </span>
+          <Icon
+            name="plus"
+            className="size-[18px] shrink-0 text-fg-2 transition-transform group-open/seen:rotate-45 motion-reduce:transition-none"
+          />
+        </summary>
+        <div className="flex flex-col gap-lg pb-lg">
+          <p className="max-w-[60ch] text-pretty text-fg-2">
+            {SEEN_CHECK.lead(false, kind)}
+          </p>
+          {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
+          {grids}
+        </div>
+      </details>
     </section>
   )
 }
@@ -255,7 +315,7 @@ export function LinkSeenCheck({
 }) {
   if (answered === 'feito')
     return (
-      <p role="status" className="text-ink">
+      <p role="status" className="text-fg">
         {SEEN_CHECK.done}
       </p>
     )

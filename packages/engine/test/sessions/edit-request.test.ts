@@ -34,10 +34,11 @@ const ids = (out: SessionRecommendation) => out.films.map((f) => f.id)
 describe('editSessionRequest', () => {
   test('a new Restrição drops the kept film that breaks it and the place refills', async () => {
     const fixture = useFixture()
-    const first = await open(fixture, { attendees: ['dono'] })
-    // Sal e Ferrugem, the fourth, runs 1h57.
+    const first = await open(fixture, { attendees: ['dono'], count: 7 })
+    // Sal e Ferrugem, among the seven, runs 1h57.
     const f = first.films
-    expect(f[3]!.runtimeMinutes).toBeGreaterThan(110)
+    const at = f.findIndex((g) => g.id === 'tt9000105')
+    expect(f[at]!.runtimeMinutes).toBeGreaterThan(110)
     expect(f[0]!.runtimeMinutes).toBeLessThanOrEqual(110)
 
     const edited = plain(
@@ -49,13 +50,13 @@ describe('editSessionRequest', () => {
     )
 
     expect(edited.session.version).toBe(2)
-    expect(edited.films).toHaveLength(5)
+    expect(edited.films).toHaveLength(7)
     expect(edited.kept).toContain(f[0]!.id)
-    expect(edited.kept).not.toContain(f[3]!.id)
+    expect(edited.kept).not.toContain(f[at]!.id)
     expect(edited.dropped).toContainEqual(
-      expect.objectContaining({ id: f[3]!.id, cause: 'constraint' }),
+      expect.objectContaining({ id: f[at]!.id, cause: 'constraint' }),
     )
-    expect(edited.films[3]).toMatchObject({ new: true, position: 4 })
+    expect(edited.films[at]).toMatchObject({ new: true, position: at + 1 })
     expect(edited.films[0]).toMatchObject({ id: f[0]!.id, new: false })
     expect(edited.warnings.filter((w) => w.startsWith('--manter'))).toEqual([])
   })
@@ -387,5 +388,34 @@ describe('editSessionRequest, with Só o que temos (#496)', () => {
       await fixture.ok(editSessionRequest(id, { moods: [] }), TMDB, AS_DONO),
     )
     expect(edited.constraints['only_ours']).toBeUndefined()
+  })
+})
+
+describe('editSessionRequest, with the list filters (#988)', () => {
+  test('the draft carries them, and an edit without them drops them', async () => {
+    const fixture = useFixture()
+    const filters = {
+      include: { genres: ['Drama'] },
+      exclude: { people: ['Q9000001'] },
+    }
+    const first = await open(fixture, {
+      attendees: ['dono'],
+      count: 5,
+      filters,
+    })
+    const id = first.session.id
+
+    const draft = await fixture.ok(sessionRequestEditDraft(id))
+    expect(draft.filters).toEqual(filters)
+
+    const kept = plain(
+      await fixture.ok(editSessionRequest(id, draft), {}, AS_DONO),
+    )
+    expect(kept.constraints['list_filters']).toMatchObject(filters)
+
+    const edited = plain(
+      await fixture.ok(editSessionRequest(id, { moods: [] }), {}, AS_DONO),
+    )
+    expect(edited.constraints['list_filters']).toBeUndefined()
   })
 })

@@ -8,6 +8,7 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { readConstraints } from '../recommendation/constraints/index.ts'
 import { rank, type RecommendedFilm } from '../recommendation/recommend.ts'
 import { resolvePerson } from './people.ts'
 
@@ -77,6 +78,8 @@ export const previewAdjustment = (
     const options = {
       attendees: [person.slug],
       count: input.count ?? PREVIEW_SIZE,
+      // What a Sessão of hers would show: the films she saw stay out (#996).
+      constraints: yield* readConstraints({ unseen: true }),
     }
     const [now, after] = yield* (yield* Sqlite).read((db) =>
       Effect.all([

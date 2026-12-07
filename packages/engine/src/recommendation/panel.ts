@@ -36,6 +36,19 @@ export interface PanelSlider {
 
 const STEPS = 5
 
+/** Sliders the Painel had and lost: a version, a Programa or a Casa that
+ * kept a step of one reads it as the default. Parecidos entre si ↔
+ * Variados went with the Diversidade (#998, map #985). */
+const RETIRED: ReadonlySet<string> = new Set(['variety'])
+
+/** `panel` without the steps of retired sliders. */
+export const withoutRetired = <P extends Readonly<Record<string, unknown>>>(
+  panel: P,
+): P =>
+  Object.fromEntries(
+    Object.entries(panel).filter(([name]) => !RETIRED.has(name)),
+  ) as P
+
 const PanelToml = Schema.Record(
   Schema.String,
   Schema.Struct({
@@ -92,7 +105,9 @@ export const panelSliders: Effect.Effect<
 })
 
 /** The panel asked for, checked: `invalid_usage` on a slider the panel does
- * not have or a step outside 1 to 5. Gives the steps off the default
+ * not have or a step outside 1 to 5; a retired slider's step is dropped,
+ * so what was kept before it went reads as the default. Gives the steps
+ * off the default
  * (what the Session keeps) and every slider's number. */
 export const resolvePanel = (
   asked: Readonly<Record<string, unknown>> | undefined,
@@ -106,7 +121,8 @@ export const resolvePanel = (
 > =>
   Effect.gen(function* () {
     const sliders = yield* panelSliders
-    for (const [name, step] of Object.entries(asked ?? {})) {
+    const known = withoutRetired(asked ?? {})
+    for (const [name, step] of Object.entries(known)) {
       if (!sliders.some((s) => s.name === name))
         return yield* engineError(
           'invalid_usage',
@@ -122,7 +138,7 @@ export const resolvePanel = (
     const values = new Map<SliderName, number>()
     for (const slider of sliders) {
       const step =
-        (asked?.[slider.name] as PanelStepNumber | undefined) ??
+        (known[slider.name] as PanelStepNumber | undefined) ??
         slider.defaultStep
       if (step !== slider.defaultStep) steps[slider.name] = step
       values.set(slider.name, slider.steps[step - 1]?.value ?? 0)

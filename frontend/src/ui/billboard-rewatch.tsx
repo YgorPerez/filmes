@@ -4,7 +4,7 @@ import type { FilmMarks } from './billboard-marks'
 import { CartazIcon } from './billboard-icons'
 import { useTitleKind } from './billboard-kind'
 import { REWATCH } from './billboard-rewatch.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { MarkText } from './kit/option'
 
 // Já vi, mas reveria on a film of the Cartaz (#401): under the Já vi row, a
@@ -64,7 +64,7 @@ export function RewatchMarks({
       aria-label={REWATCH.group(film.position, show)}
       className="flex flex-wrap items-center gap-x-xs gap-y-sm"
     >
-      <span className="mr-2xs font-display text-label text-ink-2 uppercase">
+      <span className="mr-2xs text-control-s text-fg-2 uppercase">
         {REWATCH.label}
       </span>
       {people.map((p) => (

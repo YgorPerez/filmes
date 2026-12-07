@@ -1,11 +1,11 @@
 import type { BillboardFilm, BillboardPerson } from '@filmes/engine'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
 import { CartazIcon } from './billboard-icons'
 import { RewatchMarks } from './billboard-rewatch'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
@@ -83,9 +83,9 @@ function Scale({
           type="button"
           aria-pressed={value === n}
           onClick={() => onChange(value === n ? '' : n)}
-          className="group grid h-touch min-w-0 cursor-pointer place-items-center rounded-rail bg-surface p-0 font-display text-field-label text-ink tabular-nums aria-pressed:bg-transparent"
+          className="group grid h-touch min-w-0 cursor-pointer place-items-center rounded-sm border border-line-strong bg-transparent p-0 text-control-s text-fg tabular-nums aria-pressed:border-transparent"
         >
-          <span className="grid size-7 place-items-center rounded-round group-aria-pressed:bg-sticker-orange group-aria-pressed:text-on-sticker">
+          <span className="grid size-7 place-items-center rounded-full group-aria-pressed:bg-brand group-aria-pressed:text-on-brand">
             {n}
           </span>
         </button>
@@ -110,8 +110,8 @@ function SeenNote({
   const kind = useTitleKind()
   const who = person.owner ? 'você' : person.name
   return (
-    <div className="@container flex flex-col gap-sm rounded-field bg-card-stock px-lg py-md text-card-stock-ink">
-      <span className="flex items-center gap-sm font-display text-field-label">
+    <div className="@container flex flex-col gap-sm rounded-md bg-raised px-lg py-md text-fg">
+      <span className="flex items-center gap-sm text-control-s">
         <Avatar person={person} />
         {copy.note(person.owner ? null : person.name)}
       </span>
@@ -155,28 +155,37 @@ function Stars({
 }) {
   const { marks: copy } = BILLBOARD
   const shown = stars > 0 ? stars : before
+  const id = useId()
   return (
-    <div role="group" aria-label={copy.stars} className="inline-flex">
-      {[1, 2, 3, 4, 5].map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-label={copy.star(value)}
-          aria-pressed={shown === value}
-          // The same star again takes the stars off.
-          onClick={() => onChange(stars === value ? 0 : value)}
-          className={`grid size-touch cursor-pointer place-items-center ${
-            value <= shown ? 'text-star [&_svg]:fill-current' : 'text-ink-2/45'
-          }`}
-        >
-          <CartazIcon name="star" className="size-6" />
-        </button>
-      ))}
+    <div className="flex flex-col gap-2xs">
+      {/* Not a Nota (1 to 10): how the suggestion landed (#1043). */}
+      <span id={id} className={label}>
+        {copy.stars}
+      </span>
+      <div role="group" aria-labelledby={id} className="inline-flex">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-label={copy.star(value)}
+            aria-pressed={shown === value}
+            // The same star again takes the stars off.
+            onClick={() => onChange(stars === value ? 0 : value)}
+            className={`grid size-touch cursor-pointer place-items-center ${
+              value <= shown
+                ? 'text-mark-ink [&_svg]:fill-current'
+                : 'text-fg-2/45'
+            }`}
+          >
+            <CartazIcon name="star" className="size-6" />
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
 
-const label = 'font-display text-label text-ink-2 uppercase'
+const label = 'text-control-s text-fg-2 uppercase'
 
 /** The comment's field, at the end of the card's marks; opened by a tap
  * on Comentar it takes the typing. */
@@ -233,11 +242,11 @@ function SwapWhy({
                 .map((p) => (p.owner ? 'você' : p.name)),
             )
           : null
-  return why && <p className="text-meta text-ink-2">{why}</p>
+  return why && <p className="text-caption text-fg-2">{why}</p>
 }
 
-/** Her Nunca mais (#400) and the stars, on one line, in the card's fold
- * (#934). */
+/** Her Nunca mais (#400), with what it records, and the stars, in the
+ * card's fold (#934). */
 function MoreRow({
   film,
   marks,
@@ -248,11 +257,17 @@ function MoreRow({
   onChange: (marks: FilmMarks) => void
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-sm">
-      <NeverAgainToggle
-        pressed={marks.never}
-        onChange={(never) => onChange({ ...marks, never })}
-      />
+    <div className="flex flex-col gap-md">
+      {/* What Nunca mais records is said before the tap (#1043). */}
+      <div className="flex flex-col items-start gap-2xs">
+        <NeverAgainToggle
+          pressed={marks.never}
+          onChange={(never) => onChange({ ...marks, never })}
+        />
+        {!marks.never && (
+          <p className="text-caption text-fg-2">{NEVER_AGAIN.before}</p>
+        )}
+      </div>
       <Stars
         stars={marks.stars}
         before={film.notes?.stars ?? 0}
@@ -382,7 +397,7 @@ export function FilmMarksControls({
 }: MarksProps) {
   const seen = new Set(marks.seen)
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
+    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg">
       <div className="flex flex-wrap items-center gap-x-sm gap-y-sm">
         <Toggle
           pressed={marks.swap}

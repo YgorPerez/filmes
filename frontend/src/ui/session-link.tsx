@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
-import { weekdayDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
+import { sessionDay, weekdayDate } from './dates'
+import { buttonVariants } from './session-actions'
 import { Chip } from './kit/chip'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
-import { ShelfLabel } from './kit/shelf-label'
-import { FilmCover } from './kit/film-cover'
+import { ShelfLabel } from './session-marks'
+import { FilmCover } from './session-marks'
+import { AppPickSeal } from './session-marks'
+import { APP_PICK } from './session-marks.copy'
 import { NOMINATE } from './nominate.copy'
 import { PARTICIPATION } from './session-link.copy'
 import { sessionPath } from '#/content/session-paths'
@@ -55,14 +57,14 @@ export function LinkUnavailable({
   const { unavailable } = PARTICIPATION
   return (
     <div className="flex flex-col gap-sm">
-      <h1 className="font-display text-page-title text-balance">
+      <h1 className="text-display font-stretch-condensed text-balance">
         {closed === 'deleted'
           ? unavailable.deleted
           : closed
             ? unavailable.closed
             : unavailable.broken}
       </h1>
-      <p className="max-w-[60ch] text-pretty text-ink-2">
+      <p className="max-w-[60ch] text-pretty text-fg-2">
         {closed === 'deleted'
           ? unavailable.deletedLead
           : closed
@@ -93,14 +95,14 @@ export function LinkPicker({
   const names = guests.length > 0 ? guests : view.attendees
   return (
     <div className="flex flex-col gap-xl">
-      <p className="text-ink-2">
-        {PARTICIPATION.invited(view.owner, weekdayDate(view.date))}
+      <p className="text-fg-2">
+        {PARTICIPATION.invited(view.owner, sessionDay(view.date))}
       </p>
-      <h1 className="font-display text-page-title text-balance">
+      <h1 className="text-display font-stretch-condensed text-balance">
         {PARTICIPATION.pick}
       </h1>
       {unknown && (
-        <p className="text-ink" role="status">
+        <p className="text-fg" role="status">
           {PARTICIPATION.unknownPerson}
         </p>
       )}
@@ -109,6 +111,7 @@ export function LinkPicker({
           <li key={person.person}>
             <a
               href={hrefFor(person.person)}
+              data-route
               className={buttonVariants({
                 variant: 'option',
                 className: 'min-h-[56px] w-full justify-start gap-md',
@@ -119,7 +122,7 @@ export function LinkPicker({
               </span>
               {person.name}
               {person.owner && (
-                <span className="font-body text-meta text-ink-2">
+                <span className="text-caption text-fg-2">
                   {` · ${PARTICIPATION.opened}`}
                 </span>
               )}
@@ -127,7 +130,7 @@ export function LinkPicker({
           </li>
         ))}
       </ul>
-      <p className="max-w-[60ch] text-meta text-ink-2">
+      <p className="max-w-[60ch] text-caption text-fg-2">
         {PARTICIPATION.noLogin}
       </p>
     </div>
@@ -148,13 +151,13 @@ export function LinkHeader({
   cartaz: string
 }) {
   return (
-    <header className="flex flex-wrap items-center gap-sm border-b border-rule pb-md">
+    <header className="flex flex-wrap items-center gap-sm border-b border-line pb-md">
       <span aria-hidden="true">
         <Avatar person={person} />
       </span>
       <p>
         {`${PARTICIPATION.as} `}
-        <strong className="font-display">{person.name}</strong>
+        <strong className="">{person.name}</strong>
       </p>
       <a
         href={person.owner ? cartaz : notYou}
@@ -179,18 +182,20 @@ export function VoteRule() {
   const look = {
     no: {
       icons: ['close'],
-      fill: 'bg-sticker-pink text-on-sticker',
+      // On the light page the tint alone was a pink dot on pink, and the
+      // white glyph vanished in it (#1037): the brand's ink and a rim.
+      fill: 'border border-brand bg-brand-tint text-brand-ink',
       word: rule.no,
     },
     yes: {
       icons: ['heart'],
-      fill: 'bg-sticker-green text-on-sticker',
+      fill: 'bg-sunken text-on-brand',
       word: rule.yes,
     },
     // Vi as the JÁ VI stamp: yellow is only NOVO (DESIGN.md).
     seen: {
       icons: ['star', 'thumbsDown'],
-      fill: 'border border-ink bg-surface text-ink',
+      fill: 'border border-fg bg-raised text-fg',
       word: rule.seen,
     },
   } as const
@@ -233,7 +238,7 @@ export function LinkFilmList({
     <>
       <ol
         aria-labelledby={labelledBy}
-        className="rounded-card border border-rule bg-surface px-md"
+        className="rounded-md border border-line bg-raised px-md"
       >
         {films.map((film, i) => (
           <LinkFilmRow
@@ -245,7 +250,7 @@ export function LinkFilmList({
         ))}
       </ol>
       {left.length > 0 && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {`${PARTICIPATION.left}: ${left.join(', ')}.`}
         </p>
       )}
@@ -263,7 +268,7 @@ function LinkFilmRow({
   arrived?: boolean
 }) {
   return (
-    <li className="grid grid-cols-[64px_1fr] items-start gap-md border-b border-rule py-md last:border-b-0">
+    <li className="grid grid-cols-[64px_1fr] items-start gap-md border-b border-line py-md last:border-b-0">
       <div className="relative">
         <FilmCover
           poster={film.card?.poster ?? null}
@@ -275,18 +280,22 @@ function LinkFilmRow({
         />
       </div>
       <div className="flex min-w-0 flex-col gap-xs">
-        <p className="font-display text-row-title text-balance">
-          <span className="text-ink-2 tabular-nums">{`${film.position}. `}</span>
+        {film.appPick && <AppPickSeal className="self-start" />}
+        <p className="text-title-s text-balance">
+          <span className="text-fg-2 tabular-nums">{`${film.position}. `}</span>
           {film.title}
         </p>
         <FilmFacts film={film} />
+        {film.appPick && (
+          <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
+        )}
         {film.nomination && (
-          <p className="font-display text-meta text-ink">
+          <p className="text-caption text-fg">
             {NOMINATE.by(film.nomination.by)}
           </p>
         )}
         {film.mine ? (
-          <p className="text-meta text-ink-2">
+          <p className="text-caption text-fg-2">
             {PARTICIPATION.mine(film.mine)}
           </p>
         ) : (
@@ -294,7 +303,7 @@ function LinkFilmRow({
           // it (#935).
           arrived &&
           !film.nomination?.yours && (
-            <p className="text-meta font-bold text-ink">
+            <p className="text-caption font-bold text-fg">
               {PARTICIPATION.arrived}
             </p>
           )
@@ -304,15 +313,37 @@ function LinkFilmRow({
   )
 }
 
-/** Todos toparam (#647) on the link: Confirmar for the Dono who opened
- * the Session, logged in. */
-function LinkAllYes({ view }: { view: SessionLinkView }) {
+/** Confirmar on the link: for the Dono who opened the Session, logged
+ * in. */
+const linkConfirm = (view: SessionLinkView) =>
+  view.selected?.owner ? { action: `${sessionPath(view.session)}/hoje` } : null
+
+/** Todos toparam (#647) and Hoje é este on the link: one card when they
+ * name the same film (#1036). */
+function LinkTonight({ view }: { view: SessionLinkView }) {
   const film = view.films.find((f) => f.id === view.allYes?.[0])
-  if (film === undefined || view.tonight?.confirmed) return null
-  const confirm = view.selected?.owner
-    ? { action: `${sessionPath(view.session)}/hoje` }
-    : null
-  return <SessionAllYes film={film.id} title={film.title} confirm={confirm} />
+  const tonight = view.tonight
+  const allYes = film !== undefined && !tonight?.confirmed
+  const same = allYes && tonight?.film === film.id
+  return (
+    <>
+      {allYes && !same && (
+        <SessionAllYes
+          film={film.id}
+          title={film.title}
+          confirm={linkConfirm(view)}
+        />
+      )}
+      {tonight && (
+        <SessionTonight
+          tonight={tonight}
+          shown
+          allYes={same}
+          confirm={same ? linkConfirm(view) : null}
+        />
+      )}
+    </>
+  )
 }
 
 /** The chosen Presente's home on the link: the night's shelf label, the
@@ -343,8 +374,7 @@ export function LinkFilms({
       className="flex flex-col gap-lg"
     >
       <LinkFilmsHead view={view} />
-      <LinkAllYes view={view} />
-      {view.tonight && <SessionTonight tonight={view.tonight} shown />}
+      <LinkTonight view={view} />
       {seenCheck}
       {films.length === 0 ? (
         <p>{PARTICIPATION.empty}</p>
@@ -384,12 +414,12 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
       <div className="flex flex-col gap-xs">
         <h1
           id="filmes-da-sessao"
-          className="font-display text-page-title text-balance"
+          className="text-display font-stretch-condensed text-balance"
         >
           {PARTICIPATION.films}
         </h1>
         {view.films.length > 0 && (
-          <p className="max-w-[60ch] text-pretty text-ink-2">
+          <p className="max-w-[60ch] text-pretty text-fg-2">
             {PARTICIPATION.lead(view.films.length, view.nominated)}
           </p>
         )}
@@ -421,7 +451,7 @@ function VoteCall({
   if (unvoted === null) return <VoteInvite deck={vote.deck} />
   return (
     <div className="flex flex-col gap-sm">
-      <p className="font-display font-bold">{PARTICIPATION.voted}</p>
+      <p className="font-bold">{PARTICIPATION.voted}</p>
       {unvoted > 0 && <ArrivedLater unvoted={unvoted} deck={vote.deck} />}
       <VotedActions
         owner={view.owner}
@@ -442,7 +472,7 @@ export function ArrivedLater({
   deck: string
 }) {
   return (
-    <p className="flex flex-wrap items-baseline gap-x-md text-ink-2">
+    <p className="flex flex-wrap items-baseline gap-x-md text-fg-2">
       {PARTICIPATION.arrivedLead(unvoted)}
       <a
         href={deck}
@@ -465,7 +495,7 @@ function VoteInvite({ deck }: { deck: string }) {
   return (
     <>
       <VoteRule />
-      <div className="sticky bottom-0 z-10 -mx-2xl flex flex-wrap items-center gap-md bg-ground px-2xl pt-sm pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg">
+      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe">
         <a href={deck} className={buttonVariants()}>
           {PARTICIPATION.vote}
         </a>
@@ -501,7 +531,7 @@ export function VotedActions({
         </a>
       </div>
       {questions && (
-        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
           {PARTICIPATION.questionsLead(owner)}
         </p>
       )}
@@ -518,11 +548,9 @@ function QuestionsInvite({
   href: string
 }) {
   return (
-    <aside className="flex flex-col gap-xs rounded-card border border-dashed border-rule p-lg">
-      <h2 className="font-display text-step-title-small">
-        {PARTICIPATION.questionsTitle}
-      </h2>
-      <p className="max-w-[60ch] text-pretty text-ink-2">
+    <aside className="flex flex-col gap-xs rounded-md border border-dashed border-line p-lg">
+      <h2 className="text-title-s">{PARTICIPATION.questionsTitle}</h2>
+      <p className="max-w-[60ch] text-pretty text-fg-2">
         {PARTICIPATION.questionsLead(owner)}
       </p>
       <a href={href} className={buttonVariants({ variant: 'link' })}>

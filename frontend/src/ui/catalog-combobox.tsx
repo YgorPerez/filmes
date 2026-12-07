@@ -8,7 +8,7 @@ import {
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { FIELD } from './kit/field'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { useLiveSearch } from './kit/live-search'
 import { useSearchCovers } from './kit/search-covers'
 import { Alert } from './kit/status'

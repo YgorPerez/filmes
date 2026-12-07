@@ -12,7 +12,7 @@ import {
   recordFeedback,
 } from '@filmes/engine'
 import { type Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, snap, tab, test } from './support'
+import { engineRun, expect, loginAsBruno, openVia, snap, test } from './support'
 
 /** Opens a Session for `attendees`, as Bruno; gives its id. */
 const openSession = async (attendees: string[]) =>
@@ -61,7 +61,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
 
   // Sessões leads to its Feedback (the home shows only the latest, and the
   // other project opens its own at the same time).
-  await tab(page, 'Sessões').click()
+  await openVia(page, 'Hoje', 'Sessões')
   await page.getByRole('link', { name: 'Para contar', exact: true }).click()
   await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
   await page
@@ -93,7 +93,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${first}\\?feito=contada$`))
   // The told Session opens with the tape given back (#272).
   await expect(
-    page.getByRole('region', { name: 'Fita devolvida' }),
+    page.getByRole('region', { name: 'Sessão contada' }),
   ).toContainText('Você: deu 10 de 10')
   await snap(page, info, 'feedback-gravado')
   expect(await stillOpen(first)).toBe(false)
@@ -206,7 +206,7 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${id}`)
   await page
-    .getByRole('region', { name: 'Fita devolvida' })
+    .getByRole('region', { name: 'Sessão contada' })
     .getByRole('link', { name: 'Corrigir o que contei' })
     .click()
   await expect(page).toHaveURL(
@@ -230,7 +230,7 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
     .getByRole('button', { name: 'Sim, gravar a correção' })
     .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=corrigida$`))
-  await expect(page.getByText('Correção gravada')).toBeVisible()
+  await expect(page.getByText('Correção salva')).toBeVisible()
   await snap(page, info, 'sessao-corrigida')
   const told = await engineRun((engine) => engine.run(recordedFeedback(id)))
   expect(told?.reactions.find((r) => r.person === 'bruno')?.rating).toBe(6)

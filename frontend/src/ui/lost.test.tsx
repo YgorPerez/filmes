@@ -55,11 +55,19 @@ describe('NotFound', () => {
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([
+      ['Pular para o conteúdo', '#conteudo'],
       ['filmes', '/'],
       ['Entrar', '/entrar'],
+      // The guest who came for a Sessão (#1037).
+      ['Tenho um código de Sessão', '/participar'],
       ['Créditos das fontes', '/creditos'],
     ])
-    expect(screen.getByRole('main').textContent).not.toContain('Sessão')
+    // Only the guest's way in names one; the page lost none (#1037).
+    expect(
+      screen
+        .getByRole('main')
+        .textContent?.replace('Tenho um código de Sessão', ''),
+    ).not.toContain('Sessão')
   })
 })
 

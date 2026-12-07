@@ -8,22 +8,18 @@ export const HOUSEHOLD_DEFAULTS = {
   none: 'Sem padrões: a Sessão começa só com quem está na Casa.',
   edit: 'Mudar os padrões',
   moods: 'Clima',
-  noMoods: 'Nada de',
-  panel: 'Painel',
   submit: 'Salvar padrões',
   submitting: 'Salvando…',
   saved: 'Padrões salvos.',
   unavailable:
-    'Não deu para mostrar os Climas: o site está com um problema, e ele ficou registrado no log do servidor.',
+    'Não deu para carregar os Climas agora. Tente de novo daqui a pouco.',
   refusals: {
     duracao: 'A duração precisa ser um número de minutos.',
     anos: 'Os anos precisam estar entre 1870 e 2100, o primeiro antes do segundo.',
     crianca: 'A idade da criança vai até 17 anos.',
     pedido: 'Algum padrão não vale: confira os Climas e as Restrições.',
-    indisponivel:
-      'Não deu para salvar agora: o site está com um problema passageiro. Tente de novo em instantes.',
-    falha:
-      'Não deu para salvar: o site está com um problema, e ele ficou registrado no log do servidor.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<HouseholdDefaultsRefusal, string>,
   chips: {
     title: 'Casa',

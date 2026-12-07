@@ -14,12 +14,12 @@ import type {
 } from '#/platform/feedback'
 import { FEEDBACK } from './feedback.copy'
 import { CopyAddress } from './home-parts'
-import { ImportsFrame } from './imports'
+import { SessionFrame } from './session-frame'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { Option } from './kit/option'
-import { PriceSticker } from './kit/sticker'
+import { PriceSticker } from './session-marks'
 import {
   Alert,
   PostFailed,
@@ -42,13 +42,14 @@ import {
   NightRequest,
 } from './session-parts'
 import { FilmTitle } from './kit/film-title'
+import { KitIcon as Icon } from './kit/icon'
 
 type FeedbackScreenProps = {
   session: string
   page: FeedbackPage | 'unknown' | null
   /** No open Session by that id, but a told one: what they saw (#272),
    * and whether the Dono looking was there to correct it (#344). */
-  told?: { title: string | null; mine: boolean }
+  told?: { title: string | null; outside?: true; mine: boolean }
   /** The form corrects a told Session, filled with what was told (#344). */
   correcting?: boolean
   editAttendees?: boolean
@@ -94,7 +95,7 @@ export function FeedbackScreen({
       editAttendees && page && page !== 'unknown' ? page.attendees : [],
   })
   return (
-    <ImportsFrame back={FEEDBACK.back} backTo={sessionPath(session)}>
+    <SessionFrame back={FEEDBACK.back} backTo={sessionPath(session)}>
       {page === null ? (
         <Alert>{FEEDBACK.unavailable}</Alert>
       ) : page === 'unknown' ? (
@@ -122,7 +123,7 @@ export function FeedbackScreen({
           )}
         </>
       )}
-    </ImportsFrame>
+    </SessionFrame>
   )
 }
 
@@ -159,15 +160,19 @@ function NotOpen({
   told,
 }: {
   session: string
-  told?: { title: string | null; mine: boolean }
+  told?: { title: string | null; outside?: true; mine: boolean }
 }) {
   const { form } = FEEDBACK
   return (
     <section className="flex flex-col gap-lg">
-      <h1 className="font-display text-counter-title">
-        {told ? form.told(told.title) : form.unknown}
+      <h1 className="text-display font-stretch-condensed">
+        {told
+          ? told.outside
+            ? form.toldOutside
+            : form.told(told.title)
+          : form.unknown}
       </h1>
-      {!told && <p className="text-ink-2">{form.unknownLead}</p>}
+      {!told && <p className="text-fg-2">{form.unknownLead}</p>}
       <div className="flex flex-wrap items-center gap-lg">
         <a
           href={told ? sessionPath(session) : '/sessoes'}
@@ -200,19 +205,17 @@ function Heading({
   const { form } = FEEDBACK
   return (
     <div className="flex flex-col gap-lg">
-      <h1 className="font-display text-counter-title">
+      <h1 className="text-display font-stretch-condensed">
         {correcting ? form.correctTitle : form.title}
       </h1>
-      {correcting && <p className="text-ink-2">{form.correctLead}</p>}
+      {correcting && <p className="text-fg-2">{form.correctLead}</p>}
       <div className="flex items-center gap-lg">
         <Avatars people={page.attendees} />
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-meta text-ink-2">
+          <span className="text-caption text-fg-2">
             <SessionDate date={page.date} />
           </span>
-          <span className="font-display text-step-title">
-            {names(page.attendees)}
-          </span>
+          <span className="text-title-m">{names(page.attendees)}</span>
         </span>
       </div>
       <NightRequest
@@ -391,7 +394,7 @@ function SendBar({ busy, correcting }: SendBarProps) {
   return (
     <div
       data-action-bar=""
-      className="sticky bottom-0 z-10 rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
+      className="sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe"
     >
       {live ? (
         <button
@@ -414,34 +417,51 @@ function SendBar({ busy, correcting }: SendBarProps) {
         <dialog
           ref={dialog}
           aria-labelledby={heading}
-          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-panel border border-rule bg-surface p-xl text-ink backdrop:bg-black/50"
+          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
         >
           <div className="flex flex-col gap-lg">
-            <h2 id={heading} className="font-display text-title">
+            <h2 id={heading} className="text-title-m">
               {correcting ? form.confirmCorrect : form.confirm}
             </h2>
-            <p className="text-ink-2">
+            <p className="text-fg-2">
               {correcting ? form.confirmCorrectLead : form.confirmLead}
             </p>
-            <div className="flex flex-wrap justify-end gap-sm">
-              <button
-                type="button"
-                className={buttonVariants({ variant: 'option' })}
-                onClick={() => dialog.current?.close()}
-              >
-                {form.confirmBack}
-              </button>
-              <button
-                type="submit"
-                className={buttonVariants({ variant: 'primary' })}
-                onClick={() => dialog.current?.close()}
-              >
-                {correcting ? form.confirmCorrectSubmit : form.confirmSubmit}
-              </button>
-            </div>
+            <ConfirmButtons
+              correcting={correcting}
+              close={() => dialog.current?.close()}
+            />
           </div>
         </dialog>
       )}
+    </div>
+  )
+}
+
+/** Back, or send: both close the dialog. */
+function ConfirmButtons({
+  correcting,
+  close,
+}: {
+  correcting: boolean
+  close: () => void
+}) {
+  const { form } = FEEDBACK
+  return (
+    <div className="flex flex-wrap justify-end gap-sm">
+      <button
+        type="button"
+        className={buttonVariants({ variant: 'option' })}
+        onClick={close}
+      >
+        {form.confirmBack}
+      </button>
+      <button
+        type="submit"
+        className={buttonVariants({ variant: 'primary' })}
+        onClick={close}
+      >
+        {correcting ? form.confirmCorrectSubmit : form.confirmSubmit}
+      </button>
     </div>
   )
 }
@@ -532,6 +552,16 @@ const FILM_REFUSALS: ReadonlySet<FeedbackRefusal> = new Set<FeedbackRefusal>([
   'nada',
 ])
 
+type FilmChoiceProps = {
+  page: FeedbackPage
+  film?: string
+  other: boolean
+  search: SearchAnswer | null
+  pick: (id: string) => string
+  choice?: string
+  onChoose: (value: string) => void
+}
+
 /** The chosen film or a title to look up. `choice` is the radio marked.
  * With the JavaScript, "Usar" takes the film in place: its radio when the
  * list has it, else "Outro filme" with its id in the field; before it,
@@ -544,15 +574,7 @@ function FilmChoice({
   pick,
   choice,
   onChoose,
-}: {
-  page: FeedbackPage
-  film?: string
-  other: boolean
-  search: SearchAnswer | null
-  pick: (id: string) => string
-  choice?: string
-  onChoose: (value: string) => void
-}) {
+}: FilmChoiceProps) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
   const { title, setTitle, take } = useOtherFilm({
@@ -579,7 +601,11 @@ function FilmChoice({
         aria-labelledby="filme"
         className="group/film flex min-w-0 flex-col gap-sm"
       >
-        <ShelfOptions page={page} radio={radio} />
+        <ShelfOptions
+          page={page}
+          radio={radio}
+          folded={foldsEarlier(page, choice)}
+        />
         <Option {...radio('outro')}>
           {page.kind === 'show' ? FEEDBACK.show.other : form.other}
         </Option>
@@ -643,7 +669,7 @@ function OtherFilm({
 }) {
   const live = useHydrated()
   return (
-    <div className="hidden flex-col gap-sm rounded-field border border-rule bg-surface-2 p-lg group-has-[input[value=outro]:checked]/film:flex">
+    <div className="hidden flex-col gap-sm rounded-md border border-line bg-sunken p-lg group-has-[input[value=outro]:checked]/film:flex">
       {title && <p className="font-semibold">{title}</p>}
       <SessionFilmLookup
         name="busca"
@@ -659,45 +685,64 @@ function OtherFilm({
   )
 }
 
+/** The earlier versions' films fold when the film they confirmed for
+ * tonight is marked and is not one of them (#1036): the reactions come
+ * right after the list. */
+const foldsEarlier = (page: FeedbackPage, choice: string | undefined) =>
+  page.tonight !== undefined &&
+  choice === page.tonight &&
+  page.earlier.every((item) => item.id !== choice)
+
 /** The films of the Cartaz, numbered, then the ones of earlier
- * versions. */
+ * versions, folded under their line when `folded`. */
 function ShelfOptions({
   page,
   radio,
+  folded,
 }: {
   page: FeedbackPage
   radio: (value: string) => Omit<ComponentProps<typeof Option>, 'children'>
+  folded: boolean
 }) {
+  const earlier = page.earlier.map((item) => (
+    <Option key={item.id} {...radio(item.id)}>
+      <span className="flex items-center gap-md">
+        <FilmTitle title={item.title} titleClassName="text-title-s" />
+        <Stars stars={page.stars[item.id]} />
+      </span>
+    </Option>
+  ))
   return (
     <>
       {page.recommendation.map((item) => (
         <Option key={item.id} {...radio(item.id)}>
           <span className="flex items-center gap-md">
             <PriceSticker compact>{item.position}</PriceSticker>
-            <FilmTitle
-              title={item.title}
-              titleClassName="font-display text-row-title"
-            />
+            <FilmTitle title={item.title} titleClassName="text-title-s" />
             <Stars stars={page.stars[item.id]} />
           </span>
         </Option>
       ))}
-      {page.earlier.length > 0 && (
-        <p className="pt-sm text-meta font-semibold text-ink-2">
-          {FEEDBACK.form.earlier}
-        </p>
-      )}
-      {page.earlier.map((item) => (
-        <Option key={item.id} {...radio(item.id)}>
-          <span className="flex items-center gap-md">
-            <FilmTitle
-              title={item.title}
-              titleClassName="font-display text-row-title"
-            />
-            <Stars stars={page.stars[item.id]} />
-          </span>
-        </Option>
-      ))}
+      {page.earlier.length > 0 &&
+        (folded ? (
+          <details className="group/earlier flex flex-col">
+            <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-caption font-semibold text-fg-2 [&::-webkit-details-marker]:hidden">
+              {FEEDBACK.form.earlierFolded(page.earlier.length)}
+              <Icon
+                name="plus"
+                className="size-[18px] transition-transform group-open/earlier:rotate-45 motion-reduce:transition-none"
+              />
+            </summary>
+            <div className="flex flex-col gap-sm pt-sm">{earlier}</div>
+          </details>
+        ) : (
+          <>
+            <p className="pt-sm text-caption font-semibold text-fg-2">
+              {FEEDBACK.form.earlier}
+            </p>
+            {earlier}
+          </>
+        ))}
     </>
   )
 }
@@ -706,7 +751,7 @@ function ShelfOptions({
 function Stars({ stars }: { stars: number | undefined }) {
   if (!stars) return null
   return (
-    <span className="shrink-0 text-meta font-normal text-ink-2">
+    <span className="shrink-0 text-caption font-normal text-fg-2">
       {FEEDBACK.form.stars(stars)}
     </span>
   )
@@ -736,9 +781,9 @@ function Reaction({
   const name = `reacao.${attendee.person}`
   const value = kept?.reaction ?? ''
   return (
-    <fieldset className="flex min-w-0 flex-col gap-sm border-dashed border-rule py-lg first:pt-0 not-first:border-t">
+    <fieldset className="flex min-w-0 flex-col gap-sm border-dashed border-line py-lg first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
-        <span className="flex items-center gap-sm font-display text-row-title">
+        <span className="flex items-center gap-sm text-title-s">
           <PersonAvatar person={attendee} index={index} />
           {attendee.owner ? form.you : attendee.name}
         </span>
@@ -809,7 +854,7 @@ function ReactionComment({
   const { form } = FEEDBACK
   return (
     <details open={Boolean(comment)} className="flex flex-col">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center text-meta font-semibold text-ink underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
         {form.openComment}
       </summary>
       <TextField
@@ -838,7 +883,7 @@ function Satisfaction({ page }: { page: FeedbackPage }) {
             : [
                 <Item key={c.person}>
                   {/* Small, under the block's own lead (#272). */}
-                  <span className="text-meta text-ink">{c.line}</span>
+                  <span className="text-caption text-fg">{c.line}</span>
                 </Item>,
               ],
         )}

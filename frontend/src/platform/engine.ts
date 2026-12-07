@@ -7,9 +7,12 @@
 // never read different folders: filmes-dados is `DATA_REPO_PATH`, and the
 // database is `FILMES_DATABASE`, the version `db:publish` put live.
 
+import { dirname, join } from 'node:path'
 import {
+  makeAdminJobs,
   makeEngine,
   reloadData,
+  type AdminJobs,
   type Engine,
   type ErrorOutput,
   type Vars,
@@ -38,6 +41,29 @@ const processEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
     trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
   }))
+
+/** The admin worker's entry (#1032). The build bundles it beside the
+ * server's entry (`vite.worker.config.ts`); in development and in the
+ * tests, the engine runs its source. */
+const adminWorkerFile = (
+  production: boolean,
+  entry: string | undefined,
+): string | undefined =>
+  production && entry !== undefined
+    ? join(dirname(entry), 'admin-worker.mjs')
+    : undefined
+
+let adminJobs: AdminJobs | undefined
+
+/** The process's heavy admin reads (`evaluate`, the replay of the
+ * Sessions) in a worker thread, one at a time (#1032): Operações and the
+ * MCP share it, so a run from one joins a run from the other. */
+export const appAdminJobs = (): AdminJobs => {
+  if (adminJobs) return adminJobs
+  const worker = adminWorkerFile(import.meta.env.PROD, process.argv[1])
+  adminJobs = makeAdminJobs(engineVars(process.env), worker ? { worker } : {})
+  return adminJobs
+}
 
 /** `base` as the request's Conta (#516): it sees only her Pessoas and
  * Sessions. A request with no Conta (no login, the start-up reload) runs

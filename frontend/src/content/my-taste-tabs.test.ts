@@ -10,7 +10,10 @@ describe('Meu gosto’s tabs (#926)', () => {
 
   it('comes back to the tab of the form that posted', () => {
     expect(myTasteTab({ em: 'vetos', feito: 'gravado' })).toBe('gosto')
-    expect(myTasteTab({ em: 'ajuste-cast' })).toBe('gosto')
+    expect(myTasteTab({ em: 'ajuste-cast' })).toBe('afinar')
+    expect(myTasteTab({ em: 'declarados', feito: 'gravado' })).toBe('afinar')
+    expect(myTasteTab({ editar: 'declarados:abc123' })).toBe('afinar')
+    expect(myTasteTab({ editar: 'vetos:abc123' })).toBe('gosto')
     expect(myTasteTab({ em: 'nome', erro: 'nome-usado' })).toBe('conta')
     expect(myTasteTab({ em: 'cuidam' })).toBe('conta')
     expect(myTasteTab({ perfil: 'fechado' })).toBe('conta')

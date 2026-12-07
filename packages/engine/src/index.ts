@@ -49,7 +49,9 @@ export {
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
   browseCatalog,
+  browseCount,
   browseOptions,
+  type BrowseCountRequest,
   type BrowseFilm,
   type BrowseOption,
   type BrowseOptions,
@@ -68,6 +70,13 @@ export {
   type BrowseService,
   type BrowseStreaming,
 } from './catalog/browse-streaming.ts'
+export {
+  LIST_FILTER_FIELDS,
+  listFiltersLabel,
+  type ListFilter,
+  type ListFilterField,
+  type ListFilters,
+} from './catalog/list-filters.ts'
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   releases,
@@ -339,6 +348,7 @@ export {
 } from './sessions/delete.ts'
 export { sessionOrder } from './sessions/order.ts'
 export {
+  appPick,
   currentVersion,
   engineOrder,
   filmsInBody,
@@ -806,6 +816,22 @@ export {
   type FavoritesSetInput,
 } from './people/favorites.ts'
 export {
+  choiceSettings,
+  choiceSettingsSet,
+  type ChoiceSettingsInput,
+  type ChoiceSettingsJson,
+  type ChoiceSettingsSetInput,
+} from './people/choice-settings.ts'
+export {
+  BONUSES,
+  BOUNDS as CHOICE_SETTING_BOUNDS,
+  SETTING_LINKS,
+  type Bonus,
+  type ChoiceSettings,
+  type ChoiceValues,
+  type Minimums,
+} from './recommendation/choice-settings.ts'
+export {
   NAME_MAX,
   personRename,
   type PersonRenameInput,
@@ -825,8 +851,10 @@ export {
   type StremioStatus,
 } from './stremio/stremio.ts'
 export {
-  STREMIO_CATALOGS,
+  isStremioCatalog,
   stremioCatalog,
+  stremioCatalogs,
+  type StremioCatalogEntry,
   type StremioCatalogKey,
   type StremioFilm,
 } from './stremio/catalogs.ts'
@@ -1065,6 +1093,7 @@ export { storedImports, storeImport, type Stored } from './imports/stored.ts'
 export { readUpload, type Upload } from './imports/upload.ts'
 export { CsvDictReader, CsvError, type CsvRow } from './imports/csv.ts'
 export { Zip, ZipError } from './imports/zip.ts'
+export { zipStored } from './imports/zip-write.ts'
 export {
   verifyAnswer,
   type Verification,
@@ -1177,6 +1206,11 @@ export { reloadData, type DataReload } from './data/reload.ts'
 export { importData, type DataImported } from './data/import.ts'
 export { exportData, type DataExported } from './data/export.ts'
 export {
+  allDocuments,
+  writeDocuments,
+  type StoredDocument,
+} from './data/documents.ts'
+export {
   nightlyBackup,
   nightlyDelay,
   type NightlyBackup,
@@ -1191,6 +1225,11 @@ export {
   type OnlineMeasures,
 } from './evaluation/evaluate.ts'
 export type { Measures } from './evaluation/offline.ts'
+export {
+  makeAdminJobs,
+  type AdminJob,
+  type AdminJobs,
+} from './evaluation/admin-jobs.ts'
 export {
   replaySessions,
   type ReplayedFilm,

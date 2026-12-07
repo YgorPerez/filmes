@@ -12,7 +12,7 @@ export const PROGRAMS = {
     nameHint: 'até 40 letras, diferente dos outros Programas',
     submit: 'Salvar Programa',
     saved:
-      'Programa salvo: ele está nos Programas, depois dos que já vêm no app.',
+      'Programa salvo. Ele aparece depois dos Programas que já vêm no app.',
   },
   list: {
     title: 'Programas',
@@ -23,8 +23,8 @@ export const PROGRAMS = {
     renameLabel: (name: string) => `Renomear ${name}`,
     newName: 'Novo nome',
     renameSubmit: 'Salvar nome',
-    remove: 'Tirar',
-    removeLabel: (name: string) => `Tirar o Programa ${name}`,
+    remove: 'Excluir',
+    removeLabel: (name: string) => `Excluir o Programa ${name}`,
   },
   refusals: {
     'programa-nome': 'Dê ao Programa um nome de até 40 letras.',
@@ -38,7 +38,7 @@ export const PROGRAMS = {
 /** What Meu gosto says after a post (`?programa=`). */
 export const PROGRAM_ANSWERS = {
   renomeado: 'Programa renomeado.',
-  tirado: 'Programa tirado.',
+  tirado: 'Programa excluído.',
   ...PROGRAMS.refusals,
   'programa-sumiu':
     'Esse Programa não existe mais. Recarregue a página para ver os seus.',

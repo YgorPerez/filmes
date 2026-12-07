@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { createRouter, useRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { LoadFailed, NotFound } from './ui/lost'
+import { PageSkeleton } from './ui/page-skeleton'
 import { OutsideShell } from './ui/outside-shell'
 import { routeTree } from './routeTree.gen'
 
@@ -25,7 +26,22 @@ export function getRouter() {
   const router = createRouter({
     routeTree,
     context: { queryClient },
+    // The links preload their pages themselves (`ui/client-links.ts`):
+    // they are plain `<a>`, which the router's own preloading never sees.
+    // What a preload read stays good for a minute, as the Query client's.
     defaultPreload: 'intent',
+    defaultPreloadStaleTime: 60_000,
+    // A page that takes longer than a blink to open shows its skeleton in
+    // the shell (`ui/page-skeleton.tsx`), and keeps it a moment so it does
+    // not flash; a page that has none shows the plain one.
+    defaultPendingMs: 150,
+    defaultPendingMinMs: 200,
+    defaultPendingComponent: PageSkeleton,
+    // A page seen before opens at once with what it showed, and reads it
+    // again behind it (the router's default). Back goes to where it was;
+    // another film's page is a new page, not the last one's state.
+    scrollRestoration: true,
+    defaultRemountDeps: ({ params }) => params,
     defaultNotFoundComponent: () => (
       <OutsideShell>
         <NotFound owner={false} />
@@ -51,10 +67,5 @@ function Failed() {
 declare module '@tanstack/react-router' {
   interface Register {
     router: ReturnType<typeof getRouter>
-  }
-  interface StaticDataRouteOption {
-    /** The page has a Catálogo search of its own (Dar notas, the Diário,
-     * Buscar): the shell's bar leaves its search box out (#923). */
-    ownSearch?: boolean
   }
 }

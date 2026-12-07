@@ -312,12 +312,14 @@ describe('where the list shows', () => {
     await userEvent.click(
       screen.getByRole('button', { name: 'Tirar Piada Pronta da lista' }),
     )
-    expect(await screen.findByText('Tirando…')).toBeTruthy()
+    expect(await screen.findAllByText('Salvando…')).toHaveLength(1)
     ;(
       screen.getByRole('form', {
         name: 'Pôr um filme em Queremos ver',
       }) as HTMLFormElement
     ).requestSubmit()
-    expect(await screen.findByText('Pondo…')).toBeTruthy()
+    await waitFor(() =>
+      expect(screen.getAllByText('Salvando…')).toHaveLength(2),
+    )
   })
 })

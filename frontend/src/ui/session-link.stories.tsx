@@ -2,7 +2,8 @@
 // the header once she chose, and the link that no longer opens.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './session-marks'
+import { APP_PICK } from './session-marks.copy'
 import {
   LinkFilms,
   LinkHeader,
@@ -24,7 +25,7 @@ const meta = {
   // The link's page column, as `routes/participar.tsx` lays it out.
   decorators: [
     (Story) => (
-      <div className="min-h-dvh bg-ground">
+      <div className="min-h-dvh bg-canvas">
         <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
           <Story />
         </main>
@@ -92,12 +93,28 @@ export const Nominated: Story = {
   },
 }
 
+/** After her Votos, the group's Ordem put another film first: the film
+ * the app would have put first carries the seal (#1001). */
+export const AppPick: Story = {
+  args: {
+    view: {
+      ...VOTED,
+      films: VOTED.films.map((f, i) => (i === 1 ? { ...f, appPick: true } : f)),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(APP_PICK.seal)).toBeInTheDocument()
+    await expect(canvas.getByText(APP_PICK.hint)).toBeVisible()
+  },
+}
+
 /** Quem já viu?, folded above the films (#967). */
 export const WithSeenCheck: Story = {
   args: {
     seenCheck: (
-      <details className="border-t border-rule">
-        <summary className="flex min-h-touch items-center font-display font-bold">
+      <details className="border-t border-line">
+        <summary className="flex min-h-touch items-center font-bold">
           Mostrar os 30 filmes
         </summary>
       </details>

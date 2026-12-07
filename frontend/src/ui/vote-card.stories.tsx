@@ -32,7 +32,7 @@ const meta = {
     (Story) => (
       <div
         data-theme="dark"
-        className="grid h-[600px] place-items-center bg-case p-sm [container-type:size]"
+        className="grid h-[600px] place-items-center bg-raised p-sm [container-type:size]"
       >
         <Story />
       </div>

@@ -1,7 +1,7 @@
 import type { SetupView } from '#/platform/setup-guide'
 import { ConnectorBody, CopyAddress, StepList } from './home-parts'
 import { guideSteps, isSkipped } from './setup-steps'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { MY_START } from './my-start.copy'
 
 /** What Meu gosto shows of the setup guide: where she stands (null when
@@ -28,13 +28,13 @@ export function MyStartSections({
         <Connector url={mcpUrl} done={connector?.done ?? false} />
       )}
       {setup && skipped.length > 0 && (
-        <Slip
+        <Panel
           id="pulados"
           title={MY_START.skipped.title}
           lead={MY_START.skipped.lead}
         >
           <StepList setup={setup} person={person} mcpUrl={mcpUrl} skippedOnly />
-        </Slip>
+        </Panel>
       )}
     </>
   )
@@ -45,7 +45,7 @@ export function MyStartSections({
 function Connector({ url, done }: { url: string; done: boolean }) {
   const { connector } = MY_START
   return (
-    <Slip
+    <Panel
       id="conector"
       title={connector.title}
       aside={done ? connector.state.done : connector.state.pending}
@@ -56,6 +56,6 @@ function Connector({ url, done }: { url: string; done: boolean }) {
       <div className="flex flex-wrap items-center gap-xs">
         <CopyAddress url={url} label={MY_START.copyAddress} />
       </div>
-    </Slip>
+    </Panel>
   )
 }

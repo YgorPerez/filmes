@@ -1,88 +1,94 @@
-import { useId } from 'react'
+import { RATINGS_PATH } from '#/content/paths'
 import { filmPath } from '#/content/releases-address'
-import type { HomeShelves, ShelfFilm, ShelfView } from '#/platform/shelves'
-import { FilmCover } from './kit/film-cover'
+import type { HomeShelves } from '#/platform/shelves'
+import { buttonClass } from './ds/button-class'
+import { PosterCard } from './ds/poster-card'
+import { ShelfItem, ShelfRow, ShelfRowSkeleton } from './ds/shelf-row'
 import { SHELVES } from './shelves.copy'
 
-// The home's Prateleiras (#654), under the counter: one titled row of
-// tapes per shelf of the engine (#653), each tape a link to the film's
-// page (#472). A row scrolls sideways (a swipe, the wheel, or Tab through
-// its links); it holds the 12 films the engine gives, never more. A Dono
-// with few Notas, or with no shelf, gets nothing here.
+// The Prateleiras (#654): one titled row of poster cards per shelf of the
+// engine (#653), each card a link to the film's page (#472). A row scrolls
+// sideways (a swipe, the wheel, or Tab through its links); it holds the 12
+// films the engine gives, never more. Redrawn on the design system's shelf
+// row in #992; while the engine ranks them, two shelves' skeletons. A Dono
+// with few Notas reads why she has none and goes to Dar notas; with no
+// shelf, she reads that they did not come (#1042: before, nothing, and she
+// could not find them).
 
-/** The width of a tape on the row: three and a bit on a phone. */
-const TAPE = 'w-28 shrink-0 snap-start min-[600px]:w-32'
+/** Where she stands toward the shelves: her Notas and the goal. */
+export type ShelvesGoal = { ratings: number; needed: number }
 
-function ShelfTape({ film }: { film: ShelfFilm }) {
+/** Why there is no shelf, in the place the rows would be. */
+function NoShelf({
+  goal,
+  hidden,
+}: {
+  goal: ShelvesGoal | null
+  hidden: boolean
+}) {
+  if (!hidden) return <p className="text-body-m text-fg-2">{SHELVES.none}</p>
   return (
-    <li className={TAPE}>
-      <a
-        href={filmPath(film.id)}
-        className="flex flex-col gap-2xs text-ink no-underline hover:underline"
-      >
-        <FilmCover
-          poster={film.poster}
-          title={film.title}
-          sizes="(min-width: 600px) 128px, 112px"
-          className="w-full"
-        />
-        <span className="font-display text-meta-strong text-pretty">
-          {film.title}
-        </span>
-        {film.year !== null && (
-          <span className="text-meta text-ink-2">{film.year}</span>
-        )}
-      </a>
-    </li>
-  )
-}
-
-const ROW =
-  '-mx-2xl flex snap-x scroll-px-2xl gap-md overflow-x-auto px-2xl pb-sm [scrollbar-width:thin]'
-
-function ShelfRow({ shelf }: { shelf: ShelfView }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-md">
-      <h2 id={id} className="font-display text-title">
-        {shelf.title}
+    <section
+      aria-labelledby="prateleiras-titulo"
+      className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong px-4 py-5 font-ui text-fg"
+    >
+      <h2 id="prateleiras-titulo" className="text-title-s">
+        {SHELVES.fewTitle}
       </h2>
-      <ul className={ROW}>
-        {shelf.films.map((film) => (
-          <ShelfTape key={film.id} film={film} />
-        ))}
-      </ul>
+      <p className="text-body-m text-pretty text-fg-2">
+        {SHELVES.few(goal?.ratings ?? null, goal?.needed ?? null)}
+      </p>
+      <a href={RATINGS_PATH} className={buttonClass({ variant: 'secondary' })}>
+        {SHELVES.rate}
+      </a>
     </section>
   )
 }
 
-/** Her shelves, one row each; nothing when hidden or empty. */
-export function Shelves({ shelves }: { shelves: HomeShelves }) {
-  if (shelves.hidden || shelves.shelves.length === 0) return null
+/** Her shelves, one row each; why there is none when hidden or empty. */
+export function Shelves({
+  shelves,
+  goal = null,
+}: {
+  shelves: HomeShelves
+  /** Her Notas and the goal, for the line of a Dono with few. */
+  goal?: ShelvesGoal | null
+}) {
+  if (shelves.hidden || shelves.shelves.length === 0)
+    return <NoShelf goal={goal} hidden={shelves.hidden} />
   return (
-    <div className="flex flex-col gap-2xl">
+    <div className="flex flex-col gap-8 font-ui text-fg">
       {shelves.shelves.map((shelf) => (
-        <ShelfRow key={`${shelf.key}-${shelf.title}`} shelf={shelf} />
+        <ShelfRow key={`${shelf.key}-${shelf.title}`} title={shelf.title}>
+          {shelf.films.map((film, i) => (
+            <ShelfItem key={film.id}>
+              <PosterCard
+                href={filmPath(film.id)}
+                film={{
+                  title: film.title,
+                  year: film.year,
+                  posterUrl: film.poster,
+                }}
+                priority={i < 3 && shelf === shelves.shelves[0]}
+              />
+            </ShelfItem>
+          ))}
+        </ShelfRow>
       ))}
     </div>
   )
 }
 
-/** While the engine ranks them: a row of empty tapes and a quiet line. */
+/** While the engine ranks them: the shelves' shape, and a line for the
+ * screen reader. */
 export function ShelvesLoading() {
   return (
-    <div className="flex flex-col gap-md">
-      <p role="status" className="text-meta text-ink-2">
+    <div aria-busy="true" className="flex flex-col gap-8 font-ui">
+      <p role="status" className="sr-only">
         {SHELVES.loading}
       </p>
-      <div aria-hidden="true" className="flex gap-md overflow-hidden">
-        {[0, 1, 2, 3, 4].map((n) => (
-          <div
-            key={n}
-            className={`${TAPE} aspect-[2/3] animate-pulse rounded-case bg-surface-2`}
-          />
-        ))}
-      </div>
+      <ShelfRowSkeleton />
+      <ShelfRowSkeleton />
     </div>
   )
 }

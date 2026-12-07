@@ -8,12 +8,9 @@ const who = (owner: string | null) => owner ?? 'quem te mandou o link'
 
 export const PARTICIPATION = {
   share: 'Link para os Presentes',
-  copy: 'Copiar link',
-  copied: 'Link copiado',
   /** What Compartilhar sends with the link (#655). */
   shareTitle: 'Filme de hoje',
   shareText: 'Vem escolher o filme de hoje:',
-  manual: 'Selecione o link abaixo para copiar.',
   /** The link's tab and its preview in a chat. */
   preview: (owner: string | null, names: readonly string[]) => ({
     title: owner
@@ -53,10 +50,10 @@ export const PARTICIPATION = {
    * filmes picked, and says so (#939). */
   lead: (n: number, nominated = 0) =>
     nominated > 0
-      ? `Os ${n} da noite: ${n - nominated} que o filmes separou e ${nominated === 1 ? '1 indicado' : `${nominated} indicados`} por quem está na Sessão.`
+      ? `Os ${n} filmes da noite: ${n - nominated === 1 ? '1 recomendado' : `${n - nominated} recomendados`} e ${nominated === 1 ? '1 indicado' : `${nominated} indicados`} por quem está na Sessão.`
       : n === 1
-        ? 'O filme que o filmes separou pra noite.'
-        : `Os ${n} que o filmes separou pra noite, na ordem em que ele recomenda.`,
+        ? 'O filme recomendado pra noite.'
+        : `Os ${n} filmes recomendados pra noite, do primeiro ao último da ordem.`,
   empty: 'A Sessão ainda não tem filmes.',
   vote: 'Votar nos filmes',
   /** Films that came in after her Votos: an extra she may skip, never a
@@ -75,7 +72,7 @@ export const PARTICIPATION = {
   mine: (vote: 'yes' | 'no') => (vote === 'yes' ? 'você: sim' : 'você: não'),
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */
-  arrived: 'chegou depois · votar é opcional',
+  arrived: 'chegou depois, votar é opcional',
   left: 'Saiu da noite pelo seu não ou porque você já viu',
   who,
 } as const
@@ -84,6 +81,10 @@ export const PARTICIPATION = {
  * read by the room. */
 export const SESSION_QR = {
   show: 'Mostrar QR',
+  /** A Dono alone (#1037): the one quiet way to let someone in. */
+  invite: 'Chamar alguém',
+  /** Beside the buttons of a group's Cartaz (#1037). */
+  codeShort: 'Código',
   title: 'Entrem pelo celular',
   lead: 'Aponte a câmera para o código: cada um toca no seu nome e vota nos filmes.',
   image: 'QR code do link para os Presentes',

@@ -3,14 +3,13 @@ import { groupYearInReviewPath } from '#/content/paths'
 import { sessionPath, SESSIONS_PATH } from '#/content/session-paths'
 import type { GroupStatsPage } from '#/platform/group-stats'
 import { shortDate } from './dates'
-import { ImportsFrame } from './imports'
 import { BarList } from './kit/bar-list'
 import { ChartTable } from './kit/chart-table'
 import { FilmCover } from './kit/film-cover'
 import { LineChart } from './kit/line-chart'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
 import { Avatar } from './kit/person'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './kit/status'
 import { NewSessionLink } from './session-parts'
@@ -40,11 +39,11 @@ export function GroupStatsScreen({
   )
   const names = members.map((m) => m.name)
   return (
-    <ImportsFrame back={GROUP_STATS.back} backTo={SESSIONS_PATH}>
-      <PageHead
-        title={GROUP_STATS.title(names)}
-        lead={GROUP_STATS.lead(names)}
-      />
+    <Screen
+      title={GROUP_STATS.title(names)}
+      lead={GROUP_STATS.lead(names)}
+      back={{ href: SESSIONS_PATH, label: GROUP_STATS.back }}
+    >
       {page && (
         <ReviewYears
           years={page.reviewYears}
@@ -65,7 +64,7 @@ export function GroupStatsScreen({
           members={members}
         />
       )}
-    </ImportsFrame>
+    </Screen>
   )
 }
 
@@ -85,7 +84,7 @@ export function GroupStatsSections({
       <Tiles stats={stats} />
       <Chosen chosen={stats.chosen} covers={covers} name={name} />
       {stats.pickedBy.length > 0 && (
-        <Slip
+        <Panel
           id="puxou"
           title={GROUP_STATS.pickedBy.title}
           lead={GROUP_STATS.pickedBy.lead}
@@ -97,10 +96,10 @@ export function GroupStatsSections({
               value: p.count,
             }))}
           />
-        </Slip>
+        </Panel>
       )}
       {stats.mostSwapped.length > 0 && (
-        <Slip
+        <Panel
           id="trocados"
           title={GROUP_STATS.swapped.title}
           lead={GROUP_STATS.swapped.lead}
@@ -113,7 +112,7 @@ export function GroupStatsSections({
               poster: covers[s.film] ?? null,
             }))}
           />
-        </Slip>
+        </Panel>
       )}
       <Counts id="climas" copy={GROUP_STATS.moods} counts={stats.moods} />
       <Counts
@@ -158,7 +157,7 @@ export function Chosen({
 }) {
   const copy = GROUP_STATS.chosen
   return (
-    <Slip id="escolhidos" title={copy.title} lead={copy.lead}>
+    <Panel id="escolhidos" title={copy.title} lead={copy.lead}>
       {chosen.length === 0 ? (
         <p className="text-ink-2">{copy.none}</p>
       ) : (
@@ -197,7 +196,7 @@ export function Chosen({
           ))}
         </ol>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -212,12 +211,12 @@ function Counts({
 }) {
   if (counts.length === 0) return null
   return (
-    <Slip id={id} title={copy.title}>
+    <Panel id={id} title={copy.title}>
       <BarList
         caption={copy.caption}
         items={counts.map((c) => ({ label: c.name, value: c.count }))}
       />
-    </Slip>
+    </Panel>
   )
 }
 
@@ -243,7 +242,7 @@ function Satisfaction({
 }) {
   const copy = GROUP_STATS.satisfaction
   return (
-    <Slip id="satisfacao" title={copy.title} lead={copy.lead}>
+    <Panel id="satisfacao" title={copy.title} lead={copy.lead}>
       {points.length === 0 ? (
         <p className="text-ink-2">{copy.none}</p>
       ) : (
@@ -263,7 +262,7 @@ function Satisfaction({
           }))}
         />
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -277,7 +276,7 @@ export function Bets({
 }) {
   const copy = GROUP_STATS.bets
   return (
-    <Slip id="apostas" title={copy.title} lead={copy.lead}>
+    <Panel id="apostas" title={copy.title} lead={copy.lead}>
       <ul className="flex flex-col gap-sm">
         {members.map((person) => {
           const bet = bets.find((b) => b.person === person.slug)
@@ -294,7 +293,7 @@ export function Bets({
           )
         })}
       </ul>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -317,7 +316,7 @@ function Compatibility({
       : copy.cell(pair.agreement, pair.shared)
   }
   return (
-    <Slip id="compatibilidade" title={copy.title} lead={copy.lead}>
+    <Panel id="compatibilidade" title={copy.title} lead={copy.lead}>
       <div
         aria-label={copy.caption}
         className="overflow-x-auto"
@@ -331,7 +330,7 @@ function Compatibility({
           rows={members.map((a) => [a.name, ...members.map((b) => cell(a, b))])}
         />
       </div>
-    </Slip>
+    </Panel>
   )
 }
 

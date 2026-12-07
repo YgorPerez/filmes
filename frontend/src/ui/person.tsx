@@ -32,10 +32,12 @@ import type { ShowDone } from '#/content/show-progress'
 import type { ShowsView } from '#/platform/show-progress'
 import { ShowProgress } from './show-progress'
 import type { TasteSummary } from '@filmes/engine'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { OwnerTag } from './kit/owner-tag'
 import { FoldRow } from './kit/fold-row'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
+import { ScreenBackLink } from './ds/screen'
+import { YOU_BACK } from './tab-landings.copy'
 import {
   ActionForm,
   ActionForms,
@@ -62,6 +64,7 @@ import {
 } from './adjustment-previewer'
 import { DeleteAccountLink } from './account-deletion'
 import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
+import { CHOICE_PATH } from '#/content/choice-settings'
 import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
 import { FavoritesSlip } from './person-favorites'
@@ -72,7 +75,7 @@ import { NameSlip } from './person-name'
 import { MyTasteTabs } from './my-taste-tabs'
 import { myTastePath, type MyTasteTab } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button-class'
 import { shortDate, weekdayDate } from './dates'
 import { FilmTitle } from './kit/film-title'
 
@@ -252,17 +255,12 @@ export function PersonScreen({
     // Meu gosto is one column at every width (#926): two columns of
     // fichas of different heights never ended together.
     <main
-      className={`mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl ${own ? '' : 'min-[900px]:max-w-[1040px]'}`}
+      className={`ds-bridge mx-auto flex max-w-page flex-col gap-6 bg-canvas px-4 pt-2 pb-10 font-ui text-fg min-[900px]:pt-6 ${own ? '' : 'min-[900px]:max-w-wide'}`}
     >
       {banner}
-      {!own && (
-        <a
-          href="/pessoas"
-          className={`${buttonVariants({ variant: 'option' })} self-start`}
-        >
-          {PERSON.back}
-        </a>
-      )}
+      <ScreenBackLink
+        back={own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }}
+      />
       {page === null ? (
         <Alert>{PERSON.unavailable}</Alert>
       ) : (
@@ -378,13 +376,6 @@ function PersonColumns({
       trakt={trakt}
     />
   )
-  const refine = (
-    <Refine
-      slug={slug}
-      page={page}
-      open={posted !== undefined && REFINE.has(posted)}
-    />
-  )
   if (own)
     return (
       <OwnTab
@@ -396,7 +387,6 @@ function PersonColumns({
         taste={taste}
         favorites={favorites}
         notes={notes}
-        refine={refine}
         shows={shows}
         programs={programs}
         stremio={stremio}
@@ -431,7 +421,11 @@ function PersonColumns({
           {notes}
         </div>
       </div>
-      {refine}
+      <Refine
+        slug={slug}
+        page={page}
+        open={posted !== undefined && REFINE.has(posted)}
+      />
       {!page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
       <RemovePerson slug={slug} page={page} />
     </>
@@ -449,7 +443,6 @@ type OwnTabProps = {
   taste: TasteSummary | null
   favorites: ReactNode
   notes: ReactNode
-  refine: ReactNode
   shows: ReactNode
   programs?: ReactNode
   stremio?: ReactNode
@@ -462,8 +455,8 @@ type OwnTabProps = {
 }
 
 /** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
- * her Favoritos, her shows, her Notas, what she said and Afinar, then her
- * Programas. Dados e apps: the connector and the steps she skipped, Stremio
+ * her Favoritos, her shows, her Notas, what she said, then her Programas.
+ * Ajustes: her Ajustes, Declarados and Relatos, open (#1044). Dados e apps: the connector and the steps she skipped, Stremio
  * and her package. Avisos: her browsers. Conta: her name, her Perfil, who
  * keeps her, whom she blocks, and last, apart, Excluir minha conta. */
 function OwnTab(props: OwnTabProps) {
@@ -471,6 +464,12 @@ function OwnTab(props: OwnTabProps) {
   switch (tab) {
     case 'gosto':
       return <TasteTab {...props} />
+    case 'afinar':
+      return (
+        <div className={column}>
+          <RefineParts slug={slug} page={page} />
+        </div>
+      )
     case 'dados':
       return (
         <div className={column}>
@@ -494,24 +493,21 @@ function OwnTab(props: OwnTabProps) {
 function TasteTab({
   slug,
   page,
-  start,
   pending,
   taste,
   favorites,
   notes,
-  refine,
   shows,
   programs,
 }: OwnTabProps) {
   return (
     <div className={column}>
-      <Glance page={page} start={start} pending={pending} taste={taste} />
+      <Glance page={page} pending={pending} taste={taste} />
       <Contents page={page} />
       {favorites}
       {shows}
       {notes}
       <Taste slug={slug} page={page} />
-      {refine}
       {programs}
     </div>
   )
@@ -611,8 +607,8 @@ export function UnknownPerson() {
       </div>
       <a
         href="/pessoas"
-        className={buttonVariants({
-          variant: 'option',
+        className={buttonClass({
+          variant: 'secondary',
           className: 'self-start',
         })}
       >
@@ -646,7 +642,7 @@ function PersonHeader({
         {/* The sticker beside the h1, not in it: the heading is her name
             alone (#273). */}
         <div className="flex flex-wrap items-center gap-sm">
-          <h1 className="font-display text-page-title">
+          <h1 className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
             {own ? PERSON.myTaste : page.name}
           </h1>
           {!own && page.owner && <OwnerTag />}
@@ -725,7 +721,7 @@ function NextStep({ step, href }: { step: string; href: string }) {
       <span className="font-display text-label text-ink-2 uppercase">
         {PERSON.summary.next}
       </span>
-      <a href={href} className={buttonVariants()}>
+      <a href={href} className={buttonClass()}>
         {step}
       </a>
     </div>
@@ -777,7 +773,7 @@ function SessionsWith({ page }: { page: PersonPage }) {
   const { total, recent, satisfaction } = page.sessions
   if (total === 0) return null
   return (
-    <Slip
+    <Panel
       id="sessoes"
       title={copy.title(page.name)}
       aside={String(total)}
@@ -799,7 +795,9 @@ function SessionsWith({ page }: { page: PersonPage }) {
               className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
             >
               <span className="font-semibold">
-                {s.chosen?.title ?? copy.nothingChosen}
+                {s.chosen === null
+                  ? copy.nothingChosen
+                  : (s.chosen.title ?? copy.outsideCatalog)}
               </span>
               <Meta
                 parts={[
@@ -811,7 +809,7 @@ function SessionsWith({ page }: { page: PersonPage }) {
           </li>
         ))}
       </ul>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -830,12 +828,21 @@ type NotesProps = {
 function Notes({ slug, own, page, pending, trakt }: NotesProps) {
   const { notes } = PERSON
   const { ratings, predictionError } = page
-  const option = buttonVariants({ variant: 'option' })
+  // The count is her scale's, as the glance and the Notas screen say it
+  // (#923, #1044); the rest of her Notas in force say why they are apart.
+  const scale = page.progress?.rated
+  const apart =
+    ratings === null || scale === undefined ? 0 : ratings.length - scale
   return (
-    <Slip
+    <Panel
       id="notas"
       title={notes.title}
-      aside={ratings === null ? undefined : String(ratings.length)}
+      aside={ratings === null ? undefined : String(scale ?? ratings.length)}
+      lead={
+        apart > 0 && ratings !== null && scale !== undefined
+          ? notes.apart(ratings.length, scale, own)
+          : undefined
+      }
     >
       {ratings === null && <p className="text-ink-2">{notes.noDatabase}</p>}
       {pending > 0 && <Pending pending={pending} />}
@@ -850,30 +857,7 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
           )}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-xs">
-        {own && (
-          // An option: the glance's next step is the page's orange button.
-          <a href={RATINGS_PATH} className={option}>
-            {notes.rate}
-          </a>
-        )}
-        {!own && page.ratingMode && (
-          <a href={ratingModeHref({ pessoa: slug })} className={option}>
-            {notes.ratingMode(page.name)}
-          </a>
-        )}
-        {own && (
-          <a href={DIARY_PATH} className={option}>
-            {notes.diary}
-          </a>
-        )}
-        <a href={importsPath(slug, own)} className={option}>
-          {notes.import}
-        </a>
-        <a href={statsPath(slug)} className={option}>
-          {notes.stats}
-        </a>
-      </div>
+      <NotesLinks slug={slug} own={own} page={page} />
       {trakt && <TraktStatus state={trakt} />}
       {ratings !== null && ratings.length > 0 && (
         <>
@@ -881,7 +865,48 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
           <NotesMore slug={slug} own={own} page={page} count={ratings.length} />
         </>
       )}
-    </Slip>
+    </Panel>
+  )
+}
+
+/** Where her Notas come from and go: Dar notas, the rating mode, the
+ * Diário, the import and her Estatísticas. */
+function NotesLinks({
+  slug,
+  own,
+  page,
+}: {
+  slug: string
+  own: boolean
+  page: PersonPage
+}) {
+  const { notes } = PERSON
+  const option = buttonClass({ variant: 'secondary' })
+  return (
+    <div className="flex flex-wrap items-center gap-xs">
+      {own && (
+        // An option: the glance's next step is the page's orange button.
+        <a href={RATINGS_PATH} className={option}>
+          {notes.rate}
+        </a>
+      )}
+      {!own && page.ratingMode && (
+        <a href={ratingModeHref({ pessoa: slug })} className={option}>
+          {notes.ratingMode(page.name)}
+        </a>
+      )}
+      {own && (
+        <a href={DIARY_PATH} className={option}>
+          {notes.diary}
+        </a>
+      )}
+      <a href={importsPath(slug, own)} className={option}>
+        {notes.import}
+      </a>
+      <a href={statsPath(slug)} className={option}>
+        {notes.stats}
+      </a>
+    </div>
   )
 }
 
@@ -932,7 +957,7 @@ function NotesList({
                     <a
                       href={`${RATINGS_PATH}?filme=${encodeURIComponent(r.filmId)}`}
                       aria-label={notes.changeLabel(title)}
-                      className={buttonVariants({ variant: 'option' })}
+                      className={buttonClass({ variant: 'secondary' })}
                     >
                       {notes.change}
                     </a>
@@ -1033,21 +1058,18 @@ function tasteParts(page: PersonPage) {
 const changedAdjustments = (page: PersonPage) => page.adjustments.length
 
 /** The one next step of Meu gosto's opening ficha, and where it leads:
- * the queue, then Notas to the goal, then the connector, then the open
- * questions, else a Sessão. */
+ * the queue, then Notas to the goal, then the open questions, else a
+ * Sessão. The connector is not here (#1044): someone who comes to log
+ * films would read it as the page's main step. Dados e apps offers it. */
 function nextStepOf(
   page: PersonPage,
-  start: MyStart | undefined,
   pending: number,
   notes: number,
   goal: number | undefined,
 ): readonly [string, string] {
   const { steps } = PERSON.glance
-  const connector = start?.setup?.steps.find((s) => s.step === 'connector')
   if (pending > 0) return [steps.queue(pending), QUEUE_PATH]
   if (goal !== undefined && notes < goal) return [steps.rate, RATINGS_PATH]
-  if (connector && !connector.done && !connector.skipped)
-    return [steps.connector, myTastePath('dados', 'conector')]
   if (page.openQuestions.length > 0) return [steps.questions, '#perguntas']
   return [steps.ask, '/sessoes/nova']
 }
@@ -1072,12 +1094,10 @@ function NotesCount({ notes, goal }: { notes: number; goal?: number }) {
  * she said of her taste, and the one next step. */
 function Glance({
   page,
-  start,
   pending,
   taste,
 }: {
   page: PersonPage
-  start?: MyStart
   pending: number
   taste: TasteSummary | null
 }) {
@@ -1088,9 +1108,9 @@ function Glance({
   const said = tasteParts(page).flatMap(([id, , n]) =>
     n > 0 && id !== 'perguntas' ? [glance.saidPart(id, n)] : [],
   )
-  const [step, href] = nextStepOf(page, start, pending, notes, goal)
+  const [step, href] = nextStepOf(page, pending, notes, goal)
   return (
-    <Slip id="olhada" title={glance.title}>
+    <Panel id="olhada" title={glance.title}>
       <NotesCount notes={notes} goal={goal} />
       {taste && taste.genres.length + taste.directors.length > 0 && (
         <p>{glance.likes(taste.genres, taste.directors)}</p>
@@ -1101,12 +1121,13 @@ function Glance({
           : `${glance.said}: ${said.join(' · ')}`}
       </p>
       <NextStep step={step} href={href} />
-    </Slip>
+    </Panel>
   )
 }
 
 /** Meu gosto's fichas that hold something, as a row of links with how
- * many: the page is long, and the Dono comes for one of them. */
+ * many: the page is long, and the Dono comes for one of them. The Ajustes,
+ * Declarados and Relatos are in their own tab (#1044). */
 function Contents({ page }: { page: PersonPage }) {
   const entries: readonly (readonly [string, string, number])[] = [
     ...tasteParts(page).filter(([, , n]) => n > 0),
@@ -1119,7 +1140,7 @@ function Contents({ page }: { page: PersonPage }) {
         {entries.map(([id, title, n]) => (
           <li key={id}>
             <a
-              href={`#${id}`}
+              href={REFINE.has(id) ? myTastePath('afinar', id) : `#${id}`}
               className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
             >
               {title} <span className="text-ink-2 tabular-nums">{n}</span>
@@ -1184,28 +1205,41 @@ function Refine({
       open={open || undefined}
     >
       <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
-        <Adjustments slug={slug} page={page} />
-        <div className="flex min-w-0 flex-col gap-2xl">
-          <Statements
-            slug={slug}
-            kind="stated"
-            own={own}
-            items={page.stated}
-            source={PERSON.stated.source}
-          />
-          {reports && (
-            <Statements
-              slug={slug}
-              kind="report"
-              own={own}
-              items={page.reports}
-              source={own ? null : PERSON.reports.source(page.viewer.name)}
-            />
-          )}
-          {access && <Access slug={slug} page={page} />}
-        </div>
+        <RefineParts slug={slug} page={page} />
       </div>
     </FoldRow>
+  )
+}
+
+/** The Ajustes, then the Declarados, the Relatos and, for an admin on
+ * another Pessoa's page, the Acesso: inside Afinar's fold there, and as
+ * Meu gosto's Ajustes tab (#1044). */
+function RefineParts({ slug, page }: Part) {
+  const own = page.person === page.viewer.person
+  const access = !own && page.viewer.admin && page.access !== undefined
+  return (
+    <>
+      <Adjustments slug={slug} page={page} />
+      <div className="flex min-w-0 flex-col gap-2xl">
+        <Statements
+          slug={slug}
+          kind="stated"
+          own={own}
+          items={page.stated}
+          source={PERSON.stated.source}
+        />
+        {hasReports(page) && (
+          <Statements
+            slug={slug}
+            kind="report"
+            own={own}
+            items={page.reports}
+            source={own ? null : PERSON.reports.source(page.viewer.name)}
+          />
+        )}
+        {access && <Access slug={slug} page={page} />}
+      </div>
+    </>
   )
 }
 
@@ -1220,7 +1254,7 @@ const countOf = (items: readonly unknown[]) => String(items.length)
 function OpenQuestions({ slug, page }: Part) {
   const { questions } = PERSON
   return (
-    <Slip
+    <Panel
       id="perguntas"
       title={questions.title}
       aside={countOf(page.openQuestions)}
@@ -1231,7 +1265,7 @@ function OpenQuestions({ slug, page }: Part) {
           <Question key={q.factId} slug={slug} name={page.name} q={q} />
         ))}
       </Items>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1360,7 +1394,7 @@ function Vetoes({ slug, page }: Part) {
   const refused = useRefusedField('vetos')
   const editingIn = useEditingIn()
   return (
-    <Slip id="vetos" title={vetoes.title} aside={countOf(page.vetoes)}>
+    <Panel id="vetos" title={vetoes.title} aside={countOf(page.vetoes)}>
       <SpotStatus id="vetos" />
       <Items empty={vetoes.empty}>
         {page.vetoes.map((v) => (
@@ -1409,7 +1443,7 @@ function Vetoes({ slug, page }: Part) {
           </ActionForm>
         </FoldRow>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1420,7 +1454,7 @@ function Adjustments({ slug, page }: Part) {
     page.adjustments.find((a) => a.link === link)
   const changed = changedAdjustments(page)
   return (
-    <Slip
+    <Panel
       id="ajustes"
       title={adjustments.title}
       aside={
@@ -1430,37 +1464,65 @@ function Adjustments({ slug, page }: Part) {
     >
       <SpotStatus id="ajustes" />
       <p className="text-meta text-ink-2">{adjustments.levelsHint}</p>
-      {(['people', 'film'] as const).map((group) => (
-        <section
-          key={group}
-          aria-labelledby={`ajustes-${group}`}
-          className="flex flex-col"
-        >
-          <h3
-            id={`ajustes-${group}`}
-            className="font-display text-label text-ink-2 uppercase"
+      {own && (
+        <p className="text-meta text-ink-2">
+          {adjustments.choice.text}{' '}
+          <a
+            href={CHOICE_PATH}
+            className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
           >
-            {adjustments.groups[group]}
-          </h3>
-          <ul className="flex flex-col">
-            {PERSON.linkGroups[group].map((link) => (
-              <li
-                key={link}
-                id={`ajuste-${link}`}
-                className="scroll-mt-2xl border-rule py-md not-first:border-t"
-              >
-                <AdjustmentForm
-                  slug={slug}
-                  link={link}
-                  legend={adjustments.level(PERSON.links[link])}
-                  current={levelOf(link)}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
+            {adjustments.choice.link}
+          </a>
+        </p>
+      )}
+      {(['people', 'film'] as const).map((group) => (
+        <AdjustmentGroup
+          key={group}
+          group={group}
+          slug={slug}
+          levelOf={levelOf}
+        />
       ))}
-    </Slip>
+    </Panel>
+  )
+}
+
+/** One group of Ajustes (the people, the film): a form for each link. */
+function AdjustmentGroup({
+  group,
+  slug,
+  levelOf,
+}: {
+  group: 'people' | 'film'
+  slug: string
+  levelOf: (link: string) => PersonPage['adjustments'][number] | undefined
+}) {
+  const { adjustments } = PERSON
+  return (
+    <section aria-labelledby={`ajustes-${group}`} className="flex flex-col">
+      <h3
+        id={`ajustes-${group}`}
+        className="font-display text-label text-ink-2 uppercase"
+      >
+        {adjustments.groups[group]}
+      </h3>
+      <ul className="flex flex-col">
+        {PERSON.linkGroups[group].map((link) => (
+          <li
+            key={link}
+            id={`ajuste-${link}`}
+            className="scroll-mt-2xl border-rule py-md not-first:border-t"
+          >
+            <AdjustmentForm
+              slug={slug}
+              link={link}
+              legend={adjustments.level(PERSON.links[link])}
+              current={levelOf(link)}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -1574,13 +1636,14 @@ function StatementTarget({ s }: { s: Statement }) {
   const reaction = s.reaction
     ? PERSON.reactions[s.reaction as Reaction]
     : PERSON.about
+  // A film stays in the app; an entity leaves for the Wikidata.
+  const away = !s.target.startsWith('tt')
   return (
     <span className="text-meta text-ink-2">
       {reaction}{' '}
       <a
         href={PERSON.targetUrl(s.target)}
-        target="_blank"
-        rel="noreferrer"
+        {...(away && { target: '_blank', rel: 'noreferrer' })}
         className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
       >
         {PERSON.plainLabel(s.label ?? s.target)}
@@ -1611,7 +1674,7 @@ function Statements({
   const refused = useRefusedField(id)
   const editingIn = useEditingIn()
   return (
-    <Slip
+    <Panel
       id={id}
       title={copy.title}
       aside={countOf(items)}
@@ -1631,7 +1694,7 @@ function Statements({
           refused={refused}
         />
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1656,7 +1719,7 @@ function StatementItem({
           word={PERSON.strengths[s.strength]}
         />
         <StatementTarget s={s} />
-        <Meta parts={[...dates(s), s.source]} />
+        <Meta parts={[...dates(s), PERSON.sourceText(s.source)]} />
       </span>
     </>
   )
@@ -1736,7 +1799,7 @@ function Seen({ slug, page }: Part) {
   const editingIn = useEditingIn()
   const hint = useSourceHint(seen.source)
   return (
-    <Slip id="vistos" title={seen.title} aside={countOf(seenOf(page))}>
+    <Panel id="vistos" title={seen.title} aside={countOf(seenOf(page))}>
       <SpotStatus id="vistos" />
       <Items empty={seen.empty}>
         {seenOf(page).map((s) => (
@@ -1749,13 +1812,18 @@ function Seen({ slug, page }: Part) {
             context={[s.title, shortDate(s.date)]}
             form={<SeenFields s={s} />}
           >
-            <span>{s.title}</span>
+            <a
+              href={PERSON.targetUrl(s.film)}
+              className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
+            >
+              {s.title}
+            </a>
             <Meta
               parts={[
                 s.rating === null ? null : PERSON.ratingText(s.rating),
                 ...dates(s),
                 s.rating === null
-                  ? s.source
+                  ? PERSON.sourceText(s.source)
                   : PERSON.ratingSource(s.rating, s.source),
               ]}
             />
@@ -1781,7 +1849,7 @@ function Seen({ slug, page }: Part) {
           </ActionForm>
         </FoldRow>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1799,8 +1867,8 @@ function Confirm({
   return (
     <details className="group">
       <summary
-        className={buttonVariants({
-          variant: 'option',
+        className={buttonClass({
+          variant: 'secondary',
           className:
             'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
         })}
@@ -1824,7 +1892,7 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
   if (!page.viewer.admin || access === undefined) return null
   const copy = PERSON.access
   return (
-    <Slip id="acesso" title={copy.title} lead={copy.lead(page.name)}>
+    <Panel id="acesso" title={copy.title} lead={copy.lead(page.name)}>
       <SpotStatus id="acesso" />
       {page.owner ? (
         <>
@@ -1856,7 +1924,7 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
           </ActionForm>
         </>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -2099,8 +2167,8 @@ const firstField = (item: HTMLElement | null) =>
     'input:not([type=hidden]):not([type=radio]), input[type=radio]:checked, select, textarea',
   ) ?? null
 
-const OPTION = buttonVariants({ variant: 'option' })
-const LINK = buttonVariants({ variant: 'link' })
+const OPTION = buttonClass({ variant: 'secondary' })
+const LINK = buttonClass({ variant: 'quiet' })
 
 /** "Editar": opens the item's form. Before the JavaScript, a link the
  * server opens it for (`?editar=`). */

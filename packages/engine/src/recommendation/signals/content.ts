@@ -34,6 +34,11 @@
 
 import { Effect } from 'effect'
 import {
+  labelAsIs,
+  portugueseLabelSql,
+  type GenreLabel,
+} from '../../catalog/genre-label.ts'
+import {
   makeEvidence,
   contribution,
   type Evidence,
@@ -104,6 +109,7 @@ const genresOf = (row: Row): ReadonlyArray<string> =>
 /** The Pessoa's Notas on films linked to each entity of the predicate. */
 const SEEDS = `
 SELECT s.entidade_id, s.filme_id, e.rotulo AS entidade,
+       ${portugueseLabelSql('e')} AS entidade_pt,
        n.fato_id AS nota_fato, n.nota, n.data AS nota_data, n.fonte AS nota_fonte,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
        ${displayTitleSql('f')} AS titulo, f.ano, f.kind, ${GENRES('n.filme_id')}
@@ -117,15 +123,12 @@ ORDER BY s.entidade_id, n.nota DESC, f.titulo, f.ano, n.filme_id
 
 /** The films linked to those entities that are still Candidates: the
  * path's Candidates. `?3` is the round's Candidate ids as a JSON list, so
- * the rest of the catalog never reaches JS. The `+` makes SQLite walk the
- * Candidates' edges (`arestas_por_filme`) and test the entity, which is
- * faster than walking every film of every entity the Pessoa rated.
- *
- * `principal` is for the cast only (null on the other links): whether the
- * actor is among the Candidate's first 3 IMDb credits (`elenco_principal`,
- * spelled out on its two tables so SQLite looks up the one pair instead of
- * building the whole view), and null when IMDb credits nobody on the film. */
-const EDGES = `
+ * the rest of the catalog never reaches JS. `principal` is for the cast
+ * only (null on the other links): whether the actor is among the
+ * Candidate's first 3 IMDb credits (`elenco_principal`, spelled out on its
+ * two tables so SQLite looks up the one pair instead of building the whole
+ * view), and null when IMDb credits nobody on the film. */
+const EDGE_COLUMNS = `
 SELECT c.filme_id AS candidato, c.entidade_id, c.fato_id, c.fonte, c.data,
        CASE WHEN ?1 = 'elenco' AND EXISTS (
            SELECT 1 FROM elenco_principal_imdb p WHERE p.filme_id = c.filme_id
@@ -135,7 +138,12 @@ SELECT c.filme_id AS candidato, c.entidade_id, c.fato_id, c.fonte, c.data,
            WHERE p.filme_id = c.filme_id AND a.item = c.entidade_id
        ) END AS principal,
        ${GENRES('c.filme_id')}
-FROM arestas c
+FROM arestas c`
+
+/** `EDGE_COLUMNS` walking the Candidates' edges (`arestas_por_filme`) and
+ * testing the entity (the `+`): for many entities, or a genre, whose few
+ * entities have most of the Catálogo. */
+const EDGES = `${EDGE_COLUMNS}
 WHERE c.predicado = ?1 AND +c.entidade_id IN (
     SELECT s.entidade_id FROM notas_vigentes n
     JOIN arestas s ON s.filme_id = n.filme_id AND s.predicado = ?1
@@ -143,6 +151,21 @@ WHERE c.predicado = ?1 AND +c.entidade_id IN (
 ) AND c.filme_id IN (SELECT value FROM json_each(?3))
 ORDER BY c.filme_id, c.entidade_id
 `
+
+/** `EDGES` walking the seeds' entities' edges (`arestas_por_entidade`),
+ * `?2` as a JSON list, and testing the Candidate (#1059): the same rows,
+ * five to ten times faster while the entities are few. */
+const EDGES_BY_ENTITY = `${EDGE_COLUMNS}
+WHERE c.predicado = ?1 AND c.entidade_id IN (SELECT value FROM json_each(?2))
+  AND +c.filme_id IN (SELECT value FROM json_each(?3))
+ORDER BY c.filme_id, c.entidade_id
+`
+
+/** Up to how many seed entities a link walks them (`EDGES_BY_ENTITY`):
+ * on the real Catálogo, a Pessoa with a thousand Notas has some 9,700
+ * actors, where walking the Candidates wins, and 900 writers, where it
+ * loses. */
+const BY_ENTITY_MAX = 2000
 
 const fill = (template: string, entity: string): string =>
   template.replace('{}', () => entity)
@@ -212,6 +235,10 @@ interface LinkPath {
   readonly level: Level
   readonly weight: number
   readonly wording: (typeof WORDING)[Link]
+  /** The entity's label as the line says it: a genre in Portuguese, or
+   * null when it has no Portuguese words and the line is left out (#1034,
+   * #1058). */
+  readonly entityLabel: GenreLabel
 }
 
 /** One edge of a Candidate to an entity, with the seeds linked to it. */
@@ -219,6 +246,8 @@ interface Edge {
   readonly row: Row
   readonly candidate: string
   readonly entity: string
+  /** Whether `entity` is a Portuguese label. */
+  readonly portuguese: boolean
   readonly linked: ReadonlyArray<Row>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
@@ -297,12 +326,15 @@ const edgeEvidence = (
   const high = linked.filter((s) => isHigh(path.scale, s))
   const nodeStrength = pathStrength(high.length, path.link)
   const shares = high.some((s) => sharesGenre(genresOf(s), edge.genres))
+  const label = path.entityLabel(edge.entity, edge.portuguese)
   if (nodeStrength)
     into.out.push(
       makeEvidence({
         person: path.person,
         filmId: candidate,
-        text: `${fill(path.wording.node, edge.entity)}, ${highRatings(high)}`,
+        text: `${fill(path.wording.node, label ?? edge.entity)}, ${highRatings(high)}`,
+        // A genre with no Portuguese words still counts, with no line.
+        shown: label !== null,
         source: text(edge.row, 'fonte'),
         date: text(edge.row, 'data'),
         strength: edge.adjust(genreStrength(nodeStrength, path.link, shares)),
@@ -327,11 +359,15 @@ const linkEvidence = (
       byEntity.set(entity, [...(byEntity.get(entity) ?? []), row])
     }
 
-    for (const row of yield* db.all(
-      EDGES,
-      ...params,
-      candidatesJson(path.round),
-    )) {
+    const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
+    for (const row of yield* byEntityWalk
+      ? db.all(
+          EDGES_BY_ENTITY,
+          params[0],
+          JSON.stringify([...byEntity.keys()]),
+          candidatesJson(path.round),
+        )
+      : db.all(EDGES, ...params, candidatesJson(path.round))) {
       const candidate = text(row, 'candidato')
       const linked = (byEntity.get(text(row, 'entidade_id')) ?? []).filter(
         (s) => text(s, 'filme_id') !== candidate,
@@ -349,6 +385,7 @@ const linkEvidence = (
           row,
           candidate,
           entity: text(first, 'entidade'),
+          portuguese: num(first, 'entidade_pt') === 1,
           linked,
           genres: genresOf(row),
           adjust,
@@ -386,6 +423,8 @@ export const content: Signal = {
             level,
             weight: linkWeight * weights.adjustment.level[level],
             wording: WORDING[link],
+            entityLabel:
+              link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
           },
           { out, seeds },
         )

@@ -20,7 +20,7 @@ test('the e-mail of a Pessoa without a Conta claims her', async ({
   await page.getByText('Tirar', { exact: true }).click()
   await page.getByRole('button', { name: 'Tirar Bruno' }).click()
   await expect(
-    page.getByText('Pronto: essa conta não vê mais a sua Pessoa'),
+    page.getByText('Essa conta não vê mais a sua Pessoa'),
   ).toBeVisible()
   await snap(page, info, 'keeper-removed')
 

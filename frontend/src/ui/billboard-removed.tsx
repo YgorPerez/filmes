@@ -1,6 +1,6 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import { REMOVED } from './billboard-removed.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 
 // What a tag Restrição took out of the top (#538), on an open Cartaz: a
 // folded strip per Restrição ("3 tirados por nada triste: 50/50
@@ -30,7 +30,7 @@ export function RemovedStrip({ billboard, bringBack, onChange }: Props) {
       {billboard.removed.map((group) => (
         <details
           key={group.constraint}
-          className="rounded-card border border-rule bg-surface px-md py-sm text-meta text-ink"
+          className="rounded-md border border-line bg-raised px-md py-sm text-caption text-fg"
         >
           <summary className="cursor-pointer text-pretty">
             {REMOVED.line(group.text, group.films)}
@@ -46,7 +46,7 @@ export function RemovedStrip({ billboard, bringBack, onChange }: Props) {
                   <span>
                     {film.title}
                     {film.tag !== null && (
-                      <span className="text-ink-2"> ({film.tag})</span>
+                      <span className="text-fg-2"> ({film.tag})</span>
                     )}
                   </span>
                   <button
@@ -62,7 +62,7 @@ export function RemovedStrip({ billboard, bringBack, onChange }: Props) {
               )
             })}
           </ul>
-          <p className="mt-sm text-ink-2">{REMOVED.hint}</p>
+          <p className="mt-sm text-fg-2">{REMOVED.hint}</p>
         </details>
       ))}
     </div>

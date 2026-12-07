@@ -7,12 +7,12 @@
 
 import { diaryAdd, diaryList } from '@filmes/engine'
 import {
-  accountMenu,
   addOwner,
   engineRun,
   expect,
   loginAs,
   notice,
+  openVia,
   snap,
   tab,
   test,
@@ -81,7 +81,7 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   await expect(page).toHaveURL(
     new RegExp(`/u/${writer.slug}\\?seguir=seguindo$`),
   )
-  await expect(notice(page)).toContainText('aparece no seu Feed')
+  await expect(notice(page)).toContainText('aparecem no seu Feed')
   await expect(page.getByText(`Você segue ${writer.name}.`)).toBeVisible()
   await snap(page, info, 'perfil-seguindo')
 
@@ -95,20 +95,28 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   )
   await snap(page, info, 'seguidores')
 
-  // The Feed is in the account menu, and Início is its tab (#921).
-  await (await accountMenu(page)).getByRole('link', { name: 'Feed' }).click()
+  // The Feed is under Amigos (#987).
+  await openVia(page, 'Amigos', 'Feed')
   await expect(page).toHaveURL(/\/feed$/)
-  await expect(tab(page, 'Início')).toHaveAttribute('aria-current', 'page')
+  await expect(tab(page, 'Amigos')).toHaveAttribute('aria-current', 'page')
   await expect(
     page.getByRole('link', { name: `${writer.name} viu` }),
   ).toBeVisible()
-  await expect(page.getByText('O Farol de Areia')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'O Farol de Areia' }),
+  ).toBeVisible()
   await expect(page.getByText(WRITEUP)).toBeVisible()
   await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
   await snap(page, info, 'feed')
 
-  await page.getByRole('link', { name: 'Ver no Perfil' }).click()
-  await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}#diario-`))
+  // The item opens the entry's own page, where she hearts and comments,
+  // and its title opens the film's (#1039).
+  await page.getByRole('link', { name: 'Curtir e comentar' }).click()
+  await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}/diario/`))
+  await expect(page.getByRole('button', { name: /Curtir/ })).toBeVisible()
+  await page.getByRole('link', { name: 'O Farol de Areia' }).click()
+  await expect(page).toHaveURL(/\/filme\/tt/)
+  await page.goto(`/u/${writer.slug}`)
   await page.getByRole('button', { name: 'Deixar de seguir' }).click()
   await expect(notice(page)).toContainText(
     `Você deixou de seguir ${writer.name}`,

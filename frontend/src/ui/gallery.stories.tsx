@@ -1,5 +1,5 @@
 // The Galeria (#556): the grid of tapes, the count, "Mais filmes" (#894),
-// and the filters, a sheet on the phone and a column from 900px.
+// and the filters over the grid (#989).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { GalleryScreen } from './gallery'
@@ -18,8 +18,6 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-const isPhone = () => window.innerWidth < 900
-
 export const FirstPage: Story = {
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement)
@@ -36,11 +34,9 @@ export const FirstPage: Story = {
 export const LoadingMore: Story = {
   args: { more: { more: fn(), loading: true, failed: false } },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('button', {
-        name: 'Carregando mais filmes…',
-      }),
-    ).toBeVisible()
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Carregando mais filmes…',
+    )
   },
 }
 
@@ -104,24 +100,24 @@ export const Empty: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(
-      page.getByText('Nenhum filme com esses filtros.'),
-    ).toBeVisible()
+    await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
     await expect(page.getByText('0 filmes')).toBeVisible()
   },
 }
 
-/** The filters open, with two on: on the phone the sheet, from 900px the
- * column, always there. */
+/** The filters open, with two on (#989): before the script hands the
+ * screen a way to apply them, a disclosure with the GET form, each value
+ * two boxes. */
 export const FiltersOpen: Story = {
   args: { search: { genero: 'Drama', visto: 'nao', ordem: 'nota' } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    if (isPhone())
-      await userEvent.click(page.getByRole('button', { name: 'Filtros · 2' }))
-    const form = within(document.body).getByRole('search', { name: 'Filtros' })
+    await userEvent.click(page.getByText('Filtros · 2'))
+    const form = page.getByRole('search', { name: 'Filtros' })
     await expect(form).toBeVisible()
-    await expect(within(form).getByLabelText('Gênero')).toHaveValue('Drama')
+    await expect(
+      within(form).getByRole('checkbox', { name: 'Incluir Drama' }),
+    ).toBeChecked()
   },
 }
 
@@ -168,7 +164,7 @@ export const Unavailable: Story = {
   args: { gallery: null },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText('A Galeria não abriu agora.'),
+      within(canvasElement).getByText('Não deu para abrir a Galeria agora.'),
     ).toBeVisible()
   },
 }

@@ -4,7 +4,7 @@ import type {
   PersonNotice,
   PersonRefusal,
 } from '#/content/person-action'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { ActionForm, Alert, Notice, Submit, TextField } from './person-parts'
 import { PERSON } from './person.copy'
 import { PERSON_NAME } from './person-name.copy'
@@ -58,10 +58,10 @@ export function NameSlip({
   problem?: FieldProblem | null
 }) {
   return (
-    <Slip id="nome" title={PERSON_NAME.title} lead={PERSON_NAME.lead}>
+    <Panel id="nome" title={PERSON_NAME.title} lead={PERSON_NAME.lead}>
       {status}
       <NameForm slug={slug} name={name} problem={problem} />
-    </Slip>
+    </Panel>
   )
 }
 

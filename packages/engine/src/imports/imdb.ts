@@ -46,10 +46,7 @@ interface ImdbRow {
 }
 
 /** The rows of one CSV, a Watchlist's or the ratings'. */
-const readImdbFile = (
-  name: string,
-  content: Uint8Array,
-): ExportRows<ImdbRow> =>
+const readImdbFile = (name: string, content: Uint8Array): ExportRows<ImdbRow> =>
   isImdbWatchlist(content)
     ? {
         rows: readImdbWatchlist(name, content).map((row) => ({

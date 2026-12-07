@@ -30,7 +30,9 @@ export const Filled: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('button', { name: 'Tirar o Programa Sexta com a Iara' }),
+      canvas.getByRole('button', {
+        name: 'Excluir o Programa Sexta com a Iara',
+      }),
     ).toBeEnabled()
     await expect(canvas.getByText('leve · até 2h · nada triste')).toBeVisible()
   },

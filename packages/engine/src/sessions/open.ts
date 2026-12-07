@@ -12,7 +12,10 @@ import {
   starsOf,
   type EarlierFilm,
 } from './history.ts'
+import { existsSync } from 'node:fs'
 import { Clock, Effect } from 'effect'
+import { displayTitlesOf } from '../catalog/title.ts'
+import { Environment } from '../runtime/Environment.ts'
 import { compareTuple, type PyOrderable } from '../compat/compare.ts'
 import { pyFloat, pyInt } from '../compat/fact-id.ts'
 import {
@@ -41,6 +44,10 @@ import {
   storedConstraints,
 } from '../recommendation/constraints/index.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
+import {
+  isEmpty,
+  type ChoiceSettings,
+} from '../recommendation/choice-settings.ts'
 import type { Panel } from '../recommendation/panel.ts'
 import { filmReason } from '../recommendation/reason.ts'
 import type {
@@ -147,6 +154,7 @@ export const sessionContext = (
   constraints: ReadonlyArray<Constraint>,
   kind: TitleKind = 'film',
   panel?: Panel,
+  settings?: ChoiceSettings,
 ): YamlValue => {
   const duration = constraints.find((c) => c.name === 'duration')
   const maxDuration = duration?.toJson()['maxMinutes'] ?? null
@@ -159,6 +167,10 @@ export const sessionContext = (
     // Only the steps off the default (#481), and nothing when all are.
     panel:
       panel !== undefined && Object.keys(panel).length > 0 ? panel : undefined,
+    // Como o app escolhe (#1000): the merged values the list used, off the
+    // default; nothing when every Presente is at the default.
+    settings:
+      settings !== undefined && !isEmpty(settings) ? settings : undefined,
   })
 }
 
@@ -409,6 +421,10 @@ export interface SessionSummary extends OpenSession {
   readonly open: boolean
   /** The chosen film's IMDb id, or null (open, or "não vimos nada"). */
   readonly chosen: string | null
+  /** The chosen film's title: the one a version showed it with, else the
+   * Catálogo's (#470); null without a chosen film or when the Catálogo
+   * does not have it (#1034). */
+  readonly chosenTitle: string | null
   /** The film a Dono confirmed for tonight (Hoje é este, #398), or null:
    * "Contar como foi" starts with it. */
   readonly tonight: string | null
@@ -476,6 +492,7 @@ const summary = (
     version: Number(yamlToJson(currentVersion(front).get('version') ?? null)),
     open,
     chosen: typeof chosen === 'string' ? chosen : null,
+    chosenTitle: typeof chosen === 'string' ? shownTitle(front, chosen) : null,
     tonight: storedTonight(front)?.film ?? null,
     moods: Array.isArray(moods) ? moods.map(String) : [],
     constraints: contextLabels(context),
@@ -504,6 +521,42 @@ const openFields = (s: SessionSummary): OpenSession => ({
   recommendation: s.recommendation,
   version: s.version,
 })
+
+/** The title a version of the Session showed `film` with, if any. */
+const shownTitle = (front: YamlMapping, film: string): string | null => {
+  const current = yamlToJson(front.get('recommendation') ?? null)
+  const shown = [
+    ...(Array.isArray(current) ? current : []),
+    ...earlierFilmsOf(front),
+  ].find(
+    (f): f is { id: string; title: string } =>
+      typeof f === 'object' &&
+      f !== null &&
+      (f as { id?: unknown }).id === film &&
+      typeof (f as { title?: unknown }).title === 'string',
+  )
+  return shown?.title ?? null
+}
+
+/** The sessions with the chosen film's title from the Catálogo where no
+ * version showed it; a missing database or a failed read leaves it null. */
+const withCatalogTitles = (sessions: SessionSummary[]) =>
+  Effect.gen(function* () {
+    const missing = sessions.flatMap((s) =>
+      s.chosen !== null && s.chosenTitle === null ? [s.chosen] : [],
+    )
+    if (missing.length === 0) return sessions
+    const path = yield* (yield* Environment).path('database')
+    if (!(yield* Effect.sync(() => existsSync(path)))) return sessions
+    const titles = yield* (yield* Sqlite)
+      .read((db) => displayTitlesOf(db, missing))
+      .pipe(Effect.orElseSucceed(() => new Map<string, string>()))
+    return sessions.map((s) =>
+      s.chosen !== null && s.chosenTitle === null
+        ? { ...s, chosenTitle: titles.get(s.chosen) ?? null }
+        : s,
+    )
+  })
 
 /** Every Session the request's Conta sees (#516), the latest first: by date, then, on the same day, by
  * when it was opened (#346; a Session from before has no time and comes
@@ -540,9 +593,11 @@ export const listSessions: Effect.Effect<
     })
   }
   // `sorted(..., reverse=True)`: stable, so equal keys keep the file order.
-  const sessions = list
-    .toSorted((a, b) => compareTuple(b.key, a.key))
-    .map(({ session }) => session)
+  const sessions = yield* withCatalogTitles(
+    list
+      .toSorted((a, b) => compareTuple(b.key, a.key))
+      .map(({ session }) => session),
+  )
   return { sessions }
 })
 

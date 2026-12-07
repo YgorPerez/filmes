@@ -53,6 +53,8 @@ test('other people replace the list and ignore keep, with a warning', async () =
     attendees: ['dono'],
     count: 3,
     withPeople: [HELENA_PRADO],
+    // Bruno's seen films count too, and the redo inherits it (#996).
+    unseen: false,
   })
 
   const second = await recommend(fixture, {
@@ -99,6 +101,8 @@ test('it never relaxes: the Falta and the Cartaz name the people', async () => {
     attendees: ['dono'],
     count: 10,
     withPeople: [RITA_LOBO],
+    // Bruno's seen films count too (#996).
+    unseen: false,
   })
   const cartaz = await fixture.ok(billboard({ session: out.session.id }))
 

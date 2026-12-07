@@ -2,7 +2,7 @@
 
 export const PERSON_NAME = {
   title: 'Seu nome',
-  lead: 'É como as Sessões, o Cartaz, o seu Perfil e as suas importações te chamam. O endereço do seu Perfil não muda.',
+  lead: 'As Sessões, o Cartaz, o seu Perfil e as suas importações mostram este nome. O endereço do Perfil não muda.',
   guide: 'Como quer ser chamado?',
   guideLead:
     'Veio da sua conta Google. As Sessões e o Cartaz mostram este nome.',

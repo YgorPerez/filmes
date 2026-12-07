@@ -1,20 +1,26 @@
+import type { ReactNode } from 'react'
 import type { FollowPerson } from '@filmes/engine'
 import { shortDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
+import { EmptyState } from './ds/empty-state'
+import { LinkRow } from './ds/link-list'
 import type { MorePages } from './kit/more-button'
-import { PageHead } from './kit/page-head'
-import { PagedList } from './kit/paged-list'
+import { SkeletonText } from './ds/skeleton'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { FOLLOW_LIST } from './follow.copy'
+import { SocialPage } from './social-page'
+import { useBack } from './came-from'
+import { ProfileSearch } from './profile-search'
 
-// `/u/<handle>/seguidores` and `/u/<handle>/seguindo` (#599, map #459):
-// who follows a Perfil, or whom it follows, newest first, growing as it
-// scrolls (#895), each name a link to her Perfil with the day the follow began. The engine
-// already left out every Perfil the visitor may not see.
+// `/u/<handle>/seguidores` and `/u/<handle>/seguindo` (#599, map #459; on
+// the design system in #993): who follows a Perfil, or whom it follows,
+// newest first, growing as it scrolls (#895), each a row to her Perfil
+// with the day the follow began. The way back to the Perfil sits over the
+// title. The engine already left out every Perfil the visitor may not see.
 
-export type FollowListSide = 'followers' | 'following'
+type FollowListSide = 'followers' | 'following'
 
 /** The people on the pages read so far (#895). */
-export type FollowListView = {
+type FollowListView = {
   /** How many the visitor may see, over every page. */
   readonly total: number
   readonly people: readonly FollowPerson[]
@@ -22,8 +28,19 @@ export type FollowListView = {
   readonly more: boolean
 }
 
-/** A name before it is measured: one line and its margins. */
-const PERSON_ROW = 64
+/** A row before it is measured: one line, its hint and its margins. */
+const PERSON_ROW = 62
+
+type FollowListScreenProps = {
+  side: FollowListSide
+  /** Her own lists (#1039): said to her, and, empty, the people search. */
+  own?: boolean
+  handle: string
+  name: string
+  list: FollowListView
+  /** The next page; none, the list holds what it has. */
+  more?: MorePages
+}
 
 export function FollowListScreen({
   side,
@@ -31,57 +48,93 @@ export function FollowListScreen({
   name,
   list,
   more,
-}: {
-  side: FollowListSide
-  handle: string
-  name: string
-  list: FollowListView
-  /** The next page; none, the list holds what it has. */
-  more?: MorePages
-}) {
-  const copy = FOLLOW_LIST[side]
+  own = false,
+}: FollowListScreenProps) {
+  const theirs = FOLLOW_LIST[side]
+  const mine = FOLLOW_LIST.own[side]
+  const copy = {
+    title: (who: string) => (own ? mine.title : theirs.title(who)),
+    empty: (who: string) => (own ? mine.empty : theirs.empty(who)),
+    emptyHint: own ? mine.emptyHint : theirs.emptyHint,
+  }
+  const back = useBack({ href: `/u/${handle}`, label: FOLLOW_LIST.back(name) })
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
-      <header className="flex flex-col gap-md">
-        <PageHead
-          title={copy.title(name)}
-          lead={FOLLOW_LIST.total(list.total)}
-        />
-        <a
-          href={`/u/${handle}`}
-          className={buttonVariants({ variant: 'link' })}
-        >
-          {FOLLOW_LIST.back(name)}
-        </a>
-      </header>
+    <SocialPage
+      title={copy.title(name)}
+      lead={FOLLOW_LIST.total(list.total)}
+      back={back}
+    >
       {list.people.length === 0 ? (
-        <p className="text-ink-2">{copy.empty(name)}</p>
+        <NobodyYet
+          title={copy.empty(name)}
+          hint={copy.emptyHint}
+          search={own && side === 'following'}
+        />
       ) : (
         <PagedList
           items={list.people}
           keyOf={(person) => person.handle}
           itemId={(person) => `pessoa-${person.handle}`}
           label={copy.title(name)}
-          itemClassName="flex flex-wrap items-baseline justify-between gap-x-md border-t border-rule py-lg"
+          className="flex flex-col overflow-hidden rounded-md border border-line bg-raised"
+          itemClassName="not-first:border-t not-first:border-line"
           estimateRow={PERSON_ROW}
           more={more}
           hasMore={list.more}
           words={FOLLOW_LIST.pages}
+          Foot={LoadMoreFoot}
           renderItem={(person) => (
-            <>
-              <a
-                href={`/u/${person.handle}`}
-                className="font-display text-row-title text-ink underline-offset-3 hover:underline"
-              >
-                {person.name}
-              </a>
-              <span className="text-meta text-ink-2 tabular-nums">
-                {FOLLOW_LIST.since(shortDate(person.since))}
-              </span>
-            </>
+            <LinkRow
+              item={{
+                href: `/u/${person.handle}`,
+                label: person.name,
+                hint: FOLLOW_LIST.since(shortDate(person.since)),
+              }}
+            />
           )}
         />
       )}
-    </main>
+    </SocialPage>
+  )
+}
+
+/** The empty list: why, and, on her own "Seguindo", the people search. */
+function NobodyYet({
+  title,
+  hint,
+  search,
+}: {
+  title: string
+  hint: ReactNode
+  search: boolean
+}) {
+  return (
+    <>
+      <EmptyState icon="friends" title={title}>
+        {hint}
+      </EmptyState>
+      {search && (
+        <ProfileSearch query="" results={[]} suggestions={[]} suggest={false} />
+      )}
+    </>
+  )
+}
+
+/** A follow list while it loads: the title and five rows. */
+export function FollowListSkeleton() {
+  return (
+    <SocialPage title={<SkeletonText width="70%" />} busy>
+      <div className="overflow-hidden rounded-md border border-line bg-raised">
+        {[0, 1, 2, 3, 4].map((row) => (
+          <div
+            key={row}
+            className="flex min-h-14 flex-col justify-center px-4 py-2.5 not-first:border-t not-first:border-line"
+          >
+            <SkeletonText width="40%" className="text-title-s" />
+            <SkeletonText width="25%" className="text-caption" />
+          </div>
+        ))}
+      </div>
+    </SocialPage>
   )
 }

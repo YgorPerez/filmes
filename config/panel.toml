@@ -76,6 +76,37 @@ steps = [
   { label = "mais o gosto", value = 0.25 },
 ]
 
+# Aclamado ↔ Tanto faz (#1007): o número multiplica os bônus do próprio
+# filme por ser aclamado, a nota do IMDb, os prêmios, as listas curadas e a
+# crítica ([imdb_rating], [awards], [curated_lists] e [critics] de
+# config/weights.toml). Só reordena: a nota e os votos mínimos continuam
+# tirando filme, e a utilidade não muda.
+[acclaim]
+label = "Aclamado ↔ Tanto faz"
+default = 3
+steps = [
+  { label = "bem aclamado", value = 2 },
+  { label = "mais aclamado", value = 1.5 },
+  { label = "normal", value = 1 },
+  { label = "menos aclamado", value = 0.5 },
+  { label = "tanto faz", value = 0 },
+]
+
+# Justo com o grupo ↔ Maioria (#1007): o número multiplica o fator da
+# Satisfação ([satisfaction] factor de config/weights.toml, 0,25). Na ponta
+# Maioria (0), quem ficou atrás nas últimas Sessões pesa como os outros.
+# Só a Regra padrão pesa a Satisfação, e só num grupo.
+[fairness]
+label = "Justo com o grupo ↔ Maioria"
+default = 3
+steps = [
+  { label = "bem justo", value = 2 },
+  { label = "mais justo", value = 1.5 },
+  { label = "equilibrado", value = 1 },
+  { label = "mais a maioria", value = 0.5 },
+  { label = "a maioria", value = 0 },
+]
+
 # A parte da lista que vai para Apostas (#488), da ponta de baixo:
 # round(número × filmes pedidos) vagas, a de cima com o melhor sorteio. No
 # passo padrão vale a Aposta de sempre, uma só na vaga [bet] position de
@@ -91,21 +122,4 @@ steps = [
   { label = "20% de apostas", value = 0.2 },
   { label = "40% de apostas", value = 0.4 },
   { label = "60% de apostas", value = 0.6 },
-]
-
-# O λ da Diversidade (#491; o MMR de [diversity] em config/weights.toml):
-# quanto menor, mais um filme parecido com um de cima desce. Fora do padrão,
-# o número do passo substitui o lambda de [diversity]; no padrão vale o de
-# lá (1,0, desligado). Na fixture, 0,9 baixa a parecença média do top 5 de
-# 0,277 para 0,188, e 0,8 para 0,163. Só reordena; depth e pool ficam em
-# [diversity].
-[variety]
-label = "Parecidos entre si ↔ Variados"
-default = 1
-steps = [
-  { label = "tanto faz", value = 1.0 },
-  { label = "um pouco variados", value = 0.95 },
-  { label = "variados", value = 0.9 },
-  { label = "bem variados", value = 0.85 },
-  { label = "o mais variado possível", value = 0.8 },
 ]

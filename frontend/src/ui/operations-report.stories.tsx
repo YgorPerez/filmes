@@ -35,7 +35,7 @@ export const Sections: Story = {
     await userEvent.click(canvas.getByText('Versões dos dados'))
     await expect(canvas.getByText(/adultos\.csv: cd83a7697b1e…/)).toBeVisible()
     await userEvent.click(canvas.getByText('Pesos'))
-    await expect(canvas.getByText(/max_evidence = 5/)).toBeVisible()
+    await expect(canvas.getByText(/decay = 0.8/)).toBeVisible()
     await expect(
       canvas.getByRole('link', { name: 'Baixar relatório (.md)' }),
     ).toHaveAttribute('href', '/operacoes/relatorio.md?data=2026-11-20')

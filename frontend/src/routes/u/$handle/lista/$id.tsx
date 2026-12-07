@@ -6,8 +6,8 @@ import { PROFILE_HEADERS } from '#/content/profile'
 import { commentParam, isReactionAnswer } from '#/content/reaction-form'
 import { readReactions } from '#/content/reactions'
 import { CommentModeration } from '#/ui/comment-moderation'
-import { FilmListScreen } from '#/ui/film-list'
-import { ModerationStatus } from '#/ui/moderation-status'
+import { FilmListScreen, FilmListSkeleton } from '#/ui/film-list'
+import { ModerationNotice } from '#/ui/moderation-notice'
 import { Reactions } from '#/ui/reactions'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
@@ -40,6 +40,7 @@ export const Route = createFileRoute('/u/$handle/lista/$id')({
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => PROFILE_HEADERS,
   notFoundComponent: ListNotFound,
+  pendingComponent: ListPending,
   component: PublicListRoute,
 })
 
@@ -48,13 +49,24 @@ function ListNotFound() {
   return <PublicNotFound owner={Route.useRouteContext().owner} />
 }
 
+function ListPending() {
+  return (
+    <PublicShell
+      owner={Route.useRouteContext().owner}
+      handle={Route.useParams().handle}
+    >
+      <FilmListSkeleton />
+    </PublicShell>
+  )
+}
+
 function PublicListRoute() {
   const { owner } = Route.useRouteContext()
   const { page, reactions } = Route.useLoaderData()
   const search = Route.useSearch()
   const back = publicListPath(page.list.owner, page.list.id)
   return (
-    <PublicShell owner={owner}>
+    <PublicShell owner={owner} handle={page.list.owner}>
       <FilmListScreen
         {...page}
         reactions={
@@ -65,7 +77,7 @@ function PublicListRoute() {
               answer={search.reacao}
               editing={search.comentario}
               notice={
-                <ModerationStatus
+                <ModerationNotice
                   notice={search.moderacao}
                   refusal={search['moderacao-erro']}
                 />

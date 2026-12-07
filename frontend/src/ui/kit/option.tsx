@@ -1,5 +1,5 @@
 import type { ChangeEvent, ReactNode } from 'react'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 
 // An option to mark (DESIGN.md, Opções): a 44px pill with a 1.5px `rule`
 // outline on `surface`, Rubik 500 14px; marked, a 2px `ink` outline on

@@ -1,8 +1,9 @@
 // A Série de TV's page (#529) over the build, on the fixture copy: a Dono of
 // this test alone, halfway through Estação Norte, finds it among the Séries
-// of the Galeria and opens its page: the seasons, her next episode, and
-// "Marcar até aqui", which comes back to the page. A show's id under
-// `/filme` goes to `/serie`. `E2E_SCREENSHOTS=<folder>` saves a capture.
+// of the Galeria, opens it in the sheet (#990) and then its page: the
+// seasons, her next episode, and "Marcar até aqui", which comes back to
+// the page. A show's id under `/filme` goes to `/serie`.
+// `E2E_SCREENSHOTS=<folder>` saves a capture.
 
 import { markEpisodes } from '@filmes/engine'
 import {
@@ -31,7 +32,13 @@ test('a Dono opens a show she is watching and marks up to an episode', async ({
   await loginAs(page, email)
 
   await page.goto('/galeria?tipo=serie')
+  // #990: the poster opens the show in a sheet over the Galeria, with
+  // its seasons; the sheet links the page.
   await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('list', { name: 'Temporada 2' })).toBeVisible()
+  await snap(page, info, 'serie-folha')
+  await sheet.getByRole('link', { name: 'Abrir página' }).click()
   await expect(page).toHaveURL(new RegExp(`/serie/${ESTACAO}$`, 'u'))
   await expect(
     page.getByRole('heading', { level: 1, name: 'Estação Norte' }),

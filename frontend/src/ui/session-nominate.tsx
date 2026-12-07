@@ -6,7 +6,7 @@ import {
   postNominate,
   type SendNominate,
 } from './gallery-nominate'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { searchFilms, type SearchAnswer } from './kit/film-search'
 import { useLiveSearch } from './kit/live-search'
@@ -38,7 +38,7 @@ function Results({
       </Alert>
     )
   const { films } = answer.found
-  if (films.length === 0) return <p className="text-ink-2">{NOMINATE.none}</p>
+  if (films.length === 0) return <p className="text-fg-2">{NOMINATE.none}</p>
   return (
     <ul className="flex flex-col">
       {films.map((film) => {
@@ -46,11 +46,11 @@ function Results({
         return (
           <li
             key={film.id}
-            className="flex flex-wrap items-center justify-between gap-sm border-b border-rule py-sm last:border-b-0"
+            className="flex flex-wrap items-center justify-between gap-sm border-b border-line py-sm last:border-b-0"
           >
             <span className="min-w-0 flex-1">
               {title}
-              <span className="text-ink-2">{NOMINATE.year(film.year)}</span>
+              <span className="text-fg-2">{NOMINATE.year(film.year)}</span>
             </span>
             <button
               type="button"
@@ -125,13 +125,13 @@ export function NominateSheet({
       }}
       aria-labelledby={heading}
       onClose={onClose}
-      className="m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-ground p-0 text-ink backdrop:bg-case/80"
+      className="m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-canvas p-0 text-fg backdrop:bg-raised/80"
     >
       <div className="mx-auto flex w-full max-w-[640px] flex-col gap-lg px-2xl pt-lg pb-3xl max-[480px]:px-lg">
         <div className="flex items-start justify-between gap-md">
           <h2
             id={heading}
-            className="font-display text-page-title text-balance"
+            className="text-display font-stretch-condensed text-balance"
           >
             {NOMINATE.title}
           </h2>
@@ -145,13 +145,11 @@ export function NominateSheet({
             {NOMINATE.close}
           </button>
         </div>
-        <p className="max-w-[60ch] text-pretty text-ink-2">
+        <p className="max-w-[60ch] text-pretty text-fg-2">
           {NOMINATE.sheetLead}
         </p>
         <label className="flex flex-col gap-xs">
-          <span className="font-display text-field-label">
-            {NOMINATE.label}
-          </span>
+          <span className="text-control-s">{NOMINATE.label}</span>
           <input
             ref={field}
             type="search"
@@ -163,7 +161,7 @@ export function NominateSheet({
         </label>
         {refused !== null && <Alert>{refused}</Alert>}
         <div aria-live="polite" className="flex flex-col gap-sm">
-          {searching && <p className="text-ink-2">{NOMINATE.searching}</p>}
+          {searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
           {answer && (
             <Results answer={answer} busy={busy} onNominate={nominate} />
           )}

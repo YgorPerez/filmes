@@ -15,7 +15,8 @@ import { HouseholdStatsSection } from './household-stats'
 import { HouseholdShows } from './household-shows'
 import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button-class'
+import { Screen } from './ds/screen'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FoldRow } from './kit/fold-row'
@@ -29,14 +30,14 @@ import { Alert, Notice } from './kit/status'
 // add sections to, each a section component of its own placed between the
 // members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
 // Serviços (#494), Coleção (#656), Lista da Casa (#502), Continuar
-// assistindo (#526), Sessões (#492) and Estatísticas (#626). On a phone the
-// page was one long column (#938): Serviços, Coleção and Estatísticas,
-// set once and seldom looked at, start folded; Quem está and Queremos ver
-// stay open.
+// assistindo (#526), Sessões (#492) and Estatísticas (#626). Serviços,
+// Coleção and Estatísticas fold (#938), but start open (#1044): folded,
+// each was a hidden third tap. Renomear and Excluir stay folded at the
+// bottom: Excluir's fold is its confirmation.
 
 const page = HOUSEHOLDS.page
 
-const option = buttonVariants({ variant: 'option', className: 'self-start' })
+const option = buttonClass({ variant: 'secondary', className: 'self-start' })
 
 /** A form of the page, with its `acao`: `children` see whether it posts. */
 function ActionForm({
@@ -95,7 +96,8 @@ function Section({
 const initialOf = (name: string) => name.trim().charAt(0).toUpperCase()
 
 /** A member: her avatar and name, DONO when she is one, and "Tirar", but
- * for the last Dono, who stays (the engine refuses it too). */
+ * for the last Dono, who stays (the engine refuses it too). Herself:
+ * "Sair da Casa", which says what it does and asks first (#1044). */
 function MemberRow({
   slug,
   member,
@@ -125,7 +127,8 @@ function MemberRow({
           </span>
         )}
       </span>
-      {!last && (
+      {!last && self && <LeaveRow slug={slug} member={member} />}
+      {!last && !self && (
         <ActionForm
           slug={slug}
           action="tirar"
@@ -138,7 +141,7 @@ function MemberRow({
                 type="submit"
                 disabled={busy}
                 aria-label={busy ? undefined : page.removeLabel(member.name)}
-                className={buttonVariants({ variant: 'option' })}
+                className={buttonClass({ variant: 'secondary' })}
               >
                 {busy ? page.removing : page.remove}
               </button>
@@ -150,6 +153,43 @@ function MemberRow({
   )
 }
 
+/** Leaving the Casa: a fold that says what leaving does, with the
+ * button that leaves in it. */
+function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
+  return (
+    <details className="w-full">
+      <summary
+        className={buttonClass({
+          variant: 'danger',
+          className: 'ml-auto w-fit cursor-pointer list-none',
+        })}
+      >
+        {page.leave}
+      </summary>
+      <ActionForm
+        slug={slug}
+        action="tirar"
+        label={page.leave}
+        className="flex flex-col items-start gap-sm pt-sm"
+      >
+        {(busy) => (
+          <>
+            <p className="text-meta text-pretty text-ink-2">{page.leaveLead}</p>
+            <input type="hidden" name="pessoa" value={member.person} />
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'danger' })}
+            >
+              {busy ? page.removing : page.leaveConfirm}
+            </button>
+          </>
+        )}
+      </ActionForm>
+    </details>
+  )
+}
+
 type MembersProps = {
   household: HouseholdPage
   self: string
@@ -158,7 +198,6 @@ type MembersProps = {
 /** Who is in the Casa, and the form that puts one more in. */
 function Members({ household, self }: MembersProps) {
   const owners = household.members.filter((m) => m.owner).length
-  const field = useId()
   return (
     <Section id="membros" title={page.members}>
       <ul className="flex flex-col">
@@ -176,45 +215,53 @@ function Members({ household, self }: MembersProps) {
       {household.others.length === 0 ? (
         <p className="text-meta text-ink-2">{page.everyone}</p>
       ) : (
-        <ActionForm
-          slug={household.household}
-          action="por"
-          label={page.add}
-          className="flex flex-wrap items-end gap-md border-t border-dashed border-rule pt-lg"
-        >
-          {(busy) => (
-            <>
-              <label htmlFor={field} className="flex flex-1 flex-col gap-xs">
-                <span className="font-display text-field-label">
-                  {page.addLabel}
-                </span>
-                {/* No one by default (#938): the first was a guest a tap
-                    on "Pôr na Casa" put in without a choice. */}
-                <select
-                  id={field}
-                  name="pessoa"
-                  required
-                  defaultValue=""
-                  className={`${FIELD} w-full`}
-                >
-                  <option value="" disabled>
-                    {page.choose}
-                  </option>
-                  {household.others.map((p) => (
-                    <option key={p.person} value={p.person}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit" disabled={busy} className={option}>
-                {busy ? page.adding : page.add}
-              </button>
-            </>
-          )}
-        </ActionForm>
+        <AddMember household={household} />
       )}
     </Section>
+  )
+}
+
+/** "Pôr na Casa": whom, among the Pessoas not in it. */
+function AddMember({ household }: { household: HouseholdPage }) {
+  const field = useId()
+  return (
+    <ActionForm
+      slug={household.household}
+      action="por"
+      label={page.add}
+      className="flex flex-wrap items-end gap-md border-t border-dashed border-rule pt-lg"
+    >
+      {(busy) => (
+        <>
+          <label htmlFor={field} className="flex flex-1 flex-col gap-xs">
+            <span className="font-display text-field-label">
+              {page.addLabel}
+            </span>
+            {/* No one by default (#938): the first was a guest a tap
+                on "Pôr na Casa" put in without a choice. */}
+            <select
+              id={field}
+              name="pessoa"
+              required
+              defaultValue=""
+              className={`${FIELD} w-full`}
+            >
+              <option value="" disabled>
+                {page.choose}
+              </option>
+              {household.others.map((p) => (
+                <option key={p.person} value={p.person}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" disabled={busy} className={option}>
+            {busy ? page.adding : page.add}
+          </button>
+        </>
+      )}
+    </ActionForm>
   )
 }
 
@@ -234,8 +281,8 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
           <button
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'commit',
+            className={buttonClass({
+              variant: 'secondary',
               className: 'self-start',
             })}
           >
@@ -292,8 +339,8 @@ function Manage({
               <button
                 type="submit"
                 disabled={busy}
-                className={buttonVariants({
-                  variant: 'commit',
+                className={buttonClass({
+                  variant: 'secondary',
                   className: 'self-start',
                 })}
               >
@@ -333,32 +380,18 @@ type HouseholdScreenProps = {
   shows?: ComponentProps<typeof HouseholdShows>
 }
 
-/** The Casa's name, who made it and when, and what its last form heard
- * back. */
+/** What the Casa's last form heard back (the name and the rest are the
+ * screen's head). */
 function HouseholdHead({
-  household,
   notice,
   refusal,
 }: {
-  household: HouseholdPage
   notice?: HouseholdNotice
   refusal?: HouseholdRefusal
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
     <>
-      <div className="flex flex-col gap-xs">
-        <h1 className="font-display text-page-title text-balance">
-          {household.name}
-        </h1>
-        <p className="text-meta text-ink-2">
-          {page.meta(
-            household.members.length,
-            household.createdBy,
-            shortDate(household.createdOn),
-          )}
-        </p>
-      </div>
       {notice && <Notice>{HOUSEHOLDS.notices[notice]}</Notice>}
       {refusal && !nameRefused && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
     </>
@@ -379,19 +412,24 @@ export function HouseholdScreen({
   shows,
 }: HouseholdScreenProps) {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
-      <a href="/casas" className={option}>
-        {page.back}
-      </a>
+    <Screen
+      title={household === null ? HOUSEHOLDS.title : household.name}
+      lead={
+        household === null
+          ? undefined
+          : page.meta(
+              household.members.length,
+              household.createdBy,
+              shortDate(household.createdOn),
+            )
+      }
+      back={{ href: '/casas', label: page.back }}
+    >
       {household === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
         <>
-          <HouseholdHead
-            household={household}
-            notice={notice}
-            refusal={refusal}
-          />
+          <HouseholdHead notice={notice} refusal={refusal} />
           <Members household={household} self={self} />
           {defaults && (
             <HouseholdDefaultsSection
@@ -404,11 +442,6 @@ export function HouseholdScreen({
           <HouseholdServicesSection
             household={household.household}
             services={household.services}
-            open={
-              notice === 'servicos' ||
-              refusal === 'servico' ||
-              refusal === 'servicos-fora'
-            }
           />
           {collection && (
             <HouseholdCollectionSection
@@ -428,6 +461,6 @@ export function HouseholdScreen({
           <Manage household={household} refusal={refusal} />
         </>
       )}
-    </main>
+    </Screen>
   )
 }

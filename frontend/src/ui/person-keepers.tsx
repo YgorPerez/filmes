@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
 import type { Keeper } from '@filmes/engine'
 import { FoldRow } from './kit/fold-row'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button-class'
 import { ActionForm, Submit } from './person-parts'
 import { KEEPERS } from './person-keepers.copy'
 
 // "Quem cuida de você" (#518, map #458), on Meu gosto only: the Contas
 // that keep her Pessoa (`keeper`), kept after she claimed it, each with a
-// "Tirar" that asks first. None, no fold.
+// "Tirar" that asks first. None, no fold: only what the last post did,
+// since taking the last one away empties it.
 
 export function KeepersFold({
   slug,
@@ -22,7 +23,7 @@ export function KeepersFold({
   /** What the last post of it did. */
   status?: ReactNode
 }) {
-  if (keepers.length === 0) return null
+  if (keepers.length === 0) return status ?? null
   return (
     <FoldRow id="cuidam" summary={KEEPERS.title(keepers.length)} open={open}>
       <div className="flex flex-col gap-md">
@@ -37,8 +38,8 @@ export function KeepersFold({
               <span className="min-h-touch content-center">{keeper.name}</span>
               <details className="group">
                 <summary
-                  className={buttonVariants({
-                    variant: 'option',
+                  className={buttonClass({
+                    variant: 'secondary',
                     className:
                       'list-none group-open:border-2 group-open:border-ink [&::-webkit-details-marker]:hidden',
                   })}

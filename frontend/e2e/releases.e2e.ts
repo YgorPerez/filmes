@@ -3,14 +3,13 @@
 // Deserto Branco coming, Ventania outside the Catálogo. Read only.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { expect, loginAsBruno, snap, test } from './support'
+import { expect, loginAsBruno, openVia, snap, test } from './support'
 
-test('Lançamentos: from the menu to a release’s film page', async ({
+test('Lançamentos: from Explorar to a release’s film page', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.getByRole('button', { name: /Sua conta/ }).click()
-  await page.getByRole('link', { name: 'Lançamentos' }).click()
+  await openVia(page, 'Explorar', 'Lançamentos')
 
   await expect(page).toHaveURL(/\/lancamentos$/)
   const now = page.getByRole('region', { name: 'Nos cinemas' })

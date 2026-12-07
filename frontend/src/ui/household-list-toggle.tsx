@@ -12,7 +12,7 @@ import {
   type ListLink,
 } from './household-list-wanted'
 import { buttonVariants } from './kit/button-variants'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { useFetchForm } from './kit/fetch-form'
 import { PostAnswers, PostForm } from './kit/post-form'

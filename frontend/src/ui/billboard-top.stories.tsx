@@ -61,7 +61,7 @@ const insideWindow = async (canvasElement: HTMLElement) => {
 export const LegendBesideTheDate: Story = {
   render: () => (
     <header className="flex items-center gap-sm">
-      <h1 className="font-display text-counter-title">sex., 20 de nov.</h1>
+      <h1 className="text-display font-stretch-condensed">sex., 20 de nov.</h1>
       <div>
         <Legend align="start" />
       </div>
