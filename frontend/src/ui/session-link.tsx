@@ -311,15 +311,37 @@ function LinkFilmRow({
   )
 }
 
-/** Todos toparam (#647) on the link: Confirmar for the Dono who opened
- * the Session, logged in. */
-function LinkAllYes({ view }: { view: SessionLinkView }) {
+/** Confirmar on the link: for the Dono who opened the Session, logged
+ * in. */
+const linkConfirm = (view: SessionLinkView) =>
+  view.selected?.owner ? { action: `${sessionPath(view.session)}/hoje` } : null
+
+/** Todos toparam (#647) and Hoje é este on the link: one card when they
+ * name the same film (#1036). */
+function LinkTonight({ view }: { view: SessionLinkView }) {
   const film = view.films.find((f) => f.id === view.allYes?.[0])
-  if (film === undefined || view.tonight?.confirmed) return null
-  const confirm = view.selected?.owner
-    ? { action: `${sessionPath(view.session)}/hoje` }
-    : null
-  return <SessionAllYes film={film.id} title={film.title} confirm={confirm} />
+  const tonight = view.tonight
+  const allYes = film !== undefined && !tonight?.confirmed
+  const same = allYes && tonight?.film === film.id
+  return (
+    <>
+      {allYes && !same && (
+        <SessionAllYes
+          film={film.id}
+          title={film.title}
+          confirm={linkConfirm(view)}
+        />
+      )}
+      {tonight && (
+        <SessionTonight
+          tonight={tonight}
+          shown
+          allYes={same}
+          confirm={same ? linkConfirm(view) : null}
+        />
+      )}
+    </>
+  )
 }
 
 /** The chosen Presente's home on the link: the night's shelf label, the
@@ -350,8 +372,7 @@ export function LinkFilms({
       className="flex flex-col gap-lg"
     >
       <LinkFilmsHead view={view} />
-      <LinkAllYes view={view} />
-      {view.tonight && <SessionTonight tonight={view.tonight} shown />}
+      <LinkTonight view={view} />
       {seenCheck}
       {films.length === 0 ? (
         <p>{PARTICIPATION.empty}</p>

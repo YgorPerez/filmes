@@ -42,6 +42,7 @@ import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { ChosenReactions } from './billboard-chosen'
 import { Icon } from './kit/icon'
+import { plainWarnings } from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
@@ -364,11 +365,11 @@ function SessionSeenCheck({
   )
 }
 
-/** The page's head in one line (#272): the day with the "?" of the
- * Forças beside it (#934), who was there, the Dono's Votar (#376: the
- * group swipe, as her) and the ⋯ menu with the Link para os Presentes and
- * "Contar como foi"; under the names, the edit buttons of an open Session
- * (#548). */
+/** The page's head (#272): the day with the "?" of the Forças beside it
+ * (#934), the Dono's Votar (#376: the group swipe, as her) and the ⋯ menu
+ * with "Contar como foi"; under them, who
+ * was there and, for an open Session, the edit buttons on the same row
+ * (#548, #1036): the films come first on a phone's screen. */
 function SessionHead({
   page,
   onNominated,
@@ -381,24 +382,18 @@ function SessionHead({
   return (
     <header className="flex flex-col gap-2xs">
       <div className="flex items-start justify-between gap-md">
-        <div className="flex min-w-0 flex-col gap-2xs">
-          <div className="flex items-center gap-sm">
-            <h1 className="text-display font-stretch-condensed">
-              <SessionDate date={s.date} />
-            </h1>
-            {page.billboard && (
-              <BillboardKind value={titleKind(page.billboard)}>
-                <div>
-                  {/* Beside the date, on the left: it opens to the right. */}
-                  <Legend align="start" />
-                </div>
-              </BillboardKind>
-            )}
-          </div>
-          <p className="flex min-w-0 items-center gap-sm text-caption text-fg-2">
-            <Avatars people={s.attendees} />
-            <span className="min-w-0 truncate">{names(s.attendees)}</span>
-          </p>
+        <div className="flex min-w-0 items-center gap-sm">
+          <h1 className="text-display font-stretch-condensed">
+            <SessionDate date={s.date} />
+          </h1>
+          {page.billboard && (
+            <BillboardKind value={titleKind(page.billboard)}>
+              <div>
+                {/* Beside the date, on the left: it opens to the right. */}
+                <Legend align="start" />
+              </div>
+            </BillboardKind>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-sm">
           {page.voteLink && voting(page) && (
@@ -412,20 +407,24 @@ function SessionHead({
           <SessionMenu page={page} onNominated={onNominated} />
         </div>
       </div>
-      {/* The whole width: beside Votar, Pedido fell under Pessoas
-          (#1037). */}
-      {s.open && canEditAttendees && <EditButtons id={s.id} />}
+      <div className="flex min-w-0 items-center gap-sm">
+        <p className="flex min-w-0 flex-1 items-center gap-sm text-caption text-fg-2">
+          <Avatars people={s.attendees} />
+          <span className="min-w-0 truncate">{names(s.attendees)}</span>
+        </p>
+        {s.open && canEditAttendees && <EditButtons id={s.id} />}
+      </div>
     </header>
   )
 }
 
 /** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
  * an open Session in the head itself, where the Dono looks to change the
- * night instead of opening another Session. */
+ * night instead of opening another Session; beside the names (#1036). */
 function EditButtons({ id }: { id: string }) {
-  const option = buttonVariants({ variant: 'option' })
+  const option = buttonVariants({ variant: 'option', className: 'px-3' })
   return (
-    <p className="flex flex-wrap gap-sm pt-xs">
+    <p className="flex shrink-0 gap-xs">
       <a href={`${sessionPath(id)}?editar=presentes`} className={option}>
         <Icon name="people" />
         {SESSIONS.session.editPeople}
@@ -649,26 +648,31 @@ function AdditionSaid({
   )
 }
 
+/** The page's warnings the Cartaz's strip does not say already (#550):
+ * in plain words, each once (#1036). */
+function pageWarnings(page: CartazPage): string[] {
+  const strip =
+    page.billboard?.open === true
+      ? new Set(plainWarnings(page.billboard.warnings ?? []))
+      : new Set<string>()
+  return plainWarnings(page.warnings).filter((w) => !strip.has(w))
+}
+
 /** What the last reply or the form left to say, as quiet lines: the
- * warnings, and the acrescentar, which is gosto only after the Dono's
- * yes. */
+ * warnings, in one line (#1036), and the acrescentar, which is gosto only
+ * after the Dono's yes. */
 function Said({ page }: { page: CartazPage }) {
-  const { session } = SESSIONS
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
+  const warnings = pageWarnings(page)
   return (
     <>
-      {page.warnings.length > 0 && (
-        <div
-          role="status"
-          className="flex flex-col gap-xs rounded-md border border-line bg-sunken px-3 py-2.5"
-        >
-          <span className="font-semibold">{session.warnings}</span>
-          <ul className="list-disc pl-5 text-caption">
-            {page.warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        </div>
+      {warnings.length > 0 && (
+        <p role="status" className="text-caption text-pretty text-fg-2">
+          <span className="font-semibold text-fg">
+            {SESSIONS.session.warnings}:
+          </span>{' '}
+          {warnings.join(' ')}
+        </p>
       )}
       {page.addition && (
         <AdditionSaid
@@ -1056,9 +1060,12 @@ function TonightTop(props: TonightProps) {
   const { id, billboard, tonight, surprise } = props
   const { waiting, confirm, shown } = tonightOf(props)
   const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
+  // Todos toparam the film Hoje é este suggests: one card, one Confirmar
+  // (#1036).
+  const same = shown && !tonight.confirmed && allYes?.id === tonight.film
   return (
     <>
-      {allYes && (
+      {allYes && !same && (
         <SessionAllYes
           film={allYes.id}
           title={allYes.title}
@@ -1073,6 +1080,7 @@ function TonightTop(props: TonightProps) {
           confirm={confirm}
           ask={null}
           feedback={feedbackPath(id)}
+          allYes={same}
           details={
             billboard.films.find((f) => f.id === tonight.film)?.details ?? null
           }
