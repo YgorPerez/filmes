@@ -1,4 +1,4 @@
-// The Lançamentos page (#641): Nos cinemas and Chegando by week, then by
+// The Lançamentos page (#641): Nos cinemas and Chegando by date, then by
 // Nota prevista; empty; and without TMDB.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
