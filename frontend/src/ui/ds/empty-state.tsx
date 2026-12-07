@@ -8,11 +8,14 @@ import { Icon, type IconName } from './icons'
 export function EmptyState({
   icon,
   title,
+  titleAs: Title = 'h2',
   children,
   action,
 }: {
   icon: IconName
   title: string
+  /** `h1` when the empty state is the whole page (a 404). */
+  titleAs?: 'h1' | 'h2'
   /** One or two sentences: why it is empty. */
   children: ReactNode
   /** The one action that fills it. */
@@ -23,7 +26,7 @@ export function EmptyState({
       <span className="mb-4 inline-flex size-14 items-center justify-center rounded-t-seat-top rounded-b-seat-bottom bg-sunken text-fg-2">
         <Icon name={icon} size={28} />
       </span>
-      <h2 className="text-title-m text-balance">{title}</h2>
+      <Title className="text-title-m text-balance">{title}</Title>
       <div className="mt-2 text-body-m text-pretty text-fg-2">{children}</div>
       {action && <div className="mt-5">{action}</div>}
     </div>
