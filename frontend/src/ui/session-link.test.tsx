@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmCover } from './kit/film-cover'
+import { APP_PICK } from './kit/sticker'
 import {
   LinkFilms,
   LinkHeader,
@@ -353,4 +354,19 @@ it('the Dono who opened the Session confirms Todos toparam from the link (#647)'
   expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara-quim/hoje')
   const film = form.querySelector('input[name=filme]') as HTMLInputElement
   expect(film.value).toBe('tt9000701')
+})
+
+it('seals the film the app would have put first, and says why (#1001)', () => {
+  const films = VOTED.films.map((f, i) =>
+    i === 1 ? { ...f, appPick: true as const } : f,
+  )
+  render(
+    <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
+  )
+  const rows = within(
+    screen.getByRole('list', { name: PARTICIPATION.films }),
+  ).getAllByRole('listitem')
+  expect(within(rows[1]!).getByText(APP_PICK.seal)).toBeTruthy()
+  expect(within(rows[1]!).getByText(APP_PICK.hint)).toBeTruthy()
+  expect(within(rows[0]!).queryByText(APP_PICK.seal)).toBeNull()
 })
