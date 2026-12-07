@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
-import { Icon } from './billboard-icons'
+import { CartazIcon } from './billboard-icons'
 import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
@@ -52,7 +52,7 @@ function Toggle({
           : `gap-sm ${PRESSED_PILL}`,
       })}
     >
-      {pressed && <Icon name="check" className="size-4 shrink-0" />}
+      {pressed && <CartazIcon name="check" className="size-4 shrink-0" />}
       <MarkText>{children}</MarkText>
     </button>
   )
@@ -169,7 +169,7 @@ function Stars({
             value <= shown ? 'text-star [&_svg]:fill-current' : 'text-ink-2/45'
           }`}
         >
-          <Icon name="star" className="size-6" />
+          <CartazIcon name="star" className="size-6" />
         </button>
       ))}
     </div>
