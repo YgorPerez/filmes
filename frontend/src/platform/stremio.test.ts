@@ -56,7 +56,7 @@ const body = async (response: Response) =>
   (await response.json()) as Record<string, unknown>
 
 // the add-on:
-it('answers the manifest with three catalogs and no stream', async () => {
+it('answers her manifest with her catalogs and no stream', async () => {
   const fixture = useFixture()
   const token = await tokenFor(fixture, 'teo')
 
@@ -67,11 +67,28 @@ it('answers the manifest with three catalogs and no stream', async () => {
   expect(response.status).toBe(200)
   expect(response.headers.get('access-control-allow-origin')).toBe('*')
   const manifest = await body(response)
-  expect(manifest.catalogs).toEqual([
-    { type: 'movie', id: 'recommended', name: 'Recomendados pra você' },
-    { type: 'movie', id: 'session', name: 'Sessão de hoje' },
-    { type: 'movie', id: 'watchlist', name: 'Minha lista' },
-  ])
+  const catalogs = manifest.catalogs as Array<Record<string, unknown>>
+  expect(catalogs.at(0)).toEqual({
+    type: 'movie',
+    id: 'recommended',
+    name: 'Recomendados pra você',
+  })
+  expect(catalogs.at(1)).toEqual({
+    type: 'movie',
+    id: 'session',
+    name: 'Sessão de hoje',
+  })
+  // Her Prateleiras by Clima, named by the Clima.
+  expect(catalogs.find((c) => c.id === 'mood-1')).toEqual({
+    type: 'movie',
+    id: 'mood-1',
+    name: expect.stringMatching(/^\p{Lu}/u),
+  })
+  expect(catalogs.at(-1)).toEqual({
+    type: 'movie',
+    id: 'watchlist',
+    name: 'Minha lista',
+  })
   expect(JSON.stringify(manifest.resources)).not.toContain('stream')
 })
 
@@ -102,6 +119,18 @@ it('answers a catalog as Stremio metas, with the extra or without', async () => 
     releaseInfo: expect.stringMatching(/^\d{4}$/),
   })
   expect(extra).toEqual(plain)
+})
+
+it('answers a Clima catalog by its place', async () => {
+  const fixture = useFixture()
+  const token = await tokenFor(fixture, 'teo')
+
+  const response = await withEngine(fixture, (engine) =>
+    stremioAddon(engine, token, 'catalog/movie/mood-1.json'),
+  )
+
+  expect(response.status).toBe(200)
+  expect(((await body(response)).metas as unknown[]).length).toBeGreaterThan(0)
 })
 
 it('a subtitles request marks the film, which is a question the next day', async () => {
@@ -139,6 +168,7 @@ it('an unknown token, catalog or resource is 404', async () => {
         ['nope', 'catalog/movie/recommended.json'],
         ['nope', `subtitles/movie/${MILAGRES}.json`],
         [token, 'catalog/movie/other.json'],
+        [token, 'catalog/movie/mood-9.json'],
         [token, `stream/movie/${MILAGRES}.json`],
       ].map(
         async ([t, rest]) => (await stremioAddon(engine, t!, rest!)).status,
@@ -146,7 +176,7 @@ it('an unknown token, catalog or resource is 404', async () => {
     ),
   )
 
-  expect(statuses).toEqual([404, 404, 404, 404, 404])
+  expect(statuses).toEqual([404, 404, 404, 404, 404, 404])
   expect(stremioPreflight().status).toBe(204)
 })
 

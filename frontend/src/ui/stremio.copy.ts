@@ -3,7 +3,7 @@ import type { StremioAnswer } from '#/content/stremio'
 /** The Stremio add-on (#698): her ficha and the next-day question. */
 export const STREMIO = {
   title: 'Stremio',
-  lead: 'Um add-on só seu: no Stremio aparecem os Recomendados pra você, a Sessão de hoje e a Minha lista. Quando você abre um filme por ele, no dia seguinte o filmes pergunta se você viu.',
+  lead: 'Um add-on só seu: no Stremio aparecem os Recomendados pra você, a Sessão de hoje, as suas Prateleiras por Clima, a Aposta e a Minha lista. Quando você abre um filme por ele, no dia seguinte o filmes pergunta se você viu.',
   trakt:
     'Para marcar sozinho tudo o que você termina de ver, ligue também o Trakt no Stremio (Configurações → Trakt) e conecte o mesmo Trakt aqui no filmes: o filmes lê o histórico dele, e aí nem precisa perguntar.',
   connected: (since: string) => `Conectado desde ${since}.`,
