@@ -31,3 +31,14 @@
   font-display: swap;
   src: url('../src/fonts/permanent-marker-latin-400.woff2') format('woff2');
 }
+
+/* The new design system's face (#986): Archivo, one variable file with the
+ * weight and the width axes, latin subset. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('../src/fonts/archivo-latin-var.woff2') format('woff2');
+}

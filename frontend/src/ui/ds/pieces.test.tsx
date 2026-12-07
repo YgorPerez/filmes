@@ -1,0 +1,204 @@
+// @vitest-environment happy-dom
+// The design system's smaller pieces (#986), each by what it shows and
+// says: the tabs, the rows, the header, the fields, the toast, the sheet.
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { Button, buttonClass } from './button'
+import { EmptyState } from './empty-state'
+import { Select, TextField } from './field'
+import { FilmHeader, FilmHeaderSkeleton } from './film-header'
+import { FilmRow, FilmRowSkeleton } from './film-row'
+import { formatNota, Poster } from './poster'
+import { PosterCard, PosterCardSkeleton } from './poster-card'
+import { Sheet } from './sheet'
+import { Specimen } from './specimen'
+import { TabBar } from './tab-bar'
+import { dark, light, ThemeFrame } from './theme-frame'
+import { Toast } from './toast'
+
+afterEach(cleanup)
+
+const HREFS = {
+  today: '/',
+  explore: '/explorar',
+  friends: '/amigos',
+  you: '/voce',
+}
+
+describe('design system pieces', () => {
+  it('marks the current tab, and none outside the four', () => {
+    render(<TabBar current="friends" hrefs={HREFS} />)
+    expect(
+      screen.getByRole('link', { name: 'Amigos' }).getAttribute('aria-current'),
+    ).toBe('page')
+    expect(
+      screen.getByRole('link', { name: 'Hoje' }).getAttribute('aria-current'),
+    ).toBeNull()
+    cleanup()
+    render(<TabBar hrefs={HREFS} />)
+    expect(document.querySelector('[aria-current]')).toBeNull()
+  })
+
+  it('opens a row as a link, or ends it with an action', () => {
+    render(
+      <FilmRow
+        title="Central do Brasil"
+        facts="1998"
+        reason="Deu 10 de 10."
+        predicted={8.4}
+        href="/f"
+      />,
+    )
+    expect(screen.getByRole('link').textContent).toContain(
+      '8,4 previsto para você',
+    )
+    cleanup()
+    render(
+      <FilmRow
+        title="Central do Brasil"
+        href="/f"
+        end={<Button>Já vi</Button>}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Já vi' })).toBeTruthy()
+    cleanup()
+    render(<FilmRow title="Central do Brasil" end={<Button>Já vi</Button>} />)
+    expect(screen.queryByRole('link')).toBeNull()
+    render(<FilmRowSkeleton reason />)
+  })
+
+  it('draws a poster from its image, or the title without one', () => {
+    render(<Poster src="/p.jpg" title="Parasita" priority />)
+    expect(document.querySelector('img')?.getAttribute('loading')).toBe('eager')
+    cleanup()
+    render(<Poster title="Parasita" />)
+    expect(screen.getByText('Parasita')).toBeTruthy()
+    expect(formatNota(8)).toBe('8,0')
+  })
+
+  it('shows a card with its seal, and its skeleton', () => {
+    render(
+      <PosterCard
+        href="/f"
+        seal="Novo"
+        film={{ title: 'Corra!', year: 2017, runtime: '1h 44' }}
+      />,
+    )
+    expect(screen.getByRole('link').textContent).toContain('2017 · 1h 44')
+    expect(screen.getByText('Novo')).toBeTruthy()
+    render(<PosterCardSkeleton />)
+  })
+
+  it('heads a film page with both Notas and the original title', () => {
+    render(
+      <FilmHeader
+        badge={<span>14</span>}
+        actions={<Button>Quero ver</Button>}
+        film={{
+          title: 'Amélie',
+          originalTitle: 'Le Fabuleux Destin',
+          facts: '2001',
+          imdb: 8.3,
+          imdbVotes: '800 mil votos',
+          predicted: 7.9,
+          synopsis: 'Paris.',
+        }}
+      />,
+    )
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Amélie')
+    expect(screen.getByText('IMDb · 800 mil votos')).toBeTruthy()
+    expect(screen.getByText('pra você')).toBeTruthy()
+    cleanup()
+    render(<FilmHeader film={{ title: 'Amélie', facts: '2001', imdb: 8.3 }} />)
+    expect(screen.getByText('IMDb')).toBeTruthy()
+    render(<FilmHeaderSkeleton />)
+  })
+
+  it('describes a field by its hint, or by its error', () => {
+    render(<TextField label="Nome" hint="Até 100 letras." />)
+    const field = screen.getByRole('textbox', { name: 'Nome' })
+    const hint = document.getElementById(
+      field.getAttribute('aria-describedby') ?? '',
+    )
+    expect(hint?.textContent).toBe('Até 100 letras.')
+    cleanup()
+    render(<TextField label="Nome" icon="search" error="Escreva um nome." />)
+    expect(screen.getByRole('textbox').getAttribute('aria-invalid')).toBe(
+      'true',
+    )
+    cleanup()
+    render(
+      <Select
+        label="Ordem"
+        error="Escolha."
+        options={[{ value: 'a', label: 'A' }]}
+      />,
+    )
+    expect(
+      screen
+        .getByRole('combobox', { name: 'Ordem' })
+        .getAttribute('aria-invalid'),
+    ).toBe('true')
+    cleanup()
+    render(<Select label="Ordem" options={[{ value: 'a', label: 'A' }]} />)
+    expect(
+      screen.getByRole('combobox').getAttribute('aria-describedby'),
+    ).toBeNull()
+  })
+
+  it('runs the toast’s action and closes it', async () => {
+    const onAction = vi.fn<() => void>()
+    const onClose = vi.fn<() => void>()
+    render(
+      <Toast
+        message="Feito."
+        tone="ok"
+        action="Desfazer"
+        onAction={onAction}
+        onClose={onClose}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Desfazer' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar aviso' }))
+    expect(onAction).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('closes a sheet on Esc and on a tap in the dimmed room, not inside', () => {
+    const onClose = vi.fn<() => void>()
+    render(
+      <Sheet open onClose={onClose} title="Ordem">
+        Conteúdo
+      </Sheet>,
+    )
+    const dialog = screen.getByRole('dialog', { hidden: true })
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByText('Conteúdo'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.click(dialog)
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('merges a caller’s class over a button’s, and lays out the rest', () => {
+    expect(buttonClass({ variant: 'quiet', className: 'px-0' })).toContain(
+      'px-0',
+    )
+    render(
+      <EmptyState icon="friends" title="Ninguém ainda">
+        Siga alguém.
+      </EmptyState>,
+    )
+    render(<ThemeFrame theme="dark">Sala</ThemeFrame>)
+    expect(screen.getByText('Sala').getAttribute('data-theme')).toBe('dark')
+    render(
+      <>
+        {dark(() => 'escuro')}
+        {light(() => 'claro')}
+      </>,
+    )
+    render(<Specimen />)
+    expect(screen.getByText('Cores')).toBeTruthy()
+  })
+})
