@@ -10,6 +10,7 @@ export const FILM_LIST = {
   private: 'privada',
   by: 'Lista de',
   empty: 'Nenhum filme nesta Lista ainda.',
+  emptyHint: 'Os filmes aparecem aqui quando entrarem na Lista.',
   position: (n: number) => `${n}º`,
   clone: 'Copiar para mim',
   cloneLead: 'A cópia é privada e fica nas suas Listas, para você mudar.',

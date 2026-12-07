@@ -2,7 +2,8 @@
 // empty one, and a long one that asks for its next page (#895).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { FollowListScreen } from './follow-list'
+import { FollowListScreen, FollowListSkeleton } from './follow-list'
+import { dark } from './ds/theme-frame'
 import { FOLLOW_LIST } from './follow.copy'
 
 const person = (handle: string, name: string, since: string) => ({
@@ -40,7 +41,7 @@ export const Followers: Story = {
     await expect(
       page.getByRole('heading', { name: FOLLOW_LIST.followers.title('Beto') }),
     ).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Ana' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: /^Ana/ })).toHaveAttribute(
       'href',
       '/u/ana',
     )
@@ -77,3 +78,13 @@ export const LongList: Story = {
     await expect(args.more?.more).toHaveBeenCalled()
   },
 }
+
+/** While it loads: the screen's own shape, no spinner. */
+export const Loading: Story = {
+  render: () => <FollowListSkeleton />,
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[aria-busy]')).toBeTruthy()
+  },
+}
+
+export const Dark: Story = { decorators: [dark] }

@@ -271,7 +271,7 @@ Acima da grade: o botão "Filtros · n", que abre a folha, e um chip por filtro 
 
 ### Folha: `sheet.tsx`
 
-Sobre o `<dialog>` nativo: o foco fica dentro, Esc fecha, um toque na sala escurecida fecha. Dois tamanhos: `auto` (sobe até a altura do conteúdo) e `full`. Cabeçalho com Fechar (44px), título e uma ação; corpo que rola; pé fixo com a ação principal, acima da área segura.
+Sobre o `<dialog>` nativo: o foco fica dentro, Esc fecha, um toque na sala escurecida fecha. Dois tamanhos: `auto` (sobe até a altura do conteúdo) e `full`. Cabeçalho com Fechar (44px), título e uma ação; corpo que rola; pé fixo com a ação principal, acima da área segura. Uma frase do que a folha faz (`description`) abre o corpo e é a descrição do diálogo para o leitor de tela.
 
 ### Barra de abas: `tab-bar.tsx`
 
@@ -295,7 +295,7 @@ primary (veludo, um por tela), secondary (contorno line-strong), quiet (só text
 
 ### Campos e seleção: `field.tsx`
 
-Campo de texto, área de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece.
+Campo de texto, área de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção.
 
 ### Segmentado: `segmented.tsx`
 
@@ -319,7 +319,7 @@ Uma fileira com título de cards que rola de lado, três e um pedaço no celular
 
 ### Mais da lista: `load-more.tsx`
 
-O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê e "Tentar de novo".
+O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê e "Tentar de novo". Numa lista de linhas (o Diário, o Feed, os seguidores), sem esqueletos de card: `skeletons={0}`.
 
 ### Linha de menu: `menu-row.ts`
 
@@ -348,6 +348,10 @@ Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha c
 ### Esqueletos: `skeleton.tsx`
 
 Cada peça tem o seu (`PosterCardSkeleton`, `FilmRowSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela, em sunken, pulsando devagar. Nenhum spinner.
+
+### Nota na página: `notice.tsx`
+
+O que a tela diz depois de um envio ou sobre ela mesma ("Você segue Ana.", "Este Perfil está oculto"), no fluxo da página, não preso à janela. Três tons: `info` em sunken, `ok` com o ícone de certo, `alert` na cor de erro e em `role="alert"`; os outros em `role="status"`.
 
 ### Aviso: `toast.tsx`
 

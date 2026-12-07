@@ -22,14 +22,16 @@ export const FOLLOW_LIST = {
   followers: {
     title: (name: string) => `Quem segue ${name}`,
     empty: (name: string) => `Ninguém segue ${name} ainda.`,
+    emptyHint: 'Quem seguir este Perfil aparece aqui.',
   },
   following: {
     title: (name: string) => `Quem ${name} segue`,
     empty: (name: string) => `${name} não segue ninguém ainda.`,
+    emptyHint: 'Quem este Perfil seguir aparece aqui.',
   },
   total: people,
   since: (date: string) => `desde ${date}`,
-  back: (name: string) => `Voltar ao Perfil de ${name}`,
+  back: (name: string) => `Perfil de ${name}`,
   /** The next page of the list (#895). */
   pages: {
     more: 'Mais pessoas',
@@ -44,7 +46,7 @@ export const FEED = {
   lead: 'O que as pessoas que você segue deixam público no Diário e nas Listas.',
   empty: {
     title: 'Seu Feed está vazio',
-    body: 'Busque alguém pelo nome abaixo, ou abra o Perfil que a pessoa te passou, e siga: o que ela deixa público no Diário e nas Listas aparece aqui.',
+    body: 'Procure alguém pelo nome, ou abra o link do Perfil que a pessoa te passou, e toque em Seguir. O que ela deixar público no Diário e nas Listas aparece aqui.',
   },
   watched: (name: string) => `${name} viu`,
   rewatched: (name: string) => `${name} reviu`,
