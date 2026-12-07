@@ -235,7 +235,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
   }).toPass()
   const before = await page.evaluate(() => window.scrollY)
   await strip.getByRole('button', { name: 'Nota 8' }).click()
-  await expect(buttons.nth(1)).toHaveAccessibleName(/, nota 8$/)
+  await expect(buttons.nth(1)).toHaveAccessibleName(/, Já vi · 8$/)
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
   await expect(buttons.nth(1)).toContainText(/\S/)
   await expect(

@@ -126,7 +126,6 @@ export function HouseholdCollectionSection({
       id="colecao"
       title={COLLECTION.title}
       summary={films === null ? undefined : COLLECTION.count(films.length)}
-      open={notice !== undefined || refusal !== undefined}
     >
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {COLLECTION.lead}

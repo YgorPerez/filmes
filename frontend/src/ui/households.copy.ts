@@ -46,6 +46,11 @@ export const HOUSEHOLDS = {
     remove: 'Tirar',
     removeLabel: (name: string) => `Tirar ${name} da Casa`,
     removing: 'Salvando…',
+    /** Herself (#1044): leaving, not removing, and asked first. */
+    leave: 'Sair da Casa',
+    leaveLead:
+      'Você deixa de ver a Casa, as Sessões dela e a lista. Para voltar, outro Dono da Casa põe você de novo.',
+    leaveConfirm: 'Sair',
     add: 'Pôr na Casa',
     addLabel: 'Pessoa',
     /** The select's first option: nobody is picked for her (#924). */
