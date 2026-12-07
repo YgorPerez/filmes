@@ -5,7 +5,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { recommendSession, recordFeedback } from '@filmes/engine'
-import { engineRun, expect, loginAsBruno, snap, tab, test } from './support'
+import { engineRun, expect, loginAsBruno, openVia, snap, test } from './support'
 
 test('the Dono opens the Estatísticas of a told Session’s group', async ({
   page,
@@ -50,7 +50,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
   ).toBeVisible()
   await snap(page, info, 'estatisticas-grupo')
 
-  await tab(page, 'Sessões').click()
+  await openVia(page, 'Hoje', 'Sessões')
   await page.getByRole('link', { name: 'Estatísticas', exact: true }).click()
   await expect(page).toHaveURL(/\/estatisticas\/grupo\?p=bruno$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(

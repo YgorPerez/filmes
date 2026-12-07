@@ -80,17 +80,37 @@ export async function loginAs(page: Page, email: string) {
   await expect(page).toHaveURL(/\/$/)
 }
 
-/** A tab of the app shell, the one on screen: at the bottom on the phone,
- * in the top bar from 900px. */
+/** A tab of the app shell (#987): Hoje, Explorar, Amigos or Você, at the
+ * bottom on the phone and in the top bar from 900px. */
 export const tab = (page: Page, name: string) =>
   page
-    .getByRole('navigation', { name: 'Seções' })
+    .getByRole('navigation', { name: 'Principal' })
     .getByRole('link', { name, exact: true })
 
-/** Opens the menu of the Dono's avatar (Operações for an admin, Sair). */
-export async function accountMenu(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: /^Sua conta:/ }).click()
-  return page.getByRole('navigation', { name: 'Conta' })
+/** Opens Você, the tab with her name, Operações for an admin and Sair, and
+ * gives its page. */
+export async function youTab(page: Page): Promise<Locator> {
+  await tab(page, 'Você').click()
+  await expect(page).toHaveURL(/\/voce$/u)
+  return page.locator('body')
+}
+
+/** Who is logged in: Você's landing is titled with her name. */
+export async function expectSignedInAs(page: Page, name: string) {
+  const you = await youTab(page)
+  await expect(you.getByRole('heading', { level: 1, name })).toBeVisible()
+}
+
+/** A row of a tab's landing (`ds/link-list.tsx`), by the screen's name:
+ * the row's name is the screen's, then its line. */
+export const landingLink = (page: Page, name: string) =>
+  page.getByRole('link', { name: new RegExp(`^${name}(\\s|$)`, 'u') })
+
+/** A screen through its tab (#987): the tab, then the row of its landing
+ * (Hoje's rows are at the end of the home). */
+export async function openVia(page: Page, tabName: string, row: string) {
+  await tab(page, tabName).click()
+  await landingLink(page, row).click()
 }
 
 /** Makes Bruno admin on the copy (`operations.e2e.ts`, `owners.e2e.ts`):

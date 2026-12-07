@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The app shell around every Dono page: the top bar with the avatar's
-// menu, the five tabs in their two places, and the push strip for an admin.
+// The app shell around every Dono page (#987): the four tabs, no other
+// menu, the push strip for an admin and the footer.
 import type { PushStatus } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
@@ -20,6 +20,13 @@ const ALERT: PushStatus = {
   queued: [],
 }
 
+const BRUNO = {
+  name: 'Bruno',
+  person: 'bruno',
+  admin: false,
+  email: 'bruno@example.org',
+}
+
 const show = ({
   path = '/',
   admin = false,
@@ -30,192 +37,72 @@ const show = ({
   alert?: PushStatus | null
 } = {}) =>
   render(
-    <AppShell
-      owner={{
-        name: 'Bruno',
-        person: 'bruno',
-        admin,
-        email: 'bruno@example.org',
-      }}
-      path={path}
-      alert={alert}
-    >
+    <AppShell owner={{ ...BRUNO, admin }} path={path} alert={alert}>
       <main>a página</main>
     </AppShell>,
   )
 
-/** The menu the avatar's button opens (a popover, closed in the test). */
-const menuOf = (button: HTMLElement) => {
-  const menu = document.getElementById(button.getAttribute('popovertarget')!)
-  if (!menu) throw new Error('no menu')
-  return menu
-}
+const tabBar = () => screen.getByRole('navigation', { name: 'Principal' })
 
-/** Both places of the tabs: the top bar's (from 900px) and the bottom's. */
-const tabBars = () => screen.getAllByRole('navigation', { name: 'Seções' })
+const current = () =>
+  within(tabBar())
+    .getAllByRole('link')
+    .filter((a) => a.getAttribute('aria-current') === 'page')
+    .map((a) => a.textContent)
 
 describe('AppShell', () => {
-  it('wraps the page with "filmes" leading home, and no alert', () => {
+  it('wraps the page with the four tabs, one bar, and no alert', () => {
     const { container } = show()
     expect(screen.getByText('a página')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'filmes, início' })).toHaveProperty(
-      'pathname',
-      '/',
-    )
+    expect(
+      within(tabBar())
+        .getAllByRole('link')
+        .map((a) => [a.textContent, a.getAttribute('href')]),
+    ).toEqual([
+      ['Hoje', '/'],
+      ['Explorar', '/explorar'],
+      ['Amigos', '/amigos'],
+      ['Você', '/voce'],
+    ])
+    expect(screen.getAllByRole('navigation')).toHaveLength(1)
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
-  it('has the five tabs in both places, each with its name', () => {
-    show({ admin: true })
-    const bars = tabBars()
-    expect(bars).toHaveLength(2)
-    for (const bar of bars)
-      expect(
-        within(bar)
-          .getAllByRole('link')
-          .map((a) => [a.textContent, a.getAttribute('href')]),
-      ).toEqual([
-        ['Início', '/'],
-        ['Sessões', '/sessoes'],
-        ['Galeria', '/galeria'],
-        ['Pessoas', '/pessoas'],
-        ['Meu gosto', '/meu-gosto'],
-      ])
-  })
-
-  it('has the Catálogo search in the bar, a GET to /buscar', () => {
-    show()
-    const search = within(screen.getByRole('banner')).getByRole('search', {
-      name: 'Buscar filmes e pessoas',
-    })
-    expect(search.getAttribute('action')).toBe('/buscar')
-    expect(
-      within(search).getByRole('combobox', { name: 'Buscar filmes e pessoas' }),
-    ).toHaveProperty('name', 'q')
-  })
-
-  it('opens the menu from the avatar, with Sair by POST', () => {
-    show()
-    const avatar = screen.getByRole('button', { name: 'Sua conta: Bruno' })
-    const menu = menuOf(avatar)
-    expect(menu.getAttribute('popover')).toBe('auto')
-    expect(menu.getAttribute('aria-label')).toBe('Conta')
-    const logout = within(menu).getByRole('button', {
-      name: 'Sair',
-      hidden: true,
-    })
-    const form = logout.closest('form')
-    expect(form?.getAttribute('method')).toBe('post')
-    expect(form?.getAttribute('action')).toBe('/auth/logout')
-    expect(
-      within(menu).queryByRole('link', { name: /Operações/, hidden: true }),
-    ).toBeNull()
-  })
-})
-
-describe('AppShell, the tabs and the menu', () => {
-  it('puts Operações in the menu for an admin, saying when the push fails', () => {
-    show({ admin: true })
-    // Closed until the avatar opens it: hidden from the tree till then.
-    const menu = () => menuOf(screen.getByRole('button', { name: /Sua conta/ }))
-    expect(
-      within(menu()).getByRole('link', { name: 'Operações', hidden: true }),
-    ).toHaveProperty('pathname', '/operacoes')
-    cleanup()
-    show({ admin: true, alert: ALERT })
-    expect(
-      within(menu()).getByRole('link', { name: /^Operações/, hidden: true })
-        .textContent,
-    ).toBe('Operaçõesenvio falhando')
+  it('has no hidden menu: no popover and no account button', () => {
+    const { container } = show({ admin: true })
+    expect(container.querySelector('[popover]')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it.each([
-    ['/', 'Início'],
-    ['/sessoes/2026-11-20-1', 'Sessões'],
-    ['/sessoes/2026-11-20-1/contar', 'Sessões'],
-    ['/galeria', 'Galeria'],
-    ['/pessoas/vera', 'Pessoas'],
-    ['/pessoas/vera/importar', 'Pessoas'],
-    ['/casas', 'Pessoas'],
-    ['/casas/casa-do-bruno', 'Pessoas'],
-    ['/meu-gosto', 'Meu gosto'],
-    ['/meu-gosto/fila', 'Meu gosto'],
-    // The pages outside the tabs, in their section (#921).
-    ['/feed', 'Início'],
-    ['/diario', 'Meu gosto'],
-    ['/listas/abc123', 'Meu gosto'],
-    ['/pessoas/bruno/estatisticas', 'Meu gosto'],
-    ['/pessoas/bruno/retrospectiva/2026', 'Meu gosto'],
-    ['/pessoas/brunoca/estatisticas', 'Pessoas'],
+    ['/', 'Hoje'],
+    ['/sessoes/2026-11-20-1', 'Hoje'],
+    ['/galeria', 'Explorar'],
+    ['/filme/tt0000001', 'Explorar'],
+    ['/feed', 'Amigos'],
+    ['/pessoas/iara', 'Amigos'],
+    ['/meu-gosto/notas', 'Você'],
+    ['/pessoas/bruno/estatisticas', 'Você'],
+    ['/operacoes', 'Você'],
   ])('marks the tab of %s', (path, tab) => {
     show({ path })
-    for (const bar of tabBars())
-      expect(
-        within(bar)
-          .getAllByRole('link')
-          .filter((a) => a.getAttribute('aria-current') === 'page')
-          .map((a) => a.textContent),
-      ).toEqual([tab])
+    expect(current()).toEqual([tab])
   })
 
-  it.each(['/operacoes', '/lancamentos', '/creditos'])(
-    'marks no tab and not the avatar on %s',
-    (path) => {
-      show({ path, admin: true })
-      for (const bar of tabBars())
-        expect(within(bar).queryByRole('link', { current: 'page' })).toBeNull()
-      expect(
-        screen
-          .getByRole('button', { name: 'Sua conta: Bruno' })
-          .getAttribute('aria-current'),
-      ).toBeNull()
-    },
-  )
-
-  it('puts the pages no tab leads to in the menu, marked on their page', () => {
-    show({ path: '/lancamentos' })
-    const menu = menuOf(screen.getByRole('button', { name: /Sua conta/ }))
-    const links = within(menu).getAllByRole('link', { hidden: true })
-    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['Feed', '/feed'],
-      ['Diário', '/diario'],
-      ['Listas', '/listas'],
-      ['Estatísticas', '/pessoas/bruno/estatisticas'],
-      ['Casas', '/casas'],
-      ['Lançamentos', '/lancamentos'],
-    ])
-    expect(
-      links
-        .filter((a) => a.getAttribute('aria-current') === 'page')
-        .map((a) => a.textContent),
-    ).toEqual(['Lançamentos'])
+  it('marks no tab on the 404', () => {
+    show({ path: '' })
+    expect(current()).toEqual([])
   })
 
-  it('hides the bottom tabs on a screen with its own action bar', () => {
-    render(
-      <AppShell
-        owner={{
-          name: 'Bruno',
-          person: 'bruno',
-          admin: false,
-          email: 'bruno@example.org',
-        }}
-        path="/meu-gosto/notas"
-        alert={null}
-      >
+  it('hides the bottom tabs on a phone screen with its own action bar', () => {
+    const { container } = render(
+      <AppShell owner={BRUNO} path="/meu-gosto/notas" alert={null}>
         <div data-action-bar="">Pronto</div>
       </AppShell>,
     )
-    const bottom = tabBars().find((bar) => bar.hasAttribute('data-tab-bar'))
-    expect(bottom?.className).toContain(
-      'group-has-[[data-action-bar]]/shell:hidden',
+    expect(container.querySelector('[data-tab-bar]')?.className).toContain(
+      'max-[899px]:group-has-[[data-action-bar]]/shell:hidden',
     )
-  })
-
-  it('says in the menu which Google e-mail entered', () => {
-    show()
-    const menu = menuOf(screen.getByRole('button', { name: /Sua conta/ }))
-    expect(menu.textContent).toContain('Entrou com bruno@example.org')
   })
 })
 
@@ -248,18 +135,13 @@ describe('AppShell, the alert and the footer', () => {
     ).toBeTruthy()
   })
 
-  it('marks the footer link as the current page on the credits, and no tab', () => {
+  it('marks the footer link as the current page on the credits, under Você', () => {
     show({ path: '/creditos' })
     const credits = within(screen.getByRole('contentinfo')).getByRole('link', {
       name: 'Créditos das fontes',
     })
     expect(credits.getAttribute('aria-current')).toBe('page')
-    expect(credits.className).not.toContain('underline-offset')
-    expect(
-      screen
-        .getAllByRole('link')
-        .filter((a) => a.getAttribute('aria-current') === 'page'),
-    ).toEqual([credits])
+    expect(current()).toEqual(['Você'])
   })
 
   it('leaves the footer link unmarked on any other page', () => {
@@ -269,25 +151,6 @@ describe('AppShell, the alert and the footer', () => {
         .getByRole('link', { name: 'Créditos das fontes' })
         .getAttribute('aria-current'),
     ).toBeNull()
-  })
-
-  it('keeps the bar, the tabs, the strip and the footer on one column on every page', () => {
-    /** The max-width classes of a strip's inner column. */
-    const column = (el: Element | null) =>
-      (el?.firstElementChild?.className ?? '')
-        .split(' ')
-        .filter((c) => c.includes('max-w-'))
-    const columns = new Set<string>()
-    for (const path of ['/', '/sessoes', '/galeria', '/filme/tt0000001']) {
-      show({ admin: true, alert: ALERT, path })
-      const bar = column(screen.getByRole('banner'))
-      expect(bar).toEqual(column(screen.getByRole('contentinfo')))
-      expect(bar).toEqual(column(screen.getByRole('alert').parentElement))
-      expect(bar).toEqual(column(tabBars()[0]!))
-      columns.add(bar.join(' '))
-      cleanup()
-    }
-    expect([...columns]).toEqual(['max-w-page min-[900px]:max-w-wide'])
   })
 })
 
@@ -306,40 +169,35 @@ describe('OutsideShell', () => {
       ['filmes', '/'],
       ['Créditos das fontes', '/creditos'],
     ])
-    expect(
-      screen
-        .getByRole('link', { name: 'Créditos das fontes' })
-        .getAttribute('aria-current'),
-    ).toBeNull()
   })
 })
 
 describe('PublicShell and PublicNotFound', () => {
-  const BRUNO = {
-    name: 'Bruno',
-    person: 'bruno',
-    admin: false,
-    email: 'bruno@example.org',
-  }
-
   it('frames a public page with Entrar for a visitor, and in the app for a Dono', () => {
     render(
-      <PublicShell owner={null}>
+      <PublicShell owner={null} handle="iara">
         <main>o perfil</main>
       </PublicShell>,
     )
     expect(screen.getByRole('link', { name: 'Entrar' })).toBeTruthy()
-    expect(screen.queryByRole('navigation', { name: 'Seções' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Principal' })).toBeNull()
     cleanup()
     render(
-      <PublicShell owner={BRUNO}>
+      <PublicShell owner={BRUNO} handle="iara">
         <main>o perfil</main>
       </PublicShell>,
     )
     expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull()
-    expect(screen.getAllByRole('navigation', { name: 'Seções' })).toHaveLength(
-      2,
+    expect(current()).toEqual(['Amigos'])
+  })
+
+  it('puts her own Perfil under Você', () => {
+    render(
+      <PublicShell owner={BRUNO} handle="bruno">
+        <main>o perfil</main>
+      </PublicShell>,
     )
+    expect(current()).toEqual(['Você'])
   })
 
   it('says the page is not there, in either frame', () => {

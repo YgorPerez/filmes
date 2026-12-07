@@ -1,17 +1,18 @@
-// The top bar's search (#476), over the build and on the fixture copy:
+// Explorar's search (#476, #987), over the build and on the fixture copy:
 // Bruno brings the box with "/", types a fixture title, walks to it with
 // the arrows and lands on the film's page; Enter with nothing walked to
 // opens `/buscar`, whose rows lead to the pages; without the JavaScript,
 // the box is a plain GET to `/buscar`. Read only.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { expect, loginAsBruno, snap, test } from './support'
+import { expect, loginAsBruno, snap, tab, test } from './support'
 
-test('Bruno types a title in the bar and lands on the film', async ({
+test('Bruno types a title in Explorar and lands on the film', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.goto('/sessoes')
+  await tab(page, 'Explorar').click()
+  await expect(page).toHaveURL(/\/explorar$/)
   const box = page.getByRole('combobox', { name: 'Buscar filmes e pessoas' })
   // "/" works once the page has hydrated.
   await expect(async () => {
@@ -37,7 +38,7 @@ test('Enter opens the results page, whose rows lead to the pages', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.goto('/')
+  await page.goto('/explorar')
   const box = page.getByRole('combobox', { name: 'Buscar filmes e pessoas' })
   await box.fill('helena')
   await box.press('Enter')
@@ -57,7 +58,7 @@ test.describe('without the JavaScript', () => {
 
   test('the box sends a GET to /buscar', async ({ page }) => {
     await loginAsBruno(page)
-    await page.goto('/')
+    await page.goto('/explorar')
     const box = page.getByRole('combobox', { name: 'Buscar filmes e pessoas' })
     await box.fill('farol')
     await box.press('Enter')
