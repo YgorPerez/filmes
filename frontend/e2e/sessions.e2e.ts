@@ -334,6 +334,7 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
 
   // A film the Catálogo does not have (from a link): the engine refuses.
   await page.goto('/sessoes/nova?parecido=tt0000001')
+  await newSessionReady(page)
   await ask(page)
   await expect(page.getByRole('alert')).toContainText('Parecido com')
   await page.getByRole('button', { name: 'Tirar tt0000001' }).click()
@@ -1376,6 +1377,18 @@ async function rankFirstLast(
   await expectOrdered(participant, [b, c, a])
 }
 
+/** Pôr em ordem on a page that came by a plain link (Mudar votos): a tap
+ * before it hydrates is lost on a busy machine, so the tap is repeated
+ * only while the recap's button is still up. */
+async function startOrdem(participant: Page) {
+  const start = participant.getByRole('button', { name: 'Pôr em ordem' })
+  const list = participant.getByRole('list', { name: 'Sua ordem' })
+  await expect(async () => {
+    if (await start.isVisible()) await start.click()
+    await expect(list).toBeVisible({ timeout: 1000 })
+  }).toPass()
+}
+
 /** Mudar votos opens again over every film (pass 4 F1): the router writes
  * `mudar` back, and the page must keep it. Her Votos come back chosen, on
  * the recap (#340), and her Ordem as she left it (#379); Recomeçar clears
@@ -1396,7 +1409,7 @@ async function changeVotesKeepsOrder(
     participant.getByText(/Seus votos de antes estão marcados/u),
   ).toBeVisible()
   await snap(participant, info, 'sessao-mudar-votos')
-  await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
+  await startOrdem(participant)
   await expectOrdered(participant, order)
   await participant.getByRole('button', { name: 'Voltar aos votos' }).click()
   await participant.getByRole('button', { name: 'Recomeçar' }).click()
