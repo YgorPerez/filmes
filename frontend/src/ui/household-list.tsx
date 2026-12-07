@@ -10,8 +10,13 @@ import { shortDate } from './dates'
 import { WANTED_COPY } from './household-list.copy'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
+import { useHydrated } from './kit/fetch-form'
 import { PostForm } from './kit/post-form'
+import { useSearchCovers } from './kit/search-covers'
 import { Alert, Notice } from './kit/status'
+import { TargetField } from './film-lookup'
+import { filmItem } from './search-items'
+import { SearchResultRow } from './search-result-row'
 
 // The Lista da Casa on the Casa's page (#502): the films the Casa wants to
 // see, the latest first, each with who put it there and Tirar; under them a
@@ -68,7 +73,21 @@ function Results({
 }) {
   if ('refused' in answer)
     return <Alert>{answer.refused === 'curta' ? t.short : t.unavailable}</Alert>
+  return <FoundFilms household={household} answer={answer} listed={listed} />
+}
+
+/** The films of a search that found some. */
+function FoundFilms({
+  household,
+  answer,
+  listed,
+}: {
+  household: string
+  answer: Extract<SearchAnswer, { found: unknown }>
+  listed: ReadonlySet<string>
+}) {
   const { films } = answer.found
+  const covers = useSearchCovers(films.map((f) => f.id))
   if (films.length === 0) return <p className="text-ink-2">{t.none}</p>
   return (
     <ul className="flex flex-col">
@@ -77,10 +96,10 @@ function Results({
           key={film.id}
           className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t"
         >
-          <span className="min-w-0 flex-1">
-            {film.title}
-            <span className="text-ink-2">{t.year(film.year)}</span>
-          </span>
+          <SearchResultRow
+            item={filmItem(film)}
+            poster={covers[film.id] ?? null}
+          />
           {listed.has(film.id) ? (
             <span className="text-meta text-ink-2">{t.listed}</span>
           ) : (
@@ -174,6 +193,35 @@ function ListSearch({
   )
 }
 
+/** With the JavaScript: the Catálogo combobox, and "Pôr na lista" for the
+ * film picked. */
+function AddForm({ household }: { household: string }) {
+  return (
+    <PostForm
+      action={householdListPath(household)}
+      label={t.addForm}
+      className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg"
+    >
+      {(busy) => (
+        <>
+          <input type="hidden" name="acao" value="por" />
+          <TargetField name="filme" label={t.search} scope="films" />
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonVariants({
+              variant: 'commit',
+              className: 'self-start',
+            })}
+          >
+            {busy ? t.adding : t.add}
+          </button>
+        </>
+      )}
+    </PostForm>
+  )
+}
+
 /** The section. `section` is null when the engine could not read the
  * list. */
 export function HouseholdListPanel({
@@ -188,6 +236,7 @@ export function HouseholdListPanel({
   notice?: HouseholdListNotice
 }) {
   const heading = useId()
+  const live = useHydrated()
   return (
     <section
       id="lista"
@@ -199,8 +248,8 @@ export function HouseholdListPanel({
       </h2>
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{t.lead}</p>
       {notice &&
-        (notice === 'falha' ? (
-          <Alert>{t.notices.falha}</Alert>
+        (notice === 'falha' || notice === 'escolha' ? (
+          <Alert>{t.notices[notice]}</Alert>
         ) : (
           <Notice>{t.notices[notice]}</Notice>
         ))}
@@ -209,8 +258,12 @@ export function HouseholdListPanel({
       ) : (
         <>
           <ListedFilms household={household} films={section.films} />
-          <ListSearch household={household} query={query} />
-          {section.search && (
+          {live ? (
+            <AddForm household={household} />
+          ) : (
+            <ListSearch household={household} query={query} />
+          )}
+          {!live && section.search && (
             <Results
               household={household}
               answer={section.search}

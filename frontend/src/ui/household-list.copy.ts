@@ -13,9 +13,11 @@ export const WANTED_COPY = {
   remove: 'Tirar',
   removeLabel: (title: string) => `Tirar ${title} da lista`,
   removing: 'Tirando…',
-  search: 'Buscar filme',
+  /** The search's field: the Casa's page has two (#924). */
+  search: 'Filme para Queremos ver',
   searchSubmit: 'Buscar',
   add: 'Pôr na lista',
+  addForm: 'Pôr um filme em Queremos ver',
   addLabel: (title: string) => `Pôr ${title} na lista`,
   adding: 'Pondo…',
   listed: 'Na lista',
@@ -28,6 +30,7 @@ export const WANTED_COPY = {
     posto: 'Filme posto na lista.',
     tirado: 'Filme tirado da lista.',
     falha: 'Não deu para mudar a lista agora. Tente de novo daqui a pouco.',
+    escolha: 'Escolha um filme da busca.',
   } satisfies Record<HouseholdListNotice, string>,
   /** The toggle of a card or the film sheet. */
   toggle: (name: string, one: boolean) =>

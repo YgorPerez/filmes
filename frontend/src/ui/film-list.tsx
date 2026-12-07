@@ -44,17 +44,18 @@ export function FilmListScreen({
       {list.items.length === 0 ? (
         <p className="text-ink-2">{FILM_LIST.empty}</p>
       ) : (
-        <ol className="grid grid-cols-2 gap-x-xl gap-y-2xl sm:grid-cols-3">
+        // The Galeria's scale (#924): 3 tapes on a phone, 4 from 560px.
+        <ol className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4">
           {list.items.map((item, index) => (
             <li key={item.film} className="flex min-w-0 flex-col gap-sm">
               <FilmCover
                 poster={covers[item.film] ?? null}
                 title={item.title}
-                sizes="(min-width: 640px) 210px, 45vw"
+                sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
                 load={index === 0 ? 'priority' : index < 6 ? 'eager' : 'lazy'}
                 className="w-full"
               />
-              <h2 className="flex gap-sm font-display text-row-title text-balance">
+              <h2 className="flex gap-xs font-display text-meta-strong text-balance">
                 {list.ranked && (
                   <span className="text-ink-2 tabular-nums">
                     {FILM_LIST.position(index + 1)}

@@ -563,8 +563,12 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
 
   const search = section(page, 'Buscar no Catálogo')
   const rate = async (query: string, film: string, rating: number) => {
-    await search.getByRole('searchbox').fill(query)
-    await search.getByRole('button', { name: `Dar nota a ${film}` }).click()
+    await search.getByRole('combobox').fill(query)
+    await search
+      .getByRole('option')
+      .filter({ has: page.getByText(film, { exact: true }) })
+      .first()
+      .click()
     await search
       .getByRole('group', { name: `Nota de 1 a 10 para ${film}` })
       .getByRole('button', { name: `Nota ${rating}` })
@@ -572,8 +576,9 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
     await expect(
       search.getByText(`nota ${rating}, ainda não gravada`),
     ).toBeVisible()
-    // The page stayed: the search keeps what she typed.
-    await expect(search.getByRole('searchbox')).toHaveValue(query)
+    // The page stayed: the search keeps what she typed, and its list, open
+    // again, says the Nota.
+    await expect(search.getByRole('combobox')).toHaveValue(query)
   }
   await rate('fronteira', 'Fronteira (2008)', 6)
   await rate('milagres', 'Pequenos Milagres (2019)', 8)

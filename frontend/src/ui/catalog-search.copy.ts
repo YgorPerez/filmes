@@ -14,6 +14,9 @@ export const CATALOG_SEARCH = {
   searching: 'Buscando…',
   remove: (title: string) => `Tirar ${title}`,
   results: (query: string) => `Resultado para “${query}”`,
+  /** What a combobox's list says to a screen reader (#924). */
+  count: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
+  list: 'Encontrados no Catálogo',
   none: 'Nada no Catálogo com esse nome. Tente o título original, ou o ano: Matrix (1999).',
   pick: 'Usar',
   pickLabel: (title: string) => `Usar ${title}`,

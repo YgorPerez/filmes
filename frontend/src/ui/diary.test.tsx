@@ -15,6 +15,9 @@ import type { SearchAnswer } from '#/platform/catalog-search'
 import { DiaryScreen, type DiaryPage } from './diary'
 import { DIARY } from './diary.copy'
 import type { DiaryListEntry } from './diary-list'
+import { leave } from './kit/leave'
+
+vi.mock('./kit/leave', () => ({ leave: vi.fn<(href: string) => void>() }))
 
 afterEach(cleanup)
 
@@ -187,12 +190,11 @@ describe('registering a film', () => {
       },
     }
     show({ search })
-    expect(
-      screen
-        .getByRole('link', { name: DIARY.pickLabel('O Farol de Areia (2012)') })
-        .getAttribute('href'),
-    ).toBe('/diario?filme=tt9000101&buscar=farol#registrar')
     expect(screen.queryByRole('form', { name: /Registrar/ })).toBeNull()
+    fireEvent.click(screen.getByRole('option', { name: /^O Farol de Areia/ }))
+    expect(leave).toHaveBeenCalledWith(
+      '/diario?filme=tt9000101&buscar=farol#registrar',
+    )
   })
 
   it('registers the picked film, today and public unless she says otherwise', () => {

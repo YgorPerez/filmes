@@ -506,16 +506,16 @@ describe('the Catálogo search', () => {
     }) as HTMLFormElement
     const user = userEvent.setup()
 
-    await user.click(
-      screen.getByRole('button', { name: 'Usar Maré Baixa (2015)' }),
-    )
+    await user.click(screen.getByRole('option', { name: /^Maré Baixa/ }))
     expect(posted(form)).toMatchObject({
       ok: { similar: ['tt9000101', 'tt9000102'] },
     })
-    // Taken twice, it is still one film; its × lets it go.
+    // Taken twice, it is still one film; its × lets it go. The field keeps
+    // the text, so the list opens again on it.
     await user.click(
-      screen.getByRole('button', { name: 'Usar Maré Baixa (2015)' }),
+      screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     )
+    await user.click(screen.getByRole('option', { name: /^Maré Baixa/ }))
     await user.click(
       screen.getByRole('button', {
         name: CATALOG_SEARCH.remove('Maré Baixa (2015)'),

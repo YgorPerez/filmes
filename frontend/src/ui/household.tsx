@@ -186,7 +186,16 @@ function Members({
                 <span className="font-display text-field-label">
                   {page.addLabel}
                 </span>
-                <select id={field} name="pessoa" className={`${FIELD} w-full`}>
+                <select
+                  id={field}
+                  name="pessoa"
+                  required
+                  defaultValue=""
+                  className={`${FIELD} w-full`}
+                >
+                  <option value="" disabled>
+                    {page.choose}
+                  </option>
                   {household.others.map((p) => (
                     <option key={p.person} value={p.person}>
                       {p.name}
