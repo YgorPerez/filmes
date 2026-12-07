@@ -8,11 +8,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
-  accountMenu,
   engineRoot,
   expect,
   loginAsBruno,
   makeBrunoAdmin,
+  openVia,
   section,
   snap,
   test,
@@ -24,8 +24,7 @@ test.beforeAll(() => {
 
 test('the admin consults the database, read-only', async ({ page }, info) => {
   await loginAsBruno(page)
-  const menu = await accountMenu(page)
-  await menu.getByRole('link', { name: 'Operações' }).click()
+  await openVia(page, 'Você', 'Operações')
   await expect(page).toHaveURL(/\/operacoes$/)
   await expect(page.getByRole('heading', { name: 'Operações' })).toBeVisible()
   await snap(page, info, 'operacoes')
