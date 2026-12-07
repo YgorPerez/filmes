@@ -16,14 +16,10 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -520,14 +516,10 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -2324,14 +2316,10 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
