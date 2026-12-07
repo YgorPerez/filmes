@@ -18,7 +18,7 @@ import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { parseMarks } from './billboard-marks'
 import { BILLBOARD } from './billboard.copy'
-import { NEW_STICKER } from './kit/sticker'
+import { APP_PICK, NEW_STICKER } from './kit/sticker'
 import { CHOSEN as CHOSEN_COPY } from './billboard-chosen.copy'
 
 const KEY = 'filmes-cartaz:2026-11-20-iara:v2'
@@ -161,6 +161,16 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(card(2).getByText(BILLBOARD.card.betHint)).toBeTruthy()
     expect(stamp.hasAttribute('title')).toBe(false)
     expect(card(1).queryByText(BILLBOARD.card.bet)).toBeNull()
+  })
+
+  it('the seal of the app’s first pick on that film only, with its words (#1001)', () => {
+    const films = MODEL.films.map((f, i) =>
+      i === 1 ? { ...f, appPick: true as const } : f,
+    )
+    render(<Billboard billboard={{ ...MODEL, films }} />)
+    expect(card(2).getByText(APP_PICK.seal)).toBeTruthy()
+    expect(card(2).getByText(APP_PICK.hint)).toBeTruthy()
+    expect(card(1).queryByText(APP_PICK.seal)).toBeNull()
   })
 
   it('the request on the shelf label, the legend and what left', () => {
@@ -855,18 +865,6 @@ describe('the Painel on the Cartaz (#495)', () => {
     fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '3' } })
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
     expect(summary()).toBeNull()
-  })
-
-  it('a slider whose default is an end step reads from there', () => {
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(slider(/Variados/)).toHaveProperty('value', '1')
-
-    fireEvent.change(slider(/Variados/), { target: { value: '3' } })
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: variety 3\n')
-
-    // Back to the version's: nothing to ask.
-    fireEvent.change(slider(/Variados/), { target: { value: '1' } })
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
   })
 
   it('the line on top opens the fold', async () => {

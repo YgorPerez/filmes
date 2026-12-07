@@ -224,7 +224,9 @@ async function markEveryKind(page: Page) {
   const bar = page.getByRole('region', { name: 'O que você marcou' })
   await expect(
     bar.getByText(
-      '1 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
+      // The Já vi marks the Trocar too: "Só filmes que ninguém viu" is on
+      // by default (#996).
+      '2 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
     ),
   ).toBeVisible()
   await expect(bar.getByRole('button', { name: 'Enviar' })).toBeInViewport()

@@ -206,7 +206,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.3167829055278104,
+        "similarityTop5": 0.34178290552781043,
         "withEvidence": 14,
       },
     },
@@ -269,14 +269,10 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -299,11 +295,6 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -440,8 +431,8 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -681,7 +672,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.3604166666666666,
+        "similarityTop5": 0.39583333333333337,
         "withEvidence": 12,
       },
     },
@@ -745,14 +736,10 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -775,11 +762,6 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -916,8 +898,8 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -1157,7 +1139,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.27708333333333335,
+        "similarityTop5": 0.303125,
         "withEvidence": 14,
       },
     },
@@ -1219,14 +1201,10 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -1249,11 +1227,6 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -1390,8 +1363,8 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,

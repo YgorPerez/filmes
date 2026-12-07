@@ -348,6 +348,36 @@ describe('recommend', () => {
     assert.equal(output.constraints.min_rating.rating, 7.5)
   })
 
+  test('filters exclude by name and include across fields (#988)', async () => {
+    const { ok } = await connect(useFixture())
+
+    const everything = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+    })
+    const without = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      filters: { exclude: { people: ['Rita Lobo'] } },
+    })
+    const only = await ok('recommend', {
+      attendees: ['dono'],
+      count: 100,
+      filters: { include: { people: ['Rita Lobo'], genres: ['Drama'] } },
+    })
+
+    const hers = ['Ponte Aérea', 'Voo Noturno', 'Escala em Lisboa']
+    assert.deepEqual(
+      titles(without),
+      titles(everything).filter((title) => !hers.includes(title)),
+    )
+    assert.deepEqual(without.constraints.list_filters.exclude, {
+      people: ['Q9001902'],
+    })
+    assert.ok(titles(only).every((title) => hers.includes(title)))
+    assert.deepEqual(only.constraints.list_filters.include.genres, ['Drama'])
+  })
+
   test('withPeople takes a name or a QID and keeps only their films', async () => {
     const { ok } = await connect(useFixture())
 

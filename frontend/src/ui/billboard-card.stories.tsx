@@ -15,6 +15,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { BillboardCard } from './billboard-card'
+import { APP_PICK } from './kit/sticker'
 import { MODEL } from './billboard.fixture'
 import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 import type { FilmMarks } from './billboard-marks'
@@ -146,6 +147,17 @@ export const NominatedClosed: Story = {
     await expect(canvas.getByText('indicado por Teo')).toBeVisible()
     await userEvent.click(canvas.getByText('Mais sobre o filme e opções'))
     await expect(canvas.getAllByText('indicado por Teo')).toHaveLength(1)
+  },
+}
+
+/** The group's Ordem put another film first; this one the app would have
+ * put first (#1001): the seal on the cover and the line that says so. */
+export const AppPick: Story = {
+  args: { film: { ...FILM, position: 2, appPick: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(APP_PICK.seal)).toBeInTheDocument()
+    await expect(canvas.getByText(APP_PICK.hint)).toBeVisible()
   },
 }
 

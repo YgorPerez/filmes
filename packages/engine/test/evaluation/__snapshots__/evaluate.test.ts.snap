@@ -16,14 +16,10 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -46,11 +42,6 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -187,8 +178,8 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -231,7 +222,7 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
 | Pessoas | 4 | 80.0% (4/5) | 70.0% (14/20) |
 | MovieLens | 0 | — (0/0) | — (0/0) |
 
-Parecença média no top 5 (quanto menor, mais variada a lista): Pessoas 0.277, MovieLens —.
+Parecença média no top 5 (quanto menor, mais variada a lista): Pessoas 0.303, MovieLens —.
 
 O corte retém os 20% mais recentes do histórico de cada Pessoa e de cada usuário sorteado.
 A amostra do MovieLens usou a semente 27 e sorteou 0 usuários.
@@ -460,7 +451,7 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.27708333333333335,
+        "similarityTop5": 0.303125,
         "withEvidence": 14,
       },
     },
@@ -522,14 +513,10 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -552,11 +539,6 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -693,8 +675,8 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -882,7 +864,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           },
           "recall50": 0.8,
           "retrieved": 4,
-          "similarityTop5": 0.27708333333333335,
+          "similarityTop5": 0.303125,
           "withEvidence": 14,
         },
       },
@@ -908,7 +890,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           "weak": 0.3,
         },
         "utility": {
-          "maxEvidence": 5,
+          "decay": 0.8,
         },
       },
     },
@@ -1087,7 +1069,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           },
           "recall50": 0.8,
           "retrieved": 4,
-          "similarityTop5": 0.27708333333333335,
+          "similarityTop5": 0.303125,
           "withEvidence": 14,
         },
       },
@@ -1113,7 +1095,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           "weak": 0.3,
         },
         "utility": {
-          "maxEvidence": 5,
+          "decay": 0.8,
         },
       },
     },
@@ -1292,7 +1274,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           },
           "recall50": 0.8,
           "retrieved": 4,
-          "similarityTop5": 0.23217687651764032,
+          "similarityTop5": 0.2571768765176403,
           "withEvidence": 14,
         },
       },
@@ -1318,7 +1300,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           "weak": 0.3,
         },
         "utility": {
-          "maxEvidence": 5,
+          "decay": 0.8,
         },
       },
     },
@@ -1332,7 +1314,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
 | Pessoas | 4 | 80.0% (4/5) | 70.0% (14/20) |
 | MovieLens | 0 | — (0/0) | — (0/0) |
 
-Parecença média no top 5 (quanto menor, mais variada a lista): Pessoas 0.277, MovieLens —.
+Parecença média no top 5 (quanto menor, mais variada a lista): Pessoas 0.303, MovieLens —.
 
 O corte retém os 20% mais recentes do histórico de cada Pessoa e de cada usuário sorteado.
 A amostra do MovieLens usou a semente 27 e sorteou 0 usuários.
@@ -1569,7 +1551,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               },
               "recall50": 0.8,
               "retrieved": 4,
-              "similarityTop5": 0.27708333333333335,
+              "similarityTop5": 0.303125,
               "withEvidence": 14,
             },
           },
@@ -1595,7 +1577,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               "weak": 0.3,
             },
             "utility": {
-              "maxEvidence": 5,
+              "decay": 0.8,
             },
           },
         },
@@ -1774,7 +1756,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               },
               "recall50": 0.8,
               "retrieved": 4,
-              "similarityTop5": 0.27708333333333335,
+              "similarityTop5": 0.303125,
               "withEvidence": 14,
             },
           },
@@ -1800,7 +1782,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               "weak": 0.3,
             },
             "utility": {
-              "maxEvidence": 5,
+              "decay": 0.8,
             },
           },
         },
@@ -1979,7 +1961,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               },
               "recall50": 0.8,
               "retrieved": 4,
-              "similarityTop5": 0.23217687651764032,
+              "similarityTop5": 0.2571768765176403,
               "withEvidence": 14,
             },
           },
@@ -2005,7 +1987,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               "weak": 0.3,
             },
             "utility": {
-              "maxEvidence": 5,
+              "decay": 0.8,
             },
           },
         },
@@ -2080,11 +2062,11 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
           ],
         },
         "utility": {
-          "maxEvidence": [
-            3,
-            5,
-            8,
-            10,
+          "decay": [
+            0.5,
+            0.7,
+            0.8,
+            0.9,
           ],
         },
       },
@@ -2266,7 +2248,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.27708333333333335,
+        "similarityTop5": 0.303125,
         "withEvidence": 14,
       },
     },
@@ -2328,14 +2310,10 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -2358,11 +2336,6 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -2499,8 +2472,8 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,

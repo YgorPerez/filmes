@@ -20,6 +20,7 @@ import { readStremioPanel } from '#/content/stremio-page'
 import { readTraktPage } from '#/content/trakt'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { BlockedPeople } from '#/ui/blocked-people'
+import { ChoiceSettingsLink } from '#/ui/choice-settings'
 import { HiddenNotice } from '#/ui/hidden-notice'
 import { ModerationStatus } from '#/ui/moderation-status'
 import { MyDataDownload } from '#/ui/my-data'
@@ -167,7 +168,12 @@ function MyTasteRoute() {
       saved={item}
       shows={shows}
       showDone={readShowDone(search)}
-      programs={<ProgramList programs={programs} answer={programa} />}
+      programs={
+        <>
+          <ChoiceSettingsLink />
+          <ProgramList programs={programs} answer={programa} />
+        </>
+      }
       stremio={
         <StremioSection
           slug={owner.person}

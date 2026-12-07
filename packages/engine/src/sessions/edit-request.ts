@@ -7,7 +7,8 @@
 // The edit replaces the request: a field it leaves out is a Restrição
 // removed, the inherited ones too (the similar goes with `noSimilar`, Com
 // fulano with `noWithPeople`, the Série na ordem back to its default); the
-// Exceções (#537) only add up, as on any refazer. The Painel is the exception: left out, the version's
+// Exceções (#537) only add up, as on any refazer; the list filters (#988)
+// go when the edit leaves them out. The Painel is the exception: left out, the version's
 // stays, as on any redo (#503). The Presentes stay the current version's
 // unless the edit gives them (#548: a new Session continued in today's open
 // one), and the Regra stays, but "de fulano" with fulano gone falls back to
@@ -55,6 +56,7 @@ export type SessionRequestEdit = Pick<
   | 'watchlistOnly'
   | 'seriesOrder'
   | 'onlyOurs'
+  | 'filters'
   | 'panel'
   | 'exceptions'
 > & {
@@ -109,6 +111,7 @@ export const sessionRequestEditDraft = (id: string) =>
     const people = stored.find((c) => c['name'] === 'with_person')?.['people']
     const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
     const ours = stored.find((c) => c['name'] === 'only_ours')
+    const lists = stored.find((c) => c['name'] === 'list_filters')
     const services = ours?.['services']
     const collectionOf = ours?.['household']
     const mode = SERIES_ORDER_MODES.find(
@@ -147,11 +150,21 @@ export const sessionRequestEditDraft = (id: string) =>
           ...(typeof collectionOf === 'string' && { household: collectionOf }),
         },
       }),
+      // The list filters (#988), without the labels the version kept.
+      ...(lists !== undefined && {
+        filters: {
+          ...(isRecord(lists['include']) && { include: lists['include'] }),
+          ...(isRecord(lists['exclude']) && { exclude: lists['exclude'] }),
+        },
+      }),
       ...(typeof household === 'string' && household !== '' && { household }),
       ...(asked.kind === 'show' && { kind: 'show' as const }),
     }
     return draft
   })
+
+const isRecord = (value: unknown): value is Record<string, never> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** The redo's warning about a keep it ignored speaks of `--manter`, which
  * the edit never asked. */
@@ -196,6 +209,7 @@ export const editSessionRequest = (
         // Left out is the default, on (#996).
         unseen: edit.unseen ?? true,
         onlyOurs: edit.onlyOurs ?? { services: [] },
+        filters: edit.filters ?? {},
         keep: keep.length > 0 ? [keep.join(',')] : undefined,
       },
       version,

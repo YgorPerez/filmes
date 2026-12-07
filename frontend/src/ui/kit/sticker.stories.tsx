@@ -2,7 +2,7 @@
 // stickers.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { NewSticker, PriceSticker, Sticker } from './sticker'
+import { AppPickSeal, NewSticker, PriceSticker, Sticker } from './sticker'
 
 const meta = {
   component: Sticker,
@@ -24,6 +24,15 @@ export const Yes: Story = { args: { kind: 'yes', children: 'Sim' } }
 
 export const New: Story = {
   render: () => <NewSticker />,
+}
+
+export const AppPick: Story = {
+  render: () => <AppPickSeal />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('escolha do app'),
+    ).toBeInTheDocument()
+  },
 }
 
 export const Seen: Story = { args: { kind: 'seen', children: 'Já vi' } }
