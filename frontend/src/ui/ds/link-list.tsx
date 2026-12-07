@@ -15,6 +15,9 @@ export interface LinkListItem {
   hint?: string
   /** At the row's right, before the chevron (a count, "falhando"). */
   aside?: ReactNode
+  /** Its page is read as soon as the row is on the screen
+   * (`data-preload`, `client-links.ts`): the row most taps go to. */
+  preload?: boolean
 }
 
 export function LinkList({
@@ -54,6 +57,7 @@ export function LinkRow({ item }: { item: LinkListItem }) {
   return (
     <a
       href={item.href}
+      data-preload={item.preload || undefined}
       className="flex min-h-14 items-center gap-3 px-4 py-2.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
     >
       <span className="min-w-0 flex-1">
