@@ -50,7 +50,7 @@ it('counts her shows apart, all time, by year', () => {
   ).toContain('Vila Serena (2019–2022)40')
   expect(within(region('Terminadas')).getByText('Vila Serena')).toBeTruthy()
   expect(
-    within(region('Terminadas')).getByText('terminou em 2 de mar. de 2025'),
+    within(region('Terminadas')).getByText('terminou em 2 mar 2025'),
   ).toBeTruthy()
   expect(region('Criadores')).toBeTruthy()
   expect(region('Gêneros das séries')).toBeTruthy()

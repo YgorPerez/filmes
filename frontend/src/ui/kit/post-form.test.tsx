@@ -78,7 +78,8 @@ it('stays busy until the page has its data again, loaded once', async () => {
   await send()
 
   await waitFor(() => expect(loads).toHaveBeenCalledTimes(2))
-  expect(router.state.location.href).toBe('/fila?feito=1')
+  // The notice of the address waits for the data it speaks of (#1041).
+  expect(router.state.location.href).toBe('/fila')
   expect(
     (screen.getByRole('button', { name: 'Descartando…' }) as HTMLButtonElement)
       .disabled,
@@ -91,6 +92,7 @@ it('stays busy until the page has its data again, loaded once', async () => {
       })) as HTMLButtonElement
     ).disabled,
   ).toBe(false)
+  expect(router.state.location.href).toBe('/fila?feito=1')
   expect(loads).toHaveBeenCalledTimes(2)
 })
 

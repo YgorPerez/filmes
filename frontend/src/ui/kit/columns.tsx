@@ -53,7 +53,7 @@ export function Columns({
 }) {
   const max = Math.max(0, ...items.map((item) => item.value))
   return (
-    <figure className="m-0 flex w-full flex-col gap-xs">
+    <figure data-chart className="m-0 flex w-full flex-col gap-xs">
       {/* The title the eye reads; the table's caption is the one a screen
        * reader reads. */}
       <p aria-hidden="true" className="text-meta font-semibold text-ink">

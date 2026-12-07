@@ -18,6 +18,9 @@ import { BrandBar } from '#/ui/outside-shell'
 import { LinkHeader, LinkPicker, LinkUnavailable } from '#/ui/session-link'
 import { PARTICIPATION } from '#/ui/session-link.copy'
 
+/** How long a read of the link serves the next preload or tap. */
+const SHARED_MS = 5_000
+
 export const Route = createFileRoute('/participar')({
   // `entrada`: why "Não estou na lista" refused her name (#399);
   // `codigo`: why "Tenho um código" sent the code back (#646).
@@ -28,13 +31,29 @@ export const Route = createFileRoute('/participar')({
   // `home`: the link's film list for the chosen Presente, where the child
   // pages go back to. `closed`: the link was issued, but its Session has
   // closed since, with the film it ended with.
-  beforeLoad: async ({ search, location }) => {
-    const { link, closed } = await readSessionLink({ data: search })
+  // `seenCheck`: her Quem já viu? (#543), read with the link on her films
+  // page until she pressed Pronto (`?vistos=feito`).
+  // `beforeLoad` runs on each preload and again on the tap: the read is
+  // shared for a few seconds, so tapping her name asks the server once
+  // (#1041). A post through `useFetchForm` marks it stale.
+  beforeLoad: async ({ search, location, context: { queryClient } }) => {
+    const asked = askedLinkPage(location.pathname)
+    const { vistos } = location.search as { vistos?: unknown }
+    const data = {
+      ...search,
+      seen: asked === '/participar' && vistos !== 'feito',
+    }
+    const { link, closed, seenCheck } = await queryClient.fetchQuery({
+      queryKey: ['participar', data],
+      queryFn: () => readSessionLink({ data }),
+      staleTime: SHARED_MS,
+    })
     return {
       participation: link,
       closed,
+      seenCheck,
       home: sessionLinkHome(search),
-      asked: askedLinkPage(location.pathname),
+      asked,
       // No link at all: the page is "Tenho um código" (#646).
       typing: !search.sessao,
     }

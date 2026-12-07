@@ -41,7 +41,9 @@ test('a Dono halfway through a show marks the next episode', async ({
 
   await list.getByRole('button', { name: 'Vi T2E1 de Vila Serena' }).click()
   await expect(page).toHaveURL(/resultado=marcado/)
-  await expect(notice(page)).toContainText('Vila Serena: 1 episódio marcado.')
+  await expect(showNotice(page)).toContainText(
+    'Vila Serena: 1 episódio marcado.',
+  )
   await expect(list.getByText('T2E2 a seguir')).toBeVisible()
   await expect(list.getByText('O Farol', { exact: true })).toBeVisible()
 

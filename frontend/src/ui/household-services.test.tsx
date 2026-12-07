@@ -43,10 +43,10 @@ describe('HouseholdServicesSection', () => {
 })
 
 describe('HouseholdServicesSection, one name per service (#938)', () => {
-  it('starts folded, its line naming the Casa’s services', () => {
+  it('starts open, its line naming the Casa’s services (#1044)', () => {
     render(<HouseholdScreen household={HOUSEHOLD} self="bruno" />)
     const region = screen.getByRole('region', { name: 'Serviços' })
-    expect(region.querySelector('details')?.open).toBe(false)
+    expect(region.querySelector('details')?.open).toBe(true)
     expect(region.querySelector('summary')?.textContent).toBe(
       'ServiçosNetflix, Globoplay, Telecine Play',
     )

@@ -64,6 +64,7 @@ import {
 } from './adjustment-previewer'
 import { DeleteAccountLink } from './account-deletion'
 import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
+import { CHOICE_PATH } from '#/content/choice-settings'
 import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
 import { FavoritesSlip } from './person-favorites'
@@ -375,13 +376,6 @@ function PersonColumns({
       trakt={trakt}
     />
   )
-  const refine = (
-    <Refine
-      slug={slug}
-      page={page}
-      open={posted !== undefined && REFINE.has(posted)}
-    />
-  )
   if (own)
     return (
       <OwnTab
@@ -393,7 +387,6 @@ function PersonColumns({
         taste={taste}
         favorites={favorites}
         notes={notes}
-        refine={refine}
         shows={shows}
         programs={programs}
         stremio={stremio}
@@ -428,7 +421,11 @@ function PersonColumns({
           {notes}
         </div>
       </div>
-      {refine}
+      <Refine
+        slug={slug}
+        page={page}
+        open={posted !== undefined && REFINE.has(posted)}
+      />
       {!page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
       <RemovePerson slug={slug} page={page} />
     </>
@@ -446,7 +443,6 @@ type OwnTabProps = {
   taste: TasteSummary | null
   favorites: ReactNode
   notes: ReactNode
-  refine: ReactNode
   shows: ReactNode
   programs?: ReactNode
   stremio?: ReactNode
@@ -459,8 +455,8 @@ type OwnTabProps = {
 }
 
 /** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
- * her Favoritos, her shows, her Notas, what she said and Afinar, then her
- * Programas. Dados e apps: the connector and the steps she skipped, Stremio
+ * her Favoritos, her shows, her Notas, what she said, then her Programas.
+ * Ajustes: her Ajustes, Declarados and Relatos, open (#1044). Dados e apps: the connector and the steps she skipped, Stremio
  * and her package. Avisos: her browsers. Conta: her name, her Perfil, who
  * keeps her, whom she blocks, and last, apart, Excluir minha conta. */
 function OwnTab(props: OwnTabProps) {
@@ -468,6 +464,12 @@ function OwnTab(props: OwnTabProps) {
   switch (tab) {
     case 'gosto':
       return <TasteTab {...props} />
+    case 'afinar':
+      return (
+        <div className={column}>
+          <RefineParts slug={slug} page={page} />
+        </div>
+      )
     case 'dados':
       return (
         <div className={column}>
@@ -491,24 +493,21 @@ function OwnTab(props: OwnTabProps) {
 function TasteTab({
   slug,
   page,
-  start,
   pending,
   taste,
   favorites,
   notes,
-  refine,
   shows,
   programs,
 }: OwnTabProps) {
   return (
     <div className={column}>
-      <Glance page={page} start={start} pending={pending} taste={taste} />
+      <Glance page={page} pending={pending} taste={taste} />
       <Contents page={page} />
       {favorites}
       {shows}
       {notes}
       <Taste slug={slug} page={page} />
-      {refine}
       {programs}
     </div>
   )
@@ -830,11 +829,21 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
   const { notes } = PERSON
   const { ratings, predictionError } = page
   const option = buttonClass({ variant: 'secondary' })
+  // The count is her scale's, as the glance and the Notas screen say it
+  // (#923, #1044); the rest of her Notas in force say why they are apart.
+  const scale = page.progress?.rated
+  const apart =
+    ratings === null || scale === undefined ? 0 : ratings.length - scale
   return (
     <Panel
       id="notas"
       title={notes.title}
-      aside={ratings === null ? undefined : String(ratings.length)}
+      aside={ratings === null ? undefined : String(scale ?? ratings.length)}
+      lead={
+        apart > 0 && ratings !== null && scale !== undefined
+          ? notes.apart(ratings.length, scale, own)
+          : undefined
+      }
     >
       {ratings === null && <p className="text-ink-2">{notes.noDatabase}</p>}
       {pending > 0 && <Pending pending={pending} />}
@@ -1035,12 +1044,10 @@ const changedAdjustments = (page: PersonPage) => page.adjustments.length
  * she said of her taste, and the one next step. */
 function Glance({
   page,
-  start,
   pending,
   taste,
 }: {
   page: PersonPage
-  start?: MyStart
   pending: number
   taste: TasteSummary | null
 }) {
@@ -1051,17 +1058,16 @@ function Glance({
   const said = tasteParts(page).flatMap(([id, , n]) =>
     n > 0 && id !== 'perguntas' ? [glance.saidPart(id, n)] : [],
   )
-  const connector = start?.setup?.steps.find((s) => s.step === 'connector')
+  // The connector is not here (#1044): someone who comes to log films
+  // would read it as the page's main step. Dados e apps offers it.
   const [step, href] =
     pending > 0
       ? [glance.steps.queue(pending), QUEUE_PATH]
       : goal !== undefined && notes < goal
         ? [glance.steps.rate, RATINGS_PATH]
-        : connector && !connector.done && !connector.skipped
-          ? [glance.steps.connector, myTastePath('dados', 'conector')]
-          : page.openQuestions.length > 0
-            ? [glance.steps.questions, '#perguntas']
-            : [glance.steps.ask, '/sessoes/nova']
+        : page.openQuestions.length > 0
+          ? [glance.steps.questions, '#perguntas']
+          : [glance.steps.ask, '/sessoes/nova']
   return (
     <Panel id="olhada" title={glance.title}>
       <p className="font-display text-step-title">
@@ -1087,7 +1093,8 @@ function Glance({
 }
 
 /** Meu gosto's fichas that hold something, as a row of links with how
- * many: the page is long, and the Dono comes for one of them. */
+ * many: the page is long, and the Dono comes for one of them. The Ajustes,
+ * Declarados and Relatos are in their own tab (#1044). */
 function Contents({ page }: { page: PersonPage }) {
   const entries: readonly (readonly [string, string, number])[] = [
     ...tasteParts(page).filter(([, , n]) => n > 0),
@@ -1100,7 +1107,7 @@ function Contents({ page }: { page: PersonPage }) {
         {entries.map(([id, title, n]) => (
           <li key={id}>
             <a
-              href={`#${id}`}
+              href={REFINE.has(id) ? myTastePath('afinar', id) : `#${id}`}
               className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
             >
               {title} <span className="text-ink-2 tabular-nums">{n}</span>
@@ -1165,28 +1172,41 @@ function Refine({
       open={open || undefined}
     >
       <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
-        <Adjustments slug={slug} page={page} />
-        <div className="flex min-w-0 flex-col gap-2xl">
-          <Statements
-            slug={slug}
-            kind="stated"
-            own={own}
-            items={page.stated}
-            source={PERSON.stated.source}
-          />
-          {reports && (
-            <Statements
-              slug={slug}
-              kind="report"
-              own={own}
-              items={page.reports}
-              source={own ? null : PERSON.reports.source(page.viewer.name)}
-            />
-          )}
-          {access && <Access slug={slug} page={page} />}
-        </div>
+        <RefineParts slug={slug} page={page} />
       </div>
     </FoldRow>
+  )
+}
+
+/** The Ajustes, then the Declarados, the Relatos and, for an admin on
+ * another Pessoa's page, the Acesso: inside Afinar's fold there, and as
+ * Meu gosto's Ajustes tab (#1044). */
+function RefineParts({ slug, page }: Part) {
+  const own = page.person === page.viewer.person
+  const access = !own && page.viewer.admin && page.access !== undefined
+  return (
+    <>
+      <Adjustments slug={slug} page={page} />
+      <div className="flex min-w-0 flex-col gap-2xl">
+        <Statements
+          slug={slug}
+          kind="stated"
+          own={own}
+          items={page.stated}
+          source={PERSON.stated.source}
+        />
+        {hasReports(page) && (
+          <Statements
+            slug={slug}
+            kind="report"
+            own={own}
+            items={page.reports}
+            source={own ? null : PERSON.reports.source(page.viewer.name)}
+          />
+        )}
+        {access && <Access slug={slug} page={page} />}
+      </div>
+    </>
   )
 }
 
@@ -1411,6 +1431,17 @@ function Adjustments({ slug, page }: Part) {
     >
       <SpotStatus id="ajustes" />
       <p className="text-meta text-ink-2">{adjustments.levelsHint}</p>
+      {own && (
+        <p className="text-meta text-ink-2">
+          {adjustments.choice.text}{' '}
+          <a
+            href={CHOICE_PATH}
+            className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+          >
+            {adjustments.choice.link}
+          </a>
+        </p>
+      )}
       {(['people', 'film'] as const).map((group) => (
         <section
           key={group}
@@ -1638,7 +1669,7 @@ function StatementItem({
           word={PERSON.strengths[s.strength]}
         />
         <StatementTarget s={s} />
-        <Meta parts={[...dates(s), s.source]} />
+        <Meta parts={[...dates(s), PERSON.sourceText(s.source)]} />
       </span>
     </>
   )
@@ -1742,7 +1773,7 @@ function Seen({ slug, page }: Part) {
                 s.rating === null ? null : PERSON.ratingText(s.rating),
                 ...dates(s),
                 s.rating === null
-                  ? s.source
+                  ? PERSON.sourceText(s.source)
                   : PERSON.ratingSource(s.rating, s.source),
               ]}
             />

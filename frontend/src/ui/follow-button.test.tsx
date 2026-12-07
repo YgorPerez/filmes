@@ -35,6 +35,21 @@ describe('FollowButton', () => {
     ).toBe('deixar')
   })
 
+  it('right after Deixar de seguir, says so over Seguir (#1044)', () => {
+    render(
+      <FollowButton
+        handle="beto"
+        name="Beto"
+        following={false}
+        notice="deixou"
+      />,
+    )
+    expect(screen.getByRole('status').textContent).toBe(
+      'Você deixou de seguir Beto.',
+    )
+    expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy()
+  })
+
   it('later, the state line alone says she follows', () => {
     render(<FollowButton handle="beto" name="Beto" following />)
     expect(screen.getByText('Você segue Beto.')).toBeTruthy()
