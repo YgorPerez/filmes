@@ -123,6 +123,13 @@ import {
   type RuleName,
 } from './rule.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
+import { attendeeValues } from './attendee-settings.ts'
+import {
+  isEmpty,
+  offDefault,
+  weightsWith,
+  type ChoiceSettings,
+} from './choice-settings.ts'
 import { SIGNALS } from './signals/index.ts'
 import { predictRatings } from './taste-neighbors.ts'
 import {
@@ -206,6 +213,9 @@ export interface Recommendation {
   readonly moods: ReadonlyArray<string>
   /** The Painel's steps off the default (#481); absent when all are. */
   readonly panel?: Panel
+  /** Como o app escolhe (#1000): the Presentes' merged values off the
+   * default; absent when all are. */
+  readonly settings?: ChoiceSettings
   readonly films: ReadonlyArray<RecommendedFilm>
   readonly constraints: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
@@ -1493,6 +1503,26 @@ const relaxedIn = (
  * connection (Python's `recomendar(conn, ...)`). Warnings go to the
  * request's `Run`; the result carries the ones this call added. */
 export const rank = (
+  db: Connection,
+  options: RankOptions,
+): RankEffect<Recommendation> =>
+  Effect.gen(function* () {
+    // Como o app escolhe (#1000): the Presentes' values in place of the
+    // config's, merged; the list says the ones off the default.
+    const env = yield* Environment
+    const { values, defaults } = yield* attendeeValues(options.attendees)
+    const settings = offDefault(values, defaults)
+    if (isEmpty(settings)) return yield* rankWith(db, options)
+    const recommendation = yield* rankWith(db, options).pipe(
+      Effect.provideService(Environment, {
+        ...env,
+        weights: weightsWith(env.weights, values, options.kind ?? 'film'),
+      }),
+    )
+    return { ...recommendation, settings }
+  })
+
+const rankWith = (
   db: Connection,
   options: RankOptions,
 ): RankEffect<Recommendation> =>

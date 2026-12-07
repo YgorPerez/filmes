@@ -807,6 +807,22 @@ export {
   type FavoritesSetInput,
 } from './people/favorites.ts'
 export {
+  choiceSettings,
+  choiceSettingsSet,
+  type ChoiceSettingsInput,
+  type ChoiceSettingsJson,
+  type ChoiceSettingsSetInput,
+} from './people/choice-settings.ts'
+export {
+  BONUSES,
+  BOUNDS as CHOICE_SETTING_BOUNDS,
+  SETTING_LINKS,
+  type Bonus,
+  type ChoiceSettings,
+  type ChoiceValues,
+  type Minimums,
+} from './recommendation/choice-settings.ts'
+export {
   NAME_MAX,
   personRename,
   type PersonRenameInput,
