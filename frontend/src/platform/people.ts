@@ -6,6 +6,7 @@
 
 import {
   favoritesSet,
+  personRename,
   grantAccess,
   peopleCounts,
   personAdjust,
@@ -324,6 +325,10 @@ function changeFile(
         run(favoritesSet({ ...by, films: action.films })),
         (): PersonNotice => 'gravado',
       )
+    case 'rename':
+      return map(run(personRename({ ...by, name: action.name })), (r) =>
+        newOrSame(r.new),
+      )
   }
 }
 
@@ -535,6 +540,9 @@ const ACCESS_REFUSALS: Partial<Record<ErrorReason, PersonRefusal>> = {
   has_imports: 'tem-import',
   in_session: 'em-sessao',
   duplicate_item: 'repetido',
+  name_taken: 'nome-usado',
+  name_too_long: 'nome-longo',
+  reserved_name: 'nome-reservado',
 }
 
 /** Why an action was refused, from the engine's error. */
@@ -599,6 +607,9 @@ export async function personAction(
 const backTo =
   (path: string, form: FormData) =>
   (query: Record<string, string>): string => {
+    // The Guia de início's name form comes back home (#926).
+    if (form.get('voltar') === 'inicio')
+      return `/?${new URLSearchParams({ ...query, em: 'nome' }).toString()}#guia`
     const spot = spotOf(form)
     const params = new URLSearchParams({
       ...query,

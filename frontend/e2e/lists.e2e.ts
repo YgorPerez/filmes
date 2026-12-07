@@ -43,7 +43,7 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await addOwner(other.name, other.email)
   await loginAs(page, dona.email)
 
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=conta')
   await page.getByRole('link', { name: 'Suas Listas' }).click()
   await expect(page).toHaveURL(/\/listas$/)
   await page.getByRole('textbox', { name: 'Título' }).fill('Faróis e marés')

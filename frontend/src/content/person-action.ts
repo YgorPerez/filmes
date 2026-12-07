@@ -27,6 +27,8 @@ const PERSON_ACTIONS = [
   'tirar-cuidador',
   // Her Favoritos, the whole list in its new order (#660).
   'favoritos',
+  // Her own name (#926): Meu gosto's Conta and the Guia de início.
+  'renomear',
 ] as const
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
@@ -68,6 +70,7 @@ export type PersonAction =
   | { kind: 'delete' }
   | { kind: 'dropKeeper'; keeper: string }
   | { kind: 'favorites'; films: string[] }
+  | { kind: 'rename'; name: string }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
 export const LINKS = [
@@ -241,6 +244,13 @@ const favorites: Reader = (form) => {
     : null
 }
 
+/** The name she goes by (#926): the engine checks what else a name must
+ * be. */
+const rename: Reader = (form) => {
+  const name = field(form, 'nome')
+  return name ? { kind: 'rename', name } : null
+}
+
 const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   declarar: statement('state'),
   relatar: statement('report'),
@@ -256,6 +266,7 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   'remover-pessoa': () => ({ kind: 'delete' }),
   'tirar-cuidador': dropKeeper,
   favoritos: favorites,
+  renomear: rename,
 }
 
 /** An action only an admin may take: giving or taking a Pessoa's access. */
@@ -331,6 +342,8 @@ const PROBLEMS: Partial<
     field(form, 'texto') ? null : { field: 'texto', problem: 'required' },
   'dar-acesso': (form) =>
     field(form, 'email') ? null : { field: 'email', problem: 'required' },
+  renomear: (form) =>
+    field(form, 'nome') ? null : { field: 'nome', problem: 'required' },
   favoritos: (form) => {
     if (field(form, 'adicionar') === undefined) return null
     const film = field(form, 'filme')
@@ -397,6 +410,7 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
   'remover-pessoa': 'remover-pessoa',
   'tirar-cuidador': 'cuidam',
   favoritos: 'favoritos',
+  renomear: 'nome',
 }
 
 /** Where on her page the form's answer goes (#273): the id of the ficha
@@ -496,6 +510,11 @@ export const PERSON_REFUSALS = [
   'ja-dono',
   // Access: the logged-in Dono taking her own away.
   'proprio-acesso',
+  // Her name (#926): another Pessoa goes by it, it is too long, or it is
+  // "dono".
+  'nome-usado',
+  'nome-longo',
+  'nome-reservado',
   // Taking her out (#273): she is a Dono, an import holds her history, or
   // a Session lists her.
   'e-dono',
@@ -553,3 +572,11 @@ export const personSearch = (search: Record<string, unknown>) => ({
 /** A Relato's source when the form gives none: who told it, since several
  * Donos may tell (and be told about). */
 export const reportSource = (teller: string) => `descrição de ${teller}`
+
+/** What the Guia de início's name form did (#926), back home with
+ * `em=nome`; nothing for any other query of the home. */
+export const nameSearch = (search: Record<string, unknown>) => {
+  if (search.em !== 'nome') return {}
+  const { feito, erro, campo } = personSearch(search)
+  return { em: 'nome' as const, feito, erro, campo }
+}

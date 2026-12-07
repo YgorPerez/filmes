@@ -33,7 +33,7 @@ const REPORT: RestoreReport = {
     programs: 1,
   },
   kept: { ...NONE, seen: 3 },
-  ignored: { sessions: 4, people: 1, social: 6 },
+  ignored: { sessions: 4, people: 1, diary: 2, lists: 1, social: 6 },
 }
 
 const meta = {
@@ -60,7 +60,13 @@ export const Preview: Story = {
     const form = within(canvasElement).getByRole('form', {
       name: MY_DATA_RESTORE.previewTitle,
     })
-    await expect(within(form).getAllByRole('listitem')).toHaveLength(5)
+    const out = within(form).getByRole('list', {
+      name: MY_DATA_RESTORE.ignored.title,
+    })
+    // 5 kinds come in; the Sessions, her Diário and Listas, the other
+    // Pessoas and the rest stay out, each on its own line (#926).
+    await expect(within(form).getAllByRole('listitem')).toHaveLength(9)
+    await expect(within(out).getAllByRole('listitem')).toHaveLength(4)
     await expect(
       within(form).getByRole('button', { name: MY_DATA_RESTORE.confirm }),
     ).toBeVisible()

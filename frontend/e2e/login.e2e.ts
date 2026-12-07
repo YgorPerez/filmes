@@ -37,22 +37,48 @@ test('a Dono logs in with Google, sees her name in the menu and logs out', async
 
 test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   page,
-}) => {
+}, info) => {
+  // One e-mail per project: the mobile run renames its Pessoa, and the
+  // desktop one would sign in to her.
+  const handle = `nina.souza.${info.project.name}`
+  const full = `Nina Souza ${info.project.name}`
   await page.goto('/')
-  await loginAs(page, 'nina.souza@example.org')
+  await loginAs(page, `${handle}@example.org`)
   await expect(page).toHaveURL(/\/$/)
   await expect(
     page.getByRole('heading', { name: 'Para começar' }),
   ).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Sua conta: nina.souza' }),
+    page.getByRole('button', { name: `Sua conta: ${handle}` }),
   ).toBeVisible()
+
+  // The guide asks her name first (#926), with the one she came with.
+  const guide = page.getByRole('region', { name: 'Para começar' })
+  const name = guide.getByRole('textbox', { name: 'Nome' })
+  await expect(name).toHaveValue(handle)
+  await name.fill(full)
+  await guide.getByRole('button', { name: 'Salvar nome' }).click()
+  await expect(guide.getByText('Nome salvo.')).toBeVisible()
 
   await page.goto('/meu-gosto')
   await expect(
     page.getByRole('heading', { name: 'Meu gosto', level: 1 }),
   ).toBeVisible()
-  await expect(page.getByText('Nas Sessões, você é nina.souza.')).toBeVisible()
+  await expect(page.getByText(`Nas Sessões, você é ${full}.`)).toBeVisible()
+  // And she changes it again in Conta.
+  await page
+    .getByRole('navigation', { name: 'Partes de Meu gosto' })
+    .getByRole('link', { name: 'Conta' })
+    .click()
+  const mine = page.getByRole('region', { name: 'Seu nome' })
+  await mine
+    .getByRole('textbox', { name: 'Nome' })
+    .fill(`Nina S. ${info.project.name}`)
+  await mine.getByRole('button', { name: 'Salvar nome' }).click()
+  await expect(mine.getByText('Nome salvo.')).toBeVisible()
+  await expect(
+    page.getByText(`Nas Sessões, você é Nina S. ${info.project.name}.`),
+  ).toBeVisible()
   await page.goto('/sessoes')
   await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()
 })
