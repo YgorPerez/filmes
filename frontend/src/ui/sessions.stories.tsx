@@ -32,6 +32,7 @@ const OPEN: SessionItem = {
   moods: ['leve'],
   constraints: ['até 2h', 'com criança de 7 anos'],
   version: 1,
+  toTell: true,
   additions: [],
 }
 
@@ -42,6 +43,7 @@ const CLOSED: SessionItem = {
   request: null,
   attendees: [{ person: 'quim', name: 'Quim', owner: false }],
   open: false,
+  toTell: false,
   chosen: { id: 'tt9000601', title: 'Pequenos Milagres' },
   moods: [],
   constraints: [],
@@ -88,13 +90,24 @@ export const List: Story = {
     ).toBeVisible()
     const rows = canvas.getAllByRole('listitem')
     await expect(rows).toHaveLength(3)
-    // The open Session comes first, with its state and version (#272).
+    // The open Session comes first, with its state and no version (#936).
     await expect(rows[0]).toHaveTextContent('para contar')
-    await expect(rows[0]).toHaveTextContent('versão 2')
+    await expect(rows[0]).not.toHaveTextContent('versão')
     // The Casa it started from, or that it is gone (#489).
     await expect(rows[0]).toHaveTextContent('Casa do Bruno')
     await expect(rows[1]).toHaveTextContent('contada')
     await expect(rows[2]).toHaveTextContent('Casa excluída')
+  },
+}
+
+/** After Excluir (#936): the list says so. */
+export const Deleted: Story = {
+  args: { deleted: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Sessão excluída.',
+    )
   },
 }
 
@@ -165,6 +178,68 @@ export const SessionAfterReply: Story = {
   ),
 }
 
+const LINKS = {
+  sessionLink: 'https://cinema.example/participar?sessao=x&chave=y',
+  voteLink: '/participar/votar?sessao=x&chave=y&presente=bruno',
+}
+
+const TONIGHT = {
+  film: MODEL.films[0]!.id,
+  title: MODEL.films[0]!.title,
+  reason: null,
+  confirmed: false,
+  waiting: [] as string[],
+  allYes: [] as string[],
+}
+
+/** Hoje é este confirmed (#966): the Votos closed, so no Votar, no QR,
+ * no Trocar, Já vi nor Enviar; one sentence to tell how it went. */
+export const SessionConfirmed: Story = {
+  render: () => (
+    <SessionScreen
+      page={{
+        ...PAGE,
+        ...LINKS,
+        billboard: { ...MODEL, tonight: { ...TONIGHT, confirmed: true } },
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: 'Hoje é este' }),
+    ).toBeVisible()
+    await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
+    await expect(page.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    await expect(page.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+  },
+}
+
+/** A Sessão of one (#966): no Votar, QR nor Votos to wait for, and the
+ * words in the singular. */
+export const SessionSolo: Story = {
+  render: () => (
+    <SessionScreen
+      page={{
+        ...PAGE,
+        ...LINKS,
+        session: { ...OPEN, attendees: OPEN.attendees.slice(0, 1) },
+        billboard: {
+          ...MODEL,
+          attendees: MODEL.attendees.filter((p) => p.owner),
+          tonight: { ...TONIGHT, waiting: ['bruno'] },
+        },
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('Já viu um filme?')).toBeVisible()
+    await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
+    await expect(page.queryByText(/Voto/u)).toBeNull()
+  },
+}
+
 export const SessionClosed: Story = {
   render: () => (
     <SessionScreen
@@ -214,6 +289,10 @@ export const SessionToldWithComments: Story = {
     })
     await expect(tape).toHaveTextContent('“dormiu no meio”')
     await expect(tape).toHaveTextContent('4 de 5 ★')
+    // Telling does not write her Diário: the tape offers it (#973).
+    await expect(
+      within(tape).getByRole('link', { name: 'Registrar no Diário' }),
+    ).toBeVisible()
   },
 }
 

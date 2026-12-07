@@ -4,13 +4,23 @@ import {
   type SessionEditRefusal,
 } from '#/content/session-edit'
 import type { SessionEditPage } from '#/platform/session-edit'
+import { searchTagsFor } from '#/content/tag-search'
+import { usePanel } from './dj-panel'
 import { ImportsFrame } from './imports'
-import { Constraints, Moods, SeriesOrder } from './new-session'
+import { useHydrated } from './kit/fetch-form'
+import {
+  Constraints,
+  SeriesOrder,
+  useChosenFilms,
+  WithPeopleFold,
+} from './new-session'
+import { ChosenFilms, SessionFilmLookup } from './film-lookup'
+import { RequestChoices } from './request-choices'
+import { startingTags } from './tag-chips'
 import { SaveProgram } from './programs'
 import { AttendeeOptions } from './session-attendees'
 import { Alert, Disclosure, Section, Submit, TextField } from './person-parts'
 import { SESSION_EDIT } from './session-edit.copy'
-import { WithPeople } from './with-people'
 
 const inputValue = (value: number | undefined) =>
   value === undefined ? undefined : String(value)
@@ -75,23 +85,23 @@ function SessionEditForm({
       aria-label={SESSION_EDIT.label}
       className="flex flex-col gap-3xl"
     >
+      {/* Enter in any field saves the edit: the first submit button is the
+          one Enter presses, and "Salvar como Programa" sits above Salvar,
+          as in Nova Sessão (#971). */}
+      <button type="submit" hidden>
+        {SESSION_EDIT.submit}
+      </button>
       <p className="text-ink-2">{SESSION_EDIT.lead}</p>
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
       <input type="hidden" name="presentes-campo" value="sim" />
       <AttendeeOptions people={page.people} selected={page.attendees} />
-      <EditFields page={page} open={refusal !== undefined} />
+      <EditFields page={page} refusal={refusal} programSaved={programSaved} />
       <Submit variant="primary">{SESSION_EDIT.submit}</Submit>
-      {/* After the form's own button, which Enter presses. */}
-      <SaveProgram refusal={refusal} saved={programSaved} />
     </form>
   )
 }
 
-/** The request, the Climas, the duration and, under "Mais opções", the
- * Restrições, the similar, the people of "Com" (#650) and the Série na
- * ordem. `open`: the fold comes
- * open, as after a refusal. */
 /** The maximum and the minimum (#540) duration, as the Session asked. */
 function Durations({
   asked,
@@ -121,15 +131,77 @@ function Durations({
   )
 }
 
-function EditFields({
-  page,
-  open,
+/** "Parecido com um filme?", as in Nova Sessão (#971): with the
+ * JavaScript, the Catálogo search and the films taken; before it, the
+ * field of ids (the search would post the edit). */
+function EditSimilar({
+  similar,
+  refused,
+  live,
 }: {
-  page: Exclude<SessionEditPage, string>
-  open: boolean
+  similar: readonly string[] | undefined
+  refused: boolean
+  live: boolean
 }) {
   const { form } = SESSION_EDIT
+  const films = useChosenFilms(similar?.join(','))
+  return (
+    <Disclosure
+      summary={form.searchFold}
+      open={refused || films.chosen.length > 0}
+    >
+      <div className="flex flex-col gap-xl">
+        {live ? (
+          <>
+            <SessionFilmLookup
+              name="buscar"
+              label={form.searchLabel}
+              answer={null}
+              pick={() => '#'}
+              onPick={films.take}
+              keep
+            />
+            <ChosenFilms
+              name="parecido"
+              label={form.similar}
+              empty={form.similarNone}
+              films={films.chosen}
+              onRemove={films.drop}
+              onLabel={films.name}
+            />
+          </>
+        ) : (
+          <TextField
+            name="parecido"
+            label={form.similar}
+            hint={form.similarHint}
+            defaultValue={similar?.join(', ')}
+          />
+        )}
+      </div>
+    </Disclosure>
+  )
+}
+
+type EditFieldsProps = {
+  page: Exclude<SessionEditPage, string>
+  refusal: SessionEditRefusal | undefined
+  programSaved: boolean
+}
+
+/** The request, the same choices as Nova Sessão (#933: the kind, read
+ * only, the Climas, "Ajustar o Painel", the Painel with the tags), the
+ * duration, then the folds in Nova Sessão's order (#971): "Parecido com um
+ * filme?", "Com um diretor ou ator?" (#650), "Mais opções" (the
+ * Restrições and the Série na ordem) and "Salvar como Programa". A fold
+ * comes open when the Session asked it, or a refusal is about it. */
+function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
+  const { form } = SESSION_EDIT
   const asked = page.fields
+  const live = useHydrated()
+  const panel = usePanel(page.sliders, asked.panel, asked.moods, () =>
+    startingTags(asked, page.popularTags),
+  )
   return (
     <>
       <TextField
@@ -138,34 +210,45 @@ function EditFields({
         hint={SESSION_EDIT.wordsHint}
         defaultValue={asked.request}
       />
-      <Moods moods={page.moods} asked={asked} />
+      <RequestChoices
+        kind={page.kind}
+        kindFixed
+        moods={page.moods}
+        chosen={asked.moods}
+        sliders={page.sliders}
+        tags={{ popular: page.popularTags, search: searchTagsFor }}
+        panel={panel}
+        live={live}
+      />
       <Durations asked={asked} />
-      <Disclosure
-        summary={form.details}
-        open={
-          open ||
-          (asked.similar?.length ?? 0) > 0 ||
-          (asked.withPeople?.length ?? 0) > 0 ||
-          asked.onlyOurs !== undefined
-        }
-      >
-        <div className="flex flex-col gap-3xl">
-          <Constraints
-            asked={asked}
-            noMoods={page.noMoods}
-            ours={page.ours}
-            sendHousehold
-          />
-          <TextField
-            name="parecido"
-            label={form.similar}
-            hint={form.similarHint}
-            defaultValue={asked.similar?.join(', ')}
-          />
-          <WithPeople initial={asked.withPeople} />
-          <SeriesOrder asked={asked} />
-        </div>
-      </Disclosure>
+      <div className="flex flex-col gap-sm">
+        <EditSimilar
+          similar={asked.similar}
+          refused={refusal === 'parecido'}
+          live={live}
+        />
+        <WithPeopleFold people={asked.withPeople ?? []} refused={refusal} />
+        <Disclosure
+          summary={form.details}
+          open={
+            (refusal !== undefined &&
+              refusal !== 'parecido' &&
+              refusal !== 'com') ||
+            asked.onlyOurs !== undefined
+          }
+        >
+          <div className="flex flex-col gap-3xl">
+            <Constraints
+              asked={asked}
+              noMoods={page.noMoods}
+              ours={page.ours}
+              sendHousehold
+            />
+            <SeriesOrder asked={asked} />
+          </div>
+        </Disclosure>
+        <SaveProgram refusal={refusal} saved={programSaved} />
+      </div>
     </>
   )
 }

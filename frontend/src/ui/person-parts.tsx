@@ -293,6 +293,17 @@ export function ActionForm({
   )
 }
 
+type RemoveFormProps = {
+  slug: string
+  what: 'stated' | 'report' | 'veto' | 'seen'
+  id: string
+  label: string
+  /** While it asks: its row hides what else it offers. */
+  onAsking?: (asking: boolean) => void
+  /** Whether it may ask now: an edit with changes elsewhere holds it. */
+  mayAsk?: () => boolean
+}
+
 /** "Tirar": takes one item out of her file. With the JavaScript, it asks
  * first, in place (#330): beside "Editar", a slip of the thumb would lose
  * the item. Before it, the post goes at once. */
@@ -303,16 +314,7 @@ export function RemoveForm({
   label,
   onAsking,
   mayAsk = () => true,
-}: {
-  slug: string
-  what: 'stated' | 'report' | 'veto' | 'seen'
-  id: string
-  label: string
-  /** While it asks: its row hides what else it offers. */
-  onAsking?: (asking: boolean) => void
-  /** Whether it may ask now: an edit with changes elsewhere holds it. */
-  mayAsk?: () => boolean
-}) {
+}: RemoveFormProps) {
   const live = useHydrated()
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (
@@ -535,61 +537,6 @@ export function SelectField({
         ))}
       </select>
     </FieldLabel>
-  )
-}
-
-/** A Nota from 1 to 10 as radios, the scale the rating screen and the
- * Feedback use, with "sem Nota" first: ten cells, the chosen one on the
- * orange disc. Posts `n/10`, or nothing. */
-export function RatingField({
-  name,
-  label,
-  defaultValue = '',
-}: {
-  name: string
-  label: string
-  /** `n/10`, or '' for none. */
-  defaultValue?: string
-}) {
-  const cell =
-    'group/rating relative grid h-touch min-w-0 cursor-pointer place-items-center rounded-rail bg-surface-2 font-display text-field-label text-ink tabular-nums has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus'
-  const radio = 'absolute inset-0 m-0 size-full cursor-pointer opacity-0'
-  return (
-    <fieldset className="flex flex-col gap-xs">
-      <legend className="mb-xs font-display text-field-label">{label}</legend>
-      <div className="grid grid-cols-5 gap-0.75">
-        <label className={`${cell} col-span-5 px-lg`}>
-          <input
-            type="radio"
-            name={name}
-            value=""
-            defaultChecked={defaultValue === ''}
-            className={radio}
-          />
-          <span className="rounded-pill px-sm py-0.5 group-has-checked/rating:bg-sticker-orange group-has-checked/rating:text-on-sticker">
-            {PERSON.noRating}
-          </span>
-        </label>
-        {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((n) => (
-          <label key={n} className={cell}>
-            <input
-              type="radio"
-              name={name}
-              value={`${n}/10`}
-              defaultChecked={defaultValue === `${n}/10`}
-              aria-label={n}
-              className={radio}
-            />
-            <span
-              aria-hidden="true"
-              className="grid size-7 place-items-center rounded-round group-has-checked/rating:bg-sticker-orange group-has-checked/rating:text-on-sticker"
-            >
-              {n}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   )
 }
 

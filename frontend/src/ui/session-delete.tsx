@@ -2,6 +2,7 @@ import { useId, useRef } from 'react'
 import { buttonVariants } from './kit/button-variants'
 import { useFetchForm } from './kit/fetch-form'
 import { Icon } from './kit/icon'
+import { mergeClasses } from './kit/class-merge'
 import { MENU_ROW } from './kit/menu-row'
 import { PostFailed } from './kit/status'
 
@@ -21,7 +22,8 @@ export function SessionDelete({
     <>
       <button
         type="button"
-        className={MENU_ROW}
+        // Destructive: danger's red, last in the menu (#934).
+        className={mergeClasses(MENU_ROW, 'text-danger')}
         onClick={() => dialog.current?.showModal()}
       >
         <Icon name="close" />

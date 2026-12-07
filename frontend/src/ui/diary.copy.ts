@@ -1,6 +1,20 @@
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
+import { weekdayDate } from './dates'
 
 const entries = (n: number) => (n === 1 ? '1 entrada' : `${n} entradas`)
+
+/** Where her Nota in force came from, in words (#973): a Session's
+ * Feedback or Cartaz by its day ("da Sessão de sex, 20 nov"), never the
+ * engine's Fonte with a raw id; any other Fonte as it is ("Trakt de
+ * Bruno"). */
+const ratingSource = (source: string): string => {
+  const session = /^(?:Feedback da Sessão|cartaz) (\d{4}-\d{2}-\d{2})/.exec(
+    source,
+  )
+  if (session) return `da Sessão de ${weekdayDate(session[1]!)}`
+  if (source === 'diário') return 'do Diário'
+  return source
+}
 
 export const DIARY = {
   back: 'Meu gosto',
@@ -18,7 +32,11 @@ export const DIARY = {
   otherFilm: 'Outro filme',
   listTitle: 'Suas entradas',
   count: entries,
-  empty: 'Nenhuma entrada ainda. Busque um filme acima para registrar.',
+  /** No entry yet: the Diário is hers to write, so a Nota given in a
+   * Session's Contar como foi is not in it until she registers the film
+   * (#973). */
+  empty:
+    'Nenhuma entrada ainda. A nota que você dá ao contar uma Sessão fica no seu gosto, não aqui: busque o filme acima para registrá-lo no Diário.',
   notices: {
     registrado: 'Filme registrado no Diário.',
     editado: 'Entrada salva.',
@@ -34,10 +52,15 @@ export const DIARY = {
   } satisfies Record<DiaryRefusal, string>,
   /** The form's fields. */
   watched: 'Quando você viu',
-  watchedHint: 'em branco é hoje',
-  watchedKeepHint: 'em branco fica como está',
+  watchedHint: 'dd/mm/aaaa; em branco é hoje',
+  watchedKeepHint: 'dd/mm/aaaa; em branco fica como está',
+  /** The day's own field (#923): the same in every browser. */
+  watchedFormat: 'dd/mm/aaaa',
   forgot: 'Não lembro',
-  rating: 'Nota',
+  noRating: 'sem Nota',
+  /** The Nota she already has of the film, which the form starts from. */
+  currentRating: (rating: number, source: string) =>
+    `Sua Nota atual: ${rating} (${ratingSource(source)}). Ela já vem marcada; mude se quiser.`,
   rewatched: 'Já tinha visto antes',
   writeup: 'Resenha',
   writeupHint: 'opcional, até 20.000 letras',

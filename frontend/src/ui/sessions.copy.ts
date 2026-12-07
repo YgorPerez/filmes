@@ -51,6 +51,8 @@ export const SESSIONS = {
     filters: 'Filtrar Sessões',
     all: 'Todas',
     pending: 'Para contar',
+    /** After Excluir (#936). */
+    deleted: 'Sessão excluída.',
     empty: 'Nenhuma Sessão ainda.',
     emptyLead:
       'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
@@ -64,8 +66,9 @@ export const SESSIONS = {
     /** Her Sessions' Estatísticas (#623). */
     stats: 'Estatísticas',
     toTell: 'para contar',
+    /** Open on the day it was opened: nothing to tell yet (#936). */
+    open: 'aberta',
     told: 'contada',
-    version: (n: number) => `versão ${n}`,
     /** The open Session's films by title, the first three (#272). */
     shelf: (titles: readonly string[], more: number) =>
       more > 0 ? `${titles.join(' · ')} e mais ${more}` : titles.join(' · '),
@@ -88,7 +91,9 @@ export const SESSIONS = {
     editPeople: 'Pessoas',
     editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
-    seenIt: 'Já viram um filme?',
+    /** Before "Contar como foi": "Já viu" to one Presente alone (#966). */
+    seenIt: (solo: boolean) =>
+      solo ? 'Já viu um filme?' : 'Já viram um filme?',
     notices: {
       aberta: 'Sessão aberta.',
       regerada:
@@ -148,6 +153,9 @@ export const SESSIONS = {
     again: 'Pedir filme de novo com essa turma',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
+    /** The film they saw, into her own Diário: telling a Session does not
+     * write one (#973). */
+    diary: 'Registrar no Diário',
     /** The Cartaz's stars and comments on the film they saw (#272). */
     onCartaz: 'No Cartaz:',
     stars: (n: number) => `${n} de 5 ★`,
@@ -170,8 +178,18 @@ export const SESSIONS = {
     title: 'Nova Sessão',
     label: 'Nova Sessão',
     attendees: 'Quem vai assistir?',
-    /** Beside a Presente below the ruler's minimum (#571). */
-    ratingMode: 'avaliar',
+    /** Under the Presentes, before the links to the rating mode of
+     * those below the ruler's minimum (#571, #933). */
+    fewRatings: 'Poucas Notas, a lista acerta menos:',
+    /** Under the Presentes of Nova Sessão (#971): a Pessoa made right
+     * there, by name, and checked. */
+    addPerson: {
+      label: 'Mais alguém?',
+      hint: 'escreva o nome; quem vai entrar no site você acrescenta em Pessoas, com o e-mail',
+      submit: 'Acrescentar',
+      submitting: 'Acrescentando…',
+      added: (name: string) => `Pronto: ${name} vai assistir.`,
+    },
     ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
     ratingModeOwnLabel: 'Avaliar o que já vi',
     rule: 'Regra de escolha',
@@ -187,7 +205,7 @@ export const SESSIONS = {
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
     moods: 'Clima',
-    moodsLead: 'Puxa a ordem, nunca tira um filme.',
+    moodsLead: 'Os filmes do Clima vêm primeiro; nenhum sai da lista.',
     /** The Programas' chips (#402). */
     presets: 'Programas',
     presetsLead:
@@ -311,6 +329,8 @@ export const SESSIONS = {
       others.length > 0
         ? `Você tem a Sessão de hoje com ${andNames(others)} aberta.`
         : 'Você tem a Sessão de hoje aberta.',
+    /** After it, once the Dono presses Recomendar (#933). */
+    todayAsk: 'Continuar nela ou abrir outra?',
     continueToday: 'Continuar nela',
     another: 'Abrir outra',
     searchFold: 'Parecido com um filme?',

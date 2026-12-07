@@ -41,10 +41,8 @@ const reactionOf = (page: Page, name: string) =>
 /** Her Nota of 1 to 10, open in every row (#272). */
 async function rate(page: Page, name: string, n: string) {
   const reaction = reactionOf(page, name)
-  await reaction
-    .getByRole('radiogroup')
-    .getByRole('radio', { name: n, exact: true })
-    .check()
+  // The shared 1–10 scale (#923): each radio is "Nota N".
+  await reaction.getByRole('radio', { name: `Nota ${n}`, exact: true }).check()
 }
 
 /** Her comment, under "comentar". */
@@ -87,6 +85,10 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await rate(page, 'Rosa', '2')
   await snap(page, info, 'feedback-preenchido')
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${first}\\?feito=contada$`))
   // The told Session opens with the tape given back (#272).
@@ -129,24 +131,33 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   await page.goto(`/feedback/${id}`)
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
 
-  // "Usar" takes the film in place: its id goes in the field.
-  const field = page.getByLabel('Título ou ID do IMDb', { exact: false })
+  // The combobox takes the film in place (#924): its title shows, and the
+  // form sends its id.
+  const field = page.getByRole('combobox', { name: /^Título ou ID do IMDb/ })
   await page.getByLabel('Outro filme').check()
   await field.fill('fronteira (2012)')
-  await page.getByRole('button', { name: 'Usar Fronteira II (2012)' }).click()
-  await expect(field).toHaveValue('tt9001903')
+  await page.getByRole('option', { name: /^Fronteira II/ }).click()
+  await expect(page.locator('input[type="hidden"][name="busca"]')).toHaveValue(
+    'tt9001903',
+  )
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
 
   // A comment with no reaction is refused on top, in place, and the
   // Session stays open.
   await commentOn(page, 'Teo', 'dormiu')
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
   await expect(page.getByRole('alert')).toContainText(
     'O comentário vai junto da Nota ou do Relato',
   )
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
   await expect(page.getByLabel('Comentário: Teo')).toHaveValue('dormiu')
-  await expect(field).toHaveValue('tt9001903')
+  await expect(page.locator('input[type="hidden"][name="busca"]')).toHaveValue(
+    'tt9001903',
+  )
   await snap(page, info, 'feedback-recusa')
   expect(await stillOpen(id)).toBe(true)
 
@@ -159,6 +170,10 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
     .check()
   await commentOn(page, 'Iara', 'riu muito')
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=contada$`))
   expect(await stillOpen(id)).toBe(false)
 
@@ -210,6 +225,10 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   await snap(page, info, 'feedback-corrigir')
   await rate(page, 'Você', '6')
   await page.getByRole('button', { name: 'Gravar a correção' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar a correção' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=corrigida$`))
   await expect(page.getByText('Correção gravada')).toBeVisible()
   await snap(page, info, 'sessao-corrigida')
@@ -255,6 +274,7 @@ test.describe('without the JavaScript', () => {
     await loginAsBruno(page)
     await page.goto(`/sessoes/${id}/contar`)
 
+    // No dialog before the JavaScript: the button posts (#936).
     await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
     await expect(page).toHaveURL(
       new RegExp(`/sessoes/${id}/contar\\?erro=filme$`),

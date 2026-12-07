@@ -32,6 +32,8 @@ import {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  // The swipe in progress is kept per Sessão and Presente (#967).
+  localStorage.clear()
 })
 
 const posted = () => {
@@ -794,7 +796,7 @@ it('every film voted and no Perguntas left: only Mudar votos', () => {
   ])
 })
 
-it('films still to vote on after sending lead first, the Perguntas after', () => {
+it('after sending she is done; films that came in later are an optional extra (#939)', () => {
   const films = [
     { ...FILMS[0]!, mine: 'yes' as const },
     { ...FILMS[1]!, mine: null, new: true },
@@ -807,10 +809,12 @@ it('films still to vote on after sending lead first, the Perguntas after', () =>
       questions="/participar/perguntas?x"
     />,
   )
+  expect(screen.getByText(VOTES.after)).toBeTruthy()
+  expect(screen.getByText(PARTICIPATION.arrivedLead(1))).toBeTruthy()
   expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
     'Votar no que chegou',
-    VOTES.revote,
     VOTES.questions,
+    VOTES.revote,
   ])
   expect(screen.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
 })
@@ -822,12 +826,12 @@ it('the page title asks Sim ou não over the cards and says Revise on the recap'
   expect(title()).toBe(VOTES.title)
   // The arrow keys show only where there is a keyboard; both clauses exist.
   expect(screen.getByText(VOTES.hint.touch).className).toContain(
-    'pointer-fine:hidden',
+    'keyboard:hidden',
   )
   // The matcher reads the hint's no-break spaces as spaces.
   expect(
     screen.getByText(VOTES.hint.keys.replaceAll('\u00a0', ' ')).className,
-  ).toContain('pointer-fine:inline')
+  ).toContain('keyboard:inline')
   for (const name of [VOTES.yes, VOTES.no, VOTES.yes])
     await user.click(screen.getByRole('button', { name }))
   expect(title()).toBe(VOTES.review)
@@ -879,6 +883,46 @@ const facts = (text: string) =>
   within(screen.getByRole('article')).getByText(
     (_, el) => el?.tagName === 'P' && el.textContent === text,
   )
+
+it('the card says what the film is about and her first reason; "i" opens the sheet, ↑ stays vi e gostei (#939)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  const card = within(screen.getByRole('article'))
+  expect(
+    card.getByText(
+      'Uma faroleira descobre que a ilha onde vive está afundando.',
+    ),
+  ).toBeTruthy()
+  expect(card.getByText(/^deu 9 de 10 a Fronteira \(2008\)/u)).toBeTruthy()
+  // The buttons say what they answer, in words under the glyphs.
+  expect(screen.getByText(VOTES.like)).toBeTruthy()
+  await user.keyboard('i')
+  expect(sheets()).toHaveLength(1)
+})
+
+it('another Presente’s Votos never swap her cards mid-swipe (#939)', async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(
+    <VoteScreen deck={DECK} search={LINK} home={HOME} />,
+  )
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  expect(screen.getByText(VOTES.of(2, 3))).toBeTruthy()
+  rerender(
+    <VoteScreen
+      deck={{
+        ...DECK,
+        version: DECK.version + 1,
+        films: DECK.films.slice(1).toReversed(),
+      }}
+      search={LINK}
+      home={HOME}
+    />,
+  )
+  expect(
+    screen.getByRole('heading', { name: 'Pequenos Milagres' }),
+  ).toBeTruthy()
+  expect(screen.getByText(VOTES.of(2, 3))).toBeTruthy()
+})
 
 it('a tap on the card opens the full sheet with the public facts and only her own Evidence and Nota prevista', async () => {
   const user = userEvent.setup()
@@ -1283,4 +1327,54 @@ it('mudar opens her Ordem as she left it', async () => {
     '2. O Farol de Areia',
     '3. Pequenos Milagres',
   ])
+})
+
+it('a reload mid-swipe comes back to the card she was on, until she sends (#967)', async () => {
+  const user = userEvent.setup()
+  const draft = 'filmes-votos:s:iara'
+  const deck = () => (
+    <VoteCards deck={DECK} action="/participar/votos?sessao=s" draft={draft} />
+  )
+  const first = render(deck())
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  expect(screen.getByText(VOTES.of(3, 3))).toBeTruthy()
+  first.unmount()
+
+  render(deck())
+  expect(await screen.findByText(VOTES.of(3, 3))).toBeTruthy()
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['nao', 'tt9000601'],
+  ])
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  const form = document.querySelector('form')!
+  form.addEventListener('submit', (e) => e.preventDefault())
+  fireEvent.submit(form)
+  expect(localStorage.getItem(draft)).toBeNull()
+})
+
+it('a draft for other films brings back only the run that still fits (#967)', async () => {
+  const draft = 'filmes-votos:s:iara'
+  localStorage.setItem(
+    draft,
+    JSON.stringify({ tt9000101: 'yes', tt9000701: 'like', gone: 'no' }),
+  )
+  render(
+    <VoteCards deck={DECK} action="/participar/votos?sessao=s" draft={draft} />,
+  )
+  // tt9000601 is second and has no Voto kept: the deck goes on from it.
+  expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
+})
+
+it('her Ordem says its own step, not the recap’s count (#967)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos?sessao=s" />)
+  for (let i = 0; i < 3; i++)
+    await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
+  expect(screen.getByRole('status').textContent).toBe(VOTES.rankSaid)
+  await user.click(screen.getByRole('button', { name: VOTES.rankBack }))
+  expect(screen.getByRole('status').textContent).toBe(VOTES.recap)
 })

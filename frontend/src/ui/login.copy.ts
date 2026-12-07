@@ -2,17 +2,40 @@ import type { LoginRefusal } from '#/content/login-refusal'
 import type { TraktError } from '#/content/trakt-form'
 
 export const LOGIN = {
-  brand: 'filmes',
   title: 'Entrar',
   /** The shelf label over the card: what the site is for, before the
    * visitor has to know anything else. */
   tagline: ['Filme pra hoje', 'Pra sala toda'],
   taglineLabel: 'Filme pra hoje, pra sala toda.',
+  /** Above the card, for whoever arrives without knowing the site
+   * (#921): what it does, a Cartaz to look at, and the three steps. */
+  intro: {
+    lead: 'O filmes escolhe o filme da noite para quem vai assistir junto, e diz por que cada um vai gostar.',
+    picture: 'Um Cartaz com três filmes e o motivo de cada um',
+    films: [
+      // The title the site shows, the Título brasileiro (#972).
+      {
+        title: 'Sal & Ferrugem',
+        why: 'Iara e Teo vão gostar: tem a diretora de As Horas Lentas',
+      },
+      {
+        title: 'Jardim Suspenso',
+        why: 'Está na lista de Teo, e Iara deu 9 a um parecido',
+      },
+      { title: 'Cais 2', why: 'Pra rir, até 2h, e ninguém viu' },
+    ],
+    stepsLabel: 'Como funciona',
+    steps: [
+      'Diga quem vai ver e o clima da noite.',
+      'O filmes monta o Cartaz, com o porquê de cada filme.',
+      'Cada um vota no próprio celular, e sai o filme de hoje.',
+    ],
+  },
   /** What the visitor gets, not the button again. */
   lead: 'Sua lista da noite e as suas Sessões ficam aqui.',
   /** Who gets in: anyone with Google (#497). */
   access:
-    'Qualquer conta Google entra: na primeira vez, o filmes cria a sua Pessoa, ou passa a você a que já tem o seu e-mail.',
+    'Qualquer conta Google entra. Na primeira vez, o filmes abre um espaço para o seu gosto; se alguém já guardava o seu gosto com este e-mail, ele passa a ser seu.',
   google: 'Entrar com Google',
   otherAccount: 'Usar outra conta Google',
   /** Sign-in is off on this server: the quiet way to try it again. */

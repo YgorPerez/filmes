@@ -22,22 +22,37 @@ export const MY_DATA_RESTORE = {
   previewTitle: 'O que entra no seu gosto',
   nothing: 'Nada novo: você já tem tudo o que o pacote traz.',
   fromOther: (from: string) =>
-    `O pacote é de outra conta (a Pessoa "${from}"); o gosto dela entra no seu.`,
+    `O pacote é de outra conta (a Pessoa "${from}"); o gosto dessa Pessoa entra no seu.`,
   kept: (n: number) =>
     n === 1
       ? '1 item que você já tem fica como está.'
       : `${n.toLocaleString('pt-BR')} itens que você já tem ficam como estão.`,
-  ignored: (sessions: number, others: number) =>
-    [
-      sessions > 0
-        ? `${count('Sessão', 'Sessões')(sessions)} do pacote não ${sessions === 1 ? 'volta' : 'voltam'} (têm outras pessoas).`
-        : null,
-      others > 0
-        ? `${others.toLocaleString('pt-BR')} ${others === 1 ? 'arquivo' : 'arquivos'} de outras Pessoas, do Diário, das Listas e de quem você segue não ${others === 1 ? 'volta' : 'voltam'}.`
-        : null,
-    ]
-      .filter((line): line is string => line !== null)
-      .join(' '),
+  /** What stays out, each kind with why (#926): her own Diário and Listas
+   * are counted apart from the other Pessoas' files. */
+  ignored: {
+    title: 'Fica de fora',
+    sessions: (n: number) =>
+      `${count('Sessão', 'Sessões')(n)}: ${n === 1 ? 'tem' : 'têm'} outras pessoas, e o gosto delas não vira o seu.`,
+    people: (n: number) =>
+      `${count('Pessoa de que você cuidava', 'Pessoas de que você cuidava')(n)}: o gosto de cada uma é dela, não seu.`,
+    mine: (diary: number, lists: number) =>
+      `${[
+        diary > 0
+          ? count('entrada do seu Diário', 'entradas do seu Diário')(diary)
+          : null,
+        lists > 0 ? count('Lista sua', 'Listas suas')(lists) : null,
+      ]
+        .filter((part) => part !== null)
+        .join(
+          ' e ',
+        )}: a restauração traz só o gosto. ${diary + lists === 1 ? 'Ela continua' : 'Elas continuam'} no ZIP.`,
+    households: (n: number) =>
+      `${count('arquivo das suas Casas', 'arquivos das suas Casas')(n)}: a Casa é de todos os membros, e quem está nela continua com ela.`,
+    devices: (n: number) =>
+      `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos, Stremio): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
+    social: (n: number) =>
+      `${count('arquivo', 'arquivos')(n)} de quem você segue, Curtidas, Comentários e Bloqueios: ${n === 1 ? 'é' : 'são'} da sua vida pública, que não volta por aqui.`,
+  },
   counts: {
     seen: count('Já visto (com ou sem nota)', 'Já vistos (com ou sem nota)'),
     imports: count('import de outro site', 'imports de outros sites'),
@@ -47,6 +62,8 @@ export const MY_DATA_RESTORE = {
     adjustments: count('Ajuste', 'Ajustes'),
     groupPicks: count('Escolha de grupo', 'Escolhas de grupo'),
     programs: count('Programa', 'Programas'),
+    episodes: count('episódio visto', 'episódios vistos'),
+    favorites: count('Favorito', 'Favoritos'),
   },
   confirm: 'Restaurar',
   restoring: 'Restaurando…',

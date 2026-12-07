@@ -77,16 +77,7 @@ function Problem({ id, children }: { id: string; children: string }) {
   )
 }
 
-export function FilePicker({
-  name,
-  label,
-  accept,
-  extensions,
-  wrongType,
-  copy,
-  error,
-  onPick,
-}: {
+type FilePickerProps = {
   name: string
   label: string
   /** The input's `accept`. */
@@ -101,7 +92,18 @@ export function FilePicker({
   /** The file picked, of the right kind, or null (#645: the CSV mapper
    * reads its header). */
   onPick?: (file: File | null) => void
-}) {
+}
+
+export function FilePicker({
+  name,
+  label,
+  accept,
+  extensions,
+  wrongType,
+  copy,
+  error,
+  onPick,
+}: FilePickerProps) {
   const id = useId()
   const { input, chosen, pick, problem } = usePicked({
     extensions,
@@ -112,9 +114,13 @@ export function FilePicker({
   const problemId = `${id}-problema`
   return (
     <div className="flex flex-col gap-xs">
-      <span id={`${id}-rotulo`} className="font-display text-field-label">
+      <label
+        id={`${id}-rotulo`}
+        htmlFor={`${id}-arquivo`}
+        className="font-display text-field-label"
+      >
         {label}
-      </span>
+      </label>
       <label
         className={`flex min-h-[64px] cursor-pointer items-center gap-md rounded-field border-dashed bg-surface-2 px-lg py-md focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink hover:border-ink ${
           problem
@@ -133,6 +139,7 @@ export function FilePicker({
         </span>
         <input
           ref={input}
+          id={`${id}-arquivo`}
           type="file"
           name={name}
           required

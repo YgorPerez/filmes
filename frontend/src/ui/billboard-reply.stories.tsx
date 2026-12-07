@@ -57,6 +57,17 @@ export const AdditionBoxNotKept: Story = { render: () => <Box kept={false} /> }
 
 export const Bar: Story = {}
 
+/** Nothing marked yet: Enviar is off (#934), and the line says what to
+ * mark. */
+export const BarNothingMarked: Story = {
+  args: { summary: '', ready: false },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', { name: 'Enviar' }),
+    ).toBeDisabled()
+  },
+}
+
 export const BarWithStatus: Story = { args: { message: 'Nada marcado ainda.' } }
 
 export const BarSending: Story = {

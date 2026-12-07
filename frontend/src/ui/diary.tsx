@@ -1,4 +1,4 @@
-import type { FilmCard } from '@filmes/engine'
+import type { CurrentRating, FilmCard } from '@filmes/engine'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
 import { DIARY_PATH, MY_TASTE } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
@@ -33,23 +33,13 @@ const filmTitle = (film: FilmCard) => {
   return film.year === null ? title : `${title} (${film.year})`
 }
 
-/** Her Diário (`DIARY_PATH`, #593): what the last post did, the search
- * that picks the film to register (or the form of the one she picked),
- * then her entries. `diary` is null when the engine cannot run here. */
-export function DiaryScreen({
-  diary,
-  search,
-  picked,
-  editing,
-  notice,
-  refusal,
-  more,
-  onEdit,
-}: {
+type DiaryScreenProps = {
   diary: DiaryPage | null
   search: SearchAnswer | null
   /** The film she picked to register, when the Catálogo has it. */
   picked: FilmCard | null
+  /** Her Nota of the picked film, with its Fonte (#923). */
+  current?: CurrentRating | null
   editing?: string
   notice?: DiaryNotice
   refusal?: DiaryRefusal
@@ -58,7 +48,22 @@ export function DiaryScreen({
   more?: MorePages
   /** Opens an entry's form without leaving the page. */
   onEdit?: (id: string) => void
-}) {
+}
+
+/** Her Diário (`DIARY_PATH`, #593): what the last post did, the search
+ * that picks the film to register (or the form of the one she picked),
+ * then her entries. `diary` is null when the engine cannot run here. */
+export function DiaryScreen({
+  diary,
+  search,
+  picked,
+  current,
+  editing,
+  notice,
+  refusal,
+  more,
+  onEdit,
+}: DiaryScreenProps) {
   return (
     <ImportsFrame back={DIARY.back} backTo={MY_TASTE}>
       <PageHead title={DIARY.title} lead={DIARY.lead} />
@@ -69,7 +74,7 @@ export function DiaryScreen({
       ) : (
         <>
           {picked ? (
-            <Register film={picked} />
+            <Register film={picked} current={current} />
           ) : (
             <CatalogSearch
               action={DIARY_PATH}
@@ -101,7 +106,13 @@ export function DiaryScreen({
 }
 
 /** The form of the film she picked, and the way back to the search. */
-function Register({ film }: { film: FilmCard }) {
+function Register({
+  film,
+  current,
+}: {
+  film: FilmCard
+  current?: CurrentRating | null
+}) {
   const title = filmTitle(film)
   return (
     <div id="registrar" className="scroll-mt-2xl">
@@ -110,7 +121,7 @@ function Register({ film }: { film: FilmCard }) {
         title={DIARY.register(title)}
         lead={DIARY.registerLead}
       >
-        <DiaryEntryForm film={{ id: film.id, title }} />
+        <DiaryEntryForm film={{ id: film.id, title }} current={current} />
         <a
           href={DIARY_PATH}
           className="text-link text-ink-2 underline underline-offset-3"

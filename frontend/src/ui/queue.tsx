@@ -1,5 +1,5 @@
 import { FIELD } from './kit/field'
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { QueueNotice, QueueRefusal } from '#/content/import-action'
 import { importsPath, MY_TASTE, QUEUE_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
@@ -13,8 +13,15 @@ import { Icon } from './kit/icon'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { Alert, Notice, Submit, TextField } from './person-parts'
 import { Button } from './shadcn/button'
+import type { FilmMatch } from '@filmes/engine'
+import { CatalogCombobox } from './catalog-combobox'
+import { filmOptions } from './search-items'
+import { useHydrated } from './kit/fetch-form'
+import { searchFilms } from './kit/film-search'
+import { useSearchCovers } from './kit/search-covers'
 import { FilmTitle } from './kit/film-title'
-import { foundTitle } from './search-items'
+import { filmItem, foundTitle } from './search-items'
+import { SearchResultRow } from './search-result-row'
 
 /** What the last decision did, and on which film (`item`, to take it
  * back, and its `title`). */
@@ -76,19 +83,24 @@ function QueueForm({
  * the link as a last resort, and the reasons to take a film out. What the
  * last decision did names the film, with Desfazer. `queue` is null when
  * the engine cannot run here. `from`, the Pessoa whose import sent her
- * here, takes the back pill to that import ("Importar · Olga", #274). */
+ * here, takes the back pill to that import ("Importar · Olga", #274).
+ * Each card says the Nota the file gave, and whose taste it goes to, "seu"
+ * for `viewer` (#932). */
 export function QueueScreen({
   queue,
   done,
   refusal,
   search,
   from,
+  viewer,
 }: {
   queue: QueuePage | null
   done?: QueueDoneView
   refusal?: QueueRefusal
   search?: QueueSearchView
   from?: string
+  /** The logged-in Pessoa's slug: her taste is "seu gosto" (#932). */
+  viewer?: string
 }) {
   const { feedback, onAnswer } = usePostedFeedback()
   const fromName = from === undefined ? undefined : queue?.names[from]
@@ -110,7 +122,7 @@ export function QueueScreen({
           {!queue ? (
             <Alert>{QUEUE.unavailable}</Alert>
           ) : (
-            <Waiting queue={queue} search={search} />
+            <Waiting queue={queue} search={search} viewer={viewer} />
           )}
         </ImportsFrame>
       </PostAnswers>
@@ -122,9 +134,11 @@ export function QueueScreen({
 function Waiting({
   queue,
   search,
+  viewer,
 }: {
   queue: QueuePage
   search?: QueueSearchView
+  viewer?: string
 }) {
   return (
     <>
@@ -138,6 +152,7 @@ function Waiting({
                 key={item.id}
                 item={item}
                 names={queue.names}
+                viewer={viewer}
                 search={search?.item === item.id ? search.answer : null}
                 first={item.id === firstSuggested(queue)}
               />
@@ -220,14 +235,48 @@ function BlankTape({ title }: { title: string }) {
   )
 }
 
+/** The Nota each file gave the film (#932): "Nota 8 no Letterboxd" when
+ * it is one Pessoa's, else each with her name, "Você" for the viewer. */
+function Ratings({
+  item,
+  names,
+  viewer,
+}: {
+  item: QueueEntry
+  names: Record<string, string>
+  viewer?: string
+}) {
+  if (item.ratings.length === 0) return null
+  const one = item.people.length === 1
+  return (
+    <ul className="flex flex-col font-display text-row-title">
+      {item.ratings.map(({ person, rating, source }) => (
+        <li key={person}>
+          {QUEUE.rating(
+            rating,
+            source,
+            one
+              ? null
+              : person === viewer
+                ? QUEUE.you
+                : (names[person] ?? person),
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Card({
   item,
   names,
+  viewer,
   search,
   first,
 }: {
   item: QueueEntry
   names: Record<string, string>
+  viewer?: string
   search: SearchAnswer | null
   /** The first card with suggestions: its first one is the one orange
    * button (#274). */
@@ -248,8 +297,14 @@ function Card({
               {title}
             </h2>
             <p className="text-meta text-ink-2">{item.reason}</p>
+            <Ratings item={item} names={names} viewer={viewer} />
             <p className="text-meta">
-              {QUEUE.stake(item.people.map((p) => names[p] ?? p))}
+              {QUEUE.stake(
+                item.people
+                  .filter((p) => p !== viewer)
+                  .map((p) => names[p] ?? p),
+                viewer !== undefined && item.people.includes(viewer),
+              )}
             </p>
           </div>
         </div>
@@ -406,6 +461,8 @@ function FindInCatalog({
   title: string
   search: SearchAnswer | null
 }) {
+  const live = useHydrated()
+  if (live) return <LiveFind item={item} title={title} search={search} />
   return (
     <div className="flex flex-col gap-lg">
       <form
@@ -440,9 +497,45 @@ function FindInCatalog({
   )
 }
 
+/** The search with the JavaScript: the Catálogo combobox (#924), then
+ * the film picked with its "É este". */
+function LiveFind({
+  item,
+  title,
+  search,
+}: {
+  item: QueueEntry
+  title: string
+  search: SearchAnswer | null
+}) {
+  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  return (
+    <search
+      aria-label={QUEUE.searchLabel(title)}
+      className="flex flex-col gap-lg"
+    >
+      <CatalogCombobox
+        label={QUEUE.searchField}
+        hint={QUEUE.searchHint}
+        initial={search}
+        initialQuery={search?.query ?? item.name}
+        search={searchFilms}
+        optionsOf={filmOptions}
+        onPick={setPicked}
+      />
+      {picked && (
+        <ul className="flex flex-col">
+          <FoundFilm item={item} film={picked} poster={null} />
+        </ul>
+      )}
+    </search>
+  )
+}
+
 function Found({ item, answer }: { item: QueueEntry; answer: SearchAnswer }) {
+  const films = 'found' in answer ? answer.found.films : []
+  const covers = useSearchCovers(films.map((f) => f.id))
   if ('refused' in answer) return <Alert>{QUEUE.refusals.indisponivel}</Alert>
-  const { films } = answer.found
   if (films.length === 0)
     return <p className="text-meta text-ink-2">{QUEUE.none}</p>
   return (
@@ -451,46 +544,54 @@ function Found({ item, answer }: { item: QueueEntry; answer: SearchAnswer }) {
         {QUEUE.found(answer.query)}
       </p>
       <ul className="flex flex-col">
-        {films.map((film) => {
-          const { title, original } = foundTitle(film)
-          const label = QUEUE.item(title, film.year)
-          const directors = film.directors.join(', ')
-          return (
-            <li
-              key={film.id}
-              className="flex items-center justify-between gap-md border-rule py-sm not-first:border-t"
-            >
-              <span className="flex min-w-0 flex-col">
-                <FilmTitle
-                  title={title}
-                  year={film.year}
-                  original={original}
-                  titleClassName="font-display text-row-title"
-                />
-                {directors && (
-                  <span className="text-meta text-ink-2">{directors}</span>
-                )}
-              </span>
-              <QueueForm action="confirmar" id={item.id} className="shrink-0">
-                {(busy) => (
-                  <>
-                    <input type="hidden" name="filme" value={film.id} />
-                    <Button
-                      type="submit"
-                      variant="option"
-                      disabled={busy}
-                      aria-label={QUEUE.pickLabel(label, directors || null)}
-                    >
-                      {busy ? QUEUE.busy.confirm : QUEUE.pick}
-                    </Button>
-                  </>
-                )}
-              </QueueForm>
-            </li>
-          )
-        })}
+        {films.map((film) => (
+          <FoundFilm
+            key={film.id}
+            item={item}
+            film={film}
+            poster={covers[film.id] ?? null}
+          />
+        ))}
       </ul>
     </div>
+  )
+}
+
+/** A film found, with "É este". */
+function FoundFilm({
+  item,
+  film,
+  poster,
+}: {
+  item: QueueEntry
+  film: FilmMatch
+  poster: string | null
+}) {
+  const covers = useSearchCovers(poster === null ? [film.id] : [])
+  const label = QUEUE.item(foundTitle(film).title, film.year)
+  const directors = film.directors.join(', ')
+  return (
+    <li className="flex items-center justify-between gap-md border-rule py-sm not-first:border-t">
+      <SearchResultRow
+        item={filmItem(film)}
+        poster={poster ?? covers[film.id] ?? null}
+      />
+      <QueueForm action="confirmar" id={item.id} className="shrink-0">
+        {(busy) => (
+          <>
+            <input type="hidden" name="filme" value={film.id} />
+            <Button
+              type="submit"
+              variant="option"
+              disabled={busy}
+              aria-label={QUEUE.pickLabel(label, directors || null)}
+            >
+              {busy ? QUEUE.busy.confirm : QUEUE.pick}
+            </Button>
+          </>
+        )}
+      </QueueForm>
+    </li>
   )
 }
 
@@ -535,21 +636,33 @@ function Discard({ id, title }: { id: string; title: string }) {
       {(busy) => (
         <>
           <span className="font-display text-field-label">{QUEUE.discard}</span>
-          <span className="flex flex-wrap gap-xs">
-            {QUEUE.reasons.map(({ value, label }) => (
-              <Button
+          <p className="text-meta text-ink-2">{QUEUE.discardLead}</p>
+          <ul className="flex flex-col gap-sm">
+            {QUEUE.reasons.map(({ value, label, hint }) => (
+              <li
                 key={value}
-                type="submit"
-                name="motivo"
-                value={value}
-                variant="option"
-                disabled={busy}
-                aria-label={QUEUE.reasonLabel(label, title)}
+                className="flex flex-wrap items-center gap-x-md gap-y-2xs"
               >
-                {busy ? QUEUE.busy.discard : label}
-              </Button>
+                <Button
+                  type="submit"
+                  name="motivo"
+                  value={value}
+                  variant="option"
+                  disabled={busy}
+                  aria-label={QUEUE.reasonLabel(label, title)}
+                  aria-describedby={`${id}-${value === 'ignorar' ? 'ignorar' : 'nao-filme'}`}
+                >
+                  {busy ? QUEUE.busy.discard : label}
+                </Button>
+                <span
+                  id={`${id}-${value === 'ignorar' ? 'ignorar' : 'nao-filme'}`}
+                  className="min-w-0 flex-1 basis-48 text-meta text-ink-2"
+                >
+                  {hint}
+                </span>
+              </li>
             ))}
-          </span>
+          </ul>
         </>
       )}
     </QueueForm>

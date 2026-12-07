@@ -133,6 +133,8 @@ import { asksRequest } from '../sessions/ask-request.ts'
 import { removedStrip, type BillboardRemoved } from './removed.ts'
 import { readPresets } from '../recommendation/presets.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
+import { storedNominations } from '../sessions/nominations.ts'
+import { nominatedBy } from '../recommendation/nomination.ts'
 
 /** The person colours of the design (`person-1` to `person-6`), by the
  * Presente's order. */
@@ -616,16 +618,16 @@ const requestWho = (
     : `Vocês ${IN_WORDS[people.length] ?? people.length}`
 }
 
-/** The reading of the request (`_pedido`). The duration reads as its
- * Restrição's label ("até 2h"), as the Sessions list and Contar say it
- * (#272). */
-const requestOf = (
+/** The shelf label's parts that the Session's context gives: the
+ * duration as its Restrição's label ("até 2h"), the Nota mínima (asked,
+ * or `floor` when the request asked none; null leaves it out), the
+ * Climas and the other Restrições the Dono asked for. The Cartaz and the
+ * Link da Sessão say the request with it, the same words (#939). */
+export const requestLabelParts = (
   front: YamlMapping,
-  people: ReadonlyArray<BillboardPerson>,
-  minRating: number,
-): BillboardRequest => {
+  floor: string | null,
+): string[] => {
   const context = front.get('context')
-  const who = requestWho(people)
   const parts: string[] = []
   const max = get(context, 'max_duration')
   if (max !== undefined && pyTruthy(max))
@@ -643,17 +645,31 @@ const requestOf = (
   )
   // A Nota mínima asked (#648) says itself where the floor would.
   const asked = stored.find((item) => item.name === 'min_rating')
-  parts.push(
-    asked
-      ? (askedConstraintLabel(asked) ?? '')
-      : `nota ${numberText(minRating)}+ no IMDb`,
-  )
+  const rating = asked ? askedConstraintLabel(asked) : floor
+  if (rating !== null) parts.push(rating ?? '')
   parts.push(...texts(get(context, 'moods')))
   for (const item of stored) {
     if (item === asked) continue
     const label = askedConstraintLabel(item)
     if (label) parts.push(label)
   }
+  return parts
+}
+
+/** The reading of the request (`_pedido`). The duration reads as its
+ * Restrição's label ("até 2h"), as the Sessions list and Contar say it
+ * (#272). */
+const requestOf = (
+  front: YamlMapping,
+  people: ReadonlyArray<BillboardPerson>,
+  minRating: number,
+): BillboardRequest => {
+  const context = front.get('context')
+  const who = requestWho(people)
+  const parts = requestLabelParts(
+    front,
+    `nota ${numberText(minRating)}+ no IMDb`,
+  )
   const rule = front.get('rule')
   const name = get(rule, 'name')
   if (name === 'average') parts.push('pela média')
@@ -669,7 +685,9 @@ const requestOf = (
     additions: additionsOf(front),
     who,
     parts,
-    unseen: stored.some((item) => item.name === 'unseen'),
+    unseen: mappings(get(context, 'constraints')).some(
+      (item) => (yamlToJson(item) as StoredConstraint).name === 'unseen',
+    ),
   }
 }
 
@@ -923,6 +941,27 @@ const sectionsOf = (
     films: run.films,
   }))
 }
+
+/** The saved "indicado por Teo" (#506) as whoever looks reads it: her own
+ * Indicação says "indicado por você" (#935). A card with no saved line,
+ * or whose nominators do not include her, stays as saved. */
+const yoursNominated = (
+  card: Card,
+  who: ReadonlyArray<string> | undefined,
+  names: ReadonlyMap<string, string>,
+  owner: string | null,
+): Card =>
+  card.nomination === undefined ||
+  who === undefined ||
+  owner === null ||
+  !who.includes(owner)
+    ? card
+    : {
+        ...card,
+        nomination: `indicado por ${listText(
+          who.map((p) => (p === owner ? 'você' : (names.get(p) ?? p))),
+        )}`,
+      }
 
 /** Tonight's film (#398) with its Motivo, the title of its section among
  * `sections`. */
@@ -1211,9 +1250,10 @@ export const billboardModel = (
         )
         const people = billboardPeople(attendees, names, owner)
         const notes = notesOf(front)
+        const nominators = nominatedBy(storedNominations(front))
         const cards: Card[] = []
         for (const film of films) {
-          const card = yield* filmCard(db, {
+          const made = yield* filmCard(db, {
             id,
             film: viewers === undefined ? film : visibleTo(film, visible),
             listed,
@@ -1221,6 +1261,12 @@ export const billboardModel = (
             feedback,
             relayedByYou,
           })
+          const card = yoursNominated(
+            made,
+            nominators.get(film.id),
+            names,
+            owner,
+          )
           const note = notes.get(film.id)
           cards.push(note === undefined ? card : { ...card, notes: note })
         }
@@ -1255,7 +1301,10 @@ export const billboardModel = (
           request: requestOf(front, people, weights.catalog.min_imdb_rating),
           dropped: droppedOf(front, people, owner),
           ...(shortfall !== undefined && {
-            shortfall: shortfallText(shortfall),
+            shortfall: shortfallText(
+              shortfall,
+              storedKind(front.get('context')) === 'show' ? 'show' : 'film',
+            ),
           }),
           ...warningsOf(front),
           ...(removed.length > 0 && { removed }),

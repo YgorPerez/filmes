@@ -87,12 +87,22 @@ it('says the link expired, or that the film is not known yet', () => {
     <QuickReaction {...props} view={{ state: 'expired' }} />,
   )
   expect(screen.getByRole('heading').textContent).toBe(QUICK_REACTION.expired)
-  rerender(<QuickReaction {...props} view={{ state: 'noFilm', tell: null }} />)
-  expect(screen.getByRole('heading').textContent).toBe(QUICK_REACTION.noFilm)
   rerender(
     <QuickReaction
       {...props}
-      view={{ state: 'noFilm', tell: '/sessoes/s/contar' }}
+      view={{ state: 'noFilm', tell: null, link: '/participar?sessao=s' }}
+    />,
+  )
+  expect(screen.getByRole('heading').textContent).toBe(QUICK_REACTION.noFilm)
+  expect(
+    screen
+      .getByRole('link', { name: QUICK_REACTION.toLink })
+      .getAttribute('href'),
+  ).toBe('/participar?sessao=s')
+  rerender(
+    <QuickReaction
+      {...props}
+      view={{ state: 'noFilm', tell: '/sessoes/s/contar', link: null }}
     />,
   )
   expect(

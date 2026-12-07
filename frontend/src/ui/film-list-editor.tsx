@@ -5,7 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type DragEvent,
+  type PointerEvent,
 } from 'react'
 import {
   dropped,
@@ -23,6 +23,7 @@ import { useHydrated } from './kit/fetch-form'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { Icon } from './kit/icon'
+import { useBeforeUnload } from './kit/leave-guard'
 import { Option } from './kit/option'
 import { PageHead } from './kit/page-head'
 import { Alert, Notice } from './kit/status'
@@ -37,7 +38,9 @@ import { Button } from './shadcn/button'
 // order, each with her note. The whole Lista is one plain form that
 // `/lista/salvar` saves as it stands (`listEdit`).
 //
-// With the JavaScript, the order changes in place: a film is dragged, or
+// With the JavaScript, the order changes in place: a film is dragged by its
+// handle with a finger or the mouse (pointer events: touch never fires the
+// HTML5 drag and drop, #925), or
 // moved by its arrows, which the keyboard reaches and which keep the focus
 // on the film moved; "Tirar" takes it out, and the Catálogo search puts a
 // film at the end; a line read aloud says each change, and nothing is
@@ -50,7 +53,9 @@ import { Button } from './shadcn/button'
 // in a row: the films and the notes are in the state, and the form posts
 // them from hidden fields, so a note typed in a row scrolled away is kept
 // and saved. A drag near the top or the bottom of the window scrolls it,
-// and the rows that come into view take the drop.
+// and the rows that come into view take the drop. While there are changes
+// not saved, Salvar and the warning stay at the bottom of the screen
+// (#925), so a long Lista is not left unsaved.
 
 const itemsOf = (list: FilmListJson): EditorItem[] =>
   list.items.map((i) => ({
@@ -69,29 +74,71 @@ const ONE_COLUMN: GridColumns = [{ from: 0, count: 1 }]
 /** A row's height before it is measured: the title, the note, the buttons. */
 const ROW_HEIGHT = 200
 
-/** How close to the window's edge a drag scrolls it, and by how much a
- * `dragover` (a few each second), in px. */
+/** How close to the window's edge a drag scrolls it, and by how much each
+ * frame, in px. */
 const EDGE = 80
-const STEP = 24
+const STEP = 8
 
-/** While a film is dragged, a drag near the window's top or bottom scrolls
- * it, for the rows past the screen to come in; and the drag that ends
- * after its row left the page (it fires no `dragend`) is over at the next
- * move of the mouse. */
-function useDragScroll(dragging: boolean, stop: () => void) {
-  const onMove = useEffectEvent(stop)
+/** Where the dragged film goes for a pointer at `y`: past every other film
+ * whose middle is above it. Only the rows near the screen are on the page,
+ * and every film before the first of them is above. */
+function placeAt(dragged: number, y: number) {
+  const rows = [
+    ...document.querySelectorAll<HTMLElement>('[data-list-index]'),
+  ].map((row) => ({ row, index: Number(row.dataset.listIndex) }))
+  if (rows.length === 0) return dragged
+  const first = Math.min(...rows.map((r) => r.index))
+  const before = first - (dragged < first ? 1 : 0)
+  return (
+    before +
+    rows.filter(({ row, index }) => {
+      if (index === dragged) return false
+      const box = row.getBoundingClientRect()
+      return box.top + box.height / 2 < y
+    }).length
+  )
+}
+
+/** While a film is dragged by the pointer, its moves place it, a pointer
+ * near the window's top or bottom scrolls it for the rows past the screen
+ * to come in, and lifting the finger (or the mouse button) ends the drag.
+ * The listeners are on the window: the row may leave the page on the way. */
+function usePointerDrag(
+  dragging: boolean,
+  over: (y: number) => void,
+  end: () => void,
+) {
+  const onOver = useEffectEvent(over)
+  const onEnd = useEffectEvent(end)
   useEffect(() => {
     if (!dragging) return
-    const over = (e: globalThis.DragEvent) => {
-      if (e.clientY < EDGE) window.scrollBy(0, -STEP)
-      else if (e.clientY > window.innerHeight - EDGE) window.scrollBy(0, STEP)
+    let y: number | null = null
+    let frame = 0
+    const scroll = () => {
+      if (y !== null) {
+        const by = y < EDGE ? -STEP : y > window.innerHeight - EDGE ? STEP : 0
+        if (by !== 0) {
+          window.scrollBy(0, by)
+          onOver(y)
+        }
+      }
+      frame = requestAnimationFrame(scroll)
     }
-    window.addEventListener('dragover', over)
-    const move = () => onMove()
-    window.addEventListener('mousemove', move)
+    frame = requestAnimationFrame(scroll)
+    const move = (e: globalThis.PointerEvent) => {
+      e.preventDefault()
+      y = e.clientY
+      onOver(e.clientY)
+    }
+    const up = () => onEnd()
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
     return () => {
-      window.removeEventListener('dragover', over)
-      window.removeEventListener('mousemove', move)
+      cancelAnimationFrame(frame)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
     }
   }, [dragging])
 }
@@ -106,6 +153,9 @@ type EditorProps = {
   search: SearchAnswer | null
   done?: ListDone
   refusal?: ListRefusal
+  /** Whether there are changes not saved, for the route's leave question
+   * (#968). */
+  onUnsaved?: (unsaved: boolean) => void
 }
 
 /** The editor of `list`: a save that comes back with the Lista changed
@@ -115,11 +165,15 @@ export function FilmListEditor({ list, ...props }: EditorProps) {
   return <Editor key={revision} initial={list} {...props} />
 }
 
+/** The Catálogo search's field, which is not part of the Lista. */
+const SEARCH_FIELD = 'buscar'
+
 function Editor({
   initial,
   search,
   done,
   refusal,
+  onUnsaved,
 }: Omit<EditorProps, 'list'> & { initial: FilmListJson }) {
   const text = LIST_EDITOR
   const live = useHydrated()
@@ -127,11 +181,19 @@ function Editor({
   const [items, setItems] = useState(() => itemsOf(initial))
   const [ranked, setRanked] = useState(initial.ranked)
   const [dirty, setDirty] = useState(false)
+  // Leaving with changes not saved asks first (#968); the page's own posts
+  // (Salvar, Excluir) do not.
+  const sent = useRef(false)
+  useBeforeUnload(dirty, sent)
+  const markDirty = () => {
+    setDirty(true)
+    onUnsaved?.(true)
+  }
   const [said, say] = useState('')
-  // The film dragged, by its id: its row may leave the page on the way.
+  // The film dragged, by its id (its row may leave the page on the way),
+  // and where it was when the drag started.
   const [dragged, setDragged] = useState<string | null>(null)
-  const [stopDrag] = useState(() => () => setDragged(null))
-  useDragScroll(dragged !== null, stopDrag)
+  const dragFrom = useRef(0)
   // Where the focus goes once a move or "Tirar" is on screen: after the
   // render that shows it, and once.
   const focusAfter = useRef<(() => HTMLElement | null) | null>(null)
@@ -144,7 +206,7 @@ function Editor({
 
   const change = (next: EditorItem[]) => {
     setItems(next)
-    setDirty(true)
+    markDirty()
   }
 
   /** Moves the film at `index` and keeps the focus on it: on the same
@@ -187,16 +249,28 @@ function Editor({
     say(text.films.added(label))
   }
 
-  const drop = (to: number) => {
+  /** The pointer at `y` while a film is dragged: it moves to its place. */
+  const dragOver = (y: number) => {
     const from = items.findIndex((i) => i.film === dragged)
-    setDragged(null)
-    const item = items[from]
-    if (!item) return
-    const next = dropped(items, from, to)
-    if (next.indexOf(item) === from) return
-    change(next)
-    say(text.films.moved(nameOf(item), next.indexOf(item) + 1, next.length))
+    if (from < 0) return
+    const to = placeAt(from, y)
+    if (to === from) return
+    change(dropped(items, from, to))
   }
+
+  /** The drag is over: the move is said once, and the focus stays on the
+   * film, on its arrows as after a move by them. */
+  const dragEnd = () => {
+    const place = items.findIndex((i) => i.film === dragged)
+    setDragged(null)
+    const item = items[place]
+    if (!item || place === dragFrom.current) return
+    focusAfter.current = () =>
+      document.getElementById(buttonId(item.film, place === 0 ? 'down' : 'up'))
+    say(text.films.moved(nameOf(item), place + 1, items.length))
+  }
+
+  usePointerDrag(dragged !== null, dragOver, dragEnd)
 
   return (
     <ImportsFrame back={text.back} backTo={MY_LISTS}>
@@ -218,8 +292,20 @@ function Editor({
         method="post"
         action={LIST_ACTIONS.save}
         className="flex flex-col gap-3xl"
-        onSubmit={() => setDirty(false)}
-        onChange={() => setDirty(true)}
+        onSubmit={() => {
+          sent.current = true
+          onUnsaved?.(false)
+        }}
+        onChange={(event) => {
+          // Typing a search changes nothing of the Lista.
+          if (
+            !(
+              event.target instanceof HTMLInputElement &&
+              event.target.name === SEARCH_FIELD
+            )
+          )
+            markDirty()
+        }}
       >
         {/* Enter in a field: the form's first button, which saves, or
             searches when the search field holds new text. */}
@@ -267,9 +353,10 @@ function Editor({
                   }
                   onMove={(by) => move(index, by)}
                   onRemove={() => remove(index)}
-                  onDragStart={() => setDragged(item.film)}
-                  onDragEnd={stopDrag}
-                  onDrop={() => drop(index)}
+                  onDragStart={() => {
+                    dragFrom.current = index
+                    setDragged(item.film)
+                  }}
                 />
               )}
             />
@@ -296,19 +383,14 @@ function Editor({
             {text.add.title}
           </h2>
           <SessionFilmLookup
-            name="buscar"
+            name={SEARCH_FIELD}
             label={text.add.label}
             answer={search}
             onPick={add}
             pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
           />
         </section>
-        <div className="flex flex-wrap items-center gap-md">
-          <Button type="submit">{text.save}</Button>
-          {dirty && (
-            <span className="text-meta text-ink-2">{text.unsaved}</span>
-          )}
-        </div>
+        <SaveBar dirty={dirty} />
       </form>
       <details className="flex flex-col gap-md border-t border-rule pt-xl">
         <summary className="min-h-touch cursor-pointer content-center text-ink-2 underline underline-offset-3">
@@ -317,6 +399,10 @@ function Editor({
         <form
           method="post"
           action={LIST_ACTIONS.remove}
+          onSubmit={() => {
+            sent.current = true
+            onUnsaved?.(false)
+          }}
           className="flex flex-col items-start gap-md pt-md"
         >
           <p className="text-ink-2">{text.remove.lead}</p>
@@ -330,16 +416,37 @@ function Editor({
   )
 }
 
-/** The title, the description, numbered and who sees it. */
-function Details({
-  list,
-  ranked,
-  onRanked,
-}: {
+/** Salvar: while there are changes not saved, a bar at the bottom of the
+ * screen with the warning (#925); once saved, a plain button at the end. */
+function SaveBar({ dirty }: { dirty: boolean }) {
+  const text = LIST_EDITOR
+  return (
+    <div
+      data-action-bar={dirty ? '' : undefined}
+      className={
+        dirty
+          ? 'sticky bottom-0 z-10 flex flex-wrap items-center gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe'
+          : 'flex flex-wrap items-center gap-md'
+      }
+    >
+      <Button type="submit">{text.save}</Button>
+      {dirty && (
+        <span role="status" className="text-meta text-ink-2">
+          {text.unsaved}
+        </span>
+      )}
+    </div>
+  )
+}
+
+type DetailsProps = {
   list: FilmListJson
   ranked: boolean
   onRanked: (ranked: boolean) => void
-}) {
+}
+
+/** The title, the description, numbered and who sees it. */
+function Details({ list, ranked, onRanked }: DetailsProps) {
   const { fields } = LIST_EDITOR
   return (
     <div className="flex flex-col gap-xl">
@@ -417,8 +524,6 @@ function Row({
   onMove,
   onRemove,
   onDragStart,
-  onDragEnd,
-  onDrop,
 }: {
   item: EditorItem
   index: number
@@ -430,8 +535,6 @@ function Row({
   onMove: (by: -1 | 1) => void
   onRemove: () => void
   onDragStart: () => void
-  onDragEnd: () => void
-  onDrop: () => void
 }) {
   const { films } = LIST_EDITOR
   const name = nameOf(item)
@@ -443,36 +546,25 @@ function Row({
           act()
         }
       : undefined
-  const over = (e: DragEvent) => {
+  const grab = (e: PointerEvent) => {
+    // The main button of a mouse; a finger or a pen always.
+    if (e.pointerType === 'mouse' && e.button !== 0) return
     e.preventDefault()
-    e.dataTransfer.dropEffect = 'move'
+    onDragStart()
   }
   return (
     <div
-      className={`flex flex-col gap-sm border-t border-rule py-lg ${dragging ? 'opacity-50' : ''}`}
-      onDragOver={live ? over : undefined}
-      onDrop={
-        live
-          ? (e) => {
-              e.preventDefault()
-              onDrop()
-            }
-          : undefined
-      }
+      data-list-index={index}
+      className={`flex flex-col gap-sm border-t border-rule py-lg ${dragging ? 'bg-surface' : ''}`}
     >
       {!live && <input type="hidden" name="filme" value={item.film} />}
       <div className="flex items-start gap-sm">
         {live && (
           <span
-            draggable
             aria-hidden="true"
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = 'move'
-              e.dataTransfer.setData('text/plain', item.film)
-              onDragStart()
-            }}
-            onDragEnd={onDragEnd}
-            className="grid min-h-touch min-w-touch cursor-grab place-items-center text-ink-2"
+            data-drag-handle=""
+            onPointerDown={grab}
+            className="grid min-h-touch min-w-touch cursor-grab touch-none place-items-center text-ink-2 select-none"
           >
             <Icon name="grip" className="size-[18px]" />
           </span>

@@ -46,9 +46,10 @@ test('a film Bruno rated: the credits link to their pages, and his Nota', async 
     page.getByRole('link', { name: 'Helena Prado' }),
   ).toHaveAttribute('href', '/nome/Q9000001')
   await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
-  await expect(
-    page.getByRole('list', { name: 'Por que' }).getByRole('listitem').first(),
-  ).toContainText('já viu')
+  // #930: a film he saw has the neutral title, and "já viu" is not a line.
+  const known = page.getByRole('list', { name: 'O que o filmes sabe' })
+  await expect(known.getByRole('listitem').first()).toBeVisible()
+  await expect(known).not.toContainText('já viu')
   await snap(page, info, 'filme')
 })
 
@@ -62,7 +63,7 @@ test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
   ).toBeVisible()
 })
 
-test('Bruno rates a film from its page, and Meu gosto → Notas has it', async ({
+test('Bruno wants a film from its page, rates it in one tap, and Meu gosto → Notas has it', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
@@ -70,17 +71,25 @@ test('Bruno rates a film from its page, and Meu gosto → Notas has it', async (
   // Porão Escuro: a film Bruno never saw.
   await page.goto('/filme/tt9001801')
 
+  // #970: a film he has not met opens with "Quero ver"; once on his list,
+  // with a new Sessão like it.
+  const you = page.getByRole('region', { name: 'Você e este filme' })
+  await you.getByRole('button', { name: 'Quero ver' }).click()
+  await expect(page.getByRole('status')).toHaveText('Na sua lista para ver.')
+  await expect(
+    you.getByRole('link', { name: 'Nova Sessão parecida com este' }).first(),
+  ).toBeVisible()
+
   const actions = page.getByRole('region', {
     name: 'O que fazer com este filme',
   })
-  await actions.getByLabel(/Sua nota/).selectOption('7')
-  await actions.getByRole('button', { name: 'Dar nota' }).click()
+  await actions.getByRole('button', { name: 'Nota 7', exact: true }).click()
 
   await expect(page.getByRole('status')).toHaveText('Nota gravada.')
   await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
   await expect(
-    actions.getByRole('button', { name: 'Mudar nota' }),
-  ).toBeVisible()
+    actions.getByRole('button', { name: 'Nota 7', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await snap(page, info, 'filme-com-nota')
 
   await page.goto('/meu-gosto/notas?buscar=Porão Escuro')

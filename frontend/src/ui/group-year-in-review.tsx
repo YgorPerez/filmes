@@ -6,7 +6,10 @@ import type {
 import { householdPath } from '#/content/household-form'
 import { groupStatsPath } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
-import type { GroupYearInReviewPage } from '#/platform/group-year-in-review'
+import type {
+  GroupYearInReviewPage,
+  GroupYearInReviewSoon,
+} from '#/platform/group-year-in-review'
 import { shortDate } from './dates'
 import { membersOf, nameIn, type Member } from './group-members'
 import { Bets, Chosen } from './group-stats'
@@ -19,6 +22,7 @@ import { Avatar } from './kit/person'
 import { Slip } from './kit/slip'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './kit/status'
+import { ReviewSoon } from './year-in-review'
 
 // The Retrospectiva of a Casa or a group (#625, map #586), at
 // `/casas/<slug>/retrospectiva/<ano>` and
@@ -36,6 +40,40 @@ export type GroupReviewTarget =
   | { readonly household: string }
   | { readonly people: readonly string[] }
 
+/** The Casa's name, when the review is a Casa's: the page's, else the
+ * slug asked. */
+function householdNameOf(
+  target: GroupReviewTarget,
+  page: GroupYearInReviewPage | GroupYearInReviewSoon | null,
+) {
+  if (!('household' in target)) return null
+  if (page === null) return target.household
+  const name = 'soon' in page ? page.household : page.review.household?.name
+  return name ?? target.household
+}
+
+/** What the page holds under its head: why there is no review yet, or
+ * the review. */
+function ReviewBody({
+  page,
+  members,
+  household,
+  year,
+}: {
+  page: GroupYearInReviewPage | GroupYearInReviewSoon | null
+  members: readonly Member[]
+  household: string | null
+  year: number
+}) {
+  const names = members.map((m) => m.name)
+  if (page === null) return <Alert>{COPY.unavailable}</Alert>
+  if ('soon' in page)
+    return <ReviewSoon text={COPY.soon(household, names, year)} />
+  if (page.review.sessions === 0)
+    return <p className="text-ink-2">{COPY.empty(household, names, year)}</p>
+  return <Story review={page.review} covers={page.covers} members={members} />
+}
+
 export function GroupYearInReviewScreen({
   target,
   year,
@@ -43,18 +81,16 @@ export function GroupYearInReviewScreen({
 }: {
   target: GroupReviewTarget
   year: number
-  /** Null when the engine cannot run here. */
-  page: GroupYearInReviewPage | null
+  /** `soon` for a year not offered yet (#927); null when the engine cannot
+   * run here. */
+  page: GroupYearInReviewPage | GroupYearInReviewSoon | null
 }) {
   const slugs = 'people' in target ? target.people : []
   const members = membersOf(
     page?.people ?? slugs.map((slug) => ({ slug, name: slug })),
   )
   const names = members.map((m) => m.name)
-  const household =
-    'household' in target
-      ? (page?.review.household?.name ?? target.household)
-      : null
+  const household = householdNameOf(target, page)
   return (
     <ImportsFrame
       back={household === null ? COPY.backToGroup : COPY.backToHousehold}
@@ -68,26 +104,23 @@ export function GroupYearInReviewScreen({
         title={COPY.title(household, names, year)}
         lead={COPY.lead(household, names, year)}
       />
-      {page === null ? (
-        <Alert>{COPY.unavailable}</Alert>
-      ) : page.review.sessions === 0 ? (
-        <p className="text-ink-2">{COPY.empty(household, names, year)}</p>
-      ) : (
-        <Story review={page.review} covers={page.covers} members={members} />
-      )}
+      <ReviewBody
+        page={page}
+        members={members}
+        household={household}
+        year={year}
+      />
     </ImportsFrame>
   )
 }
 
-function Story({
-  review,
-  covers,
-  members,
-}: {
+type StoryProps = {
   review: GroupYearInReview
   covers: Covers
   members: readonly Member[]
-}) {
+}
+
+function Story({ review, covers, members }: StoryProps) {
   const name = nameIn(members)
   return (
     <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2xl">

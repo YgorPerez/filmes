@@ -23,7 +23,7 @@ export const FullYear: Story = {
     ).toBeVisible()
     await expect(canvas.queryByRole('region', { name: 'Sessões' })).toBeNull()
     await expect(
-      canvas.getByRole('link', { name: '← Estatísticas' }),
+      canvas.getByRole('link', { name: 'Estatísticas' }),
     ).toHaveAttribute('href', '/u/bruno/estatisticas?ano=2025')
   },
 }

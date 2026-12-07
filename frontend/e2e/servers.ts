@@ -18,7 +18,16 @@ export const E2E_FILES = readdirSync(import.meta.dirname)
 
 /** The first port; the stand-in Google takes the next one by default, and
  * the files' servers the ones after it. */
-export const BASE_PORT = Number(process.env.E2E_PORT ?? 4512)
+const BASE_PORT = Number(process.env.E2E_PORT ?? 4512)
+
+/** The stand-in Google's port (`fake-google.ts`). */
+export const GOOGLE_PORT = Number(process.env.E2E_GOOGLE_PORT ?? BASE_PORT + 1)
+
+/** A push endpoint on the stand-in Google, which takes every push with a
+ * 201: the servers have a VAPID key, so a stored subscription may get an
+ * Aviso, and no test reaches the network. */
+export const localPushEndpoint = (name: string) =>
+  `http://localhost:${GOOGLE_PORT}/push/${name}`
 
 /** Where one e2e file's server listens and what it reads and writes. */
 export interface E2EServer {

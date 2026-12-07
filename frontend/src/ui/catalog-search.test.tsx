@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-// The Catálogo search card (#128): a plain GET form to the page itself,
-// and the answer with the IDs to copy or to "Usar".
+// The Catálogo search of the forms that post (#128): with the JavaScript,
+// the Catálogo combobox (#924); before it, the field, the button and the
+// answer, never a raw id.
 import { cleanup, render, screen, within } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { FeedbackPage } from '#/platform/feedback'
@@ -9,7 +11,10 @@ import { CATALOG_SEARCH } from './catalog-search.copy'
 import { FeedbackScreen } from './feedback'
 import { NewSession } from './new-session'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  document.body.innerHTML = ''
+})
 
 const FOUND: SearchAnswer = {
   query: 'fronteira',
@@ -114,7 +119,7 @@ it('puts the film lookup in the same form as the request', () => {
     name: 'Nova Sessão',
   }) as HTMLFormElement
   const lookup = screen.getByRole('region', { name: CATALOG_SEARCH.title })
-  const search = within(lookup).getByRole('searchbox') as HTMLInputElement
+  const search = within(lookup).getByRole('combobox') as HTMLInputElement
 
   // With the JavaScript in, the search runs as the Dono types: no button.
   expect(search.form).toBe(form)
@@ -124,33 +129,44 @@ it('puts the film lookup in the same form as the request', () => {
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-it('shows each kind with its IDs, and "Usar" only on films', () => {
+it('offers the films in the shared row, with no id', () => {
   showFeedback(FOUND)
 
-  expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe(
-    'fronteira',
+  const box = screen.getByRole('combobox') as HTMLInputElement
+  expect(box.value).toBe('fronteira')
+  const list = screen.getByRole('listbox')
+  const options = within(list).getAllByRole('option')
+  expect(options).toHaveLength(2)
+  expect(options[0]?.textContent).toContain('Rui Tavares · 40.000 votos')
+  expect(options[1]?.textContent).toContain('Fronteira II')
+  expect(list.textContent).not.toMatch(/tt\d+|Q\d+/u)
+})
+
+/** The Contar as the server sends it, before the JavaScript. */
+const plainFeedback = (search: SearchAnswer) => {
+  document.body.innerHTML = renderToString(
+    <FeedbackScreen session={PAGE.id} page={PAGE} search={search} />,
   )
-  expect(screen.getByRole('status').textContent).toBe(
-    CATALOG_SEARCH.results('fronteira'),
-  )
+}
+
+it('before the JavaScript, shows each kind with no id, "Usar" only on films', () => {
+  plainFeedback(FOUND)
+
   const films = screen.getByRole('heading', { name: 'Filmes' })
     .nextElementSibling as HTMLElement
-  expect(within(films).getByText('Fronteira (2008)')).toBeTruthy()
-  expect(within(films).getByText('tt9000401')).toBeTruthy()
-  expect(within(films).getByText('Rui Tavares · 40.000 votos')).toBeTruthy()
+  expect(films.textContent).toContain('Rui Tavares · 40.000 votos')
   expect(within(films).getByText('Fronteira II')).toBeTruthy()
-  // With the JavaScript in, "Usar" takes the film in place: a button.
-  expect(screen.getAllByRole('button', { name: /^Usar/ })).toHaveLength(2)
+  expect(screen.getAllByRole('link', { name: /^Usar/ })).toHaveLength(2)
   expect(
     screen.getByText('direção, elenco · 2 filmes · Pequenos Milagres (2019)'),
   ).toBeTruthy()
-  expect(screen.getByText('Q9001903')).toBeTruthy()
   expect(screen.getByText('série · 1 filme · Fronteira (2008)')).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Gêneros' })).toBeNull()
+  expect(document.body.textContent).not.toMatch(/tt\d{7}|Q\d{7}/u)
 })
 
 it('links each show to its page (#529)', () => {
-  showFeedback(FOUND)
+  plainFeedback(FOUND)
 
   const shows = screen.getByRole('heading', {
     name: CATALOG_SEARCH.groups.shows,
@@ -174,10 +190,12 @@ it('says when nothing matched, and why there is no answer', () => {
     },
   }
   showFeedback(empty)
-  expect(screen.getByRole('status').textContent).toBe(CATALOG_SEARCH.none)
+  expect(screen.getByText(CATALOG_SEARCH.none).getAttribute('role')).toBe(
+    'status',
+  )
 
   cleanup()
-  showFeedback({ query: 'é', refused: 'curta' })
+  plainFeedback({ query: 'é', refused: 'curta' })
   expect(screen.getByRole('alert').textContent).toContain(
     CATALOG_SEARCH.refusals.curta,
   )

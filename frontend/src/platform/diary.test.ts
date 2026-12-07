@@ -91,6 +91,9 @@ it('reads "não lembro" as no date, an empty date as today, and no Nota as none'
     page: 2,
   })
   expect(fields({ data: '', nota: '' }).watched).toBeUndefined()
+  // The form's own field says the day as dd/mm/aaaa (#923).
+  expect(fields({ data: '18/11/2026' }).watched).toBe('2026-11-18')
+  expect(fields({ data: '1/2/2026' }).watched).toBe('2026-02-01')
 })
 
 it('reads a removal by its id', () => {
@@ -105,7 +108,8 @@ it('refuses a form it cannot read', () => {
   const refused: Record<string, string>[] = [
     {},
     { acao: 'registrar', filme: 'Q42' },
-    { acao: 'registrar', filme: 'tt9000101', data: '18/11/2026' },
+    { acao: 'registrar', filme: 'tt9000101', data: '31/02/2026' },
+    { acao: 'registrar', filme: 'tt9000101', data: '2026/11/18' },
     { acao: 'registrar', filme: 'tt9000101', nota: '11/10' },
     { acao: 'registrar', filme: 'tt9000101', nota: '7.5/10' },
     { acao: 'editar', id: '../teo' },

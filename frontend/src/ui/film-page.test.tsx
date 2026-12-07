@@ -6,6 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import type { FilmPage } from '@filmes/engine'
 import { FilmScreen, UnknownFilm } from './film-page'
+import { FILM_ACTIONS } from './film-actions.copy'
 import { FILM_PAGE } from './film-page.copy'
 import { EMPTY_DETAILS } from './film-details.fixture'
 import {
@@ -67,6 +68,53 @@ it('lists the viewer’s Nota, Vetos and Declarados', () => {
   expect(within(you).getByText(/odiei o final/)).toBeTruthy()
 })
 
+// #930: her Letterboxd's tags and review are not sentences she said.
+it('says her Letterboxd tags as tags and her review as her text', () => {
+  render(<FilmScreen page={FILM_PAGE_RATED} />)
+  const you = within(screen.getByRole('region', { name: FILM_PAGE.you }))
+  expect(you.getByText('Você marcou com as tags cinema e chuva')).toBeTruthy()
+  expect(you.queryByText(/tag:/)).toBeNull()
+  const review = within(you.getByRole('region', { name: FILM_PAGE.review }))
+  expect(
+    review.getByText('Lindo, triste e lento. Vi duas vezes, "de novo".')
+      .tagName,
+  ).toBe('BLOCKQUOTE')
+  expect(you.queryByText(/“Lindo/)).toBeNull()
+})
+
+// #930: "Por que você vai gostar" only while the list reads as that.
+it('titles the Evidência neutrally on a seen film or one whose top line weighs against', () => {
+  render(<FilmScreen page={FILM_PAGE_RATED} />)
+  expect(screen.getByRole('list', { name: FILM_PAGE.whyNeutral })).toBeTruthy()
+  cleanup()
+  const against: FilmPage = {
+    ...FILM_PAGE_SAMPLE,
+    viewer: {
+      ...FILM_PAGE_SAMPLE.viewer!,
+      lines: [
+        {
+          strength: 'moderate',
+          text: 'deu 3 de 10 a Cais (2010), da mesma série',
+          source: 'Letterboxd do Bruno',
+          against: true,
+        },
+      ],
+    },
+  }
+  render(<FilmScreen page={against} />)
+  expect(screen.getByRole('list', { name: FILM_PAGE.whyNeutral })).toBeTruthy()
+  expect(screen.queryByText(FILM_PAGE.why)).toBeNull()
+})
+
+it('puts her part right under the synopsis, in one column (#930)', () => {
+  render(<FilmScreen page={FILM_PAGE_SAMPLE} />)
+  const you = screen.getByRole('region', { name: FILM_PAGE.you })
+  const details = screen.getByRole('heading', { name: 'Ficha técnica' })
+  expect(
+    you.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
 it('says when the viewer only saw the film, with no lines', () => {
   const page: FilmPage = {
     ...FILM_PAGE_RATED,
@@ -123,7 +171,7 @@ it('has "Registrar no diário" for the film and the friends who watched it', () 
   render(<FilmScreen page={FILM_PAGE_SAMPLE} friends={FRIENDS_WATCHED} />)
   const you = screen.getByRole('region', { name: FILM_PAGE.you })
   expect(
-    within(you).getByRole('link', { name: FILM_PAGE.logDiary }),
+    within(you).getByRole('link', { name: FILM_ACTIONS.logDiary }),
   ).toHaveProperty(
     'href',
     expect.stringContaining(`/diario?filme=${FILM_PAGE_SAMPLE.id}`),

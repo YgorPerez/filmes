@@ -216,6 +216,7 @@ export const MyTaste: Story = {
     start: {
       setup: {
         ratings: 30,
+        needed: 20,
         fewRatings: false,
         steps: STEPS.map((step) => ({
           step,
@@ -254,10 +255,19 @@ export const MyTasteWithKeepers: Story = {
     ...MyTaste.args,
     page: { ...OWN, keepers: [{ person: 'vera', name: 'Vera' }] },
     spot: 'cuidam',
+    tab: 'conta',
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('Vera')).toBeVisible()
   },
+}
+
+export const MyTasteData: Story = {
+  args: { ...MyTaste.args, tab: 'dados' },
+}
+
+export const MyTasteAccount: Story = {
+  args: { ...MyTaste.args, tab: 'conta' },
 }
 
 export const MyTasteWithTrakt: Story = {

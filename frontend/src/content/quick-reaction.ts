@@ -1,5 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { setResponseHeaders } from '@tanstack/react-start/server'
+import {
+  getRequest,
+  setResponseHeaders,
+  setResponseStatus,
+} from '@tanstack/react-start/server'
 import { sessionLinkHeaders } from './session-link-address'
 
 // The Como foi page's server function (#581): the link, checked, with the
@@ -15,5 +19,14 @@ export const readQuickReaction = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appQuickReactionPage } = await import('#/platform/quick-reaction')
-    return appQuickReactionPage(data)
+    const view = await appQuickReactionPage(data)
+    // A refused or expired key is gone for good: 410, with the same page
+    // (#939). Only the page's own load sets the status; a server
+    // function's serialized answer has none of its own.
+    if (
+      view.state === 'expired' &&
+      new URL(getRequest().url).pathname.startsWith('/como-foi/')
+    )
+      setResponseStatus(410)
+    return view
   })

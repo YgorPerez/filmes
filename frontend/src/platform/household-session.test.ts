@@ -16,6 +16,7 @@ import {
 import { parseSessionRequest } from '#/content/session-request'
 import { Notes } from './notes'
 import {
+  householdDraft,
   newSessionDraft,
   requestOptions,
   sessionList,
@@ -151,6 +152,23 @@ it('"Sem Casa" takes the Casa away, and a Casa she is not in leaves the form', a
   })
 })
 
+it('opens Nova Sessão filled from a Casa of hers by its address, as the chip does (#973)', async () => {
+  const sessions = sessionsFromEngine(
+    await engineWithDefaults(useFixture()),
+    'bruno',
+  )
+  const draft = await householdDraft(sessions, 'bruno', 'casa-do-bruno')
+  expect(draft?.fields).toMatchObject({
+    attendees: ['bruno', 'iara', 'teo'],
+    moods: ['leve'],
+    maxDuration: 120,
+    noSad: true,
+    household: 'casa-do-bruno',
+  })
+  // A Casa she is not in opens the form empty.
+  expect(await householdDraft(sessions, 'bruno', 'outra-casa')).toBeNull()
+})
+
 describe('a Casa’s chip on Nova Sessão, more', () => {
   it('"Ler" reads "lá em casa" as the Casa: its members join, the sentence wins', async () => {
     const sessions = sessionsFromEngine(
@@ -191,6 +209,8 @@ describe('a Casa’s chip on Nova Sessão, more', () => {
       ['usar-casa', 'casa-do-bruno'],
     ])
     expect(location).toBe('/sessoes/nova?erro=indisponivel')
+    // By its address, the form opens empty.
+    expect(await householdDraft(broken, 'bruno', 'casa-do-bruno')).toBeNull()
     log.mockRestore()
   })
 })

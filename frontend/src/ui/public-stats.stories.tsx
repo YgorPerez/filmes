@@ -19,7 +19,7 @@ export const AllTime: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('412')).toBeVisible()
-    await expect(canvas.getByRole('link', { name: '← Bruno' })).toHaveAttribute(
+    await expect(canvas.getByRole('link', { name: 'Bruno' })).toHaveAttribute(
       'href',
       '/u/bruno',
     )

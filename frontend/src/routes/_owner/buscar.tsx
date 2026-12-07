@@ -8,6 +8,7 @@ export const Route = createFileRoute('/_owner/buscar')({
   validateSearch: (search) => ({ q: searchParam(search.q) }),
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: async ({ deps }) => ({ answer: await searchFor(deps.q, 'all') }),
+  staticData: { ownSearch: true },
   component: SearchRoute,
 })
 

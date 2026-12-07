@@ -15,6 +15,9 @@ test('a director’s films link to their pages, with Bruno’s Nota', async ({
     page.getByRole('heading', { level: 1, name: 'Helena Prado' }),
   ).toBeVisible()
   await expect(page).toHaveTitle('Helena Prado · filmes')
+  await expect(
+    page.getByRole('link', { name: 'Nova Sessão com Helena Prado' }),
+  ).toHaveAttribute('href', '/sessoes/nova?com=Q9000001')
   const directing = page.getByRole('region', { name: 'Direção' })
   await expect(directing.getByRole('link').first()).toHaveText('Sal e Ferrugem')
   await expect(

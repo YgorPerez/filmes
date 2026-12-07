@@ -21,8 +21,9 @@ export const postNominate: SendNominate = (form) =>
     .catch(() => null)
     .then((answer) => answer ?? { error: 'indisponivel' })
 
-/** The reply to a nomination of `title`, in words. */
-function said(title: string, answer: NominateAnswer): string {
+/** The reply to a nomination of `title`, in words: the Galeria's and the
+ * Cartaz's sheet (#935). */
+export function nominationReply(title: string, answer: NominateAnswer): string {
   if ('nominated' in answer) return GALLERY.nominated[answer.nominated](title)
   if ('refused' in answer) return GALLERY.nominateRefused(answer.refused)
   return GALLERY.nominateFailures[answer.error]
@@ -38,7 +39,7 @@ export function useNominations(send: SendNominate | undefined) {
       const form = new FormData()
       form.append('sessao', session)
       form.append('filme', film.id)
-      setReply(said(film.title, await send(form)))
+      setReply(nominationReply(film.title, await send(form)))
     },
   }
 }

@@ -1,4 +1,4 @@
-// The Lançamentos page (#641): Nos cinemas and Chegando by week, then by
+// The Lançamentos page (#641): Nos cinemas and Chegando by date, then by
 // Nota prevista; empty; and without TMDB.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
@@ -11,6 +11,8 @@ import {
 
 const meta = {
   component: Releases,
+  // Each link and button a finger can hit (#922).
+  parameters: { tapTargets: true },
   args: { page: RELEASES_BOTH, order: 'data' },
 } satisfies Meta<typeof Releases>
 

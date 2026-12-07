@@ -9,17 +9,23 @@ import {
 import { readHomeShelves } from '#/content/shelves'
 import { isStremioAnswer, type StremioAnswer } from '#/content/stremio'
 import { readStremioQuestions } from '#/content/stremio-page'
+import { nameSearch, readProblemParam } from '#/content/person-action'
 import { Home } from '#/ui/home'
+import { GuideName } from '#/ui/person-name'
 import { StremioReminder } from '#/ui/stremio'
 
 export const Route = createFileRoute('/_owner/')({
   // What a Pergunta do Stremio's answer did (#698), and what the last
   // marking of a show did (#520).
+  // And what the guide's name form did (#926).
   validateSearch: (
     search: Record<string, unknown>,
-  ): ShowSearch & { stremio?: StremioAnswer } => ({
+  ): ShowSearch & { stremio?: StremioAnswer } & ReturnType<
+      typeof nameSearch
+    > => ({
     ...showSearch(search),
     stremio: isStremioAnswer(search.stremio) ? search.stremio : undefined,
+    ...nameSearch(search),
   }),
   // The shelves are not awaited: the counter renders first, and they
   // stream in when the engine has ranked them (#654).
@@ -36,9 +42,19 @@ export const Route = createFileRoute('/_owner/')({
 
 function HomePage() {
   const { home, stremio, shows, shelves } = Route.useLoaderData()
+  const { owner } = Route.useRouteContext()
   const search = Route.useSearch()
   return (
     <Home
+      name={
+        <GuideName
+          slug={owner.person}
+          name={owner.name}
+          notice={search.feito}
+          refusal={search.erro}
+          problem={readProblemParam(search.campo)}
+        />
+      }
       home={home}
       shelves={shelves}
       shows={shows}

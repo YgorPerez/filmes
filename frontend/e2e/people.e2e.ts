@@ -41,16 +41,16 @@ async function addForm(page: Page, region: string, summary: string) {
   return area.getByRole('form', { name: summary })
 }
 
-/** The target's field (#273): a search by name, then "Usar" on the
- * result that is `pick`. */
+/** The target's field (#273): the Catálogo combobox (#924), a search by
+ * name, then the option that is `pick`. */
 async function target(
   form: ReturnType<Page['getByRole']>,
   label: RegExp,
   query: string,
   pick: RegExp,
 ) {
-  await form.getByRole('searchbox', { name: label }).fill(query)
-  await form.getByRole('button', { name: pick }).first().click()
+  await form.getByRole('combobox', { name: label }).fill(query)
+  await form.getByRole('option', { name: pick }).first().click()
 }
 
 /** Opens "Afinar", where the Ajustes, Declarados and Relatos are. */
@@ -77,7 +77,7 @@ async function addTwoVetoes(page: Page) {
   // A Veto to a genre found by its name (#273), and one to a tag group.
   let form = await addForm(page, 'Vetos', 'Acrescentar Veto')
   await form.getByLabel('O Veto, como foi dito').fill('nunca vê terror')
-  await target(form, /^Diga o quê/, 'terror', /^Usar Terror/)
+  await target(form, /^Diga o quê/, 'terror', /^Terror/)
   await form.getByRole('button', { name: 'Gravar' }).click()
   // Said inside the ficha that posted it, under her name.
   await expect(section(page, 'Vetos').getByRole('status')).toHaveText(
@@ -110,7 +110,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   // A Declarado about an entity, a Relato, a Já visto with a Nota.
   let form = await addForm(page, 'Declarados', 'Acrescentar Declarado')
   await form.getByLabel('O que foi dito').fill('adoro os filmes dela')
-  await target(form, /^Sobre o quê/, 'sofia rangel', /^Usar Sofia Rangel/)
+  await target(form, /^Sobre o quê/, 'sofia rangel', /^Sofia Rangel/)
   await form.getByLabel('Reação').selectOption({ label: 'ama' })
   await form.getByRole('button', { name: 'Gravar' }).click()
   // The target in words, its name a link; "específico" is gone (#274).
@@ -124,10 +124,10 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   await expect(section(page, 'Relatos')).toContainText('odeia filme lento')
 
   form = await addForm(page, 'Já vistos', 'Acrescentar Já visto')
-  await target(form, /^Filme/, 'casa cheia', /^Usar Casa Cheia/)
+  await target(form, /^Filme/, 'casa cheia', /^Casa Cheia/)
   await form
-    .getByRole('group', { name: 'Nota' })
-    .getByRole('radio', { name: '8', exact: true })
+    .getByRole('group', { name: 'Nota de 1 a 10' })
+    .getByRole('radio', { name: 'Nota 8', exact: true })
     .check()
   await form.getByRole('button', { name: 'Gravar' }).click()
   await expect(section(page, 'Já vistos')).toContainText('Casa Cheia')
@@ -142,7 +142,7 @@ async function editSeen(page: Page, info: TestInfo) {
   const form = seen.getByRole('form', { name: 'Editar Casa Cheia' })
   await expect(form).toContainText('Editando o Já visto')
   await snap(page, info, 'pessoa-editando')
-  await form.getByRole('radio', { name: '9', exact: true }).check()
+  await form.getByRole('radio', { name: 'Nota 9', exact: true }).check()
   await form.getByRole('button', { name: 'Gravar' }).click()
   await expect(seen.getByRole('status')).toHaveText('Editado')
   await expect(seen).toContainText('nota 9')
@@ -289,7 +289,7 @@ test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
       name: /Notas de Bruno e de Quim/,
     }),
   ).toBeAttached()
-  await expect(section(page, 'As duas adoram')).toContainText('Ponte Aérea')
+  await expect(section(page, 'Adorados em comum')).toContainText('Ponte Aérea')
   await snap(page, info, 'comparar')
   const same = await page.goto('/pessoas/bruno/comparar/bruno')
   expect(same?.status()).toBe(404)

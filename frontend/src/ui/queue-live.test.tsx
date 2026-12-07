@@ -11,7 +11,13 @@ import {
   useLoaderData,
   useSearch,
 } from '@tanstack/react-router'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { queueSearch } from '#/content/queue-search'
@@ -32,6 +38,7 @@ const QUEUE_PAGE: QueuePage = {
       year: 2001,
       reason: 'nem o Wikidata nem o TMDB acharam o filme',
       people: ['quim'],
+      ratings: [{ person: 'quim', rating: 7, source: 'Letterboxd' }],
       candidates: [
         {
           tmdb: '9102',
@@ -215,10 +222,11 @@ it('finds the film by its Brazilian title in the Catálogo search (#479)', () =>
       }}
     />,
   )
+  expect(screen.getByText('The Godfather')).toBeTruthy()
+  fireEvent.click(screen.getByRole('option', { name: /^O Poderoso Chefão/ }))
   expect(
     screen.getByRole('button', {
       name: QUEUE.pickLabel('O Poderoso Chefão (1972)', 'Francis Ford Coppola'),
     }),
   ).toBeTruthy()
-  expect(screen.getByText('The Godfather')).toBeTruthy()
 })

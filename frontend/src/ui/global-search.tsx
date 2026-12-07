@@ -19,7 +19,8 @@ import {
   type SearchItem,
 } from './search-items'
 import { SEARCH } from './search.copy'
-import { FilmTitle } from './kit/film-title'
+import { useSearchCovers } from './kit/search-covers'
+import { SearchResultRow } from './search-result-row'
 
 // The search box of the top bar (#476), on every Dono page. Before the
 // JavaScript, a GET form to `/buscar?q=`. With it, a combobox (ARIA 1.2,
@@ -144,7 +145,7 @@ export function GlobalSearch({
       action="/buscar"
       role="search"
       aria-label={SEARCH.label}
-      className="relative min-w-0 flex-1 min-[900px]:ml-auto min-[900px]:max-w-[280px]"
+      className="relative min-w-0 flex-1 min-[900px]:ml-auto min-[900px]:max-w-[360px]"
     >
       <span className="pointer-events-none absolute top-1/2 left-md -translate-y-1/2 text-case-ink-2">
         <Icon name="search" className="size-[18px]" />
@@ -193,8 +194,10 @@ export function GlobalSearch({
   )
 }
 
+/** Under the box, on its left edge and its width (#921: it opened to the
+ * left of it); on a phone, the bar's width under the bar. */
 const POPUP =
-  'absolute inset-x-0 top-[calc(100%+6px)] z-20 min-[900px]:left-auto min-[900px]:w-[360px] overflow-hidden rounded-card border border-rule bg-surface text-ink max-[899px]:fixed max-[899px]:inset-x-2xl max-[899px]:top-[60px]'
+  'absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-card border border-rule bg-surface text-ink max-[899px]:fixed max-[899px]:inset-x-2xl max-[899px]:top-[60px]'
 
 /** What opens under the box: the suggestions, or, with `clear`, the
  * recent ones under a title with "Limpar". The mouse down keeps the focus
@@ -247,6 +250,9 @@ function Options({
   go: (item: SearchItem) => void
   className?: string
 }) {
+  const covers = useSearchCovers(
+    options.filter((o) => o.film).map((o) => o.key),
+  )
   return (
     <ul
       id={id}
@@ -267,19 +273,11 @@ function Options({
           onKeyDown={(event) => {
             if (event.key === 'Enter') go(option)
           }}
-          className={`flex min-h-touch cursor-pointer flex-col justify-center gap-0.5 border-rule px-lg py-sm not-first:border-t hover:bg-surface-2 ${
+          className={`flex min-h-touch cursor-pointer items-center border-rule px-lg py-sm not-first:border-t hover:bg-surface-2 ${
             index === active ? 'bg-surface-2' : ''
           }`}
         >
-          <FilmTitle
-            title={option.title}
-            year={option.year}
-            original={option.original}
-            titleClassName="font-semibold"
-          />
-          {option.meta !== '' && (
-            <span className="text-meta text-ink-2">{option.meta}</span>
-          )}
+          <SearchResultRow item={option} poster={covers[option.key] ?? null} />
         </li>
       ))}
     </ul>

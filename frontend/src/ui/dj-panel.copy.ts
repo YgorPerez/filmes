@@ -4,12 +4,16 @@
 export const DJ_PANEL = {
   title: 'Painel',
   lead: 'Empurra a ordem, nunca tira um filme.',
-  moods: 'Clima',
+  /** The button by the Clima chips that opens the Painel (#933). */
+  adjust: 'Ajustar o Painel',
   /** The mark under the default step. */
   defaultStep: 'padrão',
-  /** The summary line when everything is at its default. */
-  allDefault: 'Tudo no padrão',
+  /** Beside "Ajustar o Painel", and on the Cartaz's line, when everything
+   * is at its default. */
+  allDefault: 'tudo no padrão',
   /** What the summary line does, for the screen reader. */
   open: (summary: string) => `Painel: ${summary}. Abrir o Painel`,
+  /** The line itself: "Painel: Até 1979" (#966). */
+  summary: (summary: string) => `Painel: ${summary}`,
   done: 'Pronto',
 } as const

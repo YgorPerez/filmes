@@ -12,6 +12,7 @@ import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { useFetchForm } from './kit/fetch-form'
+import { Slip } from './kit/slip'
 import { Alert, Notice } from './kit/status'
 import { Button } from './shadcn/button'
 import { STREMIO, STREMIO_ANSWERS, STREMIO_DONE } from './stremio.copy'
@@ -233,34 +234,24 @@ function PlainForm({
   )
 }
 
+type StremioSectionProps = {
+  slug: string
+  panel: StremioPanel | null
+  answer?: StremioAnswer
+}
+
 /** Her Stremio ficha on her page: whether she is connected, the link
  * right after connecting, "Conectar ao Stremio" or a new link and
  * "Desconectar", the Trakt help, and her questions. `panel` null: the
  * engine cannot run here, no ficha. */
-export function StremioSection({
-  slug,
-  panel,
-  answer,
-}: {
-  slug: string
-  panel: StremioPanel | null
-  answer?: StremioAnswer
-}) {
+export function StremioSection({ slug, panel, answer }: StremioSectionProps) {
   if (panel === null) return null
   const year =
     panel.since === null ? undefined : Number(panel.since.slice(0, 4))
   return (
-    <section
-      id="stremio"
-      aria-labelledby="stremio-titulo"
-      className="flex scroll-mt-2xl flex-col gap-xl rounded-card border border-rule bg-surface p-xl"
-    >
-      <div className="flex flex-col gap-xs">
-        <h2 id="stremio-titulo" className="font-display text-title">
-          {STREMIO.title}
-        </h2>
-        <p className="text-meta text-ink-2">{STREMIO.lead}</p>
-      </div>
+    // The stub of every slip of Meu gosto (#926); its id is the page's
+    // `#stremio`.
+    <Slip id="stremio" title={STREMIO.title} lead={STREMIO.lead}>
       <Answer answer={answer} />
       {panel.editable ? (
         <>
@@ -305,6 +296,6 @@ export function StremioSection({
       ) : (
         <p className="text-ink-2">{STREMIO.otherOwner}</p>
       )}
-    </section>
+    </Slip>
   )
 }

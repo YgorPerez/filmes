@@ -67,14 +67,16 @@ test('a Presente opens her signed link and gives her Nota in one tap', async ({
       expect.objectContaining({ person, rating: 8 }),
     ])
 
-    // A tampered key is refused.
+    // A tampered key is refused: gone for good, 410 with the same page
+    // (#939).
     const tampered = new URL(link)
     const key = tampered.searchParams.get('chave')!
     tampered.searchParams.set(
       'chave',
       `${key.slice(0, -1)}${key.endsWith('A') ? 'B' : 'A'}`,
     )
-    await her.goto(tampered.href)
+    const refused = await her.goto(tampered.href)
+    expect(refused?.status()).toBe(410)
     await expect(
       her.getByRole('heading', { name: 'Este link expirou' }),
     ).toBeVisible()

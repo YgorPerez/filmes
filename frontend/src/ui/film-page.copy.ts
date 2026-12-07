@@ -1,4 +1,11 @@
 // The words of the film page (#472).
+
+/** "a", "a e b", "a, b e c". */
+const andList = (items: readonly string[]) =>
+  items.length <= 1
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
+
 export const FILM_PAGE = {
   series: (name: string) => `Série: ${name}`,
   distinctions: 'Prêmios e listas',
@@ -13,11 +20,20 @@ export const FILM_PAGE = {
   watchlist: (source: string) => `Na sua lista para ver · ${source}`,
   veto: (text: string, target: string) => `Seu Veto: “${text}” (${target})`,
   statement: (text: string) => `Você disse: “${text}”`,
+  /** The tags her Letterboxd brought (#930): never "Você disse: tag: …". */
+  tags: (tags: readonly string[]) =>
+    `Você marcou com ${tags.length === 1 ? 'a tag' : 'as tags'} ${andList(tags)}`,
+  /** Her review from the Letterboxd (#930), shown as her text, without
+   * quotes around it. */
+  review: 'Sua resenha',
   predicted: (value: string, raters: number) =>
     `Nota prevista para você: ${value} · pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
   why: 'Por que você vai gostar',
-  logDiary: 'Registrar no diário',
+  /** The same list, on a film she saw or whose strongest line weighs
+   * against it (#930). */
+  whyNeutral: 'O que o filmes sabe',
   withoutFact: 'Nenhum fato seu sobre este filme ainda.',
+  withoutFactShow: 'Nenhum fato seu sobre esta série ainda.',
   unavailable:
     'Esta página não abriu agora: o site teve um problema, e ele ficou registrado. Tente de novo em instantes.',
   unknown: {

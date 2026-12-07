@@ -1,12 +1,15 @@
 import type { StreamingService } from '@filmes/engine'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { householdActionPath } from '#/content/household-form'
 import type { HouseholdServices } from '#/platform/households'
 import { SERVICES } from './household-services.copy'
 import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
+import { FoldSection } from './kit/fold-section'
 import { PostForm } from './kit/post-form'
+import { asHeld } from './service-ids'
+import { ServiceLogo } from './service-logo'
 
 // A Casa's Serviços (#494), on its page between "Quem está" and the bottom
 // folds: the streaming services it has, which Só o que temos reads. The
@@ -15,6 +18,8 @@ import { PostForm } from './kit/post-form'
 // them. One form posts every marked one (`acao=servicos`, `servico` per
 // id), and "dados: JustWatch" goes wherever its data shows. Without the
 // list, the Casa's own are there to take out, and nothing to put in.
+// Folded by default (#938): a Casa sets them once, and its summary names
+// the ones it has; it opens when its form came back.
 
 /** How many of the list are toggles; the rest are found by name. */
 const COMMON_SERVICES = 12
@@ -49,16 +54,7 @@ function Toggle({
           onChange={(e) => onChange(e.target.checked)}
           className="size-5 shrink-0 accent-ink"
         />
-        {service.logo !== null && (
-          <img
-            src={service.logo}
-            alt=""
-            loading="lazy"
-            width={32}
-            height={32}
-            className="size-8 shrink-0 rounded-case border border-rule object-cover"
-          />
-        )}
+        <ServiceLogo name={name} logo={service.logo} />
         <span className="min-w-0 font-display text-control text-ink">
           {name}
         </span>
@@ -162,35 +158,47 @@ function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
   )
 }
 
-export function HouseholdServicesSection({
-  household,
-  services,
-}: {
+/** The fold's summary: the Casa's services, or that it has none. */
+const summaryOf = (services: HouseholdServices) =>
+  services.chosen.length === 0
+    ? SERVICES.none
+    : services.chosen
+        .map((s) => s.name ?? SERVICES.unknownName(s.id))
+        .join(', ')
+
+type HouseholdServicesSectionProps = {
   /** The Casa's slug. */
   household: string
   services: HouseholdServices
-}) {
-  const heading = useId()
+  /** Open from the start: its form came back. */
+  open?: boolean
+}
+
+export function HouseholdServicesSection({
+  household,
+  services,
+  open = false,
+}: HouseholdServicesSectionProps) {
   const { picked, toggle } = usePicked(services)
-  const offered = services.offered
+  // A service TMDB lists under another id shows under the Casa's (#938).
+  const held = new Set(services.chosen.map((s) => s.id))
+  const offered =
+    services.offered === null ? null : asHeld(services.offered, held)
   const common = offered?.slice(0, COMMON_SERVICES) ?? []
   const rest = offered?.slice(COMMON_SERVICES) ?? []
   // The Casa's that the list does not give (or all, without it).
   const listed = new Set(offered?.map((s) => s.id))
   const unlisted = services.chosen.filter((s) => !listed.has(s.id))
   return (
-    <section
-      aria-labelledby={heading}
-      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    <FoldSection
+      id="servicos"
+      title={SERVICES.title}
+      summary={summaryOf(services)}
+      open={open}
     >
-      <div className="flex flex-col gap-xs">
-        <h2 id={heading} className="font-display text-title">
-          {SERVICES.title}
-        </h2>
-        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-          {SERVICES.lead}
-        </p>
-      </div>
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {SERVICES.lead}
+      </p>
       <PostForm
         action={householdActionPath(household)}
         label={SERVICES.title}
@@ -227,6 +235,6 @@ export function HouseholdServicesSection({
           </>
         )}
       </PostForm>
-    </section>
+    </FoldSection>
   )
 }

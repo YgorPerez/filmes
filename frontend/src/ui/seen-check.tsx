@@ -4,6 +4,7 @@ import { buttonVariants } from './kit/button-variants'
 import { FilmCover } from './kit/film-cover'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
+import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 
 const RATINGS = Array.from({ length: 10 }, (_, i) => i + 1)
@@ -14,19 +15,25 @@ const RATINGS = Array.from({ length: 10 }, (_, i) => i + 1)
 function FilmToggle({
   film,
   onToggle,
+  dense,
 }: {
   film: SeenCheckFilm
   onToggle: (checked: boolean) => void
+  dense: boolean
 }) {
   const [checked, setChecked] = useState(false)
   const title = SEEN_CHECK.film(film.title, film.year)
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
-      <label className="flex cursor-pointer flex-col gap-2xs rounded-card border-(length:--border-width-stroke) border-rule bg-surface p-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2">
+      <label className="flex min-w-0 cursor-pointer flex-col gap-2xs rounded-field p-2xs outline-offset-2 has-checked:outline-2 has-checked:outline-ink has-checked:bg-surface-2">
         <FilmCover
           poster={film.poster}
           title={film.title}
-          sizes="(min-width: 560px) 120px, 31vw"
+          sizes={
+            dense
+              ? '(min-width: 560px) 96px, 30vw'
+              : '(min-width: 560px) 120px, 45vw'
+          }
           className="w-full"
         />
         <span className="flex items-start gap-xs">
@@ -40,7 +47,11 @@ function FilmToggle({
             }}
             className="mt-[2px] size-4 shrink-0 accent-ink"
           />
-          <span className="text-label text-balance text-ink-2">{title}</span>
+          {/* No letter spacing, two lines at most (#934): a long title
+           * never spills past its poster. */}
+          <span className="line-clamp-2 min-w-0 text-meta break-words text-ink-2">
+            {title}
+          </span>
         </span>
       </label>
       {checked && (
@@ -73,34 +84,47 @@ function PersonGrid({
   fields,
   named,
   open,
+  kind,
 }: {
   person: SeenCheckPerson
   action: string
   fields: Readonly<Record<string, string>>
+  /** The Cartaz names whose grid it is; the link's is her own, and
+   * denser (#967). */
   named: boolean
   open: boolean
+  kind: TitleKind
 }) {
   const [marked, setMarked] = useState(0)
   const count = person.films.length
   return (
-    <details
-      open={open}
-      className="group rounded-card border border-rule bg-surface-2 px-md py-sm"
-    >
+    <details open={open} className="group border-t border-rule">
       <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-display font-bold text-ink">
         {named
-          ? SEEN_CHECK.summary(person.name, count)
-          : SEEN_CHECK.showOwn(count)}
+          ? SEEN_CHECK.summary(person.name, count, kind)
+          : SEEN_CHECK.showOwn(count, kind)}
       </summary>
       <PersonForm
         person={person}
         action={action}
         fields={fields}
+        kind={kind}
+        dense={!named}
         marked={marked}
         onToggle={(on) => setMarked((n) => n + (on ? 1 : -1))}
       />
     </details>
   )
+}
+
+type PersonFormProps = {
+  person: SeenCheckPerson
+  action: string
+  fields: Readonly<Record<string, string>>
+  dense: boolean
+  marked: number
+  onToggle: (checked: boolean) => void
+  kind: TitleKind
 }
 
 /** The grid's form: the marks and "Pronto". */
@@ -110,17 +134,13 @@ function PersonForm({
   fields,
   marked,
   onToggle,
-}: {
-  person: SeenCheckPerson
-  action: string
-  fields: Readonly<Record<string, string>>
-  marked: number
-  onToggle: (checked: boolean) => void
-}) {
+  kind,
+  dense,
+}: PersonFormProps) {
   return (
     <PostForm
       action={action}
-      label={SEEN_CHECK.legend(person.name)}
+      label={SEEN_CHECK.legend(person.name, kind)}
       className="flex flex-col gap-md pt-sm pb-xs"
     >
       {(busy) => (
@@ -131,11 +151,25 @@ function PersonForm({
           <input type="hidden" name="presente" value={person.person} />
           <fieldset>
             <legend className="sr-only">
-              {SEEN_CHECK.legend(person.name)}
+              {SEEN_CHECK.legend(person.name, kind)}
             </legend>
-            <ul className="grid grid-cols-3 gap-sm min-[560px]:grid-cols-5">
+            {/* Two columns on a phone (#934), five from 560px; on the
+                link, where she scrolls 30 films on a phone, three and six
+                (#967). */}
+            <ul
+              className={
+                dense
+                  ? 'grid grid-cols-3 gap-xs min-[560px]:grid-cols-6'
+                  : 'grid grid-cols-2 gap-sm min-[560px]:grid-cols-5'
+              }
+            >
               {person.films.map((film) => (
-                <FilmToggle key={film.id} film={film} onToggle={onToggle} />
+                <FilmToggle
+                  key={film.id}
+                  film={film}
+                  onToggle={onToggle}
+                  dense={dense}
+                />
               ))}
             </ul>
           </fieldset>
@@ -168,12 +202,15 @@ export function SeenCheck({
   fields = {},
   self = false,
   failed = false,
+  kind = 'film',
 }: {
   people: ReadonlyArray<SeenCheckPerson>
   action: string
   fields?: Readonly<Record<string, string>>
   self?: boolean
   failed?: boolean
+  /** The Session's kind: séries says séries (#934). */
+  kind?: TitleKind
 }) {
   const asked = people.filter((p) => p.films.length > 0)
   if (asked.length === 0) return null
@@ -186,7 +223,7 @@ export function SeenCheck({
         {SEEN_CHECK.title}
       </h2>
       <p className="max-w-[60ch] text-pretty text-ink-2">
-        {SEEN_CHECK.lead(self)}
+        {SEEN_CHECK.lead(self, kind)}
       </p>
       {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
       {asked.map((person) => (
@@ -197,6 +234,7 @@ export function SeenCheck({
           fields={fields}
           named={!self}
           open={failed}
+          kind={kind}
         />
       ))}
     </section>

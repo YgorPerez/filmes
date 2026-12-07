@@ -8,11 +8,12 @@ import {
   shownFilms,
   currentVersion,
 } from '@filmes/engine'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
 import { nominateAction, nominateAnswer } from './nominate'
-import { issueSessionLink } from './session-link'
+import { issueSessionLink, resolveSessionLink } from './session-link'
+import { voteDeck } from './session-votes'
 
 const ORIGIN = 'https://cinema.example'
 const SAME = { origin: 'null', 'sec-fetch-site': 'same-origin' }
@@ -58,19 +59,69 @@ const nominate = (
     null,
   )
 
-test('a guest nominates a film and goes back to the list, where it is', async () => {
+test('a guest nominates a film and goes back to the list, which says it went in', async () => {
   const fixture = useFixture()
   const setup = await linkSession(fixture)
   try {
     const done = await nominate(setup, setup.film.id)
     expect(done.status).toBe(303)
     expect(done.headers.get('location')).toBe(
-      sessionLinkPath(setup.session, setup.link.chave, 'teo'),
+      `${sessionLinkPath(setup.session, setup.link.chave, 'teo')}&indicado=${setup.film.id}`,
     )
     const { frontmatter } = await fixture.ok(readSession(setup.session))
     expect(shownFilms(currentVersion(frontmatter)).map((f) => f.id)).toContain(
       setup.film.id,
     )
+  } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test('the link names her own Indicação "indicado por você", and Bruno sees her name (#935)', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  try {
+    await nominate(setup, setup.film.id)
+    const seenBy = async (presente: string, viewer: string | null) => {
+      const view = await resolveSessionLink(
+        { ...setup.link, presente },
+        setup.engine,
+        setup.database,
+        viewer,
+      )
+      return view?.films.find((f) => f.id === setup.film.id)?.nomination
+    }
+    expect(await seenBy('teo', null)).toEqual({ by: ['você'], yours: true })
+    expect(await seenBy('bruno', 'bruno')).toEqual({
+      by: ['Teo'],
+      yours: false,
+    })
+  } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test('her own Indicação is her sim on the deck: not offered back, and sent as one (#967)', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  try {
+    await nominate(setup, setup.film.id)
+    const deckOf = (presente: string, viewer: string | null) =>
+      voteDeck(
+        { ...setup.link, presente },
+        setup.engine,
+        setup.database,
+        viewer,
+      )
+    const own = (await deckOf('teo', null))!.films.find(
+      (f) => f.id === setup.film.id,
+    )
+    expect(own?.mine).toBe('yes')
+    // Bruno did not nominate it: it waits for his Voto.
+    const his = (await deckOf('bruno', 'bruno'))!.films.find(
+      (f) => f.id === setup.film.id,
+    )
+    expect(his?.mine).toBeNull()
   } finally {
     await setup.engine.dispose()
   }
@@ -126,6 +177,42 @@ test('the page searches the Catálogo only for a link that opens', async () => {
       ),
     ).toBeNull()
   } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test('refuses another site, a link that no longer opens, and says why a film out of the Catálogo cannot go in', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const foreign = await nominateAction(
+      new Request(`${ORIGIN}/participar/indicar/enviar`, {
+        method: 'POST',
+        headers: { origin: 'https://elsewhere.example' },
+        body: new URLSearchParams({ ...setup.link, presente: 'teo' }),
+      }),
+      setup.engine,
+      setup.database,
+      ORIGIN,
+      null,
+    )
+    expect(foreign.status).toBe(403)
+
+    const broken = await nominate(
+      { ...setup, link: { ...setup.link, chave: 'x'.repeat(43) } },
+      setup.film.id,
+    )
+    expect(broken.headers.get('location')).toBe('/participar')
+
+    const unknown = new URL(
+      (await nominate(setup, 'tt0000001')).headers.get('location')!,
+      ORIGIN,
+    )
+    expect(unknown.pathname).toBe('/participar/indicar')
+    expect(unknown.searchParams.get('recusa')).not.toBeNull()
+  } finally {
+    log.mockRestore()
     await setup.engine.dispose()
   }
 })

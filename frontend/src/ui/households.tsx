@@ -99,7 +99,8 @@ export function HouseholdList({
   )
 }
 
-/** A Pessoa to check, in the kit's 20px box, on a 44px row. */
+/** A Pessoa to check, in a 24px box (#970), on a 44px row that is all
+ * its target. */
 function PersonBox({ person }: { person: HouseholdPerson }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-center gap-md">
@@ -107,7 +108,7 @@ function PersonBox({ person }: { person: HouseholdPerson }) {
         type="checkbox"
         name="pessoas"
         value={person.person}
-        className="size-5 shrink-0 accent-ink"
+        className="size-6 shrink-0 accent-ink"
       />
       <span className="font-semibold">{person.name}</span>
     </label>

@@ -23,6 +23,7 @@ import {
   loginAs,
   makeBrunoAdmin,
   notice,
+  recommendNew,
   section,
   snap,
   test,
@@ -60,8 +61,7 @@ async function openSessionWithLara(page: Page, dono: Dono) {
   await page.getByRole('checkbox', { name: 'Lara' }).check()
   await page.getByText('Mais opções', { exact: true }).click()
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  // "Abrir outra" when she already has an open Session of today (#548).
-  await page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
+  await recommendNew(page)
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
@@ -79,6 +79,10 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=contada$`))
   expect(await ratings(id)).toEqual(
     [
@@ -173,8 +177,10 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })
 
   test('the setup guide accepts a plain skip POST', async ({ page }, info) => {
-    test.skip(info.project.name === 'mobile', 'both projects share Vera')
-    await loginAs(page, 'vera@example.org')
+    // A new account: the guide only shows before her first Sessão (#972).
+    const email = `semjs-${info.project.name}@example.org`
+    await addOwner(`Sem JS ${info.project.name}`, email)
+    await loginAs(page, email)
     const guide = section(page, 'Para começar')
     const posted = page.waitForResponse((response) =>
       response.url().endsWith('/inicio/pular'),
@@ -200,10 +206,13 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   await expect(
     guide.getByRole('button', { name: 'Copiar endereço' }),
   ).toBeHidden()
-  await guide.getByText('Ver como conectar').click()
-  await expect(
-    guide.getByRole('button', { name: 'Copiar endereço' }),
-  ).toBeVisible()
+  // Tapped before the page hydrates, the fold does nothing: tap again.
+  await expect(async () => {
+    await guide.getByText('Ver como conectar').click({ timeout: 1000 })
+    await expect(
+      guide.getByRole('button', { name: 'Copiar endereço' }),
+    ).toBeVisible({ timeout: 1000 })
+  }).toPass()
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await snap(page, info, 'home-guide')
 

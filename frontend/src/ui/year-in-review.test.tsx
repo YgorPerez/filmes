@@ -25,7 +25,7 @@ it('opens with her name, the year and the numbers', () => {
     }),
   ).toBeTruthy()
   expect(
-    screen.getByRole('link', { name: '← Estatísticas' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Estatísticas' }).getAttribute('href'),
   ).toBe('/pessoas/bruno/estatisticas')
   for (const [value, label] of [
     ['112', 'filmes'],
@@ -104,7 +104,7 @@ it('tells a thin year without the chapters it has nothing for', () => {
   ).toBeNull()
   expect(region('Sessões').textContent).toContain('Nenhuma Sessão no ano.')
   expect(region('O ano em números').textContent).toContain(
-    'A maior sequência: 1 semana com filme, de 8 fev a 8 fev.',
+    'A maior sequência: 1 semana com filme (8 fev).',
   )
 })
 
@@ -128,4 +128,25 @@ it('says when the engine cannot run', () => {
       'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
     ),
   ).toBeTruthy()
+})
+
+it('says when the Retrospectiva could not be read', () => {
+  show(null)
+  expect(
+    screen.getByText(
+      'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
+    ),
+  ).toBeTruthy()
+})
+
+it('says when a year opens, with its Estatísticas meanwhile', () => {
+  show({ name: 'Bruno', soon: true } as never, true)
+  expect(
+    screen.getByRole('heading', { name: 'Ainda pouco em 2025' }),
+  ).toBeTruthy()
+  expect(
+    screen
+      .getByRole('link', { name: 'Ver as Estatísticas de 2025 →' })
+      .getAttribute('href'),
+  ).toContain('/pessoas/bruno/estatisticas')
 })

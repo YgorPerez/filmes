@@ -24,6 +24,9 @@ const meta = {
     questions: '/participar/perguntas?sessao=2026-11-20-iara&chave=k',
     voter: VIEW.selected,
   },
+  // The swipe in progress is kept in localStorage per Sessão and Presente
+  // (#967): each story starts on a fresh deck.
+  beforeEach: () => localStorage.clear(),
   // The link's page column, as `routes/participar.tsx` lays it out.
   decorators: [
     (Story) => (
@@ -144,8 +147,12 @@ export const Ranking: Story = {
   },
 }
 
+/** Sent: she is done, whatever comes in later (#939). */
 export const Sent: Story = {
   args: { deck: AFTER, search: { ...LINK, feito: 'regerada' } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(VOTES.after)).toBeVisible()
+  },
 }
 
 /** Sent from a deck that went stale: another Presente's não had taken a

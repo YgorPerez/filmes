@@ -39,6 +39,13 @@ const strip = () => screen.getByRole('group', { name: /^Nota de / })
 
 const pronto = () => screen.getByRole('button', { name: 'Pronto' })
 
+/** Whether the browser would ask before the page goes away. */
+const leave = () => {
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
 const posted = () =>
   parseRatingMode(new FormData(pronto().closest('form') as HTMLFormElement))
 
@@ -54,9 +61,9 @@ describe('GalleryRatingScreen', () => {
 
     expect(screen.getByText('Avaliando como Teo')).toBeTruthy()
     expect(
-      screen.getByText('8 de 20 para a régua ler o gosto dela'),
+      screen.getByText('8 de 20 Notas para a régua ler o gosto'),
     ).toBeTruthy()
-    expect(screen.getByText('0 notas')).toBeTruthy()
+    expect(screen.getByText('Nenhuma nota a gravar')).toBeTruthy()
     // The phone's button that opens the filters.
     expect(screen.getByRole('button', { name: 'Filtros' })).toBeTruthy()
     expect(pronto()).toHaveProperty('disabled', true)
@@ -84,7 +91,13 @@ describe('GalleryRatingScreen', () => {
 
     expect(poster('Pequenos Milagres (2019), nota 8')).toBeTruthy()
     expect(poster('Noite de Estreia (2022), nota 10')).toBeTruthy()
-    expect(screen.getByText('2 notas · 1 vista sem nota')).toBeTruthy()
+    expect(
+      screen.getByText('2 notas · 1 vista sem nota, a gravar'),
+    ).toBeTruthy()
+    // The goal counts the written Notas, and says the others wait (#968).
+    expect(
+      screen.getByText('8 de 20 Notas para a régua ler o gosto (+2 a gravar)'),
+    ).toBeTruthy()
     expect(pronto().closest('form')?.getAttribute('action')).toBe(
       '/galeria/avaliar/enviar?genero=Drama&pessoa=teo',
     )
@@ -142,32 +155,51 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
   })
 
   it('asks before the page goes away with a draft, and not once Pronto is on its way', async () => {
-    const onPending = vi.fn<(count: number) => void>()
+    const onUnsaved = vi.fn<(unsaved: boolean) => void>()
     render(
       <GalleryRatingScreen
         gallery={GALLERY_PAGE}
         view={TEO}
         search={{ pessoa: 'teo' }}
-        onPending={onPending}
+        onUnsaved={onUnsaved}
       />,
     )
-    const leave = () => {
-      const event = new Event('beforeunload', { cancelable: true })
-      window.dispatchEvent(event)
-      return event.defaultPrevented
-    }
 
     expect(leave()).toBe(false)
+    expect(onUnsaved).not.toHaveBeenCalled()
     await userEvent.click(poster('Pequenos Milagres (2019)'))
     await userEvent.keyboard('7')
     expect(leave()).toBe(true)
-    expect(onPending).toHaveBeenLastCalledWith(1)
+    expect(onUnsaved).toHaveBeenLastCalledWith(true)
 
     const form = pronto().closest('form') as HTMLFormElement
     form.addEventListener('submit', (event) => event.preventDefault())
     await userEvent.click(pronto())
     expect(leave()).toBe(false)
-    expect(onPending).toHaveBeenLastCalledWith(0)
+    expect(onUnsaved).toHaveBeenLastCalledWith(false)
+  })
+
+  it('asks too when her own Notas wait in the shared draft (#968)', async () => {
+    const onUnsaved = vi.fn<(unsaved: boolean) => void>()
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={{ ...TEO, person: 'bruno', name: 'Bruno', self: true, rated: 3 }}
+        search={{}}
+        onUnsaved={onUnsaved}
+      />,
+    )
+
+    await userEvent.click(poster('Pequenos Milagres (2019)'))
+    await userEvent.keyboard('9')
+    expect(leave()).toBe(true)
+    expect(onUnsaved).toHaveBeenLastCalledWith(true)
+    expect(
+      screen.getByText(
+        '3 de 20 Notas para a régua ler o seu gosto (+1 a gravar)',
+      ),
+    ).toBeTruthy()
+    expect(screen.getByText('1 nota a gravar')).toBeTruthy()
   })
 })
 
@@ -221,6 +253,13 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     expect(
       within(form).queryByRole('radio', { name: 'Não vi', hidden: true }),
     ).toBeNull()
+    // No shelves here: "Os 250 de maior nota" stays a filter (#931).
+    expect(
+      within(form).getByRole('checkbox', {
+        name: /de maior nota$/,
+        hidden: true,
+      }),
+    ).toBeTruthy()
     // The next page comes as the grid scrolls, or by the button (#894).
     await userEvent.click(screen.getByRole('button', { name: 'Mais filmes' }))
     expect(more).toHaveBeenCalled()
@@ -235,7 +274,9 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       />,
     )
     expect(
-      screen.getByText('Esta Pessoa é Dona: ela mesma avalia os filmes dela.'),
+      screen.getByText(
+        'Esta Pessoa é Dono: avalia os filmes pela própria conta.',
+      ),
     ).toBeTruthy()
 
     rerender(

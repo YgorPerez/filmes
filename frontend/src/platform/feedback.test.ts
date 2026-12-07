@@ -17,6 +17,7 @@ import {
   feedbackCorrection,
   feedbackPage,
   openSessionList,
+  quickLinks,
   type Feedback,
   type FeedbackSession,
 } from './feedback'
@@ -593,5 +594,35 @@ describe('a Sessão of séries', () => {
     } finally {
       await engine.dispose()
     }
+  })
+})
+
+describe('quickLinks', () => {
+  const link = async (session: string, person: string) =>
+    `https://x/como-foi/${session}/${person}`
+
+  it('gives each other Presente her Como foi link, never the Dono who looks', async () => {
+    expect(await quickLinks(SESSION.id, SESSION, link)).toEqual([
+      {
+        person: 'quim',
+        name: 'Quim',
+        url: `https://x/como-foi/${SESSION.id}/quim`,
+      },
+    ])
+  })
+
+  it('in a correction, only to whoever has no reaction yet (#936)', async () => {
+    const rosa = { person: 'rosa', name: 'Rosa', owner: false }
+    const page = { ...SESSION, attendees: [...SESSION.attendees, rosa] }
+    const reacted = new Set(['quim'])
+    expect(
+      await quickLinks(SESSION.id, page, link, (p) => !reacted.has(p)),
+    ).toEqual([
+      {
+        person: 'rosa',
+        name: 'Rosa',
+        url: `https://x/como-foi/${SESSION.id}/rosa`,
+      },
+    ])
   })
 })

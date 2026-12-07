@@ -110,19 +110,20 @@ export const GuideFromZero: Story = {
   },
 }
 
-export const ConnectorLeftWithASession: Story = {
+/** Only the connector left: a new account has no Sessão yet, so it opens
+ * whole (the home shows no guide once she has one, #972). */
+export const ConnectorLeft: Story = {
   render: () => (
     <Guide
       setup={setupOf({ taste: 'done' }, 12)}
       person="bruno"
       mcpUrl={MCP_URL}
-      fold
     />
   ),
   play: async ({ canvasElement }) => {
     const guide = within(canvasElement)
     await expect(
-      guide.getByRole('button', { name: 'Ver como conectar' }),
+      guide.getByRole('button', { name: 'Copiar endereço' }),
     ).toBeVisible()
     await expect(guide.queryByText(/palpites/)).toBeNull()
   },

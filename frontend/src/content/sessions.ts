@@ -98,14 +98,31 @@ const readRepeatDraft = createServerFn({ method: 'GET' })
     return appRepeatDraft(data, context.owner.person)
   })
 
+/** Nova Sessão filled from the Casa `slug` (`householdDraft`): the Casa
+ * page's "Abrir uma Sessão pela Casa" (#973). */
+const readHouseholdDraft = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appHouseholdDraft } = await import('#/platform/sessions')
+    return appHouseholdDraft(data, context.owner.person)
+  })
+
 /** The draft for a page's loader: the note of `?nota=`, else the Sessão
- * of `?repetir=`, else none. */
-export const draftFor = (token: string | undefined, repeat?: string) =>
+ * of `?repetir=`, else the Casa of `?casa=`, else none. */
+export const draftFor = (
+  token: string | undefined,
+  repeat?: string,
+  household?: string,
+) =>
   token !== undefined
     ? readNewSessionDraft({ data: token })
     : repeat !== undefined
       ? readRepeatDraft({ data: repeat })
-      : Promise.resolve(null)
+      : household !== undefined
+        ? readHouseholdDraft({ data: household })
+        : Promise.resolve(null)
 
 /** What `/sessoes/<id>` shows (`cartazPage`): the Session, its Cartaz,
  * and the note `nota` names (warnings, the acrescentar). */

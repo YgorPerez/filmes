@@ -44,13 +44,13 @@ import {
   Items,
   Meta,
   Notice,
-  RatingField,
   RemoveForm,
   SelectField,
   Submit,
   TextField,
   useRefusedInPlace,
 } from './person-parts'
+import { RatingScale } from './rating-scale'
 import { TargetField, type Target } from './film-lookup'
 import { ClaimLinkRow } from './claim-link'
 import { MyDataDownload } from './my-data'
@@ -68,6 +68,9 @@ import { FavoritesSlip } from './person-favorites'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PushSettings } from './push-settings'
+import { NameSlip } from './person-name'
+import { MyTasteTabs } from './my-taste-tabs'
+import { myTastePath, type MyTasteTab } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
 import { buttonVariants } from './kit/button-variants'
 import { shortDate, weekdayDate } from './dates'
@@ -203,6 +206,8 @@ type PersonScreenProps = {
   /** With the JavaScript, the preview of an Ajuste before it is saved
    * (#544). */
   previewAdjustment?: PreviewAdjustment
+  /** On Meu gosto, the tab open (#926). */
+  tab?: MyTasteTab
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -239,11 +244,16 @@ export function PersonScreen({
   banner,
   children,
   previewAdjustment,
+  tab = 'gosto',
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl min-[900px]:max-w-[1040px]">
+    // Meu gosto is one column at every width (#926): two columns of
+    // fichas of different heights never ended together.
+    <main
+      className={`mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl ${own ? '' : 'min-[900px]:max-w-[1040px]'}`}
+    >
       {banner}
       {!own && (
         <a
@@ -263,10 +273,12 @@ export function PersonScreen({
             <AdjustmentPreviewer.Provider value={previewAdjustment}>
               <EditingItem initial={editing} saved={saved}>
                 <PersonHeader slug={slug} page={page} own={own} />
+                {own && <MyTasteTabs current={tab} />}
                 <PersonColumns
                   slug={slug}
                   page={page}
                   own={own}
+                  tab={tab}
                   start={start}
                   trakt={trakt}
                   pending={pending}
@@ -278,6 +290,7 @@ export function PersonScreen({
                         where="pessoa"
                         done={showDone}
                         finished
+                        slip={own}
                       />
                     )
                   }
@@ -286,13 +299,15 @@ export function PersonScreen({
                   profile={profile}
                   myData={myData}
                   push={push}
-                />
+                >
+                  {own && children}
+                </PersonColumns>
               </EditingItem>
             </AdjustmentPreviewer.Provider>
           </ActionForms>
         </PostedAt.Provider>
       )}
-      {children}
+      {!own && children}
     </main>
   )
 }
@@ -313,15 +328,19 @@ type PersonColumnsProps = {
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
   myData?: ReactNode
   push?: PushSettingsView | null
+  /** Meu gosto's tab (#926). */
+  tab: MyTasteTab
+  /** What Meu gosto's route adds to Conta: Bloqueados (#604). */
+  children?: ReactNode
 }
 
-/** From 900px, two columns in the order a phone reads them (#273): on
- * another Pessoa's page, what the Dono acts on at the left (the open
- * questions, the Vetos, the Já vistos) and her Sessões and Notas at the
- * right; on Meu gosto, the glance and the Notas first. Her Compatibilidade
- * (#403) follows the Notas in both. Then, the whole
- * width, "Afinar" and, on another Pessoa's page, "Remover Pessoa": the
- * DOM, the focus and the screen go the same way at every width. */
+/** Another Pessoa's page from 900px: two columns in the order a phone
+ * reads them (#273), what the Dono acts on at the left (her Favoritos, the
+ * open questions, the Vetos, the Já vistos) and her Sessões and Notas at
+ * the right, her Compatibilidade (#403) after the Notas. Then, the whole
+ * width, "Afinar", the claim link and "Remover Pessoa": the DOM, the focus
+ * and the screen go the same way at every width. Meu gosto is one column,
+ * split in tabs (#926): `OwnTab`. */
 function PersonColumns({
   slug,
   page,
@@ -336,6 +355,8 @@ function PersonColumns({
   profile,
   myData,
   push,
+  tab,
+  children,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -357,79 +378,70 @@ function PersonColumns({
       trakt={trakt}
     />
   )
+  const refine = (
+    <Refine
+      slug={slug}
+      page={page}
+      open={posted !== undefined && REFINE.has(posted)}
+    />
+  )
+  if (own)
+    return (
+      <OwnTab
+        tab={tab}
+        slug={slug}
+        page={page}
+        start={start}
+        pending={pending}
+        taste={taste}
+        favorites={favorites}
+        notes={notes}
+        refine={refine}
+        shows={shows}
+        programs={programs}
+        stremio={stremio}
+        profile={profile}
+        myData={myData}
+        push={push}
+        keepers={
+          page.keepers && (
+            <KeepersFold
+              slug={slug}
+              keepers={page.keepers}
+              open={posted === 'cuidam' || undefined}
+              status={<SpotStatus id="cuidam" />}
+            />
+          )
+        }
+      >
+        {children}
+      </OwnTab>
+    )
   return (
     <>
       <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
-        {own ? (
-          <OwnColumns
-            slug={slug}
-            page={page}
-            start={start}
-            pending={pending}
-            taste={taste}
-            favorites={favorites}
-            notes={notes}
-            shows={shows}
-            programs={programs}
-            stremio={stremio}
-            profile={profile}
-            myData={myData}
-            push={push}
-          />
-        ) : (
-          <>
-            <div className={column}>
-              {favorites}
-              <Taste slug={slug} page={page} />
-              {stremio}
-            </div>
-            <div className={column}>
-              {shows}
-              <SessionsWith page={page} />
-              {notes}
-            </div>
-          </>
-        )}
+        <div className={column}>
+          {favorites}
+          <Taste slug={slug} page={page} />
+          {stremio}
+        </div>
+        <div className={column}>
+          {shows}
+          <SessionsWith page={page} />
+          {notes}
+        </div>
       </div>
-      <Refine
-        slug={slug}
-        page={page}
-        open={posted !== undefined && REFINE.has(posted)}
-      />
-      {!own && !page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
-      {own && page.keepers && (
-        <KeepersFold
-          slug={slug}
-          keepers={page.keepers}
-          open={posted === 'cuidam' || undefined}
-          status={<SpotStatus id="cuidam" />}
-        />
-      )}
-      {!own && <RemovePerson slug={slug} page={page} />}
-      {own && <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />}
+      {refine}
+      {!page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
+      <RemovePerson slug={slug} page={page} />
     </>
   )
 }
 
 const column = 'flex min-w-0 flex-col gap-2xl'
 
-/** Meu gosto's columns: the glance and the Notas, then what is in it and
- * the taste. */
-function OwnColumns({
-  slug,
-  page,
-  start,
-  pending,
-  taste,
-  favorites,
-  notes,
-  shows,
-  programs,
-  stremio,
-  profile,
-  myData,
-  push,
-}: {
+type OwnTabProps = {
+  tab: MyTasteTab
   slug: string
   page: PersonPage
   start?: MyStart
@@ -437,6 +449,7 @@ function OwnColumns({
   taste: TasteSummary | null
   favorites: ReactNode
   notes: ReactNode
+  refine: ReactNode
   shows: ReactNode
   programs?: ReactNode
   stremio?: ReactNode
@@ -444,28 +457,88 @@ function OwnColumns({
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
   myData?: ReactNode
   push?: PushSettingsView | null
-}) {
+  keepers: ReactNode
+  children?: ReactNode
+}
+
+/** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
+ * her Favoritos, her shows, her Notas, what she said and Afinar, then her
+ * Programas. Dados e apps: the connector and the steps she skipped, Stremio
+ * and her package. Avisos: her browsers. Conta: her name, her Perfil, who
+ * keeps her, whom she blocks, and last, apart, Excluir minha conta. */
+function OwnTab(props: OwnTabProps) {
+  const { tab, slug, page, start, stremio, myData, push } = props
+  switch (tab) {
+    case 'gosto':
+      return <TasteTab {...props} />
+    case 'dados':
+      return (
+        <div className={column}>
+          {start && <MyStartSections start={start} person={slug} />}
+          {stremio}
+          {myData ?? <MyDataDownload />}
+        </div>
+      )
+    case 'avisos':
+      return (
+        <div className={column}>
+          {push !== undefined && <PushSettings initial={push} />}
+        </div>
+      )
+    case 'conta':
+      return <AccountTab {...props} name={page.name} />
+  }
+}
+
+/** Meu gosto's Gosto (#926). */
+function TasteTab({
+  slug,
+  page,
+  start,
+  pending,
+  taste,
+  favorites,
+  notes,
+  refine,
+  shows,
+  programs,
+}: OwnTabProps) {
   return (
-    <>
-      <div className={column}>
-        <Glance page={page} start={start} pending={pending} taste={taste} />
-        {favorites}
-        {shows}
-        {notes}
-      </div>
-      <div className={column}>
-        <Contents page={page} />
-        <Taste slug={slug} page={page} />
-        {programs}
-        {stremio}
-        {/* The connector and the skipped steps go right, so the two
-            columns end near each other on a desktop (#274). */}
-        {start && <MyStartSections start={start} person={slug} />}
-        {push !== undefined && <PushSettings initial={push} />}
-        {profile}
-        {myData ?? <MyDataDownload />}
-      </div>
-    </>
+    <div className={column}>
+      <Glance page={page} start={start} pending={pending} taste={taste} />
+      <Contents page={page} />
+      {favorites}
+      {shows}
+      {notes}
+      <Taste slug={slug} page={page} />
+      {refine}
+      {programs}
+    </div>
+  )
+}
+
+/** Meu gosto's Conta (#926): Excluir minha conta closes it, apart. */
+function AccountTab({
+  slug,
+  name,
+  profile,
+  keepers,
+  children,
+}: OwnTabProps & { name: string }) {
+  const problem = useRefusedField('nome')
+  return (
+    <div className={column}>
+      <NameSlip
+        slug={slug}
+        name={name}
+        status={<SpotStatus id="nome" />}
+        problem={problem}
+      />
+      {profile}
+      {keepers}
+      {children}
+      <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />
+    </div>
   )
 }
 
@@ -742,23 +815,19 @@ function SessionsWith({ page }: { page: PersonPage }) {
   )
 }
 
-/** Her Notas and where they come and go: Dar notas (only on Meu gosto: the
- * screen writes for the Dono logged in), the rating mode for a Pessoa she
- * keeps below the ruler's minimum (#571), her import, and, folded, the CSVs
- * once she has a Nota. The list itself opens on demand: it can be long. */
-function Notes({
-  slug,
-  own,
-  page,
-  pending,
-  trakt,
-}: {
+type NotesProps = {
   slug: string
   own: boolean
   page: PersonPage
   pending: number
   trakt: TraktState
-}) {
+}
+
+/** Her Notas and where they come and go: Dar notas (only on Meu gosto: the
+ * screen writes for the Dono logged in), the rating mode for a Pessoa she
+ * keeps below the ruler's minimum (#571), her import, and, folded, the CSVs
+ * once she has a Nota. The list itself opens on demand: it can be long. */
+function Notes({ slug, own, page, pending, trakt }: NotesProps) {
   const { notes } = PERSON
   const { ratings, predictionError } = page
   const option = buttonVariants({ variant: 'option' })
@@ -963,7 +1032,43 @@ function tasteParts(page: PersonPage) {
 /** How many elos she moved off normal (the engine lists only those). */
 const changedAdjustments = (page: PersonPage) => page.adjustments.length
 
-/** Meu gosto's opening ficha: how many Notas (and how many to 10), what
+/** The one next step of Meu gosto's opening ficha, and where it leads:
+ * the queue, then Notas to the goal, then the connector, then the open
+ * questions, else a Sessão. */
+function nextStepOf(
+  page: PersonPage,
+  start: MyStart | undefined,
+  pending: number,
+  notes: number,
+  goal: number | undefined,
+): readonly [string, string] {
+  const { steps } = PERSON.glance
+  const connector = start?.setup?.steps.find((s) => s.step === 'connector')
+  if (pending > 0) return [steps.queue(pending), QUEUE_PATH]
+  if (goal !== undefined && notes < goal) return [steps.rate, RATINGS_PATH]
+  if (connector && !connector.done && !connector.skipped)
+    return [steps.connector, myTastePath('dados', 'conector')]
+  if (page.openQuestions.length > 0) return [steps.questions, '#perguntas']
+  return [steps.ask, '/sessoes/nova']
+}
+
+/** How many Notas she has, and how many to the goal while short of it. */
+function NotesCount({ notes, goal }: { notes: number; goal?: number }) {
+  const { glance } = PERSON
+  return (
+    <p className="font-display text-step-title">
+      {glance.notes(notes)}
+      {goal !== undefined && notes > 0 && notes < goal && (
+        <span className="font-body text-meta font-normal text-ink-2">
+          {' · '}
+          {glance.toGoal(notes, goal)}
+        </span>
+      )}
+    </p>
+  )
+}
+
+/** Meu gosto's opening ficha: how many Notas (and how many to the goal), what
  * she said of her taste, and the one next step. */
 function Glance({
   page,
@@ -977,32 +1082,16 @@ function Glance({
   taste: TasteSummary | null
 }) {
   const { glance } = PERSON
-  const notes = page.ratings?.length ?? 0
-  const said = tasteParts(page)
-    .filter(([id, , n]) => n > 0 && id !== 'perguntas')
-    .map(([, title, n]) => `${n} ${title}`)
-  const connector = start?.setup?.steps.find((s) => s.step === 'connector')
-  const [step, href] =
-    pending > 0
-      ? [glance.steps.queue(pending), QUEUE_PATH]
-      : notes < 10
-        ? [glance.steps.rate, RATINGS_PATH]
-        : connector && !connector.done && !connector.skipped
-          ? [glance.steps.connector, '#conector']
-          : page.openQuestions.length > 0
-            ? [glance.steps.questions, '#perguntas']
-            : [glance.steps.ask, '/sessoes/nova']
+  // The count of her scale, as every screen says it (#923).
+  const notes = page.progress?.rated ?? page.ratings?.length ?? 0
+  const goal = page.progress?.needed
+  const said = tasteParts(page).flatMap(([id, , n]) =>
+    n > 0 && id !== 'perguntas' ? [glance.saidPart(id, n)] : [],
+  )
+  const [step, href] = nextStepOf(page, start, pending, notes, goal)
   return (
     <Slip id="olhada" title={glance.title}>
-      <p className="font-display text-step-title">
-        {glance.notes(notes)}
-        {notes > 0 && notes < 10 && (
-          <span className="font-body text-meta font-normal text-ink-2">
-            {' · '}
-            {glance.toTen(notes)}
-          </span>
-        )}
-      </p>
+      <NotesCount notes={notes} goal={goal} />
       {taste && taste.genres.length + taste.directors.length > 0 && (
         <p>{glance.likes(taste.genres, taste.directors)}</p>
       )}
@@ -1682,7 +1771,11 @@ function Seen({ slug, page }: Part) {
             problem={refused}
           >
             <TargetField name="filme" label={PERSON.film} scope="films" />
-            <RatingField name="nota" label={PERSON.rating} />
+            <RatingScale
+              name="nota"
+              formValue={(n) => `${n}/10`}
+              none={PERSON.noRating}
+            />
             <TextField name="fonte" label={PERSON.source} hint={hint} />
             <Submit variant="commit">{PERSON.save}</Submit>
           </ActionForm>
@@ -2220,10 +2313,11 @@ function SeenFields({ s }: { s: SeenItem }) {
         <span>{s.title}</span>
         <span className="text-meta text-ink-2">{PERSON.edit.filmFixed}</span>
       </p>
-      <RatingField
+      <RatingScale
         name="nota"
-        label={PERSON.rating}
-        defaultValue={s.rating === null ? '' : `${Math.round(s.rating * 2)}/10`}
+        formValue={(n) => `${n}/10`}
+        defaultValue={s.rating === null ? null : Math.round(s.rating * 2)}
+        none={PERSON.noRating}
       />
       <TextField
         name="fonte"

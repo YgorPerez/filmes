@@ -105,6 +105,24 @@ export const Registering: Story = {
   args: { picked: CARD, notice: 'registrado' },
 }
 
+/** The film she picked holds a Nota a told Session gave: the Session by
+ * its day, never its id (#973). */
+export const RegisteringRated: Story = {
+  args: {
+    picked: CARD,
+    current: {
+      rating: 8,
+      source: 'Feedback da Sessão 2026-11-20',
+      date: '2026-11-20',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/da Sessão de sex, 20 nov/),
+    ).toBeVisible()
+  },
+}
+
 /** A refused post. */
 export const Refused: Story = { args: { picked: CARD, refusal: 'pedido' } }
 

@@ -111,13 +111,15 @@ it('searches a whole IMDb id as it is typed, and Enter there sends nothing', asy
   form().addEventListener('submit', sent)
 
   await user.click(screen.getByText(SESSIONS.form.searchFold))
-  await user.type(
-    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
-    'tt9000102{Enter}',
-  )
-
+  const box = screen.getByRole('combobox', { name: SESSIONS.form.searchLabel })
+  await user.type(box, 'tt9000102')
+  await screen.findByRole('option', { name: /^Maré Baixa/ })
+  // Enter takes the first film; it never sends the form (#924).
+  await user.type(box, '{Enter}')
   expect(
-    await screen.findByRole('button', { name: 'Usar Maré Baixa (2015)' }),
+    screen.getByRole('button', {
+      name: CATALOG_SEARCH.remove('Maré Baixa (2015)'),
+    }),
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
   expect(sent).not.toHaveBeenCalled()
@@ -167,7 +169,7 @@ it('names the films that came by id, and searches nothing under 2 letters', asyn
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
   await user.type(
-    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'm',
   )
   expect(searched).toEqual(['tt9000102'])
@@ -225,7 +227,7 @@ it('says the search failed when the server fails it', async () => {
   await userEvent
     .setup()
     .type(
-      screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+      screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
       'tt0000000',
     )
 
@@ -275,11 +277,11 @@ it('finds a film by its Brazilian title and shows it over the original', async (
   const user = userEvent.setup()
 
   await user.type(
-    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'poderoso chefao',
   )
-  const pick = await screen.findByRole('button', {
-    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  const pick = await screen.findByRole('option', {
+    name: /^O Poderoso Chefão/,
   })
   expect(screen.getByText('The Godfather')).toBeTruthy()
   await user.click(pick)
@@ -291,17 +293,21 @@ it('finds a film by its Brazilian title and shows it over the original', async (
   ).toBeTruthy()
 })
 
-it('opens the Painel from its line, and Pronto or Esc closes it', async () => {
+it('opens the Painel from "Ajustar o Painel", and Pronto at its foot or Esc closes it', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
   const panel = document.getElementById('painel')
   expect(panel?.className).toContain('max-[899px]:hidden')
-  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  await user.click(screen.getByRole('link', { name: DJ_PANEL.adjust }))
   expect(panel?.className).toContain('max-[899px]:fixed')
   expect(document.activeElement).toBe(panel)
-  await user.click(screen.getByRole('button', { name: DJ_PANEL.done }))
+  expect(panel?.className).toContain('max-[899px]:overscroll-contain')
+  const done = screen.getByRole('button', { name: DJ_PANEL.done })
+  // Pronto is the sheet's last thing, at its foot.
+  expect(panel?.lastElementChild?.contains(done)).toBe(true)
+  await user.click(done)
   expect(panel?.className).toContain('max-[899px]:hidden')
-  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  await user.click(screen.getByRole('link', { name: DJ_PANEL.adjust }))
   await user.keyboard('{Escape}')
   expect(panel?.className).toContain('max-[899px]:hidden')
 })
@@ -332,7 +338,8 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   )
   await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
   expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
-  expect(screen.getByRole('link', { name: /^Painel:/u }).textContent).toContain(
-    'parecidos com O Farol de Areia (2012) e Maré Baixa (2015)',
-  )
+  expect(
+    screen.getByRole('link', { name: DJ_PANEL.adjust }).nextElementSibling
+      ?.textContent,
+  ).toContain('parecidos com O Farol de Areia (2012) e Maré Baixa (2015)')
 })

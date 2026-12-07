@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { weekdayDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
@@ -6,11 +7,13 @@ import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './kit/shelf-label'
 import { FilmCover } from './kit/film-cover'
+import { NOMINATE } from './nominate.copy'
 import { PARTICIPATION } from './session-link.copy'
 import { sessionPath } from '#/content/session-paths'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { VOTES } from './session-votes.copy'
+import { askedParts } from './billboard-request'
 
 // The Presente's side of the Link da Sessão (#180, #275): the first screen
 // anyone outside the house sees. It lives in the same Locadora as the
@@ -166,9 +169,9 @@ export function LinkHeader({
   )
 }
 
-/** The veto rule, with Não, Sim and Vi in bold behind a filled dot of the
- * buttons' colour and glyph, so "Não tira o filme" reads as the button,
- * not as a negation. The dot is a shape the buttons never take: an
+/** The veto rule, with não, sim and vi in bold behind a filled dot of the
+ * buttons' colour and glyph, each after "Um", so "Um não tira o filme"
+ * reads as the button, not as a negation (#967). The dot is a shape the buttons never take: an
  * outlined pill here read as a button to tap (pass 4 F2). The glyphs are
  * the deck's buttons': ✕, ♥, and ★ and 👎 for the two "vi" (#420). */
 export function VoteRule() {
@@ -207,8 +210,8 @@ export function VoteRule() {
   )
   return (
     <p className="max-w-[60ch] text-pretty">
-      {term('no')} {rule.noDoes} {term('yes')} {rule.yesDoes} {term('seen')}{' '}
-      {rule.seenDoes}
+      {rule.lead} {term('no')} {rule.noDoes} {rule.lead} {term('yes')}{' '}
+      {rule.yesDoes} {rule.lead} {term('seen')} {rule.seenDoes}
     </p>
   )
 }
@@ -277,12 +280,20 @@ function LinkFilmRow({
           {film.title}
         </p>
         <FilmFacts film={film} />
+        {film.nomination && (
+          <p className="font-display text-meta text-ink">
+            {NOMINATE.by(film.nomination.by)}
+          </p>
+        )}
         {film.mine ? (
           <p className="text-meta text-ink-2">
             {PARTICIPATION.mine(film.mine)}
           </p>
         ) : (
-          arrived && (
+          // Her own Indicação came in after her Votos too, but she knows
+          // it (#935).
+          arrived &&
+          !film.nomination?.yours && (
             <p className="text-meta font-bold text-ink">
               {PARTICIPATION.arrived}
             </p>
@@ -311,16 +322,21 @@ export function LinkFilms({
   view,
   vote,
   questions,
+  seenCheck,
 }: {
   view: SessionLinkView
   /** The deck's address; `revote` is the deck over every film. */
   vote: { deck: string; revote: string }
   /** The Perguntas par a par's address. */
   questions: string
+  /** Quem já viu?, folded above the films (#543, #967): what she marks
+   * there leaves the list before she votes. */
+  seenCheck?: ReactNode
 }) {
   const { films } = view
-  const unvoted = films.filter((f) => f.mine === null).length
-  const done = films.length > 0 && unvoted === 0
+  const unvoted = awaitingVote(films)
+  // Her Votos are in once any film has one (#939).
+  const done = films.some((f) => f.mine !== null)
   return (
     <section
       aria-labelledby="filmes-da-sessao"
@@ -328,9 +344,8 @@ export function LinkFilms({
     >
       <LinkFilmsHead view={view} />
       <LinkAllYes view={view} />
-      {view.tonight && (
-        <SessionTonight tonight={view.tonight} waiting={[]} shown />
-      )}
+      {view.tonight && <SessionTonight tonight={view.tonight} shown />}
+      {seenCheck}
       {films.length === 0 ? (
         <p>{PARTICIPATION.empty}</p>
       ) : (
@@ -338,7 +353,7 @@ export function LinkFilms({
           <LinkFilmList
             films={films}
             left={view.left}
-            arrived={unvoted < films.length}
+            arrived={done}
             labelledBy="filmes-da-sessao"
           />
           {/* Hoje é este closed the Votos (#398). */}
@@ -347,7 +362,7 @@ export function LinkFilms({
               view={view}
               vote={vote}
               questions={questions}
-              unvoted={unvoted}
+              unvoted={done ? unvoted : null}
             />
           )}
         </>
@@ -364,7 +379,8 @@ export function LinkFilms({
 function LinkFilmsHead({ view }: { view: SessionLinkView }) {
   return (
     <>
-      <ShelfLabel items={[weekdayDate(view.date), ...view.shelf]} />
+      {/* The Cartaz's words for the request (#939). */}
+      <ShelfLabel items={[weekdayDate(view.date), ...askedParts(view.shelf)]} />
       <div className="flex flex-col gap-xs">
         <h1
           id="filmes-da-sessao"
@@ -374,7 +390,7 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
         </h1>
         {view.films.length > 0 && (
           <p className="max-w-[60ch] text-pretty text-ink-2">
-            {PARTICIPATION.lead(view.films.length)}
+            {PARTICIPATION.lead(view.films.length, view.nominated)}
           </p>
         )}
       </div>
@@ -382,8 +398,14 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
   )
 }
 
-/** Under the films: done once every film has the Presente's vote, with
- * what is left to do; else the call to vote. */
+/** How many films still wait for her Voto: her own Indicação does not,
+ * it counts as her sim (#967). */
+const awaitingVote = (films: readonly Pick<Film, 'mine' | 'nomination'>[]) =>
+  films.filter((f) => f.mine === null && !f.nomination?.yours).length
+
+/** Under the films: the call to vote until her first Votos; after them
+ * she is done, and films that came in later are an optional extra, not a
+ * new to-do (#939). */
 function VoteCall({
   view,
   vote,
@@ -393,19 +415,14 @@ function VoteCall({
   view: SessionLinkView
   vote: { deck: string; revote: string }
   questions: string
-  unvoted: number
+  /** Films still waiting for her Voto, or null before her first. */
+  unvoted: number | null
 }) {
-  if (unvoted > 0)
-    return (
-      <VoteInvite
-        vote={vote}
-        unvoted={unvoted}
-        voted={view.films.length - unvoted}
-      />
-    )
+  if (unvoted === null) return <VoteInvite deck={vote.deck} />
   return (
     <div className="flex flex-col gap-sm">
       <p className="font-display font-bold">{PARTICIPATION.voted}</p>
+      {unvoted > 0 && <ArrivedLater unvoted={unvoted} deck={vote.deck} />}
       <VotedActions
         owner={view.owner}
         questions={view.questions > 0 ? questions : null}
@@ -415,35 +432,43 @@ function VoteCall({
   )
 }
 
-/** The call to vote while some film waits for the Presente's vote: the
- * deck, and voting again on every film once some got a vote. */
-function VoteInvite({
-  vote,
+/** Films that came in after her Votos: a quiet line and a link, which
+ * she may skip. */
+export function ArrivedLater({
   unvoted,
-  voted,
+  deck,
 }: {
-  vote: { deck: string; revote: string }
   unvoted: number
-  voted: number
+  deck: string
 }) {
-  // The buttons stick to the screen's foot while the list scrolls by: on
-  // a phone, five films push them out of sight (round 3 of #420). They
-  // are the section's own child, so they stick over the whole list.
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-md text-ink-2">
+      {PARTICIPATION.arrivedLead(unvoted)}
+      <a
+        href={deck}
+        className={buttonVariants({
+          variant: 'link',
+          className: 'min-h-touch',
+        })}
+      >
+        {PARTICIPATION.voteNew(unvoted)}
+      </a>
+    </p>
+  )
+}
+
+/** The call to vote before her first Votos. */
+function VoteInvite({ deck }: { deck: string }) {
+  // The button sticks to the screen's foot while the list scrolls by: on
+  // a phone, five films push it out of sight (round 3 of #420). It is the
+  // section's own child, so it sticks over the whole list.
   return (
     <>
       <VoteRule />
       <div className="sticky bottom-0 z-10 -mx-2xl flex flex-wrap items-center gap-md bg-ground px-2xl pt-sm pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg">
-        <a href={vote.deck} className={buttonVariants()}>
-          {voted === 0 ? PARTICIPATION.vote : PARTICIPATION.voteNew(unvoted)}
+        <a href={deck} className={buttonVariants()}>
+          {PARTICIPATION.vote}
         </a>
-        {voted > 0 && (
-          <a
-            href={vote.revote}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {VOTES.revote}
-          </a>
-        )}
       </div>
     </>
   )

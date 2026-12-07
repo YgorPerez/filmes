@@ -24,14 +24,19 @@ import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { FilmSheet } from './film-sheet'
 import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
-import { LinkFilmList, VotedActions, VoteRule } from './session-link'
-import { PARTICIPATION } from './session-link.copy'
+import {
+  ArrivedLater,
+  LinkFilmList,
+  VotedActions,
+  VoteRule,
+} from './session-link'
 import { VOTES } from './session-votes.copy'
 import { NeverAgainButton } from './never-again'
 import { NEVER_AGAIN } from './never-again.copy'
 import { useOrder, type Undone } from './vote-order'
 import { VoteRanking } from './vote-ranking'
 import { VoteCard } from './vote-card'
+import { draftKey, useDraft, writeDraft } from './vote-draft'
 import { placed, resting, useSwipe, useThrow, type Vote } from './vote-swipe'
 
 // The group swipe's deck (#182, #275, #377, #420): one film at a time
@@ -84,8 +89,18 @@ type Film = VoteDeck['films'][number]
 /** The Votos cast so far, a film each in order, and what the live region
  * says. After each Voto, the next card's title takes the focus; after the
  * last, the recap's title, and the live region says the count. */
-function useVotes(films: readonly Film[], kept: readonly Vote[] = []) {
+function useVotes(
+  films: readonly Film[],
+  kept: readonly Vote[] = [],
+  draft: string | null = null,
+) {
   const [votes, setVotes] = useState<Vote[]>([...kept])
+  useDraft(
+    draft,
+    films.map((f) => f.id),
+    votes,
+    setVotes,
+  )
   const [said, setSaid] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const recap = useRef<HTMLHeadingElement>(null)
@@ -159,13 +174,27 @@ const KEYS: Readonly<Record<string, Vote>> = {
   ArrowDown: 'dislike',
 }
 
-/** The arrow keys answer while a card is up, outside the fields. */
-function useArrowKeys(active: boolean, cast: (vote: Vote) => void) {
+/** The key that opens the film's sheet, as the card's "i" button does:
+ * ↑ is Vi e gostei, on the keys and on the buttons alike (#939). */
+const INFO_KEY = 'i'
+
+/** The arrow keys answer while a card is up, outside the fields; "i"
+ * opens the sheet. */
+function useArrowKeys(
+  active: boolean,
+  cast: (vote: Vote) => void,
+  open: () => void,
+) {
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select')) return
+      if (event.key === INFO_KEY && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault()
+        open()
+        return
+      }
       const vote = KEYS[event.key]
       if (!vote) return
       event.preventDefault()
@@ -351,7 +380,7 @@ function useDeckMotion({
     tap: open,
     enabled: !toss.leaving && !quitting,
   })
-  useArrowKeys(!sheet && !quitting && !toss.leaving, toss.fling)
+  useArrowKeys(!sheet && !quitting && !toss.leaving, toss.fling, open)
   return { toss, swipe }
 }
 
@@ -452,7 +481,12 @@ function DeckButtons({
 }) {
   return (
     <div className="mx-auto w-full max-w-[640px] px-2xl pt-sm pb-tab-safe">
-      <VoteButtons cast={cast} busy={busy || quitting} dim={quitting} />
+      <VoteButtons
+        labelled
+        cast={cast}
+        busy={busy || quitting}
+        dim={quitting}
+      />
     </div>
   )
 }
@@ -787,8 +821,8 @@ function DeckHelp() {
     >
       <VoteRule />
       <p className="text-case-ink-2">
-        <span className="pointer-fine:hidden">{VOTES.hint.touch}</span>
-        <span className="hidden pointer-fine:inline">{VOTES.hint.keys}</span>
+        <span className="keyboard:hidden">{VOTES.hint.touch}</span>
+        <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
       </p>
     </div>
   )
@@ -809,13 +843,16 @@ type VoteCardsProps = {
   exit?: string | null
   /** Who votes, named on the deck's bar. */
   voter?: Voter | null
+  /** Where her swipe in progress is kept across a reload (#967), until
+   * she sends; null keeps nothing. */
+  draft?: string | null
 }
 
 /** The deck's state: her votes, her Ordem, her reveria and the step she
  * is on. */
-function useDeck(deck: VoteDeck, revote: boolean) {
+function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
   const { films, standing, kept } = deckParts(deck, revote)
-  const voting = useVotes(films, kept)
+  const voting = useVotes(films, kept, draft)
   const { votes, say, film, recap, change } = voting
   const order = useOrder({
     deck,
@@ -840,10 +877,12 @@ export function VoteCards({
   header,
   exit = null,
   voter = null,
+  draft = null,
 }: VoteCardsProps) {
   const { films, standing, voting, order, step, rewatch } = useDeck(
     deck,
     revote,
+    draft,
   )
   const { votes, film } = voting
   return (
@@ -852,7 +891,11 @@ export function VoteCards({
       <form
         method="post"
         action={action}
-        onSubmit={onSubmit}
+        onSubmit={(event) => {
+          // Sent: the swipe is no longer in progress.
+          if (draft) writeDraft(draft, [], [])
+          onSubmit?.(event)
+        }}
         aria-busy={sending}
         className="flex flex-col gap-lg"
       >
@@ -1032,7 +1075,7 @@ function VoteButtons({
 }) {
   const live = useHydrated()
   return (
-    <div className="flex items-start justify-center gap-xl">
+    <div className="flex items-start justify-center gap-lg">
       {BUTTONS.map((button) => (
         <button
           key={button.vote}
@@ -1040,7 +1083,7 @@ function VoteButtons({
           disabled={!live || busy}
           onClick={() => cast(button.vote)}
           aria-label={labelled ? undefined : button.label}
-          className="flex w-15 cursor-pointer flex-col items-center gap-xs font-display text-label text-case-ink disabled:cursor-default"
+          className="flex w-16 cursor-pointer flex-col items-center gap-xs font-body text-meta leading-tight text-case-ink disabled:cursor-default"
         >
           <span
             className={`grid place-items-center rounded-round border border-case-ink/15 bg-case-ink/8 ${button.look} ${live && !dim ? '' : 'opacity-60'}`}
@@ -1101,6 +1144,8 @@ function VoteRecap({
         >
           {VOTES.summary(...tally(votes))}
         </h2>
+        {/* The page's title already says "Revise": the line says only
+            how (#939). */}
         <p className="text-meta text-ink-2">
           {revote ? VOTES.kept : VOTES.recap}
         </p>
@@ -1161,14 +1206,20 @@ function RecapActions({
   ask: () => void
   restartRef: (button: HTMLButtonElement | null) => void
 }) {
+  // Pôr em ordem runs on the page's script: before it is in, a tap would
+  // be lost, so the button waits disabled, as the deck's buttons do
+  // (#967).
+  const live = useHydrated()
   return (
-    <div className="flex flex-wrap items-center justify-between gap-lg">
+    // Sticks to the screen's foot: on a phone, five rows push Pôr em ordem
+    // out of sight (#939).
+    <div className="sticky bottom-0 z-10 -mx-2xl flex flex-wrap items-center justify-between gap-lg bg-ground px-2xl pt-sm pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg">
       {rank ? (
         <button
           type="button"
           onClick={rank}
           className={buttonVariants()}
-          disabled={sending}
+          disabled={sending || !live}
         >
           {VOTES.rankStart}
         </button>
@@ -1326,7 +1377,7 @@ function RecapChoice({
       aria-pressed={chosen}
       disabled={sending}
       onClick={() => onChange(choice.vote)}
-      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-field border-2 px-2xs py-xs text-center font-display text-label leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-ink-2 hover:text-ink'}`}
+      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-field border-2 px-2xs py-xs text-center font-body text-meta leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-ink-2 hover:text-ink'}`}
     >
       <Icon name={choice.icon} className="size-[18px]" />
       {choice.label}
@@ -1362,10 +1413,12 @@ function VoteResults({
       >
         {VOTES.lineup}
       </h2>
-      {sent && <p className="text-ink-2">{VOTES.after(unvoted === 0)}</p>}
-      {/* With films still to vote on, the way to them comes before the
-          list, in sight on a phone (round 5 of #420). */}
-      {unvoted > 0 && <VoteNewActions unvoted={unvoted} links={links} />}
+      {sent && <p className="text-ink-2">{VOTES.after}</p>}
+      {/* Films that came in after her Votos: an extra she may skip
+          (#939), before the list, in sight on a phone. */}
+      {unvoted > 0 && unvoted < deck.films.length && (
+        <ArrivedLater unvoted={unvoted} deck={links.deck} />
+      )}
       <LinkFilmList
         films={deck.films}
         left={deck.left}
@@ -1374,41 +1427,12 @@ function VoteResults({
       {sent && deck.stale && deck.stale.length > 0 && (
         <p className="text-meta text-ink-2">{VOTES.stale(deck.stale)}</p>
       )}
-      {unvoted === 0 && deck.films.length > 0 && (
+      {deck.films.length > 0 && (
         <VotedActions
           owner={owner}
           questions={links.questions}
           revote={links.revote}
         />
-      )}
-    </div>
-  )
-}
-
-/** With films still to vote on: the way to them first, then Mudar votos
- * and the Perguntas. */
-function VoteNewActions({
-  unvoted,
-  links,
-}: {
-  unvoted: number
-  links: VoteLinks
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-md">
-      <a href={links.deck} className={buttonVariants()}>
-        {PARTICIPATION.voteNew(unvoted)}
-      </a>
-      <a href={links.revote} className={buttonVariants({ variant: 'option' })}>
-        {VOTES.revote}
-      </a>
-      {links.questions && (
-        <a
-          href={links.questions}
-          className={buttonVariants({ variant: 'link' })}
-        >
-          {VOTES.questions}
-        </a>
       )}
     </div>
   )
@@ -1500,6 +1524,20 @@ function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
   )
 }
 
+/** The deck she opened, held while she votes: another Presente's Votos
+ * redo the Session, and a reload of the page's data (a post from the
+ * film's sheet reads it again) would swap her cards and her place under
+ * her. Her cards stay put until she sends; a sim on a film that left
+ * meanwhile comes back as `stale` (#939). */
+function useHeldDeck(deck: VoteDeck | null, voting: boolean, mudar: boolean) {
+  const [held, setHeld] = useState({ deck, voting, mudar })
+  if (held.voting !== voting || held.mudar !== mudar) {
+    setHeld({ deck, voting, mudar })
+    return deck
+  }
+  return voting ? held.deck : deck
+}
+
 type VoteScreenProps = {
   deck: VoteDeck | null
   search: VoteSearch
@@ -1549,6 +1587,7 @@ export function VoteScreen({
     </>
   )
   const voting = screen === 'vote' && deck !== null
+  const cards = useHeldDeck(deck, voting, mudar)
   return (
     <ContentNotesLoader value={linkContentNotes(link)}>
       <PredictionBreakdownLoader value={linkPredictionBreakdown(link)}>
@@ -1556,10 +1595,10 @@ export function VoteScreen({
           {!voting && header('cards')}
           {screen === 'stuck' && <BackToList home={home} plain />}
           {screen === 'none' && <BackToList home={home} plain={false} />}
-          {screen === 'vote' && deck && (
+          {screen === 'vote' && cards && (
             <VoteCards
-              key={`${deck.version}:${deck.films.map((f) => f.id).join(',')}:${mudar}`}
-              deck={deck}
+              key={`${cards.version}:${cards.films.map((f) => f.id).join(',')}:${mudar}`}
+              deck={cards}
               revote={mudar}
               action={votePath('votos', link)}
               onSubmit={onSubmit}
@@ -1567,6 +1606,11 @@ export function VoteScreen({
               header={header}
               exit={home}
               voter={voter}
+              draft={
+                link.sessao && link.presente
+                  ? draftKey(link.sessao, link.presente, mudar)
+                  : null
+              }
             />
           )}
           {screen === 'results' && deck && (

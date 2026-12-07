@@ -15,6 +15,16 @@ test('a Dono who is not admin neither sees nor reaches Operações', async ({
   await expect(tab(page, 'Meu gosto')).toBeVisible()
   const menu = await accountMenu(page)
   await expect(menu.getByRole('button', { name: 'Sair' })).toBeVisible()
+  // The pages no tab leads to (#921).
+  for (const name of [
+    'Feed',
+    'Diário',
+    'Listas',
+    'Estatísticas',
+    'Casas',
+    'Lançamentos',
+  ])
+    await expect(menu.getByRole('link', { name })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Operações' })).toHaveCount(0)
 
   const response = await page.goto('/operacoes?sql=SELECT%201')
@@ -35,5 +45,5 @@ test('a Dono who is not admin finds a film by name', async ({ page }) => {
 
   await expect(
     page.getByRole('region', { name: 'Buscar no Catálogo', exact: true }),
-  ).toContainText('tt9000103')
+  ).toContainText('Cidade de Vidro')
 })

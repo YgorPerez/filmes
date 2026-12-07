@@ -31,6 +31,7 @@ const film = (id: string, title: string, year: number) => ({
 const QUEUE: RatingQueue = {
   person: 'teo',
   rated: 0,
+  needed: 20,
   films: [
     film('tt9000601', 'Pequenos Milagres', 2019),
     film('tt9000602', 'Casa Cheia', 2021),
@@ -98,9 +99,16 @@ it('writes the Notas by fetch, and the draft lets them go', async () => {
   const user = userEvent.setup()
 
   await user.click((await card()).getByRole('button', { name: 'Nota 8' }))
+  expect(
+    screen.getByText(RATINGS.announceRated(8, 'Pequenos Milagres')),
+  ).toBeTruthy()
   await user.click(screen.getByRole('button', { name: RATINGS.doneLabel(1) }))
 
   expect(await screen.findByText(RATINGS.written(1))).toBeTruthy()
+  // What the last tap said goes with the draft (#923).
+  expect(
+    screen.queryByText(RATINGS.announceRated(8, 'Pequenos Milagres')),
+  ).toBeNull()
   expect(router.state.location.href).toBe('/meu-gosto/notas?feito=1')
   // Nothing left to send: the bar goes, and "Pedir filme" is the one
   // orange button (#274).
@@ -172,9 +180,7 @@ const GODFATHER_SEARCH = {
 it('finds a film by its Brazilian title and rates it under that title (#479)', () => {
   render(<RatingScreen queue={QUEUE} search={GODFATHER_SEARCH} />)
   expect(
-    screen.getByRole('link', {
-      name: RATINGS.pickLabel('O Poderoso Chefão (1972)'),
-    }),
+    screen.getByRole('option', { name: /^O Poderoso Chefão/ }),
   ).toBeTruthy()
   expect(screen.getByText('The Godfather')).toBeTruthy()
   cleanup()

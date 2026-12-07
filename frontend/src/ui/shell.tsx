@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
+import { MY_TASTE, statsPath } from '#/content/paths'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { GlobalSearch } from './global-search'
 import { Icon, type IconName } from './kit/icon'
@@ -13,15 +14,18 @@ import { SHELL } from './shell.copy'
 
 // The app shell (DESIGN.md, Barra do topo e abas): the case-black top bar
 // with "filmes", the Catálogo search (#476) and the Dono's avatar, which
-// opens her menu (Lançamentos, Operações for an admin, and Sair); on the
-// phone the six tabs sit fixed at the bottom, and from 900px they move up
-// into the top bar, as icons with the current tab's name. An admin also
-// sees, under the bar, the strip of a push that keeps failing. Under the
-// page, the
-// footer with the sources' credits (#292). Every Dono page sits in it;
-// `/entrar` and the Cartaz's MCP Apps view do not. The bar and the footer
-// share the page's column (720px, or 1040px for a `wide` page), so at the
-// desktop "filmes", the page and the footer start on one left edge.
+// opens her menu (Feed, Diário, Listas, Estatísticas, Casas, Lançamentos,
+// Operações for an admin, and Sair); on the phone the five tabs sit fixed
+// at the bottom, and from 900px they move up into a second row of the top
+// bar, each with its name (#921). A screen with its own action bar (the
+// Cartaz's Enviar, Contar, Dar notas, the Galeria's, Nova Sessão), marked
+// `data-action-bar`, hides the bottom tabs while the bar is on the page:
+// one fixed bar at the bottom, never two. An admin also sees, under the
+// bar, the strip of a push that keeps failing. Under the page, the footer
+// with the sources' credits (#292). Every Dono page sits in it; `/entrar`
+// does not. The bar, the tabs, the strip and the footer keep one column on
+// every page (`max-w-page`, and `max-w-wide` from 900px), so switching tabs
+// never moves "filmes" or the tabs; a narrower page centers in it (#973).
 // `OutsideShell` (`outside-shell.tsx`) is the frame of a page with no
 // Dono: the bar with "filmes" alone, the page and the footer.
 
@@ -34,41 +38,49 @@ type Tab = {
 }
 
 const TABS: readonly Tab[] = [
-  { key: 'home', href: '/', icon: 'home' },
+  // The Feed (#599) is in the account menu, and Início is its section:
+  // five tabs fit a phone's 390px (#921).
+  { key: 'home', href: '/', icon: 'home', also: ['/feed'] },
   { key: 'sessions', href: '/sessoes', icon: 'film' },
   { key: 'gallery', href: '/galeria', icon: 'gallery' },
-  // What the Pessoas she follows leave public (#599).
-  { key: 'feed', href: '/feed', icon: 'feed' },
   // The Casas are groups of Pessoas (#487), under their tab.
   { key: 'people', href: '/pessoas', icon: 'people', also: ['/casas'] },
   // `/trakt` is reached from Meu gosto's imports (#274), `/listas` from
-  // its Perfil card (#596).
+  // its Perfil card (#596), `/diario` beside Dar notas (#593).
   {
     key: 'taste',
-    href: '/meu-gosto',
+    href: MY_TASTE,
     icon: 'taste',
-    also: ['/trakt', '/listas'],
+    also: ['/trakt', '/listas', '/diario'],
   },
 ]
 
 const under = (path: string, root: string) =>
   path === root || path.startsWith(`${root}/`)
 
-/** The pages reached from the account menu. */
-const MENU_PAGES = [RELEASES_PATH, '/operacoes'] as const
+/** The section `path` sits in: the Dono's own Pessoa pages (her
+ * Estatísticas, her Retrospectiva) are Meu gosto's, though their address is
+ * under `/pessoas` (#921). */
+const sectionOf = (path: string, self: string) =>
+  under(path, `/pessoas/${encodeURIComponent(self)}`) ? MY_TASTE : path
 
-/** The tab `path` belongs to: Início only for `/` itself. */
+/** The tab `path` belongs to: Início only for `/` itself, and the Feed. */
 const isCurrent = (tab: Tab, path: string) =>
-  tab.href === '/'
-    ? path === '/'
-    : [tab.href, ...(tab.also ?? [])].some((root) => under(path, root))
+  (tab.href === '/' && path === '/') ||
+  [...(tab.href === '/' ? [] : [tab.href]), ...(tab.also ?? [])].some((root) =>
+    under(path, root),
+  )
+
+/** The frame's column, the same on every page: 720px, and 1040px from
+ * 900px, the widest page's (#973). */
+const FRAME = 'max-w-page min-[900px]:max-w-wide'
 
 /** The icon on the orange disc of the current tab (85%), in `on-sticker`
  * in both themes (The Sticker Ink Rule). */
 function TabIcon({ icon, current }: { icon: IconName; current: boolean }) {
   return (
     <span
-      className={`grid size-[30px] place-items-center rounded-round ${
+      className={`grid size-[30px] shrink-0 place-items-center rounded-round ${
         current ? 'bg-sticker-orange/85 text-on-sticker' : ''
       }`}
     >
@@ -82,28 +94,31 @@ function Tabs({ path, place }: { path: string; place: 'top' | 'bottom' }) {
   return (
     <nav
       aria-label={SHELL.tabs}
+      data-tab-bar={bottom ? '' : undefined}
       className={
         bottom
-          ? 'fixed inset-x-0 bottom-0 z-10 border-t border-rule bg-surface pb-tab-safe min-[900px]:hidden'
+          ? 'fixed inset-x-0 bottom-0 z-10 border-t border-rule bg-surface pb-tab-safe min-[900px]:hidden group-has-[[data-action-bar]]/shell:hidden'
           : 'hidden min-[900px]:block'
       }
     >
       <ul
         className={
-          bottom ? 'mx-auto flex max-w-[720px]' : 'flex items-center gap-2xs'
+          bottom
+            ? 'mx-auto flex max-w-page'
+            : `mx-auto flex items-center gap-2xs px-2xl pb-2xs ${FRAME}`
         }
       >
         {TABS.map((tab) => {
           const current = isCurrent(tab, path)
           return (
-            <li key={tab.key} className={bottom ? 'flex-1' : undefined}>
+            <li key={tab.key} className={bottom ? 'min-w-0 flex-1' : undefined}>
               <a
                 href={tab.href}
                 aria-current={current ? 'page' : undefined}
                 className={`flex items-center font-display no-underline ${
                   bottom
                     ? 'min-h-[54px] flex-col justify-center gap-0.75 pt-1.25 text-tab'
-                    : `min-h-touch gap-xs rounded-nav-row pl-2xs text-control ${current ? 'pr-md' : 'pr-2xs'}`
+                    : 'min-h-touch gap-xs rounded-nav-row pr-md pl-2xs text-control whitespace-nowrap'
                 } ${
                   current
                     ? `font-bold ${bottom ? 'text-ink' : 'text-case-ink'}`
@@ -113,9 +128,7 @@ function Tabs({ path, place }: { path: string; place: 'top' | 'bottom' }) {
                 }`}
               >
                 <TabIcon icon={tab.icon} current={current} />
-                {/* Six tabs do not fit the top bar's 720px with their
-                    names: there, only the current one shows it. */}
-                <span className={bottom || current ? undefined : 'sr-only'}>
+                <span className={bottom ? 'truncate' : undefined}>
                   {SHELL.items[tab.key]}
                 </span>
               </a>
@@ -127,15 +140,49 @@ function Tabs({ path, place }: { path: string; place: 'top' | 'bottom' }) {
   )
 }
 
+/** The room a screen's action bar takes at the bottom of the window, in
+ * `--action-bar-room` on the page, so what is scrolled into view or
+ * focused stops above it (`scroll-padding-bottom`, `base.css`). The bar
+ * comes and goes with the screen (the Galeria's only while a film is
+ * open), so the page is watched for it. */
+function useActionBarRoom() {
+  useEffect(() => {
+    const root = document.documentElement
+    let bar: Element | null = null
+    let room = ''
+    function measure() {
+      const found = document.querySelector('[data-action-bar]')
+      if (found !== bar) {
+        if (bar) sizes.unobserve(bar)
+        bar = found
+        if (bar) sizes.observe(bar)
+      }
+      const next = bar
+        ? `${Math.ceil(bar.getBoundingClientRect().height)}px`
+        : ''
+      if (next === room) return
+      room = next
+      if (next) root.style.setProperty('--action-bar-room', next)
+      else root.style.removeProperty('--action-bar-room')
+    }
+    const sizes = new ResizeObserver(measure)
+    const changes = new MutationObserver(measure)
+    changes.observe(document.body, { childList: true, subtree: true })
+    measure()
+    return () => {
+      changes.disconnect()
+      sizes.disconnect()
+      root.style.removeProperty('--action-bar-room')
+    }
+  }, [])
+}
+
 /** The strip under the top bar while pushes keep failing (`alert`, after
  * three in a row), for an admin: `surface-2`, ink and the alert icon. */
-function PushStrip({ status, wide }: { status: PushStatus; wide: boolean }) {
+function PushStrip({ status }: { status: PushStatus }) {
   return (
     <div className="border-b border-rule bg-surface-2 text-ink">
-      <Alert
-        strip
-        className={`mx-auto px-2xl py-md text-meta ${wide ? 'max-w-[720px] min-[900px]:max-w-[1040px]' : 'max-w-[720px]'}`}
-      >
+      <Alert strip className={`mx-auto px-2xl py-md text-meta ${FRAME}`}>
         {SHELL.pushBanner(status.pending, status.failures)}{' '}
         <a
           href="/operacoes#envio"
@@ -148,37 +195,64 @@ function PushStrip({ status, wide }: { status: PushStatus; wide: boolean }) {
   )
 }
 
-export type ShellOwner = { name: string; admin: boolean; email: string }
+/** `person`: her slug, for her Estatísticas in the menu. */
+export type ShellOwner = {
+  name: string
+  person: string
+  admin: boolean
+  email: string
+}
+
+/** One row of the account menu: a page, marked when it is the one open. */
+function MenuLink({
+  href,
+  icon,
+  path,
+  children,
+}: {
+  href: string
+  icon: IconName
+  path: string
+  children: ReactNode
+}) {
+  return (
+    <li>
+      <a
+        href={href}
+        aria-current={under(path, href) ? 'page' : undefined}
+        className={MENU_ROW}
+      >
+        <Icon name={icon} />
+        {children}
+      </a>
+    </li>
+  )
+}
 
 /** The Dono's avatar, a button that opens her menu: her name and the
- * Google e-mail she entered with, the Lançamentos (#641), Operações for an
- * admin (saying so while the push keeps failing), and Sair by POST. A
- * native popover: it opens without the JavaScript, and a tap outside or Esc
- * closes it. On a page of the menu (Lançamentos, Operações), the avatar is
- * the current place: `aria-current` and the tabs' orange disc behind it. */
+ * Google e-mail she entered with, the pages no tab leads to (the Feed, her
+ * Diário, Listas and Estatísticas, the Casas, the Lançamentos, #921),
+ * Operações for an admin (saying so while the push keeps failing), and Sair
+ * by POST. A native popover: it opens without the JavaScript, and a tap
+ * outside or Esc closes it. The row of the page open is marked; the avatar
+ * is not a place (#921: on Lançamentos it read as a stray ring). */
 function AccountMenu({
   owner,
   alert,
   path,
-  wide,
 }: {
   owner: ShellOwner
   alert: PushStatus | null
   path: string
-  wide: boolean
 }) {
-  const current = MENU_PAGES.some((page) => under(path, page))
-  const operations = under(path, '/operacoes')
+  const { pages } = SHELL
   return (
     <>
       <button
         type="button"
         popoverTarget="conta"
         aria-label={SHELL.account(owner.name)}
-        aria-current={current ? 'page' : undefined}
-        className={`grid size-touch shrink-0 cursor-pointer place-items-center rounded-round ${
-          current ? 'bg-sticker-orange/85' : ''
-        }`}
+        className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round"
       >
         <span className="grid place-items-center rounded-round ring-2 ring-case">
           <Avatar
@@ -194,11 +268,7 @@ function AccountMenu({
         id="conta"
         popover="auto"
         aria-label={SHELL.menu}
-        className={`fixed inset-auto top-[60px] m-0 w-[240px] rounded-card border border-rule bg-surface p-xs text-ink ${
-          wide
-            ? 'right-[max(16px,calc((100vw-1040px)/2+16px))]'
-            : 'right-[max(16px,calc((100vw-720px)/2+16px))]'
-        }`}
+        className="fixed inset-auto top-[60px] right-[max(16px,calc((100vw-var(--container-page))/2+16px))] m-0 max-h-[calc(100dvh-76px)] w-[240px] overflow-y-auto rounded-card border border-rule bg-surface p-xs text-ink min-[900px]:right-[max(16px,calc((100vw-var(--container-wide))/2+16px))]"
       >
         <div className="px-md pt-sm pb-xs">
           <p className="truncate font-display text-row-title">{owner.name}</p>
@@ -208,21 +278,29 @@ function AccountMenu({
           </p>
         </div>
         <ul className="flex flex-col">
-          <li>
-            <a
-              href={RELEASES_PATH}
-              aria-current={under(path, RELEASES_PATH) ? 'page' : undefined}
-              className={MENU_ROW}
-            >
-              <Icon name="film" />
-              {SHELL.releases}
-            </a>
-          </li>
+          <MenuLink href="/feed" icon="feed" path={path}>
+            {pages.feed}
+          </MenuLink>
+          <MenuLink href="/diario" icon="diary" path={path}>
+            {pages.diary}
+          </MenuLink>
+          <MenuLink href="/listas" icon="list" path={path}>
+            {pages.lists}
+          </MenuLink>
+          <MenuLink href={statsPath(owner.person)} icon="chart" path={path}>
+            {pages.stats}
+          </MenuLink>
+          <MenuLink href="/casas" icon="household" path={path}>
+            {pages.households}
+          </MenuLink>
+          <MenuLink href={RELEASES_PATH} icon="film" path={path}>
+            {pages.releases}
+          </MenuLink>
           {owner.admin && (
             <li>
               <a
                 href="/operacoes"
-                aria-current={operations ? 'page' : undefined}
+                aria-current={under(path, '/operacoes') ? 'page' : undefined}
                 className={MENU_ROW}
               >
                 <Icon name="tools" />
@@ -237,7 +315,7 @@ function AccountMenu({
               </a>
             </li>
           )}
-          <li>
+          <li className="mt-2xs border-t border-rule pt-2xs">
             <form method="post" action="/auth/logout">
               <button type="submit" className={MENU_ROW}>
                 <Icon name="logout" />
@@ -251,49 +329,46 @@ function AccountMenu({
   )
 }
 
-/** Every Dono page: the top bar, the push strip for an admin, the page,
- * the footer, and the tabs. `path` is the page's, to mark its tab (`""`
- * marks none). `wide`: the page's column is 1040px from 900px (Meu gosto,
- * a Pessoa, Operações). */
+/** Every Dono page: the top bar (with the tabs from 900px), the push strip
+ * for an admin, the page, the footer, and the tabs at the bottom on the
+ * phone. `path` is the page's, to mark its tab (`""` marks none). Each page
+ * sets its own column inside the frame's. */
 export function AppShell({
   owner,
   path,
   alert,
-  wide = false,
+  search = true,
   children,
 }: {
   owner: ShellOwner
   path: string
   alert: PushStatus | null
-  wide?: boolean
+  /** The bar's search box; a page with a Catálogo search of its own leaves
+   * it out, so the screen has one field to search in (#923). */
+  search?: boolean
   children: ReactNode
 }) {
+  useActionBarRoom()
+  const section = sectionOf(path, owner.person)
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="group/shell flex min-h-dvh flex-col">
       <header className="bg-case text-case-ink">
-        <div
-          className={`${BAR} gap-lg min-[900px]:gap-xl ${wide ? 'max-w-[720px] min-[900px]:max-w-[1040px]' : 'max-w-[720px]'}`}
-        >
+        <div className={`${BAR} gap-lg min-[900px]:gap-xl ${FRAME}`}>
           <Brand />
-          <Tabs path={path} place="top" />
-          <GlobalSearch />
+          {search ? <GlobalSearch /> : <div className="min-w-0 flex-1" />}
           <div className="flex shrink-0 items-center">
-            <AccountMenu owner={owner} alert={alert} path={path} wide={wide} />
+            <AccountMenu owner={owner} alert={alert} path={path} />
           </div>
         </div>
+        <Tabs path={section} place="top" />
       </header>
       {/* On Operações the push's own section says it, first. */}
-      {alert && !under(path, '/operacoes') && (
-        <PushStrip status={alert} wide={wide} />
-      )}
-      <div className="flex flex-1 flex-col pb-tab-clearance min-[900px]:pb-0">
+      {alert && !under(path, '/operacoes') && <PushStrip status={alert} />}
+      <div className="flex flex-1 flex-col pb-tab-clearance min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0">
         <div>{children}</div>
-        <SiteFooter
-          width={wide ? 'wide' : 'page'}
-          current={path === CREDITS_PATH}
-        />
+        <SiteFooter width="wide" current={path === CREDITS_PATH} />
       </div>
-      <Tabs path={path} place="bottom" />
+      <Tabs path={section} place="bottom" />
     </div>
   )
 }

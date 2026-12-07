@@ -181,6 +181,10 @@ const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
     { kind: 'dropKeeper', keeper: 'bruno' },
   ],
   [{ acao: 'tirar-acesso' }, { kind: 'revoke' }],
+  [
+    { acao: 'renomear', nome: ' Iara Melo ' },
+    { kind: 'rename', name: 'Iara Melo' },
+  ],
 ]
 
 describe('parseAction', () => {
@@ -211,6 +215,7 @@ describe('parseAction', () => {
     { acao: 'dar-acesso', email: '  ' },
     { acao: 'tirar-cuidador' },
     { acao: 'tirar-cuidador', cuidador: '../bruno' },
+    { acao: 'renomear', nome: '  ' },
   ])('refuses the form %j', (fields) => {
     expect(parseAction(form(fields))).toBeNull()
   })
@@ -1097,6 +1102,38 @@ describe('her keepers (#518)', () => {
   })
 })
 
+describe('her name (#926)', () => {
+  it('changes on Meu gosto and from the guide, and refuses another’s', async () => {
+    const { engine, people, send } = useAccessForm()
+    try {
+      await engine.run(
+        signIn({ sub: 'g-iara', email: 'iara@example.org', name: null }),
+      )
+      expect(
+        await send(IARA_OWNER, 'iara', { acao: 'renomear', nome: 'Iara M' }),
+      ).toBe('/meu-gosto?feito=gravado&em=nome#nome')
+      expect(
+        await send(IARA_OWNER, 'iara', {
+          acao: 'renomear',
+          nome: 'Iara Melo',
+          voltar: 'inicio',
+        }),
+      ).toBe('/?feito=gravado&em=nome#guia')
+      expect(await personPage('iara', people, IARA_OWNER)).toMatchObject({
+        person: 'iara',
+        name: 'Iara Melo',
+      })
+      expect(
+        await send(IARA_OWNER, 'iara', { acao: 'renomear', nome: 'Bruno' }),
+      ).toBe('/meu-gosto?erro=nome-usado&em=nome#nome')
+      expect(
+        await send(IARA_OWNER, 'iara', { acao: 'renomear', nome: ' ' }),
+      ).toBe('/meu-gosto?erro=pedido&campo=nome%3Arequired&em=nome#nome')
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000)
+})
 describe('setupGuideFromEngine', () => {
   it('asks whether the Claude app connected with her email', async () => {
     const fixture = useFixture()
@@ -1119,6 +1156,7 @@ describe('setupGuideFromEngine', () => {
           { step: 'connector', done: true, skipped: false },
         ],
         ratings: 0,
+        needed: 20,
         fewRatings: true,
         complete: false,
       },

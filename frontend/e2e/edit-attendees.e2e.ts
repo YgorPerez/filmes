@@ -27,8 +27,16 @@ const sessionDetails = async (id: string) =>
   )
 
 async function replaceIaraWithTeo(page: Page) {
-  await page.getByLabel('Mais ações da Sessão').click()
-  await page.getByRole('link', { name: 'Editar Presentes' }).click()
+  // In the head of an open Session, not repeated in the ⋯ menu (#934);
+  // a told one has it in the menu.
+  const head = page
+    .locator('main header')
+    .getByRole('link', { name: 'Pessoas' })
+  if ((await head.count()) > 0) await head.click()
+  else {
+    await page.getByLabel('Mais ações da Sessão').click()
+    await page.getByRole('link', { name: 'Editar Presentes' }).click()
+  }
   await page.getByRole('checkbox', { name: 'Iara' }).uncheck()
   await page.getByRole('checkbox', { name: 'Teo' }).check()
 }
@@ -86,14 +94,18 @@ test('editing the Presentes of a told Session opens the correction', async ({
   await expect(
     page
       .getByRole('group', { name: /^Você/ })
-      .getByRole('radio', { name: '8', exact: true }),
+      .getByRole('radio', { name: 'Nota 8', exact: true }),
   ).toBeChecked()
   await page
     .getByRole('group', { name: /^Teo/ })
-    .getByRole('radio', { name: '9', exact: true })
+    .getByRole('radio', { name: 'Nota 9', exact: true })
     .check()
   await snap(page, info, 'told-correction')
   await page.getByRole('button', { name: 'Gravar a correção' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar a correção' })
+    .click()
 
   await expect(page.getByText('Correção gravada')).toBeVisible()
   expect(await sessionDetails(id)).toMatchObject({

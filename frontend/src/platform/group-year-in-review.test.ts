@@ -4,7 +4,7 @@ import {
   recommendSession,
   recordFeedback,
 } from '@filmes/engine'
-import { expect, it } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { groupReviewYears, groupYearInReviewPage } from './group-year-in-review'
 
@@ -39,7 +39,8 @@ it('names a Casa’s members and tells its year, with the chosen film’s poster
       2026,
       'bruno',
     )
-    if (page === null || page === 'unknown') throw new Error(String(page))
+    if (page === null || page === 'unknown' || 'soon' in page)
+      throw new Error(JSON.stringify(page))
 
     expect(page.people).toEqual([
       { slug: 'bruno', name: 'Bruno' },
@@ -59,7 +60,7 @@ it('names a Casa’s members and tells its year, with the chosen film’s poster
   }
 })
 
-it('says unknown for a Casa she is not in, a group without her and a year not offered', async () => {
+it('says unknown for a Casa she is not in and a group without her', async () => {
   const fixture = useFixture()
   const engine = makeEngine({ ...fixture.vars, ...DECEMBER })
   try {
@@ -74,6 +75,7 @@ it('says unknown for a Casa she is not in, a group without her and a year not of
         'bruno',
       ),
     ).toBe('unknown')
+    // A year not offered yet is the page that says when it opens (#927).
     expect(
       await groupYearInReviewPage(
         engine,
@@ -81,11 +83,50 @@ it('says unknown for a Casa she is not in, a group without her and a year not of
         2027,
         'bruno',
       ),
-    ).toBe('unknown')
+    ).toEqual({
+      soon: true,
+      household: null,
+      people: [
+        { slug: 'bruno', name: 'Bruno' },
+        { slug: 'iara', name: 'Iara' },
+      ],
+    })
+    expect(
+      await groupYearInReviewPage(
+        engine,
+        { household: 'casa-do-bruno' },
+        2027,
+        'bruno',
+      ),
+    ).toMatchObject({ soon: true, household: expect.any(String) })
     expect(
       await groupReviewYears(engine, { people: ['iara', 'quim'] }, 'bruno'),
     ).toEqual([])
   } finally {
+    await engine.dispose()
+  }
+})
+
+it('is null, and no years, when the engine cannot run', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine({
+    ...fixture.vars,
+    ...DECEMBER,
+    FILMES_BANCO: `${fixture.root}/none.sqlite`,
+  })
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(
+      await groupYearInReviewPage(engine, { people: ['bruno'] }, 2026, 'bruno'),
+    ).toBeNull()
+    expect(
+      await groupReviewYears(engine, { people: ['bruno'] }, 'bruno'),
+    ).toEqual([])
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/^engine: missing_database: /),
+    )
+  } finally {
+    log.mockRestore()
     await engine.dispose()
   }
 })

@@ -1,6 +1,6 @@
 // The tape's case: a cover without a poster.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { PosterCover, TapeCase } from './tape-case'
 
 const meta = {
@@ -23,7 +23,7 @@ export const WithTitle: Story = {
 export const Empty: Story = {}
 
 /** A poster that does not load: the title on the cover, never the
- * broken-image glyph (#274). */
+ * broken-image glyph (#274), and never a blank while it tries (#968). */
 export const BrokenPoster: Story = {
   args: {
     cover: (
@@ -36,10 +36,9 @@ export const BrokenPoster: Story = {
     ),
   },
   play: async ({ canvasElement }) => {
-    await expect(
-      await within(canvasElement).findByText('Vento Norte'),
-    ).toBeVisible()
-    await expect(canvasElement.querySelector('img')).toBeNull()
+    await expect(within(canvasElement).getByText('Vento Norte')).toBeVisible()
+    await waitFor(() => expect(canvasElement.querySelector('img')).toBeNull())
+    await expect(within(canvasElement).getByText('Vento Norte')).toBeVisible()
   },
 }
 

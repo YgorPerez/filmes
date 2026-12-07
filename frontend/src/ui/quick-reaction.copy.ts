@@ -15,6 +15,8 @@ export const QUICK_REACTION = {
   expiredLead: 'Peça um novo pra quem te mandou.',
   noFilm: 'Ainda não sabemos o que vocês viram',
   noFilmLead: 'Volte quando alguém contar como foi a Sessão.',
+  /** The way back to the Link da Sessão, while it is open (#939). */
+  toLink: 'Ver os filmes da Sessão',
   tell: 'O que vocês viram?',
   tellLead: 'Conte como foi a Sessão, e cada um dá a nota depois.',
   tellLink: 'Contar como foi',

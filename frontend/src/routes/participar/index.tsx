@@ -6,7 +6,9 @@ import { pairwisePath } from '#/content/pairwise-address'
 import { readLinkSeenCheck } from '#/content/session-link'
 import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
+import { Notice } from '#/ui/kit/status'
 import { NominateInvite } from '#/ui/nominate'
+import { NOMINATE } from '#/ui/nominate.copy'
 import { LinkSeenCheck } from '#/ui/seen-check'
 import { reminderLink } from '#/ui/push-client'
 import { PushOffer } from '#/ui/push-offer'
@@ -15,10 +17,15 @@ import { LinkFilms } from '#/ui/session-link'
 const isSeenAnswer = within(['feito', 'erro'] as const)
 
 export const Route = createFileRoute('/participar/')({
-  // `vistos`: what her Quem já viu? post did (#543).
+  // `vistos`: what her Quem já viu? post did (#543); `indicado`, the film
+  // her Indicação just put in (#935).
   validateSearch: (search: Record<string, unknown>) => ({
     ...guestJoinSearch(search),
     vistos: isSeenAnswer(search.vistos) ? search.vistos : undefined,
+    indicado:
+      typeof search.indicado === 'string' && /^tt\d+$/u.test(search.indicado)
+        ? search.indicado
+        : undefined,
   }),
   loaderDeps: ({ search: { sessao, chave, presente, vistos } }) => ({
     sessao,
@@ -42,13 +49,10 @@ function SessionLinkFilms() {
   if (!participation || !selected || !search.chave) return null
   // Once her Votos are in, or Hoje é este is out (#583).
   const remind = reminderLink(participation, search.chave)
+  const nominated = participation.films.find((f) => f.id === search.indicado)
   return (
     <>
-      <LinkSeenCheck
-        person={seenCheck}
-        link={{ sessao: participation.session, chave: search.chave }}
-        answered={search.vistos}
-      />
+      {nominated && <Notice>{NOMINATE.done(nominated.title)}</Notice>}
       <LinkFilms
         view={participation}
         vote={{
@@ -60,6 +64,13 @@ function SessionLinkFilms() {
           search.chave,
           selected.person,
         )}
+        seenCheck={
+          <LinkSeenCheck
+            person={seenCheck}
+            link={{ sessao: participation.session, chave: search.chave }}
+            answered={search.vistos}
+          />
+        }
       />
       {remind && <PushOffer link={remind} />}
       <Invites

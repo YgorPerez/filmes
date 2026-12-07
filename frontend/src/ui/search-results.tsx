@@ -9,7 +9,8 @@ import { RowArrow } from './kit/row-arrow'
 import { Alert } from './kit/status'
 import { filmItem, nameItem, type SearchItem } from './search-items'
 import { SEARCH } from './search.copy'
-import { FilmTitle } from './kit/film-title'
+import { useSearchCovers } from './kit/search-covers'
+import { SearchResultRow } from './search-result-row'
 
 // `/buscar?q=` (#476), where Enter in the top bar's box leads: the films
 // and the directors, writers and actors of the Catálogo that the text
@@ -91,6 +92,9 @@ function Group({
 
 /** Films or names, each a row of 44px or more that leads to its page. */
 function Rows({ title, items }: { title: string; items: SearchItem[] }) {
+  const covers = useSearchCovers(
+    items.filter((item) => item.film).map((item) => item.key),
+  )
   return (
     <Group title={title} count={items.length}>
       {items.map((item) => (
@@ -99,17 +103,7 @@ function Rows({ title, items }: { title: string; items: SearchItem[] }) {
             href={item.href}
             className="flex min-h-touch items-center gap-md px-lg py-sm text-ink no-underline hover:bg-surface-2"
           >
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <FilmTitle
-                title={item.title}
-                year={item.year}
-                original={item.original}
-                titleClassName="font-semibold"
-              />
-              {item.meta !== '' && (
-                <span className="text-meta text-ink-2">{item.meta}</span>
-              )}
-            </span>
+            <SearchResultRow item={item} poster={covers[item.key] ?? null} />
             <RowArrow />
           </a>
         </li>

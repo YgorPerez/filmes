@@ -62,6 +62,7 @@ export type FilmSheet = Pick<
   | 'awards'
   | 'critics'
   | 'synopsis'
+  | 'synopsisLanguage'
   | 'lines'
   | 'withoutFact'
   | 'coverage'
@@ -111,6 +112,9 @@ const sheetOf = (film: BillboardFilm): FilmSheet => ({
   ...(film.awards !== undefined && { awards: film.awards }),
   ...(film.critics !== undefined && { critics: film.critics }),
   synopsis: film.synopsis,
+  ...(film.synopsisLanguage !== undefined && {
+    synopsisLanguage: film.synopsisLanguage,
+  }),
   lines: film.lines,
   withoutFact: film.withoutFact,
   coverage: film.coverage,
@@ -155,8 +159,11 @@ export async function voteDeck(
   )
   const deck = {
     version: link.version,
+    // Her own Indicação counts as her sim (#967): it is not offered back
+    // to her, and her Votos send it as one, so it goes in her Ordem.
     films: link.films.map((film) => ({
       ...film,
+      mine: film.mine ?? (film.nomination?.yours ? ('yes' as const) : null),
       sheet: sheets.get(film.id) ?? null,
     })),
     people,
