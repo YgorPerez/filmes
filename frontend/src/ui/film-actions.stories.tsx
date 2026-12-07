@@ -1,12 +1,18 @@
-// The film page's actions (#473): nothing yet, a film she rated, and one
-// she vetoed ("nunca mais") and marked to rewatch. A show's (#930): in a
-// series' words, without Letterboxd. The first button (#970): "Quero ver"
-// on a film she has not met, a new Sessão on one she wants, the Diário on
-// one she saw; and the Nota in one tap.
+// The film page's actions (#473), redesigned for the phone (#990): the
+// first button by what she did with the film (#970: "Quero ver" on one she
+// has not met, a new Sessão on one she wants, the Diário on one she saw),
+// the one-tap actions two by two, and the Nota in one tap. A show's (#930)
+// in a series' words. Then what takes typing, and the film elsewhere.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { FilmActions, FilmLead } from './film-actions'
+import {
+  FilmActions,
+  FilmActionStatus,
+  FilmLinks,
+  FilmTaste,
+} from './film-actions'
 import { FILM_ACTIONS } from './film-actions.copy'
+import { dark, light } from './ds/theme-frame'
 import {
   FILM_PAGE_ON_MY_LIST,
   FILM_PAGE_RATED,
@@ -15,19 +21,13 @@ import {
   FILM_PAGE_VETOED,
   SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
-import { RATING_SCALE } from './rating-scale.copy'
 
 const meta = {
   component: FilmActions,
   args: { film: FILM_PAGE_UNSEEN.id, viewer: FILM_PAGE_UNSEEN.viewer! },
-  // Each number of the scale, each button and link a finger can hit (#970).
-  parameters: { tapTargets: true },
-  render: (args) => (
-    <div className="flex flex-col gap-lg">
-      <FilmLead {...args} />
-      <FilmActions {...args} />
-    </div>
-  ),
+  // Each number of the scale, each button and link a finger can hit.
+  parameters: { tapTargets: true, axe: true },
+  decorators: [light],
 } satisfies Meta<typeof FilmActions>
 
 export default meta
@@ -40,14 +40,48 @@ export const NothingYet: Story = {
     await expect(
       part.getByRole('button', { name: FILM_ACTIONS.want }),
     ).toBeVisible()
-    await expect(
-      part.getByRole('button', { name: RATING_SCALE.option(8) }),
-    ).toBeVisible()
+    await expect(part.getByRole('button', { name: 'Nota 7' })).toHaveAttribute(
+      'type',
+      'submit',
+    )
     await expect(
       part.getByRole('button', { name: FILM_ACTIONS.veto }),
     ).toBeVisible()
+  },
+}
+
+export const NothingYetDark: Story = { decorators: [dark] }
+
+export const OnHerList: Story = {
+  args: { film: FILM_PAGE_ON_MY_LIST.id, viewer: FILM_PAGE_ON_MY_LIST.viewer! },
+  play: async ({ canvasElement }) => {
     await expect(
-      part.getByRole('radiogroup', { name: FILM_ACTIONS.side }),
+      within(canvasElement).getByRole('button', { name: FILM_ACTIONS.unwant }),
+    ).toBeVisible()
+  },
+}
+
+export const Rated: Story = {
+  args: { film: FILM_PAGE_RATED.id, viewer: FILM_PAGE_RATED.viewer! },
+  play: async ({ canvasElement }) => {
+    const part = within(canvasElement)
+    await expect(
+      part.getByRole('link', { name: FILM_ACTIONS.logDiary }),
+    ).toBeVisible()
+    await expect(part.getByRole('button', { name: 'Nota 10' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  },
+}
+
+export const Vetoed: Story = {
+  args: { film: FILM_PAGE_VETOED.id, viewer: FILM_PAGE_VETOED.viewer! },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', {
+        name: FILM_ACTIONS.unveto('nunca mais'),
+      }),
     ).toBeVisible()
   },
 }
@@ -58,64 +92,51 @@ export const Show: Story = {
     viewer: SHOW_PAGE_SAMPLE.viewer!,
     kind: 'show',
   },
+}
+
+/** What the last form did, under the buttons. */
+export const AfterAnAction: Story = {
+  args: {
+    film: FILM_PAGE_SAMPLE.id,
+    viewer: FILM_PAGE_SAMPLE.viewer!,
+    status: <FilmActionStatus notice="nota" />,
+  },
   play: async ({ canvasElement }) => {
-    const part = within(canvasElement)
-    await expect(
-      part.getByRole('link', { name: FILM_ACTIONS.similar.show }),
-    ).toBeVisible()
-    await expect(
-      part.queryByRole('link', { name: FILM_ACTIONS.letterboxd }),
-    ).toBeNull()
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      FILM_ACTIONS.notices.nota,
+    )
   },
 }
 
-/** On a list of hers (her own): the new Sessão first, and "Tirar da
- * minha lista". */
-export const OnMyList: Story = {
-  args: { viewer: FILM_PAGE_ON_MY_LIST.viewer! },
+export const Refused: Story = {
+  args: {
+    film: FILM_PAGE_SAMPLE.id,
+    viewer: FILM_PAGE_SAMPLE.viewer!,
+    status: <FilmActionStatus refusal="indisponivel" />,
+  },
+  decorators: [dark],
+}
+
+/** What takes typing, and the film elsewhere. */
+export const Taste: Story = {
+  render: (args) => (
+    <div className="flex flex-col gap-8">
+      <FilmTaste film={args.film} viewer={args.viewer} />
+      <FilmLinks film={args.film} trailer={FILM_PAGE_SAMPLE.trailer} />
+    </div>
+  ),
   play: async ({ canvasElement }) => {
     const part = within(canvasElement)
     await expect(
-      part.getByRole('link', { name: FILM_ACTIONS.similar.film }),
+      part.getByRole('textbox', { name: /O que você acha deste filme/ }),
     ).toBeVisible()
     await expect(
-      part.getByRole('button', { name: FILM_ACTIONS.unwant }),
+      part.getByRole('radiogroup', { name: FILM_ACTIONS.side }),
     ).toBeVisible()
+    await expect(
+      part.getByRole('link', { name: /Abrir no Letterboxd/ }),
+    ).toHaveAttribute('href', 'https://letterboxd.com/imdb/tt9016502/')
   },
 }
 
-/** On a list only an import has: the new Sessão first, nothing to take
- * off here. */
-export const OnImportedList: Story = {
-  args: { viewer: FILM_PAGE_SAMPLE.viewer! },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).queryByRole('button', {
-        name: FILM_ACTIONS.unwant,
-      }),
-    ).toBeNull()
-  },
-}
-
-export const Rated: Story = {
-  args: { viewer: FILM_PAGE_RATED.viewer! },
-  play: async ({ canvasElement }) => {
-    const part = within(canvasElement)
-    await expect(
-      part.getByRole('link', { name: FILM_ACTIONS.logDiary }),
-    ).toBeVisible()
-    await expect(
-      part.getByRole('button', { name: RATING_SCALE.option(10) }),
-    ).toHaveAttribute('aria-pressed', 'true')
-  },
-}
-
-export const Vetoed: Story = {
-  args: { viewer: FILM_PAGE_VETOED.viewer! },
-  play: async ({ canvasElement }) => {
-    const part = within(canvasElement)
-    await expect(
-      part.getByRole('button', { name: FILM_ACTIONS.unveto('nunca mais') }),
-    ).toBeVisible()
-  },
-}
+export const TasteDark: Story = { ...Taste, decorators: [dark] }
