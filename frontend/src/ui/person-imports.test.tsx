@@ -131,7 +131,7 @@ const OTHER = COPY.other.title
 const form = (name: string) => screen.getByRole('form', { name })
 
 describe('PersonImportsScreen', () => {
-  it('puts what came in first, then the files, and folds the forms', () => {
+  it('puts what came in first, then the files, and keeps the forms open (#932)', () => {
     show()
     const results = section(COPY.results.title)
     expect(results.textContent).toContain('Letterboxd: 10 filmes')
@@ -149,9 +149,10 @@ describe('PersonImportsScreen', () => {
         .getByRole('link', { name: COPY.results.toQueue })
         .getAttribute('href'),
     ).toBe('/meu-gosto/fila?de=quim')
-    // By film, as the notice counts (#274).
-    expect(results.textContent).toContain('Trakt: 2 Notas')
-    expect(results.textContent).not.toContain('Já visto')
+    // By film, as the notice counts (#274), every count said (#932).
+    expect(results.textContent).toContain(
+      'Trakt: 2 Notas, nenhum Já visto sem Nota e nenhum filme na watchlist',
+    )
     const files = section(COPY.files.title)
     expect(files.textContent).toContain('ZIP do Letterboxd · em 20 nov 2026')
     expect(files.textContent).toContain('ZIP do Trakt · em 21 nov 2026')
@@ -159,13 +160,23 @@ describe('PersonImportsScreen', () => {
       .getAllByRole('heading', { level: 2 })
       .map((h) => h.textContent)
     expect(headings.slice(0, 2)).toEqual([COPY.results.title, COPY.files.title])
-    // The forms wait under "Importar de novo", closed.
-    const again = screen.getByText(COPY.results.again).closest('details')
-    expect(again?.open).toBe(false)
+    // The forms wait under "Importar de novo", open, each site in sight
+    // (#932).
+    const again = section(COPY.results.again)
+    expect(again.closest('details')).toBeNull()
     expect(
-      within(again as HTMLElement).getByRole('form', {
-        name: COPY.letterboxd.send.title,
-      }),
+      within(again).getByRole('form', { name: COPY.letterboxd.send.title }),
+    ).toBeTruthy()
+    expect(
+      within(again).getByRole('heading', { name: 'Do Trakt' }),
+    ).toBeTruthy()
+    // Every file field has a label of its own (#932).
+    for (const field of document.querySelectorAll('input[type=file]')) {
+      const label = document.querySelector(`label[for="${field.id}"]`)
+      expect(label?.textContent).toBeTruthy()
+    }
+    expect(
+      screen.getByLabelText(COPY.trakt.file, { selector: 'input' }),
     ).toBeTruthy()
   })
 
@@ -376,9 +387,9 @@ describe('PersonImportsScreen', () => {
         refusedIn="outro"
       />,
     )
-    // Folded under "Importar de novo", the refused form opens.
+    // Under "Importar de novo", open, the refused form shows its alert.
     const other = form(OTHER)
-    expect(other.closest('details')?.open).toBe(true)
+    expect(other.closest('details')).toBeNull()
     expect(within(other).getByRole('alert').textContent).toBe(
       COPY.refusals.origem,
     )
@@ -462,7 +473,7 @@ describe('PersonImportsScreen', () => {
       '1 filme do Letterboxd e do TV Time espera você confirmar qual é',
     )
     expect(results.textContent).toContain(
-      'TV Time: 3 Notas, 1 Já visto e 1 filme na watchlist',
+      'TV Time: 3 Notas, 1 Já visto sem Nota e 1 filme na watchlist',
     )
     expect(section(COPY.files.title).textContent).toContain(
       'Backup do TV Time · em 23 nov 2026',
@@ -659,9 +670,12 @@ describe('PersonImportsScreen', () => {
     // Only films that kept their Notas: nothing new.
     expect(
       COPY.notices.letterboxd({ facts: 4, ratings: 0, seen: 0, repeated: 4 }),
-    ).toBe(
-      'O ZIP do Letterboxd entrou: nada novo, esses filmes já estavam aqui.',
-    )
+    ).toBe('O ZIP do Letterboxd entrou: nada novo, as 4 Notas já estavam aqui.')
+    // The Fatos are no count of the notice (#932): new Fatos with nothing
+    // new on her list say the same.
+    expect(
+      COPY.notices.trakt({ facts: 3, ratings: 0, seen: 0, repeated: 2 }),
+    ).toBe('O ZIP do Trakt entrou: nada novo, as 2 Notas já estavam aqui.')
     const done = {
       notice: 'trakt' as const,
       facts: 3,
@@ -888,7 +902,10 @@ describe('what came in, site by site', () => {
       within(results)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['IMDb: 3 Notas', 'Simkl: 2 Já vistos'])
+    ).toEqual([
+      'IMDb: 3 Notas, nenhum Já visto sem Nota e nenhum filme na watchlist',
+      'Simkl: nenhuma Nota, 2 Já vistos sem Nota e nenhum filme na watchlist',
+    ])
     expect(within(results).queryByRole('definition')).toBeNull()
     expect(section(COPY.files.title).textContent).toContain('perfil antigo')
   })
@@ -1046,7 +1063,6 @@ describe('pass 4 of the critique (#274)', () => {
       },
     })
     for (const summary of [
-      COPY.results.again,
       COPY.results.seeOutside(1),
       TRAKT_SYNC.zip,
       TRAKT_SYNC.ownUser,

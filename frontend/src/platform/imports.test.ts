@@ -306,7 +306,7 @@ describe('importAction', () => {
     )
     expect(response.status).toBe(303)
     expect(response.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?feito=letterboxd&novos=12',
+      '/pessoas/teo/importar?feito=letterboxd',
     )
     expect(calls).toEqual([
       {
@@ -344,7 +344,6 @@ describe('importAction', () => {
     const location = new URL(String(response.headers.get('Location')), ORIGIN)
     expect(Object.fromEntries(location.searchParams)).toEqual({
       feito: 'trakt',
-      novos: '3',
       notas: '1',
       vistos: '0',
       mudaram: '2',
@@ -378,7 +377,7 @@ describe('importAction', () => {
       ORIGIN,
     )
     expect(response.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?feito=trakt&novos=3&fora=2&series=1&episodios=4',
+      '/pessoas/teo/importar?feito=trakt&fora=2&series=1&episodios=4',
     )
   })
 })
@@ -475,7 +474,7 @@ describe('importAction', () => {
       ORIGIN,
     )
     expect(response.headers.get('Location')).toBe(
-      '/meu-gosto/importar?feito=letterboxd&novos=12',
+      '/meu-gosto/importar?feito=letterboxd',
     )
     expect(calls).toMatchObject([
       { action: { kind: 'rss', user: 'olga_farol' } },

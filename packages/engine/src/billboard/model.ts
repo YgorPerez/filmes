@@ -1271,7 +1271,10 @@ export const billboardModel = (
           request: requestOf(front, people, weights.catalog.min_imdb_rating),
           dropped: droppedOf(front, people, owner),
           ...(shortfall !== undefined && {
-            shortfall: shortfallText(shortfall),
+            shortfall: shortfallText(
+              shortfall,
+              storedKind(front.get('context')) === 'show' ? 'show' : 'film',
+            ),
           }),
           ...warningsOf(front),
           ...(removed.length > 0 && { removed }),

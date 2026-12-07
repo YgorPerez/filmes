@@ -17,7 +17,7 @@ const WITH_REMOVED = {
     {
       constraint: 'no_sad',
       text: '1 tirado por nada triste',
-      films: [{ id: SAD, title: 'Pequenos Milagres', tag: 'sad' }],
+      films: [{ id: SAD, title: 'Pequenos Milagres', tag: 'triste' }],
     },
   ],
 }
@@ -35,7 +35,7 @@ describe('the strip of what a tag Restrição took out', () => {
   it('says what was taken, by which tag', () => {
     render(<Billboard billboard={WITH_REMOVED} action="/x" />)
     expect(
-      screen.getByText('1 tirado por nada triste: Pequenos Milagres (sad)'),
+      screen.getByText('1 tirado por nada triste: Pequenos Milagres (triste)'),
     ).toBeTruthy()
   })
 

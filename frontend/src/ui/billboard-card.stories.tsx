@@ -6,7 +6,8 @@
 // Já visto weighs against it (VISTO ANTES on the case), the two who saw
 // it on a phone's case, and four Presentes; a Série de TV, with its
 // seasons and its episodes' runtime (#512); where to watch it, and no
-// offer in Brazil (#482); a film a Presente nominated (#506); a film on
+// offer in Brazil (#482); a film a Presente nominated (#506), also
+// in the closed card's header; a film on
 // the Lista da Casa, with its "Queremos ver" pill (#502); the ClassInd
 // badge and the compact Ficha técnica, its fold opened, and a film with
 // neither (#572).
@@ -82,6 +83,21 @@ export const WithMarks: Story = {
   },
 }
 
+/** The closed card (#934): the case, the title, the reason, Trocar and
+ * Já vi; the synopsis, the stars and the rest open from one fold. */
+export const ClosedCardFold: Story = {
+  args: { film: { ...FILM, synopsis: 'Um relojoeiro conserta o tempo.' } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const synopsis = canvas.getByText('Um relojoeiro conserta o tempo.')
+    await expect(synopsis).not.toBeVisible()
+    await userEvent.click(canvas.getByText('Mais sobre o filme e opções'))
+    await expect(synopsis).toBeVisible()
+    await expect(canvas.getByRole('button', { name: '3 de 5' })).toBeVisible()
+  },
+}
+
 /** On the Lista da Casa of the Session's Casa (#502): the line, and the
  * pill pressed. */
 export const OnTheCasaList: Story = {
@@ -117,6 +133,19 @@ export const Nominated: Story = {
     await expect(
       within(canvasElement).getByText('indicado por Teo'),
     ).toBeVisible()
+  },
+}
+
+/** While the Session takes a reply, the nomination stays in the closed
+ * card's header, outside the fold, and only there (#934). */
+export const NominatedClosed: Story = {
+  args: { film: { ...FILM, nomination: 'indicado por Teo' } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('indicado por Teo')).toBeVisible()
+    await userEvent.click(canvas.getByText('Mais sobre o filme e opções'))
+    await expect(canvas.getAllByText('indicado por Teo')).toHaveLength(1)
   },
 }
 
@@ -520,9 +549,9 @@ export const WhereToWatch: Story = {
   args: { film: { ...FILM, watchProviders: WITH_LOGOS } },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('img', { name: 'Netflix' }),
-    ).toBeVisible()
+    const card = within(canvasElement)
+    await userEvent.click(card.getByText('Mais sobre o filme e opções'))
+    await expect(card.getByRole('img', { name: 'Netflix' })).toBeVisible()
   },
 }
 

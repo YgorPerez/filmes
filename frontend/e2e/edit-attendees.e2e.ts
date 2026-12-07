@@ -27,8 +27,16 @@ const sessionDetails = async (id: string) =>
   )
 
 async function replaceIaraWithTeo(page: Page) {
-  await page.getByLabel('Mais ações da Sessão').click()
-  await page.getByRole('link', { name: 'Editar Presentes' }).click()
+  // In the head of an open Session, not repeated in the ⋯ menu (#934);
+  // a told one has it in the menu.
+  const head = page
+    .locator('main header')
+    .getByRole('link', { name: 'Pessoas' })
+  if ((await head.count()) > 0) await head.click()
+  else {
+    await page.getByLabel('Mais ações da Sessão').click()
+    await page.getByRole('link', { name: 'Editar Presentes' }).click()
+  }
   await page.getByRole('checkbox', { name: 'Iara' }).uncheck()
   await page.getByRole('checkbox', { name: 'Teo' }).check()
 }

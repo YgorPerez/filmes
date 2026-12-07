@@ -20,7 +20,7 @@ export default defineTool({
   },
   description:
     'A fila do Letterboxd: os filmes de um import que o motor não resolveu sozinho esperam a decisão do Dono. ' +
-    'view: os itens (id, nome, ano, por que estão na fila, de quem) com os candidatos que o TMDB já deu. ' +
+    'view: os itens (id, nome, ano, por que estão na fila, de quem, a Nota de 1 a 10 que o arquivo de cada um deu) com os candidatos que o TMDB já deu. ' +
     'confirm: o item é este filme (`film`: tconst, link do IMDb ou do TMDB). discard: não entra (`reason`, ex. ' +
     '"não é filme"; padrão "ignorar"). reprocess: pergunta de novo ao TMDB pelos itens que ele não respondeu no import, ' +
     'de uma Pessoa ou de todas. A decisão vale para todas as Pessoas com o mesmo filme e é um commit em nome do Dono. ' +
