@@ -81,7 +81,7 @@ function ReleaseItem({ item, year }: { item: Release; year: number }) {
       <a
         href={tmdbFilmUrl(item.tmdbId)}
         aria-label={RELEASES.tmdbLabel(item.title)}
-        className="text-meta text-ink-2 underline underline-offset-3"
+        className="tap-target self-start text-meta text-ink-2 underline underline-offset-3"
       >
         {RELEASES.tmdb}
       </a>

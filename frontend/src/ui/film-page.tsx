@@ -181,7 +181,7 @@ function SeriesList({ series }: { series: FilmPage['series'][number] }) {
                   {label}
                 </span>
               ) : (
-                <a href={`/filme/${film.id}`} className="underline">
+                <a href={`/filme/${film.id}`} className="tap-target underline">
                   {label}
                 </a>
               )}

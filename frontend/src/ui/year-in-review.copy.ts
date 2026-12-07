@@ -4,6 +4,9 @@ const count = (n: number) => n.toLocaleString('pt-BR')
 
 const films = (n: number) => (n === 1 ? '1 filme' : `${count(n)} filmes`)
 
+/** The sentence with its period, once: "jan." already ends in one. */
+const endSentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
+
 export const YEAR_IN_REVIEW = {
   title: (own: boolean, name: string, year: number) =>
     own
@@ -20,6 +23,15 @@ export const YEAR_IN_REVIEW = {
     own
       ? `Nenhum filme com data de quando você viu em ${year}. O diário do Letterboxd, o histórico do Trakt e as Sessões contadas dão essa data.`
       : `Nenhum filme com data de quando ${name} viu em ${year}. O diário do Letterboxd, o histórico do Trakt e as Sessões contadas dão essa data.`,
+  /** A year not offered yet (#927): the current one before December 1st,
+   * or one to come. */
+  soon: (own: boolean, name: string, year: number) => ({
+    title: `Ainda pouco em ${year}`,
+    body: own
+      ? `A sua Retrospectiva de ${year} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`
+      : `A Retrospectiva de ${year} de ${name} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`,
+    link: `Ver as Estatísticas de ${year}`,
+  }),
   tiles: {
     films: (n: number) => (n === 1 ? 'filme' : 'filmes'),
     hours: (n: number) => (n === 1 ? 'hora' : 'horas'),
@@ -51,10 +63,16 @@ export const YEAR_IN_REVIEW = {
       `${films(first)} pela primeira vez e ${repeats === 1 ? '1 Reprise' : `${count(repeats)} Reprises`}.`,
     released: (year: number, inYear: number, earlier: number) =>
       `${films(inYear)} lançados em ${year} e ${films(earlier)} mais antigos.`,
+    /** One day only (#927) reads "1 dia (10 de jan.)". The dates may end
+     * in a period ("jan."): the sentence does not add another. */
     streak: (weeks: number, start: string, end: string) =>
-      weeks === 1
-        ? `A maior sequência: 1 semana com filme, de ${start} a ${end}.`
-        : `A maior sequência: ${count(weeks)} semanas seguidas com filme, de ${start} a ${end}.`,
+      endSentence(
+        start === end
+          ? `A maior sequência: 1 dia (${start})`
+          : weeks === 1
+            ? `A maior sequência: 1 semana com filme, de ${start} a ${end}`
+            : `A maior sequência: ${count(weeks)} semanas seguidas com filme, de ${start} a ${end}`,
+      ),
   },
   sessions: {
     title: 'Sessões',

@@ -22,7 +22,7 @@ export const MY_DATA_RESTORE = {
   previewTitle: 'O que entra no seu gosto',
   nothing: 'Nada novo: você já tem tudo o que o pacote traz.',
   fromOther: (from: string) =>
-    `O pacote é de outra conta (a Pessoa "${from}"); o gosto dela entra no seu.`,
+    `O pacote é de outra conta (a Pessoa "${from}"); o gosto dessa Pessoa entra no seu.`,
   kept: (n: number) =>
     n === 1
       ? '1 item que você já tem fica como está.'
@@ -33,7 +33,7 @@ export const MY_DATA_RESTORE = {
         ? `${count('Sessão', 'Sessões')(sessions)} do pacote não ${sessions === 1 ? 'volta' : 'voltam'} (têm outras pessoas).`
         : null,
       others > 0
-        ? `${others.toLocaleString('pt-BR')} ${others === 1 ? 'arquivo' : 'arquivos'} de outras Pessoas, do Diário, das Listas e de quem você segue não ${others === 1 ? 'volta' : 'voltam'}.`
+        ? `${others.toLocaleString('pt-BR')} ${others === 1 ? 'arquivo' : 'arquivos'} de outras Pessoas, do Diário, das Listas, de quem você segue, das Casas e dos aparelhos não ${others === 1 ? 'volta' : 'voltam'}.`
         : null,
     ]
       .filter((line): line is string => line !== null)
@@ -47,6 +47,8 @@ export const MY_DATA_RESTORE = {
     adjustments: count('Ajuste', 'Ajustes'),
     groupPicks: count('Escolha de grupo', 'Escolhas de grupo'),
     programs: count('Programa', 'Programas'),
+    episodes: count('episódio visto', 'episódios vistos'),
+    favorites: count('Favorito', 'Favoritos'),
   },
   confirm: 'Restaurar',
   restoring: 'Restaurando…',

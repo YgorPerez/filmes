@@ -8,7 +8,9 @@ import { FOLLOW } from './follow.copy'
 // Pessoa on someone else's Perfil: "Seguir" while she does not follow it,
 // and "Você segue Ana." with "Deixar de seguir" once she does. A plain
 // form (`POST /u/<handle>/seguir`), so it works before the JavaScript; the
-// answer comes back with `?seguir=` and says what happened.
+// answer comes back with `?seguir=` and says what happened. Right after
+// Seguir, that answer takes the place of "Você segue Ana.": one line, not
+// two (#929).
 
 export function FollowButton({
   handle,
@@ -26,7 +28,10 @@ export function FollowButton({
       {notice === 'falha' ? (
         <Alert>{FOLLOW.notices.falha}</Alert>
       ) : (
-        notice && <Notice>{FOLLOW.notices[notice](name)}</Notice>
+        notice &&
+        (notice !== 'seguindo' || following) && (
+          <Notice>{FOLLOW.notices[notice](name)}</Notice>
+        )
       )}
       <PostForm
         action={`/u/${encodeURIComponent(handle)}/seguir`}
@@ -40,7 +45,7 @@ export function FollowButton({
               name="acao"
               value={following ? 'deixar' : 'seguir'}
             />
-            {following && (
+            {following && notice !== 'seguindo' && (
               <p className="text-meta text-ink-2">{FOLLOW.youFollow(name)}</p>
             )}
             <button

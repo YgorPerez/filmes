@@ -150,10 +150,8 @@ function RankHeading() {
         {VOTES.rankTitle}
       </h2>
       <p className="text-meta text-ink-2">
-        <span className="pointer-fine:hidden">{VOTES.rankHint.touch}</span>
-        <span className="hidden pointer-fine:inline">
-          {VOTES.rankHint.keys}
-        </span>
+        <span className="keyboard:hidden">{VOTES.rankHint.touch}</span>
+        <span className="hidden keyboard:inline">{VOTES.rankHint.keys}</span>
       </p>
     </div>
   )
