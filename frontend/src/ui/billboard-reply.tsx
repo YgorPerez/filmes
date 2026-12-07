@@ -144,10 +144,9 @@ export function ReplyBox({
   )
 }
 
-/** Flush on the app's bottom tabs on a phone, on the window's bottom
- * from 900px. */
-const BAR =
-  'bottom-[calc(68px+env(safe-area-inset-bottom))] rounded-t-panel border-x border-t min-[900px]:bottom-0'
+/** On the window's bottom: the screen's own action bar takes the place
+ * of the app's tabs, which hide while it is on the page (#921). */
+const BAR = 'bottom-0 rounded-t-panel border-x border-t'
 
 type Unread = { words: readonly string[]; onEdit: () => void }
 
@@ -235,8 +234,9 @@ export function ReplyBar({
 }: ReplyBarProps) {
   return (
     <section
+      data-action-bar=""
       aria-label={reply.bar}
-      className={`sticky z-10 flex flex-col gap-2xs border-rule bg-surface px-lg py-sm ${BAR}`}
+      className={`sticky z-10 flex flex-col gap-2xs border-rule bg-surface px-lg pt-sm pb-bar-safe ${BAR}`}
     >
       {unread ? (
         <Unread unread={unread} />

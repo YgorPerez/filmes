@@ -6,14 +6,21 @@ export const SHELL = {
     home: 'Início',
     sessions: 'Sessões',
     gallery: 'Galeria',
-    feed: 'Feed',
     people: 'Pessoas',
     taste: 'Meu gosto',
   },
   account: (name: string) => `Sua conta: ${name}`,
   signedInAs: 'Entrou com',
   menu: 'Conta',
-  releases: 'Lançamentos',
+  /** The pages no tab leads to, in the account menu (#921). */
+  pages: {
+    feed: 'Feed',
+    diary: 'Diário',
+    lists: 'Listas',
+    stats: 'Estatísticas',
+    households: 'Casas',
+    releases: 'Lançamentos',
+  },
   operations: 'Operações',
   /** Beside Operações in the 240px menu: only "falhando" shows, so the row
    * fits one line at 390; "envio" is read aloud. */
