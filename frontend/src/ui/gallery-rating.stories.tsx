@@ -54,10 +54,13 @@ export const EmptyPessoa: Story = {
   },
 }
 
-/** A tap on a poster: the 1–10 strip at the foot of the screen. */
+/** A tap on a poster: the 1–10 strip at the foot of the screen, opened
+ * without scrolling the page (#968). */
 export const StripOpen: Story = {
   play: async ({ canvasElement }) => {
+    const before = window.scrollY
     await userEvent.click(posters(canvasElement)[0]!)
+    await expect(window.scrollY).toBe(before)
     await expect(
       within(canvasElement).getByRole('group', {
         name: 'Nota de Pequenos Milagres',
@@ -66,7 +69,8 @@ export const StripOpen: Story = {
   },
 }
 
-/** Twelve films in the draft: eleven Notas by the digits, one seen. */
+/** Twelve films in the draft, not written yet: eleven Notas by the digits,
+ * one seen. Each tapped poster keeps its title (#968). */
 export const TwelvePending: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -76,7 +80,13 @@ export const TwelvePending: Story = {
     }
     await userEvent.click(posters(canvasElement)[11]!)
     await userEvent.click(page.getByRole('button', { name: 'Vi, sem nota' }))
-    await expect(page.getByText('11 notas · 1 vista sem nota')).toBeVisible()
+    await expect(
+      page.getByText('11 notas · 1 vista sem nota, a gravar'),
+    ).toBeVisible()
+    // The goal counts only what is written, and says the rest waits (#968).
+    await expect(
+      page.getByText('0 de 20 Notas para a régua ler o gosto (+11 a gravar)'),
+    ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeEnabled()
   },
 }
