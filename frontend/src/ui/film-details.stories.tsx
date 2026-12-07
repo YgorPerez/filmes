@@ -10,6 +10,8 @@ import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 
 const meta = {
   component: FilmDetails,
+  // Each link and button a finger can hit (#922).
+  parameters: { tapTargets: true },
   decorators: [
     (Story) => (
       <div className="max-w-[640px] bg-surface p-2xl">

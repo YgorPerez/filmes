@@ -17,7 +17,8 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 const EPISODES_FOLDER = 'episodes'
 
-const episodesFile = (slug: string): string => `${EPISODES_FOLDER}/${slug}.md`
+export const episodesFile = (slug: string): string =>
+  `${EPISODES_FOLDER}/${slug}.md`
 
 const TITLE = '## Episódios vistos'
 
@@ -94,13 +95,21 @@ export const readHistory = (
     const path = episodesFile(slug)
     const text = yield* store.read(path)
     if (text === null) return []
-    const file = yield* store.locate(path)
-    const lines = text.replace(/\r\n?/g, '\n').split('\n')
-    return yield* Effect.forEach(
-      lines.flatMap((line, i) => (line.startsWith('- ') ? [[i, line]] : [])),
-      ([i, line]) => parseLine(file, i as number, line as string),
-    )
+    return yield* parseHistory(yield* store.locate(path), text)
   })
+
+/** The watched episodes of a history file's text; `file` names it in an
+ * error. */
+export const parseHistory = (
+  file: string,
+  text: string,
+): Effect.Effect<readonly WatchedEpisode[], EngineError> => {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  return Effect.forEach(
+    lines.flatMap((line, i) => (line.startsWith('- ') ? [[i, line]] : [])),
+    ([i, line]) => parseLine(file, i as number, line as string),
+  )
+}
 
 /** Writes her history whole; an empty one removes the file. */
 export const writeHistory = (

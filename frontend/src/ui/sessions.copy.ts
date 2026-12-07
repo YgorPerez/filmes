@@ -173,8 +173,9 @@ export const SESSIONS = {
     title: 'Nova Sessão',
     label: 'Nova Sessão',
     attendees: 'Quem vai assistir?',
-    /** Beside a Presente below the ruler's minimum (#571). */
-    ratingMode: 'avaliar',
+    /** Under the Presentes, before the links to the rating mode of
+     * those below the ruler's minimum (#571, #933). */
+    fewRatings: 'Poucas Notas, a lista acerta menos:',
     ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
     ratingModeOwnLabel: 'Avaliar o que já vi',
     rule: 'Regra de escolha',
@@ -314,6 +315,8 @@ export const SESSIONS = {
       others.length > 0
         ? `Você tem a Sessão de hoje com ${andNames(others)} aberta.`
         : 'Você tem a Sessão de hoje aberta.',
+    /** After it, once the Dono presses Recomendar (#933). */
+    todayAsk: 'Continuar nela ou abrir outra?',
     continueToday: 'Continuar nela',
     another: 'Abrir outra',
     searchFold: 'Parecido com um filme?',

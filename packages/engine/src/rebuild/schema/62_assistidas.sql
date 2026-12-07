@@ -2,19 +2,32 @@
 -- Pessoa, film and day. A Reprise is one with the Rewatch flag or with an
 -- earlier Assistida of the same film. Stats by year and calendar read here;
 -- all-time totals read ja_vistos. A Diário entry (#630) with a watch day is
--- one, its Revisão the flag; "não lembro" is a Já visto only. `privada` is
--- 1 when only private Diário entries give the day: out of public stats.
+-- one, its Revisão the flag; "não lembro" is a Já visto only. A Diário entry
+-- without the Revisão for a film she already has an earlier Assistida of
+-- (an import, the Cartaz, another entry) logs that same viewing again: it is
+-- no Assistida (#927). `privada` is 1 when only private Diário entries give
+-- the day: out of public stats.
 CREATE VIEW assistidas AS
-WITH marcadas AS (
+WITH outras AS (
     SELECT pessoa, filme_id, assistida AS data, fonte, reprise, 0 AS privada
     FROM ja_visto WHERE assistida IS NOT NULL
     UNION ALL
     SELECT pessoa, filme_id, assistida, fonte, 0, 0
     FROM notas WHERE assistida IS NOT NULL
+), marcadas AS (
+    SELECT * FROM outras
     UNION ALL
-    SELECT person, film_id, watched, 'diário', rewatched,
-           visibility = 'private'
-    FROM diary_entries WHERE watched IS NOT NULL
+    SELECT d.person, d.film_id, d.watched, 'diário', d.rewatched,
+           d.visibility = 'private'
+    FROM diary_entries d
+    WHERE d.watched IS NOT NULL
+      AND (d.rewatched
+        OR (NOT EXISTS (SELECT 1 FROM outras o
+                        WHERE o.pessoa = d.person AND o.filme_id = d.film_id
+                          AND o.data < d.watched)
+            AND NOT EXISTS (SELECT 1 FROM diary_entries e
+                            WHERE e.person = d.person AND e.film_id = d.film_id
+                              AND e.watched < d.watched)))
 ), dias AS (
     SELECT pessoa, filme_id, data, min(fonte) AS fonte, max(reprise) AS marcada,
            min(privada) AS privada

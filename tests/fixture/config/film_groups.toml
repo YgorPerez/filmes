@@ -1,0 +1,25 @@
+# Grupos da Escolha de grupo (#415) só da fixture (#940): os de
+# `config/film_groups.toml` são filmes reais, que o Catálogo da fixture não
+# tem, e com eles nenhum grupo aparecia no Link da Sessão. O global-setup do
+# motor põe este arquivo por cima do config copiado, então o app sobre a
+# fixture (o e2e também) mostra estes grupos.
+
+[tides]
+name = "Faróis e marés"
+films = ["tt9000101", "tt9000103", "tt9000102"]
+labels = ["litorâneo", "melancólico", "contemplativo"]
+
+[noise]
+name = "Barulho e fronteira"
+films = ["tt9000501", "tt9000401", "tt9000502"]
+labels = ["urbano", "tenso", "seco"]
+
+[family]
+name = "Casa cheia"
+films = ["tt9000601", "tt9000602", "tt9001101"]
+labels = ["família", "leve", "afetuoso"]
+
+[winter]
+name = "Inverno e estrada"
+films = ["tt9000701", "tt9000402", "tt9000201"]
+labels = ["frio", "viagem", "silencioso"]
