@@ -825,8 +825,10 @@ export {
   type StremioStatus,
 } from './stremio/stremio.ts'
 export {
-  STREMIO_CATALOGS,
+  isStremioCatalog,
   stremioCatalog,
+  stremioCatalogs,
+  type StremioCatalogEntry,
   type StremioCatalogKey,
   type StremioFilm,
 } from './stremio/catalogs.ts'
