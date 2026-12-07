@@ -8,7 +8,7 @@ const initialOf = (title: string) =>
 
 /** A film's tape: the poster or, without one (or when it fails to load),
  * the title on the cover (the Cartaz's rule; a `small` tape, too narrow
- * for it, gets the title's initial). The poster is decorative: the title
+ * for it, gets the title's initial on the sunken tone, #1035). The poster is decorative: the title
  * is always written beside it. `sizes` is the tape's width on the page,
  * for the poster's `srcset`. */
 export function FilmCover({
@@ -49,11 +49,13 @@ export function FilmCover({
             className="absolute inset-0 size-full object-cover"
           />
         ) : small ? (
-          <span aria-hidden="true" className="text-title">
+          <span aria-hidden="true" className="self-center text-title-m">
             {initialOf(title)}
           </span>
         ) : (
-          <span aria-hidden="true">{title}</span>
+          <span aria-hidden="true" className="line-clamp-4">
+            {title}
+          </span>
         )
       }
     />

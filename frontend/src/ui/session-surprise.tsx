@@ -140,7 +140,7 @@ function SurpriseSheet({
         dropped.current = true
         void router.navigate({ href: page, resetScroll: false })
       }}
-      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-md border border-line bg-raised p-0 text-fg backdrop:bg-raised/80"
+      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-md border border-line bg-raised p-0 text-fg backdrop:bg-scrim"
     >
       <section className="flex flex-col gap-md p-xl max-[480px]:p-lg">
         {children}
