@@ -133,6 +133,8 @@ import { asksRequest } from '../sessions/ask-request.ts'
 import { removedStrip, type BillboardRemoved } from './removed.ts'
 import { readPresets } from '../recommendation/presets.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
+import { storedNominations } from '../sessions/nominations.ts'
+import { nominatedBy } from '../recommendation/nomination.ts'
 
 /** The person colours of the design (`person-1` to `person-6`), by the
  * Presente's order. */
@@ -924,6 +926,27 @@ const sectionsOf = (
   }))
 }
 
+/** The saved "indicado por Teo" (#506) as whoever looks reads it: her own
+ * Indicação says "indicado por você" (#935). A card with no saved line,
+ * or whose nominators do not include her, stays as saved. */
+const yoursNominated = (
+  card: Card,
+  who: ReadonlyArray<string> | undefined,
+  names: ReadonlyMap<string, string>,
+  owner: string | null,
+): Card =>
+  card.nomination === undefined ||
+  who === undefined ||
+  owner === null ||
+  !who.includes(owner)
+    ? card
+    : {
+        ...card,
+        nomination: `indicado por ${listText(
+          who.map((p) => (p === owner ? 'você' : (names.get(p) ?? p))),
+        )}`,
+      }
+
 /** Tonight's film (#398) with its Motivo, the title of its section among
  * `sections`. */
 const tonightCard = (
@@ -1211,9 +1234,10 @@ export const billboardModel = (
         )
         const people = billboardPeople(attendees, names, owner)
         const notes = notesOf(front)
+        const nominators = nominatedBy(storedNominations(front))
         const cards: Card[] = []
         for (const film of films) {
-          const card = yield* filmCard(db, {
+          const made = yield* filmCard(db, {
             id,
             film: viewers === undefined ? film : visibleTo(film, visible),
             listed,
@@ -1221,6 +1245,12 @@ export const billboardModel = (
             feedback,
             relayedByYou,
           })
+          const card = yoursNominated(
+            made,
+            nominators.get(film.id),
+            names,
+            owner,
+          )
           const note = notes.get(film.id)
           cards.push(note === undefined ? card : { ...card, notes: note })
         }
