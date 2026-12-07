@@ -67,9 +67,13 @@ export const WithPanel: Story = {
       canvas.getByText('Desconhecido · Bem clássico · leve'),
     ).toBeVisible()
     await userEvent.click(canvas.getByText(HOUSEHOLD_DEFAULTS.edit))
+    // The Painel is Nova Sessão's (#1040): "Ajustar o Painel" opens it.
+    await userEvent.click(canvas.getByRole('link', { name: DJ_PANEL.adjust }))
     const sliders = within(
-      canvas.getByRole('region', { name: DJ_PANEL.title, hidden: true }),
-    ).getAllByRole('slider', { hidden: true })
+      await within(document.body).findByRole('region', {
+        name: DJ_PANEL.title,
+      }),
+    ).getAllByRole('slider')
     await expect(sliders[0]).toHaveValue('4')
     await expect(sliders[1]).toHaveValue('5')
   },
