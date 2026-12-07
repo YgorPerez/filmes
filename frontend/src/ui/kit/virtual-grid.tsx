@@ -1,9 +1,11 @@
 import { useHydrated } from '@tanstack/react-router'
 import {
   Virtualizer,
+  defaultRangeExtractor,
   observeWindowOffset,
   observeWindowRect,
   windowScroll,
+  type Range,
   type VirtualItem,
   type VirtualizerOptions,
 } from '@tanstack/react-virtual'
@@ -48,6 +50,39 @@ const OVERSCAN = 3
 
 /** The rows from the end that, on screen, ask for more. */
 const END_ROWS = 2
+
+/** The items past the drawn rows that are drawn too: up to a page of the
+ * longest list (the follow lists' 50), so the rows of the page just loaded
+ * are on the page and the button under the list follows its last row. */
+const TAIL_ITEMS = 50
+
+/** The rows near the screen and, when what is left of the list is short,
+ * the rest of it: a phone's first page of posters is taller than the
+ * screen and its overscan, and its undrawn rows stood as a blank gap above
+ * "Mais filmes" (#931). */
+const rowsToDraw =
+  (columns: number) =>
+  (range: Range): Array<number> => {
+    const drawn = defaultRangeExtractor(range)
+    const end = drawn.at(-1) ?? -1
+    const last = range.count - 1
+    if (end < 0 || (last - end) * columns > TAIL_ITEMS) return drawn
+    for (let row = end + 1; row <= last; row++) drawn.push(row)
+    return drawn
+  }
+
+/** One extractor per column count: the virtualizer recomputes its rows
+ * whenever the extractor changes, and new rows each render would never
+ * settle. */
+const EXTRACTORS = new Map<number, (range: Range) => Array<number>>()
+function extractorFor(columns: number) {
+  let extractor = EXTRACTORS.get(columns)
+  if (!extractor) {
+    extractor = rowsToDraw(columns)
+    EXTRACTORS.set(columns, extractor)
+  }
+  return extractor
+}
 
 function columnsAt(columns: GridColumns, width: number) {
   let count = columns[0]?.count ?? 1
@@ -142,6 +177,7 @@ class WindowRows {
       count: options.count,
       estimateSize: () => options.estimateRow,
       overscan: OVERSCAN,
+      rangeExtractor: extractorFor(options.columns),
       // Rows measured in the next frame: a row that grows inside the
       // observer's callback is the browser's "ResizeObserver loop" error.
       useAnimationFrameWithResizeObserver: true,
