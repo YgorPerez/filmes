@@ -38,7 +38,7 @@ describe('the slider Parecidos entre si ↔ Variados', () => {
         { step: 2, label: 'um pouco variados', value: 0.95 },
         { step: 3, label: 'variados', value: 0.9 },
         { step: 4, label: 'bem variados', value: 0.85 },
-        { step: 5, label: 'o mais variados', value: 0.8 },
+        { step: 5, label: 'o mais variado possível', value: 0.8 },
       ],
     })
   })

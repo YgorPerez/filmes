@@ -176,6 +176,15 @@ export const SESSIONS = {
     /** Under the Presentes, before the links to the rating mode of
      * those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
+    /** Under the Presentes of Nova Sessão (#971): a Pessoa made right
+     * there, by name, and checked. */
+    addPerson: {
+      label: 'Mais alguém?',
+      hint: 'escreva o nome; quem vai entrar no site você acrescenta em Pessoas, com o e-mail',
+      submit: 'Acrescentar',
+      submitting: 'Acrescentando…',
+      added: (name: string) => `Pronto: ${name} vai assistir.`,
+    },
     ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
     ratingModeOwnLabel: 'Avaliar o que já vi',
     rule: 'Regra de escolha',

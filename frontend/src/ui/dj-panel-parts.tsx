@@ -1,5 +1,5 @@
 import type { PanelSlider } from '@filmes/engine'
-import { useId } from 'react'
+import { useId, type CSSProperties } from 'react'
 import { panelDefaultField, panelField } from '#/content/session-request'
 import { DJ_PANEL } from './dj-panel.copy'
 import { Icon } from './kit/icon'
@@ -74,14 +74,15 @@ export function SliderRow({
         step={1}
         value={step}
         onChange={(e) => onStep(slider.name, Number(e.target.value))}
-        aria-labelledby={label}
+        aria-label={spokenName(slider.label)}
         aria-valuetext={
           at &&
           (atDefault
             ? `${capitalized(at.label)}, ${DJ_PANEL.defaultStep}`
             : capitalized(at.label))
         }
-        className="min-h-touch w-full cursor-pointer accent-ink"
+        className="panel-range min-h-touch w-full cursor-pointer"
+        style={fillOf(slider, step)}
       />
       {form && (
         <input
@@ -98,6 +99,22 @@ export function SliderRow({
 /** Where a step sits under the range, as a share of its width. */
 const placeOf = (slider: PanelSlider, step: number) =>
   slider.steps.length > 1 ? (step - 1) / (slider.steps.length - 1) : 0.5
+
+/** The slider's name as a screen reader says it (#971): its régua with
+ * the two ends joined by "ou", never the arrow read aloud. */
+const spokenName = (label: string) => label.replace(/\s*↔\s*/u, ' ou ')
+
+/** The ink of the track (#971): from the default's step to the chosen
+ * one, whichever side, so a two-sided scale never reads as progress; none
+ * at the default. */
+const fillOf = (slider: PanelSlider, step: number) => {
+  const from = placeOf(slider, slider.defaultStep)
+  const to = placeOf(slider, step)
+  return {
+    '--fill-from': String(Math.min(from, to)),
+    '--fill-to': String(Math.max(from, to)),
+  } as CSSProperties
+}
 
 /** Under the range: the default's mark where its step sits, the same on
  * every slider, then the words of the two ends, whole (never broken mid
