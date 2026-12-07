@@ -36,7 +36,7 @@ import { askedParts } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
 import { SessionQr } from './session-qr'
-import { Dropped, Legend } from './billboard-top'
+import { Dropped, Legend, RedoneToast } from './billboard-top'
 import {
   BillboardPanel,
   BillboardPanelSummary,
@@ -85,6 +85,12 @@ type Props = {
   /** The code typed on `/participar` instead of the link (#646), shown
    * with the QR. */
   joinCode?: string | null
+  /** False when the page put the "?" of the Forças beside its title
+   * (#934). */
+  legend?: boolean
+  /** The page came back from Enviar: what changed shows in a toast at
+   * the top of the window (#934). */
+  justSent?: boolean
 }
 
 /** Another tab changed the storage. */
@@ -271,6 +277,8 @@ function BillboardBody({
   unread,
   after,
   request = true,
+  legend = true,
+  justSent = false,
   reply,
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
@@ -290,6 +298,7 @@ function BillboardBody({
       message={reply.message}
       sending={post?.sending}
       unread={unread}
+      ready={hasMarks(reply.text)}
     />
   )
   return (
@@ -309,7 +318,9 @@ function BillboardBody({
         panel={panelLine}
         after={after}
         request={request}
+        legend={legend}
       />
+      {billboard.open && justSent && <RedoneToast billboard={billboard} />}
       {bar}
     </div>
   )
@@ -361,11 +372,13 @@ function PageTop({
   request,
   qr,
   panel,
+  legend,
 }: {
   billboard: BillboardModel
   shelf: ReactNode
   after: ReactNode
   request: boolean
+  legend: boolean
   qr: ReactNode
   /** The Painel's line, while a step is off its default (#495). */
   panel: ReactNode
@@ -373,11 +386,16 @@ function PageTop({
   return (
     <>
       <div className="flex flex-col gap-xs">
+        {/* One row (#934): the films come first on a phone's screen. */}
         <div className="flex items-start justify-between gap-md">
           {request && <BillboardRequest billboard={billboard} />}
-          <Legend />
+          {(qr || legend) && (
+            <div className="flex shrink-0 items-center gap-sm">
+              {qr}
+              {legend && <Legend />}
+            </div>
+          )}
         </div>
-        {qr && <div className="flex">{qr}</div>}
         {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && <Dropped billboard={billboard} />}
@@ -588,7 +606,7 @@ function Section({
     <section aria-labelledby={id} className="flex flex-col gap-lg">
       <h2
         id={id}
-        className={`border-l-4 pl-sm font-display text-page-title text-balance ${bet ? 'border-stamp text-stamp' : 'border-ink text-ink'}`}
+        className={`scroll-mt-24 border-l-4 pl-sm font-display text-page-title text-balance ${bet ? 'border-stamp text-stamp' : 'border-ink text-ink'}`}
       >
         {section.title}
         {section.again && (

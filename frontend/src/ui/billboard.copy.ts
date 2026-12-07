@@ -63,6 +63,8 @@ export const BILLBOARD = {
         .join(', ') || 'mesma lista'
     }.`,
   redoneWhy: 'por quê',
+  /** The toast's close button (#934). */
+  redoneClose: 'Fechar aviso',
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
@@ -111,6 +113,8 @@ export const BILLBOARD = {
     why: 'Por que cada um vai gostar',
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
+    /** The other reasons, in a card's fold (#934). */
+    whyMore: 'Outras razões',
     withoutFact: (names: string, kind: TitleKind = 'film') =>
       `${names}: sem fato sobre ${NOUN[kind].this}`,
     /** What the Dono gave it in this Session (#272). */
@@ -166,6 +170,13 @@ export const BILLBOARD = {
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',
+    /** The fold under a card's Trocar and Já vi (#934): the synopsis, the
+     * Ficha, the trailer, where to watch, every reason and the other
+     * marks. */
+    more: (kind: TitleKind = 'film') =>
+      kind === 'show'
+        ? 'Mais sobre a série e opções'
+        : 'Mais sobre o filme e opções',
     commentLabel: (n: number, kind: TitleKind = 'film') =>
       `comentário sobre ${NOUN[kind].the} ${n}`,
   },

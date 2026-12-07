@@ -34,6 +34,7 @@ export const TOKENS = {
     'card-stock-ink',
     'star',
     'focus',
+    'danger',
     'on-person',
     'person-1',
     'person-2',
