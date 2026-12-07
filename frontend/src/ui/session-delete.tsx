@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { useFetchForm } from './kit/fetch-form'
 import { Icon } from './kit/icon'
 import { mergeClasses } from './kit/class-merge'
@@ -23,7 +23,7 @@ export function SessionDelete({
       <button
         type="button"
         // Destructive: danger's red, last in the menu (#934).
-        className={mergeClasses(MENU_ROW, 'text-danger')}
+        className={mergeClasses(MENU_ROW, 'text-error')}
         onClick={() => dialog.current?.showModal()}
       >
         <Icon name="close" />
@@ -33,7 +33,7 @@ export function SessionDelete({
         ref={dialog}
         aria-labelledby={heading}
         aria-describedby={description}
-        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-panel border border-rule bg-surface p-xl text-ink backdrop:bg-black/50"
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
       >
         <form
           method="post"
@@ -41,16 +41,16 @@ export function SessionDelete({
           onSubmit={onSubmit}
           className="flex flex-col gap-lg"
         >
-          <h2 id={heading} className="font-display text-title">
+          <h2 id={heading} className="text-title-m">
             Excluir Sessão?
           </h2>
-          <p id={description} className="text-ink-2">
+          <p id={description} className="text-fg-2">
             A Sessão sai da lista, da Satisfação e do Histórico de apostas. O
             link deixa de aceitar respostas e as perguntas par a par pendentes
             são descartadas. O que já foi enviado ao Trakt fica lá.
           </p>
           {hasFacts && <FactsChoice />}
-          <p className="text-meta text-ink-2">
+          <p className="text-caption text-fg-2">
             A exclusão não pode ser desfeita pelo app.
           </p>
           <PostFailed failed={failed} />

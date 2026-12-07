@@ -40,7 +40,8 @@ export const spoken = (label: string, owner?: string): string => {
 }
 
 export const SESSIONS = {
-  back: 'Voltar',
+  /** The way back of a Hoje screen (#991). */
+  today: 'Hoje',
   unavailable:
     'Não deu para abrir as Sessões: o site está com um problema, e ele ficou registrado no log do servidor.',
   films,

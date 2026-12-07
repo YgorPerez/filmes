@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
-import { HandNote, ShelfLabel } from './kit/shelf-label'
-import { buttonVariants } from './kit/button-variants'
+import { HandNote, ShelfLabel } from './session-marks'
+import { buttonVariants } from './session-actions'
 import { weekdayDate } from './dates'
 
 type Named = { readonly name: string }

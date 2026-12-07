@@ -2,7 +2,7 @@ import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { TONIGHT, type Missing } from './session-tonight.copy'
 import { WatchProvidersBlock } from './watch-providers'
 import { FilmTitle } from './kit/film-title'
@@ -71,9 +71,9 @@ export function SessionTonight({
   return (
     <section
       aria-labelledby="hoje-e-este"
-      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
     >
-      <h2 id="hoje-e-este" className="text-meta text-ink-2">
+      <h2 id="hoje-e-este" className="text-caption text-fg-2">
         {heading}
       </h2>
       <TonightTitle tonight={tonight} ageRating={details?.ageRating} />
@@ -107,11 +107,11 @@ function TonightTitle({
         <FilmTitle
           as="p"
           title={tonight.title}
-          titleClassName="font-display text-step-title text-balance"
+          titleClassName="text-title-m text-balance"
         />
         {ageRating && <AgeRating rating={ageRating} />}
       </div>
-      <p className="text-ink-2">
+      <p className="text-fg-2">
         {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
       </p>
     </>
@@ -133,12 +133,12 @@ function Suggestion({
   return (
     <>
       {(waiting.you || waiting.others.length > 0) && (
-        <p className="text-ink-2">{TONIGHT.sofar(waiting)}</p>
+        <p className="text-fg-2">{TONIGHT.sofar(waiting)}</p>
       )}
       {confirm ? (
         <ConfirmForm confirm={confirm} film={film} label={label} />
       ) : (
-        <p className="text-ink-2">{TONIGHT.ownerConfirms}</p>
+        <p className="text-fg-2">{TONIGHT.ownerConfirms}</p>
       )}
     </>
   )
@@ -149,7 +149,7 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
   return (
     <section
       aria-label={TONIGHT.suggested}
-      className="flex flex-wrap items-center gap-sm text-ink-2"
+      className="flex flex-wrap items-center gap-sm text-fg-2"
     >
       <p>{TONIGHT.waiting(waiting)}</p>
       {typeof ask === 'string' && (

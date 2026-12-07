@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { SeenCheckFilm, SeenCheckPerson } from '@filmes/engine'
-import { buttonVariants } from './kit/button-variants'
-import { FilmCover } from './kit/film-cover'
+import { buttonVariants } from './session-actions'
+import { FilmCover } from './session-marks'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import type { TitleKind } from './billboard.copy'
@@ -25,7 +25,7 @@ function FilmToggle({
   const title = SEEN_CHECK.film(film.title, film.year)
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
-      <label className="flex min-w-0 cursor-pointer flex-col gap-2xs rounded-field p-2xs outline-offset-2 has-checked:outline-2 has-checked:outline-ink has-checked:bg-surface-2">
+      <label className="flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md p-2xs outline-offset-2 has-checked:outline-2 has-checked:outline-ink has-checked:bg-sunken">
         <FilmCover
           poster={film.poster}
           title={film.title}
@@ -45,11 +45,11 @@ function FilmToggle({
               setChecked(e.target.checked)
               onToggle(e.target.checked)
             }}
-            className="mt-[2px] size-4 shrink-0 accent-ink"
+            className="mt-[2px] size-4 shrink-0 accent-brand"
           />
           {/* No letter spacing, two lines at most (#934): a long title
            * never spills past its poster. */}
-          <span className="line-clamp-2 min-w-0 text-meta break-words text-ink-2">
+          <span className="line-clamp-2 min-w-0 text-caption break-words text-fg-2">
             {title}
           </span>
         </span>
@@ -59,7 +59,7 @@ function FilmToggle({
           name={`nota-${film.id}`}
           aria-label={SEEN_CHECK.rating(title)}
           defaultValue=""
-          className="min-h-touch rounded-field border border-rule bg-surface px-xs text-meta text-ink"
+          className="min-h-touch rounded-md border border-line bg-raised px-xs text-caption text-fg"
         >
           <option value="">{SEEN_CHECK.noRating}</option>
           {RATINGS.map((n) => (
@@ -98,8 +98,8 @@ function PersonGrid({
   const [marked, setMarked] = useState(0)
   const count = person.films.length
   return (
-    <details open={open} className="group border-t border-rule">
-      <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-display font-bold text-ink">
+    <details open={open} className="group border-t border-line">
+      <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-bold text-fg">
         {named
           ? SEEN_CHECK.summary(person.name, count, kind)
           : SEEN_CHECK.showOwn(count, kind)}
@@ -179,7 +179,7 @@ function PersonForm({
             </button>
             <span
               aria-live="polite"
-              className="text-meta font-bold text-ink tabular-nums"
+              className="text-caption font-bold text-fg tabular-nums"
             >
               {busy ? SEEN_CHECK.sending : SEEN_CHECK.marked(marked)}
             </span>
@@ -217,12 +217,12 @@ export function SeenCheck({
   return (
     <section
       aria-labelledby="quem-ja-viu"
-      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl max-[480px]:p-lg"
+      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl max-[480px]:p-lg"
     >
-      <h2 id="quem-ja-viu" className="font-display text-step-title">
+      <h2 id="quem-ja-viu" className="text-title-m">
         {SEEN_CHECK.title}
       </h2>
-      <p className="max-w-[60ch] text-pretty text-ink-2">
+      <p className="max-w-[60ch] text-pretty text-fg-2">
         {SEEN_CHECK.lead(self, kind)}
       </p>
       {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
@@ -255,7 +255,7 @@ export function LinkSeenCheck({
 }) {
   if (answered === 'feito')
     return (
-      <p role="status" className="text-ink">
+      <p role="status" className="text-fg">
         {SEEN_CHECK.done}
       </p>
     )

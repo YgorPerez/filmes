@@ -5,7 +5,7 @@ import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
 import { CartazIcon } from './billboard-icons'
 import { RewatchMarks } from './billboard-rewatch'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
@@ -83,9 +83,9 @@ function Scale({
           type="button"
           aria-pressed={value === n}
           onClick={() => onChange(value === n ? '' : n)}
-          className="group grid h-touch min-w-0 cursor-pointer place-items-center rounded-rail bg-surface p-0 font-display text-field-label text-ink tabular-nums aria-pressed:bg-transparent"
+          className="group grid h-touch min-w-0 cursor-pointer place-items-center rounded-sm bg-raised p-0 text-control-s text-fg tabular-nums aria-pressed:bg-transparent"
         >
-          <span className="grid size-7 place-items-center rounded-round group-aria-pressed:bg-sticker-orange group-aria-pressed:text-on-sticker">
+          <span className="grid size-7 place-items-center rounded-full group-aria-pressed:bg-brand group-aria-pressed:text-on-brand">
             {n}
           </span>
         </button>
@@ -110,8 +110,8 @@ function SeenNote({
   const kind = useTitleKind()
   const who = person.owner ? 'você' : person.name
   return (
-    <div className="@container flex flex-col gap-sm rounded-field bg-card-stock px-lg py-md text-card-stock-ink">
-      <span className="flex items-center gap-sm font-display text-field-label">
+    <div className="@container flex flex-col gap-sm rounded-md bg-raised px-lg py-md text-fg">
+      <span className="flex items-center gap-sm text-control-s">
         <Avatar person={person} />
         {copy.note(person.owner ? null : person.name)}
       </span>
@@ -166,7 +166,9 @@ function Stars({
           // The same star again takes the stars off.
           onClick={() => onChange(stars === value ? 0 : value)}
           className={`grid size-touch cursor-pointer place-items-center ${
-            value <= shown ? 'text-star [&_svg]:fill-current' : 'text-ink-2/45'
+            value <= shown
+              ? 'text-mark-ink [&_svg]:fill-current'
+              : 'text-fg-2/45'
           }`}
         >
           <CartazIcon name="star" className="size-6" />
@@ -176,7 +178,7 @@ function Stars({
   )
 }
 
-const label = 'font-display text-label text-ink-2 uppercase'
+const label = 'text-control-s text-fg-2 uppercase'
 
 /** The comment's field, at the end of the card's marks; opened by a tap
  * on Comentar it takes the typing. */
@@ -233,7 +235,7 @@ function SwapWhy({
                 .map((p) => (p.owner ? 'você' : p.name)),
             )
           : null
-  return why && <p className="text-meta text-ink-2">{why}</p>
+  return why && <p className="text-caption text-fg-2">{why}</p>
 }
 
 /** Her Nunca mais (#400) and the stars, on one line, in the card's fold
@@ -390,7 +392,7 @@ export function FilmMarksControls({
 }: MarksProps) {
   const seen = new Set(marks.seen)
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
+    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg">
       <div className="flex flex-wrap items-center gap-x-sm gap-y-sm">
         <Toggle
           pressed={marks.swap}

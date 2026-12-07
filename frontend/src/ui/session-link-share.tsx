@@ -41,7 +41,7 @@ export function ShareSessionLink({ url }: { url: string }) {
           />
         </li>
       </ul>
-      <p role="status" className="px-md text-meta empty:hidden">
+      <p role="status" className="px-md text-caption empty:hidden">
         {state === 'copied' && PARTICIPATION.copied}
         {state === 'manual' && PARTICIPATION.manual}
       </p>

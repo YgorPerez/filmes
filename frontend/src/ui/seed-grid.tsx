@@ -8,7 +8,7 @@ import {
 } from 'react'
 import type { SeedLoaders } from '#/content/seed-grid'
 import type { GridTile } from '#/platform/seed-grid'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './session-marks'
 import { Icon } from './kit/icon'
 import type { ChosenFilm } from './film-lookup'
 import { SEED_GRID } from './seed-grid.copy'
@@ -220,9 +220,7 @@ function Picks({
   if (chosen.length === 0) return null
   return (
     <div className="flex flex-col gap-xs">
-      <span className="font-display text-field-label">
-        {SEED_GRID.chosen(chosen.length)}
-      </span>
+      <span className="text-control-s">{SEED_GRID.chosen(chosen.length)}</span>
       <ul
         aria-label={SEED_GRID.chosen(chosen.length)}
         className="flex flex-wrap gap-sm"
@@ -232,7 +230,7 @@ function Picks({
           return (
             <li
               key={film.id}
-              className="flex min-h-touch items-center gap-xs rounded-pill border border-ink bg-surface pl-md text-meta font-semibold"
+              className="flex min-h-touch items-center gap-xs rounded-full border border-fg bg-raised pl-md text-caption font-semibold"
             >
               {label}
               <button
@@ -275,7 +273,7 @@ function Tile({
         aria-pressed={picked}
         aria-disabled={dim || undefined}
         onClick={() => !dim && onToggle(tile)}
-        className={`relative flex flex-col gap-xs rounded-case text-left ${picked ? 'ring-4 ring-ink ring-offset-2 ring-offset-surface' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+        className={`relative flex flex-col gap-xs rounded-md text-left ${picked ? 'ring-4 ring-ink ring-offset-2 ring-offset-surface' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
       >
         <FilmCover
           poster={tile.poster}
@@ -286,17 +284,17 @@ function Tile({
         {picked && (
           <span
             aria-hidden
-            className="absolute top-1 right-1 grid size-7 place-items-center rounded-pill bg-ink text-surface"
+            className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-ink text-surface"
           >
             <Icon name="check" className="size-4" />
           </span>
         )}
-        <span className="text-meta leading-tight font-semibold [overflow-wrap:anywhere]">
+        <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
           {label}
         </span>
       </button>
       {tile.newToThem && (
-        <span className="font-display text-label text-ink-2 uppercase">
+        <span className="text-control-s text-fg-2 uppercase">
           {SEED_GRID.newTo(solo)}
         </span>
       )}
@@ -314,7 +312,7 @@ function Waiting({
 }) {
   const shows = kind === 'show'
   return (
-    <p className="text-meta text-ink-2">
+    <p className="text-caption text-fg-2">
       {state === 'noAttendees'
         ? shows
           ? SEED_GRID.showNoAttendees
@@ -351,14 +349,14 @@ export function SeedGrid({
       className="flex flex-col gap-lg"
     >
       <div className="flex flex-col gap-xs">
-        <h3 id={heading} className="font-display text-field-label">
+        <h3 id={heading} className="text-control-s">
           {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
         </h3>
-        <p className="text-meta text-ink-2">{SEED_GRID.lead}</p>
+        <p className="text-caption text-fg-2">{SEED_GRID.lead}</p>
       </div>
       <Picks chosen={chosen} onRemove={onRemove} />
       {full && (
-        <p className="text-meta font-semibold">{SEED_GRID.full(maxPicks)}</p>
+        <p className="text-caption font-semibold">{SEED_GRID.full(maxPicks)}</p>
       )}
       {state === 'ready' ? (
         <ul

@@ -2,8 +2,8 @@
 // the header once she chose, and the link that no longer opens.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { FilmCover } from './kit/film-cover'
-import { APP_PICK } from './kit/sticker'
+import { FilmCover } from './session-marks'
+import { APP_PICK } from './session-marks'
 import {
   LinkFilms,
   LinkHeader,
@@ -25,7 +25,7 @@ const meta = {
   // The link's page column, as `routes/participar.tsx` lays it out.
   decorators: [
     (Story) => (
-      <div className="min-h-dvh bg-ground">
+      <div className="min-h-dvh bg-canvas">
         <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
           <Story />
         </main>
@@ -113,8 +113,8 @@ export const AppPick: Story = {
 export const WithSeenCheck: Story = {
   args: {
     seenCheck: (
-      <details className="border-t border-rule">
-        <summary className="flex min-h-touch items-center font-display font-bold">
+      <details className="border-t border-line">
+        <summary className="flex min-h-touch items-center font-bold">
           Mostrar os 30 filmes
         </summary>
       </details>

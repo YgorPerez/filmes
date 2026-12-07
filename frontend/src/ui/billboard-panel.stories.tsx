@@ -19,7 +19,7 @@ function Fold({
   const [marks, setMarks] = useState<Marks>(emptyMarks)
   const [open, setOpen] = useState(startOpen)
   return (
-    <div className="max-w-[640px] rounded-card border border-rule bg-surface p-xl">
+    <div className="max-w-[640px] rounded-md border border-line bg-raised p-xl">
       <BillboardPanel
         billboard={billboard}
         marks={marks}
