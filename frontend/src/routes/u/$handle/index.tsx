@@ -74,7 +74,7 @@ function ProfileRoute() {
     return false
   }
   return (
-    <PublicShell owner={owner}>
+    <PublicShell owner={owner} handle={handle}>
       <PostAnswers onAnswer={posted}>
         <ProfileScreen
           profile={profile}

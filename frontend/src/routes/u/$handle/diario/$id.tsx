@@ -57,7 +57,7 @@ function EntryRoute() {
   const search = Route.useSearch()
   const back = diaryEntryPath(page.author.handle, page.entry.id)
   return (
-    <PublicShell owner={owner}>
+    <PublicShell owner={owner} handle={page.author.handle}>
       <DiaryEntryScreen
         author={page.author}
         entry={page.entry}

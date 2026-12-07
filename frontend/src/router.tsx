@@ -62,9 +62,4 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: ReturnType<typeof getRouter>
   }
-  interface StaticDataRouteOption {
-    /** The page has a Catálogo search of its own (Dar notas, the Diário,
-     * Buscar): the shell's bar leaves its search box out (#923). */
-    ownSearch?: boolean
-  }
 }

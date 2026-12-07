@@ -19,6 +19,7 @@ import {
   addOwner,
   addPerson,
   engineRun,
+  expectSignedInAs,
   expect,
   loginAs,
   makeBrunoAdmin,
@@ -116,9 +117,7 @@ for (const dono of DONOS)
     test.skip(info.project.name !== 'desktop', 'the projects share the copy')
     await addPerson('Lara')
     await loginAs(page, `${dono.slug}@example.org`)
-    await expect(
-      page.getByRole('button', { name: `Sua conta: ${dono.name}` }),
-    ).toBeVisible()
+    await expectSignedInAs(page, dono.name)
     const id = await openSessionWithLara(page, dono)
 
     // On the Cartaz she is "Você".
